@@ -15,7 +15,7 @@ export interface GearRules {
   readonly rarity: Rarity;
   /** Found only through the Random Events that name it: never drawn by an event that names no item, never given by anything else. An admin may still give it. */
   readonly eventOnly?: true;
-  /** STUB: the gear is spoken of as a pair. */
+  /** The gear is spoken of as a pair: "a pair of" goes before its name, which is written in the plural, and several copies are "3 pairs of" it. */
   readonly pair?: true;
 }
 
@@ -34,7 +34,7 @@ export interface TrophyCatalog {
 
 /**
  * A line a Random Event can say. `{item}` is replaced by the found item's name. `rarity` is the line's own (absent is common); `item` is the gear key of a gear event or the
- * card key of a card event, and an event is at least as rare as the item it gives.
+ * card key of a card event, and an event is at least as rare as the item it gives. For gear that is a pair, an "a" or "an" written just before `{item}` becomes "a pair of".
  */
 export interface EventLine {
   readonly key: string;

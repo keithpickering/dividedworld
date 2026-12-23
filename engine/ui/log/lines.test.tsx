@@ -1261,6 +1261,20 @@ describe('the cosmetics lines', () => {
     expect(bare!.characters).toEqual([]);
   });
 
+  test('a gear that is a pair is found and given as a pair, and several copies are pairs', () => {
+    const paired: Words = { ...words, instance: { ...testInstance, gear: [{ key: 'shades', name: 'Shades', line: 'Indoors.', rarity: 'common', pair: true }] } };
+    const cosmetics: Log['cosmetics'] = [
+      { ...base, kind: 'found', outcome: 'gear', item: 'shades' },
+      { ...base, kind: 'granted', id: 'g1', at: '2026-11-08T12:00:00.000Z', item: 'shades', copies: 3 },
+      { ...base, kind: 'granted', id: 'g2', at: '2026-11-07T12:00:00.000Z', character: null, item: 'shades', copies: 1 },
+    ];
+    expect(logRows(data({ log: { ...empty, cosmetics }, mine }), paired, 600, null).map(said)).toEqual([
+      'Something happened to Pipewrench: you found a pair of Shades (common gear).',
+      'An admin gave you 3 pairs of Shades, through Pipewrench.',
+      'An admin gave you a pair of Shades.',
+    ]);
+  });
+
   test('a trophy says who gave it, and why where the season or a demand did', () => {
     const lines = rowsOf([
       { ...base, kind: 'awarded', id: 'a1', trophy: 'bosss-pet', name: 'Boss\'s Pet', by: 'boss', byName: 'Sighbot' },

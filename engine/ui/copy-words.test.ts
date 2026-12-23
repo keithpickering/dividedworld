@@ -71,3 +71,21 @@ describe('a Random Event\'s line around its item', () => {
     assert.deepEqual(eventWords('A {item} fell.', null), ['A ', ' fell.']);
   });
 });
+
+describe('a name spoken of as a pair', () => {
+  const filled = (line: string) => eventWords(line, 'Shades', true).join('Shades');
+  test('is "a pair of", whatever its first letter', () => {
+    for (const name of ['Shades', 'Orange Mittens', '3D Glasses']) assert.equal(withArticle(name, true), `a pair of ${name}`);
+    assert.equal(withArticle('Orange Beanie', false), 'an Orange Beanie');
+  });
+  test('the article before the item becomes "a pair of", and keeps its capital', () => {
+    assert.equal(filled('You find a {item} under a bench.'), 'You find a pair of Shades under a bench.');
+    assert.equal(filled('An {item} fell.'), 'A pair of Shades fell.');
+    assert.equal(filled('A {item}? Yes, a {item}.'), 'A pair of Shades? Yes, a pair of Shades.');
+  });
+  test('with no article just before the item, nothing is added', () => {
+    assert.equal(filled('You find the {item}.'), 'You find the Shades.');
+    assert.equal(filled('You found {item}.'), 'You found Shades.');
+    assert.equal(filled('You find a loose {item}.'), 'You find a loose Shades.');
+  });
+});

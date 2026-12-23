@@ -548,7 +548,7 @@ const PLACES = ['first', 'second', 'third'];
 function cosmeticRows(data: LogData, words: Words): LogRow[] {
   const { instance } = words;
   const nameOf = (id: Id | null) => (id === null ? 'one of your characters' : data.mine.find((c) => c.id === id)?.name ?? data.names.get(id) ?? 'one of your characters');
-  const gearName = (key: string | null) => instance.gear.find((g) => g.key === key)?.name ?? null;
+  const gearOf = (key: string | null) => instance.gear.find((g) => g.key === key);
   const rows: LogRow[] = [];
   for (const e of data.log.cosmetics) {
     const mine = e.character !== null ? [e.character] : [];
@@ -562,7 +562,7 @@ function cosmeticRows(data: LogData, words: Words): LogRow[] {
       let found: string;
       if (e.outcome === 'gear') {
         const g = instance.gear.find((x) => x.key === e.item);
-        found = g ? `you found ${withArticle(g.name)} (${g.rarity} gear)` : 'you found a piece of gear';
+        found = g ? `you found ${withArticle(g.name, g.pair)} (${g.rarity} gear)` : 'you found a piece of gear';
       } else if (e.outcome === 'card') {
         const c = instance.cards.find((x) => x.key === e.item);
         const gone = c ? undefined : cardNameOf(instance, String(e.item));
@@ -570,13 +570,13 @@ function cosmeticRows(data: LogData, words: Words): LogRow[] {
       } else found = (e.text ?? 'something odd').replace(/[.!?]$/u, '');
       rows.push(row(`found:${e.id}`, 'found', `Something happened to ${who}`, `Something happened to ${who}: ${found}.`, mine));
     } else if (e.kind === 'granted') {
-      const name = gearName(e.item);
+      const g = gearOf(e.item);
       const copies = e.copies ?? 1;
-      const what = name === null ? (copies === 1 ? 'a piece of gear' : `${copies} pieces of gear`) : copies === 1 ? withArticle(name) : `${copies} ${pluralName(name)}`;
+      const what = !g ? (copies === 1 ? 'a piece of gear' : `${copies} pieces of gear`) : copies === 1 ? withArticle(g.name, g.pair) : g.pair ? `${copies} pairs of ${g.name}` : `${copies} ${pluralName(g.name)}`;
       rows.push(row(`gearGranted:${e.id}`, 'gearGranted', 'An admin gave you gear', `An admin gave you ${what}${e.character === null ? '' : `, through ${who}`}.`, []));
     } else if (e.kind === 'given' || e.kind === 'unwrapped') {
       /* A gear a present gave the player, or one an admin's end of their own present gave back (0463). Plain and true: the gear and the post, never who the other player was. */
-      const name = gearName(e.item) ?? 'a piece of gear';
+      const name = gearOf(e.item)?.name ?? 'a piece of gear';
       const act = e.act ?? e.id;
       const box = e.kind === 'given' ? giveFold(act, data, instance).boxPlay : data.acts.get(act)?.targetActId ? data.acts.get(data.acts.get(act)!.targetActId!) : undefined;
       const where = box?.targetActId ? data.acts.get(box.targetActId) : undefined;
