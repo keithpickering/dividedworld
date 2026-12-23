@@ -74,10 +74,10 @@ describe('Blind Study', () => {
 
   /* The moment's time is before the play's end; today's clock (NOW) is after it. */
   const AT = Date.parse('2026-11-09T12:00:00Z');
-  test('in a moment it says the same and follows nothing', () => {
+  test('in a moment it says they are hidden, from no one reader, and follows nothing', () => {
     const followed = vi.fn();
     const { show } = setup({ moment: { at: AT }, followed });
-    expect(last(show).state).toBe('Totals hidden from you');
+    expect(last(show).state).toBe('Totals hidden');
     expect(last(show).controls).toEqual([]);
     expect(followed).not.toHaveBeenCalled();
   });
@@ -85,7 +85,7 @@ describe('Blind Study', () => {
   test('in a moment before the end the play is up whatever today\'s clock says: the totals are not showing', () => {
     const followed = vi.fn();
     const { show } = setup({ moment: { at: AT }, followed, plays: [play({ ends: '2026-11-10T12:00:00Z' })] });
-    expect(last(show).state).toBe('Totals hidden from you');
+    expect(last(show).state).toBe('Totals hidden');
     expect(last(show).ends).toBeDefined();
     expect(followed).not.toHaveBeenCalled();
   });
