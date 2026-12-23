@@ -544,7 +544,7 @@ describe('in the ORIGIN box', () => {
     };
   };
 
-  test("the wall is the content area's size and the Draw tile stands at the area's top right", () => {
+  test("the wall is the content area's size and the Draw tile stands in the corner of the area's foot", () => {
     frameAt();
     const see = stubViewport();
     const { area } = mount({ place: 'origin' });
@@ -555,7 +555,7 @@ describe('in the ORIGIN box', () => {
     expect([canvas.style.left, canvas.style.top], "in the area's slot, from the area's corner").toEqual(['0px', '0px']);
     expect(vi.mocked(spray.paintWall).mock.calls.at(-1)![1], "painted at the area's box").toEqual(AREA);
     const tile = screen.getByRole('button', { name: 'Draw' });
-    expect([tile.style.left, tile.style.top], "at the area's top right").toEqual([`${AREA.w - 12}px`, '-8px']);
+    expect([tile.style.left, tile.style.top], "8px inside the area's bottom right, from the frame's corner (12, 8)").toEqual([`${AREA.w - 8 - 12}px`, `${AREA.h - 8 - 8}px`]);
   });
 
   test('a press at a share of the body in the thread and at the same share of the area is the same point of the wall: the hit test is asked for the same share of each measured box, and both scrub', () => {
@@ -625,6 +625,28 @@ describe('in the ORIGIN box', () => {
     drag(frame, [[0.5, 0.5], [0.55, 0.5]]);
     expect(scrubbed(root)).toBe(1);
   });
+});
+
+describe('leaving draw mode', () => {
+  const leave = (visible: boolean) => {
+    const { root } = mount();
+    act(() => { fireEvent.click(screen.getByRole('button', { name: 'Draw' })); });
+    expect(root.querySelector('.kb-graffiti-foot'), 'the foot is kept while there is no tile').not.toBeNull();
+    const matches = Element.prototype.matches;
+    const spy = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, sel: string) { return sel === ':focus-visible' ? visible : matches.call(this, sel); });
+    const rect = Element.prototype.getBoundingClientRect;
+    const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return this.classList.contains('kb-graffiti-draw') ? { left: 0, right: 100, top: 5000, bottom: 5044, width: 100, height: 44, x: 0, y: 5000, toJSON() {} } as DOMRect : rect.call(this); });
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
+    act(() => { fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); });
+    spy.mockRestore(); rects.mockRestore();
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    const tile = screen.getByRole('button', { name: 'Draw' });
+    expect(tile).toHaveFocus();
+    return scrolled.includes(tile);
+  };
+  test('a keyboard is shown the tile its focus goes back to, out of the window at the foot of a tall post', () => { expect(leave(true)).toBe(true); });
+  test("a pointer's page stays on what was drawn", () => { expect(leave(false)).toBe(false); });
 });
 
 describe('opening draw mode brings the post clear of the dock', () => {

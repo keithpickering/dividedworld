@@ -3,6 +3,9 @@
  * spray paint over them, a reader's scrub on their own screen, the author's wash saved for everyone, the keyboard path ("Hold to scrub",
  * and for the author "Wash"), and the Draw tile that opens draw mode.
  *
+ * The Draw tile covers no word and no reaction (issue #2461): it stands at the right of the body's foot, level with the reactions row where the row leaves it room
+ * (tile.ts, measured with the box), and on a line of its own under the words where nowhere at the foot is clear. The line stays while draw mode is open, so the body a tag is drawn on is the body it lands on.
+ *
  * The wall is one canvas over the post body's box, a piece in the lowest place of the `surface` band (`useBand` with `beneath`, engine/ui/cards/effect-bands.ts; docs/plans/2026-12-18-effect-bands-design.md:
  * a slot that fills the content area's padding box, so the canvases are placed from its corner), drawn by `paintWall` from the surface's live Acts, and only while
  * the post is near the viewport: a page can hold many walls and a canvas is megabytes. The surface's strokes are asked for then
@@ -39,7 +42,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom';
 import { motionReduced } from '../../../../engine/ui/appearance.ts';
 import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
-import { bodyBox, bodyOf, wordsBoxOf } from '../../../../engine/ui/cards/body.ts';
+import { bodyBox, bodyOf, unturned, wordsBoxOf } from '../../../../engine/ui/cards/body.ts';
 import type { Measured } from '../../../../engine/ui/cards/place.ts';
 import { bringClear } from '../../../../engine/ui/cards/clear.ts';
 import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
@@ -57,6 +60,7 @@ import { SWEEP_PX_S, sweepStep, type Sweep } from '../whoops/scrub.ts';
 import * as suds from '../whoops/suds.ts';
 import { HOLD_MS, MAX_SAVE_RETRIES, RETRY_AFTER_MS, SUPPRESS_MS, overInk, swipeKind } from '../wiping.ts';
 import { DEFAULT_EM_PX, Wall, groupsOf, hitAt, markKey, paintWall, wallDensity, type Box, type Chunk, type Walker, type WallAct } from './spray.ts';
+import { partsOf, readBody, tileSpot } from './tile.ts';
 import './graffiti.css';
 
 export { MAX_SAVE_RETRIES, RETRY_AFTER_MS };
@@ -103,6 +107,8 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   const acts = (surface?.acts ?? null) as readonly SurfaceAct[] | null;
 
   const [size, setSize] = useState<{ box: Box; left: number; top: number }>({ box: { w: 0, h: 0 }, left: 0, top: 0 });
+  /* Where the Draw tile stands at the body's foot, its right edge and its top from the frame's corner; null where it has a line of its own, undefined until it is measured. */
+  const [spot, setSpot] = useState<{ readonly right: number; readonly top: number } | null | undefined>(undefined);
   const [surfaceEl, setSurfaceEl] = useState<HTMLElement | null>(null);
   const [cellEl, setCellEl] = useState<HTMLElement | null>(null);
   /* Where the viewport cannot be watched the post counts as near; where it can, it is far until the observer says otherwise. */
@@ -116,7 +122,12 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   /* Where draw mode ends for any reason the tile is focused again, so a keyboard is not dropped. */
   const wasDrawing = useRef(false);
   useEffect(() => {
-    if (wasDrawing.current && !drawing) tileRef.current?.focus({ preventScroll: true });
+    const tile = tileRef.current;
+    if (wasDrawing.current && !drawing && tile) {
+      tile.focus({ preventScroll: true });
+      /* The tile is at the body's foot, which a tall post has out of the window: a keyboard is shown where it is, and a pointer's page stays on what was drawn. */
+      if (tile.matches(':focus-visible')) bringClear(tile);
+    }
     wasDrawing.current = drawing;
   }, [drawing]);
 
@@ -137,6 +148,9 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   /** The content area the frame is in now, the wall's box (found afresh, as a takeover moves the frame). */
   const bodyNow = () => (frameRef.current ? bodyOf(frameRef.current) : null);
   const tileRef = useRef<HTMLButtonElement>(null);
+  const footRef = useRef<HTMLDivElement>(null);
+  /** The tile's size when it was last drawn: while draw mode is open there is no tile to measure, and its place is still kept. */
+  const tileSize = useRef({ w: 0, h: 0 });
   const layoutRef = useRef<HTMLDivElement>(null);
   const wallPlay = plays[0];
   /* The wall's slot: under every other piece in the surface band (a splat, a sign), as the wall was under them when each was stacked by a number. Null until it arrives, a render after the first. */
@@ -203,6 +217,32 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     const loaded = new WeakSet<Element>();
     let sizes: MutationObserver | null = null;
     let queued = 0;
+    /* What stands in the body with the words moves the tile with no change to the body's size (a reaction that arrives, a signature's image): its parts are watched. */
+    let parts: Element[] = [];
+    let kids: MutationObserver | null = null;
+    /** The Draw tile's place, from the body as it lies at rest (`unturned`: a fold may be swinging). */
+    const place = (cell: HTMLElement | null) => {
+      const tile = tileRef.current, foot = footRef.current;
+      if (!foot) return;
+      const next = unturned(f, () => {
+        if (tile) { const t = tile.getBoundingClientRect(); tileSize.current = { w: t.width, h: t.height }; }
+        if (!cell) return null;
+        const from = f.getBoundingClientRect(), b = bodyBox(f, cell);
+        const area = { left: from.left + b.left, top: from.top + b.top, right: from.left + b.left + b.w, bottom: from.top + b.top + b.h };
+        const at = tileSpot(tileSize.current, readBody(cell, area, foot));
+        return at && { right: at.right - from.left, top: at.top - from.top };
+      });
+      setSpot((prev) => (prev && next && prev.right === next.right && prev.top === next.top ? prev : next));
+      const { row, parts: others } = cell ? partsOf(cell) : { row: null, parts: [] };
+      const seen = [tile, row, ...others].filter((el) => el !== null);
+      if (seen.length === parts.length && seen.every((el, i) => el === parts[i])) return;
+      for (const el of parts) watch?.unobserve(el);
+      for (const el of seen) watch?.observe(el);
+      parts = seen;
+      kids?.disconnect();
+      if (cell) kids?.observe(cell, { childList: true });
+      if (row) kids?.observe(row, { childList: true, subtree: true, characterData: true });
+    };
     const measure = () => {
       if (queued) { cancelAnimationFrame(queued); queued = 0; }
       const cell = bodyOf(f);
@@ -248,6 +288,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
       }
       setSurfaceEl((prev) => (prev === surf ? prev : surf));
       setSize((prev) => (prev.box.w === kept.box.w && prev.box.h === kept.box.h && prev.left === kept.left && prev.top === kept.top ? prev : kept));
+      place(cell);
     };
     /* What an observer reports is measured once in the frame, however often it reports. */
     const soon = () => {
@@ -259,6 +300,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
       watch.observe(f);
     }
     if (typeof MutationObserver === 'function') {
+      kids = new MutationObserver(soon);
       sizes = new MutationObserver(soon);
       sizes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-text-size'] });
     }
@@ -268,10 +310,14 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     return () => {
       remeasure.current = null; remeasureSoon.current = null;
       if (queued) cancelAnimationFrame(queued);
-      watch?.disconnect(); sizes?.disconnect();
+      watch?.disconnect(); sizes?.disconnect(); kids?.disconnect();
       for (const img of f.querySelectorAll('[data-kb-img]')) img.removeEventListener('load', soon);
     };
   }, []);
+
+  /* The tile is measured as it is drawn, before the browser paints it, so it is never seen on the line it does not take. */
+  const tiled = canDraw && fixed && !drawing;
+  useLayoutEffect(() => { if (tiled) remeasure.current?.(); }, [tiled]);
 
   /* A takeover moves the words between the cell and a view with no size change: each render checks the cell is still the surface listened on. */
   useLayoutEffect(() => {
@@ -862,8 +908,6 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   const onBox = { left: -size.left, top: -size.top, width: box.w, height: box.h };
   /* In the slot, which is the box: placed from its own corner. */
   const inSlot = { left: 0, top: 0, width: box.w, height: box.h };
-  /* The Draw tile sits at the body's top right, lifted over the ink. */
-  const tile = { left: -size.left + box.w, top: -size.top };
   return (
     <div ref={rootRef} className="kb-graffiti" data-kb-graffiti data-kb-place={place} data-kb-scrubbed={scrubbed} data-kb-drawing={drawing ? 'true' : undefined}>
       <div ref={frameRef} className="kb-graffiti-frame" style={cellEl ? { overflow: 'visible' } : undefined}>
@@ -877,11 +921,15 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
           </>,
           slot,
         )}
-        {canDraw && fixed && !drawing && (
-          <button ref={tileRef} type="button" className="kb-graffiti-draw" data-kb-over-ink data-kb-can={can} style={tile} onClick={() => setDrawing(true)}>
-            <CanArt className="kb-graffiti-can" color={CANS[can]} />
-            <span>Draw</span>
-          </button>
+        {canDraw && fixed && (
+          <div ref={footRef} className="kb-graffiti-foot" data-kb-own-line={spot === null ? '' : undefined} style={spot === null && tileSize.current.h > 0 ? { minHeight: tileSize.current.h } : undefined}>
+            {!drawing && (
+              <button ref={tileRef} type="button" className="kb-graffiti-draw" data-kb-over-ink data-kb-can={can} style={spot ? { left: spot.right, top: spot.top } : undefined} onClick={() => setDrawing(true)}>
+                <CanArt className="kb-graffiti-can" color={CANS[can]} />
+                <span>Draw</span>
+              </button>
+            )}
+          </div>
         )}
         {drawing && drawable && surface && plays[0] && hudCharacter && (
           <DrawMode
