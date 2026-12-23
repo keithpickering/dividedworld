@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { useEffect, useState, type ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { stubViewport } from '../cards/cue-view-fake.ts';
+import type { Act } from '../data/api.ts';
 import { createFake } from '../data/fake.ts';
 import { renderIn, testInstance, type WorldOptions } from '../test-world.tsx';
 import { ThreadScreen } from './Thread.tsx';
@@ -32,7 +33,7 @@ const instance = {
   settings: { ...testInstance.settings, cardSettings: { ...testInstance.settings.cardSettings, 'wall.limit': 100 } },
 };
 
-const mark = (key: string, p: EffectProps) => ({ 'data-kb-wrap': key, 'data-moment': p.moment === null ? 'live' : String(p.moment.at), 'data-redrawn': String(p.redrawn === true) });
+const mark = (key: string, p: EffectProps) => ({ 'data-kb-wrap': key, 'data-moment': p.moment === null ? 'live' : String(p.moment.at), 'data-redrawn': String(p.redrawn === true), 'data-handed': p.plays.map((play) => play.handedOut ?? 0).join() });
 const Wrap = (key: string) => function Effect(p: EffectProps) { return <div {...mark(key, p)}>{p.children}</div>; };
 const Pen = (p: EffectProps) => (
   <div {...mark('pen', p)}>{p.children}{p.plays.map((play) => { const w = p.written.get(play.id); return <span key={play.id} data-kb-tail>{w && 'text' in w ? w.text : ''}</span>; })}</div>
@@ -92,7 +93,7 @@ afterEach(() => { cleanup(); document.documentElement.removeAttribute('data-kb-m
 /**
  * Ana's post. Before the point, the cards in `before`, each up for ten minutes (a `hold` and a `clock` of a day), worn off by the time Bo rewinds. After the rewind, the cards in `after`; between the point and the rewind, those in `between`.
  */
-type Act_ = (fake: ReturnType<typeof createFake>, old: Record<string, string>, bo: string, boFace: string) => Promise<void>;
+type Act_ = (fake: ReturnType<typeof createFake>, old: Record<string, string>, bo: string, boFace: string, post: string) => Promise<void>;
 async function world(before: readonly string[], after: readonly string[] = [], upFor = 10, between: readonly string[] = [], beforePoint?: Act_, afterPoint?: Act_) {
   const fake = createFake({ instance });
   const ana = fake.seed.account('ana');
@@ -108,7 +109,7 @@ async function world(before: readonly string[], after: readonly string[] = [], u
   const edit = async (words: string) => { fake.signInAs(ana); expect((await fake.edit(post, anaFace, words)).ok).toBe(true); return (await fake.history(post)).at(-1)!; };
   wait(1);
   const old = Object.fromEntries(before.map((c) => [c, play(c)]));
-  await beforePoint?.(fake, old, bo, boFace);
+  await beforePoint?.(fake, old, bo, boFace, post);
   wait(3);
   const point = await edit('The second words.');
   if (old.pen !== undefined) fake.seed.text(old.pen, point.id, { text: 'then tail' }, { quiet: true });
@@ -116,7 +117,7 @@ async function world(before: readonly string[], after: readonly string[] = [], u
   const third = await edit('The third words.');
   if (old.pen !== undefined) fake.seed.text(old.pen, third.id, { text: 'now tail' }, { quiet: true });
   between.forEach(play);
-  await afterPoint?.(fake, old, bo, boFace);
+  await afterPoint?.(fake, old, bo, boFace, post);
   wait(12);
   const rewind = async () => {
     fake.signInAs(bo);
@@ -662,5 +663,115 @@ describe('what a card shown again says of itself', () => {
     await open(w);
     const post = await post1();
     await waitFor(async () => expect((await mark(post, 'Tale')).getAttribute('aria-label')).toContain(', The tale so far.'));
+  });
+});
+
+/** Presses As it landed on the one play of this card, in the post's Lens. */
+const landed = async (post: HTMLElement, name: string) => {
+  await userEvent.click(await within(post).findByRole('button', { name: new RegExp(`^${name}, `, 'u') }));
+  const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
+  const who = within(lens).getByRole('button', { name: /^\d+ plays? · /u });
+  if (who.getAttribute('aria-expanded') !== 'true') await userEvent.click(who);
+  if (!within(lens).queryByRole('button', { name: 'As it landed' })) await userEvent.click(lens.querySelector<HTMLElement>('[data-kb-play] button.kb-lens-compact')!);
+  await userEvent.click(within(lens).getByRole('button', { name: 'As it landed' }));
+  await within(post).findByRole('group', { name: /^As it landed/u });
+  return lens;
+};
+/** A world whose rewind has run out too, so every card on the post is over and none is shown again. */
+const afterTheRewind = async (...of: Parameters<typeof world>) => { const w = await world(...of); w.fake.clock.advance(60 * MINUTE); return w; };
+
+describe('how many casts a card shown as it stood had handed back', () => {
+  /* Each cast says on its own payload which play handed it back, as the server writes it. */
+  const told = (casts: readonly string[], by: string) => (a: Act): Act => (casts.includes(a.id) ? { ...a, payload: { ...a.payload, handedBack: { by, card: 'boon' } } } : a);
+  const layersTold = <M extends { readonly layers: readonly { readonly act: Act }[] }>(m: M, tell: (a: Act) => Act): M => ({ ...m, layers: m.layers.map((l) => ({ ...l, act: tell(l.act) })) });
+  const openTold = async (w: World, casts: readonly string[]) => {
+    const tell = told(casts, w.old.boon!);
+    const moment = w.fake.playMoment.bind(w.fake);
+    w.fake.playMoment = async (play) => { const m = await moment(play); return m && layersTold(m, tell); };
+    await open(w, w.cy, (doc) => ({ ...doc, plays: doc.plays.map(tell), rewinds: doc.rewinds.map((r) => ({ ...r, picture: r.picture && layersTold(r.picture, tell) })) }));
+  };
+  const given = (post: HTMLElement) => boxes(post, 'boon').map((b) => b.getAttribute('data-handed'));
+  /* A cast up for a minute, so over by the point, three minutes on; and one played after the point. */
+  const over: string[] = [];
+  const since: string[] = [];
+  const brief: Act_ = async (fake, _old, _bo, face, post) => { over.splice(0, 1, fake.seed.card(face, post, 'toll', { message: '', ends: new Date(fake.clock.now() + MINUTE).toISOString() })); };
+  const late: Act_ = async (fake, _old, _bo, face, post) => { since.splice(0, 1, fake.seed.card(face, post, 'perk', { message: '', ends: new Date(fake.clock.now() + MINUTE).toISOString() })); };
+
+  test('under a rewind it counts every one by the point, whatever it draws and though it was over by then, and none played since', async () => {
+    const w = await world(['boon', 'perk', 'chips'], [], 10, [], brief, late);
+    await openTold(w, [w.old.perk!, w.old.chips!, over[0]!, since[0]!]);
+    const post = await post1();
+    await waitFor(() => expect(moments(post, 'boon')).toEqual(['then']));
+    expect(given(post)).toEqual(['3']);
+  });
+
+  test('in a moment it counts every one by that moment, and none played since', async () => {
+    let last = '';
+    const w = await afterTheRewind(['boon', 'perk'], [], 10, [], async (...at) => {
+      await brief(...at);
+      const [fake, , , face, post] = at;
+      fake.clock.advance(2 * MINUTE);
+      last = fake.seed.card(face, post, 'chips', { message: '', ends: new Date(fake.clock.now() + 10 * MINUTE).toISOString() });
+    }, late);
+    await openTold(w, [w.old.perk!, over[0]!, last, since[0]!]);
+    const post = await post1();
+    await landed(post, 'Chips');
+    await waitFor(() => expect(moments(post, 'boon')).toEqual(['then']));
+    expect(given(post)).toEqual(['3']);
+  });
+});
+
+describe('what a card says of itself in its own moment (As it landed), once it has ended', () => {
+  const label = async (post: HTMLElement, name: string) => (await within(post).findByRole('button', { name: new RegExp(`^${name}, `, 'u') })).getAttribute('aria-label')!;
+
+  test('its mark and its Lens say it ended, and nothing it no longer does', async () => {
+    const w = await afterTheRewind(['boon']);
+    await open(w);
+    const post = await post1();
+    const lens = await landed(post, 'Boon');
+    await waitFor(() => expect(moments(post, 'boon')).toEqual(['then']));
+    expect(await label(post, 'Boon')).toMatch(/^Boon, 1 play, Ended\./u);
+    expect(within(lens).getByText('Ended')).toBeInTheDocument();
+    expect(within(lens).getAllByText(/^Ended [A-Z][a-z]{2} \d/u).length).toBeGreaterThan(0);
+    expect(within(lens).queryByText(/Pays more|It counts votes|^Ends /u)).toBeNull();
+  });
+
+  test('one an admin ended says so too', async () => {
+    const w = await world(['boon'], [], 24 * 60);
+    w.fake.clock.advance(60 * MINUTE);
+    w.fake.signInAs(w.boss);
+    expect((await w.fake.reverseCard(w.old.boon!)).ok).toBe(true);
+    await open(w);
+    const post = await post1();
+    await landed(post, 'Boon');
+    await waitFor(() => expect(moments(post, 'boon')).toEqual(['then']));
+    expect(await label(post, 'Boon')).toMatch(/^Boon, 1 play, Ended\./u);
+  });
+
+  test('one still up says what it does', async () => {
+    const w = await afterTheRewind(['boon'], [], 24 * 60);
+    await open(w);
+    const post = await post1();
+    const lens = await landed(post, 'Boon');
+    expect(await label(post, 'Boon')).toContain(', Pays more for some reactions.');
+    expect(within(lens).getByText(/^It counts votes/u)).toBeInTheDocument();
+  });
+
+  test('one ended beside one still up says what the one still up does', async () => {
+    const w = await afterTheRewind(['boon', 'tale'], ['boon'], 70);
+    await open(w);
+    const post = await post1();
+    await landed(post, 'Tale');
+    await waitFor(() => expect(moments(post, 'boon')).toEqual(['then']));
+    expect(await label(post, 'Boon')).toContain(', Pays more for some reactions.');
+  });
+
+  test('one whose effect says its own words keeps them whole', async () => {
+    const w = await afterTheRewind(['tale']);
+    await open(w);
+    const post = await post1();
+    const lens = await landed(post, 'Tale');
+    await waitFor(async () => expect(await label(post, 'Tale')).toContain(', The tale so far.'));
+    expect(within(lens).queryByText('Ended')).toBeNull();
   });
 });

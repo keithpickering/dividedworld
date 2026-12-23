@@ -149,8 +149,10 @@ function backToNow(button: HTMLElement, play: CardPlay, back: () => void) {
  * While it loads, or where it failed, the frame holds the post's words as they are now (`now`), so the post never empties, with the
  * plate saying so and Try again under the words.
  */
-export function MomentView({ play, place, nameOf, bodyOf, back, now, source, onView, listInto }: {
+export function MomentView({ play, held, place, nameOf, bodyOf, back, now, source, onView, listInto }: {
   readonly play: CardPlay; readonly place: EffectPlace;
+  /** The plays the page holds on the post, where it holds the post (`MomentEffects`). */
+  readonly held?: readonly CardPlay[];
   /** A spin's moment in place of the play's own: the pressed post as it was when the spin was written, labeled "As it was spun". */
   readonly source?: { readonly spin: Id };
   readonly nameOf: (character: Id | null) => string;
@@ -186,7 +188,7 @@ export function MomentView({ play, place, nameOf, bodyOf, back, now, source, onV
   const parts = momentParts(moment, instance.cards, ui.cards, nameOf);
   return (
     <MomentFrame frame={frame} play={play} at={moment.at} label={label} read="read" back={back} reset={() => lens.reset(key)} run={run - runAtMount.current.run} own={parts.own} named={parts.named} unrecorded={!moment.recorded} listInto={listInto}>
-      <MomentEffects key={run} moment={moment} place={place} nameOf={nameOf} onView={onView} {...(source ? {} : { lands: play.id })}>{bodyOf(moment.version)}</MomentEffects>
+      <MomentEffects key={run} moment={moment} held={held} place={place} nameOf={nameOf} onView={onView} {...(source ? {} : { lands: play.id })}>{bodyOf(moment.version)}</MomentEffects>
     </MomentFrame>
   );
 }

@@ -20,7 +20,7 @@
  * The sign assumes it is the only effect writing the area's inline paddingTop while it is up: it puts back what the area had when it goes.
  *
  * Nothing in it is pressable and it covers nothing pressable: the layer takes no press (kick-me.css) and holds no control. The sign is a picture with a label that says how many kicks
- * are left; the prints and dirt are decoration. A sign a moment or a rewind shows that has ended since hands nothing back, so its label says it ended and how many had gone back by the time shown (`useEndedSince`). The count of kicks and the tally are public (what a cast's flavor and caster already show, and the reader's own Reactions row), so the
+ * are left; the prints and dirt are decoration. A sign a moment or a rewind shows that has ended since hands nothing back, so its label says it ended and how many had gone back by the time shown (`useEndedSince`); one still up says how many were left then, since more may have gone back by now. The count of kicks and the tally are public (what a cast's flavor and caster already show, and the reader's own Reactions row), so the
  * effect reads nothing about who is looking. A moment draws its plays' stage with no tally, so no splotches.
  *
  * The kick (Task 7; design section 4). A sign that is on screen when `handedOut` grows past the stage it drew plays that kick: the previous rest frame stays while the kick sheet (`kick<k>`, k the new stage,
@@ -143,7 +143,7 @@ function Sign({ handedOut, count, play, stage, boos, still, ended }: { handedOut
   const moves = `${alignmentTag(kickMe.refunds!.flavors[0]!)} Moves`;
   const label = ended
     ? `Kick Me sign, ended: ${Math.min(count, handedOut)} of ${count} ${moves} had gone back to their players by then`
-    : `Kick Me sign: ${Math.max(0, count - handedOut)} of ${count} ${moves} still go back to their players`;
+    : `Kick Me sign: ${Math.max(0, count - handedOut)} of ${count} ${moves} ${still ? 'were still to go back to their players then' : 'still go back to their players'}`;
   const repaint = useThrottled(boos, REPAINT_MS);
   const reduced = useMotionReduced();
   const sound = useSound();

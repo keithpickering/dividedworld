@@ -89,15 +89,19 @@ function cutsOf(raw: unknown): { readonly cuts?: NonNullable<CardPlay['cuts']> }
 const spendsOf = (act: Act): Id | null => (act.kind === 'card' ? pierceOf(act.payload.pierce).pierce?.by ?? null : null);
 
 /**
- * Each play with `handedOut`: how many of these plays' casts name it in `handedBack` (the refund sign's count). Set only where it is above zero, so a play nobody names
- * carries no key; the same array where none is named.
+ * Each play with `handedOut`: how many casts name it in `handedBack` (the refund sign's count). Set only where it is above zero, so a play nobody names
+ * carries no key; the same array where none is named. The casts are `plays` themselves, unless `casts` gives them: plays shown as they stood are only those that were up and draw something, while a cast
+ * counts whatever it draws and though it is over, so there the post's own plays are counted, those made by the time shown (`playedBy`).
  */
-export function withHandedOut(plays: readonly CardPlay[]): readonly CardPlay[] {
+export function withHandedOut(plays: readonly CardPlay[], casts: readonly CardPlay[] = plays): readonly CardPlay[] {
   const counts = new Map<Id, number>();
-  for (const p of plays) if (p.handedBack) counts.set(p.handedBack.by, (counts.get(p.handedBack.by) ?? 0) + 1);
+  for (const p of casts) if (p.handedBack) counts.set(p.handedBack.by, (counts.get(p.handedBack.by) ?? 0) + 1);
   if (!plays.some((p) => counts.has(p.id))) return plays;
   return plays.map((p) => (counts.has(p.id) ? { ...p, handedOut: counts.get(p.id)! } : p));
 }
+
+/** The plays made at or before `at` (an epoch). */
+export const playedBy = (plays: readonly CardPlay[], at: number): readonly CardPlay[] => plays.filter((p) => Date.parse(p.playedAt) <= at);
 
 /** A payload's `tally` as the counts a play was made on: an object whose values are all non-negative integers, else nothing. */
 function tallyAtOf(raw: unknown): { readonly tallyAt?: Readonly<Record<string, number>> } {
