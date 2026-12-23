@@ -10,8 +10,8 @@
 --   4. my_duels         new: the caller's own characters' decided duels.
 --   5. log_page         my_bans' duel columns in `sources.bans`, and my_duels as `sources.duels`.
 --
--- Locks: after the settlement's advisory lock and its checks, the characters in id order for no key update, before any wallet. A duel's cast holds both sides in id order and then its player's wallet, and a filing or a
--- heart takes a character's row, so none of these can hold what the settlement waits for while waiting for what it holds.
+-- Locks: after the settlement's advisory lock and its checks, the characters in id order for no key update, before any wallet. A duel's cast holds both sides in id order and then its player's wallet, a quote
+-- that may spring a back holds both characters in id order (0512), and a filing or a heart takes a character's row, so none of these can hold what the settlement waits for while waiting for what it holds.
 -- Ways out: a ban ends by itself after banDays, and is appealed (0508); a duel no window decides ends by itself when its window closes; a duel that failed leaves its sides free and its play ended at its own time.
 -- Masks: no read of an owner or a class. A side's sum, its ban and its row are the same whether one player owns both characters or two do, and my_duels answers a player their own characters alone.
 -- Busy instance: the duels are found by the window's opening (duel_sides_by_opens), the sums are one pass over the window's own ledger rows, and the settlement's cost grows with the duels of one window.

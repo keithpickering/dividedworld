@@ -1,6 +1,7 @@
 -- The settlement decides a duel (supabase/migrations/0513_duel_settled.sql; docs/plans/2026-12-21-loser-leaves-town-plan.md, Task 8), beside the plan's 0513-duel-settled.acceptance.sql, which holds the sums' table, the
 -- admin's ends, a failing duel's neighbors, the same window applied again and the caller's own reads. This file holds what that one leaves open:
---   * the three lock orders, run with a holder and dblink: the characters before the wallets and in id order; a cast holding both sides while the settlement pays its player; a pending Turn's character with a side;
+--   * the lock orders, run with a holder and dblink: the characters before the wallets and in id order; a cast holding both sides while the settlement pays its player; a pending Turn's character with a side; a quote that
+--     springs a back between the two sides (0512), whichever of it and the settlement comes first;
 --   * a duel found by its window's opening and not by its play's time, one retuned shorter or longer than the windows (a gap between seasons is the same rule: no window starts in its time), and two windows applied in turn;
 --   * a card whose duel a reseed dropped, banDays written 3.0, a failing duel's alerts and owed entries, and the warn writer switched off after it;
 --   * duel_results' own guards, constraints and grants, and the plan of the lookup by the window's opening;
@@ -68,9 +69,9 @@ begin
     perform pg_sleep(0.025);
   end loop;
 end $$;
--- Sends `stmt` marked `marker` on the connection `conn` as the service role.
-create function pg_temp.send(conn text, marker text, stmt text) returns void language sql as $$
-  select extensions.dblink_send_query(conn, format('select tests.raced(null, %L)', replace(stmt, 'select', 'select /* ' || marker || ' */')));
+-- Sends `stmt` marked `marker` on the connection `conn`, as `who` or, with none, as the service role.
+create function pg_temp.send(conn text, marker text, stmt text, who uuid default null) returns void language sql as $$
+  select extensions.dblink_send_query(conn, format('select tests.raced(%L, %L)', who, replace(stmt, 'select', 'select /* ' || marker || ' */')));
 $$;
 create function pg_temp.answer(conn text) returns text language plpgsql as $$
 declare got text;
@@ -156,6 +157,55 @@ begin
   perform pg_temp.expect(said_s is null and said_c is null, format('a settlement and a cast of its player: the settlement answered %s, the cast %s', coalesce(said_s, 'done'), coalesce(said_c, 'done')));
   perform pg_temp.expect(exists (select 1 from duel_results r where r.play = duel), 'race (iii): the duel was not decided');
   perform pg_temp.expect(exists (select 1 from acts k where k.kind = 'card' and k.character = pg_temp.cid(6) and k.created_at > t0 + interval '3 days'), 'race (iii): the cast wrote no card');
+end $$;
+
+-- (iv) and (v): a quote of a backed post holds the quoter's row and the setter's, in id order (0512), as a cast holds its two. The duel the window decides is between the same two, played by the higher id and tied, so its bans
+-- go against id order.
+do $$
+declare
+  t timestamptz := (select max(ends_at) from settlements); lo integer; first text; duel uuid; said_s text; said_q text; quote text; sprung bigint; quoted bigint;
+begin
+  perform pg_temp.racer(12);
+  foreach first in array array['quote', 'settlement'] loop
+    -- `lo` sets the back, `lo + 1` quotes it.
+    lo := case first when 'quote' then 13 else 15 end;
+    perform pg_temp.racer(lo + 1); perform pg_temp.racer(lo);
+    duel := pg_temp.committed_duel(lo, lo + 1, lo, t, t + interval '1 day');
+    perform tests.commit(format('do $q$ begin perform set_card(%L, %L, %L, %L, %L, 0); end $q$', pg_temp.uid(lo), 'dsxrace', pg_temp.cid(lo), pg_temp.pid(lo), '{}'));
+    quote := format('select post(%L, %L, %L, %L)', '0b513c00-0000-4000-8000-000000000001', pg_temp.cid(lo + 1), 'Quoting you.', pg_temp.pid(lo));
+    perform extensions.dblink_connect('dsx_h', current_setting('kayfabb.scratch_url'));
+    perform extensions.dblink_connect('dsx_s', current_setting('kayfabb.scratch_url'));
+    perform extensions.dblink_connect('dsx_q', current_setting('kayfabb.scratch_url'));
+    perform extensions.dblink_exec('dsx_h', 'begin');
+    if first = 'quote' then
+      -- The quote is first in line for the lower row, and the settlement comes while it waits. One that took the higher row before the lower would hold what the quote takes next.
+      perform * from extensions.dblink('dsx_h', format('select id::text from characters where id = %L for no key update', pg_temp.cid(lo))) as x(n text);
+      perform pg_temp.send('dsx_q', 'dsx_quote' || lo, quote, pg_temp.uid(lo + 1));
+      perform pg_temp.waits('dsx_quote' || lo);
+      perform pg_temp.send('dsx_s', 'dsx_settle' || lo, pg_temp.settle_sql(t, t + interval '1 day', '{}'));
+      perform pg_temp.waits('dsx_settle' || lo);
+    else
+      -- The settlement holds both rows and waits on the wallet it pays; the quote comes while it does.
+      perform * from extensions.dblink('dsx_h', format('select account::text from wallets where account = %L for update', pg_temp.uid(12))) as x(n text);
+      perform pg_temp.send('dsx_s', 'dsx_settle' || lo, pg_temp.settle_sql(t, t + interval '1 day', '{"12": 1}'));
+      perform pg_temp.waits('dsx_settle' || lo);
+      perform pg_temp.send('dsx_q', 'dsx_quote' || lo, quote, pg_temp.uid(lo + 1));
+      perform pg_temp.waits('dsx_quote' || lo);
+    end if;
+    perform extensions.dblink_exec('dsx_h', 'commit');
+    said_s := pg_temp.answer('dsx_s');
+    said_q := pg_temp.answer('dsx_q');
+    perform extensions.dblink_disconnect('dsx_h');
+    perform pg_temp.expect(said_s is null, format('a settlement beside a quote, the %s first: the settlement answered %s', first, said_s));
+    perform pg_temp.expect((select r.caster_ban is not null and r.target_ban is not null from duel_results r where r.play = duel), format('a settlement beside a quote, the %s first: the duel was not decided', first));
+    select count(*) into sprung from acts a where a.kind = 'spring' and a.target_act_id = pg_temp.pid(lo);
+    select count(*) into quoted from acts a where a.kind = 'post' and a.target_act_id = pg_temp.pid(lo);
+    -- post() asks whether its character is banned before it waits, so a quote already waiting may land behind the ban; only a deadlock is this race's to refuse.
+    perform pg_temp.expect(case first when 'quote' then said_q is null and quoted = 1 else coalesce(said_q, '') not like '%deadlock%' end, format('a settlement beside a quote, the %s first: the quote answered %s', first, coalesce(said_q, 'done')));
+    -- The first to hold the rows is the one the other sees: the back springs before the bans, and stays set after them.
+    perform pg_temp.expect(sprung = case first when 'quote' then 1 else 0 end, format('a settlement beside a quote, the %s first: %s springs', first, sprung));
+    t := t + interval '1 day';
+  end loop;
 end $$;
 select tests.unbecome();
 
@@ -439,7 +489,9 @@ begin
     'banlistDuelTied', 'TIED {character}|{card}|{against}|{amount}|{againstAmount}| [url={post}]The post.[/url]') where key = 'copy';
 end $$;
 do $$
-declare a uuid; b uuid; post uuid; got jsonb; play uuid; opens timestamptz; closes timestamptz; w bigint; ban uuid; link text; head text;
+declare
+  a uuid; b uuid; post uuid; got jsonb; play uuid; opens timestamptz; closes timestamptz; w bigint; ban uuid; link text; head text;
+  s uuid; q uuid; back uuid; laid uuid; its_ban uuid; quote uuid;
 begin
   perform pg_temp.world();
   a := pg_temp.fresh('Dsx End A'); b := pg_temp.fresh('Dsx End B');
@@ -447,10 +499,19 @@ begin
   execute format('select play_card(%L, %L, %L, %L, %L, 25, %L, %L, %L)', pg_temp.owner(a), 'dsx', a, b, '{}', '', 'character', post) into got;
   play := (got ->> 'id')::uuid;
   select s.opens, s.closes into opens, closes from duel_sides s where s.play = (got ->> 'id')::uuid and s.character = a;
+  -- A back holding the same card, sprung by a quote before the same window (0512): it is decided beside the cast one, on the same sums, and nothing below but the names and the link may differ.
+  s := pg_temp.fresh('Dsx End S'); q := pg_temp.fresh('Dsx End Q');
+  back := (set_card(pg_temp.owner(s), 'dsx', s, tests.post(s, tests.thread('Dsx back'), 'Backed.'), '{}', 0) ->> 'id')::uuid;
+  perform tests.become(pg_temp.owner(q));
+  perform post((select k.thread from acts k where k.id = back), q, 'Quoting it.', (select k.target_act_id from acts k where k.id = back));
+  perform tests.unbecome();
+  select d.play into laid from duel_sides d where d.character = q;
+  select k.target_act_id into quote from acts k where k.id = laid;
+  perform pg_temp.expect((select k.payload ? 'spring' and k.character = s from acts k where k.id = laid) and (select (d.opens, d.closes) from duel_sides d where d.play = laid and d.character = q) = (select (d.opens, d.closes) from duel_sides d where d.play = (got ->> 'id')::uuid and d.character = a), 'setup: the quote sprang no duel for the same window');
   perform pg_temp.expect(opens > (select max(ends_at) from settlements), 'setup: the cast named a window already settled');
   perform pg_temp.expect(apply_settlement((select max(ends_at) from settlements), opens, '[]') -> 'applied' = 'true', 'the window before the duel''s was not applied');
   perform pg_temp.expect(not exists (select 1 from duel_results r where r.play = (got ->> 'id')::uuid), 'the window the cast was made in decided it');
-  got := apply_settlement(opens, closes, jsonb_build_array(pg_temp.entry('Dsx End A', 250), pg_temp.entry('Dsx End B', 100)));
+  got := apply_settlement(opens, closes, jsonb_build_array(pg_temp.entry('Dsx End A', 250), pg_temp.entry('Dsx End B', 100), pg_temp.entry('Dsx End S', 250), pg_temp.entry('Dsx End Q', 100)));
   w := (got ->> 'settlement')::bigint;
   select r.target_ban into ban from duel_results r where r.play = (pg_temp.cast_play(a)) and r.settlement = w and r.caster = a and r.target = b and r.caster_amount = 250 and r.target_amount = 100 and r.caster_ban is null;
   perform pg_temp.expect(ban is not null, 'the duel of a real cast was not decided against the lower side');
@@ -459,7 +520,18 @@ begin
   head := ban_entry_head(ban);
   perform pg_temp.expect(head = 'LOST Dsx End B|Dsx Duel|Dsx End A|1.00|2.50| [url=' || link || ']The post.[/url]', format('the head is %s', head));
   perform pg_temp.expect((select array_agg(x.account) from alerts x where x.act = ban) = array[pg_temp.owner(b)], 'the ban''s alert is not the banned side''s player''s alone');
+  select r.target_ban into its_ban from duel_results r where r.play = laid and r.settlement = w and r.caster = s and r.target = q and r.caster_amount = 250 and r.target_amount = 100 and r.caster_ban is null;
+  perform pg_temp.expect(its_ban is not null, 'the duel a back sprung was not decided against the lower side');
+  perform pg_temp.expect((select k.payload - array['play_act', 'character', 'until'] #- '{duel,caster}' #- '{duel,target}' from acts k where k.id = its_ban) = (select k.payload - array['play_act', 'character', 'until'] #- '{duel,caster}' #- '{duel,target}' from acts k where k.id = ban),
+    format('the ban of a sprung duel is not a cast one''s: %s', (select k.payload from acts k where k.id = its_ban)));
+  perform pg_temp.expect(banned_until(q) between banned_until(b) - interval '1 minute' and banned_until(b) + interval '1 minute', format('the sprung duel''s ban runs to %s, the cast one''s to %s', banned_until(q), banned_until(b)));
+  perform pg_temp.expect(exists (select 1 from bans_owed o where o.ban_act = its_ban and o.staff = 'dsx-boss'), 'the ban of a sprung duel owes no entry');
+  select '/t/' || p.thread::text || '#post-' || p.seq::text into link from acts p where p.id = quote;
+  head := ban_entry_head(its_ban);
+  perform pg_temp.expect(head = 'LOST Dsx End Q|Dsx Duel|Dsx End S|1.00|2.50| [url=' || link || ']The post.[/url]', format('the head of a sprung duel''s ban is %s', head));
+  perform pg_temp.expect((select array_agg(x.account) from alerts x where x.act = its_ban) = array[pg_temp.owner(q)], 'the alert of a sprung duel''s ban is not the banned side''s player''s alone');
   got := apply_settlement(closes, closes + interval '1 day', jsonb_build_array(pg_temp.entry('Dsx End A', 1)));
+  perform pg_temp.expect((select count(*) from duel_results r where r.play = laid) = 1, 'the next window decided the sprung duel again');
   perform pg_temp.expect((select count(*) from duel_results r where r.play = pg_temp.cast_play(a)) = 1 and (select count(*) from acts k where k.kind = 'ban' and k.payload ->> 'play_act' = pg_temp.cast_play(a)::text) = 1, 'the next window decided it again');
 end $$;
 
