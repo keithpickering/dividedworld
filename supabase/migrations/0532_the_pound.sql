@@ -429,7 +429,7 @@ begin
   select d.closes > now() or d.rests_until > now() into setter_busy from duel_last(f.setter_character) d;
   select d.closes > now() or d.rests_until > now() into quoter_busy from duel_last(f.by_character) d;
   veiled := author_veiled(fd.post);
-  -- Whether either side waits in the Pound (0527): read for every back, beside the other reads, so how long a quote takes says nothing of what is under it.
+  -- Whether either side waits in the Pound (0532): read for every back, beside the other reads, so how long a quote takes says nothing of what is under it.
   f.setter_waiting := waiting(f.setter_character);
   quoter_waiting := waiting(f.by_character);
   f.duel_ok := coalesce(f.window_why is null and f.window_closes is not null
@@ -913,7 +913,7 @@ begin
         if target is not distinct from caster then
           raise exception 'a character cannot play % on itself', kind_of.name using hint = 'kayfabb.refusal', errcode = '22023';
         end if;
-        -- A mask in the Pound earns nothing, so it would nearly always lose (0527). The stay is public, and the words are the same for every caster.
+        -- A mask in the Pound earns nothing, so it would nearly always lose (0532). The stay is public, and the words are the same for every caster.
         if waiting(target) then
           raise exception '% is waiting in the Pound and earns no Aura, so it cannot be in %', target_name, kind_of.name using hint = 'kayfabb.refusal', errcode = '22023';
         end if;
@@ -1211,7 +1211,7 @@ begin
     end if;
     return jsonb_build_object('box', b.id, 'did', 'given', 'why', null, 'open', act_projection(open_id), 'gift', null);
   end if;
-  -- A giver waiting in the Pound casts nothing (0527), so the present goes back, as it does from a retired giver. No reason is written: the words a retired giver's carries would not be true, and this Act is public.
+  -- A giver waiting in the Pound casts nothing (0532), so the present goes back, as it does from a retired giver. No reason is written: the words a retired giver's carries would not be true, and this Act is public.
   if not waiting(b.character) then
     begin
       insert into acts (character, kind, thread, target_act_id, payload)
@@ -1283,7 +1283,7 @@ begin
   if new.kind in ('give_up', 'reclaim') and coalesce(current_setting('kayfabb.pound_writer', true), '') <> 'on' then
     raise exception 'a give_up or a reclaim is written only through give_up and reclaim' using hint = 'kayfabb.refusal', errcode = '42501';
   end if;
-  -- A waiting mask makes no Act (0527): a write that passed played_by before its give-up committed is refused here, as one of a retired mask is. Its player still washes its posts, takes it back, and an announced Turn still lands
+  -- A waiting mask makes no Act (0532): a write that passed played_by before its give-up committed is refused here, as one of a retired mask is. Its player still washes its posts, takes it back, and an announced Turn still lands
   -- (the settlement's announcement is not one written ahead).
   if new.character is not null and new.kind not in ('wash', 'reclaim') and not (new.kind = 'announce' and coalesce(new.payload ->> 'ahead', '') <> 'true') and waiting(new.character) then
     raise exception 'that character is in the Pound; you can take it back from My characters' using hint = 'kayfabb.refusal', errcode = '55000';
@@ -1418,7 +1418,7 @@ begin
   -- (masks_change locks the waiting Turn's row), so the cooldown is read from what took effect.
   perform 1 from characters where id = through for no key update;
   perform 1 from pending_turns where character = through for update;
-  -- Asked again after the lock (0527): a give-up that committed while this waited left a mask that takes no Turn, and a silent one written now would land on it.
+  -- Asked again after the lock (0532): a give-up that committed while this waited left a mask that takes no Turn, and a silent one written now would land on it.
   perform played_by(through, auth.uid());
   -- A committed Turn stands until it takes effect.
   perform committed_turn_refusal(through);

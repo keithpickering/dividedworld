@@ -680,7 +680,7 @@ test('an instance exported and imported into a fresh database is the same instan
         insert into threads (board, title) values (system_board(), 'Season 1: Banlist') returning id into banlist;
         update seasons set banlist_thread = banlist where ends_at is null;
       end;
-      -- The season's Pound thread (0527), which the season names as it does the Banlist.
+      -- The season's Pound thread (0532), which the season names as it does the Banlist.
       perform pound_thread((select id from seasons where ends_at is null));
       -- The open season revealed at its end, as the settlement of its last window would. Its end is after the cast's debuts (this cast debuted now, and the first season
       -- began in 2000), so that the season's results hold the cast, as they did on a database whose seasons an earlier file had carried to the present.
@@ -800,7 +800,7 @@ test('an instance exported and imported into a fresh database is the same instan
     begin
       perform move_mask(moved, to_b, tests.post(moved, t, 'Handed over.'), now());
       insert into pound_stays (character, owner, class_key, act) values (shut, from_a, 'alpha', tests.post(shut, t, 'Given up.'));
-      -- The Acts a leave names are written before its stay: a waiting mask writes none (0527).
+      -- The Acts a leave names are written before its stay: a waiting mask writes none (0532).
       went := tests.post(back, t, 'Given up for a while.'); came := tests.post(back, t, 'Taken back.');
       insert into pound_stays (character, owner, class_key, act) values (back, from_a, 'alpha', went) returning id into stay;
       insert into pound_leaves (stay, how, act) values (stay, 'reclaim', came);

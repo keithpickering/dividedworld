@@ -386,7 +386,7 @@ export interface SpinPlaces {
 export type ActKind = 'post' | 'spin' | 'card' | 'edit' | 'tally' | 'reveal' | 'unmask' | 'move' | 'move_end' | 'move_keep' | 'set' | 'take_back' | 'spring' | 'update' | 'card_end' | 'announce'
   /* The Mod Bots' Acts (supabase/migrations/0104 to 0109): meta acts like a card play, none a place in the thread (`seq` null). */
   | 'visit' | 'visit_join' | 'visit_end' | 'report' | 'report_verdict' | 'intercept' | 'infraction' | 'ban' | 'appeal' | 'appeal_ruling'
-  /* A mask given up to the Pound, and one taken back (0527): each a place in the season's Pound thread, whose payload is empty. */
+  /* A mask given up to the Pound, and one taken back (0532): each a place in the season's Pound thread, whose payload is empty. */
   | 'give_up' | 'reclaim'
   /* A gift to a drive (0153): an Act of the drive's thread on its opening play, no place in the thread (`seq` null). */
   | 'donation'
