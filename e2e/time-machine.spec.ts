@@ -9,8 +9,8 @@ import { throttle } from './throttle.ts';
  * 3. On `Phone` and on `Narrow` (a 240 px area, where the read-out's date drops below its word) no word lies under a read-out box and the boxes stay inside the layer: the strip grows to hold both rows. Its poison is the strip held at 26 px.
  * 4. On the `Picture` stories (Rewound.board.stories.tsx), where the rewind brings back a sign taped over the content area's top border, no read-out box meets the sign, on a wide screen, beside the open Lens and on the
  *    phone, and no word lies under the read-out. Its poison is the read-out held at the area's top (`--dw-tm-top` ignored).
- * 5 to 9 are on the pieces a rewind brought back (docs/plans/2026-12-23-rewind-tape-plan.md, Task 2), the stories of Rewound.board.stories.tsx; each says its poison.
  * 2. On `Played` a link in the words under the tape takes a press: every part of the tape takes no pointer. Its poison is a tape layer that takes the pointer (`pointer-events: auto` on the layer).
+ * 5 to 9 are on the pieces a rewind brought back (docs/plans/2026-12-23-rewind-tape-plan.md, Task 2), the stories of Rewound.board.stories.tsx; each says its poison.
  */
 test.use({ bypassCSP: true, viewport: { width: 1440, height: 1120 } });
 test.beforeEach(({ page }) => throttle(page));
@@ -194,7 +194,7 @@ test('8. the bar\'s focus outline is drawn over the tape', async ({ page }) => {
   expect(focused.over).toBe(focused.bar);
 });
 
-/* Where the bar is too narrow for all of it, the name gives way, then the date drops whole, and nothing leaves the bar. Its poisons are the line held at its width (`flex: none`) and the date left to be cut mid-letter. */
+/* Where the bar is too narrow for all of it, the name gives way, then the date drops whole, then the word (at 320 and 360 px), and nothing leaves the bar. Its poisons are the line held at its width (`flex: none`) and the date left to be cut mid-letter. */
 test('9. a narrow bar keeps "Show post" on it, and its date whole or not at all', async ({ page }) => {
   const dates: Record<number, string> = {};
   for (const width of [320, 360, 390, 600, 640, 700, 800, 1440]) {
