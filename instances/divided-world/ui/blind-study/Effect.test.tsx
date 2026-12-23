@@ -29,7 +29,8 @@ function setup(over: Partial<EffectProps> = {}) {
     show, followed: () => {}, ink: NO_INK, holdScreen: () => {}, holdLandings: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <p>The words of the post.</p>, ...over,
   };
-  return { show, ...render(inPage(<BlindStudyEffect {...props} />)) };
+  const drawn = render(inPage(<BlindStudyEffect {...props} />));
+  return { show, ...drawn, redraw: (next: Partial<EffectProps>) => drawn.rerender(inPage(<BlindStudyEffect {...props} {...next} />)) };
 }
 const last = (show: ReturnType<typeof setup>['show']): CardView => show.mock.calls.filter((c) => c[0] !== null).at(-1)![0]!;
 
@@ -53,6 +54,18 @@ describe('Blind Study', () => {
       expect(last(show)).toMatchObject({ state: 'Totals shown to you', ends: `${endsWords(UP, NOW)} The totals show then.` });
       unmount();
     }
+  });
+
+  test('the words follow the reader and the play while the post is up', () => {
+    const { show, redraw } = setup();
+    expect(last(show).state).toBe('Totals hidden from you');
+    redraw({ reader: { author: true, caster: false } });
+    expect(last(show).state).toBe('Totals shown to you');
+    const later = '2026-11-16T12:00:00Z';
+    redraw({ plays: [play({ ends: later })] });
+    expect(last(show)).toMatchObject({ state: 'Totals hidden from you', ends: `${endsWords(later, NOW)} The totals show then.` });
+    redraw({ plays: [] });
+    expect(show.mock.calls.at(-1)![0]).toBeNull();
   });
 
   test('once the play\'s end has passed it gives no view: the engine says a spent kind\'s heading', () => {
