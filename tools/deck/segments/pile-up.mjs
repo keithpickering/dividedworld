@@ -645,7 +645,8 @@ export async function take(deck) {
       const screen = await ev(SCREEN);
       if (screen?.phase === 'degauss') held = { buf, screen, t: deck.t };
     };
-    const { watched, pointer } = await hunt(deck, { kept, each, on: (key, n) => { say(`channel ${n}: ${key}`); deck.still(`channel ${n}: ${key}`); } });
+    /* This set's second channel is most of Vertical hold's range from its first: at a slower pace it comes clear too late to be left at its first pause. */
+    const { watched, pointer } = await hunt(deck, { kept, pace: 0.55, each, on: (key, n) => { say(`channel ${n}: ${key}`); deck.still(`channel ${n}: ${key}`); } });
     p = pointer;
     deck.assert(`two different clips were watched (${watched.map((w) => w.key).join(', ')})`, watched.length === 2 && watched[0].key !== watched[1].key);
     for (let i = 0; i < 4 * F && (await ev(`${POST}.querySelector('.kb-row-cover .dw-tune') !== null`)); i++) await each(await deck.frame());

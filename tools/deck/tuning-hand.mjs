@@ -36,7 +36,9 @@ export const oursAlone = (deal) => Array.isArray(deal) && deal.length > 0 && dea
 /** The least a channel is watched once it is clear, in seconds. */
 export const WATCH = 3;
 /** How long a pause must still have to run as the dial is turned, in seconds: a channel has gone into the snow by then. */
-export const LEAVE = 0.45;
+export const LEAVE = 0.4;
+/** The longest a channel is watched, in seconds: a wait past this is for a pause the hand came too late for, and stalls the hunt. */
+export const LONGEST = 7;
 /** How far past the first channel the dial runs as it is first caught, and how far past it the reader goes looking the wrong way, as shares of the dial. */
 const PAST = 0.09, ASTRAY = 0.16;
 /** The least snow, as the set draws it (Cover.tsx's `snowShown`), that reads as nothing but static. */
@@ -99,11 +101,11 @@ export function pausesOf(key) {
 
 /**
  * Where in a clip the dial is turned away: in the first pause that has `LEAVE` s still to run once the clip has been watched for `WATCH` s, just as it
- * begins. Throws where the clip has no such pause left. @param {number} clear @param {number[][]} pauses
+ * begins. Throws where the clip has none within `LONGEST` s. @param {number} clear @param {number[][]} pauses
  */
 export function leaveAt(clear, pauses) {
   const next = pauses.find(([from, to]) => to - Math.max(from, clear + WATCH) >= LEAVE - 1e-9);
-  if (!next) throw new Error(`the clip has no pause to leave it in after ${clear + WATCH} s`);
+  if (!next || next[0] > clear + LONGEST) throw new Error(`the clip has no pause to leave it in from ${clear + WATCH} to ${clear + LONGEST} s`);
   return Math.max(clear + WATCH, next[0]);
 }
 
@@ -145,11 +147,12 @@ export const SEAM_MOST = 16;
 /**
  * The hunt, filmed, from the set as it opened to the lock. Asserts of each channel watched that its clip plays, that it is clear and rests whole, and that it
  * was watched for `WATCH` s or more. Returns what was watched, in order.
- * @param {any} deck @param {{ kept: any, seed?: number, second?: 'watch' | 'roll past', each?: (buf: any) => Promise<void>, on?: (key: string, n: number) => void | Promise<void> }} options
+ * @param {any} deck @param {{ kept: any, seed?: number, pace?: number, second?: 'watch' | 'roll past', each?: (buf: any) => Promise<void>, on?: (key: string, n: number) => void | Promise<void> }} options
  *   `each` is awaited with every frame filmed; `on` is called while a channel is being watched;
+ *   `pace` is how fast Vertical hold goes a long way, in shares of the dial a second;
  *   `second` is what the reader does with the second channel: watches it as they did the first, or, growing less patient, rolls on over it. `note.caught` holds both keys.
  */
-export async function hunt(deck, { kept, seed = 11, second: secondly = 'watch', each, on }) {
+export async function hunt(deck, { kept, seed = 11, pace = 0.4, second: secondly = 'watch', each, on }) {
   const { cam, fps: F } = deck;
   const road = roadOf(kept);
   const dice = seeded(seed);
@@ -192,7 +195,7 @@ export async function hunt(deck, { kept, seed = 11, second: secondly = 'watch', 
      far the hold is off, tuning.ts's `signal`), and turned home as it gets there, where the roll stops. */
   const settle = async (goal) => {
     const start = await read('Vertical hold'), side = start < goal ? -1 : 1;
-    if (Math.abs(goal - start) > 0.15) await turn('Vertical hold', goal + side * 0.1, 0.4);
+    if (Math.abs(goal - start) > 0.15) await turn('Vertical hold', goal + side * 0.1, pace);
     await reach('Vertical hold');
     let home = false;
     for (let i = 0, next = 0; i < 8 * F; i++) {

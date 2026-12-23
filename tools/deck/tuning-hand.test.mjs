@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { beginnings, clipOf, clipsBeginOnce, LEAVE, leaveAt, oursAlone, pausesIn, roadOf, WATCH } from './tuning-hand.mjs';
+import { beginnings, clipOf, clipsBeginOnce, LEAVE, leaveAt, LONGEST, oursAlone, pausesIn, roadOf, WATCH } from './tuning-hand.mjs';
 import { stage as tuneItOut } from './segments/08-tune-it-out.mjs';
 import { stage as pileUp } from './segments/pile-up.mjs';
 
@@ -63,11 +63,12 @@ test('pausesIn: a stretch far under the loud of a clip is a pause, and a dip too
 
 test('leaveAt: a channel is watched for WATCH s and then to a pause with time to turn away in', () => {
   assert.equal(WATCH, 3);
-  assert.equal(LEAVE, 0.45);
+  assert.deepEqual([LEAVE, LONGEST], [0.4, 7]);
   assert.equal(leaveAt(5, [[2, 3], [6, 6.5], [8.7, 9.5], [12, 13]]), 8.7);
   assert.equal(leaveAt(5, [[7, 9]]), 8, 'in a pause already: at once');
-  assert.equal(leaveAt(5, [[7.5, 8.4], [10, 11]]), 10, 'a pause all but over is no place to leave');
+  assert.equal(leaveAt(5, [[7.5, 8.35], [10, 11]]), 10, 'a pause all but over is no place to leave');
   assert.equal(leaveAt(5, [[8.5, 8.8], [10, 11]]), 10, 'nor is one too short to turn in');
+  assert.throws(() => leaveAt(5, [[12.1, 13]]), /no pause to leave it in/, 'a wait that stalls the hunt');
   assert.throws(() => leaveAt(20, [[7, 9]]), /no pause to leave it in/);
 });
 
