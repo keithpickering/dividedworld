@@ -8,7 +8,8 @@ import { lockTheSet } from './tune-dial.ts';
  */
 test.use({ bypassCSP: true });
 
-const SIZES = [['desktop', { width: 1280, height: 900 }], ['phone', { width: 390, height: 844 }]] as const;
+const DESKTOP = { width: 1280, height: 900 };
+const PHONE = { width: 390, height: 844 };
 const CHANNEL = 'Change the channel!';
 const CURTAIN = 'Open the curtain!';
 const WALL = 'Tag the wall, or scrub it!';
@@ -46,22 +47,34 @@ const tuneIn = async (page: Page) => {
   await lockTheSet(page, set(page), SET);
   await expect(set(page)).toHaveCount(0, { timeout: 10_000 });
 };
+const openCurtain = async (page: Page) => {
+  await curtain(page).click();
+  await expect(post(page).locator('.kb-row-cover')).toHaveCount(0, { timeout: 10_000 });
+};
 
-for (const [name, size] of SIZES) {
-  test(`a set over a curtain over a wall: the tips go from the outside in, at ${name} width`, async ({ page }) => {
-    await open(page, 'pile', size);
-    await expect(set(page)).toBeVisible();
-    await next(page, CHANNEL);
-    await tuneIn(page);
-    await next(page, CURTAIN);
-    await curtain(page).click();
-    await expect(post(page).locator('.kb-row-cover')).toHaveCount(0, { timeout: 10_000 });
-    await next(page, WALL);
-  });
-}
+test('a set over a curtain over a wall: the tips go from the outside in', async ({ page }) => {
+  await open(page, 'pile', DESKTOP);
+  await expect(set(page)).toBeVisible();
+  await next(page, CHANNEL);
+  await tuneIn(page);
+  await next(page, CURTAIN);
+  await openCurtain(page);
+  await next(page, WALL);
+});
+
+test('at a phone\'s width, where the set\'s mark is folded into "+1" and so has no tip, the set still holds the rest back, and the order goes on from the curtain', async ({ page }) => {
+  await open(page, 'pile', PHONE);
+  await expect(set(page)).toBeVisible();
+  await expect(post(page).getByRole('button', { name: '+1 more card played on this post' }).first()).toBeAttached();
+  await none(page, 'the set is over the post');
+  await tuneIn(page);
+  await next(page, CURTAIN);
+  await openCurtain(page);
+  await next(page, WALL);
+});
 
 test('with the set\'s tip closed by its ✕, nothing under the set has a tip until the channel is found', async ({ page }) => {
-  await open(page, 'pile', SIZES[0][1]);
+  await open(page, 'pile', DESKTOP);
   await next(page, CHANNEL);
   await closeTip(page).click();
   await none(page, 'the set is still over the post');
@@ -70,7 +83,7 @@ test('with the set\'s tip closed by its ✕, nothing under the set has a tip unt
 });
 
 test('with nothing shut the tip is for the effect drawn on top, though a wall was played after it', async ({ page }) => {
-  await open(page, 'inks', SIZES[0][1]);
+  await open(page, 'inks', DESKTOP);
   await next(page, INK);
   await closeTip(page).click();
   await next(page, WALL);
