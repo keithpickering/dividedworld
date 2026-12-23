@@ -35,26 +35,26 @@
   {
    "key": "border-3",
    "from": 5.15,
-   "seconds": 3.62,
+   "seconds": 3.52,
    "seam": 9,
-   "until": 12.37
+   "until": 12.27
   },
   {
    "key": "island-2",
    "from": 4.3,
-   "seconds": 3.12,
-   "seam": 8,
-   "until": 22.43
+   "seconds": 3.02,
+   "seam": 7,
+   "until": 21.57
   }
  ],
- "pictureFoil": 0.94970703125,
+ "pictureFoil": 0.95654296875,
  "id": "08-tune-it-out",
  "seed": "08-tune-it-out",
- "frames": 1861,
+ "frames": 1782,
  "fps": 60,
- "length": 31.016666666666666,
- "peak": 0.7234,
- "wall": 451.5,
+ "length": 29.7,
+ "peak": 0.7154,
+ "wall": 513.3,
  "stills": [
   {
    "n": 1,
@@ -77,19 +77,19 @@
   {
    "n": 4,
    "label": "false channel 2: a clip playing",
-   "t": 20.317,
+   "t": 19.55,
    "file": ".runs/deck/stills/08-tune-it-out-4.png"
   },
   {
    "n": 5,
    "label": "the station: the post on the screen as the lock comes",
-   "t": 27.967,
+   "t": 26.65,
    "file": ".runs/deck/stills/08-tune-it-out-5.png"
   },
   {
    "n": 6,
    "label": "end: the post, tuned in",
-   "t": 31.017,
+   "t": 29.7,
    "file": ".runs/deck/stills/08-tune-it-out-6.png"
   }
  ],
@@ -140,79 +140,89 @@
    "t": 8.75
   },
   {
-   "label": "channel 1 is watched for 3.62 s, from 5.15 s of border-3 to a pause in its speech",
+   "label": "the label is off the set while channel 1 is watched",
    "ok": true,
-   "t": 12.367
+   "t": 9.75
+  },
+  {
+   "label": "channel 1 is watched for 3.52 s, from 5.15 s of border-3 to a pause in its speech at 8.65 s",
+   "ok": true,
+   "t": 12.267
   },
   {
    "label": "channel 1 rests whole while it is watched: its seam is at most 9 px from the screen's edge",
    "ok": true,
-   "t": 12.367
+   "t": 12.267
   },
   {
    "label": "channel 2's clip is on the screen and plays (island-2: island-2, paused false)",
    "ok": true,
-   "t": 19.317
+   "t": 18.55
   },
   {
    "label": "channel 2 is clear (the snow is at 0.08066836195712226)",
    "ok": true,
-   "t": 19.317
+   "t": 18.55
   },
   {
-   "label": "channel 2 is watched for 3.12 s, from 4.30 s of island-2 to a pause in its speech",
+   "label": "the label is off the set while channel 2 is watched",
    "ok": true,
-   "t": 22.433
+   "t": 19.55
   },
   {
-   "label": "channel 2 rests whole while it is watched: its seam is at most 8 px from the screen's edge",
+   "label": "channel 2 is watched for 3.02 s, from 4.30 s of island-2 to a pause in its speech at 7.30 s",
    "ok": true,
-   "t": 22.433
+   "t": 21.567
+  },
+  {
+   "label": "channel 2 rests whole while it is watched: its seam is at most 7 px from the screen's edge",
+   "ok": true,
+   "t": 21.567
   },
   {
    "label": "the set locked: its phase left `tuning` while it was on the page",
    "ok": true,
-   "t": 29.017
+   "t": 27.7
   },
   {
    "label": "both dials have moved before the lock: Fine tuning 0.643 to 0.363, Vertical hold 0.252 to 0.836",
    "ok": true,
-   "t": 29.017
+   "t": 27.7
   },
   {
    "label": "the two false channels play different clips (border-3, island-2)",
    "ok": true,
-   "t": 29.017
+   "t": 27.7
   },
   {
    "label": "no station was dealt another clip while it was tuned (border-3, island-2, border-1)",
    "ok": true,
-   "t": 29.017
+   "t": 27.7
   },
   {
-   "label": "the set's picture of the post has the foil on it (95% of it colored)",
+   "label": "the set's picture of the post has the foil on it (96% of it colored)",
    "ok": true,
-   "t": 29.017
+   "t": 27.7
   },
   {
    "label": "the set has gone: the post is the reader's",
    "ok": true,
-   "t": 29.017
+   "t": 27.7
   },
   {
    "label": "the post still wears its Feelin' Fab with the set gone",
    "ok": true,
-   "t": 29.017
+   "t": 27.7
   },
   {
    "label": "the label has gone before the last frame",
    "ok": true,
-   "t": 31.017
+   "t": 29.7
   },
   {
    "label": "no clip starts from its beginning twice (border-3: 1, island-2: 1)",
    "ok": true,
-   "t": 31.017
+   "t": 29.7
   }
  ],
  "errors": []

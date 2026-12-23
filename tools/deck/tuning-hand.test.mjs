@@ -35,8 +35,8 @@ test('roadOf: a set laid out any other way is refused, saying what is wrong with
 });
 
 test("the two takes' seeds deal the owner's cartoons alone, laid out for the hunt", () => {
-  /* How many throws the page has made when each take's set deals: segments/pile-up.mjs says why its is 83. */
-  for (const { chance, before } of [{ ...tuneItOut, before: 0 }, { ...pileUp, before: 83 }]) {
+  /* How many throws the page has made when each take's set deals: segments/pile-up.mjs says why its is 81. */
+  for (const { chance, before } of [{ ...tuneItOut, before: 0 }, { ...pileUp, before: 81 }]) {
     const random = seededRng(chance);
     for (let i = 0; i < before; i++) random();
     const set = fresh(random, 3, settingsOf({}), KEYS);

@@ -51,11 +51,11 @@ const SHEET = JSON.parse(readFileSync(new URL('../../../instances/divided-world/
 const LOOKS = /** @type {[string, string?][]} */ ([...new Map(SHEET.filter((e) => e.look).map((e) => [`${e.look} ${e.mode ?? ''}`, e.mode ? [e.look, e.mode] : [e.look]])).values()]);
 /**
  * `chance` seeds the screens' dice, from which Tune It Out deals the reader's set: one whose deal is the owner's cartoons alone, laid out for the hunt
- * (`roadOf`). The set deals after every throw the page made before it, 83 of them in every run since the wall was first sprayed on; the seed was found
- * offline by dealing each seed there. A change to what lands before the set can change that count: the take then fails on the deal as the set lands, and
- * wants a seed found at the new one.
+ * (`roadOf`). The set deals after every throw the page made before it, and how many those are goes with the seed itself (79, 81 or 83 in the seeds tried,
+ * since the throws set some of the page's timers): `pv-322782` makes 81. It was found by dealing each seed offline at that depth and playing the likely
+ * ones up to the set. A change to what lands before the set can change the count: the take then fails on the deal as the set lands, and wants another seed.
  */
-export const stage = { look: LOOKS[0][0], mode: LOOKS[0][1], chance: 'pile-up-209791' };
+export const stage = { look: LOOKS[0][0], mode: LOOKS[0][1], chance: 'pv-322782' };
 /** The sheet names no post for this take: it films the stage's own thread (tools/deck/segments.test.mjs). */
 export const posts = [];
 /**
