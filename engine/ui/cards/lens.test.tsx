@@ -4657,16 +4657,19 @@ describe('the row of a duel play', () => {
     await waitFor(() => expect(lens).toHaveTextContent(`Ash against Birch, until the settlement of ${dayAndTime(w.closes)}. Whichever earns less Aura in this window is banned for 3 days. A tie bans both.`));
   });
 
-  test('says nothing of the match once an admin has ended it', async () => {
+  test('leaves both postbits of an open page as an admin ends it', async () => {
     const w = await matched();
     const admin = w.fake.seed.account('ad');
     w.fake.seed.admin(admin);
     w.fake.seed.character(admin, 'Cedar', 'face');
     const [above] = await w.fake.effectsAbove([w.ash], null, null);
+    /* Signed in before the page opens: a sign-in under it would draw it afresh. */
     w.fake.signInAs(admin);
-    expect((await w.fake.reverseCard(above!.act.id)).ok).toBe(true);
     renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: duelling, cards: [faceOff] });
-    await screen.findByRole('article', { name: /^Post 1 /u });
-    expect(screen.queryByRole('button', { name: /^Face Off, 1 play\b/u })).toBeNull();
+    const marks = () => screen.queryAllByRole('button', { name: /^Face Off, 1 play\b/u });
+    await waitFor(() => expect(marks()).toHaveLength(2));
+    await waitFor(() => expect(w.fake.broadcast.reachListeners()).toBeGreaterThanOrEqual(2));
+    expect((await w.fake.reverseCard(above!.act.id)).ok).toBe(true);
+    await waitFor(() => expect(marks()).toHaveLength(0));
   });
 });

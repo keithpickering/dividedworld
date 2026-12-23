@@ -130,9 +130,9 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   /* The polls on the posts on screen, taken from each page read and from the poll, ballot and close events heard (polls/store.ts). */
   const polls = useMemo(() => createPolls(() => ++tickets.current), []);
   const mine = useMemo(() => createMine(), []);
-  /* The card plays on the posts on screen (engine/ui/cards/plays.ts), and which cards the instance draws an effect for: only theirs have a state to read. */
   /* The cards that duel: a play of one is kept under both its characters (`homesOf`). */
   const duels = useMemo(() => duelCards(instance), [instance]);
+  /* The card plays on the posts on screen (engine/ui/cards/plays.ts), and which cards the instance draws an effect for: only theirs have a state to read. */
   const plays = useMemo(() => createPlays(duels), [duels]);
   /*
    * The ORIGIN box's own store of plays (docs/plans/2026-11-14-origin-in-page-design.md, section 5): the box's plays are Acts of another thread, so they are not in `plays`, and the page's
