@@ -20,7 +20,7 @@ import { storyWork, useStoryMove } from '../story-moves.ts';
 import type { CardUi } from './types.ts';
 
 type Scene = 'before' | 'during' | 'after';
-type From = 'target' | 'caster';
+type Opener = 'target' | 'caster';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -65,10 +65,10 @@ async function seeded(base: Kayfa, scene: Scene): Promise<World> {
 }
 
 /** Does what a player does: presses the card's mark on the post's author to open its Lens, then unfolds Who. */
-function Opened({ from }: { readonly from: From }) {
+function Opened({ opener }: { readonly opener: Opener }) {
   useStoryMove((run) => {
     if (run.stage === 0) {
-      const post = document.getElementById(from === 'caster' ? 'post-1' : 'post-2');
+      const post = document.getElementById(opener === 'caster' ? 'post-1' : 'post-2');
       const mark = post?.querySelector<HTMLElement>(`.kb-postbit .kb-mark[data-kb-card="${KEY}"]`);
       if (!mark) return false;
       mark.scrollIntoView?.({ block: 'center' });
@@ -80,11 +80,11 @@ function Opened({ from }: { readonly from: From }) {
     if (!fold) return false;
     if (fold.getAttribute('aria-expanded') === 'false') fold.click();
     return true;
-  }, [from], 100);
+  }, [opener], 100);
   return null;
 }
 
-function Story({ scene, from }: { readonly scene: Scene; readonly from: From }) {
+function Story({ scene, opener }: { readonly scene: Scene; readonly opener: Opener }) {
   const base = useKayfa();
   const [world, setWorld] = useState<World | null>(null);
   useEffect(() => {
@@ -104,7 +104,7 @@ function Story({ scene, from }: { readonly scene: Scene; readonly from: From }) 
       <KayfaProvider value={world.kayfa}>
         <PlayerProvider api={world.kayfa.api}>
           <Frame>
-            {scene !== 'after' && <Opened from={from} />}
+            {scene !== 'after' && <Opened opener={opener} />}
             <LoadedThread thread={world.path.slice('/t/'.length)} />
           </Frame>
         </PlayerProvider>
@@ -114,7 +114,7 @@ function Story({ scene, from }: { readonly scene: Scene; readonly from: From }) 
 }
 
 /* `path` gives the story the preview's providers, which the story's own stand over. */
-const meta: Meta<typeof Story> = { title: 'Boards/01 Lens: a duel', component: Story, parameters: { path: '/', layout: 'fullscreen' }, args: { from: 'target' } };
+const meta: Meta<typeof Story> = { title: 'Boards/01 Lens: a duel', component: Story, parameters: { path: '/', layout: 'fullscreen' }, args: { opener: 'target' } };
 export default meta;
 type S = StoryObj<typeof Story>;
 
@@ -125,4 +125,4 @@ export const DuringTheWindow: S = { args: { scene: 'during' } };
 /** The window has closed: the mark is gone from both postbits, and the result is the log's to say. */
 export const AfterTheWindow: S = { args: { scene: 'after' } };
 /** The same duel before its window, opened from the postbit of the character that played it. */
-export const FromTheCaster: S = { args: { scene: 'before', from: 'caster' } };
+export const FromTheCaster: S = { args: { scene: 'before', opener: 'caster' } };
