@@ -200,6 +200,45 @@ describe('the slots of machine moves', () => {
     expect(said(view.container.querySelector('p')!)).toBe('Pulled a slot from the machine');
   });
 
+  describe('a sentence handed a second move of the same slot', () => {
+    type Answers = Awaited<ReturnType<Fake['moveSlots']>>;
+    async function swapped() {
+      const { fake } = world();
+      const slot = await slotOf(fake);
+      const [one, two] = [50, 200].map((percent) => machineMove(fake, 'repriceSlot', { slot, percent })) as [string, string];
+      const answers = { [one]: { card: 'whoops', pack: null, was: 100, price: 50 }, [two]: { card: 'whoops', pack: null, was: 100, price: 200 } };
+      const held = new Map<string, () => void>();
+      vi.spyOn(fake, 'moveSlots').mockImplementation((items) => new Promise<Answers>((resolve) => { held.set(items[0]!.act!, () => resolve(answers)); }) as never);
+      function Swap() {
+        const [n, setN] = useState(0);
+        return <><button type="button" onClick={() => setN(1)}>swap</button><p><MoveSentence kind="repriceSlot" params={{ slot, percent: n === 0 ? 50 : 200 }} boards={[]} tense="done" act={n === 0 ? one : two} /></p></>;
+      }
+      const view = renderIn(fake, <Swap />, { path: '/' });
+      const answer = async (act: string) => { await waitFor(() => expect(held.has(act)).toBe(true)); held.get(act)!(); await settle(); };
+      return { one, two, answer, swap: () => userEvent.click(screen.getByRole('button', { name: 'swap' })), text: () => said(view.container.querySelector('p')!) };
+    }
+
+    test('says nothing of the first one\'s price, and comes to say its own', async () => {
+      const { one, two, answer, swap, text } = await swapped();
+      await answer(one);
+      expect(text()).toBe('Repriced Whoops! to 50% of its price, from 1.00 to 0.50 orbs');
+      await swap();
+      expect(text()).toBe('Repriced a slot to 200% of its price');
+      await answer(two);
+      expect(text()).toBe('Repriced Whoops! to 200% of its price, from 1.00 to 2.00 orbs');
+    });
+
+    test('keeps its own when the first one\'s answer comes late', async () => {
+      const { one, two, answer, swap, text } = await swapped();
+      await waitFor(() => expect(text()).toBe('Repriced a slot to 50% of its price'));
+      await settle();
+      await swap();
+      await answer(two);
+      await answer(one);
+      expect(text()).toBe('Repriced Whoops! to 200% of its price, from 1.00 to 2.00 orbs');
+    });
+  });
+
   test('a card or a pack this build does not list is a slot, with no price', async () => {
     const { fake } = world();
     const slot = await slotOf(fake);

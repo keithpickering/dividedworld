@@ -24,7 +24,6 @@ export function useMoveSlot(kind: string, params: Readonly<Record<string, unknow
   useEffect(() => {
     if (slot === null || key === null) return;
     let live = true;
-    setGot(null);
     void movedSlot(api, { slot, act: act ?? null }).then((answer) => { if (live && answer) setGot({ key, answer }); });
     return () => { live = false; };
   }, [api, slot, act, key]);
