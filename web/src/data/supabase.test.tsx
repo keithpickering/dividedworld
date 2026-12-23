@@ -1761,6 +1761,15 @@ describe('signing in goes through the account function', () => {
     expect(h.log.some((r) => /\/auth\/v1\/(otp|verify|recover|signup|magiclink)/.test(r.url.pathname))).toBe(false);
   });
 
+  it('posts the door\'s shownFor and website with a code request, and neither without one', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/account' ? json({ message: 'ok' }, 202) : undefined));
+    await h.api.requestCode('a@b.c', null, null, null, { shownFor: 4200, website: '' });
+    await h.api.requestCode('a@b.c', null, null);
+    const bodies = h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body as Record<string, unknown>);
+    expect(bodies[0]).toMatchObject({ action: 'requestCode', shownFor: 4200, website: '' });
+    expect('shownFor' in bodies[1]! || 'website' in bodies[1]!).toBe(false);
+  });
+
   it('answers a sign-in Auth refused as barred with the barred answer, signed out, never "try again"', async () => {
     const barred = harness(() => json({ error: 'this account is locked, so it cannot sign in; reach an admin through Contact to appeal', hint: 'kayfabb.barred' }, 403));
     expect(await barred.api.verifyCode('a@b.c', '123456')).toEqual({ ok: true, value: { account: false, barred: { until: undefined } } });
@@ -3283,6 +3292,46 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
     expect(player.to('rpc/admin_jobs')).toHaveLength(0);
   });
 
+  it('reads the links page from admin_links, closes a flag, removes a known link, allows an address and removes one through their functions, and gives a player no page', async () => {
+    const acct = (account: string, characters: string[]) => ({ account, characters });
+    const body = { flags: [{ id: 5, signal: 'network', at: 't', evidence: { sign_ins: 3, days: 30 }, a: acct('x', ['Mira']), b: acct('y', []) }, { id: 4, signal: 'door', at: 't', evidence: {}, a: acct('x', []), b: null }, { id: 3, signal: 'door', at: 't', evidence: {}, opened: false, a: acct('z', []), b: null }], more: true, known: [{ a: acct('p', ['Q']), b: acct('r', []), at: 't' }], allowed: [{ id: 7, address: 'j+x@corp.example', holder: acct('x', ['Mira']), at: 't' }] };
+    const h = harness((r) => {
+      if (r.url.pathname.endsWith('/rpc/is_admin')) return json(true);
+      if (r.url.pathname.endsWith('/rpc/admin_links')) return json(body);
+      if (['close_link_flag', 'remove_known_link', 'allow_door_address', 'remove_address_allowance'].some((f) => r.url.pathname.endsWith(`/rpc/${f}`))) return json(null);
+      return json({}, 404);
+    });
+    expect(await h.api.linksPage()).toEqual(body);
+    expect(await h.api.closeLinkFlag(5, 'known')).toEqual({ ok: true, value: null });
+    expect(h.to('rpc/close_link_flag')[0]?.body).toEqual({ flag: 5, as_: 'known' });
+    expect(await h.api.removeKnownLink('p', 'r')).toEqual({ ok: true, value: null });
+    expect(h.to('rpc/remove_known_link')[0]?.body).toEqual({ a: 'p', b: 'r' });
+    expect(await h.api.allowDoorAddress(4, 'j+x@corp.example')).toEqual({ ok: true, value: null });
+    expect(h.to('rpc/allow_door_address')[0]?.body).toEqual({ flag: 4, address: 'j+x@corp.example' });
+    expect(await h.api.removeAllowedAddress(7)).toEqual({ ok: true, value: null });
+    expect(h.to('rpc/remove_address_allowance')[0]?.body).toEqual({ allowance: 7 });
+    const refused = harness(() => json({ code: '55000', message: 'that flag is not open', hint: 'kayfabb.refusal' }, 400));
+    expect(await refused.api.closeLinkFlag(5, 'dismissed')).toEqual({ ok: false, error: 'that flag is not open' });
+    expect(await refused.api.allowDoorAddress(5, 'a@b.c')).toEqual({ ok: false, error: 'that flag is not open' });
+    const bare = harness((r) => (r.url.pathname.endsWith('/rpc/admin_links') ? json({ flags: [], more: false, known: [] }) : json({}, 404)));
+    expect((await bare.api.linksPage())?.allowed).toEqual([]);
+    const player = harness((r) => (r.url.pathname.endsWith('/rpc/admin_links') ? json(null) : json({}, 404)));
+    expect(await player.api.linksPage()).toBeNull();
+    expect(player.to('rpc/is_admin')).toHaveLength(0);
+  });
+
+  it('asks whether an admin address is set with the one rpc admin_address_set, and gives null for a caller who is not an admin', async () => {
+    const set = harness((r) => (r.url.pathname.endsWith('/rpc/admin_address_set') ? json(true) : json({}, 404)));
+    expect(await set.api.adminAddressSet()).toBe(true);
+    expect(set.to('rpc/admin_address_set')).toHaveLength(1);
+    expect(set.to('rpc/admin_reports')).toHaveLength(0);
+    expect(set.to('rpc/admin_failed_mail')).toHaveLength(0);
+    const unset = harness((r) => (r.url.pathname.endsWith('/rpc/admin_address_set') ? json(false) : json({}, 404)));
+    expect(await unset.api.adminAddressSet()).toBe(false);
+    const player = harness((r) => (r.url.pathname.endsWith('/rpc/admin_address_set') ? json(null) : json({}, 404)));
+    expect(await player.api.adminAddressSet()).toBeNull();
+  });
+
   it('reads the reports screen from admin_reports and admin_failed_mail, sends a decision as decide_report and an approval as decide, and gives a player no page', async () => {
     const A = '00000000-0000-4000-8000-00000000000a';
     const B = '00000000-0000-4000-8000-00000000000b';
@@ -3535,6 +3584,22 @@ describe('a screen in one call', () => {
     const got = await h.api.moveThreadNames([{ thread: T, act: A }, { thread: T, act: null }, { thread: 'nope', act: null }]);
     expect(only(h, 'move_thread_names')).toEqual({ items: [{ thread: T, act: A }, { thread: T, act: null }] });
     expect(got).toEqual({ [A]: { title: 'Best bread', left: C }, [T]: { title: 'Waiting', left: null } });
+  });
+
+  it('move_slots: sends the Act of a landed move and the slot of a waiting one, and maps each by key; a bad id is not sent', async () => {
+    const h = once('move_slots', [{ key: A, card: 'whoops', pack: null, was: 100, price: 50 }, { key: T, card: null, pack: 'booster', was: null, price: null }]);
+    const got = await h.api.moveSlots([{ act: A, slot: 'nope' }, { act: null, slot: T }, { act: 'nope', slot: T }, { act: null, slot: 'nope' }]);
+    expect(only(h, 'move_slots')).toStrictEqual({ items: [{ act: A }, { slot: T }] });
+    expect(got).toEqual({ [A]: { card: 'whoops', pack: null, was: 100, price: 50 }, [T]: { card: null, pack: 'booster', was: null, price: null } });
+  });
+
+  it('move_slots: at most 50 go, and no call is made when nothing is left', async () => {
+    const h = once('move_slots', []);
+    await h.api.moveSlots(Array.from({ length: 51 }, () => ({ act: A, slot: T })));
+    expect((only(h, 'move_slots') as { items: unknown[] }).items).toHaveLength(50);
+    const none = once('move_slots', []);
+    expect(await none.api.moveSlots([{ act: null, slot: 'nope' }])).toEqual({});
+    expect(none.rest()).toHaveLength(0);
   });
 
   it('search_posts and search_threads: send the filters by their column names and the cursor as given, and map the page to camelCase', async () => {

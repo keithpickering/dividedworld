@@ -4,6 +4,7 @@
 -- 2. A hidden slot asked about by a player answers exactly as a uuid that is no slot does.
 -- 3. The grants of write_staff_act, system_line_fill and move_slots.
 -- 4. slotPrice is beside the office stamp; a caller's own slotPrice is not kept; `was` is the admin's price and not an earlier move's; a percent that is not a number adds no key and raises nothing.
+--    A staff post that carries a move's kind is not stamped; a caller's slotPrice is dropped where the slot is not there; a price past the integer limit is held to it, and the move lands.
 -- 5. A kind that does not derive slotName leaves {slotName} alone.
 -- 6. Non-object items, duplicate items and null items raise nothing.
 -- 7. Two machine moves landed by one system_tick: each Act holds its price, and its line and thread title name the card.
@@ -130,6 +131,14 @@ begin
   perform pg_temp.expect(not got ? 'slotPrice', 'no percent: ' || got::text);
   got := pg_temp.payload(pg_temp.move('flashSale', '{"slot": "not-a-uuid", "hours": 24}'));
   perform pg_temp.expect(not got ? 'slotPrice', 'a slot that is no uuid: ' || got::text);
+  got := pg_temp.payload((write_staff_act('mf-boss', 'post', pg_temp.thread('A post'), null, jsonb_build_object('kind', 'flashSale', 'body', 'Words.', 'params', pg_temp.slot('A') || '{"hours": 24}')) ->> 'id')::uuid);
+  perform pg_temp.expect(got ->> 'kind' = 'flashSale' and not got ? 'slotPrice', 'a post is no move: ' || got::text);
+  got := pg_temp.payload(pg_temp.move('flashSale', pg_temp.slot('none') || '{"hours": 24}', '{"slotPrice": {"was": 1, "price": 1}}'));
+  perform pg_temp.expect(not got ? 'slotPrice', 'a caller''s slotPrice where the slot is not there: ' || got::text);
+  update machine_slots set price = 2000000000 where id = pg_temp.id('S');
+  got := pg_temp.payload(pg_temp.move('repriceSlot', pg_temp.slot('S') || '{"percent": 200}')) -> 'slotPrice';
+  perform pg_temp.expect(got = '{"was": 2000000000, "price": 2147483647}', 'a price past the limit: ' || coalesce(got::text, 'none'));
+  update machine_slots set price = 1 where id = pg_temp.id('S');
 end $$;
 
 -- ---- 5. A kind that does not derive slotName ----

@@ -784,8 +784,9 @@ export interface EffectState {
 /**
  * One row of a post's tails (`post_tails`, supabase/migrations/0149_card_writes.sql): what a writing card's play made for one version of its post.
  * Every row of every writing play on the post, in version order then play order, and the same for every reader: `text` is the generated words
- * (null where `failed`, and where `waiting`); `failed` is a flag and never the predicate; `waiting` is a job queued for a version that has no
- * row yet (`createdAt` null). The version is the post's own Act or an edit of it.
+ * (null where `failed`, where `waiting`, and where an admin has hidden the version, whose words the text may repeat: 0532); `failed` is a flag
+ * and never the predicate; `waiting` is a job queued for a version that has no row yet (`createdAt` null). The version is the post's own Act or
+ * an edit of it.
  */
 export interface Tail {
   readonly post: Id;
@@ -1092,6 +1093,14 @@ export interface CharacterCounts {
 export type Tally = Readonly<Record<string, number>>;
 
 /* ------------------------------------------------------------------- the moves ---- */
+
+/** What a machine move's slot sells (a card's key or a pack's), and its price in hundredths as the move landed: `was` the admins' own and `price` the one the move set, both null where the move has no stamp or has not landed. */
+export interface MoveSlot {
+  readonly card: string | null;
+  readonly pack: string | null;
+  readonly was: number | null;
+  readonly price: number | null;
+}
 
 /** A condition on public Acts that ends a move when it is met (engine/system/demands.ts is the catalog of kinds and their plain words). */
 export interface Demand {
@@ -3118,6 +3127,22 @@ export interface AdminJobs {
   readonly vault: { readonly functionsUrl: boolean; readonly jobsKey: boolean };
 }
 
+/** One account on the links page: its id and its characters' names, oldest first (an admin may see who is behind which mask here, and only here). */
+export interface LinkAccount { readonly account: Id; readonly characters: readonly string[] }
+/** An open flag: the signal that raised it, its evidence (`sign_ins` and `days`; `votes`, `of` and `days`; none for the door) and its pair; `b` is null for a door flag, which has one account. */
+export interface LinkFlag {
+  readonly id: number; readonly signal: 'door' | 'network' | 'votes'; readonly at: string;
+  readonly evidence: Readonly<Record<string, number>>; readonly a: LinkAccount; readonly b: LinkAccount | null;
+  /** False for a door flag whose login has signed in and never opened its account (#2014): `a` then has no characters, and the flag can be dismissed or allowed, not marked or acted on. Absent means open. */
+  readonly opened?: boolean;
+}
+/** A pair an admin has said is allowed, and when. */
+export interface KnownLink { readonly a: LinkAccount; readonly b: LinkAccount; readonly at: string }
+/** An address an admin allowed on a door flag, not yet used: it may have a login of its own beside `holder`'s, and when its account opens the two are a known link. */
+export interface AllowedAddress { readonly id: number; readonly address: string; readonly holder: LinkAccount; readonly at: string }
+/** The links page in one read: open flags newest first (`more` where the page was cut), the known links, and the allowed addresses not yet used (none when absent). */
+export interface LinksPage { readonly flags: readonly LinkFlag[]; readonly more: boolean; readonly known: readonly KnownLink[]; readonly allowed?: readonly AllowedAddress[] }
+
 /** The admin queue page (queue_page, 0121); null for a caller who is not an admin. */
 export interface QueuePage {
   readonly queue: Awaited<ReturnType<KayfaApi['adminQueue']>>;
@@ -3159,7 +3184,7 @@ export interface KayfaApi {
   session(): Promise<Session>;
   onSession(listener: (s: Session) => void): () => void;
   /** `next` is the path the player came from, which the emailed link carries back; the server drops one that is not a path on the site. `conduct` is the version of the code of conduct the register form's box agreed to; it rides with the login and the account records it when it opens. */
-  requestCode(email: string, invite: string | null, next: string | null, conduct?: number | null): Promise<Answer<{ readonly message: string; readonly invite?: string }>>;
+  requestCode(email: string, invite: string | null, next: string | null, conduct?: number | null, door?: { readonly shownFor: number; readonly website: string }): Promise<Answer<{ readonly message: string; readonly invite?: string }>>;
   verifyCode(email: string, code: string): Promise<Answer<SignedIn>>;
   /** The link in the same email as the code: `tokenHash` is the `token_hash` the link carries, and a good one signs in exactly as the code does (the same `account`, the same `why`, the same `barred`); a link that does not work is refused with field `link`. */
   verifyLink(tokenHash: string): Promise<Answer<SignedIn>>;
@@ -3242,6 +3267,11 @@ export interface KayfaApi {
   moveNotice(act: Id): Promise<MoveNotice | null>;
   /** STUB (the move band, Task 2). */
   movesNow(acts: readonly Id[]): Promise<readonly MoveNow[]>;
+  /**
+   * The slots the machine moves are about (move_slots, 0523), keyed by the move's Act when it has landed, else by the slot. A landed move answers any signed-in caller; a slot by itself
+   * (a waiting move's) answers only an admin, with no prices. What cannot be read is left out, and the sentence says "a slot".
+   */
+  moveSlots(items: readonly { readonly act: Id | null; readonly slot: Id }[]): Promise<Readonly<Record<Id, MoveSlot>>>;
   /**
    * The caller's own character's apologies, newest first (`my_apologies`, 0133): each one's move, state and when it was written, and when the next may be. Another
    * player's character, or an id that is no one's, reads none. Rejects when it cannot be read.
@@ -3480,6 +3510,18 @@ export interface KayfaApi {
   jobStatus(): Promise<readonly JobRow[]>;
   /** The Jobs page in one read (`admin_jobs`); null for a caller who is not an admin. */
   adminJobs(): Promise<AdminJobs | null>;
+  /** The links page in one read (`admin_links`); null for a caller who is not an admin. */
+  linksPage(): Promise<LinksPage | null>;
+  /** An admin closes an open flag (`close_link_flag`): 'known' needs a second account, records the pair and closes every open flag of it. */
+  closeLinkFlag(flag: number, as: 'dismissed' | 'known' | 'acted'): Promise<Answer<null>>;
+  /** An admin removes a known link, the pair given in either order (`remove_known_link`). */
+  removeKnownLink(a: Id, b: Id): Promise<Answer<null>>;
+  /** An admin lets one exact address, a spelling of a door flag's account's address, have a login of its own, and closes the flag (`allow_door_address`). */
+  allowDoorAddress(flag: number, address: string): Promise<Answer<null>>;
+  /** An admin takes back an allowed address that no account has used yet (`remove_address_allowance`). */
+  removeAllowedAddress(allowance: number): Promise<Answer<null>>;
+  /** Whether `Settings.conduct.adminAddress` is set (`admin_address_set`), the one boolean the admin pages' strip needs; null for a caller who is not an admin. */
+  adminAddressSet(): Promise<boolean | null>;
   /** The reports screen in one read; null for a caller who is not an admin. */
   reportsPage(): Promise<ReportsPage | null>;
   /** An admin decides an open report with one to six outcomes (`decide_report`); each tells the author what it says, the reporter is told the same whatever was decided. */

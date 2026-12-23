@@ -5,7 +5,7 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { viewProblems, wordsProblems, sprungWords, springConditions, pierceWords, cutByWords, shortQuote, readCaughtFate, hiddenWords, lensAbout, LENS_BACK_ABOUT, momentWords, PRESENT_BACK, PRESENT_LABEL, PRESENT_TILE, REWIND_LEGEND, REWIND_NOTHING, STATUS_MAX_WORDS } from './lens-words.ts';
+import { viewProblems, wordsProblems, sprungWords, springConditions, pierceWords, cutByWords, cutWords, surfaceShare, surfaceWords, SURFACE_WORDS, shortQuote, readCaughtFate, hiddenWords, lensAbout, LENS_BACK_ABOUT, momentWords, PRESENT_BACK, PRESENT_LABEL, PRESENT_TILE, REWIND_LEGEND, REWIND_NOTHING, STATUS_MAX_WORDS } from './lens-words.ts';
 import { dayAndTime } from '../characters/format.ts';
 import type { Settings } from '../../rules/types.ts';
 import type { CardPlay, CardView } from './types.ts';
@@ -210,4 +210,26 @@ describe('the article before a card\'s name', () => {
     assert.equal(cutByWords('Overreaction'), 'Ended early by an Overreaction');
     assert.equal(cutByWords('Buzzkill'), 'Ended early by a Buzzkill');
   });
+});
+
+describe('a surface card\'s words', () => {
+  test('are the engine\'s own where the card gives none, and the card\'s where it does', () => {
+    assert.deepEqual(surfaceWords(undefined), SURFACE_WORDS);
+    assert.deepEqual(surfaceWords({}), SURFACE_WORDS);
+    const logDraw = { verb: 'tagged', noun: 'tag', nouns: 'tags', surface: 'the wall' };
+    assert.deepEqual(surfaceWords({ logDraw }), { ...logDraw, washVerb: 'washed' });
+    assert.deepEqual(surfaceWords({ logDraw, logWash: { verb: 'scrubbed' } }), { ...logDraw, washVerb: 'scrubbed' });
+  });
+  test('a share is whole percents rounded down, and one too small for a percent is under 1%, never 0%', () => {
+    assert.equal(surfaceShare(699, 'the wall'), '6% of the wall');
+    assert.equal(surfaceShare(100, 'the wall'), '1% of the wall');
+    assert.equal(surfaceShare(99, 'the wall'), 'under 1% of the wall');
+    assert.equal(surfaceShare(1, 'the wall'), 'under 1% of the wall');
+    assert.equal(surfaceShare(0, 'the wall'), '0% of the wall');
+    assert.equal(surfaceShare(-500, 'the wall'), '0% of the wall');
+  });
+});
+
+test('a cutting play\'s row names the Gimmick it ended', () => {
+  assert.equal(cutWords('Sugar Coat'), 'Ended the Sugar Coat here early');
 });

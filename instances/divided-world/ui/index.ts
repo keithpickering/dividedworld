@@ -216,8 +216,8 @@ export const wordsRead: Readonly<Record<string, readonly string[]>> = Object.fre
  * The settings beside the economy each reason states, by key in `Settings`: the earning carries each in its params, under the same key,
  * so a settled line is said with the number it was settled under, and a test can retune them as it does `wordsRead`'s.
  */
-/** A key of `Settings` whose value is a number: the only kind a reason's words can state. */
-type NumberSetting = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings];
+/** A key of `Settings` whose value is a number: the only kind a reason's words can state. `-?` keeps an optional setting (`door`, `linkSignals`) from adding `undefined` to the list. */
+type NumberSetting = { [K in keyof Settings]-?: Settings[K] extends number ? K : never }[keyof Settings];
 export const settingsRead: Readonly<Record<string, readonly NumberSetting[]>> = Object.freeze({
   'tweener.litTheFuse': ['debateDays'],
 });
@@ -360,8 +360,8 @@ export const instanceUi: InstanceUi = Object.freeze({
   sounds,
   /* The glass's sounds: each cue it asks for, to its slot in sounds.ts (glass-sounds.ts). */
   glassSounds,
-  /* The board's click: the slot it plays as a page starts to open (sounds.ts). */
-  boardSounds: { navigate: 'board.navigate' },
+  /* The board's own sounds (sounds.ts): the click, at a move the board starts or a board button that loads, and a post's stamp, which falls 224 ms into its full sound. */
+  boardSounds: { navigate: 'board.navigate', land: { key: 'board.land', still: 'board.land-still', leadMs: 224 } },
   /* The event band's sounds: its five cues and each class's hit, to their slots in sounds.ts (event-band.ts). */
   eventBand,
   /* The play landing's sounds: each flavor's throw and hit, and a card face down's, to their slots in sounds.ts (landing-sounds.ts). */
@@ -378,7 +378,7 @@ export const instanceUi: InstanceUi = Object.freeze({
   proseIcons,
   /* The Strategy Guide's Markdown and Gabe's hint for each class (guide/); tools/check-guide.mjs holds both to the instance. */
   guide: Object.freeze({ markdown: strategyGuide, hints, asides: guideAsides, preload: preloadGuide }),
-  /* The code of conduct (conduct.ts), version 1: the words are the instance's, the page at /conduct the glass's. */
+  /* The code of conduct (conduct.ts), whatever its version: the words are the instance's, the page at /conduct the glass's. */
   conduct,
   /* Where the source can be had (AGPL section 13), the site's terms (restating LICENSE.md) and its credits, which /license lists. */
   licensing: Object.freeze({ source: 'https://github.com/keithpickering/dividedworld', terms: licenseTerms, credits }),

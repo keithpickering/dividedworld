@@ -9,7 +9,8 @@
  * come into view, sent debounced and never lower than what was sent (and never lower on the server either).
  *
  * Live (the thread's channel): on the last page with the reader at the bottom a new Act slides in
- * (not under reduced motion). Otherwise the page never moves by itself: a bar above the HUD says
+ * (not under reduced motion). A post that lands there, the reader's own reply included, plays the
+ * instance's stamp and is shown at the stamp's moment (use-stamp.ts). Otherwise the page never moves by itself: a bar above the HUD says
  * how many are waiting ("3 new posts", or "3 new posts on page 7" from an earlier page) and shows
  * them when clicked, or when the reader gets to the bottom. Tallies and edits update in place. One
  * polite live region says "New post by <name>" once per new post, and nothing about a reaction or
@@ -50,7 +51,6 @@ import { useBoot } from '../boot.tsx';
 import { GlassHostCtx } from '../frame/glass-host.ts';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { FrontDoor } from '../front-door/FrontDoor.tsx';
-import { motionReduced } from '../appearance.ts';
 import { RandomEvent } from '../events/RandomEvent.tsx';
 import { usePlayer } from '../player.tsx';
 import { landPage } from '../shine/landing.ts';
@@ -72,6 +72,8 @@ import { spunCount, spunLoader, type Spun } from '../spin/spun.ts';
 import { createTallies } from './tallies.ts';
 import { createPolls } from '../polls/store.ts';
 import { useShowOpenThread } from './open.tsx';
+import { postLandings } from './post-landing.ts';
+import { useStamp } from './use-stamp.ts';
 import './thread.css';
 import { BoardButton } from '../button/BoardButton.tsx';
 
@@ -635,6 +637,13 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   });
   feedRef.current = feed;
   feedDispatch.current = dispatch;
+  const stamp = useStamp(dispatch);
+  /* The number of the reader's own reply whose page is not shown yet: while this screen is up, the page that holds it takes its stamp, and no other the reader opens first. */
+  const awaited = useRef<number | null>(null);
+  /* Left before that page showed: its stamp is forgotten, so a page of the thread opened soon after does not play it. */
+  useEffect(() => () => { postLandings.take(thread, performance.now()); }, [thread]);
+  /* The first page shown, from the document: a form that made this thread is answered with its stamp here. */
+  useEffect(() => { stamp.opened(thread); }, [stamp.opened, thread]);
 
   /* A page read from the server (a next page, a gap, a move to a page not shown): one request, on the meter. */
   /* How many times the catch-up has been asked to run by a join (both channels joined), and the way to ask it for one more run. */
@@ -784,7 +793,14 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       /* Known before the first post is drawn, so the reply box and the posts' Quote links do not change the page after it. */
       setSystemBoard(page.board ? page.board.isSystem : null);
       setBoardUnread(!page.board);
+      /* The pages shown are replaced, and with them what was waiting to come in. */
+      stamp.cancel();
       dispatch(loadedFrom(page, P, null));
+      /* A reply whose page was not loaded lands here, within the screen already mounted. */
+      if (awaited.current !== null && page.acts.some((a) => a.seq === awaited.current)) {
+        awaited.current = null;
+        stamp.opened(thread);
+      }
       /* The pages shown are replaced, so are the board cards drawn among them: a line of a page no longer shown goes with it (a read that adds a page merges, in readPage). */
       setBoardCards(new Map(page.boardCards.map((c): [Id, Act] => [c.id, c])));
       settle(page, false);
@@ -1151,8 +1167,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
 
   /* At the bottom of the last page, held Acts come in, sliding. */
   useEffect(() => {
-    if (feed.ready && atBottom && feed.tailLoaded && feed.held.size > 0) dispatch({ type: 'release', slide: !motionReduced(), force: false });
-  }, [feed, atBottom]);
+    if (feed.ready && atBottom && feed.tailLoaded && feed.held.size > 0) stamp.release(feed, false);
+  }, [feed, atBottom, stamp.release]);
 
   /* A gap that does not fill (a broadcast that never came) is read from the server. The effect depends
      on where the gap starts and nothing that a live Act changes, so a busy thread does not restart its
@@ -1237,10 +1253,21 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     void api.boardNames().then((names) => { if (live) setBoardNames(names); }, () => { if (live) again = setTimeout(() => setNamesTry((n) => n + 1), Math.min(GAP_FILL_MS * 2 ** namesTry, GAP_RETRY_MAX_MS)); /* as a gap's fill backs off */ });
     return () => { live = false; clearTimeout(again); };
   }, [api, holdsMoves, namesTry]);
+  /* The debuted staff's names, which a nomination's sentence names its nominee by: read once, when the screen first holds a nomination, and asked again as the boards' names are. */
+  const holdsNomination = [...moves.values()].some((m) => m.kind === 'nameSuccessor');
+  const [staffNames, setStaffNames] = useState<ThreadContext['staffNames']>(undefined);
+  const [staffTry, setStaffTry] = useState(0);
+  useEffect(() => {
+    if (!holdsNomination) return;
+    let live = true;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    void api.staffNames().then((names) => { if (live) setStaffNames(names); }, () => { if (live) again = setTimeout(() => setStaffTry((n) => n + 1), Math.min(GAP_FILL_MS * 2 ** staffTry, GAP_RETRY_MAX_MS)); });
+    return () => { live = false; clearTimeout(again); };
+  }, [api, holdsNomination, staffTry]);
   const veiled = useMemo<ReadonlyMap<Id, Veiled>>(() => new Map(veiledHeld.current), [veilTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const context = useMemo<ThreadContext | null>(
-    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, underOf, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, know: ensurePeople, knowAgain, reread, catchUp, observer, quote: canReply ? quote : null, changed } : null),
-    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, underOf, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, ensurePeople, knowAgain, reread, catchUp, observer, canReply, quote, changed],
+    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, know: ensurePeople, knowAgain, reread, catchUp, observer, quote: canReply ? quote : null, changed } : null),
+    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, ensurePeople, knowAgain, reread, catchUp, observer, canReply, quote, changed],
   );
   const shown = useMemo(() => ordered(feed.shown), [feed.shown]);
   /* Each board card goes under the newest shown Act written before it (the first, for one older than every Act shown). */
@@ -1282,16 +1309,22 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     [lastPost, lastPlays, lastRewound, instance],
   );
 
-  /* A reply the player just made: shown at once at the foot, or, when the foot is not loaded, opened at its page. Focus goes to it and the polite region says so. */
-  const posted = async (a: Act) => {
+  /* A reply the player just made: it lands at the foot (use-stamp.ts), or, when the foot is not loaded, its page is opened. Focus goes to it once it shows, and the polite region says so at once.
+     `pressed`: a button sent it, and that press has sounded the click for the move. */
+  const posted = async (a: Act, pressed: boolean) => {
     announcedIds.current.add(a.id);
     setLines((l) => [...l, { key: ++lineKey.current, text: 'Reply posted' }].slice(-ANNOUNCED));
     try { await ensurePeople([a.character]); } catch { /* shown as "A character"; the post is not lost */ }
     enter(a);
     dispatch({ type: 'live', act: a });
     if (a.seq !== null) scrollTo.current = { seq: a.seq, scroll: false, focus: true };
-    if (feedRef.current.tailLoaded) dispatch({ type: 'release', slide: !motionReduced(), force: true });
-    else if (a.seq !== null) navigate(threadHref(thread, pageOf(a.seq, P), a.seq));
+    /* The feed does not hold this Act yet: the release is judged against the one that will. */
+    if (feedRef.current.tailLoaded) stamp.release(feedReducer(feedRef.current, { type: 'live', act: a }), true);
+    else if (a.seq !== null) {
+      awaited.current = a.seq;
+      postLandings.expect(thread, performance.now());
+      navigate(threadHref(thread, pageOf(a.seq, P), a.seq), { clicked: pressed });
+    }
   };
   /* Which kind of board this is, read again after it could not be. */
   const readBoard = async () => {
@@ -1325,9 +1358,9 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const lastPage = pageOf(feed.knownLast, P);
   const waiting = waitingPosts(feed);
   let bar: { readonly href: string | null; readonly text: string } | null = null;
-  /* Whenever posts are held and the screen is not about to show them by itself: at the bottom with no gap it does, and after a gap has waited its time it does not. */
+  /* Whenever posts are held and the screen is not about to show them by itself: at the bottom with no gap it does, and after a gap has waited its time it does not. A release waiting for its stamp is about to show them wherever the reader is. */
   const comesByItself = atBottom && feed.tailLoaded && (gapStart === null || gapWaited !== gapStart);
-  if (waiting && !comesByItself) {
+  if (waiting && !comesByItself && !stamp.coming) {
     const noun = `${waiting.count} new ${waiting.count === 1 ? 'post' : 'posts'}`;
     if (feed.tailLoaded) bar = { href: null, text: noun };
     else {
@@ -1402,7 +1435,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       {systemBoard !== null && (
         <ActIndex.Provider value={index}>
           <ThreadCtx.Provider value={context}>
-            {systemBoard ? <SystemBoardNote /> : <Composer ref={composer} thread={thread} board={summary.board} latest={latest} since={() => feedRef.current.knownLast} onPosted={(a) => void posted(a)} />}
+            {systemBoard ? <SystemBoardNote /> : <Composer ref={composer} thread={thread} board={summary.board} latest={latest} since={() => feedRef.current.knownLast} onPosted={(a, pressed) => void posted(a, pressed)} />}
           </ThreadCtx.Provider>
         </ActIndex.Provider>
       )}

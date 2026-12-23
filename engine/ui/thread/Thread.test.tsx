@@ -3379,9 +3379,10 @@ describe('a reply cut in under its post', () => {
   });
 
   test('is axe clean, nested', async () => {
-    const w = await cutWorld();
+    /* Four posts, not 45: axe's first scan costs by the size of the whole page, and on 45 posts it ran past the test's limit in the mutation check (#2324). */
+    const w = await cutWorld(4);
     openCut(w);
-    const reply = await screen.findByRole('article', { name: 'Post 46 by Pipewrench, cut in under post 3' });
+    const reply = await screen.findByRole('article', { name: 'Post 5 by Pipewrench, cut in under post 3' });
     const found = await axeViolations(reply);
     expect(describeViolations(found)).toBe('');
     expect(await axeViolations(post(3).parentElement!)).toEqual([]);
