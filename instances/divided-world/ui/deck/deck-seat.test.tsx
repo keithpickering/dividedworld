@@ -73,3 +73,72 @@ describe('seatAs', () => {
     expect(deck.seat).toBeNull();
   });
 });
+
+/** The character the HUD plays, as its plate names it (the picker beside it lists every one the account holds). */
+async function playing(name: string) {
+  await waitFor(() => expect(document.querySelector('section[aria-label="Game HUD"] .kb-hud-name')?.textContent).toBe(name), { timeout: 5000 });
+}
+
+describe('seatAs an author', () => {
+  test('signs in as the author and the HUD plays that character, from one author to another of the same account and back from a seat', async () => {
+    const { fake, deck } = await stage();
+    const [a, b] = Object.keys(deck.authors) as [string, string];
+    for (const name of [a, b, a]) {
+      await deck.seatAs(`author:${name}`);
+      expect(deck.seat).toBe(`author:${name}`);
+      expect(await me(fake)).toContain(deck.authors[name]!.character);
+      expect(localStorage.getItem(hudKey(deck.others))).toBe(deck.authors[name]!.character);
+      await playing(name);
+    }
+    await deck.seatAs('snuckles');
+    await playing('Snuckles');
+    await deck.seatAs(`author:${b}`);
+    await playing(b);
+  });
+
+  test('`seatOf` gives a seat or an author its player and character', async () => {
+    const { deck } = await stage();
+    const [a] = Object.keys(deck.authors) as [string];
+    expect(deck.seatOf('accountant')).toEqual(deck.seats['accountant']);
+    expect(deck.seatOf(`author:${a}`)).toEqual(deck.authors[a]);
+  });
+
+  test('a name that is no author is refused, naming the seats and the authors there are, and the seat stays', async () => {
+    const { deck } = await stage();
+    const [a] = Object.keys(deck.authors) as [string];
+    for (const key of ['author:Nobody', 'constructor', 'author:constructor', a]) {
+      await expect(deck.seatAs(key)).rejects.toThrow(new RegExp(`${key.replace('author:', 'author:')}[\\s\\S]*snuckles[\\s\\S]*author:${a}`));
+    }
+    expect(deck.seat).toBeNull();
+  });
+});
+
+describe('the address', () => {
+  /* The story reads the address as its module loads, so it is loaded afresh, with everything it draws with. */
+  async function at(query: string) {
+    window.history.replaceState(null, '', query);
+    vi.resetModules();
+    const [{ default: fresh, Stage: story }, world, index] = await Promise.all([import('./Deck.board.stories.tsx'), import('../../../../engine/ui/test-world.tsx'), import('../../index.ts')]);
+    const fake = world.buildWorld(undefined, index.instance);
+    (fresh.parameters as any).world(fake, index.instance);
+    const Base = fresh.component!;
+    world.renderIn(fake, <Base {...(story.args as object)} />, { instance: index.instance, glass: world.testGlass });
+    await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
+    return window.__kbDeck!;
+  }
+  afterEach(() => { window.history.replaceState(null, '', '/'); });
+
+  test('`world=snapshot` reads world.json, and says so', async () => {
+    const deck = await at('?world=snapshot');
+    expect(deck.read).toBe('snapshot');
+    expect(document.querySelector('[data-deck-world="snapshot"]')).not.toBeNull();
+    expect(Object.keys(deck.authors).sort()).toEqual(['Grok', 'Hotel Mario', 'Johnny', 'Snuckles', 'Spritey']);
+  });
+
+  test('`as=author:<name>` seats that author, the HUD playing it', async () => {
+    const deck = await at('?world=snapshot&as=author:Johnny');
+    expect(deck.seat).toBe('author:Johnny');
+    await playing('Johnny');
+    expect(localStorage.getItem(hudKey(deck.others))).toBe(deck.authors['Johnny']!.character);
+  });
+});
