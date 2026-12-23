@@ -115,6 +115,28 @@ begin
   perform pg_temp.expect(position(pg_temp.fix('a')::text in got::text) = 0, 'the veiled author''s id is in the picture');
 end $$;
 
+-- How often a function has run in this transaction (track_functions is all on the runner's clones).
+create function pg_temp.calls(f text) returns bigint language sql as $$ select coalesce(sum(calls), 0)::bigint from pg_stat_xact_user_functions where funcname = f $$;
+
+-- ---- A point that is an edit's own time shows that edit's version, its words and a wall's places for it ----
+do $$
+declare
+  p uuid := pg_temp.post(); w uuid; d uuid; e uuid; rw uuid; v jsonb;
+  old_place constant jsonb := '{"kind": "image", "version": "x", "n": 0, "src": "a.png", "nth": 0, "x": 0.5, "y": 0.5}';
+  new_place constant jsonb := '{"kind": "image", "version": "x", "n": 0, "src": "b.png", "nth": 0, "x": 0.1, "y": 0.9}';
+begin
+  w := pg_temp.wall(p, pg_temp.m(10));
+  d := pg_temp.draw(w, pg_temp.coats(0, 100), places => jsonb_build_array(jsonb_build_object('grp', 0, 'version', p, 'place', old_place)));
+  e := tests.act(pg_temp.fix('a'), 'edit', pg_temp.fix('t'), '{"body": "Moved words."}', p, clock_timestamp());
+  -- Where the edit put the drawing's group, as edit_post writes it.
+  insert into surface_places (draw, grp, version, place) values (d, 0, e, new_place);
+  rw := pg_temp.rewind(p, (select a.created_at from acts a where a.id = e));
+  v := rewind_view(rw);
+  perform pg_temp.expect(v -> 'version' -> 'current_payload' ->> 'body' = 'Moved words.', format('a point at an edit''s own time shows its words: %s', v -> 'version' -> 'current_payload'));
+  perform pg_temp.expect(pg_temp.layer(v, w) -> 'past' -> 'acts' -> 0 -> 'places' = jsonb_build_array(jsonb_build_object('grp', 0, 'place', new_place)),
+    format('a point at an edit''s own time places the drawing for that edit: %s', pg_temp.layer(v, w) -> 'past' -> 'acts' -> 0 -> 'places'));
+end $$;
+
 -- ---- Parity: the wall without grids (surface_standing) is surface_replay's, at the time of every Act ----
 create function pg_temp.parity(wall uuid, what text) returns void language plpgsql as $$
 declare r record; a surface_replayed; b surface_replayed; sa jsonb; sb jsonb;
@@ -153,22 +175,40 @@ begin
   d5 := pg_temp.draw(w, pg_temp.coats(1000, 100));
   perform pg_temp.parity(w, 'a wall of the new shape');
   perform pg_temp.expect((select count(*) from acts where target_act_id = w and kind = 'wash' and payload -> 'cut' = '[]'::jsonb and jsonb_array_length(payload -> 'takes') > 0) > 0, 'a wash that took coats and uncovered nothing is in the fixture');
+  declare replays bigint := pg_temp.calls('surface_replay'); stands bigint := pg_temp.calls('surface_standing');
+  begin
+    perform pg_temp.rewind((select s.post from surfaces s where s.play = w), clock_timestamp());
+    perform pg_temp.expect(pg_temp.calls('surface_standing') = stands + 1 and pg_temp.calls('surface_replay') = replays,
+      format('a cast on a wall of the new shape replays nothing: %s replays', pg_temp.calls('surface_replay') - replays));
+  end;
   perform pg_temp.expect(not (surface_standing(w, null)).live && array[d1, d2, blank] and (surface_standing(w, null)).live @> array[d3, d4, d5], format('the dead and the empty are gone: %s', (surface_standing(w, null)).live));
 
-  -- A wall that begins in the old shape, then takes the new.
+  -- A wall that begins in the old shape, then takes the new: two old draws and an old wash; new washes that cut and kill the old draws; a back set before 0343 springing late (surface_apply's old shape, as lay_sprung calls it); and washes after it.
   w := pg_temp.wall(pg_temp.post(), pg_temp.m(10));
+  d1 := gen_random_uuid(); d3 := gen_random_uuid();
   perform set_config('kayfabb.surface_writer', 'on', true);
   insert into acts (id, character, kind, thread, target_act_id, payload, created_at)
-  values (gen_random_uuid(), pg_temp.fix('b'), 'draw', pg_temp.fix('t'), w, jsonb_build_object('strokes', '[]'::jsonb, 'cells', repeat('1', 100) || repeat('0', 9900)), pg_temp.m(11)) returning id into d1;
-  insert into acts (character, kind, thread, target_act_id, payload, created_at)
-  values (pg_temp.fix('b'), 'draw', pg_temp.fix('t'), w, jsonb_build_object('strokes', '[]'::jsonb, 'cells', repeat('0', 50) || repeat('1', 100) || repeat('0', 9850)), pg_temp.m(12)),
-         (pg_temp.fix('a'), 'wash', pg_temp.fix('t'), w, jsonb_build_object('strokes', '[]'::jsonb, 'cells', repeat('1', 20) || repeat('0', 9980), 'uncovered', 20, 'cut', '[]'::jsonb), pg_temp.m(13));
+  values (d1, pg_temp.fix('b'), 'draw', pg_temp.fix('t'), w, jsonb_build_object('strokes', '[]'::jsonb, 'cells', repeat('1', 100) || repeat('0', 9900)), pg_temp.m(11)),
+         (d3, pg_temp.fix('b'), 'draw', pg_temp.fix('t'), w, jsonb_build_object('strokes', '[]'::jsonb, 'cells', repeat('0', 50) || repeat('1', 100) || repeat('0', 9850)), pg_temp.m(12)),
+         (gen_random_uuid(), pg_temp.fix('a'), 'wash', pg_temp.fix('t'), w, jsonb_build_object('strokes', '[]'::jsonb, 'cells', repeat('1', 20) || repeat('0', 9980), 'uncovered', 20, 'cut', '[]'::jsonb), pg_temp.m(13));
   perform set_config('kayfabb.surface_writer', '', true);
   perform surface_store(w);
   d2 := pg_temp.draw(w, pg_temp.coats(400, 100));
   perform pg_temp.wash(w, d1, pg_temp.coats(20, 30, 'E'));
+  perform pg_temp.wash(w, d3, pg_temp.coats(50, 100, 'E'));
+  d4 := (surface_apply(w, pg_temp.fix('b'), 'draw', '{"strokes": []}'::jsonb, pg_temp.coats(600, 100), null, null, 4000) ->> 'id')::uuid;
+  perform pg_temp.wash(w, d4, pg_temp.coats(600, 40, 'E'));
+  perform pg_temp.wash(w, d1, pg_temp.coats(0, 100, 'E'));
+  d5 := pg_temp.draw(w, pg_temp.coats(800, 100));
   perform pg_temp.parity(w, 'a wall that began in the old shape');
-  perform pg_temp.expect((surface_standing(w, null)).live @> array[d2] and cardinality((surface_standing(w, null)).live) > 2, format('the old draws are live: %s', (surface_standing(w, null)).live));
+  perform pg_temp.expect((select a.payload ? 'cells' from acts a where a.id = d4), 'the late back''s drawing is of the old shape');
+  perform pg_temp.expect((surface_standing(w, null)).live @> array[d2, d4, d5] and not (surface_standing(w, null)).live && array[d1, d3], format('the old draws are washed off: %s', (surface_standing(w, null)).live));
+  -- Only the Acts before the first of the new shape are replayed cell by cell: coat_cells runs once for each of those three, and for none after.
+  declare cells bigint := pg_temp.calls('coat_cells');
+  begin
+    perform surface_standing(w, null);
+    perform pg_temp.expect(pg_temp.calls('coat_cells') = cells + 3, format('only the old prefix is replayed: %s coat_cells calls for 3 old Acts', pg_temp.calls('coat_cells') - cells));
+  end;
 end $$;
 
 -- ---- A layer with nothing kept has no past key: a picture from before this migration, and a wall card with no surfaces row ----
@@ -225,7 +265,7 @@ end $$;
 do $$
 declare f text;
 begin
-  foreach f in array array['surface_replay(uuid,timestamptz)', 'surface_places_for(uuid,uuid)', 'surface_standing(uuid,timestamptz)', 'rewind_past(uuid,text,timestamptz,uuid)', 'rewind_past_shown(jsonb)', 'lock_rewind_walls_on_act()'] loop
+  foreach f in array array['surface_replay(uuid,timestamptz)', 'surface_places_for(uuid,uuid)', 'surface_standing(uuid,timestamptz)', 'post_version_at(uuid,timestamptz)', 'rewind_past(uuid,text,timestamptz,uuid)', 'rewind_past_shown(jsonb)', 'lock_rewind_walls_on_act()'] loop
     perform pg_temp.expect(not has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute') and not has_function_privilege('service_role', f, 'execute'),
       format('%s is granted to an API role', f));
   end loop;

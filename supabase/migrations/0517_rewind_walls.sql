@@ -4,8 +4,8 @@
 --   1. rewind_layers.past     new column. A wall: {covered, older, acts: [{id, share, places} | {id}]}, the live draws and washes at the point in order. A drive: {drive, total, count, gifts: [ids]}, the latest 20. Null for any other layer, for a
 --                             wall card with no surfaces row, and for every layer of a picture taken before this migration.
 --   2. surface_replay         0456's, with `until`: the Acts at or before it (null, the default, for all). Dropped and made again, since a second signature would make the one-argument calls ambiguous. surface_standing (in 4) gives the same
---                             live list, shares and cover without grids, from what the washes recorded; it calls surface_replay only for a wall with an Act of the old shape.
---   3. surface_places_for     new: a draw's places for a version. surface_places_now (0456), which now asks it for the post's current version.
+--                             live list, shares and cover without grids, from what the washes recorded; it calls surface_replay only for the old-shape Acts a wall began with.
+--   3. surface_places_for     new: a draw's places for a version. surface_places_now (0456) now asks it for the post's current version. post_version_at: new, the version of a post a point shows.
 --   4. rewind_past,           new: what the column holds, and what rewind_view answers from it. take_rewind_picture (0510), filling it.
 --      rewind_past_shown
 --   5. lock_rewind_walls      new: the post's walls are locked before the cast's Act is inserted.
@@ -18,9 +18,9 @@
 -- The walls' lock: a draw or a wash stamps its Act's time under its wall's row lock (surface_apply), and the cast holds only the post's row, so a tag still uncommitted, stamped before the point, could be left out of the picture. So the cast locks
 -- the post's walls `for share` before its Act is inserted: one in flight commits first, and a later one is stamped after the point. It is before the insert because the Act's triggers may take the post's veil-cover lock (the post's author casting),
 -- which a wash takes after its wall's row. No draw or wash takes the post's row for update, so the order (post, walls, veil cover) cannot cycle. A gift is laid under the post's row, as the cast is (donate).
--- Cost at a busy instance's scale: a cast reads each wall's Acts up to the point once and sums what they recorded (surface_standing), linear in the wall's Acts and with no grid; it reads each drive's gifts through acts_donations. rewind_view
--- reads the column by key and projects the Acts it names, as surface_acts does for the live wall. A wall holding an Act of the old shape (before 0456, or a back set before 0343 springing) is replayed cell by cell (surface_replay, some
--- milliseconds an Act): those walls are few, none is made anew, and only such a back adds an old Act. The fifth test reads each eligible surface or drive play's newest Act through acts_target or acts_donations. None scans acts
+-- Cost at a busy instance's scale: a cast reads each wall's Acts up to the point and sums what they recorded (surface_standing), linear in them and with no grid; it reads each drive's gifts through acts_donations. rewind_view reads the column by
+-- key and projects the Acts it names, as surface_acts does for the live wall. The old-shape Acts a wall began with (before 0456) are replayed cell by cell (surface_replay, some milliseconds an Act): a fixed set, which only a back set before 0343
+-- adds to when it springs on a wall with no draw or wash of the new shape yet. The fifth test reads all of a wall's draws and washes (acts_target) and a drive's newest gift (acts_donations) for each eligible play of one. None scans acts
 -- (supabase/tests/0517-rewind-walls.sql).
 
 -- ---- 1. rewind_layers.past ----
@@ -154,42 +154,67 @@ language sql stable security definer set search_path = public, pg_temp as $$
   select surface_places_for(surface_places_now.draw, post_version(surface_places_now.post))
 $$;
 
+-- The version of a post a point shows: the latest edit at or before it, else the post. The picture and rewind_view both ask it.
+create function post_version_at(post uuid, point timestamptz) returns uuid
+language plpgsql stable security definer
+set search_path = public, pg_temp
+set plan_cache_mode = force_generic_plan
+set jit = off
+as $$
+begin
+  return coalesce((select e.id from acts e where e.kind = 'edit' and e.target_act_id = post_version_at.post and e.created_at <= post_version_at.point order by e.created_at desc, e.id desc limit 1), post_version_at.post);
+end $$;
+revoke execute on function post_version_at(uuid, timestamptz) from public, anon, authenticated, service_role;
+
 -- ---- 4. what a layer keeps, and what it answers ----
 
 -- A wall at a point, as surface_replay's rules give it, without grids: its live list, each live draw's painted cells (`rows`, with no coats) and the covered sum. The writer (surface_apply, 0456) makes this possible: a wash's `takes` holds only the
 -- draws it changed and its `cut` only the cells it cleared of each, a draw is live while it has a painted cell and never comes back, and so one surface_prune over the draws still painted gives the list every prune on the way gave.
--- A draw's painted cells at the point are the ones it laid (surface_marks_of's count) less every `took` up to the point. Each payload is read once (jsonb_to_record). A wall holding an Act of the old shape is replayed by surface_replay.
+-- A draw's painted cells at the point are the ones it laid less every `took` up to the point. The Acts of the old shape before the first of the new one have no `cut`: they alone are replayed (surface_replay), and the count goes on from there.
+-- An old draw written after that (a back springing) lays its own cells and no more; an old wash after it, which nothing writes, has the whole wall replayed. Each later payload is read once (jsonb_to_record).
 create function surface_standing(in_play uuid, until timestamptz) returns surface_replayed
 language plpgsql stable security definer set search_path = public, pg_temp set jit = off as $$
 declare
   out surface_replayed;
-  old boolean;
-  order_ uuid[];
-  alive uuid[];
+  base surface_replayed;
+  first_new timestamptz;
+  older boolean;
+  whole boolean;
+  later uuid[];
+  drawn uuid[];
+  laid integer[];
+  took jsonb;
   washes jsonb;
+  alive uuid[];
   pruned surface_live;
 begin
+  select min(k.created_at) into first_new from acts k
+  where k.target_act_id = in_play and k.kind in ('draw', 'wash') and k.created_at <= coalesce(until, 'infinity') and (k.payload ? 'coats' or k.payload ? 'takes');
   with a as materialized (
     select k.id, k.kind, k.created_at, p.*
     from acts k
     cross join lateral (
-      select r.coats is null and r.takes is null as legacy, char_length(replace(replace(r.coats, '0', ''), '1', '')) as laid, jsonb_path_query_array(r.takes, '$[*].draw') as touched, r.cut
-      from jsonb_to_record(k.payload) r(coats text, takes jsonb, cut jsonb)) p
+      select r.coats is null and r.takes is null as old, char_length(case when r.coats is null then replace(r.cells, '0', '') else replace(replace(r.coats, '0', ''), '1', '') end) as laid,
+             jsonb_path_query_array(r.takes, '$[*].draw') as touched, r.cut
+      from jsonb_to_record(k.payload) r(coats text, takes jsonb, cut jsonb, cells text)) p
     where k.target_act_id = in_play and k.kind in ('draw', 'wash') and k.created_at <= coalesce(until, 'infinity')
-  ), took as (
-    select (c ->> 'draw')::uuid as draw, sum((c ->> 'took')::integer) as cells from a cross join lateral jsonb_array_elements(a.cut) c where a.kind = 'wash' group by 1
-  ), painted as (
-    select a.id, a.created_at, (a.laid - coalesce(t.cells, 0))::integer as cells from a left join took t on t.draw = a.id where a.kind = 'draw' and a.laid - coalesce(t.cells, 0) > 0
+  ), counted as materialized (
+    select * from a where not a.old or a.created_at >= first_new
   )
-  select (select coalesce(bool_or(a.legacy), false) from a),
-         (select coalesce(array_agg(a.id order by a.created_at, a.id), '{}') from a),
-         (select coalesce(array_agg(x.id), '{}') from painted x),
-         (select coalesce(jsonb_object_agg(a.id::text, a.touched), '{}'::jsonb) from a where a.kind = 'wash' and jsonb_array_length(a.touched) > 0),
-         (select coalesce(array_agg(row(x.id, null, x.cells)::surface_coat_row order by x.created_at, x.id), '{}') from painted x),
-         (select coalesce(sum(x.cells), 0)::integer from painted x)
-    into old, order_, alive, washes, out.rows, out.covered;
-  if old then return surface_replay(in_play, until); end if;
-  pruned := surface_prune(order_, washes, alive);
+  select exists (select 1 from a where a.old and (first_new is null or a.created_at < first_new)),
+         exists (select 1 from counted c where c.old and c.kind = 'wash'),
+         (select coalesce(array_agg(c.id order by c.created_at, c.id), '{}') from counted c),
+         (select coalesce(array_agg(c.id order by c.id), '{}') from counted c where c.kind = 'draw'),
+         (select coalesce(array_agg(c.laid order by c.id), '{}') from counted c where c.kind = 'draw'),
+         (select coalesce(jsonb_object_agg(t.draw, t.cells), '{}'::jsonb) from (select x ->> 'draw' as draw, sum((x ->> 'took')::integer) as cells from counted c cross join lateral jsonb_array_elements(c.cut) x group by 1) t),
+         (select coalesce(jsonb_object_agg(c.id::text, c.touched), '{}'::jsonb) from counted c where c.kind = 'wash' and jsonb_array_length(c.touched) > 0)
+    into older, whole, later, drawn, laid, took, washes;
+  if whole or (older and first_new is null) then return surface_replay(in_play, until); end if;
+  if older then base := surface_replay(in_play, first_new - interval '1 microsecond'); end if;
+  select coalesce(array_agg(row(x.draw, null, x.cells)::surface_coat_row), '{}'), coalesce(array_agg(x.draw), '{}'), coalesce(sum(x.cells), 0)::integer into out.rows, alive, out.covered
+  from (select d.draw, d.painted - coalesce((took ->> d.draw::text)::integer, 0) as cells
+        from (select b.draw, b.painted from unnest(base.rows) b union all select n.draw, n.painted from unnest(drawn, laid) n(draw, painted)) d) x where x.cells > 0;
+  pruned := surface_prune(coalesce(base.live, '{}') || later, coalesce(base.washes, '{}'::jsonb) || washes, alive);
   out.live := pruned.live;
   out.washes := pruned.washes;
   return out;
@@ -253,8 +278,8 @@ declare
   version uuid;
 begin
   select a.target_act_id, (a.payload ->> 'rewind_at')::timestamptz into on_post, point from acts a where a.id = take_rewind_picture.play;
-  -- The version the picture shows, as rewind_view picks it: the latest edit at or before the point, else the post. A wall's places are that version's.
-  version := coalesce((select e.id from acts e where e.kind = 'edit' and e.target_act_id = on_post and e.created_at <= point order by e.created_at desc, e.id desc limit 1), on_post);
+  -- The version the picture shows: a wall's places are that version's.
+  version := post_version_at(on_post, point);
   insert into rewind_pictures (play) values (take_rewind_picture.play);
   insert into rewind_layers (play, layer, state, saved_at, past)
   select take_rewind_picture.play, r.play, s.state, s.saved_at, rewind_past(r.play, r.card, point, version)
@@ -352,8 +377,7 @@ begin
   point := (k.payload ->> 'rewind_at')::timestamptz;
   select * into on_post from acts a where a.id = k.target_act_id;
   if point is null or not coalesce(post_kind(on_post.kind), false) then return null; end if;
-  select * into v from acts e where e.kind = 'edit' and e.target_act_id = on_post.id and e.created_at <= point order by e.created_at desc, e.id desc limit 1;
-  if v.id is null then v := on_post; end if;
+  select * into v from acts e where e.id = post_version_at(on_post.id, point);
   if exists (select 1 from rewind_pictures r where r.play = k.id) then
     -- Each layer's Act is read by act_projection, whose plan of acts_public the connection keeps already, so no second plan of that view is kept here. The lateral keeps each layer a probe of play_post by key (offset 0 keeps the generic plan from turning it
     -- into a join over the whole table).
