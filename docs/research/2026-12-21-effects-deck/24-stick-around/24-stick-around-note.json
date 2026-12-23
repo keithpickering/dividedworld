@@ -1,11 +1,16 @@
 {
+ "slips": [
+  11.5,
+  37.6,
+  16.9
+ ],
  "id": "24-stick-around",
  "seed": "24-stick-around",
- "frames": 859,
+ "frames": 1140,
  "fps": 60,
- "length": 14.316666666666666,
- "peak": 0.5916,
- "wall": 242,
+ "length": 19,
+ "peak": 0.5906,
+ "wall": 283.7,
  "stills": [
   {
    "n": 1,
@@ -33,14 +38,14 @@
   },
   {
    "n": 5,
-   "label": "the bar half full under the wheel",
-   "t": 12.017,
+   "label": "the bar has slipped back",
+   "t": 15.117,
    "file": ".runs/deck/stills/24-stick-around-5.png"
   },
   {
    "n": 6,
    "label": "broke free: back in the thread",
-   "t": 14.317,
+   "t": 19,
    "file": ".runs/deck/stills/24-stick-around-6.png"
   }
  ],
@@ -76,24 +81,59 @@
    "t": 11
   },
   {
-   "label": "the wheel filled the bar (seen up to 100%) and the reader is free",
+   "label": "haul 1 filled the bar to 36% and did not free the reader",
    "ok": true,
-   "t": 12.917
+   "t": 12.333
+  },
+  {
+   "label": "the bar slipped back between hauls (36% to 25%)",
+   "ok": true,
+   "t": 12.767
+  },
+  {
+   "label": "haul 2 filled the bar to 69% and did not free the reader",
+   "ok": true,
+   "t": 13.767
+  },
+  {
+   "label": "the bar slipped back between hauls (69% to 31%)",
+   "ok": true,
+   "t": 15.117
+  },
+  {
+   "label": "haul 3 filled the bar to 77% and did not free the reader",
+   "ok": true,
+   "t": 16.083
+  },
+  {
+   "label": "the bar slipped back between hauls (77% to 60%)",
+   "ok": true,
+   "t": 16.783
+  },
+  {
+   "label": "one slip lost a good part of the bar (38%)",
+   "ok": true,
+   "t": 17.6
+  },
+  {
+   "label": "the last haul was the hardest (41, 44, 47, 80% a second) and the reader is free",
+   "ok": true,
+   "t": 17.6
   },
   {
    "label": "the reader is back in the thread, the post no longer holding them",
    "ok": true,
-   "t": 13.417
+   "t": 18.1
   },
   {
    "label": "the post they were held on is in view, its words readable",
    "ok": true,
-   "t": 13.417
+   "t": 18.1
   },
   {
-   "label": "the take has sound (peak 0.592)",
+   "label": "the take has sound (peak 0.591)",
    "ok": true,
-   "t": 14.317
+   "t": 19
   }
  ],
  "errors": []
