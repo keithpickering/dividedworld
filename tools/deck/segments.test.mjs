@@ -2,13 +2,17 @@
  * Every take's module exists, exports `take`, and names only posts of its run-sheet entry (docs/plans/2026-12-21-effects-deck-plan.md, Tasks 11 to
  * 15). A segment module says which posts it films in `export const posts`, and writes no other post's id or key into its source. A PR that adds
  * takes appends their ids to SEGMENTS.
+ *
+ * A module filmed on the real posts (the stage it opens has `world: 'snapshot'`) never names the film's own Snuckles: his HUD shows a class made up for
+ * the film, beside the real Snuckles's posts (docs/plans/2026-12-23-deck-real-posts-plan.md, "The two Snuckles"; #2417). The run sheet's own seat
+ * is held by run-sheet.test.ts.
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { alternateFor, onPage, redOf, stripsHold, tagOf, wallPath } from './segments/pile-up.mjs';
-import { readSheet, segmentFile } from './shoot.mjs';
+import { readSheet, segmentFile, stageOf } from './shoot.mjs';
 
 const SEGMENTS = [
   '01-whoops', '02-kick-me', '03-autocorrect', '04-feelin-fab', '05-feelin-glam', '06-steel-chair', '07-whodunnit', '08-tune-it-out',
@@ -19,6 +23,18 @@ const SEGMENTS = [
 
 /** Post keys as a module's source writes them: a snapshot Act id, or a post a take writes itself (`autocorrect-own-1`). */
 const WRITTEN = /(['"`])([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[a-z-]+-own-\d+)\1/g;
+
+/** The film's Snuckles named as a seat in a module's source: the key alone in quotes, or read off an object. `author:Snuckles`, the real one, is neither. */
+const SNUCKLES = /(['"`])snuckles\1|\.snuckles\b/;
+
+/** What is wrong with how a module filmed as `stage` seats the film's Snuckles. @param {string} id @param {{ world?: string, as?: string }} stage @param {string} source */
+function snucklesFaults(id, stage, source) {
+  if (stage.world !== 'snapshot') return [];
+  return [
+    ...(stage.as === 'snuckles' ? [`${id}: its stage opens as the film's Snuckles, on the real posts`] : []),
+    ...(SNUCKLES.test(source) ? [`${id}: its module names the film's Snuckles, on the real posts: use another seat, or 'author:Snuckles'`] : []),
+  ];
+}
 
 const sheet = readSheet();
 for (const id of SEGMENTS) {
@@ -36,6 +52,25 @@ for (const id of SEGMENTS) {
     for (const [, , written] of readFileSync(file, 'utf8').matchAll(WRITTEN)) assert.ok(allowed.has(written), `${file} writes the post ${written}, which ${id}'s entry does not hold`);
   });
 }
+
+test('no module filmed on the real posts seats the film\'s Snuckles', async () => {
+  const faults = [];
+  for (const entry of sheet) {
+    const file = segmentFile(entry.id);
+    if (existsSync(file)) faults.push(...snucklesFaults(entry.id, stageOf(entry, await import(pathToFileURL(file).href)), readFileSync(file, 'utf8')));
+  }
+  assert.deepEqual(faults, []);
+});
+
+test('the film\'s Snuckles in a made-up module on the real posts is caught, however it is named, and the real one is not', () => {
+  const real = { world: 'snapshot' };
+  for (const source of ["await seatAs(deck, 'snuckles');", 'deck.play({ seat: "snuckles" })', "const casters = ['tweener', `snuckles`];", 'd.seats.snuckles.account', "d.seats['snuckles']"]) {
+    assert.match(snucklesFaults('99-made-up', real, source).join(), /names the film's Snuckles/, source);
+    assert.deepEqual(snucklesFaults('99-made-up', {}, source), [], `on the sample: ${source}`);
+  }
+  assert.match(snucklesFaults('99-made-up', { ...real, as: 'snuckles' }, '').join(), /opens as the film's Snuckles/);
+  assert.deepEqual(snucklesFaults('99-made-up', { ...real, as: 'author:Snuckles' }, "await seatAs(deck, 'author:Snuckles'); /* Snuckles's post */"), []);
+});
 
 test('pile-up: a refused card is replaced by the sheet\'s alternate for it, and any other failure is not', () => {
   const entry = sheet.find((e) => e.id === 'pile-up');
