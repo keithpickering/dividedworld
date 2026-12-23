@@ -63,7 +63,7 @@ import { useSponge } from '../sponge/useSponge.ts';
 import { SWEEP_PX_S, sweepStep, type Sweep } from '../whoops/scrub.ts';
 import * as suds from '../whoops/suds.ts';
 import { HOLD_MS, MAX_SAVE_RETRIES, RETRY_AFTER_MS, SUPPRESS_MS, overInk, swipeKind } from '../wiping.ts';
-import { DEFAULT_EM_PX, Wall, groupsOf, hitAt, markKey, paintWall, wallDensity, type Box, type Chunk, type Walker, type WallAct } from './spray.ts';
+import { DEFAULT_EM_PX, Wall, groupsOf, hitAt, markKey, paintWall, wallDensity, type Box, type Chunk, type Walker, type WallAct, type GroupSrc } from './spray.ts';
 import { partsOf, readBody } from './lines.ts';
 import { tileSpot } from './tile.ts';
 import './graffiti.css';
@@ -201,7 +201,10 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     const newer = (c: MChunk) => a.some((x) => x.kind === 'wash' && x.id !== undefined && !(c.sentWashIds ?? NONE).has(x.id));
     const kept = chunks.current.filter((c) => !(c.sent !== undefined && (typeof c.sent === 'string' ? ids.has(c.sent) : newer(c))));
     if (kept.length !== chunks.current.length) { chunks.current = kept; chunkRev.current += 1; }
-    const next = Wall.of(a, { box: b, emPx: emRef.current, measured: (g) => measuredRef.current.get(markKey(g)) ?? null }, chunks.current as readonly Chunk[], had?.wall ?? null, shown);
+    /* The same layout object while the box, the text size and the attachments are: over the same Acts the wall then reads and places nothing again, as a frame of a drawing going on needs. */
+    const layout = had && had.w === b.w && had.h === b.h && had.em === emRef.current && had.rev === revRef.current
+      ? had.wall.layout : { box: b, emPx: emRef.current, measured: (g: GroupSrc) => measuredRef.current.get(markKey(g)) ?? null };
+    const next = Wall.of(a, layout, chunks.current as readonly Chunk[], had?.wall ?? null, shown);
     built.current = { acts: a, w: b.w, h: b.h, em: emRef.current, rev: revRef.current, chunkRev: chunkRev.current, sprayRev, wall: next };
     return next;
   }, [readArrivals, sprayShown]);

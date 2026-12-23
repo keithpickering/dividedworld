@@ -1121,3 +1121,111 @@ describe('a drawing part way on', () => {
     expect(done.groups[0]!.drips.length).toBeGreaterThan(0);
   });
 });
+
+/* A frame of a drawing going on costs what it adds: the field of the wall before is grown, not laid again. */
+describe('a field grows as its drawing goes on', () => {
+  type F = Wall['groups'][number];
+  const inner = (f: F) => f as unknown as { dots: Float32Array; edge: Uint8Array; rim: Uint8Array };
+  const dotsOf = (f: F) => { const l = inner(f).dots; return Array.from({ length: l.length / 7 }, (_, i) => l.slice(i * 7, i * 7 + 7).join(',')).sort(); };
+  /* A line that crosses itself and the next, a dot, and a second group; a group on an image; a draw of the old shape. */
+  const zig: [number, number][] = [[-10, -3], [8, 3], [8, -3], [-6, 3], [-6, -1], [9, 1]];
+  const mixed: G = { ...group(zig, {}, 'fat'), strokes: [{ can: 'red', cap: 'fat', points: zig }, { can: 'cyan', cap: 'stock', points: [[-8, -4], [-2, 4], [2, -4]] }, { can: 'lime', cap: 'skinny', points: [[5, 5]] }, { can: 'black', cap: 'fat', points: [[-12, 1], [12, 1]] }] };
+  const onImage = group([[-0.2, 0], [0, 0.1], [0.25, -0.05]], { at: [0.25, 0.8], unit: 'image', em: 16 }, 'stock', 'pink');
+  const ACTS = [
+    draw('a', mixed, group(SPAN, { at: [0.7, 0.8] }, 'fat', 'orange')),
+    draw('b', onImage),
+    legacy('c', { can: 'purple', cap: 'fat', aspect: 1.5, points: [[0.1, 0.1], [0.5, 0.3], [0.9, 0.12]] }),
+  ];
+  const shares = (n: number, share: number) => new Map(['a', 'b', 'c'].map((id) => [id, share] as const).slice(0, n));
+  const same = (got: Wall, want: Wall, at: string) => {
+    expect(got.groups.length, at).toBe(want.groups.length);
+    want.groups.forEach((w, i) => {
+      const g = got.groups[i]!, here = `${at}, field ${i}`;
+      for (const k of ['core', 'coreColor', 'halo', 'dot'] as const) expect(g[k].join() === w[k].join(), `${k} ${here}`).toBe(true);
+      expect(inner(g).rim.join() === inner(w).rim.join(), `rim ${here}`).toBe(true);
+      expect(dotsOf(g), `dots ${here}`).toEqual(dotsOf(w));
+      const off = inner(w).edge.reduce((most, v, j) => Math.max(most, Math.abs(v - inner(g).edge[j]!)), 0);
+      expect(off, `edge ${here}`).toBeLessThanOrEqual(1);
+      expect(g.drips, `drips ${here}`).toEqual(w.drips);
+    });
+  };
+  /** The most any channel of any pixel differs by. */
+  const apart = (a: Px[], b: Px[]) => a.reduce((most, p, i) => { const q = b[i]!; return Math.max(most, Math.abs(p.a - q.a) * 255, p.a > 0 ? Math.max(Math.abs(p.r - q.r), Math.abs(p.g - q.g), Math.abs(p.b - q.b)) : 0); }, 0);
+
+  test.each([3, 20, 50])('grown in %i uneven steps, it is the field laid at once, cell for cell and on the screen, to the last step', (steps) => {
+    fakeCanvases();
+    const on = layout(), screen = canvasOf();
+    const ctx = screen.getContext('2d') as CanvasRenderingContext2D;
+    let was: Wall | null = null;
+    let first: F[] = [];
+    for (let k = 1; k <= steps; k++) {
+      const shown = shares(3, (k / steps) ** 1.4);
+      const next = Wall.of(ACTS, on, [], was, k === steps ? new Map() : shown);
+      paintWall(ctx, BOX, 1, next);
+      const fresh = Wall.of(ACTS, layout(), [], null, k === steps ? new Map() : shown);
+      same(next, fresh, `step ${k} of ${steps}`);
+      /* The screen is compared at some of the steps: painting a wall afresh is slow here. */
+      if (k % Math.ceil(steps / 10) === 0 || k === steps) expect(apart(buffers.get(screen)!(), paintOn(fresh).px), `pixels at step ${k}`).toBeLessThanOrEqual(3);
+      for (const f of first) expect(next.groups.find((g) => g.draw === f.draw && g.group === f.group), 'the same field, grown').toBe(f);
+      first = [...next.groups];
+      was = next;
+    }
+    expect(was!.groups.some((f) => f.drips.length > 0)).toBe(true);
+    same(was!, Wall.of(ACTS, layout()), 'whole');
+  }, 120_000);
+
+  test('a step draws only what it adds, the last one and its drips too, however much is on', () => {
+    fakeCanvases();
+    const long = [draw('a', group([[-18, -8], [18, -8], [18, 0], [-18, 0], [-18, 8], [18, 8]], {}, 'fat'))];
+    const on = layout(), screen = canvasOf();
+    const ctx = screen.getContext('2d') as CanvasRenderingContext2D;
+    const made = watchCanvases();
+    let was = Wall.of(long, on, [], null, new Map([['a', 0.8]]));
+    paintWall(ctx, BOX, 1, was);
+    let put = 0;
+    for (const c of made) {
+      const g = c.getContext('2d') as unknown as { putImageData: (i: ImageData, x: number, y: number) => void };
+      const real = g.putImageData.bind(g);
+      g.putImageData = (img, x, y) => { put += img.width * img.height; real(img, x, y); };
+    }
+    const field = was.groups[0]!;
+    const area = field.gw * field.gh * field.rs * field.rs;
+    was = Wall.of(long, on, [], was, new Map([['a', 0.82]]));
+    paintWall(ctx, BOX, 1, was);
+    expect(put, 'a step').toBeGreaterThan(0);
+    expect(put, 'a step').toBeLessThan(area / 2);
+    expect(was.groups[0]).toBe(field);
+    was = Wall.of(long, on, [], was, new Map([['a', 0.995]]));
+    paintWall(ctx, BOX, 1, was);
+    put = 0;
+    was = Wall.of(long, on, [], was);
+    paintWall(ctx, BOX, 1, was);
+    expect(was.groups[0]).toBe(field);
+    expect(field.drips.length).toBeGreaterThan(0);
+    expect(put, 'the last step').toBeLessThan(area);
+  });
+
+  test('a press part way has the group laid again, and it ends as the wall built whole with that press', () => {
+    const on = layout();
+    const half = Wall.of(ACTS, on, [], null, shares(1, 0.3));
+    const other = half.groups.find((f) => f.draw === 'b')!;
+    const field = half.groups[0]!;
+    const press = half.press(field.ox - 80, field.oy - 30)!;
+    expect(press).not.toBeNull();
+    const chunks = [{ draw: press.draw, group: press.group, presses: [[press.u, press.v] as const] }];
+    const more = Wall.of(ACTS, on, chunks, half, shares(1, 0.6));
+    expect(more.groups[0]).not.toBe(field);
+    expect(more.groups.find((f) => f.draw === 'b'), 'another draw keeps its field').toBe(other);
+    same(more, Wall.of(ACTS, layout(), chunks, null, shares(1, 0.6)), 'pressed');
+    same(Wall.of(ACTS, on, chunks, more), Wall.of(ACTS, layout(), chunks), 'pressed, whole');
+  });
+
+  test('over the same Acts on the same layout, the groups are not read or placed again', () => {
+    const measured = vi.fn(() => null);
+    const on = layout({ measured });
+    const before = Wall.of(ACTS, on, [], null, shares(1, 0.4));
+    const asked = measured.mock.calls.length;
+    Wall.of(ACTS, on, [], before, shares(1, 0.6));
+    expect(measured.mock.calls.length).toBe(asked);
+  });
+});

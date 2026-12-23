@@ -41,7 +41,8 @@
  *
  * **Sprayed on** (docs/plans/2026-12-23-graffiti-spray-on-plan.md, Task 1). `shown` gives the share of a draw's path that is on. A group part way on is the whole group's field (its grid, its
  * placement and its grain) with less laid in it, so nothing that is on ever moves or changes: the mist and the speckle are the whole strokes' dots, those past the path's end left out. It
- * has no drips until its draw is whole.
+ * has no drips until its draw is whole. A frame costs what it adds: the wall built over the one before grows that field (`Field.grow`), laying only the new length of path and drawing
+ * only the cells it changed, until the drips that make it whole. A field with a wash or a press on it is laid again instead.
  *
  * **Legacy.** A draw of the old shape (`{ strokes }`, in shares of the box with an aspect) is one group at its shares, its strokes at their old widths
  * (`CAPS`), laid as a 2-coat group; its units are shares of the box.
@@ -252,6 +253,23 @@ const DOT = 7;
 /** How much of a group of a draw still going on is laid (`sprayedTo`'s strokes for it): the whole strokes are the group's own objects, and the one the path ends in is a shorter copy. */
 type On = readonly SrcStroke[];
 
+/** A dot waiting for its stroke's path to reach it: how far along the path (px), the strength it gives its cell, and its `DOT` numbers. */
+const PENDING = 2 + DOT;
+
+/** The stroke the path is in: how many points of it are laid and the last of them, how far along it that is, the cells it has coated, and its dots. */
+interface Tip { n: number; last: readonly [number, number]; upto: number; readonly mask: Uint8Array; readonly cells: Rect; readonly pending: readonly number[] }
+
+/** What a field still going on keeps to be grown: its strokes whole, in px, how many are wholly laid, the one the path is in, and the drips the group will have. */
+interface Growing { readonly strokes: readonly PxStroke[]; readonly hung: readonly Omit<PxDrip, 'root'>[]; readonly pxOf: (p: Pt) => [number, number]; done: number; tip: Tip | null }
+
+const lengthPx = (pts: readonly (readonly [number, number])[], k: number): number => pts.reduce((sum, p, i) => (i === 0 ? 0 : sum + Math.hypot(p[0] - pts[i - 1]![0], (p[1] - pts[i - 1]![1]) / k)), 0);
+
+/** The cells holding all of `a` and `b`; either may be none. */
+const union = (a: Rect | null, b: Rect | null): Rect | null => (!a ? b : !b ? a : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
+
+/** A bitmap is brought up to date by tiles this many cells square: what changed may be far apart (the drips of a finished drawing), and only where it changed is drawn. */
+const TILE = 16;
+
 /** One group's grid: coats, mist and speckle over the group's own bounds on this screen, and the edge of its lines at `rs` raster px to a cell. */
 export class Field {
   /** Where the group's origin is on this screen, and how many px a unit of its is across and down. */
@@ -273,10 +291,14 @@ export class Field {
   private readonly depthMax: number;
   /** A cell no line's core covers that a line's edge still reaches: the fringe, drawn as the strongest core beside it is. */
   private readonly rim: Uint8Array;
-  /** The mist's and the speckle's dots, `DOT` numbers each. */
+  /** The mist's and the speckle's dots, `DOT` numbers each: the used part of `store`, which grows ahead of them. */
   private dots = new Float32Array(0);
-  /** The drips of the field's stock and fat lines: decoration, in no cell and no count. */
-  readonly drips: readonly PxDrip[];
+  private store = new Float32Array(0);
+  private dotCount = 0;
+  /** The drips of the field's stock and fat lines: decoration, in no cell and no count. None while the field's draw is going on. */
+  drips: readonly PxDrip[] = [];
+  /** What it takes to grow the field, while its draw is going on; null once it is whole. */
+  private growing: Growing | null = null;
   /** How many times a pass of this field was drawn into its bitmap: a repaint with nothing pressed adds none. */
   rasters = 0;
   /** What was done to the field since it was laid, as `Wall.of` would replay it: a press is `[0, x, y, radius]`, a legacy cut `[1, k, rw, margin, n, ...x, y]`. */
@@ -284,8 +306,8 @@ export class Field {
   private readonly sprites: (HTMLCanvasElement | null)[] = [null, null];
   private readonly stale = [true, true];
   private readonly drawn = [false, false];
-  /** What each pass's bitmap is behind by: the cells (first and last, across and down, in the field) changed since it was drawn, or all of them. A press redraws only those, and the cells around them its smoothing reaches. */
-  private readonly behind: ('all' | Rect | null)[] = ['all', 'all'];
+  /** What each pass's bitmap is behind by: the tiles holding the cells changed since it was drawn, and those around them its smoothing reaches, or all of it. */
+  private readonly behind: ('all' | Set<number>)[] = ['all', 'all'];
 
   /** Where a group's origin is on this screen, and how many px a unit of it is across and down. */
   static frameOf(src: GroupSrc, spot: Spot, box: Box): { ox: number; oy: number; sx: number; sy: number } {
@@ -293,7 +315,7 @@ export class Field {
   }
 
   /** `on` is what of the group is laid, where its draw is still going on: everything else here (bounds, palette, grain) is the whole group's. */
-  constructor(src: GroupSrc, spot: Spot, private readonly layout: Layout, on?: On) {
+  constructor(src: GroupSrc, spot: Spot, private readonly layout: Layout, on?: On, dry = on !== undefined, readonly base: string | null = null) {
     const { box } = layout;
     this.draw = src.draw; this.group = src.index; this.act = src.act; this.legacy = src.legacy; this.scale = spot.scale;
     ({ ox: this.ox, oy: this.oy, sx: this.sx, sy: this.sy } = Field.frameOf(src, spot, box));
@@ -340,25 +362,78 @@ export class Field {
     this.coreColor = new Uint8Array(n); this.touched = new Uint8Array(n); this.rim = new Uint8Array(n);
     this.edge = new Uint8Array(n * this.rs * this.rs);
     this.depthMax = Math.max(0.5, ...strokes.map((s) => s.r));
-    if (n > 0) {
-      const list: number[] = [];
-      src.strokes.forEach((given, i) => {
-        const s = strokes[i]!;
-        if (!on) this.lay(s, list);
-        else if (i < on.length) this.lay(on[i] === given ? s : { ...s, pts: on[i]!.points.map(pxOf) }, list, s);
-      });
-      this.dots = Float32Array.from(list);
-      /* The fringe: a cell with no core that some line's edge still reaches. */
+    this.growing = { strokes, hung, pxOf, done: 0, tip: null };
+    this.advance(src, on, dry);
+  }
+
+  /**
+   * Whether `on` is a later place on the path than the field is at, so that it can be grown to it: the field is still going on, nothing was pressed or washed on it,
+   * and every stroke, or part of one, that it has is in `on`.
+   */
+  canGrow(src: GroupSrc, on: On | undefined): boolean {
+    const g = this.growing;
+    if (!g || this.log.length > 0) return false;
+    const upTo = on ? on.length : src.strokes.length;
+    const part = on !== undefined && upTo > 0 && on[upTo - 1] !== src.strokes[upTo - 1];
+    if (upTo < g.done || (part && upTo === g.done)) return false;
+    if (!g.tip) return true;
+    if (upTo === g.done) return false;
+    return !(part && upTo === g.done + 1 && lengthPx(on![g.done]!.points.map(g.pxOf), g.strokes[g.done]!.k) < g.tip.upto - 1e-6);
+  }
+
+  /** Lays what `on` has past what the field holds (all of it for none), and, where the draw is whole (`dry` false), the drips; only the cells that changed are drawn again. */
+  grow(src: GroupSrc, on: On | undefined, dry: boolean): void { this.advance(src, on, dry); }
+
+  private advance(src: GroupSrc, on: On | undefined, dry: boolean): void {
+    const g = this.growing!;
+    let changed: Rect | null = null;
+    const upTo = on ? on.length : src.strokes.length;
+    while (this.gw * this.gh > 0 && g.done < upTo) {
+      const i = g.done, whole = g.strokes[i]!;
+      const part = on !== undefined && on[i] !== src.strokes[i];
+      const pts = part ? on[i]!.points.map(g.pxOf) : whole.pts;
+      const tip = (g.tip ??= this.start(whole));
+      /* The path already laid ends at the tip, which lies on the segment to the next point: from there on. */
+      const run = tip.n === 0 ? pts : [tip.last, ...pts.slice(tip.n - 1)];
+      changed = union(changed, this.lay(whole, run, tip));
+      const upto = part ? lengthPx(pts, whole.k) : Infinity;
+      changed = union(changed, this.sprinkle(tip, upto));
+      if (part) { tip.n = pts.length; tip.last = pts.at(-1)!; tip.upto = upto; break; }
+      g.tip = null;
+      g.done += 1;
+    }
+    this.dots = this.store.subarray(0, this.dotCount);
+    /* The fringe: a cell with no core that some line's edge still reaches. */
+    if (changed) {
       const per = this.rs * this.rs, row = this.gw * this.rs;
-      for (let i = 0; i < n; i++) {
+      for (let cy = changed[1]; cy <= changed[3]; cy++) for (let cx = changed[0]; cx <= changed[2]; cx++) {
+        const i = cy * this.gw + cx;
+        this.rim[i] = 0;
         if (this.core[i]! >= CLEAN) continue;
-        const gx = (i % this.gw) * this.rs, gy = Math.floor(i / this.gw) * this.rs;
+        const gx = cx * this.rs, gy = cy * this.rs;
         for (let k = 0; k < per; k++) if (this.edge[(gy + Math.floor(k / this.rs)) * row + gx + (k % this.rs)]! > 0) { this.rim[i] = 1; break; }
       }
     }
-    /* A drip hangs from the inked cell nearest its root point (a group placement shrank to a few px may have none under it); one with no paint near is dropped. */
-    this.drips = (on ? [] : hung).flatMap((d) => { const root = this.rootOf(d.x, d.y); return root < 0 ? [] : [{ ...d, root }]; });
+    if (!dry) {
+      /* A drip hangs from the inked cell nearest its root point (a group placement shrank to a few px may have none under it); one with no paint near is dropped. */
+      this.drips = g.hung.flatMap((d) => { const root = this.rootOf(d.x, d.y); return root < 0 ? [] : [{ ...d, root }]; });
+      /* One by one: drips are far apart. */
+      for (const d of this.drips) { const hung = this.cellsOf(d.x - d.bulb - 2, d.y - d.r - 2, d.x + d.bulb + 2, d.y + d.length + 2); if (hung) this.behindBy(hung); }
+      this.growing = null;
+      this.store = this.store.slice(0, this.dotCount);
+      this.dots = this.store;
+    }
+    if (changed) this.behindBy(changed);
   }
+
+  /** The cells of the field under a px box, or none. */
+  private cellsOf(x0: number, y0: number, x1: number, y1: number): Rect | null {
+    const r: Rect = [Math.max(0, Math.floor(x0 / CELL) - this.cx0), Math.max(0, Math.floor(y0 / CELL) - this.cy0), Math.min(this.gw - 1, Math.floor(x1 / CELL) - this.cx0), Math.min(this.gh - 1, Math.floor(y1 / CELL) - this.cy0)];
+    return r[0] <= r[2] && r[1] <= r[3] ? r : null;
+  }
+
+  /** Whether its draw is still going on. */
+  get isGrowing(): boolean { return this.growing !== null; }
 
   /** How many cells the field holds. */
   get cells(): number { return this.gw * this.gh; }
@@ -411,42 +486,75 @@ export class Field {
     return lo <= hi ? [lo, hi] : null;
   }
 
-  /** Lays one stroke: the cells its core covers take `COATS.line` tenths once, its edge is kept at the raster's px, and the mist and the speckle go beside it. */
-  private lay(s: PxStroke, list: number[], whole: PxStroke = s): void {
-    const { pts, r, k, ci } = s;
+  /** Takes up a stroke: the cells its core can cover, and the dots of its whole path, each waiting for the path to reach it. */
+  private start(s: PxStroke): Tip {
+    const { pts, r, k } = s;
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-    const sx0 = Math.max(this.cx0, Math.floor((Math.min(...xs) - r) / CELL)), sx1 = Math.min(this.cx0 + this.gw - 1, Math.ceil((Math.max(...xs) + r) / CELL));
-    const sy0 = Math.max(this.cy0, Math.floor((Math.min(...ys) - r * k) / CELL)), sy1 = Math.min(this.cy0 + this.gh - 1, Math.ceil((Math.max(...ys) + r * k) / CELL));
-    if (sx1 >= sx0 && sy1 >= sy0) {
-      const w = sx1 - sx0 + 1, mask = new Uint8Array(w * (sy1 - sy0 + 1));
-      for (let i = 0; i < pts.length; i++) {
-        const [ax, ay] = pts[Math.max(0, i - 1)]!, [bx, by] = pts[i]!;
-        const x0 = Math.max(sx0, Math.floor((Math.min(ax, bx) - r) / CELL)), x1 = Math.min(sx1, Math.ceil((Math.max(ax, bx) + r) / CELL));
-        const y0 = Math.max(sy0, Math.floor((Math.min(ay, by) - r * k) / CELL)), y1 = Math.min(sy1, Math.ceil((Math.max(ay, by) + r * k) / CELL));
-        const dx = bx - ax, dy = (by - ay) / k, l2 = dx * dx + dy * dy;
-        for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
-          const px = (cx + 0.5) * CELL, py = ((cy + 0.5) * CELL) / k;
-          let t = l2 === 0 ? 0 : ((px - ax) * dx + (py - ay / k) * dy) / l2;
-          t = t < 0 ? 0 : t > 1 ? 1 : t;
-          if (Math.hypot(ax + t * dx - px, ay / k + t * dy - py) <= r) mask[(cy - sy0) * w + cx - sx0] = 1;
-        }
+    const cells: Rect = [Math.max(this.cx0, Math.floor((Math.min(...xs) - r) / CELL)), Math.max(this.cy0, Math.floor((Math.min(...ys) - r * k) / CELL)),
+      Math.min(this.cx0 + this.gw - 1, Math.ceil((Math.max(...xs) + r) / CELL)), Math.min(this.cy0 + this.gh - 1, Math.ceil((Math.max(...ys) + r * k) / CELL))];
+    /* The dots are from the stroke's own seed and whole length, so a dot never moves as the line goes on. */
+    const pending: number[] = [];
+    this.mist(s, pending);
+    this.speckle(s, pending);
+    return { n: 0, last: pts[0]!, upto: -Infinity, mask: new Uint8Array(Math.max(0, cells[2] - cells[0] + 1) * Math.max(0, cells[3] - cells[1] + 1)), cells, pending };
+  }
+
+  /** Lays a length of a stroke: the cells its core newly covers take `COATS.line` tenths, once for the stroke, and its edge is kept at the raster's px. Says which cells it reached. */
+  private lay(s: PxStroke, pts: PxStroke['pts'], tip: Tip): Rect | null {
+    const { r, k, ci } = s;
+    const [sx0, sy0, sx1, sy1] = tip.cells;
+    if (sx1 < sx0 || sy1 < sy0) return null;
+    const w = sx1 - sx0 + 1, { mask } = tip;
+    let reached: Rect | null = null;
+    for (let i = 0; i < pts.length; i++) {
+      const [ax, ay] = pts[Math.max(0, i - 1)]!, [bx, by] = pts[i]!;
+      const x0 = Math.max(sx0, Math.floor((Math.min(ax, bx) - r) / CELL)), x1 = Math.min(sx1, Math.ceil((Math.max(ax, bx) + r) / CELL));
+      const y0 = Math.max(sy0, Math.floor((Math.min(ay, by) - r * k) / CELL)), y1 = Math.min(sy1, Math.ceil((Math.max(ay, by) + r * k) / CELL));
+      const dx = bx - ax, dy = (by - ay) / k, l2 = dx * dx + dy * dy;
+      for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+        const j = (cy - sy0) * w + cx - sx0;
+        if (mask[j]) continue;
+        const px = (cx + 0.5) * CELL, py = ((cy + 0.5) * CELL) / k;
+        let t = l2 === 0 ? 0 : ((px - ax) * dx + (py - ay / k) * dy) / l2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        if (Math.hypot(ax + t * dx - px, ay / k + t * dy - py) > r) continue;
+        mask[j] = 1;
+        const cell = (cy - this.cy0) * this.gw + cx - this.cx0;
+        this.core[cell] = Math.min(COATS.most, this.core[cell]! + COATS.line); this.coreColor[cell] = ci;
       }
-      for (let j = 0; j < mask.length; j++) {
-        if (!mask[j]) continue;
-        const i = (Math.floor(j / w) + sy0 - this.cy0) * this.gw + (j % w) + sx0 - this.cx0;
-        this.core[i] = Math.min(COATS.most, this.core[i]! + COATS.line); this.coreColor[i] = ci;
-      }
-      this.laySkin(s);
+      const wide = r + FEATHER_OUT + CELL;
+      reached = union(reached, this.cellsOf(Math.min(ax, bx) - wide, Math.min(ay, by) - wide * k, Math.max(ax, bx) + wide, Math.max(ay, by) + wide * k));
     }
-    /* The dots are the whole stroke's, from its own seed and length, and those past what is on are left out: a dot never moves as the line goes on. */
-    const upto = whole === s ? Infinity : this.alongOf(s).at(-1)!;
-    this.mist(whole, list, upto);
-    this.speckle(whole, list, upto);
+    this.laySkin(s, pts);
+    return reached;
+  }
+
+  /** Puts on the dots of the stroke going on that its path has newly reached, up to `upto` px along it. Says which cells they touch. */
+  private sprinkle(tip: Tip, upto: number): Rect | null {
+    const { pending, upto: from } = tip;
+    /* A dot is drawn past its own cell: its radius and a px of smoothing. */
+    const wide = MIST.dot[1] + CELL;
+    let reached: Rect | null = null;
+    for (let at = 0; at < pending.length; at += PENDING) {
+      const t = pending[at]!;
+      if (t <= from || t > upto) continue;
+      const x = pending[at + 2]!, y = pending[at + 3]!, cell = pending[at + 8]!;
+      const grid = pending[at + 6] === 0 ? this.halo : this.dot;
+      if (pending[at + 1]! > grid[cell]!) grid[cell] = pending[at + 1]!;
+      if (this.dotCount + DOT > this.store.length) {
+        const more = new Float32Array(Math.max(2 * this.store.length, this.dotCount + pending.length));
+        more.set(this.store);
+        this.store = more;
+      }
+      for (let n = 0; n < DOT; n++) this.store[this.dotCount++] = pending[at + 2 + n]!;
+      reached = union(reached, this.cellsOf(x - wide, y - wide, x + wide, y + wide));
+    }
+    return reached;
   }
 
   /** The depth of the line's edge at each raster px it reaches, kept as the greatest of the field's lines (a byte, `FEATHER_OUT` px outside the edge to `depthMax` inside). */
-  private laySkin(s: PxStroke): void {
-    const { pts, r, k, ci } = s;
+  private laySkin(s: PxStroke, pts: PxStroke['pts']): void {
+    const { r, k } = s;
     const { rs, gw, gh } = this, rpx = CELL / rs, W = gw * rs, H = gh * rs, X0 = this.cx0 * CELL, Y0 = this.cy0 * CELL;
     const scale = 255 / (this.depthMax + FEATHER_OUT), reach = r + FEATHER_OUT;
     for (let i = 0; i < pts.length; i++) {
@@ -487,7 +595,7 @@ export class Field {
   }
 
   /** The mist: round dots of mixed sizes, most of them fine and near the line, from the stroke's own seed so every screen has the same ones. Each makes its cell's strength (what the sponge takes from). */
-  private mist(s: PxStroke, list: number[], upto: number): void {
+  private mist(s: PxStroke, list: number[]): void {
     const { r, k, ci } = s;
     const along = this.alongOf(s), length = along.at(-1)!;
     const ring = length * 2 * (MIST.reach - 1) * r + Math.PI * (MIST.reach * MIST.reach - 1) * r * r;
@@ -500,15 +608,14 @@ export class Field {
       const dr = MIST.dot[0] + rng() ** 3 * (MIST.dot[1] - MIST.dot[0]), alpha = 0.25 + rng() * (MIST.alpha - 0.25);
       const x = here.x + Math.cos(angle) * r * far, y = (here.y + Math.sin(angle) * r * far) * k;
       const cell = this.at(x, y);
-      if (cell < 0 || t > upto) continue;
+      if (cell < 0) continue;
       const strength = COATS.line * (MIST.near - ((MIST.near - MIST.far) * (far - 1)) / (MIST.reach - 1));
-      if (strength > this.halo[cell]!) this.halo[cell] = strength;
-      list.push(x, y, dr, alpha, 0, ci, cell);
+      list.push(t, strength, x, y, dr, alpha, 0, ci, cell);
     }
   }
 
   /** The speckle: round dots past the mist, from the stroke's own seed, so every screen has the same ones. */
-  private speckle(s: PxStroke, list: number[], upto: number): void {
+  private speckle(s: PxStroke, list: number[]): void {
     const { r, k, ci } = s;
     const along = this.alongOf(s), length = along.at(-1)!;
     const { w } = this.layout.box;
@@ -525,9 +632,8 @@ export class Field {
       const dist = (r * far) / (here.flat ? 1 : Math.cos(jitter));
       const x = here.x + Math.cos(angle) * dist, y = (here.y + Math.sin(angle) * dist) * k;
       const cell = this.at(x, y);
-      if (cell < 0 || t > upto) continue;
-      this.dot[cell] = COATS.line;
-      list.push(x, y, SPECKLE_RADIUS, SPECKLE_ALPHA, 1, ci, cell);
+      if (cell < 0) continue;
+      list.push(t, COATS.line, x, y, SPECKLE_RADIUS, SPECKLE_ALPHA, 1, ci, cell);
     }
   }
 
@@ -569,9 +675,13 @@ export class Field {
   private behindBy(rect: Rect | null): void {
     this.stale[0] = this.stale[1] = true;
     for (let p = 0; p < 2; p++) {
-      const was = this.behind[p];
-      this.behind[p] = rect === null || was === 'all' ? 'all'
-        : was ? [Math.min(was[0], rect[0]), Math.min(was[1], rect[1]), Math.max(was[2], rect[2]), Math.max(was[3], rect[3])] : rect;
+      if (rect === null) this.behind[p] = 'all';
+      const was = this.behind[p]!;
+      if (was === 'all') continue;
+      /* Smoothing reaches two cells from the one changed in the core (a fringe cell takes from its neighbors, a px from the cells around it). */
+      const across = Math.ceil(this.gw / TILE);
+      const x1 = Math.floor(Math.min(this.gw - 1, rect![2] + 2) / TILE), y1 = Math.floor(Math.min(this.gh - 1, rect![3] + 2) / TILE);
+      for (let y = Math.floor(Math.max(0, rect![1] - 2) / TILE); y <= y1; y++) for (let x = Math.floor(Math.max(0, rect![0] - 2) / TILE); x <= x1; x++) was.add(y * across + x);
     }
   }
 
@@ -632,28 +742,40 @@ export class Field {
   /** Gives back both bitmaps, for a field that is dropped (a later paint would draw it again). */
   release(): void { this.free(0); this.free(1); }
 
-  /** Draws pass `p` into its bitmap, at `rs` raster px to a cell, and says whether it holds any paint: the whole bitmap, or only the cells changed since it was drawn and those around them. */
+  /** Draws pass `p` into its bitmap, at `rs` raster px to a cell, and says whether it holds any paint: the whole bitmap, or only the tiles changed since it was drawn. */
   private raster(halos: boolean, p: number): boolean {
     this.rasters += 1;
     if (this.gw === 0 || this.gh === 0) return false;
-    const { gw, gh, rs } = this, behind = this.behind[p];
-    this.behind[p] = null;
+    const { gw, gh, rs } = this, behind = this.behind[p]!;
+    this.behind[p] = new Set();
     /* A pass with no paint in it draws nothing, and holds no bitmap (one it had is given back). */
     if (!(halos ? this.anyMist() : this.anyCore())) { this.free(p); return false; }
-    /* Smoothing reaches two cells from the one changed in the core (a fringe cell takes from its neighbors, a px from the cells around it), one in the mist. */
-    const part = behind !== 'all' && behind !== null && this.drawn[p] && this.sprites[p] !== null ? behind : null, m = halos ? 1 : 2;
-    const cells: Rect = part ? [Math.max(0, part[0] - m), Math.max(0, part[1] - m), Math.min(gw - 1, part[2] + m), Math.min(gh - 1, part[3] + m)] : [0, 0, gw - 1, gh - 1];
-    const x0 = cells[0] * rs, y0 = cells[1] * rs, w = (cells[2] + 1) * rs - x0, h = (cells[3] + 1) * rs - y0;
-    const work = scratch((w + 2) * (h + 2));
-    if (halos) this.mistPass(work, x0, y0, w, h); else this.corePass(work, x0, y0, w, h);
+    const across = Math.ceil(gw / TILE);
+    /* Most of the tiles are quicker drawn as one. */
+    const part = behind !== 'all' && this.drawn[p] && this.sprites[p] !== null && behind.size * TILE * TILE < 0.6 * gw * gh ? [...behind].sort((a, b) => a - b) : null;
     const cv = (this.sprites[p] ??= document.createElement('canvas'));
     if (cv.width !== gw * rs) cv.width = gw * rs;
     if (cv.height !== gh * rs) cv.height = gh * rs;
     const g = cv.getContext('2d');
     if (!g) return false;
-    const img = g.createImageData(w, h);
-    img.data.set(work.rgba.subarray(0, w * h * 4));
-    g.putImageData(img, x0, y0);
+    const block = (x: number, y: number, x1: number, y1: number): void => {
+      const x0 = x * rs, y0 = y * rs, w = Math.min(gw, x1) * rs - x0, h = Math.min(gh, y1) * rs - y0;
+      const work = scratch((w + 2) * (h + 2));
+      if (halos) this.mistPass(work, x0, y0, w, h); else this.corePass(work, x0, y0, w, h);
+      const img = g.createImageData(w, h);
+      img.data.set(work.rgba.subarray(0, w * h * 4));
+      g.putImageData(img, x0, y0);
+    };
+    if (!part) block(0, 0, gw, gh);
+    /* Tiles side by side in a row are one block. */
+    else for (let i = 0; i < part.length;) {
+      const first = part[i]!;
+      let n = 1;
+      while (part[i + n] === first + n && (first + n) % across !== 0) n++;
+      const x = first % across, y = (first - x) / across;
+      block(x * TILE, y * TILE, (x + n) * TILE, (y + 1) * TILE);
+      i += n;
+    }
     return true;
   }
 
@@ -886,6 +1008,54 @@ function goingOn(srcs: readonly GroupSrc[], spots: readonly Spot[], layout: Layo
   return { laid, nibs };
 }
 
+/** What `Wall.of` reads from a wall's Acts on one layout, kept for the next wall built from the same two: every draw's groups, where each lands, its key and the presses saved on it. */
+interface Read { readonly acts: readonly WallAct[]; readonly layout: Layout; readonly all: readonly GroupSrc[]; readonly spots: readonly Spot[]; readonly bases: readonly (string | null)[]; readonly washed: readonly (readonly number[])[] }
+
+/** Adds presses at points of a group's units to its log, as `Field.apply` replays them. */
+function pressLog(log: number[], src: GroupSrc, spot: Spot, layout: Layout, list: readonly (readonly [number, number])[]): void {
+  const f = Field.frameOf(src, spot, layout.box), r = src.legacy ? (SPONGE / 2) * layout.box.w : (SPONGE_EM / 2) * layout.emPx;
+  for (const [u, v] of list) log.push(0, f.ox + u * f.sx, f.oy + v * f.sy, r);
+}
+
+/** Where a group is among `all`, by its draw and its number. */
+const groupAt = (all: readonly GroupSrc[]): ReadonlyMap<string, number> => new Map(all.map((s, i) => [`${s.draw}/${s.index}`, i]));
+
+function readWall(acts: readonly WallAct[], layout: Layout): Read {
+  const all = groupsOf(acts);
+  /* Placement is run on the whole drawings, so a group stands where it will stand. */
+  const spots = placements(all, layout);
+  const bases = all.map((s, i) => keyOf(s, spots[i]!, layout));
+  const washed = all.map(() => [] as number[]);
+  const index = groupAt(all);
+  acts.forEach((a, at) => {
+    if (a.kind !== 'wash' || !record(a.payload)) return;
+    const p = a.payload;
+    if (Array.isArray(p.cuts)) {
+      for (const c of p.cuts as unknown[]) {
+        if (!record(c) || typeof c.draw !== 'string' || !finite(c.group)) continue;
+        const list = pointsOf(c.presses), i = index.get(`${c.draw}/${c.group}`);
+        if (list && i !== undefined) pressLog(washed[i]!, all[i]!, spots[i]!, layout, list);
+      }
+    } else if (Array.isArray(p.strokes)) {
+      /* A wash from before groups: an instant cut, at its old width, of the older draws that were drawn in shares. */
+      const { box } = layout;
+      for (const s of p.strokes as unknown[]) {
+        if (!record(s) || !finite(s.aspect) || !(s.aspect > 0)) continue;
+        const points = pointsOf(s.points);
+        if (!points) continue;
+        const k = (s.aspect * box.h) / box.w, rw = (OLD_SPONGE * box.w) / 2;
+        const margin = ((CAPS.fat * box.w) / 2) * REACHES + 1;
+        all.forEach((g, i) => {
+          if (!g.legacy || g.act >= at) return;
+          washed[i]!.push(1, k, rw, margin, points.length);
+          for (const [x, y] of points) washed[i]!.push(x * box.w, y * box.h);
+        });
+      }
+    }
+  });
+  return { acts, layout, all, spots, bases, washed };
+}
+
 /** The wall as one screen holds it: a field for each group of each live draw, in wall order, with the saved washes and this visit's presses replayed. */
 export class Wall {
   readonly groups: readonly Field[];
@@ -923,10 +1093,13 @@ export class Wall {
   private draft: { readonly act: WallAct; readonly fields: Field[] } | null = null;
 
   private readonly at = new Map<string, number>();
+  /** The fields still going on, by their group's key: the next wall may grow one. */
+  private readonly growable = new Map<string, Field>();
 
-  private constructor(readonly layout: Layout, groups: Field[], keys: readonly (string | null)[], private readonly nibs: ReadonlyMap<string, Nib>) {
+  private constructor(readonly layout: Layout, groups: Field[], keys: readonly (string | null)[], private readonly nibs: ReadonlyMap<string, Nib>, private readonly read: Read) {
     this.groups = groups;
     keys.forEach((k, i) => { if (k !== null && !this.at.has(k)) this.at.set(k, i); });
+    for (const f of groups) if (f.base !== null && f.isGrowing) this.growable.set(f.base, f);
     this.spongePx = (SPONGE_EM / 2) * layout.emPx;
     for (const f of groups) this.byKey.set(`${f.draw}/${f.group}`, f);
   }
@@ -936,61 +1109,34 @@ export class Wall {
 
   /**
    * The fields of `acts` against a layout, with the saved washes among them and then `chunks` replayed. Built over `prev` (the wall of the same post before), each of
-   * its fields whose group, placement, box, text size and washes are the same is kept as it is, with its bitmaps; the others are laid again.
+   * its fields whose group, placement, box, text size and washes are the same is kept as it is, with its bitmaps; a field of a drawing going on, with nothing pressed on it,
+   * is grown to where the path now is; the others are laid again. `prev` is used up by this: its dropped fields give their bitmaps back and its grown ones are changed, so
+   * nothing is read from it after. Built from the same `acts` array on the same `layout` object, the groups are not read or placed again.
    */
   static of(acts: readonly WallAct[], layout: Layout, chunks: readonly Chunk[] = [], prev: Wall | null = null, shown: ReadonlyMap<string, number> = NONE_SHOWN): Wall {
-    const all = groupsOf(acts);
-    /* Placement is run on the whole drawings, so a group stands where it will stand. */
-    const spotsOfAll = placements(all, layout);
-    const { laid, nibs } = goingOn(all, spotsOfAll, layout, shown);
-    const srcs = laid.map((l) => all[l.at]!), spots = laid.map((l) => spotsOfAll[l.at]!);
-    const frames = srcs.map((s, i) => Field.frameOf(s, spots[i]!, layout.box));
-    const radius = (i: number) => (srcs[i]!.legacy ? (SPONGE / 2) * layout.box.w : (SPONGE_EM / 2) * layout.emPx);
-    const index = new Map<string, number>();
-    srcs.forEach((s, i) => index.set(`${s.draw}/${s.index}`, i));
-    const logs = srcs.map(() => [] as number[]);
-    const presses = (draw: string, group: number, list: readonly (readonly [number, number])[]) => {
-      const i = index.get(`${draw}/${group}`);
-      if (i === undefined) return;
-      const f = frames[i]!, r = radius(i);
-      for (const [u, v] of list) logs[i]!.push(0, f.ox + u * f.sx, f.oy + v * f.sy, r);
-    };
-    acts.forEach((a, at) => {
-      if (a.kind !== 'wash' || !record(a.payload)) return;
-      const p = a.payload;
-      if (Array.isArray(p.cuts)) {
-        for (const c of p.cuts as unknown[]) {
-          if (!record(c) || typeof c.draw !== 'string' || !finite(c.group)) continue;
-          const list = pointsOf(c.presses);
-          if (list) presses(c.draw, c.group, list);
-        }
-      } else if (Array.isArray(p.strokes)) {
-        /* A wash from before groups: an instant cut, at its old width, of the older draws that were drawn in shares. */
-        const { box } = layout;
-        for (const s of p.strokes as unknown[]) {
-          if (!record(s) || !finite(s.aspect) || !(s.aspect > 0)) continue;
-          const points = pointsOf(s.points);
-          if (!points) continue;
-          const k = (s.aspect * box.h) / box.w, rw = (OLD_SPONGE * box.w) / 2;
-          const margin = ((CAPS.fat * box.w) / 2) * REACHES + 1;
-          srcs.forEach((g, i) => {
-            if (!g.legacy || g.act >= at) return;
-            logs[i]!.push(1, k, rw, margin, points.length);
-            for (const [x, y] of points) logs[i]!.push(x * box.w, y * box.h);
-          });
-        }
+    const read = prev && prev.read.acts === acts && prev.read.layout === layout ? prev.read : readWall(acts, layout);
+    const { all, spots, bases, washed } = read;
+    const { laid, nibs } = goingOn(all, spots, layout, shown);
+    const logs = laid.map((l) => washed[l.at]!.slice());
+    if (chunks.length > 0) {
+      const index = new Map(laid.map((l, i) => [`${all[l.at]!.draw}/${all[l.at]!.index}`, i]));
+      for (const c of chunks) {
+        const i = index.get(`${c.draw}/${c.group}`);
+        if (i !== undefined) pressLog(logs[i]!, all[laid[i]!.at]!, spots[laid[i]!.at]!, layout, c.presses);
       }
-    });
-    for (const c of chunks) presses(c.draw, c.group, c.presses);
-    const keys = srcs.map((s, i) => {
-      const key = keyOf(s, spots[i]!, layout), { on, dry } = laid[i]!;
+    }
+    const keys = laid.map(({ at, on, dry }) => {
+      const key = bases[at]!;
       /* How much of the group is laid is part of what its field is: the whole strokes' count and where the last one ends. A dry one (its draw not whole) has no drips. */
       return key === null || !dry ? key : `${key}|dry${on ? `|${on.length}:${on.at(-1)!.points.at(-1)!.join(',')}` : ''}`;
     });
-    const fields = srcs.map((s, i) => {
+    const fields = laid.map(({ at, on, dry }, i) => {
       const was = keys[i] === null ? undefined : prev?.fieldOf(keys[i]!);
       if (was && sameLog(was.log, logs[i]!)) return was;
-      const f = new Field(s, spots[i]!, layout, laid[i]!.on ?? (laid[i]!.dry ? s.strokes : undefined));
+      const src = all[at]!, base = bases[at]!;
+      const grown = base === null || logs[i]!.length > 0 ? undefined : prev?.growable.get(base);
+      if (grown?.canGrow(src, on)) { grown.grow(src, on, dry); return grown; }
+      const f = new Field(src, spots[at]!, layout, on, dry, base);
       f.apply(logs[i]!);
       return f;
     });
@@ -1000,7 +1146,7 @@ export class Wall {
       for (const f of prev.groups) if (!kept.has(f)) f.release();
       prev.dropDraft();
     }
-    return new Wall(layout, fields, keys, nibs);
+    return new Wall(layout, fields, keys, nibs, read);
   }
 
   /** Gives back the bitmaps of the draft's fields, and forgets the draft. */

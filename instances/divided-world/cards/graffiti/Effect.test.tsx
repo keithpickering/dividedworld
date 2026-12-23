@@ -1482,6 +1482,16 @@ describe('a drawing that arrives', () => {
     lay.mockRestore();
   });
 
+  test('builds each frame on the same layout, so the wall is not read and placed again for a frame', () => {
+    const w = stage();
+    const of = vi.spyOn(spray.Wall, 'of');
+    w.change({ acts: [...BASE, other('b', 0.6)] });
+    frames(6);
+    expect(of.mock.calls.length).toBeGreaterThan(3);
+    expect(new Set(of.mock.calls.map((c) => c[1])).size).toBe(1);
+    of.mockRestore();
+  });
+
   test('sounds once as each starts, and three in a row are all heard', () => {
     const w = stage();
     w.change({ acts: [...BASE, other('b', 0.4), other('c', 0.6), other('d', 0.8)] });
