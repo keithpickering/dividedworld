@@ -49,7 +49,7 @@ describe('Loser Leaves Town\'s entry in the card list', () => {
 
   test('says on its face what it does', () => {
     const { summary } = uiOf(KEY);
-    expect(typeof summary === 'function' ? summary(instance.settings) : summary).toBe('Your character faces another for one settlement window. Whichever earns less Aura is banned for 3 days.');
+    expect(typeof summary === 'function' ? summary(instance.settings) : summary).toBe('Two characters face each other for one settlement window. Whichever earns less Aura is banned for 3 days.');
   });
 
   test('says its effect, how long it lasts and how many a character takes', () => {

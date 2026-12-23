@@ -626,7 +626,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": "Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post's character at no extra cost, using up the card. If nobody quotes it within 7 days, it comes back to your hand.",
     "effect": "Matches your character with another, from the next settlement to the one after. Whichever earns less Aura in that window is banned for 3 days, and a tie bans both. The ban doesn't touch the warn bar or make a later ban longer, and it can be appealed. After a match, a character can't be in another for 7 days.",
-    "summary": "Your character faces another for one settlement window. Whichever earns less Aura is banned for 3 days.",
+    "summary": "Two characters face each other for one settlement window. Whichever earns less Aura is banned for 3 days.",
     "tagline": "One of you is leaving."
   },
   {

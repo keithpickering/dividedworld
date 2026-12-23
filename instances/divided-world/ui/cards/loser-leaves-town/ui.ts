@@ -15,7 +15,7 @@ const banned = () => days(loserLeavesTown.duel!.banDays);
 export const ui: CardUi = {
   key: 'loser-leaves-town',
   art: { color: '#ff3d7f', ink: '#14030a', canvas: loserLeavesTownCanvas, canvasSet: [{ src: loserLeavesTownCanvas324, width: 324 }, { src: loserLeavesTownCanvas648, width: 648 }], mark: loserLeavesTownMark, credit: loserLeavesTownArt.credit, tagline: 'One of you is leaving.' },
-  summary: () => `Your character faces another for one settlement window. Whichever earns less Aura is banned for ${banned()}.`,
+  summary: () => `Two characters face each other for one settlement window. Whichever earns less Aura is banned for ${banned()}.`,
   /* A play is checked with no record, so a missing start never reads as an open window. */
   status: (plays) => (plays.some((p) => p.starts !== undefined && Date.parse(p.starts) <= Date.now()) ? 'Matched now' : 'Matched next window'),
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
