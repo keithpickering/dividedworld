@@ -2,8 +2,8 @@
  * The front door with one post wearing a pile, for e2e/tip-order.spec.ts (issue #2410). The door because its page is the memory of its tips: an account's end after two followed cards, and a
  * pile teaches more than two. The story is the end-to-end build's alone, as e2e/late-room.board.stories.tsx is.
  *
- * `Pile` is the owner's: Graffiti, then It's Curtains, then Tune It Out, in the order they were played. `Inks` has no cover: Whoops!, then a Graffiti played after it, whose wall is drawn beneath
- * every other effect whenever it was played (`CardUi.beneath`), so the ink is the one on top.
+ * `Pile` is the owner's: Graffiti, then It's Curtains, then Tune It Out, in the order they were played. `Inks` has no cover: Graffiti, then Whoops!, whose ink is drawn
+ * on top of the wall.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useMemo } from 'react';
@@ -28,7 +28,7 @@ type Play = NonNullable<FrontDoorPost['plays']>[number];
 const graffiti: Play = { id: 'pile-wall', card: 'graffiti', by: 'snuckles', config: {}, draws: [{ by: 'snuckles', draw: wall }] };
 const PILES: Readonly<Record<'covered' | 'inks', readonly Play[]>> = {
   covered: [graffiti, { id: 'pile-curtain', card: 'its-curtains', by: 'replyguy', config: { fabric: 'red' } }, { id: 'pile-set', card: 'tune-it-out', by: 'deer', config: {} }],
-  inks: [{ id: 'pile-ink', card: 'whoops', by: 'chadluminum', config: { color: '#19e3ff', seed: 1 } }, graffiti],
+  inks: [graffiti, { id: 'pile-ink', card: 'whoops', by: 'chadluminum', config: { color: '#19e3ff', seed: 1 } }],
 };
 
 function Piled({ pile }: { readonly pile: keyof typeof PILES }) {

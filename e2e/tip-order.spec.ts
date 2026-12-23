@@ -82,7 +82,7 @@ test('with the set\'s tip closed by its ✕, nothing under the set has a tip unt
   await next(page, CURTAIN);
 });
 
-test('with nothing shut the tip is for the effect drawn on top, though a wall was played after it', async ({ page }) => {
+test('with nothing shut the tip is for the effect drawn on top, and closing it brings the wall\'s', async ({ page }) => {
   await open(page, 'inks', DESKTOP);
   await next(page, INK);
   await closeTip(page).click();

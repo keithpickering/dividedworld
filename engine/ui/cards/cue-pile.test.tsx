@@ -247,6 +247,15 @@ describe('a post wearing a pile', () => {
     await shows('telly');
   }, 15_000);
 
+  test('an open fold is behind a cover that is still shut, though its own tip was never closed or followed', async () => {
+    await pile(['splat', 'telly', 'folder']);
+    await shows('folder');
+    await press('the fold');
+    await shows('telly');
+    await userEvent.click(screen.getByRole('button', { name: 'Close tip' }));
+    await none('the telly is still shut');
+  }, 15_000);
+
   test('with no cover the tip is for the effect drawn on top, and one that is not due gives way to the next down', async () => {
     await pile(['smoke', 'splat', 'wall']);
     await shows('smoke');
