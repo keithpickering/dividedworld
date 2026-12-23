@@ -16,9 +16,13 @@
  * `heldStretch`, `keepHeld` and `selectionTouches` are what lets a judgment be drawn while a selection lies on some of the words (Effects.tsx): the stretch of pieces the selection lies on, the ranges drawn with that stretch kept as
  * it was, and whether the selection lies on a link.
  *
+ * `judgeWords`, `reachable` and `reselect` judge with the row laid flat (`unturned`, body.ts): a fold's swing turns the row, a post opened from one first has a size then, and nothing asks again when the swing ends (#2437). The whole
+ * judgment is inside it and not the words' boxes alone, since a cover reads its own box as it answers.
+ *
  * None of them reads who owns what: the covers are models of the picture alone.
  */
 import type { CoveredRange } from '../bbcode/cover.tsx';
+import { unturned } from './body.ts';
 
 /** Whether the cover is over the point (viewport px). */
 export type CoveredAt = (x: number, y: number) => boolean;
@@ -125,6 +129,10 @@ interface Unit { readonly start: number; readonly end: number; readonly covered:
  * cannot measure a range finds every piece covered: the old block behavior, which is all the engine can promise there.
  */
 export function judgeWords(root: HTMLElement, attr: string, isCovered: CoveredAt): CoveredRange[] {
+  return unturned(root, () => judgeDrawn(root, attr, isCovered));
+}
+
+function judgeDrawn(root: HTMLElement, attr: string, isCovered: CoveredAt): CoveredRange[] {
   const pieces = Array.from(root.querySelectorAll<HTMLElement>(`[${attr}]`));
   const units: Unit[] = [];
   const canMeasure = measures();
@@ -243,6 +251,10 @@ function textCovered(el: Element, root: Element, isCovered: CoveredAt, mark: str
  * selection side as it is (a selection lies on its words, and rewriting it would change what that selection holds); `reselect`, or a later call that does not name it, judges it again.
  */
 export function reachable(root: HTMLElement, isCovered: CoveredAt | null, selecting: CoveredAt | null = isCovered, holdSelection: (el: HTMLElement) => boolean = () => false): HTMLElement[] {
+  return unturned(root, () => reachDrawn(root, isCovered, selecting, holdSelection));
+}
+
+function reachDrawn(root: HTMLElement, isCovered: CoveredAt | null, selecting: CoveredAt | null, holdSelection: (el: HTMLElement) => boolean): HTMLElement[] {
   const hid: HTMLElement[] = [];
   for (const el of Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))) {
     if (el.closest('[data-kb-over-ink]')) continue;
@@ -286,11 +298,13 @@ export function reachable(root: HTMLElement, isCovered: CoveredAt | null, select
  * A link `holdSelection` names is left as it is, as `reachable` leaves it.
  */
 export function reselect(root: HTMLElement, selecting: CoveredAt, holdSelection: (el: HTMLElement) => boolean = () => false): void {
-  for (const el of Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))) {
-    const rec = found.get(el);
-    if (!rec || !('aria-hidden' in rec.wrote) || el.closest('[data-kb-over-ink]') || holdSelection(el)) continue;
-    writeSelection(el, rec, textCovered(el, root, selecting, 'data-kb-covered')?.covered === true);
-  }
+  unturned(root, () => {
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))) {
+      const rec = found.get(el);
+      if (!rec || !('aria-hidden' in rec.wrote) || el.closest('[data-kb-over-ink]') || holdSelection(el)) continue;
+      writeSelection(el, rec, textCovered(el, root, selecting, 'data-kb-covered')?.covered === true);
+    }
+  });
 }
 
 /**

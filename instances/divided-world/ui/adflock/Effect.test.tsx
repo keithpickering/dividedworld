@@ -382,6 +382,16 @@ describe('AdFlock: closing and the three decoys', () => {
     expect(windows()).toEqual([]);
   });
 
+  test("the instance's staking ad is titled aura.pyramid, a name that is nobody's address, on its window, its title bar and its × (issue #2476)", async () => {
+    const { ADS } = await vi.importActual<typeof import('./ads.ts')>('./ads.ts');
+    pool.ads = ADS.filter((a) => a.key === 'aura-finance');
+    mountRow();
+    const w = windows()[0]!;
+    expect(w).toHaveAccessibleName('aura.pyramid');
+    expect(within(w).getByRole('group')).toHaveAccessibleName(/^aura\.pyramid, title bar/);
+    expect(closeOf(w)).toHaveAccessibleName('Close aura.pyramid');
+  });
+
   test("an ad's call to action always pops up another, and spends no spawn", () => {
     pool.ads = [ad('plain', null)];
     mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 0 } });
