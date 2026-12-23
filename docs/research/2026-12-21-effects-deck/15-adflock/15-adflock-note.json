@@ -12,6 +12,18 @@
   "Rate your ad experience",
   "Doctors HATE this card"
  ],
+ "afterCta": [
+  "DOWNLOAD MORE RAM",
+  "Hot Wigglers in your thread",
+  "Warning",
+  "Sponsored",
+  "Congratulations!!!",
+  "Cookies",
+  "Mod Bot (1 new message)",
+  "Rate your ad experience",
+  "Doctors HATE this card",
+  "Sponsored"
+ ],
  "afterHydra": [
   "Hot Wigglers in your thread",
   "Warning",
@@ -19,15 +31,16 @@
   "Cookies",
   "Mod Bot (1 new message)",
   "Rate your ad experience",
-  "Sponsored"
+  "Sponsored",
+  "Warning"
  ],
  "id": "15-adflock",
  "seed": "15-adflock",
- "frames": 1306,
+ "frames": 1338,
  "fps": 60,
- "length": 21.766666666666666,
- "peak": 0.7391,
- "wall": 205.3,
+ "length": 22.3,
+ "peak": 0.7469,
+ "wall": 269,
  "stills": [
   {
    "n": 1,
@@ -44,43 +57,43 @@
   {
    "n": 3,
    "label": "dodge: the × leapt away",
-   "t": 7.85,
+   "t": 8.617,
    "file": ".runs/deck/stills/15-adflock-3.png"
   },
   {
    "n": 4,
    "label": "spawn: the closed ad left another behind",
-   "t": 10.433,
+   "t": 11.2,
    "file": ".runs/deck/stills/15-adflock-4.png"
   },
   {
    "n": 5,
    "label": "dragged: the Wiggler pulled out by his title bar",
-   "t": 11.95,
+   "t": 12.717,
    "file": ".runs/deck/stills/15-adflock-5.png"
   },
   {
    "n": 6,
    "label": "wiggler: mad, turning red",
-   "t": 14.6,
+   "t": 15.483,
    "file": ".runs/deck/stills/15-adflock-6.png"
   },
   {
    "n": 7,
    "label": "wiggler: charging",
-   "t": 16.5,
+   "t": 17.383,
    "file": ".runs/deck/stills/15-adflock-7.png"
   },
   {
    "n": 8,
    "label": "wiggler: launched out of the post",
-   "t": 20.667,
+   "t": 21.2,
    "file": ".runs/deck/stills/15-adflock-8.png"
   },
   {
    "n": 9,
    "label": "the end: the empty window and the flock",
-   "t": 21.767,
+   "t": 22.3,
    "file": ".runs/deck/stills/15-adflock-9.png"
   }
  ],
@@ -111,129 +124,164 @@
    "t": 5.833
   },
   {
-   "label": "the plain ad's × is in reach",
+   "label": "the plain ad's call to action is in reach",
    "ok": true,
    "t": 6.233
   },
   {
-   "label": "its × closed it",
+   "label": "a press of a call to action opened one more ad",
    "ok": true,
    "t": 6.8
   },
   {
+   "label": "no forbidden ad was ever up once the call to action opened another",
+   "ok": true,
+   "t": 6.8
+  },
+  {
+   "label": "the plain ad's × is in reach",
+   "ok": true,
+   "t": 7.15
+  },
+  {
+   "label": "its × closed it",
+   "ok": true,
+   "t": 7.567
+  },
+  {
    "label": "the × of the dodging ad is in reach (leap 1)",
    "ok": true,
-   "t": 7
+   "t": 7.767
   },
   {
    "label": "the × dodged: the window leapt away (leap 1)",
    "ok": true,
-   "t": 7.85
+   "t": 8.617
   },
   {
    "label": "the × of the dodging ad is in reach (leap 2)",
    "ok": true,
-   "t": 7.85
+   "t": 8.617
   },
   {
    "label": "the × dodged: the window leapt away (leap 2)",
    "ok": true,
-   "t": 8.65
+   "t": 9.417
   },
   {
    "label": "the third press closed it",
    "ok": true,
-   "t": 9.183
+   "t": 9.95
   },
   {
    "label": "the hydra ad's × is in reach",
    "ok": true,
-   "t": 9.433
+   "t": 10.2
   },
   {
    "label": "closing it spawned another: as many windows as before",
    "ok": true,
-   "t": 10.433
+   "t": 11.2
   },
   {
    "label": "the closed hydra window is gone",
    "ok": true,
-   "t": 10.433
+   "t": 11.2
   },
   {
    "label": "no forbidden ad was ever up once the hydra opened another",
    "ok": true,
-   "t": 10.433
+   "t": 11.2
   },
   {
    "label": "the Wiggler's title bar is in reach",
    "ok": true,
-   "t": 10.433
+   "t": 11.2
   },
   {
    "label": "the Wiggler's window was dragged by its title bar (-250, 175 px)",
    "ok": true,
-   "t": 11.95
+   "t": 12.717
   },
   {
    "label": "segment 2 is in reach",
    "ok": true,
-   "t": 11.95
+   "t": 12.717
+  },
+  {
+   "label": "the hand is on segment 2 alone",
+   "ok": true,
+   "t": 13.167
   },
   {
    "label": "1 of his segments is pink",
    "ok": true,
-   "t": 12.533
+   "t": 13.3
   },
   {
    "label": "segment 4 is in reach",
    "ok": true,
-   "t": 12.633
+   "t": 13.4
+  },
+  {
+   "label": "the hand is on segment 4 alone",
+   "ok": true,
+   "t": 13.717
   },
   {
    "label": "2 of his segments are pink",
    "ok": true,
-   "t": 13.083
+   "t": 13.85
   },
   {
    "label": "segment 1 is in reach",
    "ok": true,
-   "t": 13.183
+   "t": 13.95
+  },
+  {
+   "label": "the hand is on segment 1 alone",
+   "ok": true,
+   "t": 14.283
   },
   {
    "label": "3 of his segments are pink",
    "ok": true,
-   "t": 13.65
+   "t": 14.417
   },
   {
    "label": "segment 3 is in reach",
    "ok": true,
-   "t": 13.75
+   "t": 14.517
+  },
+  {
+   "label": "the hand is on segment 3 alone",
+   "ok": true,
+   "t": 14.933
   },
   {
    "label": "all four pressed: he gets mad, his head turns red",
    "ok": true,
-   "t": 14.2
+   "t": 15.083
   },
   {
    "label": "he broke out of his window and flew",
    "ok": true,
-   "t": 20.317
+   "t": 20.85
   },
   {
    "label": "his window is left empty, with his flower",
    "ok": true,
-   "t": 20.867
+   "t": 21.4
   },
   {
    "label": "no forbidden ad was ever up by the end",
    "ok": true,
-   "t": 20.867
+   "t": 21.4
   },
   {
-   "label": "the 1.45 s from the play are not silent (RMS 0.1298)",
+   "label": "the 1.45 s from the play are not silent (RMS 0.1321)",
    "ok": true,
-   "t": 21.767
+   "t": 22.3
   }
  ],
  "errors": []
