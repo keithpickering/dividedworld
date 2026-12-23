@@ -11,7 +11,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
 import { hudKey } from '../player.tsx';
-import { buildWorld, holdReads, renderIn } from '../test-world.tsx';
+import { buildWorld, holdReads, renderIn, testInstance } from '../test-world.tsx';
 import { utcWhen } from './lines.ts';
 import { LoadedLog } from '../loaded.tsx';
 import { loadLog, logKey, type LogDoc } from '../glass-docs.ts';
@@ -524,6 +524,38 @@ describe('My log is its document', () => {
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
     await new Promise((r) => setTimeout(r, 30));
     expect(read).toEqual([]);
+  });
+
+  test('a match no settlement decided is said to be never settled once boot knows a later window settled, and not while it is only late', async () => {
+    const DAY = 86_400_000;
+    const instance = { ...testInstance, cards: [...testInstance.cards, { ...testInstance.cards[0]!, key: 'face-off', name: 'Face Off', reaches: ['character'] as const, lasts: { unit: 'day', count: 2 } as const, playPrice: () => 0, canApply: () => ({ ok: true, value: undefined }) as const, duel: { banDays: 3, restDays: 7 } }] } as unknown as typeof testInstance;
+    const fake = buildWorld(undefined, instance);
+    const me = fake.seed.account('me');
+    const ash = fake.seed.character(me, 'Ash', 'face');
+    const birch = fake.seed.character(fake.seed.account('rival'), 'Birch', 'heel');
+    const { thread } = fake.seed.thread('general', ash, 'a thread', 'Opening.');
+    const post = fake.seed.post(thread, birch, 'Birch speaks.');
+    fake.seed.cards(me, { 'face-off': 1 });
+    const start = fake.clock.now();
+    fake.seed.settle({ at: start, ledger: [] });
+    fake.seed.nextSettlementAt(start + DAY);
+    fake.clock.advance(1000);
+    fake.signInAs(me);
+    expect(await fake.playCard('face-off', ash, birch, {}, '', 'character', post)).toMatchObject({ ok: true });
+    const shown = async () => {
+      const boot = await fake.boot();
+      const view = renderIn(fake, <LogScreen doc={{ page: await fake.logPage(null), estimate: null }} />, { path: '/log', boot, instance });
+      const text = document.body.textContent!;
+      view.unmount();
+      return text;
+    };
+    /* The match's window closes two days after `start`; a day past that nothing has settled, so it is only late. */
+    fake.clock.advance(3 * DAY);
+    const late = await shown();
+    expect(late).toContain('Face Off');
+    expect(late).not.toContain('never settled');
+    fake.seed.settle({ at: start + 3 * DAY, ledger: [] });
+    expect(await shown()).toContain('The match was never settled, so nobody was banned for it.');
   });
 
   test('the route reads one logPage and one estimate, and none of the reads they replace', async () => {
