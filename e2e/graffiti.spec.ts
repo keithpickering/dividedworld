@@ -892,3 +892,29 @@ test.describe('a drawing that arrives', () => {
     expect(await inked(page, SOLID)).toBeLessThanOrEqual(scrubbed);
   });
 });
+
+test('while settlement is late, whose note makes the HUD taller, a small phone at 200% text still has room for the drawing tools and a part of the page', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript(() => {
+    let held: Fake | undefined;
+    Object.defineProperty(globalThis, '__kbFake', {
+      configurable: true,
+      get: () => held,
+      set: (fake: Fake) => { held = fake; fake.seed.job('kayfabb-settle', { lastOkAt: new Date(Date.now() - 3 * 86_400_000).toISOString() }); },
+    });
+  });
+  await world(page, SMALL);
+  await openThread(page);
+  await page.getByRole('button', { name: /^Draw/u }).first().click();
+  await expect(dock(page)).toBeVisible();
+  await page.evaluate(() => document.documentElement.setAttribute('data-kb-text-size', '200'));
+  await expect(page.locator('.kb-hud-late')).toBeVisible();
+  const room = () => page.evaluate(() => {
+    const d = document.querySelector('.kb-graffiti-dock')!.getBoundingClientRect();
+    return { tools: Math.round(d.height), page: Math.round(d.top), foot: Math.round(d.bottom - document.querySelector('.kb-hud')!.getBoundingClientRect().top) };
+  });
+  await expect.poll(async () => (await room()).tools, { message: 'two rows of tools at least' }).toBeGreaterThanOrEqual(120);
+  const at = await room();
+  expect(at.page, 'the page shows above the tools').toBeGreaterThanOrEqual(60);
+  expect(Math.abs(at.foot), 'the tools stand on the strip').toBeLessThanOrEqual(1);
+});

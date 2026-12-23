@@ -7,7 +7,7 @@
  * "the owner" is three questions, and `characters.owner` answers only the first:
  *
  *   now     whose the mask is as this runs: who may play it, who is poked, what a screen lists as theirs.
- *   then    whose it was at the moment of the row being read: a player's own record. It asks `held_by` or
+ *   then    whose it was at the moment of the row being read: a player's own record. It asks `held_by`, `holder_at` or
  *           `stretches_of` (or `my_stretches`, the caller's own stretches, which is how a view asks `stretches_of`).
  *   payer   the account a thing came from, whoever holds the mask: a refund goes there.
  *
@@ -44,7 +44,7 @@ const NOW = {
   my_characters_page: 'the page of the masks a player can play now',
   'characters.own': 'a player reads the whole row of a mask that is theirs now',
   'pending_turns.own': 'a Turn waiting to happen is the act of whoever holds the mask when it lands',
-  my_wardrobe: 'what a mask can wear is in its wardrobe, which goes with the mask',
+  my_wardrobe: 'counts the copies the masks held now are wearing: gear belongs to the account, and the mask it is worn on to whoever holds it',
   played_by: 'who is playing the mask now: whether an account may act as it, and whether two masks are one player\'s now',
   presence_mask: 'only a mask of the caller\'s now can be shown as present',
   characters_within_cap: 'the cap counts the masks an account holds now',
@@ -61,9 +61,9 @@ const NOW = {
   donate: 'gives as a mask of the caller\'s now',
   play_card: 'plays as a mask of the caller\'s now',
   place_cast: 'plays as a mask of the caller\'s now',
-  post_offer: 'offers as a mask of the caller\'s now',
-  trade_picks_problem: 'trades as a mask of the caller\'s now',
-  trading_page_rows: 'marks the offers of the caller\'s masks now, which the caller can take down',
+  post_offer: 'offers as a mask of the caller\'s now, and counts the copies the caller\'s masks wear now: gear is the account\'s',
+  trade_picks_problem: 'counts the copies the caller\'s masks wear now, which gear the account owns cannot also be traded',
+  trading_page_rows: 'marks the offers of the caller\'s masks now, and counts the copies they wear now: gear is the account\'s, not the mask\'s',
   file_visit: 'files a visit as a mask of the caller\'s now',
   write_reply: 'writes as a mask of the caller\'s now',
   write_alert: 'an alert goes to whoever holds the mask when it is written',
@@ -72,18 +72,8 @@ const NOW = {
   move_mask: 'moves the owner itself, and writes the new stretch beside it',
   character_owner_agrees: 'holds the owner now to the newest stretch',
   characters_first_owner: 'writes a new mask\'s first stretch from its owner',
-  acts_self: 'pokes the open screens of whoever holds the mask now to read again; the poke says nothing itself',
-  ban_lifts_self: 'pokes the open screens of whoever holds the mask now to read again; the poke says nothing itself',
-  warn_reliefs_self: 'pokes the open screens of whoever holds the mask now to read again; the poke says nothing itself',
-  // These should ask who held the mask at the Act's moment, or who paid, and do not yet: docs/plans/2026-12-21-the-pound-plan.md moves each to its list, in the task named, before any mask can move.
-  conduct_author: 'Task 4: becomes who held the mask when the version was written',
-  conduct_decisions_well_formed: 'Task 4: becomes who held the mask when the version was written',
-  totals_withheld: 'Task 4: becomes who held the mask when the veiled post was made',
-  spring_facts: 'Task 4: the trap\'s alerts become the account that set it',
-  fire_hint: 'Task 4: becomes who held the mask when the hinted Act was made',
-  intercept: 'Task 4: becomes who held the interceptor when each earlier try was made',
-  land_rows: 'Task 4: a veil\'s caster becomes the account that paid for the play',
-  reverse_card: 'Task 4: who is told becomes the account that paid for the play',
+  take_back: 'a back is taken only through a setter that is the caller\'s now; the refusal for one that is not asks the same',
+  // These should ask who held the mask at the Act's moment and do not yet: docs/plans/2026-12-21-the-pound-plan.md moves each to its list, in the task named, before any mask can move.
   settlement_input: 'Task 6: becomes who held each mask at each Act\'s moment',
   estimate_input: 'Task 6: becomes who held each mask at each Act\'s moment',
   apply_settlement: 'Task 6: becomes who held the mask the settlement pays for',
@@ -120,10 +110,30 @@ const THEN = {
   my_conduct_log: 'the version\'s created_at',
   cosmetic_log_rows: 'the award\'s or the reversal\'s at',
   log_page: 'reads the views above, and names the masks the caller once held',
+  my_effects_saved: 'the save\'s saved_at',
+  conduct_author: 'who held the mask when the version was written',
+  conduct_decisions_well_formed: 'who held the mask when the version was written',
+  totals_withheld: 'who held the mask when the veiled post was made',
+  fire_hint: 'who held the mask when the hinted Act was made',
+  intercept: 'who held each interceptor when it tried',
+  open_report: 'the reports made while the caller held the mask',
+  close_appeal: 'who held the mask when the appeal was made',
+  refund_appeal: 'who held the mask when the appeal was made',
+  close_report: 'who held the mask when the report was made',
+  refund_report: 'who held the mask when the report was made',
+  acts_self: 'pokes who held the mask at the changed Act\'s moment and, where the mask\'s state changes, the holder now; the poke says nothing itself',
+  ban_lifts_self: 'pokes who held the mask when the ban was written, and the holder now; the poke says nothing itself',
+  warn_reliefs_self: 'pokes who held the mask when the infraction was written, and the holder now; the poke says nothing itself',
 };
 
 /** The account a thing came from. */
-const PAYER = {};
+const PAYER = {
+  play_payer: 'the account on the back, on the present\'s box or on the `played` row',
+  land_rows: 'a veil\'s caster is the account that paid for the play, and at a cast, before its row is written, the caster\'s owner now',
+  reverse_card: 'the caster told is the account that paid for the play, else who held the mask then',
+  refund_card_write: 'the account that paid is refunded and told',
+  spring_traps: 'a trap\'s alerts are the account that set it',
+};
 
 export const LISTS = { now: NOW, then: THEN, payer: PAYER };
 
@@ -219,6 +229,8 @@ export function ownerReadProblems(files, lists) {
     else if (all.indexOf(name) !== all.lastIndexOf(name)) problems.push(`${name} is listed more than once: a read means one owner`);
   }
   const answers = ['held_by', 'stretches_of'];
+  // holder_at answers only while it reads who held the mask; one that read characters.owner would answer for the owner now.
+  if (found.get('holder_at')?.every((e) => /\bcharacter_owners\b/i.test(e.text))) answers.push('holder_at');
   if (found.get('my_stretches')?.every((e) => calls(e.text, 'stretches_of'))) answers.push('my_stretches');
   for (const name of new Set(lists.then)) {
     const wrong = found.get(name)?.find((e) => !answers.some((a) => calls(e.text, a)));

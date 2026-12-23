@@ -2364,3 +2364,7 @@ describe('the Strategy Guide as Divided World writes it: the cut words are gone'
     expect(rendered()).not.toContain('if you used Only these');
   });
 });
+
+test('each pack is called on the screens what its rules call it', () => {
+  expect(Object.fromEntries(Object.entries(instanceUi.packs!).map(([key, p]) => [key, p.name]))).toEqual({ booster: 'Booster', starter: 'Starter Pack' });
+});

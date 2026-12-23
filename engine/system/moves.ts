@@ -331,7 +331,8 @@ export const PULL_SLOT: MoveKind = {
   params: { type: 'object', fields: { slot: slotField } },
   uuids: ['slot'],
   demand: () => 'required',
-  plain: 'the pulling of a card from the machine',
+  plain: 'the pulling of {slotName} from the machine',
+  derived: ['slotName'],
   template: (_p, role) => `${role} pulled a card from the machine. It cannot be bought there until this ends; it can still come out of a pack.`,
   parts: (p, was, tense) => [tense === 'plan' ? 'Pull ' : 'Pulled ', was ?? 'a slot', ' from the machine'],
 };
@@ -360,7 +361,8 @@ export const REPRICE_SLOT: MoveKind = {
     return null;
   },
   demand: (p) => (isNumber(p['percent']) && p['percent'] > 100 ? 'required' : 'none'),
-  plain: 'the repricing of a slot at the machine',
+  plain: 'the repricing of {slotName} at the machine',
+  derived: ['slotName'],
   template: (p, role) => `${role} marked a price at the machine ${num(p['percent']) > 100 ? 'up' : 'down'} to ${num(p['percent'])}% of what it was.`,
   parts: (p, was, tense) => [tense === 'plan' ? 'Reprice ' : 'Repriced ', was ?? 'a slot', ` to ${num(p['percent'])}% of its price`],
 };
@@ -385,7 +387,8 @@ export const FLASH_SALE: MoveKind = {
     return null;
   },
   demand: () => 'none',
-  plain: 'a flash sale at the machine',
+  plain: 'a flash sale on {slotName} at the machine',
+  derived: ['slotName'],
   template: (p, role) => `${role} opened a flash sale at the machine on a slot that was hidden. It is on sale for ${num(p['hours'])} hours, then hidden again.`,
   parts: (p, was, tense) => [tense === 'plan' ? 'Open a flash sale on ' : 'Opened a flash sale on ', was ?? 'a slot', ` for ${num(p['hours'])} hours`],
 };

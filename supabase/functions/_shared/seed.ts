@@ -83,6 +83,8 @@ export function instanceSeed(instance: Instance, conduct: ConductSeed) {
       // Each roster persona's own stock lines, by key, where the SQL speaks a staff line (the instance's set stands in for a speaker the roster does not hold).
       personaLines: Object.fromEntries(instance.system.roster.map((p) => [p.key, p.stockLines])),
       systemMoveWords: Object.fromEntries(MOVE_KINDS.map((m) => [m.key, m.plain])),
+      // What a pack is called, by key, where the SQL names a machine slot that sells one (system_line_fill's `{slotName}`, 0523); one with no name goes by its key.
+      packNames: Object.fromEntries(instance.packs.map((p) => [p.key, p.name ?? p.key])),
       // A landed move's thread is titled by its kind (0437, move_thread_title); the kinds with none are titled by their plain words.
       systemThreadTitles: instance.system.threadTitles,
       // The code of conduct's version and section keys (0340), from the instance's UI content, so SQL names no section.
