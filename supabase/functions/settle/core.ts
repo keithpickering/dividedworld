@@ -124,6 +124,16 @@ export async function runSettlement(db: Db, instance: Instance, until: string, o
     // said in the log, so an admin sees what to seed, and in the outcome.
     if (applied.masks) console.error('settle: the masks did not change at', window.end, applied.masks);
     if (applied.reveal) console.error('settle: the season was not revealed at', window.end, applied.reveal);
+    // The vote check (the one-account design): a reactor account whose votes mostly went to one other account's characters over the days
+    // before this window's end is flagged for an admin. After the window's own transaction, so it reads what was just settled; a throw is
+    // logged and never the settlement's failure, as the roster's is, and the next window's check covers the days again.
+    if (applied.applied) {
+      try {
+        await db.rpc('flag_vote_feeding', { until: window.end });
+      } catch (e) {
+        console.error('settle: the vote check did not run at', window.end, e instanceof Error ? e.message : String(e));
+      }
+    }
     windows.push({ ...window, applied: applied.applied, entries: result.entries.length, ...(applied.masks ? { masks: applied.masks } : {}), ...(applied.reveal ? { reveal: applied.reveal } : {}) });
   }
   if (options.roster) {

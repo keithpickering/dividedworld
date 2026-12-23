@@ -1003,7 +1003,7 @@ const COPY: readonly Entry[] = [
       "extra": "None"
     },
     "faceDownNote": null,
-    "effect": "Shows the post as it was at an earlier point you pick. While this card is active, no card rare or lower can be played on it.",
+    "effect": "Shows the post as it was at an earlier moment you pick: its words, and every card on it as it looked then. Nothing you clean is saved. While this card is active, no card rare or lower can be played on it.",
     "summary": "For 3 days, shows a post as it was at a chosen point. No card rare or lower can be played on it.",
     "tagline": "Go back to better days."
   },

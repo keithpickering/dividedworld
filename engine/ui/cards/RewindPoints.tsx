@@ -1,18 +1,19 @@
 /**
- * The point picker of a rewind card's play form (Time Machine design, 4.1): a radio group of the points `rewindPoints` offers for the post, read from its History (`api.history`) and the plays the page holds,
- * each named for the post as first posted or for an edit, in the reader's time zone, with the first words of that version beneath. It sets `{ to }`. Where no point is offered it says so, and the form's play
- * stays off, since `{}` is no point (`rewindConfig`). The server decides again (`rewind_point_problem`); this offers what it will accept. Plain and true, out of character.
+ * The moment picker of a rewind card's play form (docs/plans/2026-12-22-time-machine-moments-plan.md): a radio group of the moments the server offers for the post (`api.rewindPoints`), in its order, each named
+ * for what it is (the post as first posted, an edit, a card's landing) with its date and time in the reader's zone; a version's has its first words beneath (`api.history`). It sets `{ to }`. With no moment it
+ * says so, and the form's play stays off, since `{}` is no moment (`rewindConfig`). It reads again when the post is edited or a card on it lands or ends while open. The server decides again; this offers what it
+ * will accept. Plain and true, out of character.
  */
-import { useEffect, useMemo, useState } from 'react';
-import { rewindPoints, type RewindPoint } from '../../rules/rewind.ts';
+import { useEffect, useState } from 'react';
+import { cardNameOf } from '../../rules/card-names.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { useKayfa } from '../context.tsx';
 import { Choice } from '../glass/Choice.tsx';
-import type { Act, Id } from '../data/api.ts';
-import { REWIND_LEGEND, REWIND_NOTHING, pointWords } from './lens-words.ts';
-import { playOver, shownPlays, usePlays, type Plays } from './plays.ts';
+import type { Act, Id, RewindMoment } from '../data/api.ts';
+import { REWIND_LEGEND, REWIND_NOTHING, momentWords } from './lens-words.ts';
+import { playOver, useAt, usePlays, type Plays } from './plays.ts';
 
-/** How much of a version's words is said beneath its point. */
+/** How much of a version's words is said beneath its moment. */
 export const PREVIEW_MOST = 80;
 
 const preview = (version: Act | undefined): string => {
@@ -21,44 +22,50 @@ const preview = (version: Act | undefined): string => {
   return typeof body === 'string' ? Array.from(body.replace(/\s+/gu, ' ').trim()).slice(0, PREVIEW_MOST).join('') : '';
 };
 
+/* A play a card keeps on the post has still ended to the server, so none is held up here. */
+const NO_KEEPS: ReadonlySet<string> = new Set();
+
+/** What the last read answered, and for which post. */
+type Read = { readonly post: Id; readonly moments: readonly RewindMoment[] | 'failed'; readonly versions: readonly Act[] };
+
 export function RewindPoints({ post, plays, config, onChange }: {
   readonly post: Act; readonly plays: Plays;
   readonly config: Readonly<Record<string, unknown>> | undefined;
   readonly onChange: (config: Readonly<Record<string, unknown>>) => void;
 }) {
-  const { api, instance, settings } = useKayfa();
-  const [versions, setVersions] = useState<readonly Act[] | null | 'failed'>(null);
+  const { api, instance } = useKayfa();
+  const [read, setRead] = useState<Read | null>(null);
   const home = usePlays(plays, post.id);
-  /* The History is read once for the post, and again when the post is edited (its edited time changes) while the form is open. */
+  const ends = home.plays.flatMap((p) => [p.ends, p.revealed?.until].flatMap((t) => (t === undefined ? [] : [Date.parse(t)])));
+  const now = useAt(ends);
+  /* Changes when a play lands on the post, or one on it ends, by its time passing (`!`) or by an act (`x`), which may come after its time has passed. */
+  const playsKey = home.plays.map((p) => `${p.id}${playOver(p, now, NO_KEEPS) ? '!' : ''}${playOver(p, -Infinity, NO_KEEPS) ? 'x' : ''}`).join(' ');
   useEffect(() => {
     let live = true;
-    /* The points of the version this post had are no points of the one it has: none is offered until the new read lands. */
-    setVersions(null);
-    api.history(post.id).then((v) => { if (live) setVersions(v); }, () => { if (live) setVersions('failed'); });
+    const id = post.id;
+    Promise.all([api.rewindPoints(id), api.history(id).catch((): readonly Act[] => [])]).then(
+      ([moments, versions]) => { if (live) setRead({ post: id, moments, versions }); },
+      () => { if (live) setRead({ post: id, moments: 'failed', versions: [] }); },
+    );
     return () => { live = false; };
-  }, [api, post.id, post.editedAt]);
-  const points = useMemo((): readonly RewindPoint[] => {
-    if (!Array.isArray(versions) || versions.length === 0) return [];
-    const [first, ...edits] = versions as readonly Act[];
-    const now = api.now();
-    const keeps = new Set(instance.cards.filter((c) => c.keeps === true).map((c) => c.key));
-    /* A play shows when it is a face-up play on the post (not beyond it) that is not over, or a back that sprang into a lockout still live (playOver says so), as the server reads play_post. */
-    const showing = new Set(shownPlays(home.plays, now).filter((p) => (!p.faceDown || p.revealed !== undefined) && !p.reach && !playOver(p, now, keeps)).map((p) => p.id));
-    const played = home.plays.map((p) => ({ id: p.id, at: p.playedAt }));
-    return rewindPoints({ id: first!.id, at: first!.createdAt }, edits.map((e) => ({ id: e.id, at: e.createdAt })), played, settings.editGrace, new Date(now), (p) => showing.has(p.id));
-  }, [versions, home.plays, api, instance.cards, settings.editGrace]);
+  }, [api, post.id, post.editedAt, playsKey]);
+  /* A re-read of the same post keeps the list on screen; another post's moments are never shown. */
+  const current = read?.post === post.id ? read : null;
   const chosen = typeof config?.to === 'string' ? config.to : null;
-  /* A point that stopped being offered (a play ended meanwhile) is let go, so the play is never sent for a point the server would refuse. */
-  useEffect(() => { if (chosen !== null && Array.isArray(versions) && !points.some((p) => p.version === chosen)) onChange({}); }, [chosen, points, versions, onChange]);
-  if (versions === null) return <p className="kb-play-fine" aria-busy="true">Loading the History…</p>;
+  /* A choice the newest answer does not hold, or one a failed read cannot vouch for, is let go, so the play is never sent for a moment the server would refuse. */
+  useEffect(() => { if (chosen !== null && current !== null && (current.moments === 'failed' || !current.moments.some((m) => m.act === chosen))) onChange({}); }, [chosen, current, onChange]);
+  if (current === null) return <p className="kb-play-fine" aria-busy="true">Loading the moments…</p>;
   // refusal-line: the screen's own sentence, never server text
-  if (versions === 'failed') return <p className="kb-play-fine" role="alert">The History could not be loaded, so no point can be offered. Close this and try again.</p>;
-  if (points.length === 0) return <p className="kb-play-fine" role="status">{REWIND_NOTHING}</p>;
-  const byId = new Map<Id, Act>(versions.map((v) => [v.id, v]));
+  if (current.moments === 'failed') return <p className="kb-play-fine" role="alert">The moments could not be loaded, so none can be offered. Close this and try again.</p>;
+  if (current.moments.length === 0) return <p className="kb-play-fine" role="status">{REWIND_NOTHING}</p>;
+  const byId = new Map<Id, Act>(current.versions.map((v) => [v.id, v]));
   return (
     <Choice
       label={REWIND_LEGEND} direction="down" value={chosen} onChange={(to) => onChange({ to })}
-      options={points.map((p) => ({ value: p.version, label: pointWords(p.first, dayAndTime(p.at)), ...(preview(byId.get(p.version)) !== '' ? { hint: preview(byId.get(p.version)) } : {}) }))}
+      options={current.moments.map((m) => {
+        const words = preview(byId.get(m.act));
+        return { value: m.act, label: momentWords(m.kind, dayAndTime(m.at), m.card === null ? undefined : cardNameOf(instance, m.card) ?? m.card), ...(words !== '' ? { hint: words } : {}) };
+      })}
     />
   );
 }

@@ -184,10 +184,13 @@ export const PRESENT_BACK = 'Back to the rewind';
 /** The line under a rewind's row when it hides cards played after its point: they are hidden, not ended, and come back when it ends. `n` counts plays the page holds, all public. */
 export const hiddenWords = (n: number): string => `${n} later ${n === 1 ? 'card' : 'cards'} hidden until it ends`;
 
-/** The point picker of a rewind card's play form: its legend, its line where no point is offered, and a point's name, `date` being the version's time in the reader's zone. */
+/** The moment picker of a rewind card's play form: its legend and its line where no moment is offered. */
 export const REWIND_LEGEND = 'Rewind to';
 export const REWIND_NOTHING = 'Nothing to rewind on this post';
-export const pointWords = (first: boolean, date: string): string => (first ? `As first posted, ${date}` : `Edit of ${date}`);
+/** A moment's name in the form: `date` is its date and time in the reader's zone, `card` the card's name. */
+export function momentWords(kind: 'first' | 'edit' | 'play', date: string, card?: string): string {
+  return kind === 'first' ? `As first posted, ${date}` : kind === 'edit' ? `Edit of ${date}` : `When ${card} landed, ${date}`;
+}
 
 /** The line under the tab bar on a live card back's tab: what a back is, never which card it hides. */
 export const LENS_BACK_ABOUT = 'A card set face down. It shows itself if something on this post springs it.';

@@ -57,6 +57,10 @@
  * layout, so the row is measured, the opening card (`opening`, the armed one, else the first) put in the middle at once and the pose
  * written each time `open` becomes true, in a layout effect of the commit that takes `hidden` off; while it is closed nothing is measured.
  *
+ * While it is closed the Hand also decodes its cards' art and its packs' pictures once the page is idle, and again for what a new card
+ * or a switch between the boards brings, so the art is ready when the drawer first opens. It decodes the images themselves, not copies
+ * made off the page, so the browser decodes the file it chose from `srcset`.
+ *
  * A pack the account holds and has not opened (`api.sealedPacks`; the starter pack design, sections 6 and 7) stands first, before every
  * card group, as a button with the pack's art at a card's size, named "Starter Pack, sealed: open it". It is a place like a card's: on the arc
  * (`placesOf`), in the phone's row where it can reach the middle, and in the list's keys; it cannot be armed and the sheet's count leaves it out.
@@ -427,6 +431,51 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   };
   settleNow.current = settle;
   const cardsSignature = order.join('|');
+  /* The addresses of the art already decoded ahead; and, while the sheet is closed, the decode of what is new once the page is idle. */
+  const decoded = useRef(new Set<string>());
+  useEffect(() => {
+    if (open) return;
+    let cancel: (() => void) | null = null;
+    const run = () => {
+      cancel = null;
+      for (const img of list.current?.querySelectorAll<HTMLImageElement>('img.kb-postcard-art, img.kb-pack-picture') ?? []) {
+        const address = img.currentSrc || img.src;
+        if (!address || decoded.current.has(address)) continue;
+        decoded.current.add(address);
+        if (typeof img.decode !== 'function') continue;
+        /* `currentSrc` is '' while the chosen copy is still loading (at first load, and again just after `sizes` changes), so `src`, the
+           original, stood in for it. Once the decode settles the stand-in goes, and the copy it resolved with is kept: with the original left
+           in the set, the next time the image was caught loading (a board switch, which also rejects a decode still waiting) it would be passed over. */
+        const stoodIn = !img.currentSrc;
+        img.decode().then(() => {
+          if (!stoodIn || !img.currentSrc) return;
+          decoded.current.delete(address);
+          decoded.current.add(img.currentSrc);
+        }, () => { if (stoodIn) decoded.current.delete(address); });
+      }
+    };
+    /* One callback waits at a time, however many pictures load before it runs. */
+    const ask = () => {
+      if (cancel) return;
+      if (typeof globalThis.requestIdleCallback === 'function') {
+        const drop = globalThis.cancelIdleCallback.bind(globalThis);
+        const id = globalThis.requestIdleCallback(run, { timeout: 2000 });
+        cancel = () => drop(id);
+      } else {
+        const timer = setTimeout(run, 200);
+        cancel = () => clearTimeout(timer);
+      }
+    };
+    ask();
+    /* By the HTML standard an image keeps its old `currentSrc` until a newly chosen copy has loaded, so a callback that ran before then passed the image
+       over; it is looked at again when the copy lands. A load does not bubble, so it is heard on its way down. */
+    const ul = list.current;
+    ul?.addEventListener('load', ask, true);
+    return () => {
+      ul?.removeEventListener('load', ask, true);
+      cancel?.();
+    };
+  }, [open, cardsSignature, board]);
   /* Measure and pose when the cards change while the sheet is open (closed, it has no layout; the opening below does it). */
   useLayoutEffect(() => {
     if (main || !open || shown === 0) return;
