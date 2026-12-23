@@ -15,14 +15,17 @@
  * (`hide`) keeps that card's cue off this page without closing it or counting it.
  *
  * When it shows (section 6): a mark shows after it has been in view `CUE_DELAY_MS` without a break, one at a time, the
- * earliest in document order of those whose clocks have run. When a cue stops for any reason (it left view, was withdrawn,
+ * earliest in document order of those whose clocks have run. The marks of one post (`CuePlace.pile`) are one candidate among
+ * those, the one whose effect is drawn outermost: the rest wait behind it while it is due, and it gives way to the next one
+ * in when it is not (issue #2410). A mark whose effect is under something shut is not due at all, and an effect that nobody
+ * could see has not been in view: its clock begins when it is uncovered. A mark with no place is a post of its own. When a cue stops for any reason (it left view, was withdrawn,
  * its card was hidden, closed or followed, or the tips closed) the next shows `CUE_DELAY_MS` after that moment, or after its
  * own entry into view, whichever is later. Leaving view quietly stops a cue: nothing is closed, followed or written.
  *
  * "At a busy instance's scale": a mark registers only while its card's cue is due, and a registered mark costs a map entry
  * and nothing else until its post is in view. The store keeps the marks in view apart; a decision looks at those alone (a
  * window holds a handful of posts, however long the thread), never at every mark of the page, and `register` does no scan.
- * `due` is a set lookup, so a decision allocates nothing per mark. One timer is armed at a time, for the
+ * `due` is a set lookup, and the outermost of each post is found in one pass into a map that is kept, so a decision allocates nothing per mark. One timer is armed at a time, for the
  * soonest moment any mark in view could show. Listeners are woken only when `showing()` changes.
  */
 export const CUE_LESSON = 2;
@@ -30,6 +33,15 @@ export const CUE_DELAY_MS = 1500;
 export type CueMemory =
   | { readonly kind: 'account'; readonly closed: readonly string[]; readonly followed: readonly string[] }
   | { readonly kind: 'page' };
+/** Where a mark's effect stands among those on its post, for a mark that knows (the pile is the post's). */
+export interface CuePlace {
+  /** The marks of one pile are one post's: they are ordered by `rank`, and piles by the document. */
+  readonly pile: string;
+  /** Where the effect is drawn, from the innermost out: the highest is the outermost. -1 for one that is not drawn. */
+  readonly rank: number;
+  /** Whether something shut for this reader is over it: then its cue may not show. */
+  readonly under: boolean;
+}
 export interface CueHandlers {
   /** Write that the account closed `card`'s cue. Called only with account memory. */
   readonly close: (card: string) => Promise<unknown>;
@@ -43,8 +55,10 @@ export interface CueStore {
   setMemory(memory: CueMemory | null): void;
   /** Whether the tips allow a cue now (on, no spotlight, no held screen). True until told. */
   setOpen(open: boolean): void;
-  /** Offer a mark of `card` whose cue is due; `el` places it in document order. Returns its withdrawal. */
-  register(id: string, card: string, el: Element): () => void;
+  /** Offer a mark of `card` whose cue is due; `el` places it in document order, and `place` among the marks of its own post. Returns its withdrawal. */
+  register(id: string, card: string, el: Element, place?: CuePlace): () => void;
+  /** A registered mark's place has changed: a cover landed or opened over it, or the pile was drawn in another order. */
+  setPlace(id: string, place: CuePlace): void;
   /** A registered mark's post entered or left view. A mark starts out of view. */
   setInView(id: string, inView: boolean): void;
   /** The id of the mark whose cue shows now, or null. */
@@ -61,7 +75,7 @@ export interface CueStore {
   due(card: string): boolean;
 }
 
-interface Mark { readonly card: string; readonly el: Element; since: number }
+interface Mark { readonly card: string; readonly el: Element; place: CuePlace | undefined; since: number }
 
 export function createCueStore(handlers: CueHandlers): CueStore {
   const marks = new Map<string, Mark>();
@@ -79,6 +93,8 @@ export function createCueStore(handlers: CueHandlers): CueStore {
   const hidden = new Set<string>();
   /* Followed before the page's read arrived, in order: written (or not) when `setMemory` brings account memory. */
   let pending: string[] = [];
+  /* The candidates of the decision being made: each post's outermost eligible mark, by its pile (a mark with no place by itself). Kept, and filled again for each decision. */
+  const tops = new Map<string | Mark, string>();
   let current: string | null = null;
   /* No cue shows before this moment: the delay counted from when the last one stopped (or the tips reopened). */
   let notBefore = 0;
@@ -94,9 +110,22 @@ export function createCueStore(handlers: CueHandlers): CueStore {
   };
   const eligible = (id: string): boolean => {
     const m = marks.get(id);
-    return m !== undefined && open && inView.has(id) && !hidden.has(m.card) && due(m.card);
+    return m !== undefined && open && inView.has(id) && m.place?.under !== true && !hidden.has(m.card) && due(m.card);
   };
   const ready = (m: Mark) => Math.max(m.since + CUE_DELAY_MS, notBefore);
+  const earlier = (a: Mark, b: Mark): boolean => (b.el.compareDocumentPosition(a.el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
+  const findTops = () => {
+    tops.clear();
+    for (const id of inView) {
+      if (!eligible(id)) continue;
+      const m = marks.get(id)!;
+      const pile = m.place?.pile ?? m;
+      const held = tops.get(pile);
+      const top = held === undefined ? undefined : marks.get(held);
+      /* Two of one pile both have a place: a mark with none is a pile of its own. */
+      if (top === undefined || m.place!.rank > top.place!.rank || (m.place!.rank === top.place!.rank && earlier(m, top))) tops.set(pile, id);
+    }
+  };
 
   const stop = () => {
     current = null;
@@ -109,7 +138,8 @@ export function createCueStore(handlers: CueHandlers): CueStore {
     if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
     if (current !== null) return;
     let soonest = Infinity;
-    for (const id of inView) if (eligible(id)) soonest = Math.min(soonest, ready(marks.get(id)!));
+    findTops();
+    for (const id of tops.values()) soonest = Math.min(soonest, ready(marks.get(id)!));
     if (soonest === Infinity) return;
     timer = setTimeout(fire, soonest - Date.now());
   };
@@ -117,9 +147,11 @@ export function createCueStore(handlers: CueHandlers): CueStore {
     timer = undefined;
     const now = Date.now();
     let best: string | undefined;
-    for (const id of inView) {
-      if (!eligible(id) || ready(marks.get(id)!) > now) continue;
-      if (best === undefined || (marks.get(best)!.el.compareDocumentPosition(marks.get(id)!.el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0) best = id;
+    findTops();
+    for (const id of tops.values()) {
+      const m = marks.get(id)!;
+      if (ready(m) > now) continue;
+      if (best === undefined || earlier(m, marks.get(best)!)) best = id;
     }
     if (best === undefined) { settle(); return; }
     current = best;
@@ -161,14 +193,14 @@ export function createCueStore(handlers: CueHandlers): CueStore {
       if (next) notBefore = Date.now() + CUE_DELAY_MS;
       settle();
     },
-    register(id, card, el) {
+    register(id, card, el, place) {
       /* The id offered again replaces its mark: the old one is withdrawn first, and its own withdrawal then does nothing. */
       if (marks.has(id)) {
         marks.delete(id);
         inView.delete(id);
         if (current === id) settle();
       }
-      const mark: Mark = { card, el, since: 0 };
+      const mark: Mark = { card, el, place, since: 0 };
       marks.set(id, mark);
       return () => {
         if (marks.get(id) !== mark) return;
@@ -177,6 +209,16 @@ export function createCueStore(handlers: CueHandlers): CueStore {
         /* Only a mark in view can show, and only the showing one changes what is armed. */
         if (current === id || (wasIn && timer !== undefined)) settle();
       };
+    },
+    setPlace(id, place) {
+      const m = marks.get(id);
+      if (!m) return;
+      const was = m.place;
+      if (was !== undefined && was.pile === place.pile && was.rank === place.rank && was.under === place.under) return;
+      m.place = place;
+      if (!inView.has(id)) return;
+      if (was?.under === true && !place.under) m.since = Date.now();
+      settle();
     },
     setInView(id, into) {
       const m = marks.get(id);

@@ -29,6 +29,15 @@ export function behindCovers(card: { readonly key: string; readonly coversRow?: 
   return true;
 }
 
+/**
+ * Whether what is shut over the row holds back the tip of a mark of `card` (issue #2410): a tip never asks for something the reader cannot reach. A shut fold (`folded`) hides the whole
+ * row, so only its own card's may show. Else, while a cover is shut, only a card's that no shut cover is over; the bar of a fold that is open is over none of them, but it has nothing left to ask.
+ */
+export function tipHeldBack(card: { readonly key: string; readonly coversRow?: true; readonly fillsRow?: true; readonly foldsRow?: true }, folded: boolean, shut: readonly string[], order: readonly string[] | undefined): boolean {
+  if (folded) return card.foldsRow !== true;
+  return shut.length > 0 && (card.foldsRow === true || behindCovers(card, shut, order));
+}
+
 /** The row's shut cards, outermost first (`RowCovering.shutCards`): what a play landing in the row is drawn under. Empty outside a row. */
 export const ShutCardsCtx = createContext<readonly string[]>([]);
 
