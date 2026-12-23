@@ -17,11 +17,7 @@ import starterRelief from './packs/starter/relief.webp?url';
 import starterMark from './packs/starter/mark.svg?url';
 import starterArt from './packs/starter/art.json';
 
-const nameOf = (key: string): string => {
-  const name = packs.find((p) => p.key === key)?.name;
-  if (name === undefined) throw new Error(`Divided World's pack "${key}" has no name`);
-  return name;
-};
+const nameOf = (key: string): string => packs.find((p) => p.key === key)!.name!;
 
 export const packsUi: InstanceUi['packs'] = Object.freeze({
   booster: Object.freeze({
