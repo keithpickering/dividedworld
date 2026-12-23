@@ -3,12 +3,12 @@
  * on Spritey's Wiggler sheet and is the reader who meets the flock (the card is the same for every reader, its caster included).
  *
  * The post is tall, so a load deals nine windows. The screen's chance is `stage.chance`, a seed whose deal holds one toy, the Wiggler's, the dodging ad
- * and a hydra ad, and none of `NEVER`, the ads that name a real product or look like a real advertiser; nor does the one ad the hydra opens. The take
+ * and a hydra ad, and none of `NEVER`, the ads that name a real product or look like a real advertiser; nor do the two ads opened later. The take
  * asserts the deal, and watches every title the page ever draws.
  *
- * The windows arrive one by one with their popup sounds. The reader closes a plain ad; a dodging × leaps twice and closes on the third press; a
- * hydra's × closes its window and opens another; the Wiggler's window is dragged down by its title bar, and his four segments are pressed pink until
- * he turns red, charges and breaks out of the post.
+ * The windows arrive one by one with their popup sounds. The reader presses a plain ad's call to action, which opens another, and closes the plain
+ * one; a dodging × leaps twice and closes on the third press; a hydra's × closes its window and opens another; the Wiggler's window is dragged down by
+ * its title bar, and his four segments are pressed pink until he turns red, charges and breaks out of the post.
  *
  * Every button is pressed once: a press both raises a lower window and works the button (#2247). The stack is read from each window's z-index, since the
  * page holds the windows in the order they were made, and two ads may share a title: a lookup by title takes the highest.
@@ -17,7 +17,7 @@ import { glide } from '../../hype/pointer.mjs';
 import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
 
 export const posts = ['00000000-0000-4000-a000-000000000012'];
-/* The post's thread, and a seed of the screen's dice (found by dealing seeds offline with the card's own `deal`): the deal of `DEALT`, then a toast. */
+/* The post's thread, and a seed of the screen's dice (found by dealing seeds offline with the card's own `deal`): the deal of `DEALT`, then a toast and a warning. */
 export const stage = { view: 'thread:2', chance: 'adflock-517419' };
 
 const WIG = 'Hot Wigglers in your thread';
@@ -94,13 +94,23 @@ export async function take(deck) {
   await wait(0.4);
   deck.still('popup: the flock over the post');
 
-  /* --- a plain × closes its window ------------------------------------------------------------------------------------------------------------------- */
+  /* --- a call to action opens another ad ------------------------------------------------------------------------------------------------------------- */
   const PLAIN = 'Doctors HATE this card';
+  const cta = await inAd(PLAIN, '.dw-ad-cta');
+  deck.assert('the plain ad\'s call to action is in reach', cta !== null && await onTop(PLAIN, cta, 'button'));
+  await go(cta, 0.45);
+  await click(4);
+  await deck.check('a press of a call to action opened one more ad', `${count} === ${DEALT.length + 1}`);
+  deck.note.afterCta = (await ads()).map((a) => a.title);
+  await clean('once the call to action opened another');
+  await wait(0.35);
+
+  /* --- a plain × closes its window ------------------------------------------------------------------------------------------------------------------- */
   const px = await inAd(PLAIN, '.dw-ad-x');
   deck.assert('the plain ad\'s × is in reach', px !== null && await onTop(PLAIN, px, 'button'));
-  await go(px, 0.45);
+  await go(px, 0.3);
   await click(4);
-  await deck.check('its × closed it', `${count} === ${DEALT.length - 1}`);
+  await deck.check('its × closed it', `${count} === ${DEALT.length}`);
   await wait(0.2);
 
   /* --- a dodging × leaps twice, and the third press closes it ---------------------------------------------------------------------------------------- */
@@ -119,7 +129,7 @@ export async function take(deck) {
   const x3 = await inAd(DODGER, '.dw-ad-x');
   await go(x3, 0.42);
   await click(4);
-  await deck.check('the third press closed it', `${count} === ${DEALT.length - 2}`);
+  await deck.check('the third press closed it', `${count} === ${DEALT.length - 1}`);
   await wait(0.25);
 
   /* --- a hydra's × closes its window and opens another ------------------------------------------------------------------------------------------------ */
@@ -132,7 +142,7 @@ export async function take(deck) {
   const stillThere = `document.querySelector('[data-deck-pressed]') !== null`;
   await click(4);
   await wait(0.47);
-  await deck.check('closing it spawned another: as many windows as before', `${count} === ${DEALT.length - 2}`);
+  await deck.check('closing it spawned another: as many windows as before', `${count} === ${DEALT.length - 1}`);
   await deck.check('the closed hydra window is gone', `!(${stillThere})`);
   deck.note.afterHydra = (await ads()).map((a) => a.title);
   await clean('once the hydra opened another');
@@ -194,6 +204,10 @@ export async function take(deck) {
     await go(read, [0.45, 0.32, 0.34, 0.3][i]);
     p = await read();
     await cam.move(p.x, p.y);
+    /* Turning at a wall he folds, and a neighbor slides under the hand: it follows its segment until 4 px about it on every side are that segment's too. */
+    const clear = () => cam.evaluate(`[[0, 0], [-4, 0], [4, 0], [0, -4], [0, 4]].every(([x, y]) => document.elementFromPoint(${p.x} + x, ${p.y} + y)?.getAttribute('aria-label') === 'Wiggler segment ${k} of 4')`);
+    for (let w = 0; w < 1.5 * F && !(await clear()); w++) { await deck.frame(); p = await read(); await cam.move(p.x, p.y); }
+    deck.assert(`the hand is on segment ${k} alone`, await clear());
     /* He walks while the button is down: the hand stays on the segment, or it would walk out from under it. */
     await cam.press();
     for (let h = 0; h < 7; h++) { p = await read(); await cam.move(p.x, p.y); await deck.frame(); }
