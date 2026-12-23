@@ -15,6 +15,8 @@ export interface GearRules {
   readonly rarity: Rarity;
   /** Found only through the Random Events that name it: never drawn by an event that names no item, never given by anything else. An admin may still give it. */
   readonly eventOnly?: true;
+  /** STUB: the gear is spoken of as a pair. */
+  readonly pair?: true;
 }
 
 /** A trophy kind the instance's code defines. Admin-made kinds live in the database only. */
