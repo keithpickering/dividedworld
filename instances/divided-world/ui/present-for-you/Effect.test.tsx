@@ -837,6 +837,23 @@ describe('the unwrap', () => {
   /** Pending until `resolve` is called with the answer. */
   const held = () => { const h: { resolve: (v: unknown) => void; open: () => Promise<unknown> } = { resolve: () => {}, open: () => new Promise((r) => { h.resolve = r; }) }; return h; };
 
+  /* A box can be opened while a fold still swings its row (thread/fold.tsx): where it is drawn is read with the row laid flat, as the area is. */
+  test('in a row a fold is turning, the box pops from where it stands at rest', async () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const high = document.body.style.transform === 'none' ? 1 : 0.05;
+      const at = (r: { left: number; top: number; width: number }) => rect({ ...r, top: r.top * high });
+      return this.classList.contains('dw-present-sprite') ? at(sprite) : this.classList.contains('dw-present-slot') ? at(slot) : at({ left: 0, top: 0, width: 0 });
+    });
+    document.body.setAttribute('data-kb-post-row', '');
+    document.body.style.transform = 'rotateX(-87deg)';
+    try {
+      draw({ author: true, plays: [withColors] }, { open: sweet });
+      await press();
+      await later(HUSH_MS);
+      expect(mounted.lids.at(-1)).toMatchObject({ drawn: { left: 20, top: 100, width: 96 } });
+    } finally { document.body.removeAttribute('data-kb-post-row'); document.body.style.transform = ''; }
+  });
+
   describe('the shake', () => {
     test('lasts as long as the request is out, and a second press while it is out asks nothing more', async () => {
       const wait = held();
