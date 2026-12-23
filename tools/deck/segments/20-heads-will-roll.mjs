@@ -1,6 +1,6 @@
 /**
- * Segment 20, Heads Will Roll (docs/plans/2026-12-21-effects-deck-plan.md, Task 14). The seat is `accountant`, a reader of the post. The post's
- * reactions are left on it by the other seats before the film starts.
+ * Segment 20, Heads Will Roll (docs/plans/2026-12-23-deck-real-posts-plan.md, Task 5), on Grok's "Will no one challenge me???????". The seat is
+ * `accountant`, a reader of the post. The post's reactions are left on it by other characters before the film starts.
  *   1. the card lands, live (the label goes in on the hit): the emoji come loose and orbit inside the post.
  *   2. the reader's pointer chases one and catches it with a press, which leaves that reaction.
  */
@@ -8,7 +8,8 @@ import { glide } from '../../hype/pointer.mjs';
 import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
 import { realPlays } from './real-plays.mjs';
 
-const POST = '00000000-0000-4000-8000-000000000010';
+export const stage = { view: 'thread:12' };
+const POST = '00000000-0000-4000-a000-000000000036';
 export const posts = [POST];
 
 const article = (seq) => `document.getElementById('post-${seq}')`;
@@ -37,7 +38,7 @@ async function filmUntil(deck, label, expr, max = 8) {
 
 const CARD = 'heads-will-roll';
 /* Who has reacted before the film: a kind's head is as big as its count. */
-const LEFT = { snuckles: ['thumbs-up', 'hundred-points'], wholesome: ['thumbs-up', 'fire'], roboto: ['fire', 'eye-roll'], tweener: ['thumbs-up', 'salute'] };
+const LEFT = { 'author:Hotel Mario': ['thumbs-up', 'hundred-points'], wholesome: ['thumbs-up', 'fire'], roboto: ['fire', 'eye-roll'], tweener: ['thumbs-up', 'salute'] };
 const CAUGHT = 'fire';
 
 export async function take(deck) {
@@ -49,7 +50,7 @@ export async function take(deck) {
   const [real] = await realPlays(deck, CARD, posts);
   await cam.evaluate(`(() => {
     const d = window.__kbDeck;
-    for (const [seat, kinds] of Object.entries(${JSON.stringify(LEFT)})) for (const kind of kinds) d.fake.seed.react(d.seats[seat].account, d.seats[seat].character, ${JSON.stringify(post.id)}, kind);
+    for (const [seat, kinds] of Object.entries(${JSON.stringify(LEFT)})) for (const kind of kinds) d.fake.seed.react(d.seatOf(seat).account, d.seatOf(seat).character, ${JSON.stringify(post.id)}, kind);
     d.show('thread:${post.thread}');
   })()`);
   await cam.until(`Boolean(${article(post.seq)})`, { label: 'the post drawn' });

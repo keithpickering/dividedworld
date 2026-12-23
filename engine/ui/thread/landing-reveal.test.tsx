@@ -19,7 +19,8 @@ const rules = (key: string, more: Partial<CardRules> = {}): CardRules => ({
 });
 const instance: Instance = {
   ...testInstance, anonymous: { name: 'Nobody', tagline: 'Could be anyone.' },
-  cards: [rules('veil', { veil: 'author' }), rules('blind', { veil: 'totals' }), rules('loose'), rules('adds', { reaction: true }), rules('counter')],
+  cards: [rules('veil', { veil: 'author' }), rules('blind', { veil: 'totals' }), rules('loose'), rules('adds', { reaction: true }), rules('counter'),
+    rules('oldveil', { veil: 'author', lasts: { unit: 'minute', count: 10 } }), rules('clock', { rewind: { upTo: 'common' } })],
 };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
 const cardUi = (key: string, more: Partial<CardUi> = {}): CardUi => ({
@@ -28,7 +29,7 @@ const cardUi = (key: string, more: Partial<CardUi> = {}): CardUi => ({
 const Counter = ({ tally, localKinds, children }: EffectProps) => (
   <div data-testid="fx-counter" data-tally={JSON.stringify(tally)} data-local={(localKinds ?? []).map((k) => k.emoji).join('')}>{children}</div>
 );
-const cards: CardUi[] = [cardUi('veil'), cardUi('blind'), cardUi('loose', { drawsReactions: true }), cardUi('adds'), cardUi('counter', { Effect: Counter, readsTally: true })];
+const cards: CardUi[] = [cardUi('veil'), cardUi('blind'), cardUi('loose', { drawsReactions: true }), cardUi('adds'), cardUi('counter', { Effect: Counter, readsTally: true }), cardUi('oldveil'), cardUi('clock')];
 const BLIND = /^Reaction totals are hidden on this post until /u;
 const LOOSE = "This post's reactions are loose inside it.";
 const SKULL = '\u{1F480}';
@@ -64,7 +65,7 @@ async function world(standing: readonly string[] = []): Promise<World> {
   const spritey = fake.seed.character(caster, 'Spritey', 'face');
   const { thread, act: id } = fake.seed.thread('general', gloomba, 'a thread', 'the first words');
   fake.seed.tally(id, { fire: 3 });
-  fake.seed.cards(caster, { veil: 2, blind: 1, loose: 1, adds: 1, counter: 1 });
+  fake.seed.cards(caster, { veil: 2, blind: 1, loose: 1, adds: 1, counter: 1, oldveil: 1, clock: 1 });
   const w = { fake, thread, id, gloomba, spritey, author, caster, reader };
   for (const key of standing) await cast(w, key);
   fake.signInAs(reader);
@@ -110,6 +111,27 @@ describe('while the card is in the air the post is as it was, and once the cover
     expect(document.querySelectorAll('[data-kb-debut]')).toHaveLength(0);
     expect(post()).toHaveAccessibleName('Post 1 by Nobody');
     expect(post()).toHaveTextContent('Could be anyone.');
+    expect(post()).not.toHaveTextContent('Gloomba');
+  });
+
+  test('an author veil on a post a rewind already signs with the stand-in: the author is never named', async () => {
+    const w = await world(['oldveil']);
+    const edit = async (words: string) => { w.fake.signInAs(w.author); expect((await w.fake.edit(w.id, w.gloomba, words)).ok).toBe(true); return (await w.fake.history(w.id)).at(-1)!.id; };
+    w.fake.clock.advance(3 * 60_000);
+    const to = await edit('the second words');
+    w.fake.clock.advance(20 * 60_000);
+    vi.setSystemTime(w.fake.clock.now());
+    await edit('the third words');
+    await cast(w, 'clock', { to });
+    await open(w);
+    expect(post()).toHaveTextContent('the second words');
+    expect(post()).toHaveAccessibleName('Post 1 by Nobody');
+    await plays(w, 'veil');
+    expect(layers()).toBe(2);
+    expect(post()).toHaveAccessibleName('Post 1 by Nobody');
+    expect(post()).not.toHaveTextContent('Gloomba');
+    await shuts();
+    expect(post()).toHaveAccessibleName('Post 1 by Nobody');
     expect(post()).not.toHaveTextContent('Gloomba');
   });
 

@@ -1,18 +1,22 @@
 /**
- * Segment 19, You Were Saying? (docs/plans/2026-12-21-effects-deck-plan.md, Task 14). The seat is `tweener`, the author of `saying-own-1`, a post this
- * take writes through the fake before the film starts.
- *   1. short tail on a long post: the card lands on `saying-own-1` (the label goes in on the hit), the cursor types nothing, the old voice's words come.
- *   2. long tail on a short post: the same on the thread's "It is not B flat" post.
- *   3. three chained: two more plays on that post, each continuing from the one before.
- *   4. the author holds the mouse on their own post's tail until it is erased, which the post keeps ("Erased.").
- * The old voice's words are written by the take through the fake's `seed.text`, which stands where the server's generation does.
+ * Segment 19, You Were Saying? (docs/plans/2026-12-23-deck-real-posts-plan.md, Task 5), on "Look At My Wiggler Sprites". Its opening post's author,
+ * Spritey, is signed in throughout, and the erasing is the author's own.
+ *   1. on a long post: Grok's play lands on the Wiggler sheet's post (the label goes in on the hit), the cursor types nothing, the old voice's words come.
+ *   2. on a short post: Spritey's play, the same on Hotel Mario's answer under it.
+ *   3. three chained: two more plays on that post, by the film's cast, each continuing from the one before.
+ *   4. the author holds the mouse on their own post's tail until it is erased, which the post keeps ("Erased."). The card erases 6 characters a second and
+ *      the tail is 233, so the middle of the hold is cut out of the film twice (`unfilmed`): what is filmed runs at the card's own speed.
+ * The posts' words are the owner's. The first two tails are the words the card really wrote on these posts, with their real casters and length (the
+ * shortest) and no message; the two chained after are the take's own. All are written through the fake's `seed.text`, which stands where the
+ * server's generation does.
  */
 import { glide } from '../../hype/pointer.mjs';
-import { endTake, gesture, landed, postOf, scrollToPost, writePost } from '../take.mjs';
+import { endTake, gesture, landed, postOf, scrollToPost, unfilmed, waitFor } from '../take.mjs';
 import { realPlays } from './real-plays.mjs';
 
-const OWN = 'saying-own-1';
-const SHORT = '00000000-0000-4000-8000-00000000000b';
+export const stage = { view: 'thread:2', as: 'author:Spritey' };
+const OWN = '00000000-0000-4000-a000-000000000012';
+const SHORT = '00000000-0000-4000-a000-000000000013';
 export const posts = [OWN, SHORT];
 
 const article = (seq) => `document.getElementById('post-${seq}')`;
@@ -40,28 +44,26 @@ async function filmUntil(deck, label, expr, max = 8) {
 /* --- the take ---------------------------------------------------------------------------------------------------------------------------------------- */
 
 const CARD = 'you-were-saying';
-const BODY = 'I have been standing at the vending machine for most of my lunch break, and I want it on the record that the hum is not the compressor. I unplugged it. I asked the janitor, who says it has never had a compressor. I put my ear to the glass next to the pretzels, and the note went up when I mentioned the pretzels. I am not saying the machine is alive. I am not saying that I apologized to it. What I am saying is that when I walked away just now, it';
-/* Each play's words, as the old voice would run on. */
+const OWN_TOP = -20;
+/* Each play's words. `own` and `short` are what the card wrote on the real board, to the letter: its slips and its cut-off ends are its own. */
 const TAILS = {
-  own: ' asked me to stay.',
-  long: ' My aunt taught choir for thirty years. She listened to it for an hour and said it is a B, but a tired one. She has not gone home. She is harmonizing.',
-  second: ' My uncle went to fetch her.',
-  third: ' He sings bass now.',
+  own: ' being in control of himself and doing what ever you want him too do! Please give me your suggestions on how we can take the idea from here, or if there is anything else that should be included as well (or any other ideas for Sprites',
+  short: " What does it do if you run into one...oh! You see the sky, and then there are little lights all around your house. Oh no, he didn't fall down; that was me jumping up to his head before I could stop myself",
+  second: ' from saying sorry to the wiggler.',
+  third: ' He is still walking.',
 };
+/* The hold's two cuts: how many characters are left on the post where each ends. */
+const CUTS_TO = [110, 12];
 
 export async function take(deck) {
   const { cam } = deck;
   const say = (m) => console.log(`  ... @${deck.t.toFixed(2)}s ${m}`);
 
-  const own = await writePost(deck, { seat: 'tweener', key: OWN, body: BODY });
+  const own = await postOf(deck, OWN);
   const short = await postOf(deck, SHORT);
   /* A real play of the card on one of the posts is landed in the place of the take's first play on that post. */
   const real = await realPlays(deck, CARD, posts);
   const realOn = (key) => real.find((p) => p.key === key)?.id;
-
-  /* The written post is D-Guy's first on the thread, so their debut's band stands over it; writePost has brought it to rest in its cut, so the film opens on it drawn. */
-  const band = `[...document.querySelectorAll('.kb-event-window')].filter((w) => w.compareDocumentPosition(${article(own.seq)}) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1)`;
-  await deck.check("the debut's band over the written post is drawn, at rest", `${band}?.getAttribute('data-kb-phase') === 'rest'`);
 
   const typed = (seq, i) => `([...(${article(seq)}?.querySelectorAll('[data-kb-tail] [data-play]') ?? [])].map((s) => s.textContent)[${i}] ?? null)`;
   /* A card played live on the post, its hit, and its words arriving `wait` seconds after it: the cursor types nothing until they do. */
@@ -85,54 +87,60 @@ export async function take(deck) {
     for (let i = 1; i <= n; i++) { const u = i / n; await set(from + (to - from) * u * u * (3 - 2 * u)); await frame(deck); }
   };
 
-  await scrollToPost(deck, OWN, 260);
-  await cam.move(1250, 180);
+  /* The sheet's foot, the words under it and the answer: the tail types clear of the HUD. */
+  await scrollToPost(deck, OWN, OWN_TOP);
+  await cam.move(1290, 440);
   await deck.start();
   await gesture(deck);
   await run(deck, 0.5);
   deck.still('the long post, before the card');
 
-  /* --- 1. a short tail on a long post ------------------------------------------------------------------------------------------------------------------- */
+  /* --- 1. on a long post ------------------------------------------------------------------------------------------------------------------------------- */
   say('example 1');
-  /* No real play here: the take writes this post itself, so no play in the world can name it. */
-  await lands('accountant', OWN, own, TAILS.own, 0, { label: CARD });
-  await filmUntil(deck, 'example 1: the short tail has typed after the long post', `${typed(own.seq, 0)} === ${JSON.stringify(TAILS.own)}`);
+  await lands('author:Grok', OWN, own, TAILS.own, 0, { label: CARD, replay: realOn(OWN) });
+  await filmUntil(deck, 'example 1: the real words have typed after the long post', `${typed(own.seq, 0)} === ${JSON.stringify(TAILS.own)}`);
   await run(deck, 0.7);
-  deck.still('a short tail on a long post');
+  deck.still('the real words on a long post');
 
-  /* --- 2. a long tail on a short post ------------------------------------------------------------------------------------------------------------------- */
+  /* --- 2. on a short post ------------------------------------------------------------------------------------------------------------------------------- */
   say('example 2');
   await scroll(SHORT, 130, 0.7);
-  await lands('snuckles', SHORT, short, TAILS.long, 4, { replay: realOn(SHORT) });
-  await filmUntil(deck, 'example 2: the long tail has typed after the short post', `${typed(short.seq, 0)} === ${JSON.stringify(TAILS.long)}`);
+  await lands('author:Spritey', SHORT, short, TAILS.short, 0, { replay: realOn(SHORT) });
+  await filmUntil(deck, 'example 2: the real words have typed after the short post', `${typed(short.seq, 0)} === ${JSON.stringify(TAILS.short)}`);
   await run(deck, 0.3);
-  deck.still('a long tail on a short post');
+  deck.still('the real words on a short post');
 
   /* --- 3. three chained --------------------------------------------------------------------------------------------------------------------------------- */
   say('example 3');
   await lands('wholesome', SHORT, short, TAILS.second, 0, { wait: 0.3 });
   await lands('roboto', SHORT, short, TAILS.third, 0, { wait: 0.3 });
-  await filmUntil(deck, 'example 3: three tails are chained on the short post, in play order', `${typed(short.seq, 0)} === ${JSON.stringify(TAILS.long)} && ${typed(short.seq, 1)} === ${JSON.stringify(TAILS.second)} && ${typed(short.seq, 2)} === ${JSON.stringify(TAILS.third)}`);
+  await filmUntil(deck, 'example 3: three tails are chained on the short post, in play order', `${typed(short.seq, 0)} === ${JSON.stringify(TAILS.short)} && ${typed(short.seq, 1)} === ${JSON.stringify(TAILS.second)} && ${typed(short.seq, 2)} === ${JSON.stringify(TAILS.third)}`);
   await run(deck, 0.8);
   deck.still('three chained');
 
   /* --- 4. the author erases their own -------------------------------------------------------------------------------------------------------------------- */
   say('the author erases');
   await filmUntil(deck, 'the last landing is over', `!(${LANDING})`);
-  await scroll(OWN, 260, 0.7);
+  await scroll(OWN, OWN_TOP, 0.7);
   await filmUntil(deck, "the author's tail is whole on their post", `${typed(own.seq, 0)} === ${JSON.stringify(TAILS.own)}`);
   const at = await cam.evaluate(`(() => { const r = ${article(own.seq)}.querySelector('[data-kb-tail] [data-play]').getClientRects()[0]; return { x: r.left + Math.min(46, r.width / 2), y: r.top + r.height * 0.6 }; })()`);
-  const path = glide({ x: 1250, y: 180 }, at, 0.7, { seed: 19 });
+  const path = glide({ x: 1290, y: 440 }, at, 0.7, { seed: 19 });
   for (let i = 1; i <= 0.7 * deck.fps; i++) { const p = path.at(i / deck.fps); await cam.move(p.x, p.y); await frame(deck); }
   await cam.press();
   await frame(deck);
   /* The camera's arrow steps aside while a button is down (for cards that draw a tool in the hand); here the hand is what holds, so it stays drawn. */
   await cam.evaluate(`void (document.getElementById('kb-hype-pointer').style.opacity = '1')`);
-  await filmUntil(deck, 'the hold erases from the end', `(${typed(own.seq, 0)} ?? '').length < ${TAILS.own.length}`, 2);
-  await run(deck, 1.2);
-  const left = await cam.evaluate(`(${typed(own.seq, 0)} ?? '').length`);
-  deck.assert(`the hold is part way through (${left} of ${TAILS.own.length} characters left)`, left > 0 && left < TAILS.own.length);
-  deck.still("the author's hold, part way through");
+  await filmUntil(deck, 'the hold erases from the end', `((t) => t !== null && t.length < ${TAILS.own.length} && ${JSON.stringify(TAILS.own)}.startsWith(t))(${typed(own.seq, 0)})`, 2);
+  await run(deck, 1.1);
+  const LEFT = `(${typed(own.seq, 0)} ?? '').length`;
+  for (const [i, to] of CUTS_TO.entries()) {
+    const cut = await unfilmed(deck, (tick) => waitFor(deck, tick, `${LEFT} <= ${to}`, `${to} characters left under the hold`, 30));
+    say(`cut ${cut.toFixed(1)} s of the hold`);
+    if (i < CUTS_TO.length - 1) await run(deck, 0.9);
+    const left = await cam.evaluate(LEFT);
+    deck.assert(`the hold is part way through (${left} of ${TAILS.own.length} characters left)`, left > 0 && left <= to);
+    if (i === 0) deck.still("the author's hold, part way through");
+  }
   await filmUntil(deck, 'the tail is erased entirely and gone from the post', `${article(own.seq)}.querySelector('[data-kb-tail]') === null`, 8);
   await cam.release();
   /* "Erased." is the post's spoken status (visually hidden, for a screen reader): the picture shows the tail gone. */

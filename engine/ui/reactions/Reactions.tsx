@@ -124,7 +124,7 @@ export function useReactionChips(act: Id, author: Id | null, tallies: Tallies, m
   const here = drawnNow(usePlays(plays, act).plays, usePostLanding(plays, act).withheld);
   const kinds0 = localKindsOf(here, instance.cards);
   /* The totals a card hides until a time, and who the reader is to the card (their own screen's fact, from their own characters; the totals came for the author's player and the caster alone). */
-  const { blindUntil, isAuthor, caster, sees, withheld: hidden } = useTotalsWithheld(here, author);
+  const { blindUntil, isAuthor, caster, sees, withheld: hidden, byRewind } = useTotalsWithheld(plays, act, author);
   const label = (k: LocalKind | undefined) => (k === undefined ? null : ui.quadrantLabels[k.quadrant]);
   const kindOf = (key: string) => kinds0.find((k) => k.key === key);
   const ownKinds = [...new Set(own.map((o) => o.kind))];
@@ -143,9 +143,12 @@ export function useReactionChips(act: Id, author: Id | null, tallies: Tallies, m
   const counted = [...new Set([...Object.keys(tally).filter((k) => (tally[k] ?? 0) > 0), ...waiting.map((p) => p.kind)])];
   const shownKeys = hidden ? [...new Set([...ownKinds, ...waiting.map((p) => p.kind)])] : [...instance.reactions.map((r) => r.key).filter((k) => counted.includes(k)), ...counted.filter((k) => !instance.reactions.some((r) => r.key === k)).sort()];
   const shown = shownKeys.flatMap((k) => { const c = chipOf(k, hidden ? null : (tally[k] ?? 0) + (pendingOf(k) === null ? 0 : 1)); return c ? [c] : []; });
-  const line = blindUntil === null ? null : sees
-    ? `No other player${isAuthor && caster ? '' : ` but the ${isAuthor ? 'caster' : 'author'}`} can see these until ${dayAndTime(blindUntil)}.`
-    : `Reaction totals are hidden on this post until ${dayAndTime(blindUntil)}.`;
+  /* Once no blind play is in force anyone can see the totals by returning to the present, so where the rewind outlasts them all the line of one who sees them says the rewind hides them, not that nobody else can see them. */
+  const other = isAuthor && caster ? '' : `the ${isAuthor ? 'caster' : 'author'}`;
+  const until = blindUntil === null ? '' : ` until ${dayAndTime(blindUntil)}`;
+  const line = !sees && !hidden ? null : !sees ? `Reaction totals are hidden on this post${until}.`
+    : byRewind ? `The rewind hides these from everyone but you${other && ` and ${other}`}${until}.`
+      : `No other player${other && ` but ${other}`} can see these${until}.`;
   return { shown, line, kinds0, own, waiting } as const;
 }
 

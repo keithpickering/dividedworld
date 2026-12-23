@@ -1,20 +1,25 @@
 /**
- * Segment 10, Below the Fold, on a reader's page (docs/plans/2026-12-21-effects-deck-plan.md, Task 12; the run sheet's entry): the reader's seat is Chadluminum
- * (`wholesome`), and the card is played by Serious Deer (`accountant`) on post 2 of the sample's second thread. The reader works the bar with the mouse.
+ * Segment 10, Below the Fold, on a reader's page (docs/plans/2026-12-21-effects-deck-plan.md, Task 12; the run sheet's entry): the reader's seat is
+ * Chadluminum (`wholesome`), and the card is played by Serious Deer (`accountant`) on Hotel Mario's post in "IMPORTANT" (thread 9), the longest post the
+ * owner has: a wall of text slammed into one bar. The post is framed under its thread's title with all its words above the HUD. The reader works the bar
+ * with the mouse.
  *
  *   1. The post, at rest. The card is thrown; its label goes in on the hit's frame.
  *   2. The row is held open through the landing, then slams shut into a spoiler bar. Asserted: the bar is drawn, says it is not expanded, and the row is hidden.
- *   3. The reader glides to the bar and presses it: the row unfolds. Asserted: the bar is expanded and the post's words are on the screen, readable.
+ *   3. The label goes out, clear of the wall to come. The reader glides to the bar and presses it: the row unfolds, and the pointer drops below the words.
+ *      Asserted: the bar is expanded and the post's words are on the screen, readable.
  *   4. The reader presses it again: the row slams shut. Asserted: the bar is not expanded and the row is hidden.
- *   5. The label goes out and the folded post rests.
+ *   5. The folded post rests.
  */
 import { ARTICLE, endTake, gesture, landed, point, postOf, scrollToPost, tap } from '../take.mjs';
 
-export const posts = ['00000000-0000-4000-8000-000000000010'];
-export const stage = { view: 'thread:1' };
+export const posts = ['00000000-0000-4000-a000-00000000002c'];
+export const stage = { view: 'thread:9' };
 
 const [POST] = posts;
 const CASTER = 'accountant';
+/** The post's top in the view: its thread's title stands above it, and its last line clears the HUD. */
+const TOP = 170;
 
 export async function take(deck) {
   const { cam } = deck;
@@ -22,7 +27,7 @@ export async function take(deck) {
   const post = await postOf(deck, POST);
   const article = ARTICLE(post.seq);
   const say = (m) => console.log(`  ... @${deck.t.toFixed(2)}s ${m}`);
-  await scrollToPost(deck, POST, 90);
+  await scrollToPost(deck, POST, TOP);
   await cam.move(1500, 430);
   const words = await cam.evaluate(`[...${article}.querySelectorAll('.kb-bb')].map((e) => e.textContent).join(' ').trim()`);
   await deck.start();
@@ -55,21 +60,25 @@ export async function take(deck) {
 
   /* --- opened ---------------------------------------------------------------------------------------------------------------------------------------- */
   const bar = () => cam.evaluate(`(() => { const r = ${article}.querySelector('.kb-fold-words').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  /* The label goes before the wall is back, which it would stand over. */
+  await cam.evaluate('window.__kbDeck.unlabel()');
   await point(deck, await bar(), 0.7, 31);
   await deck.run(0.25);
   say('open');
   const pressed = await bar();
   await tap(deck);
-  /* The hand moves off the bar a little, so the words are seen. */
-  await point(deck, { x: pressed.x - 60, y: pressed.y + 70 }, 0.4, 32);
-  f = await untilFold(true, 2, 0.6);
+  f = await untilFold(true, 2, 0.45);
+  /* The hand drops below the words, so the whole wall is read. */
+  const under = await cam.evaluate(`${article}.querySelector('[data-kb-post-row] .kb-bb').getBoundingClientRect().bottom`);
+  await point(deck, { x: pressed.x - 160, y: under + 45 }, 0.4, 32);
+  await deck.run(0.15);
   deck.assert(`the bar is opened (${JSON.stringify(f)})`, f !== null && f.open === true && f.hidden === false);
   await deck.check(`the post's words are on the screen, readable ("${words}")`, `(() => {
     const el = ${article}.querySelector('[data-kb-post-row] .kb-bb');
     if (!el || el.textContent.trim() !== ${JSON.stringify(words)}) return false;
     const range = document.createRange(); range.selectNodeContents(el);
-    const r = range.getClientRects()[0];
-    return Boolean(r) && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    const lines = [...range.getClientRects()];
+    return lines.length > 0 && lines.every((r) => el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)));
   })()`);
   await deck.run(0.8);
   deck.still('open: the words readable');

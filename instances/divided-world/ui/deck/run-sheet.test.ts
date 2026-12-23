@@ -3,7 +3,8 @@
  * acceptance test beside it does not hold. Segment ids are unique and every segment says what happens. An entry's `world`, where it has one, is
  * `snapshot` (world.json; the sample otherwise), and its posts are looked up there. A real post is one that world has (visible, with a character); a
  * look named for one of its `examples` is a theme, with a mode for `house` alone; the three author beats sit on a post its author can be seated on;
- * and Glitter Bomb's drag has a second post of one author to run past. Each check is a function of an entry, so it is also held to entries made
+ * Glitter Bomb's drag has a second post of one author to run past; and no entry on the snapshot seats the film's own Snuckles, whose class is made up
+ * and would show beside the real Snuckles's posts (a module that names him is caught by tools/deck/segments.test.mjs). Each check is a function of an entry, so it is also held to entries made
  * wrong on purpose.
  */
 import assert from 'node:assert/strict';
@@ -65,6 +66,11 @@ function dragFaults(s: any): string[] {
   return Math.max(0, ...counts.values()) >= 2 ? [] : [`${s.id}: no author holds two of its posts`];
 }
 
+/* The real Snuckles is in the snapshot's threads: he is seated as `author:Snuckles`, and the film's never is there. */
+function snucklesFaults(s: any): string[] {
+  return s.world === 'snapshot' && s.seat === 'snuckles' ? [`${s.id}: the film's Snuckles is seated on the real posts: use another seat, or "author:Snuckles"`] : [];
+}
+
 describe('the run sheet, beyond the acceptance test', () => {
   test('there are segments, and their ids are unique', () => {
     assert.ok(segments.length > 0, 'the sheet has segments');
@@ -95,6 +101,11 @@ describe('the run sheet, beyond the acceptance test', () => {
     assert.deepEqual(segments.flatMap(authorFaults), []);
   });
 
+  test('no segment on the real posts seats the film\'s Snuckles', () => {
+    assert.ok(segments.length > 0, 'the sheet has segments');
+    assert.deepEqual(sheet.flatMap(snucklesFaults), []);
+  });
+
   test('Glitter Bomb\'s drag has the bombed character\'s other posts to run past: one author holds two or more of its posts', () => {
     assert.ok(segments.some((s) => s.card === 'glitter-bomb'), 'there is a glitter-bomb segment');
     assert.deepEqual(segments.flatMap(dragFaults), []);
@@ -110,7 +121,7 @@ const [mine, theirs] = ((): [any[], any] => {
 const sampled = [...worlds.sample.values()].find((a) => a.kind === 'post');
 const real = (act: any) => ({ post: act.id, real: true });
 const entry = (over: object) => ({ id: '99-made-up', card: 'glitter-bomb', seat: 'accountant', world: 'snapshot', examples: ['one', 'two'], posts: mine.map(real), ...over });
-const faults = (s: any) => [worldFaults, lookFaults, realPostFaults, authorFaults, dragFaults].flatMap((f) => f(s));
+const faults = (s: any) => [worldFaults, lookFaults, realPostFaults, authorFaults, dragFaults, snucklesFaults].flatMap((f) => f(s));
 
 describe('the run sheet\'s checks, on made-up entries', () => {
   test('an entry on the snapshot passes: a look for each example, and its real posts found in world.json', () => {
@@ -118,7 +129,7 @@ describe('the run sheet\'s checks, on made-up entries', () => {
     for (const card of ['glitter-bomb', ...AUTHOR_BEATS]) assert.deepEqual(faults(entry({ card, looks })), [], card);
   });
 
-  /* Both worlds' ids count up from one start, so an id can name a post in each: only one that the other world lacks tells the two apart. */
+  /* An id that only the other world has tells a lookup in the wrong one apart. */
   test('a world that is no world, and a post looked up in the other world, are caught', () => {
     const only = (from: Map<string, any>, other: Map<string, any>) => [...from.values()].find((a) => a.kind === 'post' && !other.has(a.id));
     assert.match(faults(entry({ world: 'sample' })).join(), /world is "sample"/);
@@ -136,6 +147,12 @@ describe('the run sheet\'s checks, on made-up entries', () => {
       [{ one: { look: 'midnight', motion: 'full' } }, /holds "motion"/],
     ];
     for (const [looks, said] of cases) assert.match(faults(entry({ looks })).join(), said);
+  });
+
+  test('the film\'s Snuckles seated on the snapshot is caught; on the sample, or as the real one, he is not', () => {
+    assert.match(faults(entry({ seat: 'snuckles' })).join(), /the film's Snuckles is seated on the real posts/);
+    assert.deepEqual(faults(entry({ seat: 'author:Snuckles' })), []);
+    assert.doesNotMatch(faults(entry({ seat: 'snuckles', world: undefined })).join(), /the film's Snuckles/);
   });
 
   test('an author beat with no post to seat its author on is caught, and so is a drag with nothing to run past', () => {

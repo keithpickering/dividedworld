@@ -235,6 +235,8 @@ describe('the ORIGIN box', () => {
     const head = box.querySelector('.kb-origin-head-text') as HTMLElement;
     await waitFor(() => expect(head).toHaveTextContent(/Spun from the update “Traps bite”$/u));
     expect(within(head).getByRole('link', { name: 'the update “Traps bite”' })).toHaveAttribute('href', `/updates?update=${encodeURIComponent(update)}`);
+    /* An update is signed and dated over the area, as a post is. */
+    expect(box.querySelector('.kb-origin-byline time')).not.toBeNull();
   });
 
   test('the head names the board of an origin on another board, in the same sentence; on the same board it names none', async () => {
@@ -2316,6 +2318,19 @@ describe('the ORIGIN box draws the post\'s row', () => {
     await waitFor(() => expect(box.querySelector('.kb-fold-bar')).not.toBeNull());
     expect(row(box)).toHaveAttribute('hidden');
   });
+  test('a box spun from a play on a character, whose moment holds a fold, names that character in the bar and not who played the card', async () => {
+    const w = threadWorld(3);
+    const theirs = w.fake.seed.post(w.thread, w.zed, 'Zed was here.');
+    w.fake.seed.card(w.spritey, theirs, 'folder', { message: 'fold' });
+    w.fake.clock.advance(60_000);
+    const shine = w.fake.seed.reach(w.spritey, 'character', w.zed, 'hold', { post: theirs, ends: w.fake.clock.now() + 86_400_000, message: 'Shine.' });
+    const spun = await spinFrom(w, shine, 'About that shine');
+    openRow(w, spun);
+    const box = await origin();
+    const named = (await w.fake.characters([w.zed]))[0]!.name;
+    expect(await within(box).findByRole('button', { name: new RegExp(`^Show post #\\d+ by ${named}`, 'u') })).toBeInTheDocument();
+  });
+
   /* A live box opened to As it landed from its marks: the moment's plays make the box's row (Post.tsx does the same in a thread). */
   const landedLive = async (w: ReturnType<typeof threadWorld>, first: string) => {
     const played = w.fake.seed.card(w.spritey, w.ids[1]!, first, { message: 'first' });

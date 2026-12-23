@@ -161,6 +161,12 @@ export function playOf(act: Act): CardPlay | null {
  * marks are drawn as a post's are.
  */
 export const homeOf = (play: Pick<CardPlay, 'post' | 'on'>): Id => play.on ?? play.post;
+/**
+ * Every place a play is kept and drawn (the Loser Leaves Town plan, Task 10): a duel is on both its characters, so a play on a character whose card is in `duels`
+ * (`duelCards`) is under the character it landed on and then under its caster, and any other play under its one home (`homeOf`).
+ */
+export const homesOf = (play: Pick<CardPlay, 'card' | 'reach' | 'on' | 'post' | 'caster'>, duels: ReadonlySet<string>): readonly Id[] =>
+  play.reach === 'character' && play.on !== undefined && play.caster !== null && duels.has(play.card) ? [play.on, play.caster] : [homeOf(play)];
 
 /** Whether a play is up on its post's own reach: not a reach beyond the post, caught, ended, cut, untaken or face down. What `PostEffects` draws, and what `useRowFilling` lays a layer for. */
 export const actsOnPost = (p: CardPlay): boolean => !p.caught && !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken && !p.faceDown && !p.reach;
@@ -227,6 +233,17 @@ export interface Rewound {
   /** Whether the rewind lets a play of any reach show on this post (`rewoundPlays`' rule), for the plays above it (a thread's, a character's) that fall on it. */
   readonly shows: (play: CardPlay) => boolean;
 }
+
+/** The picture's plays still in it (`Rewound.past`) whose card wears `veil`. */
+const veiling = (rewound: Rewound, cards: readonly Pick<CardRules, 'key' | 'veil'>[], veil: NonNullable<CardRules['veil']>): readonly CardPlay[] =>
+  rewound.shown.filter((p) => rewound.past.has(p.id) && cards.some((c) => c.key === p.card && c.veil === veil));
+
+/** The character a rewound post is signed by, or null where it is its author's: the view's stand-in while the picture still holds an author veil (an admin may have ended it since the rewind landed). */
+export const rewindStandIn = (rewound: Rewound, cards: readonly Pick<CardRules, 'key' | 'veil'>[]): Id | null =>
+  veiling(rewound, cards, 'author').length === 0 ? null : rewound.rewind.standIn;
+
+/** The totals veils of a rewound post's picture: they hide the totals on screen for as long as the rewind draws them, whether or not their own time is up. */
+export const rewindTotalsVeils = (rewound: Rewound, cards: readonly Pick<CardRules, 'key' | 'veil'>[]): readonly CardPlay[] => veiling(rewound, cards, 'totals');
 
 /**
  * The rewind a post is drawn under at `now`, or null. A rewind is live while its play is held and not over (`playOver`: its time is up, an admin ended it, it did not take); where more than one is live (a rarer
@@ -381,7 +398,7 @@ export function blindPlaysOf(plays: readonly CardPlay[], cards: readonly Pick<Ca
  * Whether a post's reaction totals are withheld from a reader: a blind play stands on the post and the reader is neither its author's player nor a caster of one. The one place it is
  * stated: the reactions row (`useReactionChips`) hides the totals by it, and an effect is given `tally: null` by it, so the two cannot drift.
  */
-export function totalsWithheld(blind: readonly BlindPlay[], isAuthor: boolean, isCaster: boolean): boolean {
+export function totalsWithheld(blind: readonly Pick<BlindPlay, 'play'>[], isAuthor: boolean, isCaster: boolean): boolean {
   return blind.length > 0 && !(isAuthor || isCaster);
 }
 
@@ -576,9 +593,10 @@ export interface Plays {
   subscribe(post: Id, listener: () => void): () => void;
 }
 
-export function createPlays(): Plays {
+export function createPlays(duels: ReadonlySet<string> = NO_KEYS): Plays {
   const byPost = new Map<Id, Map<Id, CardPlay>>();
-  const postOf = new Map<Id, Id>();
+  /* The places each held play is kept under (`homesOf`): one, or a duel's two, which hold the same play object. */
+  const homesBy = new Map<Id, readonly Id[]>();
   const states = new Map<Id, EffectState>();
   const released = new Set<Id>();
   const faces = new Map<Id, string>();
@@ -629,18 +647,22 @@ export function createPlays(): Plays {
       for (const l of [...(listeners.get(post) ?? [])]) l();
     }
   };
+  const heldPlay = (id: Id): CardPlay | undefined => byPost.get(homesBy.get(id)?.[0] ?? '')?.get(id);
+  /* A held play's new self, written to each place it is kept, and each woken. */
+  const keep = (next: CardPlay, touched: Set<Id>) => {
+    for (const home of homesBy.get(next.id) ?? []) { byPost.get(home)!.set(next.id, next); touched.add(home); }
+  };
+  /* What is kept of a play apart from it (a state, a release, a face, a surface) changed: each place it is kept is woken. */
+  const wake = (play: Id, touched: Set<Id>) => { for (const home of homesBy.get(play) ?? []) touched.add(home); };
   /* An admin's end of a cutting play brings its Gimmick back: the cut is cleared from the play it named, and from the held set. */
   const clearCut = (cutting: Id, touched: Set<Id>) => {
     const gimmick = cuttingOf.get(cutting);
     if (gimmick === undefined) return;
-    const at = postOf.get(gimmick);
-    const mine = at === undefined ? undefined : byPost.get(at);
-    const was = mine?.get(gimmick);
-    if (!mine || !was?.cut || was.cut.by !== cutting) return;
+    const was = heldPlay(gimmick);
+    if (!was?.cut || was.cut.by !== cutting) return;
     const next = cutOf(gimmick);
-    if (next) mine.set(gimmick, { ...was, cut: next });
-    else { const { cut: _cut, ...back } = was; mine.set(gimmick, back); }
-    touched.add(at!);
+    if (next) keep({ ...was, cut: next }, touched);
+    else { const { cut: _cut, ...back } = was; keep(back, touched); }
   };
   /* A play heard that the held count does not include moves its kind's count, where the server sent one. */
   const bump = (home: Id, kind: string | null, all: number, took: number, touched: Set<Id>) => {
@@ -689,12 +711,9 @@ export function createPlays(): Plays {
         if (sprung) {
           springs.set(sprung.set, sprung);
           setOfSpring.set(sprung.spring, sprung.set);
-          const post = postOf.get(sprung.set);
-          const own = post === undefined ? undefined : byPost.get(post);
-          const back = own?.get(sprung.set);
-          if (own && back && !back.revealed) {
-            own.set(back.id, { ...back, ...(ended.has(sprung.spring) ? { reversed: true as const } : {}), card: sprungKind(sprung.spring), revealed: { card: sprung.card, spring: sprung.spring, at: sprung.at, ...(sprung.quadrant !== undefined ? { quadrant: sprung.quadrant } : {}), ...(sprung.until !== undefined ? { until: sprung.until } : {}) } });
-            touched.add(homeOf(back));
+          const back = heldPlay(sprung.set);
+          if (back && !back.revealed) {
+            keep({ ...back, ...(ended.has(sprung.spring) ? { reversed: true as const } : {}), card: sprungKind(sprung.spring), revealed: { card: sprung.card, spring: sprung.spring, at: sprung.at, ...(sprung.quadrant !== undefined ? { quadrant: sprung.quadrant } : {}), ...(sprung.until !== undefined ? { until: sprung.until } : {}) } }, touched);
             if (!older) bump(homeOf(back), CARD_BACK, 1, back.untaken ? 0 : 1, touched);
           }
           continue;
@@ -703,13 +722,8 @@ export function createPlays(): Plays {
         const taken = takeBackOf(act);
         if (taken) {
           takenBacks.set(taken.set, taken.at);
-          const post = postOf.get(taken.set);
-          const own = post === undefined ? undefined : byPost.get(post);
-          const back = own?.get(taken.set);
-          if (own && back && !back.takenBack) {
-            own.set(back.id, { ...back, takenBack: { at: taken.at } });
-            touched.add(homeOf(back));
-          }
+          const back = heldPlay(taken.set);
+          if (back && !back.takenBack) keep({ ...back, takenBack: { at: taken.at } }, touched);
           continue;
         }
         /* A card_end marks its play reversed in place, keeping its place in the billing; one that comes first is held. */
@@ -720,13 +734,8 @@ export function createPlays(): Plays {
           if (opening) openings.set(target, opening);
           /* The end of a spring (a lockout) ends the back it sprang from. */
           const marked = setOfSpring.get(target) ?? target;
-          const home = postOf.get(marked);
-          const own = home === undefined ? undefined : byPost.get(home);
-          const was = own?.get(marked);
-          if (own && was && !was.reversed && !was.opened) {
-            own.set(marked, { ...was, ...endMark(act) });
-            touched.add(home!);
-          }
+          const was = heldPlay(marked);
+          if (was && !was.reversed && !was.opened) keep({ ...was, ...endMark(act) }, touched);
           clearCut(target, touched);
           continue;
         }
@@ -736,10 +745,8 @@ export function createPlays(): Plays {
         const spends = spendsOf(act);
         if (spends !== null) {
           spentPlays.add(spends);
-          const at = postOf.get(spends);
-          const mine = at === undefined ? undefined : byPost.get(at);
-          const was = mine?.get(spends);
-          if (mine && was && !was.spent) { mine.set(spends, { ...was, spent: true }); touched.add(at!); }
+          const was = heldPlay(spends);
+          if (was && !was.spent) keep({ ...was, spent: true }, touched);
         }
         const early = found.faceDown ? springs.get(found.id) : undefined;
         const withSpring = early ? { ...found, card: sprungKind(early.spring), revealed: { card: early.card, spring: early.spring, at: early.at, ...(early.quadrant !== undefined ? { quadrant: early.quadrant } : {}), ...(early.until !== undefined ? { until: early.until } : {}) } } : found;
@@ -751,35 +758,36 @@ export function createPlays(): Plays {
           cutters.set(found.cuts.play, [...(cutters.get(found.cuts.play) ?? []), { by: found.id, card: found.card }]);
           if (!ended.has(found.id)) {
             const mark = cutOf(found.cuts.play)!;
-            const at = postOf.get(found.cuts.play);
-            const mine = at === undefined ? undefined : byPost.get(at);
-            const was = mine?.get(found.cuts.play);
-            if (mine && was && was.cut?.by !== mark.by) { mine.set(was.id, { ...was, cut: mark }); touched.add(at!); }
+            const was = heldPlay(found.cuts.play);
+            if (was && was.cut?.by !== mark.by) keep({ ...was, cut: mark }, touched);
           }
         }
         const withEnd = ended.has(found.id) || (early !== undefined && ended.has(early.spring)) ? { ...withTaken, reversed: true as const } : opened.has(found.id) ? { ...withTaken, opened: true as const, ...(openings.has(found.id) ? { opening: openings.get(found.id)! } : {}) } : withTaken;
         const withSpent = spentPlays.has(found.id) ? { ...withEnd, spent: true as const } : withEnd;
         const cutNow = cutOf(found.id);
         const play = cutNow ? { ...withSpent, cut: cutNow } : withSpent;
-        const home = homeOf(play);
-        const own = byPost.get(home) ?? new Map<Id, CardPlay>();
+        const homes = homesOf(play, duels);
+        /* Where it landed, the first: its counts are kept there, and it lands there alone, however many places keep it. */
+        const home = homes[0]!;
         /* A play already held is the same play, with one change it can learn: that it did not take (`untaken`, 0149), set in place so its place in the billing stays. */
-        const held = own.get(play.id);
+        const held = byPost.get(home)?.get(play.id);
         if (held) {
           /* An older page, as a picture, holds plays that are over: only a page of the plays in force says this one is not. */
-          if (held.gone && !older) { const { gone: _gone, ...kept } = held; own.set(play.id, kept); touched.add(home); }
-          if (play.untaken && !held.untaken) { own.set(play.id, { ...own.get(play.id)!, untaken: true as const }); touched.add(home); bump(home, countedKind(held), 0, -1, touched); }
+          if (held.gone && !older) { const { gone: _gone, ...kept } = held; keep(kept, touched); }
+          if (play.untaken && !held.untaken) { keep({ ...heldPlay(play.id)!, untaken: true as const }, touched); bump(home, countedKind(held), 0, -1, touched); }
           /* The caster's own answer after the channel's copy: the play is not new, but it is now known to be the caster's, so its landing may start at once (the store of landings upgrades one it still holds live, and leaves alone one that ran or was drawn by a plain read). */
           if (options?.arrived === true && options.own !== undefined && !older && !held.reversed && !held.opened) arrivals.push({ play: held.id, home, beyond: held.reach !== undefined, own: options.own, upgrade: true });
           continue;
         }
-        own.set(play.id, options?.pictured ? { ...play, gone: true as const } : play);
+        const kept = options?.pictured ? { ...play, gone: true as const } : play;
         if (options?.arrived === true && !older && !play.reversed && !play.opened) arrivals.push({ play: play.id, home, beyond: play.reach !== undefined, ...(options.own !== undefined ? { own: options.own } : {}) });
         if (!older) bump(home, countedKind(play), 1, play.untaken ? 0 : 1, touched);
-        byPost.set(home, own);
-        if (!older) order.set(home, [...(order.get(home) ?? []), play.id]);
-        postOf.set(play.id, home);
-        touched.add(home);
+        for (const at of homes) {
+          byPost.set(at, (byPost.get(at) ?? new Map<Id, CardPlay>()).set(play.id, kept));
+          if (!older) order.set(at, [...(order.get(at) ?? []), play.id]);
+          touched.add(at);
+        }
+        homesBy.set(play.id, homes);
       }
       changed(touched);
       if (arrivals.length > 0) { const landings = landingsOf(self); for (const a of arrivals) landings.arrive(a); }
@@ -791,8 +799,7 @@ export function createPlays(): Plays {
         const was = states.get(play);
         if (was && !newer(state, was)) continue;
         states.set(play, state);
-        const post = postOf.get(play);
-        if (post !== undefined) touched.add(post);
+        wake(play, touched);
       }
       changed(touched);
       return touched.size > 0;
@@ -802,13 +809,8 @@ export function createPlays(): Plays {
       let remembered = false;
       for (const target of next) {
         if (!ended.has(target) && !opened.has(target)) { ended.add(target); remembered = true; }
-        const home = postOf.get(target);
-        const own = home === undefined ? undefined : byPost.get(home);
-        const was = own?.get(target);
-        if (own && was && !was.reversed && !was.opened) {
-          own.set(target, { ...was, reversed: true });
-          touched.add(home!);
-        }
+        const was = heldPlay(target);
+        if (was && !was.reversed && !was.opened) keep({ ...was, reversed: true }, touched);
         clearCut(target, touched);
       }
       changed(touched);
@@ -822,13 +824,10 @@ export function createPlays(): Plays {
         const opening = said?.[target];
         if (opening && !openings.has(target)) { openings.set(target, opening); remembered = true; }
         ended.delete(target);
-        const home = postOf.get(target);
-        const own = home === undefined ? undefined : byPost.get(home);
-        const was = own?.get(target);
-        if (own && was && (!was.opened || (was.opening === undefined && opening !== undefined))) {
+        const was = heldPlay(target);
+        if (was && (!was.opened || (was.opening === undefined && opening !== undefined))) {
           const { reversed: _reversed, ...rest } = was;
-          own.set(target, { ...rest, opened: true, ...(opening ? { opening } : {}) });
-          touched.add(home!);
+          keep({ ...rest, opened: true, ...(opening ? { opening } : {}) }, touched);
         }
       }
       changed(touched);
@@ -855,13 +854,8 @@ export function createPlays(): Plays {
       let learned = false;
       for (const target of next) {
         if (!spentPlays.has(target)) { spentPlays.add(target); learned = true; }
-        const home = postOf.get(target);
-        const own = home === undefined ? undefined : byPost.get(home);
-        const was = own?.get(target);
-        if (own && was && !was.spent) {
-          own.set(target, { ...was, spent: true });
-          touched.add(home!);
-        }
+        const was = heldPlay(target);
+        if (was && !was.spent) keep({ ...was, spent: true }, touched);
       }
       changed(touched);
       return learned || touched.size > 0;
@@ -871,8 +865,7 @@ export function createPlays(): Plays {
       for (const play of plays) {
         if (released.has(play)) continue;
         released.add(play);
-        const post = postOf.get(play);
-        if (post !== undefined) touched.add(post);
+        wake(play, touched);
       }
       changed(touched);
       return touched.size > 0;
@@ -882,8 +875,7 @@ export function createPlays(): Plays {
       for (const [play, card] of Object.entries(next)) {
         if (faces.get(play) === card) continue;
         faces.set(play, card);
-        const post = postOf.get(play);
-        if (post !== undefined) touched.add(post);
+        wake(play, touched);
       }
       changed(touched);
       return touched.size > 0;
@@ -895,8 +887,7 @@ export function createPlays(): Plays {
         const live = now.live ?? was?.live ?? [];
         if (was && was.covered === now.covered && was.live.length === live.length && was.live.every((id, i) => id === live[i])) continue;
         surfaces.set(play, { covered: now.covered, live, acts: was?.acts ?? null });
-        const post = postOf.get(play);
-        if (post !== undefined) touched.add(post);
+        wake(play, touched);
       }
       changed(touched);
       return touched.size > 0;
@@ -911,10 +902,10 @@ export function createPlays(): Plays {
       const was = surfaces.get(play);
       const covered = now ?? was?.covered ?? 0;
       surfaces.set(play, { covered, live: acts.map((a) => a.id), acts });
-      const post = postOf.get(play);
-      if (post === undefined) return false;
+      const homes = homesBy.get(play);
+      if (homes === undefined) return false;
       const same = was?.acts != null && was.covered === covered && was.acts.length === acts.length && was.acts.every((a, i) => a.id === acts[i]!.id && a.share === acts[i]!.share);
-      if (!same) changed([post]);
+      if (!same) changed(homes);
       return !same;
     },
     setRewinds(next) {
@@ -1062,6 +1053,9 @@ export async function readRewinds(api: KayfaApi, plays: Plays, acts: readonly Ac
     }
   }));
 }
+
+/** The keys of the cards whose rules have a duel: what `createPlays` and `homesOf` are given. */
+export const duelCards = (instance: { readonly cards: readonly Pick<CardRules, 'key' | 'duel'>[] }): ReadonlySet<string> => new Set(instance.cards.filter((c) => c.duel !== undefined).map((c) => c.key));
 
 /** The keys of the cards whose rules have a rewind. */
 export const rewindCards = (cards: readonly Pick<CardRules, 'key' | 'rewind'>[]): ReadonlySet<string> => new Set(cards.filter((c) => c.rewind !== undefined).map((c) => c.key));
