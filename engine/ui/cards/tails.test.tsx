@@ -335,6 +335,31 @@ describe('a moment draws the tail of the version it landed on', () => {
   });
 });
 
+describe('a text for a version an admin has hidden is never drawn (#2515)', () => {
+  test('an edit whose own write failed falls back past the hidden version, to the text of the one before it', async () => {
+    const w = await edited();
+    w.fake.seed.text(w.play, w.p1, { text: 'first tail' }, { quiet: true });
+    w.fake.seed.text(w.play, w.e1, { text: 'secretword tail' }, { quiet: true });
+    w.fake.seed.text(w.play, w.e2, { failed: true }, { quiet: true });
+    w.fake.seed.hide(w.e1, 'hideUntilEdited');
+    await page(w, [w.p1]);
+    await waitFor(() => expect(tailsOf(w.p1).map((t) => t.textContent)).toEqual(['first tail']));
+  });
+
+  test('a moment of a play that landed on the hidden version draws no tail', async () => {
+    const w = await edited();
+    const play = w.fake.seed.card(w.mask, w.p1, 'wrote');
+    w.fake.seed.text(play, w.e2, { text: 'secretword tail' }, { quiet: true });
+    w.fake.seed.hide(w.e2, 'hideUntilEdited');
+    const read = vi.spyOn(w.fake, 'tails');
+    const moment = (await w.fake.playMoment(play))!;
+    renderIn(w.fake, <MomentEffects moment={moment} place="thread" nameOf={() => ''} onView={() => {}}><span>hidden</span></MomentEffects>, { cards: [tailing], instance });
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await nextTick();
+    expect(screen.queryByText('secretword tail')).toBeNull();
+  });
+});
+
 describe('a post nobody asked about is not read', () => {
   test('the store of an api is one, and watching a post with no play reads nothing', async () => {
     const tails = vi.fn(async () => [] as readonly Tail[]);

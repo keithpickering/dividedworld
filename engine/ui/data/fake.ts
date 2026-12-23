@@ -58,7 +58,7 @@ import { micros, readLogPageNow, type LedgerRow, type ShareRow } from './log-pag
 import type {
   SurfaceLogRow,
   AdminReport, AdminReview, ConductLogRow, DecideOutcome, FailedMail, PastDecision, ReportOutcome, ReportsPage,
-  AdminJob, AdminJobs, AdminQueue, BoardName, Demand, HandoverTodo, MoveEnded, MoveEnd, MoveInForce, MoveNow, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
+  AdminJob, AdminJobs, AdminQueue, BoardName, LinkFlag, LinksPage, Demand, HandoverTodo, MoveEnded, MoveEnd, MoveInForce, MoveNow, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
   Act, Apology, Bar, AccountListener, PlayAbove, Tail, ActKind, Alert, ContactLink, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResult, SeasonResultRow, TallyName, SeasonShown, Update, UpdateChange, Answer, AvatarUpload, Bought, Unsealed, SealedPack, Board, BoardListener, IndexListener, BoardSummary, CardEvent, PackEvent, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, EffectState, PlayMoment, Rewind, RewindMoment, PageOrigin,
   Estimate, EstimateLine, FollowedThread, Frame, HeldCard, Id, KayfaApi, LogShare, MyCharacter, MyInvite, MyReaction, PendingTurn, Preferences, PreferencesPatch, Refusal,
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn, OfferClosed,
@@ -464,6 +464,10 @@ export interface Fake extends KayfaApi {
   emailOf(account: Id): string;
   /** The `next` the last code was asked with, null where none was. */
   lastNext(): string | null;
+  /** The `door` (time on the form, and what its hidden website field held) the last code was asked with; undefined until a call carries one. */
+  readonly lastDoor?: { readonly shownFor: number; readonly website: string };
+  /** Sets what `linksPage` answers (null for a caller who is not an admin); `closeLinkFlag`, `removeKnownLink`, `allowDoorAddress` and `removeAllowedAddress` change it as the SQL would. */
+  setLinks(page: LinksPage | null): void;
   readonly clock: { now(): number; advance(ms: number): void };
   readonly broadcast: {
     /** Every event the server would have sent, held or not. */
@@ -590,7 +594,7 @@ const UNPLACED: ReadonlySet<ActKind> = new Set<ActKind>(['edit', 'card', 'set', 
  */
 type WriteName = { [K in keyof KayfaApi]: KayfaApi[K] extends (...a: never[]) => Promise<infer R> ? (R extends Answer<unknown> ? K : never) : never }[keyof KayfaApi] | 'markRead' | 'signOut';
 const WRITES: ReadonlySet<string> = new Set(Object.keys({
-  requestCode: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
+  closeLinkFlag: true, removeKnownLink: true, allowDoorAddress: true, removeAllowedAddress: true, requestCode: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
   holdMove: true, reverseMove: true, reverseCard: true, openGift: true, replaceSuccessor: true, replaceQueuedDescription: true, describeBoard: true, setSlot: true,
   moveSlot: true, saveMachine: true, unpinStaffThread: true, intercept: true, fileReport: true, fileAppeal: true, markRead: true, setPresenceHidden: true,
   setPreferences: true, closeCue: true, followCue: true, seeWelcome: true, seeTip: true, skipTips: true, resumeTips: true, restoreTips: true, replayTour: true,
@@ -634,6 +638,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   /* ----------------------------------------------------------------------- time ---- */
   let offset = 0;
+  /* What the links page answers: set by `setLinks`, changed by the two closes. */
+  let links: LinksPage | null = null;
+  /* The next allowed address's id, as the SQL's identity gives one. */
+  let nextAllowance = 1;
   const base = options.now ?? (() => START);
   const now = () => base() + offset;
   const span = (s: Span) => s.count * (s.unit === 'minute' ? MINUTE : s.unit === 'hour' ? 60 * MINUTE : s.unit === 'day' ? DAY : s.unit === 'week' ? 7 * DAY : 30 * DAY);
@@ -678,6 +686,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /** The address the last code was asked for, which `TEST_LINK` signs in. */
   let lastAsked: string | null = null;
   let lastNextAsked: string | null = null;
+  let lastDoorAsked: { readonly shownFor: number; readonly website: string } | undefined;
   const views = new Map<Id, number>();
   /** Presence (0041): one row per character, written only by that character's own polls. */
   const presence = new Map<Id, { kind: PresencePlace['kind']; place: Id | null; board: Id | null; placeSince: number; onlineSince: number; seenAt: number }>();
@@ -1390,6 +1399,15 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       }
       default: return named(params[token]);
     }
+  };
+  const MACHINE_KINDS: readonly string[] = ['pullSlot', 'repriceSlot', 'flashSale'];
+  /** The stamp a reprice's and a flash sale's Act takes as it lands (write_staff_act, 0523): the admins' own price of its slot and the one the move set. A slot that is not there, or a percent that is no number, stamps nothing. */
+  const slotStamp = (kind: string, params: Readonly<Record<string, unknown>>): { slotPrice?: { was: number; price: number } } => {
+    const rec = slotRecs.find((r) => r.id === params['slot']);
+    const percent = params['percent'];
+    if (!rec || (kind !== 'flashSale' && (kind !== 'repriceSlot' || typeof percent !== 'number'))) return {};
+    const was = adminPrice(rec);
+    return { slotPrice: { was, price: kind === 'flashSale' ? was : Math.min(2147483647, Math.max(1, Math.round(was * (percent as number) / 100))) } };
   };
   /** A staff thread for a landed move: titled by the instance's `threadTitles` for its kind (a kind with none, by its plain words), the move written at seq 1; a bundle's later parts land in the first part's thread (0437). */
   const bundleThreads = new Map<string, Id>();
@@ -2277,7 +2295,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       for (const k of acts.values()) if (writingPlay(k) && k.target === rec.target && !over(k.id)) jobs.set(k.id, { post: rec.target, version: rec.id });
     }
   }
-  /** post_tails (0149): every row of every writing play on the posts, oldest version first, then each waiting job whose version has no row yet. */
+  /** post_tails (0149, 0532): every row of every writing play on the posts, oldest version first, then each waiting job whose version has no row yet. A text whose version is hidden is held back (null). */
   function tails(posts: readonly Id[]): Tail[] {
     if (new Set(posts).size > 200) throw new Error('tails are read for at most 200 posts at a time');
     const out: { row: Tail; vat: number; pat: number; order: number }[] = [];
@@ -2285,7 +2303,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       for (const k of acts.values()) {
         if (!writingPlay(k) || k.target !== post) continue;
         for (const x of texts.filter((t) => t.play === k.id)) {
-          out.push({ row: { post, play: k.id, version: x.version, text: x.text, failed: x.text === null, waiting: false, createdAt: iso(x.at) }, vat: acts.get(x.version)!.at, pat: k.at, order: k.order });
+          out.push({ row: { post, play: k.id, version: x.version, text: hiddenVersions.has(x.version) ? null : x.text, failed: x.text === null, waiting: false, createdAt: iso(x.at) }, vat: acts.get(x.version)!.at, pat: k.at, order: k.order });
         }
         const job = jobs.get(k.id);
         if (job && !texts.some((t) => t.play === k.id && t.version === job.version) && !over(k.id)) {
@@ -4993,12 +5011,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     now: () => now(),
     session: () => sessionNow(),
     onSession(listener) { sessionListeners.add(listener); return () => { sessionListeners.delete(listener); }; },
-    requestCode(email, invite, next, _conduct) {
+    requestCode(email, invite, next, _conduct, door) {
       const address = email.trim().toLowerCase();
       if (address.length < 3 || address.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(address)) return refuse('is not an email address', 'email');
       pendingInvite.set(address, invite);
       lastAsked = address;
       lastNextAsked = next;
+      if (door !== undefined) lastDoorAsked = door;
       // Said of the invite alone, never of the address: an answer that differs would say whether it has an account.
       const valid = invite !== null && invites.some((i) => i.code === invite && i.usedBy === null && now() < i.issuedAt + span(settings.inviteLifetime));
       if (invite === null || settings.registrationMode === 'open' || valid) return ok({ message: CODE_MESSAGE });
@@ -5063,6 +5082,23 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     })),
     boardNames: () => boards.map((b): BoardName => ({ id: b.id, slug: b.slug, name: boardNow(b).name, was: b.name })),
     movesNow: (ids) => movesNowOf(ids),
+    moveSlots(items) {
+      /* The function is granted to the signed-in roles alone, as move_slots is. */
+      if (!me()) throw new Error('sign in to read a move');
+      const admin = me()!.admin === true;
+      return Object.fromEntries(items.slice(0, 50).flatMap((i) => {
+        const a = i.act === null ? undefined : acts.get(i.act);
+        const move = a?.kind === 'move' && MACHINE_KINDS.includes(String(a.payload['kind'])) ? a : undefined;
+        const asked = i.act === null ? (admin ? i.slot : undefined) : isObject(move?.payload['params']) ? move.payload['params']['slot'] : undefined;
+        const item = slotRecs.find((r) => r.id === asked)?.item;
+        if (!move && !item) return [];
+        const stamp = isObject(move?.payload['slotPrice']) ? move.payload['slotPrice'] : null;
+        return [[move?.id ?? i.slot, {
+          card: item && 'card' in item ? item.card : null, pack: item && 'pack' in item ? item.pack : null,
+          was: typeof stamp?.['was'] === 'number' ? stamp['was'] : null, price: typeof stamp?.['price'] === 'number' ? stamp['price'] : null,
+        }] as const];
+      }));
+    },
     moveNotice(id) {
       const a = acts.get(id);
       if (!a || a.kind !== 'move') return null;
@@ -6309,6 +6345,46 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       };
     },
     jobStatus(): readonly JobRow[] { return jobRowsNow(); },
+    linksPage(): LinksPage | null { return links; },
+    closeLinkFlag(flag, as) {
+      /* As close_link_flag does: a flag that is open, 'known' only for a pair; a known link drops every open flag of the pair, in either order. */
+      if (links === null) return refuse('only an admin closes a flag');
+      const f = links.flags.find((x) => x.id === flag);
+      if (f === undefined) return refuse('that flag is not open');
+      if (as !== 'dismissed' && f.opened === false) return refuse('that login has not opened its account yet, so there is nothing to ' + (as === 'known' ? 'mark as known' : 'act on') + ' (dismiss the flag, or allow the address)');
+      if (as !== 'known') { links = { ...links, flags: links.flags.filter((x) => x.id !== flag) }; return ok(null); }
+      if (f.b === null) return refuse('a flag with one account cannot be a known link');
+      const same = (x: LinkFlag): boolean => x.b !== null && ((x.a.account === f.a.account && x.b.account === f.b!.account) || (x.a.account === f.b!.account && x.b.account === f.a.account));
+      links = { ...links, flags: links.flags.filter((x) => !same(x)), known: [{ a: f.a, b: f.b, at: iso(now()) }, ...links.known] };
+      return ok(null);
+    },
+    allowDoorAddress(flag, address) {
+      /* As allow_door_address does, but for the fold: the fake holds no account's address, so any address passes that check. */
+      if (links === null) return refuse('only an admin allows an address');
+      const typed = address.trim().toLowerCase();
+      if (typed === '') return refuse('type the address the newcomer asked with');
+      const f = links.flags.find((x) => x.id === flag);
+      if (f === undefined) return refuse('that flag is not open');
+      if (f.signal !== 'door') return refuse('only a door flag has an address to allow');
+      const allowed = links.allowed ?? [];
+      if (allowed.some((w) => w.address === typed)) return refuse('that address is already allowed');
+      links = { ...links, flags: links.flags.filter((x) => x.id !== flag), allowed: [{ id: nextAllowance++, address: typed, holder: f.a, at: iso(now()) }, ...allowed] };
+      return ok(null);
+    },
+    removeAllowedAddress(allowance) {
+      if (links === null) return refuse('only an admin removes an allowed address');
+      const allowed = links.allowed ?? [];
+      if (!allowed.some((w) => w.id === allowance)) return refuse('that allowance is not there');
+      links = { ...links, allowed: allowed.filter((w) => w.id !== allowance) };
+      return ok(null);
+    },
+    removeKnownLink(a, b) {
+      if (links === null) return refuse('only an admin removes a known link');
+      const at = links.known.findIndex((k) => (k.a.account === a && k.b.account === b) || (k.a.account === b && k.b.account === a));
+      if (at < 0) return refuse('those accounts have no known link');
+      links = { ...links, known: links.known.filter((_, i) => i !== at) };
+      return ok(null);
+    },
     adminJobs(): AdminJobs | null {
       if (!core.isAdmin()) return null;
       return {
@@ -6319,6 +6395,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         vault: { ...jobVault },
       };
     },
+    adminAddressSet(): boolean | null { return core.isAdmin() ? conductAddress : null; },
     reportsPage(): ReportsPage | null {
       if (!core.isAdmin()) return null;
       const wordsOf = (v: Id): string => String(acts.get(v)?.payload['body'] ?? '');
@@ -7378,7 +7455,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const id = write({
         character: boss, kind: 'move', thread: moveThread(m.lasting?.kind ?? 'renameBoard', m.lasting ? lastingParams(m.lasting.params) : moveParams(m), at, m.bundle?.id),
         payload: m.lasting
-          ? { kind: m.lasting.kind, body: m.body ?? 'It is done.', params: lastingParams(m.lasting.params) }
+          ? { kind: m.lasting.kind, body: m.body ?? 'It is done.', params: lastingParams(m.lasting.params), ...slotStamp(m.lasting.kind, m.lasting.params) }
           : { kind: 'renameBoard', body: m.body ?? 'This board has a new name.', params: moveParams(m), ...(demand ? { demand } : {}), expires_at: iso(m.expiresAt ?? at + 3 * DAY) }, at,
       }).id;
       if (m.uncounted) uncounted.add(id);
@@ -7692,7 +7769,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
   };
 
-  return Object.assign(api, {
+  const built = Object.assign(api, {
     signInAs(account: Id | null) {
       if (account === null) return setSession({ email: null, account: null });
       const a = accounts.get(account);
@@ -7701,6 +7778,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     emailOf: (account: Id) => accounts.get(account)!.email,
     lastNext: () => lastNextAsked,
+    setLinks: (page: LinksPage | null) => { links = page; },
     clock: { now, advance: (ms: number) => { offset += ms; } },
     broadcast: {
       log,
@@ -7731,4 +7809,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     seed,
     marker: FAKE_BACKEND_MARKER,
   });
+  /* A getter, which Object.assign would have read once and frozen. */
+  Object.defineProperty(built, 'lastDoor', { get: () => lastDoorAsked, enumerable: true });
+  return built;
 }

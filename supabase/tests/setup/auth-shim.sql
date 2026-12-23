@@ -17,11 +17,16 @@ end $$;
 create schema if not exists auth;
 create table if not exists auth.users (
   id uuid primary key default gen_random_uuid(),
-  email text unique,
+  email text,
   -- Supabase Auth's column for a login's password hash, empty for one with none.
   encrypted_password varchar(255),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  -- Supabase Auth's flag for a login that came through single sign-on; its email index leaves those out.
+  is_sso_user boolean not null default false
 );
+-- Supabase's own index on the address, as GoTrue's migrations make it: unique, and partial on is_sso_user = false. The real
+-- auth.users also has users_instance_id_email_idx on (instance_id, lower(email)); this model has no instance_id column.
+create unique index if not exists users_email_partial_key on auth.users (email) where is_sso_user = false;
 
 -- `->>` yields text, and a SQL function declared to return uuid cannot coerce that itself.
 create or replace function auth.uid() returns uuid language sql stable as $$

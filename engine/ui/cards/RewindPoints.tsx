@@ -13,6 +13,9 @@ import type { Act, Id, RewindMoment } from '../data/api.ts';
 import { REWIND_LEGEND, REWIND_NOTHING, momentWords } from './lens-words.ts';
 import { playOver, useAt, usePlays, type Plays } from './plays.ts';
 
+/** A moment's date and time, held together on one line: a name too long for its row breaks before the date and never inside it. */
+const whole = (at: string): string => dayAndTime(at).replace(/\s/gu, '\u00a0');
+
 /** How much of a version's words is said beneath its moment. */
 export const PREVIEW_MOST = 80;
 
@@ -64,7 +67,7 @@ export function RewindPoints({ post, plays, config, onChange }: {
       label={REWIND_LEGEND} direction="down" value={chosen} onChange={(to) => onChange({ to })}
       options={current.moments.map((m) => {
         const words = preview(byId.get(m.act));
-        return { value: m.act, label: momentWords(m.kind, dayAndTime(m.at), m.card === null ? undefined : cardNameOf(instance, m.card) ?? m.card), ...(words !== '' ? { hint: words } : {}) };
+        return { value: m.act, label: momentWords(m.kind, whole(m.at), m.card === null ? undefined : cardNameOf(instance, m.card) ?? m.card), ...(words !== '' ? { hint: words } : {}) };
       })}
     />
   );
