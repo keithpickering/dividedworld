@@ -1205,3 +1205,15 @@ test('a card to give is refused only when it is out of print; a retired Move sti
 test('the refusal of a gear that is not free is one function, so the form and the server say the same', () => {
   assert.equal(gearNotFreeWords('Mustache'), "You hold no free Mustache. Gear your masks wear can't be wrapped: take it off on the dress-up page first.");
 });
+
+test('a duel card\'s live play on a character holds no stack: the database says who is in a duel, in its own words; every other card counts as before', () => {
+  const character = { reach: 'character', character: 'c' } as unknown as CardTarget;
+  const base = { alignment: 'salty' as const, rarity: 'common' as const, reaches: ['character' as const], playPrice: () => 0, validateConfig: () => ok({}), canApply: (t: CardTarget, e: readonly CardEffect[]) => landsOn(plainCard, t, e) };
+  const plainCard = { ...base, key: 'face-off', name: 'Face Off' } as unknown as CardRules;
+  const duel = { ...plainCard, duel: { banDays: 3, restDays: 7 }, canApply: (t: CardTarget, e: readonly CardEffect[]) => landsOn(duel, t, e) } as CardRules;
+  const up: CardEffect[] = [{ card: 'face-off', act: 'k', reach: 'character', ends: new Date(Date.now() + 1e6).toISOString() }];
+  assert.equal(decidePlay(duel, settings, character, up, {}, '').ok, true);
+  assert.deepEqual(decidePlay(plainCard, settings, character, up, {}, ''), { ok: false, why: 'this character already carries that card' });
+  /* The reach is still checked. */
+  assert.equal(landsOn(duel, { reach: 'thread', thread: 't' } as unknown as CardTarget, []).ok, false);
+});
