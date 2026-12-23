@@ -948,7 +948,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (hop === 0 && (at.kind === 'unmask' || at.kind === 'give_up' || at.kind === 'reclaim') && at.character !== null && characters.has(at.character)) named.add(at.character);
       /* An open is the opener's own Act and changes the giver's hand on a return: both are poked, the giver through the box's character (`act_self_characters`, 0457). */
       if (hop === 0 && at.kind === 'open_gift') for (const c of [at.character, at.target === null ? null : acts.get(at.target)?.character ?? null]) if (c !== null && characters.has(c)) named.add(c);
-      /* A placement changes what the player of the give_up it rules on reads of the mask (`act_self_characters`, 0534). */
+      /* A placement changes what the player of the give_up it rules on reads of the mask (`act_self_characters`, 0545). */
       if (hop === 0 && at.kind === 'placement') { const c = at.target === null ? null : acts.get(at.target)?.character ?? null; if (c !== null && characters.has(c)) named.add(c); }
       for (const l of banLifts) if (l.play === at.id) { const id = selfCharacter(acts.get(l.ban)?.payload['character']); if (id !== null) named.add(id); }
       /* Mirrors act_self_characters' two-hop limit; the kind cut (SELF_CHAIN) ends today's chains first. */

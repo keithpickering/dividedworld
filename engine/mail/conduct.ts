@@ -89,7 +89,7 @@ export const TEMPLATES: Readonly<Record<ConductTemplate, Template>> = {
       note: CONDUCT_NOTE,
     },
   },
-  /* A hide-until-edited whose writer no longer holds the character (supabase/migrations/0535_moved_characters.sql): no edit is asked for, so no button. */
+  /* A hide-until-edited whose writer no longer holds the character (supabase/migrations/0545_adoption_files.sql): no edit is asked for, so no button. */
   hiddenMoved: {
     slots: ['post', 'thread', 'section', 'note', 'conduct', 'words'],
     words: {

@@ -388,7 +388,7 @@ export type ActKind = 'post' | 'spin' | 'card' | 'edit' | 'tally' | 'reveal' | '
   | 'visit' | 'visit_join' | 'visit_end' | 'report' | 'report_verdict' | 'intercept' | 'infraction' | 'ban' | 'appeal' | 'appeal_ruling'
   /* A mask given up to the Pound, and one taken back (0540): each a place in the season's Pound thread, whose payload is empty. */
   | 'give_up' | 'reclaim'
-  /* The adoption agency's ruling on a mask's file (0534): a place in the season's Pound thread, on the give-up it rules on, its payload a verdict and a line. */
+  /* The adoption agency's ruling on a mask's file (0545): a place in the season's Pound thread, on the give-up it rules on, its payload a verdict and a line. */
   | 'placement'
   /* A gift to a drive (0153): an Act of the drive's thread on its opening play, no place in the thread (`seq` null). */
   | 'donation'

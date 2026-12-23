@@ -808,7 +808,7 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into pound_stays (character, owner, class_key, act) values (twice, from_a, 'alpha', went) returning id into stay;
       insert into pound_leaves (stay, how, act) values (stay, 'reclaim', came);
       insert into pound_stays (character, owner, class_key, act) values (twice, from_a, 'alpha', again);
-      -- Letters and their files (0534), on the waiting mask: a file ruled on, with a refunded letter and a reclaim dropped, and a second still open.
+      -- Letters and their files (0545), on the waiting mask: a file ruled on, with a refunded letter and a reclaim dropped, and a second still open.
       declare in_stay uuid := (select s.id from pound_stays s where s.character = shut); ruled uuid; unruled uuid; letter uuid;
       begin
         insert into adoption_files (stay, closes_at) values (in_stay, now() - interval '1 day') returning id into ruled;

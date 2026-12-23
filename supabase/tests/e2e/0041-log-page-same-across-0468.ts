@@ -126,7 +126,7 @@ test('log_page answers the same document after 0468 as before it, for an empty l
       begin
         if v like 'ERROR %' or v = 'NULL' then return to_jsonb(v); end if;
         -- The sources later migrations add (0485, the caller's trade events; 0513, the caller's duels) and the duel columns 0513 adds to a ban's row are not part of what 0468 promised to leave as it was.
-        -- heldSince (0535, when the caller's hold of a character that was ever away began) is a later part too.
+        -- heldSince (0545, when the caller's hold of a character that was ever away began) is a later part too.
         j := pg_temp.no_sprite(v::jsonb) #- '{sources,trades}' #- '{sources,duels}' #- '{heldSince}';
         if jsonb_typeof(j #> '{sources,bans}') = 'array' then
           j := jsonb_set(j, '{sources,bans}', coalesce((select jsonb_agg(b.value - array['play', 'card', 'against', 'against_name', 'own_amount', 'against_amount'] order by b.ord)

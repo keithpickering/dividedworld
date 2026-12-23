@@ -1,4 +1,4 @@
--- What a move changes elsewhere (supabase/migrations/0535_moved_characters.sql; docs/plans/2026-12-21-the-pound-plan.md, Task 8; issues #2499, #2467, #2508, #2457). No adoption is needed: each part moves a
+-- What a move changes elsewhere (supabase/migrations/0545_adoption_files.sql; docs/plans/2026-12-21-the-pound-plan.md, Task 8; issues #2499, #2467, #2508, #2457). No adoption is needed: each part moves a
 -- mask with move_mask, as 0519-who-answers.sql does. An Act the game writes here is dated now(), the transaction's start; the Acts "before the move" are dated by hand.
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$

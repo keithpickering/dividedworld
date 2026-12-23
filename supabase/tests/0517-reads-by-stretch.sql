@@ -113,7 +113,7 @@ begin
     insert into surface_marks (act, play, post, author, character, kind, cells, at) values (x, gen_random_uuid(), cause, mask, h, 'draw', 1, at);
     perform pg_temp.want('my_walls_drawn_on', who, x::text);
 
-    -- my_cards_ended, a row of each branch. A 'cast' row is the play's moment (its end dated now, after every move); an 'onMine' row is the end's (0535_moved_characters.sql), so those ends are dated at the moment.
+    -- my_cards_ended, a row of each branch. A 'cast' row is the play's moment (its end dated now, after every move); an 'onMine' row is the end's (0545_adoption_files.sql), so those ends are dated at the moment.
     p := pg_temp.act(h, 'post', off, '{"body": "cast on"}');
     x := pg_temp.act(mask, 'card', at, '{"card": "sweetie"}', p);
     perform pg_temp.ended(x);

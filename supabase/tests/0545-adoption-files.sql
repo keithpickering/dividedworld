@@ -1,4 +1,4 @@
--- Letters, the file, the ruling and the refund (supabase/migrations/0534_adoption_files.sql; docs/plans/2026-12-21-the-pound-plan.md, Task 8), beside 0520-letters.acceptance.sql and 0520-close-file.acceptance.sql,
+-- Letters, the file, the ruling and the refund (supabase/migrations/0545_adoption_files.sql; docs/plans/2026-12-21-the-pound-plan.md, Task 8), beside 0520-letters.acceptance.sql and 0520-close-file.acceptance.sql,
 -- which hold the refusals, the four verdicts and the refunds end to end. This file holds what they leave open: the races, what follows a mask to its adopter, a Turn that lands while the mask waits, a reclaim dropped
 -- and asked again, what a placement clears, the Act's own guards, and what the service's reads scan. The accounts and masks are this file's own (af..., Af ...). Races first.
 
@@ -331,6 +331,23 @@ begin
   perform pg_temp.lapse(gone);
   perform close_file(open_file_of(gone), 'placed', pg_temp.letter_of(w, gone), 'x', 'af-agency');
   perform pg_temp.expect((select class_key from class_now(gone, 'infinity')) = 'alpha' and (select max(started_at) from class_history where character = gone) = now(), 'the adoption did not start the letter''s class');
+end $$;
+
+-- ---- The giver's own letter is chosen while their reclaim waits: they have the mask back, so they are told that alone ----
+do $$
+declare
+  g uuid := pg_temp.writer('af-own-giver');
+  m uuid;
+  got jsonb;
+begin
+  m := tests.character(g, 'Af Mine Again', 'alpha', now() - interval '10 days');
+  perform pg_temp.give_up_as(g, m);
+  perform pg_temp.letter(g, m, 'beta', 'Mine again.');
+  perform pg_temp.reclaim_as(g, m);
+  perform pg_temp.lapse(m, 30);
+  got := close_file(open_file_of(m), 'placed', pg_temp.letter_of(g, m), 'Back you go.', 'af-agency');
+  perform pg_temp.expect(got -> 'closed' = 'true' and (select string_agg(a.sub, ',' order by a.sub) from alerts a where a.account = g and a.character = m and a.kind = 'ruling') = 'letterChosen',
+    'the giver whose own letter was chosen was told: ' || coalesce((select string_agg(a.sub, ',' order by a.sub) from alerts a where a.account = g and a.character = m), 'nothing'));
 end $$;
 
 -- ---- A reclaim dropped as full and asked again on a second file ----
