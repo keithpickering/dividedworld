@@ -3,7 +3,7 @@
   "counts": [
    [
     "laughing",
-    "3"
+    "4"
    ],
    [
     "fire",
@@ -11,17 +11,29 @@
    ],
    [
     "heart",
+    "1"
+   ],
+   [
+    "light-bulb",
     "2"
+   ],
+   [
+    "facepalm",
+    "2"
+   ],
+   [
+    "eye-roll",
+    "1"
    ]
   ],
   "line": null,
   "mark": false
  },
- "play": "00000000-0000-4000-8000-00000000001c",
+ "play": "00000000-0000-4000-8000-000000000052",
  "hitAt": 2.333,
  "after": {
   "counts": [],
-  "line": "Reaction totals are hidden on this post until Dec 25, 7:06 PM.",
+  "line": "Reaction totals are hidden on this post until Dec 26, 9:51 AM.",
   "mark": true
  },
  "id": "12-blind-study",
@@ -29,8 +41,8 @@
  "frames": 432,
  "fps": 60,
  "length": 7.2,
- "peak": 0.6726,
- "wall": 103.3,
+ "peak": 0.6694,
+ "wall": 114.1,
  "stills": [
   {
    "n": 1,
@@ -59,17 +71,17 @@
  ],
  "asserts": [
   {
-   "label": "the totals show before the play ([[\"laughing\",\"3\"],[\"fire\",\"1\"],[\"heart\",\"2\"]]), with no line hiding them",
+   "label": "the totals show before the play ([[\"laughing\",\"4\"],[\"fire\",\"1\"],[\"heart\",\"1\"],[\"light-bulb\",\"2\"],[\"facepalm\",\"2\"],[\"eye-roll\",\"1\"]]), with no line hiding them",
    "ok": true,
    "t": 2
   },
   {
-   "label": "the card hits the post: the landing's flood is opening (radius 297.211px)",
+   "label": "the card hits the post: the landing's flood is opening (radius 298.755px)",
    "ok": true,
    "t": 2.333
   },
   {
-   "label": "the totals still show ([[\"laughing\",\"3\"],[\"fire\",\"1\"],[\"heart\",\"2\"]]) with no line hiding them until the cover shut (26 frames, to 2.450 s)",
+   "label": "the totals still show ([[\"laughing\",\"4\"],[\"fire\",\"1\"],[\"heart\",\"1\"],[\"light-bulb\",\"2\"],[\"facepalm\",\"2\"],[\"eye-roll\",\"1\"]]) with no line hiding them until the cover shut (26 frames, to 2.450 s)",
    "ok": true,
    "t": 2.45
   },
@@ -84,7 +96,7 @@
    "t": 4
   },
   {
-   "label": "totals-withheld: the row says they are hidden (\"Reaction totals are hidden on this post until Dec 25, 7:06 PM.\"), and the post wears the card's mark",
+   "label": "totals-withheld: the row says they are hidden (\"Reaction totals are hidden on this post until Dec 26, 9:51 AM.\"), and the post wears the card's mark",
    "ok": true,
    "t": 4
   },

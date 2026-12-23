@@ -1,9 +1,10 @@
 /**
- * Blind Study (segment 12 of the run sheet): the post's reaction totals are withheld, seen by a reader. `house` dark, Snuckles's seat, who only reads; the card
- * is played by another seat (Serious Deer's player).
+ * Blind Study (segment 12 of the run sheet): the post's reaction totals are withheld, seen by a reader. `house` dark, a reader's seat (Serious Deer,
+ * `accountant`), who only reads; the card is played by another seat (Chadluminum's player), on Snuckles's post about the buildings in Left 4 Dead.
  *
- * Before the film starts, four other seats react to the post (each signed in, its own reaction made through the fake's `react`, the page's player signed back),
- * so there are totals to withhold, and the post is scrolled to the top of the page, since a landing waits until its post is framed. Then:
+ * Before the film starts, six other players react to the post (the thread's other characters and two of the film's seats, never the page's own seat nor the
+ * post's author; each signed in, its own reaction made through the fake's `react`, the page's player signed back), so there are totals to withhold, and
+ * the post is scrolled to the top of the page, since a landing waits until its post is framed. Then:
  *   1. 0 to 2 s    the pointer glides to the reaction row. Asserted: every total is shown, with its number, and no line says they are hidden.
  *   2. the play    the card is thrown at the post; on the frame its flood starts to open (the hit) the label comes in.
  *   3. the landing Asserted: no total has a number, no kind is left in the row (the reader left none), the row says the totals are hidden until a day and time,
@@ -12,11 +13,17 @@
  */
 import { ARTICLE, endTake, floodLanded, gesture, middleOf, point, postOf, scrollToPost } from '../take.mjs';
 
-export const posts = ['00000000-0000-4000-8000-00000000000a'];
+export const stage = { view: 'thread:5' };
+
+export const posts = ['00000000-0000-4000-a000-00000000001d'];
 const [POST] = posts;
-const CASTER = 'accountant';
-/** Who reacts before the film, and with what: never the page's own seat. */
-const REACTIONS = [['wholesome', 'laughing'], ['accountant', 'laughing'], ['tweener', 'laughing'], ['roboto', 'heart'], ['wholesome', 'heart'], ['tweener', 'fire']];
+const CASTER = 'wholesome';
+/** Who reacts before the film, and with what: never the page's own seat, nor the post's author. */
+const REACTIONS = [
+  ['author:Johnny', 'laughing'], ['author:Spritey', 'laughing'], ['author:Grok', 'laughing'], ['tweener', 'laughing'],
+  ['author:Hotel Mario', 'facepalm'], ['roboto', 'facepalm'], ['author:Grok', 'light-bulb'], ['author:Spritey', 'light-bulb'],
+  ['author:Johnny', 'heart'], ['tweener', 'fire'], ['author:Hotel Mario', 'eye-roll'],
+];
 
 const ROW = (seq) => `(() => { const a = ${ARTICLE(seq)}; return {
   counts: [...a.querySelectorAll('.kb-reactions [data-kb-reaction]')].map((e) => [e.getAttribute('data-kb-reaction'), e.querySelector('.kb-reaction-count')?.textContent ?? null]),
@@ -29,14 +36,14 @@ export async function take(deck) {
 
   await cam.evaluate(`(async () => {
     const d = window.__kbDeck;
-    const back = d.seat === null ? d.reader : d.seats[d.seat].account;
     try {
       for (const [seat, kind] of ${JSON.stringify(REACTIONS)}) {
-        d.fake.signInAs(d.seats[seat].account);
-        const done = await d.fake.react(${JSON.stringify(id)}, d.seats[seat].character, kind);
+        const s = d.seatOf(seat);
+        d.fake.signInAs(s.account);
+        const done = await d.fake.react(${JSON.stringify(id)}, s.character, kind);
         if (!done.ok) throw new Error(seat + "'s " + kind + ' was refused: ' + done.error);
       }
-    } finally { d.fake.signInAs(back); }
+    } finally { d.signBack(); }
     d.show('thread:${thread}');
   })()`);
   await cam.until(`(document.getElementById('post-${seq}')?.closest('article')?.querySelectorAll('.kb-reaction-count').length ?? 0) > 0`, { label: 'the seeded totals drawn' });
@@ -48,7 +55,7 @@ export async function take(deck) {
   await gesture(deck);
 
   const chips = await middleOf(deck, seq, '.kb-reaction-list');
-  await point(deck, { x: chips.x + 130, y: chips.y + 34 }, 1.4, 3);
+  await point(deck, { x: chips.x + 340, y: chips.y - 36 }, 1.4, 3);
   await deck.run(0.6);
   const before = await cam.evaluate(ROW(seq));
   deck.note.before = before;
@@ -72,7 +79,7 @@ export async function take(deck) {
   deck.assert(`totals-withheld: the row says they are hidden ("${after.line}"), and the post wears the card's mark`, /^Reaction totals are hidden on this post until /.test(after.line ?? '') && after.mark);
   deck.still('the totals withheld, and the line saying so');
   const line = await middleOf(deck, seq, '.kb-reactions-line');
-  await point(deck, { x: line.x + 190, y: line.y + 12 }, 1.2, 11);
+  await point(deck, { x: line.x + 330, y: line.y - 60 }, 1.2, 11);
   await deck.run(0.8);
   await endTake(deck, 1.2);
   await deck.check('the label has gone before the last frame', `document.querySelector('.kb-deck-label') === null`);
