@@ -69,7 +69,7 @@ describe('Cheap Shot gets the next Move past a ward and a catching back', () => 
     expect(landed.payload.caught).toBeUndefined();
     expect(landed.payload.pierce).toEqual({ by: first.id, card: 'cheap-shot', ward: 'force-field' });
 
-    // The Lens row, from the public pierce alone, in the owner's words (its mount in the Lens is engine/ui/cards/lens.test.tsx's); and the status is gone.
+    // The Lens row, from the public pierce alone, in the owner's words (its mount in the Lens is engine/ui/cards/Lens.panel.test.tsx's); and the status is gone.
     const p = landed.payload.pierce as { card: string; ward: string };
     expect(pierceWords(nameOf(p.card), nameOf(p.ward))).toBe('Played on a Cheap Shot, past Force Field');
     expect(await aboveAna(fake, anaFace, first.id)).toEqual([]);
