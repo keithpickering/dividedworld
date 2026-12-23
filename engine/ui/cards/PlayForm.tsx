@@ -28,6 +28,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { ENGINE_DEFAULT_PRONOUNS, words } from '../../rules/pronouns.ts';
 import { isPost } from '../../rules/types.ts';
 import { casterMessage, castOnPost, cuttable, decideSet, gearNotFreeWords, giftHand, giftProblem, MESSAGE_MOST, playOf, withheld, type CardEffect, type CardRules, type CardTarget, type Gift } from '../../rules/cards.ts';
+import { rewindConfig } from '../../rules/rewind.ts';
 import { useKayfa } from '../context.tsx';
 import type { Act, Id, PostPlaysRead } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
@@ -298,8 +299,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const shortWords = short && wallet ? sentence(`that costs ${orbs(price)}, and your wallet holds ${orbs(wallet.balance)}`, names) : '';
   /* A Set waits for the card's own settings to be accepted, as a cast's price does (a set card that names a card has no card until the player names one). */
   const unsettled = setting && !rules.validateConfig(config).ok;
-  /* A rewind names the point it goes back to, and a form with none picked (or none offered) plays nothing. */
-  const unpicked = rules.rewind !== undefined && !rules.validateConfig(config).ok;
+  /* A rewind names the moment it goes back to, and a form with none picked (or none offered) plays nothing, whatever the card's own check takes. */
+  const unpicked = rules.rewind !== undefined && !(rewindConfig(config).ok && rules.validateConfig(config).ok);
   const flawed = Object.keys(problems).length > 0;
   /* A card that wraps another waits for its gift, and for the gift's own rules to take it (what the open will land is tried then, never here). */
   const giftWords = rules.wraps !== true || setting ? null

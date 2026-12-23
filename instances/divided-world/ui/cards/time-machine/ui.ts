@@ -22,8 +22,8 @@ export const ui: CardUi = {
   Effect: TimeMachineEffect,
   art: { color: '#d24a2c', ink: '#0d0301', canvas: timeMachineCanvas, canvasSet: [{ src: timeMachineCanvas324, width: 324 }, { src: timeMachineCanvas648, width: 648 }], mark: timeMachineMark, credit: timeMachineArt.credit, tagline: 'Go back to better days.' },
   summary: () => `For ${spanWords(timeMachine.lasts!)}, shows a post as it was at a chosen point. No card ${timeMachine.rewind!.upTo} or lower can be played on it.`,
-  status: 'Showing an earlier version',
+  status: 'Showing an earlier moment',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
-  effect: () => `Shows the post as it was at an earlier point you pick. While this card is active, no card ${timeMachine.rewind!.upTo} or lower can be played on it.`,
+  effect: () => `Shows the post as it was at an earlier moment you pick: its words, and every card on it as it looked then. Nothing you clean is saved. While this card is active, no card ${timeMachine.rewind!.upTo} or lower can be played on it.`,
   logPlay: (_config, recorded) => (recorded.rewindsTo === undefined ? undefined : `That post shows as it was on ${dayAndTime(recorded.rewindsTo)} until it ends.`),
 };

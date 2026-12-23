@@ -1,6 +1,6 @@
 /**
- * The Lens of a rewind play, and the point picker of its play form (Time Machine design, 4.5 and 4.1): a "Return to present" tile beside "As it landed" that swaps the post's body between
- * the rewound words and the present, the line that counts the cards hidden until it ends, and a radio group of the points the engine offers. The cards are the engine's own test cards.
+ * The Lens of a rewind play, and the moment picker of its play form (Time Machine design, 4.5 and 4.1): a "Return to present" tile beside "As it landed" that swaps the post's body between
+ * the rewound words and the present, the line that counts the cards hidden until it ends, and a radio group of the moments the server offers. The cards are the engine's own test cards.
  */
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
@@ -16,7 +16,7 @@ import { spanMs } from '../../rules/cards.ts';
 import { rewindConfig } from '../../rules/rewind.ts';
 import { RewindPoints } from './RewindPoints.tsx';
 import { createPlays } from './plays.ts';
-import type { Act } from '../data/api.ts';
+import type { Act, RewindMoment } from '../data/api.ts';
 import { Frame } from '../frame/Frame.tsx';
 import { hudKey } from '../player.tsx';
 import type { CardUi } from './types.ts';
@@ -201,7 +201,7 @@ describe('a tab under a live rewind', () => {
   });
 });
 
-describe('the point picker of a rewind card', () => {
+describe('the moment picker of a rewind card', () => {
   /** The Clock armed from Bo's hand and pressed on post 1 (Ana's), the form open. */
   async function form(w: World) {
     renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance, cards, settings: { cardEconomy: (await w.fake.settings()).cardEconomy } });
@@ -213,23 +213,25 @@ describe('the point picker of a rewind card', () => {
   }
   const fresh = (edited: boolean) => world(false, edited, edited ? undefined : []);
 
-  test('offers the first version and the edit as radios under "Rewind to", with the words beneath, and plays with the one picked', async () => {
+  const labelOf = (r: HTMLElement) => (r as HTMLInputElement).labels![0]!.textContent!;
+
+  test('offers each moment as a radio under "Rewind to", with a version\'s words beneath, and plays with the one picked', async () => {
     const w = await fresh(true);
     const dialog = await form(w);
-    const group = within(dialog).getByRole('radiogroup', { name: 'Rewind to' });
-    /* The glass's Choice, kept a radiogroup as on main, the points one to a row. */
+    const group = await within(dialog).findByRole('radiogroup', { name: 'Rewind to' });
+    /* The glass's Choice, kept a radiogroup as on main, the moments one to a row. */
     expect(group).toHaveClass('kb-glass-choice');
     expect(group).toHaveAttribute('data-kb-direction', 'down');
     const radios = within(group).getAllByRole('radio');
-    expect(radios.map((r) => (r as HTMLInputElement).labels![0]!.textContent)).toEqual([expect.stringMatching(/^As first posted, /u), expect.stringMatching(/^Edit of /u)]);
+    expect(radios.map(labelOf)).toEqual([expect.stringMatching(/^When Early landed, /u), expect.stringMatching(/^As first posted, /u), expect.stringMatching(/^Edit of /u)]);
     expect(group).toHaveTextContent('The first words.');
-    /* A point with words is described by them; one with none has no description at all, not an empty one. */
+    /* A moment with words is described by them; one with none has no description at all, not an empty one. */
     const described = radios.map((r) => r.getAttribute('aria-describedby'));
-    expect(described.filter((d) => d !== null).length).toBeGreaterThan(0);
+    expect(described.filter((d) => d !== null)).toHaveLength(2);
     for (const d of described) if (d !== null) expect(document.getElementById(d)!.textContent).not.toBe('');
     const play = within(dialog).getByRole('button', { name: /^Play as / });
     expect(play).toBeDisabled();
-    await userEvent.click(radios[0]!.closest('label')!);
+    await userEvent.click(radios[1]!.closest('label')!);
     await waitFor(() => expect(play).toBeEnabled());
     const spy = vi.spyOn(w.fake, 'playCard');
     await userEvent.click(play);
@@ -240,28 +242,15 @@ describe('the point picker of a rewind card', () => {
   test('with no point to offer it says so, and the play button stays off', async () => {
     const w = await fresh(false);
     const dialog = await form(w);
+    expect(await within(dialog).findByText('Nothing to rewind on this post')).toBeInTheDocument();
     expect(within(dialog).queryByRole('radiogroup')).toBeNull();
-    expect(within(dialog).getByText('Nothing to rewind on this post')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: /^Play as / })).toBeDisabled();
-  });
-
-  test('names a later version as an edit of its date, after the first', async () => {
-    const w = await world(false, true);
-    w.fake.clock.advance(MINUTE);
-    w.fake.signInAs(w.ana);
-    await w.fake.edit(w.opener, w.anaFace, 'The third words.');
-    w.fake.signInAs(w.bo);
-    const dialog = await form(w);
-    const labels = within(dialog).getAllByRole('radio').map((r) => (r as HTMLInputElement).labels![0]!.textContent!);
-    expect(labels).toHaveLength(2);
-    expect(labels[0]).toMatch(/^As first posted, /u);
-    expect(labels[1]).toMatch(/^Edit of /u);
   });
 
   test('each radio is named by its label alone, with the version\'s words as its description, still visible', async () => {
     const w = await fresh(true);
     const dialog = await form(w);
-    const first = within(dialog).getAllByRole('radio')[0]!;
+    const first = (await within(dialog).findAllByRole('radio'))[1]!;
     expect(first).toHaveAccessibleName(/^As first posted, [^]*[AP]M$/u);
     expect(first).toHaveAccessibleDescription('The first words.');
     expect(within(dialog).getByText('The first words.')).toBeVisible();
@@ -271,7 +260,7 @@ describe('the point picker of a rewind card', () => {
     const w = await fresh(true);
     const dialog = await form(w);
     expect(dialog.contains(document.activeElement)).toBe(true);
-    const [one, two] = within(dialog).getAllByRole('radio') as HTMLInputElement[];
+    const [, one, two] = (await within(dialog).findAllByRole('radio')) as HTMLInputElement[];
     one!.focus();
     await userEvent.click(one!.closest('label')!);
     await userEvent.keyboard('{ArrowDown}');
@@ -284,125 +273,164 @@ describe('the point picker of a rewind card', () => {
     expect(spy.mock.calls[0]![3]).toStrictEqual({ to: edit.id });
   });
 
-  test('names the points with their exact dates in the reader\'s zone', async () => {
+  test('names the moments with their exact dates in the reader\'s zone', async () => {
     const w = await fresh(true);
     const dialog = await form(w);
     const [post, edit] = await w.fake.history(w.opener);
+    const [early] = await w.fake.rewindPoints(w.opener);
     const grace = spanMs((await w.fake.settings()).editGrace);
-    const labels = within(dialog).getAllByRole('radio').map((r) => (r as HTMLInputElement).labels![0]!.textContent);
-    expect(labels).toEqual([`As first posted, ${dayAndTime(new Date(Date.parse(post!.createdAt) + grace).toISOString())}`, `Edit of ${dayAndTime(edit!.createdAt)}`]);
+    const labels = (await within(dialog).findAllByRole('radio')).map(labelOf);
+    expect(labels).toEqual([`When Early landed, ${dayAndTime(early!.at)}`, `As first posted, ${dayAndTime(new Date(Date.parse(post!.createdAt) + grace).toISOString())}`, `Edit of ${dayAndTime(edit!.createdAt)}`]);
   });
 });
 
 describe('RewindPoints on its own', () => {
-  /** The post and its plays are read before a test stubs the History, so only the picker's own reads are stubbed. */
+  const FAILED = 'The moments could not be loaded, so none can be offered. Close this and try again.';
+  /** The post and its plays are read before a test stubs a read, so only the picker's own reads are stubbed. */
   async function prior(w: World) {
     const [post] = await w.fake.history(w.opener);
-    return { post, read: await w.fake.postPlays([w.opener]) };
+    return { post: post!, read: await w.fake.postPlays([w.opener]) };
   }
   async function host(w: World, { post, read }: Awaited<ReturnType<typeof prior>>) {
     const store = createPlays();
     store.add(read.plays);
     function Host() {
       const [config, setConfig] = useState<Readonly<Record<string, unknown>> | undefined>(undefined);
-      const [shown, setShown] = useState<Act>(post!);
+      const [shown, setShown] = useState<Act>(post);
       return (
         <>
           <RewindPoints post={shown} plays={store} config={config} onChange={setConfig} />
           <output data-config>{JSON.stringify(config ?? null)}</output>
           <button type="button" onClick={() => setShown({ ...shown, editedAt: '2026-01-01T00:00:00.000Z' })}>bump</button>
+          <button type="button" onClick={() => setShown({ ...shown, id: 'another-post' })}>other</button>
         </>
       );
     }
     renderIn(w.fake, <Host />, { path: '/', instance, cards });
     return { store, read };
   }
+  const configured = () => document.querySelector('[data-config]')!.textContent;
+  const bump = () => userEvent.click(screen.getByRole('button', { name: 'bump' }));
+  const pick = async (n: number) => { await userEvent.click((await screen.findAllByRole('radio'))[n]!.closest('label')!); };
+  const first = (act: string): RewindMoment => ({ act, at: '2026-01-01T00:00:00.000Z', kind: 'first', card: null });
 
-  test('says the History is loading while the read has not answered', async () => {
+  /** The edited post's world, its moments read before they are stubbed. */
+  async function stubbed() {
     const w = await world(false, true);
     const held = await prior(w);
-    vi.spyOn(w.fake, 'history').mockReturnValue(new Promise(() => {}));
+    const moments = await w.fake.rewindPoints(w.opener);
+    return { w, held, moments, read: vi.spyOn(w.fake, 'rewindPoints').mockResolvedValue(moments) };
+  }
+
+  test('says the moments are loading, busy, while the read has not answered', async () => {
+    const { w, held, read } = await stubbed();
+    read.mockReturnValue(new Promise(() => {}));
     await host(w, held);
-    expect(await screen.findByText('Loading the History…')).toBeInTheDocument();
+    expect(await screen.findByText('Loading the moments…')).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByRole('radio')).toBeNull();
   });
 
-  test('says the History could not be loaded, in words, when the read fails', async () => {
-    const w = await world(false, true);
-    const held = await prior(w);
-    const real = w.fake.history.bind(w.fake);
-    let first = true;
-    vi.spyOn(w.fake, 'history').mockImplementation((id) => { if (first) { first = false; return real(id); } return Promise.reject(new Error('down')); });
+  test('says the moments could not be loaded when the first read fails', async () => {
+    const { w, held, read } = await stubbed();
+    read.mockRejectedValue(new Error('down'));
     await host(w, held);
-    await userEvent.click(await screen.findByRole('button', { name: 'bump' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The History could not be loaded, so no point can be offered. Close this and try again.');
-  });
-
-  test('when the post changes the old points go at once, and none is offered until the new read lands', async () => {
-    const w = await world(false, true);
-    const held = await prior(w);
-    const real = w.fake.history.bind(w.fake);
-    let first = true;
-    vi.spyOn(w.fake, 'history').mockImplementation((id) => { if (first) { first = false; return real(id); } return new Promise(() => {}); });
-    await host(w, held);
-    expect(await screen.findAllByRole('radio')).toHaveLength(2);
-    await userEvent.click(screen.getByRole('button', { name: 'bump' }));
-    expect(await screen.findByText('Loading the History…')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(FAILED);
     expect(screen.queryByRole('radio')).toBeNull();
   });
 
-  test('a back sprung into a live lockout after the point makes the point offered, though the move that sprang it is ended', async () => {
-    const lkback = { ...base, key: 'lkback', name: 'Lk Back', alignment: 'sweet', rarity: 'rare', play: 'set', trap: { trigger: { on: 'cast' }, match: { flavors: ['salty'], upTo: 'rare' }, outcome: { kind: 'lockout', hours: 24 } }, canApply: () => ok(undefined) } as unknown as CardRules;
-    const lk: Instance = { ...instance, cards: [...instance.cards, lkback] };
-    const fake = createFake({ instance: lk });
-    const ana = fake.seed.account('ana');
-    const bo = fake.seed.account('bo');
-    const boss = fake.seed.account('boss', { admin: true });
-    const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
-    const boFace = fake.seed.character(bo, 'Bo Face', 'face');
-    const { act: opener } = fake.seed.thread('general', anaFace, 'Hello', 'Post 1');
-    fake.seed.cards(ana, { lkback: 1 });
-    fake.seed.cards(bo, { early: 1 });
-    fake.clock.advance(3 * MINUTE);
-    fake.signInAs(ana);
-    const back = await fake.setCard('lkback', anaFace, opener, {});
-    if (!back.ok) throw new Error(back.error);
-    fake.signInAs(bo);
-    const move = await fake.playCard('early', boFace, opener, {}, '');
-    if (!move.ok) throw new Error(move.error);
-    fake.signInAs(boss);
-    await fake.reverseCard(move.value.id);
-    fake.signInAs(bo);
-    const [post] = await fake.history(opener);
-    const read = await fake.postPlays([opener]);
-    const store = createPlays();
-    store.add(read.plays);
-    renderIn(fake, <RewindPoints post={post!} plays={store} config={undefined} onChange={() => {}} />, { path: '/', instance: lk, cards });
-    expect(await screen.findAllByRole('radio')).toHaveLength(1);
+  test('a re-read that fails says so and lets the choice go', async () => {
+    const { w, held, read } = await stubbed();
+    await host(w, held);
+    await pick(1);
+    expect(configured()).toBe(JSON.stringify({ to: w.opener }));
+    read.mockRejectedValue(new Error('down'));
+    await bump();
+    expect(await screen.findByRole('alert')).toHaveTextContent(FAILED);
+    await waitFor(() => expect(configured()).toBe('{}'));
   });
 
-  test('a point whose words are not shown is offered with no description at all, not an empty one', async () => {
-    const w = await world(false, false, ['late']);
+  test('the list and the choice stay while a re-read of the same post is out', async () => {
+    const { w, held, read } = await stubbed();
+    await host(w, held);
+    await pick(1);
+    read.mockReturnValue(new Promise(() => {}));
+    await bump();
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.getAllByRole('radio')[1]).toBeChecked();
+    expect(screen.queryByText('Loading the moments…')).toBeNull();
+    expect(configured()).toBe(JSON.stringify({ to: w.opener }));
+  });
+
+  test('another post never shows the old post\'s moments', async () => {
+    const { w, held, read } = await stubbed();
+    await host(w, held);
+    await screen.findAllByRole('radio');
+    read.mockReturnValue(new Promise(() => {}));
+    await userEvent.click(screen.getByRole('button', { name: 'other' }));
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.getByText('Loading the moments…')).toBeInTheDocument();
+  });
+
+  test('a stale answer that arrives after a newer one is ignored', async () => {
+    const { w, held, moments, read } = await stubbed();
+    let late: (m: readonly RewindMoment[]) => void = () => {};
+    read.mockReturnValueOnce(new Promise((done) => { late = done; }));
+    await host(w, held);
+    await bump();
+    expect(await screen.findAllByRole('radio')).toHaveLength(moments.length);
+    await act(async () => { late([first(w.opener)]); });
+    expect(screen.getAllByRole('radio')).toHaveLength(moments.length);
+  });
+
+  test('a moment the newest answer does not hold is let go', async () => {
+    const { w, held, read } = await stubbed();
+    const { store } = await host(w, held);
+    await pick(1);
+    read.mockResolvedValue([]);
+    act(() => { store.setEnded([held.read.plays.find((a) => a.payload.card === 'late')!.id]); });
+    await waitFor(() => expect(configured()).toBe('{}'));
+    expect(screen.getByText('Nothing to rewind on this post')).toBeInTheDocument();
+  });
+
+  test('a play\'s time running out has the moments read again, with no change to the store', async () => {
+    const w = await world(false, true, []);
+    w.fake.seed.card(w.boFace, w.opener, 'timed', { message: '', ends: new Date(w.fake.clock.now() + 10 * MINUTE).toISOString() });
     const held = await prior(w);
+    const read = vi.spyOn(w.fake, 'rewindPoints').mockResolvedValue([]);
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: w.fake.clock.now() });
+    onTestFinished(() => { vi.useRealTimers(); });
+    await host(w, held);
+    expect(await screen.findByText('Nothing to rewind on this post')).toBeInTheDocument();
+    expect(read).toHaveBeenCalledTimes(1);
+    await act(async () => { w.fake.clock.advance(11 * MINUTE); vi.advanceTimersByTime(11 * MINUTE); });
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  });
+
+  test('a landing of a card no list holds is named by its key', async () => {
+    const { w, held, read } = await stubbed();
+    read.mockResolvedValue([{ act: 'x', at: '2026-01-01T00:00:00.000Z', kind: 'play', card: 'gone' }]);
+    await host(w, held);
+    expect(await screen.findByRole('radio')).toHaveAccessibleName(/^When gone landed, /u);
+  });
+
+  test('a version whose words are not shown is offered with no description at all, not an empty one', async () => {
+    const { w, held, read } = await stubbed();
     const history = await w.fake.history(w.opener);
     vi.spyOn(w.fake, 'history').mockResolvedValue(history.map((v) => ({ ...v, payloadHidden: true })));
+    read.mockResolvedValue([first(w.opener)]);
     await host(w, held);
     const radio = await screen.findByRole('radio');
     expect(radio).not.toHaveAttribute('aria-describedby');
     expect(radio.closest('.kb-glass-choice-option')!.querySelector('.kb-glass-choice-hint')).toBeNull();
   });
 
-  test('a point is let go when it stops being offered: the pick is cleared and nothing is sent', async () => {
-    const w = await world(false, false, ['late']);
-    const held = await prior(w);
-    const { store } = await host(w, held);
-    const { read } = held;
-    const radio = await screen.findByRole('radio');
-    await userEvent.click(radio.closest('label')!);
-    expect(document.querySelector('[data-config]')!.textContent).toBe(JSON.stringify({ to: w.opener }));
-    const late = read.plays.find((a) => a.payload.card === 'late')!;
-    act(() => { store.setEnded([late.id]); });
-    await waitFor(() => expect(document.querySelector('[data-config]')!.textContent).toBe('{}'));
-    expect(screen.getByText('Nothing to rewind on this post')).toBeInTheDocument();
+  test('where the History cannot be read, the moments are offered with no words', async () => {
+    const { w, held, moments } = await stubbed();
+    vi.spyOn(w.fake, 'history').mockRejectedValue(new Error('down'));
+    await host(w, held);
+    const radios = await screen.findAllByRole('radio');
+    expect(radios).toHaveLength(moments.length);
+    for (const r of radios) expect(r).not.toHaveAttribute('aria-describedby');
   });
 });
