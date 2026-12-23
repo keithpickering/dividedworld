@@ -396,8 +396,8 @@ begin
   perform set_config('enable_seqscan', 'on', true);
 end $$;
 
--- ward_refusal asks card_ended only of a Ward that covers the card under some of the planner's plans (seen on a small analyzed database: hundreds of acts read for a covered card, two for another) and of every Ward under
--- others, so no count here can hold it to evenness: the Wards on the quoter are counted beside the other plays on it, each asked already, and never through ward_refusal.
+-- ward_refusal can ask card_ended only of a Ward that covers the card, under a plan this file cannot be sure to meet (seen on a small analyzed database: hundreds of Acts read for a covered card, two for another), so
+-- the counts above cannot hold it to evenness. The Wards on the quoter are counted beside the other plays on it instead, each asked already.
 do $$
 begin
   perform pg_temp.expect(pg_get_functiondef('spring_facts(face_down, text, uuid, text)'::regprocedure) not like '%ward_refusal(''character''%', 'spring_facts asks ward_refusal of the quoting character');
