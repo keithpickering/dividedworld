@@ -114,14 +114,18 @@ describe('the address', () => {
     draw(undefined, instanceUi.frontDoor);
     await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
     const deck = window.__kbDeck!;
-    const seat = deck.addSeat('replyguy', 'Reply Guy');
-    expect(deck.seats['replyguy']).toEqual(seat);
+    const seat = deck.addSeat('mario', 'Hotel Mario');
+    expect(deck.seats['mario']).toEqual(seat);
     expect(() => deck.addSeat('snuckles', 'Snuckles')).toThrow(/snuckles/);
-    await deck.seatAs('replyguy');
-    expect(deck.seat).toBe('replyguy');
+    /* Nor is a name seated twice, a seat's own (#2486) or one a take added. */
+    expect(() => deck.addSeat('replyguy', 'Reply Guy')).toThrow(/Reply Guy/);
+    expect(() => deck.addSeat('mario-2', 'Hotel Mario')).toThrow(/Hotel Mario/);
+    expect(deck.seats['replyguy']).toBeUndefined();
+    await deck.seatAs('mario');
+    expect(deck.seat).toBe('mario');
     const mine = await deck.fake.myCharacters();
-    expect(mine.map((c) => c.name)).toEqual(['Reply Guy']);
-    const face = instanceUi.frontDoor.cast.find((c) => c.name === 'Reply Guy')!;
+    expect(mine.map((c) => c.name)).toEqual(['Hotel Mario']);
+    const face = instanceUi.frontDoor.cast.find((c) => c.name === 'Hotel Mario')!;
     expect((await deck.fake.characters([seat.character]))[0]?.avatarSquare).toBe(face.avatarSquare);
   });
 

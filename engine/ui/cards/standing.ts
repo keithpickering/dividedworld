@@ -8,7 +8,7 @@ import type { EffectState, Id, PlayMoment } from '../data/api.ts';
 import { landingsOf } from './landings.ts';
 import { playsInMoment } from './Effects.tsx';
 import { useLensStore } from './Lens.tsx';
-import { useShownPresent } from './Moment.tsx';
+import { useShownMoment, useShownPresent } from './Moment.tsx';
 import { asThen, hiddenByRewind, keepingKeys, rewoundOf, usePlays, useRewound, type Plays, type Rewound } from './plays.ts';
 import type { CardPlay } from './types.ts';
 
@@ -82,4 +82,19 @@ export function usePast(plays: Plays, post: Id): { readonly past: ReadonlySet<Id
   const ids = useSyncExternalStore(subscribe, () => { const now = drawn(); return now === null ? '' : [...pictured(now)].join(' '); });
   const past = useMemo(() => (ids === '' ? NONE_PAST : new Set(ids.split(' '))), [ids]);
   return { past, shown: () => drawn()?.shown ?? [] };
+}
+
+/**
+ * The rewind a post's byline and totals are drawn under now, with its picture: null where there is none, while the present is shown over it, and while a moment of one of the post's plays is, as the
+ * post's row has it.
+ */
+export function useDrawnRewind(plays: Plays, post: Id): (Rewound & { readonly picture: PlayMoment }) | null {
+  const rewound = useRewound(plays, post);
+  const lens = useLensStore();
+  const shownPresent = useShownPresent(lens);
+  const shownMoment = useShownMoment(lens);
+  const here = usePlays(plays, post).plays;
+  if (rewound === null || rewound.picture === null || shownPresent === rewound.rewind.play) return null;
+  if (shownMoment !== null && here.some((p) => p.id === shownMoment)) return null;
+  return rewound as Rewound & { readonly picture: PlayMoment };
 }

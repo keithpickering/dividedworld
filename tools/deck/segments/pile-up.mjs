@@ -18,8 +18,8 @@
  *
  * Each cast is seen by another player in their own look: the take cuts to the next of the sheet's seven looks (in their order of first appearance)
  * before each card is played, cast 1 in the first and cast 7 in the seventh (`note.looks`), and signs in that cast's own player, seven players in
- * all, each with a character, Aura and a hand on the HUD (`note.seats`). The clean-up is one more player, who cast nothing, in one look, house dark
- * (`CLEANUP`), signed in before the fold is pressed open and to the end (`note.cleanup`). No clear changes the look or the player.
+ * all, each with a character, Aura and a hand on the HUD (`note.seats`). The clean-up is one player, the first cast's (Reply Guy, down to his own foil), in one look, house dark
+ * (`CLEANUP`), signed in again before the fold is pressed open and to the end (`note.cleanup`). No clear changes the look or the player.
  *
  * Autocorrect's strips are read on the foil, each piece's box and its word's, and held to them twice more: when the curtain has opened, and just
  * before the peek. Each must be the size it was and cover its word (`stripsHold`), whatever the fold's swing did to the post in between.
@@ -84,13 +84,13 @@ export const THREAD = {
 };
 /**
  * Who casts each card: seven players, each signed in for their own cast, with a character, Aura and a hand (`ready`). The film's cast has five seats;
- * the take seats the rest itself (`ADDED`), beside the reader who does the clean-up (`CLEANER`), who cast nothing. A caster sees the effects as any
- * reader does: an effect asks only whether its reader wrote the post (`reader.author`), and Hotel Mario, who did, is no seat.
+ * the take seats the other two itself (`ADDED`). The first caster, Reply Guy (`tweener`), comes back to do the clean-up (`CLEANER`). A caster sees
+ * the effects as any reader does: an effect asks only whether its reader wrote the post (`reader.author`), and Hotel Mario, who did, is no seat.
  */
-const CASTERS = { 'feelin-fab': 'tweener', autocorrect: 'accountant', graffiti: 'snuckles', whoops: 'wholesome', 'its-curtains': 'roboto', 'tune-it-out': 'potato', 'below-the-fold': 'pixel' };
-/** The players the take seats beside the film's five, by seat and character (the Front Door's picture where it has one of the name). */
-const ADDED = { potato: 'Couch Potato', pixel: 'Pixel Pusher', replyguy: 'Reply Guy' };
-const CLEANER = 'replyguy';
+export const CASTERS = { 'feelin-fab': 'tweener', autocorrect: 'accountant', graffiti: 'snuckles', whoops: 'wholesome', 'its-curtains': 'roboto', 'tune-it-out': 'potato', 'below-the-fold': 'pixel' };
+/** The players the take seats beside the deck's five, by seat and character. */
+export const ADDED = { potato: 'Couch Potato', pixel: 'Pixel Pusher' };
+export const CLEANER = 'tweener';
 /** The opening post's number in its thread. */
 const SEQ = 1;
 /**
@@ -450,10 +450,9 @@ export async function take(deck) {
   deck.assert('no debut band is drawn in the thread', !(await ev(`document.querySelector('[data-kb-debut]') !== null`)));
 
   for (const [key, name] of Object.entries(ADDED)) await ev(`(() => { window.__kbDeck.addSeat(${JSON.stringify(key)}, ${JSON.stringify(name)}); })()`);
-  /* Each caster holds their card and the two after it on the sheet; the reader holds three of the sheet's cards and less Aura. */
+  /* Each caster holds their card and the two after it on the sheet. */
   const cards = deck.entry.cards;
   for (const [i, card] of cards.entries()) await ready(CASTERS[card], { [card]: 1, [cards[(i + 1) % cards.length]]: 1, [cards[(i + 2) % cards.length]]: 2 }, 500);
-  await ready(CLEANER, { [cards[2]]: 1, [cards[3]]: 1, [cards[4]]: 1 }, 340);
 
   await ev(READINGS);
   /* Every look's sheet and pictures are fetched once before the film, so a change in the film is not a load. */
@@ -603,6 +602,8 @@ export async function take(deck) {
   };
 
   /* ---- the clean-up: one reader, in one look, from the fold's reopening to the end -------------------------------------------------------------------- */
+  /* Reply Guy comes back with another hand, three of the sheet's cards, and less Aura than he cast with: dealt here, as he had his first until now. */
+  await ready(CLEANER, { [cards[2]]: 1, [cards[3]]: 1, [cards[4]]: 1 }, 340);
   await cut(CLEANUP, CLEANER, 'the reader starts the clean-up');
   deck.note.cleanup = { look: CLEANUP.join(' '), t: Number(deck.t.toFixed(3)) };
   await deck.run(0.4);

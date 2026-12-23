@@ -234,6 +234,17 @@ export interface Rewound {
   readonly shows: (play: CardPlay) => boolean;
 }
 
+/** The picture's plays still in it (`Rewound.past`) whose card wears `veil`. */
+const veiling = (rewound: Rewound, cards: readonly Pick<CardRules, 'key' | 'veil'>[], veil: NonNullable<CardRules['veil']>): readonly CardPlay[] =>
+  rewound.shown.filter((p) => rewound.past.has(p.id) && cards.some((c) => c.key === p.card && c.veil === veil));
+
+/** The character a rewound post is signed by, or null where it is its author's: the view's stand-in while the picture still holds an author veil (an admin may have ended it since the rewind landed). */
+export const rewindStandIn = (rewound: Rewound, cards: readonly Pick<CardRules, 'key' | 'veil'>[]): Id | null =>
+  veiling(rewound, cards, 'author').length === 0 ? null : rewound.rewind.standIn;
+
+/** The totals veils of a rewound post's picture: they hide the totals on screen for as long as the rewind draws them, whether or not their own time is up. */
+export const rewindTotalsVeils = (rewound: Rewound, cards: readonly Pick<CardRules, 'key' | 'veil'>[]): readonly CardPlay[] => veiling(rewound, cards, 'totals');
+
 /**
  * The rewind a post is drawn under at `now`, or null. A rewind is live while its play is held and not over (`playOver`: its time is up, an admin ended it, it did not take); where more than one is live (a rarer
  * one over a lesser), the latest played is drawn (design, 4.2). A view whose play the store does not hold is not live, since it cannot be judged. Nor is one whose play is among `withheld`, the plays still
@@ -387,7 +398,7 @@ export function blindPlaysOf(plays: readonly CardPlay[], cards: readonly Pick<Ca
  * Whether a post's reaction totals are withheld from a reader: a blind play stands on the post and the reader is neither its author's player nor a caster of one. The one place it is
  * stated: the reactions row (`useReactionChips`) hides the totals by it, and an effect is given `tally: null` by it, so the two cannot drift.
  */
-export function totalsWithheld(blind: readonly BlindPlay[], isAuthor: boolean, isCaster: boolean): boolean {
+export function totalsWithheld(blind: readonly Pick<BlindPlay, 'play'>[], isAuthor: boolean, isCaster: boolean): boolean {
   return blind.length > 0 && !(isAuthor || isCaster);
 }
 

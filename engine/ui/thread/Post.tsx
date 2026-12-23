@@ -286,7 +286,7 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
 export const ActArticle = memo(function ActArticle({ act: read, person: readPerson, layout, slid, nested, nestedPerson }: Props & { readonly nested?: Under | undefined; readonly nestedPerson?: PostbitPerson | undefined }) {
   const { moves, plays } = useThread();
   /* The byline the post is drawn under: while an author veil's play is landing on it, the one it had (thread/byline.ts). The nested reply needs none: a post a card cut in takes no author veil. */
-  const { act, person } = useBylineNow(plays, read, readPerson);
+  const { act, person, own } = useBylineNow(plays, read, readPerson);
   const play = nested?.play;
   const cut = useMemo<Cut | undefined>(() => (play === undefined ? undefined : { parent: act.id, seq: act.seq!, play }), [play, act.id, act.seq]);
   /* A move the page holds is drawn as a band before its post; one it does not (a read that failed) is the post with its tag, as it was. */
@@ -295,8 +295,8 @@ export const ActArticle = memo(function ActArticle({ act: read, person: readPers
     <>
       {(act.kind === 'post' || act.kind === 'spin') && person?.entrance === act.id && <DebutBand act={act} person={person} />}
       {move && <MoveRow act={act} move={move} />}
-      <PostArticle act={act} person={person} layout={layout} slid={slid} />
-      {nested && <PostArticle act={nested.act} person={nestedPerson} layout={layout} slid={false} cut={cut} />}
+      <PostArticle act={act} person={person} own={own} layout={layout} slid={slid} />
+      {nested && <PostArticle act={nested.act} person={nestedPerson} own={nestedPerson} layout={layout} slid={false} cut={cut} />}
     </>
   );
 });
@@ -395,7 +395,10 @@ function MoveStripRow({ act, keeper }: { readonly act: Act; readonly keeper: str
   );
 }
 
-const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }: Props & { readonly cut?: Cut | undefined }) {
+const PostArticle = memo(function PostArticle({ act, person, own: author, layout, slid, cut }: Props & {
+  /** The post's own author's postbit, where `person` is the one it is drawn under (a rewind's stand-in). */
+  readonly own: PostbitPerson | undefined; readonly cut?: Cut | undefined;
+}) {
   const { thread, perPage, observer, plays, tallies, mine, nameOf: casterName, faceOf, pronounsOf, summary, know, knowAgain, visits, answered, authorOf } = useThread();
   const { api, ui, instance, settings: { systemEnabled } } = useKayfa();
   const ref = useRef<HTMLElement>(null);
@@ -420,6 +423,8 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   const name = nameOf(act, person, ui.copy.staffWord);
   /* The name as it reads inside a sentence: the staff's word is set for a name slot ("The staff"), so it is lowered here ("Post 3 by the staff"). */
   const spoken = act.character === null ? lowerFirst(name) : name;
+  /* A report names who wrote the post, whoever it is signed by here. */
+  const reported = act.character === null ? spoken : nameOf(act, author, ui.copy.staffWord);
   const [editing, setEditing] = useState(false);
   /* The row's fold, covers and fills (`CardUi.foldsRow`, `coversRow`, `fillsRow`), held together for every place that draws a post with a row (thread/row.tsx). */
   const lens = useLensStore();
@@ -502,10 +507,10 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   }, [lensStore, lensCue]);
   const askAppeal = useCallback((infraction: Id, opener: HTMLElement) => { if (soundAsk(APPEAL_KIND)) setAsk({ n: ++asks.current, form: { kind: 'appeal', infraction, visit: marked }, opener }); }, [marked, soundAsk]);
   /* "Report" is on a player's post that is not the current mask's own; never on a staff post (the server refuses one) or where the post's author is not known to be a player. */
-  const reportable = (act.kind === 'post' || act.kind === 'spin') && act.character !== null && person !== undefined && !person.character.staff && hudCharacter !== null && hudCharacter.id !== act.character;
+  const reportable = (act.kind === 'post' || act.kind === 'spin') && act.character !== null && author !== undefined && !author.character.staff && hudCharacter !== null && hudCharacter.id !== act.character;
   const askReport = useCallback((opener: HTMLElement) => { if (soundAsk(REPORT_KIND)) setAsk({ n: ++asks.current, form: { kind: 'report', post: act.id, seq }, opener }); }, [act.id, seq, soundAsk]);
   /* "Report to admins" at the foot of the post's Lens: for a post (a spin's first Act is no version the server takes) whose current version is not hidden, whoever wrote it. Its current version is the post itself until it is edited, and read when the dialog opens after. */
-  const reportTo = act.kind === 'post' && act.hidden !== true ? { post: act.id, version: act.editedAt === null ? act.id : null, kicker: `Post #${seq} by ${spoken}, current version` } : undefined;
+  const reportTo = act.kind === 'post' && act.hidden !== true ? { post: act.id, version: act.editedAt === null ? act.id : null, kicker: `Post #${seq} by ${reported}, current version` } : undefined;
   /* The strip is drawn on the date row, and again by a card that lifts the post out of its thread (Stick Around): the same node, each with its own Lens owner. */
   const marks = isPost(act.kind)
     ? <PostMarks
@@ -571,7 +576,7 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
         <div className="kb-act-main" data-kb-cell="words" data-kb-content-area>
           <Body act={act} name={name} spoken={spoken} person={person} editing={editing} own={own} onEdit={() => setEditing(true)} onDone={() => setEditing(false)} marks={marks} visit={visit} />
         </div>
-        <Actions act={act} about={{ seq, name: spoken }} canEdit={canEdit} editing={editing} onEdit={() => setEditing(true)} editButton={editButton} spinOrigin={spinOrigin} setSpinOrigin={setSpinOrigin} onReport={reportable ? askReport : null} unavailable={momentHere} />
+        <Actions act={act} about={{ seq, name: reported }} canEdit={canEdit} editing={editing} onEdit={() => setEditing(true)} editButton={editButton} spinOrigin={spinOrigin} setSpinOrigin={setSpinOrigin} onReport={reportable ? askReport : null} unavailable={momentHere} />
     </FoldedRow>
     </ReactionRowScope>
     </MomentSlotHost>
