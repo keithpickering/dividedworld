@@ -37,7 +37,7 @@
       "instances/divided-world/ui/cards/time-machine/ui.ts"
     ],
     "7": [
-      "supabase/migrations/0512_rewind_extras.sql"
+      "supabase/migrations/0527_rewind_extras.sql"
     ]
   },
   "files": [
@@ -151,13 +151,13 @@
     },
     {
       "source": "files/supabase/migrations/0512_rewind_extras.sql",
-      "target": "supabase/migrations/0512_rewind_extras.sql",
+      "target": "supabase/migrations/0527_rewind_extras.sql",
       "task": "7",
       "kind": "stub"
     },
     {
       "source": "files/supabase/tests/0512-rewind-extras.acceptance.sql",
-      "target": "supabase/tests/0512-rewind-extras.acceptance.sql",
+      "target": "supabase/tests/0527-rewind-extras.acceptance.sql",
       "task": "7",
       "kind": "test"
     }

@@ -304,7 +304,7 @@ replaces the persona's whole list for that key. A key not listed is unchanged.
       '{move} is undone. A version of this decision already existed. It was the other one.',
     ],
     moveUnmet: [
-      'WITHDRAWN: the demand was not met, so {move} is pulled. The deadline was in the listing. Nobody reads the damn listing.',
+      'WITHDRAWN: the demand was not met, so {move} is pulled. The deadline was in the listing. No submitter reads the damn listing.',
       'REMOVED: {move}. It came with a deadline, and the deadline came first.',
       'Listing closed: {move}. The demand went unmet at the check. Do not come see me about it.',
     ],
