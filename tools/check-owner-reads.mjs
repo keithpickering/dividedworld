@@ -48,6 +48,8 @@ const NOW = {
   my_wardrobe: 'counts the copies the masks held now are wearing: gear belongs to the account, and the mask it is worn on to whoever holds it',
   played_by: 'who is playing the mask now: whether an account may act as it, and whether two masks are one player\'s now',
   presence_mask: 'only a mask of the caller\'s now can be shown as present',
+  give_up: 'whoever plays the mask now gives it up, and the stay holds that account',
+  reclaim: 'the account whose open stay it is takes the mask back, and only while the mask is still its own now',
   characters_within_cap: 'the cap counts the masks an account holds now',
   create_character: 'writes a new mask\'s first owner, and counts the masks the account holds now',
   restore_character: 'a player brings back a mask that is theirs now',

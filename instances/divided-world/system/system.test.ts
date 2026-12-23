@@ -648,10 +648,11 @@ test('every roster persona carries five concessions that pass the instance check
 });
 
 test('Divided World\'s copy is exactly the three thread titles, each with its season, and the Banlist entry', () => {
-  assert.deepEqual(Object.keys(instance.copy).sort(), ['banlistEntry', 'banlistThreadTitle', 'meetingsThreadTitle', 'rosterThreadTitle']);
+  assert.deepEqual(Object.keys(instance.copy).sort(), ['banlistEntry', 'banlistThreadTitle', 'meetingsThreadTitle', 'poundThreadTitle', 'rosterThreadTitle']);
   assert.equal(instance.copy.rosterThreadTitle, 'Season {season}: Roster Report');
   assert.equal(instance.copy.meetingsThreadTitle, 'Season {season}: Staff Meetings');
   assert.equal(instance.copy.banlistThreadTitle, 'Season {season}: Banlist');
+  assert.equal(instance.copy.poundThreadTitle, 'Season {season}: The Pound');
   assert.equal(instance.copy.banlistEntry, 'Banned: {character}, {days} days, {rule}. [url={post}]The post that did it.[/url]');
 });
 

@@ -667,6 +667,8 @@ test('an instance exported and imported into a fresh database is the same instan
         insert into threads (board, title) values (system_board(), 'Season 1: Banlist') returning id into banlist;
         update seasons set banlist_thread = banlist where ends_at is null;
       end;
+      -- The season's Pound thread (0527), which the season names as it does the Banlist.
+      perform pound_thread((select id from seasons where ends_at is null));
       -- The open season revealed at its end, as the settlement of its last window would. Its end is after the cast's debuts (this cast debuted now, and the first season
       -- began in 2000), so that the season's results hold the cast, as they did on a database whose seasons an earlier file had carried to the present.
       perform reveal_season(greatest((select starts_at from seasons where ends_at is null) + span_interval(setting('seasonLength')), now() + interval '1 minute'));
@@ -774,28 +776,35 @@ test('an instance exported and imported into a fresh database is the same instan
   const retiredKinds = (url: string) => psqlOn(url, `select (select 'meh:' || k.retired || ':' || (select count(*) from reactions r where r.kind = k.key) || ':' || (select coalesce(sum(t.count), 0) from reaction_tallies t where t.kind = k.key) from reaction_kinds k where k.key = 'meh') || '|' ||
     (select 'fire:' || k.retired from reaction_kinds k where k.key = 'fire')`);
   assert.equal(retiredKinds(from), retiredHeld, 'the fixture holds a retired kind with a reaction and a tally of it, and an offered kind that is not retired');
-  // Ownership over time (0514), on characters of its own, written last so that nothing above meets them: a mask moved from one account to another, one waiting in an open stay, and one that waited and was taken back.
+  // Ownership over time (0514), on characters of its own, written last so that nothing above meets them: a mask moved from one account to another, one waiting in an open stay, one that waited and was taken back, and one taken back and given up again (a closed stay beside its open one).
   sql(`
     do $$
     declare
       from_a uuid := tests.account('exp-own-a'); to_b uuid := tests.account('exp-own-b'); t uuid := tests.thread('Exported owners');
       moved uuid := tests.character(from_a, 'Exported Moved'); shut uuid := tests.character(from_a, 'Exported Waiting'); back uuid := tests.character(from_a, 'Exported Taken Back');
-      stay uuid;
+      twice uuid := tests.character(from_a, 'Exported Twice Given');
+      stay uuid; went uuid; came uuid; again uuid;
     begin
       perform move_mask(moved, to_b, tests.post(moved, t, 'Handed over.'), now());
       insert into pound_stays (character, owner, class_key, act) values (shut, from_a, 'alpha', tests.post(shut, t, 'Given up.'));
-      insert into pound_stays (character, owner, class_key, act) values (back, from_a, 'alpha', tests.post(back, t, 'Given up for a while.')) returning id into stay;
-      insert into pound_leaves (stay, how, act) values (stay, 'reclaim', tests.post(back, t, 'Taken back.'));
+      -- The Acts a leave names are written before its stay: a waiting mask writes none (0527).
+      went := tests.post(back, t, 'Given up for a while.'); came := tests.post(back, t, 'Taken back.');
+      insert into pound_stays (character, owner, class_key, act) values (back, from_a, 'alpha', went) returning id into stay;
+      insert into pound_leaves (stay, how, act) values (stay, 'reclaim', came);
+      went := tests.post(twice, t, 'Given up once.'); came := tests.post(twice, t, 'Taken back once.'); again := tests.post(twice, t, 'Given up again.');
+      insert into pound_stays (character, owner, class_key, act) values (twice, from_a, 'alpha', went) returning id into stay;
+      insert into pound_leaves (stay, how, act) values (stay, 'reclaim', came);
+      insert into pound_stays (character, owner, class_key, act) values (twice, from_a, 'alpha', again);
     end $$;`);
   /** What the reads answer about those masks: who held each before the move and after it, every span of both accounts, and which wait. */
-  const ownership = (url: string) => psqlOn(url, `with m as (select id, name from characters where name in ('Exported Moved', 'Exported Waiting', 'Exported Taken Back')),
+  const ownership = (url: string) => psqlOn(url, `with m as (select id, name from characters where name in ('Exported Moved', 'Exported Waiting', 'Exported Taken Back', 'Exported Twice Given')),
     who as (select a.id, split_part(u.email, '@', 1) as label from accounts a join auth.users u on u.id = a.id where u.email like 'exp-own-%')
     select (select string_agg(m.name || ' ' || who.label || ' ' || held_by(m.id, who.id, '2000-01-01') || ' ' || held_by(m.id, who.id, 'infinity'), ', ' order by m.name, who.label) from m cross join who)
       || ' | ' || (select string_agg(who.label || ' ' || m.name || ' ' || (s.from_at = '-infinity') || ' ' || (s.until = 'infinity') || ' ' || greatest(s.from_at, '1900-01-01') || ' ' || least(s.until, '2999-01-01'), ', ' order by who.label, m.name, s.from_at) from who cross join lateral stretches_of(who.id) s join m on m.id = s.character)
       || ' | ' || (select string_agg(m.name || ' ' || waiting(m.id), ', ' order by m.name) from m)`);
   const owned = ownership(from);
   assert.match(owned, /Exported Moved exp-own-a true false, Exported Moved exp-own-b false true/, 'the fixture holds a moved mask');
-  assert.match(owned, /Exported Taken Back false, Exported Waiting true$/, 'and an open stay beside a closed one');
+  assert.match(owned, /Exported Taken Back false, Exported Twice Given true, Exported Waiting true$/, 'and an open stay beside a closed one');
   const before = contents(from);
   // The staff roster's tables hold a row in the fixture, so the comparison below carries each (an empty table would round-trip as well, and prove nothing).
   for (const t of HELD) {

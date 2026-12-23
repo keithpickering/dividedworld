@@ -917,7 +917,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
    * The Act kinds the database pokes the owner's account about with `self` (`self_kinds()`, 0455), besides a `move` naming one of their characters. The wallet moves
    * (any kind but a settlement's), the card ledger rows and the ban lifts and warn reliefs poke too, where the fake writes them. One list, so a kind added to the SQL is added here.
    */
-  const SELF_KINDS: ReadonlySet<ActKind> = new Set<ActKind>(['appeal_ruling', 'ban', 'card_end', 'open_gift', 'infraction', 'move', 'move_end', 'spring', 'unmask']);
+  const SELF_KINDS: ReadonlySet<ActKind> = new Set<ActKind>(['appeal_ruling', 'ban', 'card_end', 'open_gift', 'infraction', 'move', 'move_end', 'spring', 'unmask', 'give_up', 'reclaim']);
   /** The kinds whose target Act is followed, up to two hops, to find what they change (`act_self_characters`'s chain). */
   const SELF_CHAIN: ReadonlySet<ActKind> = new Set<ActKind>(['move_end', 'card_end', 'appeal_ruling', 'appeal']);
   const sendSelf = (account: Id | null | undefined) => {
@@ -928,7 +928,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const selfCharacter = (v: unknown): Id | null => (typeof v === 'string' && characters.has(v) ? v : null);
   /**
    * The characters one Act changes (`act_self_characters`, 0455): the Act and, for an Act that ends or rules on another, the Act it points at and that Act's own target, up to two hops; on each the payload's
-   * `character`, a move's `params.character` and a spring's `locks`; an unmask's own character; and the character a play lifted a ban from (`ban_lifts`).
+   * `character`, a move's `params.character` and a spring's `locks`; an unmask's, a give_up's and a reclaim's own character; and the character a play lifted a ban from (`ban_lifts`).
    */
   const actSelfCharacters = (act: ActRec): Set<Id> => {
     const named = new Set<Id>();
@@ -936,7 +936,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     for (let hop = 0; at !== undefined; hop++) {
       const params = at.payload['params'] as Record<string, unknown> | undefined;
       for (const c of [at.payload['character'], params?.['character'], at.payload['locks']]) { const id = selfCharacter(c); if (id !== null) named.add(id); }
-      if (hop === 0 && at.kind === 'unmask' && at.character !== null && characters.has(at.character)) named.add(at.character);
+      if (hop === 0 && (at.kind === 'unmask' || at.kind === 'give_up' || at.kind === 'reclaim') && at.character !== null && characters.has(at.character)) named.add(at.character);
       /* An open is the opener's own Act and changes the giver's hand on a return: both are poked, the giver through the box's character (`act_self_characters`, 0457). */
       if (hop === 0 && at.kind === 'open_gift') for (const c of [at.character, at.target === null ? null : acts.get(at.target)?.character ?? null]) if (c !== null && characters.has(c)) named.add(c);
       for (const l of banLifts) if (l.play === at.id) { const id = selfCharacter(acts.get(l.ban)?.payload['character']); if (id !== null) named.add(id); }

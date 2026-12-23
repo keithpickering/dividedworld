@@ -466,6 +466,8 @@ test('deepFreeze reaches inside an object already frozen at the top, and survive
 
 test('an instance says the copy the Roster Report and the Staff Meetings are titled with, each title naming its season and filling no other token', () => {
   assert.match(instanceProblems({ ...good, copy: { ...good.copy, rosterThreadTitle: ' ' } }).join('\n'), /no copy for rosterThreadTitle/);
+  assert.match(instanceProblems({ ...good, copy: { ...good.copy, poundThreadTitle: 'The Pound' } }).join('\n'), /poundThreadTitle does not say which season/);
+  assert.match(instanceProblems({ ...good, copy: { ...good.copy, poundThreadTitle: ' ' } }).join('\n'), /no copy for poundThreadTitle/);
   assert.match(instanceProblems({ ...good, copy: { ...good.copy, rosterThreadTitle: 'Roster Report' } }).join('\n'), /rosterThreadTitle does not say which season/);
   assert.match(instanceProblems({ ...good, copy: { ...good.copy, meetingsThreadTitle: 'Staff Meetings' } }).join('\n'), /meetingsThreadTitle does not say which season/);
   assert.match(instanceProblems({ ...good, copy: { ...good.copy, meetingsThreadTitle: ' ' } }).join('\n'), /no copy for meetingsThreadTitle/);

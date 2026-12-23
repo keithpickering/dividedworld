@@ -34,6 +34,7 @@ const copy = deepFreeze({
   rosterThreadTitle: 'Season {season}: Roster Report',
   meetingsThreadTitle: 'Season {season}: Staff Meetings',
   banlistThreadTitle: 'Season {season}: Banlist',
+  poundThreadTitle: 'Season {season}: The Pound',
   banlistEntry: 'Banned: {character}, {days} days, {rule}. [url={post}]The post that did it.[/url]',
 });
 
