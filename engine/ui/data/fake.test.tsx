@@ -26,6 +26,9 @@ import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS } from '../../rules/pronouns.t
 import { localReaction } from '../../rules/emoji.ts';
 import { outcomeQuote } from '../../bbcode/outcome-quote.ts';
 
+/** not_banned's words (0104), the time rounded up to the minute. */
+const bannedWords = (ms: number): string => `this character is banned until ${refusalTime(new Date(Math.ceil(ms / 60_000) * 60_000).toISOString())}; the ban ends by itself then, and it holds only this character, not your other characters`;
+
 const settings: Settings = {
   walletCap: 600, vote: 10, halving: 0.5, revealPerk: 0.2, debateDays: 3, reactionCap: 3, postEffects: 8, crowdPayEach: 2, crowdFloor: 2, crowdPayMost: 10, charactersPerPlayer: 3,
   settlementCron: '17 8 * * *', viewCountCron: '41 * * * *', settlementLength: { unit: 'day', count: 1 },
@@ -3458,7 +3461,7 @@ describe('a card set face down, a ward and a trap, as the server holds them', ()
     const until = fake.clock.now() + 24 * 3_600_000;
     const visit = fake.seed.visit(fake.seed.staff('mod', 'Mod Bot', 'mod'), opener);
     fake.seed.ban(anaFace, until, { infraction: fake.seed.infraction(visit) });
-    expect(await fake.takeBack(anaFace, set.id)).toMatchObject({ ok: false, error: `this character is banned until ${new Date(until).toISOString()}; the ban ends by itself then` });
+    expect(await fake.takeBack(anaFace, set.id)).toMatchObject({ ok: false, error: bannedWords(until) });
   });
 
   test('a back whose time passes unsprung is back in the hand, and one that sprang is not', async () => {
@@ -5241,7 +5244,7 @@ describe('a drive and its gifts, refused and split as the database does', () => 
     expect(await fake.donate(anaFace, drive, 0)).toMatchObject({ ok: false, field: 'amount' });
     const until = fake.clock.now() + 24 * 3_600_000;
     fake.seed.ban(anaFace, until, { infraction: fake.seed.infraction(fake.seed.visit(fake.seed.staff('mod', 'Mod Bot', 'mod'), opener)) });
-    expect(await fake.donate(anaFace, drive, 10)).toMatchObject({ ok: false, error: `this character is banned until ${new Date(until).toISOString()}; the ban ends by itself then` });
+    expect(await fake.donate(anaFace, drive, 10)).toMatchObject({ ok: false, error: bannedWords(until) });
     fake.clock.advance(8 * DAY);
     expect(await fake.donate(anaFace, drive, 10)).toMatchObject({ ok: false });
   });
@@ -7279,7 +7282,7 @@ describe('a card that replies, and a play that keeps (0348_post_under.sql and th
     expect(await w.fake.playCard('line-cutter', w.boFace, w.ids[2]!, {}, '', undefined, undefined, undefined, { body: 'Hi.' })).toEqual(refused('you do not play that character'));
     const until = w.fake.clock.now() + 24 * 3_600_000;
     w.fake.seed.ban(w.anaFace, until, { infraction: w.fake.seed.infraction(w.fake.seed.visit(w.fake.seed.staff('mod', 'Mod Bot', 'mod'), w.ids[0]!)) });
-    expect(await play('Hi.')).toEqual(refused(`this character is banned until ${new Date(until).toISOString()}; the ban ends by itself then`));
+    expect(await play('Hi.')).toEqual(refused(bannedWords(until)));
     w.fake.clock.advance(2 * DAY);
     const system = fake0System(w);
     expect(await play('Hi.', 'line-cutter', system)).toEqual(refused('only the staff post here; spin a thread from what they said'));
@@ -7298,7 +7301,7 @@ describe('a card that replies, and a play that keeps (0348_post_under.sql and th
     const w = replyWorld();
     const until = w.fake.clock.now() + 24 * 3_600_000;
     w.fake.seed.ban(w.anaFace, until, { infraction: w.fake.seed.infraction(w.fake.seed.visit(w.fake.seed.staff('mod', 'Mod Bot', 'mod'), w.ids[0]!)) });
-    const banned = refused(`this character is banned until ${new Date(until).toISOString()}; the ban ends by itself then`);
+    const banned = refused(bannedWords(until));
     const play = (body: string) => w.fake.playCard('line-cutter', w.anaFace, w.ids[2]!, {}, '', undefined, undefined, undefined, { body });
     /* A body that is not text, empty or too long is the act function's, before any database check. */
     /* A play with no reply is refused in the card's own words (e8cb9431). */

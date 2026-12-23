@@ -77,10 +77,11 @@ const rulings: World = (fake, instance) => {
   const at = (minute: number) => utc(2, 9, minute);
   const mine = (kind: 'ruling' | 'cardEnded' | 'cardOnYours' | 'gift' | 'conduct', sub: string | null, act: Id, character: Id, minute: number) => seed.alert(me, { kind, ...(sub === null ? {} : { sub }), act, character, at: at(minute) });
   const filed = seed.post(splat.thread, pipewrench, 'Posting again, and again.', { at: utc(2, 9, 0) });
+  /* Written before the ban below, since a banned character posts nothing. */
+  const shielded = seed.post(splat.thread, pipewrench, 'This one was spared.', { at: utc(2, 9, 0) });
   const warning = seed.infraction(seed.visit(mod, filed, { at: utc(2, 9, 1) }), { points: 3, at: utc(2, 9, 2) });
   mine('ruling', 'warning', warning, pipewrench, 20);
   mine('ruling', 'ban', seed.ban(pipewrench, utc(5, 9), { infraction: warning, days: 3, at: utc(2, 9, 3) }), pipewrench, 21);
-  const shielded = seed.post(splat.thread, pipewrench, 'This one was spared.', { at: utc(2, 9, 4) });
   seed.card(quoter, shielded, fall.key, { at: utc(2, 9, 5) });
   mine('ruling', 'fallTaken', seed.infraction(seed.visit(mod, shielded, { at: utc(2, 9, 6) }), { at: utc(2, 9, 7) }), pipewrench, 22);
   const report = seed.report(pipewrench, seed.post(ink.thread, gloomba, 'Words that broke a rule.', { at: utc(2, 9, 8) }), 'This breaks the spirit of the board.', { at: utc(2, 9, 9) });
