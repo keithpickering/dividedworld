@@ -6,8 +6,7 @@ import { describe, expect, test } from 'vitest';
 import { createFake, TEST_CODE, type Fake } from '../../../../engine/ui/data/fake.ts';
 import { snapshot } from '../../../../tools/deck/snapshot.ts';
 import { instance } from '../../index.ts';
-import { FILM_CAST } from '../hype/stage-world.ts';
-import { seedDeck } from './deck-world.ts';
+import { DECK_CAST, seedDeck } from './deck-world.ts';
 
 const HOUR = 3_600_000;
 const CARDS = instance.cards.map((c) => c.key);
@@ -205,7 +204,7 @@ describe('seedDeck, what a caller sees of each part of a snapshot', () => {
   test('each seat is a seasoned player holding its one character, in its revealed class, with its avatar', async () => {
     const { snap } = await source();
     const { fake, world } = seeded(snap);
-    for (const c of FILM_CAST) {
+    for (const c of DECK_CAST) {
       const seat = world.seats[c.key]!;
       fake.signInAs(seat.account);
       expect((await fake.preferences()).welcomedAt, `${c.key} has seen the welcome`).not.toBeNull();
