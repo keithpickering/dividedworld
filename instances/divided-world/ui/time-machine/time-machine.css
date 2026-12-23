@@ -5,7 +5,7 @@
  * drawn outside the area, and every part of it takes no pointer. Its 100% size is only the fallback for the moment before the first measure. Colors are literals, as the instance's CSS is not held to the engine's tokens.
  *
  * The strip: `.dw-tm` pads 26 px at the top so the words begin under the read-out (more where the read-out's boxes wrap onto a second row: Effect.tsx measures their
- * bottom edge into `--dw-tm-strip`, so the strip always holds them), and 6 px at the bottom for the foot's noise. No animation here moves a box. The band's drift is a
+ * height into `--dw-tm-strip`, so the strip always holds them), and 6 px at the bottom for the foot's noise. No animation here moves a box. The band's drift is a
  * transform; its shiver, the foot and the snow move only a `background-position`; so none costs layout. Nothing blends. Off screen the browser does not paint them,
  * and no pause is added.
  */
@@ -123,11 +123,11 @@
   to { transform: translateX(calc(-1 * (var(--dw-tm-w, 100vw) + 100%))); }
 }
 
-/* The read-out, top right: black boxes with white letters, a picture of the status; its words are given to assistive technology by the label beside it.
+/* The read-out, top right, below any room another piece holds above the words (Effect.tsx sets `--dw-tm-top`): black boxes with white letters, a picture of the status; its words are given to assistive technology by the label beside it.
    The boxes wrap within the area (the date drops below the word where the area is narrow) and never run past it. */
 .dw-tm-readout {
   position: absolute;
-  top: 6px;
+  top: var(--dw-tm-top, 6px);
   right: 8px;
   max-width: calc(100% - 16px);
   display: flex;

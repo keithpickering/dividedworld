@@ -42,3 +42,47 @@ export function boardClick() {
     },
   };
 }
+
+/** The stamp's lead in the tests' worlds (`keyedSound`), as the instance's board sounds name one. */
+export const TEST_LEAD_MS = 224;
+
+/**
+ * A page that says which of the board's sounds it played, with Interface sounds on unless told: the click (`board.navigate`), the stamp
+ * (`board.land`) and its still render (`board.land-still`), each decoded to a buffer that carries its own key. `world` goes to `renderIn`
+ * (`named: false` leaves the stamp unnamed), `heard` is every sound started so far and `fetched` every file asked for. `unlock` gives the
+ * page its gesture and lets the warmed files load; something must have mounted the page's sound first.
+ */
+export function keyedSound(o: { readonly on?: boolean; readonly named?: boolean } = {}) {
+  const heard: string[] = [];
+  const fetched: string[] = [];
+  const keyOfSrc = (src: string) => src.slice(1, -'.wav'.length);
+  resetSound({
+    makeContext: (): AudioContextLike => ({
+      currentTime: 0, destination: {},
+      resume: vi.fn(async () => {}), suspend: vi.fn(async () => {}),
+      decodeAudioData: vi.fn(async (bytes: ArrayBuffer) => ({ duration: 1, src: new TextDecoder().decode(bytes) })),
+      createGain: () => ({ gain: param(), connect: vi.fn(), disconnect: vi.fn() }),
+      createMediaElementSource: () => ({ connect: vi.fn(), disconnect: vi.fn() }),
+      createBufferSource: () => {
+        const s = { buffer: null as unknown, loop: false, onended: null, connect: vi.fn(), disconnect: vi.fn(), stop: vi.fn(), start: vi.fn(() => { heard.push(keyOfSrc((s.buffer as { src: string }).src)); }) };
+        return s;
+      },
+    }),
+    fetchBytes: async (src) => { fetched.push(keyOfSrc(src)); return new TextEncoder().encode(src).buffer as ArrayBuffer; },
+    now: () => 0,
+  });
+  setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: o.on === false ? 'off' : 'on', interfaceVolume: 100, captions: 'important' });
+  const slots = ['board.navigate', 'board.land', 'board.land-still'].map((key) => ({ key, src: `/${key}.wav`, bus: 'interface' as const, caption: key, captionKind: 'incidental' as const }));
+  return {
+    heard,
+    fetched,
+    world: {
+      sounds: { slots },
+      boardSounds: { navigate: 'board.navigate', ...(o.named === false ? {} : { land: { key: 'board.land', still: 'board.land-still', leadMs: TEST_LEAD_MS } }) },
+    },
+    unlock: async () => {
+      await act(async () => { document.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+      for (let i = 0; i < 6; i++) await act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 0)); });
+    },
+  };
+}

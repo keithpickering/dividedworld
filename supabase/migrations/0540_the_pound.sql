@@ -22,6 +22,8 @@
 --  14. roster_newcomers (0440)  neither Act makes a mask a newcomer, and its first public Act is looked for past them.
 --  15. instance_thread_rows (0451)
 --                               lists the Pound thread.
+--  16. waiting (0514)          the same answer, as plpgsql with a kept plan, as 0466 made the screens' other helpers: search_suggest reaches it through suggest_characters, and a `language sql` function Postgres
+--                               cannot inline is planned again by every query that calls it. Its grants and its rights (the caller's) are as they were. presence_listed asks the same in its own words, for every page's online box.
 --
 -- Unchanged, with the reason: draw_pool and event_pool read a card kind's retired_at, not a character's; random_event, set_avatar, donate, set_card, take_back, set_outfit, show_trophies, react and acting go through played_by;
 -- wash_surface and save_effect_state answer the post's own player for the mask that wrote it without asking played_by, so a waiting mask's posts are still washed; character_entrances names its kinds, neither of these.
@@ -30,13 +32,21 @@
 -- Ways out: a waiting mask's player takes it back while a slot is free (a full roster is opened by giving up another), or an admin retires it. A season's Pound thread ends with nothing to end.
 -- Masks: give_up asks ownership before anything else, and reclaim refuses a mask that is not waiting, another player's stay, a staff character and no character in one sentence and one code, before it takes a lock. Waiting itself is
 -- public (the give_up Act), so the refusals and reads of it prove nothing private.
--- Busy instance: waiting() is called once for each candidate row (Postgres does not inline a SQL function whose body has a sub-select), two index probes each (pound_stays_by_character, pound_leaves' key), about 4 microseconds a call. Every give_up and reclaim of a season waits on the season's row, each briefly.
+-- Busy instance: waiting() is called once for each candidate row, two index probes each (pound_stays_by_character, pound_leaves' key), from a plan kept for the connection. Every give_up and reclaim of a season waits on the season's row, each briefly.
 -- Cost: no model call.
 
 -- Loads pg_trgm's library before suggest_characters below is made again with its threshold: an undeclared parameter is one only a superuser may set, and Supabase's postgres is not one.
 select extensions.word_similarity('a', 'b');
 
 alter table seasons add column pound_thread uuid references threads (id);
+
+create or replace function waiting(of_character uuid) returns boolean
+language plpgsql stable set plan_cache_mode = 'force_generic_plan' set jit = off as $$
+begin
+  return exists (
+    select 1 from public.pound_stays s
+    where s."character" = waiting.of_character and not exists (select 1 from public.pound_leaves l where l.stay = s.id));
+end $$;
 
 alter table acts drop constraint acts_kind_check;
 alter table acts add constraint acts_kind_check check (kind = any (array['post', 'spin', 'card', 'edit', 'tally', 'reveal', 'unmask', 'move', 'move_end', 'move_keep', 'set', 'spring', 'update', 'card_end', 'announce', 'describe', 'infraction', 'ban', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'appeal', 'appeal_ruling', 'take_back', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close', 'open_gift', 'give_up', 'reclaim']));
@@ -431,7 +441,7 @@ begin
   select d.closes > now() or d.rests_until > now() into setter_busy from duel_last(f.setter_character) d;
   select d.closes > now() or d.rests_until > now() into quoter_busy from duel_last(f.by_character) d;
   veiled := author_veiled(fd.post);
-  -- Whether either side waits in the Pound (0532): read for every back, beside the other reads, so how long a quote takes says nothing of what is under it.
+  -- Whether either side waits in the Pound (0540): read for every back, beside the other reads, so how long a quote takes says nothing of what is under it.
   f.setter_waiting := waiting(f.setter_character);
   quoter_waiting := waiting(f.by_character);
   f.duel_ok := coalesce(f.window_why is null and f.window_closes is not null
@@ -915,7 +925,7 @@ begin
         if target is not distinct from caster then
           raise exception 'a character cannot play % on itself', kind_of.name using hint = 'kayfabb.refusal', errcode = '22023';
         end if;
-        -- A mask in the Pound earns nothing, so it would nearly always lose (0532). The stay is public, and the words are the same for every caster.
+        -- A mask in the Pound earns nothing, so it would nearly always lose (0540). The stay is public, and the words are the same for every caster.
         if waiting(target) then
           raise exception '% is waiting in the Pound and earns no Aura, so it cannot be in %', target_name, kind_of.name using hint = 'kayfabb.refusal', errcode = '22023';
         end if;
@@ -1213,7 +1223,7 @@ begin
     end if;
     return jsonb_build_object('box', b.id, 'did', 'given', 'why', null, 'open', act_projection(open_id), 'gift', null);
   end if;
-  -- A giver waiting in the Pound casts nothing (0532), so the present goes back, as it does from a retired giver. No reason is written: the words a retired giver's carries would not be true, and this Act is public.
+  -- A giver waiting in the Pound casts nothing (0540), so the present goes back, as it does from a retired giver. No reason is written: the words a retired giver's carries would not be true, and this Act is public.
   if not waiting(b.character) then
     begin
       insert into acts (character, kind, thread, target_act_id, payload)
@@ -1285,7 +1295,7 @@ begin
   if new.kind in ('give_up', 'reclaim') and coalesce(current_setting('kayfabb.pound_writer', true), '') <> 'on' then
     raise exception 'a give_up or a reclaim is written only through give_up and reclaim' using hint = 'kayfabb.refusal', errcode = '42501';
   end if;
-  -- A waiting mask makes no Act (0532): a write that passed played_by before its give-up committed is refused here, as one of a retired mask is. Its player still washes its posts, takes it back, and an announced Turn still lands
+  -- A waiting mask makes no Act (0540): a write that passed played_by before its give-up committed is refused here, as one of a retired mask is. Its player still washes its posts, takes it back, and an announced Turn still lands
   -- (the settlement's announcement is not one written ahead).
   if new.character is not null and new.kind not in ('wash', 'reclaim') and not (new.kind = 'announce' and coalesce(new.payload ->> 'ahead', '') <> 'true') and waiting(new.character) then
     raise exception 'that character is in the Pound; you can take it back from My characters' using hint = 'kayfabb.refusal', errcode = '55000';
@@ -1420,7 +1430,7 @@ begin
   -- (masks_change locks the waiting Turn's row), so the cooldown is read from what took effect.
   perform 1 from characters where id = through for no key update;
   perform 1 from pending_turns where character = through for update;
-  -- Asked again after the lock (0532): a give-up that committed while this waited left a mask that takes no Turn, and a silent one written now would land on it.
+  -- Asked again after the lock (0540): a give-up that committed while this waited left a mask that takes no Turn, and a silent one written now would land on it.
   perform played_by(through, auth.uid());
   -- A committed Turn stands until it takes effect.
   perform committed_turn_refusal(through);
@@ -2043,7 +2053,7 @@ begin
     where r.created_at < window_end and not (r.reactor_account = account and (held_by(a.character, account, a.created_at) or held_by(a.character, account, r.created_at))) and r.act not in (select id from ended) and a.kind <> 'donation'
       and (not is_staff_side(a.character, a.kind, a.target_act_id) or a.id in (select id from unscored))
   ),
-  -- Asked once per Act (0532, #2457), and only of an Act with a reaction that is not the caller's own. Both are materialized: a filter pushed below the distinct would ask once per reaction again.
+  -- Asked once per Act (0540, #2457), and only of an Act with a reaction that is not the caller's own. Both are materialized: a filter pushed below the distinct would ask once per reaction again.
   others_reached as materialized (select distinct r.act from reached r where r.reactor_account <> account),
   withheld as materialized (select o.act from others_reached o where totals_withheld(o.act, account)),
   all_reactions as (
@@ -2201,6 +2211,7 @@ AS $function$
 $function$
 ;
 
+-- What waiting() asks, written here rather than called, so that Postgres plans it with the box's own query and does not call a function for each character online.
 create or replace view presence_listed as
  SELECT c.id,
     c.name,
@@ -2213,7 +2224,11 @@ create or replace view presence_listed as
     false AS staff
    FROM (presence p
      JOIN characters c ON ((c.id = p."character")))
-  WHERE ((c.debuted_at IS NOT NULL) AND (c.retired_at IS NULL) AND (NOT public.waiting(c.id)) AND (NOT (EXISTS ( SELECT 1
+  WHERE ((c.debuted_at IS NOT NULL) AND (c.retired_at IS NULL) AND (NOT (EXISTS ( SELECT 1
+           FROM pound_stays s
+          WHERE ((s."character" = c.id) AND (NOT (EXISTS ( SELECT 1
+                   FROM pound_leaves l
+                  WHERE (l.stay = s.id)))))))) AND (NOT (EXISTS ( SELECT 1
            FROM presence_hidden h
           WHERE (h."character" = p."character")))))
 UNION ALL

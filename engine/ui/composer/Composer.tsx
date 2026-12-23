@@ -50,7 +50,8 @@ export interface ComposerProps {
   readonly latest: { readonly id: Id; readonly body: string } | null;
   /** The thread's last known seq now: where to look for a reply whose answer was lost. */
   readonly since: () => number;
-  readonly onPosted: (act: Act) => void;
+  /** `pressed`: a button sent it (not Ctrl or Command with Enter), so that press has sounded the click for any move the reply asks for. */
+  readonly onPosted: (act: Act, pressed: boolean) => void;
   readonly ref?: Ref<ComposerHandle>;
 }
 
@@ -150,30 +151,32 @@ function ComposerBody({ thread, board, latest, since, onPosted, ref, account }: 
     if (again) { setAgain(false); setRefusal(null); }
   };
   /* The reply is in the thread: what was sent leaves the box, and what was typed since stays. */
-  const landed = (act: Act, sent: string, sentPoll: PollDraft | null) => {
+  const landed = (act: Act, sent: string, sentPoll: PollDraft | null, pressed: boolean) => {
     setText((now) => (now === sent ? '' : now));
     /* A poll changed while the send was on its way stays, as the words do. */
     setPollNow((now) => (samePoll(now, sentPoll) ? null : now));
     setAgain(false);
     setRefusal(null);
     void refresh();
-    onPosted(act);
+    onPosted(act, pressed);
   };
   /* No answer came back: look for the reply before offering to send it again. */
-  const look = async (words: string | null, from: number, sent: string, character: Id, sentPoll: PollDraft | null) => {
+  const look = async (words: string | null, from: number, sent: string, character: Id, sentPoll: PollDraft | null, pressed: boolean) => {
     let found: Act | undefined;
     let looked = true;
     try {
       const acts = await api.acts(thread, from + 1, from + LOOK_AHEAD);
       found = acts.find((a) => a.kind === 'post' && a.character === character && textOf(a.payload.body) === sent);
     } catch { looked = false; }
-    if (found) { landed(found, sent, sentPoll); return; }
+    if (found) { landed(found, sent, sentPoll, pressed); return; }
     setAgain(true);
     setRefusal(`${words === null ? 'No answer came back.' : sentence(words, names)} ${looked ? 'Your reply is not in the thread yet.' : 'The thread could not be checked for it.'} Press “Send again anyway” to post it again.`);
   };
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
+    /* A submit event is a press of Send; Ctrl or Command with Enter calls with none. */
+    const pressed = e !== undefined;
     if (busy || blank || over || bannedUntil !== null || lockedOut) return;
     if (who.changed) { who.confirm(); return; }
     const problem = poll ? problemOf(poll, settings) : null;
@@ -186,9 +189,9 @@ function ComposerBody({ thread, board, latest, since, onPosted, ref, account }: 
     setRefusal(null);
     try {
       let answer;
-      try { answer = poll ? await api.post(thread, character, sent, firstQuote(sent), framingArgs(sent)[0] ?? [], poll) : await api.post(thread, character, sent, firstQuote(sent), ...framingArgs(sent)); } catch { await look(null, from, sent, character, sentPoll); return; }
-      if (answer.ok) landed(answer.value, sent, sentPoll);
-      else if (answer.uncertain) await look(answer.error, from, sent, character, sentPoll);
+      try { answer = poll ? await api.post(thread, character, sent, firstQuote(sent), framingArgs(sent)[0] ?? [], poll) : await api.post(thread, character, sent, firstQuote(sent), ...framingArgs(sent)); } catch { await look(null, from, sent, character, sentPoll, pressed); return; }
+      if (answer.ok) landed(answer.value, sent, sentPoll, pressed);
+      else if (answer.uncertain) await look(answer.error, from, sent, character, sentPoll, pressed);
       else setRefusal(answer.error);
     } finally {
       setBusy(false);

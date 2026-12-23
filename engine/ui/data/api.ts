@@ -386,7 +386,7 @@ export interface SpinPlaces {
 export type ActKind = 'post' | 'spin' | 'card' | 'edit' | 'tally' | 'reveal' | 'unmask' | 'move' | 'move_end' | 'move_keep' | 'set' | 'take_back' | 'spring' | 'update' | 'card_end' | 'announce'
   /* The Mod Bots' Acts (supabase/migrations/0104 to 0109): meta acts like a card play, none a place in the thread (`seq` null). */
   | 'visit' | 'visit_join' | 'visit_end' | 'report' | 'report_verdict' | 'intercept' | 'infraction' | 'ban' | 'appeal' | 'appeal_ruling'
-  /* A mask given up to the Pound, and one taken back (0532): each a place in the season's Pound thread, whose payload is empty. */
+  /* A mask given up to the Pound, and one taken back (0540): each a place in the season's Pound thread, whose payload is empty. */
   | 'give_up' | 'reclaim'
   /* The adoption agency's ruling on a mask's file (0534): a place in the season's Pound thread, on the give-up it rules on, its payload a verdict and a line. */
   | 'placement'
@@ -788,8 +788,9 @@ export interface EffectState {
 /**
  * One row of a post's tails (`post_tails`, supabase/migrations/0149_card_writes.sql): what a writing card's play made for one version of its post.
  * Every row of every writing play on the post, in version order then play order, and the same for every reader: `text` is the generated words
- * (null where `failed`, and where `waiting`); `failed` is a flag and never the predicate; `waiting` is a job queued for a version that has no
- * row yet (`createdAt` null). The version is the post's own Act or an edit of it.
+ * (null where `failed`, where `waiting`, and where an admin has hidden the version, whose words the text may repeat: 0532); `failed` is a flag
+ * and never the predicate; `waiting` is a job queued for a version that has no row yet (`createdAt` null). The version is the post's own Act or
+ * an edit of it.
  */
 export interface Tail {
   readonly post: Id;
@@ -1096,6 +1097,14 @@ export interface CharacterCounts {
 export type Tally = Readonly<Record<string, number>>;
 
 /* ------------------------------------------------------------------- the moves ---- */
+
+/** What a machine move's slot sells (a card's key or a pack's), and its price in hundredths as the move landed: `was` the admins' own and `price` the one the move set, both null where the move has no stamp or has not landed. */
+export interface MoveSlot {
+  readonly card: string | null;
+  readonly pack: string | null;
+  readonly was: number | null;
+  readonly price: number | null;
+}
 
 /** A condition on public Acts that ends a move when it is met (engine/system/demands.ts is the catalog of kinds and their plain words). */
 export interface Demand {
@@ -3264,6 +3273,11 @@ export interface KayfaApi {
   moveNotice(act: Id): Promise<MoveNotice | null>;
   /** STUB (the move band, Task 2). */
   movesNow(acts: readonly Id[]): Promise<readonly MoveNow[]>;
+  /**
+   * The slots the machine moves are about (move_slots, 0523), keyed by the move's Act when it has landed, else by the slot. A landed move answers any signed-in caller; a slot by itself
+   * (a waiting move's) answers only an admin, with no prices. What cannot be read is left out, and the sentence says "a slot".
+   */
+  moveSlots(items: readonly { readonly act: Id | null; readonly slot: Id }[]): Promise<Readonly<Record<Id, MoveSlot>>>;
   /**
    * The caller's own character's apologies, newest first (`my_apologies`, 0133): each one's move, state and when it was written, and when the next may be. Another
    * player's character, or an id that is no one's, reads none. Rejects when it cannot be read.

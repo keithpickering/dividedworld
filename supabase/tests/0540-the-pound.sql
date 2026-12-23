@@ -1,4 +1,4 @@
--- Giving up, waiting and taking back (supabase/migrations/0532_the_pound.sql; docs/plans/2026-12-21-the-pound-plan.md, Task 7), beside 0519-the-pound.acceptance.sql, which holds give_up and reclaim end to end, the
+-- Giving up, waiting and taking back (supabase/migrations/0540_the_pound.sql; docs/plans/2026-12-21-the-pound-plan.md, Task 7), beside 0519-the-pound.acceptance.sql, which holds give_up and reclaim end to end, the
 -- race of the two with another account, and a duel card on a waiting mask. This file holds what that one leaves open: the refusals that must tell nothing, the Acts only the two writers make, what a waiting mask's traps,
 -- presence, presents, trophies and settlement do, the Turns, the times of a stay, and the races with the roster, a Turn and an admin. The accounts, masks and cards are this file's own (pd..., Pd ...). Races first.
 
@@ -533,6 +533,28 @@ begin
       end loop;
     end if;
   end loop;
+end $$;
+
+-- ---- The season's first Pound Act may be a reclaim, which answers the thread it made; a stay a retirement closes never ends before it began ----
+do $$
+declare a uuid := tests.account('pd-first'); adm uuid := tests.account('pd-first-adm'); m uuid; answer jsonb; s_at timestamptz; l_at timestamptz;
+begin
+  insert into admins (account) values (adm);
+  m := tests.character(a, 'Pd Next Season', 'alpha', now() - interval '30 days');
+  perform pg_temp.as_(a);
+  perform give_up(m);
+  update seasons set pound_thread = null where ends_at is null;
+  answer := reclaim(m);
+  perform pg_temp.expect(answer -> 'thread' ->> 'id' = (select x.pound_thread::text from seasons x where x.ends_at is null), format('a reclaim that made the season''s thread answered %s', answer -> 'thread'));
+  perform give_up(m);
+  answer := reclaim(m);
+  perform pg_temp.expect(answer -> 'thread' = 'null'::jsonb, format('a reclaim in a thread already made answered %s', answer -> 'thread'));
+  -- now() is this transaction's start, before the stay: a retirement that began first and waited for the give-up is in the same place.
+  perform give_up(m);
+  perform pg_temp.as_(adm);
+  perform retire_character(m);
+  select s.at, l.at into s_at, l_at from pound_stays s join pound_leaves l on l.stay = s.id and l.how = 'retired' where s.character = m;
+  perform pg_temp.expect(l_at >= s_at, format('a retirement ended a stay at %s that began at %s', l_at, s_at));
 end $$;
 
 -- ---- Nobody but the service role runs any of it ----
