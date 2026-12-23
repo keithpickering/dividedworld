@@ -337,6 +337,27 @@ test('in the page, every frame of the close shows what the press showed', async 
   expectStill(stop(), pressed);
 });
 
+test('a card on a board, played in the thread the player has open: every frame of the close shows what the press showed', async () => {
+  document.documentElement.setAttribute('data-kb-motion', 'full');
+  const w = world();
+  const board = (await w.fake.thread(w.thread))!.board;
+  const plays = createPlays();
+  let openForm!: PlayControls['openForm'];
+  function Grab() { openForm = usePlay()!.openForm; return null; }
+  renderIn(w.fake, <Frame><Grab /><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance, cards, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+  await screen.findByRole('article', { name: /^Post 2 /u });
+  await act(async () => { openForm('rumble', { post: null, reach: { reach: 'board', target: board, name: 'General' }, title: 'General', author: '', to: '/b/general', plays, know: async () => {} }); });
+  const dialog = await screen.findByRole('dialog', { name: 'Rumble' });
+  const button = within(dialog).getByRole('button', { name: 'Play as Pipewrench' });
+  await waitFor(() => { expect(button).toBeEnabled(); expect(within(dialog).getByRole('combobox', { name: 'Thread' })).toHaveValue('a thread'); });
+  const pressed = drawn(dialog);
+  const stop = watch(dialog);
+  await userEvent.setup().click(button);
+  await waitFor(() => expect(dialog.isConnected).toBe(false), { timeout: 3000 });
+  expect(plays.get(board).plays.map((p) => p.card)).toEqual(['rumble']);
+  expectStill(stop(), pressed);
+});
+
 test('a form opened while the last one is still leaving is a new form, which can be played', async () => {
   document.documentElement.setAttribute('data-kb-motion', 'full');
   const w = world();
