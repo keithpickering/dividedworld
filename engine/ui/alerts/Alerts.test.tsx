@@ -97,6 +97,34 @@ describe('the page', () => {
     expect(link(rowWith('was quoted'), 'Go to the post')).toHaveAttribute('href', `/t/${w.thread}?page=1#post-2`);
   });
 
+  test('a tagged character\'s face comes from boot with no read of its own; one boot does not hold, or all with no boot, is read, and the tag is its words alone if that read fails', async () => {
+    const w = world();
+    const boot = await w.fake.boot();
+    const without = { ...boot, faces: boot.faces.filter((f) => f.id !== w.pipe) };
+    const read = vi.spyOn(w.fake, 'characters');
+    const drawnWith = async (given: typeof boot | undefined, face: boolean) => {
+      read.mockClear();
+      const view = renderIn(w.fake, <LoadedAlerts />, { path: '/alerts', ...(given ? { boot: given } : {}) });
+      await screen.findByText('A settlement is in');
+      const tag = () => rowWith('was quoted').querySelector('.kb-alerts-who')!;
+      if (face) await waitFor(() => expect(tag().querySelector('.kb-list-face')).not.toBeNull());
+      else {
+        await waitFor(() => expect(read).toHaveBeenCalled());
+        expect(tag().querySelector('.kb-list-face')).toBeNull();
+        expect(tag()).toHaveTextContent(/^Pipewrench$/u);
+      }
+      const asked = read.mock.calls.map(([ids]) => [...ids].sort());
+      view.unmount();
+      return asked;
+    };
+    const both = boot.characters.map((c) => c.id).sort();
+    expect(await drawnWith(boot, true)).toEqual([]);
+    expect(await drawnWith(without, true)).toEqual([[w.pipe]]);
+    expect(await drawnWith(undefined, true)).toEqual([both]);
+    read.mockRejectedValue(new Error('down'));
+    expect(await drawnWith(without, false)).toEqual([[w.pipe]]);
+  });
+
   test('each row carries its character or whose it is, and its time in UTC as a time element', async () => {
     const w = world();
     await show(w);

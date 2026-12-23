@@ -27,11 +27,13 @@ declare
                            'class_reveals', 'turns_announced',
                            'my_characters', 'my_wallet', 'my_ledger', 'my_ledger_shares', 'my_crowd_paid', 'my_scored_as', 'my_wallet_events', 'my_card_ledger', 'my_posts_played_on', 'my_posts_written_on', 'my_draws', 'my_walls_drawn_on', 'screen_settings', 'thread_list', 'character_post_counts', 'season_size', 'board_counts', 'current_standings', 'current_season',
                            'staff_now', 'staff_office_now', 'staff_profile_now', 'boards_now', 'moves_log', 'bars_now', 'face_down', 'gift_box', 'my_face_down', 'my_caught', 'my_cards_ended', 'my_gives', 'my_veiled_posts', 'play_reach', 'play_moments', 'play_moment_layers', 'spin_moments', 'spin_moment_layers',
+                           -- A rewind's picture and the states copied at edits (0510): ids, saved states and times a signed-in player already reads, written by triggers alone.
+                           'edit_states', 'rewind_pictures', 'rewind_layers',
                            -- The replies a play in force draws under their parents (0348): every column is a public fact of public Acts, written by play_card alone.
                            'post_under',
                            'alerts', 'thread_follows', 'my_followed_threads', 'thread_open',
                            -- The log's lines for the Mod Bots (0111): each the caller's own characters' rows.
-                           'my_infractions', 'my_bans', 'my_falls_taken', 'my_reports', 'my_appeals', 'my_reports_left', 'my_group_moves',
+                           'my_infractions', 'my_bans', 'my_duels', 'my_falls_taken', 'my_reports', 'my_appeals', 'my_reports_left', 'my_group_moves',
                            -- The log of the cosmetics (0213): the caller's own characters' rows, drawn by a function no API role may call.
                            'my_cosmetic_log',
                            -- The search index (0117): one row per post or spin, readable as the Acts are; the table is no client's to write.
@@ -59,7 +61,7 @@ declare
                            -- Whether a live author veil covers an Act, and whether a veil play is a live author veil (0434): acts_public's checks, read by key, which its reader runs; what acts_public already shows every reader (the stand-in or the author).
                            'author_veil_covers(uuid)', 'author_veil_live(uuid)',
                            -- The stand-in's own Acts from the live veils (0434), which profile_page and record_page read for the stand-in: ids acts_public shows under the stand-in to every reader.
-                           'stand_in_acts(uuid,text[],integer,integer)', 'spin(uuid,uuid,text,text,uuid[],uuid,text)', 'whoami()', 'card_target(uuid)', 'card_of_play(uuid)', 'play_landed_at(uuid)', 'withdraw_turn(uuid)', 'create_invite()', 'reissue_invite(bigint)', 'open_account(text,integer)', 'create_character(text,text,jsonb)', 'next_settlement_at(timestampwithtimezone)', 'release_effect(uuid)', 'origin_moment(uuid)', 'mark_read(uuid,integer,uuid)', 'set_preferences(text,text,text,text,text,integer,text,text,text,integer,text,integer,text,text[],boolean,text,text,boolean,text)', 'close_cue(text)', 'follow_cue(text)', 'see_welcome()', 'see_tip(text)', 'skip_tips()', 'restore_tips()', 'resume_tips()', 'replay_tour()', 'my_account_opened()', 'see_alerts(timestampwithtimezone)', 'see_settlement(timestampwithtimezone)', 'follow_thread(uuid,boolean)', 'following_thread(uuid)', 'my_alerts(timestampwithtimezone,integer)', 'my_alerts_unread()', 'my_settlement_moved(bigint)', 'set_profile(uuid,text,text,text,jsonb)', 'is_admin()', 'retire_character(uuid)', 'restore_character(uuid)', 'span_interval(jsonb)',
+                           'stand_in_acts(uuid,text[],integer,integer)', 'spin(uuid,uuid,text,text,uuid[],uuid,text)', 'whoami()', 'card_target(uuid)', 'card_of_play(uuid)', 'play_landed_at(uuid)', 'withdraw_turn(uuid)', 'create_invite()', 'reissue_invite(bigint)', 'open_account(text,integer)', 'create_character(text,text,jsonb)', 'next_settlement_at(timestampwithtimezone)', 'release_effect(uuid)', 'origin_moment(uuid)', 'mark_read(uuid,integer,uuid)', 'set_preferences(text,text,text,text,text,integer,text,text,text,integer,text,integer,text,text[],boolean,text,text,boolean,text)', 'close_cue(text)', 'follow_cue(text)', 'see_welcome()', 'see_tip(text)', 'skip_tips()', 'restore_tips()', 'resume_tips()', 'replay_tour()', 'my_account_opened()', 'see_alerts(timestampwithtimezone)', 'see_settlement(timestampwithtimezone)', 'follow_thread(uuid,boolean)', 'following_thread(uuid)', 'my_alerts(timestampwithtimezone,integer)', 'my_alerts_unread()', 'my_stretches()', 'my_settlement_moved(bigint)', 'set_profile(uuid,text,text,text,jsonb)', 'is_admin()', 'retire_character(uuid)', 'restore_character(uuid)', 'span_interval(jsonb)',
                            'open_pack(uuid)', 'unmask(uuid,uuid,text)', 'turn(uuid,text,text,boolean,boolean,uuid)', 'announce_turn(uuid,uuid,boolean,boolean)', 'standing_place(uuid)', 'standings_page(integer,integer)', 'standings_season()', 'admin_queue()', 'admin_machine()', 'set_slot(uuid,text,integer)', 'move_slot(uuid,text)', 'save_machine(jsonb)', 'hold_move(bigint)', 'replace_queued_description(bigint,text)', 'describe_board(uuid,text)', 'reverse_move(uuid)', 'reverse_card(uuid)', 'card_ended(uuid)', 'post_tails(uuid[])', 'replace_successor(bigint,text)', 'set_office(text,text)', 'boss_roster_names()', 'dismiss_handover_todo(bigint)', 'unpin_staff_thread(uuid)', 'admin_staff_pins()', 'move_progress(uuid)',
                            'here(text,uuid,uuid)', 'set_presence_hidden(uuid,boolean)',
                            -- The box here() ends with (0093), readable without marking a mask.
@@ -113,6 +115,8 @@ declare
                            'play_moment(uuid)',
                            -- A rewind's view (0413): the post as it stood at the point a rewind play names, the same bytes for every reader, as play_moment is.
                            'rewind_view(uuid)',
+                           -- The moments a rewind of a post may name (0510): public edits and plays and their times, the same for every caller.
+                           'rewind_points(uuid)',
                            -- Whether a post's totals are withheld from the caller's own account (0358, a totals veil): the reaction_tallies policy calls it, as the reader. It takes no account: the two-argument form, which does, is granted to no one.
                            'my_totals_withheld(uuid)',
                            -- A spin's moment (0351): what was on the post a spin was pressed at, the same bytes for every reader.
@@ -149,6 +153,8 @@ declare
                            'beat_mod_name(uuid)', 'punishment_words(uuid)', 'infraction_relief(uuid)',
                            -- What the discipline cards took off an infraction and when a ban ends (0361): the log's views and the bar call them (a view's functions run as its reader); public facts about any id.
                            'card_relief(uuid)', 'ban_ends(uuid)', 'fall_spent(uuid)',
+                           -- Which kind of ban a payload is (0507): my_infractions, and since 0508 my_appeals and moves_log, call it as their reader. Pure, reading no table.
+                           'ban_from_bar(jsonb)',
                            -- Pure predicates a CHECK calls, granted to PUBLIC by 0080 so a direct writer is not refused (each reads no table).
                            'tip_keys_ok(text[])', 'update_payload_problem(jsonb)', 'reaches_hold(text[])', 'pronouns_hold(jsonb)',
                            -- A surface Act's payload check (0456), called by acts_surface_payload: pure, reading no table.
@@ -223,6 +229,8 @@ declare
                            'kind_plays(uuid,text,timestampwithtimezone,uuid,integer)'];
   -- What a visitor (anon) may execute, on purpose; each is also in the list above.
   visitor_callable text[] := array['move_progress(uuid)', 'staff_career(text)', 'staff_days_crowd(text)',
+                           -- Which kind of ban a payload is (0508): moves_log calls it for an appeal's post, and a visitor reads moves_log. Pure, reading no table.
+                           'ban_from_bar(jsonb)',
                            -- A move's end and a request's days to wait (0461): moves_log and bars_now, which a visitor reads, call them, and each answers what those views already show, the same for every caller.
                            'move_expires_at(uuid)', 'staff_request_days()',
                            -- A visit's outcome posts (0451): a visitor reads the thread and its Lens, and the answer is public posts' ids, the same for every caller; and the page's join thread_page reads for them.
@@ -324,6 +332,30 @@ begin
     bad := bad || E'\n  an API role can execute pack_holder';
   end if;
   if bad <> '' then raise exception 'the trading tables can be changed or read:%', bad; end if;
+end $$;
+
+-- Who held each mask, and the Pound's stays and leaves (0514), are private: row level security with no policy, append-only guards firing always, read by the service role alone and written by no API role. The reads
+-- and the move are the service role's: no client calls them.
+do $$
+declare bad text := ''; r record; f text;
+begin
+  for r in select t.tgname from pg_trigger t where t.tgrelid in ('public.character_owners'::regclass, 'public.pound_stays'::regclass, 'public.pound_leaves'::regclass) and t.tgname ~ '_no_(update|truncate)$' and t.tgenabled <> 'A'
+  loop bad := bad || format(E'\n  trigger %s does not fire always', r.tgname); end loop;
+  if (select count(*) from pg_trigger t where t.tgrelid in ('public.character_owners'::regclass, 'public.pound_stays'::regclass, 'public.pound_leaves'::regclass) and t.tgname ~ '_no_(update|truncate)$') is distinct from 6 then
+    bad := bad || E'\n  an append-only guard is missing';
+  end if;
+  for r in select c.relname, a.rolname, p.what from pg_class c cross join (values ('anon'), ('authenticated'), ('service_role')) a(rolname) cross join (values ('select'), ('insert'), ('update'), ('delete'), ('truncate')) p(what)
+    where c.relname in ('character_owners', 'pound_stays', 'pound_leaves') and c.relnamespace = 'public'::regnamespace and not (a.rolname = 'service_role' and p.what = 'select') and has_table_privilege(a.rolname, c.oid, p.what)
+  loop bad := bad || format(E'\n  %s can %s %s', r.rolname, r.what, r.relname); end loop;
+  for r in select c.relname from pg_class c where c.relname in ('character_owners', 'pound_stays', 'pound_leaves') and c.relnamespace = 'public'::regnamespace
+                                                  and (not c.relrowsecurity or exists (select 1 from pg_policy p where p.polrelid = c.oid) or not has_table_privilege('service_role', c.oid, 'select'))
+  loop bad := bad || format(E'\n  %s has no row level security, has a policy, or is not read by the service role', r.relname); end loop;
+  foreach f in array array['public.held_by(uuid, uuid, timestamptz)', 'public.stretches_of(uuid)', 'public.move_mask(uuid, uuid, uuid, timestamptz)', 'public.waiting(uuid)'] loop
+    if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') or not has_function_privilege('service_role', f, 'execute') then
+      bad := bad || format(E'\n  %s is not the service role''s alone', f);
+    end if;
+  end loop;
+  if bad <> '' then raise exception 'who held a mask can be changed or read:%', bad; end if;
 end $$;
 
 -- The kept rows of a post's plays (0408) are no API role's, and the check that holds them to the Acts is the service role's alone: not in `callable`, since no client calls it.

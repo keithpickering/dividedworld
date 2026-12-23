@@ -1,0 +1,45 @@
+{
+  "default": "three-quarter-right",
+  "views": {
+    "side-left": {
+      "width": 1024,
+      "height": 814,
+      "pivot": {
+        "x": 511,
+        "y": 627
+      }
+    },
+    "three-quarter-left": {
+      "width": 1001,
+      "height": 779,
+      "pivot": {
+        "x": 523,
+        "y": 623
+      }
+    },
+    "front": {
+      "width": 961,
+      "height": 747,
+      "pivot": {
+        "x": 481,
+        "y": 611
+      }
+    },
+    "three-quarter-right": {
+      "width": 1001,
+      "height": 776,
+      "pivot": {
+        "x": 478,
+        "y": 619
+      }
+    },
+    "side-right": {
+      "width": 1024,
+      "height": 814,
+      "pivot": {
+        "x": 513,
+        "y": 627
+      }
+    }
+  }
+}

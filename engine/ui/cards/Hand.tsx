@@ -7,15 +7,24 @@
  * the sheet's other parts are hidden there by its stylesheet, not left out, so one drawer serves
  * both layouts.
  *
- * Both boards also draw a strip of chips, `Filter your hand` (the hand-finder design,
- * docs/plans/2026-12-18-hand-finder-design.md, sections 2.1, 2.2, 2.4 and 2.5): a Type group and a Flavor group, each
- * only where the hand holds two values or more, and so no strip at all where neither does. A pressed chip leaves the
+ * Both boards also draw a strip, `Filter your hand` (the hand-finder design,
+ * docs/plans/2026-12-18-hand-finder-design.md, sections 2.1 to 2.6): chips in a Type group and a Flavor group, each
+ * only where the hand holds two values or more. On the Main board the strip ends with Find, a button with a magnifier, so
+ * it stands there whenever a card is held; on the Phone board it is only the chips, and not drawn where neither group is. A pressed chip leaves the
  * cards that do not match out of the hand, and the rest are laid out again as if they were all the player held; the
  * armed card stays, the sealed packs step aside (the strip says how many), and a filter that leaves nothing says so,
  * with a button that lets every chip go. The chips are kept while the page is open, across a close and an arming, and a
  * chip whose value the hand no longer holds is let go, so a card that brings the value back does not press it again. On the Main board the strip floats above the whole hand's
  * arc, placed by the whole hand so a press does not move it (frame.css); on the Phone board it is a row under the
  * heading, and a change of chips brings the first card drawn to the middle.
+ *
+ * On the Main board, typing finds a card (the design, section 2.3). With the focus anywhere in the drawer, a character
+ * typed (not Space, nor one with Ctrl, Meta or Alt) opens a search box in the strip, before Find, holding it, and the
+ * hand draws only the cards that match, as the chips do and together with them; Find opens the same box with the text as
+ * it is. In the box, Escape lets the text go, closes it and focuses the first card (the next Escape is the hand's); Down
+ * and Enter go to the first card whose name matches, else the first drawn, and Enter on the only card that matches presses
+ * it. A press on a chip leaves the focus in the box, and a blank box closes as the focus leaves it. The text goes when the hand opens again, and when the layout becomes the
+ * Phone board's, which has no box; the chips stay.
  *
  * On the Main board one card stands for each kind held, however many copies, in the order `handOrder`
  * gives (grouped by how a card is played). A kind held more than once says how many ("Whoops!, Salty
@@ -24,7 +33,7 @@
  * one, stands upright and rises above the rest (frame.css), so any card can be read. The keys are the
  * list's: Left and Right move focus along the cards and stop at the ends, Home and End go to the
  * first and the last. Tab and Shift+Tab go through the strip and the cards and wrap: from the last card to the strip's
- * first button and from the strip's last button to the first card (with no strip, the cards wrap on themselves; with
+ * first control and from the strip's last control to the first card (with no strip, the cards wrap on themselves; with
  * no card drawn, `Show every card` stands in their place), so the hand is one place to stand in and Esc, or the hand
  * button, is the way out. A button that holds the focus and leaves the hand gives it to the first card left.
  *
@@ -62,7 +71,7 @@
  * Press it to play Whoops! there". With neither, pressing a card shows its rules
  * in the sheet's line.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type RefObject, type TouchEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent, type RefObject, type TouchEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { HeldCard, SealedPack, Unsealed } from '../data/api.ts';
 import { useKayfa } from '../context.tsx';
@@ -78,9 +87,10 @@ import { Postcard, cardLabel } from './Postcard.tsx';
 import { refundedFace, unknownFace, type CardFace } from './faces.ts';
 import { useSealedPacks } from './sealed.ts';
 import { Chip, Group } from './FinderChips.tsx';
-import { NO_HAND_FILTER, filterHand, filtering, handChips, prunedFilter, type HandChip, type HandChips, type HandFilter } from './hand-filter.ts';
+import { NO_HAND_FILTER, filterHand, filtering, firstNamed, handChips, prunedFilter, type HandChip, type HandChips, type HandFilter } from './hand-filter.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
+import { isEditable } from '../glass/keys.ts';
 import { SIZES } from './template.ts';
 import { SWIPE_STEP, arcSlots, handOrder, placesOf, swipeMiddle, swipeRest } from './arc.ts';
 import { animatePoses, clearPose, useSwipeTouch, writePose } from './swipeRow.ts';
@@ -106,11 +116,33 @@ function firstAtLeast(xs: readonly number[], x: number): number {
   return lo;
 }
 
+/** The caret after what the box holds, so the next character typed is added to it. */
+const focusAtEnd = (box: HTMLInputElement) => {
+  box.focus();
+  box.setSelectionRange(box.value.length, box.value.length);
+};
+
+/** The search box and Find, which the Main board's strip ends with. */
+interface Search {
+  readonly boxRef: RefObject<HTMLInputElement | null>;
+  /** Whether the box is drawn. */
+  readonly searching: boolean;
+  readonly onText: (q: string) => void;
+  readonly onFind: () => void;
+  readonly onKeys: (e: KeyboardEvent) => void;
+  readonly onBlur: (e: FocusEvent<HTMLInputElement>) => void;
+}
+
+/** The status's words: how many of the hand's cards are drawn, and the sealed packs set aside. */
+const statusWords = (shown: number, total: number, sealed: number): string =>
+  `${shown} of ${total} shown${sealed > 0 ? ` · ${sealed} sealed pack${sealed === 1 ? '' : 's'} hidden` : ''}`;
+
 /**
- * The strip of chips: on the Main board a glass pane floating above the whole hand's arc, on the Phone board a calm row
+ * The strip: on the Main board a glass pane floating above the whole hand's arc, on the Phone board a calm row
  * of the sheet. Its status is on the page before it has anything to say, so that a screen reader hears it change.
+ * On the Phone board it carries the longest words it can say (`data-kb-longest`), so the stylesheet keeps their room before it says any.
  */
-function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, keepFocus, arcTop, shown, total, hidden }: {
+function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, onPress, keepFocus, arcTop, shown, total, sealed, search }: {
   readonly main: boolean;
   readonly open: boolean;
   readonly stripRef: RefObject<HTMLDivElement | null>;
@@ -119,21 +151,23 @@ function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, ke
   readonly filter: HandFilter;
   readonly onFilter: (filter: HandFilter) => void;
   readonly onKeys: (e: KeyboardEvent) => void;
+  readonly onPress: (e: MouseEvent) => void;
   readonly keepFocus: { readonly onFocus: (e: FocusEvent) => void; readonly onBlur: (e: FocusEvent) => void };
   readonly arcTop: number;
   /** The cards drawn while the filter narrows; null while it does not. */
   readonly shown: number | null;
   readonly total: number;
-  /** The sealed packs set aside. */
-  readonly hidden: number;
+  /** The sealed packs in the hand, which step aside while the filter narrows. */
+  readonly sealed: number;
+  readonly search: Search;
 }) {
   /* A list stays in the chips' own order (the canonical one), whatever order they are pressed in. */
   const toggled = <T extends string>(all: readonly HandChip<T>[], on: readonly T[], value: T): readonly T[] =>
     all.map((c) => c.value).filter((v) => (v === value ? !on.includes(v) : on.includes(v)));
   const parts = (
     <>
-      <p className="kb-hand-shown kb-num" role="status">
-        {shown !== null && <>{shown} of {total} shown{hidden > 0 && ` · ${hidden} sealed pack${hidden === 1 ? '' : 's'} hidden`}</>}
+      <p className="kb-hand-shown kb-num" role="status" data-kb-longest={main ? undefined : statusWords(total, total, sealed)}>
+        {shown !== null && statusWords(shown, total, sealed)}
       </p>
       {chips.plays.length > 0 && (
         <Group className="kb-hand-group" name="Type">
@@ -145,9 +179,28 @@ function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, ke
           {chips.flavors.map((c) => <Chip key={c.value} on={filter.flavors.includes(c.value)} onPress={() => onFilter({ ...filter, flavors: toggled(chips.flavors, filter.flavors, c.value) })}>{c.name}</Chip>)}
         </Group>
       )}
+      {main && search.searching && (
+        <input
+          ref={search.boxRef}
+          type="search"
+          className="kb-glass-input kb-hand-search"
+          aria-label="Find a card in your hand"
+          autoComplete="off"
+          spellCheck={false}
+          value={filter.q}
+          onChange={(e) => search.onText(e.target.value)}
+          onKeyDown={search.onKeys}
+          onBlur={search.onBlur}
+        />
+      )}
+      {main && (
+        <GlassButton size="s" className="kb-hand-find" aria-label="Find a card" onClick={search.onFind}>
+          <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><circle cx="6.5" cy="6.5" r="4.5" /><path d="M10 10 L14 14" /></svg>
+        </GlassButton>
+      )}
     </>
   );
-  const shared = { ref: stripRef, className: 'kb-hand-finder', role: 'group', 'aria-label': 'Filter your hand', onKeyDown: onKeys, ...keepFocus };
+  const shared = { ref: stripRef, className: 'kb-hand-finder', role: 'group', 'aria-label': 'Filter your hand', onKeyDown: onKeys, onMouseDown: onPress, ...keepFocus };
   return main
     ? <Pane {...shared} solid cut="none" live={open} style={{ '--kb-hand-arc-top': `${arcTop}px` } as CSSProperties}>{parts}</Pane>
     : <CalmRegion {...shared}>{parts}</CalmRegion>;
@@ -197,13 +250,23 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   /* Every kind held, and what the chips leave of them. The chips drawn are the whole hand's. Kept between renders: a swipe on the phone draws the hand again at each card. */
   const arc = useMemo(() => handOrder(held, faces), [held, faces]);
   const [filter, setFilter] = useState<HandFilter>(NO_HAND_FILTER);
+  /* Whether the Main board's strip draws the search box. */
+  const [searching, setSearching] = useState(false);
+  const [wasOpen, setWasOpen] = useState(open);
   const chips = useMemo(() => handChips(arc), [arc]);
   const pruned = useMemo(() => prunedFilter(filter, arc), [filter, arc]);
   /* A chip the hand no longer holds is let go for good. An empty hand lets none go: it may only be one that is being read. */
-  if (arc.length > 0 && pruned.flavors.length + pruned.plays.length < filter.flavors.length + filter.plays.length) setFilter(pruned);
+  const letGo = arc.length > 0 && pruned.flavors.length + pruned.plays.length < filter.flavors.length + filter.plays.length;
+  /* The text goes as the hand opens again, not as it closes: the closing drawer still plays its exit over the cards it showed. The Phone board has no box, so
+     no text stays there to narrow the hand unseen. Both are written before the commit, so what reads the cards after it (the HUD's focus on opening) reads them all. */
+  if (wasOpen !== open) setWasOpen(open);
+  const dropText = ((open && !wasOpen) || !main) && (searching || filter.q !== '');
+  if (dropText) setSearching(false);
+  if (letGo || dropText) setFilter({ ...(letGo ? pruned : filter), q: dropText ? '' : filter.q });
   const narrowed = filtering(pruned);
   const drawn = useMemo(() => filterHand(arc, pruned, armed), [arc, pruned, armed]);
-  const stripped = chips.plays.length > 0 || chips.flavors.length > 0;
+  /* The Main board's strip holds Find too, so it stands there whenever a card is held. */
+  const stripped = chips.plays.length > 0 || chips.flavors.length > 0 || (main && arc.length > 0);
   /* The places in order: each sealed pack, then each card's kind. A filter sets the packs aside, having no type or flavor to match. */
   const packs = narrowed ? [] : sealed;
   const np = packs.length;
@@ -419,7 +482,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     pickedChips.current = false;
     if (!main && open && order[np] !== undefined) center(order[np]);
   }, [filter]);
-  /* The card, chip or `Show every card` that holds the focus. The browser drops the focus to the body when it leaves the page (the armed card put back while a
+  /* The card, strip's control or `Show every card` that holds the focus. The browser drops the focus to the body when it leaves the page (the armed card put back while a
      chip leaves it out, a chip whose last card goes), and an open hand is a modal the focus stays in: the first place drawn takes it, else the button. */
   const focused = useRef<Element | null>(null);
   const none = useRef<HTMLDivElement>(null);
@@ -490,18 +553,97 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     await onOpened?.();
     if (given === undefined) await own.reload();
   };
-  /* Let every chip go and stand on the first card, past the sealed packs that come back before it. */
+  /** The first card's button, past any sealed pack, else `Show every card`. */
+  const focusFirstCard = () => (list.current?.querySelector<HTMLElement>('li.kb-hand-card:not([data-kb-pack]) > button') ?? none.current?.querySelector<HTMLElement>('button'))
+    ?.focus(main ? undefined : { preventScroll: true });
+  /* Let every chip and the text go, and stand on the first card, past the sealed packs that come back before it. */
   const showEvery = () => {
-    flushSync(() => pickChips(NO_HAND_FILTER));
-    list.current?.querySelector<HTMLElement>('li.kb-hand-card:not([data-kb-pack]) > button')?.focus(main ? undefined : { preventScroll: true });
+    flushSync(() => {
+      setSearching(false);
+      pickChips(NO_HAND_FILTER);
+    });
+    focusFirstCard();
+  };
+  /* What a press on a card does, and Enter in the box on the only card that matches. */
+  const press = (face: CardFace) => {
+    setRefusal(null);
+    setViewed(face.key);
+    onPick?.(face);
   };
   /* The reveal closed: read the rows again, then focus the first place (the pack that held it is gone). */
   const closeReveal = () => {
     setOpened(null);
     void settleRows().then(() => setTimeout(() => firstPlace()?.focus({ preventScroll: true }), 0));
   };
+  /* The search box (the design, section 2.3). */
+  const boxRef = useRef<HTMLInputElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  /* Draw the box, with `q` in it where one is given, and put the caret at its end. */
+  const openSearch = (q?: string) => {
+    flushSync(() => {
+      setSearching(true);
+      if (q !== undefined) setFilter((was) => ({ ...was, q }));
+    });
+    focusAtEnd(boxRef.current!);
+  };
+  const closeSearch = () => {
+    setSearching(false);
+    setFilter((was) => ({ ...was, q: '' }));
+  };
+  /* A character typed anywhere in the drawer opens the box with it. The listener stands on the drawer itself (the HUD's, which a press on the strip's
+     words focuses), so nothing outside it, nor a pack's reveal, which is portaled out, can reach it. */
+  const typing = main && open && arc.length > 0;
+  useEffect(() => {
+    if (!typing) return;
+    const drawer = bar.current!.closest('.kb-hand-drawer') ?? bar.current!.parentElement!;
+    const onType = (event: Event) => {
+      const e = event as globalThis.KeyboardEvent;
+      if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.key === ' ' || e.key.length !== 1 || isEditable(e.target)) return;
+      e.preventDefault();
+      /* The card that holds the focus may leave the hand as the text narrows it: the box takes the focus, not the first card. */
+      focused.current = null;
+      openSearch(e.key);
+    };
+    drawer.addEventListener('keydown', onType);
+    return () => drawer.removeEventListener('keydown', onType);
+    // `openSearch` writes through setters and a ref, so the first one made serves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typing]);
+  const onBoxKeys = (e: KeyboardEvent) => {
+    /* While an IME composes, every key is its own, Escape too. */
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === 'Escape') {
+      /* Prevented, so the HUD's Escape, which would close the hand, passes it over. */
+      e.preventDefault();
+      flushSync(closeSearch);
+      focusFirstCard();
+      return;
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'Enter') return;
+    e.preventDefault();
+    /* The only card drawn is pressed, unless it stands there only because it is armed. */
+    const only = drawn.length === 1 && filterHand(drawn, pruned, null).length === 1 ? drawn[0]! : null;
+    if (e.key === 'Enter' && only && onPick) {
+      press(only.face);
+      return;
+    }
+    const key = firstNamed(drawn, filter.q) ?? drawn[0]?.face.key;
+    const card = cardsOf().find((li) => li.dataset.kbCard === key)?.querySelector<HTMLElement>(':scope > button');
+    if (card) card.focus(); else focusFirstCard();
+  };
+  /* A press on a chip or Find leaves the focus in the box. Were a blank box blurred and closed by the press, the chips, which the strip holds from its right, would
+     move out from under the pointer before the click. The mousedown is what moves the focus, for a mouse and for a touch alike. */
+  const onStripPress = (e: MouseEvent) => {
+    if (boxRef.current && document.activeElement === boxRef.current && (e.target as Element).closest('button')) e.preventDefault();
+  };
+  const onBoxBlur = (e: FocusEvent<HTMLInputElement>) => {
+    /* A window that alone loses the focus leaves the box the active element. */
+    if (!e.relatedTarget && document.activeElement === e.target) return;
+    if (e.target.value.trim() === '') closeSearch();
+  };
   const strip = useRef<HTMLDivElement>(null);
-  const stripButtons = () => [...(strip.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
+  /* The strip's controls in order: the chips, the box, Find. */
+  const stripButtons = () => [...(strip.current?.querySelectorAll<HTMLElement>('button, input') ?? [])];
   /* Tab from the end of the strip goes into what is drawn under it, and from its start to the far end of that. */
   const onStripKeys = (e: KeyboardEvent) => {
     if (!main || e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -548,7 +690,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   };
   return (
     <>
-      <div className="kb-hand-bar">
+      <div className="kb-hand-bar" ref={bar}>
         <h2 className="kb-hand-head kb-glass-display">Hand <CalmRegion as="span" className="kb-hand-head-count kb-num">· {count}</CalmRegion></h2>
         <GlassButton size="s" className="kb-hand-close" aria-label="Close the hand" onClick={onClose}>
           <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path d="M3 3 L13 13 M13 3 L3 13" /></svg>
@@ -556,7 +698,8 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
       </div>
       {stripped && <FilterStrip
         main={main} open={open} stripRef={strip} chips={chips} filter={pruned} onFilter={pickChips} onKeys={onStripKeys} keepFocus={keepFocus}
-        arcTop={wholeTop} shown={narrowed ? drawn.length : null} total={arc.length} hidden={narrowed ? sealed.length : 0}
+        arcTop={wholeTop} shown={narrowed ? drawn.length : null} total={arc.length} sealed={sealed.length} onPress={onStripPress}
+        search={{ boxRef, searching, onText: (q) => setFilter((was) => ({ ...was, q })), onFind: () => openSearch(), onKeys: onBoxKeys, onBlur: onBoxBlur }}
       />}
       {arc.length === 0 && sealed.length === 0 ? (
         <Pane as="p" solid cut="none" live={open} className="kb-hand-empty">No postcards in your hand. The Vending Machine sells them.</Pane>
@@ -657,9 +800,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
                   onPointerCancel={main ? undefined : () => { pressedMiddle.current = null; }}
                   onClick={(e) => {
                     if (onlyCenters(e, face.key)) return;
-                    setRefusal(null);
-                    setViewed(face.key);
-                    onPick?.(face);
+                    press(face);
                   }}
                 />
                 {n > 1 && <span className="kb-hand-times kb-num" aria-hidden="true">×{n}</span>}

@@ -101,6 +101,8 @@ export interface CardPlay {
   readonly reversed?: true;
   /** The post's author opened this present (an `open_gift` Act names it): the box is over, though no admin ended it and its giver's gift was tried then. Engine words say so (`openedWords`), never an admin's end's. */
   readonly opened?: true;
+  /** Held only from a rewind's picture (`Plays.setRewinds`): the page sends every play in force, and left this one out, so it is over. How or when it ended may not be known. Cleared when a page of the plays in force sends it. */
+  readonly gone?: true;
   /** What the open Act said of the box (`openingOf`): when and by whom it was opened, how it came out and what was inside, all public. Absent for an open from before the payload named `inside`; `opened` is true either way. */
   readonly opening?: Opening;
   /** A Gimmick a cutting card ended early (the Buzzkill): the cutting play and its card, public, marked by the store. Its layer is off like a reversed play's, and comes back when the cutting play is ended by an admin. */
@@ -656,7 +658,11 @@ export interface CardUi {
    * itself is over. The engine asks for each opened play of the card on a post; the effect keeps its own memory of what it was asked to show, per backend (`api`) and account.
    */
   readonly lingers?: (api: object, account: Id | null, play: CardPlay) => boolean;
-  /** What the engine mounts over a post's row while a play of this card is shut for this reader (`coversRow`); it is given the post's covering plays and the reader's state. */
+  /**
+   * What the engine mounts over a post's row while a play of this card is shut for this reader (`coversRow`); it is given the post's covering plays and the reader's state.
+   * While another card's cover is shut over this one, the engine may have this one on the page under it, shut and `inert`, so that the outer cover can show it or part onto it: `useCovered()` is
+   * true for it then, and it stands at rest, makes no sound and starts nothing until it is false. It is the same mounted `Cover` once the outer one is gone.
+   */
   readonly Cover?: ComponentType<CoverProps>;
   /**
    * `nestOrder` nests this card's effect (a layer other cards' ink lies on) inside every card without it, whatever its play

@@ -468,7 +468,9 @@ test('a day with three picks writes three posts, one card, the notes and three s
 });
 
 // A chain so deep that a keep of 0.000001 backs off every reason to quote it, whatever the draw.
-const DEEP = [[Q1, T1], [Q2, T2], [Q3, T3]].map(([act, thread]) => ({ act: act!, thread: thread!, depth: 12, authors: [SIGH], reaim: null }));
+// Every posting persona is among its authors, so the chain pulls no one in (`joiners`) and only the back-off shows.
+const EVERYONE = [SIGH, CLERK, MON, HYPE];
+const DEEP = [[Q1, T1], [Q2, T2], [Q3, T3]].map(([act, thread]) => ({ act: act!, thread: thread!, depth: 12, authors: EVERYONE, reaim: null }));
 const keepLeast = { pool: { threadsWeekly: 0, backoff: { keep: 0.000001 } } };
 
 test('the first round asks pool_chains once for the quoted posts, backs off before the pick, and lists what was backed off', async () => {
@@ -485,6 +487,17 @@ test('the first round asks pool_chains once for the quoted posts, backs off befo
   assert.deepEqual(none.backedOff, [], 'empty when nothing was');
 });
 
+test('a deep chain keeps a chain pick for a persona outside it, and none for an author of it', async () => {
+  const d = fakeDb({ ...keepLeast, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 3, authors: [SIGH, MON], reaim: null }] });
+  await run(d, fakeModels(normal));
+  const picks = d.of('keep_pick').map((a) => a.pick as { staff: string; trigger: string; thread: string; quoting: string });
+  assert.ok(picks.length > 0);
+  for (const p of picks) {
+    assert.deepEqual([p.trigger, p.thread, p.quoting], ['chain', T1, Q1]);
+    assert.ok([CLERK, HYPE].includes(p.staff), p.staff);
+  }
+});
+
 test('no candidate quoting a post asks no chains', async () => {
   const d = fakeDb({ noThread: [SIGH, CLERK, MON] });
   await run(d, fakeModels(normal));
@@ -499,7 +512,7 @@ test('a pool_chains error is thrown and keeps no pick', async () => {
 
 test('a re-aimed pick is kept, and written with the re-aim\'s reason, quoting the re-aim', async () => {
   const R = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
-  const d = fakeDb({ ...keepLeast, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 12, authors: [SIGH], reaim: R }] });
+  const d = fakeDb({ ...keepLeast, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 12, authors: EVERYONE, reaim: R }] });
   const m = fakeModels(normal);
   await run(d, m);
   assert.equal(d.state.kept[0]!.pick.reaimed, true);
@@ -509,13 +522,34 @@ test('a re-aimed pick is kept, and written with the re-aim\'s reason, quoting th
 
 test('with the week\'s thread start left, a re-aimed pick is still written as a reply quoting the player\'s post', async () => {
   const R = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
-  const d = fakeDb({ pool: { threadsWeekly: 1, backoff: { keep: 0.000001 } }, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 12, authors: [SIGH], reaim: R }] });
+  const d = fakeDb({ pool: { threadsWeekly: 1, backoff: { keep: 0.000001 } }, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 12, authors: EVERYONE, reaim: R }] });
   const out = await run(d, fakeModels(normal));
   assert.ok(out.status === 'ok');
   assert.equal(d.count('write_staff_spin'), 0, 'never spun off the player\'s post');
   assert.equal(d.count('write_staff_thread'), 0);
   assert.deepEqual(d.of('write_staff_act').map((a) => [a.thread, a.target]), [[T1, R]]);
   assert.equal(d.state.kept[0]!.pick.startThread, false);
+});
+
+test('with the week\'s thread start left, a chain pick is still written as a reply in its thread', async () => {
+  const d = fakeDb({ pool: { threadsWeekly: 1, backoff: { keep: 0.000001 } }, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 3, authors: [SIGH, MON], reaim: null }] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.ok(d.state.kept.length > 0);
+  assert.deepEqual(d.state.kept.map((k) => [k.pick.trigger, k.pick.startThread]), d.state.kept.map(() => ['chain', false]));
+  assert.equal(d.count('write_staff_spin'), 0, 'never spun off the staff post');
+  assert.equal(d.count('write_staff_thread'), 0);
+  assert.ok(d.count('write_staff_act') > 0);
+  for (const a of d.of('write_staff_act')) assert.deepEqual([a.thread, a.target], [T1, Q1]);
+});
+
+test('a persona whose reason in a thread was backed off is not pulled back into it by the chain', async () => {
+  // SIGH is not among the chain's authors, so only the back-off keeps the chain from pulling it.
+  const d = fakeDb({ ...keepLeast, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 3, authors: [MON], reaim: null }] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.backedOff.map((b) => [b.staff, b.thread, b.outcome]), [[SIGH, T1, 'dropped']]);
+  assert.deepEqual(d.of('keep_pick').map((a) => (a.pick as { staff: string }).staff).sort(), [CLERK, HYPE].sort());
 });
 
 test('with no thread left in the week, the top scorer replies and its Cast lands on the post it replies to', async () => {
@@ -1318,11 +1352,11 @@ test('a Mod Bot\'s play of a card that writes hands staff_play_card the tokens t
 // Graffiti, a surface card: a Mod Bot names a stencil, a can and a spot (staffOptions); the card expands them into strokes (surface.validateDraw) and the play goes through staff_play_surface_card.
 const rare = { pool: { threadsWeekly: 0, cardRarityMost: 'rare' } };
 const graffitiAsks = (config?: unknown, extra: Record<string, unknown> = {}) => (r: ChatRequest) => ({ words: `A reply from ${r.staff}.`, card: { key: 'graffiti', on: 'reply', ...(config === undefined ? {} : { config: { graffiti: config } }), ...extra } });
-const horns = { stencil: 'horns', can: 'red', spot: 4 };
+const crown = { stencil: 'crown', can: 'red', spot: 4 };
 
 test('a persona\'s Graffiti is offered with its options and played through staff_play_surface_card, with the stencil\'s strokes as its first draw and a configuration of {}', async () => {
   const d = fakeDb(rare);
-  const m = fakeModels(graffitiAsks(horns));
+  const m = fakeModels(graffitiAsks(crown));
   const out = await run(d, m);
   assert.ok(out.status === 'ok');
   assert.match(m.chats.find((c) => (c.schema as any).properties.card)!.system, /card\.config\.graffiti/);
@@ -1331,7 +1365,7 @@ test('a persona\'s Graffiti is offered with its options and played through staff
   assert.equal(play.card, 'graffiti');
   assert.deepEqual(play.config, {});
   assert.equal(play.message, '');
-  assert.equal(play.first.stencil, 'horns');
+  assert.equal(play.first.stencil, 'crown');
   const strokes = play.first.groups.flatMap((g: any) => g.strokes);
   assert.ok(strokes.length > 0 && strokes.every((s: any) => s.can === 'red'), 'the stencil\'s strokes, in the persona\'s can');
   assert.equal(play.first_coats.length, 10000);
@@ -1339,7 +1373,7 @@ test('a persona\'s Graffiti is offered with its options and played through staff
   assert.deepEqual(play.first_places, [], 'a stencil is attached to its box, which has no place');
   assert.equal(typeof play.most, 'number');
   assert.equal(typeof play.most_live, 'number');
-  assert.deepEqual(d.state.spends.find((x) => x.staff === play.staff_key)!.record.cardConfig, horns, 'the pick is on the record');
+  assert.deepEqual(d.state.spends.find((x) => x.staff === play.staff_key)!.record.cardConfig, crown, 'the pick is on the record');
 });
 
 test('a persona with no valid pick still draws a stencil, one of the card\'s staffConfigs chosen by the seed, and the same on a rerun', async () => {
@@ -1366,7 +1400,7 @@ test('a persona with no valid pick still draws a stencil, one of the card\'s sta
 test('a wall pick that is offered draws on that wall through staff_draw_on_surface with the persona\'s stencil, and plays no card', async () => {
   const W = '66666666-6666-4666-8666-666666666666';
   const d = fakeDb({ ...rare, walls: [{ play: W, card: 'graffiti', about: 'Ann\'s post' }] });
-  const m = fakeModels(graffitiAsks(horns, { wall: W }));
+  const m = fakeModels(graffitiAsks(crown, { wall: W }));
   const out = await run(d, m);
   assert.ok(out.status === 'ok');
   const offered = m.chats.find((c) => (c.schema as any).properties.card)!;
@@ -1374,7 +1408,7 @@ test('a wall pick that is offered draws on that wall through staff_draw_on_surfa
   assert.equal(d.count('staff_play_surface_card'), 0);
   const drew = d.of('staff_draw_on_surface')[0]!;
   assert.equal(drew.play, W);
-  assert.equal(drew.payload.stencil, 'horns');
+  assert.equal(drew.payload.stencil, 'crown');
   assert.equal(typeof drew.payload.pool, 'string', 'the draw carries its pool day, so a crash before the spend is adopted');
   assert.equal(drew.coats.length, 10000);
   assert.deepEqual(drew.places, []);
@@ -1385,21 +1419,21 @@ test('a wall pick that is offered draws on that wall through staff_draw_on_surfa
 test('a wall pick that is not offered is dropped, and the persona plays its Graffiti anew', async () => {
   const W = '66666666-6666-4666-8666-666666666666';
   const d = fakeDb({ ...rare, walls: [{ play: W, card: 'graffiti', about: 'Ann\'s post' }] });
-  const out = await run(d, fakeModels(graffitiAsks(horns, { wall: '77777777-7777-4777-8777-777777777777' })));
+  const out = await run(d, fakeModels(graffitiAsks(crown, { wall: '77777777-7777-4777-8777-777777777777' })));
   assert.ok(out.status === 'ok');
   assert.equal(d.count('staff_draw_on_surface'), 0, 'no draw on a wall nobody offered');
   assert.equal(d.count('staff_play_surface_card'), 1);
   assert.ok(out.picks.some((p) => p.trims.some((t) => t.path === 'card.wall' && t.predicate === 'offered')));
   // No wall on offer at all: the same pick is dropped the same way.
   const bare = fakeDb(rare);
-  await run(bare, fakeModels(graffitiAsks(horns, { wall: W })));
+  await run(bare, fakeModels(graffitiAsks(crown, { wall: W })));
   assert.equal(bare.count('staff_draw_on_surface'), 0);
 });
 
 test('at most three walls are offered, and only those of the card offered', async () => {
   const ids = [1, 2, 3, 4].map((n) => `66666666-6666-4666-8666-66666666666${n}`);
   const d = fakeDb({ ...rare, walls: [...ids.map((play) => ({ play, card: 'graffiti', about: 'a post' })), { play: '88888888-8888-4888-8888-888888888888', card: 'whoops', about: 'not a wall of this card' }] });
-  const m = fakeModels(graffitiAsks(horns));
+  const m = fakeModels(graffitiAsks(crown));
   await run(d, m);
   const offered = m.chats.find((c) => (c.schema as any).properties.card)!;
   assert.deepEqual((offered.schema as any).properties.card.properties.wall.enum, ids.slice(0, 3));

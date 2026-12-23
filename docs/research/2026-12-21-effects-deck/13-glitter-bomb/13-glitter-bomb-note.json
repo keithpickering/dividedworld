@@ -1,0 +1,104 @@
+{
+ "id": "13-glitter-bomb",
+ "seed": "13-glitter-bomb",
+ "frames": 613,
+ "fps": 60,
+ "length": 10.216666666666667,
+ "peak": 0.671,
+ "wall": 111.4,
+ "stills": [
+  {
+   "n": 1,
+   "label": "start: Spritey's two posts, no glitter yet",
+   "t": 1.6,
+   "file": ".runs/deck/stills/13-glitter-bomb-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the burst",
+   "t": 2.617,
+   "file": ".runs/deck/stills/13-glitter-bomb-2.png"
+  },
+  {
+   "n": 3,
+   "label": "the drag: glitter riding the pointer",
+   "t": 5.717,
+   "file": ".runs/deck/stills/13-glitter-bomb-3.png"
+  },
+  {
+   "n": 4,
+   "label": "the drag over the second post",
+   "t": 8.167,
+   "file": ".runs/deck/stills/13-glitter-bomb-4.png"
+  },
+  {
+   "n": 5,
+   "label": "end: the glitter dragged down the page",
+   "t": 10.217,
+   "file": ".runs/deck/stills/13-glitter-bomb-5.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "both posts' words are readable above the HUD",
+   "ok": true,
+   "t": 1.6
+  },
+  {
+   "label": "neither post has glitter yet",
+   "ok": true,
+   "t": 1.6
+  },
+  {
+   "label": "the Glitter Bomb was played on Spritey (ok)",
+   "ok": true,
+   "t": 1.6
+  },
+  {
+   "label": "the burst is in the air over Spritey's first post",
+   "ok": true,
+   "t": 2.367
+  },
+  {
+   "label": "both of Spritey's posts glitter",
+   "ok": true,
+   "t": 3.617
+  },
+  {
+   "label": "Spritey's first post is covered in settled glitter",
+   "ok": true,
+   "t": 3.617
+  },
+  {
+   "label": "the pointer carries glitter off the post",
+   "ok": true,
+   "t": 5.717
+  },
+  {
+   "label": "nothing is in the air over the second post yet",
+   "ok": true,
+   "t": 5.717
+  },
+  {
+   "label": "it bursts again over the second post as the page reaches it",
+   "ok": true,
+   "t": 7.217
+  },
+  {
+   "label": "the drawn pointer swept down with the page",
+   "ok": true,
+   "t": 7.217
+  },
+  {
+   "label": "Spritey's second post is covered in settled glitter",
+   "ok": true,
+   "t": 8.167
+  },
+  {
+   "label": "the take's sound is not silent (peak 0.671)",
+   "ok": true,
+   "t": 10.217
+  }
+ ],
+ "errors": []
+}

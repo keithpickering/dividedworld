@@ -7,6 +7,7 @@
  */
 import type { Id, KayfaApi } from '../data/api.ts';
 import type { Settings } from '../../rules/types.ts';
+import { withArticle } from '../copy-words.ts';
 import { faceLineOf } from './faces.ts';
 import type { CardPlay, CardUi, CardView } from './types.ts';
 
@@ -164,12 +165,14 @@ export function olderWords(count: number, words: SurfaceWords): string {
 }
 
 /** The Lens's line under a Move that got past a ward with a pierce (a Cheap Shot): the card it was played on, and the Ward it got past where there was one. Both are card names. */
-export const pierceWords = (card: string, ward?: string): string => `Played on a ${card}${ward === undefined ? '' : `, past ${ward}`}`;
+export const pierceWords = (card: string, ward?: string): string => `Played on ${withArticle(card)}${ward === undefined ? '' : `, past ${ward}`}`;
 
 /** A cutting play's row in the Lens: the Gimmick it ended, by the instance's card name. */
 export const cutWords = (card: string): string => `Ended the ${card} here early`;
 /** A cut play's row in the Lens: what ended it early, by the instance's card name. */
-export const cutByWords = (card: string): string => `Ended early by a ${card}`;
+export const cutByWords = (card: string): string => `Ended early by ${withArticle(card)}`;
+/** The Lens's line for a play that has ended and that a rewind shows again. `ended` is the end's date and time in the reader's zone. */
+export const shownAgainWords = (ended: string): string => `Ended ${ended}. The rewind is showing it as it was.`;
 /** The heading of a kind whose every play was cut. */
 export const CUT_STATE = 'Ended early';
 

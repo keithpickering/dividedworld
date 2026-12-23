@@ -52,6 +52,8 @@ import ontopicSquare from './avatars/ontopic-square.webp?url';
 import ontopicPortrait from './avatars/ontopic-portrait.webp?url';
 import qualityControlSquare from './avatars/quality-control-square.webp?url';
 import qualityControlPortrait from './avatars/quality-control-portrait.webp?url';
+import coolguySquare from './avatars/coolguy-square.webp?url';
+import coolguyPortrait from './avatars/coolguy-portrait.webp?url';
 import { hintWords } from './hint-words.ts';
 import { trapStruckWords } from './trap-words.ts';
 import { onboarding } from './onboarding.ts';
@@ -340,11 +342,12 @@ export const instanceUi: InstanceUi = Object.freeze({
   }),
   /* The developer persona's picture, by the key the instance's rules name (index.ts, `developer`). */
   avatars: Object.freeze({ gabe }),
-  /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff. coolguy2003's are owed (#2267). */
+  /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff, and coolguy2003. */
   staffAvatars: Object.freeze({
     fangame: Object.freeze({ square: fangameSquare, portrait: fangamePortrait }),
     ontopic: Object.freeze({ square: ontopicSquare, portrait: ontopicPortrait }),
     'quality-control': Object.freeze({ square: qualityControlSquare, portrait: qualityControlPortrait }),
+    coolguy: Object.freeze({ square: coolguySquare, portrait: coolguyPortrait }),
   }),
   glass,
   cards: cardsUi,

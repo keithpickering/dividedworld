@@ -31,7 +31,7 @@ import { paramsOf } from '../economy.ts';
 import type { InstanceUi } from '../types.ts';
 import type { WantLine } from '../../rules/trades.ts';
 import { alignmentTag, playWord, rarityName } from '../cards/faces.ts';
-import { shareWords, upperFirst } from '../copy-words.ts';
+import { shareWords, upperFirst, withArticle } from '../copy-words.ts';
 import { CARD_GONE_WHY } from '../cards/marks.ts';
 import { quotedWords, shortQuote, springConditions, surfaceShare, surfaceWords, whoWords } from '../cards/lens-words.ts';
 
@@ -184,23 +184,25 @@ export function scoredAs(lines: readonly LogLine[], instance: Instance): string 
 const className = (instance: Instance, key: string) => instance.classes.find((c) => c.key === key)?.name ?? key;
 /** "a, b and c": a list of names in a sentence. */
 const andList = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(''));
-const withArticle = (name: string) => `${/^[aeiou]/iu.test(name) ? 'an' : 'a'} ${name}`;
+
+/** A card's name after its article ("an Autocorrect"), or "a card" for a key the instance cannot name. */
+const aCard = (instance: Instance, key: unknown): string => {
+  const name = cardNameOf(instance, String(key));
+  return name === undefined ? 'a card' : withArticle(name);
+};
 
 /** A link to an Act: a post by its number in its thread; a card play by the post it landed on. */
 export function actLink(act: Act | undefined, data: Pick<LogData, 'acts' | 'names' | 'mine'> & Partial<Pick<LogData, 'titles'>>, words: Words, own?: string): Segment | null {
   if (!act) return null;
   if (act.kind === 'card') {
-    const place = placeOf(act, data);
-    if (place !== null) {
-      const card = cardNameOf(words.instance, String(act.payload.card)) ?? 'card';
-      return `${data.mine.some((c) => c.id === act.character) ? 'your' : 'a'} ${card} on ${place}`;
-    }
-    const post = act.targetActId ? data.acts.get(act.targetActId) : undefined;
-    const card = cardNameOf(words.instance, String(act.payload.card)) ?? 'card';
-    const target = post && post.seq !== null ? postWords(post, data, own) : 'a post';
     const mine = data.mine.some((c) => c.id === act.character);
+    const card = mine ? `your ${cardNameOf(words.instance, String(act.payload.card)) ?? 'card'}` : aCard(words.instance, act.payload.card);
+    const place = placeOf(act, data);
+    if (place !== null) return `${card} on ${place}`;
+    const post = act.targetActId ? data.acts.get(act.targetActId) : undefined;
+    const target = post && post.seq !== null ? postWords(post, data, own) : 'a post';
     const href = post && post.seq !== null ? threadHref(post.thread, pageOf(post.seq, words.postsPerPage), post.seq) : null;
-    const text = `${mine ? 'your' : 'a'} ${card} on ${target}`;
+    const text = `${card} on ${target}`;
     return href ? { text, href } : text;
   }
   if (act.seq === null) return null;
@@ -533,7 +535,6 @@ function giveFold(act: Id | null, data: LogData, instance: Words['instance']) {
   return { open, boxPlay, folded };
 }
 
-const aOrAn = (name: string) => `${/^[aeiou]/iu.test(name) ? 'an' : 'a'} ${name}`;
 /** A name's plural as a sentence needs it: "Headbands", "Mustaches", and a name already in the plural ("Shades") as it is. */
 const pluralName = (name: string) => (/s$/iu.test(name) ? name : /(x|z|ch|sh)$/iu.test(name) ? `${name}es` : `${name}s`);
 /** A trophy's name inside a sentence: "The Hardcore Belt" is "the Hardcore Belt". */
@@ -550,7 +551,7 @@ const PLACES = ['first', 'second', 'third'];
 function cosmeticRows(data: LogData, words: Words): LogRow[] {
   const { instance } = words;
   const nameOf = (id: Id | null) => (id === null ? 'one of your characters' : data.mine.find((c) => c.id === id)?.name ?? data.names.get(id) ?? 'one of your characters');
-  const gearName = (key: string | null) => instance.gear.find((g) => g.key === key)?.name ?? null;
+  const gearOf = (key: string | null) => instance.gear.find((g) => g.key === key);
   const rows: LogRow[] = [];
   for (const e of data.log.cosmetics) {
     const mine = e.character !== null ? [e.character] : [];
@@ -563,22 +564,22 @@ function cosmeticRows(data: LogData, words: Words): LogRow[] {
     if (e.kind === 'found') {
       let found: string;
       if (e.outcome === 'gear') {
-        const g = instance.gear.find((x) => x.key === e.item);
-        found = g ? `you found ${aOrAn(g.name)} (${g.rarity} gear)` : 'you found a piece of gear';
+        const g = gearOf(e.item);
+        found = g ? `you found ${withArticle(g.name, g.pair)} (${g.rarity} gear)` : 'you found a piece of gear';
       } else if (e.outcome === 'card') {
         const c = instance.cards.find((x) => x.key === e.item);
         const gone = c ? undefined : cardNameOf(instance, String(e.item));
-        found = c ? `you found ${aOrAn(c.name)} (${c.rarity} card)` : gone ? `you found ${aOrAn(gone)}` : 'you found a card';
+        found = c ? `you found ${withArticle(c.name)} (${c.rarity} card)` : gone ? `you found ${withArticle(gone)}` : 'you found a card';
       } else found = (e.text ?? 'something odd').replace(/[.!?]$/u, '');
       rows.push(row(`found:${e.id}`, 'found', `Something happened to ${who}`, `Something happened to ${who}: ${found}.`, mine));
     } else if (e.kind === 'granted') {
-      const name = gearName(e.item);
+      const g = gearOf(e.item);
       const copies = e.copies ?? 1;
-      const what = name === null ? (copies === 1 ? 'a piece of gear' : `${copies} pieces of gear`) : copies === 1 ? aOrAn(name) : `${copies} ${pluralName(name)}`;
+      const what = !g ? (copies === 1 ? 'a piece of gear' : `${copies} pieces of gear`) : copies === 1 ? withArticle(g.name, g.pair) : g.pair ? `${copies} pairs of ${g.name}` : `${copies} ${pluralName(g.name)}`;
       rows.push(row(`gearGranted:${e.id}`, 'gearGranted', 'An admin gave you gear', `An admin gave you ${what}${e.character === null ? '' : `, through ${who}`}.`, []));
     } else if (e.kind === 'given' || e.kind === 'unwrapped') {
       /* A gear a present gave the player, or one an admin's end of their own present gave back (0463). Plain and true: the gear and the post, never who the other player was. */
-      const name = gearName(e.item) ?? 'a piece of gear';
+      const name = gearOf(e.item)?.name ?? 'a piece of gear';
       const act = e.act ?? e.id;
       const box = e.kind === 'given' ? giveFold(act, data, instance).boxPlay : data.acts.get(act)?.targetActId ? data.acts.get(data.acts.get(act)!.targetActId!) : undefined;
       const where = box?.targetActId ? data.acts.get(box.targetActId) : undefined;
@@ -814,6 +815,7 @@ function modRows(data: LogData, words: Words): LogRow[] {
       ? (r.refund !== null ? ` ${r.mod ?? 'The Mod'} could not hear it, so your Aura came back${gone > 0 ? ` (${plain(gone)})` : ''}, and you can make it again.` : ' It has not been answered yet. If it cannot be, your Aura comes back by itself.')
       : r.verdict === 'visit' && (r.refund === 'veiled' || r.refund === 'visited')
         ? ` ${r.mod ?? 'The Mod'} judged it a visit, but no visit opened: ${r.refund === 'veiled' ? 'the post\'s author was hidden when it was judged' : 'the post had already been visited after a report on that charge, and a post is not charged twice for one breach'}. Your Aura came back${gone > 0 ? ` (${plain(gone)})` : ''}. It still counts as one of ${nameOf(r.character)}'s reports for that day.`
+      : r.verdict !== 'dismissed' && r.visitOpened === false ? ` ${r.mod ?? 'The Mod'} judged it a ${r.verdict}, but no visit opened.${spent}`
       : r.verdict === 'visit' ? ` ${r.mod ?? 'The Mod'} judged it and sent a visit.`
       : r.verdict === 'dismissed' ? ` ${r.mod ?? 'The Mod'} dismissed it.${spent}`
       : ` ${r.mod ?? 'The Mod'} judged it a backfire: a visit went to ${nameOf(r.character)}'s latest post.${spent}`;
@@ -907,7 +909,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     const pierce = play?.payload.pierce;
     if (typeof pierce !== 'object' || pierce === null) return [];
     const { card, ward } = pierce as { card?: unknown; ward?: unknown };
-    return typeof ward === 'string' ? [` Your ${cardName(card)} got it past ${withArticle(cardName(ward))} that would have turned it away.`] : [];
+    return typeof ward === 'string' ? [` Your ${cardName(card)} got it past ${aCard(instance, ward)} that would have turned it away.`] : [];
   };
   /* A card the instance no longer has, or a play the log could not read, is said plainly: never a key, never "undefined". */
   const cardName = (key: unknown) => (typeof key === 'string' ? cardNameOf(instance, key) : undefined) ?? 'a card';
@@ -920,8 +922,9 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       const over = box !== null && ([...data.acts.values()].some((a) => a.kind === 'open_gift' && a.targetActId === box) || data.log.ended.some((x) => x.play === box));
       return renamed === undefined || over ? [] : [` ${cardName(card)} has been renamed ${renamed.name} since, so the box will give ${renamed.name}.`];
     }
-    const became = left.kind === 'renamedOut' ? becameOf(left, data, instance)?.name ?? 'another card' : null;
-    return [` ${cardName(card)} has left the game since: your copy ${became === null ? `was refunded${left.price > 0 ? ` ${orbs(left.price)}` : ''}` : `became ${aOrAn(became)} in your hand`}, and it will not come back from the box.`];
+    const heir = left.kind === 'renamedOut' ? becameOf(left, data, instance)?.name : undefined;
+    const became = left.kind !== 'renamedOut' ? null : heir === undefined ? 'another card' : withArticle(heir);
+    return [` ${cardName(card)} has left the game since: your copy ${became === null ? `was refunded${left.price > 0 ? ` ${orbs(left.price)}` : ''}` : `became ${became} in your hand`}, and it will not come back from the box.`];
   };
   /* A cutting card's player says what it ended; the Gimmick's player says what ended it, and when. Both from the Act's public `cut` alone. */
   const cutSaid = (play: Act | undefined): string[] => { const cut = cutOf(play); return cut ? [` It ended the ${cardName(cut.card)} there.`] : []; };
@@ -989,11 +992,12 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       const group = data.log.cards.filter(sameSeed);
       if (group[0] !== e) return;
       const became = becameOf(e, data, words.instance);
+      /* "another card" stands for a name the page cannot read, and takes no article before it. */
       const now = became?.name ?? 'another card';
       const n = group.length;
       rows.push({
         key: `renamed:${e.card}:${e.at}`, kind: 'retired', at: e.at, what: `${cardName(e.card)} is now ${now}`,
-        details: [n === 1 ? `Your copy is ${aOrAn(now)} now.` : `Your ${n} copies are ${pluralName(now)} now.`], aura: 0, wallet: null, characters: [],
+        details: [n === 1 ? `Your copy is ${became ? withArticle(now) : now} now.` : `Your ${n} copies are ${became ? pluralName(now) : 'other cards'} now.`], aura: 0, wallet: null, characters: [],
       });
       return;
     }
@@ -1015,7 +1019,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
         key: `caught:${e.act}`, kind: 'caught', at: e.at, what: `You caught ${cardName(e.card)}`,
         details: spring
           ? [`${setter}'s ${cardName(spring.payload.card)} caught ${nameOf(took?.character, 'someone')}'s ${cardName(e.card)} on `, (trapped && actLink(trapped, data, words, spring.character ?? undefined)) ?? 'a post', `; the ${cardName(e.card)} went to ${setter}'s hand.`]
-          : [`A card set face down caught a ${cardName(e.card)}; it went to your hand.`],
+          : [`A card set face down caught ${aCard(instance, e.card)}; it went to your hand.`],
         aura: 0, wallet: null, characters: spring?.character ? [spring.character] : [],
       });
       return;
@@ -1180,7 +1184,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       const fate = setter ? (data.staff?.has(setter) ? ', and the card is spent' : `, and went to ${nameOf(setter, 'the setter')}`) : '';
       rows.push({
         key: `caught:${e.act}`, kind: 'caught', at: e.at, what: `Your ${cardName(e.card)} was caught`,
-        details: [`Your ${cardName(e.card)} on `, link ?? 'a post', ` was caught by ${withArticle(cardName(catchOf.trap))}${fate}; the cast cost ${cost}, and nothing came back${setter ? ' to you' : ''}.`],
+        details: [`Your ${cardName(e.card)} on `, link ?? 'a post', ` was caught by ${aCard(words.instance, catchOf.trap)}${fate}; the cast cost ${cost}, and nothing came back${setter ? ' to you' : ''}.`],
         aura: -e.price, wallet: paid?.balanceAfter ?? null, characters: caster ? [caster] : [],
       });
       return;
@@ -1194,7 +1198,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
         key: `gimmickEnded:${e.act}`, kind: 'gimmickEnded', at: cutAct ? cutAct.createdAt : ends!, what: `${cardName(e.card)}${place ? ` on ${place}` : ''} ended`,
         /* A card that keeps (`CardRules.keeps`) says what it left: the posts written while it was up keep it. Not a play an admin ended (its `ended` entry, `my_cards_ended`): no post keeps that. A play cut early says what cut it, in place of its timed end. */
         details: cutAct
-          ? [`${cardName(e.card)} on `, link ?? 'your post', `. A ${cardName(cutAct.payload.card)} ended it early.${instance.cards.find((c) => c.key === e.card)?.keeps === true ? ' Posts written while it was up keep it.' : ''}`]
+          ? [`${cardName(e.card)} on `, link ?? 'your post', `. ${upperFirst(aCard(instance, cutAct.payload.card))} ended it early.${instance.cards.find((c) => c.key === e.card)?.keeps === true ? ' Posts written while it was up keep it.' : ''}`]
           : [`${cardName(e.card)} on `, link ?? 'your post', instance.cards.find((c) => c.key === e.card)?.keeps === true && !data.log.ended.some((x) => x.play === e.act) ? ' ended. Posts written while it was up keep it.' : ' ended.'],
         aura: 0, wallet: null, characters: caster ? [caster] : [],
       });
@@ -1244,7 +1248,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       }
       rows.push({
         key: `struck:${p.play}`, kind: 'struck', at: p.at, what: 'A trap struck your post',
-        details: [`${withArticle(cardName(spring.payload.card)).replace(/^a/u, 'A')} on `, (trapped && actLink(trapped, data, words)) ?? 'a post',
+        details: [`${upperFirst(aCard(words.instance, spring.payload.card))} on `, (trapped && actLink(trapped, data, words)) ?? 'a post',
           ` laid ${cardName(play?.payload.card)} on `, (post && actLink(post, data, words, post.character ?? undefined)) ?? 'your post', '.'],
         aura: 0, wallet: null, characters: post?.character ? [post.character] : [],
       });
@@ -1514,7 +1518,7 @@ function unsprungCopy(e: FaceDownEnd, data: Pick<LogData, 'log'>, instance: Inst
     const took = moved ? [...new Set(cards.filter((c) => c.kind === 'renamedIn' && sameTime(c.at, moved.at)).map((c) => c.card))] : [];
     const into = took.length === 1 ? took[0] : took.find((key) => key === heir?.key && !took.some((k) => heir.formerly?.some((f) => f.key === k)));
     const became = into === undefined ? undefined : cardNameOf(instance, into);
-    return `. Its copy had already become ${became === undefined ? 'another card' : aOrAn(became)} in your hand, when ${name} was renamed.`;
+    return `. Its copy had already become ${became === undefined ? 'another card' : withArticle(became)} in your hand, when ${name} was renamed.`;
   }
   return instance.withdrawn.some((w) => w.key === e.card) ? `. Its copy had already become another card or been refunded, when ${name} left the game.` : '.';
 }

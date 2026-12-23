@@ -15,6 +15,7 @@ import { BEAT_KEY, conditionProblem, dueProblem } from '../system/conditions.ts'
 import { ANNOUNCE_MOST, LEAD_IN_BRIEF_MOST, MOOD_MOST, PITCH_MOST, PUSH_MOST } from '../system/beats.ts';
 import { MOVE_KINDS } from '../system/moves.ts';
 import { DUTIES } from '../system/duties.ts';
+import { ADOPTION_LINE_MOST } from '../system/adoption.ts';
 import { CONCESSION_MOST } from '../system/quiz.ts';
 import { CHATTER_WORDS_MOST } from '../system/chatter.ts';
 import { PHASES, PHASE_CAPS, PHASE_KEYS } from '../system/phases.ts';
@@ -185,7 +186,7 @@ const backoffHeld = (b: unknown): boolean => {
   return strayAt(o, 'pool.backoff') === undefined && typeof o.keep === 'number' && o.keep > 0 && o.keep <= 1;
 };
 function poolRule(v: unknown): string | null {
-  const shape = 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), pitchesWeekly (a whole number from 0 to 7), holdback (from 0 to 0.5), cardRarityMost (common, uncommon, rare or legendary), strengths (a whole number, at least 1, for each of ' + POOL_TRIGGERS.join(', ') + ') sessions (perDay, a whole number from 0 to 8; minutes, least and most, whole, from 10 to 180, the least not above the most; waking, from and to, whole UTC hours from 0 to 23), turns (waitHours, a whole number from 1 to 168; perThread, from 1 to 6; perSession, from perThread to 12), charsPerDay (a whole number from 0 to 20,000,000), readMost (a whole number from 1,000 to 200,000), chatterCron (a five-field cron expression, each field inside its range) and backoff (an object of exactly keep, a number above 0 and at most 1)';
+  const shape = 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), pitchesWeekly (a whole number from 0 to 7), holdback (from 0 to 0.5), cardRarityMost (common, uncommon, rare or legendary), strengths (a whole number, at least 1, for each of ' + POOL_TRIGGERS.filter((t) => t !== 'chain').join(', ') + ', and optionally chain) sessions (perDay, a whole number from 0 to 8; minutes, least and most, whole, from 10 to 180, the least not above the most; waking, from and to, whole UTC hours from 0 to 23), turns (waitHours, a whole number from 1 to 168; perThread, from 1 to 6; perSession, from perThread to 12), charsPerDay (a whole number from 0 to 20,000,000), readMost (a whole number from 1,000 to 200,000), chatterCron (a five-field cron expression, each field inside its range) and backoff (an object of exactly keep, a number above 0 and at most 1)';
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
   const given = v as Record<string, unknown>;
   const extra = strayAt(given, 'pool');
@@ -205,7 +206,8 @@ function poolRule(v: unknown): string | null {
   const s = strengths as Record<string, unknown>;
   const stray = strayAt(s, 'pool.strengths');
   if (stray !== undefined) return `${shape}; "strengths.${stray}" is not a trigger`;
-  for (const t of POOL_TRIGGERS) if (!isWhole(s[t], 1)) return `${shape}; "strengths.${t}" is not`;
+  // `chain` is held only where it is set; every other trigger's strength is required.
+  for (const t of POOL_TRIGGERS) if ((t !== 'chain' || s[t] !== undefined) && !isWhole(s[t], 1)) return `${shape}; "strengths.${t}" is not`;
   return null;
 }
 
@@ -339,6 +341,20 @@ function conductRule(v: unknown): string | null {
   return null;
 }
 
+/** The Pound's settings (`Settings.pound`), each a whole number in its bounds. Mirrors the `pound` branch of `settings_held`. */
+const POUND_BOUNDS = { letterPrice: [1, 10000], fileHours: [1, 720], staleHours: [1, 720], lettersMost: [2, 20], rulingsPerDay: [0, 1000] } as const;
+function poundRule(v: unknown): string | null {
+  const shape = 'an object giving letterPrice (what a letter costs, in hundredths, 1 to 10000), fileHours (how long a file takes letters, 1 to 720), staleHours (how long a closed file waits for its ruling before it refunds, 1 to 720), lettersMost (the most letters a file holds, 2 to 20) and rulingsPerDay (the most rulings in a day, 0 to 1000), each a whole number';
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
+  const extra = strayAt(v as Record<string, unknown>, 'pound');
+  if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
+  for (const [k, [least, most]] of Object.entries(POUND_BOUNDS)) {
+    const n = (v as Record<string, unknown>)[k];
+    if (!isWhole(n, least) || n > most) return `${shape}; "${k}" is not`;
+  }
+  return null;
+}
+
 /**
  * The cosmetics' settings (`Settings.cosmetics`): exactly the fields of CosmeticsSettings, each held as its own words say. Every
  * weight is a positive whole number, and only an event's `none` may be 0.
@@ -454,6 +470,7 @@ export const SETTING_FIELDS: { readonly [path: string]: readonly string[] } = {
   staffRequests: STAFF_REQUESTS_KEYS,
   conduct: CONDUCT_KEYS,
   trading: Object.keys(TRADING_BOUNDS),
+  pound: Object.keys(POUND_BOUNDS),
   cosmetics: ['gear', 'trophies', 'events'],
   'cosmetics.gear': ['wornMost', 'reach'],
   'cosmetics.trophies': ['shownMost'],
@@ -609,6 +626,7 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   recap: recapRule,
   cosmetics: cosmeticsRule,
   trading: tradingRule,
+  pound: poundRule,
 };
 
 /**
@@ -793,9 +811,12 @@ function cosmeticsProblems(instance: Instance): string[] {
   const catalog = instance.trophies;
   const lines: readonly EventLine[] = Array.isArray(instance.events?.lines) ? instance.events.lines : (out.push('the instance has no event lines list'), []);
   for (const k of duplicates(gear, (g) => g.key)) out.push(`gear key "${k}" is used twice`);
+  // What gear_kinds holds (supabase/migrations/0205_gear.sql): a key of lower-case words.
   for (const g of gear) {
+    if (typeof g.key !== 'string' || !/^[a-z][a-z0-9-]*$/.test(g.key)) out.push(`gear key "${String(g.key)}" is not lower-case words (letters, digits and hyphens, beginning with a letter)`);
     if (instance.cards.some((c) => c.key === g.key)) out.push(`gear key "${g.key}" is also a card's key; the log's lines name both`);
     if (!RARITIES.includes(g.rarity)) out.push(`gear "${g.key}" has the rarity ${JSON.stringify(g.rarity)}; a rarity is ${RARITIES.slice(0, -1).join(', ')} or ${RARITIES.at(-1)}`);
+    if (g.pair !== undefined && g.pair !== true) out.push(`gear "${g.key}" has the pair setting ${JSON.stringify(g.pair)}; it is true or left out`);
   }
   if (typeof catalog !== 'object' || catalog === null || !Array.isArray(catalog.kinds)) out.push('the instance has no trophy catalog');
   else {
@@ -909,7 +930,7 @@ export function instanceProblems(instance: Instance): string[] {
     if (typeof p.key !== 'string' || !/^[a-z][a-z0-9-]*$/.test(p.key)) out.push(`pip style key "${p.key}" is not lowercase words joined by hyphens`);
     for (const part of ['name', 'full', 'empty'] as const) if (typeof p[part] !== 'string' || p[part].trim() === '') out.push(`pip style "${p.key}" has no ${part}`);
   }
-  out.push(...copyProblems(instance.copy));
+  out.push(...copyProblems(instance.copy, instance.cards.some((c) => c.duel !== undefined)));
   const settingsSay = settingsProblems(instance.settings);
   out.push(...settingsSay);
   // Every economy number a class or card reads is one the settings hold.
@@ -1615,9 +1636,10 @@ function arcProblems(who: string, p: Persona, authoredMostParts: number | null, 
 /**
  * The copy's season titles (0439, 0440; the meetings title is optional) and the Banlist's pair (the outcome posts design, section 8; optional, but both or neither): each title has its words and names
  * its season, and fills no other token, since copy_of fills `{season}` alone. The ban entry's code line has its words, fills only the four tokens the ban gives it, and links the post it answers
- * (`{post}` once, inside a `[url=…]`).
+ * (`{post}` once, inside a `[url=…]`). So do a duel's two lines, with their own tokens, which an instance
+ * with a Banlist and a card with a `duel` (`duels`) must give.
  */
-function copyProblems(copy: Instance['copy']): string[] {
+function copyProblems(copy: Instance['copy'], duels: boolean): string[] {
   const out: string[] = [];
   const at = copy as unknown as Partial<Record<string, unknown>> | undefined;
   const absent = (v: unknown): boolean => v === undefined || v === null;
@@ -1630,15 +1652,21 @@ function copyProblems(copy: Instance['copy']): string[] {
     if (!title.includes('{season}')) out.push(`the copy for ${key} does not say which season ({season})`);
     for (const [, token] of title.matchAll(/\{([^{}]*)\}/g)) if (token !== 'season') out.push(`the copy for ${key} uses {${token}}, which that title is never given (it may use {season})`);
   }
-  const entry = at?.['banlistEntry'];
-  if (!absent(entry)) {
-    if (typeof entry !== 'string' || entry.trim() === '') out.push('the instance has no copy for banlistEntry');
-    else {
-      for (const [, token] of entry.matchAll(/\{([^{}]*)\}/g)) if (!['character', 'days', 'rule', 'post'].includes(token!)) out.push(`the copy for banlistEntry uses {${token}}, which that entry is never given (it may use {character}, {days}, {rule} and {post})`);
-      const linked = [...entry.matchAll(/\[url=([^\]]*)\]/gi)].filter((m) => m[1]!.includes('{post}')).length;
-      if ((entry.match(/\{post\}/g) ?? []).length !== 1 || linked !== 1) out.push('the copy for banlistEntry does not link the post ({post} once, inside a [url=…])');
-    }
-  }
+  // The Banlist's code lines: a ban from the bar's, and a duel's two. One that is present is held to its words, the tokens its ban gives it and one linked post.
+  const line = (key: string, tokens: readonly string[]): void => {
+    const entry = at?.[key];
+    if (absent(entry)) return;
+    if (typeof entry !== 'string' || entry.trim() === '') { out.push(`the instance has no copy for ${key}`); return; }
+    const named = tokens.map((t) => `{${t}}`);
+    for (const [, token] of entry.matchAll(/\{([^{}]*)\}/g)) if (!tokens.includes(token!)) out.push(`the copy for ${key} uses {${token}}, which that entry is never given (it may use ${named.slice(0, -1).join(', ')} and ${named.at(-1)})`);
+    const linked = [...entry.matchAll(/\[url=([^\]]*)\]/gi)].filter((m) => m[1]!.includes('{post}')).length;
+    if ((entry.match(/\{post\}/g) ?? []).length !== 1 || linked !== 1) out.push(`the copy for ${key} does not link the post ({post} once, inside a [url=…])`);
+  };
+  line('banlistEntry', ['character', 'days', 'rule', 'post']);
+  const duelLines = ['banlistDuelLost', 'banlistDuelTied'] as const;
+  for (const key of duelLines) line(key, ['character', 'days', 'card', 'against', 'amount', 'againstAmount', 'post']);
+  // Both are needed where a duel can ban into a Banlist.
+  if (duels && !absent(at?.['banlistEntry'])) for (const key of duelLines) if (absent(at?.[key])) out.push(`the instance has no copy for ${key}`);
   return out;
 }
 
@@ -1724,6 +1752,31 @@ function checkStockLines(set: StockLines | undefined, who: string | null): strin
   }
   for (const key of Object.keys(set ?? {})) if (!(STOCK_LINE_KEYS as readonly string[]).includes(key)) out.push(`${name(key)} is for no standing order`);
   return out;
+}
+
+/** An agency's key: lower-case words joined by hyphens. */
+const AGENCY_KEY = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+/** Problems with `system.agency`, which may be left out: a staff character outside the roster, with a key no one else has, a name and tagline as a persona of the developer's shape, and a prompt. */
+function agencyProblems(agency: SystemContent['agency'], rosterKeys: ReadonlySet<string>): string[] {
+  if (agency === undefined) return [];
+  if (!isPlain(agency)) return ['system.agency is not an object of key, name, tagline and selfPrompt'];
+  const out = personaShapeProblems(agency, 'the agency');
+  const key: unknown = agency.key;
+  if (typeof key !== 'string' || !AGENCY_KEY.test(key)) out.push('the agency\'s key is not lower-case words joined by hyphens');
+  else if (rosterKeys.has(key) || key === DEVELOPER_STAFF_KEY || key === ANONYMOUS_STAFF_KEY) out.push(`the agency's key "${key}" is taken: it is a roster key or one the engine reserves`);
+  if (typeof agency.selfPrompt !== 'string' || agency.selfPrompt.trim() === '') out.push('the agency has no selfPrompt');
+  return out;
+}
+
+/** Problems with `system.adoptionLines`, which may be left out: where given, both lines, each on one line of 1 to ADOPTION_LINE_MOST characters. */
+function adoptionLineProblems(lines: SystemContent['adoptionLines']): string[] {
+  if (lines === undefined) return [];
+  if (!isPlain(lines)) return ['system.adoptionLines is not an object of a placed line and a nobody line'];
+  return (['placed', 'nobody'] as const).filter((which) => {
+    const line: unknown = lines[which];
+    return typeof line !== 'string' || line.trim() === '' || line.length > ADOPTION_LINE_MOST || /[\n\v\f\r\u0085\u2028\u2029]/.test(line);
+  }).map((which) => `system.adoptionLines.${which} is not one line of 1 to ${ADOPTION_LINE_MOST} characters`);
 }
 
 function systemProblems(instance: Instance): string[] {
@@ -1837,9 +1890,14 @@ function systemProblems(instance: Instance): string[] {
   for (const d of DUTIES) {
     const who = duties[d];
     if (typeof who !== 'string' || who === '') out.push(`duty "${d}" is assigned to no one`);
+    else if (d === 'adoption') {
+      if (who !== 'boss' && who !== 'agency') out.push(`duty "${d}" is assigned to "${who}"; only "boss" or "agency" does it`);
+      else if (who === 'agency' && sys.agency === undefined) out.push(`duty "${d}" is assigned to "agency", and the instance has no agency (system.agency)`);
+    } else if (who === 'agency') out.push(`duty "${d}" is assigned to "agency", which does only the ruling on letters`);
     else if (who !== 'boss' && who !== 'beat' && who !== 'filer' && !rosterKeys.has(who)) out.push(`duty "${d}" is assigned to "${who}", who is not "boss", "beat", "filer" or a staff member in the roster`);
   }
   for (const key of Object.keys(duties)) if (!(DUTIES as readonly string[]).includes(key)) out.push(`the duties name "${key}", which is not a duty`);
+  out.push(...agencyProblems(sys.agency, rosterKeys), ...adoptionLineProblems(sys.adoptionLines));
   out.push(...checkStockLines(sys.stockLines, null));
   for (const p of roster) {
     // One plain problem for a persona with no set at all, where checkStockLines would list every key as missing (or fail on a non-object).

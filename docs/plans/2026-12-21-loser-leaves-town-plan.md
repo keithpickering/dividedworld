@@ -88,11 +88,11 @@ Acceptance: `engine/rules/duel.acceptance.test.ts`
 Model: sonnet
 PR: 2, after 1
 
-**Files:** `supabase/migrations/0507_duel_catalog.sql` (new: `card_kinds.duel jsonb`, its check, `card_kinds_problem`,
-`seed_instance`), `supabase/functions/_shared/seed.ts` (each card sends its `duel`), `supabase/tests/0507-duel-catalog.sql`
+**Files:** `supabase/migrations/0506_duel_catalog.sql` (new: `card_kinds.duel jsonb`, its check, `card_kinds_problem`,
+`seed_instance`), `supabase/functions/_shared/seed.ts` (each card sends its `duel`), `supabase/tests/0506-duel-catalog.sql`
 and the test beside the seed.
 
-Boundary: supabase/migrations/0507_duel_catalog.sql
+Boundary: supabase/migrations/0506_duel_catalog.sql
 
 Spec:
 
@@ -105,7 +105,7 @@ Spec:
   card, a duel that does not reach a character alone, a `banDays` or `restDays` out of bounds, a stack above 1, a duel
   beside `scoresAs`. Each refusal names the card's key and `duel`.
 
-Acceptance: `supabase/tests/0507-duel-catalog.acceptance.sql`
+Acceptance: `supabase/tests/0506-duel-catalog.acceptance.sql`
 
 ## Task 3. A ban that names a play, off the ladder
 
@@ -114,12 +114,12 @@ PR: 3, after 2
 
 A ban today is written only by `infract` and names the infraction that filled the bar.
 
-**Files:** `supabase/migrations/0508_play_bans.sql` (new: the constraint `acts_ban_payload`, `acts_warn_guard`,
+**Files:** `supabase/migrations/0507_play_bans.sql` (new: the constraint `acts_ban_payload`, `acts_warn_guard`,
 `play_ban`, `ban_from_bar`, `live_infractions`, `punishment_running`, `infract`, `my_infractions`, `my_bans`,
-`alert_line_refs`), `supabase/tests/0508-play-bans.sql`. The build greps every reader of `kind = 'ban'` and of
+`alert_line_refs`), `supabase/tests/0507-play-bans.sql`. The build greps every reader of `kind = 'ban'` and of
 `infraction_act` and says in the PR what each does with a play's ban; `tools/rehearse/collect.ts` is one.
 
-Boundary: supabase/migrations/0508_play_bans.sql
+Boundary: supabase/migrations/0507_play_bans.sql
 
 Spec:
 
@@ -158,19 +158,19 @@ The caller's own reads, as the signed-in player:
 - `my_infractions.emptied_at` is null for an infraction with only a play's ban after it, and is the ladder ban's time
   where one follows.
 
-Acceptance: `supabase/tests/0508-play-bans.acceptance.sql`
+Acceptance: `supabase/tests/0507-play-bans.acceptance.sql`
 
 ## Task 4. The appeal of a play's ban
 
 Model: sonnet
 PR: 4, after 3
 
-**Files:** `supabase/migrations/0509_play_ban_appeals.sql` (new: `open_appeal`, `spin_answer_place`),
+**Files:** `supabase/migrations/0508_play_ban_appeals.sql` (new: `open_appeal`, `spin_answer_place`),
 `engine/system/judgment.ts` (`AppealPunishment.duel`, `appealPrompt`), `supabase/functions/staff/appeal.ts` (the opened
 appeal's `details`; a ban with a duel is judged with no post read), and the tests beside them. `close_appeal` and
 `appeal_hearer` are not changed.
 
-Boundary: supabase/migrations/0509_play_ban_appeals.sql, engine/system/judgment.ts
+Boundary: supabase/migrations/0508_play_ban_appeals.sql, engine/system/judgment.ts
 
 Spec:
 
@@ -199,19 +199,19 @@ ladder ban's length are as if the play's ban had never been.
   says the four rulings of a ban and where the ruling is posted.
 - With no `duel`, the system prompt and the message are what they were, word for word `[holds]`.
 
-Acceptance: `supabase/tests/0509-play-ban-appeals.acceptance.sql`, `engine/system/appeal-duel.acceptance.test.ts`
+Acceptance: `supabase/tests/0508-play-ban-appeals.acceptance.sql`, `engine/system/appeal-duel.acceptance.test.ts`
 
 ## Task 5. The Banlist entry
 
 Model: sonnet
 PR: 5, after 4
 
-**Files:** `supabase/migrations/0510_play_ban_entries.sql` (new: `play_ban` owes an entry, `ban_entry_head`,
+**Files:** `supabase/migrations/0509_play_ban_entries.sql` (new: `play_ban` owes an entry, `ban_entry_head`,
 `pending_ban_entries`, `post_ban_entry`), `engine/system/banlist.ts` (`BanEntryInput.duel`, the prompt and the old
 voice's document), `supabase/functions/staff/banlist.ts` (an entry with a duel: no thread read, and its poster may be the
 Boss), `engine/rules/types.ts` and `engine/rules/instance.ts` (the two keys of `copy`), and the tests beside them.
 
-Boundary: supabase/migrations/0510_play_ban_entries.sql, engine/system/banlist.ts, engine/rules/instance.ts
+Boundary: supabase/migrations/0509_play_ban_entries.sql, engine/system/banlist.ts, engine/rules/instance.ts
 
 Spec:
 
@@ -252,7 +252,7 @@ ends its note in the card's name and the other side, with no `under`; with a nul
 note and the opening of the poster's line, with no post, and does not throw. With no `duel` both are what they were, word for
 word `[holds]`.
 
-Acceptance: `supabase/tests/0510-play-ban-entries.acceptance.sql`, `engine/system/banlist-duel.acceptance.test.ts`, `engine/rules/duel-copy.acceptance.test.ts`
+Acceptance: `supabase/tests/0509-play-ban-entries.acceptance.sql`, `engine/system/banlist-duel.acceptance.test.ts`, `engine/rules/duel-copy.acceptance.test.ts`
 
 ## Task 6. The cast
 

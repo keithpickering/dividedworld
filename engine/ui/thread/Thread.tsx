@@ -39,11 +39,12 @@ import { LensProvider } from '../cards/Lens.tsx';
 import { takeInOrigin } from '../spin/Origin.tsx';
 import { barMoves } from '../cards/discipline.ts';
 import { createPlays, effectCards, hydrate, keepingKeys, openingOf, readEffects, readRewinds, readSurface, rewindCards, rewoundOf, rereadSurfaces, TIMER_MOST, usePlays, useRewound } from '../cards/plays.ts';
+import { landingsOf } from '../cards/landings.ts';
 import { Composer, SystemBoardNote, type ComposerHandle } from '../composer/Composer.tsx';
 import { useKayfa } from '../context.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import { isPost } from '../../rules/types.ts';
-import type { Act, BoardName, Character, DemandProgress, EffectState, Id, MoveEnd, MoveNow, PageOrigin, ThreadListener, ThreadPage, ThreadSummary, Visit } from '../data/api.ts';
+import type { Act, BoardName, Character, DemandProgress, EffectState, Id, MoveEnd, MoveNow, PageOrigin, Rewind, ThreadListener, ThreadPage, ThreadSummary, Visit } from '../data/api.ts';
 import { pageList, useIsAdmin } from '../mini.tsx';
 import { useBoot } from '../boot.tsx';
 import { GlassHostCtx } from '../frame/glass-host.ts';
@@ -73,6 +74,9 @@ import { createPolls } from '../polls/store.ts';
 import { useShowOpenThread } from './open.tsx';
 import './thread.css';
 import { BoardButton } from '../button/BoardButton.tsx';
+
+/** The casters of the cards in these rewinds' pictures: people the screen must know by name, though no page may hold their play. */
+const picturedBy = (rewinds: readonly Rewind[]): (Id | null)[] => rewinds.flatMap((r) => r.picture?.layers.map((l) => l.act.character) ?? []);
 
 /** How long a reader's position settles before it is sent. */
 export const READ_DEBOUNCE_MS = 400;
@@ -491,6 +495,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     /* The plays a thread-reach card keeps on this page's posts after its time came with it, as the plays above them do. */
     const played = [...page.plays, ...page.above.map((x) => x.act), ...page.kept.map((x) => x.act)];
     hydrate(plays, played, page.states, page.releases, page.faces, page.surfaces, page.spent ?? [], page.counts, page.rewinds);
+    /* A picture's card may have worn off since and be on no page: its caster is read, so its Lens row has a name. */
+    void ensurePeople(picturedBy(page.rewinds));
     /* The origin of a spun thread, on the page that holds its first Act: the newer read's is kept (an answer asked before the one held is not taken, as for `above`), and a page without one leaves what is held.
        Its plays' saved states and releases are in the page's own lists; the box's store is given those of its plays. */
     let tookOrigin: PageOrigin | null = null;
@@ -552,8 +558,9 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     const over = { now: api.now(), keeps: keepingKeys(instance.cards), billedAt: billedAt.current };
     /* The origin's plays join the box's store and are billed here, once for this read and outside any render, from the tallies and spins this page just put in the thread's stores. */
     /* The ORIGIN post's rewind comes with the page, in the box's own store, so its first frame is already rewound. */
-    if (page.thread.originActId) originPlays.setRewinds(page.rewinds.filter((r) => r.post === page.thread.originActId));
     if (tookOrigin && page.thread.originActId) takeInOrigin(tookOrigin, page.thread.originActId, originPlays, tallies, spun, over, originPolls, ticket);
+    /* After the origin's plays, so a picture's card the box's page also holds is billed as any other (`setRewinds` keeps the rest unbilled). */
+    if (page.thread.originActId) originPlays.setRewinds(page.rewinds.filter((r) => r.post === page.thread.originActId));
     for (const post of posts) billPost(plays, post, spun, (play) => drawnOf(tallies.get(play), spunCount(spun.get(play)!)), over);
     let moved = false;
     /* The visited posts' authors for the page's outcome posts: from the page's own Acts where the visited post is on it, and the rest in one read for the whole page. */
@@ -990,7 +997,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
           void ensurePeople([a.character]).then(() => {
             plays.add([a], { arrived: true });
             /* A rewind that lands while the reader is here comes without its view: read once, kept by its play; the post shows as it was until it is in, then rewound (`readRewinds`). */
-            void readRewinds(api, plays, [a], rewinding, () => askCatchUp.current());
+            void readRewinds(api, plays, [a], rewinding, () => askCatchUp.current()).then(() => (a.targetActId === null ? undefined : ensurePeople(picturedBy(plays.get(a.targetActId).rewinds))));
             /* A veil on a post of this screen changes who wrote it (or what its row shows) for every reader: the page is read again, and the end is waited for. */
             const f = feedRef.current;
             if (isVeilPlay(a, veils) && a.targetActId !== null && (f.shown.has(a.targetActId) || f.held.has(a.targetActId))) { askCatchUp.current(); setVeilClock((n) => n + 1); }
@@ -1189,9 +1196,9 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     const a = feedRef.current.shown.get(id) ?? feedRef.current.held.get(id) ?? nestedBy(id)?.under.act;
     return a && a.seq !== null ? { thread: a.thread, seq: a.seq } : undefined;
   }, [nestedBy]);
-  /* The words a post shows now: its rewound version's while a rewind is live (Time Machine design, 4.4: a quote is of what the reader sees), else its own. */
+  /* The words a post shows now: its rewound version's while a rewind is live and has landed (Time Machine design, 4.4: a quote is of what the reader sees), else its own. */
   const keeps = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
-  const quote = useCallback((a: Act) => composer.current?.quote(a.id, text((rewoundOf(plays.get(a.id), api.now(), keeps)?.rewind.version ?? a).currentPayload.body)), [plays, api, keeps]);
+  const quote = useCallback((a: Act) => composer.current?.quote(a.id, text((rewoundOf(plays.get(a.id), api.now(), keeps, landingsOf(plays).state(a.id).withheld)?.rewind.version ?? a).currentPayload.body)), [plays, api, keeps]);
   /* Highlight-to-quote: a selection's words go in as typed, and the post is found by the number its article carries. */
   const quoteSelected = useCallback((a: Act, words: string) => composer.current?.quote(a.id, words, true), []);
   /* The page holding a post, read again and taken in as any read is (`absorb` nests what a play in force drew under its posts): the play form's, after a play found landed on a lost answer. */

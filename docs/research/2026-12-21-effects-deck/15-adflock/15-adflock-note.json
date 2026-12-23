@@ -1,0 +1,288 @@
+{
+ "playedAt": 1.2,
+ "play": "00000000-0000-4000-8000-000000000052",
+ "dealt": [
+  "DOWNLOAD MORE RAM",
+  "Hot Wigglers in your thread",
+  "Warning",
+  "Sponsored",
+  "Congratulations!!!",
+  "Cookies",
+  "Mod Bot (1 new message)",
+  "Rate your ad experience",
+  "Doctors HATE this card"
+ ],
+ "afterCta": [
+  "DOWNLOAD MORE RAM",
+  "Hot Wigglers in your thread",
+  "Warning",
+  "Sponsored",
+  "Congratulations!!!",
+  "Cookies",
+  "Mod Bot (1 new message)",
+  "Rate your ad experience",
+  "Doctors HATE this card",
+  "Sponsored"
+ ],
+ "afterHydra": [
+  "Hot Wigglers in your thread",
+  "Warning",
+  "Sponsored",
+  "Cookies",
+  "Mod Bot (1 new message)",
+  "Rate your ad experience",
+  "Sponsored",
+  "Warning"
+ ],
+ "id": "15-adflock",
+ "seed": "15-adflock",
+ "frames": 1338,
+ "fps": 60,
+ "length": 22.3,
+ "peak": 0.7469,
+ "wall": 278,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the post before the card lands",
+   "t": 1.2,
+   "file": ".runs/deck/stills/15-adflock-1.png"
+  },
+  {
+   "n": 2,
+   "label": "popup: the flock over the post",
+   "t": 6.233,
+   "file": ".runs/deck/stills/15-adflock-2.png"
+  },
+  {
+   "n": 3,
+   "label": "dodge: the × leapt away",
+   "t": 8.617,
+   "file": ".runs/deck/stills/15-adflock-3.png"
+  },
+  {
+   "n": 4,
+   "label": "spawn: the closed ad left another behind",
+   "t": 11.2,
+   "file": ".runs/deck/stills/15-adflock-4.png"
+  },
+  {
+   "n": 5,
+   "label": "dragged: the Wiggler pulled out by his title bar",
+   "t": 12.717,
+   "file": ".runs/deck/stills/15-adflock-5.png"
+  },
+  {
+   "n": 6,
+   "label": "wiggler: mad, turning red",
+   "t": 15.483,
+   "file": ".runs/deck/stills/15-adflock-6.png"
+  },
+  {
+   "n": 7,
+   "label": "wiggler: charging",
+   "t": 17.383,
+   "file": ".runs/deck/stills/15-adflock-7.png"
+  },
+  {
+   "n": 8,
+   "label": "wiggler: launched out of the post",
+   "t": 21.2,
+   "file": ".runs/deck/stills/15-adflock-8.png"
+  },
+  {
+   "n": 9,
+   "label": "the end: the empty window and the flock",
+   "t": 22.3,
+   "file": ".runs/deck/stills/15-adflock-9.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the sheet's picture and the line under it are seen clear",
+   "ok": true,
+   "t": 1.2
+  },
+  {
+   "label": "an ad popped onto the post",
+   "ok": true,
+   "t": 1.95
+  },
+  {
+   "label": "the whole flock arrived, one window at a time (1, 2, 3, 4, 5, 6, 7, 8, 9)",
+   "ok": true,
+   "t": 5.833
+  },
+  {
+   "label": "the deal is the seed's (DOWNLOAD MORE RAM, Hot Wigglers in your thread, Warning, Sponsored, Congratulations!!!, Cookies, Mod Bot (1 new message), Rate your ad experience, Doctors HATE this card)",
+   "ok": true,
+   "t": 5.833
+  },
+  {
+   "label": "no forbidden ad was ever up as the flock arrived",
+   "ok": true,
+   "t": 5.833
+  },
+  {
+   "label": "the plain ad's call to action is in reach",
+   "ok": true,
+   "t": 6.233
+  },
+  {
+   "label": "a press of a call to action opened one more ad",
+   "ok": true,
+   "t": 6.8
+  },
+  {
+   "label": "no forbidden ad was ever up once the call to action opened another",
+   "ok": true,
+   "t": 6.8
+  },
+  {
+   "label": "the plain ad's × is in reach",
+   "ok": true,
+   "t": 7.15
+  },
+  {
+   "label": "its × closed it",
+   "ok": true,
+   "t": 7.567
+  },
+  {
+   "label": "the × of the dodging ad is in reach (leap 1)",
+   "ok": true,
+   "t": 7.767
+  },
+  {
+   "label": "the × dodged: the window leapt away (leap 1)",
+   "ok": true,
+   "t": 8.617
+  },
+  {
+   "label": "the × of the dodging ad is in reach (leap 2)",
+   "ok": true,
+   "t": 8.617
+  },
+  {
+   "label": "the × dodged: the window leapt away (leap 2)",
+   "ok": true,
+   "t": 9.417
+  },
+  {
+   "label": "the third press closed it",
+   "ok": true,
+   "t": 9.95
+  },
+  {
+   "label": "the hydra ad's × is in reach",
+   "ok": true,
+   "t": 10.2
+  },
+  {
+   "label": "closing it spawned another: as many windows as before",
+   "ok": true,
+   "t": 11.2
+  },
+  {
+   "label": "the closed hydra window is gone",
+   "ok": true,
+   "t": 11.2
+  },
+  {
+   "label": "no forbidden ad was ever up once the hydra opened another",
+   "ok": true,
+   "t": 11.2
+  },
+  {
+   "label": "the Wiggler's title bar is in reach",
+   "ok": true,
+   "t": 11.2
+  },
+  {
+   "label": "the Wiggler's window was dragged by its title bar (-250, 175 px)",
+   "ok": true,
+   "t": 12.717
+  },
+  {
+   "label": "segment 2 is in reach",
+   "ok": true,
+   "t": 12.717
+  },
+  {
+   "label": "the hand is on segment 2 alone",
+   "ok": true,
+   "t": 13.167
+  },
+  {
+   "label": "1 of his segments is pink",
+   "ok": true,
+   "t": 13.3
+  },
+  {
+   "label": "segment 4 is in reach",
+   "ok": true,
+   "t": 13.4
+  },
+  {
+   "label": "the hand is on segment 4 alone",
+   "ok": true,
+   "t": 13.717
+  },
+  {
+   "label": "2 of his segments are pink",
+   "ok": true,
+   "t": 13.85
+  },
+  {
+   "label": "segment 1 is in reach",
+   "ok": true,
+   "t": 13.95
+  },
+  {
+   "label": "the hand is on segment 1 alone",
+   "ok": true,
+   "t": 14.283
+  },
+  {
+   "label": "3 of his segments are pink",
+   "ok": true,
+   "t": 14.417
+  },
+  {
+   "label": "segment 3 is in reach",
+   "ok": true,
+   "t": 14.517
+  },
+  {
+   "label": "the hand is on segment 3 alone",
+   "ok": true,
+   "t": 14.933
+  },
+  {
+   "label": "all four pressed: he gets mad, his head turns red",
+   "ok": true,
+   "t": 15.083
+  },
+  {
+   "label": "he broke out of his window and flew",
+   "ok": true,
+   "t": 20.85
+  },
+  {
+   "label": "his window is left empty, with his flower",
+   "ok": true,
+   "t": 21.4
+  },
+  {
+   "label": "no forbidden ad was ever up by the end",
+   "ok": true,
+   "t": 21.4
+  },
+  {
+   "label": "the 1.45 s from the play are not silent (RMS 0.1265)",
+   "ok": true,
+   "t": 22.3
+  }
+ ],
+ "errors": []
+}

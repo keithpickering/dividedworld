@@ -26,9 +26,19 @@
 }
 
 /*
- * The Draw tile: glass at the body's top right (the effect gives its left and top, the body's right edge and top, in px), a drawn can in the
- * color the reader picked last and the word Draw. A tile of the kit's size and focus.
+ * The Draw tile: glass at the right of the body's foot, level with the reactions row (the effect gives its right edge as its left, and its top, in px), a drawn
+ * can in the color the reader picked last and the word Draw. A tile of the kit's size and focus. `.kb-graffiti-foot` takes no room then. Where no place at the body's
+ * foot is clear (`data-kb-own-line`, tile.ts) it is a line of the tile's height under the words (the effect sets the height it measured), and keeps it while draw mode is open and no tile is drawn, so opening
+ * it changes no size.
  */
+.kb-graffiti-foot[data-kb-own-line] {
+  display: flex;
+  justify-content: flex-end;
+  box-sizing: content-box;
+  min-height: 44px;
+  padding-top: 8px;
+}
+
 /* The doubled class beats the thread's rule for what it lifts over ink (`[data-kb-content-area] [data-kb-over-ink]`: position relative), which left the tile in the flow below the words. */
 .kb-graffiti-draw.kb-graffiti-draw {
   position: absolute;
@@ -38,9 +48,9 @@
   gap: 0.5rem;
   box-sizing: border-box;
   min-height: 44px;
-  /* The tile's right edge is its left (translateX(-100%)), so its left margin is negative to leave it 8px inside the body's corner. */
-  margin: 8px 0 0 -8px;
+  margin: 0;
   padding: 0.2rem 0.9rem;
+  /* The tile's right edge is its left. */
   transform: translateX(-100%) skewX(var(--kb-glass-skew));
   border: 2px solid color-mix(in srgb, var(--kb-glass-text) 45%, transparent);
   background: var(--kb-glass-field);
@@ -55,6 +65,12 @@
   white-space: nowrap;
   overflow-wrap: normal;
   cursor: pointer;
+}
+
+/* On a line of its own it is in the flow, so nothing the line holds is under it. */
+.kb-graffiti-foot[data-kb-own-line] > .kb-graffiti-draw.kb-graffiti-draw {
+  position: relative;
+  transform: skewX(var(--kb-glass-skew));
 }
 
 .kb-graffiti-draw > * {
@@ -176,6 +192,16 @@
   color: var(--kb-glass-text);
   font-family: var(--kb-glass-font-body);
   z-index: 6;
+}
+
+/*
+ * The glass is dark over either theme, so the browser's own bar is its dark one whatever the system's scheme is. In forced colors the dock
+ * asks for nothing: it opts out of the browser's adjustment there (below), so a scheme set here would reach the reader's own palette.
+ */
+@media (forced-colors: none) {
+  .kb-graffiti-dock.kb-graffiti-dock {
+    color-scheme: dark;
+  }
 }
 
 /*
@@ -489,8 +515,15 @@
 
 .kb-graffiti-stencils {
   display: grid;
-  grid-template-columns: repeat(6, minmax(44px, 1fr));
+  grid-template-columns: repeat(4, minmax(44px, 1fr));
   gap: 6px;
+}
+
+/* The whole pack in one row where the dock is wide: a column for each stencil. */
+@media (min-width: 720px) {
+  .kb-graffiti-stencils {
+    grid-template-columns: repeat(7, minmax(44px, 1fr));
+  }
 }
 
 .kb-graffiti-stencil {

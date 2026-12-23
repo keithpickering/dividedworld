@@ -1230,12 +1230,9 @@ describe('Divided World\'s staff pictures', () => {
     expect(instanceUi.staffAvatars?.['fangame']?.square).toMatch(/fangame-square.*\.webp|^data:image\/webp/u);
     expect(instanceUi.staffAvatars?.['fangame']?.portrait).toMatch(/fangame-portrait.*\.webp|^data:image\/webp/u);
   });
-  test('every persona in the roster has both pictures, but those whose pictures are owed', () => {
-    // coolguy2003's pictures are owed (#2267): the owner let him ship without them (#2253), and the board draws him as any character with no avatar (engine/ui/data/staff-faces.ts).
-    const owed = ['coolguy'];
+  test('every persona in the roster has both pictures', () => {
     const faces = (key: string) => instanceUi.staffAvatars?.[key];
-    expect(roster.filter((key) => faces(key) === undefined), 'the personas with no pictures are the ones owed').toEqual(owed);
-    expect(roster.filter((key) => faces(key) !== undefined && (faces(key)!.square === undefined || faces(key)!.portrait === undefined)), 'no persona has one picture of the two').toEqual([]);
+    expect(roster.filter((key) => faces(key)?.square === undefined || faces(key)?.portrait === undefined)).toEqual([]);
   });
 });
 
@@ -1357,9 +1354,16 @@ describe('the cosmetics art files', () => {
   });
 
   test('each view\'s views.json size is its picture\'s own size: a WebP\'s header, an SVG\'s viewBox', () => {
-    let webps = 0;
-    let svgs = 0;
+    /* What each piece ships that is not five rendered views: the button is a line in profile, and a drawing has a front alone. */
+    const other: Record<string, { webp: number; svg: number }> = { button: { webp: 3, svg: 0 }, mustache: { webp: 0, svg: 1 }, shades: { webp: 0, svg: 1 } };
+    const read = (key: string, file: string) => {
+      const at = path.join(dir, 'gear', key, file);
+      return fs.existsSync(at) ? JSON.parse(fs.readFileSync(at, 'utf8')) as { model?: string; views?: string[] } : {};
+    };
+    /* A scripted piece, and each color of one, ships the views its spec.json lists. */
+    const owed = (key: string) => { const views = read(read(key, 'rig.json').model ?? key, 'spec.json').views; return views && { webp: views.length, svg: 0 }; };
     for (const key of Object.keys(gearUi)) {
+      const count = { webp: 0, svg: 0 };
       const shipped = JSON.parse(fs.readFileSync(path.join(dir, 'gear', key, 'views.json'), 'utf8')) as { views: Record<string, { width: number; height: number }> };
       for (const [view, size] of Object.entries(shipped.views)) {
         const webp = path.join(dir, 'gear', key, `${view}.webp`);
@@ -1369,18 +1373,36 @@ describe('the cosmetics art files', () => {
           const info = webpInfo(fs.readFileSync(webp));
           expect('fault' in info ? info.fault : null, `${key}/${view}.webp`).toBeNull();
           expect([size.width, size.height], `${key}/${view}.webp`).toEqual('fault' in info ? [] : [info.width, info.height]);
-          webps++;
+          count.webp++;
         } else {
           const box = /viewBox="\s*[\d.-]+[\s,]+[\d.-]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"/u.exec(fs.readFileSync(svg, 'utf8'));
           expect(box, `${key}/${view}`).not.toBeNull();
           expect([size.width, size.height], `${key}/${view}`).toEqual([Number(box![1]), Number(box![2])]);
-          svgs++;
+          count.svg++;
         }
       }
+      expect(count, `${key}'s pictures`).toEqual(other[key] ?? owed(key) ?? { webp: 5, svg: 0 });
     }
-    expect(webps, 'the ten caps and the Nostalgic Hat ship five WebP views each, and the button three').toBe(58);
-    expect(svgs, 'the two placeholders ship one SVG each').toBe(2);
     expect(fs.readdirSync(path.join(dir, 'gear')).filter((f) => f.endsWith('.svg')), 'no flat file of the old layout is left').toEqual([]);
+  });
+
+  test('a color ships the views of the piece it is made from, with the same default, and no rendered pivot was cut off at its picture\'s edge', () => {
+    const shipped = (key: string) =>
+      JSON.parse(fs.readFileSync(path.join(dir, 'gear', key, 'views.json'), 'utf8')) as { default: string; views: Record<string, { width: number; height: number; pivot: { x: number; y: number } }> };
+    for (const key of Object.keys(gearUi)) {
+      const { default: first, views } = shipped(key);
+      const rig = path.join(dir, 'gear', key, 'rig.json');
+      const model = fs.existsSync(rig) ? (JSON.parse(fs.readFileSync(rig, 'utf8')) as { model?: string }).model : undefined;
+      if (model !== undefined) {
+        const base = shipped(model);
+        expect([first, Object.keys(views).sort()], `${key}'s views against ${model}'s`).toEqual([base.default, Object.keys(base.views).sort()]);
+      }
+      /* The rig holds a pivot that falls outside a picture to its edge, where the piece would sit wrong on a portrait. */
+      for (const [view, { width, height, pivot }] of Object.entries(views)) {
+        const where = `${key}/${view}: its pivot, ${pivot.x},${pivot.y} of ${width}x${height}`;
+        expect(pivot.x > 0 && pivot.x < width && pivot.y > 0 && pivot.y < height, where).toBe(true);
+      }
+    }
   });
 
   test('each art file is a bare SVG: no script, no link, no event attribute', () => {

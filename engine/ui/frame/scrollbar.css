@@ -4,6 +4,12 @@
  * ones in every theme, as the toolbar's are. Every rule is scoped to the board: `:root:has(.kb-frame)` is the document's bar and
  * `.kb-frame` holds the boxes that scroll inside it, so the glass's pages keep the browser's own scrollbar.
  *
+ * Glass that stands in the frame and scrolls itself keeps the browser's own too: the phone hand's sheet (a `.kb-glass`) and a card's
+ * dock of tools (`data-kb-dock`, which a card sets on its dock). Each rule leaves those boxes out, and only those: a board box inside
+ * one (a code block in a hidden post's words) keeps the board's bar. The exception is in a `:where()`, so it adds no weight and a
+ * box's own rule for its bar (the hand's row of cards, which shows none) wins as before. Both boxes ask for the browser's dark bar
+ * where their look is written (`color-scheme: dark`), since the glass is dark over either theme.
+ *
  * Chromium and Safari draw this with ::-webkit-scrollbar, and Chromium ignores those rules on any element that has a
  * `scrollbar-color` or `scrollbar-width` set. So neither is set here outside the @supports branch below, which only a browser
  * without ::-webkit-scrollbar (Firefox) takes: it can set colors alone, so it gets the face-gray thumb on the light track and
@@ -43,25 +49,25 @@
 
 @supports selector(::-webkit-scrollbar) {
   :root:has(.kb-frame)::-webkit-scrollbar,
-  .kb-frame ::-webkit-scrollbar {
+  .kb-frame :where(:not(.kb-glass, [data-kb-dock]))::-webkit-scrollbar {
     width: 16px;
     height: 16px;
   }
   :root:has(.kb-frame)::-webkit-scrollbar-track,
-  .kb-frame ::-webkit-scrollbar-track {
+  .kb-frame :where(:not(.kb-glass, [data-kb-dock]))::-webkit-scrollbar-track {
     background: var(--kb-tb-white) var(--kb-sb-checker) 0 0 / 4px 4px;
   }
   :root:has(.kb-frame)::-webkit-scrollbar-thumb,
-  .kb-frame ::-webkit-scrollbar-thumb {
+  .kb-frame :where(:not(.kb-glass, [data-kb-dock]))::-webkit-scrollbar-thumb {
     background: var(--kb-sb-face);
     box-shadow: var(--kb-sb-bevel);
   }
   :root:has(.kb-frame)::-webkit-scrollbar-corner,
-  .kb-frame ::-webkit-scrollbar-corner {
+  .kb-frame :where(:not(.kb-glass, [data-kb-dock]))::-webkit-scrollbar-corner {
     background: var(--kb-sb-face);
   }
   :root:has(.kb-frame)::-webkit-scrollbar-button,
-  .kb-frame ::-webkit-scrollbar-button {
+  .kb-frame :where(:not(.kb-glass, [data-kb-dock]))::-webkit-scrollbar-button {
     display: block;
     width: 16px;
     height: 16px;
@@ -72,28 +78,28 @@
   }
   /* Single-button bars: the start button before the track, the end button after it; the doubled ones are not drawn. */
   :root:has(.kb-frame)::-webkit-scrollbar-button:vertical:start:decrement,
-  .kb-frame ::-webkit-scrollbar-button:vertical:start:decrement { background-image: var(--kb-sb-up); }
+  .kb-frame :where(:not(.kb-glass, [data-kb-dock]))::-webkit-scrollbar-button:vertical:start:decrement { background-image: var(--kb-sb-up); }
   :root:has(.kb-frame)::-webkit-scrollbar-button:vertical:end:increment,
-  .kb-frame ::-webkit-scrollbar-button:vertical:end:increment { background-image: var(--kb-sb-down); }
+  .kb-frame :where(:not(.kb-glass, [data-kb-dock]))::-webkit-scrollbar-button:vertical:end:increment { background-image: var(--kb-sb-down); }
   :root:has(.kb-frame)::-webkit-scrollbar-button:horizontal:start:decrement,
-  .kb-frame ::-webkit-scrollbar-button:horizontal:start:decrement { background-image: var(--kb-sb-left); }
+  .kb-frame :where(:not(.kb-glass, [data-kb-dock]))::-webkit-scrollbar-button:horizontal:start:decrement { background-image: var(--kb-sb-left); }
   :root:has(.kb-frame)::-webkit-scrollbar-button:horizontal:end:increment,
-  .kb-frame ::-webkit-scrollbar-button:horizontal:end:increment { background-image: var(--kb-sb-right); }
+  .kb-frame :where(:not(.kb-glass, [data-kb-dock]))::-webkit-scrollbar-button:horizontal:end:increment { background-image: var(--kb-sb-right); }
   :root:has(.kb-frame)::-webkit-scrollbar-button:vertical:start:increment,
-  .kb-frame ::-webkit-scrollbar-button:vertical:start:increment,
+  .kb-frame :where(:not(.kb-glass, [data-kb-dock]))::-webkit-scrollbar-button:vertical:start:increment,
   :root:has(.kb-frame)::-webkit-scrollbar-button:vertical:end:decrement,
-  .kb-frame ::-webkit-scrollbar-button:vertical:end:decrement,
+  .kb-frame :where(:not(.kb-glass, [data-kb-dock]))::-webkit-scrollbar-button:vertical:end:decrement,
   :root:has(.kb-frame)::-webkit-scrollbar-button:horizontal:start:increment,
-  .kb-frame ::-webkit-scrollbar-button:horizontal:start:increment,
+  .kb-frame :where(:not(.kb-glass, [data-kb-dock]))::-webkit-scrollbar-button:horizontal:start:increment,
   :root:has(.kb-frame)::-webkit-scrollbar-button:horizontal:end:decrement,
-  .kb-frame ::-webkit-scrollbar-button:horizontal:end:decrement {
+  .kb-frame :where(:not(.kb-glass, [data-kb-dock]))::-webkit-scrollbar-button:horizontal:end:decrement {
     display: none;
   }
 }
 
 @supports not selector(::-webkit-scrollbar) {
   :root:has(.kb-frame),
-  .kb-frame * {
+  .kb-frame :where(:not(.kb-glass, [data-kb-dock])) {
     scrollbar-color: var(--kb-win-face) var(--kb-win-light);
   }
 }

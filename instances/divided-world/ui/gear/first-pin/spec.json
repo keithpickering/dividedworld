@@ -1,0 +1,2 @@
+{"family":"pins","views":["front","three-quarter-left","three-quarter-right"],"default":"front","params":{"shape":"seal","size":[0.98,0.98],"scallops":18,"depth":0.048,"color":"#0038c8","dome":0.12,"layers":[
+{"name":"first","type":"text","text":"FIRST!","font":"Anton-Regular","box":[-0.02,0,1.38,0.74],"color":"#ffffff","glow":1.8,"stretch":1.5,"tracking":1.05,"bold":0.006,"tilt":9,"wire":0.026}]}}

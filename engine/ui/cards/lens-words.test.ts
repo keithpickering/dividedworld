@@ -5,7 +5,7 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { viewProblems, wordsProblems, sprungWords, springConditions, pierceWords, shortQuote, readCaughtFate, hiddenWords, lensAbout, LENS_BACK_ABOUT, pointWords, PRESENT_BACK, PRESENT_LABEL, PRESENT_TILE, REWIND_LEGEND, REWIND_NOTHING, STATUS_MAX_WORDS } from './lens-words.ts';
+import { viewProblems, wordsProblems, sprungWords, springConditions, pierceWords, cutByWords, shortQuote, readCaughtFate, hiddenWords, lensAbout, LENS_BACK_ABOUT, pointWords, PRESENT_BACK, PRESENT_LABEL, PRESENT_TILE, REWIND_LEGEND, REWIND_NOTHING, STATUS_MAX_WORDS } from './lens-words.ts';
 import { dayAndTime } from '../characters/format.ts';
 import type { Settings } from '../../rules/types.ts';
 import type { CardPlay, CardView } from './types.ts';
@@ -198,5 +198,15 @@ describe('lensAbout edge cases', () => {
   test('a kind that only starts like the back kind is a card key, not a back', () => {
     assert.equal(lensAbout([{ key: 'kb:card-backer', summary: 'Backer.' }], 'kb:card-backer', []), 'Backer.');
     assert.equal(lensAbout(cards, 'kb:card-backer', []), null);
+  });
+});
+
+describe('the article before a card\'s name', () => {
+  test('suits the name, in a pierce\'s line and a cut play\'s', () => {
+    assert.equal(pierceWords('Autocorrect'), 'Played on an Autocorrect');
+    assert.equal(pierceWords('Autocorrect', 'Force Field'), 'Played on an Autocorrect, past Force Field');
+    assert.equal(pierceWords('Cheap Shot'), 'Played on a Cheap Shot');
+    assert.equal(cutByWords('Overreaction'), 'Ended early by an Overreaction');
+    assert.equal(cutByWords('Buzzkill'), 'Ended early by a Buzzkill');
   });
 });

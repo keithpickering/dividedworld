@@ -142,6 +142,8 @@ export interface SearchPage<T> {
 
 /** One post that matched. `snippet` carries `<<` and `>>` around the matched words (`snippetParts`). */
 export interface PostHit {
+  /** Its character's square avatar now, a URL, or null where it has none. */
+  readonly face: string | null;
   readonly act: Id;
   readonly thread: Id;
   readonly title: string;
@@ -161,6 +163,8 @@ export interface PostHit {
 
 /** One thread that matched, once, with its best snippet. `matches` counts its matching posts to `SEARCH_MATCHES_CAP`; `matchesMore` says there were others. */
 export interface ThreadHit {
+  /** Its character's square avatar now, a URL, or null where it has none. */
+  readonly face: string | null;
   readonly act: Id;
   readonly thread: Id;
   readonly title: string;
@@ -989,6 +993,8 @@ export interface AdminKind {
 
 /** One award as the admin page lists it: to which character, in what words it was given, and whether it was taken back (a taken-back award stays listed, marked). Never which admin. */
 export interface AdminAward {
+  /** Its character's square avatar now, a URL, or null where it has none. */
+  readonly face: string | null;
   readonly award: Id;
   readonly trophy: string;
   readonly name: string;
@@ -1023,6 +1029,8 @@ export interface AdminAwardsCursor {
 
 /** A character's season standing and its place, as a page of the standings lists it (standings_page). */
 export interface Standing {
+  /** Its character's square avatar now, a URL, or null where it has none. */
+  readonly face: string | null;
   readonly character: Id;
   readonly name: string;
   /** Hundredths. */
@@ -1988,6 +1996,8 @@ export interface SeasonShown {
 }
 /** One of the season's top three (the reveal's Acts), with its final place and standing. Public; the server marks no one's own. */
 export interface SeasonResult {
+  /** Its character's square avatar now, a URL, or null where it has none. */
+  readonly face: string | null;
   readonly character: Id;
   readonly name: string;
   readonly place: number;
@@ -2004,6 +2014,8 @@ export interface SeasonFinished {
 }
 /** One row of a finished season's final table (`results_page`, 0099): the name as it was then, the place, the standing and what the player made public. */
 export interface SeasonResultRow {
+  /** Its character's square avatar now, a URL, or null where it has none. */
+  readonly face: string | null;
   readonly character: Id;
   readonly name: string;
   /**
@@ -2024,6 +2036,8 @@ export interface SeasonRecordRow {
 }
 /** A name a tally Act holds: a debut, or a Turn (with the class it left where its player announced that, and the class it took where announced). */
 export interface TallyName {
+  /** Its character's square avatar now, a URL, or null where it has none. */
+  readonly face: string | null;
   readonly character: Id;
   readonly name: string;
   readonly class: string | null;
@@ -2286,7 +2300,8 @@ export interface LogBan {
   readonly days: number;
   /** When it ends now: an appeal's ruling read in place of its own end. */
   readonly until: string;
-  readonly infraction: Id;
+  /** The infraction that filled the bar; null on a ban a play laid (`duel`), which no Mod filed and breaks no rule, so `rule` is null there too. */
+  readonly infraction: Id | null;
   readonly rule: string | null;
   readonly thread: Id;
   /** The verdict of the ruling on its appeal (`my_bans`, 0157); null with no ruling. */
@@ -2297,6 +2312,20 @@ export interface LogBan {
   readonly liftedAt: string | null;
   /** The key of the card whose play lifted it; null where none did. */
   readonly liftedCard: string | null;
+  /** The match a play's ban came from (`my_bans`' play columns, 0507), from the banned character's side; a ban from a full bar has none. */
+  readonly duel?: DuelFacts;
+}
+
+/** One match as one side reads it: the play, the card's key, the other side and its public name, and both sides' settled sums in the window, in hundredths, `own` the reading side's. */
+export interface DuelFacts { readonly play: Id; readonly card: string; readonly against: Id; readonly againstName: string; readonly own: number; readonly theirs: number }
+
+/**
+ * A decided duel on one of the player's characters (`my_duels`, 0513), one row for each side the player has. `startsAt` and `endsAt` are the settled window's, whose sums these are, and not the play's stated times,
+ * which a retuned settlement length can leave behind. `ban` and `until` are this side's ban and when it ends now, `againstUntil` the other side's; each is null where that side was not banned.
+ */
+export interface LogDuel extends DuelFacts {
+  readonly settlement: number; readonly startsAt: string; readonly endsAt: string; readonly character: Id;
+  readonly ban: Id | null; readonly until: string | null; readonly againstUntil: string | null;
 }
 
 /** A ban running on one of the player's characters: its Act (what an appeal names), when it ends, how long it was and the rule that filled the bar. */
@@ -2360,6 +2389,8 @@ export interface LogReport {
   readonly mod: string | null;
   /** Why its price went back, where it did. */
   readonly refund: ReportRefund | null;
+  /** Whether the verdict opened a visit (`my_reports.visit_opened`, 0505); null until it is heard. */
+  readonly visitOpened: boolean | null;
   /** The verdict's Act (`my_reports.verdict_act`, 0422); null until it is heard. */
   readonly answer: Id | null;
 }
@@ -2405,6 +2436,8 @@ export interface Log {
   readonly infractions: readonly LogInfraction[];
   /** The bans laid on the player's characters, by when each began (`my_bans`). */
   readonly bans: readonly LogBan[];
+  /** The caller's characters' decided duels, newest settlement first; a payload with none, or one older than 0513, leaves it out. */
+  readonly duels?: readonly LogDuel[];
   /** The filings that landed on a character that took the fall for one of the player's posts, by when each landed (`my_falls_taken`). Absent from a payload older than the card; read it as none. */
   readonly falls: readonly LogFall[];
   /** The staff moves of the player's characters into groups, by when each landed (`my_group_moves`). */
@@ -2646,6 +2679,24 @@ export interface Rewind {
   readonly post: Id;
   readonly at: string;
   readonly version: Act;
+  /**
+   * The cards that were up on the post at the point, each with the state it stood in then (rewind_view's `picture`, 0510_rewind_moments.sql), fixed
+   * as the rewind landed: `layers` are the picture's, `version` and `at` the rewind's own, `above` is empty and `recorded` true. Null for a rewind
+   * that has none.
+   */
+  readonly picture: PlayMoment | null;
+  /** The instance's anonymous stand-in where the picture holds a card with an author veil, else null. */
+  readonly standIn: Id | null;
+}
+
+/** A moment a rewind of a post may name (rewind_points, 0510_rewind_moments.sql): the Act it names, its time, what it is, and a play's card. */
+export interface RewindMoment {
+  readonly act: Id;
+  readonly at: string;
+  /** `first` is the post as first posted (the post's own Act, at its time plus the edit grace). */
+  readonly kind: 'first' | 'edit' | 'play';
+  /** The play's card key; null for the others. */
+  readonly card: string | null;
 }
 
 /* ------------------------------------------------------------- one call per screen ---- */
@@ -3282,6 +3333,8 @@ export interface KayfaApi {
   playMoment(play: Id): Promise<PlayMoment | null>;
   /** A rewind play's view (`Rewind`), read once when asked for; null for an id that is no rewind play on a post. Any signed-in reader may read it. */
   rewindView(play: Id): Promise<Rewind | null>;
+  /** The moments a rewind of a post may name, oldest first, at most 101; none for an id that is no post. The same for every signed-in reader. */
+  rewindPoints(post: Id): Promise<readonly RewindMoment[]>;
   /** A spin's moment (`PlayMoment`, 0351), read once when asked for; null for an id that is no spin, or a spin that names no post. Any signed-in reader may read it. */
   spinMoment(spin: Id): Promise<PlayMoment | null>;
   /** Debuted characters with their profiles; an id not among them (waiting, or none) is left out. */

@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { describe, expect, test } from 'vitest';
 import {
-  clipInset, gradientFillOpacity, isSkipped, judge, paletteOf, pixelStats, within, type Backing, type CeilingsFile, type GlassColors, type TextFact,
+  clipInset, contrastOn, gradientFillOpacity, isSkipped, judge, paletteOf, pixelStats, within, type Backing, type CeilingsFile, type GlassColors, type TextFact,
 } from './glass-text.ts';
 
 const glass = JSON.parse(readFileSync(new URL('../instances/divided-world/ui/glass.json', import.meta.url), 'utf8')) as GlassColors;
@@ -372,6 +372,24 @@ describe('a line in a pane', () => {
   test('a line a pane\'s kind has no worst for is judged as bare', () => {
     const none = { ...ceilings.characters!, panes: undefined };
     expect(judged(inPane(), 'characters', { ceilings: none })[0]).toMatch(/stands in no calm, in no pane and on no opaque well/);
+  });
+});
+
+describe('a color\'s contrast on its ground', () => {
+  const FIELD = '#161022';
+  test('an opaque color is measured as it is, whichever of the two is brighter', () => {
+    expect(contrastOn('#ffffff', '#000000')).toBeCloseTo(21, 5);
+    expect(contrastOn('rgb(0, 0, 0)', 'rgb(255, 255, 255)')).toBeCloseTo(21, 5);
+  });
+  test('a see-through color is measured as it is seen, not as its opaque self (the poison)', () => {
+    expect(contrastOn('#ffffff', FIELD)).toBeGreaterThan(15);
+    expect(contrastOn('rgb(255 255 255 / 0.3)', FIELD)).toBeLessThan(3);
+    expect(contrastOn('rgba(255, 255, 255, 0)', FIELD)).toBeCloseTo(1, 5);
+  });
+  test('a see-through ground, or no color at all, is refused by name', () => {
+    expect(() => contrastOn('#ffffff', 'rgba(0, 0, 0, 0.5)')).toThrow('a see-through ground: rgba(0, 0, 0, 0.5)');
+    expect(() => contrastOn('none', FIELD)).toThrow('no color: none');
+    expect(() => contrastOn('#ffffff', 'none')).toThrow('no color: none');
   });
 });
 

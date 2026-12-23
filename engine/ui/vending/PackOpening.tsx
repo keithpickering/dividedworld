@@ -47,7 +47,7 @@ import { PostcardBack, Postcard } from '../cards/Postcard.tsx';
 import { rarityName, type CardFace } from '../cards/faces.ts';
 import type { PackArtLook } from '../cards/types.ts';
 import { useKayfa } from '../context.tsx';
-import { withArticle } from '../characters/format.ts';
+import { withArticle } from '../copy-words.ts';
 import { GlassButton } from '../glass/Button.tsx';
 import { beat, deal, eased, landing, lift, pulse, stagger, staggerItem, tilt, toHand, turn, useFeel, type ActiveFeel, type MotionProps, type Rect } from '../glass/motion.ts';
 import { useLayer } from '../glass/layer.tsx';

@@ -189,7 +189,7 @@ function installFilm(stepped) {
   let nextId = 0;
   const raf = window.requestAnimationFrame.bind(window);
   const mediaProto = HTMLMediaElement.prototype, proto = HTMLVideoElement.prototype;
-  const nativePause = mediaProto.pause;
+  const nativePause = mediaProto.pause, nativeFrame = proto.requestVideoFrameCallback;
   const origBitmap = window.createImageBitmap.bind(window);
   const define = (target, name, descriptor) => Object.defineProperty(target, name, { configurable: true, ...descriptor });
 
@@ -284,6 +284,15 @@ function installFilm(stepped) {
     }, true);
   }
 
+  /* The page's videos whose source the browser has not shown a picture of yet: `freeze` waits for them (see there). */
+  const unshown = new WeakSet();
+  window.addEventListener('loadstart', (e) => {
+    const v = e.target;
+    if (!(v instanceof HTMLVideoElement)) return;
+    unshown.add(v);
+    nativeFrame.call(v, () => { unshown.delete(v); });
+  }, true);
+
   /* Where the page draws a held video that has a picture, it draws the picture. */
   const swap = (args) => args.map((x) => { if (x instanceof HTMLVideoElement) { const r = held.get(x); if (r && r.hasFrame) return r.canvas; } return x; });
   const hook = (target, name) => {
@@ -362,6 +371,8 @@ function installFilm(stepped) {
   };
 
   /** @type {any} */ (window).__kbFilm = {
+    /** How many videos in the document have a picture loaded that the browser has not shown yet (a sound file in a <video> has none to show). */
+    unshown: () => [...document.querySelectorAll('video')].filter((v) => unshown.has(v) && v.readyState >= 2 && v.videoWidth > 0).length,
     clip(url, fps, frames) { clipOf.set(url, { fps, frames }); for (const v of all) { const r = held.get(v); if (r.src === url) r.clip = clipOf.get(url); } },
     step(virtual) {
       const now = performance.now();
@@ -492,6 +503,11 @@ export function decodeClip(url, serve = {}) {
  * Chromium's launch flags for a profile folder; --no-sandbox is always among them (see the header). With `pointer: 'mouse'` the device
  * is a mouse: hover and a fine pointer match. It is a launch setting because Emulation.setEmulatedMedia ignores hover and pointer in
  * this Chromium (primaryHoverType 2 is hover, primaryPointerType 4 is fine, and the available types are the same).
+ *
+ * WaitForLateScrollEvents is off: with it, a frame begun while the page scrolls (a wheel on the frame before and on this one) has the
+ * renderer's compositor hold the frame for the scroll event until a deadline a third of a frame on. The deadline is a timer, the page's
+ * time is paused once its budget is spent, so it never comes and `beginFrame` is never answered. It happens only when the frame is begun
+ * before the event reaches the compositor, so it hung some takes and not others.
  */
 export function chromiumArgs(profile, { pointer = undefined } = {}) {
   return [
@@ -500,6 +516,7 @@ export function chromiumArgs(profile, { pointer = undefined } = {}) {
     ...(pointer === 'mouse' ? ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'] : []),
     '--enable-begin-frame-control', '--run-all-compositor-stages-before-draw', '--disable-new-content-rendering-timeout',
     '--disable-threaded-animation', '--disable-threaded-scrolling', '--disable-checker-imaging',
+    '--disable-features=WaitForLateScrollEvents',
     '--font-render-hinting=none', '--force-color-profile=srgb', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
     'about:blank',
   ];
@@ -555,9 +572,10 @@ export function pageScripts(init, score, film = false) {
  * method exists and nothing is added to the page. `score()` throws for a take whose score has a fault (`checkScore`).
  * `pointer: 'mouse'` makes the page's device a mouse (see `chromiumArgs`). `videos: 'film'` holds the page's videos on the film's clock
  * (see the header and `installFilm`); its script runs before every other of `init`, after the score's.
+ * `launch` is a test's seam: what opens the browser, `launchBrowser` unless a test passes a stand-in of the same shape.
  */
-export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], score = false, pointer: device = undefined, videos = undefined }) {
-  const { chrome, cdp, profile } = await launchBrowser({ pointer: device });
+export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], score = false, pointer: device = undefined, videos = undefined, frameTimeout = 30_000, launch = launchBrowser }) {
+  const { chrome, cdp, profile } = await launch({ pointer: device });
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', width: css.width, height: css.height, enableBeginFrameControl: true });
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const S = (method, params) => cdp.send(method, params, sessionId);
@@ -612,6 +630,25 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
   }
 
   const sent = (p) => { p.catch((e) => { errors.push(String(e)); }); };
+  /*
+   * A button, a key or the wheel waits in the renderer for a frame, and whatever is asked of the page meanwhile waits behind it. A frame asks the page
+   * things before it is begun (the mark, the videos), so these are held and sent only then, or the frame is never answered. A move does not wait and
+   * is sent at once, unless something is already held: then it is held too, so the events arrive in the order they were made.
+   */
+  const held = [];
+  /*
+   * The page's clock as an epoch time, in ms (`performance.timeOrigin + performance.now()`), kept from the freeze on: read once as the film starts and
+   * moved a frame with each frame. Once the page's time is the film's, every input event is stamped with it as it is sent (CDP's `timestamp`, seconds
+   * since the epoch), since an unstamped event is stamped with the wall clock: code that measures a gesture by its events' times (glitter's pickup,
+   * engine/ui/shine/flakes.ts) would see moves one frame apart as a quarter second apart on a heavy page, and lift nothing. Before the freeze the
+   * page's time is the wall's, and the browser's own stamp is right. Input made before `freeze()` and held into its frames (a key, say) is sent
+   * while `pageNow` is still unread and keeps the browser's stamp too: it lands before the film's first frame, where no gesture is measured.
+   */
+  let pageNow = null;
+  const input = (method, params, waits = true) => {
+    const send = () => sent(S(method, pageNow === null ? params : { ...params, timestamp: pageNow / 1000 }));
+    if (waits || held.length > 0) held.push(send); else send();
+  };
   const dt = 1000 / fps;
   /*
    * The frame clock, in ms of the machine's uptime, which is what the browser's own frame times are in: a frame time from long before
@@ -620,6 +657,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
   const base = uptime() * 1000 + 5_000, wall = Date.now();
   let ticks = base;
   let virtual = false;
+  let number = 0;          // the frames asked for since the page's time became the film's
   let last = null;         // the last picture, kept for a frame with no damage
   let pointer = { x: -100, y: -100, down: false };
 
@@ -646,12 +684,26 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     }
   }
 
+  /** `expired`, or a throw after `frameTimeout` ms on the wall: under the frame's time policy a fetch that never answers stops the page's time for good. */
+  async function budget(expired) {
+    let timer;
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`frame ${number}: the page's time did not move on in ${frameTimeout / 1000} s of wall clock: a network fetch may be pending`)), frameTimeout); });
+    try { await Promise.race([expired, late]); } finally { clearTimeout(timer); }
+  }
+
   /** One frame: a frame's worth of the page's time, then the draw; with `shoot`, the picture too. */
   async function frame(shoot) {
     if (virtual) {
+      number++;
       const done = cdp.once('Emulation.virtualTimeBudgetExpired', sessionId);
-      await S('Emulation.setVirtualTimePolicy', { policy: 'advance', budget: dt });
-      await done;
+      /*
+       * Not 'advance': under it, a frame in which the page starts a load (a fetch, a picture) runs up to 10 ms past its budget, and the overshoots
+       * add up, so the page's time runs ahead of the film's and a take's last sounds are stamped past its end. Under this policy each frame moves it
+       * by exactly dt.
+       */
+      await S('Emulation.setVirtualTimePolicy', { policy: 'pauseIfNetworkFetchesPending', budget: dt });
+      await budget(done);
+      if (pageNow !== null) pageNow += dt;
     }
     /* Before the film starts the frame clock keeps the wall clock's pace, so it is never behind a frame time the browser has taken. */
     ticks = virtual ? ticks + dt : Math.max(ticks + dt, base + (Date.now() - wall));
@@ -664,7 +716,13 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
       await S('Runtime.evaluate', { expression: `(() => { let m = document.getElementById('kb-hype-mark'); if (!m) { m = document.createElement('div'); m.id = 'kb-hype-mark'; Object.assign(m.style, { position: 'fixed', right: '0', bottom: '0', width: '2px', height: '2px', pointerEvents: 'none', zIndex: '2147483646' }); document.documentElement.append(m); } m.style.background = m.dataset.on ? 'rgba(0,0,0,0.004)' : 'rgba(0,0,0,0.008)'; if (m.dataset.on) delete m.dataset.on; else m.dataset.on = '1'; })()` });
     }
     if (videos === 'film') await stepVideos();
-    const r = await S('HeadlessExperimental.beginFrame', { frameTimeTicks: ticks, interval: dt, noDisplayUpdates: false, ...(shoot ? { screenshot: { format: 'jpeg', quality: 96 } } : {}) });
+    for (const send of held.splice(0)) send();
+    /*
+     * A frame nobody films before the film starts (the loading and settling frames) asks for no display update. With the haze's WebGL canvases on the software
+     * renderer, the Hot Debate look's display update of such a frame was never acknowledged, and beginFrame never answered (#2218: it needs the smoke's canvases,
+     * and stops with them gone or WebGL off; why Chromium never acknowledges it was not found). Nothing is read from such a frame, and the page's own frame still runs.
+     */
+    const r = await S('HeadlessExperimental.beginFrame', { frameTimeTicks: ticks, interval: dt, noDisplayUpdates: !shoot && !virtual, ...(shoot ? { screenshot: { format: 'jpeg', quality: 96 } } : {}) });
     if (shoot && r.screenshotData) last = Buffer.from(r.screenshotData, 'base64');
     return last;
   }
@@ -699,6 +757,11 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     } : {}),
     /** From here the page's time is the film's: it moves only when a frame is asked for. */
     async freeze() {
+      /*
+       * The browser needs the page's time to put up a video's first picture. With the clock stopped before it has, a frame asked for is
+       * never answered, or the page runs no animation frame (#2279), so the clock runs until each loaded video has shown one.
+       */
+      if (videos === 'film') await until('window.__kbFilm.unshown() === 0', { label: 'the first picture of each loaded video' });
       await S('Emulation.setVirtualTimePolicy', { policy: 'pause' });
       virtual = true;
       /*
@@ -712,6 +775,8 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
         /* Frames until the callback has run: a frame asked for before the page has heard the request runs no callback, and the answer would never come. */
         let got;
         const asked = evaluate('new Promise((r) => { requestAnimationFrame((t) => r(performance.now() - t)); })').then((v) => { got = v; });
+        /* Marked handled: if this throws first, the browser's closing rejects it, and that would be reported in place of the real error. */
+        asked.catch(() => {});
         for (let i = 0; got === undefined && i < 600; i++) { await frame(false); if (got === undefined) await sleep(4); }
         if (got === undefined) throw new Error('the page ran no animation frame in 600 frames');
         await asked;
@@ -741,6 +806,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
       for (let i = 0; i < 4; i++) await frame(false);
       left = await gap();
       if (Math.abs(left) > dt) throw new Error(`the frame's clock and the page's are ${left.toFixed(1)}ms apart after being set together`);
+      pageNow = await evaluate('performance.timeOrigin + performance.now()');
       return left;
     },
     /** A drawn arrow that follows the pointer (the page's CSP takes no style sheet, so it is styled through the CSSOM). */
@@ -762,30 +828,30 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
         for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { a.style.opacity = '1'; }, { capture: true, passive: true });
       })()`);
     },
-    /* Input is delivered with a frame, so its answer comes only once the next frame is asked for: none of the three waits for it. */
+    /* Input is delivered with a frame, so its answer comes only once the next frame is asked for: none of these waits for it. */
     async move(x, y) {
       pointer = { ...pointer, x, y };
-      sent(S('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: pointer.down ? 'left' : 'none', buttons: pointer.down ? 1 : 0, pointerType: 'mouse' }));
+      input('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: pointer.down ? 'left' : 'none', buttons: pointer.down ? 1 : 0, pointerType: 'mouse' }, false);
     },
     /** A turn of the wheel at the pointer: `dy` px down the page (up when it is less than 0). */
     async wheel(dy) {
-      sent(S('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pointer.x, y: pointer.y, deltaX: 0, deltaY: dy, button: 'none', buttons: 0, pointerType: 'mouse' }));
+      input('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pointer.x, y: pointer.y, deltaX: 0, deltaY: dy, button: 'none', buttons: 0, pointerType: 'mouse' });
     },
     /** One key pressed and released on the focused field, as a keyboard makes it (keydown, input, keyup); a shot spaces the keys of a text over its frames itself. */
     key(char) {
       const NAMED = { Enter: { code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }, ArrowDown: { code: 'ArrowDown', windowsVirtualKeyCode: 40 }, ArrowUp: { code: 'ArrowUp', windowsVirtualKeyCode: 38 }, Escape: { code: 'Escape', windowsVirtualKeyCode: 27 } };
       const named = NAMED[char];
       const down = named ? { key: char, ...named } : { key: char, text: char };
-      sent(S('Input.dispatchKeyEvent', { type: named && !named.text ? 'rawKeyDown' : 'keyDown', ...down }));
-      sent(S('Input.dispatchKeyEvent', { type: 'keyUp', key: down.key, ...(named ? { code: named.code, windowsVirtualKeyCode: named.windowsVirtualKeyCode } : {}) }));
+      input('Input.dispatchKeyEvent', { type: named && !named.text ? 'rawKeyDown' : 'keyDown', ...down });
+      input('Input.dispatchKeyEvent', { type: 'keyUp', key: down.key, ...(named ? { code: named.code, windowsVirtualKeyCode: named.windowsVirtualKeyCode } : {}) });
     },
     async press() {
       pointer.down = true;
-      sent(S('Input.dispatchMouseEvent', { type: 'mousePressed', x: pointer.x, y: pointer.y, button: 'left', buttons: 1, clickCount: 1, pointerType: 'mouse' }));
+      input('Input.dispatchMouseEvent', { type: 'mousePressed', x: pointer.x, y: pointer.y, button: 'left', buttons: 1, clickCount: 1, pointerType: 'mouse' });
     },
     async release() {
       pointer.down = false;
-      sent(S('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pointer.x, y: pointer.y, button: 'left', buttons: 0, clickCount: 1, pointerType: 'mouse' }));
+      input('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pointer.x, y: pointer.y, button: 'left', buttons: 0, clickCount: 1, pointerType: 'mouse' });
     },
     /** Closes the browser, waits for it to be gone and removes its profile folder. */
     async close() {

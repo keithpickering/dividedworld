@@ -18,6 +18,7 @@
  *                              an older version drawn inside the same article): skipped, and a selection that starts or ends in one
  *                              is no selection of the post.
  */
+import { unturned } from './body.ts';
 import { unitCovered, wordCovered, type CoveredAt } from './judge.ts';
 
 const SKIPPED = '[aria-hidden="true"], [hidden], [inert], .kb-visually-hidden, .kb-lens, cite.kb-quote-from, script, style, template, img, svg, video, iframe, audio, canvas';
@@ -87,7 +88,8 @@ export function shownWords(body: HTMLElement, range: Range, judge?: CoveredAt, r
     for (const child of el.childNodes) if (!shut || (child as Element).tagName === 'SUMMARY') walk(child);
     if (block) line();
   };
-  walk(body);
+  /* Judged with the row laid flat, as the words' covers are (judge.ts): a copy made while a fold swings the post open is of the words clear of the cover once it is open. */
+  if (judge) unturned(body, () => walk(body)); else walk(body);
   return out.replace(/^\n+/u, '').trimEnd();
 }
 

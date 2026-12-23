@@ -1,0 +1,95 @@
+{
+ "id": "24-stick-around",
+ "seed": "24-stick-around",
+ "frames": 856,
+ "fps": 60,
+ "length": 14.266666666666667,
+ "peak": 0.7606,
+ "wall": 270.7,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the post before the card",
+   "t": 0.35,
+   "file": ".runs/deck/stills/24-stick-around-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the play form",
+   "t": 3.65,
+   "file": ".runs/deck/stills/24-stick-around-2.png"
+  },
+  {
+   "n": 3,
+   "label": "the card lands",
+   "t": 5.05,
+   "file": ".runs/deck/stills/24-stick-around-3.png"
+  },
+  {
+   "n": 4,
+   "label": "the takeover",
+   "t": 11.033,
+   "file": ".runs/deck/stills/24-stick-around-4.png"
+  },
+  {
+   "n": 5,
+   "label": "the bar half full under the wheel",
+   "t": 12.067,
+   "file": ".runs/deck/stills/24-stick-around-5.png"
+  },
+  {
+   "n": 6,
+   "label": "broke free: back in the thread",
+   "t": 14.267,
+   "file": ".runs/deck/stills/24-stick-around-6.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the play form offers no sentence to pick (only the message)",
+   "ok": true,
+   "t": 3.35
+  },
+  {
+   "label": "the landing is over",
+   "ok": true,
+   "t": 5.45
+  },
+  {
+   "label": "the label has had its hold and gone",
+   "ok": true,
+   "t": 8.15
+  },
+  {
+   "label": "the reader is not yet held: the post is in its thread",
+   "ok": true,
+   "t": 8.15
+  },
+  {
+   "label": "the reader is pulled into the takeover",
+   "ok": true,
+   "t": 10.133
+  },
+  {
+   "label": "the view shows the post and the caster's sentence",
+   "ok": true,
+   "t": 11.033
+  },
+  {
+   "label": "the wheel filled the bar (seen up to 100%) and the reader is free",
+   "ok": true,
+   "t": 12.867
+  },
+  {
+   "label": "the reader is back in the thread, the post no longer holding them",
+   "ok": true,
+   "t": 13.367
+  },
+  {
+   "label": "the take has sound (peak 0.761)",
+   "ok": true,
+   "t": 14.267
+  }
+ ],
+ "errors": []
+}

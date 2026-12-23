@@ -3,7 +3,7 @@
  * before any segment is. It is not on the run sheet: `node tools/deck/shoot.mjs --segment proof --still`.
  *
  * `house` dark, a reader's seat (no `as`: a player who holds no character, so the HUD's own pane shows "Make a character"). Then:
- *   1. 0 to 4 s   the pointer glides across the first event's pane and along the HUD while the haze moves behind them. Asserted: the haze's loop is `ready` (its
+ *   1. 0 to 4 s   the pointer glides across a debut's pane (D-Guy's, on a post the take writes: no character of the world is new) and along the HUD while the haze moves behind them. Asserted: the haze's loop is `ready` (its
  *                 canvases are drawn, each saying the frame it last drew) at 0 s, 2 s and 4 s, and the three frames differ; the glass's light is written on the
  *                 pane under the pointer. Stills at 0 s, 2 s and 4 s.
  *   2. a Steel Chair lands, live, on post 2, played by Snuckles. Asserted: it draws as a solid (the renderer is a software one, so the page's `softwareAllowed()`
@@ -20,6 +20,7 @@ import { glide } from '../../hype/pointer.mjs';
 import { renderScore } from '../render-score.mjs';
 import { readWav } from '../wav.mjs';
 import { OUT, SERVE } from '../stage.mjs';
+import { writePost } from '../take.mjs';
 import { thrownObject } from '../thrown.mjs';
 
 export const stage = { look: 'house', mode: 'dark' };
@@ -33,6 +34,15 @@ export async function take(deck) {
   const F = deck.fps;
   const frames = [];
   const say = (m) => console.log(`  ... @${deck.t.toFixed(2)}s ${m}`);
+
+  /* A pane of the glass on the page: D-Guy's first post draws its debut's band, brought to where the pointer goes. */
+  const { seq } = await writePost(deck, { seat: 'tweener', key: 'proof-own-1', body: 'It hums for me too.' });
+  await cam.evaluate(`(() => {
+    const before = document.getElementById('post-${seq}').previousElementSibling;
+    const pane = before.matches('.kb-glass-pane') ? before : before.querySelector('.kb-glass-pane');
+    const r = pane.getBoundingClientRect();
+    document.scrollingElement.scrollTop += r.top + r.height / 2 - 490;
+  })()`);
 
   await deck.start();
 
@@ -57,7 +67,7 @@ export async function take(deck) {
   };
 
   const legs = [
-    { from: { x: 1500, y: 300 }, to: { x: 560, y: 470 }, at: [0, 1.1] },   // in from the right edge onto the first event's pane
+    { from: { x: 1500, y: 300 }, to: { x: 560, y: 470 }, at: [0, 1.1] },   // in from the right edge onto the debut's pane
     { from: { x: 560, y: 470 }, to: { x: 900, y: 520 }, at: [1.1, 2.0] },  // across the pane
     { from: { x: 900, y: 520 }, to: { x: 1095, y: 735 }, at: [2.0, 3.0] }, // down onto the HUD's Menu button
     { from: { x: 1095, y: 735 }, to: { x: 330, y: 700 }, at: [3.0, 4.0] }, // along the HUD
@@ -204,7 +214,7 @@ export async function after(deck, { score, wav }) {
   deck.assert(`the pause is logged at film time too (${pauses.length > 0 ? rel(pauses[0]).toFixed(3) : 'none: the clip played to the film\'s end'})`, pauses.length === 0 || (rel(pauses[0]) > from && rel(pauses[0]) <= deck.t + 0.1));
   const span = [from + 0.3, Math.min(to, from + 1.8)];
   /* The same score with the media's events taken out: what is left in the span is the hiss and whatever else the page played. */
-  const bare = `${OUT}/proof-without-clip.wav`;
+  const bare = `${OUT}/proof.without-clip.wav`; // named `<id>.<what>` so shoot.mjs's clearTake removes it with the take
   await renderScore({ ...score, events: score.events.filter((e) => e.op !== 'media') }, { length: deck.t, out: bare, serve: SERVE });
   const without = readWav(bare);
   const withClip = wav.rms(span[0], span[1]), hiss = without.rms(span[0], span[1]);

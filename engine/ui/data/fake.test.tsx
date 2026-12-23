@@ -26,6 +26,9 @@ import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS } from '../../rules/pronouns.t
 import { localReaction } from '../../rules/emoji.ts';
 import { outcomeQuote } from '../../bbcode/outcome-quote.ts';
 
+/** not_banned's words (0104), the time rounded up to the minute. */
+const bannedWords = (ms: number): string => `this character is banned until ${refusalTime(new Date(Math.ceil(ms / 60_000) * 60_000).toISOString())}; the ban ends by itself then, and it holds only this character, not your other characters`;
+
 const settings: Settings = {
   walletCap: 600, vote: 10, halving: 0.5, revealPerk: 0.2, debateDays: 3, reactionCap: 3, postEffects: 8, crowdPayEach: 2, crowdFloor: 2, crowdPayMost: 10, charactersPerPlayer: 3,
   settlementCron: '17 8 * * *', viewCountCron: '41 * * * *', settlementLength: { unit: 'day', count: 1 },
@@ -2229,9 +2232,9 @@ describe('a finished season\'s results and its announcements', () => {
   test('resultsPage is the final table by place, then name, 50 to a page, with the name as it was then; a page past the end is empty', async () => {
     const { fake, boFace, anaFace, anaHeel, opener } = ended();
     expect(await fake.resultsPage(1, 1)).toEqual([
-      { character: boFace, name: 'Bo Face', place: 1, standing: 900, shown: [] },
-      { character: anaFace, name: 'Ana Face', place: 2, standing: 400, shown: [{ kind: 'reveal', act: opener, at: new Date(at(3)).toISOString(), class: 'face', was: null }] },
-      { character: anaHeel, name: 'Ana Heel (then)', place: 3, standing: 100, shown: [] },
+      { character: boFace, name: 'Bo Face', place: 1, standing: 900, face: null, shown: [] },
+      { character: anaFace, name: 'Ana Face', place: 2, standing: 400, face: null, shown: [{ kind: 'reveal', act: opener, at: new Date(at(3)).toISOString(), class: 'face', was: null }] },
+      { character: anaHeel, name: 'Ana Heel (then)', place: 3, standing: 100, face: null, shown: [] },
     ]);
     expect(await fake.resultsPage(1, 0)).toHaveLength(3);
     expect(await fake.resultsPage(1, 2)).toEqual([]);
@@ -2325,8 +2328,8 @@ describe('a finished season\'s results and its announcements', () => {
     const [later, landing] = items;
     expect(later).toMatchObject({ count: 1, season: 1, debuts: [], turns: [{ character: anaHeel, name: 'Ana Heel', class: null, was: null }] });
     expect(landing).toMatchObject({ count: 3, season: 1, thread: expect.any(String), seq: 1, at: new Date(at(5, 8)).toISOString() });
-    expect(landing!.debuts).toEqual([{ character: anaFace, name: 'Ana Face', class: 'face', was: null }, { character: anaHeel, name: 'Ana Heel', class: null, was: null }]);
-    expect(landing!.turns).toEqual([{ character: boFace, name: 'Bo Face', class: 'face', was: 'heel' }]);
+    expect(landing!.debuts).toEqual([{ character: anaFace, name: 'Ana Face', class: 'face', was: null, face: null }, { character: anaHeel, name: 'Ana Heel', class: null, was: null, face: null }]);
+    expect(landing!.turns).toEqual([{ character: boFace, name: 'Bo Face', class: 'face', was: 'heel', face: null }]);
     const crowd = world();
     const who = crowd.fake.seed.account('crowd');
     for (let i = 0; i < 25; i++) crowd.fake.seed.debutHistory(crowd.fake.seed.character(who, `D${String(i).padStart(2, '0')}`, 'face'), { at: at(7, 8) });
@@ -2352,6 +2355,21 @@ describe('a finished season\'s results and its announcements', () => {
       { act: turn, character: boFace, at: new Date(at(6, 8)).toISOString(), was: 'heel' },
       { act: quiet, character: boFace, at: new Date(at(7, 8)).toISOString(), was: null },
     ]);
+  });
+
+  test('a Roster Report entry\'s Turns and an announcement\'s names carry the face their character has when the news is read', async () => {
+    const { fake, anaFace, boFace, anaHeel, thread } = ended();
+    const boss = fake.seed.staff('roster-boss', 'Roster Boss', 'boss', { at: at(1) });
+    const post = fake.seed.staffPost(boss, thread, 'The Turns are in.', { at: at(29, 9) });
+    fake.seed.rosterEntry(post, [{ character: anaFace, name: 'Ana Face', class: 'face', was: null }, { character: boFace, name: 'Bo Face', class: null, was: null }], { at: at(29, 9), count: 2 });
+    fake.seed.announce(anaHeel, 'turn', { at: at(29, 10), was: 'face' });
+    fake.seed.avatar(anaFace, { square: 'ana.webp' });
+    const items = await fake.seasonNews();
+    expect(items.find((n) => n.kind === 'roster')?.turns.map((t) => [t.character, t.face])).toEqual([[anaFace, 'ana.webp'], [boFace, null]]);
+    expect(items.filter((n) => n.kind === 'tally').flatMap((n) => n.turns).map((t) => [t.character, t.face])).toEqual([[anaHeel, null]]);
+    /* An avatar given after the news was last read is the face the next read gives. */
+    fake.seed.avatar(anaHeel, { square: 'heel.webp' });
+    expect((await fake.seasonNews()).filter((n) => n.kind === 'tally').flatMap((n) => n.turns).map((t) => t.face)).toEqual(['heel.webp']);
   });
 
   test('standingsCount is the number of debuted characters, as the standings list them', async () => {
@@ -3443,7 +3461,7 @@ describe('a card set face down, a ward and a trap, as the server holds them', ()
     const until = fake.clock.now() + 24 * 3_600_000;
     const visit = fake.seed.visit(fake.seed.staff('mod', 'Mod Bot', 'mod'), opener);
     fake.seed.ban(anaFace, until, { infraction: fake.seed.infraction(visit) });
-    expect(await fake.takeBack(anaFace, set.id)).toMatchObject({ ok: false, error: `this character is banned until ${new Date(until).toISOString()}; the ban ends by itself then` });
+    expect(await fake.takeBack(anaFace, set.id)).toMatchObject({ ok: false, error: bannedWords(until) });
   });
 
   test('a back whose time passes unsprung is back in the hand, and one that sprang is not', async () => {
@@ -5226,7 +5244,7 @@ describe('a drive and its gifts, refused and split as the database does', () => 
     expect(await fake.donate(anaFace, drive, 0)).toMatchObject({ ok: false, field: 'amount' });
     const until = fake.clock.now() + 24 * 3_600_000;
     fake.seed.ban(anaFace, until, { infraction: fake.seed.infraction(fake.seed.visit(fake.seed.staff('mod', 'Mod Bot', 'mod'), opener)) });
-    expect(await fake.donate(anaFace, drive, 10)).toMatchObject({ ok: false, error: `this character is banned until ${new Date(until).toISOString()}; the ban ends by itself then` });
+    expect(await fake.donate(anaFace, drive, 10)).toMatchObject({ ok: false, error: bannedWords(until) });
     fake.clock.advance(8 * DAY);
     expect(await fake.donate(anaFace, drive, 10)).toMatchObject({ ok: false });
   });
@@ -7051,6 +7069,20 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
       const visitActs = async () => (await w.fake.movesLog('s-mod')).rows.filter((r) => r.kind === 'visit');
       return { ...w, mod, file, visited, visitActs };
     };
+    test('the log says whether the verdict opened a visit: false with no post to visit, true with one, null for a report not heard', async () => {
+      const w = backfireWorld();
+      const opened = async () => (await w.fake.log()).reports[0]!.visitOpened;
+      expect(await w.visited()).toBeNull();
+      expect(await opened()).toBe(false);
+      w.fake.clock.advance(1000);
+      w.fake.seed.post(w.thread, w.anaFace, 'Something to visit');
+      expect(await w.visited()).not.toBeNull();
+      expect(await opened()).toBe(true);
+      w.fake.clock.advance(1000);
+      w.fake.seed.judging({ report: 'failed' });
+      expect(await w.fake.fileReport(w.anaFace, w.post, 'rude')).toMatchObject({ ok: false });
+      expect(await opened()).toBeNull();
+    });
     test('visits the reporter\'s latest post by its date, not the one written last', async () => {
       const w = backfireWorld();
       const latest = w.fake.seed.post(w.thread, w.anaFace, 'Dated now');
@@ -7250,7 +7282,7 @@ describe('a card that replies, and a play that keeps (0348_post_under.sql and th
     expect(await w.fake.playCard('line-cutter', w.boFace, w.ids[2]!, {}, '', undefined, undefined, undefined, { body: 'Hi.' })).toEqual(refused('you do not play that character'));
     const until = w.fake.clock.now() + 24 * 3_600_000;
     w.fake.seed.ban(w.anaFace, until, { infraction: w.fake.seed.infraction(w.fake.seed.visit(w.fake.seed.staff('mod', 'Mod Bot', 'mod'), w.ids[0]!)) });
-    expect(await play('Hi.')).toEqual(refused(`this character is banned until ${new Date(until).toISOString()}; the ban ends by itself then`));
+    expect(await play('Hi.')).toEqual(refused(bannedWords(until)));
     w.fake.clock.advance(2 * DAY);
     const system = fake0System(w);
     expect(await play('Hi.', 'line-cutter', system)).toEqual(refused('only the staff post here; spin a thread from what they said'));
@@ -7269,7 +7301,7 @@ describe('a card that replies, and a play that keeps (0348_post_under.sql and th
     const w = replyWorld();
     const until = w.fake.clock.now() + 24 * 3_600_000;
     w.fake.seed.ban(w.anaFace, until, { infraction: w.fake.seed.infraction(w.fake.seed.visit(w.fake.seed.staff('mod', 'Mod Bot', 'mod'), w.ids[0]!)) });
-    const banned = refused(`this character is banned until ${new Date(until).toISOString()}; the ban ends by itself then`);
+    const banned = refused(bannedWords(until));
     const play = (body: string) => w.fake.playCard('line-cutter', w.anaFace, w.ids[2]!, {}, '', undefined, undefined, undefined, { body });
     /* A body that is not text, empty or too long is the act function's, before any database check. */
     /* A play with no reply is refused in the card's own words (e8cb9431). */
@@ -8654,8 +8686,8 @@ describe('a rewind: a card that shows a post as it was and freezes it (0413_rewi
   const frozen = (ends: string) => `this post's Clock turns away cards up to rare until ${refusalTime(ends)}`;
   const PICK = 'pick a point from this post\'s History';
   /** Ana's post, edited past the grace so its first version is a point; Bo plays the cards. */
-  async function setup() {
-    const fake = createFake({ instance: world });
+  async function setup(instanceOf: Instance = world) {
+    const fake = createFake({ instance: instanceOf });
     const ana = fake.seed.account('ana');
     const bo = fake.seed.account('bo');
     const boss = fake.seed.account('boss', { admin: true });
@@ -8770,6 +8802,187 @@ describe('a rewind: a card that shows a post as it was and freezes it (0413_rewi
     await played(s);
     s.fake.clock.advance(DAY + MINUTE);
     expect((await s.fake.playCard('blot', s.boFace, s.opener, {}, '')).ok).toBe(true);
+  });
+
+  /** The layers of a rewind's picture as [play, saved state]. */
+  const pictured = async (s: Setup, id: string) => (await s.fake.rewindView(id))!.picture!.layers.map((l) => [l.act.id, l.state?.state ?? null]);
+  const rewindTo = async (s: Setup, to: string) => must(await s.fake.playCard('clock', s.boFace, s.opener, { to }, ''));
+  const saveOn = async (s: Setup, play: string, v: number) => {
+    s.fake.signInAs(s.ana);
+    must(await s.fake.saveEffect(play, s.anaFace, { v }));
+    s.fake.signInAs(s.bo);
+  };
+  const editTo = async (s: Setup, words: string) => {
+    s.fake.signInAs(s.ana);
+    must(await s.fake.edit(s.opener, s.anaFace, words));
+    s.fake.signInAs(s.bo);
+    return (await s.fake.history(s.opener)).at(-1)!.id;
+  };
+  const blotOn = (s: Setup, options?: Parameters<typeof s.fake.seed.card>[3]) => s.fake.seed.card(s.boFace, s.opener, 'blot', { message: '', ...options });
+
+  test('the picture has a state copied at an edit and saved over since, and one copied when a back was set or sprung', async () => {
+    for (const copy of ['edit', 'set', 'spring'] as const) {
+      const s = await setup();
+      s.fake.clock.advance(MINUTE);
+      const a = blotOn(s);
+      await saveOn(s, a, 1);
+      s.fake.clock.advance(MINUTE);
+      let point: string;
+      if (copy === 'edit') point = await editTo(s, 'Third.');
+      else {
+        const back = s.fake.seed.set(s.anaFace, s.opener, 'snare');
+        if (copy === 'spring') {
+          s.fake.clock.advance(MINUTE);
+          await saveOn(s, a, 2);
+          s.fake.clock.advance(MINUTE);
+          s.fake.seed.spring(back);
+        }
+        s.fake.clock.advance(MINUTE);
+        /* No moment of its own, so the back's is the newest copy. */
+        point = blotOn(s, { unrecorded: true });
+      }
+      s.fake.clock.advance(MINUTE);
+      await saveOn(s, a, 9);
+      const rw = await rewindTo(s, point);
+      expect((await pictured(s, rw.id)).find(([id]) => id === a)?.[1], copy).toEqual({ v: copy === 'spring' ? 2 : 1 });
+    }
+  });
+
+  test('a copy a spin kept does not count', async () => {
+    const s = await setup();
+    s.fake.clock.advance(MINUTE);
+    const a = blotOn(s);
+    const onAna = s.fake.seed.reach(s.boFace, 'character', s.anaFace, 'blot', { post: s.opener });
+    s.fake.clock.advance(MINUTE);
+    await saveOn(s, a, 1);
+    s.fake.signInAs(s.ana);
+    const spun = must(await s.fake.spin(onAna, s.anaFace, 'Spun', 'Spun words.', undefined, s.opener));
+    expect((await s.fake.spinMoment(spun.act.id))!.layers.find((l) => l.act.id === a)?.state?.state).toEqual({ v: 1 });
+    s.fake.signInAs(s.bo);
+    s.fake.clock.advance(MINUTE);
+    /* A play with no moment of its own keeps no copy, so the spin's is the only one of the first save. */
+    const b = blotOn(s, { unrecorded: true });
+    s.fake.clock.advance(MINUTE);
+    await saveOn(s, a, 9);
+    const rw = await rewindTo(s, b);
+    expect((await pictured(s, rw.id)).find(([id]) => id === a)?.[1]).toBeNull();
+  });
+
+  test('nothing is copied when the grace ends: a card saved inside it and again later has no state as first posted', async () => {
+    const s = await setup();
+    const fresh = s.fake.seed.post(s.thread, s.anaFace, 'Fresh.');
+    const a = s.fake.seed.card(s.boFace, fresh, 'blot', { message: '' });
+    await saveOn(s, a, 1);
+    s.fake.clock.advance(5 * MINUTE);
+    await saveOn(s, a, 2);
+    const rw = must(await s.fake.playCard('clock', s.boFace, fresh, { to: fresh }, ''));
+    expect(await pictured(s, rw.id)).toEqual([[a, null]]);
+  });
+
+  test('a play up to exactly the point is not in the picture; one played at it, or one that runs out after it, is', async () => {
+    const s = await setup();
+    s.fake.clock.advance(MINUTE);
+    const t = s.fake.clock.now();
+    const ran = blotOn(s, { at: t - MINUTE, ends: new Date(t).toISOString() });
+    const later = blotOn(s, { at: t - MINUTE, ends: new Date(t + MINUTE).toISOString() });
+    const there = blotOn(s, { at: t });
+    const point = blotOn(s, { at: t, id: '00000000-0000-4000-8000-0000000000aa' });
+    s.fake.clock.advance(5 * MINUTE);
+    const rw = await rewindTo(s, point);
+    const ids = (await pictured(s, rw.id)).map(([id]) => id);
+    expect(ids).not.toContain(ran);
+    expect(ids).toEqual(expect.arrayContaining([later, there, point]));
+  });
+
+  test('a box opened before the point is over then: it is a moment of its own, and in no later picture', async () => {
+    const box = { ...blot, key: 'box', name: 'Box', wraps: true as const, stack: 1 };
+    const s = await setup({ ...world, cards: [...world.cards, box] });
+    s.fake.seed.cards(s.bo, { box: 1, blot: 1, clock: 1 });
+    s.fake.clock.advance(MINUTE);
+    const wrapped = must(await s.fake.playCard('box', s.boFace, s.opener, {}, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: 'blot', config: {}, how: 'give' }));
+    s.fake.clock.advance(MINUTE);
+    s.fake.signInAs(s.ana);
+    must(await s.fake.openGift(wrapped.id));
+    s.fake.signInAs(s.bo);
+    s.fake.clock.advance(MINUTE);
+    const point = blotOn(s);
+    s.fake.clock.advance(MINUTE);
+    await editTo(s, 'Third.');
+    expect((await s.fake.rewindPoints(s.opener)).map((m) => m.act)).toContain(wrapped.id);
+    const rw = await rewindTo(s, point);
+    expect((await pictured(s, rw.id)).map(([id]) => id)).toEqual([point]);
+  });
+
+  test('a Gimmick cut before the point is in no picture and is a moment of its own; one cut after the point stays in it', async () => {
+    const cutter = { ...blot, key: 'ctest', name: 'Cut Test', rarity: 'rare' as const, cuts: { upTo: 'rare' as const }, validateConfig: (c: unknown) => ok(c as { play: string }) };
+    for (const when of ['before', 'after'] as const) {
+      const s = await setup({ ...world, cards: [...world.cards, cutter] });
+      s.fake.seed.cards(s.bo, { ctest: 1, clock: 1 });
+      s.fake.clock.advance(MINUTE);
+      s.fake.signInAs(s.ana);
+      const up = must(await s.fake.useCard('tonic', s.anaFace, s.opener, {}, ''));
+      s.fake.signInAs(s.bo);
+      const cut = async () => {
+        s.fake.clock.advance(MINUTE);
+        must(await s.fake.playCard('ctest', s.boFace, s.opener, { play: up.id }, ''));
+      };
+      if (when === 'before') await cut();
+      s.fake.clock.advance(MINUTE);
+      const point = blotOn(s);
+      if (when === 'after') await cut();
+      s.fake.clock.advance(MINUTE);
+      await editTo(s, 'Third.');
+      expect((await s.fake.rewindPoints(s.opener)).map((m) => m.act), when).toContain(up.id);
+      const rw = await rewindTo(s, point);
+      expect((await pictured(s, rw.id)).map(([id]) => id), when).toEqual(when === 'before' ? [point] : [up.id, point]);
+    }
+  });
+
+  test('a state saved at exactly the point counts, and an edit saved exactly as the grace ends is inside it', async () => {
+    const s = await setup();
+    s.fake.clock.advance(MINUTE);
+    const a = blotOn(s);
+    const at = s.fake.clock.now() + MINUTE;
+    s.fake.clock.advance(MINUTE);
+    await saveOn(s, a, 1);
+    const b = blotOn(s, { at, unrecorded: true });
+    s.fake.clock.advance(MINUTE);
+    await editTo(s, 'Third.');
+    const rw = await rewindTo(s, b);
+    expect((await pictured(s, rw.id))[0]).toEqual([a, { v: 1 }]);
+
+    const fresh = s.fake.seed.post(s.thread, s.anaFace, 'Fresh.');
+    const edge = s.fake.seed.edit(fresh, s.anaFace, 'Fresh, fixed.', { at: Date.parse((await s.fake.act(fresh))!.createdAt) + 2 * MINUTE });
+    expect(await s.fake.playCard('clock', s.boFace, fresh, { to: edge }, '')).toEqual(refused('that version was saved in the edit grace window, so it is part of the post as first posted', 'config'));
+  });
+
+  test('a rewind card landed with no point has no picture to show', async () => {
+    const s = await setup();
+    s.fake.clock.advance(MINUTE);
+    const seeded = s.fake.seed.card(s.boFace, s.opener, 'clock', { message: '' });
+    expect(await s.fake.rewindView(seeded)).toBeNull();
+  });
+
+  test('a play whose write is refunded after the rewind landed leaves the picture', async () => {
+    const scribe = { ...blot, key: 'scribe', name: 'Scribe', writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] as string[] }) } };
+    const s = await setup({ ...world, cards: [...world.cards, scribe] });
+    s.fake.clock.advance(MINUTE);
+    const a = s.fake.seed.card(s.boFace, s.opener, 'scribe', { message: '' });
+    s.fake.clock.advance(MINUTE);
+    const b = blotOn(s);
+    s.fake.clock.advance(MINUTE);
+    await editTo(s, 'Third.');
+    const rw = await rewindTo(s, b);
+    expect((await pictured(s, rw.id)).map(([id]) => id)).toEqual([a, b]);
+    s.fake.seed.text(a, (await s.fake.history(s.opener)).at(-1)?.id ?? s.opener, { failed: true });
+    expect((await pictured(s, rw.id)).map(([id]) => id)).toEqual([b]);
+  });
+
+  test('rewindPoints answers no moment for an id that is no post', async () => {
+    const s = await setup();
+    const a = blotOn(s);
+    expect(await s.fake.rewindPoints(a)).toEqual([]);
+    expect(await s.fake.rewindPoints('00000000-0000-4000-8000-00000000ffff')).toEqual([]);
   });
 
   test('an edit during the rewind lands, and rewindView still gives the version at the point', async () => {
@@ -9685,5 +9898,86 @@ describe('a move\'s end carries the count it ended on (0493), whichever way it e
     const now = (await w.fake.movesNow([w.move]))[0]!;
     expect(now.end).toMatchObject({ act: ended, why: 'superseded', by: 'boss' });
     expect(now.keep).not.toBeNull();
+  });
+});
+
+/* What keeps a card out of a rewind's moments and pictures (issue #2439), beyond the Time Machine's acceptance tests. */
+describe('what is no moment of a rewind and no part of a picture', () => {
+  const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
+    key, name: key, alignment: 'salty', rarity: 'common', reaches: ['post'], playPrice: () => 0, validateConfig: (c) => ok(c ?? {}), canApply: () => ok(undefined), ...extra,
+  });
+  const rewinding: Instance = {
+    ...instance,
+    cards: [
+      rules('brief', { lasts: { unit: 'minute', count: 10 } }),
+      rules('dim', { lasts: { unit: 'day', count: 1 }, veil: 'totals' }),
+      rules('pen', { validateState: (s) => ok(s as Record<string, unknown>), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 10, frame: () => ({ prompt: '', stop: [] }) } }),
+      rules('clock', { rarity: 'rare', lasts: { unit: 'minute', count: 30 }, rewind: { upTo: 'rare' } }),
+    ],
+  };
+  const PICK = 'pick a point from this post\'s History';
+
+  function rewindWorld() {
+    const fake = createFake({ instance: rewinding });
+    const ana = fake.seed.account('ana');
+    const bo = fake.seed.account('bo');
+    const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
+    const boFace = fake.seed.character(bo, 'Bo Face', 'face');
+    const { act: post } = fake.seed.thread('general', anaFace, 'Hello', 'The first words.');
+    fake.seed.cards(bo, { clock: 5 });
+    const wait = (minutes: number) => { fake.clock.advance(minutes * MINUTE); };
+    const play = (card: string, ends?: number) => fake.seed.card(boFace, post, card, { message: '', ...(ends === undefined ? {} : { ends: new Date(fake.clock.now() + ends * MINUTE).toISOString() }) });
+    const edit = async (words: string) => { fake.signInAs(ana); expect((await fake.edit(post, anaFace, words)).ok).toBe(true); return (await fake.history(post)).at(-1)!.id; };
+    const rewindTo = (to: string) => { fake.signInAs(bo); return fake.playCard('clock', boFace, post, { to }, ''); };
+    const picture = async (to: string) => {
+      const done = await rewindTo(to);
+      if (!done.ok) throw new Error(done.error);
+      return (await fake.rewindView(done.value.id))!;
+    };
+    const moments = async () => (await fake.rewindPoints(post)).map((m) => m.act);
+    return { fake, post, wait, play, edit, rewindTo, picture, moments };
+  }
+
+  test('a rewind that has ended is never a moment and never in a later picture', async () => {
+    const w = rewindWorld();
+    w.wait(3);
+    await w.edit('The second words.');
+    w.wait(3);
+    const first = await w.rewindTo(w.post);
+    if (!first.ok) throw new Error(first.error);
+    w.wait(40);
+    const later = w.play('brief', 10);
+    w.wait(1);
+    await w.edit('The third words.');
+    w.wait(1);
+    expect(await w.moments()).not.toContain(first.value.id);
+    expect(await w.rewindTo(first.value.id)).toMatchObject({ ok: false, error: PICK });
+    expect((await w.picture(later)).picture!.layers.map((l) => l.act.id)).not.toContain(first.value.id);
+  });
+
+  test('a play refunded before the rewind is no moment', async () => {
+    const w = rewindWorld();
+    w.wait(3);
+    const pen = w.play('pen');
+    w.fake.seed.text(pen, w.post, { failed: true });
+    w.wait(3);
+    await w.edit('The second words.');
+    w.wait(1);
+    expect(await w.moments()).not.toContain(pen);
+    expect(await w.rewindTo(pen)).toMatchObject({ ok: false, error: PICK });
+  });
+
+  test('only an author veil gives a stand-in', async () => {
+    const w = rewindWorld();
+    w.wait(3);
+    w.play('dim');
+    w.wait(3);
+    const point = await w.edit('The second words.');
+    w.wait(3);
+    await w.edit('The third words.');
+    w.wait(1);
+    const view = await w.picture(point);
+    expect(view.picture!.layers).toHaveLength(1);
+    expect(view.standIn).toBeNull();
   });
 });

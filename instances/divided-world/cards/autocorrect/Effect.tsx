@@ -17,8 +17,9 @@
  *   its gloss lit by the page's one light as a quiet shine host.
  *
  * Measuring happens on mount, when the post's box resizes, when fonts are ready and when the post has a new version, never per
- * frame and never on a pointer move. Pieces belong to the screen and are never saved; what is saved is in shares of a strip
- * (autocorrect.ts), which each screen cuts at its own line breaks (tape.ts `piecesOf`).
+ * frame and never on a pointer move. A post with no size (a fold over it is shut) is not measured, and its tape stays as it lay;
+ * one a fold is swinging open is measured with its row laid flat (`unturned`). Pieces belong to the screen and are never saved;
+ * what is saved is in shares of a strip (autocorrect.ts), which each screen cuts at its own line breaks (tape.ts `piecesOf`).
  *
  * **The hands** (hands.ts; design sections 6 to 8). A piece takes a pointer: the author picks an end, pulls, rolls the tape up at
  * the peel line and may tear it; a reader peeks, folding the tape back from an end as a flap in perspective, and everything a
@@ -46,6 +47,7 @@ import { forgedList, forgedSet } from '../../../../engine/bbcode/quoted.ts';
 import { visibleText } from '../../../../engine/bbcode/visible.ts';
 import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
 import { LOST_ANSWER, type Answer } from '../../../../engine/ui/data/api.ts';
+import { unturned } from '../../../../engine/ui/cards/body.ts';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { motionReduced } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
@@ -1099,6 +1101,8 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
     if (!host || world.current.redrawn) return;
     const { strips: all, stacks: groups, loaded: before, rooms: have, whole: haveWhole, key } = world.current;
     const hostRect = host.getBoundingClientRect();
+    /* No size: a fold over the post is shut. The tape stays as it lay, and the observer asks again when the post is opened. */
+    if (hostRect.width <= 0) return;
     const base = Number.parseFloat(getComputedStyle(host).fontSize) || 16;
     const ruler = rulerOf();
     const marker = (scale: number) => `${(base * MARKER * scale).toFixed(2)}px "Gochi Hand", cursive`;
@@ -1282,7 +1286,8 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
    */
   const layout = useCallback(() => {
     waits('layout', true);
-    try { measure(); } catch (error) { waits('layout', false); throw error; }
+    /* A fold opening over the post gives it its size back while the row is turned nearly edge on, so the boxes are read with the row laid flat. */
+    try { if (box.current) unturned(box.current, measure); } catch (error) { waits('layout', false); throw error; }
     if (outcome.current === 'done') waits('layout', false);
   }, [measure, waits]);
   useEffect(() => { if (laid) waits('layout', false); }, [laid, waits]);

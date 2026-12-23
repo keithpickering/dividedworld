@@ -37,9 +37,14 @@
       {
         "post": "00000000-0000-4000-8000-00000000000c",
         "real": true
+      },
+      {
+        "post": "kick-me-own-1",
+        "real": false,
+        "author": "roboto"
       }
     ],
-    "beats": "The sign slaps onto the top border; boot prints"
+    "beats": "The sign slaps onto the top border of the seat's own post (Kick Me is a Gimmick on the player's own post, #2244); readers boo and groan it and the sign splotches; Salty casts on it are handed back, each leaving a boot print"
   },
   {
     "id": "03-autocorrect",
@@ -68,7 +73,7 @@
   {
     "id": "04-feelin-fab",
     "card": "feelin-fab",
-    "look": "blue-steel",
+    "look": "hot-rod",
     "play": false,
     "seat": "wholesome",
     "examples": [
@@ -117,7 +122,7 @@
   {
     "id": "06-steel-chair",
     "card": "steel-chair",
-    "look": "hot-rod",
+    "look": "blue-steel",
     "play": false,
     "seat": "roboto",
     "examples": [
@@ -145,7 +150,7 @@
         "real": true
       }
     ],
-    "beats": "All four objects on four posts (chair, can, ladder, extinguisher), then three chairs on one post"
+    "beats": "All four objects on four posts (chair, can, ladder, extinguisher), then the first post comes back into view with three chairs already on it, thrown in turn"
   },
   {
     "id": "07-whodunnit",
@@ -265,6 +270,7 @@
   {
     "id": "13-glitter-bomb",
     "card": "glitter-bomb",
+    "world": "snapshot",
     "look": "hot-rod",
     "play": false,
     "seat": "tweener",
@@ -274,29 +280,20 @@
     ],
     "posts": [
       {
-        "post": "glitter-own-1",
-        "real": false,
-        "author": "tweener"
-      },
-      {
-        "post": "00000000-0000-4000-8000-00000000000b",
+        "post": "00000000-0000-4000-a000-00000000002e",
         "real": true
       },
       {
-        "post": "glitter-own-2",
-        "real": false,
-        "author": "tweener"
-      },
-      {
-        "post": "00000000-0000-4000-8000-00000000000d",
+        "post": "00000000-0000-4000-a000-00000000002f",
         "real": true
       }
     ],
-    "beats": "The burst; the pointer drags glitter down the page past the character's other posts. The bombed character is the seat: its two posts, written for the deck, are the ones the glitter passes; the real posts between them are other characters'."
+    "beats": "Reply Guy casts it on Spritey from the first of its two posts, which is the whole thread. The burst goes off on that post, and the pointer drags glitter down over the second, where it bursts again."
   },
   {
     "id": "14-this",
     "card": "this",
+    "world": "snapshot",
     "look": "house",
     "mode": "light",
     "play": true,
@@ -308,15 +305,16 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000f",
+        "post": "00000000-0000-4000-a000-000000000031",
         "real": true
       }
     ],
-    "beats": "Phrase and words picked; the highlighter swipe and the note, three on one post"
+    "beats": "Phrase and words picked through the play form; the highlighter swipe and the note, then two more players' THISes, three on one post, and the post on the screen of a reader who cast none (Hotel Mario's)."
   },
   {
     "id": "15-adflock",
     "card": "adflock",
+    "world": "snapshot",
     "look": "minimal-green",
     "play": false,
     "seat": "accountant",
@@ -329,11 +327,11 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000011",
+        "post": "00000000-0000-4000-a000-000000000012",
         "real": true
       }
     ],
-    "beats": "Ads arrive with their popup sounds, close, dodge and spawn more; one is dragged by its title bar; the reader presses the Wiggler's segments red until he gets mad."
+    "beats": "Over the Wiggler sheet: ads arrive with their popup sounds, open another when pressed, close, dodge and spawn more; the Wiggler's ad is the one toy; it is dragged by its title bar, and its segments are pressed red until he gets mad and breaks out."
   },
   {
     "id": "16-time-machine",
@@ -356,6 +354,7 @@
   {
     "id": "17-console-slog",
     "card": "console-slog",
+    "world": "snapshot",
     "look": "minimal-green",
     "play": false,
     "seat": "roboto",
@@ -364,33 +363,39 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000d",
+        "post": "00000000-0000-4000-a000-000000000019",
         "real": true
       }
     ],
-    "beats": "Keys mashed until the post is typed out"
+    "beats": "The post typed out one slow key at a time, then faster; a tired stop loses the rhythm, and keys are mashed to the end"
   },
   {
     "id": "18-present-for-you",
     "card": "present-for-you",
+    "world": "snapshot",
     "look": "fan-site",
     "play": false,
     "seat": "wholesome",
     "examples": [
-      "unwrap"
+      "unwrap",
+      "splat"
     ],
+    "looks": {
+      "splat": {
+        "look": "hot-rod"
+      }
+    },
     "posts": [
       {
-        "post": "present-own-1",
-        "real": false,
-        "author": "wholesome"
+        "post": "00000000-0000-4000-a000-00000000002f",
+        "real": true
       },
       {
-        "post": "00000000-0000-4000-8000-00000000000a",
+        "post": "00000000-0000-4000-a000-00000000000f",
         "real": true
       }
     ],
-    "beats": "From the author's seat: the unwrap"
+    "beats": "From the author's seat: a box left on the post, the question, the unwrap and the gift; then the same on another author's post, where the box holds a Whoops! that ruins it"
   },
   {
     "id": "19-you-were-saying",
@@ -510,25 +515,20 @@
         "real": true
       }
     ],
-    "beats": "Sentence picked; the reader is pulled into the takeover and breaks free with a hard scroll"
+    "beats": "Played with the card's own sentence; the reader is pulled into the takeover and breaks free with a hard scroll"
   },
   {
     "id": "pile-up",
     "cards": [
-      "graffiti",
-      "whoops",
-      "steel-chair",
       "feelin-fab",
       "autocorrect",
-      "hot-box",
+      "graffiti",
+      "whoops",
       "its-curtains",
-      "tune-it-out"
+      "tune-it-out",
+      "below-the-fold"
     ],
     "alternates": [
-      {
-        "card": "below-the-fold",
-        "replaces": "its-curtains"
-      },
       {
         "card": "adflock",
         "replaces": "tune-it-out"

@@ -1,0 +1,7 @@
+{
+  "family": "neckwear",
+  "params": { "shape": "necktie", "color": [2.7, 1.8, 0] },
+  "views": ["front", "three-quarter-left", "three-quarter-right"],
+  "default": "front",
+  "worn": "neck"
+}

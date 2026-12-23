@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { Ago, Byline, CharacterLink, ago, useSignedIn, Who } from './mini.tsx';
+import { Ago, Byline, CharacterLink, ago, Mini, useSignedIn, Who } from './mini.tsx';
 import type { Character } from './data/api.ts';
 import { useKayfa } from './context.tsx';
 import { widthOf } from './test-width.ts';
@@ -170,4 +170,17 @@ test('Byline with link draws one link holding the avatar; with link={false} none
   plain.unmount();
   renderInWorld(<Byline character={undefined} id={null} link />);
   expect(screen.queryAllByRole('link')).toHaveLength(0);
+});
+
+test('Mini draws the picture it is given before the character\'s own, and a given null is the letter', () => {
+  const toad = { id: 'c1', avatarSquare: 'own.webp' } as Character;
+  const pic = (src?: string | null) => {
+    const { container, unmount } = renderInWorld(<Mini character={toad} name="Toad" {...(src === undefined ? {} : { src })} />);
+    const said = container.querySelector('.kb-mini img')?.getAttribute('src') ?? container.querySelector('.kb-mini')!.textContent;
+    unmount();
+    return said;
+  };
+  expect(pic('given.webp')).toBe('given.webp');
+  expect(pic(null)).toBe('T');
+  expect(pic()).toBe('own.webp');
 });

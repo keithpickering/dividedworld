@@ -10,11 +10,15 @@
  * the words are what a player reads. They are a story of their own because they fill more than the board's first page.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useEffect, useState } from 'react';
+import { BootProvider } from '../boot.tsx';
+import { useKayfa } from '../context.tsx';
 import { Page } from '../glass/Page.tsx';
 import { cardOf, classOf, type World } from '../story.tsx';
 import { LoadedAlerts } from '../loaded.tsx';
-import type { Id } from '../data/api.ts';
+import type { Boot, Id } from '../data/api.ts';
 import { storyWork } from '../story-moves.ts';
+import { STORY_FACES } from '../story-faces.ts';
 
 /** The card played on the post. */
 const PLAYED = '4d-chess';
@@ -34,6 +38,9 @@ function boardWorld(...[fake, instance]: Parameters<World>) {
   const spritey = seed.character(me, 'Spritey', cls);
   const gloomba = seed.character(friend, 'Gloomba', other);
   const quoter = seed.character(bo, 'Thwomp', cls);
+  /* Faces for the player's Mrs. Hooligan and Spritey; Pipewrench has none, so its tags show a letter in every story. */
+  seed.avatar(hooligan, { square: STORY_FACES.red });
+  seed.avatar(spritey, { square: STORY_FACES.green });
   /* The card played on the post, by key, so a card added later to the instance's list changes no row. */
   const card = cardOf(instance.cards, PLAYED).key;
   seed.settle({ at: utc(2, 8, 17) - 60_000, ledger: [{ character: pipewrench, reason: `${cls}.story`, amount: 42 }, { character: hooligan, reason: `${other}.story`, amount: 10 }] });
@@ -70,10 +77,11 @@ const rulings: World = (fake, instance) => {
   const at = (minute: number) => utc(2, 9, minute);
   const mine = (kind: 'ruling' | 'cardEnded' | 'cardOnYours' | 'gift' | 'conduct', sub: string | null, act: Id, character: Id, minute: number) => seed.alert(me, { kind, ...(sub === null ? {} : { sub }), act, character, at: at(minute) });
   const filed = seed.post(splat.thread, pipewrench, 'Posting again, and again.', { at: utc(2, 9, 0) });
+  /* Written before the ban below, since a banned character posts nothing. */
+  const shielded = seed.post(splat.thread, pipewrench, 'This one was spared.', { at: utc(2, 9, 0) });
   const warning = seed.infraction(seed.visit(mod, filed, { at: utc(2, 9, 1) }), { points: 3, at: utc(2, 9, 2) });
   mine('ruling', 'warning', warning, pipewrench, 20);
   mine('ruling', 'ban', seed.ban(pipewrench, utc(5, 9), { infraction: warning, days: 3, at: utc(2, 9, 3) }), pipewrench, 21);
-  const shielded = seed.post(splat.thread, pipewrench, 'This one was spared.', { at: utc(2, 9, 4) });
   seed.card(quoter, shielded, fall.key, { at: utc(2, 9, 5) });
   mine('ruling', 'fallTaken', seed.infraction(seed.visit(mod, shielded, { at: utc(2, 9, 6) }), { at: utc(2, 9, 7) }), pipewrench, 22);
   const report = seed.report(pipewrench, seed.post(ink.thread, gloomba, 'Words that broke a rule.', { at: utc(2, 9, 8) }), 'This breaks the spirit of the board.', { at: utc(2, 9, 9) });
@@ -103,9 +111,12 @@ const rulings: World = (fake, instance) => {
   signIn(fake, me);
 };
 
-/** The screen at /alerts, in its page shell. */
+/** The screen at /alerts, in its page shell, with boot read and provided as the app provides it: a row's character tag takes its face from boot. */
 function AlertsStory() {
-  return <Page surface="settings"><LoadedAlerts /></Page>;
+  const { api } = useKayfa();
+  const [boot, setBoot] = useState<Boot | null>(null);
+  useEffect(() => { void storyWork(api.boot()).then(setBoot); }, [api]);
+  return <BootProvider boot={boot}><Page surface="settings"><LoadedAlerts /></Page></BootProvider>;
 }
 
 const meta: Meta<typeof AlertsStory> = {
