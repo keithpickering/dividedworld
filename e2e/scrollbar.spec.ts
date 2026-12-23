@@ -215,7 +215,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   });
 }
 
-/* In forced colors the reader's own palette says light or dark, so neither box asks for a scheme there. Chromium draws both alike, so the computed value is what is read. */
+/* In forced colors the reader's own palette says light or dark, so neither box asks for a scheme there. The computed value is what is read: Chromium shows the difference only in a selection. */
 test.describe('in forced colors', () => {
   test.use({ viewport: { width: 390, height: 420 }, forcedColors: 'active', reducedMotion: 'reduce' });
 
