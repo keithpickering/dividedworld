@@ -194,7 +194,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   }, [wraps, api, account]);
   /* How the card is played (the card mechanic's design, section 1; the face-down Moves design, section 8). */
   const how = rules ? playOf(rules) : 'cast';
-  /* Read on every render: a play landing on the post meanwhile (live) changes what it can take. The plays that hold a place in the stack, as the server counts it: a spent fall holds its place, though it draws no layer. */
+  /* Read on every render until Play is pressed (`still`): a play landing on the post meanwhile (live) changes what it can take. The plays that hold a place in the stack, as the server counts it: a spent fall holds its place, though it draws no layer. */
   const homePlays = useStill(still, usePlays(target.plays, home));
   const version = useStill(still, usePostVersion(home));
   const carried = stackPlays(homePlays.plays, api.now());
@@ -417,7 +417,6 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       closing.current = true;
       onPlayed(); return;
     }
-    still.current = false;
     setAgain(true);
     setRefusal(`${words === null ? 'No answer came back.' : sentence(words, names)} ${looked ? `Your play is not on the ${beyond?.reach ?? 'post'} yet.` : `The ${beyond?.reach ?? 'post'} could not be checked for it.`} Press “${verb} again anyway” to ${verb.toLowerCase()} it again.`);
   };

@@ -15,12 +15,18 @@ import { Frame } from '../frame/Frame.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { hudKey } from '../player.tsx';
 import { renderIn, testCutter, testInstance } from '../test-world.tsx';
-import type { PlayTarget } from './play.tsx';
+import { usePlay, type PlayControls, type PlayTarget } from './play.tsx';
 import { PlayForm } from './PlayForm.tsx';
 import { createPlays } from './plays.ts';
 import type { CardUi } from './types.ts';
 
 vi.mock('./Landing.tsx', () => ({ Landing: () => null }));
+/* The version a post is at reaches the form from the page's tails, which only a drawn post reads: here the test says it. */
+const version = vi.hoisted(() => { const heard = new Set<() => void>(); return { now: null as string | null, heard, put(v: string | null) { this.now = v; for (const l of heard) l(); } }; });
+vi.mock('./tails.ts', async (real) => {
+  const { useSyncExternalStore } = await import('react');
+  return { ...(await real<object>()), usePostVersion: () => useSyncExternalStore((l) => { version.heard.add(l); return () => { version.heard.delete(l); }; }, () => version.now) };
+});
 vi.setConfig({ testTimeout: 20_000 });
 
 const DAY = 86_400_000;
@@ -33,6 +39,8 @@ const rules: CardRules[] = [
   /* One to a post, and dearer by 0.10 for each play the post carries: its own landing changes the rule's answer, the price and the wallet. */
   card('tap', 'Tap', { playPrice: (_settings, _target, _config, effects) => 25 + 10 * (effects?.length ?? 0) }),
   card('note', 'Note', { stack: 3 }),
+  /* It draws, and is cleared for the version of the post its saved state names. */
+  card('ink', 'Ink', { stack: 3, drawsEffect: { cleared: (state) => ({ version: (state as { version: string }).version }) } }),
   card('clock', 'Clock', { rarity: 'rare', lasts: { unit: 'day', count: 1 }, rewind: { upTo: 'rare' } }),
   reaching('sparkle', 'Sparkle', 'character'),
   reaching('rumble', 'Rumble', 'board'),
@@ -40,7 +48,7 @@ const rules: CardRules[] = [
   reaching('needle', 'Needle', 'character', { play: 'use', gimmick: { kind: 'pierce', upTo: 'uncommon' } }),
   testCutter,
 ];
-const instance: Instance = { ...testInstance, cards: rules, settings: { ...testInstance.settings, economy: { 'test.price': 100 } } };
+const instance: Instance = { ...testInstance, cards: rules, settings: { ...testInstance.settings, postEffects: 1, economy: { 'test.price': 100 } } };
 const cards: CardUi[] = rules.map(({ key }) => ({ key, art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, summary: 'x', lasts: () => 'Until it ends', effect: () => `${key}.` }));
 
 class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
@@ -48,6 +56,7 @@ beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', Observer);
   Element.prototype.scrollIntoView = vi.fn();
   localStorage.clear();
+  version.put(null);
   document.documentElement.setAttribute('data-kb-motion', 'reduce');
 });
 afterEach(() => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -74,11 +83,10 @@ type World = ReturnType<typeof world>;
 /** The author edits the post an hour on, past the grace an edit has, so a rewind has a moment to go back to and the form a new length to say. */
 async function edited(w: World) { ahead += 3_600_000; w.fake.signInAs(w.other); expect((await w.fake.edit(w.theirs, w.gloomba, 'now it is longer than it was')).ok).toBe(true); w.fake.signInAs(w.me); }
 
-/** The form alone, on a post or beyond one. `onPlayed` is the host being told to close; this one leaves the form where it is. */
-async function open(w: World, key: string, on: Id | null, more: Partial<PlayTarget> = {}, faceDown = false) {
-  const post = on === null ? null : (await w.fake.act(on))!;
-  const plays = createPlays();
-  if (on !== null) plays.add((await w.fake.postPlays([on])).plays);
+/** The form alone, on a post or, with `more`, beyond one. `onPlayed` is the host being told to close; this one leaves the form where it is. */
+async function open(w: World, key: string, on: Id, more: Partial<PlayTarget> = {}, faceDown = false, plays = createPlays()) {
+  const post = (await w.fake.act(on))!;
+  plays.add((await w.fake.postPlays([on])).plays);
   const onPlayed = vi.fn();
   const board = (await w.fake.thread(w.thread))!.board;
   const target: PlayTarget = { post, board, title: 'a thread', author: 'Gloomba', to: `/t/${w.thread}`, plays, know: async () => {}, ...more };
@@ -241,6 +249,24 @@ describe('while the play\'s answer is out the form holds still, and a refusal ha
     expect(within(dialog).getByRole('status', { name: 'Cost' })).toHaveTextContent('This post already carries that card.');
   });
 
+  test('a new version of the post, for which a drawing cleared before is back and the post is full', async () => {
+    const w = world();
+    const old = w.fake.seed.card(w.gloomba, w.theirs, 'ink', { message: '' });
+    version.put('v1');
+    const plays = createPlays();
+    plays.setStates({ [old]: { state: { version: 'v1' } } as never });
+    const { dialog, button, user } = await open(w, 'ink', w.theirs, {}, false, plays);
+    const { give, sent } = hold(w);
+    const pressed = drawn(dialog);
+    const stop = watch(dialog);
+    await user.click(button);
+    await waitFor(() => expect(sent).toHaveBeenCalled());
+    await act(async () => { version.put('v2'); });
+    expectStill(stop(), pressed);
+    await act(async () => { give({ ok: false, error: 'the server says no' }); });
+    await waitFor(() => expect(within(dialog).getByRole('status', { name: 'Cost' })).not.toBeEmptyDOMElement());
+  });
+
   test('a rewind reads its moments again', async () => {
     const w = world();
     await edited(w);
@@ -309,4 +335,30 @@ test('in the page, every frame of the close shows what the press showed', async 
   await waitFor(() => expect(dialog.isConnected).toBe(false), { timeout: 3000 });
   expect((await w.fake.postPlays([w.theirs])).plays).toHaveLength(1);
   expectStill(stop(), pressed);
+});
+
+test('a form opened while the last one is still leaving is a new form, which can be played', async () => {
+  document.documentElement.setAttribute('data-kb-motion', 'full');
+  const w = world();
+  const plays = createPlays();
+  const first = (await w.fake.act(w.theirs))!;
+  const second = (await w.fake.act(w.mine))!;
+  const target = (post: Act): PlayTarget => ({ post, title: 'a thread', author: 'Gloomba', to: `/t/${w.thread}`, plays, know: async () => {} });
+  let openForm!: PlayControls['openForm'];
+  function Grab() { openForm = usePlay()!.openForm; return null; }
+  renderIn(w.fake, <Frame><Grab /></Frame>, { instance, cards, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+  await screen.findByRole('button', { name: /^Hand, \d+ postcards?/u });
+  await act(async () => { openForm('note', target(first)); });
+  const leaving = await screen.findByRole('dialog', { name: 'Note' });
+  await waitFor(() => expect(within(leaving).getByRole('button', { name: 'Play as Pipewrench' })).toBeEnabled());
+  const user = userEvent.setup();
+  await user.click(within(leaving).getByRole('button', { name: 'Play as Pipewrench' }));
+  await waitFor(() => expect(screen.getByRole('status', { name: 'Playing a card', hidden: true })).toHaveTextContent('Played Note'));
+  expect(leaving.isConnected).toBe(true);
+  await act(async () => { openForm('note', target(second)); });
+  await waitFor(() => {
+    const next = screen.getAllByRole('dialog', { name: 'Note', hidden: true }).at(-1)!;
+    expect(next).toHaveTextContent('post #2');
+    expect(within(next).getByRole('button', { name: 'Play as Pipewrench', hidden: true })).toBeEnabled();
+  }, { timeout: 3000 });
 });
