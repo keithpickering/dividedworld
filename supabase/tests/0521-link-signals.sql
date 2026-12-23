@@ -160,6 +160,68 @@ begin
     'votes on posts made before a mask moved named the account that holds it now');
 end $$;
 
+-- ---- a mask that moved, posts on both sides of the move, every vote cast after it ----
+-- A vote is for who held the mask when the post was made: not when the vote was cast, nor now (both would name the next holder for the old posts), and
+-- the newest stretch from before the post, not the first (which would name the first holder for the new ones).
+do $$
+declare
+  was uuid := pg_temp.player('sides-was');
+  now_holds uuid := tests.account('lo-sides-now');
+  old_fan uuid := pg_temp.player('sides-old-fan');
+  new_fan uuid := pg_temp.player('sides-new-fan');
+  t uuid := tests.thread('Lo sides thread');
+  mask uuid;
+  post uuid;
+  i integer;
+begin
+  mask := pg_temp.char_of(was);
+  perform tests.character(now_holds, 'Lo sides-now');
+  for i in 1..10 loop
+    post := tests.post(mask, t, 'Lo sides old ' || i, now() - interval '3 days');
+    insert into reactions (act, reactor_character, reactor_account, kind, slot, created_at)
+      values (post, pg_temp.char_of(old_fan), old_fan, 'up', 1, now() - interval '1 day');
+  end loop;
+  perform move_mask(mask, now_holds, null, now() - interval '2 days');
+  for i in 1..10 loop
+    post := tests.post(mask, t, 'Lo sides new ' || i, now() - interval '1 day');
+    insert into reactions (act, reactor_character, reactor_account, kind, slot, created_at)
+      values (post, pg_temp.char_of(new_fan), new_fan, 'up', 1, now() - interval '1 day');
+  end loop;
+  perform flag_vote_feeding(now());
+  perform pg_temp.expect(exists (select 1 from link_flags where signal = 'votes' and a = old_fan and b = was),
+    'votes cast after a move on posts made before it did not name the account that held the mask when they were made');
+  perform pg_temp.expect(not exists (select 1 from link_flags where signal = 'votes' and a = old_fan and b = now_holds),
+    'votes cast after a move on posts made before it named the account that holds the mask now');
+  perform pg_temp.expect(exists (select 1 from link_flags where signal = 'votes' and a = new_fan and b = now_holds),
+    'votes on posts made after a move did not name the account that held the mask when they were made');
+  perform pg_temp.expect(not exists (select 1 from link_flags where signal = 'votes' and a = new_fan and b = was),
+    'votes on posts made after a move named the mask''s first holder');
+end $$;
+
+-- ---- votes on a staff character's posts are for no one ----
+-- A staff character has no player and no stretch, so its posts have no author: however many votes they draw, no votes flag is raised, and none with no b.
+do $$
+declare
+  fan uuid := pg_temp.player('staff-fan');
+  bot uuid;
+  t uuid := tests.thread('Lo staff thread');
+  post uuid;
+  i integer;
+begin
+  insert into characters (name, staff, staff_kind, debuted_at) values ('Lo Staff', 'lo-staff', 'persona', now()) returning id into bot;
+  -- A staff character posts only as the game's own move (0435): the move's writer setting, as a Mod Bot's post sets it.
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  for i in 1..10 loop
+    post := tests.post(bot, t, 'Lo staff post ' || i);
+    insert into reactions (act, reactor_character, reactor_account, kind, slot, created_at)
+      values (post, pg_temp.char_of(fan), fan, 'up', 1, now() - interval '1 day');
+  end loop;
+  perform set_config('kayfabb.staff_writer', '', true);
+  perform flag_vote_feeding(now());
+  perform pg_temp.expect(not exists (select 1 from link_flags where signal = 'votes' and a = fan), 'votes on a staff character''s posts raised a votes flag');
+  perform pg_temp.expect(not exists (select 1 from link_flags where signal = 'votes' and b is null), 'a votes flag names no account');
+end $$;
+
 -- ---- the vote check asks who held the mask once per post voted on, never once per reaction ----
 -- holder_at (0519) is a SQL function with a subquery, so the planner never inlines it: called in a per-reaction filter it scans character_owners for every
 -- reaction in the window, under the lock a sign-in on a shared network waits for. Counted here by the function's own call count, so the plan cannot hide it.
