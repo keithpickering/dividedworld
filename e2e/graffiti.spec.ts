@@ -849,8 +849,8 @@ test.describe('a drawing that arrives', () => {
     await world(page, SMALL);
     await openThread(page);
     await wallInk(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    /* The effect sprays a drawing only on a wall its own observer has said is on the screen, and on a slow browser the drawing could land before the frame that tells it. This observer is newer
-       than the effect's, so once it answers the effect's has. */
+    /* The effect puts a drawing up whole while its observer's last word is that the wall is off the screen, and on a slow browser the drawing could land before the frame that reports this scroll.
+       This observer is newer than the effect's, so once it answers the effect's has. */
     await post(page).locator('.kb-graffiti-frame').evaluate((el) => new Promise<void>((resolve) => {
       const watch = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { watch.disconnect(); resolve(); } });
       watch.observe(el);
