@@ -333,6 +333,14 @@ begin
       perform pg_temp.expect(pg_temp.sprang(back), 'the duel back did not spring once the Ward was over');
     end if;
   end loop;
+  -- A Ward on the quote's thread is not on the quoter: a cast on the character would land, and so does the spring.
+  a := pg_temp.fresh('Dv W A thread'); b := pg_temp.fresh('Dv W B thread');
+  back := pg_temp.back(a);
+  ward := tests.act(a, 'card', (select thread from acts where id = back), jsonb_build_object('card', 'dvward', 'message', '', 'config', '{}'::jsonb, 'reach', 'thread', 'thread', (select thread from acts where id = back),
+    'ends', now() + interval '1 day'), pg_temp.post_of(back));
+  insert into play_reach (play, reach, thread, ends_at) select ward, 'thread', thread, now() + interval '1 day' from acts where id = back;
+  perform pg_temp.quote(b, back);
+  perform pg_temp.expect(pg_temp.sprang(back), 'a Ward on the thread alone kept the duel back set');
 end $$;
 
 -- ---- Every back costs the same reads ----
