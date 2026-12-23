@@ -389,11 +389,12 @@ Spec:
   `time-machine`, `laugh-track`, `stick-around` and `its-curtains`.
 - **The seats.** Every `seat` is a `FILM_CAST` key, and every post marked `real: false` has an `author` that is a
   `FILM_CAST` key.
-- **The pile-up.** Its `cards` are exactly `graffiti`, `whoops`, `steel-chair`, `feelin-fab`, `autocorrect`,
-  `its-curtains` and `tune-it-out`: seven, no more than `instance.settings.postEffects`. (Owner's answer to #2301,
-  2026-12-22: Hot Box leaves the pile-up, which it had been the eighth card of, since its smoke rolls back over the
-  later clears; it has its own segment. Amendment 01 of the pack.) Its `alternates` are
-  `{ card: 'below-the-fold', replaces: 'its-curtains' }` and `{ card: 'adflock', replaces: 'tune-it-out' }`.
+- **The pile-up.** Its `cards` are exactly `graffiti`, `whoops`, `feelin-fab`, `autocorrect`, `its-curtains`,
+  `tune-it-out` and `below-the-fold`: seven, no more than `instance.settings.postEffects`. Its one alternate is
+  `{ card: 'adflock', replaces: 'tune-it-out' }`. (The owner's answers of 2026-12-22, amendment 01 of the pack: to
+  #2301, Hot Box leaves the pile-up, which it had been the eighth card of, since its smoke rolls back over the later
+  clears, and it has its own segment; after watching the take, Steel Chair leaves it, since its hit replays after every
+  later card, and Below the Fold joins it, landing last, so it is no longer an alternate.)
 - **AdFlock.** The `adflock` segment's `examples` include `wiggler`.
 - The last two entries are the pile-up and `{ id: 'end' }`, and they hold no fields beyond those named.
 
@@ -482,18 +483,26 @@ Acceptance: by eye: the owner looks at each take's three stills and watches the 
 Model: sonnet
 PR: 15, after 10
 
-- `tools/deck/segments/pile-up.mjs`: lands the seven cards on one post, one after another, each with its landing, and
-  asserts each layer as it lands in the order the effect bands draw it. The reader clears them: the covers from the
-  outermost in `rowOrder`'s order (Tune It Out's dials, It's Curtains' press), then Whoops!'s scrub, then Graffiti's
-  scrub, then Autocorrect's peek. The look changes in place (`look(key, mode)`) as the last card lands and on the frame
-  each layer clears, through all seven in the sheet's order of first appearance. The scrubs are kept short, by a
-  faster, wider hand rather than a cut (a cut skips the page's time while the score keeps its own, so the sound after
-  it would drift): the owner asked for them shortened, the coordinating session aimed at a take of about 45 to 50 s,
-  and the take filmed runs about 55 s, its two scrubs about 26 s where they were about 52 s. No label. If the engine refuses one of
-  the seven, the alternate that replaces it is used, and the take's JSON says which.
+- `tools/deck/segments/pile-up.mjs`: lands the seven cards on one post, one after another, each with its landing, in
+  the sheet's order, and asserts each layer as it lands in the order the effect bands draw it. Below the Fold lands
+  last and slams the pile shut into its bar, which holds for a beat (about 1.3 s) before the reader reopens it. The
+  reader then clears the rest: Tune It Out's dials, It's Curtains' press, Whoops!'s scrub, Graffiti's scrub, then
+  Autocorrect's peek; Feelin' Fab gives a reader no way out and stays. The take starts in the first of the sheet's seven
+  looks and puts on the next, in its order of first appearance, on the frame each of the six layers clears; no landing
+  changes the look. Graffiti's wall is the owner's Super Mario Sunshine M (the stencil pack's `sunshine`) sprayed red in
+  the middle, with four scribbles round it by different hands, their points written out by hand; the scrubbing hand
+  reaches the M last. Whoops!'s ink is a purple the wall has no line in. Tune It Out's wrong channels are only the
+  owner's Hotel Mario clips: the take seeds the screens' dice (`stage.chance`) with one whose deal is those, and asserts
+  it, and the game's pool is not changed. The scrubs are kept short, by a faster, wider hand rather than a cut (a cut
+  skips the page's time while the score keeps its own, so the sound after it would drift): the take filmed runs 49.4 s,
+  Whoops!'s scrub 12.6 s and Graffiti's 7.6 s. No label. If the engine refuses Tune It Out, AdFlock replaces it, and the
+  take's JSON says so.
 - Owner's answers (2026-12-22, PR #2216): to #2301, Hot Box leaves the pile-up, whose smoke rolled back over the later
-  clears and hid them; to #2300, Graffiti's scrub is a clear, the engine's own way out for a reader; the look changing
-  as the last card lands makes the seventh look. The end card is approved as filmed.
+  clears and hid them; to #2300, Graffiti's scrub is a clear, the engine's own way out for a reader. The end card is
+  approved as filmed. After watching the take: Steel Chair leaves it (its hit replays after every later card); Below
+  the Fold lands last, "a bunch of effects capped off by slamming it shut", and the clean-up starts by reopening it,
+  with one look change on each clear and none on a landing; Tune It Out shows only the owner's Hotel Mario clips; and
+  the wall is "just an M where it is, and a couple scribbles here and there", haphazard rather than like the card's art.
 - `tools/deck/segments/end.mjs`: `view=end`, held 4 s, the haze moving.
 
 Acceptance: by eye: the owner watches the pile-up and the end card
