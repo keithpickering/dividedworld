@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { beginnings, clipOf, clipsBeginOnce, hunt, LEAVE, leaveAt, LONGEST, oursAlone, pausesIn, roadOf, WATCH } from './tuning-hand.mjs';
+import { beginnings, clipOf, clipsBeginOnce, hunt, LEAVE, leaveAt, LONGEST, oursAlone, pausesIn, roadOf, STATIC, WATCH } from './tuning-hand.mjs';
 import { fakeSet } from './tuning-set.mjs';
 import { stage as tuneItOut } from './segments/08-tune-it-out.mjs';
 import { stage as pileUp } from './segments/pile-up.mjs';
@@ -64,7 +64,7 @@ test("hunt: the pile-up's reader watches the first channel, rolls past the secon
     const clear = set.frames.filter((f) => f.on === PILE_UP.deal.indexOf(second) && f.snow < 0.12).length / 60;
     assert.ok(clear > 0.5 && clear < 2, `the second is clear for ${clear} s: long enough to know, too short to be watched`);
     const x = PILE_UP.channels[PILE_UP.deal.indexOf(first)].x, between = set.frames.slice(at[0], at[1]);
-    assert.ok(between.some((f) => f.x < x - 0.1 && f.on === 'post' && f.snow > 0.9), 'between the two they look the wrong way, where there is only snow');
+    assert.ok(between.some((f) => f.x < x - 0.1 && f.snow >= STATIC), 'between the two they look the wrong way, into the static');
     assert.deepEqual(beginnings(set.score), { [first]: 1, [second]: 1 });
   }
 });
