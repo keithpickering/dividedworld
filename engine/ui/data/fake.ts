@@ -6247,6 +6247,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       .map((a): ClassReveal => ({
         act: a.id, character: a.character!, class: String(a.payload.class), at: iso(revealedAt(a)!), via: (a.kind === 'announce' ? a.payload.what : a.payload.via) as ClassReveal['via'], thread: a.thread,
       })),
+    placements: (ids) => placementsOf(ids),
     turnsAnnounced(ids) {
       /* The old tallies' Turns beside the announce Acts that are Turns (0100), in the order they were written. */
       const out: { at: number; order: number; turn: TurnAnnounced }[] = [];

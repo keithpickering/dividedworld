@@ -93,6 +93,8 @@ export const ALLOWED_READS = Object.freeze([
   'poll_counts', 'my_ballots', 'my_poll_closes',
   // The player's own letters to the Pound and what became of the characters they gave up (0555), for the log: each the caller's own rows alone (auth.uid()), and nothing of a later holder.
   'my_letters', 'my_pound',
+  // The adoptions out of the Pound (0555), which make a revealed class out of date: the character and the time of each, both public on its Act, and never who took the character.
+  'placements_public',
 ]);
 
 /**

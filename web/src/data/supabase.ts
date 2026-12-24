@@ -2173,6 +2173,12 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const rows = await byChunks(chars, (part) => list(() => client.from('turns_announced').select('act,character,at,was').in('character', part).order('at', { ascending: true })));
       return merged(rows, 'at', 'act').map(toTurn);
     },
+    async placements(chars) {
+      /* The view is granted to no player before the Pound's lift. */
+      if (!poundLit || chars.length === 0) return [];
+      const rows = await byChunks(chars, (part) => list(() => client.from('placements_public').select('act,character,at').in('character', part).order('at', { ascending: true })));
+      return merged(rows, 'at', 'act').map(toPlacement);
+    },
     async nextSettlementAt() {
       return str((await read(() => client.rpc('next_settlement_at'))).data);
     },
