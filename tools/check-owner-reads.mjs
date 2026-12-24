@@ -135,6 +135,7 @@ const THEN = {
   estimate_input: 'the caller\'s own stretches of the masks they have held, and no one else\'s',
   apply_settlement: 'who held an entry\'s mask at the last instant before the window\'s end, and a crowd-paid Act\'s and its reactor\'s when each was made',
   react: 'who held the Act\'s mask when it was made; and the holder now, who may not react to it either and who alone reacts through a mask',
+  rule_apology: 'a returned apology is told to the account that wrote it, and only while that account still plays the mask',
 };
 
 /** The account a thing came from. */
