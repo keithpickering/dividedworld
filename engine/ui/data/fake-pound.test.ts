@@ -661,7 +661,11 @@ describe('a card an admin ends after the move', () => {
     w.fake.signInAs(w.other);
     assert.equal(error(await w.fake.playCard('splat', w.theirs, post, {}, '')), null);
     const spring = (await w.fake.characterActs(w.mask, ['spring'], { offset: 0, limit: 1 }))[0]!.id;
+    /* A card that back laid, too: it came from the same account. */
+    const laid = w.fake.seed.card(w.mask, w.fake.seed.thread('general', w.theirs, 'T', 'Words.').act, 'splat', { spring });
     assert.deepEqual(await ends(w, spring), { giver: caster, writer: nobody, other: target });
+    const told = await ends(w, laid);
+    assert.deepEqual([told.giver.alerts, told.writer.alerts, told.other.alerts], [[null, null], [], ['onYours', 'onYours']]);
   });
 
   test('is told, for a card landed from a present given before the move and opened after it, to the player who gave it', async () => {
