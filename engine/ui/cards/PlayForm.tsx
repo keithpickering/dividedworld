@@ -505,6 +505,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const untold = (failure: PlayFailure, by: Id, lost: readonly Id[] | null) => {
     onUntold?.(failure, leftKey(account ?? '', by, card, home), { ...holdingNow.current, faceDown: setting, doubt: lost ?? holdingNow.current.doubt });
   };
+  /* A cast a trap caught wrote no reply: the form stays to say so, with the words still in the editor, and Close is its way out. */
+  const trapped = (by: Id) => { mark(null); setCaught(true); setWasCaught(true); setSpent(true); onSpent?.(); if (left()) untold({ how: 'caught' }, by, null); };
   const landed = async (act: Act, by: Id) => {
     const unposted = replying && typeof act.payload.caught === 'string';
     if (!unposted) wentThrough(act.id, by);
@@ -520,8 +522,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     if (act.kind === 'set') target.plays.setFaces(await api.myFaceDown([act.id]).catch(() => ({})));
     await player.refresh();
     if (accountNow.current !== account) return;
-    /* A cast a trap caught wrote no reply: the form stays to say so, with the words still in the editor, and Close is its way out. */
-    if (unposted) { mark(null); setCaught(true); setWasCaught(true); setSpent(true); onSpent?.(); if (left()) untold({ how: 'caught' }, by, null); return; }
+    if (unposted) { trapped(by); return; }
     closing.current = true;
     onPlayed();
   };
@@ -548,11 +549,13 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     /* A Set comes back as a card back, which names no card: the new back by this character is it. */
     const found = target.plays.get(home).plays.find((p) => !before.has(p.id) && (setting ? p.faceDown === true : p.card === card) && p.caster === character);
     if (found) {
-      wentThrough(found.id, character);
+      const unposted = replying && !setting && found.caught !== undefined;
+      if (!unposted) wentThrough(found.id, character);
       /* The caster's own play is found: it lands at once on the post they pressed it on, as an answer that came would have it (`landed`), and the page is first brought to the post. Only this play is the caster's: the others the read returned are anyone's, and keep the framed rule. */
       const pressed = target.post?.id;
       const own = readActs.find((a) => a.id === found.id);
       if (pressed !== undefined && own) landOwn([own], pressed);
+      if (unposted) { trapped(character); return; }
       /* A card that replies drew its reply with the play, and the answer that would have carried it was lost: the thread reads the post's page again so the reply is drawn under it. */
       if (replying && !setting && post) { try { await target.reread?.(post.id); } catch { /* the thread's own next read draws it */ } }
       if (accountNow.current !== account) return;

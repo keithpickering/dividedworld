@@ -96,7 +96,16 @@ type Form = Awaited<ReturnType<typeof open>>;
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 60)); });
 const shut = async (p: Page) => { await p.user.keyboard('{Escape}'); await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull()); };
 const NO: Answer<Act> = { ok: false, error: 'the server says no' };
-type End = 'refused' | 'caught' | 'unanswered' | 'landed' | 'landed later';
+type End = 'refused' | 'caught' | 'caught, its answer lost' | 'unanswered' | 'landed' | 'landed later';
+
+/** The play is made and its answer lost, and the read of the post finds it caught (issue #2588). */
+function caughtUnheard(p: Page) {
+  const read = p.fake.postPlays.bind(p.fake);
+  vi.spyOn(p.fake, 'postPlays').mockImplementation(async (posts) => {
+    const got = await read(posts);
+    return { ...got, plays: got.plays.map((a) => (a.kind === 'card' ? { ...a, payload: { ...a.payload, caught: 'a-set' } } : a)) };
+  });
+}
 
 /** Presses Play with the answer held, leaves the form, does `between`, and then gives the answer. What it returns lands a play that was never answered and not found. */
 async function playAndLeave(p: Page, form: Form, end: End, between?: () => Promise<void>) {
@@ -110,8 +119,11 @@ async function playAndLeave(p: Page, form: Form, end: End, between?: () => Promi
   await p.user.click(button);
   await shut(p);
   await between?.();
-  const made = end === 'landed' || end === 'caught' ? await real(...sent) : NO;
-  await act(async () => { give(end === 'caught' && made.ok ? { ...made, value: { ...made.value, payload: { ...made.value.payload, caught: 'a-set' } } } : end.startsWith('un') || end === 'landed later' ? new Error('lost') : made); });
+  const lost = end === 'caught, its answer lost';
+  if (lost) caughtUnheard(p);
+  const made = end === 'landed' || end === 'caught' || lost ? await real(...sent) : NO;
+  if (made !== NO) expect(made.ok).toBe(true);
+  await act(async () => { give(end === 'caught' && made.ok ? { ...made, value: { ...made.value, payload: { ...made.value.payload, caught: 'a-set' } } } : end.startsWith('un') || end === 'landed later' || lost ? new Error('lost') : made); });
   await settle();
   return async () => { const late = await real(...sent); if (!late.ok) throw new Error(late.error); await act(async () => { p.plays.add([late.value]); }); };
 }
@@ -119,6 +131,7 @@ async function playAndLeave(p: Page, form: Form, end: End, between?: () => Promi
 const message = (form: Form) => form.getByRole('textbox', { name: 'Your message' });
 const back = (form: Form) => form.queryByRole('status', { name: 'What is back' })?.textContent ?? null;
 const detail = () => screen.queryAllByRole('article').map((n) => n.querySelector('.kb-toast-detail')!.textContent);
+const played = () => screen.getByRole('status', { name: 'Playing a card', hidden: true }).textContent;
 const drafts = () => Object.keys(localStorage).filter((k) => k.startsWith('kb-draft:'));
 const BACK = 'What you filled in last time is back.';
 
@@ -136,15 +149,47 @@ describe('what a left form held is back in the next one', () => {
     expect(screen.getByRole('dialog', { name: 'Note' })).toHaveAccessibleDescription(BACK);
   });
 
-  test('caught: the reply', async () => {
+  test.each<End>(['caught', 'caught, its answer lost'])('%s: the reply', async (end) => {
     const p = await page();
     const first = await open(p, 'cutter', 'theirs');
     await p.user.type(first.getByRole('textbox', { name: 'Your reply' }), 'Excuse me.');
-    await playAndLeave(p, first, 'caught');
+    await playAndLeave(p, first, end);
     expect(detail()).toEqual(['It did nothing, and it cost you the card. Your reply was not posted, but what you filled in is kept.']);
+    expect(played()).not.toMatch(/Played/u);
     const next = await open(p, 'cutter', 'theirs');
     expect(next.getByRole('textbox', { name: 'Your reply' })).toHaveValue('Excuse me.');
     expect(back(next)).toBe(BACK);
+  });
+
+  test.each<End>(['caught', 'caught, its answer lost'])('a reply that was back is played again and %s: it is still kept', async (end) => {
+    const p = await page();
+    const first = await open(p, 'cutter', 'theirs');
+    await p.user.type(first.getByRole('textbox', { name: 'Your reply' }), 'Excuse me.');
+    await playAndLeave(p, first, 'refused');
+    await playAndLeave(p, await open(p, 'cutter', 'theirs'), end);
+    expect(detail().at(-1)).toBe('It did nothing, and it cost you the card. Your reply was not posted, but what you filled in is kept.');
+    const next = await open(p, 'cutter', 'theirs');
+    expect(next.getByRole('textbox', { name: 'Your reply' })).toHaveValue('Excuse me.');
+    expect(back(next)).toBe(BACK);
+  });
+
+  test('caught, its answer lost, and the form still open: it says so there, with the reply in it, and what was back is still kept', async () => {
+    const p = await page();
+    const first = await open(p, 'cutter', 'theirs');
+    await p.user.type(first.getByRole('textbox', { name: 'Your reply' }), 'Excuse me.');
+    await playAndLeave(p, first, 'refused');
+    const next = await open(p, 'cutter', 'theirs');
+    const real = p.fake.playCard.bind(p.fake);
+    caughtUnheard(p);
+    vi.spyOn(p.fake, 'playCard').mockImplementationOnce(async (...args) => { await real(...args); throw new Error('lost'); });
+    await p.user.click(next.getByRole('button', { name: 'Play as Pipewrench' }));
+    await waitFor(() => expect(next.getByRole('status', { name: 'What came of the play' })).toHaveTextContent('Caught by a trap. It did nothing. Your reply was not posted.'));
+    await settle();
+    expect(screen.getByRole('dialog', { name: 'Cutter' })).toBeVisible();
+    expect(next.getByRole('textbox', { name: 'Your reply' })).toHaveValue('Excuse me.');
+    expect(played()).not.toMatch(/Played/u);
+    expect(back(next)).toBe(BACK);
+    expect(drafts()).toHaveLength(1);
   });
 
   test('never answered: the words, with the advice to look first in the notice and in the form', async () => {
