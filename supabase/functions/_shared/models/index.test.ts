@@ -303,7 +303,7 @@ test('a 200 whose body never finishes, cut off or past its timeout, is one attem
     const l = ledger();
     let fetches = 0;
     const fetch = (async (url: unknown, init?: RequestInit) => { fetches++; return answer(url, init); }) as typeof globalThis.fetch;
-    await assert.rejects(models(env, l.record, { fetch, sleep: async () => {}, timeoutMs: 20 }).chat(chat), (e: Error) => e instanceof AnswerLost && e instanceof AnswerRejected);
+    await assert.rejects(models(env, l.record, { fetch, sleep: async () => {}, timeoutMs: 20 }).chat(chat), (e: Error) => e instanceof AnswerLost && e instanceof AnswerRejected && e.message === 'the answer broke off before it had arrived');
     assert.equal(fetches, 1, 'it may be billed, so it is not sent again');
     assert.deepEqual(l.rows.map((r) => [r.outcome, r.predicate, r.retries]), [['rejected', 'answerArrived', 0]]);
   }
