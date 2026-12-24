@@ -8,8 +8,9 @@ import { FILES_PER_RUN, STALE_PER_RUN, runAdoptions, runAdoptionsAfterFilings } 
 import { instance } from '../_shared/instance.ts';
 import { RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
-import { ProviderRefusal } from '../_shared/models/transport.ts';
-import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
+import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.ts';
+import { AnswerRejected, LedgerWriteFailed, MAX_RETRIES, models as realModels } from '../_shared/models/index.ts';
+import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
 import type { ChatRequest, Models } from '../../../engine/system/model.ts';
 
@@ -94,7 +95,7 @@ function setup(w: World = {}, answer: (n: number) => unknown = () => ({ placemen
     calls,
     chats,
     files,
-    run: () => runAdoptions(db, models, tuned, SLOT, 'dev'),
+    run: (asked: Models = models) => runAdoptions(db, asked, tuned, SLOT, 'dev'),
     /** The run on a clock of the test's, begun at 0. */
     timed: (clock: () => number) => runAdoptions(db, models, tuned, SLOT, 'dev', clock, 0),
     after: () => runAdoptionsAfterFilings(db, models, tuned, SLOT, 'dev'),
@@ -174,6 +175,44 @@ test('a failed or rejected call is on record and closes the file failed, saying 
     assert.deepEqual(d.of('record_staff_call')[0]!['record'], { why, trims: [], dropped: [], calls: 1 });
     assert.deepEqual(filesOf(out)[0], { file: d.files[0]!.file, verdict: 'failed', calls: 1, why });
   }
+});
+
+test('a provider that could not be reached, timed out or was overloaded leaves the file waiting, on record and not closed (#2592)', async () => {
+  for (const [thrown, why] of [[new TransportFailure('no answer (connection reset)'), 'the call failed: no answer (connection reset)'], [new TransportFailure('no answer within 60000 ms'), 'the call failed: no answer within 60000 ms'],
+    [new TransportFailure('HTTP 429', 429), 'the call failed: HTTP 429'], [new TransportFailure('HTTP 529', 529), 'the call failed: HTTP 529']] as const) {
+    const d = setup({}, () => thrown);
+    const out = await d.run();
+    assert.deepEqual(filesOf(out), [{ file: d.files[0]!.file, verdict: 'waits', calls: 1, why }]);
+    assert.deepEqual(d.of('close_file'), [], why);
+    assert.deepEqual(d.of('record_staff_call').map((r) => r['record']), [{ why, trims: [], dropped: [], calls: 1 }]);
+  }
+});
+
+test('a run that finds the provider down asks nothing more of it, and still closes a file with no letter to read', async () => {
+  const d = setup({ files: 4, unlettered: file(4).file }, (n) => (n === 2 ? new TransportFailure('HTTP 503', 503) : { placement: '2', line: 'Stamped.' }));
+  const out = await d.run();
+  assert.deepEqual(brief(out), [['placed', 1], ['waits', 1], ['waits', 0], ['failed', 0]]);
+  assert.match(filesOf(out)[2]!.why!, /provider/);
+  assert.equal(d.chats.length, 2);
+  assert.deepEqual(d.of('close_file').map((c) => [c['of_file'], c['verdict']]), [[d.files[0]!.file, 'placed'], [d.files[3]!.file, 'failed']]);
+});
+
+test('the next run asks again about a file an outage left, and rules on it', async () => {
+  const d = setup({ files: 2 }, (n) => (n === 1 ? new TransportFailure('HTTP 503', 503) : { placement: '2', line: 'Stamped.' }));
+  assert.deepEqual(brief(await d.run()), [['waits', 1], ['waits', 0]]);
+  assert.deepEqual(brief(await d.run()), [['placed', 1], ['placed', 1]], 'what one run found is not carried to the next');
+});
+
+test('through the real model layer, an outage costs one call\'s retries and one ledger row, however many files are due', async () => {
+  const rows: ModelCallRow[] = [];
+  let fetches = 0;
+  const down = realModels(() => 'a-key', async (row) => { rows.push(row); }, {
+    tiers: instance.settings.modelTiers, oldVoice: { window: 1000, count: (t) => t.length }, sleep: async () => {}, fetch: async () => { fetches++; return new Response('{}', { status: 503 }); },
+  });
+  const d = setup({ files: 5 });
+  assert.deepEqual(brief(await d.run(down)), [['waits', 1], ['waits', 0], ['waits', 0], ['waits', 0], ['waits', 0]]);
+  assert.equal(fetches, 1 + MAX_RETRIES);
+  assert.deepEqual(rows.map((r) => [r.duty, r.outcome, r.retries]), [['adoption', 'failed', MAX_RETRIES]]);
 });
 
 test('the standing reaches the judge as hundredths of an Aura', async () => {
