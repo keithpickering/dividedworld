@@ -466,6 +466,9 @@ const ACTIONS: Record<string, (r: Fields, instance: Instance) => Decided> = {
 /** The names of the actions decide() knows. */
 export const ACTION_NAMES: readonly string[] = Object.keys(ACTIONS);
 
+/** Stub for the acceptance tests of One press happens once, Task 2: the actions a press's id covers. */
+export const ONCE: ReadonlySet<string> = new Set<string>();
+
 export function decide(request: unknown, instance: Instance): Decision {
   if (typeof request !== 'object' || request === null) return { ok: false, field: 'action', why: 'a request is an object naming its action' };
   const r = request as Fields;
