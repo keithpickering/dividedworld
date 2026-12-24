@@ -222,6 +222,8 @@ declare own uuid; made uuid; label text; marks text[]; worked bigint; chars inte
 begin
   -- Names a few writers could hold to make their letters dear: each the start of the next.
   insert into characters (name, staff, staff_kind, debuted_at) select left(repeat('-.', 20), i), 'an-deep-' || i, 'persona', now() from generate_series(4, 40) i on conflict do nothing;
+  -- And many not in NFKC form, which no index holds by their plain spelling, that begin as those letters do.
+  insert into characters (name, staff, staff_kind, debuted_at) select '-' || substr(md5(i::text), 1, 20) || '²', 'an-many-' || i, 'persona', now() from generate_series(1, 400) i;
   analyze characters;
   select c.id into own from characters c where c.name = 'Biscuit';
   foreach label in array array['circled', 'opened out', 'nested'] loop
@@ -242,5 +244,5 @@ begin
   select coalesce(sum(f.calls), 0) into folds from pg_stat_xact_user_functions f where f.funcid = 'name_skeleton(text)'::regprocedure;
   perform adoption_names(made);
   select coalesce(sum(f.calls), 0) - folds into folds from pg_stat_xact_user_functions f where f.funcid = 'name_skeleton(text)'::regprocedure;
-  perform pg_temp.expect(folds between 1 and 3, 'adoption_names folds in ' || folds || ' calls: the letters'' characters, the names not in NFKC form and the character''s own name are one each');
+  perform pg_temp.expect(folds between 1 and 4, 'adoption_names folds in ' || folds || ' calls: the letters'' characters and the character''s own name are one each, and the names not in NFKC form two');
 end $$;

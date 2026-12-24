@@ -12,8 +12,8 @@
 --   adoption_names           the same signature and grants: the service's alone.
 --
 -- Discloses nothing new. No state is added.
--- Busy instance: for the names in NFKC form the read costs with one file's letters and one index probe for each distinct place in them, whatever the cast. The names not in that form are read and folded whole, by their
--- own index, and each is held against the places that begin with its first character, so that part grows with how many such names there are, as it did before.
+-- Busy instance: the read costs with one file's letters and one probe for each distinct place in them, whatever the cast. Only the names not in NFKC form are read and folded whole, by their own index, as before: that part
+-- grows with how many there are, and never with how many there are times the places in the letters.
 
 -- Canonical decomposition, as 0011 says: each code point to its full decomposition, then each run of marks after a starter (combining class 0) in order of class, marks of one class keeping theirs. Said as a sort: by how
 -- many starters came so far, then class, then place. The two reads are keyed lookups inside the row, so a short name pays for its own characters and never for the tables, and the plan is kept, so it is
@@ -119,31 +119,45 @@ language sql stable security definer set search_path = public, pg_temp set jit =
     from (select q.key, case when q.inside > 0 then overlay(q.ends placing repeat(' ', least(q.inside, length(q.ends))) from 1) else q.ends end as ends from mine q) m
     where strpos(m.ends, 'x') > 0
   ),
-  -- The nearest name at or before an opening. Every name the opening begins with sorts between itself and the opening, and so does all that begins with that name: the nearest is one of them, or begins with each. So the
-  -- names said there are among the nearest one's own beginnings, looked up once for each nearest name. No more of an opening matters than the nearest one's length, and cut to that, most are the same.
-  nearest as materialized (
-    select distinct left(o.key, length(c.name_key)) as key, left(o.ends, length(c.name_key)) as ends, c.name_key from openings o
-    cross join lateral (select x.name_key from characters x where x.name_key collate "C" <= o.key order by x.name_key collate "C" desc limit 1) c
-  ),
-  stems as materialized (
-    select k.name_key as nearest, c.id, c.name_key as key
-    from (select distinct n.name_key from nearest n) k
-    cross join lateral generate_series(1, length(k.name_key)) m
-    cross join lateral (select x.id, x.name_key from characters x where x.name_key = left(k.name_key, m) offset 0) c
-  ),
-  -- The names not in NFKC form, folded from their plain spelling in one call.
+  -- The names not in NFKC form, by their plain spelling, folded in two calls: those spelled in ASCII, which name_nfd takes at once, and the rest.
   compat as materialized (
-    select u.id, u.key
+    select u.id, u.key collate "C" as key
     from (
-      select array_agg(c.id order by c.id) as ids, string_agg(normalize(c.name, NFKC), E'\n' order by c.id) as joined
-      from (select x.id, x.name from characters x where x.name is not nfkc normalized offset 0) c
+      select array_agg(c.id order by c.id) as ids, string_agg(c.plain, E'\n' order by c.id) as joined
+      from (select x.id, normalize(x.name, NFKC) as plain from characters x where x.name is not nfkc normalized offset 0) c
+      group by c.plain ~ '[^\x01-\x7f]'
     ) g
     cross join lateral unnest(g.ids, string_to_array(name_skeleton(g.joined), E'\n')) u(id, key)
   ),
+  -- The nearest name at or before an opening. Every name the opening begins with sorts between itself and the opening, and so does all that begins with that name: the nearest is one of them, or begins with each. So the
+  -- names said there are among the nearest one's own beginnings, looked up once for each nearest name. No more of an opening matters than the nearest one's length, and cut to that, most are the same; where the two
+  -- do not share a first character, no name is said.
+  -- By name_key the index gives it. The names of `compat` have no index, so they are sorted in among the openings and the last one passed is the nearest: one sort, however many there are, and never each against each.
+  nearest as materialized (
+    select distinct left(n.key, length(n.name)) as key, left(n.ends, length(n.name)) as ends, n.name
+    from (
+      select o.key, o.ends, c.name_key as name from openings o
+      cross join lateral (select x.name_key from characters x where x.name_key collate "C" <= o.key order by x.name_key collate "C" desc limit 1) c
+      union all
+      select s.key, s.ends, s.name
+      from (
+        select w.key, w.ends, max(w.name) over (order by w.key) as name
+        from (select o.key, o.ends, null as name from openings o where exists (select 1 from compat) union all select c.key, null, c.key from compat c) w
+      ) s
+      where s.ends is not null
+    ) n
+    where left(n.name, 1) = left(n.key, 1)
+  ),
+  beginnings as materialized (
+    select k.name as nearest, left(k.name, m) as key from (select distinct n.name from nearest n) k cross join lateral generate_series(1, length(k.name)) m
+  ),
+  stems as materialized (
+    select b.nearest, c.id, b.key from beginnings b cross join lateral (select x.id from characters x where x.name_key = b.key offset 0) c
+    union all
+    select b.nearest, c.id, b.key from beginnings b join compat c on c.key = b.key
+  ),
   found as materialized (
-    select s.id from nearest n join stems s on s.nearest = n.name_key where starts_with(n.key, s.key) and substr(n.ends, length(s.key), 1) = 'x'
-    union
-    select c.id from openings o join compat c on left(c.key, 1) = left(o.key, 1) where starts_with(o.key, c.key) and substr(o.ends, length(c.key), 1) = 'x'
+    select distinct s.id from nearest n join stems s on s.nearest = n.name where starts_with(n.key, s.key) and substr(n.ends, length(s.key), 1) = 'x'
   )
   select coalesce(jsonb_agg(c.name order by c.name), '[]'::jsonb) from found f join characters c on c.id = f.id where f.id not in (select o.id from own o)
 $$;
