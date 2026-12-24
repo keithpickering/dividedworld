@@ -182,7 +182,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
     const at = document.activeElement;
     /* The character has gone from the list (adopted meanwhile): its panel and dialog are leaving, so focus still in one is about to be lost. */
     const gone = !page.characters.some((c) => c.id === refocus.id);
-    const leaving = gone && at?.closest(`[role="dialog"], [data-kb-character="${refocus.id}"]`);
+    const leaving = gone && at?.closest(`[role=dialog], [data-kb-character="${refocus.id}"]`);
     if (at !== null && at !== document.body && !leaving) return;
     if (!gone) { returnTo(refocus.id)()?.focus(); return; }
     const heading = root.current?.querySelector<HTMLElement>('h1');

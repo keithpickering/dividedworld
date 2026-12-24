@@ -65,9 +65,8 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
   const id: Id | null = [picked, carriedId, hudCharacter?.id].find(own)
     ?? characters.find(isLive)?.id ?? characters[0]?.id ?? null;
   const mine = characters.find((c) => c.id === id) ?? null;
-  const live = mine !== null && isLive(mine);
-  /* The profile of the character chosen, from the document: the saved one, and the form's values (a character chosen starts the form afresh). */
-  const profile: Character | null = live && id !== null ? faces.get(id) ?? null : null;
+  /* The profile of the character chosen, from the document: the saved one, and the form's values (a character chosen starts the form afresh). One that is not live is shown no form, below. */
+  const profile: Character | null = id !== null ? faces.get(id) ?? null : null;
   const [title, setTitle] = useState(profile?.title ?? '');
   const [signature, setSignature] = useState(profile?.signature ?? '');
   const [pip, setPip] = useState(profile?.pipStyle ?? 'default');
