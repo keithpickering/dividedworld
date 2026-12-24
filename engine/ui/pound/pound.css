@@ -1,0 +1,60 @@
+/*
+ * The Pound (the Pound plan, Task 13): the letter's dialog. The textarea is the glass's (cards/forms.css `.kb-mod-textarea`) and the dialog scrolls inside its own frame
+ * (glass/Frame.tsx), so the buttons stay reachable on a phone with the keyboard up.
+ */
+/* world: glass */
+
+.kb-letter > * + *,
+.kb-letter form > * + * {
+  margin-top: var(--kb-glass-space-l);
+}
+
+.kb-letter-loading {
+  min-height: 7rem;
+}
+
+.kb-letter-line,
+.kb-letter-terms > p,
+.kb-letter-said {
+  max-width: 62ch;
+  margin: 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-open);
+  color: var(--kb-glass-text);
+  overflow-wrap: anywhere;
+}
+
+.kb-letter-terms > p + p {
+  margin-top: var(--kb-glass-space-xs);
+}
+
+/* A state said in place of the form, or a refusal: a plain rule in the text color beside it. */
+.kb-letter-said {
+  padding-left: var(--kb-glass-space-m);
+  border-left: var(--kb-glass-line-mark) solid var(--kb-glass-text);
+}
+
+.kb-letter-said a {
+  color: var(--kb-glass-pale);
+  text-underline-offset: 4px;
+}
+
+.kb-letter-label {
+  display: block;
+  margin: 0 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
+  color: var(--kb-glass-text);
+}
+
+.kb-letter .kb-mod-textarea {
+  min-height: 7rem;
+}
+
+.kb-letter .kb-glass-field-count {
+  color: var(--kb-glass-text-2);
+}
+
+.kb-letter .kb-glass-form-foot > .kb-button-row { margin-left: auto; }

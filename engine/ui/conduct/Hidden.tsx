@@ -13,6 +13,8 @@ import type { Id, MyHiddenVersion } from '../data/api.ts';
 import { GlassButton } from '../glass/Button.tsx';
 import { Link } from '../router.tsx';
 import { LateNote } from '../jobs/LateNote.tsx';
+import { engineFlags } from '../../flags.ts';
+import { WHERE } from '../where.ts';
 import './report.css';
 
 /** The code of conduct's page, where the note's link goes. */
@@ -43,7 +45,8 @@ export function ConcealingLate() {
 }
 
 /**
- * What the post's own player may read of it while it is hidden (`my_hidden_version`): undefined while it is being read, null for nothing more than the note. It asks only when
+ * What the post's own player may read of it while it is hidden (`my_hidden_version`): undefined while it is being read and after a read that failed, null for nothing more than
+ * the note. It asks only when
  * `own` (the reader plays the post's mask, which the reader's own screen knows) and the post is hidden.
  */
 export function useMyHidden(post: Id, own: boolean, hidden: boolean): MyHiddenVersion | null | undefined {
@@ -53,10 +56,19 @@ export function useMyHidden(post: Id, own: boolean, hidden: boolean): MyHiddenVe
   useEffect(() => {
     if (!asks) { setRead(undefined); return undefined; }
     let live = true;
-    Promise.resolve(api.myHiddenVersion(post)).then((r) => { if (live) setRead(r); }, () => { if (live) setRead(null); });
+    Promise.resolve(api.myHiddenVersion(post)).then((r) => { if (live) setRead(r); }, () => { if (live) setRead(undefined); });
     return () => { live = false; };
   }, [api, post, asks]);
   return asks ? read : undefined;
+}
+
+/**
+ * For the post's own player when the read answered that there is nothing more (`useMyHidden`'s null): an admin hid it and they have nothing to edit, so the note's way out is
+ * said. It says nothing of who wrote the hidden words.
+ */
+export function HiddenNoEdit() {
+  if (!engineFlags.lit('the-pound', WHERE)) return null;
+  return <div className="kb-glass kb-hidden-own"><p>You can't edit this post. Only an admin can bring it back.</p></div>;
 }
 
 /**

@@ -693,7 +693,7 @@ describe('Settings › Notifications', () => {
     ['Trophies', 'One of your characters is given a trophy.'],
     ['Belts lost', 'One of your characters loses a belt to another.'],
     ['Belts back', 'One of your characters holds a belt again after an admin took a taker\'s award back.'],
-    ['Rulings', 'A Mod Bot, the Boss or an admin rules on one of your characters.'],
+    ['Rulings', 'A Mod Bot, the Boss or an admin rules on one of your characters, or on a letter you wrote.'],
     ['Gifts', 'A gift is given to a drive on one of your characters\' posts.'],
     ['Trade offers taken', 'One of your trade offers was taken.'],
     ['Trade offers expired', 'One of your trade offers ran out its time, and its items are back in your hand.'],

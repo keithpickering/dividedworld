@@ -21,7 +21,7 @@ import { useKayfa } from '../context.tsx';
 import type { Act, Id } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
 import { CharactersFailed } from '../characters/CharactersFailed.tsx';
-import { Link } from '../router.tsx';
+import { NoneCanPost } from '../characters/NoneCanPost.tsx';
 import { landBox } from '../shine/landing.ts';
 import { text as textOf } from '../thread/lines.tsx';
 import { BannedNote } from './BannedNote.tsx';
@@ -137,7 +137,7 @@ function ComposerBody({ thread, board, latest, since, onPosted, ref, account }: 
   if (!hudCharacter) {
     return (
       <p className="kb-composer-note kb-notice">
-        None of your characters can post yet. <Link to="/characters/new">Make a character</Link>; a character waiting to debut can post after the debut.
+        <NoneCanPost />
       </p>
     );
   }
