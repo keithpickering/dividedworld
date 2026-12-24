@@ -53,7 +53,7 @@ declare
   busy uuid := tests.character(old_owner, 'ReOwn Busy', 'alpha', now() - interval '30 days');
   t uuid := tests.thread('ReOwn thread'); pound uuid := tests.thread('ReOwn pound');
   agency uuid; other uuid; i integer; j integer; p uuid; first_back uuid; second_back uuid; r record;
-  gives bigint; targets bigint; entrances bigint; sequential bigint;
+  gives bigint; targets bigint; walked bigint; entrances bigint; sequential bigint;
   before jsonb; rows_ jsonb; who uuid;
 begin
   insert into characters (name, staff, staff_kind, debuted_at) values ('ReOwn Agency', 'agency', 'persona', now()) returning characters.id into agency;
@@ -79,9 +79,12 @@ begin
   -- What the call reads, on the plan it keeps (the call above planned it): one give_up probe, a placement probe for each of the two give_ups, one acts_entrances probe for the entrance and one for the return after
   -- each adoption, and acts never in sequence.
   gives := pg_temp.scans('acts_give_ups'); targets := pg_temp.scans('acts_target'); entrances := pg_temp.scans('acts_entrances'); sequential := pg_temp.scans('acts');
+  walked := pg_stat_get_xact_tuples_returned('acts_target'::regclass);
   perform count(*) from character_entrances(array[busy]);
   perform pg_temp.expect(pg_temp.scans('acts_give_ups') - gives = 1, format('the give_ups are %s probes of acts_give_ups', pg_temp.scans('acts_give_ups') - gives));
   perform pg_temp.expect(pg_temp.scans('acts_target') - targets >= 2, format('the placements are %s probes of acts_target', pg_temp.scans('acts_target') - targets));
+  -- Each placement is found by its give_up: the entries read are the two placements (once for each arm of acts_public that looks), never a walk of the index.
+  perform pg_temp.expect(pg_stat_get_xact_tuples_returned('acts_target'::regclass) - walked <= 4, format('the placements walk %s entries of acts_target', pg_stat_get_xact_tuples_returned('acts_target'::regclass) - walked));
   perform pg_temp.expect(pg_temp.scans('acts_entrances') - entrances = 3, format('the entrance and the returns are %s probes of acts_entrances', pg_temp.scans('acts_entrances') - entrances));
   perform pg_temp.expect(pg_temp.scans('acts') = sequential, 'acts is read in sequence');
 
