@@ -1188,7 +1188,7 @@ export interface Bar {
   readonly expiresAt: string | null;
 }
 
-/** One apology a character wrote to a move (`my_apologies`): `pending` until the move's staff member rules, then `accepted` or `rejected`; `returned` when the judgment failed and the next may be written at once. */
+/** One apology a character wrote to a move (`my_apologies`): `pending` until the move's staff member rules, then `accepted` or `rejected`; `returned` when the judgment failed or none came in time, and the next may be written at once. */
 export interface Apology {
   readonly move: Id;
   readonly state: 'pending' | 'accepted' | 'rejected' | 'returned';
@@ -3371,7 +3371,7 @@ export interface KayfaApi {
   moveSlots(items: readonly { readonly act: Id | null; readonly slot: Id }[]): Promise<Readonly<Record<Id, MoveSlot>>>;
   /**
    * What was done about a bar on a character the caller plays now, whichever player did it: the apologies made on its move and whether it was appealed (`punishments_now`, 0555, #2467), so a character
-   * adopted out of the Pound reads like any other. An apology whose judgment failed (`returned`) is the caller's own alone (`my_apologies`). Another player's character, or an id that is no one's,
+   * adopted out of the Pound reads like any other. An apology nobody ruled on (`returned`) is the caller's own alone (`my_apologies`). Another player's character, or an id that is no one's,
    * reads none. Rejects when it cannot be read.
    */
   barState(character: Id, move: Id): Promise<BarState>;

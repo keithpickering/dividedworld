@@ -379,6 +379,7 @@ function rulingWords(row: Alert, act: Act | undefined, ctx: WordsContext): Said 
     case 'reportRefunded': return mine(`${possessive(row.name, 'Your')} report could not be heard`, ['Its cost was refunded.'], post);
     case 'appealAnswered': return mine(`${possessive(row.name, 'Your')} appeal was ${typeof p.verdict === 'string' ? p.verdict : 'answered'}`, [], LOG);
     case 'appealRefunded': return mine(`${possessive(row.name, 'Your')} appeal was not heard`, ['Its cost was refunded. You can appeal again.'], LOG);
+    case 'apologyReturned': return mine(`${possessive(row.name, 'Your')} apology was not heard`, ['You can write another.'], post);
     case 'grouped': {
       const params = (typeof p.params === 'object' && p.params !== null ? p.params : {}) as { group?: unknown };
       const groups = [...(ctx.instance.groups?.ladder ?? []), ...(ctx.instance.groups?.conferred ?? [])];
