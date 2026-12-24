@@ -12,7 +12,8 @@
 --   adoption_names           the same signature and grants: the service's alone.
 --
 -- Discloses nothing new. No state is added.
--- Busy instance: the read costs with one file's letters and one index probe for each distinct place in them, whatever the cast; only the names not in NFKC form are read whole, by their own index, as before.
+-- Busy instance: for the names in NFKC form the read costs with one file's letters and one index probe for each distinct place in them, whatever the cast. The names not in that form are read and folded whole, by their
+-- own index, and each is held against the places that begin with its first character, so that part grows with how many such names there are, as it did before.
 
 -- Canonical decomposition, as 0011 says: each code point to its full decomposition, then each run of marks after a starter (combining class 0) in order of class, marks of one class keeping theirs. Said as a sort: by how
 -- many starters came so far, then class, then place. The two reads are keyed lookups inside the row, so a short name pays for its own characters and never for the tables, and the plan is kept, so it is
