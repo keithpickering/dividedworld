@@ -8,6 +8,8 @@ Stills for issue #2584, taken from the e2e build in Chromium: the play form is f
 - `form-back.webp`: the card's next form on that post, after a refusal.
 - `form-reply.webp`: the same for a reply a trap caught.
 - `form-look-first.webp`: the same for a play that was never answered.
-- `form-landed.webp`: that play coming to the post while this form is open.
+- `notice-found.webp`: a play whose answer was lost, and a play found on the post; the form was still open on the wide screen and had been left on the phone.
+
+A still of the line "That play did land, so playing this makes a second one." was here too, and is gone with the line.
 
 The refusal's reason ("This thread is locked"), the trap and the lost answer were given by the script that took the pictures, not by a rule of the game.

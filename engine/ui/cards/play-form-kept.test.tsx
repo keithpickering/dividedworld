@@ -1077,6 +1077,17 @@ describe('its ways out', () => {
     expect(drafts()).toEqual([]);
   });
 
+  test('a form opened with it while it is being played again, and changed once that play was refused: nothing of it is unanswered', async () => {
+    const { p } = await left();
+    let next!: Form;
+    await playAndLeave(p, await open(p, 'ink', 'theirs'), 'refused', async () => { next = await open(p, 'ink', 'theirs'); });
+    await p.user.type(message(next), ' again');
+    await shut(p);
+    const last = await open(p, 'ink', 'theirs');
+    expect(message(last)).toHaveValue('nice try again');
+    expect(back(last)).toBe(BACK);
+  });
+
   test('played again in the open form and refused, it says no more than that it is back', async () => {
     const { p } = await left();
     const next = await open(p, 'ink', 'theirs');
