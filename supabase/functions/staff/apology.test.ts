@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runApologies } from './apology.ts';
+import { runApologies, runApologiesAfterFilings } from './apology.ts';
+import { CALL_ROOM_MS, RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
-import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 
 const MON = 'placeholder-monitor';
@@ -145,4 +146,23 @@ test('with The System off nothing is read or called', async () => {
   const out = await runApologies(d.db, m.models, dividedWorld);
   assert.equal(out.status, 'off');
   assert.equal(m.chats.length, 0);
+});
+
+test('an apology the run has no room to judge stays pending, with no call and no ruling (#2602)', async () => {
+  const d = fakeDb([row(7), row(8)]);
+  let now = RUN_BUDGET_MS - CALL_ROOM_MS;
+  const m = fakeModels(() => { now++; return { verdict: 'accepted', ruling: 'Fine.' }; });
+  const out = await runApologiesAfterFilings(d.db, m.models, dividedWorld, '2026-11-07T10:00:00.000Z', () => now, 0);
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.apologies.map((a) => [a.apology, a.status, a.why]), [[7, 'accepted', undefined], [8, 'waits', 'the run\'s time was spent']]);
+  assert.equal(m.chats.length, 1);
+  assert.deepEqual(ruled(d).map((r) => r.in_apology), [7]);
+});
+
+test('a call the model layer did not send leaves the apology pending: it is not returned, and has no record (#2602)', async () => {
+  const d = fakeDb([row(7)]);
+  const out = await runApologies(d.db, fakeModels(() => new NotSent()).models, dividedWorld);
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.apologies, [{ apology: 7, staff: MON, status: 'waits', why: 'the run\'s time was spent', trims: [] }]);
+  assert.ok(!d.calls.some((c) => c.fn === 'rule_apology' || c.fn === 'record_staff_call'));
 });

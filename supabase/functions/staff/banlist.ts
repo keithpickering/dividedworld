@@ -5,7 +5,7 @@
  * entry by then) and before the patrols, on its own terms: its failure costs the filings nothing.
  *
  * For each ban that owes an entry, oldest first and at most `owedLines.perRun`: the Mod is asked for the one line, with one light-tier call (chat, or raw completion for a persona on the old voice, as a filing is),
- * ledgered with `staff` set, recorded against the ban (duty `banEntry`), and `post_ban_entry(ban, line, 'model')` posts it. **Anything that leaves no line posts the stock at once** (`post_ban_entry(ban, null, 'stock')`):
+ * ledgered with `staff` set, recorded against the ban (duty `banEntry`), and `post_ban_entry(ban, line, 'model')` posts it. **Anything but the run's time that leaves no line posts the stock at once** (`post_ban_entry(ban, null, 'stock')`):
  * a Mod not on the roster or no longer a Mod, a day that has reached `owedLines.perDay` (shared with the owed lines: a ban's entry is a line owed for an act that has happened, counted from the same ledger,
  * `standing_order_line_calls_today`), a thread that cannot be read, a call that failed, an answer rejected, a blank line. With The System off nothing is done: the tick's grace posts the stock.
  *
@@ -16,7 +16,7 @@
  * ban's own, told with their own pronouns from `character_faces` (the instance's default where they have no profile row); the board's premise is the row's.
  *
  * Retries: a transport failure is retried inside models.chat; here one call is made. A transport or ledger failure stops the run (stopsTheRun); a database error on one entry is recorded and the run goes on, the
- * entry staying owed for the next run or the tick's grace.
+ * entry staying owed for the next run or the tick's grace; so does an entry the run's time has no room for (`waits`), which posts no stock.
  *
  * Masks: the facts are the ban's own, a public Act: the character, the days, the season, and the rule's words or the match's card, other side and sums. Never an owner, a class or another of the player's characters.
  *
@@ -36,8 +36,8 @@ import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { readContext } from '../_shared/pool-read.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected } from '../_shared/models/index.ts';
-import { instanceSet, judgedRead, learnMod, OLD_VOICE_LINE_TOKENS, pronounsOfCharacter, said, stopsTheRun, type Known } from './core.ts';
+import { AnswerRejected, NotSent } from '../_shared/models/index.ts';
+import { instanceSet, judgedRead, learnMod, notTheCalls, OLD_VOICE_LINE_TOKENS, OUT_OF_TIME, pronounsOfCharacter, roomForACall, said, stopsTheRun, type Known } from './core.ts';
 
 /** A ban that owes an entry, as `pending_ban_entries` lists it. */
 export interface PendingBan {
@@ -60,11 +60,11 @@ export interface PendingBan {
   readonly owed_at: string;
 }
 
-export type BanEntryStatus = 'posted' | 'existing' | 'none' | 'failed';
+export type BanEntryStatus = 'posted' | 'existing' | 'none' | 'failed' | 'waits';
 export interface BanEntryRecord {
   readonly ban: string;
   readonly staff: string;
-  /** `posted`: this run posted it; `existing`: it stood already or the ban owed none; `none`: `post_ban_entry` posted nothing (the instance's words are missing); `failed`: a database error, the ban stays owed. */
+  /** `posted`: this run posted it; `existing`: it stood already or the ban owed none; `none`: `post_ban_entry` posted nothing (the instance's words are missing); `failed`: a database error, the ban stays owed; `waits`: the run's time was spent, the ban stays owed. */
   readonly status: BanEntryStatus;
   readonly source?: 'model' | 'stock';
   readonly why?: string;
@@ -74,9 +74,9 @@ export interface BanEntryRecord {
 export type BanEntryOutcome = { readonly status: 'off' } | { readonly status: 'ok'; readonly due: number; readonly entries: readonly BanEntryRecord[] };
 
 /** The run after the filings, as the Edge Function calls it: a failure that stops the run is rethrown so the invocation answers 500 as the filings do; any other failure costs the run nothing else. */
-export async function runBanEntriesAfterFilings(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now): Promise<BanEntryOutcome | { readonly status: 'failed' }> {
+export async function runBanEntriesAfterFilings(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, started: number = clock()): Promise<BanEntryOutcome | { readonly status: 'failed' }> {
   try {
-    return await runBanEntries(db, models, instance, slot, clock);
+    return await runBanEntries(db, models, instance, slot, clock, started);
   } catch (e) {
     console.error('ban entries failed', slot, e instanceof Error ? e.message : 'unknown');
     if (stopsTheRun(e)) throw e;
@@ -84,7 +84,7 @@ export async function runBanEntriesAfterFilings(db: Db, models: Models, instance
   }
 }
 
-export async function runBanEntries(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now): Promise<BanEntryOutcome> {
+export async function runBanEntries(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, started: number = clock()): Promise<BanEntryOutcome> {
   if (Number.isNaN(Date.parse(slot))) throw new Error(`staff: slot is not a time: ${JSON.stringify(slot)}`);
   const tuned = await withDatabaseSettings(instance, db);
   const settings = tuned.settings;
@@ -103,9 +103,11 @@ export async function runBanEntries(db: Db, models: Models, instance: Instance, 
   for (const b of pending) {
     callsMade = 0;
     try {
+      if (!roomForACall(clock, started)) throw new NotSent();
       records.push(await oneEntry(b));
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      if (e instanceof NotSent) { records.push({ ban: b.ban_act, staff: b.staff, status: 'waits', why: OUT_OF_TIME, trims: [], calls: 0 }); continue; }
       if (e instanceof DatabaseError) { records.push({ ban: b.ban_act, staff: b.staff, status: 'failed', why: said(e), trims: [], calls: callsMade }); continue; }
       throw e;
     }
@@ -182,7 +184,7 @@ export async function runBanEntries(db: Db, models: Models, instance: Instance, 
         ({ line, trims } = repairBanLine((out.value as { line?: unknown } | null)?.line));
       }
     } catch (e) {
-      if (stopsTheRun(e)) throw e;
+      if (notTheCalls(e)) throw e;
       failed = (e instanceof AnswerRejected ? 'the answer was rejected: ' : 'the call failed: ') + said(e);
     }
     if (!failed && line === null) failed = 'the line was blank';

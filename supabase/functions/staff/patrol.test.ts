@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PATROLS_PER_RUN, runPatrols, runPatrolsAfterFilings } from './patrol.ts';
-import { RUN_BUDGET_MS } from './core.ts';
+import { CALL_ROOM_MS, RUN_BUDGET_MS } from './core.ts';
 import { TransportError } from '../_shared/rpc.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
@@ -9,7 +9,7 @@ import { placeholderWorld } from '../../../instances/divided-world/system/fixtur
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
-import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 
@@ -349,12 +349,12 @@ test('the oldVoice persona is judged in structure like any other: a patrol is a 
 test('one clock for the invocation: filings that used the run\'s time leave the patrols none, and nothing is claimed', async () => {
   const d = fakeDb();
   const m = fakeModels(() => ({ findings: [] }));
-  const out = await runPatrols(d.db, m.models, dividedWorld, () => NOW, NOW - RUN_BUDGET_MS - 1);
+  const out = await runPatrols(d.db, m.models, dividedWorld, () => NOW, NOW - (RUN_BUDGET_MS - CALL_ROOM_MS) - 1);
   assert.ok(out.status === 'ok' && out.patrols.length === 0);
   assert.equal(d.count('claim_patrol'), 0);
   assert.equal(m.chats.length, 0);
   const e = fakeDb();
-  await runPatrols(e.db, fakeModels(() => ({ findings: [] })).models, dividedWorld, () => NOW, NOW - 1000);
+  await runPatrols(e.db, fakeModels(() => ({ findings: [] })).models, dividedWorld, () => NOW, NOW - (RUN_BUDGET_MS - CALL_ROOM_MS));
   assert.equal(e.count('claim_patrol'), 2);
 });
 
@@ -406,4 +406,12 @@ test('a patrol\'s conferGroup on a capped or held character is dropped, and its 
   assert.equal(d.state.visits.length, 1);
   assert.equal(d.state.moves.length, 0);
   assert.deepEqual(d.state.records[0]!.record.dropped, [{ path: 'move.params.character', predicate: 'underPunishmentCap' }]);
+});
+
+test('a call the model layer did not send skips the patrol, which was claimed already, and records no call (#2602)', async () => {
+  const d = fakeDb();
+  const out = await run(d, fakeModels(() => new NotSent()));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.patrols.map((p) => [p.status, p.why, p.calls]), [['skipped', 'the run\'s time was spent', 0]]);
+  assert.equal(d.count('record_patrol_call'), 0);
 });

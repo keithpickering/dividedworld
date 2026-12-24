@@ -4,12 +4,12 @@
  * is `owed_lines_due()` and `pay_owed_line()`, and the tick's grace pass pays what this run does not reach.
  *
  * For each open line, oldest first and at most `owedLines.perRun`: the speaker is asked for the one post, with one light-tier call (chat, or raw completion for a persona on the
- * old voice, as a filing is), ledgered with `staff` set, and `pay_owed_line(id, line)` posts it. **Anything that leaves no line pays the speaker's stock**
+ * old voice, as a filing is), ledgered with `staff` set, and `pay_owed_line(id, line)` posts it. **Anything but the run's time that leaves no line pays the speaker's stock**
  * (`pay_owed_line(id, null)`): a speaker not on the roster, a day that has reached `owedLines.perDay` voiced calls (counted from the ledger, as `filing_calls_today` counts filings),
  * a call that failed, an answer rejected, a blank line. With The System off nothing is done and nothing is paid: the tick's grace pays `unsaid`.
  *
  * Retries: a transport failure is retried inside models.chat; here one call is made. A transport or ledger failure stops the run (stopsTheRun); a database error on one line is
- * recorded and the run goes on, the line staying open for the next run or the tick's grace.
+ * recorded and the run goes on, the line staying open for the next run or the tick's grace; so does a line the run's time has no room for (`waits`).
  *
  * Masks: the facts are what `lines_owed` carries (move words, the asker's name, the predecessor); never an owner. A staff key in a fact is shown as the persona's name.
  *
@@ -23,8 +23,8 @@ import type { Trim } from '../../../engine/system/validate.ts';
 import type { PostingOffice } from '../../../engine/system/pool.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected } from '../_shared/models/index.ts';
-import { said, stopsTheRun } from './core.ts';
+import { AnswerRejected, NotSent } from '../_shared/models/index.ts';
+import { OUT_OF_TIME, notTheCalls, roomForACall, said, stopsTheRun } from './core.ts';
 
 /** What `owed_lines_due` returns for a line: the speaker, the key, where it goes, the facts, the speaker's office now, and the act its call is recorded against (null when the debt has none). */
 interface Due {
@@ -37,7 +37,7 @@ interface Due {
   readonly cause_act?: string | null;
 }
 
-export type OwedStatus = 'voiced' | 'stock' | 'failed' | 'already';
+export type OwedStatus = 'voiced' | 'stock' | 'failed' | 'already' | 'waits';
 export interface OwedRecord { readonly owed: number; readonly staff: string; readonly status: OwedStatus; readonly why?: string; readonly trims: readonly Trim[] }
 export type OwedOutcome = { readonly status: 'off' } | { readonly status: 'ok'; readonly lines: readonly OwedRecord[] };
 
@@ -45,9 +45,9 @@ export type OwedOutcome = { readonly status: 'off' } | { readonly status: 'ok'; 
 const OLD_VOICE_OWED_TOKENS = 120;
 
 /** The run after the filings, as the Edge Function calls it: a failure that stops the run is rethrown so the invocation answers 500 as the filings do. */
-export async function runOwedLinesAfterFilings(db: Db, models: Models, instance: Instance, slot: string): Promise<OwedOutcome | { readonly status: 'failed' }> {
+export async function runOwedLinesAfterFilings(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, started: number = clock()): Promise<OwedOutcome | { readonly status: 'failed' }> {
   try {
-    return await runOwedLines(db, models, instance);
+    return await runOwedLines(db, models, instance, clock, started);
   } catch (e) {
     console.error('owed lines failed', slot, e instanceof Error ? e.message : 'unknown');
     // The lines stay open (a database error) for the next run and the tick's grace; a ledger or transport failure is rethrown, as the filings' is.
@@ -56,7 +56,7 @@ export async function runOwedLinesAfterFilings(db: Db, models: Models, instance:
   }
 }
 
-export async function runOwedLines(db: Db, models: Models, instance: Instance): Promise<OwedOutcome> {
+export async function runOwedLines(db: Db, models: Models, instance: Instance, clock: () => number = Date.now, started: number = clock()): Promise<OwedOutcome> {
   const tuned = await withDatabaseSettings(instance, db);
   if (!tuned.settings.systemEnabled) return { status: 'off' };
   const { perDay, perRun } = tuned.settings.owedLines;
@@ -72,9 +72,11 @@ export async function runOwedLines(db: Db, models: Models, instance: Instance): 
 
   for (const d of due) {
     try {
+      if (!roomForACall(clock, started)) throw new NotSent();
       records.push(await oneLine(d));
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      if (e instanceof NotSent) { records.push({ owed: d.id, staff: d.staff, status: 'waits', why: OUT_OF_TIME, trims: [] }); continue; }
       if (e instanceof DatabaseError) { records.push({ owed: d.id, staff: d.staff, status: 'failed', why: said(e), trims: [] }); continue; }
       throw e;
     }
@@ -111,7 +113,7 @@ export async function runOwedLines(db: Db, models: Models, instance: Instance): 
         ({ line, trims } = repairOwedLine((out.value as { line?: unknown } | null)?.line));
       }
     } catch (e) {
-      if (stopsTheRun(e)) throw e;
+      if (notTheCalls(e)) throw e;
       failed = (e instanceof AnswerRejected ? 'the answer was rejected: ' : 'the call failed: ') + said(e);
     }
     if (!failed && line === null) failed = 'the line was blank';
