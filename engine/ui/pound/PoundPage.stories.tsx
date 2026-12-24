@@ -6,6 +6,7 @@ import type { Id } from '../data/api.ts';
 import type { Fake } from '../data/fake.ts';
 import { Page } from '../glass/Page.tsx';
 import { LoadedCharacters, LoadedPound } from '../loaded.tsx';
+import { STORY_FACES } from '../story-faces.ts';
 import { classOf, type World } from '../story.tsx';
 import type { Instance } from '../../rules/types.ts';
 
@@ -24,7 +25,8 @@ type Story = StoryObj<typeof PoundStory>;
 const FAR = Date.parse('2099-01-15T12:00:00Z');
 const HOUR = 3_600_000;
 
-interface Waiting { readonly name: string; readonly tagline?: string; readonly standing?: number; readonly letters?: number }
+/** `face` is its picture; one with none draws its first letter. */
+interface Waiting { readonly name: string; readonly tagline?: string; readonly standing?: number; readonly letters?: number; readonly face?: string }
 
 /** Characters given up an hour apart, each with as many letters as it names, and the reader signed in with the Aura for one more. */
 function pound(fake: Fake, instance: Instance, waiting: readonly Waiting[], far = true): void {
@@ -36,6 +38,7 @@ function pound(fake: Fake, instance: Instance, waiting: readonly Waiting[], far 
     const giver = fake.seed.account(`story-giver-${w.name}`);
     const id = fake.seed.character(giver, w.name, cls);
     if (w.standing !== undefined) standings[id] = w.standing;
+    if (w.face !== undefined) fake.seed.avatar(id, { square: w.face });
     fake.signInAs(giver);
     if (w.tagline !== undefined) void fake.setProfile(id, w.tagline, '', 'default');
     void fake.giveUp(id);
@@ -54,7 +57,7 @@ function pound(fake: Fake, instance: Instance, waiting: readonly Waiting[], far 
 }
 
 const holding = (...waiting: readonly Waiting[]): World => (fake, instance) => pound(fake, instance, waiting);
-const spritey: Waiting = { name: 'Spritey', tagline: 'Seen things', standing: 1420 };
+const spritey: Waiting = { name: 'Spritey', tagline: 'Seen things', standing: 1420, face: STORY_FACES.green };
 
 export const NoFile: Story = { parameters: { world: holding(spritey) } };
 export const FileOpen: Story = { parameters: { world: holding({ ...spritey, letters: 1 }) } };
@@ -67,7 +70,7 @@ export const Several: Story = {
   parameters: {
     world: ((fake, instance) => pound(fake, instance, [
       spritey,
-      { name: 'Pipewrench', letters: 1, standing: 305 },
+      { name: 'Pipewrench', letters: 1, standing: 305, face: STORY_FACES.gold },
       { name: 'Gloomba', tagline: 'Waited longer than anyone here can say', letters: instance.settings.pound.lettersMost },
       { name: 'Wigglerwigglerwigglerwiggler', tagline: 'Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', standing: 99999 },
     ])) satisfies World,

@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { STORY_FACES } from '../engine/ui/story-faces.ts';
 import type { Fake } from '../engine/ui/data/fake.ts';
 import type { Demo } from '../web/src/demo.ts';
 import { loadFaces } from './fonts.ts';
@@ -43,7 +44,7 @@ export interface Screen extends Probe {
  */
 async function waitingInThePound(page: Page) {
   await page.waitForFunction(() => '__kbFake' in globalThis);
-  await page.evaluate(async () => {
+  await page.evaluate(async (face) => {
     const w = globalThis as E2eWindow;
     /* The page reads its own clock, so the fake's is brought up to it: the file below is open, not closed months ago. */
     w.__kbFake.clock.advance(Math.max(0, Date.now() - w.__kbFake.clock.now()));
@@ -54,10 +55,12 @@ async function waitingInThePound(page: Page) {
     w.__kbFake.signInAs(giver);
     await w.__kbFake.setProfile(ids[2]!, 'Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '', 'default');
     for (const id of ids) await w.__kbFake.giveUp(id);
+    /* One with a picture, the others with their first letters. */
+    w.__kbFake.seed.avatar(ids[0]!, { square: face });
     w.__kbFake.signInAs(writer);
     await w.__kbFake.writeLetter(ids[0]!, 'heel', 'I would look after it.');
     w.__kbFake.signInAs(null);
-  });
+  }, STORY_FACES.green);
   await expect(page.getByRole('main').getByRole('link', { name: 'Sign in' })).toBeVisible();
   await page.evaluate(() => { const w = globalThis as E2eWindow; w.__kbFake.signInAs(w.__kbDemo.me); });
   await expect(page.getByRole('link', { name: 'Spritey' })).toBeVisible();

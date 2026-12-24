@@ -6,6 +6,9 @@
  * character was, that it was the reader's, or that the reader has written to it. A file says only that it is open, full or closed, and when it closes; a closing time that passes while the
  * page is open is said by itself (useAhead), and the button goes with it.
  *
+ * Each name has its character's face before it, as the glass's lists draw them, never edged as the reader's own. The faces are read apart from the rows, by the public lookup, for the
+ * ids of the page just read: nothing waits on them, and one that fails or has not landed leaves the first letter in the picture's box.
+ *
  * The list is read a page at a time by the server's cursor ("More"), never all of it. When the letter's dialog closes, the one page its row was on is read again, so a letter sent, a file
  * that filled or a character that left meanwhile shows true. That read changes the rows the page has and adds none: a character given up since would push another past the page's end,
  * which the next page no longer holds. Where that would leave no row at all while someone may be waiting, what the read found is the list.
@@ -19,6 +22,7 @@ import type { Id, PoundCursor, PoundMask, PoundPage } from '../data/api.ts';
 import { GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { GlassLink } from '../glass/Link.tsx';
+import { ListWho } from '../glass/ListFace.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
@@ -31,7 +35,7 @@ import { Letter } from './Letter.tsx';
 import './pound.css';
 
 const TITLE = 'The Pound';
-const OPEN = 'A character its player gave up waits here for a new one. Write a letter to ask for it.';
+const OPEN = 'Characters whose players gave them up wait here for someone new. Write a letter to ask for one.';
 const CLOSED = 'The Pound is closed right now. No letters can be sent.';
 const UNREAD = "That didn't load.";
 
@@ -85,7 +89,7 @@ function Write({ name, onWrite, onGone }: { readonly name: string; readonly onWr
   return <GlassButton ref={button} className="kb-pound-write" aria-label={`Write a letter for ${name}`} onClick={onWrite}>Write a letter</GlassButton>;
 }
 
-function Row({ mask, open, onWrite }: { readonly mask: PoundMask; readonly open: boolean; readonly onWrite: () => void }) {
+function Row({ mask, face, open, onWrite }: { readonly mask: PoundMask; readonly face: string | null; readonly open: boolean; readonly onWrite: () => void }) {
   const link = useRef<HTMLSpanElement>(null);
   const ahead = useAhead(mask.file?.closesAt);
   const file = mask.file;
@@ -93,7 +97,7 @@ function Row({ mask, open, onWrite }: { readonly mask: PoundMask; readonly open:
   return (
     <Pane as="li" cut="panel" className="kb-pound-row" data-kb-mask={mask.id}>
       <div className="kb-pound-who">
-        <h2 className="kb-pound-name"><span ref={link}><GlassLink to={`/c/${mask.id}`}>{mask.name}</GlassLink></span></h2>
+        <h2 className="kb-pound-name"><ListWho src={face} name={mask.name} own={false}><span ref={link}><GlassLink to={`/c/${mask.id}`}>{mask.name}</GlassLink></span></ListWho></h2>
         {mask.tagline !== '' && <p className="kb-pound-tagline">{mask.tagline}</p>}
         <p className="kb-pound-facts">
           <span>Standing {figure(mask.standing)}</span>{' '}
@@ -140,6 +144,24 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
     setFocus(null);
   }, [focus]);
 
+  /* Each id's face, as the latest read that asked for it answered: an older one landing after it says nothing. */
+  const [faces, setFaces] = useState<ReadonlyMap<Id, string | null>>(new Map());
+  const asked = useRef(new Map<Id, object>());
+  const readFaces = (masks: readonly PoundMask[]) => {
+    if (masks.length === 0) return;
+    const read = {};
+    for (const m of masks) asked.current.set(m.id, read);
+    void api.characters(masks.map((m) => m.id)).then(
+      (found) => setFaces((had) => new Map([...had, ...found.filter((c) => asked.current.get(c.id) === read).map((c): [Id, string | null] => [c.id, c.avatarSquare])])),
+      () => { /* the first letters stay */ },
+    );
+  };
+  /* The page the document brought. */
+  useEffect(() => {
+    readFaces(doc.page?.masks ?? []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each document
+  }, [doc]);
+
   const rows = rowsOf(view.blocks);
   /* The list as last drawn, for a read that lands after a newer render than the one that asked for it. */
   const drawn = useRef(view);
@@ -165,6 +187,7 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
         setFocus({ id: (page.masks[0] ?? rowsOf(drawn.current.blocks).at(-1))?.id ?? null });
       }
       setView((v) => ({ ...v, blocks: [...(v.blocks ?? []), { start: from, masks: page.masks }], next: page.next, loading: false, failed: false }));
+      readFaces(page.masks);
     } catch {
       if (mine === life.current) setView((v) => ({ ...v, loading: false, failed: true }));
     }
@@ -193,6 +216,7 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
     const now = rowsOf(merged(drawn.current, start, found, whole).blocks);
     const held = document.activeElement?.closest<HTMLElement>('[data-kb-mask]')?.dataset.kbMask;
     setView((v) => merged(v, start, found, whole));
+    readFaces(found.masks);
     /* The row with focus has left: focus goes to the row that took its place. */
     const at = was.findIndex((m) => m.id === held);
     const stays = (m: PoundMask) => now.some((x) => x.id === m.id);
@@ -230,7 +254,7 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
       {rows.length > 0 && (
         <CalmRegion>
           <ul ref={list} className="kb-pound-list">
-            {rows.map((m) => <Row key={m.id} mask={m} open={settings.systemEnabled} onWrite={() => write(m)} />)}
+            {rows.map((m) => <Row key={m.id} mask={m} face={faces.get(m.id) ?? null} open={settings.systemEnabled} onWrite={() => write(m)} />)}
           </ul>
         </CalmRegion>
       )}

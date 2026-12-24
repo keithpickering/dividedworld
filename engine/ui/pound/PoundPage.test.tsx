@@ -16,7 +16,7 @@ beforeEach(() => { localStorage.clear(); mode.where = 'dev'; });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 const HOUR = 3_600_000;
-const INTRO = 'A character its player gave up waits here for a new one. Write a letter to ask for it.';
+const INTRO = 'Characters whose players gave them up wait here for someone new. Write a letter to ask for one.';
 const CLOSED = 'The Pound is closed right now. No letters can be sent.';
 const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/gu, ' ').trim();
 const said = () => norm(document.body.textContent);
@@ -129,7 +129,8 @@ describe('the rows', () => {
     const b = await findRow(theirs);
     expect(write(a)).toHaveAccessibleName('Write a letter for Spritey');
     expect(write(b)).toHaveAccessibleName('Write a letter for Sprocket');
-    const shape = (row: HTMLElement, id: string, name: string) => row.outerHTML.replaceAll(id, 'ID').replaceAll(name, 'NAME');
+    /* The face's letter is the name's own first one, so it is taken out with the name. */
+    const shape = (row: HTMLElement, id: string, name: string) => row.outerHTML.replaceAll(id, 'ID').replaceAll(name, 'NAME').replace(`>${name[0]}<`, '>LETTER<');
     expect(shape(a, own, 'Spritey')).toBe(shape(b, theirs, 'Sprocket'));
   });
 
@@ -144,6 +145,94 @@ describe('the rows', () => {
     await act(async () => { w.fake.clock.advance(25 * HOUR); await vi.advanceTimersByTimeAsync(25 * HOUR); });
     expect(norm(row.textContent)).toContain('This file has closed. The ruling is on its way.');
     expect(write(row)).toBeNull();
+    expect(document.activeElement).toBe(linkOf(row));
+  });
+});
+
+describe('the faces', () => {
+  const face = (row: HTMLElement) => {
+    const found = row.querySelector<HTMLElement>('.kb-list-face');
+    expect(found, 'the row draws a face').not.toBeNull();
+    return found!;
+  };
+  const picture = (row: HTMLElement) => face(row).querySelector('img')?.getAttribute('src') ?? null;
+  /** The reads of faces asked for, as their ids: the rest of the app asks `characters` too, for characters that are not waiting. */
+  const faceReads = (spy: { readonly mock: { readonly calls: readonly (readonly (readonly string[])[])[] } }, ids: readonly string[]) => spy.mock.calls.map((c) => [...c[0]!]).filter((c) => c.length === 0 || c.some((id) => ids.includes(id)));
+
+  test('a row draws its character\'s picture, or its first letter where it has none, and none says whose it is', async () => {
+    const w = world();
+    const own = await w.give(w.me, 'Spritey');
+    const bare = await w.give(w.giver, 'Sprocket');
+    w.fake.seed.avatar(own, { square: '/spritey.webp' });
+    w.open();
+    const a = await findRow(own);
+    await waitFor(() => expect(picture(a)).toBe('/spritey.webp'));
+    expect(picture(rowOf(bare)!)).toBeNull();
+    expect(face(rowOf(bare)!).textContent).toBe('S');
+    expect(document.querySelector('.kb-pound-row [data-kb-own]')).toBeNull();
+    expect(face(a)).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  test('each page read asks for that page\'s faces once, and an empty one asks for none', async () => {
+    const w = world();
+    const ids = await w.many(30);
+    const spy = vi.spyOn(w.fake, 'characters');
+    w.open();
+    await findRow(ids[29]!);
+    const newest = [...ids].reverse();
+    expect(faceReads(spy, ids)).toEqual([newest.slice(0, 25)]);
+    spy.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    await findRow(ids[0]!);
+    expect(faceReads(spy, ids)).toEqual([newest.slice(25)]);
+    spy.mockClear();
+    await userEvent.click(write(rowOf(ids[2]!)!)!);
+    await cancel();
+    await act(async () => {});
+    expect(faceReads(spy, ids)).toEqual([newest.slice(25)]);
+    spy.mockClear();
+    vi.spyOn(w.fake, 'poundPage').mockReturnValueOnce({ masks: [], next: null } as never);
+    await userEvent.click(write(rowOf(ids[29]!)!)!);
+    await cancel();
+    await act(async () => {});
+    expect(spy.mock.calls.filter((c) => c[0].length === 0)).toEqual([]);
+  });
+
+  test('a read of the faces that fails, or never answers, leaves the letters and the rows as usable', async () => {
+    for (const answer of [() => Promise.reject(new Error('offline')), () => new Promise<never>(() => {})]) {
+      const w = world();
+      const id = await w.give(w.giver, 'Spritey');
+      w.fake.seed.avatar(id, { square: '/spritey.webp' });
+      vi.spyOn(w.fake, 'characters').mockImplementation(answer as never);
+      w.open();
+      const row = await findRow(id);
+      await act(async () => {});
+      expect(face(row).textContent).toBe('S');
+      expect(said()).not.toContain("That didn't load.");
+      await userEvent.click(write(row)!);
+      expect(await screen.findByRole('dialog', { name: 'A letter for Spritey' })).toBeInTheDocument();
+      cleanup();
+      vi.restoreAllMocks();
+    }
+  });
+
+  test('a picture that lands late takes no focus, and an older read does not undo a newer one', async () => {
+    const w = world();
+    const id = await w.give(w.giver, 'Spritey');
+    w.fake.seed.avatar(id, { square: '/new.webp' });
+    let release!: () => void;
+    const gate = new Promise<void>((done) => { release = done; });
+    const real = w.fake.characters.bind(w.fake);
+    const stale = (await real([id])).map((c) => ({ ...c, avatarSquare: '/old.webp' }));
+    vi.spyOn(w.fake, 'characters').mockImplementationOnce((async () => { await gate; return stale; }) as never);
+    w.open();
+    const row = await findRow(id);
+    await userEvent.click(write(row)!);
+    await cancel();
+    await waitFor(() => expect(picture(row)).toBe('/new.webp'));
+    linkOf(row).focus();
+    await act(async () => { release(); });
+    expect(picture(row)).toBe('/new.webp');
     expect(document.activeElement).toBe(linkOf(row));
   });
 });
