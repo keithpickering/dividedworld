@@ -123,6 +123,9 @@ readonly wait?: (ms: number) => Promise<void>;
   no entry fails a test. A copy already on its way can still land after the newer press; PRs 3 to 5 settle the older press before a new one is made.
 - (Settled by the design session on 2026-12-24.) A 401 on a copy, after a try that may have landed, is a try with no answer. A 401 on the first try is the press's answer, as today.
 - (Settled by the design session on 2026-12-24.) A copy is posted only as the account that pressed. Signed out, or in another account, the page posts nothing, and that try has no answer.
+- (Settled by the design session on 2026-12-24, #2630.) After a try that may have landed, an answer to a copy that is neither a success nor a refusal in the `act` function's own words (`{ error }`) is a
+  try with no answer. A first try's 404, 408 or 429 is the press's answer, as today.
+- (Settled by the design session on 2026-12-24, #2631.) A ballot stops only an older ballot of the same character in that poll. Closing the poll stops them all.
 - (Settled by the design session on 2026-12-24.) No copy is posted once 30 seconds have passed since the press; it then ends as after the fifth try. A try already out is still waited for.
 - `settle` posts `{ action: 'settle', request }` and answers `landed` with the value the action itself would have answered with, or `nothing`.
 - The fake: `seed.loseNextAnswer(went)` loses the next press's whole ten seconds, for any action of `ONCE`, and its refusal carries `unanswered`. `settle` then says `landed` with the value where

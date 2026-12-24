@@ -1264,10 +1264,19 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   }
 
   /**
+   * Whether an answer below 500 is the `act` function's own: a success is a JSON object, and a refusal says why as `error` (act/core.ts). What stands
+   * in front of the function answers in other shapes: a page, or a JSON body with a `message`.
+   */
+  const fromAct = ({ status, text }: NonNullable<Got>): boolean => {
+    const said = objectIn(text);
+    return said !== null && ((status >= 200 && status < 300) || typeof said['error'] === 'string');
+  };
+
+  /**
    * One press of an action in ONCE: the body with an id of its own, and, with no answer or a 5xx, the same body marked `again` after each
    * wait. The first answer below 500 is the press's answer. A later try reads the session afresh and is posted only as the account of the
-   * first; where that account is gone, the try has no answer. A refused session (401) on a copy, after a try that may have landed, is no
-   * answer either. Once `superseded`, or RESEND_WITHIN_MS after the press, no further copy is posted, and the press ends as it does after the last.
+   * first; where that account is gone, the try has no answer. After a try that may have landed, a copy's refused session (401) is no
+   * answer either, nor is one that is not the function's own (`fromAct`). Once `superseded`, or RESEND_WITHIN_MS after the press, no further copy is posted, and the press ends as it does after the last.
    */
   async function pressOnce(action: string, body: Row, keepalive: boolean, superseded: () => boolean): Promise<Answer<Row>> {
     if (offline()) return notSent();
@@ -1282,8 +1291,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     /* Whether every try so far was answered with "the write never ran". */
     let neverRan = true;
     for (let tries = 0; ; tries++) {
-      /* A refused session says nothing of an earlier try that may have landed. */
-      if (got?.status === 401 && !neverRan) got = null;
+      /* Neither a refused session nor a gateway's answer says anything of an earlier try that may have landed. */
+      if (!neverRan && got !== null && got.status < 500 && (got.status === 401 || !fromAct(got))) got = null;
       if (got !== null && got.status < 500) return answered(got, LOST, false);
       neverRan &&= got !== null && objectIn(got.text)?.['sent'] === false;
       const ms = waits[tries];
@@ -1672,10 +1681,12 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
 
   /*
    * A row of the table below: what the action answers with, from the `act` function's answer (the one map its method and `settle` both read), and what a press of it
-   * is about, from the body posted. A newer press about the same thing stops the copies of an older one; null where nothing does.
+   * is about, from the body posted. A newer press about the same thing stops the copies of an older one; null where nothing does. `also` is another thing whose newer
+   * press stops them.
    */
-  const pressRow = <V,>(value: (r: Row) => V, thing: ((b: Row) => readonly unknown[]) | null) => ({ value, thing });
-  const ballot = (b: Row) => ['ballot', b['poll']];
+  type Thing = (b: Row) => readonly unknown[];
+  const pressRow = <V,>(value: (r: Row) => V, thing: Thing | null, also: Thing | null = null) => ({ value, thing, also });
+  const closing = (b: Row) => ['close', b['poll']];
   const turning = (b: Row) => ['turn', b['character']];
   const leaving = (b: Row) => ['leave', b['character']];
   const buying = (b: Row) => ['buy', b['slot']];
@@ -1690,9 +1701,9 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     apologize: pressRow(withThread, (b) => ['apologize', b['move'], b['character']]),
     react: pressRow((r: Row) => ({ act: r['act'] as Id, tally: isObject(r['tally']) ? r['tally'] as Tally : null }), (b) => ['react', b['act'], b['character'], b['kind']]),
     /* A ballot or a close answers the Act's projection (a secret poll's names no one) and the poll's counts, the shape the `poll` event carries (0395 cast_ballot). */
-    castBallot: pressRow(toPollWritten, ballot),
-    closePoll: pressRow(toPollWritten, ballot),
-    closePollAsAdmin: pressRow(toPollWritten, ballot),
+    castBallot: pressRow(toPollWritten, (b) => ['ballot', b['poll'], b['character']], closing),
+    closePoll: pressRow(toPollWritten, closing),
+    closePollAsAdmin: pressRow(toPollWritten, closing),
     turn: pressRow(toTurnAsked, turning),
     announceTurn: pressRow(toTurnAsked, turning),
     withdrawTurn: pressRow((_r: Row) => ({ withdrawn: true as const }), turning),
@@ -1728,21 +1739,22 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   };
   type PressAction = keyof typeof PRESSES;
   type Answered<K extends PressAction> = ReturnType<(typeof PRESSES)[K]['value']>;
-  /** The newest press about each thing, while it is under way: the entry goes with it, so the map holds no more than the presses pending. */
-  const newest = new Map<string, symbol>();
+  /** The presses under way: the things whose newer press stops each one's copies, and whether one has. */
+  const pending = new Set<{ readonly stoppedBy: readonly string[]; stopped: boolean }>();
   /** A press of an action in ONCE, answered by its row. */
   const press = async <K extends PressAction>(action: K, fields: Row, keepalive = false): Promise<Answer<Answered<K>>> => {
     const body = { action, ...fields };
-    const { value, thing } = PRESSES[action];
+    const { value, thing, also } = PRESSES[action];
     const key = thing === null ? null : JSON.stringify(thing(body));
-    const mine = Symbol(action);
     /* Counted from the moment it is made: before the press is found to be offline, or anything is awaited. */
-    if (key !== null) newest.set(key, mine);
+    if (key !== null) for (const older of pending) if (older.stoppedBy.includes(key)) older.stopped = true;
+    const mine = { stoppedBy: [...(key === null ? [] : [key]), ...(also === null ? [] : [JSON.stringify(also(body))])], stopped: false };
+    pending.add(mine);
     try {
-      const a = await pressOnce(action, body, keepalive, () => key !== null && newest.get(key) !== mine);
+      const a = await pressOnce(action, body, keepalive, () => mine.stopped);
       return a.ok ? { ok: true, value: (value as (r: Row) => Answered<K>)(a.value) } : a;
     } finally {
-      if (key !== null && newest.get(key) === mine) newest.delete(key);
+      pending.delete(mine);
     }
   };
 

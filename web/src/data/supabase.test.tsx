@@ -5291,9 +5291,9 @@ describe('a press is not sent again once a newer one is about the same thing', (
     spin: { first: (a) => a.spin(A, B, 't', 'x'), same: (a) => a.spin(A, B, 'u', 'y'), others: [(a) => a.spin(C, B, 't', 'x'), (a) => a.spin(A, C, 't', 'x')] },
     apologize: { first: (a) => a.apologize(A, B, 't', 'x'), same: (a) => a.apologize(A, B, 'u', 'y'), others: [(a) => a.apologize(C, B, 't', 'x'), (a) => a.apologize(A, C, 't', 'x')] },
     react: { first: (a) => a.react(A, B, 'fire'), same: (a) => a.react(A, B, 'fire'), others: [(a) => a.react(C, B, 'fire'), (a) => a.react(A, C, 'fire'), (a) => a.react(A, B, 'tea')] },
-    castBallot: { first: (a) => a.castBallot(A, B, [0]), same: (a) => a.closePoll(A, B), others: [(a) => a.castBallot(C, B, [0])] },
-    closePoll: { first: (a) => a.closePoll(A, B), same: (a) => a.closePollAsAdmin(A), others: [(a) => a.closePoll(C, B)] },
-    closePollAsAdmin: { first: (a) => a.closePollAsAdmin(A), same: (a) => a.castBallot(A, B, [0]), others: [(a) => a.closePollAsAdmin(C)] },
+    castBallot: { first: (a) => a.castBallot(A, B, [0]), same: (a) => a.closePoll(A, B), others: [(a) => a.castBallot(C, B, [0]), (a) => a.castBallot(A, C, [1])] },
+    closePoll: { first: (a) => a.closePoll(A, B), same: (a) => a.closePollAsAdmin(A), others: [(a) => a.closePoll(C, B), (a) => a.castBallot(A, B, [0])] },
+    closePollAsAdmin: { first: (a) => a.closePollAsAdmin(A), same: (a) => a.closePoll(A, B), others: [(a) => a.closePollAsAdmin(C)] },
     turn: { first: (a) => a.turn(A, 'heel', 'quiet' as never, true, true), same: (a) => a.withdrawTurn(A), others: [(a) => a.withdrawTurn(B), (a) => a.giveUp(A)] },
     announceTurn: { first: (a) => a.announceTurn(A, T, true, true), same: (a) => a.turn(A, 'heel', 'quiet' as never, true, true), others: [(a) => a.announceTurn(B, T, true, true)] },
     withdrawTurn: { first: (a) => a.withdrawTurn(A), same: (a) => a.turn(A, 'heel', 'quiet' as never, true, true), others: [(a) => a.withdrawTurn(B)] },
@@ -5324,6 +5324,21 @@ describe('a press is not sent again once a newer one is about the same thing', (
   it.each(Object.entries(things))('%s: its copies stop for a newer press about the same thing, and for no other', async (_action, { first, same, others }) => {
     expect(await triesOfTheFirst(first, same)).toBe(1);
     for (const [n, other] of others.entries()) expect(await triesOfTheFirst(first, other), `other ${n}`).toBe(5);
+  });
+
+  it('a ballot stops for a newer one of the same character, and for either way of closing its poll', async () => {
+    const vote: Press = (a) => a.castBallot(A, B, [0]);
+    for (const newer of [(a) => a.castBallot(A, B, [1]), (a) => a.closePoll(A, C), (a) => a.closePollAsAdmin(A)] satisfies Press[]) expect(await triesOfTheFirst(vote, newer)).toBe(1);
+  });
+
+  it('a newer press stops the older one for good, though it is over before the older one would be posted again', async () => {
+    const h = held((b) => (b['action'] === 'castBallot' ? gone : json({})));
+    const vote = h.api.castBallot(A, B, [0]).catch(() => undefined);
+    await h.settled();
+    await h.api.closePoll(A, B).catch(() => undefined);
+    await h.run();
+    await vote;
+    expect(h.sent.map((b) => b['action'])).toEqual(['castBallot', 'closePoll']);
   });
 
   it('two washes of one surface are both posted again', async () => {
@@ -5401,7 +5416,7 @@ describe('a press is not sent again once a newer one is about the same thing', (
   });
 });
 
-describe('a refused session on a copy', () => {
+describe('an answer to a copy that is not the act function\'s own, or is a refused session', () => {
   const lost = new TypeError('network');
   const refused = json({ error: 'sign in to act' }, 401);
   const never = json({ error: NOT_RUN, sent: false }, 503);
@@ -5419,6 +5434,32 @@ describe('a refused session on a copy', () => {
     const given = await pressed(first, refused);
     expect(given.sent).toBe(5);
     expect(given.answer).toMatchObject({ ok: false, error: LOST_ANSWER, uncertain: true, unanswered: { action: 'post' } });
+  });
+
+  /* What stands in front of the function answers in shapes of its own; the function's refusals are `{ error }` (act/core.ts). */
+  const html = (status: number) => new Response('<html><body>Too many requests</body></html>', { status, headers: { 'content-type': 'text/html' } });
+  const gateways: readonly (readonly [string, (status: number) => Response])[] = [['a page', html], ['a JSON body with a code and a message', (status) => json({ code: status, message: 'no' }, status)]];
+  describe.each(gateways)('from a gateway, as %s', (_shape, gateway) => {
+    it.each([404, 408, 429])('a %i after a try that may have landed is a try with no answer', async (status) => {
+      expect(await pressed(lost, gateway(status), json(ACT_ROW))).toEqual({ answer: { ok: true, value: ACT }, sent: 3 });
+      const given = await pressed(lost, gateway(status));
+      expect(given.sent).toBe(5);
+      expect(given.answer).toMatchObject({ ok: false, error: LOST_ANSWER, uncertain: true, unanswered: { action: 'post' } });
+    });
+
+    it.each([404, 408, 429])('a %i to a first try, or after only tries that never ran, is the answer', async (status) => {
+      const plain = { ok: false, error: 'that could not be done right now; try again' };
+      expect(await pressed(gateway(status))).toEqual({ answer: plain, sent: 1 });
+      expect(await pressed(never, gateway(status))).toEqual({ answer: plain, sent: 2 });
+    });
+  });
+
+  it('a 200 to a copy that is a page and no answer of the function is a try with no answer', async () => {
+    expect(await pressed(lost, html(200), json(ACT_ROW))).toEqual({ answer: { ok: true, value: ACT }, sent: 3 });
+  });
+
+  it('a refusal in the function\'s own words ends the press, after a lost try too', async () => {
+    expect(await pressed(lost, json({ field: 'body', error: 'the thread is locked' }, 400))).toEqual({ answer: { ok: false, error: 'the thread is locked', field: 'body' }, sent: 2 });
   });
 
   it('is the answer of a first try, and of a copy after only tries that never ran', async () => {
