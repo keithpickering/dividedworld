@@ -2,15 +2,18 @@
 -- passed since its stay began, and one that came out of the Pound by a reclaim or an adoption can't be given up until `poundWaits.giveUp` has passed since it left. Each function and view replaced here is copied
 -- whole from its latest definition on main, named below (checked against a replayed database), with only the change named.
 --
---   1. refusal_time_up, pound_take_back_at
---                            new helpers, the service's: a time rounded up to the minute as a refusal says it, and when the take-back wait of a mask's open stay ends.
+--   1. refusal_time_up, pound_take_back_at, waiting_refusal
+--                            new helpers, the service's: a time rounded up to the minute as a refusal says it, when the take-back wait of a mask's open stay ends, and what is said of anything
+--                            done through a waiting mask.
 --   2. settings_held (0531)   the `poundWaits` branch, beside `pound`'s.
 --   3. screen_settings (0485)
 --                            the key `poundWaits` joins.
 --   4. reclaim (0545)         refused inside the take-back wait, once the locks are held and the caller's stay is found, before the file and the roster are read.
 --   5. give_up (0540)         refused inside the give-up wait, after the locks and played_by, before anything is deleted.
 --   6. played_by (0540)       a waiting mask's player is told when the take-back wait ends, read only where it is about to raise.
---   7. my_characters (0436)   take_back_opens_at and give_up_opens_at, at its end. my_characters_page hands on the view's whole row and is not made again.
+--   7. acts_well_formed (0545)
+--                            a write that passed played_by before its give-up committed is told the same.
+--   8. my_characters (0436)   take_back_opens_at and give_up_opens_at, at its end. my_characters_page hands on the view's whole row and is not made again.
 --
 -- A wait is the moment plus the setting as it stands now (span_interval of a missing one is null, and a null wait is none), so nothing is stored, a retune changes waits already running and no job ends one. It is
 -- open at the very moment it ends. A reclaim already waiting on a file lands at its close (close_file reads no wait), and retire_character and restore_character read none.
@@ -31,8 +34,20 @@ language sql stable security definer set search_path = public, pg_temp as $$
   select s.at + span_interval((select w.value -> 'takeBack' from settings w where w.key = 'poundWaits'))
   from pound_stays s where s."character" = of_character and not exists (select 1 from pound_leaves l where l.stay = s.id)
 $$;
-revoke all on function refusal_time_up(timestamptz), pound_take_back_at(uuid) from public, anon, authenticated;
-grant execute on function refusal_time_up(timestamptz), pound_take_back_at(uuid) to service_role;
+
+-- What anything done through a waiting mask is refused with, by played_by and acts_well_formed, each asking only once it is sure to refuse: a mask that is not waiting costs nothing more.
+create function waiting_refusal(of_character uuid) returns text
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  ends timestamptz := pound_take_back_at(of_character);
+begin
+  if clock_timestamp() < ends then
+    return format('that character is in the Pound; you can take it back from %s, unless somebody adopts it first', refusal_time_up(ends));
+  end if;
+  return 'that character is in the Pound; you can take it back from My characters';
+end $$;
+revoke all on function refusal_time_up(timestamptz), pound_take_back_at(uuid), waiting_refusal(uuid) from public, anon, authenticated;
+grant execute on function refusal_time_up(timestamptz), pound_take_back_at(uuid), waiting_refusal(uuid) to service_role;
 
 -- ---- settings_held, screen_settings ----
 
@@ -380,16 +395,162 @@ begin
     raise exception 'that character is retired; an admin can restore it' using hint = 'kayfabb.refusal', errcode = '55000';
   end if;
   if public.waiting(through) then
-    -- The take-back wait (0550), read only here, where a refusal is certain, in a block of its own: a write through a mask that is not waiting reads and holds nothing more.
-    declare
-      ends timestamptz := pound_take_back_at(through);
-    begin
-      if clock_timestamp() < ends then
-        raise exception 'that character is in the Pound; you can take it back from %, unless somebody adopts it first', refusal_time_up(ends) using hint = 'kayfabb.refusal', errcode = '55000';
-      end if;
-    end;
-    raise exception 'that character is in the Pound; you can take it back from My characters' using hint = 'kayfabb.refusal', errcode = '55000';
+    raise exception '%', waiting_refusal(through) using hint = 'kayfabb.refusal', errcode = '55000';
   end if;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.acts_well_formed()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare t acts%rowtype;
+begin
+  if new.character is not null and coalesce(current_setting('kayfabb.staff_writer', true), '') <> 'on'
+     and exists (select 1 from characters c where c.id = new.character and c.staff is not null) then
+    raise exception 'a staff character acts only through the game''s own moves' using hint = 'kayfabb.refusal', errcode = '42501';
+  end if;
+  if new.kind in ('move', 'move_keep') and new.character is not null and not exists (select 1 from characters c where c.id = new.character and c.staff is not null) then
+    raise exception 'a % is a staff character''s Act', new.kind using hint = 'kayfabb.refusal', errcode = '42501';
+  end if;
+  if new.kind = 'move' then
+    if not exists (select 1 from move_kinds k where k.key = new.payload ->> 'kind') then
+      raise exception 'there is no move kind "%"', coalesce(new.payload ->> 'kind', '') using errcode = '23514';
+    end if;
+    if jsonb_typeof(new.payload -> 'demand') = 'object' and not exists (select 1 from demand_kinds d where d.key = new.payload #>> '{demand,kind}') then
+      raise exception 'there is no demand kind "%"', coalesce(new.payload #>> '{demand,kind}', '') using errcode = '23514';
+    end if;
+    if jsonb_typeof(new.payload -> 'demand') = 'object' and demand_params_problem(new.payload -> 'demand') is not null then
+      raise exception 'the demand''s params are malformed at %', demand_params_problem(new.payload -> 'demand') using errcode = '23514';
+    end if;
+    -- Cast once here, so an expiry that is no time is refused at the door and the readers of it never meet one.
+    if jsonb_typeof(new.payload -> 'expires_at') = 'string' then perform (new.payload ->> 'expires_at')::timestamptz; end if;
+  end if;
+  if new.kind = 'move_end' and coalesce(current_setting('kayfabb.move_end_writer', true), '') <> 'on' then
+    raise exception 'a move ends only through end_move' using hint = 'kayfabb.refusal', errcode = '42501';
+  end if;
+  if new.kind = 'card_end' and coalesce(current_setting('kayfabb.card_end_writer', true), '') <> 'on' then
+    raise exception 'a card ends only through reverse_card' using hint = 'kayfabb.refusal', errcode = '42501';
+  end if;
+  if new.kind in ('draw', 'wash') and coalesce(current_setting('kayfabb.surface_writer', true), '') <> 'on' then
+    raise exception 'a draw or a wash is written only through draw_on_surface and wash_surface' using hint = 'kayfabb.refusal', errcode = '42501';
+  end if;
+  if new.character is not null and exists (select 1 from characters c where c.id = new.character and c.debuted_at is null) then
+    raise exception 'that persona has not debuted; an admin makes it a member or hires it' using hint = 'kayfabb.refusal', errcode = '55000';
+  end if;
+  if new.character is not null and exists (select 1 from characters c where c.id = new.character and c.retired_at is not null) and new.kind <> 'wash' then
+    raise exception 'that character is retired; an admin can restore it' using hint = 'kayfabb.refusal', errcode = '55000';
+  end if;
+  if new.kind in ('give_up', 'reclaim') and coalesce(current_setting('kayfabb.pound_writer', true), '') <> 'on' then
+    raise exception 'a give_up or a reclaim is written only through give_up and reclaim' using hint = 'kayfabb.refusal', errcode = '42501';
+  end if;
+  -- A waiting mask makes no Act (0540): a write that passed played_by before its give-up committed is refused here, as one of a retired mask is. Its player still washes its posts, takes it back, and an announced Turn still lands
+  -- (the settlement's announcement is not one written ahead).
+  if new.character is not null and new.kind not in ('wash', 'reclaim') and not (new.kind = 'announce' and coalesce(new.payload ->> 'ahead', '') <> 'true') and waiting(new.character) then
+    raise exception '%', waiting_refusal(new.character) using hint = 'kayfabb.refusal', errcode = '55000';
+  end if;
+  -- A placement is the agency's (0545): a staff character's, written through write_staff_act, of the give_up it rules on (checked below).
+  if new.kind = 'placement' and not (coalesce(current_setting('kayfabb.staff_writer', true), '') = 'on'
+                                     and exists (select 1 from characters c where c.id = new.character and c.staff is not null)) then
+    raise exception 'a placement is a staff character''s Act' using hint = 'kayfabb.refusal', errcode = '42501';
+  end if;
+  if new.kind = 'announce' then
+    if new.payload ->> 'what' is distinct from 'debut' and new.payload ->> 'what' is distinct from 'turn' then
+      raise exception 'an announcement is a debut or a Turn' using errcode = '23514';
+    end if;
+    if new.payload ->> 'what' = 'debut' and new.payload ? 'was' then
+      raise exception 'a debut has no class it was' using errcode = '23514';
+    end if;
+    -- A debut is no longer announced (a character is active from the moment it is made), and nothing writes one; the Acts already written are untouched.
+    if new.payload ->> 'what' = 'debut' then
+      raise exception 'a debut is no longer announced' using errcode = '23514';
+    end if;
+  end if;
+  -- An announcement written ahead of its Turn names the class its character's waiting Turn is to; any other names the class held when it was written.
+  if new.kind = 'announce' and new.payload ? 'class' and coalesce(new.payload ->> 'ahead', '') = 'true' then
+    if (new.payload ->> 'class') is distinct from (select p.class_key from pending_turns p where p.character = new.character) then
+      raise exception 'an announcement ahead of a Turn names the class its character''s Turn is to' using errcode = '23514';
+    end if;
+  elsif (new.kind = 'unmask' or (new.kind = 'announce' and new.payload ? 'class'))
+     and (new.payload ->> 'class') is distinct from (select class_key from class_now(new.character, new.created_at)) then
+    raise exception 'an % names the class its character holds', new.kind using errcode = '23514';
+  end if;
+  if new.target_act_id is null then return new; end if;
+  select * into t from acts where id = new.target_act_id;
+  if new.kind = 'placement' and t.kind is distinct from 'give_up' then
+    raise exception 'a placement is of a give_up' using hint = 'kayfabb.refusal', errcode = '23514';
+  end if;
+  if new.kind = 'move_end' and (t.kind <> 'move' or t.thread <> new.thread) then
+    raise exception 'a move_end is of a move, in its thread' using hint = 'kayfabb.refusal', errcode = '23514';
+  end if;
+  if new.kind = 'card_end' and (not (t.kind = 'card' or (t.kind = 'spring' and t.payload ->> 'did' = 'lockedOut')) or t.thread <> new.thread) then
+    raise exception 'a card_end is of a card play or a lockout, in its thread' using hint = 'kayfabb.refusal', errcode = '23514';
+  end if;
+  if new.kind = 'move_keep' then
+    if t.kind <> 'move' or t.thread <> new.thread then
+      raise exception 'a move_keep is of a move, in its thread' using hint = 'kayfabb.refusal', errcode = '23514';
+    end if;
+    if not exists (select 1 from open_moves o where o.move_act = t.id) then
+      raise exception 'only a move in force can be kept' using hint = 'kayfabb.refusal', errcode = '55000';
+    end if;
+    if (select c.staff from characters c where c.id = new.character) is distinct from current_boss() then
+      raise exception 'only the season''s Boss keeps a move' using hint = 'kayfabb.refusal', errcode = '42501';
+    end if;
+    if move_owner(t.id) is not distinct from current_boss() then
+      raise exception 'that move is already the Boss''s own' using hint = 'kayfabb.refusal', errcode = '55000';
+    end if;
+  end if;
+  if new.kind = 'edit' and (t.kind <> 'post' or t.character <> new.character or t.thread <> new.thread) then
+    raise exception 'an edit is of its own author''s post, in its thread' using hint = 'kayfabb.refusal', errcode = '23514';
+  end if;
+  -- A poll is of a post (or a spin) of its own character's, in its thread; a ballot and a close are of a poll, in its thread; an author's close is by the poll's own character.
+  if new.kind = 'poll' and (not post_kind(t.kind) or t.character is distinct from new.character or t.thread <> new.thread) then
+    raise exception 'a poll is of its own author''s post, in its thread' using hint = 'kayfabb.refusal', errcode = '23514';
+  end if;
+  if new.kind in ('ballot', 'poll_close') and (t.kind <> 'poll' or t.thread <> new.thread) then
+    raise exception 'a % is of a poll, in its thread', new.kind using hint = 'kayfabb.refusal', errcode = '23514';
+  end if;
+  if new.kind = 'poll_close' and new.character is not null and new.character is distinct from t.character then
+    raise exception 'a poll is closed by its own author or by an admin' using hint = 'kayfabb.refusal', errcode = '42501';
+  end if;
+  if new.kind = 'card' and not post_kind(t.kind) then
+    raise exception 'a card lands on a post' using hint = 'kayfabb.refusal', errcode = '23514';
+  end if;
+  -- A card set face down is its post's own author's, in the post's thread; a spring is its set's author's, on the set's post.
+  if new.kind = 'set' and (not post_kind(t.kind) or t.character <> new.character or t.thread <> new.thread) then
+    raise exception 'a card is set face down on a post of its own author''s, in its thread' using hint = 'kayfabb.refusal', errcode = '23514';
+  end if;
+  if new.kind = 'spring' and (not post_kind(t.kind) or t.thread <> new.thread or not exists (
+       select 1 from acts s where s.id::text = new.payload ->> 'set' and s.kind = 'set' and s.target_act_id = t.id and s.character = new.character)) then
+    raise exception 'a spring is of a card set face down on its post, by the one who set it' using hint = 'kayfabb.refusal', errcode = '23514';
+  end if;
+  -- A take-back is of a card set face down on the post it is on, by the one who set it, in the post's thread, while the back is live as of the take-back: not sprung, not taken back before (acts_one_take_back
+  -- holds that), and not past its time. The card's own account is read from face_down, never named in the Act.
+  if new.kind = 'take_back' and (not post_kind(t.kind) or t.thread <> new.thread or not exists (
+       select 1 from acts s join face_down f on f.play = s.id
+       where s.id::text = new.payload ->> 'set' and s.kind = 'set' and s.target_act_id = t.id and s.character = new.character and f.ends_at > new.created_at
+         and not exists (select 1 from acts p where p.kind = 'spring' and (p.payload ->> 'set') = s.id::text))) then
+    raise exception 'a take-back is of a live card set face down on its post, by the one who set it' using hint = 'kayfabb.refusal', errcode = '23514';
+  end if;
+  -- A gift is on a drive's opening play, in the play's thread: a card play whose card has a drive and whose payload names the play as its own drive. Whether the drive is still open and the amounts are donate's to say.
+  if new.kind = 'donation' and (t.kind <> 'card' or t.thread <> new.thread or t.payload ->> 'drive' is distinct from t.id::text
+       or not exists (select 1 from card_kinds ck where ck.key = t.payload ->> 'card' and ck.drive is not null)) then
+    raise exception 'a gift is to a drive, the first play of a drive card' using hint = 'kayfabb.refusal', errcode = '23514';
+  end if;
+  -- A draw or a wash is of a surface card's play that landed, in its thread; a wash is by the character that wrote the post under it.
+  if new.kind in ('draw', 'wash') and (t.kind <> 'card' or t.thread <> new.thread or t.payload ? 'caught'
+       or not exists (select 1 from card_kinds ck where ck.key = t.payload ->> 'card' and ck.surface) or not exists (select 1 from surfaces s where s.play = t.id)) then
+    raise exception 'a % is of a surface card''s play, in its thread', new.kind using hint = 'kayfabb.refusal', errcode = '23514';
+  end if;
+  if new.kind = 'wash' and new.character is distinct from (select p.character from acts p where p.id = t.target_act_id) then
+    raise exception 'a wash is by the post''s own character' using hint = 'kayfabb.refusal', errcode = '42501';
+  end if;
+  if new.kind <> 'edit' and t.kind = 'edit' then
+    raise exception 'an edit is not answered; answer the post' using hint = 'kayfabb.refusal', errcode = '23514';
+  end if;
+  return new;
 end $function$
 ;
 

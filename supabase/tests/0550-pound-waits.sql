@@ -193,6 +193,22 @@ begin
   perform pg_temp.expect(why = '55000 | that character is in the Pound; you can take it back from My characters | kayfabb.refusal', 'a post after a wait that ended inside the transaction: ' || coalesce(why, 'taken'));
 end $$;
 
+-- ---- A write that passed played_by before its give-up committed is told the wait too (acts_well_formed) ----
+do $$
+declare a uuid := pg_temp.writer('pw2-late'); m uuid; t uuid := tests.thread('Pw2 late'); stmt text; why text; ends timestamptz;
+begin
+  m := tests.character(a, 'Pw2 Late');
+  stmt := format('insert into acts (character, kind, thread, payload) values (%L, ''post'', %L, ''{"body": {"type": "doc", "text": "late"}}'')', m, t);
+  perform pg_temp.waits('{"takeBack": {"unit": "hour", "count": 1}}');
+  perform pg_temp.said(a, format('select give_up(%L)', m));
+  ends := pg_temp.went_in(m) + interval '1 hour';
+  why := pg_temp.said(a, stmt);
+  perform pg_temp.expect(why = '55000 | that character is in the Pound; you can take it back from ' || pg_temp.minute(ends) || ', unless somebody adopts it first | kayfabb.refusal', 'a late write inside the wait: ' || coalesce(why, 'taken'));
+  perform pg_temp.shift(m, interval '1 hour');
+  why := pg_temp.said(a, stmt);
+  perform pg_temp.expect(why = '55000 | that character is in the Pound; you can take it back from My characters | kayfabb.refusal', 'a late write after the wait: ' || coalesce(why, 'taken'));
+end $$;
+
 -- ---- A longer wait over a reclaim already waiting ----
 do $$
 declare a uuid := pg_temp.writer('pw2-long'); w uuid := pg_temp.writer('pw2-long-w'); m uuid; file uuid; why text; got jsonb; ends timestamptz;
@@ -247,17 +263,17 @@ begin
   perform pg_temp.waits('{"takeBack": {"unit": "day", "count": 3}, "giveUp": {"unit": "day", "count": 3}}');
   perform pg_temp.said(a, format('select give_up(%L)', held));
   set local track_functions = 'all';
-  select coalesce(sum(calls), 0) into before_ from pg_stat_xact_user_functions where funcname in ('span_interval', 'pound_take_back_at', 'refusal_time_up');
+  select coalesce(sum(calls), 0) into before_ from pg_stat_xact_user_functions where funcname in ('span_interval', 'pound_take_back_at', 'refusal_time_up', 'waiting_refusal');
   -- A stranger's sqlstate, words and hint are one for a mask inside a wait, and for one never in the Pound.
   foreach one in array array[held, returned, never] loop
     said_ := said_ || pg_temp.said(b, format('select reclaim(%L)', one)) || pg_temp.said(b, format('select give_up(%L)', one));
   end loop;
   perform pg_temp.expect(said_[1] = '42501 | that character is not yours to take back | kayfabb.refusal' and said_[3] = said_[1] and said_[5] = said_[1], 'a stranger''s reclaim: ' || said_::text);
   perform pg_temp.expect(said_[2] = '42501 | you do not play that character | kayfabb.refusal' and said_[4] = said_[2] and said_[6] = said_[2], 'a stranger''s give_up: ' || said_::text);
-  perform pg_temp.expect((select coalesce(sum(calls), 0) from pg_stat_xact_user_functions where funcname in ('span_interval', 'pound_take_back_at', 'refusal_time_up')) = before_, 'a wait was read for a stranger');
+  perform pg_temp.expect((select coalesce(sum(calls), 0) from pg_stat_xact_user_functions where funcname in ('span_interval', 'pound_take_back_at', 'refusal_time_up', 'waiting_refusal')) = before_, 'a wait was read for a stranger');
   perform pg_temp.as_(a);
   perform played_by(free, a);
-  perform pg_temp.expect((select coalesce(sum(calls), 0) from pg_stat_xact_user_functions where funcname in ('span_interval', 'pound_take_back_at', 'refusal_time_up')) = before_, 'played_by read a wait for a mask that is not waiting');
+  perform pg_temp.expect((select coalesce(sum(calls), 0) from pg_stat_xact_user_functions where funcname in ('span_interval', 'pound_take_back_at', 'refusal_time_up', 'waiting_refusal')) = before_, 'played_by read a wait for a mask that is not waiting');
   -- The counter counts: a waiting mask's own player does read it.
   perform pg_temp.said(a, format('select played_by(%L, %L)', held, a));
   perform pg_temp.expect((select coalesce(sum(calls), 0) from pg_stat_xact_user_functions where funcname = 'pound_take_back_at') > 0, 'the call counts are not being kept, so the two checks above prove nothing');
@@ -325,7 +341,7 @@ do $$
 declare who text; fn text;
 begin
   foreach who in array array['anon', 'authenticated'] loop
-    foreach fn in array array['pound_take_back_at(uuid)', 'refusal_time_up(timestamptz)'] loop
+    foreach fn in array array['pound_take_back_at(uuid)', 'refusal_time_up(timestamptz)', 'waiting_refusal(uuid)'] loop
       perform pg_temp.expect(not has_function_privilege(who, fn, 'execute'), who || ' can run ' || fn);
     end loop;
   end loop;
