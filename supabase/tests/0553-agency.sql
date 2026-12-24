@@ -213,6 +213,14 @@ begin
   perform pg_temp.named('Az N9', array['So, az the fortieth letter of this name is z.'], 'Az The Fortieth Letter Of This Name Is Z');
   -- Only the composed-and-folded reading spells this one: a circled letter is a piece of its own, and no fold of it is its plain letter.
   perform pg_temp.named('Az N8', array['Gⓡubba'], 'Grubba');
+  -- Marks inside a word that are no tag the forum draws (0565): emphasis, and a tag's shape with a figure in it. A name that holds an underscore is still read with it, though a tag breaks it.
+  perform tests.character(pg_temp.writer('az-names-mark'), 'Az_Mark');
+  perform pg_temp.named('Az N11', array['Ask Grub**ba** now.'], 'Grubba');
+  perform pg_temp.named('Az N12', array['Ask Grub__ba__ now.'], 'Grubba');
+  perform pg_temp.named('Az N13', array['Ask Grub~~ba~~ or Bis`cuit`.'], 'Biscuit,Grubba');
+  perform pg_temp.named('Az N14', array['Ask [b]Grub**ba**[/b] now.'], 'Grubba');
+  perform pg_temp.named('Az N15', array['Ask Grub[h1]ba[/h1] now.'], 'Grubba');
+  perform pg_temp.named('Az N16', array['Ask Az_M[b]ark[/b] now.'], 'Az_Mark');
 end $$;
 -- A name inside the waiting character's own name is not a second character.
 do $$

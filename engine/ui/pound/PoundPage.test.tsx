@@ -316,11 +316,13 @@ describe('after a letter', () => {
   });
 
   test('two given up in one millisecond are told apart by the rest of their times, and by id where those are the same', async () => {
-    for (const [since, stays] of [['2026-12-24T10:00:00.123789+00:00', false], ['2026-12-24T10:00:00.1234+00:00', true], ['2026-12-24T10:00:00.123456+00:00', true]] as const) {
+    const part = '2026-12-24T10:00:00.123456+00:00';
+    const whole = '2026-12-24T10:00:00+00:00';
+    for (const [since, at, stays] of [['2026-12-24T10:00:00.123789+00:00', part, false], ['2026-12-24T10:00:00.1234+00:00', part, true], [part, part, true], [whole, whole, true], ['2026-12-24T10:00:00.000001+00:00', whole, false]] as const) {
       const w = world();
       await w.many(2);
       const [low, high] = [...(await firstPage(w)).masks].sort((x, y) => (x.id < y.id ? -1 : 1));
-      const edge = { ...high!, since: '2026-12-24T10:00:00.123456+00:00' };
+      const edge = { ...high!, since: at };
       const other = { ...low!, since };
       const next = { at: edge.since, id: edge.id };
       w.fake.signInAs(w.me);

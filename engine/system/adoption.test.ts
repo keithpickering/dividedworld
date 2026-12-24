@@ -234,7 +234,7 @@ test('formatting tags hide neither a quote nor a name, and a word in brackets is
 });
 
 test('marks inside a word that are no tag hide neither a name nor a quote', () => {
-  for (const hidden of ['Grub[h1]ba[/h1]', 'Grub[h1]ba', 'Grub**ba**', 'Grub__ba__', 'Grub~~ba~~', 'Grub`ba`', '[b]Grub**ba**[/b]']) {
+  for (const hidden of ['Grub[h1]ba[/h1]', 'Grub[h1]ba', 'Grub[x]ba', 'Grub[/x]ba', 'Grub[size9x=a b]ba', 'Grub[x=]ba', 'Grub**ba**', 'Grub__ba__', 'Grub~~ba~~', 'Grub`ba`', '[b]Grub**ba**[/b]']) {
     stocked('noNaming', `${hidden} wins.`, ['Grubba']);
     stocked('noNaming', 'Grubba wins.', ['Grubba'], one(`Ask ${hidden}.`));
   }
@@ -302,7 +302,7 @@ test('a name a letter holds is not said, possessive or not', () => {
   stocked('noNaming', 'A win for Grubba.', ['Grubba'], one("That is Grubba's band."));
   stocked('noNaming', 'Say hello to O’Malley.', ["O'Malley"], one("Me and O'Malley agree."));
   for (const mark of ['‘', 'ʼ']) stocked('noNaming', `Say hello to O${mark}Malley.`, ["O'Malley"], one("Me and O'Malley agree."));
-  for (const mark of ['`', '′', 'ʻ']) {
+  for (const mark of ['`', '´', '′', 'ʻ']) {
     stocked('noNaming', `Say hello to O${mark}Malley.`, ["O'Malley"], one("Me and O'Malley agree."));
     stocked('noNaming', `Grubba${mark}s day has come.`, ['Grubba']);
   }

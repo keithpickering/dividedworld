@@ -12,7 +12,8 @@
  * The masks. The character's record is public play: its name, pronouns, tagline, signature, standing, the classes made public and its posts. A letter is private to the account that wrote it, so the line
  * everyone reads is held by code and not only by the prompt: it shares no five words in a row with any letter, and says no name a letter says. The input has no field for who wrote a letter, who gave the
  * character up or the class a writer chose, a letter goes to the model by its number and its id stays here, and the model is told to say neither a number nor how many letters came.
- * Known limits: a name or a quote in a language written without spaces between words, or spelled with another script's look-alike letters, is not caught.
+ * Known limits: a name or a quote in a language written without spaces between words, or spelled with another script's look-alike letters, is not caught; nor is
+ * a name a letter breaks with single underscores (`Grub_ba_`), which adoption_names keeps because names hold them.
  *
  * Portable by construction: no vendor client is imported, and the engine knows no instance.
  */
@@ -117,7 +118,7 @@ export interface RepairedAdoption {
 const seen = (s: string): string => s.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '');
 
 /** Each mark written for an apostrophe, as one. */
-const oneApostrophe = (s: string): string => s.replace(/[’‘ʼʻ′`]/g, '\'');
+const oneApostrophe = (s: string): string => s.replace(/[’‘ʼʻ′´`]/g, '\'');
 
 /** The tags the forum draws (`[b]`, `[/color]`, `[url=…]`), and anything else in that shape, `[h1]` too. Neither pattern crosses a `[`, so a run of open brackets is read once. */
 const DRAWN_TAG = new RegExp(`\\[\\/?(?:${BBCODE_TAGS.join('|')})(?:=[^\\[\\]]*)?\\]`, 'giu');
@@ -177,8 +178,8 @@ const cutLine = (text: string): string => {
 };
 
 /**
- * The agency's answer. `names` are the characters' names a line may not repeat from a letter: the caller leaves the given-up character's own out, and gives only names some letter holds, by the
- * same `readings`, since each costs a pass over the line and the letters. The letters are bounded by the database. `lines` are the stock lines, the engine's where none are given. Nothing given is changed.
+ * The agency's answer. `names` are the characters' names a line may not repeat from a letter: the caller leaves the given-up character's own out, and gives only names some letter holds
+ * (adoption_names in SQL, which reads a letter much as `readings` does), since each costs a pass over the line and the letters. The letters are bounded by the database. `lines` are the stock lines, the engine's where none are given. Nothing given is changed.
  */
 export function repairAdoption(raw: unknown, i: Pick<AdoptionInput, 'letters'>, names: readonly string[], lines: AdoptionLines = ADOPTION_LINES): RepairedAdoption {
   const given = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
