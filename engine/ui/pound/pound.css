@@ -110,6 +110,11 @@
   overflow-wrap: anywhere;
 }
 
+/* One line at the boards' width, never a line with two words left over. */
+.kb-pound-lead {
+  max-width: 80ch;
+}
+
 .kb-pound-none {
   padding-block: var(--kb-glass-space-m);
 }

@@ -94,7 +94,8 @@ function Row({ mask, open, onWrite }: { readonly mask: PoundMask; readonly open:
         </p>
         <p className="kb-pound-file">
           {file === null ? 'No letters yet'
-            : !ahead ? 'This file has closed. The ruling is on its way.'
+            /* With The System off nobody rules: the file closes unruled and its letters are refunded. */
+            : !ahead ? (open ? 'This file has closed. The ruling is on its way.' : 'This file has closed.')
               : file.full ? <>This file is full. It closes {closes}.</>
                 : <>A file is open. It closes {closes}.</>}
         </p>

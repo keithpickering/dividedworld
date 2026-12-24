@@ -18,8 +18,8 @@ const CLOSED = 'The Pound is closed right now. No letters can be sent.';
 const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/gu, ' ').trim();
 const said = () => norm(document.body.textContent);
 
-function world(options: { readonly systemEnabled?: boolean } = {}) {
-  const settings = { systemEnabled: options.systemEnabled ?? true, pound: { letterPrice: 50, fileHours: 24, staleHours: 48, lettersMost: 5, rulingsPerDay: 20 } };
+function world() {
+  const settings = { systemEnabled: true, pound: { letterPrice: 50, fileHours: 24, staleHours: 48, lettersMost: 5, rulingsPerDay: 20 } };
   const instance = { ...testInstance, settings: { ...testInstance.settings, ...settings } };
   const fake = buildWorld(settings, instance);
   const account = (name: string) => { const id = fake.seed.account(name); fake.seed.wallet(id, 500); return id; };
@@ -43,7 +43,8 @@ function world(options: { readonly systemEnabled?: boolean } = {}) {
     await fake.writeLetter(id, 'heel', 'I would look after it.');
     return writer;
   };
-  const open = () => { fake.signInAs(me); return renderIn(fake, <LoadedPound />, { path: '/pound', settings, instance }); };
+  /** The page, with The System switched off since the letters were sent where `off` says so. */
+  const open = (off = false) => { fake.signInAs(me); return renderIn(fake, <LoadedPound />, { path: '/pound', settings: off ? { ...settings, systemEnabled: false } : settings, instance }); };
   return { fake, me, giver, give, many, letter, open };
 }
 
@@ -71,18 +72,23 @@ describe('the head', () => {
     expect(said()).not.toContain(CLOSED);
   });
 
-  test('with the System off it says the Pound is closed, lists who waits and their files, and draws no button to write', async () => {
+  test('with The System off it says the Pound is closed, lists who waits and their files, draws no button to write, and promises no ruling', async () => {
     const w = world();
-    const one = await w.give(w.giver, 'Spritey');
-    await w.letter(one);
-    const off = world({ systemEnabled: false });
-    const two = await off.give(off.giver, 'Sprocket');
-    off.open();
-    const row = await findRow(two);
+    const past = await w.give(w.giver, 'Spritey');
+    await w.letter(past);
+    w.fake.clock.advance(25 * HOUR);
+    const open = await w.give(w.giver, 'Sprocket');
+    await w.letter(open);
+    const none = await w.give(w.giver, 'Pipewrench');
+    w.open(true);
+    const row = await findRow(none);
     expect(said()).toContain(CLOSED);
     expect(said()).not.toContain(INTRO);
     expect(norm(row.textContent)).toContain('No letters yet');
-    expect(write(row)).toBeNull();
+    expect(norm(rowOf(open)!.textContent)).toContain('A file is open. It closes');
+    expect(norm(rowOf(past)!.textContent)).toContain('This file has closed.');
+    expect(said()).not.toContain('ruling');
+    for (const id of [past, open, none]) expect(write(rowOf(id)!)).toBeNull();
   });
 });
 
