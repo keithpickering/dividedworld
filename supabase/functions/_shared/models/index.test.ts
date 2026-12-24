@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { AnswerLost, AnswerRejected, LEAST_ATTEMPT_MS, PromptTooLong, SchemaRefused, models as modelsFor } from './index.ts';
+import { AnswerLost, AnswerRejected, LEAST_ATTEMPT_MS, NotSent, PromptTooLong, SchemaRefused, models as modelsFor } from './index.ts';
 import type { ModelOptions } from './index.ts';
 import { PRICES } from './prices.ts';
 import { ProviderRefusal, TransportFailure } from './transport.ts';
@@ -526,16 +526,17 @@ test('with no deadline a call that never answers keeps its four attempts of a mi
   assert.deepEqual(c.given, [60_000, 60_000, 60_000, 60_000]);
 });
 
-test('a call with less than the shortest attempt left is not sent, and its row says nobody answered', async (t) => {
-  const c = timed(t, 0);
-  const l = ledger();
-  const out = await c.ends(models(env, l.record, { fetch: c.fetch, sleep: c.sleep, deadline: LEAST_ATTEMPT_MS - 1 }).chat(chat));
-  assert.equal(out.at, 0);
-  assert.deepEqual([c.given, c.slept], [[], []]);
-  assert.ok(out.error instanceof TransportFailure);
-  assert.match(out.error.message, /^not sent: /);
-  assert.deepEqual(l.rows.map((r) => [r.outcome, r.predicate, r.retries]), [['failed', 'noAnswer', 0]]);
-});
+for (const [mode, call] of bothModes) {
+  test(`${mode}: a call with less than the shortest attempt left is not sent, is no failed call, and has no row`, async (t) => {
+    const c = timed(t, 0);
+    const l = ledger();
+    const out = await c.ends(call(models(env, l.record, { fetch: c.fetch, sleep: c.sleep, deadline: LEAST_ATTEMPT_MS - 1 })));
+    assert.equal(out.at, 0);
+    assert.deepEqual([c.given, c.slept, l.rows], [[], [], []]);
+    assert.ok(out.error instanceof NotSent && !(out.error instanceof TransportFailure));
+    assert.match(out.error.message, /^not sent: /);
+  });
+}
 
 test('a call with exactly the shortest attempt left is sent, and given that', async (t) => {
   const c = timed(t, 0);

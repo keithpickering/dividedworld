@@ -8,7 +8,7 @@ import { placeholderWorld } from '../../../instances/divided-world/system/fixtur
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
-import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 
 const MON = 'placeholder-monitor';
@@ -157,4 +157,12 @@ test('an apology the run has no room to judge stays pending, with no call and no
   assert.deepEqual(out.apologies.map((a) => [a.apology, a.status, a.why]), [[7, 'accepted', undefined], [8, 'waits', 'the run\'s time was spent']]);
   assert.equal(m.chats.length, 1);
   assert.deepEqual(ruled(d).map((r) => r.in_apology), [7]);
+});
+
+test('a call the model layer did not send leaves the apology pending: it is not returned, and has no record (#2602)', async () => {
+  const d = fakeDb([row(7)]);
+  const out = await runApologies(d.db, fakeModels(() => new NotSent()).models, dividedWorld);
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.apologies, [{ apology: 7, staff: MON, status: 'waits', why: 'the run\'s time was spent', trims: [] }]);
+  assert.ok(!d.calls.some((c) => c.fn === 'rule_apology' || c.fn === 'record_staff_call'));
 });

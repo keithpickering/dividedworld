@@ -5,7 +5,7 @@ import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import { placeholderMonitor } from '../../../instances/divided-world/system/fixtures/placeholder-monitor.ts';
-import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { outcomePostMost } from '../../../engine/system/judgment.ts';
 import { CALL_ROOM_MS, OLD_VOICE_POST_TOKENS, RUN_BUDGET_MS } from './core.ts';
@@ -248,4 +248,11 @@ test('a talk-down the run has no room to ask for is left pending, with no call a
   assert.deepEqual(out.concessions.map((c) => [c.visit, c.status, c.why, c.trims, c.calls]), [[V1, 'posted', undefined, [], 1], [V2, 'left', 'the run\'s time was spent', [], 0]]);
   assert.equal(m.chats.length, 1);
   assert.equal(d.count('post_visit_concession'), 1);
+});
+
+test('a call the model layer did not send leaves the talk-down pending: nothing posted, no record (#2602)', async () => {
+  const d = fakeDb();
+  const out = await run(d, fakeModels(() => new NotSent()));
+  assert.deepEqual(out.concessions, [{ visit: V1, staff: MON, status: 'left', why: 'the run\'s time was spent', trims: [], calls: 0 }]);
+  assert.deepEqual([d.count('post_visit_concession'), d.records.length], [0, 0]);
 });

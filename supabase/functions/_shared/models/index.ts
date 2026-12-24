@@ -10,7 +10,7 @@
  * and 422 as a rejection, any other as a ProviderRefusal. The number of retries rides on the
  * result.
  *
- * Every call, whatever its end, writes one ledger row (ledger.ts) in a `finally`: used (`ok`), an
+ * A call there is no time to make before the deadline is thrown back as `NotSent`. Every other call, whatever its end, writes one ledger row (ledger.ts) in a `finally`: used (`ok`), an
  * answer that could not be used (`rejected`, with the predicate and the trims made before it), or
  * anything else (`failed`, with `noAnswer` where nobody answered). A call whose ledger write fails
  * throws: an unrecorded call is the silent failure the ledger exists to prevent. If the call had
@@ -82,6 +82,11 @@ export class AnswerLost extends AnswerRejected {
   constructor() { super('the answer broke off before it had arrived', 'answerArrived'); }
 }
 
+/** A call that was never made: too little time was left before the caller's deadline. Nothing was asked or paid for, so it has no ledger row and is no failure of the item it was for, which waits. */
+export class NotSent extends Error {
+  constructor() { super('not sent: too little time was left for an answer'); }
+}
+
 /** The ledger could not be written; the call it was for is not trusted. */
 export class LedgerWriteFailed extends Error {}
 
@@ -107,7 +112,6 @@ export function models(env: Env, record: RecordModelCall, options: ModelOptions)
 
   /** One request, retried on a transport failure while the deadline leaves room; the retries spent are on the call even if it fails. */
   async function withRetries<T>(call: Call, attempt: (wire: Wire) => Promise<T>): Promise<T> {
-    if (left() < LEAST_ATTEMPT_MS) throw new TransportFailure('not sent: too little time was left for an answer');
     for (;;) {
       try {
         return await attempt({ ...wire, timeoutMs: Math.min(wire.timeoutMs, left()) });
@@ -124,8 +128,9 @@ export function models(env: Env, record: RecordModelCall, options: ModelOptions)
     }
   }
 
-  /** Runs one call and writes its row, whatever its end. */
+  /** Runs one call and writes its row, whatever its end; one there is no time to make is no call, and has none. */
   async function ledgered<T>(request: CallContext & { duty: string }, first: { provider: string; model: string }, run: (call: Call) => Promise<T>): Promise<T> {
+    if (left() < LEAST_ATTEMPT_MS) throw new NotSent();
     const call: Call = { ...first, usage: {}, retries: 0, costMicrodollars: 0, trims: [], outcome: 'failed', predicate: null };
     let failure: unknown;
     let threw = false;

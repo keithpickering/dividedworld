@@ -27,8 +27,8 @@ import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { readContext } from '../_shared/pool-read.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected } from '../_shared/models/index.ts';
-import { instanceSet, judgedRead, learnMod, OLD_VOICE_POST_TOKENS, OUT_OF_TIME, pronounsOfCharacter, roomForACall, said, stopsTheRun } from './core.ts';
+import { AnswerRejected, NotSent } from '../_shared/models/index.ts';
+import { instanceSet, judgedRead, learnMod, notTheCalls, OLD_VOICE_POST_TOKENS, OUT_OF_TIME, pronounsOfCharacter, roomForACall, said, stopsTheRun } from './core.ts';
 
 /** The most visits one run writes a concession for. */
 export const CONCESSIONS_PER_RUN = 10;
@@ -123,6 +123,7 @@ export async function runConcessions(db: Db, models: Models, instance: Instance,
       records.push(await oneConcession(v));
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      if (e instanceof NotSent) { records.push({ visit: v.visit_act, staff: v.staff, status: 'left', why: OUT_OF_TIME, trims: [], calls: 0 }); continue; }
       if (e instanceof DatabaseError) { records.push({ visit: v.visit_act, staff: v.staff, status: 'left', why: said(e), trims: [], calls: callsMade }); continue; }
       throw e;
     }
@@ -174,7 +175,7 @@ export async function runConcessions(db: Db, models: Models, instance: Instance,
   }
 }
 
-/** One concession call, on the chat voice or the old: the answer repaired, or the reason there is none. A failure that stops the run is thrown. */
+/** One concession call, on the chat voice or the old: the answer repaired, or the reason there is none. A failure that stops the run, and a call never sent, are thrown. */
 async function callConcession(models: Models, settings: Instance['settings'], persona: Persona, i: ConcessionInput): Promise<Made> {
   try {
     if (persona.voice === 'oldVoice') {
@@ -192,7 +193,7 @@ async function callConcession(models: Models, settings: Instance['settings'], pe
     });
     return repairConcession((out.value as { concession?: unknown } | null)?.concession, settings.postMaxLength);
   } catch (e) {
-    if (stopsTheRun(e)) throw e;
+    if (notTheCalls(e)) throw e;
     return { ok: false, why: (e instanceof AnswerRejected ? 'the answer was rejected: ' : 'the call failed: ') + said(e) };
   }
 }

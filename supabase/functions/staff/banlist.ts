@@ -36,8 +36,8 @@ import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { readContext } from '../_shared/pool-read.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected } from '../_shared/models/index.ts';
-import { instanceSet, judgedRead, learnMod, OLD_VOICE_LINE_TOKENS, OUT_OF_TIME, pronounsOfCharacter, roomForACall, said, stopsTheRun, type Known } from './core.ts';
+import { AnswerRejected, NotSent } from '../_shared/models/index.ts';
+import { instanceSet, judgedRead, learnMod, notTheCalls, OLD_VOICE_LINE_TOKENS, OUT_OF_TIME, pronounsOfCharacter, roomForACall, said, stopsTheRun, type Known } from './core.ts';
 
 /** A ban that owes an entry, as `pending_ban_entries` lists it. */
 export interface PendingBan {
@@ -107,6 +107,7 @@ export async function runBanEntries(db: Db, models: Models, instance: Instance, 
       records.push(await oneEntry(b));
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      if (e instanceof NotSent) { records.push({ ban: b.ban_act, staff: b.staff, status: 'waits', why: OUT_OF_TIME, trims: [], calls: 0 }); continue; }
       if (e instanceof DatabaseError) { records.push({ ban: b.ban_act, staff: b.staff, status: 'failed', why: said(e), trims: [], calls: callsMade }); continue; }
       throw e;
     }
@@ -183,7 +184,7 @@ export async function runBanEntries(db: Db, models: Models, instance: Instance, 
         ({ line, trims } = repairBanLine((out.value as { line?: unknown } | null)?.line));
       }
     } catch (e) {
-      if (stopsTheRun(e)) throw e;
+      if (notTheCalls(e)) throw e;
       failed = (e instanceof AnswerRejected ? 'the answer was rejected: ' : 'the call failed: ') + said(e);
     }
     if (!failed && line === null) failed = 'the line was blank';

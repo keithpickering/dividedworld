@@ -9,7 +9,7 @@ import { placeholderWorld } from '../../../instances/divided-world/system/fixtur
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
-import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 
@@ -406,4 +406,12 @@ test('a patrol\'s conferGroup on a capped or held character is dropped, and its 
   assert.equal(d.state.visits.length, 1);
   assert.equal(d.state.moves.length, 0);
   assert.deepEqual(d.state.records[0]!.record.dropped, [{ path: 'move.params.character', predicate: 'underPunishmentCap' }]);
+});
+
+test('a call the model layer did not send skips the patrol, which was claimed already, and records no call (#2602)', async () => {
+  const d = fakeDb();
+  const out = await run(d, fakeModels(() => new NotSent()));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.patrols.map((p) => [p.status, p.why, p.calls]), [['skipped', 'the run\'s time was spent', 0]]);
+  assert.equal(d.count('record_patrol_call'), 0);
 });

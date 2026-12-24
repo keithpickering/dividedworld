@@ -28,9 +28,9 @@ import type { Trim } from '../../../engine/system/validate.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { readContext } from '../_shared/pool-read.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected } from '../_shared/models/index.ts';
+import { AnswerRejected, NotSent } from '../_shared/models/index.ts';
 import type { Standing } from '../_shared/mod-groups.ts';
-import { OUT_OF_TIME, judgedRead, roomForACall, said, stopsTheRun } from './core.ts';
+import { OUT_OF_TIME, judgedRead, notTheCalls, roomForACall, said, stopsTheRun } from './core.ts';
 
 /** The most visits one run writes a question for. A busy instance's rest is the next run's (every five minutes), or the tick's bank question. */
 export const QUIZZES_PER_RUN = 10;
@@ -87,6 +87,7 @@ export async function runQuizzes(db: Db, models: Models, instance: Instance, slo
       records.push(await oneQuiz(v));
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      if (e instanceof NotSent) { records.push({ visit: v.visit_act, staff: v.staff, status: 'left', why: OUT_OF_TIME, trims: [], calls: 0 }); continue; }
       if (e instanceof DatabaseError) { records.push({ visit: v.visit_act, staff: v.staff, status: 'left', why: said(e), trims: [], calls: 0 }); continue; }
       throw e;
     }
@@ -133,7 +134,7 @@ export async function runQuizzes(db: Db, models: Models, instance: Instance, slo
           const repaired = repairQuiz(out.value);
           if (repaired.ok) { made = repaired; trims.push(...repaired.trims); } else why = `the answer was rejected: ${repaired.why}`;
         } catch (e) {
-          if (stopsTheRun(e)) throw e;
+          if (notTheCalls(e)) throw e;
           why = (e instanceof AnswerRejected ? 'the answer was rejected: ' : 'the call failed: ') + said(e);
         }
       }

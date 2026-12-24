@@ -9,7 +9,7 @@ import { instance } from '../_shared/instance.ts';
 import { CALL_ROOM_MS, RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.ts';
-import { AnswerLost, AnswerRejected, LedgerWriteFailed, MAX_RETRIES, models as realModels } from '../_shared/models/index.ts';
+import { AnswerLost, AnswerRejected, LedgerWriteFailed, NotSent, MAX_RETRIES, models as realModels } from '../_shared/models/index.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
 import type { ChatRequest, Models } from '../../../engine/system/model.ts';
@@ -328,4 +328,11 @@ test('after the filings, a failure is answered failed, unless it stops the run',
   assert.deepEqual(await setup({ fails: { files_due: new DatabaseError('files_due: busy', '55P03', 500) } }).after(), { status: 'failed' });
   await assert.rejects(setup({ fails: { files_due: new TransportError('no answer') } }).after(), TransportError);
   assert.equal((await setup().after()).status, 'ok');
+});
+
+test('a call the model layer did not send leaves the file waiting, with no call counted or recorded (#2602)', async () => {
+  const d = setup({ files: 2 }, () => new NotSent());
+  const out = await d.run();
+  assert.deepEqual(filesOf(out).map((f) => [f.verdict, f.calls, f.why]), [['waits', 0, 'the run\'s time was spent'], ['waits', 0, 'the run\'s time was spent']]);
+  assert.deepEqual([...d.of('record_staff_call'), ...d.of('close_file')], []);
 });

@@ -68,7 +68,7 @@ import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { readContext, readOf, type PoolRead, type ReadContext } from '../_shared/pool-read.ts';
 import { readModGroups, type ModGroups, type Standing } from '../_shared/mod-groups.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected, LEAST_ATTEMPT_MS, LedgerWriteFailed } from '../_shared/models/index.ts';
+import { AnswerRejected, LEAST_ATTEMPT_MS, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 
 /** The most visits one run files. A busy instance's rest is the next run's (every five minutes), or the tick's. */
 export const FILINGS_PER_RUN = 20;
@@ -162,6 +162,9 @@ export const said = (e: unknown): string => clip(e instanceof Error ? e.message 
 /** Errors that are facts about the ledger or the transport to the database, not about one visit: thrown, stopping the run. */
 export const stopsTheRun = (e: unknown): boolean => e instanceof LedgerWriteFailed || e instanceof TransportError;
 
+/** Errors a call's own catch hands on, since they are no failed call: one that stops the run, and a call never sent for want of time (`NotSent`), whose item is left as it is. */
+export const notTheCalls = (e: unknown): boolean => stopsTheRun(e) || e instanceof NotSent;
+
 /** What a Mod is read for once in a run: its standing, career, memory, diary, notes and the names its memory and diary mention. */
 export interface Known {
   readonly persona: Persona | undefined;
@@ -247,12 +250,13 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
   };
 
   for (const v of visits) {
-    if (!roomForACall(clock, started)) { records.push(left(v, 'late', `${OUT_OF_TIME}; this visit is the next run's, or the tick's`)); continue; }
+    if (!roomForACall(clock, started)) { records.push(late(v)); continue; }
     if (Date.parse(v.ends_at) > clock()) { records.push(left(v, 'early', 'its end has not come')); continue; }
     try {
       records.push(await oneFiling(v));
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      if (e instanceof NotSent) { records.push(late(v)); continue; }
       if (e instanceof DatabaseError) { records.push(left(v, 'failed', said(e))); continue; }
       throw e;
     }
@@ -327,7 +331,7 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
           dropped.push(...repaired.dropped);
         }
       } catch (e) {
-        if (stopsTheRun(e)) throw e;
+        if (notTheCalls(e)) throw e;
         why = (e instanceof AnswerRejected ? 'the answer was rejected: ' : 'the call failed: ') + said(e);
       }
 
@@ -346,7 +350,9 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
           if (repaired.dropped) dropped.push(repaired.dropped);
         } catch (e) {
           if (stopsTheRun(e)) throw e;
-          dropped.push({ path: 'move', predicate: `callFailed: ${said(e)}` });
+          // With no time left to ask, the visit is filed with its line and no move, as where the day has no room for the second call.
+          if (e instanceof NotSent) { used--; calls--; }
+          dropped.push({ path: 'move', predicate: e instanceof NotSent ? 'notSent' : `callFailed: ${said(e)}` });
         }
       }
     }
@@ -370,6 +376,9 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
     };
   }
 }
+
+/** A visit this run had no time for. */
+const late = (v: DueVisit): FilingRecord => left(v, 'late', `${OUT_OF_TIME}; this visit is the next run's, or the tick's`);
 
 /** A visit this run left open. */
 function left(v: DueVisit, status: FilingStatus, why: string): FilingRecord {

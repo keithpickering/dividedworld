@@ -23,8 +23,8 @@ import type { Trim } from '../../../engine/system/validate.ts';
 import type { PostingOffice } from '../../../engine/system/pool.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected } from '../_shared/models/index.ts';
-import { OUT_OF_TIME, roomForACall, said, stopsTheRun } from './core.ts';
+import { AnswerRejected, NotSent } from '../_shared/models/index.ts';
+import { OUT_OF_TIME, notTheCalls, roomForACall, said, stopsTheRun } from './core.ts';
 
 /** What `owed_lines_due` returns for a line: the speaker, the key, where it goes, the facts, the speaker's office now, and the act its call is recorded against (null when the debt has none). */
 interface Due {
@@ -76,6 +76,7 @@ export async function runOwedLines(db: Db, models: Models, instance: Instance, c
       records.push(await oneLine(d));
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      if (e instanceof NotSent) { records.push({ owed: d.id, staff: d.staff, status: 'waits', why: OUT_OF_TIME, trims: [] }); continue; }
       if (e instanceof DatabaseError) { records.push({ owed: d.id, staff: d.staff, status: 'failed', why: said(e), trims: [] }); continue; }
       throw e;
     }
@@ -112,7 +113,7 @@ export async function runOwedLines(db: Db, models: Models, instance: Instance, c
         ({ line, trims } = repairOwedLine((out.value as { line?: unknown } | null)?.line));
       }
     } catch (e) {
-      if (stopsTheRun(e)) throw e;
+      if (notTheCalls(e)) throw e;
       failed = (e instanceof AnswerRejected ? 'the answer was rejected: ' : 'the call failed: ') + said(e);
     }
     if (!failed && line === null) failed = 'the line was blank';

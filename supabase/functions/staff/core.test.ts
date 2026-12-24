@@ -8,7 +8,7 @@ import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 import { modPrompt } from '../../../engine/system/judgment.ts';
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
-import { AnswerRejected, LedgerWriteFailed, PromptTooLong, models as realModels } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent, PromptTooLong, models as realModels } from '../_shared/models/index.ts';
 import { ProviderRefusal } from '../_shared/models/transport.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
@@ -767,4 +767,20 @@ test('a filing with a move to spend sends the Mod\'s announcing voice from its r
   const m = fakeModels(() => ({ words: 'Enough.' }));
   await run(d, m, world);
   assert.ok(m.chats[0]!.system.includes('Announcing your own acts. Shout it from the roof. This is only'), m.chats[0]!.system);
+});
+
+test('a call the model layer did not send leaves the visit due: no stock line, no record (#2602)', async () => {
+  const d = fakeDb({ visits: [due(V1, P1)] });
+  const out = await run(d, fakeModels(() => new NotSent()));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.filings.map((f) => [f.status, f.why, f.calls]), [['late', 'the run\'s time was spent; this visit is the next run\'s, or the tick\'s', 0]]);
+  assert.deepEqual([d.count('file_visit'), d.count('record_staff_call')], [0, 0]);
+});
+
+test('an old voice\'s line is filed without its move where no time is left to ask for one, as where the day has no room (#2602)', async () => {
+  const d = fakeDb({ visits: [due(V1, P1)] });
+  const out = await run(d, fakeModels(() => new NotSent(), 'An old-voice line.'), withVoice(MON, 'oldVoice'));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.filings.map((f) => [f.status, f.line, f.calls, f.dropped]), [['filed', 'model', 1, [{ path: 'move', predicate: 'notSent' }]]]);
+  assert.equal(d.of('record_staff_call')[0]!.record.calls, 1);
 });

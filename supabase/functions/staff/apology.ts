@@ -20,7 +20,7 @@ import type { Models } from '../../../engine/system/model.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import type { Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected } from '../_shared/models/index.ts';
+import { AnswerRejected, NotSent } from '../_shared/models/index.ts';
 import { OUT_OF_TIME, roomForACall, said, stopsTheRun } from './core.ts';
 import type { Standing } from '../_shared/mod-groups.ts';
 import type { PostingOffice } from '../../../engine/system/pool.ts';
@@ -83,6 +83,7 @@ export async function runApologies(db: Db, models: Models, instance: Instance, c
       repaired = repairApology(out.value, maxWords);
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      if (e instanceof NotSent) { records.push({ apology: p.apology, staff: p.staff, status: 'waits', why: OUT_OF_TIME, trims: [] }); continue; }
       failed = (e instanceof AnswerRejected ? 'the answer was rejected: ' : 'the call failed: ') + said(e);
     }
     const verdict = repaired?.verdict ?? null;

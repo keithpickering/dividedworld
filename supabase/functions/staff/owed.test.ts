@@ -6,7 +6,7 @@ import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
-import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
@@ -217,4 +217,12 @@ test('a line the run has no room to ask for stays owed, with no call and no stoc
   assert.deepEqual(out.lines.map((l) => [l.owed, l.status, l.why]), [[7, 'voiced', undefined], [8, 'waits', 'the run\'s time was spent']]);
   assert.equal(m.chats.length, 1);
   assert.deepEqual(paid(d), [{ owed: 7, body: 'Done.' }]);
+});
+
+test('a call the model layer did not send leaves the line owed: no stock paid, no record (#2602)', async () => {
+  const d = fakeDb([row(7)]);
+  const out = await runOwedLines(d.db, fakeModels(() => new NotSent()).models, dividedWorld);
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.lines, [{ owed: 7, staff: MON, status: 'waits', why: 'the run\'s time was spent', trims: [] }]);
+  assert.ok(!d.calls.some((c) => c.fn === 'pay_owed_line' || c.fn === 'record_staff_call'));
 });
