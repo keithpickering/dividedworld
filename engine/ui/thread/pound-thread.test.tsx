@@ -266,6 +266,21 @@ describe('the Pound in a thread', () => {
     await waitFor(() => expect(within(article(live.seq!)).queryByText(/^Revealed:/u)).not.toBeNull());
   });
 
+  test('an adoption heard late leaves a class revealed since on the postbit', async () => {
+    const w = poundWorld();
+    const pound = await w.giveUp();
+    w.place();
+    const placed = (await w.fake.acts(pound, 1, 20)).find((a) => a.kind === 'placement')!;
+    w.fake.seed.reveal(w.mask, w.thread, { at: w.fake.now() });
+    const tap = tapThread(w.fake);
+    open(w, pound);
+    await screen.findByText('Spritey was adopted.');
+    expect(revealedIn(1)).not.toBeNull();
+    await act(async () => { tap().onAct?.(placed); });
+    await act(async () => {});
+    expect(revealedIn(1)).not.toBeNull();
+  });
+
   test('a reveal made after an adoption heard live shows when the page is read again', async () => {
     const w = poundWorld();
     const pound = await w.giveUp();
