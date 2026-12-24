@@ -37,7 +37,7 @@ test('discs fill the coin from its back face to its front one, so no dark shows 
   const step = Number(/translateZ\(calc\(var\(--i\) \* ([\d.]+) \* var\(--px\)\)\)/.exec(css)![1]);
   const face = Number(/translateZ\(calc\(([\d.]+) \* var\(--px\)\)\)/.exec(css)![1]);
   const at = [...container.querySelectorAll<HTMLElement>('.kb-deck-end-coin > .kb-deck-end-disc')].map((d) => Number(d.style.getPropertyValue('--i')) * step);
-  expect(at).toEqual(Array.from({ length: face }, (_, i) => 1 - face + i * step));
+  expect(at).toEqual(Array.from({ length: (2 * (face - 1)) / step + 1 }, (_, i) => 1 - face + i * step));
 });
 
 test('every length in end.css is of the frame: no fixed px, rem or em but a letter\'s own', () => {
