@@ -104,7 +104,15 @@ const hidden: World = (fake, instance) => {
 function FirstThread() {
   const { api } = useKayfa();
   const [id, setId] = useState<Id | null>(null);
-  useEffect(() => { void storyWork(api.threads('general', { offset: 0, limit: 5 })).then((p) => setId(p.threads[0]?.id ?? null)); }, [api]);
+  useEffect(() => {
+    void storyWork((async () => {
+      for (const board of await api.boards()) {
+        const [found] = (await api.threads(board.id, { offset: 0, limit: 1 })).threads;
+        if (found) return found.id;
+      }
+      return null;
+    })()).then(setId);
+  }, [api]);
   return id ? <LoadedThread thread={id} /> : <div aria-busy="true" />;
 }
 export const HiddenPost: Story = { parameters: { world: hidden }, render: () => <FirstThread /> };

@@ -1,12 +1,24 @@
 /*
- * The Pound (the Pound plan, Task 13): the letter's dialog. The textarea is the glass's (cards/forms.css `.kb-mod-textarea`) and the dialog scrolls inside its own frame
+ * The Pound (the Pound plan, Task 13): the letter's dialog and the give-up dialog's rows. The textarea is the glass's (cards/forms.css `.kb-mod-textarea`) and the dialog scrolls inside its own frame
  * (glass/Frame.tsx), so the buttons stay reachable on a phone with the keyboard up.
  */
 /* world: glass */
 
+.kb-give-up > * + *,
 .kb-letter > * + *,
 .kb-letter form > * + * {
   margin-top: var(--kb-glass-space-l);
+}
+
+/* Under the bar the body starts a step down: the classes' arrows stand above their row and would reach Close, and a line said there would touch the heading's focus ring. */
+.kb-give-up,
+.kb-letter {
+  margin-top: var(--kb-glass-space-l);
+}
+
+/* On the phone the classes' legend and its count do not fit on one line, so the legend stands a row above. */
+:where(:root[data-kb-layout='phone']) .kb-letter .kb-class-cards[data-kb-overflow] > legend {
+  margin-bottom: var(--kb-glass-space-2xl);
 }
 
 .kb-letter-loading {
@@ -57,4 +69,7 @@
   color: var(--kb-glass-text-2);
 }
 
-.kb-letter .kb-glass-form-foot > .kb-button-row { margin-left: auto; }
+/* The class cards' row ends at their edge, so the line under them takes a step of its own. */
+.kb-letter-class > .kb-letter-line { margin-top: var(--kb-glass-space-s); }
+
+:is(.kb-give-up, .kb-letter) .kb-glass-form-foot > .kb-button-row { margin-left: auto; }

@@ -1840,7 +1840,7 @@ function letterRows(data: LogData, words: Words, cap: number): LogRow[] {
       : ['File closed', `The file on ${l.name} closed without a ruling.`];
     const refund = l.refunded ? event('refund', l.letter) : undefined;
     const held = heldBack(refund, cap);
-    const price = l.refunded ? ` Its price came back.${held ? ` ${held}` : ''}` : ` You paid ${plain(l.price)} Aura.`;
+    const price = l.refunded ? ` Your letter's price came back.${held ? ` ${held}` : ''}` : ` You paid ${plain(l.price)} Aura.`;
     return [wrote, { ...shared, key: `letterRuled:${l.letter}`, at: l.ruledAt, what: what!, details: [`${said}${price}`], aura: l.refunded ? l.price : 0, wallet: refund?.balanceAfter ?? null }];
   });
 }

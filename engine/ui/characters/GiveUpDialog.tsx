@@ -12,6 +12,7 @@ import { usePlayer } from '../player.tsx';
 import { spanWords } from './format.ts';
 import { readBack, STALE_PAGE } from './readBack.ts';
 import './characters.css';
+import '../pound/pound.css';
 
 export function GiveUpDialog({ character, onClose, onDone, returnFocusTo }: {
   readonly character: MyCharacter;
@@ -45,15 +46,19 @@ export function GiveUpDialog({ character, onClose, onDone, returnFocusTo }: {
 
   return (
     <Overlay title={`Give up ${character.name}?`} kicker="My characters › Give up" surface="characters" onClose={busy ? () => {} : onClose} returnFocusTo={returnFocusTo}>
-      <p className="kb-turn-line">Its slot frees now. Another player can adopt it, with a class of their own choosing.</p>
-      <p className="kb-turn-line">
-        {wait ? `You can't take it back for ${spanWords(wait)}. After that you can, unless somebody has adopted it.` : 'You can take it back while nobody has a letter in for it.'}
-      </p>
-      {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
-      <ButtonRow>
-        <GlassButton disabled={busy} onClick={onClose}>Keep it</GlassButton>
-        <GlassButton kind="primary" busy={busy} onClick={() => void give()}>Give it up</GlassButton>
-      </ButtonRow>
+      <div className="kb-give-up">
+        <p className="kb-turn-line">Its slot frees now. Another player can adopt it, with a class of their own choosing.</p>
+        <p className="kb-turn-line">
+          {wait ? `You can't take it back for ${spanWords(wait)}. After that you can, unless somebody has adopted it.` : 'You can take it back while nobody has a letter in for it.'}
+        </p>
+        {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
+        <div className="kb-glass-form-foot">
+          <ButtonRow align="end">
+            <GlassButton disabled={busy} onClick={onClose}>Keep it</GlassButton>
+            <GlassButton kind="primary" busy={busy} onClick={() => void give()}>Give it up</GlassButton>
+          </ButtonRow>
+        </div>
+      </div>
     </Overlay>
   );
 }

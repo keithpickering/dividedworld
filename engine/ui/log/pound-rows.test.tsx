@@ -78,10 +78,10 @@ describe('the letter rows', () => {
   });
   test('a refunded letter says the price came back, adds it, and says what the cap held back', () => {
     const [plainBack] = rows(data({ rows: { letters: [letter('setAside', { refunded: true })], wallet: [paid, back] } }));
-    expect(text(plainBack!)).toBe('Your letter for Spritey was set aside: your roster was full. Its price came back.');
+    expect(text(plainBack!)).toBe("Your letter for Spritey was set aside: your roster was full. Your letter's price came back.");
     expect(plainBack).toMatchObject({ aura: 70, wallet: 600 });
     const [capped] = rows(data({ rows: { letters: [letter('unruled', { refunded: true })], wallet: [{ ...back, overflow: 40 }] } }));
-    expect(text(capped!)).toBe('The file on Spritey closed without a ruling. Its price came back. Your wallet holds at most 6.00, so 0.40 of this was not added.');
+    expect(text(capped!)).toBe("The file on Spritey closed without a ruling. Your letter's price came back. Your wallet holds at most 6.00, so 0.40 of this was not added.");
   });
   test('a refund or price event of another letter is not this one\'s', () => {
     const all = rows(data({ rows: { letters: [letter('unruled', { refunded: true })], wallet: [{ ...paid, ref: 'l2' }, { ...back, ref: 'l2' }] } }));
