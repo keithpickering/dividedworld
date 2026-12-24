@@ -35,6 +35,7 @@ import { forceFogLevel } from '../hot-box/ladder.ts';
 import { allowSoftware } from '../steel-chair/solid.ts';
 import { DECK_CAST, seedDeck, type DeckWorld } from './deck-world.ts';
 import { EndCard } from './EndCard.tsx';
+import { takeHouseOff } from './house-off.ts';
 import { Label } from './Label.tsx';
 import './stage.css';
 import sample from './world.sample.json';
@@ -157,6 +158,8 @@ function Staged() {
     };
   }, [controller]);
   useEffect(() => stageSound({ gameSound: 'on' }), []);
+  /* Before anything is painted: the look the address asks for is then the page's only theme, as on the site. */
+  useLayoutEffect(() => takeHouseOff(document), []);
 
   useEffect(() => {
     let live = true;
