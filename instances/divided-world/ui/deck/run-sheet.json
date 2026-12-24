@@ -437,8 +437,7 @@
     "world": "snapshot",
     "examples": [
       "real-tail-long-post",
-      "real-tail-short-post",
-      "three-chained"
+      "real-tail-short-post"
     ],
     "posts": [
       {
@@ -450,7 +449,7 @@
         "real": true
       }
     ],
-    "beats": "Three examples: the card's real words on a long post; its real words on a short post; three chained. The author erases the first with a hold"
+    "beats": "Two examples: the card's real words on a long post; its real words on a short post. The author erases the first with a hold"
   },
   {
     "id": "20-heads-will-roll",

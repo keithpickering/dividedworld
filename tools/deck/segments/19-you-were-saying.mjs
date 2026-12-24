@@ -2,13 +2,12 @@
  * Segment 19, You Were Saying? (docs/plans/2026-12-23-deck-real-posts-plan.md, Task 5), on "Look At My Wiggler Sprites". Its opening post's author,
  * Spritey, is signed in throughout, and the erasing is the author's own.
  *   1. on a long post: Grok's play lands on the Wiggler sheet's post (the label goes in on the hit), the cursor types nothing, the old voice's words come.
- *   2. on a short post: Spritey's play, the same on Hotel Mario's answer under it.
- *   3. three chained: two more plays on that post, by the film's cast, each continuing from the one before.
- *   4. the author holds the mouse on their own post's tail until it is erased, which the post keeps ("Erased."). The card erases 6 characters a second and
+ *   2. on a short post: Spritey's play, the same on Hotel Mario's answer under it. It is the one play there (the owner, 2026-12-24: more on the same post
+ *      add little), and its finished words are held a second to be read.
+ *   3. the author holds the mouse on their own post's tail until it is erased, which the post keeps ("Erased."). The card erases 6 characters a second and
  *      the tail is 233, so the middle of the hold is cut out of the film twice (`unfilmed`): what is filmed runs at the card's own speed.
- * The posts' words are the owner's. The first two tails are the words the card really wrote on these posts, with their real casters and length (the
- * shortest) and no message; the two chained after are the take's own. All are written through the fake's `seed.text`, which stands where the
- * server's generation does.
+ * The posts' words are the owner's. The tails are the words the card really wrote on these posts, with their real casters and length (the
+ * shortest) and no message. Both are written through the fake's `seed.text`, which stands where the server's generation does.
  */
 import { glide } from '../../hype/pointer.mjs';
 import { endTake, gesture, landed, postOf, scrollToPost, unfilmed, waitFor } from '../take.mjs';
@@ -49,8 +48,6 @@ const OWN_TOP = -20;
 const TAILS = {
   own: ' being in control of himself and doing what ever you want him too do! Please give me your suggestions on how we can take the idea from here, or if there is anything else that should be included as well (or any other ideas for Sprites',
   short: " What does it do if you run into one...oh! You see the sky, and then there are little lights all around your house. Oh no, he didn't fall down; that was me jumping up to his head before I could stop myself",
-  second: ' from saying sorry to the wiggler.',
-  third: ' He is still walking.',
 };
 /* The hold's two cuts: how many characters are left on the post where each ends. */
 const CUTS_TO = [110, 12];
@@ -107,18 +104,10 @@ export async function take(deck) {
   await scroll(SHORT, 130, 0.7);
   await lands('author:Spritey', SHORT, short, TAILS.short, 0, { replay: realOn(SHORT) });
   await filmUntil(deck, 'example 2: the real words have typed after the short post', `${typed(short.seq, 0)} === ${JSON.stringify(TAILS.short)}`);
-  await run(deck, 0.3);
+  await run(deck, 1);
   deck.still('the real words on a short post');
 
-  /* --- 3. three chained --------------------------------------------------------------------------------------------------------------------------------- */
-  say('example 3');
-  await lands('wholesome', SHORT, short, TAILS.second, 0, { wait: 0.3 });
-  await lands('roboto', SHORT, short, TAILS.third, 0, { wait: 0.3 });
-  await filmUntil(deck, 'example 3: three tails are chained on the short post, in play order', `${typed(short.seq, 0)} === ${JSON.stringify(TAILS.short)} && ${typed(short.seq, 1)} === ${JSON.stringify(TAILS.second)} && ${typed(short.seq, 2)} === ${JSON.stringify(TAILS.third)}`);
-  await run(deck, 0.8);
-  deck.still('three chained');
-
-  /* --- 4. the author erases their own -------------------------------------------------------------------------------------------------------------------- */
+  /* --- 3. the author erases their own -------------------------------------------------------------------------------------------------------------------- */
   say('the author erases');
   await filmUntil(deck, 'the last landing is over', `!(${LANDING})`);
   await scroll(OWN, OWN_TOP, 0.7);
