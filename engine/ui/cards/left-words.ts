@@ -4,6 +4,7 @@
  * came says only what was read of its target, as what was read then, since the notice stands while the play may still land. Out of character, plain and true.
  */
 
+import { upperFirst } from '../copy-words.ts';
 import type { PlayTarget } from './play.tsx';
 
 /** The target as the screen names it: "Gloomba's post #41", or what a play beyond a post went on. */
@@ -26,7 +27,7 @@ export function leftWords(failure: PlayFailure, card: string, where: string, hel
     /* "Cost you the card" and not "spent": some traps take the card for their setter, which the form does not say. */
     case 'caught': return { line: `Your ${card} was caught by a trap`, detail: `It did nothing, and it cost you the card. Your reply was not posted${kept ? ', but what you filled in is kept' : ''}.` };
     /* That the words are kept comes before the advice, which stands last: they are no reason to play again unlooked. */
-    case 'unanswered': return { line: failure.why === null ? `No answer came back for your ${card}` : `Your ${card} may not have gone through`, detail: `${failure.why === null ? '' : `${failure.why} `}${failure.looked ? `Your play was not on ${where} when it was checked.` : `${where} could not be checked for it.`} ${kept ? `${filled}, but look` : 'Look'} there before you play it again.` };
+    case 'unanswered': return { line: failure.why === null ? `No answer came back for your ${card}` : `Your ${card} may not have gone through`, detail: `${failure.why === null ? '' : `${failure.why} `}${failure.looked ? `Your play was not on ${where} when it was checked.` : `${upperFirst(where)} could not be checked for it.`} ${kept ? `${filled}, but look` : 'Look'} there before you play it again.` };
   }
 }
 

@@ -296,6 +296,18 @@ describe('a left play that did not land is said in a notice', () => {
     expect(lines()).toEqual([['No answer came back for your Note', "Gloomba's post #1 could not be checked for it. Look there before you play it again."]]);
   });
 
+  test('a target whose name starts in lowercase still opens its sentence with a capital, and is as it is inside one', async () => {
+    const p = await page();
+    const staff = { ...p, targets: { ...p.targets, theirs: { ...p.targets.theirs, author: 'the staff' } } };
+    const answer = await playAndLeave(staff, await form(staff, 'note', 'theirs'), 'one that never came, for a play that is not there');
+    const read = vi.spyOn(p.fake, 'postPlays').mockRejectedValue(new Error('down'));
+    await answer();
+    expect(lines()[0]![1]).toBe("The staff's post #1 could not be checked for it. Look there before you play it again.");
+    read.mockRestore();
+    await (await playAndLeave(staff, await form(staff, 'note', 'theirs'), 'one that never came, for a play that is not there'))();
+    expect(lines()[1]![1]).toBe("Your play was not on the staff's post #1 when it was checked. Look there before you play it again.");
+  });
+
   test.each(['gone from the hand', 'none left'])('it does not say the card is still held once it is not (%s)', async (how) => {
     const p = await page();
     const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'refusal');
