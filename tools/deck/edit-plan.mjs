@@ -7,6 +7,9 @@
 /** The mix's loudness target: integrated LUFS and true peak in dBTP. */
 export const TARGET = Object.freeze({ i: -14, tp: -1, lra: 11 });
 
+/** Where the limiter first stops a peak, dBTP. The AAC encoder overshoots what it is given, most often by a decibel or so; `lower` brings this down where it overshoots by more. */
+export const CEILING = -2.5;
+
 /** How long the sound crosses over at a join inside a take, seconds: long enough to hide the join, and under a frame, so one kept frame still holds it whole. */
 export const JOIN = 0.016;
 
@@ -16,8 +19,9 @@ export const JOIN = 0.016;
  */
 
 /**
- * A cut list, by segment id: the stretches left out of a scene, or `{ drop }`, the whole scene left out and why.
- * @typedef {Record<string, Cut[] | { drop: string }>} Cuts
+ * A cut list, by segment id: the stretches left out of a scene, `{ drop }`, the whole scene left out and why, or `{ hold, why }`, a whole scene whose last frame stays for
+ * `hold` more frames.
+ * @typedef {Record<string, Cut[] | { drop: string } | { hold: number, why: string }>} Cuts
  */
 
 /**
@@ -65,7 +69,7 @@ export function soundPieces(pieces, fps, rate) {
 
 /**
  * The scenes the film shows: the sheet's, in its order, less the ones the cut list drops. A scene with a stretch left out is still shown. Throws on a list that is not
- * an object, on a segment the sheet does not hold, on a drop that does not say why, and on a list that drops every scene.
+ * an object, on a segment the sheet does not hold, on a drop or a hold that does not say why, on a hold that is not a whole number of frames, and on a list that drops every scene.
  * @template {{ id: string }} E
  * @param {E[]} sheet @param {Cuts} [cuts]
  * @returns {E[]}
@@ -76,7 +80,11 @@ export function shown(sheet, cuts = {}) {
   for (const [id, of] of Object.entries(cuts)) {
     if (!sheet.some((e) => e.id === id)) throw new Error(`the cut list has cuts for "${id}", which the run sheet does not hold`);
     if (Array.isArray(of)) continue;
-    if (typeof of?.drop !== 'string' || of.drop.trim() === '') throw new Error(`"${id}": its cuts are not a list of stretches, and not { "drop": "<why>" } that says why`);
+    if (typeof of === 'object' && of !== null && 'hold' in of) {
+      if (!Number.isInteger(of.hold) || of.hold < 1 || typeof of.why !== 'string' || of.why.trim() === '') throw new Error(`"${id}": its hold is not { "hold": <whole frames>, "why": "<why>" }`);
+      continue;
+    }
+    if (typeof of !== 'object' || of === null || !('drop' in of) || typeof of.drop !== 'string' || of.drop.trim() === '') throw new Error(`"${id}": its cuts are not a list of stretches, and not { "drop": "<why>" } that says why`);
     dropped.add(id);
   }
   const left = sheet.filter((e) => !dropped.has(e.id));
@@ -85,10 +93,13 @@ export function shown(sheet, cuts = {}) {
 }
 
 /** The stretches the list leaves out of a scene that is shown. @param {string} id @param {Cuts} cuts @returns {Cut[]} */
-export const stretches = (id, cuts) => /** @type {Cut[]} */ (cuts[id] ?? []);
+export const stretches = (id, cuts) => { const of = cuts[id]; return Array.isArray(of) ? of : []; };
+
+/** How many frames the list holds a scene's last frame for, after its take ends. @param {string} id @param {Cuts} cuts */
+export const held = (id, cuts) => { const of = cuts[id]; return of && 'hold' in of ? of.hold : 0; };
 
 /**
- * The takes of the scenes shown, laid end to end in the sheet's order, hard cuts, each as long as its cuts leave it.
+ * The takes of the scenes shown, laid end to end in the sheet's order, hard cuts, each as long as its cuts and its hold leave it.
  * @param {{ id: string }[]} sheet the run sheet's entries
  * @param {Record<string, { frames: number, fps: number }>} takes
  * @param {Cuts} [cuts] the scenes and stretches left out, by segment id
@@ -99,7 +110,7 @@ export function timeline(sheet, takes, cuts = {}) {
   return shown(sheet, cuts).map(({ id }) => {
     const take = takes[id];
     if (!take) throw new Error(`the run sheet has a segment "${id}" with no take`);
-    const length = kept(id, take.frames, stretches(id, cuts)).reduce((n, p) => n + p.to - p.from, 0) / take.fps;
+    const length = kept(id, take.frames, stretches(id, cuts)).reduce((n, p) => n + p.to - p.from, held(id, cuts)) / take.fps;
     const out = { id, start, length };
     start += length;
     return out;
@@ -180,3 +191,23 @@ export function loudnormFilter(measured) {
   if (!measured) return `${base}:print_format=json`;
   return `${base}:measured_I=${measured.input_i}:measured_TP=${measured.input_tp}:measured_LRA=${measured.input_lra}:measured_thresh=${measured.input_thresh}:offset=${measured.target_offset}:linear=true`;
 }
+
+/**
+ * The limiter after the leveling: it turns down only the moments over `ceiling`, and leaves the rest as loud as it was. It works at four times the film's rate, where a
+ * peak between two samples is seen, and gives back its own delay, so the sound stays under its picture.
+ * @param {number} rate the film's @param {number} [ceiling] dBTP
+ */
+export const limiterFilter = (rate, ceiling = CEILING) => `aresample=${rate * 4},alimiter=level=false:limit=${(10 ** (ceiling / 20)).toFixed(4)}:attack=2:release=60:latency=true,aresample=${rate}`;
+
+/** The true peak ffmpeg's `ebur128=peak=true` printed, dBTP. @param {string} log */
+export function parsePeak(log) {
+  const m = /True peak:\s+Peak:\s+(-?[\d.]+|-inf) dBFS/u.exec(log);
+  if (!m) throw new Error('ffmpeg\'s ebur128 printed no true peak');
+  return m[1] === '-inf' ? -Infinity : Number(m[1]);
+}
+
+/**
+ * The ceiling to try next for a film whose finished sound peaked at `peak`: lower by what it is over the target and a little more, or null where it meets the target.
+ * @param {number} ceiling @param {number} peak
+ */
+export const lower = (ceiling, peak) => (peak <= TARGET.tp ? null : ceiling - (peak - TARGET.tp) - 0.3);

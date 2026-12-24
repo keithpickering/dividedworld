@@ -28,9 +28,9 @@ import type { Trim } from '../../../engine/system/validate.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { readContext } from '../_shared/pool-read.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected, NotSent } from '../_shared/models/index.ts';
+import { AnswerRejected, NotSent, OUT_OF_TIME } from '../_shared/models/index.ts';
 import type { Standing } from '../_shared/mod-groups.ts';
-import { OUT_OF_TIME, judgedRead, notTheCalls, roomForACall, said, stopsTheRun } from './core.ts';
+import { judgedRead, notTheCalls, roomForACall, said, stopsTheRun } from './core.ts';
 
 /** The most visits one run writes a question for. A busy instance's rest is the next run's (every five minutes), or the tick's bank question. */
 export const QUIZZES_PER_RUN = 10;

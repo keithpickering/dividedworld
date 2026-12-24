@@ -330,7 +330,7 @@ test('an until that is not a time is refused before anything is asked', async ()
 
 import { AnswerRejected, type ChatRequest, type ModelResult, type Models } from '../../../engine/system/model.ts';
 import { TransportFailure } from '../_shared/models/transport.ts';
-import { LedgerWriteFailed } from '../_shared/models/index.ts';
+import { LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import { DEFAULT_ROSTER_COPY, rosterBodies, type RosterFacts } from '../../../engine/system/roster.ts';
 import { repair, type Trim } from '../../../engine/system/validate.ts';
 
@@ -571,4 +571,13 @@ test('a run that stops behind leaves the roster for the run that catches up', as
   const out = await runSettlement(db, instance, new Date(FROM + (MOST_WINDOWS_PER_RUN + 2) * 24 * H).toISOString(), { roster: { models: () => models } });
   assert.equal((out as { behind: boolean }).behind, true);
   assert.deepEqual(rosterCalls, []);
+});
+
+test('a commentary the model layer would not send writes nothing: the window stays due for the next run (#2610)', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  const due = '2026-11-02T08:17:00.000Z';
+  const { db, written } = withRoster({ due: [due] });
+  await runSettlement(db, instance, until, { roster: { models: () => fakeModels(() => { throw new NotSent(); }).models } });
+  assert.deepEqual(written, []);
+  assert.ok(errors.mock.calls.some((c) => /stay due/.test(String(c.arguments[0]))));
 });

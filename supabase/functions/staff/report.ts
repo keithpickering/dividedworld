@@ -34,7 +34,7 @@ import type { Trim } from '../../../engine/system/validate.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, TransportError, barredAnswer, sessionRefused, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected } from '../_shared/models/index.ts';
+import { AnswerRejected, NotSent } from '../_shared/models/index.ts';
 import { instanceSet, judgedRead, learnMod, pronounsOfCharacter, said } from './core.ts';
 import { readModGroups } from '../_shared/mod-groups.ts';
 import { readContext } from '../_shared/pool-read.ts';
@@ -152,6 +152,8 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
     repaired = repairReport(out.value, context);
     trims = repaired.trims;
   } catch (e) {
+    // Nothing was asked, so there is no call to record: it is refunded as any judgment that could not be made.
+    if (e instanceof NotSent) throw e;
     failed = (e instanceof AnswerRejected ? 'the answer was rejected: ' : 'the call failed: ') + said(e);
   }
   const verdict = repaired?.verdict ?? null;
