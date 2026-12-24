@@ -49,7 +49,7 @@ Spec:
 - Signed out, each of the player's functions is refused (28000 or no privilege), and `authenticated` may not call `act_once_for` or `purge_requests`.
 - `act_once` runs `call` with the player's own privileges: a function `authenticated` may not execute (`buy_card`) is refused through it as it is without it (42501), and nothing runs.
 - (Settled by the design session on 2026-12-24, #2619.) `act_once` and `act_once_for` refuse a `call` that is not volatile, before it runs, and keep nothing: every action's write is volatile, and a read has
-  no use for a claim (`supabase/migrations/0580_requests_writes.sql`).
+  no use for a claim (`supabase/migrations/0580_requests_writes.sql`). They refuse every function of the claim itself the same way, so no kept answer is kept again under another id.
 - `purge_requests() returns integer`: for the service. Deletes the rows older than seven days and answers how many. The job `kayfabb-requests` runs it daily.
 
 Acceptance: supabase/tests/0570-requests.acceptance.sql

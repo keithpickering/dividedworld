@@ -46,7 +46,8 @@ export interface ActionAnswer {
   readonly nobodyNamed?: true;
   /**
    * The answer kept for a press that had landed. What follows an action is that copy's own to do, so nothing follows this. Where the copy was a try of this same request whose answer
-   * was lost, nothing followed it either: no broadcast is sent and a reaction's hint is not checked, and other screens show the Act at their next read.
+   * was lost, nothing followed it either: no broadcast is sent, a reaction's hint is not checked and the card's text is not asked for. Other screens show the Act at their next read, and the
+   * schedule finds the text.
    */
   readonly landed?: true;
 }

@@ -9,7 +9,7 @@
 --  6. a post, a play, a set, a draw, a wash and a trade offer posted and taken, as the act function makes them, do what the direct call does
 --  7. a purge of several batches, with one `at` shared across a batch's edge, deletes and counts every old row
 --  8. the job records its heartbeat, and scheduling it says it is scheduled
---  9. the claim takes writes alone: a function that is not volatile is refused, and its answer is not kept (0580_requests_writes.sql)
+--  9. the claim takes writes alone: a function that is not volatile is refused, and so is every function of the claim itself, and nothing is kept (0580_requests_writes.sql)
 
 create function pg_temp.run(who uuid, stmt text, as_service boolean default false) returns jsonb language plpgsql as $$
 declare out jsonb; state text; msg text;
@@ -103,7 +103,7 @@ begin
     pg_temp.run(alice, format(procedure_call, req, 'request_look', jsonb_build_object('who', alice, 'request', req, 'digest', 'd'))),
     pg_temp.run(alice, format(procedure_call, req, 'purge_requests', '{}')),
     pg_temp.run(alice, format(procedure_call, req, 'act_once_for', jsonb_build_object('who', alice, 'request', req, 'digest', 'd', 'call', 't_nothing', 'args', '{}'::jsonb)))] loop
-    perform pg_temp.expect(not got ? 'ok' and got ->> 'state' in ('42501', 'P0001'), 'act_once reached a helper or a service function: ' || got::text);
+    perform pg_temp.expect(not got ? 'ok' and got ->> 'state' = '42809', 'act_once reached a helper or a service function: ' || got::text);
   end loop;
   perform pg_temp.expect(not exists (select 1 from requests where account = alice and request = req), 'a refused helper left a row');
 
@@ -167,6 +167,34 @@ begin
     perform pg_temp.expect(got ->> 'state' = '42809', reads || ' through act_once_for: ' || got::text);
     perform pg_temp.expect(not exists (select 1 from requests where request = req), reads || ' left a row');
   end loop;
+end $$;
+-- The claim's own functions, read from the catalog: every function a signed-in player or the service may call that reads or writes the table or names another of them, so one added later is refused here until run_call lists it.
+do $$
+declare
+  alice uuid := tests.account('rq-claim');
+  own text[]; fn text; req uuid; got jsonb;
+begin
+  select array_agg(p.proname::text order by p.proname) into own from pg_proc p
+  where p.pronamespace = 'public'::regnamespace and p.prosrc ~* '\m(from|join|into|update|only)\s+(public\.)?requests\M|\m(request_(look|answer|keep|keep_mine)|act_once|act_once_for|settle_request|run_call)\M'
+    and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('service_role', p.oid, 'execute'));
+  perform pg_temp.expect(own = array['act_once', 'act_once_for', 'purge_requests', 'request_answer', 'request_keep', 'request_keep_mine', 'request_look', 'run_call', 'settle_request'],
+    'the claim''s functions are now ' || own::text || ': list a new one in run_call, and here');
+  foreach fn in array own loop
+    req := gen_random_uuid();
+    foreach got in array array[
+      pg_temp.run(alice, format('select act_once(%L, ''d'', %L, ''{}'')', req, fn)),
+      pg_temp.run(null, format('select act_once_for(%L, %L, ''d'', %L, ''{}'')', alice, req, fn), true)] loop
+      perform pg_temp.expect(got ->> 'state' = '42809' and got ->> 'message' like '%part of the claim%', fn || ' through a claim: ' || got::text);
+    end loop;
+    perform pg_temp.expect(not exists (select 1 from requests where request = req), fn || ' left a row');
+  end loop;
+  -- With arguments it takes: an answer that is kept is not kept again under another id.
+  req := gen_random_uuid();
+  got := pg_temp.run(alice, format('select act_once(%L, ''d'', ''t_nothing'', ''{}'')', req));
+  perform pg_temp.expect(got ? 'ok', 'a press: ' || got::text);
+  got := pg_temp.run(alice, format('select act_once(%L, ''d'', ''request_answer'', %L::jsonb)', gen_random_uuid(), jsonb_build_object('request', req, 'digest', 'd')));
+  perform pg_temp.expect(got ->> 'state' = '42809', 'a kept answer was kept again: ' || got::text);
+  perform pg_temp.expect((select count(*) from requests where account = alice) = 1, 'a refused copy left a row');
 end $$;
 
 -- ---- 5. One overload each, answering jsonb ----

@@ -1,7 +1,8 @@
 -- One press happens once: the claim runs writes alone (docs/plans/2026-12-24-one-press-plan.md, Task 1; issue #2619). act_once and act_once_for keep what the call answered for
 -- seven days, and a signed-in player calling act_once by hand could have it keep any read's answer, with a new id each time.
 --
---   run_call          copied whole from 0570_requests.sql, with one more refusal: a function that is not volatile. It is raised before the function runs, so nothing is kept.
+--   run_call          copied whole from 0570_requests.sql, with two more refusals, each raised before the function runs, so nothing is kept: a function that is not volatile, and the claim's own
+--                     functions, which are volatile and would keep a kept answer again under each new id. The list is here alone; supabase/tests/0570-requests.sql finds its members in the catalog.
 
 create or replace function run_call(call text, args jsonb) returns jsonb
 language plpgsql set search_path = public, pg_temp as $$
@@ -13,6 +14,9 @@ declare
   out jsonb;
 begin
   if jsonb_typeof(args) is distinct from 'object' then raise exception 'the arguments of a call are an object' using errcode = '22023'; end if;
+  if run_call.call in ('act_once', 'act_once_for', 'purge_requests', 'request_answer', 'request_keep', 'request_keep_mine', 'request_look', 'run_call', 'settle_request') then
+    raise exception 'the function % is part of the claim, and no press runs it', quote_ident(run_call.call) using errcode = '42809';
+  end if;
   select count(*), min(p.oid::bigint)::oid into matches, found_oid
   from pg_proc p
   where p.pronamespace = 'public'::regnamespace and p.proname = run_call.call and p.prokind = 'f' and not p.proretset
