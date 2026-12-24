@@ -30,6 +30,8 @@
  * never in a URL, a header or a channel name.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { engineFlags, type Where } from '../../../engine/flags.ts';
+import { WHERE } from '../../../engine/ui/where.ts';
 import type { SignedIn } from '../../../engine/ui/data/api.ts';
 import { forgedList } from '../../../engine/bbcode/quoted.ts';
 import { DEFAULT_PREFERENCES, LOST_ANSWER, pollHeard, NOT_SENT, PLAY_FROM, ReadFailure, REPORT_LIMIT, REPORT_REFUNDS, SPUN_FROM_MAX } from '../../../engine/ui/data/api.ts';
@@ -54,6 +56,7 @@ import type {
   Tally, StandingPlace, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Entrance, TurnAsked, Wallet, WalletEvent, CrowdPaid,
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn,
   Boot, BoardPage, BoardRef, BoardStub, StaffPin, IndexPage, Opened, AdminSlot, Slot, SlotMove, Presence, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, ReportsPage, MyHiddenVersion, AdminReport, AdminReview, FailedMail, PastDecision, ConductLogRow, LogPage,
+  BarState, LetterRow, Placement, PoundMask, PoundPage, PoundRow,
   AppealResult, AppealVerdict, InterceptResult, MyBan, LogAppeal, LogBan, LogDuel, LogCosmetic, LogBallot, LogPollClose, LogThreadMoved, LogGive, LogPlace, LogFall, LogGroupMove, GroupMoveEndWhy, LogInfraction, LogReport, ReportResult, ReportVerdict, Visit, VisitBand, VisitChallenge, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
 } from '../../../engine/ui/data/api.ts';
 
@@ -64,6 +67,8 @@ export interface SupabaseApiOptions {
   readonly settingsFallback: ScreenSettings;
   /** For tests; the platform's `fetch` otherwise. */
   readonly fetch?: typeof fetch;
+  /** Which build this is (engine/ui/where.ts): the Pound's reads nobody is granted yet are asked for only where its flag is lit. The build's own where left out. */
+  readonly where?: Where;
   /** For tests of the live channels: a client made elsewhere. */
   readonly client?: SupabaseClient;
   /** Applied to every character the adapter reads, once, where it is made: the instance's pictures for its staff (engine/ui/data/staff-faces.ts). */
@@ -506,7 +511,7 @@ const CAUSES: readonly VisitCharge['cause'][] = ['rule', 'patrol', 'report', 'ta
 const OUTCOMES: readonly VisitOutcome[] = ['filed', 'intercepted', 'trapped', 'reversed', 'dropped'];
 const VERDICTS: readonly ReportVerdict[] = ['visit', 'dismissed', 'backfire'];
 const RULINGS: readonly AppealVerdict[] = ['overturned', 'upheld', 'reduced', 'increased'];
-const OFFICES: readonly Office[] = ['boss', 'mod', 'member', 'benched', 'waiting', 'developer', 'anonymous'];
+const OFFICES: readonly Office[] = ['boss', 'mod', 'member', 'benched', 'waiting', 'developer', 'agency', 'anonymous'];
 const MOVE_END_WHYS: readonly GroupMoveEndWhy[] = ['met', 'expired', 'reversed', 'unmet', 'overturned', 'superseded', 'spent'];
 
 /** A charge as a visit's Act carries it: a band it does not name is the lightest, a cause it does not name the rule's. */
@@ -691,8 +696,30 @@ function toMyCharacter(r: Row): MyCharacter {
     ...(typeof r['banned_until'] === 'string' && Date.parse(r['banned_until']) > Date.now() ? { bannedUntil: r['banned_until'] } : {}),
     ...(toBars(r['bars']).length > 0 ? { bars: toBars(r['bars']) } : {}),
     ...(toLockouts(r['lockouts']).length > 0 ? { lockouts: toLockouts(r['lockouts']) } : {}),
+    /* The Pound's (0555), each null or false for a character that is not in it and waits on nothing. */
+    ...(typeof r['in_pound_since'] === 'string' ? { inPoundSince: r['in_pound_since'] } : {}),
+    ...(typeof r['file_closes_at'] === 'string' ? { fileClosesAt: r['file_closes_at'] } : {}),
+    ...(r['reclaim_waits'] === true ? { reclaimWaits: true as const } : {}),
+    ...(typeof r['take_back_opens_at'] === 'string' ? { takeBackOpensAt: r['take_back_opens_at'] } : {}),
+    ...(typeof r['give_up_opens_at'] === 'string' ? { giveUpOpensAt: r['give_up_opens_at'] } : {}),
   };
 }
+
+const toPlacement = (r: Row): Placement => ({ act: r['act'], character: r['character'], at: r['at'] });
+const toApology = (move: Id, r: Row, at: string): Apology => ({
+  move, state: r['state'] === 'accepted' || r['state'] === 'rejected' || r['state'] === 'returned' ? r['state'] : 'pending', at: String(r[at] ?? ''), nextAt: orNull(r['next_at']),
+});
+/** A character waiting in the Pound, as `pound_page` answers it. */
+const toPoundMask = (m: Row): PoundMask => ({
+  id: m['id'], name: m['name'], pronouns: pronounsOrDefault(m['pronouns']), tagline: m['tagline'], standing: num(m['standing']), since: m['since'],
+  file: m['file'] ? { closesAt: m['file']['closes_at'], full: m['file']['full'] === true } : null,
+});
+/** A row of `my_letters`, without the letter's words, which no screen shows. */
+const toLetter = (r: Row): LetterRow => ({
+  letter: r['letter'], character: r['character'], name: r['name'], class: r['class'], price: num(r['price']), at: r['at'], closesAt: r['closes_at'], ruledAt: str(r['ruled_at']), outcome: r['outcome'], refunded: r['refunded'] === true,
+});
+/** A row of `my_pound`. */
+const toPoundRow = (r: Row): PoundRow => ({ act: str(r['act']), kind: r['kind'], character: r['character'], name: r['name'], at: r['at'], why: r['why'] === 'chosen' || r['why'] === 'full' ? r['why'] : null });
 
 /** The lockouts `my_characters.lockouts` carries, `[{ thread, until }]`; a malformed entry, or one whose time has passed, is left out. */
 function toLockouts(v: unknown): { thread: string; until: string }[] {
@@ -710,7 +737,7 @@ const toFinished = (x: Row): SeasonFinished[] => (typeof x?.['number'] === 'numb
   ? [{ number: x['number'], startsAt: String(x['starts_at']), endsAt: String(x['ends_at']), resultsAt: String(x['results_at']), characters: num(x['characters']) }] : []);
 
 /** One row of `standings_page`, or of the season page's standings. */
-const toStanding = (x: Row, avatar: AvatarOf): Standing => ({ character: x['character'], name: x['name'], standing: num(x['standing']), place: placeOrNull(x['place']), face: avatar(str(x['avatar_square'])) });
+const toStanding = (x: Row, avatar: AvatarOf): Standing => ({ character: x['character'], name: x['name'], standing: num(x['standing']), place: placeOrNull(x['place']), face: avatar(str(x['avatar_square'])), ...(x['in_pound'] === true ? { inPound: true as const } : {}) });
 
 /** One row of `my_alerts`; a kind this build does not know (a newer server's) is no line, rather than a line a screen cannot word. */
 function toAlert(a: Row): Alert[] {
@@ -868,7 +895,7 @@ const toTradesRecent = (d: unknown): TradesRecent => {
 /** Where a pack came from, as my_packs and my_card_ledger say it (0486 adds `traded`, a pack the caller did not buy); anything else is a purchase, as before. */
 const packSource = (v: unknown): 'bought' | 'welcome' | 'traded' => (v === 'welcome' || v === 'traded' ? v : 'bought');
 
-function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' | 'playsOnMine' | 'writes' | 'draws' | 'wallsDrawn' | 'saves' | 'setEnds' | 'caught' | 'ended' | 'infractions' | 'bans' | 'falls' | 'groupMoves' | 'reports' | 'appeals' | 'cosmetics', Row[]>> & { readonly duels?: Row[]; readonly crowd?: Row[]; readonly ballots?: Row[]; readonly pollCloses?: Row[]; readonly moved?: Row[]; readonly trades?: Row[] }, shareRows: Row[], backs: ReadonlyMap<string, Row> = new Map()): LogRead {
+function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' | 'playsOnMine' | 'writes' | 'draws' | 'wallsDrawn' | 'saves' | 'setEnds' | 'caught' | 'ended' | 'infractions' | 'bans' | 'falls' | 'groupMoves' | 'reports' | 'appeals' | 'cosmetics', Row[]>> & { readonly duels?: Row[]; readonly crowd?: Row[]; readonly ballots?: Row[]; readonly pollCloses?: Row[]; readonly moved?: Row[]; readonly trades?: Row[]; readonly letters?: Row[]; readonly pound?: Row[] }, shareRows: Row[], backs: ReadonlyMap<string, Row> = new Map()): LogRead {
   const ledger = src['ledger'].map((r): LedgerRow => ({
     settlement: num(r['settlement']), startsAt: r['starts_at'], endsAt: r['ends_at'], sharesKept: r['shares_kept'] !== false,
     character: r['character'], reason: r['reason'], amount: num(r['amount']), ...((p) => (p ? { params: p } : {}))(numbers(r['params'])),
@@ -909,6 +936,8 @@ function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' 
     }] : [])) }),
     ...(src.pollCloses === undefined ? {} : { pollCloses: src.pollCloses.flatMap((r): LogPollClose[] => (isObject(r['place']) ? [{ act: r['act'], poll: r['poll'], character: r['character'], at: r['at'], question: String(r['question'] ?? ''), place: logPlace(r['place']) }] : [])) }),
     ...(src.trades === undefined ? {} : { trades: src.trades.flatMap(toTradeLogRow) }),
+    ...(src.letters === undefined ? {} : { letters: src.letters.map(toLetter) }),
+    ...(src.pound === undefined ? {} : { pound: src.pound.map(toPoundRow) }),
     ...(src.moved === undefined ? {} : { moved: src.moved.map((r): LogThreadMoved => ({ move: r['move'], at: r['at'], thread: r['thread'], character: r['character'], from: r['from_board'], to: str(r['to_board']), title: String(r['title'] ?? ''), fromName: str(r['from_name']), toName: str(r['to_name']) })) }),
     draws: src['draws'].map(surfaceLogRow),
     wallsDrawn: src['wallsDrawn'].map(surfaceLogRow),
@@ -991,6 +1020,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   const signedOutSession = (): Session => ({ signedIn: false, account: null, bar: bannedByRefresh ? { until: null, unknown: true } : null, conductAccepted: true });
   const { url, publishableKey, settingsFallback } = options;
   const face = options.face ?? ((c: Character) => c);
+  /* The Pound's reads of its own (0555) are granted to no player before its lift, so a dark build asks for none of them. */
+  const poundLit = engineFlags.lit('the-pound', options.where ?? WHERE);
   const doFetch: typeof fetch = options.fetch ?? ((...a) => globalThis.fetch(...a));
   // supabase-js sends its key as the bearer where there is no session; a publishable key goes in apikey alone (Supabase's
   // migration guide, docs/plans/2026-11-02-api-keys-design.md), so a bearer that is the key itself is taken off. A session's
@@ -1255,6 +1286,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const d = (settingsFallback as unknown as Row)[key];
       if (v !== null && v !== undefined && typeof v === typeof d) out[key] = v;
     }
+    /* The Pound's waits have no compiled default: an instance that holds none has none. */
+    if (isObject(held['poundWaits'])) out['poundWaits'] = held['poundWaits'];
     return out as unknown as ScreenSettings;
   }
   let settingsOnce: Promise<ScreenSettings> | null = null;
@@ -1271,7 +1304,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   /* ---------------------------------------------------------------- characters ---- */
 
   /** The office characters_public shows a staff character; anything else it might say is no office. */
-  const toOffice = (o: unknown): Office | undefined => (o === 'boss' || o === 'mod' || o === 'member' || o === 'benched' || o === 'waiting' || o === 'developer' || o === 'anonymous' ? o : undefined);
+  const toOffice = (o: unknown): Office | undefined => OFFICES.find((x) => x === o);
 
   /** A view as the database stores it: one of the five names, else null (the item's default). */
   const toView = (v: unknown): GearView | null => ((GEAR_VIEWS as readonly unknown[]).includes(v) ? (v as GearView) : null);
@@ -1476,6 +1509,12 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     } catch { return []; }
   };
 
+  /** The bans and bars in force on a character the caller plays now, with their apologies and whether each was appealed (0555); empty for any other. */
+  const punishmentsNow = async (character: Id): Promise<Row> => {
+    const d = (await read(() => client.rpc('punishments_now', { in_character: character }))).data;
+    return isObject(d) ? d : {};
+  };
+
   /* The views the log is read from, one range of them: what `log` reads, and what `logPage` reads again for a page that would not move. */
   const readLogViews = async (range: LogRange): Promise<LogRead> => {
     /*
@@ -1490,7 +1529,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (!('at' in range)) return list(() => page((range.before ? from().lte(column, range.before) : from()).order(column, { ascending: false })).limit(range.limit));
       return every((start, end) => whole.reduce((q: Q, c) => q.order(c, { ascending: true }), from().eq(column, range.at)).range(start, end));
     };
-    const [ledgerRows, walletRows, cardRows, packRows, playRows, writeRows, drawRows, wallRows, saveRows, endRows, caughtRows, endedRows, infractionRows, banRows, duelRows, fallRows, groupMoveRows, reportRows, appealRows, cosmeticRows] = await Promise.all([
+    const [ledgerRows, walletRows, cardRows, packRows, playRows, writeRows, drawRows, wallRows, saveRows, endRows, caughtRows, endedRows, infractionRows, banRows, duelRows, fallRows, groupMoveRows, reportRows, appealRows, cosmeticRows, letterRows, poundViewRows] = await Promise.all([
       rows(() => client.from('my_ledger').select('settlement,starts_at,ends_at,character,reason,amount,shares_kept,params'), 'ends_at',
         (q) => q.order('character', { ascending: true }).order('reason', { ascending: true }), ['settlement', 'character', 'reason']),
       rows(() => client.from('my_wallet_events').select('settlement,kind,change,overflow,floored,balance_after,ref,at'), 'at', (q) => q, ['settlement', 'kind', 'ref', 'change', 'overflow', 'floored', 'balance_after']),
@@ -1524,7 +1563,12 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       rows(() => client.from('my_appeals').select('appeal,character,at,punishment,punishment_kind,post_seq,thread,verdict,ruled_at,points_delta,hearer_name,refund,ruling_act'), 'at', (q) => q, ['appeal']),
       /* What happened to the player's characters beside Aura (0213): a find, an admin's gear, a trophy given or taken back, a belt lost; the caller's own rows alone. */
       rows(() => client.from('my_cosmetic_log').select('kind,id,at,character,outcome,item,text,copies,trophy,name,by,by_name,season,place,line,to_name'), 'at', (q) => q, ['kind', 'id']),
+      /* The caller's letters to the Pound and what became of the characters they gave up (0555), in log_page's order; a letter's words are never asked for. */
+      poundLit ? rows(() => client.from('my_letters').select('letter,character,name,class,price,at,closes_at,ruled_at,outcome,refunded'), 'at', (q) => q.order('letter', { ascending: true }), ['letter']) : Promise.resolve([]),
+      poundLit ? rows(() => client.from('my_pound').select('act,kind,character,name,at,why'), 'at',
+        (q) => q.order('act', { ascending: true }).order('kind', { ascending: true }).order('character', { ascending: true }), ['act', 'kind', 'character']) : Promise.resolve([]),
     ]);
+    const pound = !poundLit ? {} : { letters: letterRows, pound: poundViewRows };
     const ids = [...new Set(ledgerRows.map((r) => num(r['settlement'])))];
     /* Paged within each chunk of settlements, then merged in the read's own order. A settlement's rows all come from
        one chunk, already in the server's order (its collation for the text keys), so the merge is a stable sort
@@ -1540,7 +1584,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       .order('settlement', { ascending: false }).order('act', { ascending: true }).range(start, end)));
     const windows = crowdIds.length === 0 ? [] : await byChunks(crowdIds, (part) => every((start, end) => client.from('settlements').select('id,starts_at,ends_at').in('id', part).order('id', { ascending: true }).range(start, end)));
     const crowdRows = crowdPaid.flatMap((r) => { const w = windows.find((x) => num(x['id']) === num(r['settlement'])); return w ? [{ settlement: r['settlement'], act: r['act'], most: r['most'], starts_at: w['starts_at'], ends_at: w['ends_at'] }] : []; });
-    return toLogRead({ crowd: crowdRows, ledger: ledgerRows, wallet: walletRows, cards: cardRows, packs: packRows, playsOnMine: playRows, writes: writeRows, draws: drawRows, wallsDrawn: wallRows, saves: saveRows, setEnds: endRows, caught: caughtRows, ended: endedRows, infractions: infractionRows, bans: banRows, duels: duelRows, falls: fallRows, groupMoves: groupMoveRows, reports: reportRows, appeals: appealRows, cosmetics: cosmeticRows }, shareRows, await readBacks(cardRows));
+    return toLogRead({ crowd: crowdRows, ledger: ledgerRows, wallet: walletRows, cards: cardRows, packs: packRows, playsOnMine: playRows, writes: writeRows, draws: drawRows, wallsDrawn: wallRows, saves: saveRows, setEnds: endRows, caught: caughtRows, ended: endedRows, infractions: infractionRows, bans: banRows, duels: duelRows, falls: fallRows, groupMoves: groupMoveRows, reports: reportRows, appeals: appealRows, cosmetics: cosmeticRows, ...pound }, shareRows, await readBacks(cardRows));
   };
 
   const api: KayfaApi = {
@@ -1649,18 +1693,19 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const r = await read(() => client.rpc('quote_check', { body }));
       return Array.isArray(r.data) ? r.data.filter((x): x is string => typeof x === 'string') : [];
     },
-    async myApologies(character) {
-      if (!idOk(character)) return [];
-      const rows = await list(() => client.rpc('my_apologies', { in_character: character }));
-      return rows.map((r): Apology => ({
-        move: r['move_act'], state: r['state'] === 'accepted' || r['state'] === 'rejected' || r['state'] === 'returned' ? r['state'] : 'pending', at: String(r['created_at'] ?? ''), nextAt: orNull(r['next_at']),
-      }));
-    },
-    async appealedMoves(character) {
-      if (!idOk(character)) return [];
-      /* my_appeals (0111) is the caller's own characters' appeals; one refunded for a failed or stale judgment leaves the move appealable again (appeal_blocks). */
-      const rows = await list(() => client.from('my_appeals').select('punishment,refund').eq('character', character).eq('punishment_kind', 'move'));
-      return rows.filter((r) => r['refund'] !== 'failed' && r['refund'] !== 'stale').map((r): Id => r['punishment']);
+    async barState(character, move): Promise<BarState> {
+      if (!idOk(character)) return { apologies: [], appealed: false };
+      /* The caller's own apologies (0133): with the Pound open, only for those whose judgment failed, which punishments_now leaves to their writer. */
+      const own = async () => (await list(() => client.rpc('my_apologies', { in_character: character }))).filter((r) => r['move_act'] === move).map((r) => toApology(move, r, 'created_at'));
+      if (!poundLit) {
+        /* my_appeals (0111) is the caller's own characters' appeals; one refunded for a failed or stale judgment leaves the move appealable again (appeal_blocks). */
+        const [apologies, appeals] = await Promise.all([own(), list(() => client.from('my_appeals').select('punishment,refund').eq('character', character).eq('punishment_kind', 'move'))]);
+        return { apologies, appealed: appeals.some((r) => r['punishment'] === move && r['refund'] !== 'failed' && r['refund'] !== 'stale') };
+      }
+      const [now, mine] = await Promise.all([punishmentsNow(character), own()]);
+      const bar = rowsOf(now['bars']).find((b) => b['move'] === move);
+      const made = rowsOf(bar?.['apologies']).map((r) => toApology(move, r, 'at'));
+      return { appealed: bar?.['appealed'] === true, apologies: [...made, ...mine.filter((a) => a.state === 'returned')].sort((a, b) => byCodePoint(b.at, a.at)) };
     },
     async movesLog(staff, before): Promise<MovesLog> {
       /* Newest first by (at, id), a page and one more row to know whether older ones remain; the keyset is the last row's, so a page turn reads a page. */
@@ -2008,6 +2053,17 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     }),
     setCard: (card, character, target, config, when) => act({ action: 'setCard', card, character, target, config, ...(when ? { when } : {}) }, toAct),
     takeBack: (character, set) => act({ action: 'takeBack', character, set }, toAct),
+    /* The act function answers `thread` only when it was just made, so the thread is read from the give-up's Act. */
+    giveUp: (character) => act({ action: 'giveUp', character }, (r) => ({ thread: r['act']['thread'] })),
+    reclaim: (character) => act({ action: 'reclaim', character }, (r) => ({ waits: r['waits'] === true })),
+    writeLetter: (character, cls, body) => act({ action: 'writeLetter', character, class: cls, text: body }, (r) => ({ closesAt: r['closes_at'], balance: num(r['balance']) })),
+    async poundPage(before): Promise<PoundPage> {
+      if (!poundLit) return { masks: [], next: null };
+      const d = (await read(() => client.rpc('pound_page', { before_at: before?.at ?? null, before_id: before?.id ?? null }))).data as Row | null;
+      if (!isObject(d)) throw new ReadFailure('server');
+      const next = d['next'] as Row | null;
+      return { masks: rowsOf(d['masks']).map(toPoundMask), next: next ? { at: next['at'], id: next['id'] } : null };
+    },
     useCard: (card, character, target, config, message, reach, fromPost) => act({ action: 'useCard', card, character, target, config, message, ...beyond(reach, fromPost) }, toAct),
     async myFaceDown(sets) {
       if (sets.length === 0) return {};
@@ -2293,7 +2349,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         moves: rowsOf(d['moves']).map(toMoveNow),
         people: rowsOf(d['people']).map((p): ThreadPerson => ({
           character: toCharacter(p['character'], isObject(p['profile']) ? p['profile'] : undefined), posts: num(p['posts']), standing: num(p['standing']),
-          reveals: rowsOf(p['reveals']).map(toClassReveal), turns: rowsOf(p['turns']).map(toTurn),
+          reveals: rowsOf(p['reveals']).map(toClassReveal), turns: rowsOf(p['turns']).map(toTurn), placements: rowsOf(p['placements']).map(toPlacement),
           entrance: typeof p['entrance'] === 'string' ? p['entrance'] : null, entered: p['entered'] === true,
         })),
         visits: rowsOf(d['visits']).map(toVisit),
@@ -2440,6 +2496,11 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     },
     async myBan(character): Promise<MyBan | null> {
       if (!idOk(character)) return null;
+      if (poundLit) {
+        /* The bans in force for whoever holds the character now (0555, #2467), the one that ends last first. */
+        const b = rowsOf((await punishmentsNow(character))['bans'])[0];
+        return b ? { ban: b['ban'], character, until: b['until'], days: num(b['days']), rule: str(b['rule']), appealed: b['appealed'] === true } : null;
+      }
       const r = (await list(() => client.from('my_bans').select('ban,character,until,days,rule').eq('character', character).gt('until', new Date().toISOString()).order('until', { ascending: false }).limit(1)))[0];
       return r ? { ban: r['ban'], character: r['character'], until: r['until'], days: num(r['days']), rule: str(r['rule']) } : null;
     },
@@ -2450,7 +2511,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return {
         character: toCharacter(d['character'] as Row, isObject(d['profile']) ? d['profile'] : undefined), counts: toCounts(d['counts']),
         standing: toStandingPlace(d['standing']), settledAt: str(d['settled_at']), season: isObject(d['season']) ? toSeason(d['season']) : null,
-        reveals: rowsOf(d['reveals']).map(toClassReveal), turns: rowsOf(d['turns']).map(toTurn), acts: rowsOf(d['acts']).map(toAct),
+        reveals: rowsOf(d['reveals']).map(toClassReveal), turns: rowsOf(d['turns']).map(toTurn), placements: rowsOf(d['placements']).map(toPlacement), acts: rowsOf(d['acts']).map(toAct),
         targets: rowsOf(d['targets']).map(toAct), seasons: rowsOf(d['seasons']).flatMap(toSeasonRecord), unread: toUnread(d['unread']),
       };
     },
@@ -2467,7 +2528,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const from = kindShown === 'all' ? Math.max(0, (shown - 1) * RECORD_PAGE - (reveals.length + turns.length + seasons.length)) : (shown - 1) * RECORD_PAGE;
       return {
         kind: kindShown, page: shown, character: toCharacter(d['character'] as Row, isObject(d['profile']) ? d['profile'] : undefined), counts: toCounts(d['counts']),
-        reveals, turns, seasons, acts: rowsOf(d['acts']).map(toAct), windowFrom: from, targets: rowsOf(d['targets']).map(toAct), unread: toUnread(d['unread']),
+        reveals, turns, placements: rowsOf(d['placements']).map(toPlacement), seasons, acts: rowsOf(d['acts']).map(toAct), windowFrom: from, targets: rowsOf(d['targets']).map(toAct), unread: toUnread(d['unread']),
       };
     },
     async myCharactersPage(): Promise<MyCharactersPage> {
@@ -2481,6 +2542,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         standings: Object.fromEntries(debuted.map((c) => [c['id'], num(c['standing'])])),
         reveals: merged(mine.flatMap((c) => rowsOf(c['reveals'])), 'at', 'act').map(toClassReveal),
         turns: merged(mine.flatMap((c) => rowsOf(c['turns'])), 'at', 'act').map(toTurn),
+        placements: merged(mine.flatMap((c) => rowsOf(c['placements'])), 'at', 'act').map(toPlacement),
         nextSettlementAt: str(d['nextSettlementAt']),
       };
     },
@@ -2493,7 +2555,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if ('results' in d) return { tab: 'results', season: now, finished, page: num(d['page'], 1), place: typeof d['place'] === 'number' ? d['place'] : null, results: rowsOf(d['results']).flatMap((t) => toResult(t, avatarUrl)) };
       return {
         tab: 'standings', season: now, finished, page: num(d['page'], 1), standings: rowsOf(d['standings']).map((x) => toStanding(x, avatarUrl)), size: num(d['size']),
-        reveals: rowsOf(d['reveals']).map(toClassReveal), turns: rowsOf(d['turns']).map(toTurn),
+        reveals: rowsOf(d['reveals']).map(toClassReveal), turns: rowsOf(d['turns']).map(toTurn), placements: rowsOf(d['placements']).map(toPlacement),
       };
     },
     async alertsPage(before): Promise<AlertsPage> {
@@ -2743,6 +2805,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         ledger: rowsOf(sources['ledger']), wallet: rowsOf(sources['wallet']), cards: rowsOf(sources['cards']), packs: rowsOf(sources['packs']), playsOnMine: rowsOf(sources['playsOnMine']), writes: rowsOf(sources['writes']), draws: rowsOf(sources['draws']), wallsDrawn: rowsOf(sources['wallsDrawn']), saves: rowsOf(sources['saves']),
         setEnds: rowsOf(sources['setEnds']), caught: rowsOf(sources['caught']), ended: rowsOf(sources['ended']),
         infractions: rowsOf(sources['infractions']), bans: rowsOf(sources['bans']), duels: rowsOf(sources['duels']), falls: rowsOf(sources['falls']), groupMoves: rowsOf(sources['groupMoves']), reports: rowsOf(sources['reports']), appeals: rowsOf(sources['appeals']), cosmetics: rowsOf(sources['cosmetics']),
+        ...(Array.isArray(sources['letters']) ? { letters: rowsOf(sources['letters']) } : {}), ...(Array.isArray(sources['pound']) ? { pound: rowsOf(sources['pound']) } : {}),
       }, rowsOf(d['shares']), await readBacks(rowsOf(sources['cards'])));
       /* The scored-as rows (`my_scored_as`) ride beside the sources, newest first; the column is `named_class` (a readable view column may not be `class_key`), and an older payload has none. */
       const firstRead: LogRead = Array.isArray(d['scoredAs'])

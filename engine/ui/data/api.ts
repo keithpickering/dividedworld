@@ -17,7 +17,7 @@
  * epoch milliseconds as the estimate function sends it.
  */
 import type { Attachment } from '../../rules/anchor.ts';
-import type { Quadrant, Span } from '../../rules/types.ts';
+import type { PoundWaits, Quadrant, Span } from '../../rules/types.ts';
 import type { PronounSet } from '../../rules/pronouns.ts';
 import type { Piece } from '../../rules/cosmetics.ts';
 import type { GiveLine, Item as TradeItem, Pick as TradePick, WantLine } from '../../rules/trades.ts';
@@ -210,6 +210,8 @@ export interface ScreenSettings {
   /** A thread is HOT with at least this many replies in the last seven days. */
   readonly hotReplies: number;
   readonly editGrace: Span;
+  /** The Pound's two waits (`Settings.poundWaits`); absent where the instance sets none. */
+  readonly poundWaits?: PoundWaits;
   readonly reactionCap: number;
   readonly crowdPayEach: number;
   readonly crowdFloor: number;
@@ -848,8 +850,8 @@ export interface Character {
   readonly lockedUntil?: string;
 }
 
-/** An office a staff character holds (0082). `waiting` is never shown on a character (a persona that has not debuted is in no public list); `developer` is the developer persona's, which holds no office; `anonymous` is the stand-in's, shown for a post whose author a card has hidden, and holds no badge either. */
-export type Office = 'boss' | 'mod' | 'member' | 'benched' | 'waiting' | 'developer' | 'anonymous';
+/** An office a staff character holds (0082). `waiting` is never shown on a character (a persona that has not debuted is in no public list); `developer` is the developer persona's, which holds no office, and `agency` the adoption agency's (0553), which holds none either and has no badge; `anonymous` is the stand-in's, shown for a post whose author a card has hidden, and holds no badge either. */
+export type Office = 'boss' | 'mod' | 'member' | 'benched' | 'waiting' | 'developer' | 'agency' | 'anonymous';
 
 /** A sprite's size in its own pixels, each a whole number from 1 to 16; it is drawn at a whole scale (engine/ui/postbit/postbit.css). */
 export interface TrophySprite {
@@ -1048,6 +1050,8 @@ export interface Standing {
    * `null`, unplaced (#492), as the season's results list it.
    */
   readonly place: number | null;
+  /** It waits in the Pound now (`current_standings.in_pound`, a public fact); only the season page's standings say so, and it is absent where it does not. */
+  readonly inPound?: true;
 }
 
 /** A character's standing, its place and how many characters have debuted (`standing_place`). */
@@ -1084,6 +1088,13 @@ export interface TurnAnnounced {
   readonly character: Id;
   readonly at: string;
   readonly was: string | null;
+}
+
+/** An adoption out of the Pound (`placements_public`): a class shown before it is out of date, as an announced Turn makes one. The Act is public and says who was placed, never with whom. */
+export interface Placement {
+  readonly act: Id;
+  readonly character: Id;
+  readonly at: string;
 }
 
 /** What a character has done in public, counted. */
@@ -1462,6 +1473,56 @@ export interface MyCharacter {
   readonly bars?: readonly Bar[];
   /** The threads it is locked out of now and when each lockout ends (`my_characters.lockouts`, public facts about it, from the `lockedOut` springs); absent while it is locked out of none. Each ends by itself, or by an admin ending the spring. */
   readonly lockouts?: readonly { readonly thread: Id; readonly until: string }[];
+  /** While it waits in the Pound: since when. */
+  readonly inPoundSince?: string;
+  /** When the file open on it closes. */
+  readonly fileClosesAt?: string;
+  /** Its player has asked for it back and waits on the file. */
+  readonly reclaimWaits?: true;
+  /** While it waits in the Pound and can't be taken back yet: when it can (`my_characters.take_back_opens_at`, the `poundWaits` setting's `takeBack`). */
+  readonly takeBackOpensAt?: string;
+  /** While it can't be given up yet, having come out of the Pound: when it can (`my_characters.give_up_opens_at`, `poundWaits.giveUp`). */
+  readonly giveUpOpensAt?: string;
+}
+
+/** Where a page of the Pound begins. */
+export interface PoundCursor { readonly at: string; readonly id: Id }
+
+/** A character waiting in the Pound, as anyone sees it. */
+export interface PoundMask {
+  readonly id: Id;
+  readonly name: string;
+  readonly pronouns: PronounSet;
+  readonly tagline: string;
+  readonly standing: number;
+  readonly since: string;
+  readonly file: { readonly closesAt: string; readonly full: boolean } | null;
+}
+
+export interface PoundPage { readonly masks: readonly PoundMask[]; readonly next: PoundCursor | null }
+
+/** A row of `my_letters`, newest first. */
+export interface LetterRow {
+  readonly letter: Id;
+  readonly character: Id;
+  readonly name: string;
+  readonly class: string;
+  readonly price: number;
+  readonly at: string;
+  readonly closesAt: string;
+  readonly ruledAt: string | null;
+  readonly outcome: 'waiting' | 'chosen' | 'notChosen' | 'setAside' | 'unruled';
+  readonly refunded: boolean;
+}
+
+/** A row of `my_pound`, newest first. */
+export interface PoundRow {
+  readonly act: Id | null;
+  readonly kind: 'gaveUp' | 'tookBack' | 'reclaimWaits' | 'reclaimDropped' | 'adopted';
+  readonly character: Id;
+  readonly name: string;
+  readonly at: string;
+  readonly why: 'chosen' | 'full' | null;
 }
 
 /** Where a presence box is: a thread, a board (its page and every thread on it) or the index ("Who is online"). */
@@ -2351,6 +2412,14 @@ export interface MyBan {
   readonly until: string;
   readonly days: number;
   readonly rule: string | null;
+  /** An appeal on it is open or used: each ban is appealed once. Absent while the read cannot say (the deployed client, until the Pound opens), and the server then says it. */
+  readonly appealed?: boolean;
+}
+
+/** What a character's player can still do about a bar (`punishments_now`): the apologies made on its move, newest first, and whether an appeal of it is open or used. */
+export interface BarState {
+  readonly apologies: readonly Apology[];
+  readonly appealed: boolean;
 }
 
 /** How a group move ended (`move_end`): its demand met, its expiry, an admin's reversal, a favor not met at its check, an appeal overturning it, or the handover. */
@@ -2446,6 +2515,9 @@ export interface CrowdPaid {
 }
 
 export interface Log {
+  /** The player's own letters to the Pound, and what happened to characters they gave up. */
+  readonly letters?: readonly LetterRow[];
+  readonly pound?: readonly PoundRow[];
   /** What the caller's own boxes among this page's card rows hold (`my_gives`), for a page read by `log(before)`; the first page's are `LogPage.gives`. Absent: none is known. */
   readonly gives?: readonly LogGive[];
   /** The warn points the player's characters were given, by when each landed (`my_infractions`). */
@@ -2856,6 +2928,8 @@ export interface ThreadPerson {
   readonly standing: number;
   readonly reveals: readonly ClassReveal[];
   readonly turns: readonly TurnAnnounced[];
+  /** The adoptions of the characters named here, as `turns` holds their Turns; empty while the reader may not read them. */
+  readonly placements: readonly Placement[];
   /** `entrances([id])`'s `entrance`: the Act the character entered by (its first post or spin), or null (the debut band, docs/plans/2026-12-15-debut-band-design.md, section 3). */
   readonly entrance: Id | null;
   /** `entrances([id])`'s `entered`: whether the character has entered. */
@@ -2964,6 +3038,8 @@ export interface ProfilePage {
   readonly season: Awaited<ReturnType<KayfaApi['season']>>;
   readonly reveals: Awaited<ReturnType<KayfaApi['classReveals']>>;
   readonly turns: Awaited<ReturnType<KayfaApi['turnsAnnounced']>>;
+  /** The adoptions of the characters named here, as `turns` holds their Turns; empty while the reader may not read them. */
+  readonly placements: readonly Placement[];
   /** `characterActs(id, ['post', 'spin', 'card'], { offset: 0, limit: PROFILE_ROWS })` */
   readonly acts: Awaited<ReturnType<KayfaApi['characterActs']>>;
   /** The card plays' target Acts and the Turns' Acts (`actsById`). */
@@ -2980,6 +3056,8 @@ export interface RecordPage {
   readonly counts: CharacterCounts;
   readonly reveals: Awaited<ReturnType<KayfaApi['classReveals']>>;
   readonly turns: Awaited<ReturnType<KayfaApi['turnsAnnounced']>>;
+  /** The adoptions of the characters named here, as `turns` holds their Turns; empty while the reader may not read them. */
+  readonly placements: readonly Placement[];
   readonly seasons: readonly SeasonRecordRow[];
   /** The window of the character's own Acts (`characterActs`) starting at row `from`: for `all`, the extras ahead of the window push the read down by their number. */
   readonly acts: Awaited<ReturnType<KayfaApi['characterActs']>>;
@@ -2999,6 +3077,8 @@ export interface MyCharactersPage {
   readonly standings: Awaited<ReturnType<KayfaApi['standingAmounts']>>;
   readonly reveals: Awaited<ReturnType<KayfaApi['classReveals']>>;
   readonly turns: Awaited<ReturnType<KayfaApi['turnsAnnounced']>>;
+  /** The adoptions of the characters named here, as `turns` holds their Turns; empty while the reader may not read them. */
+  readonly placements: readonly Placement[];
   readonly nextSettlementAt: Awaited<ReturnType<KayfaApi['nextSettlementAt']>>;
 }
 
@@ -3015,6 +3095,8 @@ export type SeasonPage =
     readonly size: number;
     readonly reveals: Awaited<ReturnType<KayfaApi['classReveals']>>;
     readonly turns: Awaited<ReturnType<KayfaApi['turnsAnnounced']>>;
+    /** The adoptions of the characters named here, as `turns` holds their Turns; empty while the reader may not read them. */
+    readonly placements: readonly Placement[];
   }
   | {
     readonly tab: 'results';
@@ -3279,20 +3361,16 @@ export interface KayfaApi {
    */
   moveSlots(items: readonly { readonly act: Id | null; readonly slot: Id }[]): Promise<Readonly<Record<Id, MoveSlot>>>;
   /**
-   * The caller's own character's apologies, newest first (`my_apologies`, 0133): each one's move, state and when it was written, and when the next may be. Another
-   * player's character, or an id that is no one's, reads none. Rejects when it cannot be read.
+   * What was done about a bar on a character the caller plays now, whichever player did it: the apologies made on its move and whether it was appealed (`punishments_now`, 0555, #2467), so a character
+   * adopted out of the Pound reads like any other. An apology whose judgment failed (`returned`) is the caller's own alone (`my_apologies`). Another player's character, or an id that is no one's,
+   * reads none. Rejects when it cannot be read.
    */
-  myApologies(character: Id): Promise<readonly Apology[]>;
+  barState(character: Id, move: Id): Promise<BarState>;
   /**
    * The posts a draft's real quotes falsely name (`quote_check`, forged-quotes design section 8): the save's own check run on the words, so the composer can say so before the post is written. The same answer
    * for every caller, computed from versions anyone can read; it never refuses a post. Rejects when it cannot be read.
    */
   quoteCheck(body: string): Promise<readonly string[]>;
-  /**
-   * The group moves of one of the player's characters that an appeal was made on and not refunded for a failed judgment (`my_appeals`): each is appealed once, so the barred box stops
-   * offering Appeal on them. A character that is not the player's, or an id that is no one's, reads none. Rejects when it cannot be read.
-   */
-  appealedMoves(character: Id): Promise<readonly Id[]>;
   /** A page of a staff member's moves, newest first, `MOVES_LOG_PAGE` to a page; pass the last page's `older` for the next. */
   movesLog(staff: string, before?: MovesCursor | null): Promise<MovesLog>;
   /** A staff member's latest in-character profile, or null before it has one (a Mod Bot has none until it is asked to write one). */
@@ -3500,7 +3578,7 @@ export interface KayfaApi {
   myHiddenVersion(post: Id): Promise<MyHiddenVersion | null>;
   /** The public name of the Mod on a board's beat, who judges its reports, and the board's name; null where no Mod is on staff. */
   beatMod(board: Id): Promise<{ readonly mod: string; readonly pronouns: PronounSet; readonly board: string } | null>;
-  /** The ban now running on one of the player's characters (`my_bans`), for the appeal to the Boss; null where it is not banned. */
+  /** The ban now running on a character the player plays now (`punishments_now`), whoever played it when it was given, for the appeal to the Boss; null where it is not banned. */
   myBan(character: Id): Promise<MyBan | null>;
   /** The player's own characters in one read, with what the Characters and Edit profile screens draw of each. */
   myCharactersPage(): Promise<MyCharactersPage>;
@@ -3737,6 +3815,14 @@ export interface KayfaApi {
    * of the character's, free, and its Act (a take-back, naming the set) comes back. A back that is not the player's, or that has ended, is refused in the same words.
    */
   takeBack(character: Id, set: Id): Promise<Answer<Act>>;
+  /** Take a given-up character back, or ask to while a file is open on it. */
+  reclaim(character: Id): Promise<Answer<{ readonly waits: boolean }>>;
+  /** Give a character up to the Pound. */
+  giveUp(character: Id): Promise<Answer<{ readonly thread: Id }>>;
+  /** Write a letter for a character waiting in the Pound. */
+  writeLetter(character: Id, cls: string, body: string): Promise<Answer<{ readonly closesAt: string; readonly balance: number }>>;
+  /** The characters waiting in the Pound, a page at a time. */
+  poundPage(before: PoundCursor | null): Promise<PoundPage>;
   /** Use a card the player holds on a post of the character's own (a ward), as a play is: its Act comes back, with its end. */
   useCard(card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach?: Reach, fromPost?: Id): Promise<Answer<Act>>;
   /** Which card each of the player's own card backs among these sets is (`my_face_down`), by set; another's back is absent. */

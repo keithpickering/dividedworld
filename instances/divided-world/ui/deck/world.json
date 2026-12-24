@@ -131,6 +131,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002c",
        "entered": true
       },
@@ -163,6 +164,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
        "entered": true
       },
@@ -195,6 +197,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000f",
        "entered": true
       }
@@ -291,6 +294,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000035",
@@ -438,6 +442,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000021",
@@ -585,6 +590,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-00000000000a",
@@ -818,6 +824,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002c",
        "entered": true
       },
@@ -850,6 +857,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
        "entered": true
       },
@@ -882,6 +890,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000f",
        "entered": true
       }
@@ -979,6 +988,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000021",
@@ -1126,6 +1136,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000035",
@@ -1273,6 +1284,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-00000000000a",
@@ -1468,6 +1480,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002c",
        "entered": true
       },
@@ -1500,6 +1513,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
        "entered": true
       }
@@ -1595,6 +1609,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000025",
@@ -1742,6 +1757,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000035",
@@ -1975,6 +1991,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002c",
        "entered": true
       },
@@ -2007,6 +2024,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000f",
        "entered": true
       }
@@ -2103,6 +2121,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-00000000000a",
@@ -2231,6 +2250,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000035",
@@ -2464,6 +2484,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
        "entered": true
       },
@@ -2496,6 +2517,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
        "entered": true
       }
@@ -2592,6 +2614,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000025",
@@ -2739,6 +2762,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000021",
@@ -2991,6 +3015,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
        "entered": true
       },
@@ -3023,6 +3048,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-000000000020",
        "entered": true
       }
@@ -3120,6 +3146,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000021",
@@ -3267,6 +3294,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000036",
@@ -3462,6 +3490,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
        "entered": true
       },
@@ -3494,6 +3523,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
        "entered": true
       }
@@ -3590,6 +3620,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000025",
@@ -3737,6 +3768,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000021",
@@ -3951,6 +3983,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
        "entered": true
       },
@@ -3983,6 +4016,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
        "entered": true
       }
@@ -4078,6 +4112,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000025",
@@ -4225,6 +4260,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000021",
@@ -4420,6 +4456,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
        "entered": true
       }
@@ -4514,6 +4551,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000025",
@@ -4709,6 +4747,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002c",
        "entered": true
       }
@@ -4803,6 +4842,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000035",
@@ -5017,6 +5057,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
        "entered": true
       }
@@ -5112,6 +5153,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000025",
@@ -5326,6 +5368,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
        "entered": true
       },
@@ -5358,6 +5401,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
        "entered": true
       }
@@ -5453,6 +5497,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000021",
@@ -5600,6 +5645,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000025",
@@ -5833,6 +5879,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002c",
        "entered": true
       },
@@ -5865,6 +5912,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-000000000020",
        "entered": true
       }
@@ -5961,6 +6009,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000036",
@@ -6070,6 +6119,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000035",
@@ -6284,6 +6334,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
        "entered": true
       },
@@ -6316,6 +6367,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
        "entered": true
       }
@@ -6411,6 +6463,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000025",
@@ -6558,6 +6611,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000021",
@@ -6753,6 +6807,7 @@
        "standing": 0,
        "reveals": [],
        "turns": [],
+       "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
        "entered": true
       }
@@ -6847,6 +6902,7 @@
      },
      "reveals": [],
      "turns": [],
+     "placements": [],
      "acts": [
       {
        "id": "00000000-0000-4000-a000-000000000021",

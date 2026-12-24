@@ -57,6 +57,9 @@ export { NAME_MAX_LENGTH };
  */
 const NAME_HIDDEN = /[\u0001-\u001f\u007f-\u00a0\u00ad\u034f\u061c\u115f\u1160\u1680\u17b4\u17b5\u180b-\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\uffff\u2800\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]|  /u;
 
+/** The most characters a letter to the Pound holds, its ends trimmed (write_letter holds it too). */
+export const LETTER_MAX = 1000;
+
 class Refused extends Error {
   readonly field: string;
   constructor(field: string, why: string) { super(why); this.field = field; }
@@ -421,6 +424,14 @@ const ACTIONS: Record<string, (r: Fields, instance: Instance) => Decided> = {
   }),
   // A face-down card taken back to the hand (supabase/migrations/0148_card_types.sql): the service's call for the account, as set_card is; the database holds whose back it is.
   takeBack: (r) => ({ rpc: 'take_back', args: { through: id(r, 'character'), set_act: id(r, 'set') }, asService: true }),
+  // The Pound (docs/plans/2026-12-21-the-pound-plan.md; supabase/migrations/0540, 0545): the player's own calls, since the database reads the caller. Whose character it is, the waits, the roster and the wallet are its to say.
+  giveUp: (r) => ({ rpc: 'give_up', args: { of_character: id(r, 'character') } }),
+  reclaim: (r) => ({ rpc: 'reclaim', args: { of_character: id(r, 'character') } }),
+  writeLetter: (r, { classes }) => {
+    const cls = r.class;
+    if (typeof cls !== 'string' || !classes.some((c) => c.key === cls)) throw new Refused('class', `there is no class ${JSON.stringify(cls)}`);
+    return { rpc: 'write_letter', args: { of_character: id(r, 'character'), as_class: cls, body: text({ text: typeof r.text === 'string' ? r.text.trim() : r.text }, 'text', LETTER_MAX) } };
+  },
   // A drawing on a surface, and its wash (supabase/migrations/0317_surfaces.sql): the service's call for the account. The card that holds the wall reads the drawing (`input`, its own shape),
   // counts its cells and, for a draw, reads the limit from the settings rows; the database holds the rest (who plays the character, a ban, a bar, an ended play, the lock).
   draw: (r) => ({ rpc: 'draw_on_surface', args: { through: id(r, 'character'), play: id(r, 'play'), input: drawing(r) }, asService: true, needsSurface: true }),

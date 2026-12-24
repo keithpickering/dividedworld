@@ -362,7 +362,7 @@ describe('the appeal of a play\'s ban (0508)', () => {
     const play = must(await w.cast('ash', 'birch'));
     w.decide({ ash: 100, birch: 250 });
     const [ban] = (await w.logOf('ash')).bans;
-    expect(await w.fake.myBan(w.id.ash)).toEqual({ ban: ban!.ban, character: w.id.ash, until: ban!.until, days: 3, rule: null });
+    expect(await w.fake.myBan(w.id.ash)).toEqual({ ban: ban!.ban, character: w.id.ash, until: ban!.until, days: 3, rule: null, appealed: false });
     w.fake.seed.judging({ appeal: 'reduced' });
     const appeal = must(await w.fake.fileAppeal(w.id.ash, ban!.ban, 'Unfair.'));
     const log = await w.logOf('ash');

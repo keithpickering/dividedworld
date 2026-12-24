@@ -10,7 +10,7 @@
  * "N reports left today" is asked for that mask alone, in the player's own session, and shown only to them; an appeal goes through the infraction's own character, which the tab
  * offered Appeal to only where it is the HUD's mask.
  */
-import { useContext, useId, useRef, useState, type FormEvent } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Act, Id, MyBan, Visit } from '../data/api.ts';
 import { dayAndTime } from '../characters/format.ts';
@@ -356,6 +356,13 @@ export function BanAppeal({ character, ban, onSpin, glass }: { readonly characte
   }, () => `${character}:${ban?.ban ?? ''}`);
   const rest = useRest(() => (ban ? undefined : prepared.early()));
   const { data: shown, busy, failed, open, cancel } = prepared;
+  /* What was read is this character's ban: the HUD's next mask starts from its own. */
+  useEffect(() => cancel, [character, cancel]);
+  /* The read says the ban's one appeal is used: no form, and the sentence stands where the button was, focused since the button is gone (BarredNote's way). The ban's end is said beside it by the screen. */
+  const appealed = shown?.appealed === true;
+  const said = useRef<HTMLSpanElement>(null);
+  useEffect(() => { if (appealed) said.current?.focus(); }, [appealed]);
+  if (appealed) return <span ref={said} tabIndex={-1}>This ban has been appealed. Each ban gets one judged appeal.</span>;
   return (
     <>
       {glass ? (

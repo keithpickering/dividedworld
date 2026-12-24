@@ -3801,7 +3801,7 @@ describe('the debut band', () => {
         const [character] = await w.fake.characters([newbie]);
         const page = vi.spyOn(w.fake, 'threadPage').mockImplementation(async (...a) => {
           const doc = (await real(...a))!;
-          return { ...doc, people: [...doc.people.filter((p) => p.character.id !== newbie), { character: character!, posts: 0, standing: 0, reveals: [], turns: [], entrance: null, entered: false }] };
+          return { ...doc, people: [...doc.people.filter((p) => p.character.id !== newbie), { character: character!, posts: 0, standing: 0, reveals: [], turns: [], placements: [], entrance: null, entered: false }] };
         });
         await act(async () => { await veilOn(w, w.spritey, w.other, w.ids[0]!); });
         await waitFor(() => expect(page).toHaveBeenCalled());
@@ -3832,7 +3832,7 @@ describe('the debut band', () => {
         const [character] = await w.fake.characters([newbie]);
         const page = vi.spyOn(w.fake, 'threadPage').mockImplementation(async (...a) => {
           const doc = (await real(...a))!;
-          return { ...doc, people: [...doc.people.filter((p) => p.character.id !== newbie), { character: character!, posts: 0, standing: 0, reveals: [], turns: [], entrance: null, entered: false }] };
+          return { ...doc, people: [...doc.people.filter((p) => p.character.id !== newbie), { character: character!, posts: 0, standing: 0, reveals: [], turns: [], placements: [], entrance: null, entered: false }] };
         });
         await act(async () => { await veilOn(w, w.spritey, w.other, w.ids[0]!); });
         await waitFor(() => expect(page).toHaveBeenCalled());
