@@ -2474,16 +2474,13 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     },
     async myHiddenVersion(post): Promise<MyHiddenVersion | null> {
       if (!idOk(post)) return null;
-      try {
-        const d = (await read(() => client.rpc('my_hidden_version', { act: post }))).data;
-        if (!isObject(d) || typeof d['version'] !== 'string') return null;
-        /* The version's own verdict rides with its words (`my_hidden_version`'s `forged`), so they are drawn as the version was judged. */
-        const forged = forgedList(d);
-        if (d['status'] === 'hiddenUntilEdited' && typeof d['words'] === 'string') return { status: 'hiddenUntilEdited', version: d['version'], words: d['words'], ...(forged ? { forged } : {}) };
-        return d['status'] === 'waiting' && typeof d['words'] === 'string' ? { status: 'waiting', version: d['version'], words: d['words'], ...(forged ? { forged } : {}) } : null;
-      } catch {
-        return null;
-      }
+      /* A failed read rejects: null is the answer that there is nothing to edit, and a screen says so. */
+      const d = (await read(() => client.rpc('my_hidden_version', { act: post }))).data;
+      if (!isObject(d) || typeof d['version'] !== 'string') return null;
+      /* The version's own verdict rides with its words (`my_hidden_version`'s `forged`), so they are drawn as the version was judged. */
+      const forged = forgedList(d);
+      if (d['status'] === 'hiddenUntilEdited' && typeof d['words'] === 'string') return { status: 'hiddenUntilEdited', version: d['version'], words: d['words'], ...(forged ? { forged } : {}) };
+      return d['status'] === 'waiting' && typeof d['words'] === 'string' ? { status: 'waiting', version: d['version'], words: d['words'], ...(forged ? { forged } : {}) } : null;
     },
     async beatMod(board): Promise<{ readonly mod: string; readonly pronouns: PronounSet; readonly board: string } | null> {
       if (!idOk(board)) return null;

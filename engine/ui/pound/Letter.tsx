@@ -116,13 +116,13 @@ function LetterBody({ character, found, retry, onClose }: { readonly character: 
   const view = sent !== null ? 'sent' : found === 'failed' ? 'failed' : found === null || !mineRead ? 'loading' : blocked !== null ? 'blocked' : 'form';
   const kept = view === 'blocked' && body.trim() !== '';
 
-  /* Sent is said with focus on the dialog's heading; any other change that took the focused control away puts focus there too, never on the page. */
+  /* Sent is said with focus on its own words, and any other change that took the focused control away puts focus on what is said in its place, or on the dialog's heading, never on the page. */
   useEffect(() => {
     const dialog = root.current?.closest<HTMLElement>("[role='dialog']");
     if (!dialog || (view !== 'sent' && dialog.contains(document.activeElement))) return;
-    const head = dialog.querySelector<HTMLElement>('.kb-glass-dialog-head');
-    head?.setAttribute('tabindex', '-1');
-    head?.focus();
+    const said = root.current?.querySelector<HTMLElement>('.kb-letter-said') ?? dialog.querySelector<HTMLElement>('.kb-glass-dialog-head');
+    said?.setAttribute('tabindex', '-1');
+    said?.focus();
   }, [view]);
 
   const submit = async (e: FormEvent) => {

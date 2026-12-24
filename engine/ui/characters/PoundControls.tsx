@@ -44,7 +44,7 @@ export function PoundCell({ c, busy, refusal, onTakeBack }: { readonly c: MyChar
         <p className="kb-roster-line">
           {open && file
             ? `You get it back if nobody is chosen when the file closes, ${dayAndTime(file)}. Keep a slot free until then, or it stays in the Pound.`
-            : 'You get it back if nobody is chosen.'}
+            : 'You get it back if nobody is chosen. Keep a slot free until the ruling, or it stays in the Pound.'}
         </p>
       ) : held && c.takeBackOpensAt ? (
         <>

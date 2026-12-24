@@ -14,10 +14,12 @@ import { readBack, STALE_PAGE } from './readBack.ts';
 import './characters.css';
 import '../pound/pound.css';
 
-export function GiveUpDialog({ character, onClose, onDone, returnFocusTo }: {
+export function GiveUpDialog({ character, onClose, onDone, onUnsure, returnFocusTo }: {
   readonly character: MyCharacter;
   readonly onClose: () => void;
   readonly onDone: (message: string) => void;
+  /** The answer was lost, so the character may be in the Pound. */
+  readonly onUnsure: () => void;
   readonly returnFocusTo?: () => HTMLElement | null;
 }) {
   const { api, settings } = useKayfa();
@@ -34,11 +36,15 @@ export function GiveUpDialog({ character, onClose, onDone, returnFocusTo }: {
     try {
       answer = await api.giveUp(character.id);
     } catch {
-      setRefusal(LOST_ANSWER);
+      answer = { ok: false, error: LOST_ANSWER, uncertain: true } as const;
+    }
+    if (!answer.ok) {
+      setRefusal(answer.error);
       setBusy(false);
+      /* It may have landed: the page behind is read again and shows which. */
+      if (answer.uncertain) { onUnsure(); void refresh(); }
       return;
     }
-    if (!answer.ok) { setRefusal(answer.error); setBusy(false); return; }
     /* Written: the dialog ends, so the button stays busy. */
     const fresh = await readBack(refresh);
     onDone(`${character.name} is in the Pound.${fresh ? '' : STALE_PAGE}`);

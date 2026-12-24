@@ -326,7 +326,7 @@ describe('My characters', () => {
     await ready();
     expect(screen.queryByRole('link', { name: 'New character' })).toBeNull();
     expect(screen.getByText(/most there are/u)).toBeInTheDocument();
-    expect(screen.getByText(/give one up on My characters: its slot frees at once/iu)).toBeInTheDocument();
+    expect(screen.getByText(/To make another, give one up: its slot frees at once/iu)).toBeInTheDocument();
   });
 
   test('with room, offers New character and counts the slots', async () => {

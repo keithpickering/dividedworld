@@ -145,8 +145,7 @@ describe('a waiting panel and card', () => {
     expect(button(/Take/u)).toBeNull();
     await wait(w, 5000);
     expect(said()).toContain(`The file closed ${time(closes)}. The ruling is on its way.`);
-    expect(said()).toContain('You get it back if nobody is chosen.');
-    expect(said()).not.toContain('Keep a slot free');
+    expect(said()).toContain('You get it back if nobody is chosen. Keep a slot free until the ruling, or it stays in the Pound.');
     expect(said()).not.toContain('a file is open');
   });
 
@@ -172,6 +171,30 @@ describe('a waiting panel and card', () => {
     await userEvent.click(shown('Take it back if nobody is chosen')!);
     await waitFor(() => expect(screen.getByText('You asked for Spritey back.')).toBeInTheDocument());
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: "Spritey's log" })));
+  });
+
+  test('a take-back that landed with its answer lost shows the character back', async () => {
+    const w = world();
+    await give(w);
+    const real = w.fake.reclaim.bind(w.fake);
+    vi.spyOn(w.fake, 'reclaim').mockImplementation(async (c) => { await real(c); return { ok: false, error: LOST_ANSWER, uncertain: true }; });
+    open(w);
+    await panel();
+    await userEvent.click(shown('Take it back')!);
+    await waitFor(() => expect(said()).not.toContain('In the Pound since'));
+    expect(shown('Give up…')).toBeEnabled();
+    expect(screen.getByRole('tablist', { name: 'Roster, 2 of 3 slots used' })).toBeInTheDocument();
+  });
+
+  test('a take-back whose answer was lost before it landed says so, by the button', async () => {
+    const w = world();
+    await give(w);
+    vi.spyOn(w.fake, 'reclaim').mockResolvedValue({ ok: false, error: LOST_ANSWER, uncertain: true });
+    open(w);
+    await panel();
+    await userEvent.click(shown('Take it back')!);
+    expect((await screen.findByRole('alert')).textContent?.toLowerCase()).toContain(LOST_ANSWER);
+    expect(shown('Take it back')).toBeEnabled();
   });
 
   test('a lost connection says the house words by the button', async () => {
@@ -233,6 +256,20 @@ describe('Give up', () => {
     expect(screen.getByRole('button', { name: 'Give it up' })).not.toHaveAttribute('aria-busy');
   });
 
+  test('a give up that landed with its answer lost says so, and the page behind shows the character waiting', async () => {
+    const w = world();
+    const real = w.fake.giveUp.bind(w.fake);
+    vi.spyOn(w.fake, 'giveUp').mockImplementation(async (c) => { await real(c); return { ok: false, error: LOST_ANSWER, uncertain: true }; });
+    open(w);
+    await panel();
+    await userEvent.click(shown('Give up…')!);
+    await userEvent.click(await screen.findByRole('button', { name: 'Give it up' }));
+    expect((await screen.findByRole('alert')).textContent?.toLowerCase()).toContain(LOST_ANSWER);
+    await waitFor(() => expect(norm(document.body.textContent)).toContain('In the Pound since'));
+    await userEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    await waitFor(() => expect(document.activeElement).toBe(shown('Take it back')));
+  });
+
   test('a lost answer says so', async () => {
     const w = world();
     vi.spyOn(w.fake, 'giveUp').mockRejectedValue(new Error('offline'));
@@ -245,17 +282,17 @@ describe('Give up', () => {
 });
 
 describe('a full roster and a waiting profile', () => {
-  const MOST = 'You play 2 of 2 characters, the most there are. To make another, give one up on My characters: its slot frees at once.';
+  const MOST = 'You play 2 of 2 characters, the most there are. To make another, give one up';
 
   test('My characters and New character say a slot is freed by giving one up', async () => {
     const w = world(undefined, 2);
     open(w);
     await panel();
-    expect(norm(document.body.textContent)).toContain(MOST);
+    expect(norm(document.body.textContent)).toContain(`${MOST}: its slot frees at once.`);
     expect(said()).toContain('2 characters at most. Giving one up frees its slot; every Act it made stays on the board.');
     cleanup();
     renderIn(w.fake, <NewCharacter />, { path: '/characters/new', settings: w.settings });
-    await waitFor(() => expect(norm(document.body.textContent)).toContain(MOST));
+    await waitFor(() => expect(norm(document.body.textContent)).toContain(`${MOST} on My characters: its slot frees at once.`));
   });
 
   test('a waiting character takes no slot on New character', async () => {

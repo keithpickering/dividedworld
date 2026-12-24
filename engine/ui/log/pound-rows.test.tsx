@@ -111,6 +111,11 @@ describe('the conduct line of a post whose character moved', () => {
     expect(said('hideUntilEdited', 'mine', ['mine'])).toBe(`${HID} until you edit it.${MAIL}`);
     expect(said('hide', 'mine', ['mine'])).toBe(`${HID}.${MAIL}`);
   });
+  test('a character waiting in the Pound says it must come back before the edit', () => {
+    const waiting = { ...char('mine', 'Pipewrench'), inPoundSince: at } as MyCharacter;
+    expect(said('hideUntilEdited', 'mine', ['mine'], [waiting])).toBe(`${HID} until you edit it. Pipewrench is in the Pound, so you can edit it once you take Pipewrench back.${MAIL}`);
+    expect(said('hide', 'mine', ['mine'], [waiting])).toBe(`${HID}.${MAIL}`);
+  });
   test('an author that cannot be told, a veil\'s stand-in or none, claims neither', () => {
     for (const [character, real] of [['stand-in', []], [null, []], ['gone', undefined]] as const) expect(said('hideUntilEdited', character, real)).toBe(`${HID}.${MAIL}`);
   });

@@ -745,13 +745,16 @@ function conductRows(data: LogData): LogRow[] {
     const where: Segment = title === undefined ? 'a thread' : { text: title, href: threadHref(c.thread, 1) };
     const owner = data.acts.get(c.versionAct)?.character;
     const mailed = ' An admin may have emailed you the details.';
-    const mine = owner !== null && owner !== undefined && data.mine.some((m) => m.id === owner);
+    const held = data.mine.find((m) => m.id === owner);
+    const mine = held !== undefined;
     const moved = pound && !mine && owner !== null && owner !== undefined && data.conductAuthors?.has(owner) === true;
     const untilEdit = c.outcome === 'hideUntilEdited' && (mine || !pound);
+    /* A character in the Pound edits nothing, so the edit waits on taking it back. */
+    const away = pound && untilEdit && held?.inPoundSince !== undefined ? ` ${held.name} is in the Pound, so you can edit it once you take ${held.name} back.` : '';
     const [what, details]: [string, readonly Segment[]] = c.outcome === 'unhide' ? ['An admin brought back your post', ['An admin brought back your post in ', where, '.']]
       : c.outcome === 'approve' ? ['An admin approved your edit', ['An admin approved your edit in ', where, '.']]
-      : ["An admin hid your post", ['An admin hid your post in ', where, ` (code of conduct)${untilEdit ? ' until you edit it' : ''}.${moved ? ' Only an admin can bring it back.' : ''}${mailed}`]];
-    return { key: `conduct:${c.decision}`, kind: 'conduct', at: c.at, what, details: mergeText(details), aura: 0, wallet: null, characters: mine ? [owner] : [] };
+      : ["An admin hid your post", ['An admin hid your post in ', where, ` (code of conduct)${untilEdit ? ' until you edit it' : ''}.${moved ? ' Only an admin can bring it back.' : ''}${away}${mailed}`]];
+    return { key: `conduct:${c.decision}`, kind: 'conduct', at: c.at, what, details: mergeText(details), aura: 0, wallet: null, characters: held ? [held.id] : [] };
   });
 }
 

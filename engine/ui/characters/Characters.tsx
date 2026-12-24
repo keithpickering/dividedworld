@@ -227,7 +227,12 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
     setFlash('');
     try {
       const answer = await api.reclaim(c.id);
-      if (!answer.ok) { setProblem({ id: c.id, text: answer.error }); return; }
+      if (!answer.ok) {
+        setProblem({ id: c.id, text: answer.error });
+        /* It may have landed: the page is read again and shows which. */
+        if (answer.uncertain) { await readBack(player.refresh); reload(); setRefocus({ id: c.id, was: page }); }
+        return;
+      }
       const fresh = await readBack(player.refresh);
       reload();
       setFlash(`${answer.value.waits ? `You asked for ${c.name} back.` : `${c.name} is back.`}${fresh ? '' : STALE_PAGE}`);
@@ -489,7 +494,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
         </AnimatePresence>
           {open === 0 && (
             <CalmRegion as="p" className="kb-characters-new">
-              {fullRosterWords(active.length, per)}
+              {fullRosterWords(active.length, per, true)}
             </CalmRegion>
           )}
       </div>
@@ -497,7 +502,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
       <Layers>
       {dialog && target && dialog.kind === 'announce' && <TurnDialog key={`announce-${opening}`} announce character={target} face={faces.get(target.id)} standing={standings[target.id]} nextSettlement={next} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(m) => done(m, opening)} returnFocusTo={returnTo(target.id)} />}
       {dialog && target && dialog.kind === 'turn' && <TurnDialog key={`turn-${opening}`} character={target} face={faces.get(target.id)} standing={standings[target.id]} nextSettlement={next} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(m) => done(m, opening)} returnFocusTo={returnTo(target.id)} />}
-      {dialog && target && dialog.kind === 'giveUp' && <GiveUpDialog key={`giveup-${opening}`} character={target} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(m) => done(m, opening)} returnFocusTo={() => document.querySelector<HTMLElement>(`[data-kb-character="${target.id}"] [data-kb-giveup]`) ?? returnTo(target.id)()} />}
+      {dialog && target && dialog.kind === 'giveUp' && <GiveUpDialog key={`giveup-${opening}`} character={target} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(m) => done(m, opening)} onUnsure={reload} returnFocusTo={() => document.querySelector<HTMLElement>(`[data-kb-character="${target.id}"] [data-kb-giveup]`) ?? returnTo(target.id)()} />}
       {dialog && target && dialog.kind === 'reveal' && <RevealOverlay key={`reveal-${opening}`} kicker="My characters › Reveal" character={target} at={thread} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(message) => { if (opening === current.current) { setFlash(message); reload(); } }} returnFocusTo={() => document.querySelector<HTMLElement>(`[data-kb-character="${target.id}"] [data-kb-revealed]`) ?? returnTo(target.id)()} />}
       </Layers>
     </div>

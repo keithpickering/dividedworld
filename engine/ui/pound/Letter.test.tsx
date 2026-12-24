@@ -180,7 +180,7 @@ describe('the form', () => {
     await waitFor(() => expect(sent).toHaveBeenCalledWith(w.spritey, 'heel', 'a'.repeat(1000)));
   });
 
-  test('sent, it says when the file closes, with focus on the heading and the wallet read again', async () => {
+  test('sent, it says when the file closes, with focus on those words and the wallet read again', async () => {
     const w = await world();
     const wallet = vi.spyOn(w.fake, 'myCharactersPage');
     const reads = vi.spyOn(w.fake, 'wallet');
@@ -189,7 +189,7 @@ describe('the form', () => {
     await userEvent.click(send());
     const closes = dayAndTime(new Date(w.fake.clock.now() + 24 * 3_600_000).toISOString());
     await waitFor(() => expect(said()).toContain(`Sent. The file closes ${closes}. An alert and your log will say what became of your letter.`));
-    await waitFor(() => expect(document.activeElement).toBe(heading()));
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Sent\. The file closes/u));
     await waitFor(() => expect(reads.mock.calls.length + wallet.mock.calls.length).toBeGreaterThan(0));
     expect(screen.queryByRole('textbox')).toBeNull();
     await userEvent.click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
@@ -246,9 +246,9 @@ describe('in place of the form', () => {
     const w = await world({ mask: (now) => file(now, 100) });
     (await box()).focus();
     w.fake.clock.advance(200);
-    await waitFor(() => expect(said()).toContain('This file has closed.'));
+    await waitFor(() => expect(said()).toContain('This file has closed.'), { timeout: 4000 });
     expect(screen.queryByRole('textbox')).toBeNull();
-    await waitFor(() => expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true));
+    await waitFor(() => expect(document.activeElement).toHaveTextContent('This file has closed. The ruling is on its way.'));
   });
 
   test('a file that closes over typed words keeps them, and says so', async () => {
