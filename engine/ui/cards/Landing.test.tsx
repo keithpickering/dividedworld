@@ -740,7 +740,7 @@ describe('what a run draws, measured', () => {
     expect(shake).toHaveLength(1);
     expect(shake[0]!.frames.map((f) => f.translate)).toEqual(['0 0', '-5px 4px', '4px -3px', '-2px 2px', '0 0']);
     expect(shake[0]!.frames.every((f) => f.transform === undefined)).toBe(true);
-    expect(shake[0]!.options).toMatchObject({ duration: 220, delay: BEATS.hitAt, fill: 'none' });
+    expect(shake[0]!.options).toMatchObject({ duration: 220, delay: BEATS.hitAt, easing: 'linear', fill: 'none' });
   });
 
   test.each(['onfinish', 'oncancel'] as const)('the marks\' reach over the area is measured again as the shake ends (%s), and a strip that has gone is not (#2514, K3)', (end) => {

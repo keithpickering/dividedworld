@@ -522,14 +522,14 @@ describe('a kick and the landing of the card that kicked', () => {
   const held: boolean[] = [];
   const holding = () => held.at(-1) === true;
   let store: ReturnType<typeof createPlays>;
-  let show: (s: { handedOut?: number; around?: 'none' | 'one' | 'two' | 'gone' }) => void = () => {};
+  let show: (s: { id?: string; handedOut?: number; around?: 'none' | 'one' | 'two' | 'gone' }) => void = () => {};
 
   /** The sign on a thread's post, wrapped by nothing, by one effect or by another, or not drawn: a change of what is around it draws the sign afresh, as a card landing outside it does. */
   function Thread({ moment, place }: { moment: boolean; place: 'thread' | 'origin' }) {
-    const [state, setState] = useState<{ handedOut: number; around: 'none' | 'one' | 'two' | 'gone' }>({ handedOut: 0, around: 'none' });
+    const [state, setState] = useState<{ id: string; handedOut: number; around: 'none' | 'one' | 'two' | 'gone' }>({ id: 'km1', handedOut: 0, around: 'none' });
     show = (s) => setState((was) => ({ ...was, ...s }));
     const props = {
-      covered: false, post, plays: [play(state.handedOut > 0 ? { handedOut: state.handedOut } : {})], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place, reach: 'post', still: false,
+      covered: false, post, plays: [play({ id: state.id, ...(state.handedOut > 0 ? { handedOut: state.handedOut } : {}) })], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place, reach: 'post', still: false,
       moment: moment ? { at: Date.parse('2026-10-30T12:00:00Z') } : null, show: () => {}, settling: () => {}, obscure: () => {}, followed: () => {}, ink: NO_INK, holdScreen: () => {}, holdLandings: hold, marks: null,
       save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p data-kb-words>The words of the post.</p>,
     } as unknown as EffectProps;
@@ -645,6 +645,69 @@ describe('a kick and the landing of the card that kicked', () => {
     await flush();
     expect(frameOf()).toBe(1);
     expect(held).not.toContain(true);
+  });
+
+  test('a live sign takes nothing from one shown as it stood', async () => {
+    renderInWorld(<Host plays={[play()]} tally={null} moment />);
+    await flush();
+    mount({ plays: [play({ handedOut: 2 })] });
+    await flush();
+    await later(STEP);
+    const both = [...document.querySelectorAll<HTMLElement>('.dw-kick-frame')];
+    expect(both.map((el) => Math.round((parseFloat(el.style.backgroundPosition) / 100) * 3))).toEqual([0, 2]);
+    expect(asked.mock.calls.every(([, , , sheet]) => sheet === 'rest')).toBe(true);
+  });
+
+  test('a sign takes nothing from another sign on the page', async () => {
+    mount({ plays: [play()] });
+    await flush();
+    mount({ plays: [play({ id: 'km2', handedOut: 2 })] });
+    await flush();
+    await later(STEP);
+    const both = [...document.querySelectorAll<HTMLElement>('.dw-kick-frame')];
+    expect(both.map((el) => Math.round((parseFloat(el.style.backgroundPosition) / 100) * 3))).toEqual([0, 2]);
+    expect(asked.mock.calls.every(([, , , sheet]) => sheet === 'rest')).toBe(true);
+  });
+
+  test('a sign that takes the place of an older one on the post starts at its own stage, and hands that on when it is drawn afresh', async () => {
+    await thread();
+    act(() => show({ id: 'km2', handedOut: 1 }));
+    await flush();
+    await later(STEP);
+    expect(frameOf(), 'its own stage, with no kick from the older one\'s').toBe(1);
+    expect(asked.mock.calls.every(([, , , sheet]) => sheet === 'rest')).toBe(true);
+    kickerLands('k1', 2, 'one');
+    await later(300);
+    expect(frameOf(), 'under the landing it is as it was').toBe(1);
+  });
+
+  test('a kick shown at once, as its sheet did not load, is not played by the sign drawn afresh after it', async () => {
+    await thread();
+    asked.mockImplementation(async (_p, _k, _b, sheet) => (sheet === 'rest' ? 'blob:rest' : null));
+    act(() => show({ handedOut: 1 }));
+    await flush();
+    expect(frameOf()).toBe(1);
+    asked.mockImplementation(async (_p, _k, _b, sheet) => `blob:${sheet}`);
+    asked.mockClear();
+    act(() => show({ around: 'one' }));
+    await flush();
+    await later(STEP);
+    expect(frameOf()).toBe(1);
+    expect(asked.mock.calls.every(([, , , sheet]) => sheet === 'rest')).toBe(true);
+  });
+
+  test('the wait for a sheet that never came ends with its kick: a newer kick is not taken back by it', async () => {
+    await thread();
+    asked.mockImplementation((_p, _k, _b, sheet) => (sheet === 'kick1' ? new Promise(() => {}) : Promise.resolve(`blob:${sheet}`)));
+    act(() => show({ handedOut: 1 }));
+    await later(1000);
+    act(() => show({ handedOut: 2 }));
+    await later(KICK_MS);
+    expect(frameOf()).toBe(2);
+    asked.mockClear();
+    await later(4000);
+    expect(frameOf()).toBe(2);
+    expect(asked, 'the second kick is not played again').not.toHaveBeenCalled();
   });
 
   test('a kick whose sheet never comes goes to its new stage after a while and lets the next landing go', async () => {

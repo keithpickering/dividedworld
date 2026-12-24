@@ -158,10 +158,11 @@ function useDrawn(key: string, stage: number, still: boolean): Drawn {
     const before = still ? undefined : onPage.get(key);
     return { stage: Math.min(stage, before?.stage ?? stage), url: before?.url ?? null };
   }, [key, still]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* The sign this one replaces takes its entry away before this one's is put there: React runs every layout effect's cleanup first. */
   useLayoutEffect(() => {
     if (still) return;
     onPage.set(key, drawn);
-    return () => { if (onPage.get(key) === drawn) onPage.delete(key); };
+    return () => { onPage.delete(key); };
   }, [key, still, drawn]);
   return drawn;
 }
