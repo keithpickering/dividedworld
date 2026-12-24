@@ -7,6 +7,7 @@ import type { Act, ReachListener, ThreadListener } from '../data/api.ts';
 import { LoadedThread } from '../loaded.tsx';
 import { adoptionInstance, poundWorld } from '../test-pound-world.ts';
 import { renderIn, tapThread } from '../test-world.tsx';
+import { PoundPost } from './lines.tsx';
 
 afterEach(() => { cleanup(); });
 
@@ -210,6 +211,16 @@ describe('the Pound in a thread', () => {
     await waitFor(() => expect(revealedIn(1)).toBeNull());
   });
 
+  test('outside a thread a placement is drawn from reads alone', async () => {
+    const w = poundWorld();
+    await w.giveUp();
+    w.place('A good home.');
+    const placed = await read(w, (await w.fake.placements([w.mask]))[0]!.act);
+    renderIn(w.fake, <PoundPost act={placed} name="The agency" />, { instance: adoptionInstance });
+    await screen.findByText('Spritey was adopted.');
+    expect(screen.getByText('A good home.')).toBeTruthy();
+  });
+
   /** The Pound with a placement on the page and its give-up on another one, and `actsById` answered by `answer`. */
   const adoptionAlone = async (answer: (read: () => Promise<readonly Act[]>) => Promise<readonly Act[]>) => {
     const w = poundWorld();
@@ -266,12 +277,12 @@ describe('the Pound in a thread', () => {
     await waitFor(() => expect(within(article(live.seq!)).queryByText(/^Revealed:/u)).not.toBeNull());
   });
 
-  test('an adoption heard late leaves a class revealed since on the postbit', async () => {
+  test.each([['at the same moment', 0], ['since', 60_000]])('an adoption heard late leaves a class revealed %s on the postbit', async (_, after) => {
     const w = poundWorld();
     const pound = await w.giveUp();
     w.place();
     const placed = (await w.fake.acts(pound, 1, 20)).find((a) => a.kind === 'placement')!;
-    w.fake.seed.reveal(w.mask, w.thread, { at: w.fake.now() });
+    w.fake.seed.reveal(w.mask, w.thread, { at: Date.parse(placed.createdAt) + after });
     const tap = tapThread(w.fake);
     open(w, pound);
     await screen.findByText('Spritey was adopted.');

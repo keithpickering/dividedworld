@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { LoadedSeason } from '../loaded.tsx';
 import { adoptionInstance, poundWorld } from '../test-pound-world.ts';
 import { renderIn } from '../test-world.tsx';
+import { RankingsScreen, type RankingsDoc } from './Rankings.tsx';
 
 afterEach(() => { cleanup(); });
 
@@ -35,5 +36,14 @@ describe('the mark "In the Pound"', () => {
     const theirs = await row('Spritey');
     expect(within(theirs).getByText('In the Pound')).toBeTruthy();
     expect(within(theirs).queryByText('Yours')).toBeNull();
+  });
+
+  test('the table says when its standings were last settled', async () => {
+    const w = poundWorld();
+    w.fake.seed.settle({ at: w.fake.now() - 1_000, standings: { [w.mask]: 100, [w.other]: 50 } });
+    const doc = (await w.fake.seasonPage('standings', null, null, 1)) as RankingsDoc;
+    renderIn(w.fake, <RankingsScreen doc={doc} />, { instance: adoptionInstance, boot: await w.fake.boot() });
+    expect(screen.getByText(/· Settled /u)).toBeTruthy();
+    expect(screen.queryByText(/Nothing settled yet/u)).toBeNull();
   });
 });
