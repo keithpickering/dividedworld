@@ -80,7 +80,7 @@ language sql stable security definer set search_path = public, pg_temp set jit =
   -- The readings a character a row: its fold, where that begins in the reading's folds put end to end, how far the folds of the forty characters from here reach, and whether a name may begin here. `ends` is as long as the
   -- fold, with an x at its last place where a name may end, so that one cut of the two texts keeps them in step.
   laid as materialized (
-    select s.r, s.n, s.key, s."before", coalesce(lead(s."before", 40) over (partition by s.r order by s.n), 2147483647) - s."before" as ahead, not s.blank and not (s.word and s.follows) as starts,
+    select s.r, s.n, s.r * 1000000 + (s.n - 1) / 40 as block, s.key, s."before", coalesce(lead(s."before", 40) over (partition by s.r order by s.n), 2147483647) - s."before" as ahead, not s.blank and not (s.word and s.follows) as starts,
       lpad(case when s.blank or s.word and s.followed then ' ' else 'x' end, length(s.key)) as ends
     from (
       select x.r, c.n::integer as n, f.key, f.blank, f.word, coalesce(lag(f.word) over w, false) as follows, coalesce(lead(f.word) over w, false) as followed,
@@ -90,17 +90,18 @@ language sql stable security definer set search_path = public, pg_temp set jit =
     ) s
   ),
   -- Those texts in blocks of forty characters, each with the next, so that a cut is made from a short text and never walks the whole reading.
+  -- A block's number is its own among all the readings', so that the two meet on one key: on a reading and a place in it, Postgres 17 joined by the reading alone and threw the other blocks away one by one.
   blocks as materialized (
-    select b.r, b.k, b."before", b.key || coalesce(lead(b.key) over w, '') as key, b.ends || coalesce(lead(b.ends) over w, '') as ends
+    select b.block, b."before", b.key || coalesce(lead(b.key) over w, '') as key, b.ends || coalesce(lead(b.ends) over w, '') as ends
     from (
-      select l.r, (l.n - 1) / 40 as k, min(l."before") as "before", string_agg(l.key, '' order by l.n) as key, string_agg(l.ends, '' order by l.n) as ends
-      from laid l group by l.r, (l.n - 1) / 40
+      select l.r, l.block, min(l."before") as "before", string_agg(l.key, '' order by l.n) as key, string_agg(l.ends, '' order by l.n) as ends
+      from laid l group by l.r, l.block
     ) b
-    window w as (partition by b.r order by b.k)
+    window w as (partition by b.r order by b.block)
   ),
   starts as materialized (
     select l.r, l.n, l."before", substr(b.key, l."before" - b."before" + 1, l.ahead) as key, substr(b.ends, l."before" - b."before" + 1, l.ahead) as ends
-    from laid l join blocks b on b.r = l.r and b.k = (l.n - 1) / 40 where l.starts
+    from laid l join blocks b on b.block = l.block where l.starts
   ),
   -- How far into what follows the character's own name reaches, said here or before: a name that ends by there is inside it.
   mine as materialized (
