@@ -154,7 +154,7 @@ end $$;
 -- One fold of all a file's characters is only cheap while a long text costs its length. The fold this replaced copied the text once a character: about half a minute here, where this one takes a fifth of a second, so the bound is far from both.
 set local statement_timeout = '10s';
 do $$ begin perform name_nfd((select string_agg(chr(983040 + i), '' order by i) from generate_series(1, 32000) i)); end $$;
-set local statement_timeout = '300s';
+set local statement_timeout to default;
 
 do $$
 declare bad text; long text; marks text[] := array(select z.source from name_classes z order by z.source collate "C");
