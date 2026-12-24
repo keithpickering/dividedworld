@@ -164,7 +164,7 @@ for (const file of ['cuts-a.json', 'cuts-b.json']) test(`${file}: its segments a
   for (const [id, list] of Object.entries(cuts)) {
     if (!Array.isArray(list)) { assert.ok(list.drop.length > 10, `${id}: no why`); continue; }
     assert.ok(list.length > 0, `${id}: an empty list`);
-    kept(id, Number.MAX_SAFE_INTEGER, list);
+    assert.equal(kept(id, Number.MAX_SAFE_INTEGER, list).length, list.length + 1, `${id}: two stretches touch`);
     for (const c of list) assert.ok(c.why?.length > 10, `${id} ${c.from}: no why`);
   }
 });

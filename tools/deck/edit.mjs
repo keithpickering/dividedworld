@@ -7,7 +7,7 @@
  *
  * TAKES are `.runs/deck/<id>.mp4` (no audio, 60 frames a second), `<id>.wav` (the rendered score) and `<id>.json` (`{ frames, length }`),
  * as `shoot.mjs` writes them; every entry of the sheet, the pile-up and `end` included, has one. `--length` prints the deck's length
- * and stops. MUSIC starts at 0, fades in over 0.5 s and out over the end card, and dips 8 dB wherever the game's sound is above
+ * and stops. MUSIC starts at 0, fades in over 0.5 s and out over the last scene shown (the end card), and dips 8 dB wherever the game's sound is above
  * -50 dBFS (`silencedetect`, inverted by `duckSpans`); a track shorter than the deck is refused with `shortfall`'s message. The mix is
  * leveled by two-pass `loudnorm` to -14 LUFS integrated and -1 dBTP. The film is 1920 x 1080, 60 fps, H.264 and AAC at 48 kHz.
  * CUTS leave scenes and stretches out of the film, and the takes and the sheet stay as they are. `{ "<segment id>": { "drop": "<why>" } }` leaves out the whole scene, whose

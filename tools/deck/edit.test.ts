@@ -175,8 +175,9 @@ test('a whole take gets no filter of the cuts, with no list, an empty one or one
     assert.deepEqual(asked(t.cutArgs), plain);
     assert.ok(readFileSync(path.join(t.dir, 'out.mp4')).equals(film));
     writeFileSync(path.join(t.dir, 'cuts.json'), JSON.stringify({ a: [{ from: 30, to: 60 }] }));
-    const other = asked(t.cutArgs);
-    other.forEach((chain, i) => assert.equal(chain.split(';').find((c) => c.startsWith('[1:')), plain[i]!.split(';').find((c) => c.startsWith('[1:'))));
+    const end = (chains: string[]) => chains.map((chain) => chain.split(';').find((c) => c.startsWith('[1:')));
+    assert.ok(end(plain).every(Boolean) && end(plain).length === 2);
+    assert.deepEqual(end(asked(t.cutArgs)), end(plain));
   } finally { t.done(); }
 });
 
