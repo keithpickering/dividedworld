@@ -895,6 +895,12 @@ test('the new settings are checked like the others', () => {
   assert.match(bad('apology', { apologyEveryHours: 24, apologyJudgeBatch: 10 }), /apology.*"apologyRulingMaxWords" is not/);
   assert.match(bad('apology', 'x'), /apology/);
   assert.match(bad('apology', null), /apology/);
+  // The hours before the tick hands an unruled apology back: may be left out, else a whole number from 1 to 720.
+  const { apologyStaleHours: _, ...unset } = gs;
+  assert.deepEqual(settingsProblems({ ...settings, apology: unset }), [], 'apologyStaleHours may be left out');
+  assert.deepEqual(settingsProblems({ ...settings, apology: { ...gs, apologyStaleHours: undefined } }), [], 'undefined is left out');
+  for (const v of [0, -1, 721, 1.5, '48', null, true]) assert.match(bad('apology', { ...gs, apologyStaleHours: v }), /apology.*"apologyStaleHours" is not/, `apologyStaleHours = ${String(v)}`);
+  for (const v of [1, 48, 720]) assert.deepEqual(settingsProblems({ ...settings, apology: { ...gs, apologyStaleHours: v } }), [], `apologyStaleHours may be ${v}`);
   assert.deepEqual(settingsProblems({ ...settings, microEventDailyCalls: 0, rosterRecentExcluded: 0, inheritanceGraceDays: 0 }), [], 'zero is allowed where it means none');
 });
 

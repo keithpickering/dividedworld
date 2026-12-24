@@ -193,9 +193,9 @@ export const defaults: Settings = deepFreeze<Settings>({
   warnBar: { size: 10, bands: { minor: 2, moderate: 4, severe: 7 }, decay: { unit: 'day', count: 14 }, banDays: [1, 3, 7] },
   /**
    * The apology (the member groups design, section 5): a barred character may apologize to one move once a day, the judge hears ten at a run, and its ruling is
-   * at most 80 words.
+   * at most 80 words. One still unruled after 48 hours is handed back, and the character may write again (the apology return design).
    */
-  apology: { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80 },
+  apology: { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80, apologyStaleHours: 48 },
   /**
    * The owed lines (the persona-lines design, section 1.4): a line owed for an act that has happened waits 15 minutes for the staff run to voice it, then the tick pays it from the
    * speaker's stock; at most 60 are voiced a day, and a run takes 20.

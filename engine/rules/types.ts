@@ -188,6 +188,8 @@ export interface ApologySettings {
   readonly apologyJudgeBatch: number;
   /** The most words of a ruling on an apology; a longer one is trimmed, and the trim recorded. A whole number, at least 1. */
   readonly apologyRulingMaxWords: number;
+  /** The hours an apology waits for a ruling before the tick hands it back. A whole number, 1 to 720; 48 when left out. */
+  readonly apologyStaleHours?: number;
 }
 
 /**

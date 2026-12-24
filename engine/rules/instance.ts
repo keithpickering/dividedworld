@@ -273,16 +273,19 @@ function warnBarRule(v: unknown): string | null {
 }
 
 /**
- * The member groups' settings (`Settings.apology`): exactly the fields of ApologySettings, each a whole number, at least 1. Mirrors `setting_apology` in
- * supabase/migrations/0130_bars_apologies.sql, and supabase/tests/0079-settings-held.sql lists its poisons and goods.
+ * The member groups' settings (`Settings.apology`): exactly the fields of ApologySettings, each a whole number, at least 1; apologyStaleHours may be left out and is
+ * at most 720. Mirrors `setting_apology` in supabase/migrations/0580_apology_return.sql, and supabase/tests/0079-settings-held.sql lists its poisons and goods.
  */
 const APOLOGY_KEYS = ['apologyEveryHours', 'apologyJudgeBatch', 'apologyRulingMaxWords'] as const;
+const APOLOGY_STALE_MOST = 720;
 function apologyRule(v: unknown): string | null {
-  const shape = 'an object giving apologyEveryHours (the hours between a character\'s apologies to one move), apologyJudgeBatch (the most apologies one run of the judge hears) and apologyRulingMaxWords (the most words of a ruling), each a whole number, at least 1';
+  const shape = 'an object giving apologyEveryHours (the hours between a character\'s apologies to one move), apologyJudgeBatch (the most apologies one run of the judge hears) and apologyRulingMaxWords (the most words of a ruling), each a whole number, at least 1, and optionally apologyStaleHours (the hours an apology waits for a ruling before the tick hands it back), a whole number from 1 to 720';
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
   const extra = strayAt(v as Record<string, unknown>, 'apology');
   if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
   for (const k of APOLOGY_KEYS) if (!isWhole((v as Record<string, unknown>)[k], 1)) return `${shape}; "${k}" is not`;
+  const stale = (v as Record<string, unknown>).apologyStaleHours;
+  if (stale !== undefined && !(isWhole(stale, 1) && stale <= APOLOGY_STALE_MOST)) return `${shape}; "apologyStaleHours" is not`;
   return null;
 }
 
@@ -480,7 +483,7 @@ export const SETTING_FIELDS: { readonly [path: string]: readonly string[] } = {
   'modBots.cap': ['punishments', 'days'],
   warnBar: ['size', 'bands', 'decay', 'banDays'],
   'warnBar.bands': WARN_BAR_BANDS,
-  apology: APOLOGY_KEYS,
+  apology: [...APOLOGY_KEYS, 'apologyStaleHours'],
   owedLines: Object.keys(OWED_LINES_BOUNDS),
   staffRequests: STAFF_REQUESTS_KEYS,
   conduct: CONDUCT_KEYS,
