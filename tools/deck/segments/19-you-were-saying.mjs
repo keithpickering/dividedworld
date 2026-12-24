@@ -2,12 +2,14 @@
  * Segment 19, You Were Saying? (docs/plans/2026-12-23-deck-real-posts-plan.md, Task 5), on "Look At My Wiggler Sprites". Its opening post's author,
  * Spritey, is signed in throughout, and the erasing is the author's own.
  *   1. on a long post: Grok's play lands on the Wiggler sheet's post (the label goes in on the hit), the cursor types nothing, the old voice's words come.
- *   2. on a short post: Spritey's play, the same on Hotel Mario's answer under it. It is the one play there (the owner, 2026-12-24: more on the same post
- *      add little), and its finished words are held a second to be read.
+ *   2. on a short post: Spritey's play, the same on Hotel Mario's answer under it, then two of Johnny's on that post, each landing when the words before it
+ *      are done (the owner, 2026-12-24: the card loses a bit without the stacking). Johnny's first stops in the middle of a word and the second goes on
+ *      from there, a rant whose last paragraph comes round three times. The page follows the cursor down, and all of the typing is filmed: its long middle
+ *      is cut in the edit (cuts-a.json, cuts-b.json).
  *   3. the author holds the mouse on their own post's tail until it is erased, which the post keeps ("Erased."). The card erases 6 characters a second and
  *      the tail is 233, so the middle of the hold is cut out of the film twice (`unfilmed`): what is filmed runs at the card's own speed.
- * The posts' words are the owner's. The tails are the words the card really wrote on these posts, with their real casters and length (the
- * shortest) and no message. Both are written through the fake's `seed.text`, which stands where the server's generation does.
+ * The posts' words are the owner's. The tails are the words the card really wrote on these posts, with their real casters and lengths (the
+ * shortest but for Johnny's second, the longest) and no message. Both are written through the fake's `seed.text`, which stands where the server's generation does.
  */
 import { glide } from '../../hype/pointer.mjs';
 import { endTake, gesture, landed, postOf, scrollToPost, unfilmed, waitFor } from '../take.mjs';
@@ -34,9 +36,9 @@ async function frame(deck) {
   if (at !== undefined && deck.t - at >= LABEL_HOLD) { LABELED.delete(deck); await deck.cam.evaluate('window.__kbDeck.unlabel()'); }
 }
 const run = async (deck, seconds) => { for (let i = Math.round(seconds * deck.fps); i > 0; i--) await frame(deck); };
-async function filmUntil(deck, label, expr, max = 8) {
+async function filmUntil(deck, label, expr, max = 8, each = async () => {}) {
   let ok = await deck.cam.evaluate(expr);
-  for (let i = 0; !ok && i < max * deck.fps; i++) { await frame(deck); ok = await deck.cam.evaluate(expr); }
+  for (let i = 0; !ok && i < max * deck.fps; i++) { await each(); await frame(deck); ok = await deck.cam.evaluate(expr); }
   deck.assert(label, ok);
 }
 
@@ -44,10 +46,13 @@ async function filmUntil(deck, label, expr, max = 8) {
 
 const CARD = 'you-were-saying';
 const OWN_TOP = -20;
-/* Each play's words. `own` and `short` are what the card wrote on the real board, to the letter: its slips and its cut-off ends are its own. */
+const CLEAR = 60;
+/* Each play's words, what the card wrote on the real board, to the letter: its slips and its cut-off ends are its own. `short`, `more` and `rant` follow one another. */
 const TAILS = {
   own: ' being in control of himself and doing what ever you want him too do! Please give me your suggestions on how we can take the idea from here, or if there is anything else that should be included as well (or any other ideas for Sprites',
   short: " What does it do if you run into one...oh! You see the sky, and then there are little lights all around your house. Oh no, he didn't fall down; that was me jumping up to his head before I could stop myself",
+  more: '!!! ;D\n\nWhat would happen if we added a mechanic like this? What new things do you think might be possible with such an item in the game world/game play of Mario Kart 64: The Definitive Guide?!\n\nA Wigg',
+  rant: "ler is...well, wobbly. He looks great and moves around smoothly but it's definitely not as natural to control when he runs into something or goes over a hill like Luigi does by swinging his arms at times for some reason! ;D\n\nWii Fit Trainer (fitness): We don't really know anything about this item yet, other than the fact that she is in the game. If you look closely there are pictures of her floating around on the internet so we might be able to find out more info eventually if anyone can help us with it! ;D\n\nMario Kart 64: The Definitive Guide - This guide contains all of Mario's stats and what he does for each category, as well his ability. You're welcome in this thread by everyone who would like a copy so we could put together something nice to give out on the website for people that helped make it! ;D\n\nMario Kart 64: The Definitive Guide - This guide contains all of Mario's stats and what he does for each category, as well his ability. You're welcome in this thread by everyone who would like a copy so we could put together something nice to give out on the website for people that helped make it! ;D\n\nMario Kart 64: The Definitive Guide - This guide contains all of Mario's stats and what he does for each category, as well his ability. You're welcome in this thread by everyone who would like a copy so we could put together something nice",
 };
 /* The hold's two cuts: how many characters are left on the post where each ends. */
 const CUTS_TO = [110, 12];
@@ -84,6 +89,11 @@ export async function take(deck) {
     for (let i = 1; i <= n; i++) { const u = i / n; await set(from + (to - from) * u * u * (3 - 2 * u)); await frame(deck); }
   };
 
+  /* The page follows the typing down, a little each frame, so the newest line stays `CLEAR` px above the HUD. */
+  const follow = (seq) => cam.evaluate(`(() => {
+    const over = ${article(seq)}.querySelector('[data-kb-cursor]').getBoundingClientRect().bottom + ${CLEAR} - document.querySelector('section[aria-label="Game HUD"]').getBoundingClientRect().top;
+    if (over > 0) document.scrollingElement.scrollTop += Math.max(0.5, over * 0.08);
+  })()`);
   /* The sheet's foot, the words under it and the answer: the tail types clear of the HUD. */
   await scrollToPost(deck, OWN, OWN_TOP);
   await cam.move(1290, 440);
@@ -106,6 +116,14 @@ export async function take(deck) {
   await filmUntil(deck, 'example 2: the real words have typed after the short post', `${typed(short.seq, 0)} === ${JSON.stringify(TAILS.short)}`);
   await run(deck, 1);
   deck.still('the real words on a short post');
+  for (const [i, words] of [TAILS.more, TAILS.rant].entries()) {
+    say(`Johnny's play ${i + 1}`);
+    await lands('author:Johnny', SHORT, short, words, i === 0 ? 0 : 5);
+    await filmUntil(deck, `Johnny's words ${i + 1} have typed after the ones before`, `${typed(short.seq, i + 1)} === ${JSON.stringify(words)}`, 45, () => follow(short.seq));
+    await run(deck, 1);
+    deck.still(i === 0 ? "Johnny's first stops in the middle of a word" : 'the rant, its paragraph come round three times');
+  }
+  deck.assert('the three plays on the short post read on from one another', await cam.evaluate(`${article(short.seq)}.querySelector('[data-kb-tail]').textContent === ${JSON.stringify(TAILS.short + TAILS.more + TAILS.rant)}`));
 
   /* --- 3. the author erases their own -------------------------------------------------------------------------------------------------------------------- */
   say('the author erases');
