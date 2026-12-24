@@ -13,10 +13,10 @@ import { TILE, WALK } from '../fan-site-toy/numbers.ts';
 import house from '../theme.css?raw';
 import blueSteel from '../themes/blue-steel.css?raw';
 import fanSite from '../themes/fan-site.css?raw';
-import fire from '../themes/hot-debate/fire-frames.png?url';
 import hotRod from '../themes/hot-rod.css?raw';
 import midnight from '../themes/midnight.css?raw';
 import minimalGreen from '../themes/minimal-green.css?raw';
+import flames from './flames.png?url';
 import './skins.css';
 
 /** The themes in the order they open, by the instance's own keys (`hot-rod` is Hot Debate). House stays to the end. */
@@ -30,10 +30,8 @@ export const SKINS = [
 ] as const;
 
 /** The engine's tokens and then each theme's, on its own banner where the site has them on the page: `:where` leaves each rule the weight it has there. */
-export const skinSheet = (): string => [
-  tokens.replaceAll(':root', '.kb-deck-skin'),
-  ...SKINS.map((s) => s.sheet.replaceAll(':root', `.kb-deck-skin:where([data-skin="${s.key}"])`)),
-].join('\n');
+export const skinSheet = (): string => tokens.replaceAll(':root', '.kb-deck-skin')
+  + SKINS.map((s) => s.sheet.replaceAll(':root', `.kb-deck-skin:where([data-skin="${s.key}"])`)).join('');
 
 /** The banner's size on the board, in its own pixels: skins.css enlarges it to the half. */
 const WIDTH = 768, HEIGHT = 156;
@@ -60,7 +58,7 @@ export function Skins() {
                 <FanSiteToy width={WIDTH} height={HEIGHT} random={chance} clear={CLEAR} />
               </div>
             )}
-            {s.key === 'hot-rod' && <div className="kb-deck-skin-fire" style={{ backgroundImage: `url("${fire}")` }} />}
+            {s.key === 'hot-rod' && <div className="kb-deck-skin-fire" style={{ backgroundImage: `url("${flames}")` }} />}
             {s.key === 'minimal-green' && <div className="kb-deck-skin-bar" />}
           </div>
         </div>

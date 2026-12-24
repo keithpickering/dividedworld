@@ -34,7 +34,7 @@ const WRONG = `(() => {
   if (Math.abs((line.top + line.bottom) - (coin.top + coin.bottom)) > 0.1) wrong.push('the line is off the middle of the coin');
   if (Math.abs(line.left) > 0.1 || Math.abs(line.right - innerWidth) > 0.1) wrong.push('the line stops short of a side');
   const half = box('.kb-deck-end-skins'), banners = [...document.querySelectorAll('.kb-deck-end-skins .kb-banner')];
-  /* The page is House, so a theme whose own sheet is not on its banner has House's ground. */
+  /* The page is House, so with the themes' sheet not on the page every banner has House's ground (each theme's own value is Skins.test.tsx's). */
   const ground = (el) => getComputedStyle(el).getPropertyValue('--kb-banner-bg').trim(), page = ground(document.documentElement);
   if (Math.abs(half.top) > 0.1 || Math.abs(half.bottom - line.top) > 0.1) wrong.push('the themes do not end at the line');
   if (banners.length !== 6) wrong.push('there are ' + banners.length + ' themes');

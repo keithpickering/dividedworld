@@ -75,7 +75,7 @@ test('Fan Site has its level, with the coin and the mushroom; Hot Debate its fla
   expect(has('.kb-deck-skin-bar')).toEqual(['minimal-green']);
   expect(skin(root, 'fan-site').querySelector('.kb-banner')).toHaveAttribute('data-kb-toy');
   expect(skin(root, 'fan-site').querySelector<HTMLElement>('.kb-banner-toy')!.style.getPropertyValue('--walk')).toBe('48px');
-  expect(skin(root, 'hot-rod').querySelector<HTMLElement>('.kb-deck-skin-fire')!.style.backgroundImage).toContain('fire-frames');
+  expect(skin(root, 'hot-rod').querySelector<HTMLElement>('.kb-deck-skin-fire')!.style.backgroundImage).toContain('flames');
 });
 
 test('it is decoration: hidden from a screen reader, inert, and without a word', () => {
@@ -91,15 +91,22 @@ test('each waits its turn to open (skins.css reads its place from --i)', () => {
   expect(at).toEqual([0, 1, 2, 3, 4, 5]);
 });
 
-test('the flames in skins.css are the GIF\'s own: as many frames, as tall, as long each', () => {
-  const gif = fs.readFileSync(path.join(import.meta.dirname, '../themes/hot-debate/fire.gif'));
-  const png = fs.readFileSync(path.join(import.meta.dirname, '../themes/hot-debate/fire-frames.png'));
+test('the flames in skins.css are the strip\'s own: a frame to each step, and the last one holds', () => {
+  const png = fs.readFileSync(path.join(import.meta.dirname, 'flames.png'));
   const css = fs.readFileSync(path.join(import.meta.dirname, 'skins.css'), 'utf8');
-  /* A graphic control block is 21 F9 04, a byte, then the frame's delay in hundredths. */
-  const delays: number[] = [];
-  for (let i = gif.indexOf('\x21\xf9\x04', 0, 'latin1'); i >= 0; i = gif.indexOf('\x21\xf9\x04', i + 1, 'latin1')) delays.push(gif.readUInt16LE(i + 4) * 10);
-  const height = gif.readUInt16LE(8);
-  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([gif.readUInt16LE(6), (height + 2) * delays.length]);
-  expect(css).toContain(`animation: kb-deck-skin-fire ${delays.reduce((a, b) => a + b)}ms steps(${delays.length}) infinite;`);
-  expect(css).toContain(`background-position-y: -${(height + 2) * delays.length + 1}px;`);
+  const [, ms, steps] = /animation: kb-deck-skin-fire (\d+)ms steps\((\d+), jump-none\)/.exec(css)!.map(Number);
+  const [, from, width] = /background: 0 -([\d.]+)px \/ (\d+)px auto repeat-x/.exec(css)!.map(Number);
+  const to = Number(/background-position-y: -([\d.]+)px/.exec(css)![1]);
+  const scale = width! / png.readUInt32BE(16), pitch = (png.readUInt32BE(20) / steps!) * scale;
+  expect(ms! / steps!).toBeCloseTo(1000 / 30);
+  /* A frame's first row is its second drawn twice, so a frame starts one row in. */
+  expect(from).toBeCloseTo(scale);
+  expect(to).toBeCloseTo(from! + (steps! - 1) * pitch);
+  expect(Number(/\.kb-deck-skin-fire \{[^}]*height: (\d+)px/.exec(css)![1])).toBeCloseTo(pitch - 2 * scale);
+});
+
+test('nothing in it is the theme\'s own fire, which is another\'s work', () => {
+  const root = draw();
+  expect(root.innerHTML).not.toMatch(/hot-debate|fire\.gif|fire-still/);
+  expect(fs.readFileSync(path.join(import.meta.dirname, 'skins.css'), 'utf8')).toContain('--kb-banner-art-now: none;');
 });

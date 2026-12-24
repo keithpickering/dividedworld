@@ -6,6 +6,8 @@ The end card's flames: a small simulation of burning gas, drawn in a 2000s web G
 Gas rises off a burning floor in a box that wraps at its sides, so the strip tiles. Each step moves the gas along its own flow, lets heat lift it,
 sharpens its curls (vorticity confinement) and makes the flow whole again (no divergence, by Fourier transform). What burns is one number: 1 where the gas leaves
 the floor, burning down as it rises; the picture is that number through a fire palette.
+
+Each frame's top and bottom rows are drawn twice, so a frame enlarged (skins.css) shows no hairline of the one above or below it.
 """
 import argparse, os
 import numpy as np
@@ -63,5 +65,7 @@ def paint(h):
     h = np.clip(h ** 1.25 * .98, 0, 1.1); return np.stack([np.interp(h, xs, [c[i] for _, c in stops]) for i in range(3)], -1)
 strip = Image.fromarray(np.concatenate([paint(h) for h in frames]).round().astype(np.uint8))
 strip = strip.quantize(a.colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
+rows = np.pad(np.asarray(strip).reshape(FRAMES, SHOWN, W), ((0, 0), (1, 1), (0, 0)), 'edge').reshape(-1, W)
+edged = Image.fromarray(rows); edged.putpalette(strip.getpalette()); strip = edged
 os.makedirs(a.out, exist_ok=True); p = os.path.join(a.out, 'flames.png'); strip.save(p, optimize=True)
 print(p, strip.size, os.path.getsize(p), 'speed', float(np.abs(v).max()))

@@ -31,7 +31,7 @@ Minimal Green shows its boards bar at its foot, since its banner alone is black.
 
 Hot Debate's fire on the site is adapted from a work under CC BY-SA 3.0, and whether its share-alike terms would reach a film is not a question to
 leave open. The owner chose flames of the film's own, with "that webby 90s-00s gif look if so - not necessarily low resolution, but something
-more like real simulated fluid". `flames/flames.py` simulates burning gas and writes `flames/flames.png`: 36 frames, one above another with
+more like real simulated fluid". `instances/divided-world/ui/deck/flames.py` simulates burning gas and writes `flames.png` beside it: 36 frames, one above another with
 the first at the top, each 640 by 200, 30 a second, on black, in 64 colors, and joining at the sides. It takes nothing from the site's fire. The same
 versions of numpy, scipy and pillow give the same bytes. `end-card-own-flames.mp4` is the card with them: a frame's pixel is one of 1920, so the
 fire is 200 high there, 80 of the banner's, and its first frame is at 0.86 s, as Hot Debate opens.

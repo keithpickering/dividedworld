@@ -33,6 +33,8 @@
   border-radius: 0;
   /* The theme's light as at a desk, however small the window: the board gives a phone another (frame.css). */
   --kb-banner-glow-now: var(--kb-banner-glow);
+  /* No theme's own art: Hot Debate's is a GIF, and another's work. */
+  --kb-banner-art-now: none;
   transform-origin: 0 0;
   /* 2.5 of the mock-up's pixels to one of the board's: a length over a length, which only atan2 divides everywhere. */
   scale: tan(atan2(calc(2.5 * var(--px)), 1px));
@@ -40,17 +42,19 @@
 /* Fan Site's coin turns as it does on the board (toy.css). Its mushroom, which walks there when it is pressed, walks from the moment the banner opens. */
 .kb-deck-skin .kb-toy-mushroom { animation: kb-deck-skin-walk 1s linear 180ms forwards; }
 @keyframes kb-deck-skin-walk { to { translate: calc(-1 * var(--walk)) 0; } }
-/* Hot Debate's flames: the GIF's 24 frames of 56, one to each 58 of the strip (themes/hot-debate/frames.py), at its 40 ms each, since a GIF goes by the wall clock and no two shoots would be the same. */
+/*
+ * Hot Debate's flames, the film's own (flames.py) and not the theme's: 36 frames, 30 a second, from the moment the banner opens, and the last holds. A pixel of
+ * theirs is .4 of the banner's, so a frame is 256 by 80, one to each 80.8 of the strip.
+ */
 .kb-deck-skin-fire {
   position: absolute;
   inset-inline: 0;
   bottom: 0;
-  height: 56px;
-  background: 0 -1px repeat-x;
-  image-rendering: pixelated;
-  animation: kb-deck-skin-fire 960ms steps(24) infinite;
+  height: 80px;
+  background: 0 -.4px / 256px auto repeat-x;
+  animation: kb-deck-skin-fire 1200ms steps(36, jump-none) 860ms both;
 }
-@keyframes kb-deck-skin-fire { to { background-position-y: -1393px; } }
+@keyframes kb-deck-skin-fire { to { background-position-y: -2828.4px; } }
 /* Minimal Green's banner alone is black, so the boards' bar shows at its foot. */
 .kb-deck-skin-bar {
   position: absolute;
