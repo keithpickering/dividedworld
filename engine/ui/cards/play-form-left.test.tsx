@@ -196,6 +196,17 @@ describe('with no form opened after it, the answer does what it did', () => {
     expect(said()).toBe('Played Note on Gloomba\'s post #1.');
   });
 
+  test('so too for a cast a trap caught, which is not said', async () => {
+    const p = await page();
+    const first = await form(p, 'cutter', 'theirs');
+    await ready(p, first, 'cutter');
+    const answer = await playAndLeave(p, first, 'caught');
+    expect(p.now.play.armed).toBe('cutter');
+    await answer();
+    expect(p.now.play.armed).toBeNull();
+    expect(said()).not.toMatch(/^Played/u);
+  });
+
   test('so too after a form that was opened and left again', async () => {
     const p = await page();
     const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'success');
