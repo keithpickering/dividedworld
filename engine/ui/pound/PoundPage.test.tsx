@@ -286,6 +286,23 @@ describe('after a letter', () => {
     await waitFor(() => expect(document.activeElement).toBe(linkOf(rowOf(ids[0]!)!)));
   });
 
+  test('a character past the page is still offered by More where one that left drew it into the re-read', async () => {
+    const w = world();
+    const ids = await w.many(26);
+    w.open();
+    const row = await findRow(ids[24]!);
+    await userEvent.click(write(row)!);
+    await screen.findByRole('dialog');
+    const writer = await w.letter(ids[25]!);
+    w.fake.closeFile(ids[25]!, 'placed', writer);
+    w.fake.signInAs(w.me);
+    await cancel();
+    await waitFor(() => expect(rowOf(ids[25]!)).toBeNull());
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    await findRow(ids[0]!);
+    expect(document.querySelectorAll('li.kb-pound-row')).toHaveLength(25);
+  });
+
   test('a letter sent stays said when the read after it fails', async () => {
     const w = world();
     const id = await w.give(w.giver, 'Spritey');
@@ -411,6 +428,22 @@ describe('reads that answer out of turn', () => {
     await fill('Spritey');
     await stale.land();
     expect(norm(row.textContent)).toContain('A file is open.');
+  });
+
+  test('a More that lands after the list was taken whole brings no row twice', async () => {
+    const w = world();
+    const ids = await w.many(27);
+    w.open();
+    await findRow(ids[26]!);
+    const rest = await w.fake.poundPage((await firstPage(w)).next);
+    const late = held(w, rest);
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    late.read.mockReturnValueOnce(rest as never);
+    await userEvent.click(write(rowOf(ids[26]!)!)!);
+    await cancel();
+    await waitFor(() => expect(rowOf(ids[26]!)).toBeNull());
+    await late.land();
+    expect([...document.querySelectorAll<HTMLElement>('li.kb-pound-row')].map((r) => r.dataset.kbMask)).toEqual([ids[1], ids[0]]);
   });
 
   test('a row that left while its dialog was open hands focus to the first row, and to the line where none is left', async () => {

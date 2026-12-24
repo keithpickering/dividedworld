@@ -48,12 +48,12 @@ interface View { readonly doc: PoundDoc; readonly blocks: readonly Block[] | nul
 const listOf = (page: PoundPage | null) => ({ blocks: page === null ? null : [{ start: null, masks: page.masks }], next: page?.next ?? null });
 const fresh = (doc: PoundDoc): View => ({ doc, ...listOf(doc.page), loading: false, failed: false });
 
-/* Each page is read from past the last, so no row is in two. */
+/* Each page is read from past the last, and `more` adds one only where the list still ends where it asked from, so no row is in two. */
 const rowsOf = (blocks: readonly Block[] | null): readonly PoundMask[] => blocks?.flatMap((x) => x.masks) ?? [];
 
 /** Whether `m` stands after `last` in the server's order, newest first and then by id. */
-function after(m: PoundMask, last: PoundMask): boolean {
-  const by = Date.parse(m.since) - Date.parse(last.since);
+function after(m: PoundMask, last: PoundCursor): boolean {
+  const by = Date.parse(m.since) - Date.parse(last.at);
   return by < 0 || (by === 0 && m.id < last.id);
 }
 
@@ -61,7 +61,7 @@ function after(m: PoundMask, last: PoundMask): boolean {
 function reread(old: readonly PoundMask[], found: PoundPage): readonly PoundMask[] {
   const now = new Map(found.masks.map((m) => [m.id, m]));
   const last = found.masks.at(-1);
-  return old.flatMap((m) => now.get(m.id) ?? (found.next !== null && last && after(m, last) ? m : []));
+  return old.flatMap((m) => now.get(m.id) ?? (found.next !== null && last && after(m, { at: last.since, id: last.id }) ? m : []));
 }
 
 /** The blocks once the page that began at `start` was read again. */
@@ -71,7 +71,9 @@ const rereadAt = (blocks: readonly Block[], start: PoundCursor | null, found: Po
 function merged(v: View, start: PoundCursor | null, found: PoundPage, whole: boolean): View {
   const blocks = rereadAt(v.blocks!, start, found);
   if (whole || rowsOf(blocks).length === 0) return { ...v, blocks: [{ start, masks: found.masks }], next: found.next };
-  return { ...v, blocks, next: v.blocks!.at(-1)?.start === start && found.next === null ? null : v.next };
+  /* Rows that left can draw ones from past the last page into the read. They are not added here, so More still offers them. */
+  const ends = v.blocks!.at(-1)?.start === start && found.next === null && !found.masks.some((m) => v.next !== null && after(m, v.next));
+  return { ...v, blocks, next: ends ? null : v.next };
 }
 
 const linkIn = (list: HTMLElement | null, id: Id) => list?.querySelector<HTMLElement>(`[data-kb-mask="${CSS.escape(id)}"] a`) ?? null;
@@ -182,6 +184,8 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
     try {
       const page = await api.poundPage(from);
       if (mine !== life.current) return;
+      /* A re-read moved the list's end meanwhile, so this page no longer follows it. */
+      if (drawn.current.next !== from) return setView((v) => ({ ...v, loading: false, failed: false }));
       /* The button goes with the last page. Focus that is still on it, or nowhere, goes to the first row it brought, or the last row where it brought none. */
       if (page.next === null && (document.activeElement === moreButton.current || document.activeElement === document.body)) {
         setFocus({ id: (page.masks[0] ?? rowsOf(drawn.current.blocks).at(-1))?.id ?? null });
