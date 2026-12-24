@@ -630,7 +630,7 @@ const WRITES: ReadonlySet<string> = new Set(Object.keys({
   react: true, turn: true, withdrawTurn: true, unmask: true, createCharacter: true, announceTurn: true, setProfile: true, setAvatar: true,
   acceptConduct: true, reportPost: true, decideReport: true, decide: true,
   wardrobe: true, setOutfit: true, beltLineage: true, showTrophies: true, randomEvent: true, grantGear: true, awardTrophy: true, reverseAward: true, makeTrophy: true,
-  trophyAwardFailures: true, giveFailedAward: true, adminAwards: true, adminCharacterNamed: true,
+  trophyAwardFailures: true, giveFailedAward: true, adminAwards: true, adminCharacterNamed: true, settle: true,
 } satisfies Record<WriteName, true>));
 /** The methods that are not a promise of something: everything else is made one. */
 const NOT_PROMISED = new Set(['now', 'onSession', 'subscribeThread', 'subscribeBoard', 'subscribeIndex', 'subscribeAccount', 'subscribeReach']);
@@ -6149,6 +6149,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return ok({ slot, moved: true });
     },
     openGift: lossy(openGift),
+    settle: () => ({ ok: false as const, error: 'not built' }),
     playCard: (...a: Parameters<KayfaApi['playCard']>) => {
       answeredUnder = null;
       const answer = lossy(playCard)(...a);
