@@ -11,9 +11,9 @@
  *
  * Every call, whatever its end, writes one ledger row (ledger.ts) in a `finally`: used (`ok`), an
  * answer that could not be used (`rejected`, with the predicate and the trims made before it), or
- * anything else (`failed`). A call whose ledger write fails throws: an unrecorded call is the
- * silent failure the ledger exists to prevent. If the call had failed too, its own error is the
- * thrown one's `cause`.
+ * anything else (`failed`, with `noAnswer` where nobody answered). A call whose ledger write fails
+ * throws: an unrecorded call is the silent failure the ledger exists to prevent. If the call had
+ * failed too, its own error is the thrown one's `cause`.
  *
  * Secrets come through `env`, an accessor passed in, and are never printed or put in an error.
  * A tier's model comes from the caller, which passes the instance's `modelTiers` setting; nothing
@@ -61,6 +61,9 @@ const REQUEST_REFUSALS: readonly number[] = [400, 413, 422];
 
 /** The predicate prefix of an AnswerRejected built for a request the provider turned away (`refused:<status>`): the request was never answered. */
 const REQUEST_REFUSED = 'refused:';
+
+/** The predicate of a `failed` row whose call never got an answer: the provider could not be reached, timed out or was overloaded. */
+const NO_ANSWER = 'noAnswer';
 
 /** True for an AnswerRejected the provider turned away before answering (a 400, 413 or 422), as opposed to an answer that could not be used. */
 export function requestRefused(e: AnswerRejected): boolean { return e.predicate.startsWith(REQUEST_REFUSED); }
@@ -124,6 +127,8 @@ export function models(env: Env, record: RecordModelCall, options: ModelOptions)
       // A refused schema, or a prompt too long for the window, was never sent: nothing was asked or paid for, so its row is `failed`, with the predicate.
       if (e instanceof SchemaRefused || e instanceof PromptTooLong) { call.outcome = 'failed'; call.predicate = e.predicate; }
       else if (e instanceof AnswerRejected) { call.outcome = 'rejected'; call.predicate = e.predicate; }
+      // Nobody answered, retries and all. The Pound's day of calls (adoption_calls_today) reads this word and leaves the row out.
+      else if (e instanceof TransportFailure) call.predicate = NO_ANSWER;
       throw e;
     } finally {
       const u = call.usage;

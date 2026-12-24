@@ -10,7 +10,8 @@
  *
  * An outage is the model layer's `TransportFailure` (the provider could not be reached, timed out or was overloaded: a 5xx or a 429, once the layer's own retries are spent) or its `AnswerLost` (an answer that broke off
  * partway, which may be billed and so is not retried there), and nothing else (issue #2592). It closes nothing:
- * the file waits, and so does every later file of the run that has letters, unasked, so one run spends one call's retries on an outage. Its call is a ledger row and counts toward the day's calls as any other does.
+ * the file waits, and so does every later file of the run that has letters, unasked, so one run spends one call's retries on an outage. Its call is a ledger row. One nobody answered does not count
+ * toward the day's calls (`adoption_calls_today`, 0560); one whose answer broke off does, since it may be billed.
  *
  * Ways out: a file left `waits` (an outage, the run's time, the allowance, a judge with no prompt, a database error, a close the database turned down) is due again at the next run, and one nothing can rule on ends with the stale refund.
  *
@@ -20,7 +21,7 @@
  * Masks: the judge reads the character's public record and the letters' words, never who wrote one or who gave the character up. A `why`, and the call's record, hold no letter's words or id, and not how many
  * letters there were.
  *
- * Cost does not grow with the instance: one call per file, at most `FILES_PER_RUN` files a run and `pound.rulingsPerDay` calls a day.
+ * Cost does not grow with the instance: one call per file, at most `FILES_PER_RUN` files a run and `pound.rulingsPerDay` calls a day, besides at most one a run that nobody answers.
  */
 import { engineFlags, type Where } from '../../../engine/flags.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
@@ -180,6 +181,8 @@ export async function runAdoptions(db: Db, models: Models, instance: Instance, s
       if (stopsTheRun(e)) throw e;
       failed = whyFailed(e);
       providerDown = isOutage(e);
+      // As `adoption_calls_today` counts it: a call nobody answered is not one of the day's.
+      if (e instanceof TransportFailure) used--;
     }
     const verdict = repaired?.verdict ?? null;
     // The billed call has its record before anything that could fail after it.

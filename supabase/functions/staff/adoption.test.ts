@@ -200,6 +200,15 @@ test('a run that finds the provider down asks nothing more of it, and still clos
   }
 });
 
+test('a call nobody answered leaves the run\'s allowance as it was, and one whose answer broke off spends it (#2592)', async () => {
+  for (const [down, why, last] of [[new TransportFailure('HTTP 503', 503), /provider was down/, 'failed'], [new AnswerLost(), /rulingsPerDay/, 'waits']] as const) {
+    const d = setup({ files: 3, perDay: 5, today: 4, unlettered: file(3).file }, () => down);
+    const out = filesOf(await d.run());
+    assert.match(out[1]!.why!, why);
+    assert.equal(out[2]!.verdict, last);
+  }
+});
+
 test('the next run asks again about a file an outage left, and rules on it', async () => {
   const d = setup({ files: 2 }, (n) => (n === 1 ? new TransportFailure('HTTP 503', 503) : { placement: '2', line: 'Stamped.' }));
   assert.deepEqual(brief(await d.run()), [['waits', 1], ['waits', 0]]);
