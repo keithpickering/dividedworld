@@ -73,8 +73,8 @@ function reachOver(area: HTMLElement): number {
   const box = area.getBoundingClientRect();
   /* An area that is not drawn (its row shut, its tab hidden) has no marks over it; it is measured again as it is drawn. */
   if (box.width === 0) return 0;
-  /* The rects are as drawn and the reach is in the layout's px: a view that is still scaling in draws them apart, and no size changes as it lands, so it is not measured again. */
-  const drawn = area.offsetWidth > 0 && Math.abs(box.width / area.offsetWidth - 1) > 0.005 ? box.width / area.offsetWidth : 1;
+  /* The rects are as drawn and the reach is in the layout's px: a view that is still scaling in draws them apart, and no size changes as it lands, so it is not measured again. Only a view scales: an area in the page whose box is another width is turned. */
+  const drawn = area.hasAttribute('data-kb-marks-under') && area.offsetWidth > 0 && Math.abs(box.width / area.offsetWidth - 1) > 0.005 ? box.width / area.offsetWidth : 1;
   const right = box.left + (area.clientLeft + area.clientWidth) * drawn;
   let reach = 0;
   for (const strip of strips.get(area) ?? []) {

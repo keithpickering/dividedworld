@@ -198,6 +198,12 @@ describe('how far the marks reach over a post\'s area', () => {
     resized(area);
     expect(reach(area)).toBe('80px');
     stop();
+    /* A thread's own area never scales: one whose box is another width is turned (a camera's roll), and is read as it is drawn. */
+    area.removeAttribute('data-kb-marks-under');
+    const again = watchReach(strip, area);
+    resized(area);
+    expect(reach(area)).toBe('190px');
+    again();
     host.remove();
   });
 

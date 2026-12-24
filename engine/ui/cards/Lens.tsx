@@ -103,7 +103,8 @@ export interface LensStore {
   select(card: string): void;
   close(): void;
   /**
-   * Close the Lens as `close` does, but leave a present shown: for a Lens that goes by no press of the reader's (its strip leaves the page, a takeover lifts its post over it). The present's frame has its own way back to the rewind.
+   * Close the Lens as `close` does, but leave a present shown: for a Lens that goes by no press of the reader's (its strip leaves the page, a takeover lifts its post over it). The present's frame has its own way back to the rewind, and from then only that,
+   * or another moment or present shown, ends it.
    */
   leave(): void;
   /**
@@ -156,6 +157,8 @@ function createLensStore(): LensStore {
   let shown: Id | null = null;
   /* The shown view is the present of the rewind play `shown`, and no moment. */
   let presenting = false;
+  /* That present was left by its Lens (`leave`), so no Lens opened or closed since ends it. */
+  let left = false;
   const moments = new Map<Id, PlayMoment | null>();
   const reading = new Map<Id, Promise<void>>();
   const runs = new Map<Id, number>();
@@ -163,8 +166,8 @@ function createLensStore(): LensStore {
   const wake = () => { for (const l of [...listeners]) l(); };
   const set = (next: LensOpen | null) => {
     if (next === open) return;
-    /* Another strip's Lens, or none: the moment goes with the Lens it was shown from. A tab of the same Lens keeps it. A present left by a Lens that went (`leave`) is kept by the next one. */
-    if (next === null || (open !== null && next.owner !== open.owner)) { shown = null; presenting = false; }
+    /* Another strip's Lens, or none: the moment goes with the Lens it was shown from. A tab of the same Lens keeps it. A present left by its Lens (`leave`) goes with none: its frame has its own way back. */
+    if (!(presenting && left) && (next === null || next.owner !== open?.owner)) { shown = null; presenting = false; }
     open = next;
     wake();
   };
@@ -176,7 +179,7 @@ function createLensStore(): LensStore {
     close() { set(null); },
     leave() {
       if (!presenting) set(null);
-      else if (open !== null) { open = null; wake(); }
+      else if (open !== null) { left = true; open = null; wake(); }
     },
     moment: () => (presenting ? null : shown),
     showMoment(play) {
@@ -189,7 +192,7 @@ function createLensStore(): LensStore {
     present: () => (presenting ? shown : null),
     showPresent(play) {
       if (play === null) { if (presenting) { shown = null; presenting = false; wake(); } return; }
-      if (!presenting || shown !== play) { shown = play; presenting = true; wake(); }
+      if (!presenting || shown !== play) { shown = play; presenting = true; left = false; wake(); }
     },
     kept: (play) => moments.get(play),
     seedMoment(key, moment) { if (!moments.has(key)) moments.set(key, moment); },

@@ -327,7 +327,7 @@ test('12. in the view the reach of the post\'s marks is told to the words under 
 
 /**
  * The page itself under a rewind, the reader pulled in as they stop on the held post and let go: the tape goes from the words to the panel and back with them, one at a time. Its poisons are the body's tape drawn beside the panel's, and the
- * panel never said to be gone (HoldView.tsx's `panel(null)`), which leaves the words with no tape.
+ * panel never said to be gone (HoldView.tsx's `panel(null)`), which leaves the words with no tape. The last check's is a visit that forgets the reader was let go.
  */
 for (const way of ['Break free', 'the checkbox'] as const) {
   test(`13. under a rewind the reader is pulled in, and let go by ${way} to the taped post, with nothing left inert`, async ({ page }) => {
@@ -359,8 +359,10 @@ for (const way of ['Break free', 'the checkbox'] as const) {
     await expect(page.locator('.dw-tm-layer')).toHaveCount(1);
     await expect(page.locator('.dw-tm-readout')).toHaveCount(1);
     expect(await page.evaluate(() => document.querySelectorAll('[inert]').length), 'nothing is left inert').toBe(0);
-    /* Let go for the visit: stopping on it again pulls nobody. The settle is waited out, since nothing marks a pull that does not come. */
+    /* Let go for the visit: stopping on it again pulls nobody. Break free leaves it off the screen, so it is brought back first. The settle is waited out, since nothing marks a pull that does not come. */
+    await page.locator('article:has(.dw-tm)').evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await page.mouse.wheel(0, 40);
+    await expect(page.locator('.dw-tm')).toBeInViewport({ ratio: 0.9 });
     await page.waitForTimeout(1_500);
     await expect(view).toHaveCount(0);
   });

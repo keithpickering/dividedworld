@@ -127,9 +127,9 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const presenting = rewound !== null && bodyOf !== undefined && shownPresent === rewound.rewind.play;
   const hidden = useMemo(() => hiddenByRewind(rewound, presenting), [rewound, presenting]);
   /*
-   * A rewind with a picture draws the cards as they stood at its point, as a moment draws them (`MomentEffect`): the picture's plays a moment can draw (`playsInMoment`), from the states the
-   * picture holds, less any ended or refunded since. They are nested with the live wraps below in one order, and left out of the live post layer. A card a moment cannot draw (a takeover,
-   * or a wall or a drive whose layer holds no past) stays in the live layer. None while the present is shown.
+   * A rewind with a picture draws the cards as they stood at its point, as a moment draws them (`MomentEffect`): the picture's plays a rewind can draw (`playsInMoment`), a takeover among them, from the states the
+   * picture holds, less any ended or refunded since. They are nested with the live wraps below in one order, and left out of the live post layer. A card a rewind cannot draw
+   * (a wall or a drive whose layer holds no past) stays in the live layer. None while the present is shown.
    */
   const picture = rewound && !presenting ? rewound.picture : null;
   const drawing = picture === null ? null : momentDrawing(picture, instance.cards, ui.cards, true);
@@ -382,10 +382,10 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
       if (layer && hosted === null) continue;
       const id = past ? `${PAST_SLOT}${key}` : `${reach}:${key}`;
       /* A takeover of the picture is run as a moment's effect, but for what holds the reader: who they are, the post's marks, the release, the screen held and where its panel is (`PicturedTakeover`). */
-      const pictured = card.takeover ? { Of: PicturedTakeover, extra: { rank: -(from + i), release: releaseRewound, marks } } : { Of: MomentEffect, extra: {} };
+      const pictured = card.takeover ? { Of: PicturedTakeover, extra: { rank: -(from + i), release: releaseRewound, marks } satisfies PicturedExtra } : { Of: MomentEffect, extra: {} };
       const bound = past ? (
         <pictured.Of
-          {...(pictured.extra as { rank: number; release: EffectProps['release']; marks: ReactNode })}
+          {...(pictured.extra as PicturedExtra)}
           key={id} slot={id} Effect={Effect} store={plays} card={key} at={momentTime(picture!)} pasts={pasts} near={nearThen} onView={pastView} covers={covering} settles={settles}
           post={picture!.version} {...(bodyText(picture!.version) !== undefined ? { body: bodyText(picture!.version)! } : {})} {...(redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={of.states} released={of.released}
           written={writtenOf(pastWritten, mine, writing)} {...(pastAt !== null ? { version: pastAt } : {})}
@@ -1130,6 +1130,9 @@ function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, se
   const { landing } = useEntrance({ store, post: props.post.id, card, plays: props.plays, own, covered });
   return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${slot ?? `${props.reach}:${card}`}`}>{props.children}</Loading>}><Effect {...props} {...(tallies ? { tally: present } : {})} still={false} moment={moment} covered={covered} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} {...(drives ? { drives } : {})} {...(landing ? { landing } : {})} {...holds} /></Suspense>;
 }
+
+/** What a takeover of the picture is given that no other card of it is. */
+type PicturedExtra = Pick<Parameters<typeof PicturedTakeover>[0], 'rank' | 'release' | 'marks'>;
 
 /**
  * A takeover drawn from a live rewind's picture (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3): a moment's effect (`MomentEffect`) that holds the reader as a live post's does. It is given the post's marks, a `holdScreen` that holds the page's tips back,

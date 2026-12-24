@@ -2,13 +2,14 @@
  * The builder's own tests of a takeover drawn from a rewind's picture (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3, and its Review focus), beside the laid ones (rewound-takeover.acceptance.test.tsx). `hold` and `grip` are test
  * takeovers that keep the last props they were handed; `clock` is the rewind.
  */
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useCallback, useEffect, type ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createFake } from '../data/fake.ts';
 import { renderIn, testInstance, type WorldOptions } from '../test-world.tsx';
 import { momentStore } from '../cards/Effects.tsx';
+import { useLensStore } from '../cards/Lens.tsx';
 import { StagedCtx } from '../staged.ts';
 import { ThreadScreen } from './Thread.tsx';
 
@@ -172,6 +173,23 @@ describe('a takeover drawn from a rewind’s picture', () => {
     await waitFor(() => expect(latest.hold?.moment).toBeTruthy());
     expect((await release(latest.hold!, w.old[0]!)).ok).toBe(false);
     expect(asked).not.toHaveBeenCalled();
+  });
+
+  test('a present kept by a Lens that left stays through another post’s Lens opened and closed, and goes by its own way back', () => {
+    const { result: { current: store } } = renderHook(() => useLensStore());
+    const lens = (owner: string) => ({ owner, card: 'clock' }) as unknown as Parameters<typeof store.toggle>[0];
+    act(() => { store.toggle(lens('a')); store.showPresent('play-a'); store.leave(); });
+    expect(store.get()).toBeNull();
+    expect(store.present()).toBe('play-a');
+    act(() => { store.toggle(lens('b')); });
+    act(() => { store.toggle(lens('c')); });
+    act(() => { store.close(); });
+    expect(store.present(), 'nobody pressed anything about it').toBe('play-a');
+    act(() => { store.showPresent(null); });
+    expect(store.present()).toBeNull();
+    /* One shown since goes with its own Lens, as ever. */
+    act(() => { store.toggle(lens('b')); store.showPresent('play-b'); store.close(); });
+    expect(store.present()).toBeNull();
   });
 
   test('a second release of a rewind already let go asks nothing', async () => {
