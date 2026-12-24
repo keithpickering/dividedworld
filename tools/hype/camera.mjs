@@ -508,17 +508,12 @@ export function decodeClip(url, serve = {}) {
  * renderer's compositor hold the frame for the scroll event until a deadline a third of a frame on. The deadline is a timer, the page's
  * time is paused once its budget is spent, so it never comes and `beginFrame` is never answered. It happens only when the frame is begun
  * before the event reaches the compositor, so it hung some takes and not others.
- *
- * `scale` is the browser's own device scale factor, and it sets the size of a frame's picture: the picture is the browser's surface, which
- * Emulation.setDeviceMetricsOverride does not resize. With the override alone the page lays out and draws for its scale, and the picture still
- * comes out at 1 (#2582). Without `scale` the browser keeps its own.
  */
-export function chromiumArgs(profile, { pointer = undefined, scale = undefined } = {}) {
+export function chromiumArgs(profile, { pointer = undefined } = {}) {
   return [
     '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-sandbox',
     ...(pointer === 'mouse' ? ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'] : []),
-    ...(scale === undefined ? [] : [`--force-device-scale-factor=${scale}`]),
     '--enable-begin-frame-control', '--run-all-compositor-stages-before-draw', '--disable-new-content-rendering-timeout',
     '--disable-threaded-animation', '--disable-threaded-scrolling', '--disable-checker-imaging',
     '--disable-features=WaitForLateScrollEvents',
@@ -530,11 +525,11 @@ export function chromiumArgs(profile, { pointer = undefined, scale = undefined }
 /**
  * Starts a headless shell on a fresh profile and connects to it: `{ chrome, cdp, profile }`. The camera and tools/deck/render-score.mjs
  * both open their browser through this, so there is one launch. The caller closes it (`Browser.close`, then `chrome.kill()`), and removes
- * `profile` once the browser has left. `pointer` and `scale` are passed to `chromiumArgs`.
+ * `profile` once the browser has left. `pointer` is passed to `chromiumArgs`.
  */
-export async function launchBrowser({ pointer = undefined, scale = undefined } = {}) {
+export async function launchBrowser({ pointer = undefined } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'kb-hype-'));
-  const chrome = spawn(headlessShell(), chromiumArgs(profile, { pointer, scale }), { stdio: ['ignore', 'ignore', 'pipe'] });
+  const chrome = spawn(headlessShell(), chromiumArgs(profile, { pointer }), { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsUrl = await new Promise((resolve, reject) => {
     let err = '';
     chrome.stderr.on('data', (d) => { err += d; const m = /DevTools listening on (ws:\/\/\S+)/.exec(err); if (m) resolve(m[1]); });
@@ -566,8 +561,26 @@ export function pageScripts(init, score, film = false) {
 }
 
 /**
- * Opens the camera on a page. `css` is the page's size in CSS px, `scale` its device pixel ratio: the frames are css × scale (it is given
- * to the browser at launch and to the page, and needs both: see `chromiumArgs`).
+ * The page's script that keeps the `deltaX` and `deltaY` a listener reads as they were. The page scrolls by the turn sent, but Chromium tells its listeners the turn
+ * divided by the page's pixel ratio, and once more by the size the page is drawn at. The first was always so, and takes are timed on it (Stick Around adds the turns
+ * up); the second comes with the full-size picture (#2582) and is taken back here. An event a script made is left alone.
+ */
+const wheelScript = (/** @type {number} */ scale) => `(() => {
+  for (const name of ['deltaX', 'deltaY']) {
+    const { get, ...rest } = Object.getOwnPropertyDescriptor(WheelEvent.prototype, name);
+    Object.defineProperty(WheelEvent.prototype, name, { ...rest, get() { const d = get.call(this); return this.isTrusted ? Math.round(d * ${scale} * 1000) / 1000 : d; } });
+  }
+})()`;
+
+/**
+ * Opens the camera on a page. `css` is the page's size in CSS px, `scale` its device pixel ratio: the frames are css × scale.
+ *
+ * A frame's picture is the browser's window, which the page's emulated size and ratio do not resize: with those alone the page is drawn for its
+ * scale and the picture still comes out at css × 1 (#2582). So the window is opened at css × scale and kept so (`dontSetVisibleSize`), and the page
+ * is drawn `scale` times its size to fill it. The browser's own `--force-device-scale-factor` gives as large a picture, but it measures fonts in
+ * device pixels, which moves words by up to a pixel, and a take is cut by what stands where on which frame. The window's coordinates are then the
+ * page's times `scale`, so the pointer's are sent so; `move` still takes the page's, and `wheel` the length to scroll (see `wheelScript` for what a listener reads).
+ *
  * `serve` is files the camera answers for itself, by address ({ 'https://…': { file, type } }): a post shows a picture only from an
  * https address, and a film's picture is a file here, so the page asks for the address and the camera hands it the file.
  * `init` is scripts' source (strings), each run in every new document before the page's own scripts, in the order given.
@@ -581,12 +594,12 @@ export function pageScripts(init, score, film = false) {
  * `launch` is a test's seam: what opens the browser, `launchBrowser` unless a test passes a stand-in of the same shape.
  */
 export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], score = false, pointer: device = undefined, videos = undefined, frameTimeout = 30_000, launch = launchBrowser }) {
-  const { chrome, cdp, profile } = await launch({ pointer: device, scale });
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', width: css.width, height: css.height, enableBeginFrameControl: true });
+  const { chrome, cdp, profile } = await launch({ pointer: device });
+  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', width: Math.round(css.width * scale), height: Math.round(css.height * scale), enableBeginFrameControl: true });
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const S = (method, params) => cdp.send(method, params, sessionId);
   await S('Page.enable'); await S('Runtime.enable');
-  await S('Emulation.setDeviceMetricsOverride', { width: css.width, height: css.height, deviceScaleFactor: scale, mobile: false });
+  await S('Emulation.setDeviceMetricsOverride', { width: css.width, height: css.height, deviceScaleFactor: scale, mobile: false, scale, dontSetVisibleSize: true });
   await S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }, { name: 'prefers-reduced-motion', value: 'no-preference' }] });
   if (Object.keys(serve).length > 0) {
     await S('Fetch.enable', { patterns: Object.keys(serve).map((urlPattern) => ({ urlPattern })) });
@@ -749,7 +762,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     if (!ok) throw new Error(`the page never came to: ${label}\n${errors.join('\n')}`);
   }
 
-  await loadPage(S, url, pageScripts(init, score, videos === 'film'));
+  await loadPage(S, url, [...(scale === 1 ? [] : [wheelScript(scale)]), ...pageScripts(init, score, videos === 'film')]);
 
   return {
     fps, dt, css, scale, errors, evaluate, until, frame,
@@ -837,11 +850,11 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     /* Input is delivered with a frame, so its answer comes only once the next frame is asked for: none of these waits for it. */
     async move(x, y) {
       pointer = { ...pointer, x, y };
-      input('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: pointer.down ? 'left' : 'none', buttons: pointer.down ? 1 : 0, pointerType: 'mouse' }, false);
+      input('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x * scale, y: y * scale, button: pointer.down ? 'left' : 'none', buttons: pointer.down ? 1 : 0, pointerType: 'mouse' }, false);
     },
     /** A turn of the wheel at the pointer: `dy` px down the page (up when it is less than 0). */
     async wheel(dy) {
-      input('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pointer.x, y: pointer.y, deltaX: 0, deltaY: dy, button: 'none', buttons: 0, pointerType: 'mouse' });
+      input('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pointer.x * scale, y: pointer.y * scale, deltaX: 0, deltaY: dy, button: 'none', buttons: 0, pointerType: 'mouse' });
     },
     /** One key pressed and released on the focused field, as a keyboard makes it (keydown, input, keyup); a shot spaces the keys of a text over its frames itself. */
     key(char) {
@@ -853,11 +866,11 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     },
     async press() {
       pointer.down = true;
-      input('Input.dispatchMouseEvent', { type: 'mousePressed', x: pointer.x, y: pointer.y, button: 'left', buttons: 1, clickCount: 1, pointerType: 'mouse' });
+      input('Input.dispatchMouseEvent', { type: 'mousePressed', x: pointer.x * scale, y: pointer.y * scale, button: 'left', buttons: 1, clickCount: 1, pointerType: 'mouse' });
     },
     async release() {
       pointer.down = false;
-      input('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pointer.x, y: pointer.y, button: 'left', buttons: 0, clickCount: 1, pointerType: 'mouse' });
+      input('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pointer.x * scale, y: pointer.y * scale, button: 'left', buttons: 0, clickCount: 1, pointerType: 'mouse' });
     },
     /** Closes the browser, waits for it to be gone and removes its profile folder. */
     async close() {

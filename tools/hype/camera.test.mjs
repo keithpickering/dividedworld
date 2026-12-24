@@ -372,10 +372,37 @@ test('a filmed frame is css x scale pixels, by the picture\'s own header, and th
   }
 });
 
-test('Chromium is told a scale only when it is given one: a browser opened to play a score has none', () => {
-  const flag = (args) => args.find((a) => a.startsWith('--force-device-scale-factor'));
-  assert.equal(flag(chromiumArgs('/tmp/p', { scale: 1.5 })), '--force-device-scale-factor=1.5');
-  assert.equal(flag(chromiumArgs('/tmp/p')), undefined);
+/*
+ * The scale moves nothing (#2582): the words lie where they lie at scale 1, a press lands where it is aimed and a turn of the wheel is as long. A take is cut by what stands
+ * where on which frame, and Chromium launched with a device scale of its own gives as large a picture with the words up to a pixel off.
+ */
+test('the words, a press and a turn of the wheel are where they are at scale 1, at any scale', async () => {
+  const html = `<!doctype html><body style="margin:0;height:3000px;font-family:Verdana,'DejaVu Sans',sans-serif">${[11, 13.75, 15, 17, 18.3].map((px) => `<p style="font-size:${px}px"><a>small words here</a></p>`).join('')}
+    <button style="position:absolute;left:200px;top:100px;width:20px;height:20px"></button>
+    <script>window.seen=[];addEventListener("mousemove",(e)=>{window.moved=[e.clientX,e.clientY]});addEventListener("mousedown",(e)=>seen.push(["press",e.clientX,e.clientY,e.target.tagName]));addEventListener("wheel",(e)=>seen.push(["turn",e.clientX,e.clientY,e.deltaX,e.deltaY]))</script>`;
+  const at = async (scale) => {
+    const cam = await openCamera({ url: `data:text/html,${encodeURIComponent(html)}`, css: { width: 320, height: 180 }, scale });
+    try {
+      await cam.until('document.readyState === "complete" && document.querySelectorAll("a").length === 5', { label: 'the page' });
+      const words = await cam.evaluate('[...document.querySelectorAll("a")].map((a) => { const r = a.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })');
+      await cam.freeze();
+      await cam.move(210, 110);
+      await cam.frame(true);
+      await cam.frame(true);
+      const moved = await cam.evaluate('window.moved');
+      await cam.press();
+      await cam.frame(true);
+      await cam.release();
+      await cam.frame(true);
+      await cam.wheel(12);
+      for (let i = 0; i < 20; i++) await cam.frame(true);
+      return { words, moved, seen: await cam.evaluate('seen'), scrolled: await cam.evaluate('scrollY') };
+    } finally { await cam.close(); }
+  };
+  const one = await at(1);
+  assert.deepEqual({ ...one, words: 5 }, { words: 5, moved: [210, 110], seen: [['press', 210, 110, 'BUTTON'], ['turn', 210, 110, 0, 12]], scrolled: 12 });
+  /* What a listener reads of a turn is the turn over the pixel ratio, as it was before the picture was full size: Stick Around's take is timed on it. */
+  for (const scale of [1.5, 2]) assert.deepEqual(await at(scale), { ...one, seen: [one.seen[0], ['turn', 210, 110, 0, 12 / scale]] }, `at scale ${scale}`);
 });
 
 /* A frame drawn before the film starts that nobody films asks for no display update: with the haze's WebGL canvases on a software renderer, such a frame's display update was never
