@@ -80,9 +80,7 @@ export function readLeft(key: string): LeftForm | null {
 export function writeLeft(key: string, form: LeftForm): boolean {
   if (!holds(form)) { clearLeft(key); return false; }
   try {
-    const store = globalThis.localStorage;
-    if (!store) return false;
-    store.setItem(key, JSON.stringify(form));
+    globalThis.localStorage.setItem(key, JSON.stringify(form));
     return true;
   } catch { return false; }
 }

@@ -208,14 +208,14 @@ describe('what a left form held is back in the next one', () => {
     expect(message(last)).toHaveValue('nice try');
   });
 
-  test.each([[1, 'hat'], [0, 'none']])('a gear, while a copy is free (%i free)', async (free, shown) => {
+  test.each([[1, 'hat'], [0, 'none']])('a gear, while a copy is free (%i free), whatever other gear is', async (free, shown) => {
     const p = await page();
     const wardrobe = vi.spyOn(p.fake, 'wardrobe').mockResolvedValue({ ok: true, value: [{ gear: 'hat', held: 1, wornBy: [] }] } as never);
     const first = await open(p, 'box', 'theirs');
     await settle();
     await p.user.click(first.getByRole('button', { name: 'Hat' }));
     await playAndLeave(p, first, 'refused');
-    wardrobe.mockResolvedValue({ ok: true, value: [{ gear: 'hat', held: free, wornBy: [] }] } as never);
+    wardrobe.mockResolvedValue({ ok: true, value: [{ gear: 'hat', held: free, wornBy: [] }, { gear: 'cap', held: 1, wornBy: [] }] } as never);
     const next = await open(p, 'box', 'theirs');
     await settle();
     expect(next.getByTestId('gift')).toHaveTextContent(shown);

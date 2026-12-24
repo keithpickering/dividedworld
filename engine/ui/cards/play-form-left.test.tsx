@@ -296,11 +296,12 @@ describe('a left play that did not land is said in a notice', () => {
     expect(lines()).toEqual([['No answer came back for your Note', "Gloomba's post #1 could not be checked for it. Look there before you play it again."]]);
   });
 
-  test('it does not say the card is still held once it is not', async () => {
+  test.each(['gone from the hand', 'none left'])('it does not say the card is still held once it is not (%s)', async (how) => {
     const p = await page();
     const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'refusal');
     /* Another card is still in the hand, and says nothing of this one. */
     p.fake.seed.cards(p.me, { sparkle: 3 });
+    if (how === 'none left') vi.spyOn(p.fake, 'myCards').mockResolvedValue([{ card: 'note', held: 0 }, { card: 'sparkle', held: 3 }]);
     await answer();
     await waitFor(() => expect(lines()).toEqual([["Your Note didn't go through", 'The server says no.']]));
   });

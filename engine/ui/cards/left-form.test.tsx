@@ -55,6 +55,11 @@ describe('kept on the device', () => {
     expect(readLeft(KEY)).toBeNull();
   });
 
+  test('a named character that is not one is left out, and the rest stays', () => {
+    localStorage.setItem(KEY, JSON.stringify({ ...empty, message: 'a', when: { ...noConditions, mode: 'only', who: [null, { id: 1, name: 'A' }, { id: 'b' }, { id: 'g', name: 'Gloomba' }] } }));
+    expect(readLeft(KEY)).toMatchObject({ message: 'a', when: { mode: 'only', who: [{ id: 'g', name: 'Gloomba' }] } });
+  });
+
   test('one that holds nothing clears what was there', () => {
     writeLeft(KEY, { ...empty, message: 'a' });
     expect(writeLeft(KEY, { ...empty, message: ' ', config: { phrase: '', cues: [''] }, faceDown: true, doubt: ['x'] })).toBe(false);
@@ -82,6 +87,7 @@ describe('a play in doubt that landed', () => {
     ['another card', {}, { card: 'shield' }, note, false],
     ['a back, for a cast', {}, { card: 'back', faceDown: true }, note, false],
     ['a back, for a Set', { faceDown: true }, { card: 'back', faceDown: true }, note, true],
+    ['another card, for a Set', { faceDown: true }, { card: 'shield' }, note, false],
     ['with no doubt', { doubt: null }, {}, note, false],
     ['caught, for a card that does not reply', {}, { caught: 's' }, note, true],
     ['caught, for a card that replies', {}, { caught: 's' }, { ...note, replies: true }, false],
