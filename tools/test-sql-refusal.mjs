@@ -541,6 +541,12 @@ const full = boundedSuite(runs.full);
   check('a file in two reports is named', gf(twice).some((m) => m.includes('0001-a.sql') && /2 reports/.test(m)), gf(twice).join(' | '));
   const failedOne = good(); failedOne[0].files[1].outcome = 'failed';
   check('a file that did not pass is named', gf(failedOne).some((m) => m.includes('e2e/0001-c.ts') && /did not pass/.test(m)), gf(failedOne).join(' | '));
+  /* Two attempts' reports for one shard, were both ever on disk (#1256): neither is taken for the newer, whichever is read first. */
+  const attempts = (first, second) => gf([report(1, 2, [disk[0], disk[2]], first), report(1, 2, [disk[0], disk[2]], second), good()[1]]);
+  for (const [first, second] of [['failed', 'passed'], ['passed', 'failed']]) {
+    const both = attempts(first, second);
+    check(`two reports for one shard, ${first} then ${second}, are refused by each file's name`, [disk[0], disk[2]].every((f) => both.some((m) => m.includes(f) && /2 reports/.test(m))), both.join(' | '));
+  }
   const totals = good(); totals[1].shard.n = 3;
   check('shard totals that differ are named', gf(totals).some((m) => /disagree/.test(m)), gf(totals).join(' | '));
   const lone = [good()[0]];
