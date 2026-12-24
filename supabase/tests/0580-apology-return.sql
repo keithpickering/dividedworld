@@ -4,7 +4,8 @@
 --   b. a return that raises costs its turn and not a place in the pass;
 --   c. a pass returns at most demandChecksPerTick, oldest first;
 --   d. the tick's read, and pending_apologies', use the partial index apologies_one_pending and never walk settled apologies;
---   e. the answer holds what it held, and apologiesReturned.
+--   e. the answer holds what it held, and apologiesReturned;
+--   f. a bar with no end of its own is still in force, so its player is told; a second ruling answers the ruling that stands.
 -- The locks are in 0580-apology-return-locks.sql.
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
@@ -191,4 +192,24 @@ begin
   perform pg_temp.expect(got like '%apologies_one_pending%' and got not like '%Seq Scan on apologies%', 'the tick''s read: ' || got);
   got := pg_temp.plan((select p.prosrc from pg_proc p where p.oid = 'pending_apologies()'::regprocedure));
   perform pg_temp.expect(got like '%apologies_one_pending%' and got not like '%Seq Scan on apologies%', 'pending_apologies'' read: ' || got);
+end $$;
+
+-- ---- f. A bar with no end of its own, and the ruling a second one meets ----
+do $$
+declare s pg_temp.scene; answer jsonb; stands uuid;
+begin
+  s := pg_temp.scene('no-end');
+  alter table acts disable trigger user;
+  update acts set payload = payload - 'expires_at' where id = s.move;
+  alter table acts enable trigger user;
+  perform pg_temp.expect(move_expires_at(s.move) is null, 'the move still has an end of its own');
+  perform pg_temp.age(s.apology, interval '48 hours');
+  answer := system_tick();
+  perform pg_temp.expect(pg_temp.state(s.apology) = 'returned' and (select count(*) from alerts x where x.sub = 'apologyReturned' and x.act = s.act and x.account = s.owner) = 1,
+    'under a bar with no end of its own the player was not told once: ' || answer::text);
+
+  s := pg_temp.scene('stands');
+  stands := (rule_apology(s.apology, 'accepted', 'Fine.') ->> 'ruling_act')::uuid;
+  answer := rule_apology(s.apology, 'returned', '');
+  perform pg_temp.expect(stands is not null and answer ->> 'ruling_act' = stands::text, 'a second ruling did not answer the ruling that stands, ' || coalesce(stands::text, 'none') || ': ' || answer::text);
 end $$;
