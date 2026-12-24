@@ -492,6 +492,14 @@
   scroll-padding-top: calc(var(--kb-dialog-bar-stuck, var(--kb-dialog-bar-stuck-min)) + var(--kb-dialog-bar-foot));
 }
 
+/* What a takeover under a rewind lays on its panel (Overlay's `onOver`): over the whole box and all it holds, cut by the box's own corners, taking no pointer. A line of words read over it stands one level above (`.kb-brought-line`, thread/fold.css). */
+.kb-glass-overlay-over {
+  position: absolute;
+  inset: 0;
+  z-index: 2147483646;
+  pointer-events: none;
+}
+
 /*
  * The one frame every glass dialog wears (Frame.tsx; the Reveal modal's look): the chamfered box, a pane (base.css's `.kb-glass-pane`, cut
  * `dialog`: its face over the frame's own air, and its 1.5px edge drawn along the cut; the cut and the border are set there, once: no dialog

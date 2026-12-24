@@ -14,8 +14,8 @@
  *
  * The post's marks stand in the row over the area, at its right. An effect that hangs something over the area's top border there reads `--kb-marks-reach`, a CSS length every element in the area inherits: the
  * px from the area's right edge, inside its border, to the left edge of the leftmost mark, 0 where the post has none or they stand elsewhere (a fold's bar), kept true by the engine as the marks or the area
- * change size (marks-reach.ts). It is for CSS (`right: calc(var(--kb-marks-reach) + 6px)`), and an effect sets nothing on it. In a view that lifts the words out of every area it is not set, so an effect
- * drawn there gives `var()` its own fallback. The ORIGIN box's area has its own, from the marks on the box's head.
+ * change size (marks-reach.ts). It is for CSS (`right: calc(var(--kb-marks-reach) + 6px)`), and an effect sets nothing on it. A view that lifts the words out of every area has it set too where it marks its box as under
+ * its marks (`data-kb-marks-under`); an effect still gives `var()` its own fallback, for a place nothing tells. The ORIGIN box's area has its own, from the marks on the box's head.
  *
  * An effect that paints the body on a canvas does it through the tile layer (engine/ui/cards/tiles.ts), which finds and measures this box
  * itself, cuts it into tiles and holds a canvas only for the tiles near the viewport: Hot Box is the first, and the others move onto it

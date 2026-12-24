@@ -22,7 +22,7 @@ interface Entry {
   seen: boolean;
 }
 
-/** The holds on the page now, by the post they hold. */
+/** The holds on the page now, by the effect that holds (two may hold one post). */
 const registry = new Map<string, Entry>();
 /** The hold the observer reports on, by the element it watches. */
 const watched = new WeakMap<Element, Entry>();
@@ -100,7 +100,8 @@ function pullTo(entry: Entry, mine: HTMLElement) {
 /** The reader's scroll has been quiet for the settle time: weigh every hold together, and pull to the one that wins. */
 function settled() {
   timer = null;
-  if (pulling || touching || document.visibilityState === 'hidden') return;
+  /* While a view is up nothing else is pulled to: a post may wear two holds, and the second waits for the reader to be let out of the first, never a view over a view. */
+  if (pulling || touching || document.visibilityState === 'hidden' || document.querySelector('.kb-hold-view') !== null) return;
   const room = viewport();
   const holds: Hold[] = [];
   const spans = new Map<string, { top: number; bottom: number }>();
@@ -169,7 +170,7 @@ function leave(entry: Entry) {
 }
 
 /**
- * Keeps one hold on the lookout. `take` is told when the pull has landed and the post is to be lifted. `active` is false
+ * Keeps one hold on the lookout, under `id`, the holding effect's own. `take` is told when the pull has landed and the post is to be lifted. `active` is false
  * while the post is already lifted, or the reader is not to be held (a story that shows the thread as it stands).
  */
 export function useTakeover(id: string, element: () => HTMLElement | null, escaped: () => boolean, active: boolean, take: () => void): void {
