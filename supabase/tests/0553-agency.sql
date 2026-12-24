@@ -1,4 +1,4 @@
--- The agency and what the staff run reads of it (supabase/migrations/0560_agency.sql; docs/plans/2026-12-21-the-pound-plan.md, Task 11), beside 0522-agency.acceptance.sql, which holds the seed, the judge, the
+-- The agency and what the staff run reads of it (supabase/migrations/0553_agency.sql; docs/plans/2026-12-21-the-pound-plan.md, Task 11), beside 0522-agency.acceptance.sql, which holds the seed, the judge, the
 -- shapes of the two reads, the call count and the grants. This file holds what it leaves open: the views and the pool's signals that leave the agency out, the seed's refusals, the Acts the agency may not write, what
 -- a character's record may and may not tell, the ways a letter can spell a name, and a refund sweep that passes over a file that raises. The accounts and masks are this file's own (az..., Az ...).
 
