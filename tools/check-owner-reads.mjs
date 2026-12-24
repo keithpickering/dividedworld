@@ -43,6 +43,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const NOW = {
   my_characters: 'the masks a player can play now',
   my_characters_page: 'the page of the masks a player can play now',
+  punishments_now: 'the punishments in force on a character are told to whoever holds it now, who may appeal or apologize for them',
   'characters.own': 'a player reads the whole row of a mask that is theirs now',
   'pending_turns.own': 'a Turn waiting to happen is the act of whoever holds the mask when it lands',
   my_wardrobe: 'counts the copies the masks held now are wearing: gear belongs to the account, and the mask it is worn on to whoever holds it',

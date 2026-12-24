@@ -8,23 +8,29 @@
 --   4. placements_public, my_letters, my_pound
 --                            new views, read as their owner.
 --   5. current_standings (0030)
---                            in_pound, at its end.
+--                            in_pound, at its end, asked of the newest stay alone.
 --   6. my_characters (0550)   in_pound_since, file_closes_at and reclaim_waits, at its end. my_characters_page hands on the view's whole row.
 --   7. thread_page (0518), profile_page (0470), record_page (0434), my_characters_page (0368), season_page (0504)
 --                            `placements` beside `turns`; season_page's standings rows gain in_pound.
 --   8. log_page (0545)        the sources `letters` and `pound`, each windowed and capped at 200 as the others are.
+--   9. punishments_now         new, definer: the bans and bars in force on a character, with their apologies and whether each was appealed, for whoever holds it now (#2467). The service's alone until the lift.
+--  10. presence_listed (0540)  asks about a character's newest stay alone, so its cost no longer grows with how often a character was given up (#2457).
 --
 -- log_page's `turns` are only for its latest-Turn line, and reveal_season settles a season and hands no screen a character, so neither carries placements.
 --
--- Dark: pound_page and the three new views are the service's alone until the lift. The page functions run as their caller, so each asks whether its caller may read the view before it does; until the lift's grant
--- a player is answered an empty list, and nothing is planned for it. The lift grants placements_public, my_letters and my_pound to authenticated, and the pages fill with no change to them. in_pound and
+-- Dark: pound_page, punishments_now and the three new views are the service's alone until the lift. The page functions run as their caller, so each asks whether its caller may read the view before it does; until the lift's grant
+-- a player is answered an empty list, and nothing is planned for it. The lift grants punishments_now, placements_public, my_letters and my_pound to authenticated, and the pages fill with no change to them. in_pound and
 -- my_characters' columns are false or null until somebody can give a character up.
 --
 -- Masks: pound_page reads public facts and one more, whether a file holds the most letters it can. Nothing it answers, or the order or size of it, depends on fewer letters, on who wrote, gave up or holds a
--- character, or on a class. A placement is a public Act. my_letters and my_pound are the caller's own rows. my_pound holds only stays whose giver is the caller, so it says nothing of a later holder's.
+-- character, or on a class. A placement is a public Act. my_letters and my_pound are the caller's own rows. my_pound holds only stays whose giver is the caller, so it says nothing of a later holder's. punishments_now
+-- answers only whoever holds the character now, the same text whoever held it before; presence_listed lists whom it listed.
 --
 -- A busy instance: pound_page walks pound_stays newest first until it has 26 open stays, so ended stays newer than the oldest one shown are each passed over once. Each other read is by an index from the characters
 -- or the account it names.
+-- presence_listed asks two index probes a listed character, whatever the instance's history holds, where 0540's form read every stay the instance ever had. With 5,000 online (Postgres 17, the box at the index) it
+-- takes 5 ms more with no past stays, 21 ms more with 4 each and about the same with 20 each; with 200 online and 100,000 past stays, 3 ms against 11. current_standings.in_pound: a season's 5,000 standings, with
+-- 100,000 past stays, 14 ms against 151.
 --
 -- Cost: no model call.
 -- Ways out: nothing here adds a state.
@@ -118,8 +124,9 @@ grant select on placements_public, my_letters, my_pound to service_role;
 
 create or replace view current_standings as
   select s."character", s.amount as standing,
-         -- Whether it waits in the Pound (0555).
-         exists (select 1 from pound_stays p where p."character" = s."character" and not exists (select 1 from pound_leaves l where l.stay = p.id)) as in_pound
+         -- Whether it waits in the Pound (0555): of its newest stay alone, as presence_listed asks below, or a whole season's standings read every stay.
+         coalesce((select true from (select p.id from pound_stays p where p."character" = s."character" order by p.at desc fetch first 1 rows with ties) y
+                   where not exists (select 1 from pound_leaves l where l.stay = y.id) limit 1), false) as in_pound
   from standings s
   where s.season = standings_season();
 
@@ -1878,3 +1885,66 @@ begin
     'heldSince', coalesce((select jsonb_agg(jsonb_build_object('character', s."character", 'at', s.from_at)) from my_stretches() s where s.until = 'infinity' and s.from_at > '-infinity'), '[]'::jsonb));
 end
 $function$;
+
+-- The punishments in force on a character, for whoever holds it now (#2467): the next player may appeal a ban, or apologize for or appeal a bar, that the last one earned, as open_appeal and apologize already allow.
+-- my_bans, my_apologies and my_appeals keep to the caller's own stretch. Every value is one the punishment's public Acts say, and nothing is computed from who held the character. Anyone else, and no caller, read
+-- the empty lists. `appealed` is appeal_blocks, which open_appeal refuses by. A `returned` apology has no ruling and blocks nothing, so it is left out.
+create function punishments_now(in_character uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
+declare
+  banned jsonb := '[]';
+  barred_from jsonb := '[]';
+begin
+  if exists (select 1 from characters c where c.id = in_character and c.owner = auth.uid()) then
+    select coalesce(jsonb_agg(jsonb_build_object('ban', x.id, 'at', x.created_at, 'until', x.ends, 'days', x.days, 'rule', punishment_words(x.infraction), 'appealed', appeal_blocks(x.id)) order by x.ends desc, x.id), '[]') into banned
+    from (select b.id, b.created_at, ban_ends(b.id) as ends, (b.payload ->> 'days')::integer as days, (b.payload ->> 'infraction_act')::uuid as infraction
+          from acts b where b.kind = 'ban' and b.payload ->> 'character' = in_character::text offset 0) x
+    where x.ends > now();
+    select coalesce(jsonb_agg(jsonb_build_object('move', b.move_act, 'board', b.board, 'group', b."group", 'until', b.expires_at, 'appealed', appeal_blocks(b.move_act),
+             'apologies', coalesce((select jsonb_agg(jsonb_build_object('state', x.state, 'at', x.created_at, 'next_at', x.created_at + make_interval(hours => apology_setting('apologyEveryHours'))) order by x.created_at desc, x.id desc)
+                                    from apologies x where x.move_act = b.move_act and x."character" = in_character and x.state in ('pending', 'accepted', 'rejected')), '[]'))
+             order by b.board, b.move_act), '[]') into barred_from
+    from bars_of(in_character) b;
+  end if;
+  return jsonb_build_object('bans', banned, 'bars', barred_from);
+end $$;
+revoke all on function punishments_now(uuid) from public, anon, authenticated;
+grant execute on function punishments_now(uuid) to service_role;
+
+-- Whether a character waits, asked of its newest stay alone (#2457): it has at most one open stay, and that one is its newest, since give_up dates a stay under the character's lock. WITH TIES reads every stay
+-- dated with the newest, so an open one is found where an ended one carries the same time, and no older stay is read. Written into the view, so that no function is called for each character online.
+create or replace view presence_listed as
+ SELECT c.id,
+    c.name,
+    p.place_kind,
+    p.place,
+    p.board,
+    p.place_since,
+    p.online_since,
+    p.seen_at,
+    false AS staff
+   FROM (presence p
+     JOIN characters c ON ((c.id = p."character")))
+  WHERE ((c.debuted_at IS NOT NULL) AND (c.retired_at IS NULL) AND ((( SELECT true FROM ( SELECT s.id FROM pound_stays s WHERE (s."character" = c.id) ORDER BY s.at DESC FETCH FIRST 1 ROWS WITH TIES) y WHERE (NOT (EXISTS ( SELECT 1 FROM pound_leaves l WHERE (l.stay = y.id)))) LIMIT 1)) IS NOT TRUE) AND (NOT (EXISTS ( SELECT 1
+           FROM presence_hidden h
+          WHERE (h."character" = p."character")))))
+UNION ALL
+ SELECT c.id,
+    c.name,
+    'thread'::text AS place_kind,
+    a.thread AS place,
+    t.board,
+    a.last_at AS place_since,
+    a.last_at AS online_since,
+    a.last_at AS seen_at,
+    true AS staff
+   FROM ((characters c
+     CROSS JOIN LATERAL ( SELECT x.thread,
+            max(x.created_at) AS last_at
+           FROM acts_public x
+          WHERE ((x."character" = c.id) AND (x.kind = 'post'::text) AND (x.created_at >= (now() - COALESCE(span_interval(( SELECT s.value
+                   FROM settings s
+                  WHERE (s.key = 'presenceWindow'::text))), '00:00:00'::interval))))
+          GROUP BY x.thread) a)
+     JOIN threads t ON ((t.id = a.thread)))
+  WHERE ((c.staff IS NOT NULL) AND (c.staff_kind <> ALL (ARRAY['developer'::text, 'anonymous'::text])) AND (c.debuted_at IS NOT NULL) AND (c.retired_at IS NULL));
