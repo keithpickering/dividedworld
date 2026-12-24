@@ -154,6 +154,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
   const [savingPip, setSavingPip] = useState<{ readonly id: Id; readonly style: string } | null>(null);
   const [savingHidden, setSavingHidden] = useState<{ readonly id: Id; readonly hidden: boolean } | null>(null);
   const [problem, setProblem] = useState<{ readonly id: Id; readonly text: string; readonly pip?: boolean } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   const [refocus, setRefocus] = useState<{ readonly id: Id; readonly was: MyCharactersPage } | null>(null);
   /* Only what Reveal… pre-fills: it opens nothing by itself, so Back to a thread and forward again land here quietly. */
   const thread = carriedThread(location.state);
@@ -179,8 +180,14 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
     if (refocus === null || page === refocus.was) return;
     setRefocus(null);
     const at = document.activeElement;
-    if (at !== null && at !== document.body) return;
-    returnTo(refocus.id)()?.focus();
+    /* The character has gone from the list (adopted meanwhile): its panel and dialog are leaving, so focus still in one is about to be lost. */
+    const gone = !page.characters.some((c) => c.id === refocus.id);
+    const leaving = gone && at?.closest(`[role="dialog"], [data-kb-character="${refocus.id}"]`);
+    if (at !== null && at !== document.body && !leaving) return;
+    if (!gone) { returnTo(refocus.id)()?.focus(); return; }
+    const heading = root.current?.querySelector<HTMLElement>('h1');
+    heading?.setAttribute('tabindex', '-1');
+    heading?.focus();
   }, [refocus, page]);
 
   const active = mine.filter((c) => c.retiredAt === null && !waits(c));
@@ -199,7 +206,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
   const current = useRef(opening);
   current.current = opening;
   /* A write that landed answers for the opening it was sent from: a late answer never closes or flashes over a newer dialog. */
-  const done = (message: string, from: number) => { if (from !== current.current) return; setFlash(message); if (dialog) setRefocus({ id: dialog.id, was: page }); setDialog(null); reload(); };
+  const done = (message: string, from: number) => { if (from !== current.current) return; setFlash(message); setProblem(null); if (dialog) setRefocus({ id: dialog.id, was: page }); setDialog(null); reload(); };
   /* Words from an earlier action are not left standing under a new one. */
   const show = (next: Dialog) => { setFlash(''); setProblem(null); setOpening((n) => n + 1); setDialog(next); };
 
@@ -332,7 +339,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
             <GlassButton aria-label={`Announce ${c.name}'s Turn`} onClick={() => show({ kind: 'announce', id: c.id })}>Announce</GlassButton>
             <GlassButton aria-label={`Withdraw ${c.name}'s Turn`} busy={busy === c.id} onClick={() => void withdraw(c)}>Withdraw</GlassButton>
           </ButtonRow>
-          {problem?.id === c.id && !problem.pip && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem.text}</RefusalLine>}
+          {dialog?.id !== c.id && problem?.id === c.id && !problem.pip && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem.text}</RefusalLine>}
         </div>
       );
     }
@@ -432,7 +439,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
         <div className="kb-roster-actions">
           {/* A waiting character has no Turn to ask for; one already announced still stands, and is still said. */}
           {(!waiting || c.pendingTurn?.announced) && turnCell(c)}
-          {waiting && <PoundCell c={c} busy={busy === c.id} refusal={problem?.id === c.id && !problem.pip ? problem.text : null} onTakeBack={() => void takeBack(c)} />}
+          {waiting && <PoundCell c={c} busy={busy === c.id} refusal={dialog?.id !== c.id && problem?.id === c.id && !problem.pip ? problem.text : null} onTakeBack={() => void takeBack(c)} />}
           {live && <GlassButton to="/characters/edit" state={{ character: c.id }} aria-label="Edit profile">Edit profile</GlassButton>}
           {live && <GlassButton to="/wardrobe" state={{ character: c.id }} aria-label={`Dress up ${c.name}`}>Dress up</GlassButton>}
           {/* Its own tab of My log, chosen by the navigation's state and never the address (engine/ui/log/Log.tsx), as the Roster board draws the link. */}
@@ -446,7 +453,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
   };
 
   return (
-    <div className="kb-characters">
+    <div className="kb-characters" ref={root}>
       <PageHead title="Your characters" count={`(${active.length} of ${per})`} lead="This page is out of character, and no other player can see it. Classes are shown here and nowhere else unless you reveal them." />
       <div role="status" className="kb-flash">{flash && <CalmRegion as="p" className="kb-notice">{flash}</CalmRegion>}</div>
 
@@ -507,7 +514,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
       <Layers>
       {dialog && target && dialog.kind === 'announce' && <TurnDialog key={`announce-${opening}`} announce character={target} face={faces.get(target.id)} standing={standings[target.id]} nextSettlement={next} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(m) => done(m, opening)} returnFocusTo={returnTo(target.id)} />}
       {dialog && target && dialog.kind === 'turn' && <TurnDialog key={`turn-${opening}`} character={target} face={faces.get(target.id)} standing={standings[target.id]} nextSettlement={next} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(m) => done(m, opening)} returnFocusTo={returnTo(target.id)} />}
-      {dialog && target && dialog.kind === 'giveUp' && <GiveUpDialog key={`giveup-${opening}`} character={target} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(m) => done(m, opening)} onRefused={reload} returnFocusTo={() => document.querySelector<HTMLElement>(`[data-kb-character="${target.id}"] [data-kb-giveup]`) ?? returnTo(target.id)()} />}
+      {dialog && target && dialog.kind === 'giveUp' && <GiveUpDialog key={`giveup-${opening}`} character={target} onClose={() => { if (opening === current.current) { setProblem(null); setDialog(null); } }} onDone={(m) => done(m, opening)} onRefused={(text) => { setProblem({ id: target.id, text }); setRefocus({ id: target.id, was: page }); reload(); }} returnFocusTo={() => document.querySelector<HTMLElement>(`[data-kb-character="${target.id}"] [data-kb-giveup]`) ?? returnTo(target.id)()} />}
       {dialog && target && dialog.kind === 'reveal' && <RevealOverlay key={`reveal-${opening}`} kicker="My characters › Reveal" character={target} at={thread} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(message) => { if (opening === current.current) { setFlash(message); reload(); } }} returnFocusTo={() => document.querySelector<HTMLElement>(`[data-kb-character="${target.id}"] [data-kb-revealed]`) ?? returnTo(target.id)()} />}
       </Layers>
     </div>

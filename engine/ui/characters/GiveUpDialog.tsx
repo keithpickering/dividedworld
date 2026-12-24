@@ -18,8 +18,8 @@ export function GiveUpDialog({ character, onClose, onDone, onRefused, returnFocu
   readonly character: MyCharacter;
   readonly onClose: () => void;
   readonly onDone: (message: string) => void;
-  /** Refused, or its answer lost: the page may show the character as it no longer is, so it is read again. */
-  readonly onRefused: () => void;
+  /** Refused, or its answer lost: the page may show the character as it no longer is, so it is read again. The dialog goes with a character that has gone, so the page takes the words too. */
+  readonly onRefused: (text: string) => void;
   readonly returnFocusTo?: () => HTMLElement | null;
 }) {
   const { api, settings } = useKayfa();
@@ -42,7 +42,7 @@ export function GiveUpDialog({ character, onClose, onDone, onRefused, returnFocu
     if (!answer.ok) {
       setRefusal(answer.error);
       setBusy(false);
-      onRefused();
+      onRefused(answer.error);
       void refresh();
       return;
     }

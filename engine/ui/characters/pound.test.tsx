@@ -196,6 +196,23 @@ describe('a waiting panel and card', () => {
     await userEvent.click(shown('Take it back')!);
     await waitFor(() => expect(screen.queryByRole('tab', { name: /Spritey/u })).toBeNull());
     expect(await screen.findByRole('alert')).toHaveTextContent('That character is not yours to take back.');
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+  });
+
+  test('a give up refused because the character has gone says so on the page, and keeps focus there', async () => {
+    const w = world();
+    open(w);
+    await panel();
+    await userEvent.click(shown('Give up…')!);
+    const send = await screen.findByRole('button', { name: 'Give it up' });
+    /* Given up in another tab and adopted, all while this dialog stood open. */
+    await w.fake.giveUp(w.spritey);
+    await letter(w);
+    w.fake.closeFile(w.spritey, 'placed', w.other);
+    await userEvent.click(send);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((await screen.findByRole('alert')).textContent).not.toBe('');
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
   });
 
   test('a take-back whose answer was lost before it landed says so, by the button', async () => {
