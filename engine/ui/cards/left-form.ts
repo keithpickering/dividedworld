@@ -28,7 +28,7 @@ export interface LeftForm {
   /** The thread a board card is written in, where the player picked it. */
   readonly thread: ChosenThread | null;
   readonly faceDown: boolean;
-  /** The plays on the target when a play with no answer was looked for and not found; null when it is known not to have landed. */
+  /** The plays on the target when a play with no answer was looked for and not found, or when these words were last played and no answer has come yet; null when it is known not to have landed. */
   readonly doubt: readonly Id[] | null;
 }
 
@@ -91,10 +91,15 @@ export function clearLeft(key: string): void {
   try { globalThis.localStorage?.removeItem(key); } catch { /* nothing kept, nothing to clear */ }
 }
 
-/** Another play by this mask of this card landed here, with words of its own: it is not the one in doubt. */
-export function notTheOne(key: string, play: Id): void {
-  const kept = readLeft(key);
-  if (kept?.doubt) writeLeft(key, { ...kept, doubt: [...kept.doubt, play] });
+/** Another play by this mask landed here, with words of its own: it is not one in doubt, whichever card that was, since a back names no card. */
+export function notTheOne(account: Id, mask: Id, target: Id, play: Id): void {
+  let keys: string[] = [];
+  try { keys = Object.keys(globalThis.localStorage ?? {}); } catch { /* nothing kept */ }
+  for (const key of keys) {
+    if (!key.startsWith(draftKey(account, `play:${mask}:`)) || !key.endsWith(`:${target}`)) continue;
+    const kept = readLeft(key);
+    if (kept?.doubt) writeLeft(key, { ...kept, doubt: [...kept.doubt, play] });
+  }
 }
 
 /** Whether the play in doubt is on the target after all: a play by the mask, of this card or a back (which names no card), that was not there then. A reply a trap caught was not posted, so its words are still to be used. */

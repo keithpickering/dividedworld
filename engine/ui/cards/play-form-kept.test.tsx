@@ -391,6 +391,77 @@ describe('its ways out', () => {
     expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('');
   });
 
+  /** Plays what came back with the answer held, and closes the form. */
+  async function out(p: Page) {
+    const form = await open(p, 'ink', 'theirs');
+    let land!: () => Promise<void>;
+    const real = p.fake.playCard.bind(p.fake);
+    vi.spyOn(p.fake, 'playCard').mockImplementationOnce((...args) => new Promise((yes) => { land = async () => { const made = await real(...args); if (made.ok) p.plays.add([made.value]); yes(made); }; }));
+    await p.user.click(form.getByRole('button', { name: 'Play as Pipewrench' }));
+    await shut(p);
+    return async () => { await act(async () => { await land(); }); await settle(); };
+  }
+
+  test('played again and the page left before the answer, it says to look first, and it is gone once that play is there', async () => {
+    const { p } = await left();
+    const land = await out(p);
+    await p.reload();
+    expect(back(await open(p, 'ink', 'theirs'))).toMatch(/may have landed\.$/u);
+    await shut(p);
+    await land();
+    expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('');
+  });
+
+  test('a form opened with it while it is being played again says so, and when that play lands', async () => {
+    const { p } = await left();
+    const land = await out(p);
+    const next = await open(p, 'ink', 'theirs');
+    expect(back(next)).toMatch(/may have landed\.$/u);
+    await land();
+    expect(back(next)).toMatch(/so playing this makes a second one\.$/u);
+    await p.user.type(message(next), ' again');
+    expect(drafts()).toEqual([]);
+  });
+
+  test('played again in the open form and refused, it says no more than that it is back', async () => {
+    const { p } = await left();
+    const next = await open(p, 'ink', 'theirs');
+    vi.spyOn(p.fake, 'playCard').mockResolvedValueOnce(NO as never);
+    await p.user.click(next.getByRole('button', { name: 'Play as Pipewrench' }));
+    await next.findByRole('alert');
+    await settle();
+    await shut(p);
+    expect(back(await open(p, 'ink', 'theirs'))).toBe(BACK);
+  });
+
+  test('one mask\'s Set is not played now as another: its words are put aside, and are back for that mask', async () => {
+    const p = await page();
+    const first = await open(p, 'ink', 'mine', true);
+    await p.user.type(first.getByRole('textbox', { name: 'Phrase' }), 'the first');
+    await playAndLeave(p, first, 'refused');
+    await act(async () => { p.now.player.setHudCharacter(p.lug); });
+    const next = await open(p, 'ink', 'mine');
+    expect(next.getByRole('textbox', { name: 'Phrase' })).toHaveValue('the first');
+    await p.user.click(next.getByRole('radio', { name: 'Play it now' }).closest('label')!);
+    expect(next.getByRole('button', { name: 'Play as Lugnut' })).toBeInTheDocument();
+    expect(next.getByRole('textbox', { name: 'Phrase' })).toHaveValue('');
+    expect(back(next)).toBeNull();
+    await shut(p);
+    await act(async () => { p.now.play.choose(false); });
+    expect((await open(p, 'ink', 'mine')).getByRole('textbox', { name: 'Phrase' })).toHaveValue('the first');
+  });
+
+  test('another card set there since is not taken for a Set in doubt', async () => {
+    const p = await page();
+    const first = await open(p, 'ink', 'mine', true);
+    await p.user.type(first.getByRole('textbox', { name: 'Phrase' }), 'the first');
+    await playAndLeave(p, first, 'unanswered');
+    const other = await open(p, 'note', 'mine', true);
+    await p.user.click(other.getByRole('button', { name: 'Set face down as Pipewrench' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((await open(p, 'ink', 'mine')).getByRole('textbox', { name: 'Phrase' })).toHaveValue('the first');
+  });
+
   test('played again in the open form with no answer, it says to look first from then on', async () => {
     const { p } = await left();
     const next = await open(p, 'ink', 'theirs');

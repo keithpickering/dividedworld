@@ -89,10 +89,15 @@ describe('a play in doubt that landed', () => {
 
   test('another play by the mask is told apart, and one in no doubt is left as it is', () => {
     writeLeft(KEY, unsure);
-    notTheOne(KEY, 'n1');
+    const others = [leftKey('a1', 'm2', 'note', 'p1'), leftKey('a1', 'm1', 'note', 'p2'), leftKey('a2', 'm1', 'note', 'p1')];
+    const sameMask = leftKey('a1', 'm1', 'shield', 'p1');
+    for (const key of [...others, sameMask]) writeLeft(key, unsure);
+    notTheOne('a1', 'm1', 'p1', 'n1');
     expect(readLeft(KEY)!.doubt).toEqual(['old', 'n1']);
+    expect(readLeft(sameMask)!.doubt).toEqual(['old', 'n1']);
+    for (const key of others) expect(readLeft(key)!.doubt).toEqual(['old']);
     writeLeft(KEY, { ...unsure, doubt: null });
-    notTheOne(KEY, 'n1');
+    notTheOne('a1', 'm1', 'p1', 'n1');
     expect(readLeft(KEY)!.doubt).toBeNull();
   });
 });
