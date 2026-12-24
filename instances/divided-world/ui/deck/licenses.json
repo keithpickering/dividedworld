@@ -1,0 +1,9 @@
+[
+  {
+    "files": ["flames.png"],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "The film's flames",
+    "note": "Simulated by flames.py, for the Effects Deck film's end card. Nothing in them is taken from Hot Debate's fire (ui/themes/hot-debate/CREDITS.md)."
+  }
+]

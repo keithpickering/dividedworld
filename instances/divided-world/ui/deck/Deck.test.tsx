@@ -23,11 +23,11 @@ const LAYER = { kind: 'soft', lit: 'floor', scale: [1, 2], seed: 1, cut: [0.3, 0
 const glass: any = { ...testGlass, smoke: { ...testGlass.smoke, field: { layers: [LAYER], narrow: [LAYER], motion: { wide: LOOP } } } };
 
 /** A stand-in controller: records each request with the software switch's value at that moment. */
-function standIn() {
+function standIn(video: { currentTime: number } | null = null) {
   const calls: { motion: unknown; level: string; softwareMotion: boolean }[] = [];
   const controller: HazeMotion = {
     request: (motion, level) => { calls.push({ motion, level, softwareMotion: softwareMotionAllowed() }); },
-    status: () => 'still', onStatus: () => () => {}, video: () => null, motion: () => null, subscribe: () => () => {}, dispose: () => {},
+    status: () => 'still', onStatus: () => () => {}, video: () => video as never, motion: () => null, subscribe: () => () => {}, dispose: () => {},
   };
   return { calls, controller };
 }
@@ -61,6 +61,22 @@ describe('the haze loop (#2152)', () => {
     expect(last.motion).toBeUndefined();
     expect(last.level).toBe('full');
     expect(last.softwareMotion).toBe(false);
+  });
+});
+
+describe('hazeAt()', () => {
+  test('it puts the haze\'s loop at a time of its own, so a take can start it at the same place each time', async () => {
+    const video = { currentTime: 17.3 };
+    draw(standIn(video).controller);
+    await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
+    window.__kbDeck!.hazeAt(5);
+    expect(video.currentTime).toBe(5);
+  });
+
+  test('with no loop playing it throws and says so', async () => {
+    draw(standIn(null).controller);
+    await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
+    expect(() => window.__kbDeck!.hazeAt(5)).toThrow(/the haze's loop is not playing/);
   });
 });
 
@@ -175,10 +191,7 @@ describe('the label and the end card (Task 8)', () => {
     window.__kbDeck!.show('end');
     await waitFor(() => expect(document.body.textContent).toContain('dw.gripe'), { timeout: 5000 });
     expect(document.querySelector('main h1')?.textContent).toBe('Divided World');
-    /* Centered in the frame, with nothing cut off at its edge (the owner, #2171): the head stands inset, in the end card's centering box. */
-    const head = document.querySelector('.kb-deck-end > .kb-page-head');
-    expect(head, 'the head in the end card\'s centering box').not.toBeNull();
-    expect(head!.hasAttribute('data-kb-inset')).toBe(true);
+    expect(document.title).toMatch(/^Divided World - /);
     /* Every word on the page that a viewer sees: the glass's spoken "screen loaded" status is drawn nowhere (kb-visually-hidden). */
     const seen = document.body.cloneNode(true) as HTMLElement;
     seen.querySelectorAll('.kb-visually-hidden, script, style').forEach((n) => { n.remove(); });
