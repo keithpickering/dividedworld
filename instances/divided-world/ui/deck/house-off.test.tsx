@@ -50,10 +50,11 @@ test('a page that has none of House\'s rules is left as it is', () => {
 });
 
 test('House\'s rules are known by what they set, whatever order the bundle sets it in, and a rule that is neither a style nor a group stays', () => {
-  const as = sheet(HOUSE);
-  const turned = [...as.cssRules].filter((r) => r instanceof CSSStyleRule)
-    .map((r) => `${r.selectorText} { ${[...r.style].reverse().map((p) => `${p}: ${r.style.getPropertyValue(p)}`).join('; ')} }`);
-  expect(turned.length).toBeGreaterThan(1);
+  /** The rule with what it sets in the opposite order, inside a media query's block too. */
+  const turn = (r: CSSRule): string => (r instanceof CSSMediaRule ? `@media ${r.media.mediaText} { ${[...r.cssRules].map(turn).join(' ')} }`
+    : r instanceof CSSStyleRule ? `${r.selectorText} { ${[...r.style].reverse().map((p) => `${p}: ${r.style.getPropertyValue(p)}`).join('; ')} }` : '');
+  const turned = [...sheet(HOUSE).cssRules].map(turn);
+  expect(turned.some((t) => t.startsWith('@media'))).toBe(true);
   const face = '@font-face { font-family: "Bundled"; src: url("bundled.woff2"); }';
   const bundle = sheet(`${face}\n${turned.join('\n')}`);
   expect(bundle.cssRules).toHaveLength(turned.length + 1);
