@@ -14,7 +14,7 @@
  *
  * Ways out: a file left `waits` (an outage, the run's time, the allowance, a judge with no prompt, a database error, a close the database turned down) is due again at the next run, and one nothing can rule on ends with the stale refund.
  *
- * Retries: a transport failure is retried inside models.chat; here one call is made. A transport or ledger failure stops the run (stopsTheRun); a database error on one file is recorded and the run goes on. A billed
+ * Retries: a transport failure is retried inside models.chat; here one call is made. A failure of the ledger or of the transport to the database stops the run (stopsTheRun); a database error on one file is recorded and the run goes on. A billed
  * call whose record or close fails leaves the file due, and the next run may bill it again, bounded by the day's count. `close_file` sent again answers `ruled`, so a lost answer to it is safe to ask again.
  *
  * Masks: the judge reads the character's public record and the letters' words, never who wrote one or who gave the character up. A `why`, and the call's record, hold no letter's words or id, and not how many
@@ -97,7 +97,7 @@ function judgeSelfPrompt(system: Instance['system'], judge: string | null): stri
 
 /** Why a call left no answer. A rejection is told by its predicate and a refusal by its status, never by their messages, which can hold the provider's own words about a request full of letters. */
 const whyFailed = (e: unknown): string =>
-  e instanceof AnswerRejected ? `the answer was rejected: ${e.predicate}` : `the call failed: ${e instanceof ProviderRefusal ? `the provider refused it (${e.status})` : said(e)}`;
+  e instanceof AnswerLost ? 'the call failed: the answer broke off' : e instanceof AnswerRejected ? `the answer was rejected: ${e.predicate}` : `the call failed: ${e instanceof ProviderRefusal ? `the provider refused it (${e.status})` : said(e)}`;
 
 /** The provider could not be reached, timed out (before its answer or partway through it) or was overloaded, by the model layer's own types. */
 const isOutage = (e: unknown): boolean => e instanceof TransportFailure || e instanceof AnswerLost;

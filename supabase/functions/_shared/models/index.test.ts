@@ -309,6 +309,15 @@ test('a 200 whose body never finishes, cut off or past its timeout, is one attem
   }
 });
 
+test('a refusal or a 5xx whose body breaks off is still told by its status (#2592)', async () => {
+  for (const [status, kind, fetches] of [[503, TransportFailure, 4], [401, ProviderRefusal, 1]] as const) {
+    let made = 0;
+    const fetch = (async () => { made++; return new Response(new ReadableStream({ start(c) { c.error(new TypeError('connection reset')); } }), { status }); }) as typeof globalThis.fetch;
+    await assert.rejects(models(env, noRecord, { fetch, sleep: async () => {} }).chat(chat), kind, String(status));
+    assert.equal(made, fetches, String(status));
+  }
+});
+
 test('a 200 whose body is not JSON is one attempt: not retried, and one rejected row naming validJson', async () => {
   for (const run of [(m: ReturnType<typeof models>) => m.chat(chat), (m: ReturnType<typeof models>) => m.complete({ duty: 'standingOrderLine', prompt: 'x', temperature: 1, topP: 1, stop: [], maxTokens: 10 })]) {
     const f = fake([new Response('<html>gateway</html>', { status: 200 })]);

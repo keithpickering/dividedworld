@@ -99,7 +99,7 @@ export function models(env: Env, record: RecordModelCall, options: ModelOptions)
       try {
         return await attempt();
       } catch (e) {
-        // A 2xx that is not JSON was answered (and may be billed): a rejection, never a second attempt.
+        // A 2xx that broke off or is not JSON was answered (and may be billed): a rejection, never a second attempt.
         if (e instanceof BodyLost) throw new AnswerLost();
         if (e instanceof NotJson) throw new AnswerRejected(e.message, 'validJson');
         if (!(e instanceof TransportFailure) || call.retries >= MAX_RETRIES) throw e;

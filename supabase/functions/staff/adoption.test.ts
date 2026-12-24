@@ -180,7 +180,7 @@ test('a failed or rejected call is on record and closes the file failed, saying 
 test('a provider that could not be reached, timed out or was overloaded leaves the file waiting, on record and not closed (#2592)', async () => {
   for (const [thrown, why] of [[new TransportFailure('no answer (connection reset)'), 'the call failed: no answer (connection reset)'], [new TransportFailure('no answer within 60000 ms'), 'the call failed: no answer within 60000 ms'],
     [new TransportFailure('HTTP 429', 429), 'the call failed: HTTP 429'], [new TransportFailure('HTTP 529', 529), 'the call failed: HTTP 529'],
-    [new AnswerLost(), 'the answer was rejected: answerArrived']] as const) {
+    [new AnswerLost(), 'the call failed: the answer broke off']] as const) {
     const d = setup({}, () => thrown);
     const out = await d.run();
     assert.deepEqual(filesOf(out), [{ file: d.files[0]!.file, verdict: 'waits', calls: 1, why }]);
