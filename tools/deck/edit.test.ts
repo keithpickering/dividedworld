@@ -127,6 +127,38 @@ test('the track is at its full level from the first moment to the last, with no 
   } finally { t.done(); }
 });
 
+test('a held scene stays on its last frame, and the track plays on under it', () => {
+  const t = small({ end: { hold: 30, why: 'the track rings out' } }, true);
+  try {
+    const track = path.join(t.dir, 'track.wav'), out = path.join(t.dir, 'out.mp4');
+    ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=97:r=48000:d=5', '-ac', '2', track]);
+    const r = edit([...t.cutArgs, '--music', track, '--out', out]);
+    assert.equal(r.status, 0, r.stderr);
+    const grays = [...ffmpeg(['-i', out, '-vf', 'crop=200:200:800:400,scale=1:1:flags=area,format=gray', '-f', 'rawvideo', '-'])];
+    assert.equal(grays.length, 270);
+    grays.slice(240).forEach((g, i) => assert.ok(Math.abs(g - 79) <= 1, `held frame ${i}: gray ${g} is not the last frame's 79`));
+    assert.ok(Math.abs(probe(out, 'a') - 4.5) < 0.03, `the sound is ${probe(out, 'a')} s`);
+    const pcm = ffmpeg(['-i', out, '-ss', '4.2', '-t', '0.2', '-ac', '1', '-f', 'f32le', '-']);
+    const s = new Float32Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.length - pcm.length % 4));
+    assert.ok(s.reduce((m, x) => Math.max(m, Math.abs(x)), 0) > 0.05, 'the track is silent under the hold');
+  } finally { t.done(); }
+});
+
+test('the finished film\'s true peak is no higher than -1 dBTP, encoded', () => {
+  const t = small({}, true);
+  try {
+    for (const [id, d] of [['a', 3], ['end', 1]] as const) ffmpeg(['-f', 'lavfi', '-i', `anullsrc=r=48000:cl=stereo:d=${d}`, path.join(t.dir, `${id}.wav`)]);
+    const track = path.join(t.dir, 'track.wav'), out = path.join(t.dir, 'out.mp4');
+    /* A hard-edged hit twice a second: the encoder overshoots its edges, as it does a game's loudest hits. */
+    ffmpeg(['-f', 'lavfi', '-i', "aevalsrc='0.9*sgn(sin(2*PI*90*t))*exp(-25*mod(t,0.5))':s=48000:d=5", '-ac', '2', track]);
+    const r = edit([...t.args, '--music', track, '--out', out]);
+    assert.equal(r.status, 0, r.stderr);
+    const log = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', out, '-vn', '-af', 'ebur128=peak=true:framelog=quiet', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
+    const peak = Number(/Peak:\s+(-?[\d.]+) dBFS/u.exec(log)?.[1]);
+    assert.ok(peak <= -1, `the true peak is ${peak} dBTP`);
+  } finally { t.done(); }
+});
+
 test('the film leaves out exactly the frames named, and its sound is cut with them with no click at the joins', () => {
   const t = small({ a: [{ from: 31, to: 62 }, { from: 101, to: 150 }] }, true);
   try {

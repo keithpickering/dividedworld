@@ -119,5 +119,6 @@
     { "from": 2541, "to": 2829, "why": "Whoops!: the first strokes, seen; the hand is at the middle on both sides" },
     { "from": 2885, "to": 3149, "why": "Whoops!: the middle of the work, seen; the hand goes on from the right" },
     { "from": 3468, "to": 3720, "why": "Graffiti: from the blue scribble, scrubbed, to the red letter's last strokes" }
-  ]
+  ],
+  "end": { "hold": 60, "why": "one second more of the finished card, so the track's last note rings out" }
 }

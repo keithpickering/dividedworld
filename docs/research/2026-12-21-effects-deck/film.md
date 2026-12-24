@@ -3,11 +3,13 @@
 Record, written 2026-12-24. The film Task 17 of `docs/plans/2026-12-21-effects-deck-plan.md` asks for: the final shoot, at
 full size, and the edit the owner chose (cut A, issue #2545). Every still here is a frame of the finished film.
 
-- **Length:** 22,994 frames at 60 a second, 6:23.233, at 1920 by 1080.
+- **Length:** 23,054 frames at 60 a second, 6:24.233, at 1920 by 1080.
 - **The takes:** filmed on 2026-12-24 at 2880 by 1620 from main at 7befabe91, except THIS, which was filmed again on this
   PR's camera after its first two takes failed (below). Each take passed all its own checks, with no error on its page.
 - **Left out:** Blind Study alone, by the owner's choice. It was filmed.
 - **Alternates used:** none.
+- **The sound:** the music starts and ends with no fade, as the owner asked. The end card's last frame is held for one second
+  more, so the last note rings out.
 - **The music** is the owner's own recording. It is not in this repository, and neither is the film.
 
 A take's seed is its id. "In the film" is what is left of a take after its cuts, which are in
@@ -40,7 +42,7 @@ differ by some frames.
 | 23-its-curtains | `23-its-curtains` | 5:04.017 | 909 frames, 15.15 s | 649 frames, 10.82 s |
 | 24-stick-around | `24-stick-around` | 5:14.833 | 1160 frames, 19.33 s | 744 frames, 12.40 s |
 | pile-up | `pile-up` | 5:27.233 | 4203 frames, 70.05 s | 3060 frames, 51.00 s |
-| end | `end` | 6:18.233 | 300 frames, 5.00 s | 300 frames, 5.00 s |
+| end | `end` | 6:18.233 | 300 frames, 5.00 s | 360 frames, 6.00 s, the last held |
 | 12-blind-study | `12-blind-study` | not in the film | 432 frames, 7.20 s | none |
 
 ## What the shoot found
