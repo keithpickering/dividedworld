@@ -17,7 +17,8 @@
  *
  * A press that carries an id (`request`, for an action of ONCE) is written through a claim (act_once, act_once_for), which runs the
  * write once however often it is sent. One sent again (`again`) is first looked up, and a refusal of it is said only once
- * settle_request has closed the id, since the first copy may have landed and be what the rules now refuse it for.
+ * settle_request has closed the id, since the first copy may have landed and be what the rules now refuse it for. This function's own
+ * repeat of a claim is held to the same: after a try whose answer was lost, a refusal is settled first, and any other error is the lost-answer words.
  */
 import { ONCE, decide, type Decision } from '../../../engine/rules/actions.ts';
 import { hintFor, windowStart, type HintSettings, type QuadrantCounts } from '../../../engine/rules/hints.ts';
@@ -179,8 +180,9 @@ const liveAfterWrite = (rpc: string, answer: unknown, args: Row = {}): Broadcast
 /**
  * The calls that may be sent again after a failure that may have followed their commit
  * (supabase/functions/_shared/rpc.ts): the reads, and opening an account (one already open is no
- * change). Every other write is sent once; a saved effect's state among them, since a save
- * repeated after a newer one landed would bring the older strokes back; and a draw, a wash or a play with its first draw, each of which a second send would write again.
+ * change), and a press's claim, which runs its write once. A write sent without a claim is repeated only after a 503,
+ * which never ran it; a saved effect's state among them, since a save repeated after a newer one landed would bring the older
+ * strokes back; and a draw, a wash or a play with its first draw, each of which a second send would write again.
  */
 const REPEATABLE = new Set(['whoami', 'card_target', 'card_target_reach', 'card_of_play', 'play_landed_at', 'open_account', 'instance_settings',
   // The hints' calls (0065): a read, and a write that finds its own earlier effect (a pattern already fired for an Act fires nothing).
@@ -195,7 +197,7 @@ const REPEATABLE = new Set(['whoami', 'card_target', 'card_target_reach', 'card_
   'act_once', 'act_once_for', 'request_answer', 'settle_request']);
 export const SAFE_TO_REPEAT = (fn: string): boolean => REPEATABLE.has(fn);
 
-/** The act function's two connections: as the player, and as the service; each sends a write once. */
+/** The act function's two connections: as the player, and as the service; after a lost answer each repeats only what SAFE_TO_REPEAT names. */
 export function actDbs(o: { url: string; key: string; publishable: string; session: string; fetch?: typeof globalThis.fetch; sleep?: (ms: number) => Promise<void> }): { player: Db; service: Db } {
   const common = { url: o.url, fetch: o.fetch, sleep: o.sleep, safeToRepeat: SAFE_TO_REPEAT };
   return { player: postgrest({ ...common, key: o.publishable, bearer: o.session }), service: postgrest({ ...common, key: o.key }) };
@@ -326,6 +328,8 @@ async function digestOf(request: Row): Promise<string> {
 
 /** A press's id and the digest of what it asked: what its write is claimed under. */
 interface Press { readonly request: string; readonly digest: string }
+/** `unsettled`: a refusal that came after a try of the same write whose answer was lost, so it is not said until the id is settled. */
+type Carried = ActionAnswer & { readonly unsettled?: true };
 
 export async function runAction(dbs: { player: Db; service: Db }, instance: Instance, request: unknown, where: Where = WHERE): Promise<ActionAnswer> {
   const r = request as Row | null;
@@ -335,35 +339,37 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
   if (dark || id === undefined || id === null || !ONCE.has(r!.action as string)) return carryOut(dbs, instance, decision, null);
   if (typeof id !== 'string' || !UUID.test(id)) return { ...refused('request', 'is not an id'), nobodyNamed: true };
   const press: Press = { request: id, digest: await digestOf(r!) };
-  if (r!.again !== true) return carryOut(dbs, instance, decision, press);
+  const again = r!.again === true;
   // A press sent again is looked up before anything is decided: the first copy may have spent the card or filled the post.
-  try {
-    const held = await dbs.player.rpc<{ answer: unknown } | null>('request_answer', { ...press });
-    if (held) return { status: 200, body: held.answer, landed: true };
-  } catch (e) {
-    if (sessionRefused(e)) return SIGN_IN;
-    const refusal = refusalOf(e, instance, {});
-    if (refusal) return refusal;
-    // Nothing is written on a look that failed, and nothing says so: the first copy may have landed.
-    console.error('act failed', 'request_answer', e);
-    return LOST;
+  if (again) {
+    try {
+      const held = await dbs.player.rpc<{ answer: unknown } | null>('request_answer', { ...press });
+      if (held) return { status: 200, body: held.answer, landed: true };
+    } catch (e) {
+      if (sessionRefused(e)) return SIGN_IN;
+      const refusal = refusalOf(e, instance, {});
+      if (refusal) return refusal;
+      // Nothing is written on a look that failed, and nothing says so: the first copy may have landed.
+      console.error('act failed', 'request_answer', e);
+      return LOST;
+    }
   }
-  const out = await carryOut(dbs, instance, decision, press);
-  // Only a refusal is settled: not a failure, not a session that is refused (401), and not the database finding no account (nobodyNamed on a decided action).
-  if (out.status < 400 || out.status >= 500 || out.status === 401 || (decision.ok && out.nobodyNamed)) return out;
+  const { unsettled, ...out } = await carryOut(dbs, instance, decision, press);
+  // Only a refusal is settled, of a press sent again or after a lost try: not a failure, not a session that is refused (401), and not the database finding no account (nobodyNamed on a decided action).
+  if (!unsettled && (!again || out.status < 400 || out.status >= 500 || out.status === 401 || (decision.ok && out.nobodyNamed))) return out;
   // Closing the id is what makes the refusal the last word; where the first copy landed meanwhile, the closing says so.
   try {
     const settled = await dbs.player.rpc<{ did: string; answer?: unknown }>('settle_request', { request: id });
     return settled.did === 'landed' ? { status: 200, body: settled.answer, landed: true } : out;
   } catch (e) {
-    if (sessionRefused(e)) return SIGN_IN;
+    if (!unsettled && sessionRefused(e)) return SIGN_IN;
     console.error('act failed', 'settle_request', e);
     return LOST;
   }
 }
 
 /** A decided action, read for and written; under a press's claim where it has one. */
-async function carryOut(dbs: { player: Db; service: Db }, instance: Instance, decision: Decision, press: Press | null): Promise<ActionAnswer> {
+async function carryOut(dbs: { player: Db; service: Db }, instance: Instance, decision: Decision, press: Press | null): Promise<Carried> {
   if (!decision.ok) return { ...refused(decision.field, decision.why), nobodyNamed: true };
   // The one write an action makes. Claimed, it goes to the function that runs it once, for the account named where the service writes it, and answers what the write did.
   const written = async (db: Db, fn: string, args: Readonly<Record<string, unknown>>, who?: string): Promise<unknown> => {
@@ -373,6 +379,8 @@ async function carryOut(dbs: { player: Db; service: Db }, instance: Instance, de
   };
   // Set immediately before a write's own call: a transport failure with it still false came from a read that ran first, so no write was sent.
   let writing = false;
+  // The claim was repeated after a lost answer, and this error answers the repeat alone: the earlier try may have landed.
+  const afterLostTry = (e: unknown): boolean => press !== null && writing && e instanceof DatabaseError && e.mayHaveRunBefore;
   try {
     if (!decision.asService) {
       // The player's own call: the database verifies the session on the call itself.
@@ -385,7 +393,7 @@ async function carryOut(dbs: { player: Db; service: Db }, instance: Instance, de
         if (surface_places.length > 0) args = { ...args, surface_places };
       }
       writing = true;
-      const body = await written(dbs.player, decision.rpc, args).catch((e) => { if (sessionRefused(e)) return SIGN_IN; throw e; });
+      const body = await written(dbs.player, decision.rpc, args).catch((e) => { if (!afterLostTry(e) && sessionRefused(e)) return SIGN_IN; throw e; });
       if (body === SIGN_IN) return SIGN_IN;
       return { status: 200, body, broadcasts: liveAfterWrite(decision.rpc, body) };
     }
@@ -531,6 +539,12 @@ async function carryOut(dbs: { player: Db; service: Db }, instance: Instance, de
     return { status: 200, body, broadcasts: liveAfterWrite(rpc, body, decision.args) };
   } catch (e) {
     const refusal = refusalOf(e, instance, decision.args);
+    if (afterLostTry(e)) {
+      // No account is found to settle for (28000), so that is a lost answer too.
+      if (refusal && !refusal.nobodyNamed) return { ...refusal, unsettled: true };
+      console.error('act failed', decision.rpc, e);
+      return LOST;
+    }
     if (refusal) return refusal;
     // The answer was lost, and the write may have committed: said so, never "it failed".
     if (e instanceof TransportError) {

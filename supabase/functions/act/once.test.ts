@@ -2,7 +2,7 @@
 // press sent again is never told a refusal or a "nothing was sent" that the first copy could belie.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REFUSAL_HINT, SAFE_TO_REPEAT, handleAction, runAction } from './core.ts';
+import { REFUSAL_HINT, SAFE_TO_REPEAT, actDbs, handleAction, runAction } from './core.ts';
 import { BARRED_HINT, DatabaseError, TransportError, UnreadableAnswer, type Db } from '../_shared/rpc.ts';
 import { instance } from '../_shared/instance.ts';
 import { LOST_ANSWER } from '../../../engine/ui/data/api.ts';
@@ -238,4 +238,89 @@ test('a landed press whose answer was null is still landed, and a claim with no 
   assert.deepEqual([landed.out.status, landed.out.body, landed.names], [200, null, ['player:request_answer']]);
   const empty = await run({ ...play, request: press }, { act_once_for: null });
   assert.deepEqual([empty.out.status, empty.out.body], [503, { error: LOST_ANSWER }]);
+});
+
+/**
+ * A press through the act function's own connections (actDbs), whose answers PostgREST or the gateway gives in turn: `tries` is what each try of
+ * `fn` is answered, a status with PostgREST's error or `timeout`. The other calls answer as an open board would.
+ */
+type Try = 'timeout' | { readonly status: number; readonly code?: string; readonly message?: string; readonly hint?: string } | { readonly status: 200; readonly value: unknown };
+async function tried(body: Record<string, unknown>, tries: Readonly<Record<string, readonly Try[]>>) {
+  const calls: string[] = [];
+  const answers: Record<string, unknown> = { whoami: account, request_answer: null, act_once: { answer: made, again: false }, act_once_for: { answer: made, again: false }, open_account: made };
+  const fetch = (async (url: string) => {
+    const fn = String(url).split('/rpc/')[1]!;
+    const said = tries[fn]?.[calls.filter((c) => c === fn).length];
+    calls.push(fn);
+    if (said === 'timeout') throw new DOMException('timed out', 'TimeoutError');
+    if (said === undefined || 'value' in said) return new Response(JSON.stringify(said ? said.value : answers[fn] ?? null), { status: 200 });
+    return new Response(JSON.stringify({ code: said.code ?? '', message: said.message ?? '', hint: said.hint ?? null }), { status: said.status });
+  }) as unknown as typeof globalThis.fetch;
+  const dbs = actDbs({ url: 'http://db.test', key: 'service-key', publishable: 'public-key', session: 'a-session', fetch, sleep: async () => {} });
+  const sent: unknown[] = [];
+  let later: (() => Promise<void>) | undefined;
+  const out = await handleAction({ dbs, instance: walled, body, send: async (m) => { sent.push(...m); }, after: (w) => { later = w; } });
+  await later?.();
+  return { answer: { status: out.status, body: out.body }, calls, sent };
+}
+const reply = { action: 'post', thread, character: id, body: 'Hello.' };
+const purchase = { action: 'buyCard', slot: id, price: 100 };
+/** The two ways a press is written: as the player, and as the service for them. */
+const WAYS = [[reply, 'act_once', ['act_once', 'act_once']], [purchase, 'act_once_for', ['whoami', 'act_once_for', 'act_once_for']]] as const;
+const LOST_503 = { status: 503, body: { error: LOST_ANSWER } };
+const cut = { status: 500, code: '57014', message: 'canceling statement due to statement timeout' };
+const expired = { status: 401, code: 'PGRST301', message: 'JWT expired' };
+const slow = { status: 400, code: 'P0001', message: 'slow down', hint: REFUSAL_HINT };
+const barred = { status: 403, code: 'P0001', message: 'you are out', hint: BARRED_HINT };
+
+test('after a try that may have landed, a database error or a refused session is a lost answer, never "nothing was sent"', async () => {
+  for (const [body, fn, calls] of WAYS) {
+    for (const first of [{ status: 502 }, { status: 504 }, 'timeout'] as const) {
+      for (const then of [cut, expired, { status: 409, code: '23505', message: 'duplicate key' }]) {
+        const r = await tried({ ...body, request: press }, { [fn]: [first, then] });
+        assert.deepEqual([r.answer, r.calls], [LOST_503, calls], `${fn}: ${JSON.stringify([first, then])}`);
+      }
+    }
+    // Two tries may be between the lost one and the answer.
+    assert.deepEqual((await tried({ ...body, request: press }, { [fn]: [{ status: 502 }, { status: 503 }, cut] })).answer, LOST_503, fn);
+  }
+});
+
+test('after a try that may have landed, a refusal is settled before it is said, with or without again', async () => {
+  for (const [body, fn, calls] of WAYS) {
+    for (const [refusal, said] of [[slow, { status: 400, body: { error: 'slow down', code: 'P0001' } }], [barred, { status: 403, body: { error: 'you are out', hint: BARRED_HINT } }]] as const) {
+      for (const again of [false, true]) {
+        const say = (settle: Try) => tried({ ...body, request: press, ...(again ? { again } : {}) }, { [fn]: [{ status: 502 }, refusal], settle_request: [settle] });
+        const all = [...(again ? ['request_answer'] : []), ...calls, 'settle_request'];
+        const nothing = await say({ status: 200, value: { did: 'nothing' } });
+        assert.deepEqual([nothing.answer, nothing.calls, nothing.sent], [said, all, []], `${fn}, nothing`);
+        const landed = await say({ status: 200, value: { did: 'landed', answer: made } });
+        assert.deepEqual([landed.answer, landed.calls, landed.sent], [{ status: 200, body: made }, all, []], `${fn}, landed`);
+        for (const failing of [cut, expired]) {
+          const failed = await say(failing);
+          assert.deepEqual([failed.answer, failed.calls, failed.sent], [LOST_503, all, []], `${fn}, the settling failing`);
+        }
+      }
+    }
+    // A database that finds no account cannot settle for it, so whether the first try landed stays unknown.
+    const nobody = await tried({ ...body, request: press }, { [fn]: [{ status: 502 }, { status: 403, code: '28000', message: 'sign in first', hint: REFUSAL_HINT }] });
+    assert.deepEqual([nobody.answer, nobody.calls], [LOST_503, calls], fn);
+  }
+});
+
+test('with no try that may have landed before it, an error is answered as it was: nothing was sent, and nothing is settled', async () => {
+  const broke = { status: 500, body: { error: 'something went wrong. Try again', sent: false } };
+  for (const [body, fn, calls] of WAYS) {
+    // A 503 never reached a database that ran it.
+    assert.deepEqual(await tried({ ...body, request: press }, { [fn]: [{ status: 503 }, cut] }), { answer: broke, calls, sent: [] }, fn);
+    const refused = await tried({ ...body, request: press }, { [fn]: [{ status: 503 }, slow] });
+    assert.deepEqual([refused.answer, refused.calls], [{ status: 400, body: { error: 'slow down', code: 'P0001' } }, calls], fn);
+  }
+  // A read before the write is what failed: no write was sent.
+  const read = await tried({ ...purchase, request: press }, { whoami: [{ status: 502 }, cut] });
+  assert.deepEqual([read.answer, read.calls], [broke, ['whoami', 'whoami']]);
+  // An action with no id is not changed, the one that is safe to repeat without one included.
+  const open = await tried({ action: 'openAccount' }, { open_account: [{ status: 502 }, expired] });
+  assert.deepEqual([open.answer, open.calls], [{ status: 401, body: { error: 'sign in to act' } }, ['open_account', 'open_account']]);
+  assert.deepEqual((await tried({ action: 'openAccount' }, { open_account: [{ status: 502 }, cut] })).answer, broke);
 });

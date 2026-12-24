@@ -147,3 +147,19 @@ test('an answer that is not PostgREST\'s JSON is an UnreadableAnswer, which is s
   const { fetch } = scripted(new Response(JSON.stringify({ code: '23505', message: 'duplicate key' }), { status: 409 }));
   await assert.rejects(postgrest({ url: 'https://p.example', key: 'k', fetch, sleep: noWait }).rpc('f', {}), (e: unknown) => e instanceof DatabaseError && !(e instanceof UnreadableAnswer));
 });
+
+test('a database error says whether an earlier try of the same call may have run', async () => {
+  const cases: [string, (Response | Error)[], boolean][] = [
+    ['at once', [json(400, { code: 'P0001' })], false],
+    ['after a 503, which never ran', [json(503, {}), json(500, { code: '57014' })], false],
+    ['after a 502', [json(502, {}), json(500, { code: '57014' })], true],
+    ['after a 504 and a 503', [json(504, {}), json(503, {}), json(400, { code: 'P0001' })], true],
+    ['after a fetch that never answered', [new TypeError('fetch failed'), json(401, {})], true],
+    ['an answer nothing can read, after a 502', [json(502, {}), new Response('<html>', { status: 200 })], true],
+    ['an error page, after a 502', [json(502, {}), new Response('<html>', { status: 500 })], true],
+  ];
+  for (const [what, answers, before] of cases) {
+    const db = postgrest({ url: 'https://p.example', key: 'k', fetch: scripted(...answers).fetch, sleep: noWait });
+    await assert.rejects(db.rpc('f', {}), (e: unknown) => e instanceof DatabaseError && e.mayHaveRunBefore === before, what);
+  }
+});
