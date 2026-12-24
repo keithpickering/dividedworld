@@ -21,7 +21,7 @@ type Config = Readonly<Record<string, unknown>>;
 export interface Doubt {
   /** The plays on the target when it was looked for and not found, or at its press. */
   readonly plays: readonly Id[];
-  /** What it carried (`saysOf`); null where that cannot be told, or where its landing is known and the words were played again since. */
+  /** What it carried (`saysOf`); null where a play that turns up cannot be told to be it, or where its landing is known and the words were played again since. */
   readonly said: string | null;
   /** The press it came of, told from any other: an answer ends the doubt in its own play alone. */
   readonly press: string;
@@ -110,21 +110,42 @@ export function clearLeft(key: string): void {
   try { globalThis.localStorage?.removeItem(key); } catch { /* nothing kept, nothing to clear */ }
 }
 
-/** Another play by this mask landed here, with words of its own: it is not one in doubt, whichever card that was, since a back names no card. `but` is a draft whose play it was. */
-export function notTheOne(account: Id, mask: Id, target: Id, play: Id, but: string | null = null): void {
+/** What this mask has kept here with a play in doubt, each under its key and by its card. */
+function inDoubtHere(account: Id, mask: Id, target: Id): { readonly key: string; readonly card: string; readonly kept: LeftForm; readonly doubt: Doubt }[] {
+  const [from, to] = [draftKey(account, `play:${mask}:`), `:${target}`];
   let keys: string[] = [];
   try { keys = Object.keys(globalThis.localStorage ?? {}); } catch { /* nothing kept */ }
-  for (const key of keys) {
-    if (key === but || !key.startsWith(draftKey(account, `play:${mask}:`)) || !key.endsWith(`:${target}`)) continue;
+  return keys.filter((key) => key.startsWith(from) && key.endsWith(to)).flatMap((key) => {
     const kept = readLeft(key);
-    if (kept?.doubt) writeLeft(key, { ...kept, doubt: { ...kept.doubt, plays: [...kept.doubt.plays, play] } });
+    return kept?.doubt ? [{ key, card: key.slice(from.length, -to.length), kept, doubt: kept.doubt }] : [];
+  });
+}
+
+/** Another play by this mask landed here, with words of its own: it is not one in doubt, whichever card that was, since a back names no card. `but` is a draft whose play it was. */
+export function notTheOne(account: Id, mask: Id, target: Id, play: Id, but: string | null = null): void {
+  for (const { key, kept, doubt } of inDoubtHere(account, mask, target)) if (key !== but) writeLeft(key, { ...kept, doubt: { ...doubt, plays: [...doubt.plays, play] } });
+}
+
+/**
+ * A play goes out here that carries `said`. A draft whose own play may still turn up, and carried something else, can no longer tell that one from this, past a reload too: a play found is then not said to
+ * be its own. Answers whether another card's draft is such a one, so that this play cannot be told from it either (two backs).
+ */
+export function anotherSent(account: Id, mask: Id, target: Id, sent: { readonly card: string; readonly said: string; readonly faceDown: boolean }, plays: readonly CardPlay[], cards: readonly CardRules[]): boolean {
+  let besides = false;
+  for (const { key, card, kept, doubt } of inDoubtHere(account, mask, target)) {
+    const rules = cards.find((c) => c.key === card);
+    const same = card === sent.card;
+    if (!(same || kept.faceDown && sent.faceDown) || same && doubt.said === sent.said || rules && landedSince(kept, plays, rules, mask)) continue;
+    if (!same) besides = true;
+    if (doubt.said !== null) writeLeft(key, { ...kept, doubt: { ...doubt, said: null } });
   }
+  return besides;
 }
 
 /** Whether the play in doubt is on the target after all: a play by the mask, of this card or a back (which names no card), that was not there then. A reply a trap caught was not posted, so its words are still to be used. */
 export function landedSince(form: LeftForm, plays: readonly CardPlay[], card: CardRules, mask: Id): boolean {
   const { doubt } = form;
-  return doubt !== null && plays.some((p) => p.caster === mask && (form.faceDown && p.faceDown === true || p.card === card.key) && !doubt.plays.includes(p.id) && !(card.replies === true && p.caught !== undefined));
+  return doubt !== null && plays.some((p) => p.caster === mask && (form.faceDown ? p.faceDown === true : p.card === card.key) && !doubt.plays.includes(p.id) && !(card.replies === true && p.caught !== undefined));
 }
 
 /** A doubt less the plays known to be others'. */

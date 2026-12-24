@@ -699,6 +699,7 @@ describe('its ways out', () => {
     expect(message(third)).toHaveValue('nice try');
     const landed = await two.land();
     if (when !== 'heard') await act(async () => { p.plays.add([landed]); });
+    if (when !== 'heard') expect(back(third)).toBe(MAY);
     if (when !== 'after') { await two.answer(); expect(back(third)).toMatch(/may have landed\.$/u); }
     await shut(p);
     if (when === 'after') await two.answer();
@@ -742,6 +743,98 @@ describe('its ways out', () => {
     await act(async () => { lose(); });
     await settle();
     expect(detail().at(-1)).toMatch(/^Your play was not on Gloomba's post #1 when it was checked\./u);
+  });
+
+  /* The second delta review's E1 to E3. */
+  test.each(['left', 'open'])('an earlier play of the mask\'s that an admin ended is not taken for one that was lost, the form %s', async (how) => {
+    const p = await page();
+    const old = await p.fake.playCard('ink', p.pipe, p.theirs, {}, 'an old one');
+    if (!old.ok) throw new Error(old.error);
+    await act(async () => { p.plays.add([old.value, { ...old.value, id: 'end-1', kind: 'card_end', targetActId: old.value.id, payload: {} } as Act]); });
+    expect(p.plays.get(p.theirs).plays.map((x) => x.reversed)).toEqual([true]);
+    const form = await open(p, 'ink', 'theirs');
+    await p.user.type(message(form), 'nice try');
+    if (how === 'left') {
+      await playAndLeave(p, form, 'unanswered');
+      expect(detail().at(-1)).toMatch(/^Your play was not on Gloomba's post #1 when it was checked\. What you filled in is kept/u);
+      expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('nice try');
+    } else {
+      loseNext(p, false, false);
+      await press(p, form);
+      await form.findByText(/Your play is not on the post yet/u);
+      expect(message(form)).toHaveValue('nice try');
+    }
+    expect(played()).not.toMatch(/^Played/u);
+  });
+
+  /** The first form's play never lands and is given up on once a second is open. The second's lands, with its answer and the read of the post lost, and the form is closed. `turnUp` puts that play on the post. */
+  async function secondLandsUnheard() {
+    const p = await page();
+    const first = await open(p, 'ink', 'theirs');
+    await p.user.type(message(first), 'nice try');
+    let second!: Form;
+    await playAndLeave(p, first, 'unanswered', async () => { second = await open(p, 'ink', 'theirs'); await p.user.type(message(second), 'other words'); });
+    loseNext(p, true, true);
+    await press(p, second);
+    await second.findByText(/could not be checked for it/u);
+    await shut(p);
+    const there = (await p.fake.postPlays([p.theirs])).plays;
+    return { p, turnUp: () => act(async () => { p.plays.add(there); }) };
+  }
+
+  test.each([[false], [true]])('kept words are not dropped when another form\'s lost play turns up (after a reload: %s)', async (reload) => {
+    const { p, turnUp } = await secondLandsUnheard();
+    if (reload) { p.fake.seed.wallet(p.me, 462); await p.reload(); }
+    await turnUp();
+    const next = await open(p, 'ink', 'theirs');
+    expect(message(next)).toHaveValue('nice try');
+    expect(back(next)).toBe(MAY);
+  });
+
+  test('nor while a form is open with them, and it is not said to be theirs', async () => {
+    const { p, turnUp } = await secondLandsUnheard();
+    const next = await open(p, 'ink', 'theirs');
+    await turnUp();
+    expect(back(next)).toBe(MAY);
+    await shut(p);
+    expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('nice try');
+  });
+
+  /** A Set of the card that springs on "hello". */
+  async function setOnHello(p: Page, key: string) {
+    const form = await open(p, key, 'mine', true);
+    await p.user.click(form.getByRole('button', { name: /^Only when/u }));
+    await p.user.type(form.getByRole('textbox', { name: /They say/u }), 'hello');
+    return form;
+  }
+
+  test.each([[false], [true]])('a card set there is not taken for another card\'s Set that says the same (after a reload: %s)', async (reload) => {
+    const p = await page();
+    const land = await playAndLeave(p, await setOnHello(p, 'note'), 'landed later');
+    if (reload) await p.reload();
+    await playAndLeave(p, await setOnHello(p, 'ink'), 'unanswered');
+    await land();
+    expect(back(await open(p, 'ink', 'mine'))).toMatch(/may have landed\.$/u);
+    /* The post has the mask's one back, so a second is not offered; the words are kept all the same. */
+    expect(drafts().filter((k) => k.includes(':ink:')).map((k) => JSON.parse(localStorage.getItem(k)!).when.says)).toEqual(['hello']);
+  });
+
+  test('nor the other way about: the first Set is not taken for the second, its answer lost', async () => {
+    const p = await page();
+    const press = async (form: Form) => { const b = form.getByRole('button', { name: /^Set face down as/u }); await waitFor(() => expect(b).toBeEnabled()); await p.user.click(b); };
+    const note = await setOnHello(p, 'note');
+    const real = p.fake.setCard.bind(p.fake);
+    vi.spyOn(p.fake, 'setCard').mockImplementationOnce(async (...args) => { expect((await real(...args)).ok).toBe(true); throw new Error('lost'); });
+    vi.spyOn(p.fake, 'postPlays').mockRejectedValueOnce(new Error('lost'));
+    await press(note);
+    await note.findByText(/could not be checked for it/u);
+    await shut(p);
+    const ink = await setOnHello(p, 'ink');
+    vi.spyOn(p.fake, 'setCard').mockImplementationOnce(async () => { throw new Error('lost'); });
+    await press(ink);
+    await gone();
+    expect(played()).not.toMatch(/^Played/u);
+    expect(drafts()).toHaveLength(1);
   });
 
   /* D3 and D4: the same words in two forms. */

@@ -65,7 +65,7 @@ import { effectCards, livePlays, readEffects, stackPlays, usePlays } from './pla
 import { usePostVersion } from './tails.ts';
 import { RewindPoints } from './RewindPoints.tsx';
 import { useStill } from './still.ts';
-import { asItFits, clearLeft, doubtAfter, doubtIn, doubtLess, holds, landedSince, leftKey, notTheOne, readLeft, sameSettings, saysOf, wentWith, writeLeft, type Doubt, type LeftForm } from './left-form.ts';
+import { anotherSent, asItFits, clearLeft, doubtAfter, doubtIn, doubtLess, holds, landedSince, leftKey, notTheOne, readLeft, sameSettings, saysOf, wentWith, writeLeft, type Doubt, type LeftForm } from './left-form.ts';
 import { answerPlay, isKnown, knowPlay, losePlay, mayBeAnother, othersThan, sendPlay, type Press } from './sent-plays.ts';
 import { backWords, whereOf, type PlayFailure } from './left-words.ts';
 import type { PlayTarget } from './play.tsx';
@@ -104,6 +104,8 @@ const MESSAGE_NEAR = MESSAGE_MOST - 20;
 
 /** What a play is told apart by on its target: a card back names no card. */
 const whatOf = (mask: Id, on: Id, card: string, faceDown: boolean): string => `${mask}:${on}:${faceDown ? '' : card}`;
+/** What a play carried, its card with it, which a back does not show. */
+const carriedBy = (card: string, said: string): string => `${card}:${said}`;
 
 export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown = false, onChoose, onSpent, onUntold, onForgot }: PlayFormProps) {
   const { api, instance, settings: screen, ui, chance } = useKayfa();
@@ -129,7 +131,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       const read = mask === undefined ? null : readLeft(key);
       const form = read && { ...read, doubt: doubtLess(read.doubt, othersThan(target.plays, key)) };
       if (!form || (mask !== signedIn.hudCharacter?.id && !form.faceDown)) continue;
-      if (wentWith(form, plays, card0, mask!) && !mayBeAnother(target.plays, whatOf(mask!, on, card, form.faceDown), saysOf(form))) return { key, mask: mask!, form: null };
+      if (wentWith(form, plays, card0, mask!) && !mayBeAnother(target.plays, whatOf(mask!, on, card, form.faceDown), carriedBy(card, saysOf(form)))) return { key, mask: mask!, form: null };
       const now = api.now();
       const effects = ownEffects(livePlays(stackPlays(plays, now), now).filter((p) => !p.caught));
       return { key, mask: mask!, form: asItFits(card0, form, { cards: instance.cards, settings: instance.settings, held: signedIn.cards, target: to, effects, now: new Date(now) }) };
@@ -363,6 +365,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const pressed = useRef<Doubt | null>(null);
   const press = useRef('');
   const sent = useRef('');
+  /* Another card's Set was in doubt here as this one went out, and a back names no card. */
+  const besides = useRef(false);
   const forgotten = useRef(onForgot);
   forgotten.current = onForgot;
   const forget = useCallback(() => {
@@ -372,7 +376,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     forgotten.current?.(kept.key);
   }, [kept]);
   /* What was kept is a draft while it stands in the form: a change is kept as it is made. What landed as it stands, or no longer fits at all, is let go. Emptied by hand, or let go in another tab (its play landed there, or the account signed out), it is over, and the form is as any other. */
-  const wentToo = cameAfterAll && saysOf(holding) === inDoubt?.said && !mayBeAnother(target.plays, whatOf(kept!.mask, home, card, holding.faceDown), saysOf(holding));
+  const wentToo = cameAfterAll && saysOf(holding) === inDoubt?.said && !mayBeAnother(target.plays, whatOf(kept!.mask, home, card, holding.faceDown), carriedBy(card, saysOf(holding)));
   useEffect(() => {
     if (kept !== null && (kept.form === null || wentToo)) { forget(); return; }
     if (kept === null || !keeping.current) return;
@@ -397,8 +401,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   };
   /* The doubt in the last press, as things stand now. */
   const doubtNow = (by: Id, out: Press): Doubt => {
-    const doubt = doubtIn(asItWas(by, false), out.said, press.current, target.plays.get(home).plays, rules!, by);
-    return out.rivals.size > 0 ? { ...doubt, said: null } : doubt;
+    const doubt = doubtIn(asItWas(by, false), sent.current, press.current, target.plays.get(home).plays, rules!, by);
+    return besides.current || out.rivals.size > 0 ? { ...doubt, said: null } : doubt;
   };
   /* Empties the form of everything the player put in. How it is played (now, or face down) stays. */
   const empty = useCallback(() => {
@@ -627,7 +631,9 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     if (blocked || !hud || !setter) return;
     const said = setting ? { ok: true as const, value: '' } : casterMessage(message);
     if (!said.ok) { setRefusal(sentence(said.why, names)); return; }
-    const before = new Set(carried.map((p) => p.id));
+    /* Every play there, those that are over with them: the read after a lost answer brings them all. */
+    const there = target.plays.get(home).plays;
+    const before = new Set(there.map((p) => p.id));
     setBusy(true);
     setRefusal(null);
     setPlaced(null);
@@ -638,7 +644,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     sent.current = saysOf(holdingNow.current);
     press.current = String(chance.random());
     const by = (setting ? setter : hud).id;
-    const out = sendPlay(target.plays, whatOf(by, home, card, setting), sent.current, (there) => landedSince({ ...holdingNow.current, faceDown: setting, doubt: doubtLess({ plays: there, said: null, press: '' }, othersThan(target.plays, '')) }, target.plays.get(home).plays, rules, by));
+    const out = sendPlay(target.plays, whatOf(by, home, card, setting), carriedBy(card, sent.current), (lostWith) => landedSince({ ...holdingNow.current, faceDown: setting, doubt: doubtLess({ plays: lostWith, said: null, press: '' }, othersThan(target.plays, '')) }, there, rules, by));
+    besides.current = anotherSent(account ?? '', by, home, { card, said: sent.current, faceDown: setting }, there, instance.cards);
     mark(doubtNow(by, out));
     try {
       let answer;

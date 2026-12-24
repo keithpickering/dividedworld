@@ -11,7 +11,7 @@ import type { Id } from '../data/api.ts';
 export interface Press {
   /** The mask, the target and the card, or a card back, which names none. */
   readonly what: string;
-  /** What it carried (`saysOf`). */
+  /** The card, and what it carried (`saysOf`): two backs that say the same may be two cards. */
   readonly said: string;
   /** The others like it that carried something else and may land after it went out, less those that were answered for. */
   readonly rivals: Set<Press>;

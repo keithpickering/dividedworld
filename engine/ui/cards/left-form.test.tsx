@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { landsOn, ok, refuse, type CardEffect, type CardRules, type CardTarget } from '../../rules/cards.ts';
 import { clearDrafts } from '../composer/draft.ts';
 import { testInstance } from '../test-world.tsx';
-import { asItFits, doubtAfter, doubtIn, doubtLess, holds, landedSince, leftKey, notTheOne, readLeft, sameSettings, saysOf, wentWith, writeLeft, type LeftForm, type Now } from './left-form.ts';
+import { anotherSent, asItFits, doubtAfter, doubtIn, doubtLess, holds, landedSince, leftKey, notTheOne, readLeft, sameSettings, saysOf, wentWith, writeLeft, type LeftForm, type Now } from './left-form.ts';
 import { noConditions } from './SetConditions.tsx';
 import type { CardPlay } from './types.ts';
 
@@ -95,6 +95,7 @@ describe('a play in doubt that landed', () => {
     ['a back, for a cast', {}, { card: 'back', faceDown: true }, note, false],
     ['a back, for a Set', { faceDown: true }, { card: 'back', faceDown: true }, note, true],
     ['another card, for a Set', { faceDown: true }, { card: 'shield' }, note, false],
+    ['the card face up, for a Set', { faceDown: true }, {}, note, false],
     ['with no doubt', { doubt: null }, {}, note, false],
     ['caught, for a card that does not reply', {}, { caught: 's' }, note, true],
     ['caught, for a card that replies', {}, { caught: 's' }, { ...note, replies: true }, false],
@@ -148,6 +149,27 @@ describe('a play in doubt that landed', () => {
     writeLeft(KEY, { ...unsure, doubt: null });
     notTheOne('a1', 'm1', 'p1', 'n1');
     expect(readLeft(KEY)!.doubt).toBeNull();
+  });
+
+  test.each<[string, Partial<LeftForm>, { card?: string; said?: string; faceDown?: boolean }, boolean, { said: boolean; besides: boolean }]>([
+    ['the same card with other words', {}, {}, false, { said: false, besides: false }],
+    ['the same words of the same card', {}, { said: 'its own' }, false, { said: true, besides: false }],
+    ['another card', {}, { card: 'shield' }, false, { said: true, besides: false }],
+    ['another card\'s Set, for a cast', {}, { card: 'shield', faceDown: true }, false, { said: true, besides: false }],
+    ['another card\'s cast, for a Set', { faceDown: true }, { card: 'shield' }, false, { said: true, besides: false }],
+    ['another card\'s Set that says the same, for a Set', { faceDown: true }, { card: 'shield', said: 'its own', faceDown: true }, false, { said: false, besides: true }],
+    ['other words, once its own is there', {}, {}, true, { said: true, besides: false }],
+  ])('a play sent is told from one in doubt, or neither can be: %s', (_what, form, sent, there, want) => {
+    const kept = { ...unsure, ...form, doubt: { ...unsure.doubt!, said: 'its own' } };
+    writeLeft(KEY, kept);
+    const cards = [note, { ...note, key: 'shield' }];
+    expect(anotherSent('a1', 'm1', 'p1', { card: 'note', said: 'other', faceDown: false, ...sent }, there ? [play({})] : [], cards)).toBe(want.besides);
+    expect(readLeft(KEY)!.doubt).toEqual({ ...kept.doubt, said: want.said ? 'its own' : null });
+  });
+
+  test('two in doubt already, neither to be told apart: a third is no surer', () => {
+    writeLeft(KEY, { ...unsure, faceDown: true, doubt: { ...unsure.doubt!, said: null } });
+    expect(anotherSent('a1', 'm1', 'p1', { card: 'shield', said: 'x', faceDown: true }, [], [note])).toBe(true);
   });
 });
 
