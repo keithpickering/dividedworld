@@ -559,6 +559,22 @@
   margin: 0;
 }
 
+/* A Pound Act's line names a character, and a placement's second paragraph is the agency's words (PoundLine): a long unbroken word or name wraps on a phone, in a thread and in the ORIGIN box. */
+.kb-act-line,
+.kb-act-words {
+  overflow-wrap: anywhere;
+}
+
+.kb-act-words {
+  margin: 0.4em 0 0;
+  white-space: pre-line;
+}
+
+/* A placement whose character is still being found (PoundPost): the lines keep their room and are neither seen nor read out. */
+.kb-pound-wait {
+  visibility: hidden;
+}
+
 /* Stacked, chosen by the reader or forced on a phone: a header band, then the words. */
 .kb-act[data-kb-postbit="stacked"] > .kb-act-grid {
   grid-template-columns: minmax(0, 1fr);

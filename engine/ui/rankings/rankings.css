@@ -288,7 +288,8 @@
 /* ---- the tag and the chips ---- */
 
 /* "Yours" is the `yours` Tag, set after the name; it keeps its own fill and ink on a lit row. */
-.kb-rankings-yours {
+.kb-rankings-yours,
+.kb-rankings-pound {
   margin-left: var(--kb-glass-space-s);
   vertical-align: 2px;
 }
@@ -469,7 +470,8 @@
   min-height: 48px;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-rankings-yours {
+:where(:root[data-kb-layout='phone']) .kb-rankings-yours,
+:where(:root[data-kb-layout='phone']) .kb-rankings-pound {
   margin-left: var(--kb-glass-space-xs);
 }
 

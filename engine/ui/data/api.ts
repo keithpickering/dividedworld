@@ -3488,6 +3488,8 @@ export interface KayfaApi {
   /** Where each of these characters entered (the debut band): one entry for each distinct id the directory holds, none for another. */
   entrances(characters: readonly Id[]): Promise<readonly Entrance[]>;
   turnsAnnounced(characters: readonly Id[]): Promise<readonly TurnAnnounced[]>;
+  /** The adoptions out of the Pound of these characters (from `placements_public`), oldest first: each one makes a class revealed before it out of date. */
+  placements(characters: readonly Id[]): Promise<readonly Placement[]>;
   nextSettlementAt(): Promise<string | null>;
 
   /* The player's own. */

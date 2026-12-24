@@ -11,7 +11,10 @@
  * letter of the name the row shows, which in a finished season is the name frozen at its end. Its
  * neon edge marks the player's own rows, as "Yours" does, from the same rows.
  *
- * `Rankings` is the view: it is handed what `standingsPage`, `classReveals` and `turnsAnnounced`
+ * A character waiting in the Pound is marked "In the Pound" on its row (the standings' own `inPound`), in a build where the Pound is lit; a class revealed before an adoption
+ * (`placements`) is not shown.
+ *
+ * `Rankings` is the view: it is handed what `standingsPage`, `classReveals`, `placements` and `turnsAnnounced`
  * return and the player's own rows (`myCharacters`), and draws them. Its order is the standings'
  * order, whoever is signed in; the marks and the classes of the player's own rows are drawn on the
  * player's own screen only. No board draws Rankings, so its look is the glass plan's description,
@@ -32,7 +35,7 @@ import { useEffect, useRef, type MouseEvent } from 'react';
 import { rankIndex } from '../../rules/ranks.ts';
 import { dayAndTime, figure } from '../characters/format.ts';
 import { useKayfa } from '../context.tsx';
-import type { ClassReveal, Id, MyCharacter, Season, SeasonFinished, SeasonPage, SeasonResultRow, Standing, TurnAnnounced } from '../data/api.ts';
+import type { ClassReveal, Placement, Id, MyCharacter, Season, SeasonFinished, SeasonPage, SeasonResultRow, Standing, TurnAnnounced } from '../data/api.ts';
 import { ListWho } from '../glass/ListFace.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Pane } from '../glass/Pane.tsx';
@@ -45,6 +48,8 @@ import { reveals as statements, type Statement } from '../postbit/reveals.ts';
 import { Link, useNavigate } from '../router.tsx';
 import { finalClass } from '../reveal/statements.ts';
 import { seasonAt } from '../season/address.ts';
+import { engineFlags } from '../../flags.ts';
+import { WHERE } from '../where.ts';
 import './rankings.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 
@@ -58,6 +63,8 @@ export interface RankingsProps {
   readonly reveals: readonly ClassReveal[];
   /** The announced Turns of the characters on the page (`turnsAnnounced`), which make a reveal out of date. */
   readonly turns: readonly TurnAnnounced[];
+  /** The adoptions out of the Pound of the characters on the page (`placements`), which make a reveal out of date. */
+  readonly placements: readonly Placement[];
   /** The player's own characters (`myCharacters`): the rows marked "Yours", with their classes. */
   readonly mine: readonly MyCharacter[];
   /** How many characters are ranked in all (`standingsCount`); the page's own rows when left out. */
@@ -146,7 +153,7 @@ function SeasonChoice({ now, seasons, chosen }: { readonly now: Season | null; r
   );
 }
 
-export function Rankings({ season, settledAt, standings, reveals, turns, mine, total = standings.length, page = 1, href = rankingsPage, embedded = false, seasons = [], final = null }: RankingsProps) {
+export function Rankings({ season, settledAt, standings, reveals, turns, placements, mine, total = standings.length, page = 1, href = rankingsPage, embedded = false, seasons = [], final = null }: RankingsProps) {
   const { instance } = useKayfa();
   const root = useRef<HTMLDivElement>(null);
   const highlighted = final !== null && 'rows' in final ? final.highlight : null;
@@ -159,7 +166,8 @@ export function Rankings({ season, settledAt, standings, reveals, turns, mine, t
   }, [highlighted, page, finalSeason]);
   const className = (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key;
   const own = new Map(mine.map((c) => [c.id, c]));
-  const stated = statements(reveals, turns);
+  const stated = statements(reveals, turns, placements);
+  const marksPound = engineFlags.lit('the-pound', WHERE);
   const done = final !== null && 'rows' in final ? final : null;
   const rows: readonly (Standing | SeasonResultRow)[] = done ? done.rows : standings;
   const count = done ? done.season.characters : total;
@@ -223,6 +231,7 @@ export function Rankings({ season, settledAt, standings, reveals, turns, mine, t
                         </ListWho>
                         {marked && <span className="kb-visually-hidden"> (the character you followed)</span>}
                         {mineHere && <> <Tag tone="yours" className="kb-rankings-yours">Yours</Tag></>}
+                        {marksPound && 'inPound' in s && s.inPound && <> <Tag tone="outline" className="kb-rankings-pound">In the Pound</Tag></>}
                       </th>
                       <td role="cell" className="kb-rankings-rank">{rank}</td>
                       <td role="cell" className="kb-rankings-num kb-rankings-standing kb-num" data-kb-enter="figure">{figure(s.standing)}</td>
@@ -266,11 +275,11 @@ export function RankingsScreen({ doc, embedded = false, href = rankingsPage, sea
   const boot = useBoot();
   const { characters: mine } = usePlayer();
   if (doc.tab === 'standings') {
-    return <Rankings season={doc.season} settledAt={boot?.lastSettledAt ?? null} standings={doc.standings} total={doc.size} reveals={doc.reveals} turns={doc.turns} mine={mine} seasons={doc.finished} page={doc.page} href={href} embedded={embedded} />;
+    return <Rankings season={doc.season} settledAt={boot?.lastSettledAt ?? null} standings={doc.standings} total={doc.size} reveals={doc.reveals} turns={doc.turns} placements={doc.placements} mine={mine} seasons={doc.finished} page={doc.page} href={href} embedded={embedded} />;
   }
   const ended = doc.finished.find((f) => f.number === season);
   /* The document is of a finished season, so the season is there: a season that is not is a document the server does not answer (the router's "can't be found"). */
   if (!ended) return null;
   const final = { season: ended, rows: doc.results, highlight: character ?? null, absent: character !== undefined && doc.place === null };
-  return <Rankings season={doc.season} settledAt={null} standings={[]} reveals={[]} turns={[]} mine={mine} seasons={doc.finished} final={final} page={doc.page} href={href} embedded={embedded} />;
+  return <Rankings season={doc.season} settledAt={null} standings={[]} reveals={[]} turns={[]} placements={[]} mine={mine} seasons={doc.finished} final={final} page={doc.page} href={href} embedded={embedded} />;
 }
