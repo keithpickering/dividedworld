@@ -5,7 +5,7 @@
  * entry by then) and before the patrols, on its own terms: its failure costs the filings nothing.
  *
  * For each ban that owes an entry, oldest first and at most `owedLines.perRun`: the Mod is asked for the one line, with one light-tier call (chat, or raw completion for a persona on the old voice, as a filing is),
- * ledgered with `staff` set, recorded against the ban (duty `banEntry`), and `post_ban_entry(ban, line, 'model')` posts it. **Anything that leaves no line posts the stock at once** (`post_ban_entry(ban, null, 'stock')`):
+ * ledgered with `staff` set, recorded against the ban (duty `banEntry`), and `post_ban_entry(ban, line, 'model')` posts it. **Anything but the run's time that leaves no line posts the stock at once** (`post_ban_entry(ban, null, 'stock')`):
  * a Mod not on the roster or no longer a Mod, a day that has reached `owedLines.perDay` (shared with the owed lines: a ban's entry is a line owed for an act that has happened, counted from the same ledger,
  * `standing_order_line_calls_today`), a thread that cannot be read, a call that failed, an answer rejected, a blank line. With The System off nothing is done: the tick's grace posts the stock.
  *

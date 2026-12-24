@@ -147,10 +147,10 @@ export async function runAdoptions(db: Db, models: Models, instance: Instance, s
     return { file: f.file, verdict, calls: callsMade, ...(why ? { why } : {}) };
   }
 
-  /** One file, from its letters to its close. Throws only a run-stopping error or a database error, which the caller records. */
+  /** One file, from its letters to its close. Throws only a run-stopping error, or a database error or a call there was no time to send, which the caller records. */
   async function rule(f: DueFile): Promise<AdoptionFile> {
     const waits = (why: string): AdoptionFile => ({ file: f.file, verdict: 'waits', calls: 0, why });
-    if (!roomForACall(clock, started)) return waits(OUT_OF_TIME);
+    if (!roomForACall(clock, started)) throw new NotSent();
     if (used >= pound.rulingsPerDay) return waits('the day has reached pound.rulingsPerDay');
     const letters = await db.rpc<AdoptionInput['letters']>('file_letters', { of_file: f.file });
     if (letters.length === 0) return close(f, 'failed', null, 'there is no letter to read');

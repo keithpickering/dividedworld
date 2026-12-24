@@ -4,7 +4,7 @@
  * is `owed_lines_due()` and `pay_owed_line()`, and the tick's grace pass pays what this run does not reach.
  *
  * For each open line, oldest first and at most `owedLines.perRun`: the speaker is asked for the one post, with one light-tier call (chat, or raw completion for a persona on the
- * old voice, as a filing is), ledgered with `staff` set, and `pay_owed_line(id, line)` posts it. **Anything that leaves no line pays the speaker's stock**
+ * old voice, as a filing is), ledgered with `staff` set, and `pay_owed_line(id, line)` posts it. **Anything but the run's time that leaves no line pays the speaker's stock**
  * (`pay_owed_line(id, null)`): a speaker not on the roster, a day that has reached `owedLines.perDay` voiced calls (counted from the ledger, as `filing_calls_today` counts filings),
  * a call that failed, an answer rejected, a blank line. With The System off nothing is done and nothing is paid: the tick's grace pays `unsaid`.
  *
