@@ -69,7 +69,7 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   held requests%rowtype;
 begin
-  -- The digest is a hash's hex: held to that length, so the table keeps nothing a player chose at length.
+  -- The digest is a hash's hex, held to that length.
   if who is null or request is null or coalesce(length(digest), 0) not between 1 and 64 then raise exception 'a press names its account, its id and its digest' using errcode = '22023'; end if;
   perform pg_advisory_xact_lock(hashtextextended('kayfabb.once.' || who || '.' || request, 0));
   select * into held from requests r where r.account = request_look.who and r.request = request_look.request;
