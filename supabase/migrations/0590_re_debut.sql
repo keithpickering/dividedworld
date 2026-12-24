@@ -20,20 +20,20 @@
 -- A give_up is found by its character, never by reading the character's Acts.
 create index acts_give_ups on acts (character, created_at, id) where kind = 'give_up';
 
--- A character's returns: `came`, the returns that are a post or a spin, and `due`, whether the latest adoption has none yet; no row for a character never given up. Its own function, so that the read of the adoptions is
--- planned only by a connection that meets a character given up: character_entrances asks it of every character a page shows, and the same read written into that statement, three more arms of acts_public for each, is
--- memory every cold page keeps (supabase/tests/e2e/0028-cold-read-budget.ts). A definer for one reason, that the first statement reads the give_ups from `acts` by acts_give_ups without planning the view. It answers
--- only what acts_public shows everyone: the give_ups are public Acts no veil covers, and the rest is read from acts_public, whose rows are the same for every reader.
-create function character_returns(in_character uuid, in_entrance uuid) returns table (came uuid[], due boolean)
+-- A character's returns: `came`, the returns that are a post or a spin, and `due`, whether the latest adoption has none yet; `{}` and false for a character never given up. Its own function, so that the
+-- read of the adoptions is planned only by a connection that meets a character given up: character_entrances asks it of every character a page shows, and the same read written into that function, three more arms of
+-- acts_public for each, is memory every cold page keeps (supabase/tests/e2e/0028-cold-read-budget.ts). A definer for one reason, that the first statement reads the give_ups from `acts` by acts_give_ups without planning
+-- the view. It answers only what acts_public shows everyone: the give_ups are public Acts no veil covers, and the rest is read from acts_public, whose rows are the same for every reader.
+create function character_returns(in_character uuid, in_entrance uuid, out came uuid[], out due boolean)
 language plpgsql stable security definer set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
 #variable_conflict use_column
 declare gives uuid[];
 begin
-  gives := array(select a.id from acts a where a."character" = in_character and a.kind = 'give_up');
-  if cardinality(gives) = 0 then return; end if;
-  return query
-  select array_agg(n.id order by n.created_at, n.id) filter (where n.kind in ('post', 'spin') and n.id is distinct from in_entrance),
-         bool_or(d.next_at is null and n.id is null)
+  select array_agg(a.id), '{}', false into gives, came, due from acts a where a."character" = in_character and a.kind = 'give_up';
+  if gives is null then return; end if;
+  select coalesce(array_agg(n.id order by n.created_at, n.id) filter (where n.kind in ('post', 'spin') and n.id is distinct from in_entrance), '{}'),
+         coalesce(bool_or(d.next_at is null and n.id is null), false)
+    into came, due
     from (select p.created_at as at, lead(p.created_at) over (order by p.created_at, p.id) as next_at
             from unnest(gives) g(id)
             cross join lateral (select x.id, x.created_at from acts_public x
@@ -48,20 +48,24 @@ grant execute on function character_returns(uuid, uuid) to authenticated, servic
 
 -- The return type changes, so the function is dropped first and its grants are given again.
 drop function character_entrances(uuid[]);
--- plpgsql with one generic plan and no JIT, as every read the client calls is (supabase/tests/0320-client-reads-plan-once.sql): the web calls it for the authors it meets live.
+-- plpgsql with one generic plan and no JIT, as every read the client calls is (supabase/tests/0320-client-reads-plan-once.sql): the web calls it for the authors it meets live. The loop's statement is 0491's and one
+-- boolean, and the returns are asked for in a statement of their own: 0491's plan fills all but 1 kB of its 64 kB block, and written into it the call took a second 64 kB, which every cold page would keep.
 create function character_entrances(chars uuid[]) returns table ("character" uuid, entrance uuid, entered boolean, "returns" uuid[], "returning" boolean)
 language plpgsql stable security invoker set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
 #variable_conflict use_column
 begin
-  return query
-  select c.id, case when f.kind in ('post', 'spin') then f.id end, c.staff is not null or f.id is not null,
-         coalesce(r.came, '{}'::uuid[]), f.id is not null and coalesce(r.due, false)
-    from characters_public c
-    left join lateral (select a.id, a.kind from acts_public a
-                        where c.staff is null and a."character" = c.id and a.kind in ('post', 'spin', 'unmask', 'announce') and a.created_at <> '-infinity'
-                        order by a.created_at, a.id limit 1) f on true
-    left join lateral character_returns(case when c.staff is null then c.id end, f.id) r on true
-   where c.id = any (chars);
+  for "character", entrance, entered, "returning" in
+    select c.id, case when f.kind in ('post', 'spin') then f.id end, c.staff is not null or f.id is not null, f.id is not null
+      from characters_public c
+      left join lateral (select a.id, a.kind from acts_public a
+                          where c.staff is null and a."character" = c.id and a.kind in ('post', 'spin', 'unmask', 'announce') and a.created_at <> '-infinity'
+                          order by a.created_at, a.id limit 1) f on true
+     where c.id = any (chars)
+  loop
+    -- "returning" holds whether the character has an Act it entered by; one with none, as staff never have, has no returns and is asked for no give_up.
+    select r.came, r.due into "returns", "returning" from character_returns(case when "returning" then "character" end, entrance) r;
+    return next;
+  end loop;
 end $$;
 revoke execute on function character_entrances(uuid[]) from public, anon;
 grant execute on function character_entrances(uuid[]) to authenticated, service_role;
