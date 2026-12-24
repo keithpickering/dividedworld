@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import * as pileUp from './segments/pile-up.mjs';
 import { ADDED, alternateFor, CASTERS, CLEANER, onPage, redOf, stripsHold, tagOf, wallPath } from './segments/pile-up.mjs';
 import { readSheet, segmentFile, stageOf } from './shoot.mjs';
 
@@ -78,6 +79,13 @@ test('pile-up: it seats nobody by a name the Front Door\'s cast has, and its cle
   assert.ok(names.includes('Reply Guy'), names.join(', '));
   for (const name of Object.values(ADDED)) assert.ok(!names.includes(name), `the take adds a second ${name}`);
   assert.ok(Object.values(CASTERS).includes(CLEANER) || Object.hasOwn(ADDED, CLEANER), `${CLEANER} is no seat`);
+});
+
+/* The game shows a reader their own drawing whole at once, so a wall played by the screen's own player is never sprayed on in the film. */
+test('pile-up: whoever plays Graffiti is seated, and is not the player whose screen films it', () => {
+  const hand = pileUp.HANDS?.graffiti ?? CASTERS.graffiti;
+  assert.notEqual(hand, CASTERS.graffiti, `${hand} plays Graffiti and films it`);
+  assert.ok(Object.hasOwn(ADDED, hand) || Object.values(CASTERS).includes(hand), `${hand} is no seat`);
 });
 
 test('pile-up: a refused card is replaced by the sheet\'s alternate for it, and any other failure is not', () => {

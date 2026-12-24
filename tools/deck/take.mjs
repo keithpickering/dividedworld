@@ -12,6 +12,8 @@
  *   endTake(deck, seconds)                  takes the label out and films the take's foot
  *   playThroughForm(deck, { card, key, choose })   the seat's play through the hand and the play form; returns `formAt`, when the form is first on film
  *   floodLanded(deck, key, { label, still })        a landing that floods the post: hit, label, the beat's still, and the film until it is over
+ *   spraysHeard(deck, score, drawings)     in a take's `after`: the can sounds once with each drawing `sprayed` filmed (`startsOf`, a file's starts in the score)
+ *   sprayed(deck, seq, { each, max, mid })          films a drawing being sprayed on the post's wall, from its start until it is on
  *   waitFor(deck, tick, expr, label, max)           ticks (filmed or not) until the page answers
  *   ARTICLE(seq), middleOf(deck, seq, selector)     a post's article in the page, and the middle of something in it
  *
@@ -23,6 +25,8 @@
  * open under the film's clock.) The score is kept on the page's time (tools/deck/score.mjs), so after a cut its earlier events are moved later by the cut's length
  * (`retime`), and the sound of every later frame still lands on that frame.
  */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { glide } from '../hype/pointer.mjs';
 
 const FPS = 60;
@@ -283,6 +287,65 @@ export async function landed(deck, key, { label, max = 4, each } = {}) {
   return hit;
 }
 
+/** The can's own file, which the score names by its bytes' hash (tools/deck/score.mjs). */
+const SPRAY = new URL('../../instances/divided-world/ui/sounds/graffiti-spray.mp3', import.meta.url);
+
+/**
+ * When a sound file starts in a rendered score, in seconds of the film: a decoded file is told from every other by its bytes. For a take's `after`.
+ * @param {{ zero: number, events: { t: number, op: string, node?: any, args: any[] }[], buffers: Record<string, { sha256?: string }> }} score @param {URL} [file]
+ */
+export function startsOf(score, file = SPRAY) {
+  const sha = createHash('sha256').update(readFileSync(file)).digest('hex');
+  const sources = new Set(score.events.filter((e) => e.op === 'set' && e.args[0] === 'buffer' && score.buffers[e.args[1]]?.sha256 === sha).map((e) => e.node));
+  return score.events.filter((e) => e.op === 'start' && sources.has(e.node)).map((e) => e.args[0] - score.zero);
+}
+
+/**
+ * Asserts, once the score is rendered, that the can sounds once with each drawing `sprayed` filmed, and at no other time. `from` is read after the frame
+ * the drawing was first seen on, so its sound starts up to two frames before it.
+ * @param {any} deck @param {any} score @param {{ from: number }[]} drawings
+ */
+export function spraysHeard(deck, score, drawings) {
+  const starts = startsOf(score);
+  deck.assert(`the can sounds once for each drawing and at no other time (${starts.length} for ${drawings.length})`, starts.length === drawings.length);
+  for (const { from } of drawings) {
+    const at = starts.filter((t) => t >= from - 2 / FPS - 0.001 && t <= from + 1 / FPS + 0.001);
+    deck.assert(`the can's sound starts once with the drawing at ${from.toFixed(2)} s (starts at ${starts.map((t) => t.toFixed(2)).join(', ') || 'none'})`, at.length === 1);
+  }
+}
+
+/**
+ * Films a drawing going on by itself on post `seq`'s wall (instances/divided-world/cards/graffiti/useSpray.tsx): until one has begun, the post
+ * holding `data-kb-spraying` and the can on the page, at most half a second, then until the mark has gone, at most `max` s. Both are asserted. The
+ * game times the drawing itself; this only films it. `each` is awaited before every frame. With `mid`, a still of that name is kept about half way
+ * through a drawing, the can on it. Returns `{ from, to }`: `deck.t` where the mark was first seen and where it was first seen gone.
+ * @param {any} deck @param {number} seq @param {{ each?: () => Promise<void>, max?: number, mid?: string }} [options]
+ */
+export async function sprayed(deck, seq, { each, max = 3.5, mid } = {}) {
+  const ON = `${ARTICLE(seq)}.querySelector('[data-kb-spraying]') !== null`;
+  const CAN = `${ARTICLE(seq)}.querySelector('[data-kb-spray-can]') !== null`;
+  const frame = async () => { if (each) await each(); await deck.frame(); };
+  let from = null, began = false;
+  /* The can is drawn in a band of its own, which can be a frame behind the mark. */
+  for (let i = 0; ; i++) {
+    const on = await deck.cam.evaluate(ON);
+    if (on) from ??= deck.t;
+    began = on && (await deck.cam.evaluate(CAN));
+    if (began || i >= 0.5 * FPS) break;
+    await frame();
+  }
+  deck.assert(`a drawing began to be sprayed on post ${seq}, the can with it`, began);
+  let on = true, stilled = false;
+  for (let i = 0; on && i < max * FPS; i++) {
+    await frame();
+    on = await deck.cam.evaluate(ON);
+    /* Half of the 0.8 s a drawing takes (cards/graffiti/arrival.ts). */
+    if (mid && on && !stilled && deck.t - from > 0.39) { deck.still(mid); stilled = true; }
+  }
+  deck.assert(`the drawing on post ${seq} is on (sprayed from ${from.toFixed(2)} to ${deck.t.toFixed(2)} s)`, !on);
+  return { from, to: deck.t };
+}
+
 /** Takes the label out where one is in, then films `seconds` (at least 0.5 s, so the label is gone before the last frame). */
 export async function endTake(deck, seconds) {
   if (!(seconds >= FOOT)) throw new Error(`endTake films at least ${FOOT} s, so the label is gone before the last frame: it was asked for ${seconds}`);
@@ -291,7 +354,7 @@ export async function endTake(deck, seconds) {
 }
 
 /** Where the drawn pointer is (camera.mjs's `drawPointer` moves it with the real one), or near the middle of the view before its first move. */
-const pointerAt = (deck) => deck.cam.evaluate(`(() => {
+export const pointerAt = (deck) => deck.cam.evaluate(`(() => {
   const m = /translate\\((-?[\\d.]+)px,\\s*(-?[\\d.]+)px\\)/.exec(document.getElementById('kb-hype-pointer')?.style.transform ?? '');
   const x = m ? Number(m[1]) : -1, y = m ? Number(m[2]) : -1;
   return x >= 0 && y >= 0 ? { x, y } : { x: innerWidth * 0.52, y: innerHeight * 0.5 };
