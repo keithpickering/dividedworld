@@ -3,7 +3,7 @@
  */
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import type { Act, ReachListener, ThreadListener } from '../data/api.ts';
+import type { Act, ReachListener } from '../data/api.ts';
 import { LoadedThread } from '../loaded.tsx';
 import { adoptionInstance, poundWorld } from '../test-pound-world.ts';
 import { renderIn, tapThread } from '../test-world.tsx';
@@ -138,15 +138,15 @@ describe('the Pound in a thread', () => {
     const pound = await w.giveUp();
     const stale = (await w.fake.threadPage(pound, { page: 1 }, 20, []))!;
     const joins: (() => void)[] = [];
-    let live: ThreadListener | undefined;
+    const tap = tapThread(w.fake);
     const [thread, reach] = [w.fake.subscribeThread.bind(w.fake), w.fake.subscribeReach.bind(w.fake)];
-    w.fake.subscribeThread = (t, l) => { live = l; joins.push(() => l.onJoined?.()); return thread(t, l); };
+    w.fake.subscribeThread = (t, l) => { joins.push(() => l.onJoined?.()); return thread(t, l); };
     w.fake.subscribeReach = (l: ReachListener) => { joins.push(() => l.onJoined?.()); return reach(l); };
     open(w, pound);
     await screen.findByText('Spritey was given up to the Pound.');
     w.place();
     const placed = (await w.fake.acts(pound, 1, 20)).find((a) => a.kind === 'placement')!;
-    await act(async () => { live!.onAct?.(placed); });
+    await act(async () => { tap().onAct?.(placed); });
     await waitFor(() => expect(revealedIn(1)).toBeNull());
     let reads = 0;
     w.fake.threadPage = async () => { reads++; return stale; };
@@ -157,7 +157,7 @@ describe('the Pound in a thread', () => {
     const gone = await w.fake.giveUp(w.other);
     expect(gone.ok).toBe(true);
     const next = (await w.fake.acts(pound, 1, 20)).find((a) => a.kind === 'give_up' && a.character === w.other)!;
-    await act(async () => { live!.onAct?.(next); });
+    await act(async () => { tap().onAct?.(next); });
     await screen.findByText('Gloomba was given up to the Pound.');
     expect(revealedIn(1)).toBeNull();
   });
@@ -296,15 +296,15 @@ describe('the Pound in a thread', () => {
     const w = poundWorld();
     const pound = await w.giveUp();
     const joins: (() => void)[] = [];
-    let live: ThreadListener | undefined;
+    const tap = tapThread(w.fake);
     const [thread, reach] = [w.fake.subscribeThread.bind(w.fake), w.fake.subscribeReach.bind(w.fake)];
-    w.fake.subscribeThread = (t, l) => { live = l; joins.push(() => l.onJoined?.()); return thread(t, l); };
+    w.fake.subscribeThread = (t, l) => { joins.push(() => l.onJoined?.()); return thread(t, l); };
     w.fake.subscribeReach = (l: ReachListener) => { joins.push(() => l.onJoined?.()); return reach(l); };
     open(w, pound);
     await screen.findByText('Spritey was given up to the Pound.');
     w.place();
     const placed = (await w.fake.acts(pound, 1, 20)).find((a) => a.kind === 'placement')!;
-    await act(async () => { live!.onAct?.(placed); });
+    await act(async () => { tap().onAct?.(placed); });
     await waitFor(() => expect(revealedIn(1)).toBeNull());
     w.fake.clock.advance(60_000);
     w.fake.seed.reveal(w.mask, w.thread, { at: w.fake.now() });
@@ -318,7 +318,7 @@ describe('the Pound in a thread', () => {
     w.fake.signInAs(w.viewer);
     expect((await w.fake.giveUp(w.other)).ok).toBe(true);
     const next = (await w.fake.acts(pound, 1, 20)).find((a) => a.kind === 'give_up' && a.character === w.other)!;
-    await act(async () => { live!.onAct?.(next); });
+    await act(async () => { tap().onAct?.(next); });
     await screen.findByText('Gloomba was given up to the Pound.');
     await waitFor(() => expect(revealedIn(1)).not.toBeNull());
   });
