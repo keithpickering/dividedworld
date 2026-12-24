@@ -183,7 +183,7 @@ function LetterBody({ character, found, retry, onClose }: { readonly character: 
               <p className="kb-letter-line">No other player is told which class you pick.</p>
             </div>
           )}
-          <div className="kb-letter-field">
+          <div>
             <label className="kb-letter-label" htmlFor={`${ids}-body`}>Your letter</label>
             <textarea
               ref={box} id={`${ids}-body`} className="kb-mod-textarea" rows={5} value={body} readOnly={kept}
