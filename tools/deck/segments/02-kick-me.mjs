@@ -174,6 +174,10 @@ export async function take(deck) {
   await rest('as the sign is splotched');
   deck.still('booed and groaned: the sign splotched');
 
+  /* The boo was pressed in the post, so the post still holds the keyboard, and a key pressed there ends its landings (`gesture`, which `landed` makes, is one): it is put down. */
+  await cam.evaluate('document.activeElement?.blur()');
+  await deck.check('the post does not hold the keyboard', `!${post}.closest('article').contains(document.activeElement)`);
+
   /* The kicks: each Salty Move lands, goes back to its caster's hand, and stamps a boot print. */
   const kicks = [['accountant', 'excitedPositive'], ['tweener', 'calmPositive'], ['roboto', 'excitedNegative']];
   for (const [i, [seat, quadrant]] of kicks.entries()) {
