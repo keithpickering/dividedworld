@@ -229,8 +229,10 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
       const answer = await api.reclaim(c.id);
       if (!answer.ok) {
         setProblem({ id: c.id, text: answer.error });
-        /* It may have landed: the page is read again and shows which. */
-        if (answer.uncertain) { await readBack(player.refresh); reload(); setRefocus({ id: c.id, was: page }); }
+        /* The page showed a button the server no longer grants, or the answer was lost: it is read again and shows which. */
+        await readBack(player.refresh);
+        reload();
+        setRefocus({ id: c.id, was: page });
         return;
       }
       const fresh = await readBack(player.refresh);
@@ -448,6 +450,9 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
       <PageHead title="Your characters" count={`(${active.length} of ${per})`} lead="This page is out of character, and no other player can see it. Classes are shown here and nowhere else unless you reveal them." />
       <div role="status" className="kb-flash">{flash && <CalmRegion as="p" className="kb-notice">{flash}</CalmRegion>}</div>
 
+      {/* A refusal about a character the read after it no longer holds (adopted meanwhile) has no panel to stand in. */}
+      {problem && !mine.some((c) => c.id === problem.id) && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem.text}</RefusalLine>}
+
       {mine.length === 0 && <CalmRegion as="p" className="kb-characters-empty">You have no characters yet. <GlassLink to="/characters/new">Make one</GlassLink> to start playing.</CalmRegion>}
 
       <div className="kb-roster-layout">
@@ -502,7 +507,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
       <Layers>
       {dialog && target && dialog.kind === 'announce' && <TurnDialog key={`announce-${opening}`} announce character={target} face={faces.get(target.id)} standing={standings[target.id]} nextSettlement={next} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(m) => done(m, opening)} returnFocusTo={returnTo(target.id)} />}
       {dialog && target && dialog.kind === 'turn' && <TurnDialog key={`turn-${opening}`} character={target} face={faces.get(target.id)} standing={standings[target.id]} nextSettlement={next} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(m) => done(m, opening)} returnFocusTo={returnTo(target.id)} />}
-      {dialog && target && dialog.kind === 'giveUp' && <GiveUpDialog key={`giveup-${opening}`} character={target} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(m) => done(m, opening)} onUnsure={reload} returnFocusTo={() => document.querySelector<HTMLElement>(`[data-kb-character="${target.id}"] [data-kb-giveup]`) ?? returnTo(target.id)()} />}
+      {dialog && target && dialog.kind === 'giveUp' && <GiveUpDialog key={`giveup-${opening}`} character={target} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(m) => done(m, opening)} onRefused={reload} returnFocusTo={() => document.querySelector<HTMLElement>(`[data-kb-character="${target.id}"] [data-kb-giveup]`) ?? returnTo(target.id)()} />}
       {dialog && target && dialog.kind === 'reveal' && <RevealOverlay key={`reveal-${opening}`} kicker="My characters › Reveal" character={target} at={thread} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(message) => { if (opening === current.current) { setFlash(message); reload(); } }} returnFocusTo={() => document.querySelector<HTMLElement>(`[data-kb-character="${target.id}"] [data-kb-revealed]`) ?? returnTo(target.id)()} />}
       </Layers>
     </div>

@@ -21,6 +21,11 @@
   margin-bottom: var(--kb-glass-space-2xl);
 }
 
+/* The live region takes no room while it says nothing. */
+.kb-letter > [role='status']:empty + * {
+  margin-top: 0;
+}
+
 .kb-letter-loading {
   min-height: 7rem;
 }

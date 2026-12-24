@@ -10,6 +10,7 @@ import { engineFlags } from '../../flags.ts';
 import { LETTER_MAX } from '../../rules/actions.ts';
 import { ClassCards } from '../characters/ClassCards.tsx';
 import { dayAndTime, figure, spanWords } from '../characters/format.ts';
+import { readBack } from '../characters/readBack.ts';
 import { useAhead } from '../composer/until.ts';
 import { useKayfa } from '../context.tsx';
 import { LOST_ANSWER, type Id, type PoundCursor, type PoundMask } from '../data/api.ts';
@@ -108,6 +109,7 @@ function LetterBody({ character, found, retry, onClose }: { readonly character: 
   let blocked: ReactNode = null;
   if (found !== null && found !== 'failed' && mineRead) {
     if (row === null) blocked = `${found.name} is not in the Pound.`;
+    else if (!settings.systemEnabled) blocked = 'The Pound is closed right now.';
     else if (file !== null && !open) blocked = 'This file has closed. The ruling is on its way.';
     else if (file?.full) blocked = `This file is full. It closes ${closes}.`;
     else if (slots >= settings.charactersPerPlayer) blocked = <>You have no free slot. Give up a character on <Link to="/characters">My characters</Link> to free one.</>;
@@ -143,7 +145,7 @@ function LetterBody({ character, found, retry, onClose }: { readonly character: 
       if (answer.ok) setSent(answer.value.closesAt);
       else setRefusal(answer.error);
       /* The price has left the wallet, or may have. */
-      if (answer.ok || answer.uncertain) await refresh();
+      if (answer.ok || answer.uncertain) await readBack(refresh);
     } catch {
       setRefusal(LOST_ANSWER);
     } finally {
@@ -157,6 +159,8 @@ function LetterBody({ character, found, retry, onClose }: { readonly character: 
 
   return (
     <div ref={root} className="kb-letter">
+      {/* Mounted before it holds anything, so what lands in it is read out. */}
+      <div role="status">{view === 'blocked' && <p className="kb-letter-said">{blocked}{kept && ' What you wrote is still here, to copy.'}</p>}</div>
       {view === 'loading' && <div className="kb-letter-loading" aria-busy="true" />}
       {view === 'failed' && (
         <>
@@ -170,15 +174,9 @@ function LetterBody({ character, found, retry, onClose }: { readonly character: 
           {close}
         </>
       )}
-      {view === 'blocked' && !kept && (
-        <>
-          <p className="kb-letter-said">{blocked}</p>
-          {close}
-        </>
-      )}
+      {view === 'blocked' && !kept && close}
       {(view === 'form' || kept) && (
         <form onSubmit={(e) => void submit(e)} noValidate>
-          {kept && <p className="kb-letter-said" role="status">{blocked} What you wrote is still here, to copy.</p>}
           {!kept && (
             <div ref={classes} className="kb-letter-class">
               <ClassCards legend="Its class, if you're chosen" value={cls} onChange={(c) => { setCls(c); if (missing === 'class') setMissing(null); }} />

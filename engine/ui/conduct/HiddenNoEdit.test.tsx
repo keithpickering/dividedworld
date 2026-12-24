@@ -24,8 +24,8 @@ describe('the no-edit line', () => {
   });
 });
 
-function Probe() {
-  const own = useMyHidden('p1', true, true);
+function Probe({ post = 'p1' }: { readonly post?: string }) {
+  const own = useMyHidden(post, true, true);
   return <p>{own === undefined ? 'unread' : own === null ? 'nothing more' : own.status}</p>;
 }
 
@@ -41,5 +41,15 @@ describe('the read behind it', () => {
     await waitFor(() => expect(mode.read).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.getByText('unread')).toBeInTheDocument();
+  });
+  test('a failure that comes after another post was read leaves that post\'s answer', async () => {
+    let fail: (e: Error) => void = () => {};
+    mode.read.mockImplementation((post: string) => (post === 'p1' ? new Promise((_, no) => { fail = no; }) : Promise.resolve(null)));
+    const { rerender } = render(<Probe />);
+    rerender(<Probe post="p2" />);
+    expect(await screen.findByText('nothing more')).toBeInTheDocument();
+    fail(new Error('no network'));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getByText('nothing more')).toBeInTheDocument();
   });
 });

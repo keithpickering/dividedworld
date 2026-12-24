@@ -269,11 +269,12 @@ export function loadLog(env: GlassEnv, preload: Preload): Promise<ScreenDoc<LogD
     const read = await paged;
     const held = new Set(read.acts.map((a) => a.id));
     const plays = playsCutAsked(read.log, read.acts);
-    const cutting = plays.length === 0 ? [] : (await env.api.actsCutting(plays)).filter((a) => !held.has(a.id));
+    const cuttingRead = plays.length === 0 ? [] : env.api.actsCutting(plays);
     /* The Acts the Pound's lines link, which the server's page does not name (0555); a failed read leaves those lines in plain words. */
     const linked = [...new Set((read.log.pound ?? []).flatMap((p) => (p.act && !held.has(p.act) ? [p.act] : [])))];
-    const pound = linked.length === 0 ? [] : await env.api.actsById(linked).catch((): readonly Act[] => []);
-    const extra = [...cutting, ...pound];
+    const poundRead = linked.length === 0 ? [] : env.api.actsById(linked).catch((): readonly Act[] => []);
+    const [cutting, pound] = await Promise.all([cuttingRead, poundRead]);
+    const extra = [...cutting.filter((a) => !held.has(a.id)), ...pound];
     const page = extra.length === 0 ? read : { ...read, acts: [...read.acts, ...extra] };
     const conduct = await conductRead;
     let timer: ReturnType<typeof setTimeout> | undefined;

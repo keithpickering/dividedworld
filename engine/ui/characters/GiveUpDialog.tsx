@@ -14,12 +14,12 @@ import { readBack, STALE_PAGE } from './readBack.ts';
 import './characters.css';
 import '../pound/pound.css';
 
-export function GiveUpDialog({ character, onClose, onDone, onUnsure, returnFocusTo }: {
+export function GiveUpDialog({ character, onClose, onDone, onRefused, returnFocusTo }: {
   readonly character: MyCharacter;
   readonly onClose: () => void;
   readonly onDone: (message: string) => void;
-  /** The answer was lost, so the character may be in the Pound. */
-  readonly onUnsure: () => void;
+  /** Refused, or its answer lost: the page may show the character as it no longer is, so it is read again. */
+  readonly onRefused: () => void;
   readonly returnFocusTo?: () => HTMLElement | null;
 }) {
   const { api, settings } = useKayfa();
@@ -27,9 +27,10 @@ export function GiveUpDialog({ character, onClose, onDone, onUnsure, returnFocus
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const wait = settings.poundWaits?.takeBack;
+  /* An announced Turn is public already and still lands (`give_up`, 0550), and the panel goes on saying when. */
+  const silent = character.pendingTurn !== null && !character.pendingTurn.announced;
 
   const give = async () => {
-    if (busy) return;
     setBusy(true);
     setRefusal(null);
     let answer;
@@ -41,8 +42,8 @@ export function GiveUpDialog({ character, onClose, onDone, onUnsure, returnFocus
     if (!answer.ok) {
       setRefusal(answer.error);
       setBusy(false);
-      /* It may have landed: the page behind is read again and shows which. */
-      if (answer.uncertain) { onUnsure(); void refresh(); }
+      onRefused();
+      void refresh();
       return;
     }
     /* Written: the dialog ends, so the button stays busy. */
@@ -54,6 +55,9 @@ export function GiveUpDialog({ character, onClose, onDone, onUnsure, returnFocus
     <Overlay title={`Give up ${character.name}?`} kicker="My characters › Give up" surface="characters" onClose={busy ? () => {} : onClose} returnFocusTo={returnFocusTo}>
       <div className="kb-give-up">
         <p className="kb-turn-line">Its slot frees now. Another player can adopt it, with a class of their own choosing.</p>
+        <p className="kb-turn-line">
+          {silent ? 'Its waiting Turn is withdrawn, and anything it wears goes back to your wardrobe.' : 'Anything it wears goes back to your wardrobe.'}
+        </p>
         <p className="kb-turn-line">
           {wait ? `You can't take it back for ${spanWords(wait)}. After that you can, unless somebody has adopted it.` : 'You can take it back while nobody has a letter in for it.'}
         </p>

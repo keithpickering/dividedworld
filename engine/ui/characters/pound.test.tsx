@@ -186,6 +186,18 @@ describe('a waiting panel and card', () => {
     expect(screen.getByRole('tablist', { name: 'Roster, 2 of 3 slots used' })).toBeInTheDocument();
   });
 
+  test('a refused take-back reads the page again: a character adopted meanwhile goes, and the refusal is still said', async () => {
+    const w = world();
+    await give(w);
+    open(w);
+    await panel();
+    await letter(w);
+    w.fake.closeFile(w.spritey, 'placed', w.other);
+    await userEvent.click(shown('Take it back')!);
+    await waitFor(() => expect(screen.queryByRole('tab', { name: /Spritey/u })).toBeNull());
+    expect(await screen.findByRole('alert')).toHaveTextContent('That character is not yours to take back.');
+  });
+
   test('a take-back whose answer was lost before it landed says so, by the button', async () => {
     const w = world();
     await give(w);
@@ -233,6 +245,46 @@ describe('Give up', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Give it up' }));
     await waitFor(() => expect(screen.getByText('Spritey is in the Pound.')).toBeInTheDocument());
     await waitFor(() => expect(document.activeElement).toBe(shown('Take it back')));
+  });
+
+  test('the dialog says what giving up takes away: worn things, and a silent Turn that waits', async () => {
+    const w = world();
+    open(w);
+    await panel();
+    await userEvent.click(shown('Give up…')!);
+    expect(norm((await screen.findByRole('dialog')).textContent)).toContain('Anything it wears goes back to your wardrobe.');
+    expect(norm(screen.getByRole('dialog').textContent)).not.toContain('Turn');
+    cleanup();
+    w.fake.seed.turn(w.spritey, 'heel', { loudness: 'silent' });
+    open(w);
+    await panel();
+    await userEvent.click(shown('Give up…')!);
+    expect(norm((await screen.findByRole('dialog')).textContent)).toContain('Its waiting Turn is withdrawn, and anything it wears goes back to your wardrobe.');
+  });
+
+  test('while the send is out it is sent once, and neither Escape, Close nor Keep it ends the dialog', async () => {
+    const w = world();
+    const sends = vi.spyOn(w.fake, 'giveUp').mockReturnValue(new Promise(() => {}));
+    open(w);
+    await panel();
+    await userEvent.click(shown('Give up…')!);
+    const give = await screen.findByRole('button', { name: 'Give it up' });
+    await userEvent.dblClick(give);
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('button', { name: 'Keep it' })).toBeDisabled();
+    expect(screen.getByRole('dialog', { name: 'Give up Spritey?' })).toBeInTheDocument();
+    expect(sends).toHaveBeenCalledTimes(1);
+  });
+
+  test('done with the rows unread, it says the page may be out of date', async () => {
+    const w = world();
+    open(w);
+    await panel();
+    vi.spyOn(w.fake, 'myCharacters').mockRejectedValue(new Error('offline'));
+    await userEvent.click(shown('Give up…')!);
+    await userEvent.click(await screen.findByRole('button', { name: 'Give it up' }));
+    expect(await screen.findByText('Spritey is in the Pound. This page may be out of date until you reload it.')).toBeInTheDocument();
   });
 
   test('Keep it puts focus back on Give up…', async () => {

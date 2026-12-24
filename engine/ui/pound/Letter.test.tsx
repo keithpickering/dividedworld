@@ -1,5 +1,5 @@
 /** The letter's dialog (docs/plans/2026-12-21-the-pound-plan.md, Task 13): each state it can be in, each boundary, and the dark build. */
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
@@ -180,6 +180,20 @@ describe('the form', () => {
     await waitFor(() => expect(sent).toHaveBeenCalledWith(w.spritey, 'heel', 'a'.repeat(1000)));
   });
 
+  test('a send whose read back never answers still ends', async () => {
+    const w = await world();
+    await fill();
+    vi.spyOn(w.fake, 'myCharacters').mockReturnValue(new Promise(() => {}));
+    vi.spyOn(w.fake, 'writeLetter').mockResolvedValue({ ok: false, error: 'no answer', uncertain: true });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await userEvent.dblClick(send());
+      expect(w.fake.writeLetter).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(send()).not.toHaveAttribute('aria-busy', 'true');
+    } finally { vi.useRealTimers(); }
+  });
+
   test('sent, it says when the file closes, with focus on those words and the wallet read again', async () => {
     const w = await world();
     const wallet = vi.spyOn(w.fake, 'myCharactersPage');
@@ -227,6 +241,19 @@ describe('the form', () => {
 });
 
 describe('in place of the form', () => {
+  test('the Pound closed by the instance, in a live region that was there before it', async () => {
+    let land: () => void = () => {};
+    await world({ settings: { systemEnabled: false }, before: (fake) => {
+      const read = fake.poundPage.bind(fake);
+      vi.spyOn(fake, 'poundPage').mockImplementation(async (b) => { await new Promise<void>((r) => { land = r; }); return read(b); });
+    } });
+    const region = within(await screen.findByRole('dialog')).getByRole('status');
+    expect(region).toBeEmptyDOMElement();
+    land();
+    await waitFor(() => expect(region).toHaveTextContent('The Pound is closed right now.'));
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
   test('a full file', async () => {
     let closes = '';
     await world({ mask: (now) => { const f = file(now, 3_600_000, true); closes = f.file.closesAt; return f; } });
