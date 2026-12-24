@@ -34,7 +34,8 @@
   /* The theme's light as at a desk, however small the window: the board gives a phone another (frame.css). */
   --kb-banner-glow-now: var(--kb-banner-glow);
   /* No theme's own art: Hot Debate's is a GIF, and another's work. */
-  --kb-banner-art-now: none;
+  --kb-banner-art-moving: none;
+  --kb-banner-art-still: none;
   transform-origin: 0 0;
   /* 2.5 of the mock-up's pixels to one of the board's: a length over a length, which only atan2 divides everywhere. */
   scale: tan(atan2(calc(2.5 * var(--px)), 1px));
@@ -52,7 +53,7 @@
   bottom: 0;
   height: 80px;
   background: 0 -.4px / 256px auto repeat-x;
-  animation: kb-deck-skin-fire 1200ms steps(36, jump-none) 860ms both;
+  animation: kb-deck-skin-fire 1200ms steps(36, jump-none) calc(180ms + 340ms * var(--i)) both;
 }
 @keyframes kb-deck-skin-fire { to { background-position-y: -2828.4px; } }
 /* Minimal Green's banner alone is black, so the boards' bar shows at its foot. */

@@ -1,6 +1,7 @@
 /**
  * The board's six themes above the end card's line (EndCard.tsx; the mock-up the owner chose is docs/research/2026-12-24-deck-end-card/end-card-skins.html):
- * each theme's banner fills the half, and opens in a circle over the one before it. The order goes from dark to white once only, so nothing that large flashes.
+ * each theme's banner fills the half, and opens in a circle over the one before it. The order goes from dark to white once only, so nothing that large flashes, and
+ * no black banner opens over another, where its circle could not be seen.
  *
  * Each banner is the board's own, from the theme's own sheet, so a theme changed later changes here: the element is a `.kb-banner` (frame.css draws it), and
  * the engine's tokens and the theme's are put on it in place of the page, as the site puts them on the page. So none shows another's, nor the page's.
@@ -22,8 +23,8 @@ import './skins.css';
 /** The themes in the order they open, by the instance's own keys (`hot-rod` is Hot Debate). House stays to the end. */
 export const SKINS = [
   { key: 'fan-site', mode: 'dark', sheet: fanSite },
-  { key: 'midnight', mode: 'dark', sheet: midnight },
   { key: 'hot-rod', mode: 'dark', sheet: hotRod },
+  { key: 'midnight', mode: 'dark', sheet: midnight },
   { key: 'minimal-green', mode: 'dark', sheet: minimalGreen },
   { key: 'blue-steel', mode: 'light', sheet: blueSteel },
   { key: 'house', mode: 'light', sheet: house },

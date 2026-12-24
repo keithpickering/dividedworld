@@ -13,7 +13,7 @@
  "fps": 60,
  "length": 5,
  "peak": 0,
- "wall": 59.1,
+ "wall": 59.2,
  "stills": [
   {
    "n": 1,
@@ -29,7 +29,7 @@
   },
   {
    "n": 3,
-   "label": "1 s: Hot Debate opening, the coin spinning in, the plates wiping",
+   "label": "1 s: Midnight opening over the flames, the coin spinning in, the plates wiping",
    "t": 1,
    "file": ".runs/deck/stills/end-3.png"
   },

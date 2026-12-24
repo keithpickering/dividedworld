@@ -29,10 +29,17 @@ const skin = (root: HTMLElement, key: string) => root.querySelector<HTMLElement>
 const set = (sheet: string, name: string) => new RegExp(`\\n\\s*${name}:\\s*([^;]*?(?:"[^"]*"[^;]*?)*);`).exec(sheet.replace(/\/\*[\s\S]*?\*\//g, ''))?.[1];
 
 test('it is every theme the board has, each in a mode it has, from dark to light once, with House last', () => {
-  expect(SKINS.map((s) => s.key)).toEqual(['fan-site', 'midnight', 'hot-rod', 'minimal-green', 'blue-steel', 'house']);
+  expect(SKINS.map((s) => s.key)).toEqual(['fan-site', 'hot-rod', 'midnight', 'minimal-green', 'blue-steel', 'house']);
   expect([...SKINS.map((s) => s.key)].sort()).toEqual(instanceUi.themes.map((t) => t.key).sort());
   for (const s of SKINS) expect(['both', s.mode], s.key).toContain(instanceUi.themes.find((t) => t.key === s.key)!.modes);
   expect(SKINS.map((s) => s.mode)).toEqual(['dark', 'dark', 'dark', 'dark', 'light', 'light']);
+});
+
+test('no theme opens over one with the same plain ground, where its circle could not be seen', () => {
+  /* One color in full, however it is written: #000 is #000000. */
+  const plain = (sheet: string) => set(sheet, '--kb-banner-bg')!.replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3');
+  expect(plain(SKINS.find((s) => s.key === 'hot-rod')!.sheet)).toBe(plain(SKINS.find((s) => s.key === 'minimal-green')!.sheet));
+  for (const [i, s] of SKINS.entries()) if (i > 0) expect(plain(s.sheet), `${s.key} over ${SKINS[i - 1]!.key}`).not.toBe(plain(SKINS[i - 1]!.sheet));
 });
 
 test('each banner has its own theme\'s ground, and what its theme leaves unset is the engine\'s, though the page is House', () => {
@@ -99,6 +106,8 @@ test('the flames in skins.css are the strip\'s own: a frame to each step, and th
   const to = Number(/background-position-y: -([\d.]+)px/.exec(css)![1]);
   const scale = width! / png.readUInt32BE(16), pitch = (png.readUInt32BE(20) / steps!) * scale;
   expect(ms! / steps!).toBeCloseTo(1000 / 30);
+  /* They start as their banner opens, wherever it is in the order. */
+  expect(/animation: kb-deck-skin-fire .* (calc\(.*\)) both;/.exec(css)![1]).toBe(/animation: kb-deck-skin-open .* (calc\(.*\)) both/.exec(css)![1]);
   /* A frame's first row is its second drawn twice, so a frame starts one row in. */
   expect(from).toBeCloseTo(scale);
   expect(to).toBeCloseTo(from! + (steps! - 1) * pitch);
@@ -108,5 +117,15 @@ test('the flames in skins.css are the strip\'s own: a frame to each step, and th
 test('nothing in it is the theme\'s own fire, which is another\'s work', () => {
   const root = draw();
   expect(root.innerHTML).not.toMatch(/hot-debate|fire\.gif|fire-still/);
-  expect(fs.readFileSync(path.join(import.meta.dirname, 'skins.css'), 'utf8')).toContain('--kb-banner-art-now: none;');
+  /* The board draws the art the page has, moving or, under reduced motion, still (frame.css): the banner has neither, though the page wears Hot Debate. */
+  put(fs.readFileSync(path.join(import.meta.dirname, 'skins.css'), 'utf8'));
+  document.documentElement.style.setProperty('--kb-banner-art-moving', 'url("fire.gif")');
+  document.documentElement.style.setProperty('--kb-banner-art-still', 'url("fire-still.png")');
+  try {
+    for (const b of root.querySelectorAll('.kb-banner')) {
+      for (const art of ['moving', 'still']) expect(getComputedStyle(b).getPropertyValue(`--kb-banner-art-${art}`).trim(), art).toBe('none');
+    }
+  } finally {
+    document.documentElement.removeAttribute('style');
+  }
 });

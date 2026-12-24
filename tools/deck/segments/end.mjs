@@ -73,7 +73,7 @@ export async function take(deck) {
   await run(0.5 * F - 1);
   deck.still('0.5 s: Fan Site, the first theme, open above the line');
   await run(0.5 * F);
-  deck.still('1 s: Hot Debate opening, the coin spinning in, the plates wiping');
+  deck.still('1 s: Midnight opening over the flames, the coin spinning in, the plates wiping');
   await run(1.45 * F);
   deck.still('2.45 s: the glint');
   await run(0.55 * F);

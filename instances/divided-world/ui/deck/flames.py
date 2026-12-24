@@ -26,7 +26,6 @@ yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)     # y goes up
 kx = 2 * np.pi * np.fft.rfftfreq(W); ky = 2 * np.pi * np.fft.fftfreq(H)
 KX, KY = np.meshgrid(kx, ky); K2 = KX**2 + KY**2; K2[0, 0] = 1
 
-RISE = 0  # set below
 def move(f, u, v):
     return map_coordinates(f, [np.clip(yy - (v + RISE) * dt, 0, H - 1), xx - u * dt], order=1, mode='grid-wrap')
 def whole(u, v):
@@ -68,4 +67,4 @@ strip = strip.quantize(a.colors, method=Image.Quantize.MEDIANCUT, dither=Image.D
 rows = np.pad(np.asarray(strip).reshape(FRAMES, SHOWN, W), ((0, 0), (1, 1), (0, 0)), 'edge').reshape(-1, W)
 edged = Image.fromarray(rows); edged.putpalette(strip.getpalette()); strip = edged
 os.makedirs(a.out, exist_ok=True); p = os.path.join(a.out, 'flames.png'); strip.save(p, optimize=True)
-print(p, strip.size, os.path.getsize(p), 'speed', float(np.abs(v).max()))
+print(p, strip.size, os.path.getsize(p))
