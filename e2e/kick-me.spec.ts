@@ -14,7 +14,7 @@ import type { E2eWindow } from './glass-screens.ts';
  * Each case names the defect that turns it red, its poison, and `KB_POISON=<key>[,<key>]` (or `all`) plants it, as e2e/season-two-cards.spec.ts does: in the page, after the sign is drawn, never by skipping the action.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run.
  */
-const POISON_KEYS = ['kick-rest-print', 'kick-stuck', 'kick-no-print', 'kick-dry', 'kick-under', 'kick-marks', 'kick-slide'] as const;
+const POISON_KEYS = ['kick-rest-print', 'kick-stuck', 'kick-no-print', 'kick-dry', 'kick-under', 'kick-marks', 'kick-slide', 'kick-cut', 'kick-shake'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/kick-me.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: (typeof POISON_KEYS)[number]): boolean => POISONED.has(key) || POISONED.has('all');
@@ -63,6 +63,8 @@ async function open(page: Page) {
   await expect(page.locator('.dw-kick-frame')).toHaveCount(2, { timeout: 20_000 });
   for (const which of ['a', 'b'] as const) await expect.poll(() => sign(page, which).evaluate((el) => el.style.backgroundImage.startsWith('url(')), { message: `sign ${which} is drawn from its painted strip`, timeout: 15_000 }).toBe(true);
   await page.evaluate(() => document.fonts.ready);
+  /* A card lands on a post the reader has in view, and a kick is counted and played once its card has landed. */
+  await page.locator('article[data-kb-seq="2"]').evaluate((el) => el.scrollIntoView({ block: 'center' }));
 }
 
 const quieted = new WeakSet<Page>();
@@ -347,3 +349,62 @@ test('Kick Me: the sign stands clear of the post\'s marks, however many, wide an
   await page.setViewportSize(phone);
   await clear('three on an ORIGIN box on a phone', 3, '.kb-origin-area', '.kb-origin-head');
 });
+
+/** Writes down what sign A shows, frame by frame, until `kicks` kicks have come to rest: each kick's frames, whether any was drawn while a landing was on the post, and how often the sign was drawn afresh. */
+const watchKicks = (page: Page) => page.evaluate((rest) => {
+  const seen = { kicks: [] as number[][], under: 0, rests: [] as number[], signs: 0 };
+  (globalThis as unknown as { __seen: typeof seen }).__seen = seen;
+  let el: Element | null = null, playing = false;
+  const look = (): void => {
+    const sign = document.querySelector<HTMLElement>('.dw-kick-frame');
+    if (sign) {
+      if (sign !== el) { el = sign; seen.signs++; }
+      const frames = Math.round(Number.parseFloat(sign.style.backgroundSize) / 100);
+      const at = Math.round((Number.parseFloat(sign.style.backgroundPosition) / 100) * (frames - 1));
+      if (frames !== rest) {
+        if (!playing) seen.kicks.push([]);
+        playing = true;
+        const kick = seen.kicks.at(-1)!;
+        if (kick.at(-1) !== at) kick.push(at);
+        if (document.querySelector('.kb-landing-layer, .kb-landing-flood')) seen.under++;
+      } else { playing = false; if (seen.rests.at(-1) !== at) seen.rests.push(at); }
+    }
+    requestAnimationFrame(look);
+  };
+  look();
+}, REST_FRAMES);
+const seenKicks = (page: Page) => page.evaluate(() => (globalThis as unknown as { __seen: { kicks: number[][]; under: number; rests: number[]; signs: number } }).__seen);
+
+/**
+ * The kicker's effect wraps the post, so the sign is drawn afresh as it lands (#2514, K2 and K3). Poison `kick-cut`: motion reduced as the kick comes, which goes straight to the crumpled sign as a cut kick did; fails at
+ * "each kick is seen". Poison `kick-shake`: nothing is told as an animation ends, so the reach measured inside the landing's shake stays; fails at "the reach told is the reach at rest", at one width or both,
+ * as the measure falls in the shake (engine/ui/cards/Landing.test.tsx holds it at any moment of it).
+ */
+for (const [name, viewport] of [['wide', { width: 1280, height: 800 }], ['on a phone', { width: 390, height: 844 }]] as const) {
+  test(`Kick Me: two kicks close together each play to their end, after the landing and never under it, ${name}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    if (poisoned('kick-shake')) await page.addInitScript(() => { Object.defineProperty(Animation.prototype, 'onfinish', { set() { /* nothing is told */ } }); });
+    await open(page);
+    await watchKicks(page);
+    if (poisoned('kick-cut')) await page.emulateMedia({ reducedMotion: 'reduce' });
+    await kick(page);
+    await kick(page);
+    await expect.poll(async () => (await seenKicks(page)).rests.at(-1), { message: 'the sign comes to rest twice kicked', timeout: 20_000 }).toBe(2);
+    const seen = await seenKicks(page);
+    expect(seen.kicks.length, 'each kick is seen').toBe(2);
+    /* A slow machine may skip a frame of a sheet; the boot's landing and what follows it are most of one. */
+    for (const frames of seen.kicks) expect(frames.length, `a kick is seen through, not cut short (${frames.join()})`).toBeGreaterThanOrEqual(4);
+    expect(seen.under, 'no frame of a kick is drawn under a landing').toBe(0);
+    expect(seen.rests, 'the sign rests between the kicks on the stage it reached').toEqual([0, 1, 2]);
+    expect(seen.signs, 'the sign was drawn afresh meanwhile, which is what this is about').toBeGreaterThan(1);
+    const reach = await page.evaluate(() => {
+      const row = document.querySelector('.dw-kick-frame')!.closest('[data-kb-post-row]')!;
+      const area = row.querySelector<HTMLElement>('.kb-act-main')!;
+      const right = area.getBoundingClientRect().left + area.clientLeft + area.clientWidth;
+      return { told: Number.parseFloat(area.style.getPropertyValue('--kb-marks-reach')), rest: right - row.querySelector('header.kb-act-meta .kb-marks')!.getBoundingClientRect().left };
+    });
+    /* It is told rounded up to the px. */
+    expect(reach.told, 'the reach told is the reach at rest').toBeGreaterThanOrEqual(reach.rest - 0.05);
+    expect(reach.told, 'the reach told is the reach at rest').toBeLessThanOrEqual(reach.rest + 1.05);
+  });
+}
