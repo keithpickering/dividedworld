@@ -20,8 +20,8 @@ import type { Models } from '../../../engine/system/model.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import type { Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected, NotSent } from '../_shared/models/index.ts';
-import { OUT_OF_TIME, roomForACall, said, stopsTheRun } from './core.ts';
+import { AnswerRejected, NotSent, OUT_OF_TIME } from '../_shared/models/index.ts';
+import { roomForACall, said, stopsTheRun } from './core.ts';
 import type { Standing } from '../_shared/mod-groups.ts';
 import type { PostingOffice } from '../../../engine/system/pool.ts';
 

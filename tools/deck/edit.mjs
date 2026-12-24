@@ -7,12 +7,13 @@
  *
  * TAKES are `.runs/deck/<id>.mp4` (no audio, 60 frames a second), `<id>.wav` (the rendered score) and `<id>.json` (`{ frames, length }`),
  * as `shoot.mjs` writes them; every entry of the sheet, the pile-up and `end` included, has one. `--length` prints the deck's length
- * and stops. MUSIC starts at 0, fades in over 0.5 s and out over the last scene shown (the end card), and dips 8 dB wherever the game's sound is above
+ * and stops. MUSIC starts at 0 and runs to the last frame with no fade at either end, and dips 8 dB wherever the game's sound is above
  * -50 dBFS (`silencedetect`, inverted by `duckSpans`); a track shorter than the deck is refused with `shortfall`'s message. The mix is
- * leveled by two-pass `loudnorm` to -14 LUFS integrated and -1 dBTP. The film is 1920 x 1080, 60 fps, H.264 and AAC at 48 kHz.
+ * leveled by two-pass `loudnorm` to -14 LUFS integrated and, by a limiter, no more than -1 dBTP, measured on the finished film. The film is 1920 x 1080, 60 fps, H.264 and AAC at 48 kHz.
  * CUTS leave scenes and stretches out of the film, and the takes and the sheet stay as they are. `{ "<segment id>": { "drop": "<why>" } }` leaves out the whole scene, whose
  * take need not be there; removing its line puts it back. For stretches inside a take: `{ "<segment id>": [{ "from", "to", "why" }] }`, in the take's own frames, `from` the first one left out and `to` the
- * first one shown again (`instances/divided-world/ui/deck/cuts-*.json`). The picture jumps there, and the sound crosses over in 16 ms (`JOIN`) so that it does not
+ * first one shown again (`instances/divided-world/ui/deck/cuts-*.json`). `{ "<segment id>": { "hold", "why" } }` keeps a
+ * whole scene's last frame up for `hold` frames more, with the track playing on. At a cut the picture jumps, and the sound crosses over in 16 ms (`JOIN`) so that it does not
  * click. Every length above is the length after the cuts. With no `--cuts` every scene is shown and every take is whole.
  * Pure arithmetic is in `edit-plan.mjs`; nothing runs ffmpeg unless this file is the command.
  */
@@ -22,9 +23,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { duckExpression } from '../hype/edit-commentary.mjs';
 import { duration, expr, flag, run } from '../hype/cutting.mjs';
-import { JOIN, duckSpans, formatLength, kept, loudnormFilter, parseLoudnorm, parseSilences, shortfall, shown, soundPieces, stretches, timeline } from './edit-plan.mjs';
+import { CEILING, JOIN, TARGET, duckSpans, formatLength, held, kept, limiterFilter, loudnormFilter, lower, parseLoudnorm, parsePeak, parseSilences, shortfall, shown, soundPieces, stretches, timeline } from './edit-plan.mjs';
 
-export const FPS = 60, RATE = 48000, FADE_IN = 0.5, SILENT_DB = -50, DUCK = { db: -8, attack: 0.15, release: 0.4 };
+export const FPS = 60, RATE = 48000, SILENT_DB = -50, DUCK = { db: -8, attack: 0.15, release: 0.4 };
 
 /** Run ffmpeg and hand back what it said on stderr, for the two filters that report there. @param {string[]} args @param {string} label */
 function listen(args, label) {
@@ -75,19 +76,19 @@ function main() {
   const work = mkdtempSync(path.join(path.dirname(OUT), '.edit-work-'));
   const cutting = tl.map((t) => {
     const out = stretches(t.id, cuts);
-    return { ...t, ...takes[t.id], whole: out.length === 0, pieces: kept(t.id, takes[t.id].frames, out) };
+    return { ...t, ...takes[t.id], whole: out.length === 0, hold: held(t.id, cuts), pieces: kept(t.id, takes[t.id].frames, out) };
   });
-  try { film(cutting, last, length, DIR, MUSIC, OUT, work); } finally { rmSync(work, { recursive: true, force: true }); }
+  try { film(cutting, length, DIR, MUSIC, OUT, work); } finally { rmSync(work, { recursive: true, force: true }); }
   console.log(`${OUT}: ${formatLength(length)}`);
 }
 
 /**
  * The picture, the sound, the mix and the leveling, in the scratch folder `work`.
- * @param {{ id: string, start: number, length: number, frames: number, fps: number, whole: boolean, pieces: { from: number, to: number }[] }[]} tl each take, and the pieces kept of it
- * @param {{ start: number, length: number }} last @param {number} length
+ * @param {{ id: string, start: number, length: number, frames: number, fps: number, whole: boolean, hold: number, pieces: { from: number, to: number }[] }[]} tl each take, and the pieces kept of it
+ * @param {number} length
  * @param {string} DIR @param {string} MUSIC @param {string} OUT @param {string} work
  */
-function film(tl, last, length, DIR, MUSIC, OUT, work) {
+function film(tl, length, DIR, MUSIC, OUT, work) {
   const n = tl.length;
 
   // The picture: every take, less what its cuts leave out, scaled to the frame, at 60 fps, cut hard, encoded once.
@@ -95,7 +96,7 @@ function film(tl, last, length, DIR, MUSIC, OUT, work) {
   const vIn = tl.flatMap((t) => ['-i', path.join(DIR, `${t.id}.mp4`)]);
   /** The kept frames closed up, their count the clock; nothing for a whole take. @param {typeof tl[number]} t */
   const closed = ({ whole, pieces, fps }) => (whole ? '' : `select='${expr(pieces.map((p) => `between(n,${p.from},${p.to - 1})`).join('+'))}',setpts=N/${fps}/TB,`);
-  const vChain = tl.map((t, i) => `[${i}:v]${closed(t)}scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${FPS},format=yuv420p[v${i}]`);
+  const vChain = tl.map((t, i) => `[${i}:v]${closed(t)}scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${FPS},${t.hold ? `tpad=stop_mode=clone:stop=${t.hold},` : ''}format=yuv420p[v${i}]`);
   run([...vIn, '-filter_complex', `${vChain.join(';')};${tl.map((_, i) => `[v${i}]`).join('')}concat=n=${n}:v=1:a=0[v]`, '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-r', String(FPS), picture], 'join the pictures');
 
   // The game's sound: each take's score, cut where its picture is and held or trimmed to its length, so the sound stays under its own picture.
@@ -124,14 +125,21 @@ function film(tl, last, length, DIR, MUSIC, OUT, work) {
     const spans = duckSpans(silences, length).map((s) => ({ start: s.start, length: s.end - s.start }));
     const duck = duckExpression(spans, DUCK, length + 10, 0);
     mix = path.join(work, 'mix.wav');
-    const fadeOut = `afade=t=out:st=${last.start.toFixed(6)}:d=${last.length.toFixed(6)}`;
-    const music = `[1:a]aresample=${RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=0:${length.toFixed(6)},asetpts=N/SR/TB,afade=t=in:st=0:d=${FADE_IN},${fadeOut},volume='${expr(duck)}':eval=frame[m]`;
+    const music = `[1:a]aresample=${RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=0:${length.toFixed(6)},asetpts=N/SR/TB,volume='${expr(duck)}':eval=frame[m]`;
     run(['-i', game, '-i', MUSIC, '-filter_complex', `${music};[0:a][m]amix=inputs=2:normalize=0:duration=first[a]`, '-map', '[a]', '-ar', String(RATE), mix], 'mix the track under the sound');
   }
 
   // Two-pass loudnorm: measure, then level with the measurements.
   const measured = parseLoudnorm(listen(['-i', mix, '-af', loudnormFilter(), '-f', 'null', '-'], 'measure the loudness'));
-  run(['-i', picture, '-i', mix, '-filter_complex', `[1:a]${loudnormFilter(measured)},aresample=${RATE}[a]`, '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-ar', String(RATE), '-t', length.toFixed(6), '-movflags', '+faststart', OUT], 'write the deck');
+  // The encoder can put a peak back over the target, so the finished film is measured, and its sound encoded again under a lower ceiling while it is over.
+  /** @type {number | null} */
+  let next = CEILING;
+  for (let tries = 0; next !== null; tries++) {
+    if (tries === 4) throw new Error(`the finished film's true peak is still over ${TARGET.tp} dBTP after ${tries} tries`);
+    const ceiling = next;
+    run(['-i', picture, '-i', mix, '-filter_complex', `[1:a]${loudnormFilter(measured)},${limiterFilter(RATE, ceiling)}[a]`, '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-ar', String(RATE), '-t', length.toFixed(6), '-movflags', '+faststart', OUT], 'write the deck');
+    next = lower(ceiling, parsePeak(listen(['-i', OUT, '-vn', '-af', 'ebur128=peak=true:framelog=quiet', '-f', 'null', '-'], 'measure the finished peak')));
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

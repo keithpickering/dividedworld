@@ -7,19 +7,21 @@
  * The database client does not repeat a write after a failure that may have followed its commit (`safeToRepeat`): a post or a spend repeated
  * on a guess is a post twice (and a claim repeated would be refused by its own first try). A read is repeated; a write is thrown, and the next run of the day finds what was written (core.ts, `pool_orphans`).
  */
-import { runChatter } from './core.ts';
+import { POOL_DEADLINE_MS, runChatter } from './core.ts';
+import { OUT_OF_TIME } from '../_shared/models/index.ts';
 import { chooseInstance } from '../_shared/instance.ts';
 import { environment, fromTheService, json, notTheService } from '../_shared/serve.ts';
-import { ledgerWriter } from '../_shared/models/ledger.ts';
+import { modelsUntil } from '../_shared/models/until.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { JobDeps } from '../_shared/handler.ts';
 import { asJob } from '../_shared/job.ts';
 
 /** The calls that write: not sent again after an answer that may have been lost on the way back. The ledger's own writer is one. */
 const WRITES = new Set(['write_staff_act', 'write_staff_thread', 'staff_play_card', 'staff_set_card', 'write_staff_note', 'record_pool_spend', 'claim_pool_run', 'claim_pool_round', 'write_staff_turn', 'write_sessions', 'keep_pick', 'record_model_call']);
 
-export const handle = asJob('kayfabb-chatter', async (request: Request, deps: JobDeps): Promise<Response> => {
+/** `choose` is the instance-choosing seam (a test hands it an instance with its own roster); deployed, it is the composition root's. */
+export const handle = asJob('kayfabb-chatter', async (request: Request, deps: JobDeps, choose: typeof chooseInstance = chooseInstance): Promise<Response> => {
+  const begun = Date.now();
   const env = environment(deps.env);
   if (!fromTheService(request, env.jobs)) return notTheService(env.jobs, 'the pool is run by the service');
   const body = (await request.json().catch(() => ({}))) as { slot?: unknown };
@@ -28,12 +30,12 @@ export const handle = asJob('kayfabb-chatter', async (request: Request, deps: Jo
   const slot = body.slot;
   try {
     const db = deps.db(env, { safeToRepeat: (fn) => !WRITES.has(fn) });
-    const instance = chooseInstance(deps.env('KAYFABB_PROFILE'));
+    const instance = choose(deps.env('KAYFABB_PROFILE'));
     // The tiers are the instance's `modelTiers` setting as the database holds it now; the model adapter names no model of its own.
     const { settings } = await withDatabaseSettings(instance, db);
-    const outcome = await runChatter(db, deps.models(deps.env, ledgerWriter(db), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, fetch: deps.fetch }), instance, slot);
+    const outcome = await runChatter(db, modelsUntil(begun + POOL_DEADLINE_MS, deps, db, settings), instance, slot, Date.now, begun);
     if (outcome.status === 'ok') {
-      const unspent = outcome.picks.filter((p) => p.status === 'rejected' || p.status === 'failed');
+      const unspent = outcome.picks.filter((p) => p.status === 'rejected' || p.status === 'failed' || p.why === OUT_OF_TIME);
       if (unspent.length) console.warn('chatter picks that spent nothing', slot, JSON.stringify(unspent.map((p) => ({ staff: p.staff, status: p.status, why: p.why }))));
       const unanswered = outcome.turns.filter((t) => t.status !== 'taken');
       if (unanswered.length) console.warn('chatter turns that wrote nothing', slot, JSON.stringify(unanswered.map((t) => ({ staff: t.staff, thread: t.thread, status: t.status, why: t.why }))));

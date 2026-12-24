@@ -29,11 +29,11 @@ import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
-import { AnswerLost, AnswerRejected, NotSent } from '../_shared/models/index.ts';
+import { AnswerLost, AnswerRejected, NotSent, OUT_OF_TIME } from '../_shared/models/index.ts';
 import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { OUT_OF_TIME, notTheCalls, roomForACall, said, stopsTheRun } from './core.ts';
+import { notTheCalls, roomForACall, said, stopsTheRun } from './core.ts';
 
 /** The most files one run takes, so that a backlog is worked off over several runs. No file is ruled on once the run's time, counted from the handler's start, has no room for a call (`roomForACall`). */
 export const FILES_PER_RUN = 10;

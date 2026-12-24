@@ -36,8 +36,8 @@ import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { readContext } from '../_shared/pool-read.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected, NotSent } from '../_shared/models/index.ts';
-import { instanceSet, judgedRead, learnMod, notTheCalls, OLD_VOICE_LINE_TOKENS, OUT_OF_TIME, pronounsOfCharacter, roomForACall, said, stopsTheRun, type Known } from './core.ts';
+import { AnswerRejected, NotSent, OUT_OF_TIME } from '../_shared/models/index.ts';
+import { instanceSet, judgedRead, learnMod, notTheCalls, OLD_VOICE_LINE_TOKENS, pronounsOfCharacter, roomForACall, said, stopsTheRun, type Known } from './core.ts';
 
 /** A ban that owes an entry, as `pending_ban_entries` lists it. */
 export interface PendingBan {
