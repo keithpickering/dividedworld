@@ -286,11 +286,11 @@ export function rewoundOf(here: Pick<PostPlays, 'plays' | 'rewinds'>, now: numbe
 
 /**
  * When a play that is over ended, as an epoch: the earliest of its own time, its box's opening, the play that cut it and the play that spent it (`all` are the post's plays), of those already past. Null
- * where none of these says.
+ * where none of these says. An admin's end (`reversed`) comes before the play's own time and the page is not told when, so that time says nothing of such a play (#2514, K4).
  */
 export function endedAt(play: CardPlay, all: readonly CardPlay[], now: number): number | null {
   const times = [
-    play.ends, play.opening?.at, play.cut ? all.find((p) => p.id === play.cut!.by)?.playedAt : undefined,
+    play.reversed ? undefined : play.ends, play.opening?.at, play.cut ? all.find((p) => p.id === play.cut!.by)?.playedAt : undefined,
     ...all.filter((p) => p.pierce?.by === play.id).map((p) => p.playedAt),
   ].flatMap((t) => (t === undefined ? [] : [Date.parse(t)])).filter((t) => t <= now);
   return times.length === 0 ? null : Math.min(...times);

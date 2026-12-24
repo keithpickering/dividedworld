@@ -420,7 +420,9 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
   if (still.length === 0 || here.plays.some((p) => !again.has(p.id) && !playOver(p, now, keeping))) return view;
   if ((given || spent) && !still.some((id) => past.has(id))) return view;
   /* The latest end of the kind's: under a rewind of the cards it shows again alone, since it says nothing of one it hides. */
-  const ended = past.size > 0 ? still.map((id) => again.get(id)) : here.plays.map((p) => endedAt(p, store.get(post).plays, now));
+  /* `here` may hold them as they stood, without what ended them, so each is read as the post holds it. */
+  const all = store.get(post).plays;
+  const ended = past.size > 0 ? still.map((id) => again.get(id)) : here.plays.map((p) => endedAt(all.find((held) => held.id === p.id) ?? p, all, now));
   const last = Math.max(...ended.map((at) => at ?? -Infinity));
   const { report: _report, ...rest } = view;
   return { ...(given || spent ? view : { ...rest, state: ENDED_STATE }), ends: Number.isFinite(last) ? endsWords(new Date(last).toISOString(), now) : 'Ended earlier' };

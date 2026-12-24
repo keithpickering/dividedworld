@@ -320,8 +320,8 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
    * those that fall on this post (`playsFallingOn`): up now, or of a card that keeps and written while the post was up, so a week-long play still lights a post written inside it.
    */
   const keeping = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
-  /* The post's plays with the sign's count (`withHandedOut`), so a refunded cast arriving live redraws the sign. Only the post layer handed to Effects reads it; the moment, tails and drives reads below use `here.plays`, which carry no count. */
-  const counted = useMemo(() => withHandedOut(here.plays), [here.plays]);
+  /* The post's plays with the sign's count (`withHandedOut`), so a refunded cast arriving live redraws the sign, once it has landed: the count changes with the drawing and not before it. Only the post layer handed to Effects reads it; the moment, tails and drives reads below use `here.plays`, which carry no count. */
+  const counted = useMemo(() => withHandedOut(here.plays, landed), [here.plays, landed]);
   /* An opened play whose card says its effect still has something to show this reader (an author's reveal of what a box held) stays on the post's layer until it has shown it. */
   const lingering = (p: CardPlay): boolean => p.opened === true && !p.reversed && !p.caught && !p.cut && !p.untaken && !p.faceDown && !p.reach && ui.cards.find((c) => c.key === p.card)?.lingers?.(api, session.account, p) === true;
   const layers = [

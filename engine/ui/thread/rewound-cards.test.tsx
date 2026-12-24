@@ -758,6 +758,19 @@ describe('what a card says of itself in its own moment (As it landed), once it h
     expect(await label(post, 'Boon')).toMatch(/^Boon, 1 play, Ended\./u);
   });
 
+  /* The admin's end is an hour after the play; the page is opened when the play's own time, a day, has passed too. */
+  test('one an admin ended early says it ended earlier, and never the time it would have ended (#2514, K4)', async () => {
+    const w = await world(['boon'], [], 24 * 60);
+    w.fake.clock.advance(60 * MINUTE);
+    w.fake.signInAs(w.boss);
+    expect((await w.fake.reverseCard(w.old.boon!)).ok).toBe(true);
+    w.fake.clock.advance(48 * 60 * MINUTE);
+    await open(w);
+    const lens = await landed(await post1(), 'Boon');
+    expect(lens.querySelector('.kb-lens-ends')!.textContent).toBe('Ended earlier');
+    expect(lens.textContent).not.toMatch(/End(s|ed) [A-Z][a-z]{2} \d/u);
+  });
+
   test('one still up says what it does', async () => {
     const w = await afterTheRewind(['boon'], [], 24 * 60);
     await open(w);

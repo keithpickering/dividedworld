@@ -19,6 +19,7 @@ import { Landing } from './Landing.tsx';
 import { landingPlace } from './landing-place.ts';
 import { landingBeats, LANDING_FRAMED_MS, SETTLE_CAP_MS } from './landing-beats.ts';
 import { landingsOf } from './landings.ts';
+import { watchReach } from './marks-reach.ts';
 import { CARD_BACK, createPlays } from './plays.ts';
 import { createSettling, type Settling } from './settling.ts';
 import type { CardUi, EffectProps } from './types.ts';
@@ -80,7 +81,7 @@ function Stage({ plays, post: act, settles }: { plays: ReturnType<typeof createP
   );
 }
 
-const animations: { el: Element; frames: Keyframe[]; options: KeyframeAnimationOptions; cancel: ReturnType<typeof vi.fn>; reframed: number }[] = [];
+const animations: { el: Element; frames: Keyframe[]; options: KeyframeAnimationOptions; cancel: ReturnType<typeof vi.fn>; reframed: number; readonly animation: Animation }[] = [];
 let world: ReturnType<typeof buildWorld>;
 /** On: every card's art and the back have a picture with a smaller copy. */
 const copied = { on: false };
@@ -117,11 +118,12 @@ beforeEach(() => {
   /* jsdom has no Web Animations: record each one and its cancel. */
   Element.prototype.animate = function (this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
     const cancel = vi.fn();
-    const drawn = { el: this, frames, options, cancel, reframed: 0 };
-    animations.push(drawn);
     /* An animation's keyframes may be set again while it runs (`KeyframeEffect.setKeyframes`): the record takes them, and counts the times. */
     const effect = { setKeyframes: (next: Keyframe[]) => { drawn.frames = next; drawn.reframed += 1; } };
-    return { cancel, effect, finished: Promise.resolve() } as unknown as Animation;
+    const animation = { cancel, effect, finished: Promise.resolve() } as unknown as Animation;
+    const drawn = { el: this, frames, options, cancel, reframed: 0, animation };
+    animations.push(drawn);
+    return animation;
   } as never;
 });
 afterEach(() => {
@@ -738,7 +740,32 @@ describe('what a run draws, measured', () => {
     expect(shake).toHaveLength(1);
     expect(shake[0]!.frames.map((f) => f.translate)).toEqual(['0 0', '-5px 4px', '4px -3px', '-2px 2px', '0 0']);
     expect(shake[0]!.frames.every((f) => f.transform === undefined)).toBe(true);
-    expect(shake[0]!.options).toMatchObject({ duration: 220, delay: BEATS.hitAt, fill: 'none' });
+    expect(shake[0]!.options).toMatchObject({ duration: 220, delay: BEATS.hitAt, easing: 'linear', fill: 'none' });
+  });
+
+  test.each(['onfinish', 'oncancel'] as const)('the marks\' reach over the area is measured again as the shake ends (%s), and a strip that has gone is not (#2514, K3)', (end) => {
+    const { store } = mount([post('p1')]);
+    const { area } = measured('p1');
+    /* The marks' strip stands still; the area is 5px to the left while it shakes. */
+    let shaken = 0;
+    const strip = document.createElement('div');
+    area.before(strip);
+    const right = area.clientLeft + area.clientWidth;
+    strip.getBoundingClientRect = () => rect(right - 80, 0, 80, 20);
+    area.getBoundingClientRect = () => rect(-shaken, 20, right, 80);
+    const reach = () => area.style.getPropertyValue('--kb-marks-reach');
+    frame('p1');
+    arrive(store, [play('x1')]);
+    shaken = 5;
+    const leave = watchReach(strip, area);
+    expect(reach()).toBe('75px');
+    shaken = 0;
+    const shake = animations.find((a) => a.frames.some((f) => f.translate !== undefined))!.animation;
+    act(() => { shake[end]?.(new Event('end') as AnimationPlaybackEvent); });
+    expect(reach()).toBe('80px');
+    leave();
+    act(() => { shake[end]?.(new Event('end') as AnimationPlaybackEvent); });
+    expect(reach()).toBe('');
   });
 
   test('the throw ends upright at full size and opacity', () => {
