@@ -58,18 +58,18 @@ export async function take(deck) {
 
   const own = await postOf(deck, OWN);
   const short = await postOf(deck, SHORT);
-  /* A real play of the card on one of the posts is landed in the place of the take's first play on that post. */
+  /* A real play of the card on one of the posts is landed in the place of the take's own play on that post. */
   const real = await realPlays(deck, CARD, posts);
   const realOn = (key) => real.find((p) => p.key === key)?.id;
 
   const typed = (seq, i) => `([...(${article(seq)}?.querySelectorAll('[data-kb-tail] [data-play]') ?? [])].map((s) => s.textContent)[${i}] ?? null)`;
-  /* A card played live on the post, its hit, and its words arriving `wait` seconds after it: the cursor types nothing until they do. */
-  const lands = async (seat, key, post, words, steps, /** @type {{ wait?: number, label?: string, replay?: string }} */ { wait = 0.5, label, replay } = {}) => {
+  /* A card played live on the post, its hit, and its words arriving half a second after it: the cursor types nothing until they do. */
+  const lands = async (seat, key, post, words, steps, /** @type {{ label?: string, replay?: string }} */ { label, replay } = {}) => {
     await filmUntil(deck, `no landing is left before the next card (${key})`, `!(${LANDING})`);
     const play = replay ? await deck.replay(replay) : await deck.play({ seat, card: CARD, seq: post.seq, thread: post.thread, config: { steps } });
     const hit = await landed(deck, key, { label });
     if (label) LABELED.set(deck, hit);
-    await run(deck, wait);
+    await run(deck, 0.5);
     await cam.evaluate(`window.__kbDeck.fake.seed.text(${JSON.stringify(play)}, ${JSON.stringify(post.id)}, { text: ${JSON.stringify(words)} })`);
   };
   /* A scroll the viewer can follow: the same jump, eased over `seconds`. */
