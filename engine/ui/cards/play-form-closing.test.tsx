@@ -18,7 +18,7 @@ import { LoadedThread } from '../loaded.tsx';
 import { hudKey, usePlayer } from '../player.tsx';
 import { renderIn, testCutter, testInstance } from '../test-world.tsx';
 import { usePlay, type PlayControls, type PlayTarget } from './play.tsx';
-import { leftKey, readLeft, writeLeft } from './left-form.ts';
+import { leftKey, readLeft, writeLeft, type LeftForm } from './left-form.ts';
 import { PlayForm } from './PlayForm.tsx';
 import { createPlays } from './plays.ts';
 import { noConditions } from './SetConditions.tsx';
@@ -88,7 +88,7 @@ type World = ReturnType<typeof world>;
 async function edited(w: World) { ahead += 3_600_000; w.fake.signInAs(w.other); expect((await w.fake.edit(w.theirs, w.gloomba, 'now it is longer than it was')).ok).toBe(true); w.fake.signInAs(w.me); }
 
 /** The form alone, on a post or, with `more`, beyond one. `onPlayed` is the host being told to close; this one leaves the form where it is. */
-async function open(w: World, key: string, on: Id, more: Partial<PlayTarget> = {}, faceDown = false, plays = createPlays()) {
+async function open(w: World, key: string, on: Id, more: Partial<PlayTarget> = {}, faceDown = false, plays = createPlays(), keep: (held: LeftForm | null) => void = () => {}) {
   const post = (await w.fake.act(on))!;
   plays.add((await w.fake.postPlays([on])).plays);
   const onPlayed = vi.fn();
@@ -104,7 +104,7 @@ async function open(w: World, key: string, on: Id, more: Partial<PlayTarget> = {
     leave = () => act(() => setHere(false));
     return (
       <PresenceContext.Provider value={here ? null : { id: 'form', isPresent: false, register: () => () => {}, onExitComplete: () => {} }}>
-        {known && <PlayForm card={key} target={target} faceDown={faceDown} onClose={onClose} onPlayed={onPlayed} />}
+        {known && <PlayForm card={key} target={target} faceDown={faceDown} onClose={onClose} onPlayed={onPlayed} onUntold={(_failure, _key, held) => keep(held)} />}
       </PresenceContext.Provider>
     );
   };
@@ -245,6 +245,24 @@ describe('a play that goes through: the form shows to its last frame what it sho
     writeLeft(key, { ...readLeft(key)!, message: 'nice try and more' });
     await act(async () => { lose(); await new Promise((r) => setTimeout(r, 200)); });
     expect(readLeft(key)!.message).toBe('nice try and more');
+  });
+
+  test('a form that opened where nothing kept still fits lets that go once: what it holds itself is kept when its play is known lost as it goes (#2584)', async () => {
+    const w = world();
+    const key = leftKey(w.me, w.pipe, 'note', w.theirs);
+    /* A present that can no longer be given, and nothing else. */
+    expect(writeLeft(key, { message: '', reply: '', gift: { kind: 'card', card: 'gone', config: {}, how: 'spring' }, when: noConditions, thread: null, faceDown: false, unheard: [] })).toBe(true);
+    const kept: string[] = [];
+    const { dialog, button, leave, user } = await open(w, 'note', w.theirs, {}, false, createPlays(), (left) => { if (left) { writeLeft(key, left); kept.push(left.message); } });
+    expect(readLeft(key)).toBeNull();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Your message' }), 'brand new words');
+    let lose!: () => void;
+    vi.spyOn(w.fake, 'playCard').mockImplementationOnce(() => new Promise((_, no) => { lose = () => no(new Error('lost')); }));
+    await user.click(button);
+    leave();
+    await act(async () => { lose(); await new Promise((r) => setTimeout(r, 200)); });
+    expect(kept).toEqual(['brand new words']);
+    expect(readLeft(key)?.message).toBe('brand new words');
   });
 
   test('a second press while it closes sends nothing', async () => {

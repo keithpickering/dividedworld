@@ -360,9 +360,10 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     clearLeft(kept.key);
     forgotten.current?.(kept.key);
   }, [kept]);
-  /* What was kept is a draft while it stands in the form: a change is kept as it is made. What no longer fits at all is let go. Emptied by hand, or let go in another tab (its play landed there, or the account signed out), it is over, and the form is as any other. */
+  /* What no longer fits at all is let go, once, as the form opens: what the form holds after that is its own, and may be kept under the same key as it closes. */
+  useEffect(() => { if (kept !== null && kept.form === null) forget(); }, [kept, forget]);
+  /* What was kept is a draft while it stands in the form: a change is kept as it is made. Emptied by hand, or let go in another tab (its play landed there, or the account signed out), it is over, and the form is as any other. */
   useEffect(() => {
-    if (kept !== null && kept.form === null) { forget(); return; }
     if (kept === null || !keeping.current) return;
     if (!holds(holding)) { forget(); setRestored(false); return; }
     const draft = readLeft(kept.key);
