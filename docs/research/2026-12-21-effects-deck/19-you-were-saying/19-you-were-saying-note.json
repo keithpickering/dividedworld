@@ -1,11 +1,11 @@
 {
  "id": "19-you-were-saying",
  "seed": "19-you-were-saying",
- "frames": 1475,
+ "frames": 1330,
  "fps": 60,
- "length": 24.583333333333332,
- "peak": 0.673,
- "wall": 694.7,
+ "length": 22.166666666666668,
+ "peak": 0.6726,
+ "wall": 1205.7,
  "stills": [
   {
    "n": 1,
@@ -22,26 +22,20 @@
   {
    "n": 3,
    "label": "the real words on a short post",
-   "t": 14.867,
+   "t": 15.567,
    "file": ".runs/deck/stills/19-you-were-saying-3.png"
   },
   {
    "n": 4,
-   "label": "three chained",
-   "t": 17.983,
+   "label": "the author's hold, part way through",
+   "t": 19.167,
    "file": ".runs/deck/stills/19-you-were-saying-4.png"
   },
   {
    "n": 5,
-   "label": "the author's hold, part way through",
-   "t": 21.583,
-   "file": ".runs/deck/stills/19-you-were-saying-5.png"
-  },
-  {
-   "n": 6,
    "label": "erased: the post is the author's again",
-   "t": 24.583,
-   "file": ".runs/deck/stills/19-you-were-saying-6.png"
+   "t": 22.167,
+   "file": ".runs/deck/stills/19-you-were-saying-5.png"
   }
  ],
  "asserts": [
@@ -66,64 +60,49 @@
    "t": 14.567
   },
   {
-   "label": "no landing is left before the next card (00000000-0000-4000-a000-000000000013)",
-   "ok": true,
-   "t": 14.867
-  },
-  {
-   "label": "no landing is left before the next card (00000000-0000-4000-a000-000000000013)",
-   "ok": true,
-   "t": 16.033
-  },
-  {
-   "label": "example 3: three tails are chained on the short post, in play order",
-   "ok": true,
-   "t": 17.183
-  },
-  {
    "label": "the last landing is over",
    "ok": true,
-   "t": 17.983
+   "t": 15.567
   },
   {
    "label": "the author's tail is whole on their post",
    "ok": true,
-   "t": 18.683
+   "t": 16.267
   },
   {
    "label": "the hold erases from the end",
    "ok": true,
-   "t": 19.583
+   "t": 17.167
   },
   {
    "label": "the hold is part way through (105 of 233 characters left)",
    "ok": true,
-   "t": 21.583
+   "t": 19.167
   },
   {
    "label": "the hold is part way through (12 of 233 characters left)",
    "ok": true,
-   "t": 21.583
+   "t": 19.167
   },
   {
    "label": "the tail is erased entirely and gone from the post",
    "ok": true,
-   "t": 23.583
+   "t": 21.167
   },
   {
    "label": "the author's clear is saved (the post's status says Erased.)",
    "ok": true,
-   "t": 23.583
+   "t": 21.167
   },
   {
    "label": "the label has been taken off before the end",
    "ok": true,
-   "t": 24.583
+   "t": 22.167
   },
   {
    "label": "the take has sound (peak 0.673)",
    "ok": true,
-   "t": 24.583
+   "t": 22.167
   }
  ],
  "errors": []
