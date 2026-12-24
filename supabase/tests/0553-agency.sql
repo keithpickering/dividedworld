@@ -52,7 +52,7 @@ declare
   agency jsonb := '{"key": "az-agency", "name": "Zq Pound", "tagline": "Every mask finds a home, and every home finds a mask"}';
   boss uuid; ag uuid; dev uuid; persona uuid; g uuid; c uuid; player uuid; t uuid; hot uuid; root uuid; mine uuid; reply uuid; got jsonb; m uuid; other uuid;
   k text; why text; n bigint; day_start timestamptz := date_trunc('day', now() at time zone 'utc') at time zone 'utc';
-  posts uuid[] := '{}'; p uuid; play uuid; admin uuid; old_season bigint; i integer;
+  posts uuid[] := '{}'; p uuid; play uuid; admin uuid; old_season bigint; zone text; i integer;
 begin
   insert into settings (key, value) values ('systemEnabled', 'true') on conflict (key) do update set value = excluded.value;
   insert into characters (name, staff, staff_kind, debuted_at) values ('Az Boss', 'az-boss', 'persona', now()) returning id into boss;
@@ -143,6 +143,11 @@ begin
   insert into model_calls (at, duty, provider, model, cost_microdollars, outcome)
   values (day_start, 'adoption', 'fake', 'fake', 0, 'ok'), (day_start - interval '1 microsecond', 'adoption', 'fake', 'fake', 0, 'ok'), (now(), 'filing', 'fake', 'fake', 0, 'ok');
   perform pg_temp.expect(adoption_calls_today() = 1, 'adoption_calls_today at the day''s edge: ' || adoption_calls_today());
+  -- The day is UTC's whatever zone the session keeps.
+  zone := current_setting('timezone');
+  perform set_config('timezone', 'Pacific/Kiritimati', true);
+  perform pg_temp.expect(adoption_calls_today() = 1, 'adoption_calls_today in a session fourteen hours ahead: ' || adoption_calls_today());
+  perform set_config('timezone', zone, true);
 
   -- ---- adoption_character ----
   c := pg_temp.writer('az-subject'); m := tests.character(c, 'Az Subject', 'beta', now() - interval '10 days'); other := tests.character(c, 'Az Elsewhere');
@@ -279,6 +284,20 @@ begin
   got := refund_stale_files(100);
   perform pg_temp.expect(got = 1 and exists (select 1 from adoption_rulings r where r.file = files[5]) and not exists (select 1 from adoption_rulings r where r.file in (files[1], files[6])),
     'most 100 over poisoned files: ' || got);
+  -- Fifty that raise end the sweep, before the one behind them: the two above and these.
+  for i in 1 .. 49 loop
+    f := pg_temp.file_with('Az Stuck ' || i, case when i = 49 then 'fine' else 'poison' end);
+    files := files || f;
+  end loop;
+  set constraints all immediate;
+  set constraints all deferred;
+  alter table adoption_files disable trigger user;
+  for i in 7 .. 55 loop
+    update adoption_files set closes_at = now() - make_interval(hours => 200 - i) where id = files[i];
+  end loop;
+  alter table adoption_files enable trigger user;
+  got := refund_stale_files(100);
+  perform pg_temp.expect(got = 0 and not exists (select 1 from adoption_rulings r where r.file = files[55]), 'a sweep went on past fifty files that raise: ' || got);
   drop trigger az_poison on letter_refunds;
-  perform pg_temp.expect(refund_stale_files(100) = 2, 'the poisoned files, once they can close');
+  perform pg_temp.expect(refund_stale_files(100) = 51, 'the poisoned files, once they can close');
 end $$;

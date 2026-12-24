@@ -92,6 +92,25 @@ test('staff: the log names an adoption file that failed or waits, and says nothi
   }
 });
 
+test('staff: the adoptions count the run\'s time from its start, so filings that spent it leave the files waiting', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  let now = Date.parse(SLOT);
+  t.mock.method(Date, 'now', () => now);
+  const d = fakeDeps((fn) => {
+    switch (fn) {
+      case 'filings_due': now += 200_000; return [];
+      case 'refund_stale_files': case 'adoption_calls_today': return 0;
+      case 'files_due': return [{ file: 'f0000000-0000-4000-8000-000000000001', character: 'c0000000-0000-4000-8000-000000000001', act: 'a0000000-0000-4000-8000-000000000001', closes_at: SLOT }];
+      case 'adoption_judge': return dividedWorld.system.agency!.key;
+      case 'judgment_load_today': return 1_000_000;
+      default: return /^refund_/.test(fn) ? 0 : [];
+    }
+  });
+  const said = ((await (await handle(post({ slot: SLOT }), d.deps)).json()) as any).adoptions;
+  assert.deepEqual(said.files, [{ file: 'f0000000-0000-4000-8000-000000000001', verdict: 'waits', calls: 0, why: 'the run\'s time was spent' }]);
+  assert.ok(!d.calls.some((c) => c.fn === 'file_letters' || c.fn === 'close_file'));
+});
+
 test('staff: a throw is a 500 naming the slot and nothing else', async () => {
   const d = fakeDeps((fn) => { if (fn === 'refund_stale_reports') throw new Error('secret detail'); return null; });
   const res = await handle(post({ slot: SLOT }), d.deps);

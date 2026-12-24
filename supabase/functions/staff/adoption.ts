@@ -8,7 +8,7 @@
  * costs nothing), one light-tier call is made in the judge's voice and ledgered with `staff` set, it is recorded against the file's Act (duty `adoption`), and `close_file` takes the choice and the line. A file with
  * no letter to read, a dropped answer and a failed call each close it `failed`. The judge is the agency in its own prompt, or the season's Boss in its persona's words with the office's premise around them.
  *
- * Ways out: a file left `waits` (the allowance, a judge with no prompt, a database error, a close the database turned down) is due again at the next run, and one nothing can rule on ends with the stale refund.
+ * Ways out: a file left `waits` (the run's time, the allowance, a judge with no prompt, a database error, a close the database turned down) is due again at the next run, and one nothing can rule on ends with the stale refund.
  *
  * Retries: a transport failure is retried inside models.chat; here one call is made. A transport or ledger failure stops the run (stopsTheRun); a database error on one file is recorded and the run goes on. A billed
  * call whose record or close fails leaves the file due, and the next run may bill it again, bounded by the day's count. `close_file` sent again answers `ruled`, so a lost answer to it is safe to ask again.
@@ -30,9 +30,9 @@ import { ProviderRefusal } from '../_shared/models/transport.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { WHERE } from '../_shared/where.ts';
-import { said, stopsTheRun } from './core.ts';
+import { RUN_BUDGET_MS, said, stopsTheRun } from './core.ts';
 
-/** The most files one run takes, so that a backlog is worked off over several runs and no run outlasts its time. */
+/** The most files one run takes, so that a backlog is worked off over several runs. No file is begun once the run's time (`RUN_BUDGET_MS`, counted from the handler's start) is spent. */
 export const FILES_PER_RUN = 10;
 
 /** The most stale files one run refunds, a call each: no model is asked, so more than it rules on. */
@@ -59,9 +59,9 @@ export type AdoptionOutcome =
   | { readonly status: 'off' | 'ok'; readonly refunded: number; readonly files: readonly AdoptionFile[] };
 
 /** The run after the filings, as the Edge Function calls it: a failure that stops the run is rethrown so the invocation answers 500 as the filings do; any other failure costs the run nothing else. */
-export async function runAdoptionsAfterFilings(db: Db, models: Models, instance: Instance, slot: string, where: Where = WHERE): Promise<AdoptionOutcome | { readonly status: 'failed' }> {
+export async function runAdoptionsAfterFilings(db: Db, models: Models, instance: Instance, slot: string, where: Where = WHERE, clock: () => number = Date.now, started: number = clock()): Promise<AdoptionOutcome | { readonly status: 'failed' }> {
   try {
-    return await runAdoptions(db, models, instance, slot, where);
+    return await runAdoptions(db, models, instance, slot, where, clock, started);
   } catch (e) {
     console.error('adoptions failed', slot, e instanceof Error ? e.message : 'unknown');
     if (stopsTheRun(e)) throw e;
@@ -95,7 +95,7 @@ function judgeSelfPrompt(system: Instance['system'], judge: string | null): stri
 const whyFailed = (e: unknown): string =>
   e instanceof AnswerRejected ? `the answer was rejected: ${e.predicate}` : `the call failed: ${e instanceof ProviderRefusal ? `the provider refused it (${e.status})` : said(e)}`;
 
-export async function runAdoptions(db: Db, models: Models, instance: Instance, slot: string, where: Where = WHERE): Promise<AdoptionOutcome> {
+export async function runAdoptions(db: Db, models: Models, instance: Instance, slot: string, where: Where = WHERE, clock: () => number = Date.now, started: number = clock()): Promise<AdoptionOutcome> {
   if (!engineFlags.lit('the-pound', where)) return { status: 'dark' };
   if (Number.isNaN(Date.parse(slot))) throw new Error(`staff: slot is not a time: ${JSON.stringify(slot)}`);
   const tuned = await withDatabaseSettings(instance, db);
@@ -139,6 +139,7 @@ export async function runAdoptions(db: Db, models: Models, instance: Instance, s
   /** One file, from its letters to its close. Throws only a run-stopping error or a database error, which the caller records. */
   async function rule(f: DueFile): Promise<AdoptionFile> {
     const waits = (why: string): AdoptionFile => ({ file: f.file, verdict: 'waits', calls: 0, why });
+    if (clock() - started > RUN_BUDGET_MS) return waits('the run\'s time was spent');
     if (used >= pound.rulingsPerDay) return waits('the day has reached pound.rulingsPerDay');
     const letters = await db.rpc<AdoptionInput['letters']>('file_letters', { of_file: f.file });
     if (letters.length === 0) return close(f, 'failed', null, 'there is no letter to read');

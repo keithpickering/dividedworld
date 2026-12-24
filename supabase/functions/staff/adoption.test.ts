@@ -6,6 +6,7 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { FILES_PER_RUN, STALE_PER_RUN, runAdoptions, runAdoptionsAfterFilings } from './adoption.ts';
 import { instance } from '../_shared/instance.ts';
+import { RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { ProviderRefusal } from '../_shared/models/transport.ts';
 import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
@@ -94,6 +95,8 @@ function setup(w: World = {}, answer: (n: number) => unknown = () => ({ placemen
     chats,
     files,
     run: () => runAdoptions(db, models, tuned, SLOT, 'dev'),
+    /** The run on a clock of the test's, begun at 0. */
+    timed: (clock: () => number) => runAdoptions(db, models, tuned, SLOT, 'dev', clock, 0),
     after: () => runAdoptionsAfterFilings(db, models, tuned, SLOT, 'dev'),
     fns: () => calls.map((c) => c.fn),
     of: (fn: string) => calls.filter((c) => c.fn === fn).map((c) => c.args),
@@ -228,6 +231,19 @@ test('a record that fails leaves the file waiting with its call counted, and the
   assert.deepEqual(brief(out), [['waits', 1], ['placed', 1], ['waits', 0]]);
   assert.equal(filesOf(out)[0]!.why, 'record_staff_call: busy');
   assert.equal(d.of('close_file').length, 1);
+});
+
+test('the files after the run\'s time is spent wait, with nothing of them read and no call', async () => {
+  let now = RUN_BUDGET_MS;
+  const d = setup({ files: 3 }, () => { now++; return { placement: '2', line: 'Stamped.' }; });
+  const out = await d.timed(() => now);
+  assert.deepEqual(brief(out), [['placed', 1], ['waits', 0], ['waits', 0]]);
+  assert.match(filesOf(out)[1]!.why!, /time was spent/);
+  assert.equal(d.chats.length, 1);
+  assert.deepEqual(d.of('file_letters'), [{ of_file: d.files[0]!.file }]);
+
+  const off = setup({ files: 2, enabled: false });
+  assert.deepEqual(brief(await off.timed(() => RUN_BUDGET_MS + 1)), [['off', 0], ['off', 0]], 'a file closed off asks no model, so it is closed all the same');
 });
 
 test('over the allowance nothing of a file is read', async () => {
