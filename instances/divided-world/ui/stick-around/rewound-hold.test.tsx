@@ -30,7 +30,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); document.documentElement.removeAttribute('data-kb-motion'); });
 
 /** A post with Stick Around on it `before` times, edited twice since, rewound to the version between, and Stick Around played on it again `since` times. */
-async function world({ before = 1, since = 0 } = {}) {
+async function world({ before = 1, since = 0, message = 'required reading' } = {}) {
   const fake = createFake({ instance });
   const role = instance.classes[0]!.key;
   const account = { reader: '', author: '', holder: '', timer: '' };
@@ -41,7 +41,7 @@ async function world({ before = 1, since = 0 } = {}) {
   }
   const now = fake.clock.now();
   const { thread, act: post } = fake.seed.thread(instance.boards.find((b) => !b.system)!.slug, face.author, 'Season Two', 'The first words.', { at: now - 48 * HOUR });
-  const stick = (at: number) => fake.seed.card(face.holder, post, 'stick-around', { message: 'required reading', at });
+  const stick = (at: number) => fake.seed.card(face.holder, post, 'stick-around', { message, at });
   const old = Array.from({ length: before }, (_, i) => stick(now - 47 * HOUR + i));
   fake.seed.edit(post, face.author, 'The second words.', { at: now - 46 * HOUR });
   fake.seed.edit(post, face.author, 'The third words.', { at: now - 24 * HOUR });
@@ -67,6 +67,8 @@ async function open(w: World) {
   await settle();
 }
 const view = () => screen.queryByRole('dialog', { name: 'Stick Around' });
+const lensDialog = () => screen.queryByRole('dialog', { name: 'Cards on this post' });
+const bodyTape = () => document.querySelector('.dw-tm-layer:not([data-tm-piece])');
 const check = async () => { fireEvent.click(within(view()!).getByRole('checkbox')); await wait(100); };
 
 describe('Stick Around’s panel under a Time Machine', () => {
@@ -80,6 +82,38 @@ describe('Stick Around’s panel under a Time Machine', () => {
     expect(panel.querySelector(':scope > .kb-glass-overlay-over > .dw-tm-layer[data-tm-piece="view"]')).not.toBeNull();
   });
 
+  test('the tag of a hold with no words says the caster alone', async () => {
+    await open(await world({ message: '' }));
+    expect(view()!.querySelector('.kb-hold-tag')).toHaveTextContent(/^Face of holder$/u);
+  });
+
+  test('once the box is checked the post in the thread has its tape again, and a settle there leaves a Lens open', async () => {
+    await open(await world());
+    await check();
+    expect(view()).toBeNull();
+    await wait(1000);
+    expect(bodyTape()).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Stick Around, /u }));
+    await wait(100);
+    expect(lensDialog()).not.toBeNull();
+    await settle();
+    expect(lensDialog()).not.toBeNull();
+  });
+
+  test('a Lens open over the thread’s marks is closed as the reader is pulled in', async () => {
+    const w = await world();
+    w.fake.signInAs(w.account.reader);
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance, cards: instanceUi.cards });
+    await screen.findByText('The second words.');
+    fireEvent.click(screen.getByRole('button', { name: /^Stick Around, /u }));
+    expect(lensDialog()).not.toBeNull();
+    await act(async () => { await new Promise((r) => setTimeout(r, TUNING.settleMs + 60)); });
+    vi.useFakeTimers();
+    await settle();
+    expect(view()).not.toBeNull();
+    expect(lensDialog()).toBeNull();
+  });
+
   test('with the rewind over two of the card, the second asks its box in the same panel, and only then is the rewind let go', async () => {
     const w = await world({ before: 2 });
     const asked = vi.spyOn(w.fake, 'releaseEffect');
@@ -87,7 +121,8 @@ describe('Stick Around’s panel under a Time Machine', () => {
     await check();
     expect(view()).not.toBeNull();
     expect(asked).not.toHaveBeenCalled();
-    /* The new panel has the tape as the old one did. */
+    /* The new panel has the tape as the old one did, once the old one has gone. */
+    await wait(1000);
     expect(view()!.querySelectorAll('.dw-tm-layer[data-tm-piece="view"]')).toHaveLength(1);
     expect(view()!.querySelectorAll('.dw-tm-readout')).toHaveLength(1);
     await check();
@@ -140,6 +175,11 @@ describe('Stick Around’s panel under a Time Machine', () => {
     expect(view(), 'the live post’s own hold').not.toBeNull();
     expect(within(view()!).getByText('The third words.')).toBeInTheDocument();
     expect(view()!.querySelector('.kb-brought-line, .dw-tm-layer')).toBeNull();
+    expect(within(view()!).getByRole('button', { name: 'Back to the rewind' })).toBeInTheDocument();
+    /* A mark pressed in this view opens its own Lens and leaves the present shown. */
+    vi.useRealTimers();
+    fireEvent.click(within(view()!).getByRole('button', { name: /^Time Machine, /u }));
+    await screen.findByRole('button', { name: 'Return to present' });
     expect(within(view()!).getByRole('button', { name: 'Back to the rewind' })).toBeInTheDocument();
   });
 });

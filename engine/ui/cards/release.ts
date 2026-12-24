@@ -39,7 +39,6 @@ export function useRewoundRelease(plays: Plays, post: Id, rewind: Id | undefined
       const released = await api.releaseEffect(rewind);
       if (!released.ok) return released;
       plays.setReleased([rewind]);
-      plays.letGo(rewind, play);
       return { ok: true, value: { play, releasedAt: released.value.releasedAt } };
     }
     plays.letGo(rewind, play);

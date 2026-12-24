@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createFake } from '../data/fake.ts';
 import { renderIn, testInstance, type WorldOptions } from '../test-world.tsx';
 import { momentStore } from '../cards/Effects.tsx';
+import { StagedCtx } from '../staged.ts';
 import { ThreadScreen } from './Thread.tsx';
 
 /* Every `holdScreen` call an effect makes, as the real hook hands it on to the page's tips. */
@@ -113,6 +114,8 @@ describe('a takeover drawn from a rewind’s picture', () => {
     await userEvent.click(within(post).getAllByRole('button', { name: /^Mask, /u })[0]!);
     await userEvent.click(await within(screen.getByRole('dialog', { name: 'Cards on this post' })).findByRole('button', { name: 'As it landed' }));
     await waitFor(() => expect(latest.mask!.moment).not.toBeNull());
+    /* Of the picture's other cards none is drawn around the moment as well: the moment draws its own. */
+    await waitFor(() => expect(boxes(post, 'mask')).toHaveLength(1));
     expect(boxes(post, 'hold')).toEqual([outer]);
     expect(outer.dataset.moment).toBe('picture');
   });
@@ -141,6 +144,23 @@ describe('a takeover drawn from a rewind’s picture', () => {
     expect(answer!.ok).toBe(false);
     await waitFor(() => expect(latest.hold!.moment).toBeNull());
     expect([...latest.hold!.released]).toEqual([]);
+  });
+
+  test('the answer says the play let go and when; on a staged page nothing is asked', async () => {
+    const w = await world(['hold']);
+    const asked = vi.spyOn(w.fake, 'releaseEffect');
+    const post = await open(w);
+    await pictured(post, 'hold');
+    expect(await release(latest.hold!, w.old[0]!)).toEqual({ ok: true, value: { play: w.old[0], releasedAt: expect.stringMatching(/^\d{4}-/u) } });
+    cleanup();
+    asked.mockClear();
+    delete latest.hold;
+    w.fake.signInAs(w.boss);
+    const doc = (await w.fake.threadPage(w.thread, {}, 20, KEYS))!;
+    renderIn(w.fake, <StagedCtx.Provider value={true}><ThreadScreen thread={w.thread} doc={doc} /></StagedCtx.Provider>, { path: `/t/${w.thread}`, instance, cards });
+    await waitFor(() => expect(latest.hold?.moment).toBeTruthy());
+    expect((await release(latest.hold!, w.old[0]!)).ok).toBe(false);
+    expect(asked).not.toHaveBeenCalled();
   });
 
   test('a second release of a rewind already let go asks nothing', async () => {

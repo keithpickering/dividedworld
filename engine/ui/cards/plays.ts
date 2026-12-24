@@ -898,9 +898,7 @@ export function createPlays(duels: ReadonlySet<string> = NO_KEYS): Plays {
       return touched.size > 0;
     },
     letGo(rewind, play) {
-      const was = letGone.get(rewind);
-      if (was?.has(play)) return;
-      letGone.set(rewind, new Set([...(was ?? []), play]));
+      letGone.set(rewind, new Set([...(letGone.get(rewind) ?? []), play]));
       const touched = new Set<Id>();
       wake(rewind, touched);
       changed(touched);

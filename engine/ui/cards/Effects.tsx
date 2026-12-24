@@ -387,8 +387,9 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
         <pictured.Of
           {...(pictured.extra as { rank: number; release: EffectProps['release']; marks: ReactNode })}
           key={id} slot={id} Effect={Effect} store={plays} card={key} at={momentTime(picture!)} pasts={pasts} near={nearThen} onView={pastView} covers={covering} settles={settles}
-          post={picture!.version} {...(bodyText(picture!.version) !== undefined ? { body: bodyText(picture!.version)! } : {})} {...(redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={of.states}
-          released={card.takeover ? releasedOf(rewindReleased, mine) : of.released} written={writtenOf(pastWritten, mine, writing)} {...(pastAt !== null ? { version: pastAt } : {})}
+          post={picture!.version} {...(bodyText(picture!.version) !== undefined ? { body: bodyText(picture!.version)! } : {})} {...(redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={of.states} released={of.released}
+          written={writtenOf(pastWritten, mine, writing)} {...(pastAt !== null ? { version: pastAt } : {})}
+          {...(card.takeover && { released: releasedOf(rewindReleased, mine) })}
           {...(card.readsTally ? { ...(tallies && !withheld ? { tallies } : {}), localKinds } : {})}
           reader={card.takeover ? readerOf(mine) : MOMENT_READER} tally={null} place={place} reach={reach} nameOf={nameOf} ink={claims.at(id, from + i)} {...row.props(card, reach)}
           {...(deck !== undefined && card.drawsReactions ? { reactions: deck } : {})}
