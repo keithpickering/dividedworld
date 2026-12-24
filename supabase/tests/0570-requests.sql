@@ -171,7 +171,8 @@ end $$;
 -- The claim's own functions, read from the catalog, so one added later fails here until run_call lists it: run_call, every function whose definition says `requests` as a name of its own, and every
 -- function that calls one of those, however many calls away. Comments and quoted text are left out, so a name built as text is not found. Those a signed-in player or the service may call are refused.
 create function pg_temp.said(f oid) returns text language sql as $$
-  select regexp_replace(regexp_replace(regexp_replace(pg_get_functiondef(f), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g'), '''[^'']*''', '', 'g')
+  -- In one pass, so that whichever of a string and a comment starts first is the one taken out.
+  select regexp_replace(pg_get_functiondef(f), '''[^'']*''|--[^\n]*|/\*([^*]|\*+[^*/])*\*+/', '', 'g')
 $$;
 do $$
 declare
@@ -183,7 +184,7 @@ begin
   ), claim as (
     select f.oid, f.name from f where f.name = 'run_call' or f.said ~* '\mrequests\M'
     union
-    select f.oid, f.name from claim c join f on f.said ~* ('\m' || c.name || '\s*\(')
+    select f.oid, f.name from claim c join f on f.said ~* ('\m' || c.name || '"?\s*\(')
   )
   select array_agg(distinct c.name order by c.name) into own from claim c
   where has_function_privilege('authenticated', c.oid, 'execute') or has_function_privilege('service_role', c.oid, 'execute');
