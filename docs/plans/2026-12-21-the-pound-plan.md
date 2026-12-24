@@ -70,6 +70,11 @@ section 4). A refusal reads the caller's own rows or public ones.
 placement clears a shown class (Tasks 9 and 15); a gift to a drive pays whoever holds the mask (Task 4); the Pound page
 is on the glass, under the menu's Characters (Task 14); the three Acts are plain lines in the Pound's thread (Task 15).
 
+**The two waits** (`docs/plans/2026-12-23-pound-waits-plan.md`, 2026-12-23): a character given up can't be taken back for
+three days, and one that comes out of the Pound can't be given up for a week. That plan's PR 1 comes between PRs 8 and 9
+here. Its Tasks 2 and 3 are built inside PRs 12 and 13. The rules and words below are how the Pound reads where an instance
+sets no waits, which is how this plan's tests run.
+
 **After the lift** comes an optional PR with a plan of its own, `docs/plans/2026-12-21-the-pound-re-debut-plan.md`.
 
 ## Task 1. The settings, the duty and the agency's content
@@ -566,6 +571,8 @@ PR: 9, after 8
 **Files:** `supabase/migrations/0521_pound_reads.sql`, its SQL test, `supabase/tests/0305-veil-sweep.sql`,
 `supabase/tests/0320…` and `supabase/tests/e2e/0028-cold-read-budget.ts` where they list page functions.
 
+This PR follows PR 1 of the two waits' plan, so `my_characters` is copied with that plan's two columns in it.
+
 `my_letters` and `my_pound` are views on the caller's own rows. `log_page` gains `letters` and `pound`, each at most 200
 rows by its window, as its other sources are. Every page function that hands a screen `turns_announced` for the postbit
 hands it the placements of the same characters beside it, as `placements`, a list of `{"character", "at", "act"}`, oldest
@@ -729,6 +736,8 @@ face-down card's), `supabase/functions/act/core.ts`
 `engine/ui/log/useLog.ts`, `tools/check-web-reads.mjs`'s lists. Reads that have no grant yet are asked for only where the
 flag is lit.
 
+This PR also lays and builds Task 2 of `docs/plans/2026-12-23-pound-waits-plan.md` (its pack, `--pr 2`).
+
 Boundary: engine/ui/data/api.ts, engine/ui/data/fake.ts, engine/rules/actions.ts, engine/rules/test-instance.ts, engine/ui/test-world.tsx
 
 Spec:
@@ -784,6 +793,10 @@ Everything here reads `engineFlags.lit('the-pound', WHERE)`. The words are plain
 admin…", `NewCharacter`'s) read the flag too. The letter form warns that the ruling is public. By eye, in the PR: the owner
 sees the give-up dialog, a waiting character's panel in its three states, and the letter form, in light, dark and at phone
 width.
+
+This PR also lays and builds Task 3 of `docs/plans/2026-12-23-pound-waits-plan.md` (its pack, `--pr 3`), whose words take
+the place of "You can take it back while nobody has a letter in for it." where an instance sets the take-back wait. The
+owner's look covers its states too.
 
 Boundary: engine/ui/loaded.tsx, engine/ui/pound/Letter.tsx, engine/ui/log/lines.ts, engine/ui/data/api.ts, engine/ui/data/fake.ts, engine/ui/a11y.ts, engine/ui/test-world.tsx
 
@@ -928,7 +941,9 @@ Lifts: the-pound
 `NewCharacter.tsx` (the old full-roster words go), `engine/ui/glass/menu.ts` (the third argument goes, with an amendment to
 `engine/ui/glass/menu.acceptance.test.ts` for the tab's name and its two pages), `e2e/boards/10-roster.ts`,
 `instances/divided-world/guide/strategy-guide.md` (a short Pound section, written with the `gabes-voice` skill, its numbers
-read from the settings), the rehearsal's world, an e2e walk (give up, write as another player, take back).
+read from the settings), the rehearsal's world, an e2e walk (give up, write as another player, take back) in a
+world that sets no `poundWaits`, since Divided World's keep a character for three days. The Guide's section says both
+waits, in the words of section 7 of `docs/plans/2026-12-23-pound-waits-design.md`.
 
 Before it merges every by-eye check of this plan is answered. The owner approves in the PR the agency's name, its
 self-prompt, its stock lines, the Guide's section and the amendment.
@@ -971,5 +986,4 @@ Acceptance: `supabase/tests/0523-pound-opens.acceptance.sql`, `supabase/tests/05
   the card's return.
 - **A mask given up while something waits on it**: an open visit, an unread quiz, a poll, a gift box, a duel of Loser
   Leaves Town, a trade.
-- **Giving up and taking back again and again.** Each posts an Act. Whether that needs a limit is the owner's question, if
-  the thread shows it.
+- **Giving up and taking back again and again.** Each posts an Act. The two waits now limit it (2026-12-23).
