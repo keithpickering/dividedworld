@@ -130,12 +130,15 @@ describe('a takeover drawn from a rewind’s picture', () => {
     const post = await open(w);
     await pictured(post, 'hold');
     const picture = latest.hold!;
-    w.fake.signInAs(w.boss);
-    w.fake.seed.cardEnd(w.clock);
-    w.fake.signInAs(w.cy);
-    expect((await release(picture, w.old[0]!)).ok).toBe(false);
-    expect([...latest.hold!.released]).toEqual([]);
-    await act(async () => { w.fake.signInAs(w.boss); await w.fake.reverseCard(w.clock); w.fake.signInAs(w.cy); });
+    /* An admin ends the rewind, and the box is checked before the page has read of it. */
+    let answer: { readonly ok: boolean } | undefined;
+    await act(async () => {
+      w.fake.signInAs(w.boss);
+      expect((await w.fake.reverseCard(w.clock)).ok).toBe(true);
+      w.fake.signInAs(w.cy);
+      answer = await picture.release(w.old[0]!);
+    });
+    expect(answer!.ok).toBe(false);
     await waitFor(() => expect(latest.hold!.moment).toBeNull());
     expect([...latest.hold!.released]).toEqual([]);
   });

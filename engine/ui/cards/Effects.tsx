@@ -25,12 +25,15 @@
  * element is the box itself. The moment draws the same box. An effect that bends the words filters it (`setBend`); a History version draws no box.
  *
  * **A play's moment is playable** (docs/plans/2026-11-16-playable-moments-design.md; the frame is Moment.tsx). `MomentEffects` draws each play that `playsInMoment` says is drawn
- * (it has an effect, is no takeover, and where its rules have a surface or a drive the moment holds its past, which until issue #774 only a rewind's picture does; the engine names no card) and names the rest (`momentParts`). Each effect is the
+ * (it has an effect, is no takeover, and where its rules have a surface or a drive the moment holds its past, which until issue #774 only a rewind's picture does, a live rewind's picture drawing takeovers too; the engine names no card) and names the rest (`momentParts`). Each effect is the
  * live effect, started from the state it had then and run at the moment's own time (`EffectProps.moment`: null on a live post, `{ at }` in a moment), so it takes input, moves and
  * sounds as it does live; the reader is nobody in particular (`{ author: false, caster: false }`, the same for everyone), `save`, `release`, `give` and a surface's `draw` and `wash`
  * refuse without asking, `followed` and `holdScreen` do nothing, and no marks or wallet are handed in: nothing a reader does in a moment is saved or sent. Each effect's `show` reaches the
  * strip where the moment is drawn (`onView`), so its mark and Lens speak in the moment. `EffectProps.still` is now History's alone (`VersionEffects`, through `StillEffect`): a
  * writing card's tail drawn whole from one version's rows, with no input.
+ *
+ * **A takeover under a live rewind** (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3) is drawn from the picture and holds as on the post, so what a moment refuses it is given: who the reader is, the post's marks, `holdScreen`, the rewind's `release`
+ * and `panel` (`PicturedTakeover`). It stays around a moment shown from the Lens, as a live post's takeover does.
  */
 import { createPortal } from 'react-dom';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type MutableRefObject, type ReactNode } from 'react';

@@ -1,6 +1,6 @@
 /**
  * The pieces a live rewind brought back that stand outside a post's content area or over it (`EffectProps.brought`): one store for each row. The row's parts put their elements in as they draw them (the fold
- * bar, thread/FoldBar.tsx; the covers' hosts, thread/cover.tsx; the fill layers, thread/fill.tsx) and `PostEffects` reads them out for the rewind's own effect. The store is the row's and never a
+ * bar, thread/FoldBar.tsx; the covers' hosts, thread/cover.tsx; the fill layers, thread/fill.tsx; a takeover's panel under a rewind, Effects.tsx `PicturedTakeover`) and `PostEffects` reads them out for the rewind's own effect. The store is the row's and never a
  * post's, so a post shown in two places has each row's own elements; `FoldedRow` provides it. Everything is put and read in layout effects, so what is drawn into an element is there in the
  * frame the element is. Engine code: it names no card and no instance.
  */
