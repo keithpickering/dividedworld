@@ -193,6 +193,11 @@
   box-shadow: inset 0 calc(var(--kb-glass-line-mark) * -1) 0 0 var(--kb-glass-neon);
 }
 
+/* Under the high key each link stands on solid ground, as a tab does (tabs.css): its faint tint would leave its words on the bar's smoke. */
+:root[data-kb-contrast='high'] .kb-glass-menu-strip-link {
+  background: var(--kb-glass-pane-solid);
+}
+
 /*
  * The tabs step down as their count grows, as the boards draw them (board 37). The base rule gives a tab the `m` step of padding and the `label` tracking.
  * `many` (past five tabs) takes the `s` step (12px, where it was 13) and keeps the base's tracking. `most` (past eight) takes the `s` step too and the

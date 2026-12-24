@@ -36,12 +36,12 @@ const CLOSED = 'The Pound is closed right now. No letters can be sent.';
 const UNREAD = "That didn't load.";
 
 /** One page as it was read, and the cursor that began it. */
-interface Block { readonly from: PoundCursor | null; readonly masks: readonly PoundMask[] }
+interface Block { readonly start: PoundCursor | null; readonly masks: readonly PoundMask[] }
 
 /** The list as the page has it; `blocks` is null where the first read failed. */
 interface View { readonly doc: PoundDoc; readonly blocks: readonly Block[] | null; readonly next: PoundCursor | null; readonly loading: boolean; readonly failed: boolean }
 
-const listOf = (page: PoundPage | null) => ({ blocks: page === null ? null : [{ from: null, masks: page.masks }], next: page?.next ?? null });
+const listOf = (page: PoundPage | null) => ({ blocks: page === null ? null : [{ start: null, masks: page.masks }], next: page?.next ?? null });
 const fresh = (doc: PoundDoc): View => ({ doc, ...listOf(doc.page), loading: false, failed: false });
 
 /** The rows in order, none twice. */
@@ -116,7 +116,7 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
   /* A new document (a reload the router made) starts the page over. */
   if (view.doc !== doc) setView(fresh(doc));
   /* The row whose letter is open, as it was when its button was pressed, so no read under the dialog changes what it says. */
-  const [writing, setWriting] = useState<{ readonly mask: PoundMask; readonly from: PoundCursor | null } | null>(null);
+  const [writing, setWriting] = useState<{ readonly mask: PoundMask; readonly start: PoundCursor | null } | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const none = useRef<HTMLParagraphElement>(null);
   /* One generation for each page, by where it begins, so a newer read of it, a new document or an unmount drops an older one's answer. */
@@ -157,7 +157,7 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
       const had = new Set(drawn.current.map((m) => m.id));
       /* The button goes with the last page: focus is on the first row it brought, or the last row where it brought none. */
       if (page.next === null) setFocus({ id: (page.masks.find((m) => !had.has(m.id)) ?? drawn.current.at(-1))?.id ?? null });
-      setView((v) => ({ ...v, blocks: [...(v.blocks ?? []), { from, masks: page.masks }], next: page.next, loading: false, failed: false }));
+      setView((v) => ({ ...v, blocks: [...(v.blocks ?? []), { start: from, masks: page.masks }], next: page.next, loading: false, failed: false }));
     } catch {
       if (mine === life.current) setView((v) => ({ ...v, loading: false, failed: true }));
     } finally {
@@ -180,13 +180,13 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
     const held = document.activeElement?.closest<HTMLElement>('[data-kb-mask]')?.dataset.kbMask;
     setView((v) => {
       if (v.blocks === null) return v;
-      const last = v.blocks.at(-1)?.from === from;
-      return { ...v, blocks: v.blocks.map((b) => (b.from === from ? { from, masks: reread(b.masks, found) } : b)), next: last && found.next === null ? null : v.next };
+      const last = v.blocks.at(-1)?.start === from;
+      return { ...v, blocks: v.blocks.map((b) => (b.start === from ? { start: from, masks: reread(b.masks, found) } : b)), next: last && found.next === null ? null : v.next };
     });
     /* The row with focus has left: focus goes to the row that took its place. */
     const at = was.findIndex((m) => m.id === held);
     if (at < 0) return;
-    const block = view.blocks?.find((b) => b.from === from);
+    const block = view.blocks?.find((b) => b.start === from);
     const stays = new Set(block ? reread(block.masks, found).map((m) => m.id) : []);
     const leaves = (m: PoundMask) => block?.masks.some((x) => x.id === m.id) === true && !stays.has(m.id);
     if (!leaves(was[at]!)) return;
@@ -200,18 +200,18 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
     setView((v) => ({ ...v, blocks: v.blocks?.map((b) => ({ ...b, masks: b.masks.map((m) => (m.id === id && m.file === null ? { ...m, file: { closesAt, full: false } } : m)) })) ?? null }));
   };
 
-  const write = (mask: PoundMask) => setWriting({ mask, from: view.blocks?.find((b) => b.masks.some((m) => m.id === mask.id))?.from ?? null });
+  const write = (mask: PoundMask) => setWriting({ mask, start: view.blocks?.find((b) => b.masks.some((m) => m.id === mask.id))?.start ?? null });
   /*
    * The page to read again, asked for from an effect and not the press: the dialog gives focus back as it closes (modal.tsx), and a read that answered before that would find focus
    * nowhere, then leave it on a button it is about to take away.
    */
-  const [closed, setClosed] = useState<{ readonly from: PoundCursor | null } | null>(null);
+  const [closed, setClosed] = useState<{ readonly start: PoundCursor | null } | null>(null);
   useEffect(() => {
-    if (closed !== null) void again(closed.from);
+    if (closed !== null) void again(closed.start);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each close, with the rows as that render has them
   }, [closed]);
   const close = () => {
-    setClosed({ from: writing!.from });
+    setClosed({ start: writing!.start });
     setWriting(null);
   };
 
@@ -239,7 +239,7 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
       {writing !== null && (
         <Letter
           key={writing.mask.id} character={writing.mask.id} mask={writing.mask} onClose={close}
-          onSent={(closesAt) => sent(writing.mask.id, writing.from, closesAt)}
+          onSent={(closesAt) => sent(writing.mask.id, writing.start, closesAt)}
           returnFocusTo={() => linkIn(list.current, writing.mask.id) ?? list.current?.querySelector<HTMLElement>('a') ?? none.current}
         />
       )}
