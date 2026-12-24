@@ -66,9 +66,11 @@ jobs:
       # Every test's duration and outcome on this shard (playwright.config.ts's json reporter), on a pass as well, and the
       # assignment too (assigned.json, the tests this shard was given). `node tools/e2e-cost.mjs --refresh` reads both to
       # re-price the manifest (issue #1166). Once Playwright runs, globalTimeout means a shard always writes its file, so a missing one is an error.
+      # overwrite: release.yml's prices job gathers these, and a re-run shard's must replace the last attempt's (sql.yml says why, R19).
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: e2e-timings-${{ matrix.shard }}
           path: e2e/report/timings/
           if-no-files-found: error
+          overwrite: true

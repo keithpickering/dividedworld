@@ -88,12 +88,17 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:pg@localhost:5432/postgres
       # The shard's own report, on a failure as well: sql-total reads every shard's and fails on one that is missing.
+      # overwrite: a re-run keeps every earlier attempt's artifacts, and the download takes the highest id of a name, which is not
+      # always the newest (#1256). So the upload deletes the report it replaces, and a shard not re-run keeps the one it has
+      # (tools/check-release-workflows.mjs, R19). The old one still stands if the delete fails, or if a re-run ends before this step:
+      # sql-total's last step reads the shards' own result, so an old pass never hides a new failure.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: sql-report-${{ matrix.shard }}
           path: sql-report-${{ matrix.shard }}.json
           if-no-files-found: error
+          overwrite: true
   # The split cannot lose a file: this reads every shard's report and fails unless every file on disk ran, and it fails
   # when a shard was cancelled or never uploaded. It runs when a shard failed (always()), but not for a draft, as the
   # shards do not. It needs no database, only the repository's dependencies (tools/test-sql.mjs imports the web-reads
