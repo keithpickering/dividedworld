@@ -5,7 +5,7 @@
  * built site has no `data:` sound; this holds the rule itself, file by file.
  */
 import { describe, expect, test } from 'vitest';
-import { buildOptions } from './vite.config.ts';
+import { buildOptions, splashPaths } from './vite.config.ts';
 
 type Limit = (file: string) => boolean | undefined;
 const built = () => buildOptions() as { assetsInlineLimit: Limit; outDir: string; emptyOutDir: boolean };
@@ -45,5 +45,13 @@ describe('the build', () => {
   test('goes to dist, emptied first', () => {
     expect(built().outDir).toBe('dist');
     expect(built().emptyOutDir).toBe(true);
+  });
+});
+
+describe('the splash\'s glass paths', () => {
+  test('hold a flagged page where the mode lights it, and not where the build is deployed', () => {
+    expect(splashPaths('e2e')).toContain('/pound');
+    expect(splashPaths('production')).not.toContain('/pound');
+    expect(splashPaths('production')).toContain('/characters');
   });
 });

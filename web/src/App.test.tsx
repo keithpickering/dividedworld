@@ -237,6 +237,14 @@ for (const path of ['/characters', '/characters/new', '/characters/edit', '/sett
 }
 
 /* The bar's tabs come once the session is read, which a page drawn signed out (Season) can beat, so a test that reads a tab finds it. */
+test('/pound is the Pound\'s page on the glass, where the flag is lit', async () => {
+  window.history.pushState(null, '', '/pound');
+  const fake = createFake({ instance, settings: fallbackSettings });
+  seedDemo(fake);
+  render(<App api={fake} />);
+  expect(await screen.findByRole('heading', { level: 1, name: 'The Pound' })).toBeInTheDocument();
+});
+
 test('/season is drawn on the glass with no board panel, and its menu bar tab is the current page', async () => {
   window.history.pushState(null, '', '/season');
   const fake = createFake({ instance, settings: fallbackSettings });
