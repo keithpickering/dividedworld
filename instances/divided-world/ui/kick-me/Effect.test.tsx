@@ -7,9 +7,12 @@ import { act, cleanup } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
+import { landingsOf } from '../../../../engine/ui/cards/landings.ts';
+import { createPlays } from '../../../../engine/ui/cards/plays.ts';
 import type { CardPlay, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import type { Act, Tally } from '../../../../engine/ui/data/api.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
+import { ThreadCtx, type ThreadContext } from '../../../../engine/ui/thread/context.ts';
 import manifest from './art/manifest.json';
 import { KickMeEffect, signHeight } from './Effect.tsx';
 import { impactPoint, releaseFrames, signFrames } from './sheets.ts';
@@ -508,5 +511,238 @@ describe('the kick', () => {
     await flush();
     unmount();
     expect(released).toHaveBeenCalledWith('km1', 2, 0, 'kick2');
+  });
+});
+
+describe('a kick and the landing of the card that kicked', () => {
+  const FPS = manifest.sheets.kick2.fps, STEP = 1000 / FPS;
+  const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const strip = () => sign().style.backgroundImage;
+  const KICK_MS = STEP * (manifest.sheets.kick1.frames + 2);
+  const held: boolean[] = [];
+  const holding = () => held.at(-1) === true;
+  let store: ReturnType<typeof createPlays>;
+  let show: (s: { id?: string; ends?: string; handedOut?: number; around?: 'none' | 'one' | 'two' | 'gone' }) => void = () => {};
+
+  /** The sign on a thread's post, wrapped by nothing, by one effect or by another, or not drawn: a change of what is around it draws the sign afresh, as a card landing outside it does. */
+  function Thread({ moment, place }: { moment: boolean; place: 'thread' | 'origin' }) {
+    const [state, setState] = useState<{ id: string; ends?: string; handedOut: number; around: 'none' | 'one' | 'two' | 'gone' }>({ id: 'km1', handedOut: 0, around: 'none' });
+    show = (s) => setState((was) => ({ ...was, ...s }));
+    const props = {
+      covered: false, post, plays: [play({ id: state.id, ...(state.ends ? { ends: state.ends } : {}), ...(state.handedOut > 0 ? { handedOut: state.handedOut } : {}) })], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place, reach: 'post', still: false,
+      moment: moment ? { at: Date.parse('2026-10-30T12:00:00Z') } : null, show: () => {}, settling: () => {}, obscure: () => {}, followed: () => {}, ink: NO_INK, holdScreen: () => {}, holdLandings: hold, marks: null,
+      save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p data-kb-words>The words of the post.</p>,
+    } as unknown as EffectProps;
+    const effect = <KickMeEffect {...props} />;
+    const drawn = state.around === 'none' ? effect : state.around === 'one' ? <div>{effect}</div> : state.around === 'two' ? <section>{effect}</section> : null;
+    const ctx = (place === 'origin' ? { plays: createPlays(), originPlays: store } : { plays: store }) as unknown as ThreadContext;
+    return <ThreadCtx.Provider value={ctx}><div className="kb-act-main" data-kb-content-area>{drawn}</div></ThreadCtx.Provider>;
+  }
+  const hold = (on: boolean) => { held.push(on); };
+  const thread = async ({ moment = false, place = 'thread' as 'thread' | 'origin' } = {}) => {
+    const view = renderInWorld(<Thread moment={moment} place={place} />);
+    await flush();
+    landings().join('p1', { homes: [], rank: 0 });
+    landings().framed('p1', true);
+    return view;
+  };
+  const landings = () => landingsOf(store);
+  /** The kicker is thrown, and its landing shuts: the count grows and the sign is drawn afresh inside the kicker's effect. */
+  const kickerLands = (id: string, handedOut: number, around: 'one' | 'two') => {
+    act(() => { landings().arrive({ play: id, home: 'p1', beyond: false }); });
+    act(() => { landings().shut('p1'); show({ handedOut, around }); });
+  };
+  const landingEnds = () => { act(() => { landings().open('p1'); }); act(() => { landings().done('p1'); }); };
+
+  beforeEach(() => { vi.useFakeTimers(); store = createPlays(); held.length = 0; });
+
+  test.each(['thread', 'origin'] as const)('a sign drawn afresh as the kicker lands (%s) shows the stage it had until the landing is over, then plays the kick', async (place) => {
+    await thread({ place });
+    expect(frameOf()).toBe(0);
+    kickerLands('k1', 1, 'one');
+    expect(strip(), 'the painted strip is taken over with it, so the stand-in never flashes').toContain('blob:rest');
+    await later(300);
+    expect(frameOf(), 'under the landing the sign is as it was').toBe(0);
+    /* The effect's code loads, and the sign is drawn afresh once more. */
+    act(() => show({ around: 'two' }));
+    await later(300);
+    expect(frameOf()).toBe(0);
+    expect(asked).not.toHaveBeenCalledWith('km1', 1, 0, 'kick1');
+    landingEnds();
+    await later(STEP);
+    expect(strip()).toContain('blob:kick1');
+    await later(KICK_MS);
+    expect(strip()).toContain('blob:rest');
+    expect(frameOf()).toBe(1);
+    expect(hub.play.mock.calls.filter(([k]) => k === 'kick-me.thud')).toHaveLength(1);
+  });
+
+  test('the sign holds the next landing from the moment a kick is owed until it has played', async () => {
+    await thread();
+    expect(holding()).toBe(false);
+    kickerLands('k1', 1, 'one');
+    await later(50);
+    expect(holding()).toBe(true);
+    landingEnds();
+    await later(STEP * 2);
+    expect(strip()).toContain('blob:kick1');
+    expect(holding()).toBe(true);
+    await later(KICK_MS);
+    expect(frameOf()).toBe(1);
+    expect(holding()).toBe(false);
+  });
+
+  test('a landing skipped by a press does not let the next one start before its kick has played', async () => {
+    await thread();
+    act(() => { landings().arrive({ play: 'k1', home: 'p1', beyond: false }); });
+    await flush();
+    expect(holding(), 'held while the kicker flies, before its cast is counted').toBe(true);
+    /* The press opens the landing and ends it in one go, and the count grows with it. */
+    act(() => { landings().open('p1'); landings().done('p1'); show({ handedOut: 1 }); });
+    await flush();
+    expect(held.slice(held.indexOf(true)), 'never let go between').not.toContain(false);
+    await later(KICK_MS);
+    expect(frameOf()).toBe(1);
+    expect(holding()).toBe(false);
+  });
+
+  test('a sign drawn afresh after the boot has landed does not play that kick again', async () => {
+    await thread();
+    act(() => show({ handedOut: 1 }));
+    await flush();
+    await later(STEP * (manifest.sheets.kick1.impact + 2));
+    expect(hub.play).toHaveBeenCalledWith('kick-me.thud');
+    expect(strip()).toContain('blob:kick1');
+    act(() => show({ around: 'one' }));
+    await flush();
+    expect(strip()).toContain('blob:rest');
+    expect(frameOf()).toBe(1);
+    await later(KICK_MS);
+    expect(hub.play.mock.calls.filter(([k]) => k === 'kick-me.thud')).toHaveLength(1);
+  });
+
+  test('a sign that was not on the page as it was kicked replays nothing', async () => {
+    await thread();
+    act(() => show({ around: 'gone' }));
+    act(() => show({ handedOut: 2, around: 'one' }));
+    await flush();
+    expect(frameOf()).toBe(2);
+    await later(KICK_MS);
+    expect(asked.mock.calls.every(([, , , sheet]) => sheet === 'rest')).toBe(true);
+    expect(holding()).toBe(false);
+  });
+
+  test('a sign shown as it stood takes nothing from a live one, and holds no landing', async () => {
+    await thread();
+    renderInWorld(<Host plays={[play({ handedOut: 2 })]} tally={null} moment />);
+    await flush();
+    const both = [...document.querySelectorAll<HTMLElement>('.dw-kick-frame')];
+    expect(both.map((el) => Math.round((parseFloat(el.style.backgroundPosition) / 100) * 3))).toEqual([0, 2]);
+    cleanup();
+    held.length = 0;
+    await thread({ moment: true });
+    act(() => show({ handedOut: 1 }));
+    await flush();
+    expect(frameOf()).toBe(1);
+    expect(held).not.toContain(true);
+  });
+
+  test('a live sign takes nothing from one shown as it stood', async () => {
+    renderInWorld(<Host plays={[play()]} tally={null} moment />);
+    await flush();
+    mount({ plays: [play({ handedOut: 2 })] });
+    await flush();
+    await later(STEP);
+    const both = [...document.querySelectorAll<HTMLElement>('.dw-kick-frame')];
+    expect(both.map((el) => Math.round((parseFloat(el.style.backgroundPosition) / 100) * 3))).toEqual([0, 2]);
+    expect(asked.mock.calls.every(([, , , sheet]) => sheet === 'rest')).toBe(true);
+  });
+
+  test('a sign takes nothing from another sign on the page', async () => {
+    mount({ plays: [play()] });
+    await flush();
+    mount({ plays: [play({ id: 'km2', handedOut: 2 })] });
+    await flush();
+    await later(STEP);
+    const both = [...document.querySelectorAll<HTMLElement>('.dw-kick-frame')];
+    expect(both.map((el) => Math.round((parseFloat(el.style.backgroundPosition) / 100) * 3))).toEqual([0, 2]);
+    expect(asked.mock.calls.every(([, , , sheet]) => sheet === 'rest')).toBe(true);
+  });
+
+  test('a sign that takes the place of an older one on the post starts at its own stage, and hands that on when it is drawn afresh', async () => {
+    await thread();
+    act(() => show({ id: 'km2', handedOut: 1 }));
+    await flush();
+    await later(STEP);
+    expect(frameOf(), 'its own stage, with no kick from the older one\'s').toBe(1);
+    expect(asked.mock.calls.every(([, , , sheet]) => sheet === 'rest')).toBe(true);
+    kickerLands('k1', 2, 'one');
+    await later(300);
+    expect(frameOf(), 'under the landing it is as it was').toBe(1);
+  });
+
+  test('a kick shown at once, as its sheet did not load, is not played by the sign drawn afresh after it', async () => {
+    await thread();
+    asked.mockImplementation(async (_p, _k, _b, sheet) => (sheet === 'rest' ? 'blob:rest' : null));
+    act(() => show({ handedOut: 1 }));
+    await flush();
+    expect(frameOf()).toBe(1);
+    asked.mockImplementation(async (_p, _k, _b, sheet) => `blob:${sheet}`);
+    asked.mockClear();
+    act(() => show({ around: 'one' }));
+    await flush();
+    await later(STEP);
+    expect(frameOf()).toBe(1);
+    expect(asked.mock.calls.every(([, , , sheet]) => sheet === 'rest')).toBe(true);
+  });
+
+  test('the wait for a sheet that never came ends with its kick: a newer kick is not taken back by it', async () => {
+    await thread();
+    asked.mockImplementation((_p, _k, _b, sheet) => (sheet === 'kick1' ? new Promise(() => {}) : Promise.resolve(`blob:${sheet}`)));
+    act(() => show({ handedOut: 1 }));
+    await later(1000);
+    act(() => show({ handedOut: 2 }));
+    await later(KICK_MS);
+    expect(frameOf()).toBe(2);
+    asked.mockClear();
+    await later(4000);
+    expect(frameOf()).toBe(2);
+    expect(asked, 'the second kick is not played again').not.toHaveBeenCalled();
+  });
+
+  test.each(['a landing is on the post', 'a kick is playing'] as const)('a sign whose time runs out while %s lets the next landing go', async (when) => {
+    const { fake } = await thread();
+    act(() => show({ ends: new Date(fake.clock.now() + 200).toISOString() }));
+    if (when === 'a kick is playing') act(() => show({ handedOut: 1 }));
+    else act(() => { landings().arrive({ play: 'k1', home: 'p1', beyond: false }); });
+    await later(100);
+    expect(holding()).toBe(true);
+    fake.clock.advance(300);
+    await later(200);
+    expect(document.querySelector('.dw-kick'), 'the sign is gone').toBeNull();
+    expect(holding(), 'and holds nothing').toBe(false);
+  });
+
+  test('a kick whose sheet never comes goes to its new stage after a while and lets the next landing go', async () => {
+    await thread();
+    asked.mockImplementation((_p, _k, _b, sheet) => (sheet === 'rest' ? Promise.resolve('blob:rest') : new Promise(() => {})));
+    act(() => show({ handedOut: 1 }));
+    await later(3900);
+    expect(frameOf()).toBe(0);
+    expect(holding()).toBe(true);
+    await later(200);
+    expect(frameOf()).toBe(1);
+    expect(holding()).toBe(false);
+  });
+
+  test('a kick that has begun is not cut short by that wait', async () => {
+    await thread();
+    let answer: (u: string) => void = () => {};
+    asked.mockImplementation((_p, _k, _b, sheet) => (sheet === 'rest' ? Promise.resolve('blob:rest') : new Promise((r) => { answer = r; })));
+    act(() => show({ handedOut: 1 }));
+    await later(3900);
+    await act(async () => { answer('blob:kick1'); });
+    await later(150);
+    expect(strip()).toContain('blob:kick1');
   });
 });
