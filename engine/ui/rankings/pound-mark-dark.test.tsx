@@ -4,7 +4,7 @@
 import { cleanup, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { LoadedSeason } from '../loaded.tsx';
-import { adoptionInstance, poundWorld } from '../pound-world.ts';
+import { adoptionInstance, poundWorld } from '../test-pound-world.ts';
 import { renderIn } from '../test-world.tsx';
 
 vi.mock('../where.ts', () => ({ WHERE: 'deployed' }));

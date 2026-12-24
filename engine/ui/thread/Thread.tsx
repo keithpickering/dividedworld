@@ -26,7 +26,7 @@
  * Message column head over side-by-side posts.
  *
  * Cost: a page is one read of the Acts, one each of its characters, stats, standings, reveals,
- * turns and tallies for the characters and Acts it holds, never one per post; a character that
+ * turns, placements and tallies for the characters and Acts it holds, never one per post; a character that
  * first appears live costs the same, once. Tallies live in a keyed store, so a storm of them
  * re-renders the posts it lands on and not the page.
  */
@@ -234,12 +234,14 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     await Promise.all(wanted.map((id) => asked.current.get(id)));
   }, [api, placedLive]);
 
+  const heldAct = useCallback((id: Id) => feedRef.current.shown.get(id) ?? feedRef.current.held.get(id), []);
+
   /*
-   * An adoption heard live (a placement that placed the character; one that chose nobody changes no class): a class the adopted character had revealed before it is no longer said on its postbit (`reveals`). The character is the author of the give-up the placement rules on, read by id through the
-   * batching loader, so a give-up on another page is found too.
+   * An adoption heard live (a placement that placed the character; one that chose nobody changes no class): a class the adopted character had revealed before it is no longer said on its postbit (`reveals`). The character is the author of the give-up the placement rules on: taken from the thread's own Acts,
+   * where a failed read cannot lose it, or else read by id through the batching loader, so a give-up on another page is found too.
    */
   const adopted = useCallback(async (giveUp: Id, at: string): Promise<void> => {
-    const mask = (await actLoader(api).ask(giveUp))?.character;
+    const mask = (heldAct(giveUp) ?? await actLoader(api).ask(giveUp))?.character;
     if (!mask) return;
     const was = heardPlaced.current.get(mask);
     if (was === undefined || Date.parse(at) > Date.parse(was)) heardPlaced.current.set(mask, at);
@@ -247,7 +249,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     if (!held?.revealed || Date.parse(held.revealed.at) >= Date.parse(at)) return;
     people.current.set(mask, { ...held, revealed: null });
     bump((n) => n + 1);
-  }, [api]);
+  }, [api, heldAct]);
 
   /*
    * An Act heard live, as it bears on its author's entrance (the debut band design, section 4), once its author is held. An author held as not entered enters by their first post or spin, which then draws
@@ -1254,7 +1256,6 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   }, [nestedBy, putNested]);
   const catchUp = useCallback(() => askCatchUp.current(), []);
   const underOf = useCallback((id: Id) => nestedBy(id)?.parent, [nestedBy]);
-  const heldAct = useCallback((id: Id) => feedRef.current.shown.get(id) ?? feedRef.current.held.get(id), []);
   const canReply = systemBoard === false;
   /* The HUD's Reveal starts on this thread, except on The System's board (and until the board is known), where a meta act is not made. It is cleared when the screen goes. */
   useShowOpenThread(systemBoard === false && feed.summary ? { id: thread, title: feed.summary.title, board: feed.summary.board } : null);

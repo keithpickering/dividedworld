@@ -149,7 +149,7 @@ function Body({ act, name, spoken, person, editing, own, onEdit, onDone, marks, 
       return (
         <>
           <PoundPost act={act} name={name} />
-          <Reactions act={act.id} author={act.kind === 'placement' ? null : act.character} authorName={spoken} tallies={tallies} mine={mine} />
+          <Reactions act={act.id} author={act.character} authorName={spoken} tallies={tallies} mine={mine} />
         </>
       );
     case 'tally':

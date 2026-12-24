@@ -5,7 +5,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import type { Act, ReachListener, ThreadListener } from '../data/api.ts';
 import { LoadedThread } from '../loaded.tsx';
-import { adoptionInstance, poundWorld } from '../pound-world.ts';
+import { adoptionInstance, poundWorld } from '../test-pound-world.ts';
 import { renderIn, tapThread } from '../test-world.tsx';
 
 afterEach(() => { cleanup(); });
@@ -97,6 +97,26 @@ describe('the Pound in a thread', () => {
     expect(revealedIn(1)).not.toBeNull();
   });
 
+  test('a give-up and a take-back are reacted to by another player and not by their own, and a ruling by both', async () => {
+    const w = poundWorld();
+    const pound = await w.giveUp();
+    w.fake.signInAs(w.giver);
+    expect((await w.fake.reclaim(w.mask)).ok).toBe(true);
+    w.fake.clock.advance(60_000);
+    w.fake.closeFile(w.mask, 'nobody', undefined, 'No takers.');
+    const kinds = (await w.fake.acts(pound, 1, 20)).map((a) => [a.kind, a.seq!] as const);
+    const reactable = async (account: string) => {
+      w.fake.signInAs(account);
+      const view = open(w, pound);
+      await screen.findByText('Nobody was chosen for Spritey.');
+      const out = kinds.filter(([, seq]) => within(article(seq)).queryByRole('button', { name: /^React/u }) !== null).map(([kind]) => kind);
+      view.unmount();
+      return out.sort();
+    };
+    expect(await reactable(w.giver)).toEqual(['placement']);
+    expect(await reactable(w.viewer)).toEqual(['give_up', 'placement', 'reclaim']);
+  });
+
   test('nobody chosen, landing live, leaves "Revealed:" on the waiting mask\'s postbit', async () => {
     const w = poundWorld();
     const pound = await w.giveUp();
@@ -174,6 +194,107 @@ describe('the Pound in a thread', () => {
     seen.disconnect();
     expect(asked).not.toContain(gave.id);
     expect(waited).toBe(false);
+  });
+
+  test('an adoption heard live clears the class from the give-up on the page, though a read of it fails', async () => {
+    const w = poundWorld();
+    const pound = await w.giveUp();
+    const tap = tapThread(w.fake);
+    open(w, pound);
+    await screen.findByText('Spritey was given up to the Pound.');
+    w.place();
+    const placed = (await w.fake.acts(pound, 1, 20)).find((a) => a.kind === 'placement')!;
+    w.fake.actsById = async () => { throw new Error('the read failed'); };
+    await act(async () => { tap().onAct?.(placed); });
+    await screen.findByText('Spritey was adopted.');
+    await waitFor(() => expect(revealedIn(1)).toBeNull());
+  });
+
+  /** The Pound with a placement on the page and its give-up on another one, and `actsById` answered by `answer`. */
+  const adoptionAlone = async (answer: (read: () => Promise<readonly Act[]>) => Promise<readonly Act[]>) => {
+    const w = poundWorld();
+    const pound = await w.giveUp();
+    w.place();
+    const acts = await w.fake.acts(pound, 1, 20);
+    const gave = acts.find((a) => a.kind === 'give_up')!;
+    const placed = acts.find((a) => a.kind === 'placement')!;
+    const page = (await w.fake.threadPage(pound, { page: 1 }, 20, []))!;
+    w.fake.threadPage = async () => ({ ...page, acts: page.acts.filter((a) => a.id === placed.id) });
+    const actsById = w.fake.actsById.bind(w.fake);
+    w.fake.actsById = (ids) => (ids.includes(gave.id) ? answer(() => actsById(ids)) : actsById(ids));
+    open(w, pound);
+    return placed.seq!;
+  };
+  /** The words of a post a reader is given: what is not hidden from them. */
+  const heard = (seq: number) => {
+    const area = article(seq).querySelector('[data-kb-content-area]')!.cloneNode(true) as HTMLElement;
+    for (const hidden of area.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+    return area.textContent;
+  };
+
+  test('a placement whose give-up cannot be read says a character was adopted', async () => {
+    const seq = await adoptionAlone(async () => { throw new Error('the read failed'); });
+    await screen.findByText('A character was adopted.', { ignore: '[aria-hidden="true"] *' });
+    await waitFor(() => expect(heard(seq)).toContain('A character was adopted.'));
+  });
+
+  test('while the give-up is being read a reader is told nothing, and then the sentence with its name', async () => {
+    let answer!: () => void;
+    const answered = new Promise<void>((done) => { answer = done; });
+    const seq = await adoptionAlone(async (read) => { await answered; return read(); });
+    await waitFor(() => expect(article(seq).querySelector('.kb-pound-wait')).not.toBeNull());
+    expect(heard(seq)).not.toContain('adopted');
+    expect(heard(seq)).not.toContain('Off you go.');
+    await act(async () => { answer(); });
+    await waitFor(() => expect(heard(seq)).toContain('Spritey was adopted.'));
+  });
+
+  test('a reveal made after an adoption heard live shows when its author is read', async () => {
+    const w = poundWorld();
+    await w.giveUp();
+    w.place();
+    const placed = await read(w, (await w.fake.placements([w.mask]))[0]!.act);
+    const tap = tapThread(w.fake);
+    open(w, w.thread);
+    await screen.findByText('first');
+    await act(async () => { tap().onAct?.({ ...placed, seq: null }); });
+    w.fake.clock.advance(60_000);
+    w.fake.seed.reveal(w.mask, w.thread, { at: w.fake.now() });
+    const live = await read(w, w.fake.seed.post(w.thread, w.mask, 'back again', { at: w.fake.now() }));
+    await act(async () => { tap().onAct?.(live); });
+    await screen.findByText('back again');
+    await waitFor(() => expect(within(article(live.seq!)).queryByText(/^Revealed:/u)).not.toBeNull());
+  });
+
+  test('a reveal made after an adoption heard live shows when the page is read again', async () => {
+    const w = poundWorld();
+    const pound = await w.giveUp();
+    const joins: (() => void)[] = [];
+    let live: ThreadListener | undefined;
+    const [thread, reach] = [w.fake.subscribeThread.bind(w.fake), w.fake.subscribeReach.bind(w.fake)];
+    w.fake.subscribeThread = (t, l) => { live = l; joins.push(() => l.onJoined?.()); return thread(t, l); };
+    w.fake.subscribeReach = (l: ReachListener) => { joins.push(() => l.onJoined?.()); return reach(l); };
+    open(w, pound);
+    await screen.findByText('Spritey was given up to the Pound.');
+    w.place();
+    const placed = (await w.fake.acts(pound, 1, 20)).find((a) => a.kind === 'placement')!;
+    await act(async () => { live!.onAct?.(placed); });
+    await waitFor(() => expect(revealedIn(1)).toBeNull());
+    w.fake.clock.advance(60_000);
+    w.fake.seed.reveal(w.mask, w.thread, { at: w.fake.now() });
+    let reads = 0;
+    const threadPage = w.fake.threadPage.bind(w.fake);
+    w.fake.threadPage = async (...args) => { const got = await threadPage(...args); reads++; return got; };
+    await act(async () => { for (const join of joins) join(); });
+    await waitFor(() => expect(reads).toBeGreaterThan(0));
+    await act(async () => {});
+    /* As above: a later post of this thread draws what the read put in the stores. */
+    w.fake.signInAs(w.viewer);
+    expect((await w.fake.giveUp(w.other)).ok).toBe(true);
+    const next = (await w.fake.acts(pound, 1, 20)).find((a) => a.kind === 'give_up' && a.character === w.other)!;
+    await act(async () => { live!.onAct?.(next); });
+    await screen.findByText('Gloomba was given up to the Pound.');
+    await waitFor(() => expect(revealedIn(1)).not.toBeNull());
   });
 
   test.each([

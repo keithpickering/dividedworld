@@ -251,7 +251,7 @@ export function PoundPost({ act, name }: { readonly act: Act; readonly name: str
   return held ? <Adopted act={act} character={held.character} /> : <AdoptedRead act={act} giveUp={act.targetActId} />;
 }
 
-const PoundWait = ({ act }: { readonly act: Act }) => <div className="kb-pound-wait" aria-busy="true"><PoundLine act={act} name="A character" /></div>;
+const PoundWait = ({ act }: { readonly act: Act }) => <div className="kb-pound-wait" aria-busy="true" aria-hidden="true"><PoundLine act={act} name="A character" /></div>;
 
 function AdoptedRead({ act, giveUp }: { readonly act: Act; readonly giveUp: Id }) {
   const read = useKnownAct(giveUp);

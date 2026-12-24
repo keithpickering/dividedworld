@@ -6,7 +6,7 @@ import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import { LoadedProfile, LoadedSeason } from '../loaded.tsx';
 import { factsOf } from '../profile-edit/ProfilePreview.tsx';
-import { adoptionInstance, poundWorld } from '../pound-world.ts';
+import { adoptionInstance, poundWorld } from '../test-pound-world.ts';
 import { renderIn } from '../test-world.tsx';
 
 afterEach(() => { cleanup(); });

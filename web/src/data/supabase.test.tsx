@@ -4817,6 +4817,11 @@ describe('the Pound', () => {
     expect(h.to('placements_public')).toHaveLength(1);
   });
 
+  it('answers two placements that landed at once by their Acts, whichever the server sent first', async () => {
+    const h = harness((r) => (r.url.pathname === `${REST}/placements_public` ? rows([{ ...PLACED, act: D }, PLACED]) : empty(r)));
+    expect((await h.api.placements([B])).map((p) => p.act)).toEqual([C, D]);
+  });
+
   it('reads a page of the Pound from pound_page by its cursor', async () => {
     const mask = { id: B, name: 'Ann', pronouns: null, tagline: 'Woof', standing: 12, since: AT, file: { closes_at: '2026-12-02T10:00:00+00:00', full: true } };
     const h = harness((r) => (r.url.pathname.endsWith('/rpc/pound_page') ? json({ masks: [mask, { ...mask, id: C, file: null }, { ...mask, id: A, file: { ...mask.file, full: false } }], next: { at: AT, id: C } }) : undefined));
