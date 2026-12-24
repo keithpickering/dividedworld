@@ -11,6 +11,9 @@
  * One watcher serves the page, and what it is told of in a frame is read together and then written together, so a page of posts costs one layout and not one each. It is told only when a strip, what stands
  * after it in the row, or an area changes size: nothing here runs on a frame of its own. A value that has not changed is not written. What reads the reach is out of the flow, so writing it changes no size
  * the watcher watches.
+ *
+ * What moves an area and changes no size is told by whoever moves it, once the area is back: a landing shakes the area sideways while the strip above it stands still, and the mark it lands with appears
+ * inside the shake, so that measure is off by as much as the shake (`measureReach`, called by Landing.tsx).
  */
 import { rowOfStrip } from '../thread/fold.tsx';
 import { areaOfRow, unturned } from './body.ts';
@@ -78,6 +81,11 @@ function reachOver(area: HTMLElement): number {
     if (s.width > 0) reach = Math.max(reach, right - s.left);
   }
   return Math.ceil(reach);
+}
+
+/** Measures how far the marks reach over `area` again; nothing where no marks are over it. */
+export function measureReach(area: HTMLElement): void {
+  if (strips.has(area)) tellReaches(new Set([area]));
 }
 
 /** Tells `strip`'s cell its width, now and as it changes, until the returned function is called. */
