@@ -6,7 +6,10 @@ import { HiddenNoEdit, useMyHidden } from './Hidden.tsx';
 
 const mode = vi.hoisted(() => ({ where: 'dev' as 'dev' | 'deployed', read: vi.fn() }));
 vi.mock('../where.ts', () => ({ get WHERE() { return mode.where; } }));
-vi.mock('../context.tsx', () => ({ useKayfa: () => ({ api: { myHiddenVersion: mode.read } }) }));
+/* One api for every render, as the app's is: a new one each time would read again and hide a late answer. */
+const kayfa = vi.hoisted(() => ({ value: {} as object }));
+vi.mock('../context.tsx', () => ({ useKayfa: () => kayfa.value }));
+kayfa.value = { api: { myHiddenVersion: mode.read } };
 beforeEach(() => { mode.where = 'dev'; mode.read.mockReset(); });
 
 const SAID = "You can't edit this post. Only an admin can bring it back.";
