@@ -607,3 +607,87 @@ describe('a move, then every read, for both players', () => {
     assert.equal(error(await w.fake.react(before.posted.act, own2, 'fire')), 'your characters cannot react to each other');
   });
 });
+
+describe('a card an admin ends after the move', () => {
+  /** The ends each player is told of and reads in the log: the alert's sub (null for the caster), and the log's side. */
+  async function ends(w: World, play: string) {
+    const admin = w.account('admin');
+    w.fake.signInAs(admin);
+    const end = await w.fake.reverseCard(play);
+    assert.ok(end.ok, String(error(end)));
+    const read = async (who: string) => {
+      w.fake.signInAs(who);
+      return {
+        alerts: (await w.fake.alerts()).filter((a) => a.kind === 'cardEnded').map((a) => a.sub),
+        log: (await w.fake.log(null)).ended.filter((e) => e.play === play).map((e) => e.side),
+      };
+    };
+    return { giver: await read(w.giver), writer: await read(w.writer), other: await read(w.other) };
+  }
+  const caster = { alerts: [null], log: ['cast'] };
+  const target = { alerts: ['onYours'], log: ['onMine'] };
+  const nobody = { alerts: [], log: [] };
+
+  test('is told to the player who played it, though another player holds its character now', async () => {
+    const w = world();
+    w.fake.seed.cards(w.giver, { splat: 1 });
+    const post = w.fake.seed.thread('general', w.theirs, 'T', 'Words.').act;
+    w.fake.signInAs(w.giver);
+    const played = await w.fake.playCard('splat', w.mask, post, {}, '');
+    assert.ok(played.ok, String(error(played)));
+    tick(w);
+    await move(w);
+    assert.deepEqual(await ends(w, (played as { value: { id: string } }).value.id), { giver: caster, writer: nobody, other: target });
+  });
+
+  test('is told, for one played on its post, to the player who holds the character at the end', async () => {
+    const w = world();
+    const post = w.fake.seed.thread('general', w.mask, 'T', 'Words.').act;
+    const play = w.fake.seed.card(w.theirs, post, 'splat');
+    tick(w);
+    await move(w);
+    assert.deepEqual(await ends(w, play), { giver: nobody, writer: target, other: caster });
+  });
+
+  test('is told, for a lockout whose back was set before the move and sprung after it, to the player who set the back', async () => {
+    const w = world();
+    w.fake.seed.cards(w.giver, { lockback: 1 });
+    w.fake.seed.cards(w.other, { splat: 1 });
+    const post = w.fake.seed.thread('general', w.mask, 'T', 'Words.').act;
+    w.fake.signInAs(w.giver);
+    assert.equal(error(await w.fake.setCard('lockback', w.mask, post, {})), null);
+    tick(w);
+    await move(w);
+    w.fake.signInAs(w.other);
+    assert.equal(error(await w.fake.playCard('splat', w.theirs, post, {}, '')), null);
+    const spring = (await w.fake.characterActs(w.mask, ['spring'], { offset: 0, limit: 1 }))[0]!.id;
+    assert.deepEqual(await ends(w, spring), { giver: caster, writer: nobody, other: target });
+  });
+
+  test('is told, for a card landed from a present given before the move and opened after it, to the player who gave it', async () => {
+    const w = world();
+    w.fake.seed.cards(w.giver, { present: 1, splat: 1 });
+    const post = w.fake.seed.thread('general', w.theirs, 'T', 'Words.').act;
+    w.fake.signInAs(w.giver);
+    const box = await w.fake.playCard('present', w.mask, post, {}, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: 'splat', config: {}, how: 'spring' });
+    assert.ok(box.ok, String(error(box)));
+    tick(w);
+    await move(w);
+    w.fake.signInAs(w.other);
+    const opened = await w.fake.openGift(box.value.id);
+    assert.ok(opened.ok && opened.value.gift, String(error(opened)));
+    const told = await ends(w, opened.value.gift.id);
+    assert.deepEqual([told.giver.alerts, told.writer.alerts, told.other.alerts], [[null], [], ['onYours']]);
+  });
+});
+
+test('a quote by the character before the move is still told to the player it quoted, who holds the character now', async () => {
+  const w = world();
+  const writerly = w.fake.seed.character(w.writer, 'Writerly', 'a');
+  const { thread, act } = w.fake.seed.thread('general', writerly, 'T', 'Words.');
+  const quote = w.fake.seed.post(thread, w.mask, 'Quoting.', { quote: act });
+  tick(w);
+  await move(w);
+  w.fake.signInAs(w.writer);
+  assert.deepEqual((await w.fake.alerts()).filter((a) => a.kind === 'quote').map((a) => a.act), [quote]);
+});

@@ -848,6 +848,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       send(`account:${alert.account}`, 'alert', () => { for (const l of [...(accountListeners.get(alert.account) ?? [])]) l.onAlert?.(live); });
     }
   };
+  /** The back a spring, or the card it laid, came from; none for any other play. */
+  function setOf(play: ActRec): ActRec | undefined {
+    const spring = play.kind === 'spring' ? play : acts.get(String(play.payload.spring));
+    return spring && acts.get(String(spring.payload.set));
+  }
+  /** The account a play came from (play_payer, else holder_at the play, 0519): a back's setter, a present's giver, or who held the character as it was played. */
+  function playPayer(play: ActRec): Id | undefined {
+    const from = setOf(play) ?? play;
+    return giftsLanded.get(String(play.payload.opened))
+      ?? (from.character === null ? undefined : ownerAt(from.character, from.at, from.order));
+  }
   /**
    * The alerts an Act writes, read from the Act as `write_alert`'s callers do: a quote of a post, a card on a post, a character or a
    * thread, a gift to a drive's post, a drawing on a wall, and a card an admin ended, for the owner of what it landed on (the caster's player too, for the card ended).
@@ -862,7 +873,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const play = a.target === null ? undefined : acts.get(a.target);
       const caster = play?.character;
       const out: { account: Id; kind: 'cardEnded'; sub: 'onYours' | null; character: Id }[] = [];
-      const casterOwner = ownerOf(caster);
+      const casterOwner = play && playPayer(play);
       if (caster != null && casterOwner) out.push({ account: casterOwner, kind: 'cardEnded', sub: null, character: caster });
       if (play === undefined || (play.kind !== 'card' && play.kind !== 'spring')) return out;
       const reach = (play.payload.reach ?? 'post') as string;
@@ -3658,6 +3669,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const openedBoxes = new Set<Id>();
   /** Boxes an admin ended unopened: an open of one says it is over, in the words of an open of any ended box. */
   const endedBoxes = new Set<Id>();
+  /** Who gave the gift each open tried to land, by the open: the account the landed card came from. */
+  const giftsLanded = new Map<Id, Id>();
   /* The row of a box an admin ended, kept as gift_box keeps it (no row is updated or deleted), so the giver's own read of the box still names what was inside. */
   const endedGifts = new Map<Id, NonNullable<ReturnType<typeof gifts.get>>>();
   /**
@@ -3919,6 +3932,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return ok({ box: boxId, did: 'given', gift: null, why: null, inside });
     }
     const openId = uuid();
+    giftsLanded.set(openId, giver.id);
     /* A giver whose character waits casts nothing: the gift goes back, with no words to say why (0540). */
     const tried: Answer<Act> | { readonly ok: false; readonly error: null } = inPound(box.character!) ? { ok: false, error: null }
       : playCard(held.card!, box.character!, box.target, held.config, '', 'post', undefined, undefined, undefined, undefined, undefined, { account: giver, opened: openId, ...(held.tokens === undefined ? {} : { tokens: held.tokens }) });
@@ -6016,7 +6030,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
             const play = acts.get(e.target!);
             /* A lockedOut spring an admin ended (my_cards_ended, 0402): the setter's player reads it as 'cast', the locked character's player as 'onMine'; no one else does. */
             if (play?.kind === 'spring' && play.payload.did === 'lockedOut') {
-              const setter = heldThen(account, play.character, play);
+              const setter = heldThen(account, play.character, setOf(play) ?? play);
               const locked = typeof play.payload.locks === 'string' ? play.payload.locks : '';
               if (!setter && !heldThen(account, locked, e)) return [];
               const targetPost = acts.get(play.target ?? '');
