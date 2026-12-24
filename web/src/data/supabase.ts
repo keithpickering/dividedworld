@@ -128,6 +128,8 @@ const merged = <R extends Record<string, unknown>>(rows: readonly R[], column: k
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** How long after each try of a press with no answer the next one is posted: about ten seconds in all. */
 const RESEND_WAITS = [1000, 2000, 3000, 4000];
+/** No copy of a press is posted from this long after it, however slowly its tries failed, or if the device slept between them. */
+const RESEND_WITHIN_MS = 30_000;
 /** A version 4 UUID for a press. Built from `getRandomValues`, since `randomUUID` is missing outside a secure context. */
 function newRequest(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -1265,11 +1267,12 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
    * One press of an action in ONCE: the body with an id of its own, and, with no answer or a 5xx, the same body marked `again` after each
    * wait. The first answer below 500 is the press's answer. A later try reads the session afresh and is posted only as the account of the
    * first; where that account is gone, the try has no answer. A refused session (401) on a copy, after a try that may have landed, is no
-   * answer either. Once `superseded`, no further copy is posted, and the press ends as it does after the last.
+   * answer either. Once `superseded`, or RESEND_WITHIN_MS after the press, no further copy is posted, and the press ends as it does after the last.
    */
   async function pressOnce(action: string, body: Row, keepalive: boolean, superseded: () => boolean): Promise<Answer<Row>> {
     if (offline()) return notSent();
     const at = Date.now();
+    const late = () => Date.now() - at >= RESEND_WITHIN_MS;
     const request = newRequest();
     const first = { ...body, request };
     /* A page closing may not live through a wait, so a keepalive press is sent once. With a known token it takes no await before its fetch, so the request starts within the caller's task. */
@@ -1284,11 +1287,11 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (got !== null && got.status < 500) return answered(got, LOST, false);
       neverRan &&= got !== null && objectIn(got.text)?.['sent'] === false;
       const ms = waits[tries];
-      if (ms === undefined) break;
+      if (ms === undefined || late()) break;
       await wait(ms);
       const now = await sessionNow();
       /* Asked after the session is read, right before the copy would be posted. */
-      if (superseded()) break;
+      if (superseded() || late()) break;
       got = now.who === session.who ? await send('act', { ...first, again: true }, now.token, false) : null;
     }
     const parsed = got === null ? null : objectIn(got.text);
@@ -1716,6 +1719,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     reclaim: pressRow((r: Row) => ({ waits: r['waits'] === true }), leaving),
     writeLetter: pressRow((r: Row) => ({ closesAt: r['closes_at'] as string, balance: num(r['balance']) }), (b) => ['writeLetter', b['character']]),
     /* A draw and a wash are written by the act function's `draw` and `wash` (draw_on_surface, wash_surface, 0154); the answer is the Act with the cells covered and the live ids. */
+    /* A drawing is sent from a form that waits for its answer, so a second one while the first is out is most likely the same one again; washes come in quick succession, and each must land. */
     draw: pressRow(toSurfaceWritten, (b) => ['draw', b['play'], b['character']]),
     wash: pressRow(toSurfaceWritten, null),
     createCharacter: pressRow((r: Row): CreatedCharacter => ({ id: r['id'], name: r['name'], class: r['class'] }), () => ['createCharacter']),
@@ -2183,7 +2187,6 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const a = await rpcWrite(() => client.rpc('close_offer_as_admin', { offer }));
       return a.ok ? { ok: true, value: { offer: tradeId(a.value['offer']) } } : a;
     }),
-    /* A gift: the Edge Function's answer is the gift's projection and the giver's own balance after. */
     donate: (character, drive, amount) => press('donate', { character, drive, amount }),
     async driveGifts(drives) {
       /* drive_gifts holds a call to 100 drives and answers each in the order asked; a page's drives are one call. */
@@ -2199,8 +2202,6 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return { gifts: toDriveGifts(d['gifts']), more: d['more'] === true };
     },
     /* A card that replies sends its reply as `body` and `framing`, as a post does; the function names them for the play. */
-    /* The answer of a play that carried a reply names it too (`under`, as the broadcast does): it is handed to the thread's listeners here, as the broadcast would, so the caster's own screen nests it
-       even where the broadcast is slow or lost; a screen that hears both ignores the second. */
     playCard: (card, character, target, config, message, reach, fromPost, first, reply, boardThread, gift) => press('playCard', { card, character, target, config, message, ...beyond(reach, fromPost), ...(boardThread === undefined ? {} : { boardThread }), ...(first === undefined ? {} : { first }), ...(reply === undefined ? {} : { body: reply.body, ...framed(reply.framing) }), ...(gift === undefined ? {} : { gift }) }),
     setCard: (card, character, target, config, when) => press('setCard', { card, character, target, config, ...(when ? { when } : {}) }),
     takeBack: (character, set) => press('takeBack', { character, set }),
@@ -2221,7 +2222,6 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return Object.fromEntries(rows.map((r) => [r['play'], r['card']]));
     },
     saveEffect: (play, character, state) => act({ action: 'saveEffect', character, play, state }, (r) => ({ play: r['play'], savedAt: r['saved_at'] })),
-    /* A draw and a wash are written by the act function's `draw` and `wash` (draw_on_surface, wash_surface, 0154); the answer is the Act with the cells covered and the live ids. */
     draw: (play, character, input) => press('draw', { character, play, input }),
     wash: (play, character, input) => press('wash', { character, play, input }),
     async surfaceActs(play) {
@@ -3013,7 +3013,6 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     startThread: (board, character, title, body, framing, poll) => press('startThread', { board, character, title, body, ...framed(framing), ...(poll ? { poll } : {}) }),
     post: (thread, character, body, quote, framing, poll) => press('post', { thread, character, body, ...(quote ? { quote } : {}), ...framed(framing), ...(poll ? { poll } : {}) }),
     edit: (post, character, body, poll) => press('edit', { post, character, body, ...(poll ? { poll } : {}) }),
-    /* A ballot or a close answers the Act's projection (a secret poll's names no one) and the poll's counts, the shape the `poll` event carries (0395 cast_ballot). */
     castBallot: (poll, character, picks) => press('castBallot', { poll, character, picks: [...picks] }),
     closePoll: (poll, character) => press('closePoll', { poll, character }),
     closePollAsAdmin: (poll) => press('closePollAsAdmin', { poll }),

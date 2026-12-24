@@ -2087,8 +2087,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   let answeredUnder: (() => void) | null = null;
   let echoing = true;
   let losing: { readonly went: boolean } | null = null;
-  /** The values of the presses of ONCE that landed unanswered, by account and request: what `settle` answers. */
-  const landed = new Map<string, unknown>();
+  /** The presses of ONCE that landed unanswered, by account and request: the value `settle` answers, and the reply a play carried, which it hands on. */
+  const landed = new Map<string, { readonly value: unknown; readonly hear: (() => void) | null }>();
   /** `run`, whose next answer may be lost. With `action` (one of ONCE), the refusal carries the press to settle. */
   const lossy = <A extends unknown[], R>(run: (...a: A) => Answer<R>, action?: string) => (...a: A): Answer<R> => {
     const lose = losing;
@@ -2098,16 +2098,18 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const account = me()?.id;
     const press = action === undefined ? undefined : { request: crypto.randomUUID(), action, at: Date.now() };
     if (lose.went) {
+      answeredUnder = null;
       const done = run(...a);
-      if (done.ok && press && account !== undefined) landed.set(`${account} ${press.request}`, done.value);
+      if (done.ok && press && account !== undefined) landed.set(`${account} ${press.request}`, { value: done.value, hear: answeredUnder });
     }
     return { ok: false, error: LOST_ANSWER, uncertain: true, ...(press ? { unanswered: press } : {}) };
   };
   const settle = ({ request }: Unanswered): Answer<Settled> => {
     const account = me()?.id;
     if (account === undefined) return refuse('sign in to act');
-    const key = `${account} ${request}`;
-    return ok(landed.has(key) ? { did: 'landed', value: landed.get(key) } : { did: 'nothing' });
+    const press = landed.get(`${account} ${request}`);
+    if (press?.hear && echoing) queueMicrotask(press.hear);
+    return ok(press ? { did: 'landed', value: press.value } : { did: 'nothing' });
   };
   /* The next read fails (see `Seed.failNextRead`). */
   let failing: FailureKind | null = null;
@@ -7178,7 +7180,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const answer = run(...args) as Answer<unknown>;
       const hear = answeredUnder as (() => void) | null;
       answeredUnder = null;
-      /* Only an answer that came back hands the reply on: a lost one leaves it to the broadcast, or to `settle`'s reader. */
+      /* Only an answer that came back hands the reply on: a lost one leaves it to the broadcast, or to `settle`. */
       if (answer.ok && hear && echoing) queueMicrotask(hear);
       return answer;
     }]),

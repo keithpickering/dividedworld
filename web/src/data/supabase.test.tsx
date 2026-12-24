@@ -5164,6 +5164,57 @@ describe('one press is sent again, quietly', () => {
     }
   });
 
+  describe('no copy is posted once 30 seconds have passed since the press', () => {
+    /** The press, posted by a page whose first wait ends `ms` after it, all told; every later one takes no time. */
+    async function after(ms: number) {
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+      try {
+        const h = pressing([gone], (n) => { if (n === 1) clock.mockReturnValue(1_800_000_000_000 + ms); });
+        return { answer: await press(h.api), sent: h.sent, waits: h.waits };
+      } finally {
+        clock.mockRestore();
+      }
+    }
+
+    it('a millisecond before, the tries go on', async () => {
+      expect((await after(29_999)).sent).toHaveLength(5);
+    });
+
+    it('from then, the press ends as after the fifth try', async () => {
+      const { answer, sent } = await after(30_000);
+      expect(sent).toHaveLength(1);
+      expect(answer).toEqual({ ok: false, error: LOST_ANSWER, uncertain: true, unanswered: { request: sent[0]!.body['request'], action: 'post', at: 1_800_000_000_000 } });
+    });
+
+    it('a try that took that long to fail is not waited after', async () => {
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+      try {
+        const waits: number[] = [];
+        const api = createSupabaseApi({
+          url: URL_, publishableKey: PUBLISHABLE, settingsFallback: FALLBACK, wait: async (ms) => { waits.push(ms); },
+          fetch: (async () => { clock.mockReturnValue(1_800_000_030_000); throw gone; }) as typeof fetch,
+        });
+        expect(await press(api)).toMatchObject({ ok: false, uncertain: true, unanswered: { action: 'post' } });
+        expect(waits).toEqual([]);
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    it('a try already out is waited for past it, and its answer is the answer', async () => {
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+      try {
+        const api = createSupabaseApi({
+          url: URL_, publishableKey: PUBLISHABLE, settingsFallback: FALLBACK, wait: async () => {},
+          fetch: (async () => { clock.mockReturnValue(1_800_000_090_000); return json(ACT_ROW); }) as typeof fetch,
+        });
+        expect(await press(api)).toEqual({ ok: true, value: ACT });
+      } finally {
+        clock.mockRestore();
+      }
+    });
+  });
+
   it('a play whose reply is on a thread nobody listens to is answered as any other', async () => {
     const h = pressing([json({ ...ACT_ROW, kind: 'card', under: { parent: D, play: A, act: { ...ACT_ROW, id: C } } })]);
     expect(await h.api.playCard('line-cutter', B, C, {}, '')).toMatchObject({ ok: true, value: { id: A, kind: 'card' } });

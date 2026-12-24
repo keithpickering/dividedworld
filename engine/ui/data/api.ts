@@ -64,8 +64,8 @@ export interface Refusal {
   readonly error: string;
   readonly field?: string;
   /**
-   * Set when no answer came back from a write, so it may have gone through. A press of an action in ONCE has
-   * been sent again under its id by then and carries `unanswered`, for `settle` to ask after. After any other
+   * Set when no answer came back from a write, so it may have gone through. A press of an action in ONCE is
+   * sent again under its id where it can be, and carries `unanswered`, for `settle` to ask after. After any other
    * write the caller looks before it tries again (Acts are append-only, so a blind resend is a duplicate).
    */
   readonly uncertain?: true;

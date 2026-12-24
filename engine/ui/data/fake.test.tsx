@@ -7448,6 +7448,10 @@ describe('a card that replies, and a play that keeps (0348_post_under.sql and th
     expect(lost.ok).toBe(false);
     await flush();
     expect(heard).toEqual([]);
+    /* Settled, the play hands its reply on as its answer would have. */
+    const settled = must(await w.fake.settle((lost as Refusal).unanswered!));
+    await flush();
+    expect(heard).toEqual([`false ${(settled as { value: { id: string } }).value.id}`]);
   });
 
   describe('a play that keeps its level', () => {
