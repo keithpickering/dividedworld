@@ -9,7 +9,8 @@
  * again at once: a call that still fails after its retries, an answer rejected, a verdict that cannot be repaired, a staff key not on the roster.
  *
  * Retries: a transport failure is retried inside models.chat; here one call is made. A transport or ledger failure stops the run (stopsTheRun), and a database error is thrown at once.
- * An apology the run's time has no room for is left pending (`waits`), and the next run hears it.
+ * An apology the run's time has no room for is left pending (`waits`), and the next run hears it. One that was settled while it was being judged (the tick hands back an
+ * apology that has waited `apologyStaleHours`) is left as it stands: `rule_apology` answers `already`, the record says so, and the run goes on to the next.
  *
  * Cost does not grow with the instance: one call per apology, at most `apologyJudgeBatch` a run, and an apology needs a punishment move in force.
  */
@@ -34,7 +35,8 @@ interface Pending {
   readonly body: string;
 }
 
-export type ApologyStatus = 'accepted' | 'rejected' | 'returned' | 'waits';
+type Settled = 'accepted' | 'rejected' | 'returned';
+export type ApologyStatus = Settled | 'waits';
 export interface ApologyRecord { readonly apology: number; readonly staff: string; readonly status: ApologyStatus; readonly why?: string; readonly trims: readonly Trim[] }
 export type ApologyOutcome = { readonly status: 'off' } | { readonly status: 'ok'; readonly apologies: readonly ApologyRecord[] };
 
@@ -43,6 +45,13 @@ const rulingMaxWords = (s: Settings): number => s.apology.apologyRulingMaxWords;
 
 /** An apology this run had no time for. */
 const waits = (p: Pending): ApologyRecord => ({ apology: p.apology, staff: p.staff, status: 'waits', why: OUT_OF_TIME, trims: [] });
+
+/** Rules on the apology and gives its record. Where the row was settled first, `rule_apology` changed nothing and answers what stands, which is what the record says. */
+async function rule(db: Db, p: Pending, verdict: Settled, ruling: string, trims: readonly Trim[], why?: string): Promise<ApologyRecord> {
+  const answer = await db.rpc<{ readonly state: Settled; readonly already?: boolean }>('rule_apology', { in_apology: p.apology, verdict, ruling });
+  const stands = answer.already === true ? { status: answer.state, why: 'the apology was already settled' } : { status: verdict, ...(why === undefined ? {} : { why }) };
+  return { apology: p.apology, staff: p.staff, ...stands, trims };
+}
 
 /** The apology run after the filings, as the Edge Function calls it: a failure that stops the run is rethrown so the invocation answers 500 as the filings do. */
 export async function runApologiesAfterFilings(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, started: number = clock()): Promise<ApologyOutcome | { readonly status: 'failed' }> {
@@ -67,8 +76,7 @@ export async function runApologies(db: Db, models: Models, instance: Instance, c
     if (!roomForACall(clock, started)) { records.push(waits(p)); continue; }
     const persona = tuned.system.roster.find((r) => r.key === p.staff);
     if (!persona) {
-      await db.rpc('rule_apology', { in_apology: p.apology, verdict: 'returned', ruling: '' });
-      records.push({ apology: p.apology, staff: p.staff, status: 'returned', why: 'the judge is not on the roster', trims: [] });
+      records.push(await rule(db, p, 'returned', '', [], 'the judge is not on the roster'));
       continue;
     }
     // The judge is heard in the frame of the office it holds now: a Boss or a Mod, or, benched since it made the move, a member (which says it holds no office).
@@ -98,11 +106,9 @@ export async function runApologies(db: Db, models: Models, instance: Instance, c
       record: { ...(failed ? { why: failed } : {}), ...(verdict ? { verdict } : {}), trims, dropped: repaired?.dropped ?? [], calls: 1 },
     });
     if (failed || repaired === undefined || verdict === null) {
-      await db.rpc('rule_apology', { in_apology: p.apology, verdict: 'returned', ruling: '' });
-      records.push({ apology: p.apology, staff: p.staff, status: 'returned', why: failed, trims });
+      records.push(await rule(db, p, 'returned', '', trims, failed));
     } else {
-      await db.rpc('rule_apology', { in_apology: p.apology, verdict, ruling: repaired.ruling });
-      records.push({ apology: p.apology, staff: p.staff, status: verdict, trims });
+      records.push(await rule(db, p, verdict, repaired.ruling, trims));
     }
   }
   return { status: 'ok', apologies: records };
