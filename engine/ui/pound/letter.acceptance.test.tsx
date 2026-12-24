@@ -55,7 +55,7 @@ describe('the letter form', () => {
     expect(await box()).toBeInTheDocument();
     expect(body()).toContain('Heel');
     expect(body()).toContain('0.50');
-    expect(body()).toContain('Nobody sees who wrote it.');
+    expect(body()).toContain('No other player sees who wrote it.');
     expect(body()).toContain("You pay whether or not you're chosen.");
     expect(send()).toBeInTheDocument();
     expect(describeViolations(await axeViolations(dialog))).toBe('');

@@ -48,7 +48,7 @@ describe('what became of a character given up', () => {
 describe('the letters a player wrote', () => {
   test.each([
     ['waiting', false, 'You wrote a letter for Spritey.'],
-    ['chosen', false, "Your letter for Spritey was chosen. It's yours now, as Heel."],
+    ['chosen', false, "Your letter for Spritey was chosen. It became yours, as Heel."],
     ['notChosen', false, "Your letter for Spritey wasn't chosen."],
   ] as const)('%s, with the price paid', (outcome, refunded, sentence) => {
     const row = rowSaying(rowsOf({ letters: [letter(outcome, 70, refunded)] }), sentence);
@@ -56,7 +56,7 @@ describe('the letters a player wrote', () => {
   });
 
   test.each([
-    ['setAside', 'Your letter for Spritey was set aside: your roster was full.'],
+    ['setAside', "Your letter for Spritey was set aside: you couldn't take on a character when the ruling came."],
     ['unruled', 'The file on Spritey closed without a ruling.'],
   ] as const)('%s, with the price that came back', (outcome, sentence) => {
     const row = rowSaying(rowsOf({ letters: [letter(outcome, 90, true)] }), sentence);

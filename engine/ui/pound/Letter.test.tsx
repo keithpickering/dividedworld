@@ -120,7 +120,7 @@ describe('the form', () => {
   test('says the price, who sees it, that the ruling is public, and that a letter opens a file', async () => {
     await world();
     await box();
-    for (const words of ['A letter costs 0.50 Aura.', "Nobody sees who wrote it. You pay whether or not you're chosen.", PUBLIC, 'Your letter opens a file, which takes letters for 24 hours.', 'No other player is told which class you pick.', "Its class, if you're chosen"]) expect(said()).toContain(words);
+    for (const words of ['A letter costs 0.50 Aura.', "No other player sees who wrote it. You pay whether or not you're chosen.", PUBLIC, 'Your letter opens a file, which takes letters for 24 hours.', 'No other player is told which class you pick.', "Its class, if you're chosen"]) expect(said()).toContain(words);
     /* The dialog's own, and no second one in the foot beside Send. */
     expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(1);
     expect(said()).not.toContain('A file is open.');
