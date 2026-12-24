@@ -29,13 +29,13 @@ import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
-import { AnswerLost, AnswerRejected } from '../_shared/models/index.ts';
+import { AnswerLost, AnswerRejected, NotSent } from '../_shared/models/index.ts';
 import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { RUN_BUDGET_MS, said, stopsTheRun } from './core.ts';
+import { OUT_OF_TIME, notTheCalls, roomForACall, said, stopsTheRun } from './core.ts';
 
-/** The most files one run takes, so that a backlog is worked off over several runs. No file is begun once the run's time (`RUN_BUDGET_MS`, counted from the handler's start) is spent. */
+/** The most files one run takes, so that a backlog is worked off over several runs. No file is ruled on once the run's time, counted from the handler's start, has no room for a call (`roomForACall`). */
 export const FILES_PER_RUN = 10;
 
 /** The most stale files one run refunds, a call each: no model is asked, so more than it rules on. */
@@ -126,6 +126,7 @@ export async function runAdoptions(db: Db, models: Models, instance: Instance, s
     try {
       files.push(systemEnabled ? await rule(f) : await close(f, 'off'));
     } catch (e) {
+      if (e instanceof NotSent) { files.push({ file: f.file, verdict: 'waits', calls: 0, why: OUT_OF_TIME }); continue; }
       if (stopsTheRun(e) || !(e instanceof DatabaseError)) throw e;
       files.push({ file: f.file, verdict: 'waits', calls: callsMade, why: said(e) });
     }
@@ -141,10 +142,10 @@ export async function runAdoptions(db: Db, models: Models, instance: Instance, s
     return { file: f.file, verdict, calls: callsMade, ...(why ? { why } : {}) };
   }
 
-  /** One file, from its letters to its close. Throws only a run-stopping error or a database error, which the caller records. */
+  /** One file, from its letters to its close. Throws only a run-stopping error, or a database error or a call there was no time to send, which the caller records. */
   async function rule(f: DueFile): Promise<AdoptionFile> {
     const waits = (why: string): AdoptionFile => ({ file: f.file, verdict: 'waits', calls: 0, why });
-    if (clock() - started > RUN_BUDGET_MS) return waits('the run\'s time was spent');
+    if (!roomForACall(clock, started)) throw new NotSent();
     if (used >= pound.rulingsPerDay) return waits('the day has reached pound.rulingsPerDay');
     const letters = await db.rpc<AdoptionInput['letters']>('file_letters', { of_file: f.file });
     if (letters.length === 0) return close(f, 'failed', null, 'there is no letter to read');
@@ -173,7 +174,7 @@ export async function runAdoptions(db: Db, models: Models, instance: Instance, s
         failed = `the answer was dropped: ${lost.path} ${lost.predicate}`;
       }
     } catch (e) {
-      if (stopsTheRun(e)) throw e;
+      if (notTheCalls(e)) throw e;
       failed = whyFailed(e);
       providerDown = isOutage(e);
       // As `adoption_calls_today` counts it: a call nobody answered is not one of the day's.

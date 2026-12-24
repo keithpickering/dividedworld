@@ -6,6 +6,8 @@
  */
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { PresenceContext } from 'motion/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { landsOn, ok, type CardRules, type Reach } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
@@ -13,11 +15,13 @@ import type { Act, Answer, Id } from '../data/api.ts';
 import { createFake } from '../data/fake.ts';
 import { Frame } from '../frame/Frame.tsx';
 import { LoadedThread } from '../loaded.tsx';
-import { hudKey } from '../player.tsx';
+import { hudKey, usePlayer } from '../player.tsx';
 import { renderIn, testCutter, testInstance } from '../test-world.tsx';
 import { usePlay, type PlayControls, type PlayTarget } from './play.tsx';
+import { leftKey, readLeft, writeLeft, type LeftForm } from './left-form.ts';
 import { PlayForm } from './PlayForm.tsx';
 import { createPlays } from './plays.ts';
+import { noConditions } from './SetConditions.tsx';
 import type { CardUi } from './types.ts';
 
 vi.mock('./Landing.tsx', () => ({ Landing: () => null }));
@@ -84,17 +88,31 @@ type World = ReturnType<typeof world>;
 async function edited(w: World) { ahead += 3_600_000; w.fake.signInAs(w.other); expect((await w.fake.edit(w.theirs, w.gloomba, 'now it is longer than it was')).ok).toBe(true); w.fake.signInAs(w.me); }
 
 /** The form alone, on a post or, with `more`, beyond one. `onPlayed` is the host being told to close; this one leaves the form where it is. */
-async function open(w: World, key: string, on: Id, more: Partial<PlayTarget> = {}, faceDown = false, plays = createPlays()) {
+async function open(w: World, key: string, on: Id, more: Partial<PlayTarget> = {}, faceDown = false, plays = createPlays(), keep: (held: LeftForm | null) => void = () => {}) {
   const post = (await w.fake.act(on))!;
   plays.add((await w.fake.postPlays([on])).plays);
   const onPlayed = vi.fn();
+  const onClose = vi.fn();
   const board = (await w.fake.thread(w.thread))!.board;
   const target: PlayTarget = { post, board, title: 'a thread', author: 'Gloomba', to: `/t/${w.thread}`, plays, know: async () => {}, ...more };
-  renderIn(w.fake, <PlayForm card={key} target={target} faceDown={faceDown} onClose={() => {}} onPlayed={onPlayed} />, { path: `/t/${w.thread}`, instance, cards, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+  let leave!: () => void;
+  /* `leave` is the player leaving: the form is drawn still, as while it animates out, and is told it is going. */
+  const Host = () => {
+    const [here, setHere] = useState(true);
+    /* What was kept is the mask's, read as the form opens: like the page, it opens once the mask is known. */
+    const known = usePlayer().hudCharacter !== null;
+    leave = () => act(() => setHere(false));
+    return (
+      <PresenceContext.Provider value={here ? null : { id: 'form', isPresent: false, register: () => () => {}, onExitComplete: () => {} }}>
+        {known && <PlayForm card={key} target={target} faceDown={faceDown} onClose={onClose} onPlayed={onPlayed} onUntold={(_failure, _key, held) => keep(held)} />}
+      </PresenceContext.Provider>
+    );
+  };
+  renderIn(w.fake, <Host />, { path: `/t/${w.thread}`, instance, cards, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
   const dialog = await screen.findByRole('dialog', { name: rules.find((r) => r.key === key)!.name });
   const button = await within(dialog).findByRole('button', { name: /^(?:Play|Set face down) as Pipewrench$/u });
   await waitFor(() => { if (more.reach?.reach !== 'board' && key !== 'clock' && key !== 'cutter') expect(button).toBeEnabled(); });
-  return { dialog, button, plays, onPlayed, board, user: userEvent.setup() };
+  return { dialog, button, plays, onPlayed, onClose, leave: () => leave(), board, user: userEvent.setup() };
 }
 
 /** What the form draws, as a reader sees it: its words, its field values, and which of its controls can be pressed. */
@@ -184,15 +202,67 @@ describe('a play that goes through: the form shows to its last frame what it sho
 
   test('a play whose answer was lost, found on the post by the read after it', async () => {
     const w = world();
-    const { dialog, button, onPlayed, user } = await open(w, 'tap', w.theirs);
+    const { dialog, button, onPlayed, onClose, user } = await open(w, 'tap', w.theirs);
     const real = w.fake.playCard.bind(w.fake);
     vi.spyOn(w.fake, 'playCard').mockImplementationOnce(async (...args) => { await real(...args); throw new Error('lost'); });
     const pressed = drawn(dialog);
     const stop = watch(dialog);
     await user.click(button);
-    await waitFor(() => expect(onPlayed).toHaveBeenCalledTimes(1));
+    /* It closes as one that may not have landed (#2584). */
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(onPlayed).not.toHaveBeenCalled();
     await act(async () => {});
     expectStill(stop(), pressed);
+  });
+
+  test('the same, for a form already left: it is still as it goes, and asks for no second close', async () => {
+    const w = world();
+    const { dialog, button, onPlayed, onClose, leave, user } = await open(w, 'tap', w.theirs);
+    const real = w.fake.playCard.bind(w.fake);
+    let lose!: () => void;
+    vi.spyOn(w.fake, 'playCard').mockImplementationOnce(async (...args) => { await new Promise<void>((go) => { lose = go; }); await real(...args); throw new Error('lost'); });
+    const pressed = drawn(dialog);
+    const stop = watch(dialog);
+    await user.click(button);
+    leave();
+    await act(async () => { lose(); await new Promise((r) => setTimeout(r, 200)); });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onPlayed).not.toHaveBeenCalled();
+    expectStill(stop(), pressed);
+  });
+
+  test('a form already left writes no more to what is kept once its play is known lost: a change made in one opened since stays (#2584)', async () => {
+    const w = world();
+    const key = leftKey(w.me, w.pipe, 'note', w.theirs);
+    const kept = { message: 'nice try', reply: '', config: null, gift: null, when: noConditions, thread: null, faceDown: false, unheard: [] };
+    expect(writeLeft(key, kept as never)).toBe(true);
+    const { dialog, button, leave, user } = await open(w, 'note', w.theirs);
+    expect(within(dialog).getByDisplayValue('nice try')).toBeVisible();
+    let lose!: () => void;
+    vi.spyOn(w.fake, 'playCard').mockImplementationOnce(() => new Promise((_, no) => { lose = () => no(new Error('lost')); }));
+    await user.click(button);
+    leave();
+    writeLeft(key, { ...readLeft(key)!, message: 'nice try and more' });
+    await act(async () => { lose(); await new Promise((r) => setTimeout(r, 200)); });
+    expect(readLeft(key)!.message).toBe('nice try and more');
+  });
+
+  test('a form that opened where nothing kept still fits lets that go once: what it holds itself is kept when its play is known lost as it goes (#2584)', async () => {
+    const w = world();
+    const key = leftKey(w.me, w.pipe, 'note', w.theirs);
+    /* A present that can no longer be given, and nothing else. */
+    expect(writeLeft(key, { message: '', reply: '', gift: { kind: 'card', card: 'gone', config: {}, how: 'spring' }, when: noConditions, thread: null, faceDown: false, unheard: [] })).toBe(true);
+    const kept: string[] = [];
+    const { dialog, button, leave, user } = await open(w, 'note', w.theirs, {}, false, createPlays(), (left) => { if (left) { writeLeft(key, left); kept.push(left.message); } });
+    expect(readLeft(key)).toBeNull();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Your message' }), 'brand new words');
+    let lose!: () => void;
+    vi.spyOn(w.fake, 'playCard').mockImplementationOnce(() => new Promise((_, no) => { lose = () => no(new Error('lost')); }));
+    await user.click(button);
+    leave();
+    await act(async () => { lose(); await new Promise((r) => setTimeout(r, 200)); });
+    expect(kept).toEqual(['brand new words']);
+    expect(readLeft(key)?.message).toBe('brand new words');
   });
 
   test('a second press while it closes sends nothing', async () => {

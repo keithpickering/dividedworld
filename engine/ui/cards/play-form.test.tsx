@@ -335,7 +335,7 @@ describe('the play form', () => {
     expect(within(form).getByRole('button', { name: 'Play again anyway' })).toBeInTheDocument();
   });
 
-  test('a lost answer for a play that did go through is found on the post, and the form finishes', async () => {
+  test('a lost answer for a play that did go through: it is drawn on the post, and the form closes on the notice that says to look there', async () => {
     const user = userEvent.setup();
     const w = world();
     await open(w);
@@ -351,6 +351,9 @@ describe('the play form', () => {
     expect((await w.fake.postPlays([w.ids[1]!])).plays).toHaveLength(1);
     expect(await within(post(2)).findByRole('button', { name: /^Whoops!, 1 play, .* Opens the cards on this post\.$/u })).toBeInTheDocument();
     await waitFor(() => expect(handButton()).toHaveAccessibleName('Hand, 2 postcards'));
+    /* The play found may be another press's (#2584), so it is not said to be this one. */
+    expect(screen.getByRole('article', { name: /No answer came back for your Whoops!/u })).toHaveTextContent('first: that play may have landed.');
+    expect(screen.getByRole('status', { name: 'Playing a card', hidden: true })).not.toHaveTextContent(/^Played/u);
     await act(async () => {});
   });
 });

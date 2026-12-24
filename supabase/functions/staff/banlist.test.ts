@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runBanEntries, runBanEntriesAfterFilings } from './banlist.ts';
-import { OLD_VOICE_LINE_TOKENS } from './core.ts';
+import { CALL_ROOM_MS, OLD_VOICE_LINE_TOKENS, RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import { placeholderMonitor } from '../../../instances/divided-world/system/fixtures/placeholder-monitor.ts';
-import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
@@ -367,4 +367,23 @@ test('an old voice\'s document leaves room in the window for its line', async ()
   await run(answering(fakeDb(), { pool_read: () => ({ title: 'Best Mario game?', self: null, posts }) }), m, world);
   const req = m.completes[0]!;
   assert.ok(tokenCounter(world.settings.oldVoiceTokenizer)(req.prompt) + req.maxTokens! <= 400, req.prompt);
+});
+
+test('a ban the run has no room to ask for stays owed, with no call and no stock posted (#2602)', async () => {
+  const d = fakeDb({ pending: [pend(B1, P1), pend(B2, P2)] });
+  let now = RUN_BUDGET_MS - CALL_ROOM_MS;
+  const m = fakeModels(() => { now++; return { line: 'Read the rules.' }; });
+  const out = await runBanEntriesAfterFilings(d.db, m.models, base, SLOT, () => now, 0);
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.entries.map((b) => [b.ban, b.status, b.why, b.calls]), [[B1, 'posted', undefined, 1], [B2, 'waits', 'the run\'s time was spent', 0]]);
+  assert.equal(m.chats.length, 1);
+  assert.equal(d.count('post_ban_entry'), 1);
+});
+
+test('a call the model layer did not send leaves the ban owed: no stock posted, no record (#2602)', async () => {
+  const d = fakeDb();
+  const out = await run(d, fakeModels(() => new NotSent()));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.entries, [{ ban: B1, staff: MON, status: 'waits', why: 'the run\'s time was spent', trims: [], calls: 0 }]);
+  assert.deepEqual([d.count('post_ban_entry'), d.records.length], [0, 0]);
 });

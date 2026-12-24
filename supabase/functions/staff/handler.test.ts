@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle } from './handler.ts';
 import { instance as dividedWorld } from '../_shared/instance.ts';
+import { models as realModels } from '../_shared/models/index.ts';
+import { CALL_ROOM_MS, RUN_BUDGET_MS } from './core.ts';
 import { KEY, SLOT, TIERS, fakeDeps, post, refusals } from '../_shared/handler-test-kit.ts';
 
 test('staff: a request without the jobs key and without a session goes to the report door and is answered 401', async () => {
@@ -59,6 +61,8 @@ test('staff: a good request runs the quizzes, then the concessions, then the fil
   for (const w of ['close_file', 'refund_stale_files']) assert.equal(safe(w), true, w);
   assert.deepEqual(d.built.map((b) => b.options.tiers), [TIERS]);
   assert.equal(d.built[0]!.options.fetch, d.deps.fetch);
+  assert.equal(d.built[0]!.options.oldVoice.window, dividedWorld.settings.oldVoiceWindow);
+  assert.ok(d.built[0]!.options.oldVoice.count('a few words') > 0);
 });
 
 test('staff: the log names an adoption file that failed or waits, and says nothing where none did', async (t) => {
@@ -109,6 +113,99 @@ test('staff: the adoptions count the run\'s time from its start, so filings that
   const said = ((await (await handle(post({ slot: SLOT }), d.deps)).json()) as any).adoptions;
   assert.deepEqual(said.files, [{ file: 'f0000000-0000-4000-8000-000000000001', verdict: 'waits', calls: 0, why: 'the run\'s time was spent' }]);
   assert.ok(!d.calls.some((c) => c.fn === 'file_letters' || c.fn === 'close_file'));
+});
+
+test('staff: a provider that takes the request and never answers is cut off inside the run, its row is written, and the jobs after it still run (#2602)', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.parse(SLOT) });
+  const begun = Date.now();
+  const at: Record<string, number> = {};
+  const FILE = 'f0000000-0000-4000-8000-000000000001';
+  const d = fakeDeps((fn) => {
+    at[fn] ??= Date.now() - begun;
+    switch (fn) {
+      case 'refund_stale_files': case 'adoption_calls_today': case 'judgment_load_today': case 'standing_order_line_calls_today': return 0;
+      case 'files_due': return [{ file: FILE, character: 'c0000000-0000-4000-8000-000000000001', act: 'a0000000-0000-4000-8000-000000000001', closes_at: SLOT }];
+      case 'adoption_judge': return dividedWorld.system.agency!.key;
+      case 'file_letters': return [{ letter: 'e0000000-0000-4000-8000-000000000001', body: 'Please.' }];
+      case 'adoption_character': return { name: 'Bob', pronouns: { subject: 'they', object: 'them', determiner: 'their', possessive: 'theirs', reflexive: 'themself', plural: true }, tagline: '', signature: '', standing: 1234, revealed: [], posts: [] };
+      case 'record_model_call': case 'record_staff_call': return null;
+      case 'pending_apologies': return [{ apology: 7, apology_act: 'a-7', staff: MOD, line: 'Ann was made Pariah on Games.', body: 'I am sorry.' }];
+      case 'owed_lines_due': return [{ id: 9, staff: MOD, line_key: 'moveMet', thread: 't-9', office: 'mod', cause_act: 'a-9', facts: {} }];
+      default: return /^refund_/.test(fn) ? 0 : [];
+    }
+  });
+  let asked = 0;
+  const hangs = ((_url: unknown, init: RequestInit) => { asked++; return new Promise((_, no) => init.signal!.addEventListener('abort', () => no(new Error('aborted')))); }) as unknown as typeof fetch;
+  const deps = { ...d.deps, fetch: hangs, models: ((_env, record, options) => realModels(() => 'a-key', record, options)) as typeof d.deps.models };
+  let res: Response | undefined;
+  void handle(post({ slot: SLOT }), deps).then((r) => { res = r; });
+  // The function is stopped at 150 seconds, whatever it is doing.
+  while (!res && Date.now() - begun < 150_000) { await new Promise((r) => setImmediate(r)); if (!res) t.mock.timers.tick(250); }
+  assert.ok(res, 'the run was still waiting on the provider when the function was stopped');
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as any;
+  assert.deepEqual(body.adoptions.files.map((f: any) => [f.verdict, f.calls]), [['waits', 1]]);
+  assert.equal(asked, 2, 'the most attempts a run makes while the provider hangs');
+  assert.deepEqual(d.calls.filter((c) => c.fn === 'record_model_call').map((c) => [c.args.payload.duty, c.args.payload.outcome, c.args.payload.predicate, c.args.payload.retries]), [['adoption', 'failed', 'noAnswer', 1]]);
+  assert.equal(at.record_model_call, RUN_BUDGET_MS);
+  // The later jobs still ran, and with no room for a call left their items due.
+  assert.deepEqual(body.patrols, { status: 'ok', patrols: [] });
+  assert.deepEqual(body.apologies.apologies.map((a: any) => a.status), ['waits']);
+  assert.deepEqual(body.owed.lines.map((l: any) => l.status), ['waits']);
+  assert.ok(!d.calls.some((c) => ['claim_patrol', 'rule_apology', 'pay_owed_line', 'close_file'].includes(c.fn)));
+});
+
+test('staff: every job counts the run\'s time from the handler\'s start, so none begins an item with no room for a call (#2602)', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  let now = Date.parse(SLOT);
+  t.mock.method(Date, 'now', () => now);
+  const d = fakeDeps((fn) => {
+    const visit = { visit_act: 'v-1', visit: 'v-1', post: 'p-1', post_act: 'p-1', thread: 't-1', staff: MOD, ends_at: SLOT, board: { id: BOARD, name: 'B', premise: '' }, charges: [] };
+    switch (fn) {
+      // The first read of the run spends its time, before any job has begun.
+      case 'pending_quizzes': now += RUN_BUDGET_MS - CALL_ROOM_MS + 1; return [visit];
+      case 'pending_concessions': case 'filings_due': return [visit];
+      case 'pending_ban_entries': return [{ ban_act: 'b-1', staff: MOD }];
+      case 'files_due': return [];
+      case 'pending_apologies': return [{ apology: 7, apology_act: 'a-7', staff: MOD, line: '', body: '' }];
+      case 'owed_lines_due': return [{ id: 9, staff: MOD, line_key: 'moveMet', facts: {} }];
+      default: return /^refund_|_today$/.test(fn) ? 0 : null;
+    }
+  });
+  const res = await handle(post({ slot: SLOT }), d.deps);
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as any;
+  assert.deepEqual([body.quizzes.quizzes, body.concessions.concessions, body.filings, body.banEntries.entries, body.apologies.apologies, body.owed.lines].map((l: any[]) => l.map((x) => x.status)), [['left'], ['left'], ['late'], ['waits'], ['waits'], ['waits']]);
+  assert.ok(!d.calls.some((c) => ['mod_standing', 'claim_patrol', 'bank_quiz_for', 'post_ban_entry', 'rule_apology', 'pay_owed_line', 'file_visit'].includes(c.fn)), 'nothing is asked, paid, ruled or claimed');
+  assert.equal(d.built[0]!.options.deadline, Date.parse(SLOT) + RUN_BUDGET_MS);
+});
+
+test('staff: the log names the apologies and the owed lines the run left, and not the ones it answered (#2602)', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  let now = Date.parse(SLOT);
+  t.mock.method(Date, 'now', () => now);
+  for (const spends of [0, RUN_BUDGET_MS]) {
+    warned.mock.resetCalls();
+    const d = fakeDeps((fn) => {
+      switch (fn) {
+        case 'pending_apologies': return [7, 8].map((n) => ({ apology: n, apology_act: `a-${n}`, staff: MOD, line: 'Ann was made Pariah on Games.', body: 'I am sorry.' }));
+        case 'owed_lines_due': return [{ id: 9, staff: MOD, line_key: 'moveMet', thread: 't-9', office: 'mod', cause_act: 'a-9', facts: {} }];
+        case 'mod_standing': return { office: 'mod', allowance: 0, order: null, beat: [] };
+        case 'judgment_load_today': return 1_000_000;
+        default: return /^refund_|_today$/.test(fn) ? 0 : [];
+      }
+    });
+    // The first apology's call spends the run's time, or none of it.
+    const answers = { chat: async (r: { duty: string }) => { if (r.duty === 'apologyJudge') now += spends; return { value: r.duty === 'apologyJudge' ? { verdict: 'accepted', ruling: 'Fine.' } : { line: 'Done.' }, trims: [] }; } };
+    const res = await handle(post({ slot: SLOT }), { ...d.deps, models: (() => answers) as unknown as typeof d.deps.models });
+    const said = (await res.json()) as any;
+    assert.deepEqual(said.apologies.apologies.map((a: any) => a.status), spends ? ['accepted', 'waits'] : ['accepted', 'accepted']);
+    assert.deepEqual(warned.mock.calls.map((c) => c.arguments), spends ? [
+      ['apologies returned, left or trimmed', SLOT, JSON.stringify([said.apologies.apologies[1]])],
+      ['owed lines paid from stock, left, failed or trimmed', SLOT, JSON.stringify(said.owed.lines)],
+    ] : []);
+  }
 });
 
 test('staff: a throw is a 500 naming the slot and nothing else', async () => {
