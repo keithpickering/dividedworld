@@ -54,7 +54,8 @@ export default defineConfig({
         test: {
           name: 'screens',
           include: ['engine/ui/**/*.test.tsx', 'instances/*/ui/**/*.test.tsx', 'instances/*/cards/**/*.test.tsx', 'web/**/*.test.tsx', 'web/**/*.test.ts', 'e2e/**/*.test.ts'],
-          exclude: [...configDefaults.exclude, A11Y_SWEEP],
+          /* An acceptance `.test.ts` is written for `node --test` (tools/check-acceptance-red.mjs), which `test:engine` runs it with. */
+          exclude: [...configDefaults.exclude, A11Y_SWEEP, 'web/**/*.acceptance.test.ts'],
         },
       },
       ...Array.from({ length: A11Y_PARTS }, (_, i) => ({

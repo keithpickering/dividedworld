@@ -23,8 +23,8 @@
  *  - A card's seeded settings are not drawn (a play carries no `seed`); a saved effect is kept as the post's author sent it, unchecked by the card's rules; and there is no check that a Turn's settlement is now due.
  */
 import { isPost, type Instance, type Quadrant, type Settings, type Span } from '../../rules/types.ts';
-import { pollHeard, type LogBallot, type LogPlace, type LogPollClose } from './api.ts';
-import { decide } from '../../rules/actions.ts';
+import { pollHeard, type LogBallot, type LogPlace, type LogPollClose, type Settled, type Unanswered } from './api.ts';
+import { decide, ONCE } from '../../rules/actions.ts';
 import { countedBallots, lastsHours, pickRefusal, pollCounts, pollDraftProblems, type PollDraft } from '../../rules/polls.ts';
 import { isFixed, rollPack } from '../../rules/packs.ts';
 import { beltHolder, eventRarity as lineRarity, GEAR_VIEWS, outfitProblems, PIECE_TURN_MOST, PIECE_WIDTH, type Piece } from '../../rules/cosmetics.ts';
@@ -402,8 +402,10 @@ export interface Seed {
    */
   text(play: Id, version: Id, result: { readonly text: string } | { readonly failed: true }, options?: { readonly quiet?: boolean }): void;
   /**
-   * The next post, edit or spin gets no answer, as when the network drops: it answers with an
-   * uncertain refusal. `went` says whether the server did it before the answer was lost.
+   * The next press of an action of ONCE (engine/rules/actions.ts), or the next of the other writes that can lose one (an admin's close of an offer, a report,
+   * an outfit, the trophies shown), gets no answer, as when the network drops all the while the adapter tries: it answers with an uncertain refusal. `went` says
+   * whether the server did it before the answer was lost. A press of ONCE carries `unanswered`, which `settle` answers: `landed` with its value where it went and
+   * was not refused, `nothing` otherwise.
    */
   loseNextAnswer(went: boolean): void;
   /** The next read of any kind rejects with a `ReadFailure` of this kind, once. */
@@ -2085,12 +2087,27 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   let answeredUnder: (() => void) | null = null;
   let echoing = true;
   let losing: { readonly went: boolean } | null = null;
-  const lossy = <A extends unknown[], R>(run: (...a: A) => Answer<R>) => (...a: A): Answer<R> => {
+  /** The values of the presses of ONCE that landed unanswered, by account and request: what `settle` answers. */
+  const landed = new Map<string, unknown>();
+  /** `run`, whose next answer may be lost. With `action` (one of ONCE), the refusal carries the press to settle. */
+  const lossy = <A extends unknown[], R>(run: (...a: A) => Answer<R>, action?: string) => (...a: A): Answer<R> => {
     const lose = losing;
     if (!lose) return run(...a);
     losing = null;
-    if (lose.went) run(...a);
-    return { ok: false, error: LOST_ANSWER, uncertain: true };
+    /* Read before the run: the account that pressed. */
+    const account = me()?.id;
+    const press = action === undefined ? undefined : { request: crypto.randomUUID(), action, at: Date.now() };
+    if (lose.went) {
+      const done = run(...a);
+      if (done.ok && press && account !== undefined) landed.set(`${account} ${press.request}`, done.value);
+    }
+    return { ok: false, error: LOST_ANSWER, uncertain: true, ...(press ? { unanswered: press } : {}) };
+  };
+  const settle = ({ request }: Unanswered): Answer<Settled> => {
+    const account = me()?.id;
+    if (account === undefined) return refuse('sign in to act');
+    const key = `${account} ${request}`;
+    return ok(landed.has(key) ? { did: 'landed', value: landed.get(key) } : { did: 'nothing' });
   };
   /* The next read fails (see `Seed.failNextRead`). */
   let failing: FailureKind | null = null;
@@ -6079,9 +6096,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     draw: (play, character, input) => writeSurface('draw', play, character, input),
     wash: (play, character, input) => writeSurface('wash', play, character, input),
     surfaceActs,
-    buyCard: lossy(buyCard),
-    buyPack: lossy(buyPack),
-    postOffer: lossy(postOffer), takeOffer: lossy(takeOffer), withdrawOffer: lossy(withdrawOffer), closeOfferAsAdmin: lossy(closeOfferAsAdmin),
+    buyCard,
+    buyPack,
+    postOffer, takeOffer, withdrawOffer, closeOfferAsAdmin: lossy(closeOfferAsAdmin),
     tradingPage, tradesRecent,
     sealedPacks: () => { sweepOffers(); const account = me(); return account ? packLedger.filter((e) => sealed.get(e.event.pack)?.account === account.id).sort((a, b) => b.order - a.order).map((e): SealedPack => (e.account === account.id ? { pack: e.event.pack, kind: e.event.kind, at: e.event.at } : { pack: e.event.pack, kind: e.event.kind, at: iso(monthStart(e.ms)), traded: true })) : []; },
     openPack,
@@ -6148,18 +6165,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       [grid[at]!.position, other.position] = [other.position, grid[at]!.position];
       return ok({ slot, moved: true });
     },
-    openGift: lossy(openGift),
-    settle: () => ({ ok: false as const, error: 'not built' }),
-    playCard: (...a: Parameters<KayfaApi['playCard']>) => {
-      answeredUnder = null;
-      const answer = lossy(playCard)(...a);
-      const hear = answeredUnder as (() => void) | null;
-      answeredUnder = null;
-      /* Only an answer that came back hands the reply on: a lost one leaves it to the broadcast and the form's own look. */
-      if (answer.ok && hear && echoing) queueMicrotask(hear);
-      return answer;
-    },
-    donate: lossy(donate),
+    openGift,
+    settle,
+    playCard,
+    donate,
     driveGifts: (drives) => drives.slice(0, 100).map((id): DriveGifts => {
       const all = giftsOf(id);
       return { id, total: all.reduce((n, a) => n + Number(a.payload.amount), 0), count: all.length, gifts: all.slice(0, GIFTS_SHOWN).map(giftOf) };
@@ -6169,10 +6178,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const after = giftsOf(drive).filter((a) => a.at < at || (a.at === at && a.id < before.id));
       return { gifts: after.slice(0, GIFTS_SHOWN).map(giftOf), more: after.length > GIFTS_SHOWN };
     },
-    setCard: lossy(setCard),
-    takeBack: lossy(takeBack),
-    giveUp: lossy(giveUp), reclaim: lossy(reclaim), writeLetter: lossy(writeLetter), poundPage,
-    useCard: lossy(useCard),
+    setCard,
+    takeBack,
+    giveUp, reclaim, writeLetter, poundPage,
+    useCard,
     myFaceDown: (sets) => {
       const account = me()?.id;
       return Object.fromEntries(sets.filter((s) => faceDown.get(s)?.account === account).map((s) => [s, faceDown.get(s)!.card]));
@@ -6993,7 +7002,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     createInvite, reissueInvite,
 
-    startThread, post: lossy(post), edit: lossy(edit), castBallot: lossy(castBallot), closePoll: lossy(closePoll), closePollAsAdmin: lossy(closePollAsAdmin), pollBallots, spin: lossy(spin), react, turn, announceTurn, withdrawTurn, unmask, createCharacter,
+    startThread, post, edit, castBallot, closePoll, closePollAsAdmin, pollBallots, spin, react, turn, announceTurn, withdrawTurn, unmask, createCharacter,
     setProfile(character, title, signature, pipStyle, pronouns) {
       const c = acting(character);
       if (isRefusal(c)) return c;
@@ -7161,7 +7170,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         const kind = failing;
         if (kind) { failing = null; throw new ReadFailure(kind); }
       }
-      return (f as (...a: unknown[]) => unknown)(...args);
+      const call = f as (...a: unknown[]) => unknown;
+      /* Every action of ONCE can lose its answer, decided here from the set itself. */
+      const run = ONCE.has(name) ? lossy(call as (...a: unknown[]) => Answer<unknown>, name) : call;
+      if (name !== 'playCard') return run(...args);
+      answeredUnder = null;
+      const answer = run(...args) as Answer<unknown>;
+      const hear = answeredUnder as (() => void) | null;
+      answeredUnder = null;
+      /* Only an answer that came back hands the reply on: a lost one leaves it to the broadcast, or to `settle`'s reader. */
+      if (answer.ok && hear && echoing) queueMicrotask(hear);
+      return answer;
     }]),
   ) as unknown as KayfaApi;
 

@@ -317,6 +317,7 @@ check('testsFor includes the tests that import the file directly: static, dynami
 check('poison: testsFor leaves out a test two imports away (test -> top -> mid -> a), and one that imports something else', !JSON.stringify(direct).includes('deep.test') && !JSON.stringify(direct).includes('other.test'), JSON.stringify(direct));
 check('testsFor resolves a directory import to its index', testsFor('engine/lib/index.ts', tests, read, []).node.join() === 'engine/lib.test.ts');
 check('testsFor splits .test.tsx (and web/ .test.ts) into vitest\'s and the rest into node\'s', JSON.stringify(direct.vitest.slice().sort()) === '["engine/ui/screen.test.tsx","web/w.test.ts"]' && direct.node.every((f) => f.endsWith('.test.ts') && !f.startsWith('web/')), JSON.stringify(direct));
+check('a web/ .acceptance.test.ts is node\'s, as the acceptance runner runs it', testsFor('engine/a.ts', ['web/w.acceptance.test.ts'], (f) => (f === 'web/w.acceptance.test.ts' ? files['web/w.test.ts'] : read(f)), []).node.join() === 'web/w.acceptance.test.ts');
 const pf = { ...files, 'engine/new.acceptance.test.ts': "import { a } from './a.ts';\n", 'web/new.test.tsx': "import { l } from '../engine/lib';\n", 'engine/far.test.ts': "import { m } from './top.ts';\n", 'engine/nothing.test.ts': "import { z } from './z.ts';\n" };
 const readPf = (f) => pf[f] ?? null;
 const prOnly = testsFor('engine/a.ts', [], readPf, ['engine/new.acceptance.test.ts', 'web/new.test.tsx', 'engine/nothing.test.ts']);

@@ -14,7 +14,8 @@ import { contentOf } from '../../rules/anchor.ts';
 import { JOBS, jobHealth } from '../../rules/jobs.ts';
 import { momentParts } from '../cards/Effects.tsx';
 import type { CardUi } from '../cards/types.ts';
-import { failureKind, NOT_SENT, ReadFailure } from './api.ts';
+import { failureKind, LOST_ANSWER, NOT_SENT, ReadFailure } from './api.ts';
+import { ONCE } from '../../rules/actions.ts';
 import type { Act, Refusal, Slot, Tally, SurfaceActs } from './api.ts';
 import { TIP_KEYS } from '../tips/keys.ts';
 import { buildWorld } from '../test-world.tsx';
@@ -1861,7 +1862,7 @@ describe('what a list row shows', () => {
     const { fake, anaFace, thread } = world();
     fake.seed.loseNextAnswer(true);
     const lost = await fake.post(thread, anaFace, 'did go', null);
-    expect(lost).toEqual({ ok: false, error: expect.stringContaining('may have gone through'), uncertain: true });
+    expect(lost).toEqual({ ok: false, error: expect.stringContaining('may have gone through'), uncertain: true, unanswered: { request: expect.any(String), action: 'post', at: expect.any(Number) } });
     fake.seed.loseNextAnswer(false);
     expect((await fake.post(thread, anaFace, 'did not go', null)).ok).toBe(false);
     expect((await fake.post(thread, anaFace, 'plain', null)).ok).toBe(true);
@@ -1869,6 +1870,48 @@ describe('what a list row shows', () => {
     expect(bodies).toContain('did go');
     expect(bodies).not.toContain('did not go');
     expect(bodies).toContain('plain');
+  });
+
+  test('loseNextAnswer covers every action of the once set, each with the press to settle', async () => {
+    const { fake } = world();
+    const ids = new Set<string>();
+    for (const action of ONCE) {
+      fake.seed.loseNextAnswer(false);
+      const answer = await (fake as unknown as Record<string, () => Promise<Refusal>>)[action]!();
+      expect(answer, action).toMatchObject({ ok: false, uncertain: true, unanswered: { action } });
+      ids.add(answer.unanswered!.request);
+    }
+    expect(ids.size).toBe(ONCE.size);
+  });
+
+  test('a write outside the once set loses its answer as before, with nothing to settle', async () => {
+    const { fake, anaFace } = world();
+    for (const press of [() => fake.reportPost('x', 'y', ''), () => fake.setOutfit(anaFace, []), () => fake.showTrophies(anaFace, []), () => fake.closeOfferAsAdmin('x')]) {
+      fake.seed.loseNextAnswer(false);
+      expect(await press()).toEqual({ ok: false, error: LOST_ANSWER, uncertain: true });
+    }
+  });
+
+  test('settle answers its own landed press again and again, and nothing to anyone else', async () => {
+    const { fake, ana, bo, anaFace, thread } = world();
+    fake.seed.loseNextAnswer(true);
+    const press = (await fake.post(thread, anaFace, 'did go', null) as Refusal).unanswered!;
+    const first = await fake.settle(press);
+    expect(first).toMatchObject({ ok: true, value: { did: 'landed', value: { payload: { body: 'did go' } } } });
+    expect(await fake.settle(press)).toEqual(first);
+    fake.signInAs(bo);
+    expect(await fake.settle(press)).toEqual({ ok: true, value: { did: 'nothing' } });
+    fake.signInAs(null);
+    expect(await fake.settle(press)).toEqual(refused('sign in to act'));
+    fake.signInAs(ana);
+    expect(await fake.settle(press)).toEqual(first);
+  });
+
+  test('a press that was refused, and lost, settles as nothing', async () => {
+    const { fake, anaFace } = world();
+    fake.seed.loseNextAnswer(true);
+    const press = (await fake.post('no-such-thread', anaFace, 'nowhere', null) as Refusal).unanswered!;
+    expect(await fake.settle(press)).toEqual({ ok: true, value: { did: 'nothing' } });
   });
 
   test('failNextRead: the next read rejects with that kind, once', async () => {
