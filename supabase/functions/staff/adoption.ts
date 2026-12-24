@@ -6,11 +6,15 @@
  * First, whether The System is on or off, stale files are refunded (`refund_stale_files`): a file nothing has ruled on hands its letters' prices back. With The System off each due file is then closed `off`. With it
  * on, each is ruled on while the day's calls are under `pound.rulingsPerDay`: the letters are read, then the character's public record and the names a line may not repeat (both before the call, so a read that fails
  * costs nothing), one light-tier call is made in the judge's voice and ledgered with `staff` set, it is recorded against the file's Act (duty `adoption`), and `close_file` takes the choice and the line. A file with
- * no letter to read, a dropped answer and a failed call each close it `failed`. The judge is the agency in its own prompt, or the season's Boss in its persona's words with the office's premise around them.
+ * no letter to read, a dropped or rejected answer, and a call the provider refused or that failed for any reason but an outage each close it `failed`. The judge is the agency in its own prompt, or the season's Boss in its persona's words with the office's premise around them.
  *
- * Ways out: a file left `waits` (the run's time, the allowance, a judge with no prompt, a database error, a close the database turned down) is due again at the next run, and one nothing can rule on ends with the stale refund.
+ * An outage is the model layer's `TransportFailure` (the provider could not be reached, timed out or was overloaded: a 5xx or a 429, once the layer's own retries are spent) or its `AnswerLost` (an answer that broke off
+ * partway, which may be billed and so is not retried there), and nothing else (issue #2592). It closes nothing:
+ * the file waits, and so does every later file of the run that has letters, unasked, so one run spends one call's retries on an outage. Its call is a ledger row and counts toward the day's calls as any other does.
  *
- * Retries: a transport failure is retried inside models.chat; here one call is made. A transport or ledger failure stops the run (stopsTheRun); a database error on one file is recorded and the run goes on. A billed
+ * Ways out: a file left `waits` (an outage, the run's time, the allowance, a judge with no prompt, a database error, a close the database turned down) is due again at the next run, and one nothing can rule on ends with the stale refund.
+ *
+ * Retries: a transport failure is retried inside models.chat; here one call is made. A failure of the ledger or of the transport to the database stops the run (stopsTheRun); a database error on one file is recorded and the run goes on. A billed
  * call whose record or close fails leaves the file due, and the next run may bill it again, bounded by the day's count. `close_file` sent again answers `ruled`, so a lost answer to it is safe to ask again.
  *
  * Masks: the judge reads the character's public record and the letters' words, never who wrote one or who gave the character up. A `why`, and the call's record, hold no letter's words or id, and not how many
@@ -25,8 +29,8 @@ import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
-import { AnswerRejected } from '../_shared/models/index.ts';
-import { ProviderRefusal } from '../_shared/models/transport.ts';
+import { AnswerLost, AnswerRejected } from '../_shared/models/index.ts';
+import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { WHERE } from '../_shared/where.ts';
@@ -93,7 +97,10 @@ function judgeSelfPrompt(system: Instance['system'], judge: string | null): stri
 
 /** Why a call left no answer. A rejection is told by its predicate and a refusal by its status, never by their messages, which can hold the provider's own words about a request full of letters. */
 const whyFailed = (e: unknown): string =>
-  e instanceof AnswerRejected ? `the answer was rejected: ${e.predicate}` : `the call failed: ${e instanceof ProviderRefusal ? `the provider refused it (${e.status})` : said(e)}`;
+  e instanceof AnswerLost ? 'the call failed: the answer broke off' : e instanceof AnswerRejected ? `the answer was rejected: ${e.predicate}` : `the call failed: ${e instanceof ProviderRefusal ? `the provider refused it (${e.status})` : said(e)}`;
+
+/** The provider could not be reached, timed out (before its answer or partway through it) or was overloaded, by the model layer's own types. */
+const isOutage = (e: unknown): boolean => e instanceof TransportFailure || e instanceof AnswerLost;
 
 export async function runAdoptions(db: Db, models: Models, instance: Instance, slot: string, where: Where = WHERE, clock: () => number = Date.now, started: number = clock()): Promise<AdoptionOutcome> {
   if (!engineFlags.lit('the-pound', where)) return { status: 'dark' };
@@ -116,6 +123,8 @@ export async function runAdoptions(db: Db, models: Models, instance: Instance, s
 
   /** The model calls made for the file in hand, so a failure after the call is billed still says so. */
   let callsMade = 0;
+  /** Set by the first outage: the run asks the provider nothing more. */
+  let providerDown = false;
   for (const f of due) {
     callsMade = 0;
     try {
@@ -143,6 +152,7 @@ export async function runAdoptions(db: Db, models: Models, instance: Instance, s
     if (used >= pound.rulingsPerDay) return waits('the day has reached pound.rulingsPerDay');
     const letters = await db.rpc<AdoptionInput['letters']>('file_letters', { of_file: f.file });
     if (letters.length === 0) return close(f, 'failed', null, 'there is no letter to read');
+    if (providerDown) return waits('the provider was down earlier in this run');
     if (judge === null || selfPrompt === null) return waits('the judge has no prompt');
     const character = await db.rpc<AdoptionInput['character']>('adoption_character', { of_character: f.character });
     const names = await db.rpc<string[]>('adoption_names', { of_file: f.file });
@@ -169,12 +179,14 @@ export async function runAdoptions(db: Db, models: Models, instance: Instance, s
     } catch (e) {
       if (stopsTheRun(e)) throw e;
       failed = whyFailed(e);
+      providerDown = isOutage(e);
     }
     const verdict = repaired?.verdict ?? null;
     // The billed call has its record before anything that could fail after it.
     await db.rpc('record_staff_call', {
       cause_act: f.act, duty: 'adoption', staff: judge, record: { ...(failed ? { why: failed } : {}), ...(verdict ? { verdict } : {}), trims, dropped, calls: 1 },
     });
+    if (providerDown) return { file: f.file, verdict: 'waits', calls: callsMade, why: failed };
     if (!repaired || verdict === null) return close(f, 'failed', null, failed);
     return close(f, verdict, { chosen: repaired.letter, line: repaired.line });
   }

@@ -174,9 +174,9 @@ test('a file with no letter to read is closed failed, with no model call', async
   assert.equal(of(out, d.files[1]!).verdict, 'placed');
 });
 
-test('a dropped answer or a failed call closes the file failed, and says which', async () => {
+test('a dropped answer or a refused call closes the file failed, and says which', async () => {
   const whys: string[] = [];
-  for (const [name, bad] of [['a dropped answer', { placement: '9', line: 'x' }], ['a rejected answer', new AnswerRejected('not JSON', 'isJson')], ['a failed call', new Error('the provider did not answer')]] as const) {
+  for (const [name, bad] of [['a dropped answer', { placement: '9', line: 'x' }], ['a rejected answer', new AnswerRejected('not JSON', 'isJson')], ['a refused call', new Error('the provider refused the call')]] as const) {
     const d = setup({ files: 2 }, (n) => (n === 1 ? bad : { placement: '1', line: 'Fine.' }));
     const out = ran(await d.run());
     const closed = d.of('close_file').find((a) => a['of_file'] === d.files[0]!.file)!;
