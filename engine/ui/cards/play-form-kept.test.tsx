@@ -449,6 +449,27 @@ describe('its ways out', () => {
     expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('');
   });
 
+  test('its play lands with its answer lost, and is found there', async () => {
+    const { p } = await left();
+    const next = await open(p, 'ink', 'theirs');
+    const real = p.fake.playCard.bind(p.fake);
+    vi.spyOn(p.fake, 'playCard').mockImplementationOnce(async (...args) => { expect((await real(...args)).ok).toBe(true); throw new Error('lost'); });
+    await p.user.click(next.getByRole('button', { name: 'Play as Pipewrench' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(drafts()).toEqual([]);
+    expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('');
+  });
+
+  test('Clear takes a refusal of what it empties with it', async () => {
+    const { p } = await left();
+    const next = await open(p, 'ink', 'theirs');
+    vi.spyOn(p.fake, 'playCard').mockResolvedValueOnce(NO);
+    await p.user.click(next.getByRole('button', { name: 'Play as Pipewrench' }));
+    expect(await next.findByText('The server says no.')).toBeVisible();
+    await p.user.click(next.getByRole('button', { name: 'Clear' }));
+    expect(next.queryByText('The server says no.')).toBeNull();
+  });
+
   test('a play of the same card there with words of its own does not take them', async () => {
     const p = await page();
     const first = await open(p, 'ink', 'theirs');

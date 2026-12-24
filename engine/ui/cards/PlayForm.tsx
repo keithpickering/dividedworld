@@ -652,7 +652,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       kicker={<span>{setting ? 'Set a card face down' : how === 'use' ? 'Use a card' : 'Play a card'}</span>}
       surface="play"
       className="kb-play-dialog"
-      {...(isBack ? { describedBy: `${id}-back` } : {})}
+      describedBy={isBack ? `${id}-back` : undefined}
       onClose={onClose}
       returnFocusTo={() => target.focusBack?.() ?? (post ? document.getElementById(`post-${post.seq}`) : null)}
     >

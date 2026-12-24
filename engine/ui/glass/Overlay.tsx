@@ -52,7 +52,7 @@ export interface OverlayProps {
   /** The dialog's name where it says more than the title shown (the React picker's "React to Alex's post", headed "React"). */
   readonly label?: string;
   /** The id of what describes the dialog (the picker's count of what is left). */
-  readonly describedBy?: string;
+  readonly describedBy?: string | undefined;
   /** Set in the bar after the title. */
   readonly aside?: ReactNode;
   /**

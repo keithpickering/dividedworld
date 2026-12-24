@@ -60,6 +60,11 @@ describe('kept on the device', () => {
     expect(readLeft(KEY)).toMatchObject({ message: 'a', when: { mode: 'only', who: [{ id: 'g', name: 'Gloomba' }] } });
   });
 
+  test('a play in doubt that is no id is left out', () => {
+    localStorage.setItem(KEY, JSON.stringify({ ...empty, message: 'a', doubt: ['x', 7, null] }));
+    expect(readLeft(KEY)?.doubt).toEqual(['x']);
+  });
+
   test('one that holds nothing clears what was there', () => {
     writeLeft(KEY, { ...empty, message: 'a' });
     expect(writeLeft(KEY, { ...empty, message: ' ', config: { phrase: '', cues: [''] }, faceDown: true, doubt: ['x'] })).toBe(false);
