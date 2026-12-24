@@ -22,7 +22,8 @@
  * A write through `act` of an action in ONCE (engine/rules/actions.ts) carries an id of its own, which the database
  * runs once (docs/plans/2026-12-24-one-press-design.md). With no answer, or a 5xx, it is posted again with that id after
  * each of RESEND_WAITS, and only as the account that pressed; with none after that, the refusal carries the press
- * (`unanswered`) for `settle` to ask after. A keepalive press, sent as a page closes, is posted once. Every other write
+ * (`unanswered`) for `settle` to ask after. The posting stops once a newer press about the same thing was made on the
+ * page. A keepalive press, sent as a page closes, is posted once. Every other write
  * (an `act` action outside ONCE, a direct rpc, another function) is never resent: a repeat is the player's decision
  * after looking.
  *
@@ -1265,9 +1266,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   /**
    * One press of an action in ONCE: the body with an id of its own, and, with no answer or a 5xx, the same body marked `again` after each
    * wait. The first answer below 500 is the press's answer. A later try reads the session afresh and is posted only as the account of the
-   * first; where that account is gone, the try has no answer.
+   * first; where that account is gone, the try has no answer. A refused session (401) on a copy, after a try that may have landed, is no
+   * answer either. Once `superseded`, no further copy is posted, and the press ends as it does after the last.
    */
-  async function pressOnce(action: string, body: Row, keepalive: boolean): Promise<Answer<Row>> {
+  async function pressOnce(action: string, body: Row, keepalive: boolean, superseded: () => boolean): Promise<Answer<Row>> {
     if (offline()) return notSent();
     const at = Date.now();
     const request = newRequest();
@@ -1279,21 +1281,23 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     /* Whether every try so far was answered with "the write never ran". */
     let neverRan = true;
     for (let tries = 0; ; tries++) {
+      /* A refused session says nothing of an earlier try that may have landed. */
+      if (got?.status === 401 && !neverRan) got = null;
       if (got !== null && got.status < 500) return answered(got, LOST, false);
-      const parsed = got === null ? null : objectIn(got.text);
-      const saidNotSent = parsed?.['sent'] === false;
-      neverRan &&= saidNotSent;
+      neverRan &&= got !== null && objectIn(got.text)?.['sent'] === false;
       const ms = waits[tries];
-      if (ms === undefined) {
-        const words = parsed ? str(parsed['error']) : null;
-        if (neverRan) return notSent(words ?? NOT_SENT);
-        /* "It did not go through" is not known to be true where an earlier try may have. */
-        return { ok: false, error: saidNotSent ? LOST : words ?? LOST, uncertain: true, unanswered: { request, action, at } };
-      }
+      if (ms === undefined) break;
       await wait(ms);
       const now = await sessionNow();
+      /* Asked after the session is read, right before the copy would be posted. */
+      if (superseded()) break;
       got = now.who === session.who ? await send('act', { ...first, again: true }, now.token, false) : null;
     }
+    const parsed = got === null ? null : objectIn(got.text);
+    const words = parsed ? str(parsed['error']) : null;
+    if (neverRan) return notSent(words ?? NOT_SENT);
+    /* "It did not go through" is not known to be true where an earlier try may have. */
+    return { ok: false, error: parsed?.['sent'] === false ? LOST : words ?? LOST, uncertain: true, unanswered: { request, action, at } };
   }
 
   /** A direct rpc that writes: its refusals are the server's words, a lost answer is never resent. */
@@ -1666,58 +1670,78 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   };
 
   /*
-   * What each action of ONCE answers with, from the `act` function's answer: the one map its method and `settle` both read.
-   * supabase.test.tsx holds that every action of ONCE is here.
+   * A row of the table below: what the action answers with, from the `act` function's answer (the one map its method and `settle` both read), and what a press of it
+   * is about, from the body posted. A newer press about the same thing stops the copies of an older one; null where nothing does.
    */
-  const ANSWERS = {
-    startThread: (r: Row) => ({ thread: toNewThread(r['thread'], toAct(r['act'])), act: toAct(r['act']) }),
-    post: toAct,
-    edit: toAct,
-    spin: withThread,
-    apologize: withThread,
-    react: (r: Row) => ({ act: r['act'] as Id, tally: isObject(r['tally']) ? r['tally'] as Tally : null }),
+  const pressRow = <V,>(value: (r: Row) => V, thing: ((b: Row) => readonly unknown[]) | null) => ({ value, thing });
+  const ballot = (b: Row) => ['ballot', b['poll']];
+  const turning = (b: Row) => ['turn', b['character']];
+  const leaving = (b: Row) => ['leave', b['character']];
+  const buying = (b: Row) => ['buy', b['slot']];
+  /* A post's play carries no `reach` (`beyond`). */
+  const playing = (b: Row) => ['card', b['reach'] ?? 'post', b['target']];
+  /* Every action of ONCE has a row: supabase.test.tsx holds it. */
+  const PRESSES = {
+    startThread: pressRow((r: Row) => ({ thread: toNewThread(r['thread'], toAct(r['act'])), act: toAct(r['act']) }), (b) => ['startThread', b['board'], b['character']]),
+    post: pressRow(toAct, (b) => ['post', b['thread'], b['character']]),
+    edit: pressRow(toAct, (b) => ['edit', b['post']]),
+    spin: pressRow(withThread, (b) => ['spin', b['origin'], b['character']]),
+    apologize: pressRow(withThread, (b) => ['apologize', b['move'], b['character']]),
+    react: pressRow((r: Row) => ({ act: r['act'] as Id, tally: isObject(r['tally']) ? r['tally'] as Tally : null }), (b) => ['react', b['act'], b['character'], b['kind']]),
     /* A ballot or a close answers the Act's projection (a secret poll's names no one) and the poll's counts, the shape the `poll` event carries (0395 cast_ballot). */
-    castBallot: toPollWritten,
-    closePoll: toPollWritten,
-    closePollAsAdmin: toPollWritten,
-    turn: toTurnAsked,
-    announceTurn: toTurnAsked,
-    withdrawTurn: (_r: Row) => ({ withdrawn: true as const }),
-    unmask: toAct,
-    buyCard: (r: Row): Bought => ({ card: r['card'], balance: num(r['balance']), held: num(r['held']) }),
-    buyPack: (r: Row): Opened => ({ pack: r['pack'], contents: Array.isArray(r['contents']) ? r['contents'].filter((c): c is string => typeof c === 'string') : [], balance: num(r['balance']) }),
+    castBallot: pressRow(toPollWritten, ballot),
+    closePoll: pressRow(toPollWritten, ballot),
+    closePollAsAdmin: pressRow(toPollWritten, ballot),
+    turn: pressRow(toTurnAsked, turning),
+    announceTurn: pressRow(toTurnAsked, turning),
+    withdrawTurn: pressRow((_r: Row) => ({ withdrawn: true as const }), turning),
+    unmask: pressRow(toAct, (b) => ['unmask', b['character']]),
+    buyCard: pressRow((r: Row): Bought => ({ card: r['card'], balance: num(r['balance']), held: num(r['held']) }), buying),
+    buyPack: pressRow((r: Row): Opened => ({ pack: r['pack'], contents: Array.isArray(r['contents']) ? r['contents'].filter((c): c is string => typeof c === 'string') : [], balance: num(r['balance']) }), buying),
     /* A gift: the Edge Function's answer is the gift's projection and the giver's own balance after. */
-    donate: (r: Row): Donated => ({ act: toAct(r['gift'] as Row), balance: num(r['balance']) }),
-    postOffer: (r: Row): OfferPosted => { if (typeof r['offer'] !== 'string' || typeof r['ends_at'] !== 'string') throw new ReadFailure('server'); return { offer: r['offer'], endsAt: r['ends_at'] }; },
-    takeOffer: (r: Row): OfferTaken => ({ offer: tradeId(r['offer']), got: toGiveLines(r['got']), gave: toTakenPicks(r['gave']) }),
-    withdrawOffer: (r: Row): OfferWithdrawn => ({ offer: tradeId(r['offer']), returned: toGiveLines(r['returned']) }),
+    donate: pressRow((r: Row): Donated => ({ act: toAct(r['gift'] as Row), balance: num(r['balance']) }), (b) => ['donate', b['drive'], b['character']]),
+    postOffer: pressRow((r: Row): OfferPosted => { if (typeof r['offer'] !== 'string' || typeof r['ends_at'] !== 'string') throw new ReadFailure('server'); return { offer: r['offer'], endsAt: r['ends_at'] }; }, () => ['postOffer']),
+    takeOffer: pressRow((r: Row): OfferTaken => ({ offer: tradeId(r['offer']), got: toGiveLines(r['got']), gave: toTakenPicks(r['gave']) }), (b) => ['takeOffer', b['offer']]),
+    withdrawOffer: pressRow((r: Row): OfferWithdrawn => ({ offer: tradeId(r['offer']), returned: toGiveLines(r['returned']) }), (b) => ['withdrawOffer', b['offer']]),
     /* The answer of a play that carried a reply names it too (`under`, as the broadcast does): it is handed to the thread's listeners here, as the broadcast would, so the caster's own screen nests it
        even where the broadcast is slow or lost; a screen that hears both ignores the second. */
-    playCard: (row: Row) => {
+    playCard: pressRow((row: Row) => {
       const { under, ...card } = row;
       if (isObject(under) && typeof card['thread'] === 'string') for (const l of [...(topics.get(`thread:${card['thread']}`)?.listeners ?? [])]) l('under', under);
       return toAct(card);
-    },
-    useCard: toAct,
-    setCard: toAct,
-    takeBack: toAct,
+    }, playing),
+    useCard: pressRow(toAct, playing),
+    setCard: pressRow(toAct, playing),
+    takeBack: pressRow(toAct, (b) => ['takeBack', b['set']]),
     /* The act function answers `thread` only when it was just made, so the thread is read from the give-up's Act. */
-    giveUp: (r: Row) => ({ thread: r['act']['thread'] as Id }),
-    reclaim: (r: Row) => ({ waits: r['waits'] === true }),
-    writeLetter: (r: Row) => ({ closesAt: r['closes_at'] as string, balance: num(r['balance']) }),
+    giveUp: pressRow((r: Row) => ({ thread: r['act']['thread'] as Id }), leaving),
+    reclaim: pressRow((r: Row) => ({ waits: r['waits'] === true }), leaving),
+    writeLetter: pressRow((r: Row) => ({ closesAt: r['closes_at'] as string, balance: num(r['balance']) }), (b) => ['writeLetter', b['character']]),
     /* A draw and a wash are written by the act function's `draw` and `wash` (draw_on_surface, wash_surface, 0154); the answer is the Act with the cells covered and the live ids. */
-    draw: toSurfaceWritten,
-    wash: toSurfaceWritten,
-    createCharacter: (r: Row): CreatedCharacter => ({ id: r['id'], name: r['name'], class: r['class'] }),
-    reverseCard: (r: Row) => ({ act: r['id'] as Id, play: r['play'] as Id }),
-    openGift: (r: Row) => ({ box: String(r['box']), did: r['did'] === 'landed' ? 'landed' as const : r['did'] === 'given' ? 'given' as const : 'returned' as const, gift: isObject(r['gift']) ? toAct(r['gift']) : null, why: typeof r['why'] === 'string' ? r['why'] : null, inside: insideOf(r['open']) }),
+    draw: pressRow(toSurfaceWritten, (b) => ['draw', b['play'], b['character']]),
+    wash: pressRow(toSurfaceWritten, null),
+    createCharacter: pressRow((r: Row): CreatedCharacter => ({ id: r['id'], name: r['name'], class: r['class'] }), () => ['createCharacter']),
+    reverseCard: pressRow((r: Row) => ({ act: r['id'] as Id, play: r['play'] as Id }), (b) => ['reverseCard', b['play']]),
+    openGift: pressRow((r: Row) => ({ box: String(r['box']), did: r['did'] === 'landed' ? 'landed' as const : r['did'] === 'given' ? 'given' as const : 'returned' as const, gift: isObject(r['gift']) ? toAct(r['gift']) : null, why: typeof r['why'] === 'string' ? r['why'] : null, inside: insideOf(r['open']) }), (b) => ['openGift', b['box']]),
   };
-  type PressAction = keyof typeof ANSWERS;
-  /** A press of an action in ONCE, answered by its map. */
-  const press = async <K extends PressAction>(action: K, fields: Row, keepalive = false): Promise<Answer<ReturnType<(typeof ANSWERS)[K]>>> => {
+  type PressAction = keyof typeof PRESSES;
+  type Answered<K extends PressAction> = ReturnType<(typeof PRESSES)[K]['value']>;
+  /** The newest press about each thing, while it is under way: the entry goes with it, so the map holds no more than the presses pending. */
+  const newest = new Map<string, symbol>();
+  /** A press of an action in ONCE, answered by its row. */
+  const press = async <K extends PressAction>(action: K, fields: Row, keepalive = false): Promise<Answer<Answered<K>>> => {
     const body = { action, ...fields };
-    const a = await (ONCE.has(action) ? pressOnce(action, body, keepalive) : edge('act', body, LOST, false, keepalive));
-    return a.ok ? { ok: true, value: (ANSWERS[action] as (r: Row) => ReturnType<(typeof ANSWERS)[K]>)(a.value) } : a;
+    const { value, thing } = PRESSES[action];
+    const key = thing === null ? null : JSON.stringify(thing(body));
+    const mine = Symbol(action);
+    /* Counted from the moment it is made: before the press is found to be offline, or anything is awaited. */
+    if (key !== null) newest.set(key, mine);
+    try {
+      const a = await (ONCE.has(action) ? pressOnce(action, body, keepalive, () => key !== null && newest.get(key) !== mine) : edge('act', body, LOST, false, keepalive));
+      return a.ok ? { ok: true, value: (value as (r: Row) => Answered<K>)(a.value) } : a;
+    } finally {
+      if (key !== null && newest.get(key) === mine) newest.delete(key);
+    }
   };
 
   const api: KayfaApi = {
@@ -2985,7 +3009,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (a.value['did'] !== 'landed') return uncertain();
       const answer = a.value['answer'] as Row;
       /* A press kept by another build of the page may name an action this one does not know: its answer is handed on as it came. */
-      const map: (r: Row) => unknown = Object.hasOwn(ANSWERS, action) ? ANSWERS[action as PressAction] : (r) => r;
+      const map: (r: Row) => unknown = Object.hasOwn(PRESSES, action) ? PRESSES[action as PressAction].value : (r) => r;
       return tradeMove(async () => ({ ok: true, value: { did: 'landed', value: map(answer) } }));
     },
     startThread: (board, character, title, body, framing, poll) => press('startThread', { board, character, title, body, ...framed(framing), ...(poll ? { poll } : {}) }),

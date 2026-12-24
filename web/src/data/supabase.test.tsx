@@ -5174,3 +5174,177 @@ describe('one press is sent again, quietly', () => {
     expect(answer).toMatchObject({ ok: true, value: { did: 'landed', value: { id: A, kind: 'card' } } });
   });
 });
+
+describe('a press is not sent again once a newer one is about the same thing', () => {
+  /** The adapter signed out over a fake network: `reply` says what each POST meets, and a wait ends when `tick` is called. */
+  function held(reply: (body: Record<string, unknown>, nth: number) => Response | Error | Promise<Response>) {
+    const sent: Record<string, unknown>[] = [];
+    let waiting: (() => void)[] = [];
+    const fetchFake = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      sent.push(body);
+      const r = await reply(body, sent.length);
+      if (r instanceof Error) throw r;
+      return r.clone();
+    }) as typeof fetch;
+    const api = createSupabaseApi({ url: URL_, publishableKey: PUBLISHABLE, settingsFallback: FALLBACK, fetch: fetchFake, wait: () => new Promise<void>((resolve) => { waiting.push(resolve); }) });
+    const settled = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+    /** Ends the waits under way, and lets what follows them run; true while there was one. */
+    const tick = async (): Promise<boolean> => {
+      await settled();
+      const now = waiting;
+      waiting = [];
+      for (const done of now) done();
+      await settled();
+      return now.length > 0;
+    };
+    const run = async () => { while (await tick()); };
+    return { api, sent, tick, run, settled };
+  }
+  const gone = new TypeError('network');
+  /** How many times the first press was posted when a second was made during its first wait. */
+  async function triesOfTheFirst(first: (api: KayfaApi) => Promise<unknown>, second: (api: KayfaApi) => Promise<unknown>): Promise<number> {
+    const h = held(() => gone);
+    const older = first(h.api).catch(() => undefined);
+    await h.settled();
+    const newer = second(h.api).catch(() => undefined);
+    await h.run();
+    await Promise.all([older, newer]);
+    const id = h.sent[0]!['request'];
+    return h.sent.filter((b) => b['request'] === id).length;
+  }
+
+  type Press = (api: KayfaApi) => Promise<unknown>;
+  const slot = (id: string) => ({ id, price: 100 }) as never;
+  /* For each action of the set: a press, a newer one about the same thing, and newer ones about other things. */
+  const things: Record<string, { readonly first: Press; readonly same: Press; readonly others: readonly Press[] }> = {
+    startThread: { first: (a) => a.startThread('general', A, 't', 'b'), same: (a) => a.startThread('general', A, 'u', 'c'), others: [(a) => a.startThread('side', A, 't', 'b'), (a) => a.startThread('general', B, 't', 'b')] },
+    post: { first: (a) => a.post(T, A, 'x', null), same: (a) => a.post(T, A, 'y', null), others: [(a) => a.post(C, A, 'x', null), (a) => a.post(T, B, 'x', null)] },
+    edit: { first: (a) => a.edit(A, B, 'x'), same: (a) => a.edit(A, C, 'y'), others: [(a) => a.edit(D, B, 'x')] },
+    spin: { first: (a) => a.spin(A, B, 't', 'x'), same: (a) => a.spin(A, B, 'u', 'y'), others: [(a) => a.spin(C, B, 't', 'x'), (a) => a.spin(A, C, 't', 'x')] },
+    apologize: { first: (a) => a.apologize(A, B, 't', 'x'), same: (a) => a.apologize(A, B, 'u', 'y'), others: [(a) => a.apologize(C, B, 't', 'x'), (a) => a.apologize(A, C, 't', 'x')] },
+    react: { first: (a) => a.react(A, B, 'fire'), same: (a) => a.react(A, B, 'fire'), others: [(a) => a.react(C, B, 'fire'), (a) => a.react(A, C, 'fire'), (a) => a.react(A, B, 'tea')] },
+    castBallot: { first: (a) => a.castBallot(A, B, [0]), same: (a) => a.closePoll(A, B), others: [(a) => a.castBallot(C, B, [0])] },
+    closePoll: { first: (a) => a.closePoll(A, B), same: (a) => a.closePollAsAdmin(A), others: [(a) => a.closePoll(C, B)] },
+    closePollAsAdmin: { first: (a) => a.closePollAsAdmin(A), same: (a) => a.castBallot(A, B, [0]), others: [(a) => a.closePollAsAdmin(C)] },
+    turn: { first: (a) => a.turn(A, 'heel', 'quiet' as never, true, true), same: (a) => a.withdrawTurn(A), others: [(a) => a.withdrawTurn(B), (a) => a.giveUp(A)] },
+    announceTurn: { first: (a) => a.announceTurn(A, T, true, true), same: (a) => a.turn(A, 'heel', 'quiet' as never, true, true), others: [(a) => a.announceTurn(B, T, true, true)] },
+    withdrawTurn: { first: (a) => a.withdrawTurn(A), same: (a) => a.turn(A, 'heel', 'quiet' as never, true, true), others: [(a) => a.withdrawTurn(B)] },
+    unmask: { first: (a) => a.unmask(A, T, 'x'), same: (a) => a.unmask(A, C, 'y'), others: [(a) => a.unmask(B, T, 'x'), (a) => a.writeLetter(A, 'heel', 'x')] },
+    writeLetter: { first: (a) => a.writeLetter(A, 'heel', 'x'), same: (a) => a.writeLetter(A, 'face', 'y'), others: [(a) => a.writeLetter(B, 'heel', 'x'), (a) => a.giveUp(A)] },
+    buyCard: { first: (a) => a.buyCard(slot(A)), same: (a) => a.buyPack(slot(A)), others: [(a) => a.buyCard(slot(B))] },
+    buyPack: { first: (a) => a.buyPack(slot(A)), same: (a) => a.buyCard(slot(A)), others: [(a) => a.buyPack(slot(B))] },
+    donate: { first: (a) => a.donate(A, B, 1), same: (a) => a.donate(A, B, 2), others: [(a) => a.donate(C, B, 1), (a) => a.donate(A, C, 1)] },
+    postOffer: { first: (a) => a.postOffer([], []), same: (a) => a.postOffer([{ item: 'card', card: 'x', n: 1 }], []), others: [(a) => a.withdrawOffer(A)] },
+    takeOffer: { first: (a) => a.takeOffer(A, []), same: (a) => a.takeOffer(A, [[]]), others: [(a) => a.takeOffer(B, []), (a) => a.withdrawOffer(A)] },
+    withdrawOffer: { first: (a) => a.withdrawOffer(A), same: (a) => a.withdrawOffer(A), others: [(a) => a.withdrawOffer(B), (a) => a.takeOffer(A, [])] },
+    reverseCard: { first: (a) => a.reverseCard(A), same: (a) => a.reverseCard(A), others: [(a) => a.reverseCard(B)] },
+    openGift: { first: (a) => a.openGift(A), same: (a) => a.openGift(A), others: [(a) => a.openGift(B)] },
+    takeBack: { first: (a) => a.takeBack(B, A), same: (a) => a.takeBack(C, A), others: [(a) => a.takeBack(B, C)] },
+    giveUp: { first: (a) => a.giveUp(A), same: (a) => a.reclaim(A), others: [(a) => a.giveUp(B), (a) => a.withdrawTurn(A)] },
+    reclaim: { first: (a) => a.reclaim(A), same: (a) => a.giveUp(A), others: [(a) => a.reclaim(B)] },
+    playCard: { first: (a) => a.playCard('x', A, B, {}, ''), same: (a) => a.useCard('y', C, B, {}, ''), others: [(a) => a.playCard('x', A, C, {}, ''), (a) => a.playCard('x', A, B, {}, '', 'character', D)] },
+    useCard: { first: (a) => a.useCard('x', A, B, {}, ''), same: (a) => a.setCard('y', C, B, {}), others: [(a) => a.useCard('x', A, C, {}, '')] },
+    setCard: { first: (a) => a.setCard('x', A, B, {}), same: (a) => a.playCard('y', C, B, {}, ''), others: [(a) => a.setCard('x', A, C, {})] },
+    draw: { first: (a) => a.draw(A, B, {}), same: (a) => a.draw(A, B, {}), others: [(a) => a.draw(C, B, {}), (a) => a.draw(A, C, {}), (a) => a.wash(A, B, {})] },
+    createCharacter: { first: (a) => a.createCharacter('Bea', 'face'), same: (a) => a.createCharacter('Cy', 'heel'), others: [(a) => a.withdrawTurn(A)] },
+  };
+
+  it('has a case for every action of the set but a wash, whose strokes must all land', () => {
+    expect([...Object.keys(things), 'wash'].sort()).toEqual([...ONCE].sort());
+  });
+
+  it.each(Object.entries(things))('%s: its copies stop for a newer press about the same thing, and for no other', async (_action, { first, same, others }) => {
+    expect(await triesOfTheFirst(first, same)).toBe(1);
+    for (const [n, other] of others.entries()) expect(await triesOfTheFirst(first, other), `other ${n}`).toBe(5);
+  });
+
+  it('two washes of one surface are both posted again', async () => {
+    const wash: Press = (a) => a.wash(A, B, {});
+    expect(await triesOfTheFirst(wash, wash)).toBe(5);
+  });
+
+  it('the older edit gives up as after a fifth try, and the newer one lands', async () => {
+    const h = held((b) => (b['body'] === 'old' ? gone : json(ACT_ROW)));
+    const older = h.api.edit(A, B, 'old');
+    await h.settled();
+    expect(await h.api.edit(A, B, 'new')).toEqual({ ok: true, value: ACT });
+    await h.run();
+    expect(await older).toEqual({ ok: false, error: LOST_ANSWER, uncertain: true, unanswered: { request: h.sent[0]!['request'], action: 'edit', at: expect.any(Number) } });
+    expect(h.sent).toHaveLength(2);
+  });
+
+  it('is not sent where every try it made was told the write never ran', async () => {
+    const h = held((b) => (b['body'] === 'old' ? json({ error: NOT_RUN, sent: false }, 503) : json(ACT_ROW)));
+    const older = h.api.edit(A, B, 'old');
+    await h.settled();
+    await h.api.edit(A, B, 'new');
+    await h.run();
+    expect(await older).toEqual({ ok: false, error: NOT_RUN, notSent: true });
+  });
+
+  it('a try already out when the newer press is made is still waited for, and its answer is the answer', async () => {
+    let answer: (r: Response) => void = () => {};
+    const h = held((b, nth) => (nth === 1 ? gone : b['body'] === 'old' ? new Promise<Response>((resolve) => { answer = resolve; }) : json(ACT_ROW)));
+    const older = h.api.edit(A, B, 'old');
+    await h.tick();
+    expect(h.sent).toHaveLength(2);
+    await h.api.edit(A, B, 'new');
+    answer(json(ACT_ROW));
+    expect(await older).toEqual({ ok: true, value: ACT });
+  });
+
+  it('a press refused as offline still stops the older one', async () => {
+    const h = held(() => gone);
+    const older = h.api.edit(A, B, 'old');
+    await h.settled();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      expect(await h.api.edit(A, B, 'new')).toMatchObject({ notSent: true });
+    } finally {
+      vi.restoreAllMocks();
+    }
+    await h.run();
+    await older;
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it('a keepalive press stops the older one', async () => {
+    expect(await triesOfTheFirst((a) => a.react(A, B, 'fire'), (a) => a.react(A, B, 'fire', { keepalive: true }))).toBe(1);
+  });
+
+  it('a press that is over stops nothing', async () => {
+    const h = held((b) => (b['body'] === 'old' ? gone : json(ACT_ROW)));
+    await h.api.edit(A, B, 'new');
+    const later = h.api.edit(A, B, 'old');
+    await h.run();
+    await later;
+    expect(h.sent).toHaveLength(6);
+  });
+});
+
+describe('a refused session on a copy', () => {
+  const lost = new TypeError('network');
+  const refused = json({ error: 'sign in to act' }, 401);
+  const never = json({ error: NOT_RUN, sent: false }, 503);
+  /* A response's body is read once, so each POST gets a copy. */
+  const again = (r: Response | Error) => (r instanceof Error ? r : r.clone());
+  async function pressed(...replies: (Response | Error)[]) {
+    let n = 0;
+    const h = harness((r) => (r.url.pathname === '/functions/v1/act' ? again(replies[Math.min(n++, replies.length - 1)]!) : undefined));
+    const answer = await h.api.post(T, B, 'hi', null);
+    return { answer, sent: h.log.length };
+  }
+
+  it.each([['no answer', lost], ['a 500', json({}, 500)]] as const)('after a try with %s is a try with no answer', async (_what, first) => {
+    expect(await pressed(first, refused, json(ACT_ROW))).toEqual({ answer: { ok: true, value: ACT }, sent: 3 });
+    const given = await pressed(first, refused);
+    expect(given.sent).toBe(5);
+    expect(given.answer).toMatchObject({ ok: false, error: LOST_ANSWER, uncertain: true, unanswered: { action: 'post' } });
+  });
+
+  it('is the answer of a first try, and of a copy after only tries that never ran', async () => {
+    expect(await pressed(refused)).toEqual({ answer: { ok: false, error: 'sign in to act' }, sent: 1 });
+    expect(await pressed(never, never, refused)).toEqual({ answer: { ok: false, error: 'sign in to act' }, sent: 3 });
+  });
+});
