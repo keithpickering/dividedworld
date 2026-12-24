@@ -223,3 +223,8 @@ export { Debuts };
 export function SystemPost({ act }: { readonly act: Act }) {
   return act.kind === 'reveal' ? <RevealPost act={act} quoteHead={quoteHead} mention={mentionOf} /> : <TallyPost act={act} quoteHead={quoteHead} mention={mentionOf} />;
 }
+
+/** The line a Pound Act draws in its thread; `name` is the given-up character's. */
+export function PoundLine(_: { readonly act: Act; readonly name: string }): ReactNode {
+  return null;
+}

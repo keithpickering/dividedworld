@@ -13,7 +13,7 @@ export interface Statement {
 }
 
 /** One entry for each character whose latest reveal no announced Turn came after. */
-export function reveals(revealed: readonly ClassReveal[], turns: readonly TurnAnnounced[]): Map<Id, Statement> {
+export function reveals(revealed: readonly ClassReveal[], turns: readonly TurnAnnounced[], _placements?: readonly { readonly character: Id; readonly at: string }[]): Map<Id, Statement> {
   const latest = new Map<Id, ClassReveal>();
   for (const r of revealed) {
     const was = latest.get(r.character);
