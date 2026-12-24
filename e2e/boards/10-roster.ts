@@ -53,7 +53,7 @@ const manifest: BoardManifest = {
      * is held in full by e2e/boards/02-alerts.ts.
      */
     { id: 'menu-market', role: 'link', name: 'Market', within: 'menu', box: 'height' },
-    { id: 'menu-characters', role: 'link', name: 'My characters', within: 'menu', box: 'height' },
+    { id: 'menu-characters', role: 'link', name: 'My characters', buildName: 'Characters', within: 'menu', box: 'height' },
     { id: 'menu-rankings', role: 'link', name: 'Rankings', buildName: 'Season', within: 'menu', box: 'height' },
     { id: 'menu-log', role: 'link', name: 'My log', within: 'menu', box: 'height' },
     { id: 'menu-settings', role: 'link', name: 'Settings', within: 'menu', box: 'height' },
@@ -168,4 +168,13 @@ const STATS: Moves = {
   'panel-turn': { size: 21, weight: 800, letterSpacing: 1.89 },
 };
 
-export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), STATS);
+/**
+ * The strip under the bar (the Pound plan, Task 14): My characters is one of two pages under the menu's Characters, so the bar holds the strip under its tabs, as the Market's pages do, and is 68px taller;
+ * everything on the page stands that much lower. The board was drawn before there was a Pound and is not edited.
+ */
+const STRIP: Moves = {
+  menu: { height: 68 },
+  title: { y: 68 },
+};
+
+export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), STATS), STRIP);

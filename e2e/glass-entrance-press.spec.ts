@@ -54,7 +54,8 @@ test('on a desktop, a click on a roster card\'s Turn button, still clipped by it
 });
 
 test.describe('on a phone', () => {
-  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  /* A phone's 844px and the 72px of the strip of the Characters pages under the bar (the Pound plan, Task 14): the card's buttons begin inside the window, so the entrance holds them. */
+  test.use({ viewport: { width: 390, height: 916 }, isMobile: true, hasTouch: true });
   test('a tap on a roster card\'s Turn button, still clipped by its entrance, opens the Turn dialog', async ({ page }) => {
     await hold(page);
     await page.goto('/characters');

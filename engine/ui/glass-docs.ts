@@ -8,7 +8,7 @@
  * Nothing here writes: a loader runs on a hover as well as a press, and a hover is not a visit.
  */
 import { createElement, lazy, useState, type ComponentProps, type ComponentType } from 'react';
-import type { KayfaApi, Act, AlertsPage, ConductLogRow, ContactLink, Estimate, Id, LogPage, MyCharactersPage, MyInvite, QueuePage, ReportsPage, SeasonPage, TradeCursor, TradedOffer, TradeOffer, UpdatesPage } from './data/api.ts';
+import type { KayfaApi, Act, AlertsPage, ConductLogRow, ContactLink, Estimate, Id, LogPage, MyCharactersPage, MyInvite, PoundPage, QueuePage, ReportsPage, SeasonPage, TradeCursor, TradedOffer, TradeOffer, UpdatesPage } from './data/api.ts';
 import { SIGNED_OUT_DOC, type LoadEnv, type ScreenDoc } from './screen-docs.ts';
 import { engineFlags } from '../flags.ts';
 import { WHERE } from './where.ts';
@@ -330,4 +330,15 @@ export function loadTrading(env: GlassEnv, query: Query, preload: Preload): Prom
       tradedNext: recent.status === 'fulfilled' ? recent.value.next : null,
     };
   });
+}
+
+/** The Pound's document: the first page of who waits, or null where it could not be read, so the page still draws its head and says so (as the Trading Post's parts do). */
+export interface PoundDoc {
+  readonly page: PoundPage | null;
+}
+
+export const poundKey = (): string => '/pound';
+
+export function loadPound(env: GlassEnv, preload: Preload): Promise<ScreenDoc<PoundDoc>> {
+  return beside(preload, async (): Promise<ScreenDoc<PoundDoc>> => ((await env.signedIn()) ? { page: await env.api.poundPage(null).catch(() => null) } : SIGNED_OUT_DOC));
 }

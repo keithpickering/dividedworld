@@ -4,8 +4,8 @@ import { open, type E2eWindow } from './glass-screens.ts';
 
 /* The counts are the menu's own list (engine/ui/glass/menu.ts): the words in it are not read here. */
 const NAMES = { market: 'Market', vending: 'Vending Machine', trading: 'Trading Post' };
-const PLAYER_TABS = menuEntries(NAMES, false).length;
-const ADMIN_TABS = menuEntries(NAMES, true).length;
+const PLAYER_TABS = menuEntries(NAMES, false, true).length;
+const ADMIN_TABS = menuEntries(NAMES, true, true).length;
 
 /**
  * The menu bar holds an admin's tabs and Back on one row (board 37, the admin queue): the bar is as tall as a player's, every tab
@@ -119,6 +119,22 @@ test('at 834 the strip lies within the bar\'s content, its ring room taken back 
   });
   expect(Math.abs(got.left)).toBeLessThan(2);
   expect(Math.abs(got.right)).toBeLessThan(2);
+});
+
+/* The strip under the Characters tab, beside the tabs that scroll (the Pound plan, Task 14): the end-to-end build has the Pound lit. */
+test('at 390 the Characters strip holds its two pages beside the scrolling tabs, inside the window', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, { name: 'The Pound', path: '/pound' });
+  const got = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const links = [...document.querySelectorAll('nav[aria-label="Characters"] a')];
+    return {
+      labels: links.map((a) => a.textContent?.trim()), current: links.map((a) => a.getAttribute('aria-current')),
+      outside: links.filter((a) => { const r = a.getBoundingClientRect(); return r.left < 0 || r.right > document.documentElement.clientWidth; }).length,
+      sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+  expect(got).toEqual({ labels: ['My characters', 'The Pound'], current: [null, 'page'], outside: 0, sideways: 0 });
 });
 
 /* The strip under the Market tab, on the two pages of its group. */

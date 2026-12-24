@@ -43,6 +43,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, type Transition } from 'motion/react';
 import { motionReduced } from '../appearance.ts';
+import { engineFlags } from '../../flags.ts';
 import { useKayfa } from '../context.tsx';
 import { usePlayer } from '../player.tsx';
 import { useIsAdmin } from '../mini.tsx';
@@ -62,6 +63,7 @@ import { bezier, useFeel } from './motion.ts';
 import { menuEntries, menuPlace, type MenuEntry, type MenuPage } from './menu.ts';
 import { useCue } from './useCue.ts';
 import { BoardButton } from '../button/BoardButton.tsx';
+import { WHERE } from '../where.ts';
 import './shell.css';
 
 /** How long the corner's spinner takes to fade out, in ms (shell.css). */
@@ -194,7 +196,7 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
   }, [cornerOn, feel, seen]);
   const list = useRef<HTMLUListElement>(null);
   const transition: Transition = feel ? (feel.spring ? { type: 'spring', stiffness: feel.spring.stiffness, damping: feel.spring.damping } : { duration: feel.screen / 1000, ease: bezier(feel.ease) }) : { duration: 0 };
-  const entries = useMemo(() => menuEntries({ market: ui.copy.marketName, vending: ui.copy.shopName, trading: ui.copy.tradingPostName }, admin), [ui.copy, admin]);
+  const entries = useMemo(() => menuEntries({ market: ui.copy.marketName, vending: ui.copy.shopName, trading: ui.copy.tradingPostName }, admin, engineFlags.lit('the-pound', WHERE)), [ui.copy, admin]);
   const place = menuPlace(entries, path);
   const group = place.page >= 0 ? entries[place.entry]! : null;
   const groupStrip = useRef<HTMLDivElement>(null);
