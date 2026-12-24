@@ -19,7 +19,7 @@
 -- log_page's `turns` are only for its latest-Turn line, and reveal_season settles a season and hands no screen a character, so neither carries placements.
 --
 -- Dark: pound_page, punishments_now and the three new views are the service's alone until the lift. The page functions run as their caller, so each asks whether its caller may read the view before it does; until the lift's grant
--- a player is answered an empty list, and nothing is planned for it. The lift grants punishments_now, placements_public, my_letters and my_pound to authenticated, and the pages fill with no change to them. in_pound and
+-- a player is answered an empty list, and nothing is planned for it. The lift grants all five to authenticated (the plan's Task 16 names every one but punishments_now, which #2467 asks for), and the pages fill with no change to them. in_pound and
 -- my_characters' columns are false or null until somebody can give a character up.
 --
 -- Masks: pound_page reads public facts and one more, whether a file holds the most letters it can. Nothing it answers, or the order or size of it, depends on fewer letters, on who wrote, gave up or holds a
