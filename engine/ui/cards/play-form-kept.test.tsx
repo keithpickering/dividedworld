@@ -383,6 +383,17 @@ describe('its ways out', () => {
     expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('');
   });
 
+  test('nor by playing it here', async () => {
+    const { p } = await left();
+    const next = await open(p, 'ink', 'theirs');
+    localStorage.removeItem(drafts()[0]!);
+    vi.spyOn(p.fake, 'playCard').mockResolvedValueOnce(NO);
+    await p.user.click(next.getByRole('button', { name: 'Play as Pipewrench' }));
+    expect(await next.findByText(/the server says no/iu)).toBeVisible();
+    expect(message(next)).toHaveValue('nice try');
+    expect(drafts()).toEqual([]);
+  });
+
   test.each([false, true])('its play lands (the form left before the answer: %s)', async (leave) => {
     const { p } = await left();
     const next = await open(p, 'ink', 'theirs');

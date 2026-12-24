@@ -372,7 +372,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   /** Marks what was put back as being played again, or (null) as answered. */
   const mark = (there: readonly Id[] | null) => {
     pressed.current = there;
-    if (kept !== null && keeping.current) writeLeft(kept.key, { ...holdingNow.current, doubt: there ?? holdingNow.current.doubt });
+    if (kept !== null && keeping.current && readLeft(kept.key) !== null) writeLeft(kept.key, { ...holdingNow.current, doubt: there ?? holdingNow.current.doubt });
   };
   /* Empties the form of everything the player put in. How it is played (now, or face down) stays. */
   const empty = useCallback(() => {
