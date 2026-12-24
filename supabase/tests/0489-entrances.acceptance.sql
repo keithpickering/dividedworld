@@ -234,7 +234,7 @@ begin
   end if;
   for person in select * from jsonb_array_elements(page -> 'people') loop
     if (select array_agg(x order by x) from jsonb_object_keys(person) x) is distinct from array['character', 'entered', 'entrance', 'placements', 'posts', 'profile', 'reveals', 'standing', 'turns']::text[] then
-      raise exception 'a person holds other keys than the six it had and the two it gained: %', (select array_agg(x order by x) from jsonb_object_keys(person) x);
+      raise exception 'a person holds other keys than the six it had and the three it gained: %', (select array_agg(x order by x) from jsonb_object_keys(person) x);
     end if;
   end loop;
 end $$;
