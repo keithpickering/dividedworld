@@ -192,6 +192,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const readOf = useRef(new Map<Id, ReadBasis>());
   const heardAdoptions = useRef(new Map<Id, Map<Id, Adoption>>());
   const heardActs = useRef(new Map<Id, Map<Id, HeardAct>>());
+  /* The veiled posts a held person was read again for (`absorb`), so each is asked for once while it stays veiled. */
+  const rereadVeiled = useRef(new Set<Id>());
   const returnsFor = useCallback((who: Id): Returns => {
     const read = readOf.current.get(who);
     return read ? returnsOf(read, [...heardAdoptions.current.get(who)?.values() ?? []], [...heardActs.current.get(who)?.values() ?? []]) : { returns: [], returning: false };
@@ -555,6 +557,16 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       if (given.id === null || page.people.some((p) => p.character.id === who) || !veiledFor(given.id, who)) continue;
       liveEntrance.current.delete(who);
       veiledHeard.add(who);
+    }
+    /* So is a person held from an earlier read, not of this page, whose entrance or a return is now a veiled post: what is held of them would keep that post as theirs. */
+    for (const post of rereadVeiled.current) if (shownAs.has(post) && !veiledFor(post, shownAs.get(post)!)) rereadVeiled.current.delete(post);
+    for (const [who, held] of people.current) {
+      if (page.people.some((p) => p.character.id === who)) continue;
+      for (const id of [held.entrance, ...held.returns ?? []]) {
+        if (!id || rereadVeiled.current.has(id) || !veiledFor(id, who)) continue;
+        rereadVeiled.current.add(id);
+        veiledHeard.add(who);
+      }
     }
     for (const who of veiledHeard) {
       if (page.people.some((p) => p.character.id === who)) continue;
@@ -1160,6 +1172,9 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       onUnder(parent, play, a) {
         /* The reply is drawn under its post and never at the tail: it is heard on this event alone, never as an Act, and its number is left empty. */
         void ensurePeople([a.character]).then(() => {
+          /* A post like any other to its author's entrance and return, whether it is drawn under its post or has its number back: its number orders it. */
+          enter(a);
+          hearReturn(a);
           if (plays.get(parent).plays.some((p) => p.id === play && (p.reversed || p.opened || p.cut !== undefined))) { dispatch({ type: 'live', act: a }); return; }
           heard(play, a.seq);
           putNested(parent, play, a);
