@@ -836,3 +836,57 @@ describe('a duel\'s ban, toasted', () => {
     expect(vi.mocked(b.api.characters).mock.calls.flatMap(([ids]) => ids)).not.toContain(undefined);
   });
 });
+
+describe('the page\'s own notices', () => {
+  const two = [{ id: 'n1', line: 'One', detail: 'First.' }, { id: 'n2', line: 'Two', detail: 'Second.' }];
+  const kayfa = (b: ReturnType<typeof backend>) => ({ api: b.api, instance: { cards: [] }, ui: { glass: testGlass, copy: {} }, chance, settings: { postsPerPage: 20, walletCap: 600 } }) as unknown as Kayfa;
+  function Page({ api, hold = false, composing = false, gone }: { readonly api: KayfaApi; readonly hold?: boolean; readonly composing?: boolean; readonly gone: (id: string) => void }) {
+    const feed = useAlertFeed(api, ACCOUNT, '/');
+    return <Toasts arrivals={feed.arrivals} hold={hold} notices={two} composing={composing} onDismissNotice={gone} returnFocus={focusBack} />;
+  }
+  const show = (b: ReturnType<typeof backend>) => {
+    const gone = vi.fn();
+    const world = kayfa(b);
+    const tree = (props: { hold?: boolean; composing?: boolean }) => <RouterProvider><KayfaProvider value={world}><Page api={b.api} gone={gone} {...props} /></KayfaProvider></RouterProvider>;
+    const view = render(tree({}));
+    return { gone, again: (props: { hold?: boolean; composing?: boolean }) => view.rerender(tree(props)), view, tree };
+  };
+  const text = () => toasts().map((t) => t.querySelector('.kb-toast-line')!.textContent);
+
+  test('stay past an alert\'s six seconds, carry no time, and stand under the alerts without being counted in or cleared by "+N more"', async () => {
+    vi.useFakeTimers();
+    const b = backend();
+    show(b);
+    for (const id of ['1', '2', '3', '4']) await send(b, quote(id));
+    expect(text().slice(3)).toEqual(['One', 'Two']);
+    expect(toasts()[3]!.querySelector('time')).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: '+1 more alerts' }));
+    expect(text()).toEqual(['One', 'Two']);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(text()).toEqual(['One', 'Two']);
+  });
+
+  test('dismissing one tells the page which, and hands focus to the next', async () => {
+    const { gone } = show(backend());
+    expect(text()).toEqual(['One', 'Two']);
+    await userEvent.click(within(toasts()[0]!).getByRole('button', { name: 'Dismiss' }));
+    expect(gone.mock.calls).toEqual([['n1']]);
+    expect(within(toasts()[1]!).getByRole('button', { name: 'Dismiss' })).toHaveFocus();
+  });
+
+  test('wait while a card\'s own screen is open, the alerts still shown, and come back unsaid a second time', async () => {
+    vi.useFakeTimers();
+    const b = backend();
+    const { again } = show(b);
+    const status = screen.getByRole('status', { name: 'New alerts' });
+    expect(status).toHaveTextContent('One. First.Two. Second.');
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    await send(b, quote('1'));
+    again({ composing: true });
+    expect(text()).toEqual(['your post was quoted']);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    again({});
+    expect(text()).toEqual(['your post was quoted', 'One', 'Two']);
+    expect(status.textContent).toBe('');
+  });
+});

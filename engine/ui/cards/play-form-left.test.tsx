@@ -1,6 +1,7 @@
 /**
  * A play form left (Esc, or its close button) while its play's answer is still out (issue #2551): whatever that answer is, a form opened after it stays open with what the player typed, and its
- * card stays armed. A left play that landed is still on its target, paid for and out of the hand, and is said unless a trap caught it. The page is the real Frame; the cards are the engine's own test cards.
+ * card stays armed. A left play that landed is still on its target, paid for and out of the hand, and is said unless a trap caught it. One that did not land is said in a notice in the
+ * toasts' column (issue #2573), which waits while another form is open. The page is the real Frame; the cards are the engine's own test cards.
  */
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -51,7 +52,9 @@ async function page() {
   const board = (await fake.thread(thread))!.board;
   const plays = createPlays();
   const now = {} as { play: PlayControls; player: Player };
-  function Grab() { now.play = usePlay()!; now.player = usePlayer(); return null; }
+  /* Each render's account and how many notices it holds: one drawn for a single commit is drawn. */
+  const renders: { readonly account: Id | null; readonly notices: number }[] = [];
+  function Grab() { now.play = usePlay()!; now.player = usePlayer(); renders.push({ account: now.player.session.account, notices: now.play.notices.length }); return null; }
   renderIn(fake, <Frame><Grab /></Frame>, { path: `/t/${thread}`, instance, cards, settings: { postMaxLength: 1000, cardEconomy: (await fake.settings()).cardEconomy } });
   await waitFor(() => expect(now.player.wallet?.balance).toBe(462));
   const on = async (id: Id, more: Partial<PlayTarget> = {}): Promise<PlayTarget> => ({ post: (await fake.act(id))!, title: 'a thread', author: 'Gloomba', to: `/t/${thread}`, plays, know: async () => {}, ...more });
@@ -60,7 +63,7 @@ async function page() {
     character: await on(theirs, { reach: { reach: 'character', target: gloomba, name: 'Gloomba' } }),
     board: { ...(await on(theirs)), post: null, reach: { reach: 'board', target: board, name: 'General' } } as PlayTarget,
   };
-  return { fake, me, now, plays, targets, thread, homes: { theirs, mine, last, character: gloomba, board }, user: userEvent.setup() };
+  return { fake, me, now, renders, plays, targets, thread, homes: { theirs, mine, last, character: gloomba, board }, user: userEvent.setup() };
 }
 type Page = Awaited<ReturnType<typeof page>>;
 type Where = keyof Page['targets'];
@@ -235,5 +238,129 @@ describe('with no form opened after it, the answer does what it did', () => {
     await answer();
     expect(p.now.play.armed).toBe('sparkle');
     expect(said()).toBe('Played Note on Gloomba\'s post #1.');
+  });
+});
+
+describe('a left play that did not land is said in a notice', () => {
+  const notices = () => screen.queryAllByRole('article');
+  const heard = () => screen.getByRole('status', { name: 'New alerts', hidden: true }).textContent;
+  const lines = () => notices().map((n) => [n.querySelector('.kb-toast-line')!.textContent, n.querySelector('.kb-toast-detail')!.textContent]);
+  const REFUSED = ["Your Note didn't go through", 'You still have the card. The server says no.'];
+
+  test.each([
+    ['a post', 'refusal', 'note', 'theirs', false, REFUSED],
+    ['a Set', 'refusal', 'note', 'mine', true, REFUSED],
+    ['a post', 'one that never came, for a play that is not there', 'note', 'theirs', false, ['No answer came back for your Note', "Your play is not on Gloomba's post #1 yet. Look there before you play it again."]],
+    ['a character', 'one that never came, for a play that is not there', 'sparkle', 'character', false, ['No answer came back for your Sparkle', 'Your play is not on Gloomba yet. Look there before you play it again.']],
+    ['a post, by a card that replies', 'caught', 'cutter', 'theirs', false, ['Your Cutter was caught by a trap', 'It did nothing, and it cost you the card. Your reply was not posted.']],
+  ] as const)('on %s, answered: %s (%s)', async (_on, how, key, where, down, words) => {
+    const p = await page();
+    const first = await form(p, key, where, down);
+    await ready(p, first, key);
+    const answer = await playAndLeave(p, first, how);
+    expect(notices()).toHaveLength(0);
+    const focused = document.activeElement;
+    await answer();
+    expect(lines()).toEqual([words]);
+    expect(heard()).toBe(`${words[0]}. ${words[1]}`);
+    expect(document.activeElement).toBe(focused);
+    await p.user.click(within(notices()[0]!).getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(notices()).toHaveLength(0));
+  });
+
+  test('a target that could not be read is said as that', async () => {
+    const p = await page();
+    const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'one that never came, for a play that is not there');
+    vi.spyOn(p.fake, 'postPlays').mockRejectedValue(new Error('down'));
+    await answer();
+    expect(lines()).toEqual([['No answer came back for your Note', "Gloomba's post #1 could not be checked for it. Look there before you play it again."]]);
+  });
+
+  test('it does not say the card is still held once it is not', async () => {
+    const p = await page();
+    const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'refusal');
+    p.fake.seed.cards(p.me, { note: 0 });
+    vi.spyOn(p.fake, 'myCards').mockResolvedValue([]);
+    await answer();
+    await waitFor(() => expect(lines()).toEqual([["Your Note didn't go through", 'The server says no.']]));
+  });
+
+  test.each(['success', 'lost, and found on the target'] as const)('one that landed gets none (%s)', async (how) => {
+    const p = await page();
+    const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), how);
+    await answer();
+    expect(said()).toMatch(/^Played Note/u);
+    expect(notices()).toHaveLength(0);
+  });
+
+  test('a form still open says it itself, and one left after that says nothing more', async () => {
+    const p = await page();
+    const dialog = await form(p, 'note', 'theirs');
+    vi.spyOn(p.fake, 'playCard').mockResolvedValueOnce(NO as never);
+    const button = within(dialog).getByRole('button', { name: 'Play as Pipewrench' });
+    await waitFor(() => expect(button).toBeEnabled());
+    /* The read that follows a refusal is held, so the form is left between the refusal and its end. */
+    let read!: () => void;
+    const gate = new Promise<void>((resolve) => { read = resolve; });
+    const real = p.fake.postPlays.bind(p.fake);
+    vi.spyOn(p.fake, 'postPlays').mockImplementationOnce(async (ids) => { await gate; return real(ids); });
+    await p.user.click(button);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The server says no.');
+    await p.user.keyboard('{Escape}');
+    await waitFor(() => expect(dialog.isConnected).toBe(false));
+    await act(async () => { read(); await new Promise((r) => setTimeout(r, 60)); });
+    expect(notices()).toHaveLength(0);
+  });
+
+  test('it waits while another form is open, then is drawn and read out', async () => {
+    const p = await page();
+    const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'refusal');
+    const next = await form(p, 'note', 'last');
+    const box = within(next).getByRole('textbox', { name: /message/iu });
+    await p.user.type(box, 'typed words');
+    await answer();
+    expect(document.querySelectorAll('.kb-toast')).toHaveLength(0);
+    expect(heard()).toBe('');
+    expect(box).toHaveFocus();
+    expect(box).toHaveValue('typed words');
+    await p.user.keyboard('{Escape}');
+    await waitFor(() => expect(lines()).toEqual([REFUSED]));
+    expect(heard()).toBe(`${REFUSED[0]}. ${REFUSED[1]}`);
+  });
+
+  test('another account is never told, nor is the first when it comes back', async () => {
+    const p = await page();
+    const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'refusal');
+    const other = p.fake.seed.account('other');
+    await act(async () => { p.fake.signInAs(other); });
+    await answer();
+    expect(notices()).toHaveLength(0);
+    await act(async () => { p.fake.signInAs(p.me); });
+    expect(notices()).toHaveLength(0);
+    expect(p.renders.some((r) => r.account === other)).toBe(true);
+    expect(p.renders.filter((r) => r.notices > 0)).toEqual([]);
+  });
+
+  test('a notice standing when the account changes goes with it', async () => {
+    const p = await page();
+    const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'refusal');
+    await answer();
+    expect(notices()).toHaveLength(1);
+    await act(async () => { p.fake.signInAs(p.fake.seed.account('other')); });
+    expect(notices()).toHaveLength(0);
+    expect(p.renders.some((r) => r.account !== p.me)).toBe(true);
+    expect(p.renders.filter((r) => r.account !== p.me && r.notices > 0)).toEqual([]);
+    await act(async () => { p.fake.signInAs(p.me); });
+    expect(notices()).toHaveLength(0);
+  });
+
+  test('after a mask swap the player is still told', async () => {
+    const p = await page();
+    const second = p.fake.seed.character(p.me, 'Lugnut', 'heel');
+    await act(async () => { await p.now.player.refresh(); });
+    const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'refusal');
+    await act(async () => { p.now.player.setHudCharacter(second); });
+    await answer();
+    expect(lines()).toEqual([REFUSED]);
   });
 });

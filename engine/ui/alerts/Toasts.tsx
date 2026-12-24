@@ -16,6 +16,11 @@
  * Each announcement leaves the region after a couple of seconds, so it does not grow. A toast is a nudge, never a state: it names its way out (its dismiss button, or it fades by
  * itself) and everything it said is on the Alerts page. Only the kinds the player keeps on toast (toast-kinds.ts); every alert still counts.
  *
+ * The page's own notices (`notices`: a play that failed after its form was left, cards/play.tsx) stand in the same column, under the alerts, in the
+ * same toast. A notice is said nowhere else, so it has no clock: it stays until it is dismissed, and "+N more" neither counts nor clears it. While a
+ * dialog or a card's own screen is open (`useModalOpen`, `composing`) it waits, undrawn, since it would cover the one and go unread behind the other,
+ * and it is drawn and announced once that closes.
+ *
  * What a toast says is read for the alert alone: the Act it names and the Act that names, the thread's title and the character's public name, all public
  * reads, and a read that fails leaves the plain words ("your post was quoted") and a toast all the same.
  */
@@ -26,6 +31,7 @@ import type { Act, Alert, Id, KayfaApi } from '../data/api.ts';
 import { bezier, useFeel, type ActiveFeel } from '../glass/motion.ts';
 import { Link } from '../router.tsx';
 import { GlassButton } from '../glass/Button.tsx';
+import { useModalOpen } from '../modal.tsx';
 import { useCue } from '../glass/useCue.ts';
 import { Pane } from '../glass/Pane.tsx';
 import { AlertIcon } from './AlertIcon.tsx';
@@ -49,8 +55,19 @@ interface Toast {
   readonly line: string;
   readonly detail: string;
   readonly way: Way | null;
-  readonly at: string;
+  /** When it arrived; null for a notice, which stays, so a time drawn once would go stale. */
+  readonly at: string | null;
 }
+
+/** Something the page itself says, in the toasts' column. */
+export interface Notice {
+  readonly id: string;
+  readonly line: string;
+  readonly detail: string;
+}
+const NO_NOTICES: readonly Notice[] = [];
+/** A notice as a toast, with a crossed card for its icon: every notice today is of a card. */
+const noticeToast = (n: Notice): Toast => ({ id: n.id, order: 0, kind: 'cardOnYours', line: n.line, detail: n.detail, way: null, at: null });
 
 /** How long ago, in the toast's own short words. */
 export function ago(at: string, now: number): string {
@@ -123,9 +140,14 @@ export interface ToastsProps {
   readonly mark?: string | null;
   /** Where focus goes when the toast that had it goes and no other toast is left (the HUD's Alerts button). */
   readonly returnFocus?: () => void;
+  /** The page's own notices, each drawn until `onDismissNotice`. */
+  readonly notices?: readonly Notice[];
+  readonly onDismissNotice?: (id: string) => void;
+  /** A card's own screen is open on a post: a notice waits, as it does behind a dialog. */
+  readonly composing?: boolean;
 }
 
-export function Toasts({ arrivals, hold, mark, returnFocus }: ToastsProps) {
+export function Toasts({ arrivals, hold, mark, returnFocus, notices = NO_NOTICES, onDismissNotice, composing = false }: ToastsProps) {
   const { api, instance, ui, settings } = useKayfa();
   const keepsOnToast = useToastKinds();
   /* A toast's entrance and exit take the feel's times and ease, so the Motion setting moves them; under Off there is no motion. */
@@ -168,16 +190,21 @@ export function Toasts({ arrivals, hold, mark, returnFocus }: ToastsProps) {
   /* The toast that had focus is going: focus goes to a neighbor's dismiss button, else where the caller says. */
   const back = useRef(returnFocus);
   back.current = returnFocus;
+  const dismissNotice = useRef(onDismissNotice);
+  dismissNotice.current = onDismissNotice;
   const dismiss = useCallback((id: string, card: HTMLElement | null) => {
     if (card?.contains(document.activeElement)) {
       const next = (card.nextElementSibling ?? card.previousElementSibling)?.querySelector<HTMLElement>('.kb-toast-x') ?? null;
       if (next) next.focus(); else back.current?.();
     }
     drop(id);
+    dismissNotice.current?.(id);
   }, [drop]);
 
-  const shown = queue.slice(0, TOASTS_SHOWN);
-  const more = queue.length - shown.length;
+  const alerts = queue.slice(0, TOASTS_SHOWN);
+  const more = queue.length - alerts.length;
+  const behind = useModalOpen() || composing;
+  const shown = behind ? alerts : [...alerts, ...notices.map(noticeToast)];
 
   /* Each toast that has become visible is said once. */
   const [said, setSaid] = useState<readonly { readonly id: string; readonly text: string }[]>([]);
@@ -276,7 +303,7 @@ function Card({ toast, feel, held, left, onDismiss, onGone }: CardProps) {
         {toast.way && <Link to={toast.way.to} state={toast.way.state} className="kb-toast-way" onClick={() => onDismiss(toast.id, null)}>{toast.way.text}</Link>}
       </p>
       <div className="kb-toast-side">
-        <time dateTime={toast.at} className="kb-num">{ago(toast.at, api.now())}</time>
+        {toast.at !== null && <time dateTime={toast.at} className="kb-num">{ago(toast.at, api.now())}</time>}
         <button type="button" className="kb-toast-x kb-glass-lit" aria-label="Dismiss" aria-describedby={lineId} onClick={() => onDismiss(toast.id, el.current)}>
           <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" width="16" height="16"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
         </button>

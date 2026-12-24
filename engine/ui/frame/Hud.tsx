@@ -962,6 +962,9 @@ export function Hud() {
           arrivals={feed.arrivals}
           hold={handOpen}
           mark={feed.mark}
+          notices={play.notices}
+          onDismissNotice={play.dismissNotice}
+          composing={play.compose !== null}
           returnFocus={() => section.current?.querySelector<HTMLElement>('.kb-hud-alerts')?.focus()}
         />
       )}
