@@ -94,4 +94,10 @@ const LOCKUP: Moves = {
   'pip-label': { y: 8 },
 };
 
-export default withMoves(withMoves(manifest, SCALES), LOCKUP);
+/**
+ * The strip under the bar (the Pound plan, Task 14): Edit profile is under My characters, one of two pages under the menu's Characters, so the bar is the strip's 68px taller and the page stands that much lower.
+ * Every other part is held from the title's corner, so the title is the one that moves. The board was drawn before there was a Pound and is not edited.
+ */
+const STRIP: Moves = { title: { y: 68 } };
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), STRIP);

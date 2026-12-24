@@ -29,7 +29,7 @@ const manifest: BoardManifest = {
      */
     { id: 'menu-alerts', role: 'link', name: 'Alerts', within: 'menu', box: 'height' },
     { id: 'menu-market', role: 'link', name: 'Market', within: 'menu', box: 'height' },
-    { id: 'menu-characters', role: 'link', name: 'My characters', within: 'menu', box: 'height' },
+    { id: 'menu-characters', role: 'link', name: 'My characters', buildName: 'Characters', within: 'menu', box: 'height' },
     { id: 'menu-season', role: 'link', name: 'Season', within: 'menu', box: 'height' },
     { id: 'menu-log', role: 'link', name: 'My log', within: 'menu', box: 'height' },
     /*

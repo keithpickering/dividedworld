@@ -98,7 +98,17 @@ const LOCKUP: Moves = {
   title: { y: -12, color: TEXT_HI },
 };
 
-export default withMoves(withMoves(manifest, SCALES), LOCKUP);
+/**
+ * The strip under the bar (the Pound plan, Task 14): New character and Edit profile are under My characters, one of two pages under the menu's Characters, so the bar holds the strip as the Market's pages do
+ * and everything on the page stands lower by its height (68px at the boards' width, 72px on the phone, whose Edit profile and My characters are held from the menu's corner). The board was drawn before
+ * there was a Pound and is not edited.
+ */
+const STRIP: Moves = { menu: { height: 68 }, title: { y: 68 } };
+const PHONE_STRIP: Moves = { title: { y: 72 }, lead: { y: 72 } };
+const PHONE_STRIP_EDIT_PROFILE: Moves = { ...PHONE_STRIP, 'title-label': { y: 72 }, 'title-count': { y: 72 }, 'signature-label': { y: 72 }, 'signature-count': { y: 72 }, save: { y: 72 } };
+const PHONE_STRIP_MY_CHARACTERS: Moves = { ...PHONE_STRIP, count: { y: 72 } };
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), STRIP);
 
 /*
  * Board 27, the characters on a phone (docs/research/2026-11-05-backfill/27-characters-phone.html): four phone screens at 390 by 844 side by side on one
@@ -221,4 +231,4 @@ const PHONE_LOCKUP_MY_CHARACTERS: Moves = {
   lead: { y: 6 },
 };
 
-export const phone: BoardManifest = withMoves(phoneDrawn, {}, {'Edit profile': PHONE_LOCKUP_EDIT_PROFILE, 'My characters': PHONE_LOCKUP_MY_CHARACTERS});
+export const phone: BoardManifest = withMoves(withMoves(phoneDrawn, {}, {'Edit profile': PHONE_LOCKUP_EDIT_PROFILE, 'My characters': PHONE_LOCKUP_MY_CHARACTERS}), {}, {'Edit profile': PHONE_STRIP_EDIT_PROFILE, 'My characters': PHONE_STRIP_MY_CHARACTERS});

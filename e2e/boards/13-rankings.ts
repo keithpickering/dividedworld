@@ -90,7 +90,7 @@ const manifest: BoardManifest = {
      * is held in full by e2e/boards/02-alerts.ts.
      */
     { id: 'menu-market', role: 'link', name: 'Market', within: 'menu', box: 'height' },
-    { id: 'menu-characters', role: 'link', name: 'My characters', within: 'menu', box: 'height' },
+    { id: 'menu-characters', role: 'link', name: 'My characters', buildName: 'Characters', within: 'menu', box: 'height' },
     { id: 'menu-rankings', role: 'link', name: 'Rankings', buildName: 'Season', within: 'menu', box: 'height' },
     { id: 'menu-log', role: 'link', name: 'My log', within: 'menu', box: 'height' },
     { id: 'menu-settings', role: 'link', name: 'Settings', within: 'menu', box: 'height' },
