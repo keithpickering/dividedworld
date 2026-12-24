@@ -37,7 +37,7 @@ import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { readContext } from '../_shared/pool-read.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected } from '../_shared/models/index.ts';
-import { instanceSet, judgedRead, learnMod, OLD_VOICE_LINE_TOKENS, pronounsOfCharacter, said, stopsTheRun, type Known } from './core.ts';
+import { instanceSet, judgedRead, learnMod, OLD_VOICE_LINE_TOKENS, OUT_OF_TIME, pronounsOfCharacter, roomForACall, said, stopsTheRun, type Known } from './core.ts';
 
 /** A ban that owes an entry, as `pending_ban_entries` lists it. */
 export interface PendingBan {
@@ -60,11 +60,11 @@ export interface PendingBan {
   readonly owed_at: string;
 }
 
-export type BanEntryStatus = 'posted' | 'existing' | 'none' | 'failed';
+export type BanEntryStatus = 'posted' | 'existing' | 'none' | 'failed' | 'waits';
 export interface BanEntryRecord {
   readonly ban: string;
   readonly staff: string;
-  /** `posted`: this run posted it; `existing`: it stood already or the ban owed none; `none`: `post_ban_entry` posted nothing (the instance's words are missing); `failed`: a database error, the ban stays owed. */
+  /** `posted`: this run posted it; `existing`: it stood already or the ban owed none; `none`: `post_ban_entry` posted nothing (the instance's words are missing); `failed`: a database error, the ban stays owed; `waits`: the run's time was spent, the ban stays owed. */
   readonly status: BanEntryStatus;
   readonly source?: 'model' | 'stock';
   readonly why?: string;
@@ -74,9 +74,9 @@ export interface BanEntryRecord {
 export type BanEntryOutcome = { readonly status: 'off' } | { readonly status: 'ok'; readonly due: number; readonly entries: readonly BanEntryRecord[] };
 
 /** The run after the filings, as the Edge Function calls it: a failure that stops the run is rethrown so the invocation answers 500 as the filings do; any other failure costs the run nothing else. */
-export async function runBanEntriesAfterFilings(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now): Promise<BanEntryOutcome | { readonly status: 'failed' }> {
+export async function runBanEntriesAfterFilings(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, started: number = clock()): Promise<BanEntryOutcome | { readonly status: 'failed' }> {
   try {
-    return await runBanEntries(db, models, instance, slot, clock);
+    return await runBanEntries(db, models, instance, slot, clock, started);
   } catch (e) {
     console.error('ban entries failed', slot, e instanceof Error ? e.message : 'unknown');
     if (stopsTheRun(e)) throw e;
@@ -84,7 +84,7 @@ export async function runBanEntriesAfterFilings(db: Db, models: Models, instance
   }
 }
 
-export async function runBanEntries(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now): Promise<BanEntryOutcome> {
+export async function runBanEntries(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, started: number = clock()): Promise<BanEntryOutcome> {
   if (Number.isNaN(Date.parse(slot))) throw new Error(`staff: slot is not a time: ${JSON.stringify(slot)}`);
   const tuned = await withDatabaseSettings(instance, db);
   const settings = tuned.settings;
@@ -101,6 +101,7 @@ export async function runBanEntries(db: Db, models: Models, instance: Instance, 
   /** The model calls made for the entry in hand, so a failure after the call is billed still says so. */
   let callsMade = 0;
   for (const b of pending) {
+    if (!roomForACall(clock, started)) { records.push({ ban: b.ban_act, staff: b.staff, status: 'waits', why: OUT_OF_TIME, trims: [], calls: 0 }); continue; }
     callsMade = 0;
     try {
       records.push(await oneEntry(b));

@@ -28,7 +28,7 @@ import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { readContext } from '../_shared/pool-read.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected } from '../_shared/models/index.ts';
-import { instanceSet, judgedRead, learnMod, OLD_VOICE_POST_TOKENS, pronounsOfCharacter, said, stopsTheRun } from './core.ts';
+import { instanceSet, judgedRead, learnMod, OLD_VOICE_POST_TOKENS, OUT_OF_TIME, pronounsOfCharacter, roomForACall, said, stopsTheRun } from './core.ts';
 
 /** The most visits one run writes a concession for. */
 export const CONCESSIONS_PER_RUN = 10;
@@ -84,7 +84,7 @@ export type ConcessionStatus = 'posted' | 'existing' | 'none' | 'left';
 export interface ConcessionRecord {
   readonly visit: string;
   readonly staff: string;
-  /** `posted`: this run posted it; `existing`: it stood already or the visit owed none; `none`: nothing posted (the tick's stock follows); `left`: a database error, the visit stays pending. */
+  /** `posted`: this run posted it; `existing`: it stood already or the visit owed none; `none`: nothing posted (the tick's stock follows); `left`: a database error or the run's time, the visit stays pending. */
   readonly status: ConcessionStatus;
   readonly source?: 'model' | 'none';
   readonly why?: string;
@@ -95,7 +95,7 @@ export interface ConcessionRecord {
 export type ConcessionOutcome =
   | { readonly status: 'ok'; readonly due: number; readonly concessions: readonly ConcessionRecord[] };
 
-export async function runConcessions(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now): Promise<ConcessionOutcome> {
+export async function runConcessions(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, started: number = clock()): Promise<ConcessionOutcome> {
   if (Number.isNaN(Date.parse(slot))) throw new Error(`staff: slot is not a time: ${JSON.stringify(slot)}`);
   const pending = await db.rpc<PendingConcession[]>('pending_concessions', { most: CONCESSIONS_PER_RUN });
   const records: ConcessionRecord[] = [];
@@ -117,6 +117,7 @@ export async function runConcessions(db: Db, models: Models, instance: Instance,
   /** The model calls made for the visit in hand, so a failure after the call is billed still says so. */
   let callsMade = 0;
   for (const v of pending) {
+    if (!roomForACall(clock, started)) { records.push({ visit: v.visit_act, staff: v.staff, status: 'left', why: OUT_OF_TIME, trims: [], calls: 0 }); continue; }
     callsMade = 0;
     try {
       records.push(await oneConcession(v));

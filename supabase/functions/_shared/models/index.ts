@@ -5,7 +5,8 @@
  *
  * "Three unrelated timeouts are not a poison pill": a transport failure (a 5xx, a 429, a fetch
  * that threw or never answered) is retried on the request itself, waiting longer each time, at
- * most three times; a 4xx other than 429 is thrown at once: a completions endpoint's 400, 413
+ * most three times; under a caller's `deadline` an attempt is given at most the time left, and neither an
+ * attempt nor the wait before one starts that could not fit in it (#2602); a 4xx other than 429 is thrown at once: a completions endpoint's 400, 413
  * and 422 as a rejection, any other as a ProviderRefusal. The number of retries rides on the
  * result.
  *
@@ -43,11 +44,16 @@ export interface ModelOptions {
   /** How long one attempt may take before it counts as never answered. */
   readonly timeoutMs?: number;
   readonly now?: () => number;
+  /** The time, by `now`, every call must have ended by, retries and waits included; none when unset. */
+  readonly deadline?: number;
   /** Price tables by provider; the shipped ones when unset. */
   readonly prices?: Readonly<Record<string, PriceTable>>;
   /** The old voice's context window in tokens and the tokenizer that counts a prompt against it (`oldVoiceWindow`, `oldVoiceTokenizer`). */
   readonly oldVoice: { readonly window: number; readonly count: (text: string) => number };
 }
+
+/** The least time an attempt is given: with less left before the deadline it is not sent, since it would most likely be cut off and could still be billed. */
+export const LEAST_ATTEMPT_MS = 20_000;
 
 /** At most this many retries after the first attempt. */
 export const MAX_RETRIES = 3;
@@ -96,17 +102,23 @@ export function models(env: Env, record: RecordModelCall, options: ModelOptions)
   const wire: Wire = { fetch: options.fetch ?? globalThis.fetch, timeoutMs: options.timeoutMs ?? 60_000, now: options.now ?? Date.now };
   const tables = (provider: string): PriceTable | undefined => options.prices?.[provider] ?? (PRICES as Record<string, PriceTable>)[provider];
 
-  /** One request, retried on a transport failure; the retries spent are on the call even if it fails. */
-  async function withRetries<T>(call: Call, attempt: () => Promise<T>): Promise<T> {
+  /** The time left before the caller's deadline; without end where there is none. */
+  const left = (): number => (options.deadline === undefined ? Infinity : options.deadline - wire.now());
+
+  /** One request, retried on a transport failure while the deadline leaves room; the retries spent are on the call even if it fails. */
+  async function withRetries<T>(call: Call, attempt: (wire: Wire) => Promise<T>): Promise<T> {
+    if (left() < LEAST_ATTEMPT_MS) throw new TransportFailure('not sent: too little time was left for an answer');
     for (;;) {
       try {
-        return await attempt();
+        return await attempt({ ...wire, timeoutMs: Math.min(wire.timeoutMs, left()) });
       } catch (e) {
         // A 2xx that broke off or is not JSON was answered (and may be billed): a rejection, never a second attempt.
         if (e instanceof BodyLost) throw new AnswerLost();
         if (e instanceof NotJson) throw new AnswerRejected(e.message, 'validJson');
         if (!(e instanceof TransportFailure) || call.retries >= MAX_RETRIES) throw e;
-        await sleep(250 * 2 ** call.retries);
+        const wait = 250 * 2 ** call.retries;
+        if (left() - wait < LEAST_ATTEMPT_MS) throw e;
+        await sleep(wait);
         call.retries++;
       }
     }
@@ -164,7 +176,7 @@ export function models(env: Env, record: RecordModelCall, options: ModelOptions)
         if (problems.length > 0) throw new SchemaRefused(problems);
         const key = env('ANTHROPIC_API_KEY');
         if (!key) throw new Error('ANTHROPIC_API_KEY is not set');
-        const raw = await withRetries(call, () => anthropicChat(request, model, key, wire));
+        const raw = await withRetries(call, (wire) => anthropicChat(request, model, key, wire));
         call.model = raw.model;
         call.usage = raw.usage;
         priced(call, 'anthropic');
@@ -193,7 +205,7 @@ export function models(env: Env, record: RecordModelCall, options: ModelOptions)
         if (length > room) throw new PromptTooLong(length, room);
         let raw: Awaited<ReturnType<typeof completeOverHttp>>;
         try {
-          raw = await withRetries(call, () => completeOverHttp(request, url, env('SYSTEM_COMPLETIONS_KEY') || undefined, env('SYSTEM_COMPLETIONS_MODEL') ?? 'default', wire));
+          raw = await withRetries(call, (wire) => completeOverHttp(request, url, env('SYSTEM_COMPLETIONS_KEY') || undefined, env('SYSTEM_COMPLETIONS_MODEL') ?? 'default', wire));
         } catch (e) {
           // A refusal about the request itself (an overflow the count missed, a malformed body) is a rejection, ended at once. Any other (a bad key, a wrong address) is thrown as the ProviderRefusal it is. A 5xx and a 429 never get here.
           if (e instanceof ProviderRefusal && REQUEST_REFUSALS.includes(e.status)) throw new AnswerRejected(e.message, `${REQUEST_REFUSED}${e.status}`);

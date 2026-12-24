@@ -6,7 +6,7 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { FILES_PER_RUN, STALE_PER_RUN, runAdoptions, runAdoptionsAfterFilings } from './adoption.ts';
 import { instance } from '../_shared/instance.ts';
-import { RUN_BUDGET_MS } from './core.ts';
+import { CALL_ROOM_MS, RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.ts';
 import { AnswerLost, AnswerRejected, LedgerWriteFailed, MAX_RETRIES, models as realModels } from '../_shared/models/index.ts';
@@ -285,7 +285,7 @@ test('a record that fails leaves the file waiting with its call counted, and the
 });
 
 test('the files after the run\'s time is spent wait, with nothing of them read and no call', async () => {
-  let now = RUN_BUDGET_MS;
+  let now = RUN_BUDGET_MS - CALL_ROOM_MS;
   const d = setup({ files: 3 }, () => { now++; return { placement: '2', line: 'Stamped.' }; });
   const out = await d.timed(() => now);
   assert.deepEqual(brief(out), [['placed', 1], ['waits', 0], ['waits', 0]]);

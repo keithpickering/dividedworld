@@ -35,9 +35,9 @@ import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.t
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { WHERE } from '../_shared/where.ts';
-import { RUN_BUDGET_MS, said, stopsTheRun } from './core.ts';
+import { OUT_OF_TIME, roomForACall, said, stopsTheRun } from './core.ts';
 
-/** The most files one run takes, so that a backlog is worked off over several runs. No file is begun once the run's time (`RUN_BUDGET_MS`, counted from the handler's start) is spent. */
+/** The most files one run takes, so that a backlog is worked off over several runs. No file is ruled on once the run's time, counted from the handler's start, has no room for a call (`roomForACall`). */
 export const FILES_PER_RUN = 10;
 
 /** The most stale files one run refunds, a call each: no model is asked, so more than it rules on. */
@@ -149,7 +149,7 @@ export async function runAdoptions(db: Db, models: Models, instance: Instance, s
   /** One file, from its letters to its close. Throws only a run-stopping error or a database error, which the caller records. */
   async function rule(f: DueFile): Promise<AdoptionFile> {
     const waits = (why: string): AdoptionFile => ({ file: f.file, verdict: 'waits', calls: 0, why });
-    if (clock() - started > RUN_BUDGET_MS) return waits('the run\'s time was spent');
+    if (!roomForACall(clock, started)) return waits(OUT_OF_TIME);
     if (used >= pound.rulingsPerDay) return waits('the day has reached pound.rulingsPerDay');
     const letters = await db.rpc<AdoptionInput['letters']>('file_letters', { of_file: f.file });
     if (letters.length === 0) return close(f, 'failed', null, 'there is no letter to read');

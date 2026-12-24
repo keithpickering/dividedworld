@@ -9,6 +9,7 @@
  * again at once: a call that still fails after its retries, an answer rejected, a verdict that cannot be repaired, a staff key not on the roster.
  *
  * Retries: a transport failure is retried inside models.chat; here one call is made. A transport or ledger failure stops the run (stopsTheRun), and a database error is thrown at once.
+ * An apology the run's time has no room for is left pending (`waits`), and the next run hears it.
  *
  * Cost does not grow with the instance: one call per apology, at most `apologyJudgeBatch` a run, and an apology needs a punishment move in force.
  */
@@ -20,7 +21,7 @@ import type { Trim } from '../../../engine/system/validate.ts';
 import type { Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected } from '../_shared/models/index.ts';
-import { said, stopsTheRun } from './core.ts';
+import { OUT_OF_TIME, roomForACall, said, stopsTheRun } from './core.ts';
 import type { Standing } from '../_shared/mod-groups.ts';
 import type { PostingOffice } from '../../../engine/system/pool.ts';
 
@@ -33,7 +34,7 @@ interface Pending {
   readonly body: string;
 }
 
-export type ApologyStatus = 'accepted' | 'rejected' | 'returned';
+export type ApologyStatus = 'accepted' | 'rejected' | 'returned' | 'waits';
 export interface ApologyRecord { readonly apology: number; readonly staff: string; readonly status: ApologyStatus; readonly why?: string; readonly trims: readonly Trim[] }
 export type ApologyOutcome = { readonly status: 'off' } | { readonly status: 'ok'; readonly apologies: readonly ApologyRecord[] };
 
@@ -41,9 +42,9 @@ export type ApologyOutcome = { readonly status: 'off' } | { readonly status: 'ok
 const rulingMaxWords = (s: Settings): number => s.apology.apologyRulingMaxWords;
 
 /** The apology run after the filings, as the Edge Function calls it: a failure that stops the run is rethrown so the invocation answers 500 as the filings do. */
-export async function runApologiesAfterFilings(db: Db, models: Models, instance: Instance, slot: string): Promise<ApologyOutcome | { readonly status: 'failed' }> {
+export async function runApologiesAfterFilings(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, started: number = clock()): Promise<ApologyOutcome | { readonly status: 'failed' }> {
   try {
-    return await runApologies(db, models, instance);
+    return await runApologies(db, models, instance, clock, started);
   } catch (e) {
     console.error('apologies failed', slot, e instanceof Error ? e.message : 'unknown');
     // The apologies stay pending (a database error) and the next run hears them; a ledger or transport failure is rethrown, as the filings' is.
@@ -52,7 +53,7 @@ export async function runApologiesAfterFilings(db: Db, models: Models, instance:
   }
 }
 
-export async function runApologies(db: Db, models: Models, instance: Instance): Promise<ApologyOutcome> {
+export async function runApologies(db: Db, models: Models, instance: Instance, clock: () => number = Date.now, started: number = clock()): Promise<ApologyOutcome> {
   const tuned = await withDatabaseSettings(instance, db);
   if (!tuned.settings.systemEnabled) return { status: 'off' };
   const maxWords = rulingMaxWords(tuned.settings);
@@ -60,6 +61,7 @@ export async function runApologies(db: Db, models: Models, instance: Instance): 
   const records: ApologyRecord[] = [];
 
   for (const p of pending) {
+    if (!roomForACall(clock, started)) { records.push({ apology: p.apology, staff: p.staff, status: 'waits', why: OUT_OF_TIME, trims: [] }); continue; }
     const persona = tuned.system.roster.find((r) => r.key === p.staff);
     if (!persona) {
       await db.rpc('rule_apology', { in_apology: p.apology, verdict: 'returned', ruling: '' });

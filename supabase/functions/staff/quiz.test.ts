@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { QUIZZES_PER_RUN, runQuizzes } from './quiz.ts';
+import { CALL_ROOM_MS, RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
@@ -266,4 +267,15 @@ test('an old-voice quiz Mod asks its question on chat and makes no other call', 
   assert.equal(d.records[0]!.record.calls, 1);
   assert.equal(out.quizzes[0]!.calls, 1);
   assert.equal('concession' in out.quizzes[0]!, false);
+});
+
+test('a visit the run has no room to ask for is left pending, with no call and no bank row (#2602)', async () => {
+  const d = fakeDb({ pending: [pend(V1, P1), pend(V2, P2)] });
+  let now = RUN_BUDGET_MS - CALL_ROOM_MS;
+  const m = fakeModels(() => { now++; return GOOD; });
+  const out = await runQuizzes(d.db, m.models, dividedWorld, SLOT, () => now, 0);
+  assert.deepEqual(out.quizzes.map((q) => [q.visit, q.status, q.why, q.calls]), [[V1, 'written', undefined, 1], [V2, 'left', 'the run\'s time was spent', 0]]);
+  assert.equal(m.chats.length, 1);
+  assert.equal(d.count('write_visit_quiz'), 1);
+  assert.equal(d.count('bank_quiz_for'), 0);
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FILINGS_PER_RUN, learnMod, runFilings } from './core.ts';
+import { CALL_ROOM_MS, FILINGS_PER_RUN, RUN_BUDGET_MS, learnMod, runFilings } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
@@ -508,9 +508,10 @@ test('a Mod\'s standing, memory and career are read once for all its visits, and
 
 test('the run stops starting visits when its time is up; what is left is the next run\'s, or the tick\'s', async () => {
   const d = fakeDb({ visits: [due(V1, P1), due(V3, P3)] });
+  // The time counts from the run's start, which is before the filings' (#2602): the first visit has just the room it needs.
   let t = NOW;
-  const m = fakeModels(() => { t += 200_000; return { words: 'Slow line.' }; });
-  const out = await run(d, m, dividedWorld, () => t);
+  const m = fakeModels(() => { t++; return { words: 'Slow line.' }; });
+  const out = await runFilings(d.db, m.models, dividedWorld, SLOT, () => t, NOW - (RUN_BUDGET_MS - CALL_ROOM_MS));
   assert.ok(out.status === 'ok');
   assert.equal(d.of('file_visit').length, 1);
   assert.deepEqual(out.filings.map((f) => f.status), ['filed', 'late']);

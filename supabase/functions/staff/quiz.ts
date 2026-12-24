@@ -30,7 +30,7 @@ import { readContext } from '../_shared/pool-read.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected } from '../_shared/models/index.ts';
 import type { Standing } from '../_shared/mod-groups.ts';
-import { judgedRead, said, stopsTheRun } from './core.ts';
+import { OUT_OF_TIME, judgedRead, roomForACall, said, stopsTheRun } from './core.ts';
 
 /** The most visits one run writes a question for. A busy instance's rest is the next run's (every five minutes), or the tick's bank question. */
 export const QUIZZES_PER_RUN = 10;
@@ -49,7 +49,7 @@ interface Pending {
 interface Written { readonly written: boolean; readonly source: 'model' | 'bank'; readonly question: string; readonly choices: readonly string[]; readonly answer: string }
 interface Bank { readonly question: string; readonly choices: readonly string[]; readonly answer: string }
 
-/** What one visit's question came to. `written` says this run wrote it; `source` is whose the standing row is. `left` is a visit left pending (no bank question, or a database error). */
+/** What one visit's question came to. `written` says this run wrote it; `source` is whose the standing row is. `left` is a visit left pending (no bank question, a database error, or the run's time). */
 export interface QuizRecord {
   readonly visit: string;
   readonly staff: string;
@@ -63,7 +63,7 @@ export interface QuizRecord {
 export type QuizOutcome =
   | { readonly status: 'ok'; readonly due: number; readonly quizzes: readonly QuizRecord[] };
 
-export async function runQuizzes(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now): Promise<QuizOutcome> {
+export async function runQuizzes(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, started: number = clock()): Promise<QuizOutcome> {
   if (Number.isNaN(Date.parse(slot))) throw new Error(`staff: slot is not a time: ${JSON.stringify(slot)}`);
   const pending = await db.rpc<Pending[]>('pending_quizzes', { most: QUIZZES_PER_RUN });
   const records: QuizRecord[] = [];
@@ -82,6 +82,7 @@ export async function runQuizzes(db: Db, models: Models, instance: Instance, slo
   };
 
   for (const v of pending) {
+    if (!roomForACall(clock, started)) { records.push({ visit: v.visit_act, staff: v.staff, status: 'left', why: OUT_OF_TIME, trims: [], calls: 0 }); continue; }
     try {
       records.push(await oneQuiz(v));
     } catch (e) {

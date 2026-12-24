@@ -43,7 +43,7 @@ import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected } from '../_shared/models/index.ts';
 import { pronounsOr, type PronounSet } from '../../../engine/rules/pronouns.ts';
-import { RUN_BUDGET_MS, instanceSet, learnMod, said, stopsTheRun } from './core.ts';
+import { instanceSet, learnMod, roomForACall, said, stopsTheRun } from './core.ts';
 import { readModGroups } from '../_shared/mod-groups.ts';
 import { readContext, readingOf } from '../_shared/pool-read.ts';
 
@@ -128,7 +128,7 @@ export async function runPatrols(db: Db, models: Models, instance: Instance, clo
   };
 
   for (let n = 0; n < PATROLS_PER_RUN; n++) {
-    if (clock() - started > RUN_BUDGET_MS) break;
+    if (!roomForACall(clock, started)) break;
     // The day's budget, read before each claim: a spent day claims nothing, so the patrol waits and is judged tomorrow.
     if ((await db.rpc<number>('judgment_load_today', {})) >= settings.modBots.judgmentsPerDay) { budgetSpent = true; break; }
     const claimed = await db.rpc<Claimed | null>('claim_patrol', {});

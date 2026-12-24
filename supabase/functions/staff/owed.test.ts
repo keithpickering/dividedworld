@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runOwedLines } from './owed.ts';
+import { runOwedLines, runOwedLinesAfterFilings } from './owed.ts';
+import { CALL_ROOM_MS, RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
@@ -205,4 +206,15 @@ test('a Boss that superseded its own move is asked in its announcing voice, and 
   await runOwedLines(d.db, m.models, world);
   assert.ok(m.chats[0]!.system.includes('Announcing your own acts. Shout it from the roof.'), m.chats[0]!.system);
   assert.ok(!m.chats[1]!.system.includes('Announcing your own acts.'), m.chats[1]!.system);
+});
+
+test('a line the run has no room to ask for stays owed, with no call and no stock paid (#2602)', async () => {
+  const d = fakeDb([row(7), row(8)]);
+  let now = RUN_BUDGET_MS - CALL_ROOM_MS;
+  const m = fakeModels(() => { now++; return { line: 'Done.' }; });
+  const out = await runOwedLinesAfterFilings(d.db, m.models, dividedWorld, '2026-11-07T10:00:00.000Z', () => now, 0);
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.lines.map((l) => [l.owed, l.status, l.why]), [[7, 'voiced', undefined], [8, 'waits', 'the run\'s time was spent']]);
+  assert.equal(m.chats.length, 1);
+  assert.deepEqual(paid(d), [{ owed: 7, body: 'Done.' }]);
 });
