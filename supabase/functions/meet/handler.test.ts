@@ -1,14 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle } from './handler.ts';
+import { MEETING_DEADLINE_MS } from './core.ts';
+import { RECAP_DEADLINE_MS } from './recaps.ts';
 import { DIGEST_PARTS } from '../../../engine/system/digest.ts';
 import { instance as dividedWorld } from '../_shared/instance.ts';
-import { KEY, SLOT, TIERS, fakeDeps, post, refusals } from '../_shared/handler-test-kit.ts';
+import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, post, refusals } from '../_shared/handler-test-kit.ts';
 
 test('meet: the refusals', () => refusals(handle, 'slot', 'the meeting is run by the service'));
 
-test('meet: a good request runs the meeting on the database deps.db made, with models built with the tiers the database holds, and reads feeds through deps.fetch', async () => {
+test('meet: a good request runs the meeting on the database deps.db made, with models built with the tiers the database holds, and reads feeds through deps.fetch', async (t) => {
   const fetched: string[] = [];
+  t.mock.method(Date, 'now', () => Date.parse(SLOT));
   const d = fakeDeps((fn) => {
     switch (fn) {
       case 'begin_meeting': return { status: 'begun', meeting: 7 };
@@ -42,9 +45,9 @@ test('meet: a good request runs the meeting on the database deps.db made, with m
   assert.equal(d.dbs[0]!.env.url, 'http://db.test');
   assert.equal(d.dbs[0]!.env.secret, KEY);
   assert.equal(d.dbs[0]!.safeToRepeat, undefined, 'the meeting asks for the default client');
-  assert.equal(d.built.length, 1);
+  assert.deepEqual(d.built.map((b) => b.options.deadline), [MEETING_DEADLINE_MS, RECAP_DEADLINE_MS].map((ms) => Date.parse(SLOT) + ms), 'the meeting\'s models, then the recaps\', each with its own deadline');
   assert.equal(d.built[0]!.read('SUPABASE_URL'), 'http://db.test', 'the models read their keys through deps.env');
-  assert.deepEqual(d.built[0]!.options.tiers, TIERS);
+  assert.deepEqual(d.built.map((b) => b.options.tiers), [TIERS, TIERS]);
   assert.equal(d.built[0]!.options.fetch, d.deps.fetch);
   assert.ok(d.calls.some((c) => c.fn === 'begin_meeting' && c.args.slot === SLOT));
   assert.ok(fetched.length > 0);
@@ -74,4 +77,51 @@ test('meet: a run with no cause for a meeting closes none and is answered 200 wi
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { status: 'none', meeting: 7 });
   assert.ok(d.calls.some((c) => c.fn === 'close_unheld'));
+});
+
+test('meet: a provider that never answers is cut off inside the run: the recaps leave the meeting its time, every row is written, and the meeting closes failed (#2610)', async (t) => {
+  const h = hangingProvider(t);
+  const boss = dividedWorld.system.firstBoss;
+  const mod = dividedWorld.system.firstStaff[0]!;
+  const counts = { excitedPositive: 2, excitedNegative: 0, calmPositive: 0, boredNegative: 0 };
+  const at: Record<string, number> = {};
+  const rows: [string, string, string, number][] = [];
+  const d = fakeDeps((fn, args) => {
+    at[fn] ??= h.since();
+    switch (fn) {
+      case 'begin_meeting': return { status: 'begun', meeting: 7 };
+      case 'fail_meeting': return { status: 'closed' };
+      case 'meeting_context': return { season: { startsAt: Date.parse(SLOT) - 1e9, endsAt: Date.parse(SLOT) + 1e10 }, boss, lastSlot: null, boards: [], successors: [] };
+      case 'digest_characters': return [];
+      case 'digest_boards': return { list: [], named: [], boardDays: 21 };
+      case 'pool_context': return { offices: { [boss]: 'boss', [mod]: 'mod' } };
+      case 'staff_memory_latest': case 'staff_mood_latest': case 'staff_day_last': case 'boss_dealings': return null;
+      case 'staff_day_done': return false;
+      case 'staff_day_record': return { acts: [], threads: [], crowd: { counts, top: [] }, wrote: 1, notes: 0, answered: 1 };
+      case 'staff_career': return { led: [], offices: [] };
+      case 'mod_standing': return { office: 'mod', allowance: 0, order: null, beat: [] };
+      case 'staff_diary': case 'staff_loose_ends': case 'staff_days_recent': case 'staff_notes_recent': case 'pitch_boards': case 'boss_trophies': return [];
+      case 'pitches_left': return 0;
+      case 'bank_now': return 5;
+      case 'meeting_cause_facts': return { lastOk: null, waiting: 0, defied: [] };
+      case 'site_activity': return { posts: 0, medianDay: 0 };
+      case 'staff_word_answers': case 'character_faces': return {};
+      case 'record_model_call': rows.push([args.payload.duty, args.payload.outcome, args.payload.predicate, h.since()]); return null;
+      case 'apply_recap': return true;
+      default:
+        if (DIGEST_PARTS.some((p) => p.fn === fn)) return { list: [], named: [] };
+        throw new Error(`the fake database has no ${fn}`);
+    }
+  });
+  const provider = ((url: unknown, init: RequestInit) => /anthropic/.test(String(url)) ? h.fetch(url as string, init) : Promise.reject(new Error('feed down'))) as typeof fetch;
+  const res = await h.ends(handle(post({ slot: SLOT }), { ...d.deps, fetch: provider, models: h.models }));
+  assert.ok(res, 'the run was still waiting on the provider when the function was stopped');
+  assert.equal(((await res.json()) as { status: string }).status, 'failed');
+  // The first persona's recap ends after its first minute, with no time for another attempt inside the recaps' share; the second waits for the next day. The meeting then has its own minute, and its later parts are not sent.
+  assert.deepEqual(rows, [['recap', 'failed', 'noAnswer', 60_000], ['meeting', 'failed', 'noAnswer', 120_000]]);
+  assert.equal(h.asked(), 2, 'the most attempts a run makes while the provider hangs');
+  assert.ok(at.fail_meeting! <= MEETING_DEADLINE_MS);
+  const record = d.calls.find((c) => c.fn === 'fail_meeting')!.args.record;
+  assert.deepEqual(record.recaps.map((r: { outcome: string }) => r.outcome), ['failed', 'deferred']);
+  assert.ok(record.parts.every((p: { outcome: string }) => p.outcome === 'failed' || p.outcome === 'skipped'), JSON.stringify(record.parts));
 });

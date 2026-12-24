@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle } from './handler.ts';
+import { ROSTER_DEADLINE_MS } from './core.ts';
 import { DEFAULT_ROSTER_COPY } from '../../../engine/system/roster.ts';
 import { instance as dividedWorld } from '../_shared/instance.ts';
-import { KEY, SLOT, TIERS, fakeDeps, post, refusals } from '../_shared/handler-test-kit.ts';
+import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, post, refusals } from '../_shared/handler-test-kit.ts';
 
 test('settle: the refusals', () => refusals(handle, 'until', 'the settlement is run by the service'));
 
@@ -82,4 +83,29 @@ test('settle: with no entry due, no model is built', async () => {
   const res = await handle(post({ until: SLOT }), d.deps);
   assert.equal(res.status, 200);
   assert.equal(d.built.length, 0);
+});
+
+test('settle: a provider that never answers costs the first due entry its commentary and no more: its row and the entry are written, and the next entry stays due (#2610)', async (t) => {
+  const h = hangingProvider(t);
+  const ends = ['2026-11-01T08:17:00.000Z', '2026-11-02T08:17:00.000Z'];
+  const at: Record<string, number> = {};
+  const d = fakeDeps((fn, args) => {
+    at[fn] ??= h.since();
+    switch (fn) {
+      case 'next_settlement_window': return null;
+      case 'roster_due': return ends;
+      case 'roster_facts': return { window: { start: '2026-10-31T08:17:00.000Z', end: args.window_end }, season: 1, newcomers: [{ character: 'c1', name: 'Fresh', act: 'a1', thread: 't1', seq: 1 }], announced: [], landed: [], reveals: [] };
+      case 'current_boss': return dividedWorld.system.firstBoss;
+      case 'record_model_call': return null;
+      case 'write_roster_entry': return { written: true, posts: 1 };
+      default: throw new Error(`the fake database has no ${fn}`);
+    }
+  });
+  const res = await h.ends(handle(post({ until: SLOT }), { ...d.deps, fetch: h.fetch, models: h.models }));
+  assert.ok(res, 'the run was still waiting on the provider when the function was stopped');
+  assert.equal(res.status, 200);
+  assert.equal(h.asked(), 2, 'the most attempts a run makes while the provider hangs');
+  assert.equal(at.record_model_call, ROSTER_DEADLINE_MS);
+  assert.deepEqual(d.calls.filter((c) => c.fn === 'write_roster_entry').map((c) => c.args.window_end), [ends[0]]);
+  assert.ok((d.calls.find((c) => c.fn === 'write_roster_entry')!.args.record as { commentaryFailed?: string }).commentaryFailed);
 });

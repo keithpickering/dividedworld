@@ -58,6 +58,12 @@ export interface ModelOptions {
 /** The least time an attempt is given: with less left before the deadline it is not sent, since it would most likely be cut off and could still be billed. */
 export const LEAST_ATTEMPT_MS = 20_000;
 
+/** What a run must have left of its time to begin an item that asks a model: the shortest attempt, and 5 seconds for the item's reads before it. */
+export const CALL_ROOM_MS = LEAST_ATTEMPT_MS + 5_000;
+
+/** What a run's record says of an item left for want of time. */
+export const OUT_OF_TIME = 'the run\'s time was spent';
+
 /** At most this many retries after the first attempt. */
 export const MAX_RETRIES = 3;
 

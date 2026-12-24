@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runWrites } from './core.ts';
+import { BUDGET_MS, WRITE_DEADLINE_MS, cardTextModels, runWrites } from './core.ts';
+import { hangingProvider } from '../_shared/handler-test-kit.ts';
 import { tokenId } from '../../../engine/system/tokens.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.ts';
@@ -8,7 +9,7 @@ import { instance as base } from '../_shared/instance.ts';
 import { AnswerRejected, type CompletionRequest, type Models } from '../../../engine/system/model.ts';
 import type { CardRules } from '../../../engine/rules/cards.ts';
 import { writeTokensMost } from '../../../engine/rules/cards.ts';
-import { models as realModels } from '../_shared/models/index.ts';
+import { NotSent, models as realModels } from '../_shared/models/index.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 
@@ -556,4 +557,48 @@ test('a database error from the renewal before the regeneration stops the run', 
   await assert.rejects(runWrites(db, models, instance, bytes, 8), DatabaseError);
   assert.equal(requests.length, 1);
   assert.deepEqual(finishes(calls), []);
+});
+
+/* ------------------------------------------------------------------ the run's time (#2610) ---- */
+
+test('a provider that never answers is cut off inside the run: every job is finished, its row is written, and no more are claimed (#2610)', async (t) => {
+  const h = hangingProvider(t);
+  const { db, calls } = fakeDb([[job(), job({ play: P2 })], [job({ play: 'never claimed' })]]);
+  const out = await h.ends(runWrites(db, cardTextModels(h.models, () => undefined, db, instance.settings, h.fetch), instance, instance.settings, 8));
+  assert.ok(out, 'the run was still waiting on the provider when the function was stopped');
+  assert.deepEqual(out, { claimed: 2, written: 0, failed: 2, errored: 0 });
+  assert.ok(h.since() <= WRITE_DEADLINE_MS);
+  assert.equal(h.asked(), 4, 'two attempts a job');
+  assert.deepEqual(finishes(calls).map((f) => f.failed), ['unreachable', 'unreachable'], 'the play is refunded, as an outage always has');
+  assert.deepEqual(calls.filter((c) => c.fn === 'record_model_call').map((c) => (c.args.payload as { predicate: string }).predicate), ['noAnswer', 'noAnswer']);
+});
+
+test('a job claimed at the last moment still has a whole attempt before the deadline (#2610)', async (t) => {
+  const h = hangingProvider(t);
+  assert.equal(WRITE_DEADLINE_MS - BUDGET_MS, 60_000);
+  const { db, calls } = fakeDb([[job()], [job({ play: P2 })]]);
+  let n = 0;
+  // The first job is answered as the claims are about to close; the second is claimed then, and hangs.
+  const late = ((url: string, init: RequestInit) => ++n === 1
+    ? new Promise((yes) => { setTimeout(() => yes(new Response(JSON.stringify({ choices: [{ text: 'word '.repeat(300) }], usage: { prompt_tokens: 1, completion_tokens: 1 } }))), 59_000); })
+    : h.fetch(url, init)) as unknown as typeof fetch;
+  let claims = 0;
+  const slow: Db = { rpc: async <T>(fn: string, args: Record<string, unknown>) => { if (fn === 'claim_card_writes' && ++claims === 2) await new Promise((r) => setTimeout(r, BUDGET_MS - 59_000)); return db.rpc<T>(fn, args); } };
+  await h.ends(runWrites(slow, cardTextModels(h.models, () => undefined, db, instance.settings, late), instance, instance.settings, 8));
+  const at = calls.filter((c) => c.fn === 'finish_card_write').map((c) => [c.args.play, c.args.failed]);
+  assert.deepEqual(at, [[P1, null], [P2, 'unreachable']]);
+  assert.equal(h.since(), WRITE_DEADLINE_MS, 'the second job had its whole minute');
+});
+
+test('a first call the model layer would not send leaves the job claimed, for the next claim to take (#2610)', async () => {
+  const { db, calls } = fakeDb([[job()]]);
+  const out = await run(db, fakeModels(() => new NotSent()).models);
+  assert.deepEqual(finishes(calls), []);
+  assert.deepEqual(out, { claimed: 1, written: 0, failed: 0, errored: 0 });
+});
+
+test('a top-up the model layer would not send finishes the tail so far (#2610)', async () => {
+  const { db, calls } = fakeDb([[job({ tokens: 200 })]]);
+  await runWrites(db, fakeModels((_r, n) => (n === 1 ? '?' : new NotSent())).models, instance, bytes, 8);
+  assert.deepEqual(finishes(calls), [{ play: P1, version: V, text: '?', failed: null }]);
 });

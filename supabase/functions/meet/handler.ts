@@ -6,7 +6,8 @@
  * the model key is read by the adapter from the environment accessor it is given and appears in no message. It reads nothing of
  * Deno's: what it needs comes in as `deps` (_shared/handler.ts), so the rehearsal runs it in Node.
  */
-import { runMeeting } from './core.ts';
+import { MEETING_DEADLINE_MS, runMeeting } from './core.ts';
+import { RECAP_DEADLINE_MS } from './recaps.ts';
 import { chooseInstance } from '../_shared/instance.ts';
 import { serverContent } from '../_shared/server-content.ts';
 import { environment, fromTheService, json, notTheService } from '../_shared/serve.ts';
@@ -17,6 +18,7 @@ import type { JobDeps } from '../_shared/handler.ts';
 import { asJob } from '../_shared/job.ts';
 
 export const handle = asJob('kayfabb-meet', async (request: Request, deps: JobDeps): Promise<Response> => {
+  const begun = Date.now();
   const env = environment(deps.env);
   if (!fromTheService(request, env.jobs)) return notTheService(env.jobs, 'the meeting is run by the service');
   const body = (await request.json().catch(() => ({}))) as { slot?: unknown };
@@ -28,7 +30,8 @@ export const handle = asJob('kayfabb-meet', async (request: Request, deps: JobDe
     const instance = chooseInstance(deps.env('KAYFABB_PROFILE'));
     // The tiers are the instance's `modelTiers` setting as the database holds it now; the model adapter names no model of its own.
     const { settings } = await withDatabaseSettings(instance, db);
-    const outcome = await runMeeting(db, deps.models(deps.env, ledgerWriter(db), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, fetch: deps.fetch }), instance, slot, Date.now, deps.fetch, serverContent());
+    const modelsUntil = (deadline: number) => deps.models(deps.env, ledgerWriter(db), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, fetch: deps.fetch, deadline: begun + deadline });
+    const outcome = await runMeeting(db, modelsUntil(MEETING_DEADLINE_MS), instance, slot, Date.now, deps.fetch, serverContent(), modelsUntil(RECAP_DEADLINE_MS));
     if (outcome.status === 'failed' || outcome.status === 'rejected') console.warn('meeting closed without effect', slot, outcome.status, outcome.error);
     return json(200, outcome);
   } catch (e) {

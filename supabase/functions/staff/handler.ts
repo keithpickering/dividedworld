@@ -21,6 +21,7 @@ import { runBanEntriesAfterFilings } from './banlist.ts';
 import { runAdoptionsAfterFilings } from './adoption.ts';
 import { WHERE } from '../_shared/where.ts';
 import { appealDoor } from './appeal.ts';
+import { DOOR_BUDGET_MS } from './door.ts';
 import { reportDoor } from './report.ts';
 import { chooseInstance } from '../_shared/instance.ts';
 import { postgrest } from '../_shared/rpc.ts';
@@ -36,6 +37,8 @@ const WRITES = new Set(['record_model_call', 'record_staff_call', 'record_patrol
 
 export const handle = asJob('kayfabb-staff', async (request: Request, deps: JobDeps): Promise<Response> => {
   const env = environment(deps.env);
+  // One clock for the whole invocation: a door's judgment and every job of the run share its time.
+  const begun = Date.now();
   if (!fromTheService(request, env.jobs)) {
     // Not the service: a player's report or appeal, with the player's session, by the path (`/staff/appeal`; anything else is a report). Nothing is read as the service until
     // open_report or open_appeal, as the player, has taken it (report.ts, appeal.ts, both through door.ts).
@@ -49,7 +52,7 @@ export const handle = asJob('kayfabb-staff', async (request: Request, deps: JobD
       }),
       models: async (service) => {
         const { settings } = await withDatabaseSettings(chooseInstance(deps.env('KAYFABB_PROFILE')), service);
-        return deps.models(deps.env, ledgerWriter(service), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, fetch: deps.fetch });
+        return deps.models(deps.env, ledgerWriter(service), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, fetch: deps.fetch, deadline: begun + DOOR_BUDGET_MS });
       },
     });
   }
@@ -57,8 +60,6 @@ export const handle = asJob('kayfabb-staff', async (request: Request, deps: JobD
   // The schedule sends the minute it fired; a call without one is refused rather than guessed.
   if (typeof body.slot !== 'string' || Number.isNaN(Date.parse(body.slot))) return json(400, { error: 'slot: the scheduled minute, as a time' });
   const slot = body.slot;
-  // One clock for the whole invocation: every job shares the run's time.
-  const begun = Date.now();
   try {
     const db = deps.db(env, { safeToRepeat: (fn) => !WRITES.has(fn) });
     const instance = chooseInstance(deps.env('KAYFABB_PROFILE'));

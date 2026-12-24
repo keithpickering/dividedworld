@@ -2,9 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle } from './handler.ts';
 import { instance as dividedWorld } from '../_shared/instance.ts';
-import { models as realModels } from '../_shared/models/index.ts';
-import { CALL_ROOM_MS, RUN_BUDGET_MS } from './core.ts';
-import { KEY, SLOT, TIERS, fakeDeps, post, refusals } from '../_shared/handler-test-kit.ts';
+import { RUN_BUDGET_MS } from './core.ts';
+import type { JobDeps } from '../_shared/handler.ts';
+import { CALL_ROOM_MS, NotSent } from '../_shared/models/index.ts';
+import { DOOR_BUDGET_MS } from './door.ts';
+import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, post, refusals } from '../_shared/handler-test-kit.ts';
 
 test('staff: a request without the jobs key and without a session goes to the report door and is answered 401', async () => {
   const d = fakeDeps(() => null);
@@ -117,12 +119,11 @@ test('staff: the adoptions count the run\'s time from its start, so filings that
 
 test('staff: a provider that takes the request and never answers is cut off inside the run, its row is written, and the jobs after it still run (#2602)', async (t) => {
   t.mock.method(console, 'warn', () => {});
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.parse(SLOT) });
-  const begun = Date.now();
+  const h = hangingProvider(t);
   const at: Record<string, number> = {};
   const FILE = 'f0000000-0000-4000-8000-000000000001';
   const d = fakeDeps((fn) => {
-    at[fn] ??= Date.now() - begun;
+    at[fn] ??= h.since();
     switch (fn) {
       case 'refund_stale_files': case 'adoption_calls_today': case 'judgment_load_today': case 'standing_order_line_calls_today': return 0;
       case 'files_due': return [{ file: FILE, character: 'c0000000-0000-4000-8000-000000000001', act: 'a0000000-0000-4000-8000-000000000001', closes_at: SLOT }];
@@ -135,18 +136,12 @@ test('staff: a provider that takes the request and never answers is cut off insi
       default: return /^refund_/.test(fn) ? 0 : [];
     }
   });
-  let asked = 0;
-  const hangs = ((_url: unknown, init: RequestInit) => { asked++; return new Promise((_, no) => init.signal!.addEventListener('abort', () => no(new Error('aborted')))); }) as unknown as typeof fetch;
-  const deps = { ...d.deps, fetch: hangs, models: ((_env, record, options) => realModels(() => 'a-key', record, options)) as typeof d.deps.models };
-  let res: Response | undefined;
-  void handle(post({ slot: SLOT }), deps).then((r) => { res = r; });
-  // The function is stopped at 150 seconds, whatever it is doing.
-  while (!res && Date.now() - begun < 150_000) { await new Promise((r) => setImmediate(r)); if (!res) t.mock.timers.tick(250); }
+  const res = await h.ends(handle(post({ slot: SLOT }), { ...d.deps, fetch: h.fetch, models: h.models }));
   assert.ok(res, 'the run was still waiting on the provider when the function was stopped');
   assert.equal(res.status, 200);
   const body = (await res.json()) as any;
   assert.deepEqual(body.adoptions.files.map((f: any) => [f.verdict, f.calls]), [['waits', 1]]);
-  assert.equal(asked, 2, 'the most attempts a run makes while the provider hangs');
+  assert.equal(h.asked(), 2, 'the most attempts a run makes while the provider hangs');
   assert.deepEqual(d.calls.filter((c) => c.fn === 'record_model_call').map((c) => [c.args.payload.duty, c.args.payload.outcome, c.args.payload.predicate, c.args.payload.retries]), [['adoption', 'failed', 'noAnswer', 1]]);
   assert.equal(at.record_model_call, RUN_BUDGET_MS);
   // The later jobs still ran, and with no room for a call left their items due.
@@ -170,7 +165,11 @@ test('staff: every job counts the run\'s time from the handler\'s start, so none
       case 'files_due': return [];
       case 'pending_apologies': return [{ apology: 7, apology_act: 'a-7', staff: MOD, line: '', body: '' }];
       case 'owed_lines_due': return [{ id: 9, staff: MOD, line_key: 'moveMet', facts: {} }];
-      default: return /^refund_|_today$/.test(fn) ? 0 : null;
+      // Enough for a job that wrongly began its item to finish it, so that its status is what fails (#2617).
+      case 'file_visit': return { filed: true };
+      case 'post_ban_entry': return { posted: true };
+      case 'rule_apology': return { ruled: true };
+      default: return /^refund_|_today$/.test(fn) ? 0 : doorDb(fn);
     }
   });
   const res = await handle(post({ slot: SLOT }), d.deps);
@@ -273,5 +272,40 @@ test('staff: the door\'s service client never repeats a write, and its models ge
     assert.equal(d.dbs[0]!.safeToRepeat!('refund_report'), true);
     assert.deepEqual(d.built.map((b) => b.options.tiers), [TIERS], path);
     assert.equal(d.built[0]!.options.fetch, d.deps.fetch, path);
+  }
+});
+
+test('staff: a report or an appeal whose provider never answers is refunded while the player waits, and its row is written (#2610)', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const h = hangingProvider(t);
+  for (const [path, body, refund, said] of [
+    ['/staff', { through: THROUGH, post: POST, reason: 'rude' }, 'refund_report', 'The Mod could not hear this report. Your Aura has been refunded, and you can make it again.'],
+    ['/staff/appeal', { through: THROUGH, punishment: POST, plea: 'sorry' }, 'refund_appeal', 'No one could hear this appeal. Your Aura has been refunded, and you can appeal again.'],
+  ] as const) {
+    const asked = h.asked();
+    const begun = h.since();
+    const d = fakeDeps(doorDb);
+    const out = await h.ends(atTheDoor(path, body, { ...d, deps: { ...d.deps, fetch: h.fetch, models: h.models } }));
+    assert.ok(out, `${path}: the player was still waiting when the function was stopped`);
+    assert.equal(h.since() - begun, DOOR_BUDGET_MS, path);
+    assert.equal(h.asked() - asked, 1, 'one attempt while the provider hangs');
+    assert.equal(out.res.status, 502);
+    assert.equal(((await out.res.json()) as { error: string }).error, said);
+    const after = d.calls.map((c) => c.fn).slice(d.calls.findIndex((c) => c.fn === 'record_model_call'));
+    assert.deepEqual(after, ['record_model_call', 'record_staff_call', refund], 'the row, the call\'s record, then the refund');
+    const row = d.calls.find((c) => c.fn === 'record_model_call')!.args.payload;
+    assert.deepEqual([row.outcome, row.predicate], ['failed', 'noAnswer']);
+  }
+});
+
+test('staff: a judgment there was no time to ask for is refunded with no call recorded (#2610)', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const unsent = (() => ({ chat: async () => { throw new NotSent(); } })) as unknown as JobDeps['models'];
+  for (const [path, body, refund] of [['/staff', { through: THROUGH, post: POST, reason: 'rude' }, 'refund_report'], ['/staff/appeal', { through: THROUGH, punishment: POST, plea: 'sorry' }, 'refund_appeal']] as const) {
+    const d = fakeDeps(doorDb, { models: unsent });
+    const { res } = await atTheDoor(path, body, d);
+    assert.equal(res.status, 502, path);
+    assert.ok(d.calls.some((c) => c.fn === refund), path);
+    assert.ok(!d.calls.some((c) => c.fn === 'record_staff_call'), path);
   }
 });

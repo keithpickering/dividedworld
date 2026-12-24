@@ -9,6 +9,12 @@ import type { Models } from '../../../engine/system/model.ts';
 import type { Db } from '../_shared/rpc.ts';
 import { CORS, boundedJson } from '../_shared/serve.ts';
 
+/**
+ * The time a player's request has for its judgment, counted from its arrival: the call has ended by then, retries and waits included. Short because the player is waiting: an answer takes seconds, so a provider
+ * silent this long is taken not to answer, and the price is refunded while the player still looks. The platform would answer for the function at 150 seconds, with nothing said of the refund.
+ */
+export const DOOR_BUDGET_MS = 45_000;
+
 export interface DoorAnswer {
   readonly status: number;
   readonly body: Record<string, unknown>;
