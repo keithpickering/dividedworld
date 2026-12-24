@@ -30,11 +30,11 @@ const rules = (key: string): CardRules => ({
   key, name: key, alignment: 'sweet', rarity: 'common', reaches: ['post'], stack: 3, playPrice: () => 0, validateConfig: (c: unknown) => ok(c), lasts: { unit: 'day', count: 1 },
   canApply: (t, e, _config, now) => landsOn({ key, reaches: ['post'] }, t, e, now),
 });
-const instance: Instance = { ...testInstance, cards: [rules('fab'), rules('folder'), rules('curtain'), rules('arrival')] };
+const instance: Instance = { ...testInstance, cards: [rules('fab'), rules('folder'), rules('curtain'), rules('arrival'), rules('signed')] };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
 const look = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art, summary: 'x', lasts: () => 'Until it ends', effect: () => `${key}.`, ...extra });
 const wrap = ({ children }: EffectProps): ReactNode => <div data-kb-wrap="fab">{children}</div>;
-const cards = [look('fab', { Effect: wrap }), look('folder', { foldsRow: true }), look('curtain', { foldsRow: true, entrance: true }), look('arrival', { entrance: true })];
+const cards = [look('fab', { Effect: wrap }), look('folder', { foldsRow: true }), look('curtain', { foldsRow: true, entrance: true }), look('arrival', { entrance: true }), look('signed', { Effect: ({ plays, children }) => <div data-handed={plays[0]!.handedOut ?? 0}>{children}</div> })];
 
 const T0 = '2026-10-29T12:00:00.000Z';
 const post: Act = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: T0, payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null, shownEditedAt: null };
@@ -94,6 +94,18 @@ describe('a post with a withheld play', () => {
     expect(w.wrapped()).toBe(false);
     act(() => { w.landings.framed('p1', true); w.landings.shut('p1'); });
     expect(w.wrapped()).toBe(true);
+  });
+
+  test('a card that hands casts back counts one once it has landed, and not as it arrives', () => {
+    const w = setup();
+    const handed = () => document.querySelector('[data-handed]')?.getAttribute('data-handed');
+    act(() => { w.store.add([play('s', 'signed')]); });
+    expect(handed()).toBe('0');
+    const cast = play('a');
+    act(() => { w.store.add([{ ...cast, payload: { ...cast.payload, handedBack: { by: 's', card: 'signed' } } }], { arrived: true }); });
+    expect(handed()).toBe('0');
+    act(() => { w.landings.framed('p1', true); w.landings.shut('p1'); });
+    expect(handed()).toBe('1');
   });
 
   test('a play that was read is drawn at once', () => {

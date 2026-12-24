@@ -14,7 +14,7 @@ import type { E2eWindow } from './glass-screens.ts';
  * Each case names the defect that turns it red, its poison, and `KB_POISON=<key>[,<key>]` (or `all`) plants it, as e2e/season-two-cards.spec.ts does: in the page, after the sign is drawn, never by skipping the action.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run.
  */
-const POISON_KEYS = ['kick-rest-print', 'kick-stuck', 'kick-no-print', 'kick-dry', 'kick-under', 'kick-marks', 'kick-slide'] as const;
+const POISON_KEYS = ['kick-rest-print', 'kick-stuck', 'kick-no-print', 'kick-dry', 'kick-under', 'kick-marks', 'kick-slide', 'kick-cut', 'kick-shake'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/kick-me.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: (typeof POISON_KEYS)[number]): boolean => POISONED.has(key) || POISONED.has('all');
@@ -27,6 +27,8 @@ const TAG = 'THE-WORDS-UNDER-THE-SIGN';
 const WORDS = `${TAG} The physics in the original engine were never the problem, and I will say so again. I played forty of the contest entries last weekend, and the ones that felt good all used the default settings.`;
 /** The kicker: a Salty card that lands on any post with no setting, so each cast of it is a kick. */
 const KICKER = 'steel-chair';
+/** A kicker that draws nothing on the post, so nothing of its own holds the next landing. */
+const BARE_KICKER = 'mooch';
 /** The boo: a kind in the Gimmick's quadrants. */
 const BOO = 'tomato';
 /** A frame of one sign differs from the control's by more than this many pixels when a print or splotch is on it, and by none when nothing is. */
@@ -63,6 +65,8 @@ async function open(page: Page) {
   await expect(page.locator('.dw-kick-frame')).toHaveCount(2, { timeout: 20_000 });
   for (const which of ['a', 'b'] as const) await expect.poll(() => sign(page, which).evaluate((el) => el.style.backgroundImage.startsWith('url(')), { message: `sign ${which} is drawn from its painted strip`, timeout: 15_000 }).toBe(true);
   await page.evaluate(() => document.fonts.ready);
+  /* A card lands on a post the reader has in view, and a kick is counted and played once its card has landed. */
+  await page.locator('article[data-kb-seq="2"]').evaluate((el) => el.scrollIntoView({ block: 'center' }));
 }
 
 const quieted = new WeakSet<Page>();
@@ -73,22 +77,23 @@ function quiet(page: Page): void {
 }
 
 /** A Salty cast by another player on sign A's post, which the sign hands back (a kick); the page is signed in as the demo's player again after. */
-async function kick(page: Page): Promise<void> {
-  await page.evaluate(async (kicker) => {
+async function kick(page: Page, kicker = KICKER): Promise<void> {
+  await page.evaluate(async ({ kicker, how }) => {
     const w = globalThis as E2eWindow;
     const fake = w.__kbFake;
     const { me } = w.__kbDemo;
-    const state = (globalThis as unknown as { __kick: { post: string; casters: number; caster?: string; character?: string } }).__kick;
+    const state = (globalThis as unknown as { __kick: { post: string; casters: number; casts?: number; caster?: string; character?: string } }).__kick;
     if (state.caster === undefined) {
       state.caster = fake.seed.account('kick-caster', { seasoned: true });
       state.character = fake.seed.character(state.caster, 'Casty', 'face');
     }
     fake.seed.cards(state.caster, { [kicker]: 1 });
     fake.signInAs(state.caster);
-    const answer = await fake.playCard(kicker, state.character!, state.post, {}, '');
+    const answer = await fake.playCard(kicker, state.character!, state.post, how, '');
     fake.signInAs(me);
     if (!answer.ok) throw new Error(`the cast was refused: ${answer.error}`);
-  }, KICKER);
+    state.casts = (state.casts ?? 0) + 1;
+  }, { kicker, how: kicker === BARE_KICKER ? { quadrant: 'excitedPositive' } : {} });
 }
 
 /** A boo on sign A's post by a fresh player, after the sign went up. */
@@ -346,4 +351,122 @@ test('Kick Me: the sign stands clear of the post\'s marks, however many, wide an
   await clear('five on an ORIGIN box', 5, '.kb-origin-area', '.kb-origin-head');
   await page.setViewportSize(phone);
   await clear('three on an ORIGIN box on a phone', 3, '.kb-origin-area', '.kb-origin-head');
+});
+
+/** Writes down what sign A shows at every change of the page, so a slow machine that paints few frames misses none: each kick's frames, whether any was drawn while a landing was on the post and how often the sign was drawn afresh. */
+const watchKicks = (page: Page) => page.evaluate((rest) => {
+  const seen = { kicks: [] as number[][], under: 0, rests: [] as number[], signs: 0 };
+  (globalThis as unknown as { __seen: typeof seen }).__seen = seen;
+  let el: Element | null = null, playing = false;
+  const look = (): void => {
+    const sign = document.querySelector<HTMLElement>('.dw-kick-frame');
+    if (sign) {
+      if (sign !== el) { el = sign; seen.signs++; }
+      const frames = Math.round(Number.parseFloat(sign.style.backgroundSize) / 100);
+      const at = Math.round((Number.parseFloat(sign.style.backgroundPosition) / 100) * (frames - 1));
+      if (frames !== rest) {
+        if (!playing) seen.kicks.push([]);
+        playing = true;
+        const kick = seen.kicks.at(-1)!;
+        if (kick.at(-1) !== at) kick.push(at);
+        if (document.querySelector('.kb-landing-layer, .kb-landing-flood')) seen.under++;
+      } else { playing = false; if (seen.rests.at(-1) !== at) seen.rests.push(at); }
+    }
+  };
+  look();
+  new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+}, REST_FRAMES);
+const seenKicks = (page: Page) => page.evaluate(() => (globalThis as unknown as { __seen: { kicks: number[][]; under: number; rests: number[]; signs: number } }).__seen);
+
+/** The marks' reach as told just after the landing's shake, and what it is then. */
+interface ShakeReach { told: number; rest: number }
+
+/**
+ * The kicker's effect wraps the post, so the sign is drawn afresh as it lands (#2514, K2 and K3). Poison `kick-cut`: motion reduced as the kick comes, which goes straight to the crumpled sign as a cut kick did; fails at
+ * "each kick is seen". Poison `kick-shake`: nothing is told as an animation ends, so the reach measured inside the landing's shake stays; fails at "the reach told is right once the shake
+ * is over". The first landing's shake is held 5px off its place until the reach has been read there, then let go, in every run, so the reach is always read wrong first; a later measure puts it right anyway, so
+ * the end alone would not show the poison (engine/ui/cards/Landing.test.tsx holds it with no such measure).
+ */
+for (const [name, viewport] of [['wide', { width: 1280, height: 800 }], ['on a phone', { width: 390, height: 844 }]] as const) {
+  test(`Kick Me: two kicks each play to their end, after the landing and never under it, ${name}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => {
+      const animate = Element.prototype.animate;
+      let held = false;
+      Element.prototype.animate = function (frames, options) {
+        const run = animate.call(this, frames, options);
+        if (held || !(this instanceof HTMLElement) || !Array.isArray(frames) || !frames.every((f) => 'translate' in f)) return run;
+        held = true;
+        const told = (): string => this.style.getPropertyValue('--kb-marks-reach');
+        const before = told(), { delay = 0, duration } = options as { delay?: number; duration: number };
+        run.pause();
+        run.currentTime = delay + duration / 4; // the shake's second frame, its furthest left
+        const wait = (): void => {
+          if (told() === before) { requestAnimationFrame(wait); return; }
+          run.finish();
+          /* Two frames on, what the end of the shake set off has been done. */
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const box = this.getBoundingClientRect(), marks = this.closest('[data-kb-post-row]')!.querySelector('header.kb-act-meta .kb-marks')!;
+            (globalThis as unknown as { __reach: ShakeReach }).__reach = { told: Number.parseFloat(told()), rest: box.left + this.clientLeft + this.clientWidth - marks.getBoundingClientRect().left };
+          }));
+        };
+        wait();
+        return run;
+      };
+    });
+    if (poisoned('kick-shake')) await page.addInitScript(() => { Object.defineProperty(Animation.prototype, 'onfinish', { set() { /* nothing is told */ } }); });
+    await open(page);
+    await watchKicks(page);
+    if (poisoned('kick-cut')) await page.emulateMedia({ reducedMotion: 'reduce' });
+    await kick(page);
+    await kick(page);
+    await expect.poll(async () => (await seenKicks(page)).rests.at(-1), { message: 'the sign comes to rest twice kicked', timeout: 20_000 }).toBe(2);
+    const seen = await seenKicks(page);
+    expect(seen.kicks.length, `each kick is seen (${JSON.stringify(seen)})`).toBe(2);
+    expect(seen.under, 'no frame of a kick is drawn under a landing').toBe(0);
+    expect(seen.rests, 'the sign rests between the kicks on the stage it reached').toEqual([0, 1, 2]);
+    expect(seen.signs, 'the sign was drawn afresh meanwhile, which is what this is about').toBeGreaterThan(1);
+    const reach = await page.evaluate(() => (globalThis as unknown as { __reach: ShakeReach }).__reach);
+    /* It is told rounded up to the px, and the card's own effect may move the area a little as it is read. */
+    expect(Math.abs(reach.told - reach.rest), `the reach told is right once the shake is over (told ${reach.told}, at rest ${reach.rest})`).toBeLessThan(2);
+  });
+}
+
+/** The second kicker's landing draws the sign afresh, so it waits for the first kick (`holdLandings`). Poison, in the source: Effect.tsx's sign never holds; fails at "each kick is seen". */
+test('Kick Me: a kick close on another waits until the first has played', async ({ page }) => {
+  await open(page);
+  await watchKicks(page);
+  await kick(page, BARE_KICKER);
+  await kick(page);
+  await expect.poll(async () => (await seenKicks(page)).rests.at(-1), { message: 'the sign comes to rest twice kicked', timeout: 20_000 }).toBe(2);
+  const seen = await seenKicks(page);
+  expect(seen.kicks.length, `each kick is seen (${JSON.stringify(seen)})`).toBe(2);
+  expect(seen.rests, 'the sign rests between the kicks on the stage it reached').toEqual([0, 1, 2]);
+  expect(seen.under, 'no frame of a kick is drawn under a landing').toBe(0);
+  expect(seen.signs, 'the second landing drew the sign afresh, which is what this is about').toBeGreaterThan(1);
+});
+
+/** A press on the post ends a landing at once, and the next would start with it. Poison, in the source: Effect.tsx's sign holds only once the count has grown; fails at "each kick is seen". */
+test('Kick Me: a landing skipped by a press still leaves its kick to be seen before the next lands', async ({ page }) => {
+  await open(page);
+  await watchKicks(page);
+  await page.evaluate(() => {
+    const row = document.querySelector('.dw-kick-frame')!.closest('[data-kb-post-row]')!;
+    const w = globalThis as unknown as { __kick: { casts?: number }; __skipped?: boolean };
+    /* Once both casts are in and the first is in the air, and two frames more for the page to take the second. */
+    const look = (): void => {
+      if (w.__kick.casts !== 2 || !document.querySelector('.kb-landing-layer')) { requestAnimationFrame(look); return; }
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        w.__skipped = document.querySelector('.kb-landing-layer') !== null;
+        row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      }));
+    };
+    look();
+  });
+  await Promise.all([kick(page, BARE_KICKER), kick(page)]);
+  await expect.poll(async () => (await seenKicks(page)).rests.at(-1), { message: 'the sign comes to rest twice kicked', timeout: 20_000 }).toBe(2);
+  expect(await page.evaluate(() => (globalThis as unknown as { __skipped?: boolean }).__skipped), 'the first landing was skipped').toBe(true);
+  const seen = await seenKicks(page);
+  expect(seen.kicks.length, `each kick is seen (${JSON.stringify(seen)})`).toBe(2);
+  expect(seen.rests, 'the sign rests between the kicks on the stage it reached').toEqual([0, 1, 2]);
 });
