@@ -3998,6 +3998,21 @@ describe('the re-debut', () => {
       }
     });
 
+    test('an Act that is neither a post, a spin, a reveal nor a Turn is no return, so the next post draws the band', async () => {
+      const w = poundWorld();
+      write(w, 'old self');
+      await adopt(w);
+      const tapped = tapThread(w.fake);
+      await opened(w, 2);
+      const other = await heard(w, write(w, 'stands in for the move'));
+      deliver(() => tapped().onAct?.({ ...other, kind: 'move' }));
+      await act(async () => {});
+      const next = await heard(w, write(w, 'new hands'));
+      deliver(() => tapped().onAct?.(next));
+      const fourth = await article(4);
+      await waitFor(() => expect(redebuts()).toEqual([fourth.previousElementSibling]));
+    });
+
     test('a placement heard live makes its character returning, so their next post draws the band', async () => {
       const w = poundWorld();
       write(w, 'old self');

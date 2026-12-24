@@ -192,8 +192,6 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const readOf = useRef(new Map<Id, ReadBasis>());
   const heardAdoptions = useRef(new Map<Id, Map<Id, Adoption>>());
   const heardActs = useRef(new Map<Id, Map<Id, HeardAct>>());
-  /* The veiled posts a held person was read again for (`absorb`), so each is asked for once while it stays veiled. */
-  const rereadVeiled = useRef(new Set<Id>());
   const returnsFor = useCallback((who: Id): Returns => {
     const read = readOf.current.get(who);
     return read ? returnsOf(read, [...heardAdoptions.current.get(who)?.values() ?? []], [...heardActs.current.get(who)?.values() ?? []]) : { returns: [], returning: false };
@@ -559,15 +557,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       veiledHeard.add(who);
     }
     /* So is a person held from an earlier read, not of this page, whose entrance or a return is now a veiled post: what is held of them would keep that post as theirs. */
-    for (const post of rereadVeiled.current) if (shownAs.has(post) && !veiledFor(post, shownAs.get(post)!)) rereadVeiled.current.delete(post);
-    for (const [who, held] of people.current) {
-      if (page.people.some((p) => p.character.id === who)) continue;
-      for (const id of [held.entrance, ...held.returns ?? []]) {
-        if (!id || rereadVeiled.current.has(id) || !veiledFor(id, who)) continue;
-        rereadVeiled.current.add(id);
-        veiledHeard.add(who);
-      }
-    }
+    for (const [who, held] of people.current) if ([held.entrance, ...held.returns ?? []].some((id) => id && veiledFor(id, who))) veiledHeard.add(who);
     for (const who of veiledHeard) {
       if (page.people.some((p) => p.character.id === who)) continue;
       asked.current.delete(who);
