@@ -1,5 +1,6 @@
 -- The return of an apology nobody ruled on (supabase/migrations/0580_apology_return.sql), beside the acceptance file, whose scene helpers these are:
 --   a. earlier steps that run out of the tick's budget do not keep step 10 from running;
+--      its time is the later of the tick's budget and two seconds of its own, and a pass that time cuts short says so;
 --   b. a return that raises costs its turn and not a place in the pass;
 --   c. a pass returns at most demandChecksPerTick, oldest first;
 --   d. the tick's read, and pending_apologies', use the partial index apologies_one_pending and never walk settled apologies;
@@ -89,6 +90,30 @@ begin
   -- The scene's move has a demand that is due: step 3 ran out of time before checking it, as a tick whose earlier steps are slow does on every run.
   perform pg_temp.expect(answer -> 'budget' = 'true'::jsonb and answer -> 'checked' = '0'::jsonb, 'the earlier steps did not run out of time: ' || answer::text);
   perform pg_temp.expect(pg_temp.state(s.apology) = 'returned' and answer -> 'apologiesReturned' = '1'::jsonb, 'a tick whose budget was spent did not return the apology: ' || answer::text);
+end $$;
+
+-- Its time: the oldest return takes longer than the step's own two seconds. With the budget not spent the one behind it is returned too; with the budget spent it waits for the next tick.
+create function pg_temp.slow() returns trigger language plpgsql as $$
+begin perform pg_sleep(2.2); return new; end $$;
+do $$
+declare secs text; old pg_temp.scene; young pg_temp.scene; answer jsonb; both boolean;
+begin
+  foreach secs in array array['60', '1'] loop
+    both := secs = '60';
+    old := pg_temp.scene('slow-old-' || secs);
+    young := pg_temp.scene('slow-young-' || secs);
+    perform pg_temp.age(old.apology, interval '100 hours');
+    perform pg_temp.age(young.apology, interval '49 hours');
+    execute format('create trigger slow_one before update on apologies for each row when (old.id = %s) execute function pg_temp.slow()', old.apology);
+    perform pg_temp.budget(secs);
+    answer := system_tick();
+    perform pg_temp.budget('');
+    drop trigger slow_one on apologies;
+    perform pg_temp.expect(pg_temp.state(old.apology) = 'returned' and pg_temp.state(young.apology) = case when both then 'returned' else 'pending' end
+      and answer -> 'budget' = to_jsonb(not both), 'a budget of ' || secs || ' seconds and a slow return: the one behind it is ' || pg_temp.state(young.apology) || ', ' || answer::text);
+    perform system_tick();
+    perform pg_temp.expect(pg_temp.state(young.apology) = 'returned', 'the next tick did not return the one the time cut off');
+  end loop;
 end $$;
 
 -- ---- b. A return that raises, oldest, with a cap of 1 ----
