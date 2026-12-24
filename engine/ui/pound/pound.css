@@ -57,11 +57,6 @@
   text-underline-offset: 4px;
 }
 
-/* The letter's field holds its label, box and count: none of them keeps a margin that would reach past it, so the form's one step stands around the whole. */
-.kb-letter-field {
-  display: flow-root;
-}
-
 .kb-letter-label {
   display: block;
   margin: 0 0 var(--kb-glass-space-xs);
@@ -177,10 +172,6 @@
   display: grid;
   justify-items: start;
   gap: var(--kb-glass-space-xs);
-}
-
-.kb-pound-more > [role='status']:empty {
-  display: none;
 }
 
 .kb-pound-failure {

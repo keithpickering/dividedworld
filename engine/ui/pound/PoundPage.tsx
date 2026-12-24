@@ -8,7 +8,7 @@
  *
  * The list is read a page at a time by the server's cursor ("More"), never all of it. When the letter's dialog closes, the one page its row was on is read again, so a letter sent, a file
  * that filled or a character that left meanwhile shows true. That read changes the rows the page has and adds none: a character given up since would push another past the page's end,
- * which the next page no longer holds.
+ * which the next page no longer holds. Where that would leave no row at all while someone may be waiting, what the read found is the list.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { engineFlags } from '../../flags.ts';
@@ -44,11 +44,8 @@ interface View { readonly doc: PoundDoc; readonly blocks: readonly Block[] | nul
 const listOf = (page: PoundPage | null) => ({ blocks: page === null ? null : [{ start: null, masks: page.masks }], next: page?.next ?? null });
 const fresh = (doc: PoundDoc): View => ({ doc, ...listOf(doc.page), loading: false, failed: false });
 
-/** The rows in order, none twice. */
-function rowsOf(blocks: readonly Block[]): readonly PoundMask[] {
-  const seen = new Set<Id>();
-  return blocks.flatMap((b) => b.masks).filter((m) => !seen.has(m.id) && seen.add(m.id));
-}
+/* Each page is read from past the last, so no row is in two. */
+const rowsOf = (blocks: readonly Block[] | null): readonly PoundMask[] => blocks?.flatMap((x) => x.masks) ?? [];
 
 /** Whether `m` stands after `last` in the server's order, newest first and then by id. */
 function after(m: PoundMask, last: PoundMask): boolean {
@@ -61,6 +58,16 @@ function reread(old: readonly PoundMask[], found: PoundPage): readonly PoundMask
   const now = new Map(found.masks.map((m) => [m.id, m]));
   const last = found.masks.at(-1);
   return old.flatMap((m) => now.get(m.id) ?? (found.next !== null && last && after(m, last) ? m : []));
+}
+
+/** The blocks once the page that began at `start` was read again. */
+const rereadAt = (blocks: readonly Block[], start: PoundCursor | null, found: PoundPage): readonly Block[] => blocks.map((b) => (b.start === start ? { start, masks: reread(b.masks, found) } : b));
+
+/** The list after that read; where it is to be taken whole, or would leave no row, what was found and nothing else. */
+function merged(v: View, start: PoundCursor | null, found: PoundPage, whole: boolean): View {
+  const blocks = rereadAt(v.blocks!, start, found);
+  if (whole || rowsOf(blocks).length === 0) return { ...v, blocks: [{ start, masks: found.masks }], next: found.next };
+  return { ...v, blocks, next: v.blocks!.at(-1)?.start === start && found.next === null ? null : v.next };
 }
 
 const linkIn = (list: HTMLElement | null, id: Id) => list?.querySelector<HTMLElement>(`[data-kb-mask="${CSS.escape(id)}"] a`) ?? null;
@@ -124,7 +131,7 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
   const gens = useRef(new Map<string, number>());
   const life = useRef(0);
   useEffect(() => () => { life.current++; }, [doc]);
-  const reading = useRef(false);
+  const moreButton = useRef<HTMLButtonElement>(null);
   /* Where focus goes once the rows a read brought are drawn: a row's name, or the line above the list where no row is left (null). */
   const [focus, setFocus] = useState<{ readonly id: Id | null } | null>(null);
   useLayoutEffect(() => {
@@ -133,10 +140,10 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
     setFocus(null);
   }, [focus]);
 
-  const rows = view.blocks === null ? [] : rowsOf(view.blocks);
-  /* The rows as last drawn, for a read that lands after a newer render than the one that asked for it. */
-  const drawn = useRef(rows);
-  drawn.current = rows;
+  const rows = rowsOf(view.blocks);
+  /* The list as last drawn, for a read that lands after a newer render than the one that asked for it. */
+  const drawn = useRef(view);
+  drawn.current = view;
 
   const bump = (from: PoundCursor | null) => {
     const key = from === null ? '' : `${from.at} ${from.id}`;
@@ -145,24 +152,21 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
     return () => gens.current.get(key) === gen;
   };
 
-  /** Reads the page after the last one, or the first where it was not read. */
+  /** Reads the page after the last one, or the first where it was not read. The button is busy meanwhile, so no press asks twice. */
   const more = async () => {
-    if (reading.current) return;
-    reading.current = true;
     const from = view.blocks === null ? null : view.next;
     const mine = life.current;
     setView((v) => ({ ...v, loading: true }));
     try {
       const page = await api.poundPage(from);
       if (mine !== life.current) return;
-      const had = new Set(drawn.current.map((m) => m.id));
-      /* The button goes with the last page: focus is on the first row it brought, or the last row where it brought none. */
-      if (page.next === null) setFocus({ id: (page.masks.find((m) => !had.has(m.id)) ?? drawn.current.at(-1))?.id ?? null });
+      /* The button goes with the last page. Focus that is still on it, or nowhere, goes to the first row it brought, or the last row where it brought none. */
+      if (page.next === null && (document.activeElement === moreButton.current || document.activeElement === document.body)) {
+        setFocus({ id: (page.masks[0] ?? rowsOf(drawn.current.blocks).at(-1))?.id ?? null });
+      }
       setView((v) => ({ ...v, blocks: [...(v.blocks ?? []), { start: from, masks: page.masks }], next: page.next, loading: false, failed: false }));
     } catch {
       if (mine === life.current) setView((v) => ({ ...v, loading: false, failed: true }));
-    } finally {
-      reading.current = false;
     }
   };
 
@@ -170,29 +174,30 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
   const again = async (from: PoundCursor | null) => {
     const current = bump(from);
     const mine = life.current;
+    let start = from;
+    let whole = false;
     let found: PoundPage;
     try {
       found = await api.poundPage(from);
+      /* A later page that would empty the list says nothing of those given up since, who are on the first. */
+      if (from !== null && rowsOf(rereadAt(drawn.current.blocks!, from, found)).length === 0) {
+        start = null;
+        whole = true;
+        found = await api.poundPage(null);
+      }
     } catch {
       return;
     }
     if (mine !== life.current || !current()) return;
-    const was = drawn.current;
+    const was = rowsOf(drawn.current.blocks);
+    const now = rowsOf(merged(drawn.current, start, found, whole).blocks);
     const held = document.activeElement?.closest<HTMLElement>('[data-kb-mask]')?.dataset.kbMask;
-    setView((v) => {
-      if (v.blocks === null) return v;
-      const last = v.blocks.at(-1)?.start === from;
-      return { ...v, blocks: v.blocks.map((b) => (b.start === from ? { start: from, masks: reread(b.masks, found) } : b)), next: last && found.next === null ? null : v.next };
-    });
+    setView((v) => merged(v, start, found, whole));
     /* The row with focus has left: focus goes to the row that took its place. */
     const at = was.findIndex((m) => m.id === held);
-    if (at < 0) return;
-    const block = view.blocks?.find((b) => b.start === from);
-    const stays = new Set(block ? reread(block.masks, found).map((m) => m.id) : []);
-    const leaves = (m: PoundMask) => block?.masks.some((x) => x.id === m.id) === true && !stays.has(m.id);
-    if (!leaves(was[at]!)) return;
-    const next = was.slice(at + 1).find((m) => !leaves(m)) ?? was.slice(0, at).reverse().find((m) => !leaves(m));
-    setFocus({ id: next?.id ?? null });
+    const stays = (m: PoundMask) => now.some((x) => x.id === m.id);
+    if (at < 0 || stays(was[at]!)) return;
+    setFocus({ id: (was.slice(at + 1).find(stays) ?? was.slice(0, at).reverse().find(stays) ?? now[0])?.id ?? null });
   };
 
   /** A letter was taken: its row says a file is open now, whatever the read after it finds. */
@@ -231,10 +236,10 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
       )}
       {(unread || view.next !== null) && (
         <CalmRegion className="kb-pound-more">
-          {/* Mounted before it holds anything, so what lands in it is read out. */}
-          <div role="status">{(unread || view.failed) && <RefusalLine className="kb-pound-failure">{UNREAD}</RefusalLine>}</div>
+          {/* Gone while the retry is out, so a second failure is said again. */}
+          {!view.loading && (unread || view.failed) && <RefusalLine className="kb-pound-failure">{UNREAD}</RefusalLine>}
           {/* One button for More and for trying again, so focus stays on it through both. */}
-          <GlassButton busy={view.loading} onClick={() => void more()}>{unread || view.failed ? 'Try again' : 'More'}</GlassButton>
+          <GlassButton ref={moreButton} busy={view.loading} onClick={() => void more()}>{unread || view.failed ? 'Try again' : 'More'}</GlassButton>
         </CalmRegion>
       )}
       {writing !== null && (
