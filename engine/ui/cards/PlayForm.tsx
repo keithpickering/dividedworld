@@ -66,7 +66,7 @@ import { usePostVersion } from './tails.ts';
 import { RewindPoints } from './RewindPoints.tsx';
 import { useStill } from './still.ts';
 import { anotherSent, asItFits, clearLeft, doubtAfter, doubtIn, doubtLess, holds, landedSince, leftKey, notTheOne, readLeft, sameSettings, saysOf, wentWith, writeLeft, type Doubt, type LeftForm } from './left-form.ts';
-import { answerPlay, isKnown, knowPlay, losePlay, mayBeAnother, othersThan, sendPlay, type Press } from './sent-plays.ts';
+import { answerPlay, isKnown, knowPlay, losePlay, othersThan, sendPlay, type Press } from './sent-plays.ts';
 import { backWords, whereOf, type PlayFailure } from './left-words.ts';
 import type { PlayTarget } from './play.tsx';
 import { conditionWords, countOf, fieldOfRefusal, noConditions, SetConditions, whenOf, type ConditionsDraft, type Field, type Problems } from './SetConditions.tsx';
@@ -131,7 +131,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       const read = mask === undefined ? null : readLeft(key);
       const form = read && { ...read, doubt: doubtLess(read.doubt, othersThan(target.plays, key)) };
       if (!form || (mask !== signedIn.hudCharacter?.id && !form.faceDown)) continue;
-      if (wentWith(form, plays, card0, mask!) && !mayBeAnother(target.plays, whatOf(mask!, on, card, form.faceDown), carriedBy(card, saysOf(form)))) return { key, mask: mask!, form: null };
+      if (wentWith(form, plays, card0, mask!)) return { key, mask: mask!, form: null };
       const now = api.now();
       const effects = ownEffects(livePlays(stackPlays(plays, now), now).filter((p) => !p.caught));
       return { key, mask: mask!, form: asItFits(card0, form, { cards: instance.cards, settings: instance.settings, held: signedIn.cards, target: to, effects, now: new Date(now) }) };
@@ -376,7 +376,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     forgotten.current?.(kept.key);
   }, [kept]);
   /* What was kept is a draft while it stands in the form: a change is kept as it is made. What landed as it stands, or no longer fits at all, is let go. Emptied by hand, or let go in another tab (its play landed there, or the account signed out), it is over, and the form is as any other. */
-  const wentToo = cameAfterAll && saysOf(holding) === inDoubt?.said && !mayBeAnother(target.plays, whatOf(kept!.mask, home, card, holding.faceDown), carriedBy(card, saysOf(holding)));
+  const wentToo = cameAfterAll && saysOf(holding) === inDoubt?.said;
   useEffect(() => {
     if (kept !== null && (kept.form === null || wentToo)) { forget(); return; }
     if (kept === null || !keeping.current) return;
@@ -386,9 +386,14 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   }, [kept, wentToo, holding, forget]);
   /** Marks what was put back as being played again, or (null) as answered, unless it was played once more since from a form opened beside this one. */
   const mark = (now: Doubt | null) => {
+    const was = pressed.current;
     pressed.current = now;
     const draft = keeping.current && kept !== null ? readLeft(kept.key) : null;
-    if (draft !== null && (now !== null || draft.doubt?.press === press.current)) writeLeft(kept!.key, { ...draft, doubt: now ?? older(kept!.mask) });
+    if (draft === null || (now === null && draft.doubt?.press !== press.current)) return;
+    const doubt = now ?? older(kept!.mask);
+    /* Another play that says something else went out since that press (`anotherSent`): the older one can no more be told from it. */
+    const unsure = now === null && doubt !== null && was !== null && was.said !== null && draft.doubt?.said === null;
+    writeLeft(kept!.key, { ...draft, doubt: unsure ? { ...doubt, said: null } : doubt });
   };
   /* The doubt there was before the last press, once that play is answered. */
   const older = (by: Id): Doubt | null => (rules ? doubtAfter(asItWas(by, true), target.plays.get(home).plays, rules, by) : null);

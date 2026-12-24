@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { answerPlay, isKnown, knowPlay, losePlay, mayBeAnother, othersThan, sendPlay } from './sent-plays.ts';
+import { answerPlay, isKnown, knowPlay, losePlay, othersThan, sendPlay } from './sent-plays.ts';
 
 const never = () => false;
 
@@ -45,16 +45,6 @@ describe('the plays a page has sent', () => {
     answerPlay(store, a);
     losePlay(store, a, []);
     expect(sendPlay(store, 'm:t:ink', 'b', never).rivals.size).toBe(0);
-  });
-
-  test('a play that turns up may be another\'s only while one that carried something else is out', () => {
-    const store = {};
-    const a = sendPlay(store, 'm:t:ink', 'a', never);
-    expect(mayBeAnother(store, 'm:t:ink', 'b')).toBe(true);
-    expect(mayBeAnother(store, 'm:t:ink', 'a')).toBe(false);
-    expect(mayBeAnother(store, 'm:t:note', 'b')).toBe(false);
-    answerPlay(store, a);
-    expect(mayBeAnother(store, 'm:t:ink', 'b')).toBe(false);
   });
 
   test('a play answered for is known, and is another\'s to every draft but its own', () => {

@@ -82,7 +82,14 @@ async function page() {
     character: await on(theirs, { reach: { reach: 'character', target: gloomba, name: 'Gloomba' } }),
     board: { ...(await on(theirs)), post: null, reach: { reach: 'board', target: board, name: 'General' } } as PlayTarget,
   };
-  return { fake, me, pipe, lug, gloomba, now, plays, targets, thread, theirs, mine, user: userEvent.setup(), reload: async () => { cleanup(); await draw(); } };
+  const p = { fake, me, pipe, lug, gloomba, now, plays, targets, thread, theirs, mine, user: userEvent.setup(), reload: async () => {
+    cleanup();
+    /* The page's own memory is gone with it: the store of plays, and what was sent from it. */
+    p.plays = createPlays();
+    for (const t of Object.values(p.targets)) Object.assign(t, { plays: p.plays });
+    await draw();
+  } };
+  return p;
 }
 type Page = Awaited<ReturnType<typeof page>>;
 
@@ -817,6 +824,28 @@ describe('its ways out', () => {
     expect(back(await open(p, 'ink', 'mine'))).toMatch(/may have landed\.$/u);
     /* The post has the mask's one back, so a second is not offered; the words are kept all the same. */
     expect(drafts().filter((k) => k.includes(':ink:')).map((k) => JSON.parse(localStorage.getItem(k)!).when.says)).toEqual(['hello']);
+  });
+
+  test.each([['before', false], ['before', true], ['while', false]])('a refusal does not make a kept Set sure of its first play again, once another card\'s Set went out: it turns up %s the form is open (after a reload: %s)', async (when, reload) => {
+    const p = await page();
+    await playAndLeave(p, await setOnHello(p, 'note'), 'unanswered');
+    const real = p.fake.setCard.bind(p.fake);
+    let other!: Answer<Act>;
+    await playAndLeave(p, await open(p, 'note', 'mine'), 'refused', async () => {
+      const ink = await setOnHello(p, 'ink');
+      vi.spyOn(p.fake, 'setCard').mockImplementationOnce((...args) => { void real(...args).then((a) => { other = a; }); return new Promise(() => {}); });
+      await p.user.click(ink.getByRole('button', { name: /^Set face down as/u }));
+      await shut(p);
+    });
+    if (!other.ok) throw new Error(other.error);
+    const { value } = other;
+    if (reload) await p.reload();
+    const turnsUp = () => act(async () => { p.plays.add([value]); });
+    if (when === 'before') await turnsUp();
+    const next = await open(p, 'note', 'mine');
+    if (when === 'while') await turnsUp();
+    expect(back(next)).toMatch(/may have landed\.$/u);
+    expect(drafts().some((k) => k.includes(':note:'))).toBe(true);
   });
 
   test('nor the other way about: the first Set is not taken for the second, its answer lost', async () => {

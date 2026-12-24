@@ -55,9 +55,6 @@ export function losePlay(store: object, press: Press, there: readonly Id[]): voi
   if (out.delete(press)) lost.set(press, there);
 }
 
-/** Whether a play that turns up now may be one still out that carried something else. */
-export const mayBeAnother = (store: object, what: string, said: string): boolean => [...sentTo(store).out].some((p) => p.what === what && p.said !== said);
-
 /** A play's press is known: `draft` is the key of the draft it was a play of. */
 export function knowPlay(store: object, play: Id, draft: string | null): void { sentTo(store).known.set(play, draft); }
 export const isKnown = (store: object, play: Id): boolean => sentTo(store).known.has(play);
