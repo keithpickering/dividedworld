@@ -551,8 +551,9 @@ test.describe('between the boards\' widths', () => {
    */
   test('at 1440px a glass page\'s menu bar is drawn as the boards draw it', async ({ page }) => {
     await page.setViewportSize({ width: MAIN_BOARD_WIDTH, height: 900 });
-    await page.goto('/characters');
-    await expect(ready(page, '/characters')).toBeVisible();
+    /* A page with no strip under its tabs (My characters and the Market's pages have one, which makes the bar taller). */
+    await page.goto('/settings');
+    await expect(ready(page, '/settings')).toBeVisible();
     const got = await page.evaluate(async () => {
       await document.fonts.ready;
       const nav = document.querySelector('nav.kb-glass-menu')!;
