@@ -11,9 +11,8 @@ import { POOL_DEADLINE_MS, runChatter } from './core.ts';
 import { OUT_OF_TIME } from '../_shared/models/index.ts';
 import { chooseInstance } from '../_shared/instance.ts';
 import { environment, fromTheService, json, notTheService } from '../_shared/serve.ts';
-import { ledgerWriter } from '../_shared/models/ledger.ts';
+import { modelsUntil } from '../_shared/models/until.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { JobDeps } from '../_shared/handler.ts';
 import { asJob } from '../_shared/job.ts';
 
@@ -34,7 +33,7 @@ export const handle = asJob('kayfabb-chatter', async (request: Request, deps: Jo
     const instance = choose(deps.env('KAYFABB_PROFILE'));
     // The tiers are the instance's `modelTiers` setting as the database holds it now; the model adapter names no model of its own.
     const { settings } = await withDatabaseSettings(instance, db);
-    const outcome = await runChatter(db, deps.models(deps.env, ledgerWriter(db), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, fetch: deps.fetch, deadline: begun + POOL_DEADLINE_MS }), instance, slot, Date.now, begun);
+    const outcome = await runChatter(db, modelsUntil(begun + POOL_DEADLINE_MS, deps, db, settings), instance, slot, Date.now, begun);
     if (outcome.status === 'ok') {
       const unspent = outcome.picks.filter((p) => p.status === 'rejected' || p.status === 'failed' || p.why === OUT_OF_TIME);
       if (unspent.length) console.warn('chatter picks that spent nothing', slot, JSON.stringify(unspent.map((p) => ({ staff: p.staff, status: p.status, why: p.why }))));

@@ -68,7 +68,7 @@ import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { readContext, readOf, type PoolRead, type ReadContext } from '../_shared/pool-read.ts';
 import { readModGroups, type ModGroups, type Standing } from '../_shared/mod-groups.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent, OUT_OF_TIME } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent, OUT_OF_TIME, roomForACallIn } from '../_shared/models/index.ts';
 
 /** The most visits one run files. A busy instance's rest is the next run's (every five minutes), or the tick's. */
 export const FILINGS_PER_RUN = 20;
@@ -92,7 +92,7 @@ export const STALE_APPEALS_PER_RUN = 100;
 export const RUN_BUDGET_MS = 100_000;
 
 /** Whether the run has room to begin another item that asks a model. With none the item is left as it is, due again at the next run. */
-export const roomForACall = (clock: () => number, started: number): boolean => clock() - started <= RUN_BUDGET_MS - CALL_ROOM_MS;
+export const roomForACall = (clock: () => number, started: number): boolean => roomForACallIn(RUN_BUDGET_MS, clock, started);
 
 interface Charge { readonly rule?: string; readonly rule_number?: number | null; readonly board?: string; readonly band: string; readonly cause: string; readonly about_act?: string }
 

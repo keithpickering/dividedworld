@@ -102,7 +102,6 @@ test('settle: a provider that never answers costs the first due entry its commen
     }
   });
   const res = await h.ends(handle(post({ until: SLOT }), { ...d.deps, fetch: h.fetch, models: h.models }));
-  assert.ok(res, 'the run was still waiting on the provider when the function was stopped');
   assert.equal(res.status, 200);
   assert.equal(h.asked(), 2, 'the most attempts a run makes while the provider hangs');
   assert.equal(at.record_model_call, ROSTER_DEADLINE_MS);

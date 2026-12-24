@@ -115,7 +115,6 @@ test('meet: a provider that never answers is cut off inside the run: the recaps 
   });
   const provider = ((url: unknown, init: RequestInit) => /anthropic/.test(String(url)) ? h.fetch(url as string, init) : Promise.reject(new Error('feed down'))) as typeof fetch;
   const res = await h.ends(handle(post({ slot: SLOT }), { ...d.deps, fetch: provider, models: h.models }));
-  assert.ok(res, 'the run was still waiting on the provider when the function was stopped');
   assert.equal(((await res.json()) as { status: string }).status, 'failed');
   // The first persona's recap ends after its first minute, with no time for another attempt inside the recaps' share; the second waits for the next day. The meeting then has its own minute, and its later parts are not sent.
   assert.deepEqual(rows, [['recap', 'failed', 'noAnswer', 60_000], ['meeting', 'failed', 'noAnswer', 120_000]]);

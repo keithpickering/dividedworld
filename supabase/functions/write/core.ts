@@ -19,7 +19,7 @@
  *
  * **Top-ups** (docs/plans/2026-11-13-you-were-saying-voice-design.md, section 3). A tail short of what was paid for is continued from where it ended. The first
  * call asks for the play's `maxTokens` with nothing so far; while the instance's counter on the tail is under `cardWriteFullShare` of `maxTokens`, fewer than
- * `cardWriteTopUps` top-ups have run, and `TOP_UP_DEADLINE_MS` has not passed since the first call, the frame is built again with the tail so far (`sofar`)
+ * `cardWriteTopUps` top-ups have run and there is time to send one, the frame is built again with the tail so far (`sofar`)
  * and the budget less the tokens still owed, and the next call asks for those tokens. The tail becomes the tail so far, a paragraph break and the call's
  * text without its leading space, since it opens a paragraph (the frame writes the same break into the prompt). Each call is its own `scrubbedComplete`, so each writes its own ledger rows and scrub. A
  * rejection or a transport failure on the first call finishes the job as an error; on a top-up it ends the loop and the tail so far is finished as the
@@ -37,7 +37,8 @@
  * **Time.** Jobs on different posts run up to `CONCURRENCY` at once, so a slow endpoint lengthens the wait and never stalls the board; a claim
  * takes no more jobs than that and hands back only the first waiting play of each post, so after a round the next is claimed, until a claim
  * is empty or the budget is spent. Every call ends by `WRITE_DEADLINE_MS` (#2610), and one cut off there is a transport failure like any other. A call
- * there is no time to send: a job's first leaves the job claimed, to be taken again when the claim runs out; a top-up's finishes the tail so far.
+ * there is no time to send: a job's first, or the second a scrub hit makes of it, leaves the
+ * job claimed, to be taken again when the claim runs out; a top-up's finishes the tail so far.
  */
 import { parse } from '../../../engine/bbcode/parse.ts';
 import { visibleText } from '../../../engine/bbcode/visible.ts';
@@ -46,9 +47,7 @@ import { tokenCounter, tokenId } from '../../../engine/system/tokens.ts';
 import type { Instance, Settings } from '../../../engine/rules/types.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import { ClaimLost, scrubbedComplete } from '../../../engine/system/scrub.ts';
-import { AnswerRejected, LedgerWriteFailed, NotSent, type Env } from '../_shared/models/index.ts';
-import type { TimedModels } from '../_shared/handler.ts';
-import { ledgerWriter } from '../_shared/models/ledger.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import { TransportFailure } from '../_shared/models/transport.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 
@@ -59,20 +58,10 @@ export const CONCURRENCY = 4;
 /** No new round is claimed after this long, so a job claimed last still has a whole attempt (60 seconds) before `WRITE_DEADLINE_MS`. */
 export const BUDGET_MS = 70_000;
 /**
- * No top-up starts this long after the job's first call: how long one play may keep topping up, a bound on the work and not on the claim. Every model call
- * after the first starts on a freshly renewed five-minute claim, and every call has ended by `WRITE_DEADLINE_MS`, so a job does not outlive
- * its claim; were one to, `finish_card_write` keeps the first finish, so the caster is charged once and refunded at most once.
- */
-export const TOP_UP_DEADLINE_MS = 120_000;
-/**
  * When the run's calls must have ended, counted from its start. The function has 150 seconds, the sweep's schedule and the shorter of the platform's limits alike; the 20 after this are for each job's ledger row and
  * its finish, which refunds the play where it is due.
  */
 export const WRITE_DEADLINE_MS = 130_000;
-
-/** The models a run asks, their deadline counted from now: the sweep (handler.ts) and the act function's kick build them here, so neither can leave it out. */
-export const cardTextModels = (build: TimedModels, env: Env, db: Db, settings: Settings, fetch?: typeof globalThis.fetch): Models =>
-  build(env, ledgerWriter(db), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, ...(fetch ? { fetch } : {}), deadline: Date.now() + WRITE_DEADLINE_MS });
 
 /** A stored text is at most this many characters (card_texts). */
 const MOST_CHARS = 4_000;
@@ -162,12 +151,11 @@ export async function runWrites(db: Db, models: Models, instance: Instance, sett
         };
       };
       const fullUnder = Math.ceil(Math.round(settings.cardWriteFullShare * maxTokens * 1e9) / 1e9); // rounded first: 0.07 * 100 is 7.000000000000001
-      const firstCall = now();
       // Renews this claim; false when it is no longer this run's (it ran out and was taken again, or an edit queued the job afresh). A database error throws.
       const renew = async (): Promise<boolean> => (await db.rpc<boolean>('renew_card_write', { play: job.play, version: job.version, attempts: job.attempts })) === true;
       // The first call: its failure is the job's.
       let tail = (await scrubbedComplete(models, ask('', maxTokens, Math.min(MOST_CHARS, maxTokens * CHARS_A_TOKEN)), instance.system.scrubWords, renew)).value;
-      for (let topUps = 0; topUps < settings.cardWriteTopUps && count(tail) < fullUnder && now() - firstCall < TOP_UP_DEADLINE_MS; topUps++) {
+      for (let topUps = 0; topUps < settings.cardWriteTopUps && count(tail) < fullUnder; topUps++) {
         const owed = Math.max(1, maxTokens - count(tail));
         const room = MOST_CHARS - tail.length - 2; // the two characters of the break
         if (room < 1) break;
@@ -187,7 +175,7 @@ export async function runWrites(db: Db, models: Models, instance: Instance, sett
     } catch (e) {
       // The scrub's renewal said the claim is no longer this run's: stop quietly, as a false renewal before a top-up does (no finish, no count).
       if (e instanceof ClaimLost) return;
-      // Nothing was asked and nothing failed: the claim runs out, and the next run takes the job.
+      // No time for the first call, or for the one a scrubbed first answer needs (which is paid and in the ledger): the job is no failure. Its claim runs out, and the next run takes it, as one of its three.
       if (e instanceof NotSent) return;
       if (e instanceof AnswerRejected) return finish(job, null, e.predicate);
       if (e instanceof TransportFailure) return finish(job, null, 'unreachable');

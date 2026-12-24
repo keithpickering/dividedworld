@@ -17,7 +17,8 @@ import { CORS, boundedJson, environment } from '../_shared/serve.ts';
 import { broadcaster } from '../_shared/broadcast.ts';
 import { models } from '../_shared/models/index.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { cardTextModels, runWrites } from '../write/core.ts';
+import { WRITE_DEADLINE_MS, runWrites } from '../write/core.ts';
+import { modelsUntil } from '../_shared/models/until.ts';
 
 /** A post at its longest is 20,000 characters of up to four bytes; a Whoops! save is bounded at 256 KB. */
 const MOST_BYTES = 512 * 1024;
@@ -44,8 +45,9 @@ Deno.serve(async (request) => {
     dbs, instance, body,
     // The kick for a post's card texts (core.ts, postThatMayWrite): the same work as the write function's sweep, for one post.
     write: async (post) => {
+      const begun = Date.now();
       const tuned = await withDatabaseSettings(instance, dbs.service);
-      return runWrites(dbs.service, cardTextModels(models, (name) => Deno.env.get(name), dbs.service, tuned.settings), tuned, tuned.settings, 4, post);
+      return runWrites(dbs.service, modelsUntil(begun + WRITE_DEADLINE_MS, { models, env: (name) => Deno.env.get(name) }, dbs.service, tuned.settings), tuned, tuned.settings, 4, post);
     },
     send: live.send,
     after: (work) => afterTheAnswer(work, { waitUntil: typeof EdgeRuntime !== 'undefined' && EdgeRuntime ? (p) => EdgeRuntime.waitUntil(p) : undefined }),

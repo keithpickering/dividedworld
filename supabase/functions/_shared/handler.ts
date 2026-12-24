@@ -6,17 +6,13 @@
  */
 import { postgrest, type Db } from './rpc.ts';
 import type { Environment } from './serve.ts';
-import type { Models } from '../../../engine/system/model.ts';
-import { models, type Env, type ModelOptions } from './models/index.ts';
-import type { RecordModelCall } from './models/ledger.ts';
+import { models } from './models/index.ts';
+import type { TimedModels } from './models/until.ts';
 import { broadcaster } from './broadcast.ts';
 import { authAdmin } from './mail/auth-admin.ts';
 import { resendMailer } from './mail/resend.ts';
 import type { Mailer } from '../../../engine/system/mail.ts';
 import type { AuthAdmin } from '../mail/core.ts';
-
-/** The model layer as a handler builds it: with a deadline always, since a call with none can outlast the function it runs in (#2610). */
-export type TimedModels = (env: Env, record: RecordModelCall, options: ModelOptions & { readonly deadline: number }) => Models;
 
 export interface JobDeps {
   readonly env: (name: string) => string | undefined;

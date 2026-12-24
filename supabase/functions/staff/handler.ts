@@ -21,14 +21,13 @@ import { runBanEntriesAfterFilings } from './banlist.ts';
 import { runAdoptionsAfterFilings } from './adoption.ts';
 import { WHERE } from '../_shared/where.ts';
 import { appealDoor } from './appeal.ts';
-import { DOOR_BUDGET_MS } from './door.ts';
+import { DOOR_DEADLINE_MS } from './door.ts';
 import { reportDoor } from './report.ts';
 import { chooseInstance } from '../_shared/instance.ts';
 import { postgrest } from '../_shared/rpc.ts';
 import { environment, fromTheService, json, notTheService } from '../_shared/serve.ts';
-import { ledgerWriter } from '../_shared/models/ledger.ts';
+import { modelsUntil } from '../_shared/models/until.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { JobDeps } from '../_shared/handler.ts';
 import { asJob } from '../_shared/job.ts';
 
@@ -52,7 +51,7 @@ export const handle = asJob('kayfabb-staff', async (request: Request, deps: JobD
       }),
       models: async (service) => {
         const { settings } = await withDatabaseSettings(chooseInstance(deps.env('KAYFABB_PROFILE')), service);
-        return deps.models(deps.env, ledgerWriter(service), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, fetch: deps.fetch, deadline: begun + DOOR_BUDGET_MS });
+        return modelsUntil(begun + DOOR_DEADLINE_MS, deps, service, settings);
       },
     });
   }
@@ -66,7 +65,7 @@ export const handle = asJob('kayfabb-staff', async (request: Request, deps: JobD
     // The tiers are the instance's `modelTiers` setting as the database holds it now; the model adapter names no model of its own.
     const { settings } = await withDatabaseSettings(instance, db);
     // One deadline for every duty's calls, so a provider that never answers costs the run its model time and no more: the ledger row and the later jobs come after it (#2602).
-    const modelsNow = deps.models(deps.env, ledgerWriter(db), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, fetch: deps.fetch, deadline: begun + RUN_BUDGET_MS });
+    const modelsNow = modelsUntil(begun + RUN_BUDGET_MS, deps, db, settings);
     // The questions waited on by characters at a visit, before the filings and on their own terms: a question is wanted sooner than a filing line (quiz.ts).
     const quizzes = await runQuizzes(db, modelsNow, instance, slot, Date.now, begun);
     if (quizzes.quizzes.some((q) => q.status === 'left' || q.why !== undefined || q.trims.length > 0)) console.warn('quizzes from the bank, left, or trimmed', slot, JSON.stringify(quizzes.quizzes.filter((q) => q.status === 'left' || q.why !== undefined || q.trims.length > 0)));

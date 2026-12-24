@@ -5,7 +5,7 @@ import { instance as dividedWorld } from '../_shared/instance.ts';
 import { RUN_BUDGET_MS } from './core.ts';
 import type { JobDeps } from '../_shared/handler.ts';
 import { CALL_ROOM_MS, NotSent } from '../_shared/models/index.ts';
-import { DOOR_BUDGET_MS } from './door.ts';
+import { DOOR_DEADLINE_MS } from './door.ts';
 import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, post, refusals } from '../_shared/handler-test-kit.ts';
 
 test('staff: a request without the jobs key and without a session goes to the report door and is answered 401', async () => {
@@ -137,7 +137,6 @@ test('staff: a provider that takes the request and never answers is cut off insi
     }
   });
   const res = await h.ends(handle(post({ slot: SLOT }), { ...d.deps, fetch: h.fetch, models: h.models }));
-  assert.ok(res, 'the run was still waiting on the provider when the function was stopped');
   assert.equal(res.status, 200);
   const body = (await res.json()) as any;
   assert.deepEqual(body.adoptions.files.map((f: any) => [f.verdict, f.calls]), [['waits', 1]]);
@@ -158,9 +157,7 @@ test('staff: every job counts the run\'s time from the handler\'s start, so none
   const d = fakeDeps((fn) => {
     const visit = { visit_act: 'v-1', visit: 'v-1', post: 'p-1', post_act: 'p-1', thread: 't-1', staff: MOD, ends_at: SLOT, board: { id: BOARD, name: 'B', premise: '' }, charges: [] };
     switch (fn) {
-      // The first read of the run spends its time, before any job has begun.
-      case 'pending_quizzes': now += RUN_BUDGET_MS - CALL_ROOM_MS + 1; return [visit];
-      case 'pending_concessions': case 'filings_due': return [visit];
+      case 'pending_quizzes': case 'pending_concessions': case 'filings_due': return [visit];
       case 'pending_ban_entries': return [{ ban_act: 'b-1', staff: MOD }];
       case 'files_due': return [];
       case 'pending_apologies': return [{ apology: 7, apology_act: 'a-7', staff: MOD, line: '', body: '' }];
@@ -172,7 +169,10 @@ test('staff: every job counts the run\'s time from the handler\'s start, so none
       default: return /^refund_|_today$/.test(fn) ? 0 : doorDb(fn);
     }
   });
-  const res = await handle(post({ slot: SLOT }), d.deps);
+  // The handler's own read of the settings spends the run's time, before any job has begun.
+  const inner = d.deps.db;
+  const slow = ((env, options) => { const db = inner(env, options); return { rpc: async (fn: string, args: Record<string, unknown>) => { if (fn === 'instance_settings' && now === Date.parse(SLOT)) now += RUN_BUDGET_MS - CALL_ROOM_MS + 1; return db.rpc(fn, args); } }; }) as JobDeps['db'];
+  const res = await handle(post({ slot: SLOT }), { ...d.deps, db: slow });
   assert.equal(res.status, 200);
   const body = (await res.json()) as any;
   assert.deepEqual([body.quizzes.quizzes, body.concessions.concessions, body.filings, body.banEntries.entries, body.apologies.apologies, body.owed.lines].map((l: any[]) => l.map((x) => x.status)), [['left'], ['left'], ['late'], ['waits'], ['waits'], ['waits']]);
@@ -287,7 +287,7 @@ test('staff: a report or an appeal whose provider never answers is refunded whil
     const d = fakeDeps(doorDb);
     const out = await h.ends(atTheDoor(path, body, { ...d, deps: { ...d.deps, fetch: h.fetch, models: h.models } }));
     assert.ok(out, `${path}: the player was still waiting when the function was stopped`);
-    assert.equal(h.since() - begun, DOOR_BUDGET_MS, path);
+    assert.equal(h.since() - begun, DOOR_DEADLINE_MS, path);
     assert.equal(h.asked() - asked, 1, 'one attempt while the provider hangs');
     assert.equal(out.res.status, 502);
     assert.equal(((await out.res.json()) as { error: string }).error, said);

@@ -137,7 +137,7 @@ import { readContext, readOf, type PoolRead } from '../_shared/pool-read.ts';
 import { readModGroups, type Standing } from '../_shared/mod-groups.ts';
 import { diaryCharacters, readDiary, readNotes, seeOf } from '../_shared/diary-reads.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent, OUT_OF_TIME, PromptTooLong, requestRefused, SchemaRefused } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent, OUT_OF_TIME, PromptTooLong, requestRefused, roomForACallIn, SchemaRefused } from '../_shared/models/index.ts';
 
 const DAY = 86_400_000;
 
@@ -323,7 +323,7 @@ export const POOL_DEADLINE_MS = 120_000;
 
 export async function runChatter(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, begun: number = clock()): Promise<ChatterOutcome> {
   /** Whether the round has room to begin another item that asks a model (#2610). With none, a pick stays kept, a pitch open and a reply waiting, all due again at the next round. */
-  const room = () => clock() - begun <= POOL_DEADLINE_MS - CALL_ROOM_MS;
+  const room = () => roomForACallIn(POOL_DEADLINE_MS, clock, begun);
   const slotAt = Date.parse(slot);
   if (Number.isNaN(slotAt)) throw new Error(`chatter: slot is not a time: ${JSON.stringify(slot)}`);
   const tuned = await withDatabaseSettings(instance, db);
@@ -997,6 +997,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
       }
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      // Nothing is spent, whichever ask was not sent (a scrub's second may follow a paid first): the pick stays kept.
       if (e instanceof NotSent) return skip(OUT_OF_TIME);
       return fail(e instanceof AnswerRejected ? 'rejected' : 'failed', said(e), []);
     }
