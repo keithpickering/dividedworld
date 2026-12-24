@@ -137,6 +137,8 @@ const LOG = ['/log', '/log/settlement'];
 /** My characters at `/characters` and Edit profile at `/characters/edit`, one document, with New character at `/characters/new` beside them: the page opens at the address it is given. */
 export function LoadedCharacters({ io }: { readonly io?: PictureIo } = {}) { return <Glass paths={CHARACTERS} io={io} />; }
 export function LoadedSeason() { return <Glass paths={SEASON} />; }
+/** The Pound at `/pound`. */
+export function LoadedPound(): ReactNode { return null; }
 export function LoadedContact() { return <Glass paths={CONTACT} />; }
 export function LoadedConduct() { return <Glass paths={CONDUCT} />; }
 export function LoadedLicense() { return <Glass paths={LICENSE} />; }

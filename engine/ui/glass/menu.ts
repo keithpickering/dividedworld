@@ -19,7 +19,7 @@ function single(key: string, label: string, to: string): MenuEntry {
 }
 
 /** The bar's tabs in order, for a player (`admin` false) or an admin (`admin` true). */
-export function menuEntries(names: MenuNames, admin: boolean): readonly MenuEntry[] {
+export function menuEntries(names: MenuNames, admin: boolean, _pound?: boolean): readonly MenuEntry[] {
   const pages: readonly MenuPage[] = [
     { key: 'vending', label: names.vending, to: '/vending' },
     { key: 'trading', label: names.trading, to: '/trading' },
