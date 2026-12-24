@@ -28,7 +28,7 @@ const cards: CardUi[] = rules.map(({ key }) => ({ key, art: { color: '#ffd23f', 
 const NO_ANSWER = (name: string) => new RegExp(`No answer came back for your ${name}\\.`, 'u');
 const KEPT = 'What you filled in is kept.';
 const SAFE = /Playing it again is safe: it won[’']t go through twice\./u;
-const DID_LAND = 'That play did land, so playing this makes a second one.';
+const DID_LAND = 'That play landed, so playing this makes a second one.';
 const USUAL = 'Play as Pipewrench';
 
 class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }

@@ -37,6 +37,11 @@ which press made it. #2590 stops guessing by saying "look first". That is honest
 | A purchase or a trade has no answer | No answer came back. Trying again is safe: it won't go through twice. |
 | Back online, it landed | Your Whoops! went through. |
 | Back online, it did not | Your Whoops! didn't go through. What you filled in is kept. |
+| Pressed again with new words, and the first had landed | That play landed, so playing this makes a second one. |
+
+The same line for the others: "That reply was posted, so sending this makes a second one.", "That edit was saved, so saving this makes a second one." and "That thread was
+posted, so starting this makes a second one." (or "spinning this"). An edit and a thread have their own last sentences: "Saving it again is safe: it won't save twice." and
+"Starting it again is safe: it won't make two threads." All of them are the owner's, who dropped each "did" from the first drafts.
 
 ## 3. How it works
 
@@ -59,7 +64,7 @@ words kept with it stay.
 
 **A press again** settles the last one first. If that one landed the form says so and closes as it does for a play that landed, and nothing is sent. If
 it did not, a new press goes out. Where the player changed the words after a press that landed, the words stay and the form says "That
-play did land, so playing this makes a second one.", and the next press plays them.
+play landed, so playing this makes a second one.", and the next press plays them.
 
 ## 4. What it leaves alone
 

@@ -80,7 +80,7 @@ describe('a reply with no answer', () => {
     const p = await lostReply(true);
     await p.user.type(box(), ' and more');
     await p.user.click(send());
-    await says(reply, /That reply did post, so sending this makes a second one\./u);
+    await says(reply, /That reply was posted, so sending this makes a second one\./u);
     await waitFor(() => expect(article(3)).toHaveTextContent('first words'));
     await waitFor(() => expect(send()).toBeEnabled());
     expect(send()).toHaveAccessibleName('Send');
@@ -153,7 +153,7 @@ describe('an edit with no answer', () => {
     const p = await lostEdit(true);
     await p.user.type(editBox(), ' twice');
     await p.user.click(save());
-    await says(editForm, /That edit did save, so saving this makes a second one\./u);
+    await says(editForm, /That edit was saved, so saving this makes a second one\./u);
     await waitFor(() => expect(save()).toBeEnabled());
     expect(save()).toHaveAccessibleName('Save');
     expect(await versions(p)).toEqual(['post 2', 'post 2 changed']);
@@ -226,7 +226,7 @@ describe('a spun thread with no answer', () => {
     const p = await lostSpin(true);
     await p.user.type(title(), ' more');
     await p.user.click(spin());
-    await says(spinForm, /That thread was made, so spinning this makes a second one\./u);
+    await says(spinForm, /That thread was posted, so spinning this makes a second one\./u);
     await waitFor(() => expect(spin()).toBeEnabled());
     expect(spin()).toHaveAccessibleName('Spin thread');
     expect(await spun(p)).toEqual(['A spun one']);
@@ -316,7 +316,7 @@ describe('a thread started from a board with no answer', () => {
     const b = await lostStart(true);
     await b.user.type(startTitle(), ' more');
     await b.user.click(start());
-    await says(startForm, /That thread was made, so starting this makes a second one\./u);
+    await says(startForm, /That thread was posted, so starting this makes a second one\./u);
     await waitFor(() => expect(start()).toBeEnabled());
     expect(await titles(b)).toEqual(['A new one']);
     expect(startTitle()).toHaveValue('A new one more');

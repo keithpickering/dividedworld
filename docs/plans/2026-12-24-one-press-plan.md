@@ -138,7 +138,7 @@ Spec:
 - A play, a Use or a Set with no answer, its form open: the form stays, with everything in it, and says `No answer came back for your <card>.` `What you filled in is kept.` `Playing it again is safe: it won't go
   through twice.` The middle sentence only where something was filled in. The play is not on the post unless a read brings it.
 - Pressing Play again, nothing changed: if the first had landed, the form closes as for a play that landed, and the player holds one card fewer in all. If it had not, one play is made. Never two.
-- Pressing Play again after a change, where the first had landed: nothing is played, the form stays with the new words and says `That play did land, so playing this makes a second one.` The next press plays it.
+- Pressing Play again after a change, where the first had landed: nothing is played, the form stays with the new words and says `That play landed, so playing this makes a second one.` The next press plays it.
 - Pressing Play again after a change, where the first had not landed: the changed play is made, once. The button keeps its usual label throughout.
 - The form left before the ten seconds ended: a notice, `No answer came back for your <card>`, with the other sentences under it.
 - The `online` event, with a play unanswered: the page settles it with no press. Landed: the notice is `Your <card> went through.` and the words kept with it are gone. Not: `Your <card> didn't go through.` `What you
@@ -161,11 +161,11 @@ Spec:
 
 - A reply with no answer: the box keeps it and says `No answer came back. Your reply is kept. Sending it again is safe: it won't post twice.` The button says `Send`.
 - Send again, nothing changed: one reply in the thread, whether or not the first had landed, and the box is empty.
-- Send again after a change, where the first had landed: the first is in the thread, nothing is sent, and the box keeps the new words and says `That reply did post, so sending this makes a second one.` The next Send posts them.
+- Send again after a change, where the first had landed: the first is in the thread, nothing is sent, and the box keeps the new words and says `That reply was posted, so sending this makes a second one.` The next Send posts them.
 - Send again after a change, where the first had not landed: the changed reply is posted, once.
 - The `online` event: a reply that had landed leaves the box and is in the thread. One that had not stays in the box, and the line says `Your reply didn't go through. It is kept.`
-- An edit and a spun thread go the same way, with `Your edit` and `Your thread` for `Your reply`. An edit's button says `Save`, its last sentence is `Saving it again is safe: it won't save twice.`, and its line after a change is `That edit did save, so
-  saving this makes a second one.` A spun thread's button is as today, its last sentence is `Spinning it again is safe: it won't make two threads.`, and its line after a change is `That thread was made, so spinning this makes a second one.`
+- An edit and a spun thread go the same way, with `Your edit` and `Your thread` for `Your reply`. An edit's button says `Save`, its last sentence is `Saving it again is safe: it won't save twice.`, and its line after a change is `That edit was saved, so
+  saving this makes a second one.` A spun thread's button is as today, its last sentence is `Spinning it again is safe: it won't make two threads.`, and its line after a change is `That thread was posted, so spinning this makes a second one.`
 - A thread started from a board goes as a spun thread does, with `Starting it again` and `starting this`. Its button stays `Start thread`.
 
 Acceptance: engine/ui/composer/once-reply.acceptance.test.tsx
