@@ -326,10 +326,17 @@ describe('the Pound in a thread', () => {
   test.each([
     ['give_up', 'Spritey was given up to the Pound.'],
     ['placement', 'Spritey was adopted.'],
+    ['reclaim', 'Spritey was taken back.'],
   ])('a thread spun from a %s draws its line in the ORIGIN box, with no byline and no empty post', async (kind, sentence) => {
     const w = poundWorld();
     const pound = await w.giveUp();
-    w.place('A good home.');
+    if (kind === 'reclaim') {
+      w.fake.signInAs(w.giver);
+      expect((await w.fake.reclaim(w.mask)).ok).toBe(true);
+      w.fake.clock.advance(60_000);
+      w.fake.closeFile(w.mask, 'nobody', undefined, 'No takers.');
+      w.fake.signInAs(w.viewer);
+    } else w.place('A good home.');
     const from = (await w.fake.acts(pound, 1, 20)).find((a) => a.kind === kind)!;
     const made = await w.fake.spin(from.id, w.other, 'Spun off', 'Look at this.');
     if (!made.ok) throw new Error(made.error);
