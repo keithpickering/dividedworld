@@ -817,7 +817,7 @@ for (const [label, viewport] of SIZES) {
  * The debut band at rest (docs/plans/2026-12-15-debut-band-plan.md, Task 8): in each of its stories, at 1440 and on a phone, a debut band stands (the page holds `[data-kb-debut]`, and its window is read),
  * nothing in it blurs but the pane's face, its calm and the seams' bloom, and the entrance's flare is gone.
  */
-const DEBUT_STORIES = BAND_STORIES.filter((s) => s.path.includes('story=boards-30-event-band--debut-'));
+const DEBUT_STORIES = BAND_STORIES.filter((s) => /story=boards-30-event-band--(?:re)?debut-/u.test(s.path));
 for (const [label, viewport] of SIZES) {
   test(`at ${label} a debut band at rest blurs nothing but its pane's face, its calm and its seams' bloom, and its flare is gone`, async ({ page }) => {
     test.setTimeout(120_000);
