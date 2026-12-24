@@ -15,7 +15,7 @@
 --                            `placements` beside `turns`; season_page's standings rows gain in_pound.
 --   8. log_page (0545)        the sources `letters` and `pound`, each windowed and capped at 200 as the others are.
 --   9. punishments_now         new, definer: the bans and bars in force on a character, with their apologies and whether each was appealed, for whoever holds it now (#2467). The service's alone until the lift.
---  10. presence_listed (0540)  asks pound_stays_open, so its cost no longer grows with how often characters were given up (#2457).
+--  10. presence_listed (0553)  asks pound_stays_open, so its cost no longer grows with how often characters were given up (#2457).
 --
 -- log_page's `turns` are only for its latest-Turn line, and reveal_season settles a season and hands no screen a character, so neither carries placements.
 --
@@ -1971,4 +1971,4 @@ UNION ALL
                   WHERE (s.key = 'presenceWindow'::text))), '00:00:00'::interval))))
           GROUP BY x.thread) a)
      JOIN threads t ON ((t.id = a.thread)))
-  WHERE ((c.staff IS NOT NULL) AND (c.staff_kind <> ALL (ARRAY['developer'::text, 'anonymous'::text])) AND (c.debuted_at IS NOT NULL) AND (c.retired_at IS NULL));
+  WHERE ((c.staff IS NOT NULL) AND (c.staff_kind <> ALL (ARRAY['developer'::text, 'anonymous'::text, 'agency'::text])) AND (c.debuted_at IS NOT NULL) AND (c.retired_at IS NULL));
