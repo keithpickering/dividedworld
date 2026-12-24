@@ -71,14 +71,14 @@ describe('the letter rows', () => {
   test('a ruled letter is two rows, the outcome at its ruling and newest first, with distinct keys', () => {
     const all = rows(data({ rows: { letters: [letter('chosen')], wallet: [paid] } }));
     expect(all.map((r) => [r.at, r.aura, r.wallet, text(r)])).toEqual([
-      ['2026-11-03T13:00:00.000Z', 0, null, "Your letter for Spritey was chosen. It's yours now, as Heel. You paid 0.70 Aura."],
+      ['2026-11-03T13:00:00.000Z', 0, null, "Your letter for Spritey was chosen. It became yours, as Heel. You paid 0.70 Aura."],
       [AT, -70, 430, 'You wrote a letter for Spritey.'],
     ]);
     expect(new Set(all.map((r) => r.key)).size).toBe(2);
   });
   test('a refunded letter says the price came back, adds it, and says what the cap held back', () => {
     const [plainBack] = rows(data({ rows: { letters: [letter('setAside', { refunded: true })], wallet: [paid, back] } }));
-    expect(text(plainBack!)).toBe("Your letter for Spritey was set aside: your roster was full. Your letter's price came back.");
+    expect(text(plainBack!)).toBe("Your letter for Spritey was set aside: you couldn't take on a character when the ruling came. Your letter's price came back.");
     expect(plainBack).toMatchObject({ aura: 70, wallet: 600 });
     const [capped] = rows(data({ rows: { letters: [letter('unruled', { refunded: true })], wallet: [{ ...back, overflow: 40 }] } }));
     expect(text(capped!)).toBe("The file on Spritey closed without a ruling. Your letter's price came back. Your wallet holds at most 6.00, so 0.40 of this was not added.");

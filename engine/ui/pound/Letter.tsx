@@ -202,7 +202,7 @@ function LetterBody({ character, found, retry, onClose, onSent }: { readonly cha
             <>
               <div className="kb-letter-terms">
                 <p>A letter costs {figure(instance.settings.pound.letterPrice)} Aura.</p>
-                <p>Nobody sees who wrote it. You pay whether or not you're chosen.</p>
+                <p>No other player sees who wrote it. You pay whether or not you're chosen.</p>
                 {giveUp && <p>If you're chosen, you can't give it up for {spanWords(giveUp)}.</p>}
                 <p>{PUBLIC}</p>
                 <p>{file === null ? `Your letter opens a file, which takes letters for ${spanWords({ unit: 'hour', count: instance.settings.pound.fileHours })}.` : `A file is open. It closes ${closes}.`}</p>

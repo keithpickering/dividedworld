@@ -6,9 +6,9 @@
   ],
   "02-kick-me": [
     { "from": 204, "to": 268, "why": "a still hold on the first sign" },
-    { "from": 429, "to": 505, "why": "a wait between two kicks, nothing new on the sign" },
-    { "from": 627, "to": 654, "why": "a still hold before Mooch is played" },
-    { "from": 888, "to": 940, "why": "a still hold after the last boot print" }
+    { "from": 429, "to": 505, "why": "the wait for the first boo to count; its one splotch is on the sign after it" },
+    { "from": 613, "to": 640, "why": "a still hold before Mooch is played" },
+    { "from": 1057, "to": 1109, "why": "a still hold after the last boot print" }
   ],
   "03-autocorrect": [
     { "from": 560, "to": 690, "why": "a long still on Johnny's question, read by then" },
@@ -85,7 +85,10 @@
   "19-you-were-saying": [
     { "from": 270, "to": 390, "why": "the first card typing its answer, a middle" },
     { "from": 678, "to": 794, "why": "the second card typing its answer, a middle" },
-    { "from": 1207, "to": 1293, "why": "the author's hold wiping the answers, a middle" }
+    { "from": 1085, "to": 1195, "why": "the third card typing its answer, a middle" },
+    { "from": 1600, "to": 3180, "why": "the rant typing, its long middle: back in the third time its last paragraph comes round" },
+    { "from": 3540, "to": 3810, "why": "the first post's answer typing in again as the page comes back to it, a middle" },
+    { "from": 3935, "to": 4021, "why": "the author's hold wiping the answer, a middle" }
   ],
   "21-jimmy-wails": [
     { "from": 456, "to": 540, "why": "a still hold on the three banners" }

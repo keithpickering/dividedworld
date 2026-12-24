@@ -1837,9 +1837,9 @@ function letterRows(data: LogData, words: Words, cap: number): LogRow[] {
     const shared = { kind: 'letter' as const, characters: heldNow(data, l.character) };
     const wrote: LogRow = { ...shared, key: `letter:${l.letter}`, at: l.at, what: 'Letter written', details: [`You wrote a letter for ${l.name}.`], aura: -l.price, wallet: event('letter', l.letter)?.balanceAfter ?? null };
     if (l.outcome === 'waiting' || l.ruledAt === null) return [wrote];
-    const [what, said] = l.outcome === 'chosen' ? ['Letter chosen', `Your letter for ${l.name} was chosen. It's yours now, as ${className(words.instance, l.class)}.`]
+    const [what, said] = l.outcome === 'chosen' ? ['Letter chosen', `Your letter for ${l.name} was chosen. It became yours, as ${className(words.instance, l.class)}.`]
       : l.outcome === 'notChosen' ? ['Letter not chosen', `Your letter for ${l.name} wasn't chosen.`]
-      : l.outcome === 'setAside' ? ['Letter set aside', `Your letter for ${l.name} was set aside: your roster was full.`]
+      : l.outcome === 'setAside' ? ['Letter set aside', `Your letter for ${l.name} was set aside: you couldn't take on a character when the ruling came.`]
       : ['File closed', `The file on ${l.name} closed without a ruling.`];
     const refund = l.refunded ? event('refund', l.letter) : undefined;
     const held = heldBack(refund, cap);
