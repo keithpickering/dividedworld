@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CALL_ROOM_MS, FILINGS_PER_RUN, RUN_BUDGET_MS, learnMod, runFilings } from './core.ts';
+import { FILINGS_PER_RUN, RUN_BUDGET_MS, learnMod, runFilings } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
@@ -8,7 +8,7 @@ import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 import { modPrompt } from '../../../engine/system/judgment.ts';
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
-import { AnswerRejected, LedgerWriteFailed, NotSent, PromptTooLong, models as realModels } from '../_shared/models/index.ts';
+import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, models as realModels, NotSent, PromptTooLong } from '../_shared/models/index.ts';
 import { ProviderRefusal } from '../_shared/models/transport.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
