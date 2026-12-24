@@ -24,6 +24,7 @@ import { logRows } from '../../../engine/ui/log/lines.ts';
 import type { Act, Log } from '../../../engine/ui/data/api.ts';
 import type { ClassInput } from '../../../engine/rules/types.ts';
 import { instanceUi, REASON_KEYS, settingsRead, wordsRead } from './index.ts';
+import coinUrl from './icon/coin.svg?url';
 import { cardsUi, spanWords } from './cards.ts';
 import { webpSize } from '../../../engine/ui/profile-edit/webp.ts';
 import { gearOf, gearUi } from './cosmetics.ts';
@@ -238,7 +239,9 @@ describe('Divided World\'s Strategy Guide', () => {
   });
   test('the staff passage says the Boss has a fleet of Mod Bots, inside the system-on passage', () => {
     const md = instanceUi.guide.markdown;
-    const on = md.slice(md.indexOf('<!-- kayfabb:if system-on -->'), md.indexOf('<!-- kayfabb:end -->', md.indexOf('<!-- kayfabb:if system-on -->')));
+    /* The staff section's own passage: the Pound's section has one before it. */
+    const from = md.indexOf('<!-- kayfabb:if system-on -->', md.indexOf('## The staff'));
+    const on = md.slice(from, md.indexOf('<!-- kayfabb:end -->', from));
     expect(on).toContain('The Boss has a fleet of **Mod Bots** to do its bidding.');
     expect(md).not.toContain('The other Cores are **Mod Bots**.');
   });
@@ -250,7 +253,7 @@ describe('Divided World\'s Strategy Guide', () => {
     const titles = sectionsOf(parse(instanceUi.guide.markdown), (p) => `{{setting:${p}}}`).map((s) => s.title);
     expect(titles).toEqual([
       'Introduction', 'The metagame', 'Your first character', 'Reactions', 'Aura', 'Seasons', 'Classes', 'Turns and reveals',
-      'Cards', 'The staff', 'The actual rules', 'Bug reports',
+      'The Pound', 'Cards', 'The staff', 'The actual rules', 'Bug reports',
     ]);
   });
   test('"The actual rules" is real moderation, so the persona does not speak in it', () => {
@@ -1163,39 +1166,41 @@ describe('a Booster in the log (the booster packs plan, Task 7)', () => {
 });
 
 /* Staff pictures (the fangame split plan, Task 10): a persona's face is a file the bundler gave, held to the shapes the postbit and the profile draw. */
-type Picture = { readonly kind: 'png' | 'webp'; readonly width: number; readonly height: number; readonly bytes: number };
+type Picture = { readonly kind: 'png' | 'webp' | 'svg'; readonly width: number; readonly height: number; readonly bytes: number };
 
 /** A bundler URL or data URL as the file's bytes; a URL names a file by its basename in the given folder. */
 function bytesOfUrl(url: string, folder: string): Uint8Array {
-  if (url.startsWith('data:')) return Uint8Array.from(Buffer.from(url.slice(url.indexOf(',') + 1), url.includes(';base64') ? 'base64' : 'utf8'));
+  if (url.startsWith('data:')) return Uint8Array.from(url.includes(';base64') ? Buffer.from(url.slice(url.indexOf(',') + 1), 'base64') : Buffer.from(decodeURIComponent(url.slice(url.indexOf(',') + 1)), 'utf8'));
   return new Uint8Array(fs.readFileSync(path.join(folder, path.basename(url.split('?')[0]!))));
 }
 
-/** A PNG's or WebP's shape, or why it is neither. */
+/** A picture's shape, an SVG's being its viewBox, or why it has none. */
 function pictureOf(bytes: Uint8Array): Picture | string {
   const view = Buffer.from(bytes);
   if (view.subarray(1, 4).toString('latin1') === 'PNG') return { kind: 'png', width: view.readUInt32BE(16), height: view.readUInt32BE(20), bytes: bytes.length };
+  const box = /^\s*<svg\b[^>]*\bviewBox=["']0 0 (\d+) (\d+)["']/u.exec(view.toString('utf8'));
+  if (box) return { kind: 'svg', width: Number(box[1]), height: Number(box[2]), bytes: bytes.length };
   const size = webpSize(bytes);
-  return size === null ? 'is neither a PNG nor a WebP' : { kind: 'webp', ...size, bytes: bytes.length };
+  return size === null ? 'is not a PNG, a WebP or an SVG' : { kind: 'webp', ...size, bytes: bytes.length };
 }
 
 /** What is wrong with a persona's pictures, as sentences. */
 function staffPictureProblems(map: NonNullable<typeof instanceUi.staffAvatars>, personas: readonly string[], folder: string): string[] {
   const problems: string[] = [];
   for (const [key, faces] of Object.entries(map)) {
-    if (!personas.includes(key)) problems.push(`${key} names no persona in the roster`);
+    if (!personas.includes(key)) problems.push(`${key} names no persona in the roster and is not the agency`);
     const square = pictureOf(bytesOfUrl(faces.square, folder));
     if (typeof square === 'string') problems.push(`${key}'s square ${square}`);
     else {
       if (square.width !== square.height) problems.push(`${key}'s square is ${square.width} by ${square.height}, not square`);
-      if (square.width < 256) problems.push(`${key}'s square is ${square.width} wide, under 256`);
+      if (square.kind !== 'svg' && square.width < 256) problems.push(`${key}'s square is ${square.width} wide, under 256`);
       if (square.bytes > 100 * 1024) problems.push(`${key}'s square is ${square.bytes} bytes, over 100 KB`);
     }
     if (faces.portrait === undefined) continue;
     const portrait = pictureOf(bytesOfUrl(faces.portrait, folder));
     if (typeof portrait === 'string') problems.push(`${key}'s portrait ${portrait}`);
     else {
-      if (portrait.width < 256 || portrait.width > 512) problems.push(`${key}'s portrait is ${portrait.width} wide, outside 256 to 512`);
+      if (portrait.kind !== 'svg' && (portrait.width < 256 || portrait.width > 512)) problems.push(`${key}'s portrait is ${portrait.width} wide, outside 256 to 512`);
       if (portrait.height < portrait.width || portrait.height > 2 * portrait.width) problems.push(`${key}'s portrait is ${portrait.width} by ${portrait.height}, outside 1 to 2 times as tall as wide`);
       if (portrait.bytes > 400 * 1024) problems.push(`${key}'s portrait is ${portrait.bytes} bytes, over 400 KB`);
     }
@@ -1208,15 +1213,16 @@ describe('Divided World\'s staff pictures', () => {
   const avatars = path.join(here, 'avatars');
   const fixtures = path.join(here, 'fixtures-staff-avatars');
   const roster = instance.system!.roster.map((p) => p.key);
+  const staff = [...roster, instance.system!.agency!.key];
   const fixtureUrl = (name: string) => `/fixtures/${name}`;
 
-  test('every key names a persona in the roster, and every picture holds its shape', () => {
+  test('every key names a persona in the roster or the agency, and every picture holds its shape', () => {
     expect(instanceUi.staffAvatars, 'the instance gives staff pictures').toBeDefined();
-    expect(staffPictureProblems(instanceUi.staffAvatars!, roster, avatars)).toEqual([]);
+    expect(staffPictureProblems(instanceUi.staffAvatars!, staff, avatars)).toEqual([]);
   });
   test('a key that names nobody is red', () => {
     const problems = staffPictureProblems({ nobody: instanceUi.staffAvatars!['fangame']! }, roster, avatars);
-    expect(problems).toEqual(['nobody names no persona in the roster']);
+    expect(problems).toEqual(['nobody names no persona in the roster and is not the agency']);
   });
   test('a 255-wide square is red', () => {
     const problems = staffPictureProblems({ fangame: { square: fixtureUrl('square-255.webp') } }, roster, fixtures);
@@ -1229,6 +1235,15 @@ describe('Divided World\'s staff pictures', () => {
   test('FanGaME has both pictures', () => {
     expect(instanceUi.staffAvatars?.['fangame']?.square).toMatch(/fangame-square.*\.webp|^data:image\/webp/u);
     expect(instanceUi.staffAvatars?.['fangame']?.portrait).toMatch(/fangame-portrait.*\.webp|^data:image\/webp/u);
+  });
+  test('the agency wears the board\'s coin whole: as its square, and as a portrait of its own shape, since a square alone is cropped to the tall slot', () => {
+    const faces = instanceUi.staffAvatars?.[instance.system!.agency!.key];
+    expect(faces, 'the agency has a picture').toBeDefined();
+    expect(faces).toEqual({ square: coinUrl, portrait: coinUrl });
+  });
+  test('a drawing taller than it is wide is red', () => {
+    const tall = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 65"></svg>')}`;
+    expect(staffPictureProblems({ fangame: { square: tall } }, staff, avatars)).toEqual(['fangame\'s square is 64 by 65, not square']);
   });
   test('every persona in the roster has both pictures', () => {
     const faces = (key: string) => instanceUi.staffAvatars?.[key];

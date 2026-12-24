@@ -1,18 +1,15 @@
-/** The Pound page (docs/plans/2026-12-21-the-pound-plan.md, Task 14): what its acceptance tests leave open. A file that closes while the page is open, More, the re-read after a letter, the System off, and the dark build. */
+/** The Pound page (docs/plans/2026-12-21-the-pound-plan.md, Task 14): what its acceptance tests leave open. A file that closes while the page is open, More, the re-read after a letter, the System off. */
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { GLASS, glassPaths } from '../../../web/src/glass-paths.ts';
 import type { PoundPage } from '../data/api.ts';
+import type { PoundDoc } from '../glass-docs.ts';
 import { LoadedPound } from '../loaded.tsx';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { PoundScreen } from './PoundPage.tsx';
 
-const mode = vi.hoisted(() => ({ where: 'dev' as 'dev' | 'deployed' }));
-vi.mock('../where.ts', () => ({ get WHERE() { return mode.where; } }));
-
-beforeEach(() => { localStorage.clear(); mode.where = 'dev'; });
+beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 const HOUR = 3_600_000;
@@ -303,6 +300,43 @@ describe('after a letter', () => {
     expect(document.querySelectorAll('li.kb-pound-row')).toHaveLength(25);
   });
 
+  test('More goes where the re-read finds nothing past the list any longer', async () => {
+    const w = world();
+    const ids = await w.many(26);
+    w.open();
+    await userEvent.click(write(await findRow(ids[24]!))!);
+    await screen.findByRole('dialog');
+    const writer = await w.letter(ids[0]!);
+    w.fake.closeFile(ids[0]!, 'placed', writer);
+    w.fake.signInAs(w.me);
+    expect(screen.queryByRole('button', { name: 'More' })).not.toBeNull();
+    await cancel();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'More' })).toBeNull());
+    expect(document.querySelectorAll('li.kb-pound-row')).toHaveLength(25);
+  });
+
+  test('two given up in one millisecond are told apart by the rest of their times, and by id where those are the same', async () => {
+    const part = '2026-12-24T10:00:00.123456+00:00';
+    const whole = '2026-12-24T10:00:00+00:00';
+    for (const [since, at, stays] of [['2026-12-24T10:00:00.123789+00:00', part, false], ['2026-12-24T10:00:00.1234+00:00', part, true], ['2026-12-24T10:00:00.1235+00:00', part, false], [part, part, true], [whole, whole, true], ['2026-12-24T10:00:00.000001+00:00', whole, false]] as const) {
+      const w = world();
+      await w.many(2);
+      const [low, high] = [...(await firstPage(w)).masks].sort((x, y) => (x.id < y.id ? -1 : 1));
+      const edge = { ...high!, since: at };
+      const other = { ...low!, since };
+      const next = { at: edge.since, id: edge.id };
+      w.fake.signInAs(w.me);
+      renderIn(w.fake, <PoundScreen doc={{ page: { masks: [other, edge], next } }} />, { path: '/pound', settings: w.settings, instance: w.instance });
+      await userEvent.click(write(await findRow(edge.id))!);
+      const read = held(w, { masks: [edge], next });
+      await cancel();
+      await read.land();
+      expect(rowOf(other.id) !== null, since).toBe(stays);
+      cleanup();
+      vi.restoreAllMocks();
+    }
+  });
+
   test('a letter sent stays said when the read after it fails', async () => {
     const w = world();
     const id = await w.give(w.giver, 'Spritey');
@@ -513,16 +547,16 @@ describe('a new document', () => {
     const ids = await w.many(30);
     const first = { page: await firstPage(w) };
     const gamma = { page: { masks: first.page.masks.slice(0, 1), next: first.page.next } };
-    let swap!: (doc: typeof first) => void;
+    let swap!: (doc: PoundDoc) => void;
     function Harness() {
-      const [doc, setDoc] = useState<typeof first>(first);
+      const [doc, setDoc] = useState<PoundDoc>(first);
       swap = setDoc;
       return <PoundScreen doc={doc} />;
     }
     w.fake.signInAs(w.me);
     renderIn(w.fake, <Harness />, { path: '/pound', settings: w.settings, instance: w.instance });
     await findRow(ids[29]!);
-    return { w, ids, first, renew: () => act(async () => { swap(gamma); }) };
+    return { w, ids, first, renew: () => act(async () => { swap(gamma); }), fail: () => act(async () => { swap({ page: null }); }) };
   }
   const count = () => document.querySelectorAll('li.kb-pound-row').length;
 
@@ -559,6 +593,17 @@ describe('a new document', () => {
     await renew();
     await late.land();
     expect(count()).toBe(1);
+  });
+
+  test('a dialog closed over a document that did not load takes what its read finds', async () => {
+    const { ids, fail } = await swapped();
+    await userEvent.click(write(rowOf(ids[29]!)!)!);
+    await screen.findByRole('dialog');
+    await fail();
+    await cancel();
+    await findRow(ids[29]!);
+    expect(count()).toBe(25);
+    expect(said()).not.toContain("That didn't load.");
   });
 });
 
@@ -661,24 +706,5 @@ describe('a first read that fails', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     const row = await findRow(id);
     await waitFor(() => expect(document.activeElement).toBe(linkOf(row)));
-  });
-});
-
-describe('the dark build', () => {
-  test('/pound is a glass path where the flag is lit alone', () => {
-    expect(glassPaths('dev')['/pound']).toBe('settings');
-    expect(GLASS['/pound']).toBe('settings');
-    expect(glassPaths('deployed')).not.toHaveProperty('/pound');
-  });
-
-  test('there is no page at /pound, and nothing is read', async () => {
-    const w = world();
-    await w.give(w.giver, 'Spritey');
-    mode.where = 'deployed';
-    const read = vi.spyOn(w.fake, 'poundPage');
-    w.open();
-    await waitFor(() => expect(said()).not.toBe(''));
-    expect(screen.queryByRole('heading', { name: 'The Pound' })).toBeNull();
-    expect(read).not.toHaveBeenCalled();
   });
 });

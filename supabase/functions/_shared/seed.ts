@@ -18,8 +18,6 @@ import { CONDITIONS } from '../../../engine/system/conditions.ts';
 import { PHASE_CAPS } from '../../../engine/system/phases.ts';
 import type { Beat, Persona } from '../../../engine/rules/types.ts';
 import type { Condition } from '../../../engine/system/conditions.ts';
-import { engineFlags, type Where } from '../../../engine/flags.ts';
-import { WHERE } from './where.ts';
 
 /** What a persona's visits can be talked down with, as the seed carries it in `challenge`: the kind and its number, never a quiz's questions or answers (those travel in `quiz`). */
 function challengeOf(w: Weakness): { kind: string; questions?: number; price?: number } {
@@ -71,11 +69,10 @@ export interface ConductSeed {
   readonly sections: readonly { readonly key: string }[];
 }
 
-export function instanceSeed(instance: Instance, conduct: ConductSeed, where: Where = WHERE) {
+export function instanceSeed(instance: Instance, conduct: ConductSeed) {
   const dev = instance.developer ?? DEFAULT_DEVELOPER;
   const anon = instance.anonymous ?? DEFAULT_ANONYMOUS;
-  // Seeded only where the Pound is lit, so a deployed board gains no staff character for a feature it cannot reach.
-  const agency = engineFlags.lit('the-pound', where) ? instance.system.agency : undefined;
+  const agency = instance.system.agency;
   return {
     // The System's words travel as one setting, read by the SQL that posts them (0007).
     // The tick (0048) reads the stock lines and the moves' plain words from settings, so SQL names no instance and no kind.

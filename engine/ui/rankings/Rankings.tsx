@@ -11,7 +11,7 @@
  * letter of the name the row shows, which in a finished season is the name frozen at its end. Its
  * neon edge marks the player's own rows, as "Yours" does, from the same rows.
  *
- * A character waiting in the Pound is marked "In the Pound" on its row (the standings' own `inPound`), in a build where the Pound is lit; a class revealed before an adoption
+ * A character waiting in the Pound is marked "In the Pound" on its row (the standings' own `inPound`); a class revealed before an adoption
  * (`placements`) is not shown.
  *
  * `Rankings` is the view: it is handed what `standingsPage`, `classReveals`, `placements` and `turnsAnnounced`
@@ -48,7 +48,6 @@ import { reveals as statements, type Statement } from '../postbit/reveals.ts';
 import { Link, useNavigate } from '../router.tsx';
 import { finalClass } from '../reveal/statements.ts';
 import { seasonAt } from '../season/address.ts';
-import { engineFlags } from '../../flags.ts';
 import { WHERE } from '../where.ts';
 import './rankings.css';
 import { CalmRegion } from '../glass/Calm.tsx';
@@ -167,7 +166,6 @@ export function Rankings({ season, settledAt, standings, reveals, turns, placeme
   const className = (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key;
   const own = new Map(mine.map((c) => [c.id, c]));
   const stated = statements(reveals, turns, placements);
-  const marksPound = engineFlags.lit('the-pound', WHERE);
   const done = final !== null && 'rows' in final ? final : null;
   const rows: readonly (Standing | SeasonResultRow)[] = done ? done.rows : standings;
   const count = done ? done.season.characters : total;
@@ -231,7 +229,7 @@ export function Rankings({ season, settledAt, standings, reveals, turns, placeme
                         </ListWho>
                         {marked && <span className="kb-visually-hidden"> (the character you followed)</span>}
                         {mineHere && <> <Tag tone="yours" className="kb-rankings-yours">Yours</Tag></>}
-                        {marksPound && 'inPound' in s && s.inPound && <> <Tag tone="outline" className="kb-rankings-pound">In the Pound</Tag></>}
+                        {'inPound' in s && s.inPound && <> <Tag tone="outline" className="kb-rankings-pound">In the Pound</Tag></>}
                       </th>
                       <td role="cell" className="kb-rankings-rank">{rank}</td>
                       <td role="cell" className="kb-rankings-num kb-rankings-standing kb-num" data-kb-enter="figure">{figure(s.standing)}</td>

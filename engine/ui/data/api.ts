@@ -2420,7 +2420,7 @@ export interface MyBan {
   readonly until: string;
   readonly days: number;
   readonly rule: string | null;
-  /** An appeal on it is open or used: each ban is appealed once. Absent while the read cannot say (the deployed client, until the Pound opens), and the server then says it. */
+  /** An appeal on it is open or used: each ban is appealed once. Absent where a read does not say, and the server then says it. */
   readonly appealed?: boolean;
 }
 

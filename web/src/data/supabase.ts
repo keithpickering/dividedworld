@@ -36,8 +36,6 @@
  * never in a URL, a header or a channel name.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { engineFlags, type Where } from '../../../engine/flags.ts';
-import { WHERE } from '../../../engine/ui/where.ts';
 import type { SignedIn } from '../../../engine/ui/data/api.ts';
 import { forgedList } from '../../../engine/bbcode/quoted.ts';
 import { DEFAULT_PREFERENCES, LOST_ANSWER, pollHeard, NOT_SENT, PLAY_FROM, ReadFailure, REPORT_LIMIT, REPORT_REFUNDS, SPUN_FROM_MAX } from '../../../engine/ui/data/api.ts';
@@ -75,8 +73,6 @@ export interface SupabaseApiOptions {
   readonly fetch?: typeof fetch;
   /** Waits; the browser's timer by default. */
   readonly wait?: (ms: number) => Promise<void>;
-  /** Which build this is (engine/ui/where.ts): the Pound's reads nobody is granted yet are asked for only where its flag is lit. The build's own where left out. */
-  readonly where?: Where;
   /** For tests of the live channels: a client made elsewhere. */
   readonly client?: SupabaseClient;
   /** Applied to every character the adapter reads, once, where it is made: the instance's pictures for its staff (engine/ui/data/staff-faces.ts). */
@@ -1041,8 +1037,6 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   const { url, publishableKey, settingsFallback } = options;
   const face = options.face ?? ((c: Character) => c);
   const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
-  /* The Pound's reads of its own (0555) are granted to no player before its lift, so a dark build asks for none of them. */
-  const poundLit = engineFlags.lit('the-pound', options.where ?? WHERE);
   const doFetch: typeof fetch = options.fetch ?? ((...a) => globalThis.fetch(...a));
   // supabase-js sends its key as the bearer where there is no session; a publishable key goes in apikey alone (Supabase's
   // migration guide, docs/plans/2026-11-02-api-keys-design.md), so a bearer that is the key itself is taken off. A session's
@@ -1656,11 +1650,11 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       /* What happened to the player's characters beside Aura (0213): a find, an admin's gear, a trophy given or taken back, a belt lost; the caller's own rows alone. */
       rows(() => client.from('my_cosmetic_log').select('kind,id,at,character,outcome,item,text,copies,trophy,name,by,by_name,season,place,line,to_name'), 'at', (q) => q, ['kind', 'id']),
       /* The caller's letters to the Pound and what became of the characters they gave up (0555), in log_page's order; a letter's words are never asked for. */
-      poundLit ? rows(() => client.from('my_letters').select('letter,character,name,class,price,at,closes_at,ruled_at,outcome,refunded'), 'at', (q) => q.order('letter', { ascending: true }), ['letter']) : Promise.resolve([]),
-      poundLit ? rows(() => client.from('my_pound').select('act,kind,character,name,at,why'), 'at',
-        (q) => q.order('act', { ascending: true }).order('kind', { ascending: true }).order('character', { ascending: true }), ['act', 'kind', 'character']) : Promise.resolve([]),
+      rows(() => client.from('my_letters').select('letter,character,name,class,price,at,closes_at,ruled_at,outcome,refunded'), 'at', (q) => q.order('letter', { ascending: true }), ['letter']),
+      rows(() => client.from('my_pound').select('act,kind,character,name,at,why'), 'at',
+        (q) => q.order('act', { ascending: true }).order('kind', { ascending: true }).order('character', { ascending: true }), ['act', 'kind', 'character']),
     ]);
-    const pound = !poundLit ? {} : { letters: letterRows, pound: poundViewRows };
+    const pound = { letters: letterRows, pound: poundViewRows };
     const ids = [...new Set(ledgerRows.map((r) => num(r['settlement'])))];
     /* Paged within each chunk of settlements, then merged in the read's own order. A settlement's rows all come from
        one chunk, already in the server's order (its collation for the text keys), so the merge is a stable sort
@@ -1866,13 +1860,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     },
     async barState(character, move): Promise<BarState> {
       if (!idOk(character)) return { apologies: [], appealed: false };
-      /* The caller's own apologies (0133): with the Pound open, only for those whose judgment failed, which punishments_now leaves to their writer. */
+      /* The caller's own apologies (0133): only for those whose judgment failed, which punishments_now leaves to their writer. */
       const own = async () => (await list(() => client.rpc('my_apologies', { in_character: character }))).filter((r) => r['move_act'] === move).map((r) => toApology(move, r, 'created_at'));
-      if (!poundLit) {
-        /* my_appeals (0111) is the caller's own characters' appeals; one refunded for a failed or stale judgment leaves the move appealable again (appeal_blocks). */
-        const [apologies, appeals] = await Promise.all([own(), list(() => client.from('my_appeals').select('punishment,refund').eq('character', character).eq('punishment_kind', 'move'))]);
-        return { apologies, appealed: appeals.some((r) => r['punishment'] === move && r['refund'] !== 'failed' && r['refund'] !== 'stale') };
-      }
       const [now, mine] = await Promise.all([punishmentsNow(character), own()]);
       const bar = rowsOf(now['bars']).find((b) => b['move'] === move);
       const made = rowsOf(bar?.['apologies']).map((r) => toApology(move, r, 'at'));
@@ -2221,7 +2210,6 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     reclaim: (character) => press('reclaim', { character }),
     writeLetter: (character, cls, body) => press('writeLetter', { character, class: cls, text: body }),
     async poundPage(before): Promise<PoundPage> {
-      if (!poundLit) return { masks: [], next: null };
       const d = (await read(() => client.rpc('pound_page', { before_at: before?.at ?? null, before_id: before?.id ?? null }))).data as Row | null;
       if (!isObject(d)) throw new ReadFailure('server');
       const next = d['next'] as Row | null;
@@ -2336,8 +2324,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return merged(rows, 'at', 'act').map(toTurn);
     },
     async placements(chars) {
-      /* The view is granted to no player before the Pound's lift. */
-      if (!poundLit || chars.length === 0) return [];
+      if (chars.length === 0) return [];
       const rows = await byChunks(chars, (part) => list(() => client.from('placements_public').select('act,character,at').in('character', part).order('at', { ascending: true })));
       return merged(rows, 'at', 'act').map(toPlacement);
     },
@@ -2661,13 +2648,9 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     },
     async myBan(character): Promise<MyBan | null> {
       if (!idOk(character)) return null;
-      if (poundLit) {
-        /* The bans in force for whoever holds the character now (0555, #2467), the one that ends last first. */
-        const b = rowsOf((await punishmentsNow(character))['bans'])[0];
-        return b ? { ban: b['ban'], character, until: b['until'], days: num(b['days']), rule: str(b['rule']), appealed: b['appealed'] === true } : null;
-      }
-      const r = (await list(() => client.from('my_bans').select('ban,character,until,days,rule').eq('character', character).gt('until', new Date().toISOString()).order('until', { ascending: false }).limit(1)))[0];
-      return r ? { ban: r['ban'], character: r['character'], until: r['until'], days: num(r['days']), rule: str(r['rule']) } : null;
+      /* The bans in force for whoever holds the character now (0555, #2467), the one that ends last first. */
+      const b = rowsOf((await punishmentsNow(character))['bans'])[0];
+      return b ? { ban: b['ban'], character, until: b['until'], days: num(b['days']), rule: str(b['rule']), appealed: b['appealed'] === true } : null;
     },
     async profilePage(character): Promise<ProfilePage | null> {
       if (!idOk(character)) return null;

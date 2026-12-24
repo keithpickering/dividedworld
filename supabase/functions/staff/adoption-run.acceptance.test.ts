@@ -81,14 +81,14 @@ function setup(w: World = {}, answer: (n: number) => unknown = () => ({ placemen
     calls,
     chats,
     files,
-    run: (where: 'dev' | 'deployed' | undefined = 'dev') => runAdoptions(db, models, tuned, SLOT, where),
+    run: () => runAdoptions(db, models, tuned, SLOT),
     of: (fn: string) => calls.filter((c) => c.fn === fn).map((c) => c.args),
   };
 }
 type Outcome = Awaited<ReturnType<typeof runAdoptions>>;
 function ran(out: Outcome, status: 'ok' | 'off' = 'ok') {
   assert.equal(out.status, status);
-  return out as Exclude<Outcome, { status: 'dark' }>;
+  return out;
 }
 const of = (out: ReturnType<typeof ran>, f: { file: string }) => {
   const found = out.files.find((x) => x.file === f.file);
@@ -96,14 +96,10 @@ const of = (out: ReturnType<typeof ran>, f: { file: string }) => {
   return found;
 };
 
-test('deployed, the run is dark and calls nothing; by default it runs where the runtime is', async () => {
-  const d = setup();
-  assert.deepEqual(await d.run('deployed'), { status: 'dark' });
-  assert.equal(d.calls.length, 0);
-  assert.equal(d.chats.length, 0);
+test('the run closes a due file wherever it runs', async () => {
   const t = setup();
-  ran(await t.run(undefined));
-  assert.equal(t.of('close_file').length, 1, 'tests are dev');
+  ran(await t.run());
+  assert.equal(t.of('close_file').length, 1);
 });
 
 test('a due file is judged by one light call, recorded against its Act, and closed with the choice', async () => {

@@ -8,7 +8,6 @@
  * so a move between them, or a change of the chosen character, reads nothing.
  */
 import type { ComponentProps, ComponentType, JSXElementConstructor, LazyExoticComponent } from 'react';
-import { engineFlags } from '../flags.ts';
 import type { ContactLink } from './data/api.ts';
 import type { PictureIo } from './profile-edit/crops.ts';
 import {
@@ -16,7 +15,6 @@ import {
   poundKey, queueKey, reportsKey, seasonKey, settingsKey, tradingKey, updatesKey, type GlassEnv, type Preload,
 } from './glass-docs.ts';
 import type { Route } from './routes.tsx';
-import { WHERE } from './where.ts';
 import type { SignInScreen } from './account/SignIn.tsx';
 import type { SettingsScreen } from './account/Settings.tsx';
 import type { Characters } from './characters/Characters.tsx';
@@ -123,10 +121,6 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
   const VendingC = s.vending.Component;
   const TradingC = s.trading.Component;
   const PoundC = s.pound.Component;
-  /* Where the Pound is dark there is no route at all, so `/pound` is found as any unknown address is. */
-  const pound: readonly Route[] = engineFlags.lit('the-pound', WHERE)
-    ? [{ path: '/pound', load: () => loadPound(env, s.pound.preload), key: poundKey, render: (_, doc) => <PoundC doc={doc as Props<typeof PoundScreen>['doc']} /> }]
-    : [];
   const GuideC = s.guide.Component;
   const CardsC = s.cards.Component;
   const WelcomeC = s.welcome.Component;
@@ -143,7 +137,7 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
       path: '/trading', load: ({ query }) => loadTrading(env, query, s.trading.preload), key: (_, query) => tradingKey(query),
       render: (_, doc) => <TradingC doc={doc as Props<typeof TradingScreen>['doc']} />,
     },
-    ...pound,
+    { path: '/pound', load: () => loadPound(env, s.pound.preload), key: poundKey, render: (_, doc) => <PoundC doc={doc as Props<typeof PoundScreen>['doc']} /> },
     { path: '/alerts', load: () => loadAlerts(env, s.alerts.preload), key: alertsKey, render: (_, doc) => <AlertsC doc={doc as Props<typeof AlertsScreen>['doc']} /> },
     {
       path: '/updates', load: ({ query }) => loadUpdates(env, query, s.updates.preload), key: (_, query) => updatesKey(query),

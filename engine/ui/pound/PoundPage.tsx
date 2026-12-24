@@ -14,7 +14,6 @@
  * which the next page no longer holds. Where that would leave no row at all while someone may be waiting, what the read found is the list.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { engineFlags } from '../../flags.ts';
 import { dayAndTime, figure } from '../characters/format.ts';
 import { useAhead } from '../composer/until.ts';
 import { useKayfa } from '../context.tsx';
@@ -30,7 +29,6 @@ import type { PoundDoc } from '../glass-docs.ts';
 import { SignInPrompt } from '../mini.tsx';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { PageTitle } from '../title.ts';
-import { WHERE } from '../where.ts';
 import { Letter } from './Letter.tsx';
 import './pound.css';
 
@@ -51,9 +49,12 @@ const fresh = (doc: PoundDoc): View => ({ doc, ...listOf(doc.page), loading: fal
 /* Each page is read from past the last, and `more` adds one only where the list still ends where it asked from, so no row is in two. */
 const rowsOf = (blocks: readonly Block[] | null): readonly PoundMask[] => blocks?.flatMap((x) => x.masks) ?? [];
 
+/** The microseconds of a time past its millisecond, which a Date drops and the server orders by. */
+const past = (at: string) => Number((/\.(\d+)/u.exec(at)?.[1] ?? '').slice(3, 6).padEnd(3, '0'));
+
 /** Whether `m` stands after `last` in the server's order, newest first and then by id. */
 function after(m: PoundMask, last: PoundCursor): boolean {
-  const by = Date.parse(m.since) - Date.parse(last.at);
+  const by = Date.parse(m.since) - Date.parse(last.at) || past(m.since) - past(last.at);
   return by < 0 || (by === 0 && m.id < last.id);
 }
 
@@ -69,7 +70,8 @@ const rereadAt = (blocks: readonly Block[], start: PoundCursor | null, found: Po
 
 /** The list after that read; where it is to be taken whole, or would leave no row, what was found and nothing else. */
 function merged(v: View, start: PoundCursor | null, found: PoundPage, whole: boolean): View {
-  const blocks = rereadAt(v.blocks!, start, found);
+  /* A document read under the dialog that failed left no list to change. */
+  const blocks = rereadAt(v.blocks ?? [], start, found);
   if (whole || rowsOf(blocks).length === 0) return { ...v, blocks: [{ start, masks: found.masks }], next: found.next };
   /* Rows that left can draw ones from past the last page into the read. They are not added here, so More still offers them. */
   const ends = v.blocks!.at(-1)?.start === start && found.next === null && !found.masks.some((m) => v.next !== null && after(m, v.next));
@@ -119,7 +121,6 @@ function Row({ mask, face, open, onWrite }: { readonly mask: PoundMask; readonly
 }
 
 export function PoundScreen({ doc }: { readonly doc: ScreenDoc<PoundDoc> }) {
-  if (!engineFlags.lit('the-pound', WHERE)) return null;
   if (isSignedOutDoc(doc)) return <div className="kb-pound"><CalmRegion className="kb-pound-none"><PageTitle page={TITLE} /><SignInPrompt /></CalmRegion></div>;
   return <PoundList doc={doc} />;
 }
@@ -207,7 +208,7 @@ function PoundList({ doc }: { readonly doc: PoundDoc }) {
     try {
       found = await api.poundPage(from);
       /* A later page that would empty the list says nothing of those given up since, who are on the first. */
-      if (from !== null && rowsOf(rereadAt(drawn.current.blocks!, from, found)).length === 0) {
+      if (from !== null && rowsOf(rereadAt(drawn.current.blocks ?? [], from, found)).length === 0) {
         start = null;
         whole = true;
         found = await api.poundPage(null);

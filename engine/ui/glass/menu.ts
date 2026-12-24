@@ -19,10 +19,10 @@ function single(key: string, label: string, to: string): MenuEntry {
 }
 
 /**
- * The bar's tabs in order, for a player (`admin` false) or an admin (`admin` true). With `pound` (the caller reads the `the-pound` flag: this module takes no
- * import) the characters tab is Characters and groups two pages, as Market and Guide do. Only the tab is renamed: the page keeps the name My characters.
+ * The bar's tabs in order, for a player (`admin` false) or an admin (`admin` true). The characters tab is Characters and groups two pages, as Market and Guide do;
+ * the first keeps the name My characters.
  */
-export function menuEntries(names: MenuNames, admin: boolean, pound = false): readonly MenuEntry[] {
+export function menuEntries(names: MenuNames, admin: boolean): readonly MenuEntry[] {
   const pages: readonly MenuPage[] = [
     { key: 'vending', label: names.vending, to: '/vending' },
     { key: 'trading', label: names.trading, to: '/trading' },
@@ -38,7 +38,7 @@ export function menuEntries(names: MenuNames, admin: boolean, pound = false): re
   const entries: MenuEntry[] = [
     single('alerts', 'Alerts', '/alerts'),
     { key: 'market', label: names.market, to: pages[0]!.to, pages },
-    pound ? { key: 'characters', label: 'Characters', to: characters[0]!.to, pages: characters } : single('characters', 'My characters', '/characters'),
+    { key: 'characters', label: 'Characters', to: characters[0]!.to, pages: characters },
     single('season', 'Season', '/season'),
     single('log', 'My log', '/log'),
     { key: 'guide', label: 'Guide', to: guide[0]!.to, pages: guide },
@@ -67,11 +67,11 @@ function belongs(key: string, path: string): boolean {
 
 /** Where `path` stands in `entries`: the tab's index and, in a tab that groups pages, the page's index. */
 export function menuPlace(entries: readonly MenuEntry[], path: string): { readonly entry: number; readonly page: number } {
-  /* A tab's own pages are its paths too, so a page that is listed only where a flag is lit (the Pound's) belongs to no tab elsewhere. */
+  /* A tab's own pages are its paths too (the Pound's is listed, not owned). */
   const entry = entries.findIndex((e) => belongs(e.key, path) || e.pages.some((p) => p.to === path));
   if (entry < 0) return { entry: -1, page: -1 };
   const { key, pages } = entries[entry]!;
   const at = pages.findIndex((p) => p.to === path);
   /* New character and Edit profile are under My characters: its strip stands on them, with it current. */
-  return { entry, page: at < 0 && key === 'characters' && pages.length > 0 ? 0 : at };
+  return { entry, page: at < 0 && key === 'characters' ? 0 : at };
 }
