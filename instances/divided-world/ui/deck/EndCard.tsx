@@ -1,7 +1,8 @@
 /**
  * The Effects Deck's end card (`view=end`; issue #2545, the mock-up the owner chose in docs/research/2026-12-24-deck-end-card/): Divided World's coin above
  * the title, the coin's middle line running on across the whole picture, "Divided World" on the card titles' two slabs (label.css) and "dw.gripe" on a plate
- * of its own. The haze moves behind it. No other words. end.css has the looks and the movements, which play as the card mounts.
+ * of its own. Above the line the board's six themes open one over another (Skins.tsx); under it the haze moves. No other words. end.css has the looks and the
+ * movements, which play as the card mounts.
  *
  * The coin is a solid: two faces, each drawn from the site's own coin.svg, and a rim of flat facets between them, filled with discs. The drawing has a dark ring at its
  * edge, so each face carries the line on across the ring to its seam (end.css), and the line meets the coin with no gap.
@@ -9,6 +10,7 @@
 import { type CSSProperties } from 'react';
 import { PageTitle } from '../../../../engine/ui/title.ts';
 import coinUrl from '../icon/coin.svg?url';
+import { Skins } from './Skins.tsx';
 import './label.css';
 import './end.css';
 
@@ -22,6 +24,7 @@ export function EndCard() {
     <div className="kb-deck-end">
       <PageTitle page="Divided World" />
       <div className="kb-deck-end-card">
+        <Skins />
         <div className="kb-deck-end-line" />
         <div className="kb-deck-end-drop" aria-hidden="true">
           <div className="kb-deck-end-coin">

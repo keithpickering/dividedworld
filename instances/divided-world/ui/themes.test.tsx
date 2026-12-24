@@ -111,7 +111,7 @@ describe('Divided World\'s themes', () => {
     expect(art.map(([k]) => k)).toEqual(['hot-rod']);
     const credit = instanceUi.themes.find((t) => t.key === 'hot-rod')!.banner!.credit;
     const notice = readFileSync('instances/divided-world/ui/themes/hot-debate/CREDITS.md', 'utf8');
-    for (const file of ['fire.gif', 'fire-still.png']) {
+    for (const file of ['fire.gif', 'fire-still.png', 'fire-frames.png']) {
       const row = notice.split('\n').find((l) => l.startsWith(`| \`${file}\``));
       expect(row, file).toBeDefined();
       expect(row).toContain(credit.author);

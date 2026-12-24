@@ -5,23 +5,26 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
+import { buildWorld, renderIn } from '../../../../engine/ui/test-world.tsx';
+import { instance } from '../../index.ts';
 import coinUrl from '../icon/coin.svg?url';
 import { EndCard } from './EndCard.tsx';
 
 afterEach(cleanup);
+const draw = () => ({ container: renderIn(buildWorld(undefined, instance), <EndCard />, { instance }).container.querySelector<HTMLElement>('.kb-deck-end')! });
 
 const css = fs.readFileSync(path.join(import.meta.dirname, 'end.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('it says "Divided World" and "dw.gripe", the first as the page\'s heading, and nothing else', () => {
-  const { container } = render(<EndCard />);
+  const { container } = draw();
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Divided World');
   expect(container.textContent).toBe('Divided Worlddw.gripe');
 });
 
 test('the coin is coin.svg on its front and its back, with a rim that goes all the way round, and is hidden from a screen reader', () => {
-  const { container } = render(<EndCard />);
+  const { container } = draw();
   const coin = container.querySelector('.kb-deck-end-coin')!;
   const faces = [...coin.querySelectorAll('.kb-deck-end-face')];
   expect(faces.map((f) => f.getAttribute('data-side'))).toEqual(['back', 'front']);
@@ -33,7 +36,7 @@ test('the coin is coin.svg on its front and its back, with a rim that goes all t
 });
 
 test('discs fill the coin from its back face to its front one, so no dark shows between two facets of the rim', () => {
-  const { container } = render(<EndCard />);
+  const { container } = draw();
   const step = Number(/translateZ\(calc\(var\(--i\) \* ([\d.]+) \* var\(--px\)\)\)/.exec(css)![1]);
   const face = Number(/translateZ\(calc\(([\d.]+) \* var\(--px\)\)\)/.exec(css)![1]);
   const at = [...container.querySelectorAll<HTMLElement>('.kb-deck-end-coin > .kb-deck-end-disc')].map((d) => Number(d.style.getPropertyValue('--i')) * step);

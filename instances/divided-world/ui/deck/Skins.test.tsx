@@ -1,0 +1,86 @@
+/**
+ * The themes above the end card's line (Skins.tsx, skins.css; issue #2545). Its looks are by eye; held here: that it is every theme the board has, in the order
+ * that goes from dark to white once, each with its own theme's values and no other's, and that nothing in it can be pressed or read out.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { cleanup } from '@testing-library/react';
+import { afterEach, expect, test } from 'vitest';
+import { buildWorld, renderIn } from '../../../../engine/ui/test-world.tsx';
+import { instance } from '../../index.ts';
+import { instanceUi } from '../index.ts';
+import { SKINS, Skins, skinSheet } from './Skins.tsx';
+
+const added: HTMLStyleElement[] = [];
+afterEach(() => { cleanup(); for (const s of added.splice(0)) s.remove(); });
+
+/** The page puts the sheet on by a constructed one, which jsdom has not: here it is a style element. */
+function put(css: string) {
+  const s = document.createElement('style');
+  s.textContent = css;
+  document.head.append(s);
+  added.push(s);
+}
+/** A value without its spaces and quotes: jsdom writes its own. */
+const bare = (v: string | undefined) => v?.replace(/[\s"'\\]+/g, '');
+const draw = () => renderIn(buildWorld(undefined, instance), <Skins />, { instance }).container.querySelector<HTMLElement>('.kb-deck-end-skins')!;
+const skin = (root: HTMLElement, key: string) => root.querySelector<HTMLElement>(`[data-skin="${key}"]`)!;
+/** What the first rule of a sheet, a theme's own `:root`, sets a property to. */
+const set = (sheet: string, name: string) => new RegExp(`\\n\\s*${name}:\\s*([^;]*?(?:"[^"]*"[^;]*?)*);`).exec(sheet.replace(/\/\*[\s\S]*?\*\//g, ''))?.[1];
+
+test('it is every theme the board has, each in a mode it has, from dark to light once, with House last', () => {
+  expect(SKINS.map((s) => s.key)).toEqual(['fan-site', 'midnight', 'hot-rod', 'minimal-green', 'blue-steel', 'house']);
+  expect([...SKINS.map((s) => s.key)].sort()).toEqual(instanceUi.themes.map((t) => t.key).sort());
+  for (const s of SKINS) expect(['both', s.mode], s.key).toContain(instanceUi.themes.find((t) => t.key === s.key)!.modes);
+  expect(SKINS.map((s) => s.mode)).toEqual(['dark', 'dark', 'dark', 'dark', 'light', 'light']);
+});
+
+test('each banner has its own theme\'s ground, and what its theme leaves unset is the engine\'s, though the page is House', () => {
+  put(fs.readFileSync(path.join(import.meta.dirname, '../theme.css'), 'utf8'));
+  put(skinSheet());
+  const root = draw();
+  const tokens = fs.readFileSync(path.join(import.meta.dirname, '../../../../engine/ui/tokens.css'), 'utf8');
+  const value = (key: string, name: string) => getComputedStyle(skin(root, key)).getPropertyValue(name).trim();
+  for (const s of SKINS) {
+    expect(bare(value(s.key, '--kb-banner-bg')), s.key).toBe(bare(set(s.sheet, '--kb-banner-bg')));
+    expect(bare(value(s.key, '--kb-banner-glow')), s.key).toBe(bare(set(s.sheet, '--kb-banner-glow') ?? set(tokens, '--kb-banner-glow')));
+  }
+});
+
+test('Fan Site has its level, with the coin and the mushroom; Hot Debate its flames; Minimal Green its bar; and no other has them', () => {
+  const root = draw();
+  const has = (s: string) => SKINS.map((k) => k.key).filter((k) => skin(root, k).querySelector(s));
+  expect(has('.kb-toy-level')).toEqual(['fan-site']);
+  expect(has('.kb-toy-coin')).toEqual(['fan-site']);
+  expect(has('.kb-toy-mushroom')).toEqual(['fan-site']);
+  expect(has('.kb-deck-skin-fire')).toEqual(['hot-rod']);
+  expect(has('.kb-deck-skin-bar')).toEqual(['minimal-green']);
+  expect(skin(root, 'fan-site').querySelector('.kb-banner')).toHaveAttribute('data-kb-toy');
+  expect(skin(root, 'fan-site').querySelector<HTMLElement>('.kb-banner-toy')!.style.getPropertyValue('--walk')).toBe('48px');
+  expect(skin(root, 'hot-rod').querySelector<HTMLElement>('.kb-deck-skin-fire')!.style.backgroundImage).toContain('fire-frames');
+});
+
+test('it is decoration: hidden from a screen reader, inert, and without a word', () => {
+  const root = draw();
+  expect(root).toHaveAttribute('aria-hidden', 'true');
+  expect(root).toHaveAttribute('inert');
+  expect(root.textContent).toBe('');
+});
+
+test('each waits its turn to open (skins.css reads its place from --i)', () => {
+  const at = SKINS.map((s) => Number(skin(draw(), s.key).style.getPropertyValue('--i')));
+  expect(at).toEqual([0, 1, 2, 3, 4, 5]);
+});
+
+test('the flames in skins.css are the GIF\'s own: as many frames, as tall, as long each', () => {
+  const gif = fs.readFileSync(path.join(import.meta.dirname, '../themes/hot-debate/fire.gif'));
+  const png = fs.readFileSync(path.join(import.meta.dirname, '../themes/hot-debate/fire-frames.png'));
+  const css = fs.readFileSync(path.join(import.meta.dirname, 'skins.css'), 'utf8');
+  /* A graphic control block is 21 F9 04, a byte, then the frame's delay in hundredths. */
+  const delays: number[] = [];
+  for (let i = gif.indexOf('\x21\xf9\x04', 0, 'latin1'); i >= 0; i = gif.indexOf('\x21\xf9\x04', i + 1, 'latin1')) delays.push(gif.readUInt16LE(i + 4) * 10);
+  const height = gif.readUInt16LE(8);
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([gif.readUInt16LE(6), (height + 2) * delays.length]);
+  expect(css).toContain(`animation: kb-deck-skin-fire ${delays.reduce((a, b) => a + b)}ms steps(${delays.length}) infinite;`);
+  expect(css).toContain(`background-position-y: -${(height + 2) * delays.length + 1}px;`);
+});

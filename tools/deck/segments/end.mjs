@@ -1,5 +1,6 @@
 /**
- * The end card (instances/divided-world/ui/deck/EndCard.tsx; issue #2545): the stage's `view=end`, 5 s. The coin's line runs out across the picture, the coin
+ * The end card (instances/divided-world/ui/deck/EndCard.tsx; issue #2545): the stage's `view=end`, 5 s. The coin's line runs out across the picture, the board's six
+ * themes open one over another above it, ending on House, the coin
  * spins in and settles, the title's plates wipe in as the card titles do, and a glint crosses the coin; then it stands to be read, the coin still turning
  * slightly and the haze moving behind. The music fades out over it (tools/deck/edit.mjs); the picture does not. Nothing is pointed at or
  * pressed. The sheet's entry names no look, so it is the stage's default: the house theme.
@@ -33,6 +34,14 @@ const WRONG = `(() => {
   const line = box('.kb-deck-end-line'), coin = box('.kb-deck-end-drop');
   if (Math.abs((line.top + line.bottom) - (coin.top + coin.bottom)) > 0.1) wrong.push('the line is off the middle of the coin');
   if (Math.abs(line.left) > 0.1 || Math.abs(line.right - innerWidth) > 0.1) wrong.push('the line stops short of a side');
+  const half = box('.kb-deck-end-skins'), banners = [...document.querySelectorAll('.kb-deck-end-skins .kb-banner')];
+  if (Math.abs(half.top) > 0.1 || Math.abs(half.bottom - line.top) > 0.1) wrong.push('the themes do not end at the line');
+  if (banners.length !== 6) wrong.push('there are ' + banners.length + ' themes');
+  for (const b of banners) {
+    const r = b.getBoundingClientRect(), key = b.parentElement.dataset.skin;
+    if ([r.left - half.left, r.top - half.top, r.right - half.right, r.bottom - half.bottom].some((d) => Math.abs(d) > 0.1)) wrong.push(key + ' does not fill the half');
+    if (getComputedStyle(b.parentElement).getPropertyValue('--kb-banner-bg').trim() === '') wrong.push(key + ' has no ground');
+  }
   return wrong;
 })()`;
 
@@ -60,8 +69,10 @@ export async function take(deck) {
   await deck.check('the title and the address are on the page', `(() => { const t = document.querySelector('.kb-deck-end')?.textContent ?? ''; return t.includes('Divided World') && t.includes('dw.gripe'); })()`);
   await haze('0 s');
   deck.still('0 s: the haze, before the line');
-  await run(F - 1);
-  deck.still('1 s: the coin spinning in, the plates wiping');
+  await run(0.5 * F - 1);
+  deck.still('0.5 s: Fan Site, the first theme, open above the line');
+  await run(0.5 * F);
+  deck.still('1 s: Hot Debate opening, the coin spinning in, the plates wiping');
   await run(1.45 * F);
   deck.still('2.45 s: the glint');
   await run(0.55 * F);
