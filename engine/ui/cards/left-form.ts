@@ -133,9 +133,9 @@ export const wentWith = (form: LeftForm, plays: readonly CardPlay[], card: CardR
 /** The doubt a play leaves once it is refused or caught: the one there was before it. Where that older play is on the target by now, the words were played again since, so they are no longer its to take. */
 export const doubtAfter = (form: LeftForm, plays: readonly CardPlay[], card: CardRules, mask: Id): Doubt | null => (form.doubt !== null && landedSince(form, plays, card, mask) ? { ...form.doubt, said: null } : form.doubt);
 
-/** The doubt in a play of this form that carried `sent`. An older one still in doubt that carried something else leaves two that may turn up, and nothing says which one did. */
-export const doubtIn = (form: LeftForm, sent: string, plays: readonly CardPlay[], card: CardRules, mask: Id): Doubt =>
-  ({ plays: plays.map((p) => p.id), said: form.doubt === null || form.doubt.said === sent || landedSince(form, plays, card, mask) ? sent : null, press: Math.random().toString(36).slice(2) });
+/** The doubt in a play of this form that carried `sent`, at the press named `press`. An older one still in doubt that carried something else leaves two that may turn up, and nothing says which one did. */
+export const doubtIn = (form: LeftForm, sent: string, press: string, plays: readonly CardPlay[], card: CardRules, mask: Id): Doubt =>
+  ({ plays: plays.map((p) => p.id), said: form.doubt === null || form.doubt.said === sent || landedSince(form, plays, card, mask) ? sent : null, press });
 
 /** What a choice is measured against: the target and the hand as they are now. */
 export interface Now {

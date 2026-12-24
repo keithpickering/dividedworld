@@ -102,7 +102,7 @@ const PRESENT_ON_STAFF = "a present is left on a player's post, since only its a
 const MESSAGE_NEAR = MESSAGE_MOST - 20;
 
 export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown = false, onChoose, onSpent, onUntold, onForgot }: PlayFormProps) {
-  const { api, instance, settings: screen, ui } = useKayfa();
+  const { api, instance, settings: screen, ui, chance } = useKayfa();
   const names = useRefusalNames();
   /* Priced as the server will charge (withCardEconomy): a surcharge an admin has tuned is the one shown. */
   const priced = useMemo(() => withCardEconomy(instance.settings, screen.cardEconomy), [instance.settings, screen.cardEconomy]);
@@ -576,7 +576,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       onPlayed(); return;
     }
     setAgain(true);
-    const there = doubtIn(holdingNow.current, sent.current, target.plays.get(home).plays, rules, character);
+    const there = doubtIn(holdingNow.current, sent.current, press.current, target.plays.get(home).plays, rules, character);
     setDoubt(there);
     pressed.current = null;
     if (left()) untold({ how: 'unanswered', looked, why: words === null || words === LOST_ANSWER ? null : sentence(words, names) }, character, there);
@@ -597,9 +597,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     closing.current = false;
     still.current = true;
     sent.current = saysOf(holdingNow.current);
-    const inDoubt = doubtIn(holdingNow.current, sent.current, target.plays.get(home).plays, rules, setter.id);
-    press.current = inDoubt.press;
-    mark(inDoubt);
+    press.current = String(chance.random());
+    mark(doubtIn(holdingNow.current, sent.current, press.current, target.plays.get(home).plays, rules, setter.id));
     try {
       let answer;
       try {

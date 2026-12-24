@@ -592,6 +592,22 @@ describe('its ways out', () => {
     expect(back(last)).toMatch(/may have landed\.$/u);
   });
 
+  /* The first of the three was never answered, so the second, once refused, has that older doubt to go back to. */
+  test('a refusal of one press does not write an older doubt over a later one', async () => {
+    const { p } = await left('unanswered');
+    let later: string | null = null;
+    await playAndLeave(p, await open(p, 'ink', 'theirs'), 'refused', async () => {
+      const next = await open(p, 'ink', 'theirs');
+      await p.user.type(message(next), ' and more');
+      vi.spyOn(p.fake, 'playCard').mockImplementationOnce(() => new Promise(() => {}));
+      await p.user.click(next.getByRole('button', { name: 'Play as Pipewrench' }));
+      await shut(p);
+      later = localStorage.getItem(drafts()[0]!);
+    });
+    expect(JSON.parse(later!)).toMatchObject({ message: 'nice try and more', doubt: { said: null } });
+    expect(localStorage.getItem(drafts()[0]!)).toBe(later);
+  });
+
   test('changed in another tab that did not know it was being played again, and never answered: it is in doubt', async () => {
     const { p } = await left();
     await playAndLeave(p, await open(p, 'ink', 'theirs'), 'unanswered', async () => {

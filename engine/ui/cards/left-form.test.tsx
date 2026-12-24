@@ -118,10 +118,10 @@ describe('a play in doubt that landed', () => {
 
   test('a later play in doubt too is known by what it carried, unless an older one that carried something else may still turn up', () => {
     const other = { plays: ['old'], said: 'other', press: 'p' };
-    expect(doubtIn({ ...unsure, doubt: null }, sent, there, note, 'm1')).toEqual({ plays: ['n1'], said: sent, press: expect.not.stringMatching(/^p?$/u) });
-    expect(doubtIn({ ...unsure, doubt: { ...other, said: sent } }, sent, [], note, 'm1')).toEqual({ plays: [], said: sent, press: expect.not.stringMatching(/^p?$/u) });
-    expect(doubtIn({ ...unsure, doubt: other }, sent, [], note, 'm1')).toEqual({ plays: [], said: null, press: expect.not.stringMatching(/^p?$/u) });
-    expect(doubtIn({ ...unsure, doubt: other }, sent, there, note, 'm1')).toEqual({ plays: ['n1'], said: sent, press: expect.not.stringMatching(/^p?$/u) });
+    expect(doubtIn({ ...unsure, doubt: null }, sent, 'q', there, note, 'm1')).toEqual({ plays: ['n1'], said: sent, press: 'q' });
+    expect(doubtIn({ ...unsure, doubt: { ...other, said: sent } }, sent, 'q', [], note, 'm1')).toEqual({ plays: [], said: sent, press: 'q' });
+    expect(doubtIn({ ...unsure, doubt: other }, sent, 'q', [], note, 'm1')).toEqual({ plays: [], said: null, press: 'q' });
+    expect(doubtIn({ ...unsure, doubt: other }, sent, 'q', there, note, 'm1')).toEqual({ plays: ['n1'], said: sent, press: 'q' });
   });
 
   test('two forms say the same whatever the order of their settings, the spaces around the words, and how they would be played', () => {
