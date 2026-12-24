@@ -42,9 +42,9 @@ import type { Trim } from '../../../engine/system/validate.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected, NotSent } from '../_shared/models/index.ts';
+import { AnswerRejected, NotSent, OUT_OF_TIME } from '../_shared/models/index.ts';
 import { pronounsOr, type PronounSet } from '../../../engine/rules/pronouns.ts';
-import { instanceSet, learnMod, OUT_OF_TIME, roomForACall, said, stopsTheRun } from './core.ts';
+import { instanceSet, learnMod, roomForACall, said, stopsTheRun } from './core.ts';
 import { readModGroups } from '../_shared/mod-groups.ts';
 import { readContext, readingOf } from '../_shared/pool-read.ts';
 

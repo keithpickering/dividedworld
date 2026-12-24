@@ -21,13 +21,13 @@ import { runBanEntriesAfterFilings } from './banlist.ts';
 import { runAdoptionsAfterFilings } from './adoption.ts';
 import { WHERE } from '../_shared/where.ts';
 import { appealDoor } from './appeal.ts';
+import { DOOR_DEADLINE_MS } from './door.ts';
 import { reportDoor } from './report.ts';
 import { chooseInstance } from '../_shared/instance.ts';
 import { postgrest } from '../_shared/rpc.ts';
 import { environment, fromTheService, json, notTheService } from '../_shared/serve.ts';
-import { ledgerWriter } from '../_shared/models/ledger.ts';
+import { modelsUntil } from '../_shared/models/until.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { JobDeps } from '../_shared/handler.ts';
 import { asJob } from '../_shared/job.ts';
 
@@ -36,6 +36,8 @@ const WRITES = new Set(['record_model_call', 'record_staff_call', 'record_patrol
 
 export const handle = asJob('kayfabb-staff', async (request: Request, deps: JobDeps): Promise<Response> => {
   const env = environment(deps.env);
+  // One clock for the whole invocation: a door's judgment and every job of the run share its time.
+  const begun = Date.now();
   if (!fromTheService(request, env.jobs)) {
     // Not the service: a player's report or appeal, with the player's session, by the path (`/staff/appeal`; anything else is a report). Nothing is read as the service until
     // open_report or open_appeal, as the player, has taken it (report.ts, appeal.ts, both through door.ts).
@@ -49,7 +51,7 @@ export const handle = asJob('kayfabb-staff', async (request: Request, deps: JobD
       }),
       models: async (service) => {
         const { settings } = await withDatabaseSettings(chooseInstance(deps.env('KAYFABB_PROFILE')), service);
-        return deps.models(deps.env, ledgerWriter(service), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, fetch: deps.fetch });
+        return modelsUntil(begun + DOOR_DEADLINE_MS, deps, service, settings);
       },
     });
   }
@@ -57,15 +59,13 @@ export const handle = asJob('kayfabb-staff', async (request: Request, deps: JobD
   // The schedule sends the minute it fired; a call without one is refused rather than guessed.
   if (typeof body.slot !== 'string' || Number.isNaN(Date.parse(body.slot))) return json(400, { error: 'slot: the scheduled minute, as a time' });
   const slot = body.slot;
-  // One clock for the whole invocation: every job shares the run's time.
-  const begun = Date.now();
   try {
     const db = deps.db(env, { safeToRepeat: (fn) => !WRITES.has(fn) });
     const instance = chooseInstance(deps.env('KAYFABB_PROFILE'));
     // The tiers are the instance's `modelTiers` setting as the database holds it now; the model adapter names no model of its own.
     const { settings } = await withDatabaseSettings(instance, db);
     // One deadline for every duty's calls, so a provider that never answers costs the run its model time and no more: the ledger row and the later jobs come after it (#2602).
-    const modelsNow = deps.models(deps.env, ledgerWriter(db), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, fetch: deps.fetch, deadline: begun + RUN_BUDGET_MS });
+    const modelsNow = modelsUntil(begun + RUN_BUDGET_MS, deps, db, settings);
     // The questions waited on by characters at a visit, before the filings and on their own terms: a question is wanted sooner than a filing line (quiz.ts).
     const quizzes = await runQuizzes(db, modelsNow, instance, slot, Date.now, begun);
     if (quizzes.quizzes.some((q) => q.status === 'left' || q.why !== undefined || q.trims.length > 0)) console.warn('quizzes from the bank, left, or trimmed', slot, JSON.stringify(quizzes.quizzes.filter((q) => q.status === 'left' || q.why !== undefined || q.trims.length > 0)));

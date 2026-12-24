@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decide, LETTER_MAX } from './actions.ts';
+import { readFileSync } from 'node:fs';
+import { decide, ACTION_NAMES, ONCE, LETTER_MAX } from './actions.ts';
 import type { Instance } from './types.ts';
 import { systemSettings, testCosmeticsContent, testSystem, testGroups } from './test-system.ts';
 
@@ -520,4 +521,19 @@ test('the Pound\'s actions call their functions with the character, and a letter
     const out = of({ action, character: 'not an id', class: cls, text: 'Please.' });
     assert.equal(!out.ok && out.field, 'character', action);
   }
+});
+
+test('settle names the press it asks about, and ONCE covers every action but those whose second send is harmless or whose answer is not kept', () => {
+  const press = '12345678-1234-4123-8123-123456789012';
+  assert.deepEqual(decide({ action: 'settle', request: press }, instance), { ok: true, rpc: 'settle_request', args: { request: press } });
+  assert.match(refusal({ action: 'settle', request: 'x' }) ?? '', /^request:/);
+  assert.match(refusal({ action: 'settle' }) ?? '', /^request:/);
+  assert.deepEqual(ACTION_NAMES.filter((name) => !ONCE.has(name)).sort(), ['createInvite', 'openAccount', 'reissueInvite', 'saveEffect', 'settle']);
+});
+
+test('the SQL suite checks every function an action is written by for one overload that answers jsonb (supabase/tests/0570-requests.sql)', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const written = [...read('./actions.ts').matchAll(/rpc: '([a-z_]+)'/g)].map((m) => m[1]!).filter((fn) => fn !== 'settle_request');
+  const list = /foreach fn in array array\[([^\]]*)\]/.exec(read('../../supabase/tests/0570-requests.sql'))![1]!;
+  assert.deepEqual([...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort(), [...new Set([...written, 'play_surface_card'])].sort());
 });

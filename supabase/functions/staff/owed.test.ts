@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runOwedLines, runOwedLinesAfterFilings } from './owed.ts';
-import { CALL_ROOM_MS, RUN_BUDGET_MS } from './core.ts';
+import { RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
-import { AnswerRejected, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
+import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);

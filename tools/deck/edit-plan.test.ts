@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { JOIN, TARGET, duckSpans, formatLength, kept, loudnormFilter, parseLoudnorm, parseSilences, shortfall, shown, soundPieces, timeline } from './edit-plan.mjs';
+import { CEILING, duckSpans, formatLength, held, JOIN, kept, limiterFilter, loudnormFilter, lower, parseLoudnorm, parsePeak, parseSilences, shortfall, shown, soundPieces, stretches, TARGET, timeline } from './edit-plan.mjs';
 
 test('timeline: fractional fps lengths add up and the last start plus length is the deck', () => {
   const sheet = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
@@ -158,13 +158,37 @@ const UI = 'instances/divided-world/ui/deck';
 const read = (file: string) => JSON.parse(readFileSync(`${UI}/${file}`, 'utf8'));
 for (const file of ['cuts-a.json', 'cuts-b.json']) test(`${file}: its segments are the sheet's, its stretches stand in order, each says why, and the pile-up and the end card stay`, () => {
   const sheet: { id: string }[] = read('run-sheet.json');
-  const cuts: Record<string, { from: number, to: number, why: string }[] | { drop: string }> = read(file);
+  const cuts: Record<string, { from: number, to: number, why: string }[] | { drop: string } | { hold: number, why: string }> = read(file);
   const left = shown(sheet, cuts).map((e) => e.id);
   assert.deepEqual(left.slice(-2), ['pile-up', 'end']);
   for (const [id, list] of Object.entries(cuts)) {
-    if (!Array.isArray(list)) { assert.ok(list.drop.length > 10, `${id}: no why`); continue; }
+    if (!Array.isArray(list)) { assert.ok(('drop' in list ? list.drop : list.why).length > 10, `${id}: no why`); continue; }
     assert.ok(list.length > 0, `${id}: an empty list`);
     assert.equal(kept(id, Number.MAX_SAFE_INTEGER, list).length, list.length + 1, `${id}: two stretches touch`);
     for (const c of list) assert.ok(c.why?.length > 10, `${id} ${c.from}: no why`);
   }
+});
+
+test('a scene the list holds is that many frames longer, with nothing left out, and only a hold that is whole, says why and stands alone is taken', () => {
+  const sheet = [{ id: 'a' }, { id: 'end' }], takes = { a: { frames: 180, fps: 60 }, end: { frames: 60, fps: 60 } };
+  const cuts = { a: [{ from: 30, to: 60 }], end: { hold: 60, why: 'the track rings out' } };
+  assert.deepEqual(timeline(sheet, takes, cuts), [{ id: 'a', start: 0, length: 2.5 }, { id: 'end', start: 2.5, length: 2 }]);
+  assert.deepEqual(stretches('end', cuts), []);
+  assert.equal(held('end', cuts), 60);
+  assert.equal(held('a', cuts), 0);
+  for (const bad of [{ hold: 0, why: 'x' }, { hold: 1.5, why: 'x' }, { hold: 60 }, { hold: 60, why: ' ' }]) assert.throws(() => shown(sheet, { end: bad } as never), /"end"/u, JSON.stringify(bad));
+});
+
+test('the ceiling comes down by what the finished film is over the target, and a little more, and stays where the film meets it', () => {
+  assert.equal(lower(-2.5, TARGET.tp), null);
+  assert.equal(lower(-2.5, -Infinity), null);
+  assert.ok(Math.abs(lower(-2.5, TARGET.tp + 0.5)! - -3.3) < 1e-9);
+  assert.match(limiterFilter(48000), new RegExp(`limit=${(10 ** (CEILING / 20)).toFixed(4)}:`, 'u'));
+  assert.match(limiterFilter(48000, -6), /limit=0\.5012:/u);
+});
+
+test('parsePeak reads the true peak from the summary, silence included, and refuses a log with none', () => {
+  assert.equal(parsePeak('  Integrated loudness:\n    I:         -14.1 LUFS\n\n  True peak:\n    Peak:       -2.1 dBFS\n'), -2.1);
+  assert.equal(parsePeak('  True peak:\n    Peak:       -inf dBFS\n'), -Infinity);
+  assert.throws(() => parsePeak('nothing'), /no true peak/u);
 });

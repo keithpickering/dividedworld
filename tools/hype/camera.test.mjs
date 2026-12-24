@@ -405,6 +405,70 @@ test('the words, a press and a turn of the wheel are where they are at scale 1, 
   for (const scale of [1.5, 2]) assert.deepEqual(await at(scale), { ...one, seen: [one.seen[0], ['turn', 210, 110, 0, 12 / scale]] }, `at scale ${scale}`);
 });
 
+/*
+ * Chromium scrolls a box by itself while a selection is dragged past its edge, and it looks for the pointer in the window, whose coordinates are the page's times the
+ * scale. So a word dragged over in the lower half of the page was past every edge: the form ran to its end and the words were lost (THIS's take, on its form).
+ */
+test('words dragged over low in a box that scrolls are selected, and the box stays where it is, at any scale', async () => {
+  const lines = Array.from({ length: 30 }, (_, i) => `<p id="p${i}" style="margin:0;height:20px;font:15px monospace">hooves</p>`).join('');
+  const html = `<!doctype html><body style="margin:0;height:3000px"><div id="box" style="height:180px;overflow-y:auto">${lines}</div>`;
+  for (const scale of [1, 1.5, 2]) {
+    const cam = await openCamera({ url: `data:text/html,${encodeURIComponent(html)}`, css: { width: 320, height: 180 }, scale });
+    try {
+      await cam.until('document.getElementById("p29") !== null', { label: 'the lines' });
+      await cam.evaluate('document.getElementById("box").scrollTop = 40');
+      const word = await cam.evaluate('(() => { const r = document.createRange(); r.selectNodeContents(document.getElementById("p8")); const b = r.getBoundingClientRect(); return { left: b.left, right: b.right, y: b.top + b.height / 2 }; })()');
+      await cam.freeze();
+      await cam.move(word.left + 1, word.y);
+      await cam.frame(true);
+      await cam.press();
+      for (let i = 0; i <= 10; i++) {
+        await cam.move(word.left + 1 + (word.right - word.left - 2) * i / 10, word.y);
+        await cam.frame(true);
+        /* The box is scrolled by a timer of the browser's own. */
+        await sleep(30);
+      }
+      await cam.release();
+      for (let i = 0; i < 3; i++) await cam.frame(true);
+      assert.deepEqual(await cam.evaluate('[String(getSelection()), document.getElementById("box").scrollTop, scrollY]'), ['hooves', 40, 0], `at scale ${scale}`);
+      await cam.wheel(12);
+      for (let i = 0; i < 20; i++) await cam.frame(true);
+      assert.equal(await cam.evaluate('document.getElementById("box").scrollTop'), 52, `the box still scrolls after it, at scale ${scale}`);
+    } finally { await cam.close(); }
+  }
+});
+
+/*
+ * The board's own page scrolls by its body's overflow, which passes to the window. Holding the root still too would make the body a box of its own, and a press on words
+ * would move a bar that sticks to the top, or lose the page's place for good. A dialog sets the body's overflow to hidden, which passes to the window just the same.
+ */
+test('a press on words moves nothing on a page that scrolls by its body', async () => {
+  const pages = {
+    'a bar that sticks': '<body style="margin:0;overflow-y:scroll"><div id="bar" style="position:sticky;top:0;height:20px">bar</div><p id="words" style="margin:60px 0">hooves</p><div style="height:3000px"></div>',
+    'a page held behind an open dialog': '<body style="margin:0;overflow:hidden"><div id="bar" style="position:sticky;top:0;height:20px">bar</div><p id="words" style="margin:60px 0">hooves</p><div style="height:3000px"></div>',
+    'a body as tall as the window': '<style>html,body{height:100%;margin:0}body{overflow-y:auto}</style><div id="bar" style="position:sticky;top:0;height:20px">bar</div><p id="words" style="margin:60px 0">hooves</p><div style="height:3000px"></div>',
+  };
+  for (const [name, html] of Object.entries(pages)) {
+    const cam = await openCamera({ url: `data:text/html,${encodeURIComponent(`<!doctype html>${html}`)}`, css: { width: 320, height: 180 }, scale: 2 });
+    try {
+      await cam.until('document.readyState === "complete" && document.getElementById("words") !== null', { label: 'the words' });
+      await cam.evaluate('scrollTo(0, 40)');
+      const place = () => cam.evaluate('[scrollY, document.getElementById("bar").getBoundingClientRect().top, document.getElementById("words").getBoundingClientRect().top]');
+      const before = await place(), [, , top] = before;
+      assert.deepEqual(before.slice(0, 2), [40, 0], name);
+      await cam.freeze();
+      await cam.move(10, top + 8);
+      await cam.frame(true);
+      await cam.press();
+      for (let i = 0; i < 3; i++) await cam.frame(true);
+      assert.deepEqual(await place(), before, `${name}, the button down`);
+      await cam.release();
+      for (let i = 0; i < 3; i++) await cam.frame(true);
+      assert.deepEqual(await place(), before, `${name}, the button up`);
+    } finally { await cam.close(); }
+  }
+});
+
 /* A frame drawn before the film starts that nobody films asks for no display update: with the haze's WebGL canvases on a software renderer, such a frame's display update was never
  * acknowledged in the Hot Debate look (#2218), and nothing is read from it. Every filmed frame, and every frame once the film's time is frozen, asks for one. */
 test('a frame nobody films, before the film starts, asks for no display update; every other frame does', async () => {

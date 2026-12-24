@@ -5,10 +5,10 @@ import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import { placeholderMonitor } from '../../../instances/divided-world/system/fixtures/placeholder-monitor.ts';
-import { AnswerRejected, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
+import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { outcomePostMost } from '../../../engine/system/judgment.ts';
-import { CALL_ROOM_MS, OLD_VOICE_POST_TOKENS, RUN_BUDGET_MS } from './core.ts';
+import { OLD_VOICE_POST_TOKENS, RUN_BUDGET_MS } from './core.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance, Persona } from '../../../engine/rules/types.ts';
 

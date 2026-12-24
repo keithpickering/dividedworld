@@ -265,6 +265,12 @@ const PART_TOKENS = { moves: 6_000, bundle: 4_000, staff: 3_000, self: 4_800 } a
 /** The most tokens the turn that asks for the successor alone may answer with. */
 const SUCCESSOR_TOKENS = 1_000;
 
+/**
+ * When the run's calls must have ended, counted from its start (handler.ts sets it on the models). The function has 150 seconds; the 20 after this are for the last call's ledger row and the one transaction that
+ * applies the meeting or closes it. A part cut off or not sent is a failed part, and a meeting with none kept closes `failed`, so the next good one reads its days.
+ */
+export const MEETING_DEADLINE_MS = 130_000;
+
 export async function runMeeting(
   db: Db,
   models: Models,
@@ -273,6 +279,8 @@ export async function runMeeting(
   clock: () => number,
   fetchFeed: typeof globalThis.fetch,
   server: ServerContent = {},
+  /** The models the recaps ask, which end their calls sooner (`RECAP_DEADLINE_MS`); the meeting's own when unset. */
+  recapModels: Models = models,
 ): Promise<MeetingOutcome> {
   const slotAt = Date.parse(slot);
   if (Number.isNaN(slotAt)) throw new Error(`meet: slot is not a time: ${JSON.stringify(slot)}`);
@@ -342,7 +350,7 @@ export async function runMeeting(
 
     // Every posting persona's recap, the Boss's too, before anything of the personas is read: the meeting reads what the recaps left (the Boss's memory, each Mod's day and mood). Each lands on the record as it is made.
     const siteOf = siteReader(db, context.season, sinceAt, slotAt);
-    await runRecaps(db, models, tuned, { meeting, slotAt, sinceAt, site: siteOf, context: { season: context.season, boss: bossKey, ...(context.arc ? { arc: context.arc } : {}) }, offices, phase, farewell: farewell !== undefined, clock, startedAt: now }, recaps);
+    await runRecaps(db, recapModels, tuned, { meeting, slotAt, sinceAt, site: siteOf, context: { season: context.season, boss: bossKey, ...(context.arc ? { arc: context.arc } : {}) }, offices, phase, farewell: farewell !== undefined, clock, startedAt: now }, recaps);
     // Whether the run holds a meeting (design, section 8): the recaps ran, so the defiances they wrote count. With no cause the row closes `none` here, before the digest is read and before any meeting call.
     const causeFacts = await db.rpc<{ lastOk: string | null; waiting: number; defied: string[] }>('meeting_cause_facts', { at: slotIso });
     const site = await siteOf();

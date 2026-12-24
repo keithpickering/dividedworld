@@ -4,11 +4,13 @@
  * Not a test itself: the build's test glob takes `*.test.ts`.
  */
 import assert from 'node:assert/strict';
+import type { TestContext } from 'node:test';
 import { instance as dividedWorld } from '../_shared/instance.ts';
 import type { Db } from '../_shared/rpc.ts';
 import type { Environment } from '../_shared/serve.ts';
 import type { JobDeps } from '../_shared/handler.ts';
 import type { Models } from '../../../engine/system/model.ts';
+import { models as realModels } from './models/index.ts';
 
 export const KEY = 'sb_secret_test_jobs_key';
 export const VARS: Record<string, string> = { SUPABASE_URL: 'http://db.test', SUPABASE_SECRET_KEY: KEY, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test' };
@@ -66,4 +68,30 @@ export async function refusals(handle: (request: Request, deps: JobDeps) => Prom
     assert.match(((await r.json()) as { error: string }).error, new RegExp(`^${field}: `));
     assert.equal(e.dbs.length + e.calls.length, 0);
   }
+}
+
+/**
+ * A provider that takes every request and never answers, on a fake clock that begins at the slot: `fetch` hangs until it is aborted, and `models` is the real model layer with keys. `ends` moves the
+ * clock on until the work is done, or throws where the platform would have stopped the function: 150 seconds in, whatever it is doing.
+ */
+export function hangingProvider(t: TestContext) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.parse(SLOT) });
+  const begun = Date.now();
+  let asked = 0;
+  const env = (name: string) => ({ ANTHROPIC_API_KEY: 'a-key', SYSTEM_COMPLETIONS_URL: 'https://old.example' } as Record<string, string>)[name];
+  return {
+    env,
+    asked: () => asked,
+    since: () => Date.now() - begun,
+    fetch: ((_url: unknown, init: RequestInit) => { asked++; return new Promise((_, no) => init.signal!.addEventListener('abort', () => no(new Error('aborted')))); }) as unknown as typeof fetch,
+    models: ((_env, record, options) => realModels(env, record, options)) as JobDeps['models'],
+    async ends<T>(work: Promise<T>): Promise<T> {
+      let out: { value: T } | { error: unknown } | undefined;
+      work.then((value) => { out = { value }; }, (error) => { out = { error }; });
+      while (!out && Date.now() - begun < 150_000) { await new Promise((r) => setImmediate(r)); if (!out) t.mock.timers.tick(250); }
+      if (!out) throw new Error('still waiting on the provider when the function was stopped');
+      if ('error' in out) throw out.error;
+      return out.value;
+    },
+  };
 }

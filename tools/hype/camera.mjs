@@ -573,13 +573,39 @@ const wheelScript = (/** @type {number} */ scale) => `(() => {
 })()`;
 
 /**
+ * The page's script that keeps a box still while words in it are selected by a drag. Chromium scrolls a box by itself when the drag passes the box's edge, and looks for
+ * the pointer by the window's coordinates, which are the page's times the scale: at scale 2 any drag below the middle of the page counts as past it, and the box runs to
+ * its end. So from the selection's start until the button is up, the words' boxes and the page are `hidden`, which keeps the place each is scrolled to and stops the scroll.
+ * A drag inside a text field is not held: the window hears no `selectstart` from one, and no take makes one.
+ */
+const selectScript = `(() => {
+  const still = [];
+  const release = () => { for (const [e, side, value, priority] of still.splice(0)) e.style.setProperty(side, value, priority); };
+  addEventListener('selectstart', (event) => {
+    if (!event.isTrusted) return;
+    release();
+    for (let e = event.target instanceof Element ? event.target : event.target.parentElement; e; e = e.parentElement) {
+      /* The body's overflow is the window's, so where the body sets one the root is left alone: with both, the body would be a box of its own and the page would move. */
+      if (e === document.documentElement ? getComputedStyle(document.body).overflow !== 'visible' : !/auto|scroll/.test(getComputedStyle(e).overflow)) continue;
+      for (const side of ['overflow-x', 'overflow-y']) {
+        still.push([e, side, e.style.getPropertyValue(side), e.style.getPropertyPriority(side)]);
+        e.style.setProperty(side, 'hidden', 'important');
+      }
+    }
+  }, true);
+  addEventListener('mouseup', release, true);
+  addEventListener('blur', (event) => { if (event.target === window) release(); }, true);
+})()`;
+
+/**
  * Opens the camera on a page. `css` is the page's size in CSS px, `scale` its device pixel ratio: the frames are css × scale.
  *
  * A frame's picture is the browser's window, which the page's emulated size and ratio do not resize: with those alone the page is drawn for its
  * scale and the picture still comes out at css × 1 (#2582). So the window is opened at css × scale and kept so (`dontSetVisibleSize`), and the page
  * is drawn `scale` times its size to fill it. The browser's own `--force-device-scale-factor` gives as large a picture, but it measures fonts in
  * device pixels, which moves words by up to a pixel, and a take is cut by what stands where on which frame. The window's coordinates are then the
- * page's times `scale`, so the pointer's are sent so; `move` still takes the page's, and `wheel` the length to scroll (see `wheelScript` for what a listener reads).
+ * page's times `scale`, so the pointer's are sent so; `move` still takes the page's, and `wheel` the length to scroll (see `wheelScript` for what a listener reads, and
+ * `selectScript` for a drag over words).
  *
  * `serve` is files the camera answers for itself, by address ({ 'https://…': { file, type } }): a post shows a picture only from an
  * https address, and a film's picture is a file here, so the page asks for the address and the camera hands it the file.
@@ -762,7 +788,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     if (!ok) throw new Error(`the page never came to: ${label}\n${errors.join('\n')}`);
   }
 
-  await loadPage(S, url, [...(scale === 1 ? [] : [wheelScript(scale)]), ...pageScripts(init, score, videos === 'film')]);
+  await loadPage(S, url, [...(scale === 1 ? [] : [wheelScript(scale), selectScript]), ...pageScripts(init, score, videos === 'film')]);
 
   return {
     fps, dt, css, scale, errors, evaluate, until, frame,
