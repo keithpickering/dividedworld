@@ -24,7 +24,6 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
 import { Page } from '../../../../engine/ui/glass/Page.tsx';
-import { PageHead } from '../../../../engine/ui/glass/PageHead.tsx';
 import { allowSoftwareMotion } from '../../../../engine/ui/glass/haze-motion.ts';
 import { HazeLoop, useHazeMotion } from '../../../../engine/ui/glass/haze-motion-react.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
@@ -35,8 +34,8 @@ import type { DeckSnapshot } from '../../../../tools/deck/snapshot.ts';
 import { forceFogLevel } from '../hot-box/ladder.ts';
 import { allowSoftware } from '../steel-chair/solid.ts';
 import { DECK_CAST, seedDeck, type DeckWorld } from './deck-world.ts';
+import { EndCard } from './EndCard.tsx';
 import { Label } from './Label.tsx';
-import './end.css';
 import './stage.css';
 import sample from './world.sample.json';
 
@@ -68,6 +67,8 @@ interface Deck extends DeckWorld {
   readonly label: (cardKey: string) => void;
   /** Turns the label to going out; it is taken away once its out has played. */
   readonly unlabel: () => void;
+  /** Puts the haze's loop at `seconds` of its own time: it has been playing since the stage loaded, on the wall clock, so where it stands differs from shoot to shoot. */
+  readonly hazeAt: (seconds: number) => void;
   /** The Front Door's own pictures of its cast, by name (front-door.ts), for a take that writes a post as one of them. */
   readonly faces: Readonly<Record<string, { readonly square?: string; readonly portrait?: string }>>;
   /**
@@ -228,6 +229,11 @@ function Staged() {
       /* Each call is a fresh label (its own `take`), so its in plays from the start and its foot is read from the HUD as it is now. */
       label: (card) => { setLabeled((l) => ({ card, phase: 'in', take: (l?.take ?? 0) + 1 })); },
       unlabel: () => { setLabeled((l) => (l === null ? l : { ...l, phase: 'out' })); },
+      hazeAt: (seconds) => {
+        const loop = controller.video();
+        if (!loop) throw new Error("the haze's loop is not playing, so it cannot be put at a time");
+        loop.currentTime = seconds;
+      },
       faces: Object.fromEntries(ui.frontDoor.cast.map((c) => [c.name, { square: c.avatarSquare, portrait: c.avatarPortrait }])),
       addSeat: (key, name) => {
         const seats = made!.seats as Record<string, { account: string; character: string }>;
@@ -246,7 +252,7 @@ function Staged() {
     };
     window.__kbDeck = deck;
     return () => { delete window.__kbDeck; };
-  }, [api, instance, ui, ready]);
+  }, [api, instance, ui, ready, controller]);
 
   /* Read from the character the HUD plays, not from the seat: a take may sign in as an author without a change of seat, and the class must not show for a frame. */
   const played = player.hudCharacter?.id;
@@ -260,9 +266,8 @@ function Staged() {
     <div data-deck-world={READ} data-deck-real={real ? '' : undefined} style={{ display: 'contents' }}>
       <HazeLoop />
       {!ready ? <Frame><div aria-busy="true" /></Frame> : view === 'end' ? (
-        /* The end card: the glass's air, moving, and the title lockup with its fact strip, as the glass draws them, centered in the frame and standing
-           inset, so nothing runs off its edge (the owner, #2171; end.css). No other words. */
-        <Page key={`view-${shown.epoch}`} surface="desktop" menu={false}><div className="kb-deck-end"><PageHead title="Divided World" eyebrow="dw.gripe" inset /></div></Page>
+        /* The end card (EndCard.tsx) over the glass's air, moving. */
+        <Page key={`view-${shown.epoch}`} surface="desktop" menu={false}><EndCard /></Page>
       ) : (
         <Frame key={`view-${shown.epoch}`}><LoadedThread thread={thread} /></Frame>
       )}

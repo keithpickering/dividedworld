@@ -520,6 +520,17 @@ export interface Settings {
   readonly trading: TradingSettings;
   /** The Pound's numbers: what a letter costs, how long a file takes letters and waits for its ruling, and how many letters and rulings there are. */
   readonly pound: PoundSettings;
+  /** The Pound's two waits (`docs/plans/2026-12-23-pound-waits-design.md`). Left out, there are none. */
+  readonly poundWaits?: PoundWaits;
+}
+
+/**
+ * `Settings.poundWaits`: how long the Pound holds a character before its player can take it back, and how long after it comes out before it can go in again. A wait
+ * left out is none. Each is in hours, days or weeks and at most 60 days long.
+ */
+export interface PoundWaits {
+  readonly takeBack?: Span;
+  readonly giveUp?: Span;
 }
 
 /** `Settings.pound` (the Pound design, `docs/plans/2026-12-21-the-pound-design.md`). Each a whole number. */
