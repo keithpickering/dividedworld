@@ -86,8 +86,7 @@ async function refundStale(db: Db): Promise<number> {
 
 /** The judge's self-prompt: the agency's alone, since it holds no office, or a roster persona's with the Boss's premise. Null for a key that is neither. */
 function judgeSelfPrompt(system: Instance['system'], judge: string | null): string | null {
-  if (judge === null) return null;
-  if (system.agency?.key === judge) return system.agency.selfPrompt;
+  if (system.agency && system.agency.key === judge) return system.agency.selfPrompt;
   const persona = system.roster.find((p) => p.key === judge);
   return persona ? personaPrompt(system, persona, 'boss') : null;
 }
@@ -107,8 +106,13 @@ export async function runAdoptions(db: Db, models: Models, instance: Instance, s
   const files: AdoptionFile[] = [];
   if (due.length === 0) return { status, refunded, files };
   let used = systemEnabled ? await db.rpc<number>('adoption_calls_today', {}) : 0;
-  const judge = systemEnabled ? await db.rpc<string | null>('adoption_judge', {}) : null;
-  const selfPrompt = judgeSelfPrompt(tuned.system, judge);
+  let judge = systemEnabled ? await db.rpc<string | null>('adoption_judge', {}) : null;
+  let selfPrompt = judgeSelfPrompt(tuned.system, judge);
+  // The database keeps an agency the instance no longer supplies, and nobody has words for it here: the Boss judges, as where there never was one.
+  if (judge !== null && selfPrompt === null) {
+    judge = await db.rpc<string | null>('current_boss', {});
+    selfPrompt = judgeSelfPrompt(tuned.system, judge);
+  }
 
   /** The model calls made for the file in hand, so a failure after the call is billed still says so. */
   let callsMade = 0;

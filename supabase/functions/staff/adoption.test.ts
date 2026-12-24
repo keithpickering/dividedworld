@@ -36,6 +36,9 @@ interface World {
   today?: number;
   perDay?: number;
   judge?: string | null;
+  boss?: string | null;
+  /** A file with no letters to read. */
+  unlettered?: string;
   /** What a call of this name throws, for the first file it is made for (or at all, where it names none). */
   fails?: Record<string, Error>;
 }
@@ -66,7 +69,8 @@ function setup(w: World = {}, answer: (n: number) => unknown = () => ({ placemen
         case 'files_due': return files.slice(0, Number(args['most'])) as T;
         case 'adoption_calls_today': return (w.today ?? 0) as T;
         case 'adoption_judge': return (w.judge === undefined ? AGENCY.key : w.judge) as T;
-        case 'file_letters': return LETTERS as T;
+        case 'current_boss': return (w.boss === undefined ? BOSS.key : w.boss) as T;
+        case 'file_letters': return (args['of_file'] === w.unlettered ? [] : LETTERS) as T;
         case 'adoption_character': return { name: 'Stray', pronouns: { subject: 'they', object: 'them', determiner: 'their', possessive: 'theirs', reflexive: 'themself', plural: true }, tagline: '', signature: '', standing: 1234, revealed: [], posts: [] } as T;
         case 'adoption_names': return [] as T;
         case 'record_staff_call': return { recorded: true } as T;
@@ -115,9 +119,24 @@ test('the agency speaks in its own prompt alone, and a Boss with its office\'s p
   assert.equal(boss.of('close_file')[0]!['by_staff'], BOSS.key);
 });
 
+test('an agency the instance no longer supplies hands its files to the Boss', async () => {
+  const d = setup({ judge: 'an-agency-gone' });
+  assert.deepEqual(brief(await d.run()), [['placed', 1]]);
+  assert.ok(d.chats[0]!.system.startsWith(personaPrompt(instance.system, BOSS, 'boss')));
+  assert.equal(d.chats[0]!.staff, BOSS.key);
+  assert.equal(d.of('record_staff_call')[0]!['staff'], BOSS.key);
+  assert.equal(d.of('close_file')[0]!['by_staff'], BOSS.key);
+});
+
+test('a file with no letter to read closes failed with no call counted, after one that was judged', async () => {
+  const d = setup({ files: 2, unlettered: file(2).file });
+  assert.deepEqual(brief(await d.run()), [['placed', 1], ['failed', 0]]);
+  assert.equal(d.chats.length, 1);
+});
+
 test('a judge with no prompt, or no judge, leaves the file waiting with no call and no close', async () => {
-  for (const judge of [null, 'nobody-we-know']) {
-    const d = setup({ judge, files: 2 });
+  for (const [judge, boss] of [[null, null], ['nobody-we-know', null], ['nobody-we-know', 'nor-this-one']] as const) {
+    const d = setup({ judge, boss, files: 2 });
     const out = await d.run();
     assert.deepEqual(brief(out), [['waits', 0], ['waits', 0]], String(judge));
     assert.ok(filesOf(out)[0]!.why, 'why');

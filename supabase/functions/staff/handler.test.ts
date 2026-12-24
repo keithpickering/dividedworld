@@ -61,6 +61,37 @@ test('staff: a good request runs the quizzes, then the concessions, then the fil
   assert.equal(d.built[0]!.options.fetch, d.deps.fetch);
 });
 
+test('staff: the log names an adoption file that failed or waits, and says nothing where none did', async (t) => {
+  const due = { file: 'f0000000-0000-4000-8000-000000000001', character: 'c0000000-0000-4000-8000-000000000001', act: 'a0000000-0000-4000-8000-000000000001', closes_at: SLOT };
+  const warned = t.mock.method(console, 'warn', () => {});
+  for (const [enabled, closed, verdict] of [[true, true, 'failed'], [true, false, 'waits'], [false, false, 'waits'], [false, true, 'off']] as const) {
+    warned.mock.resetCalls();
+    const d = fakeDeps((fn) => {
+      switch (fn) {
+        case 'refund_stale_files': case 'adoption_calls_today': return 0;
+        case 'files_due': return [due];
+        case 'adoption_judge': return dividedWorld.system.agency!.key;
+        case 'file_letters': return [];
+        case 'close_file': return closed ? { closed } : { closed, why: 'ruled' };
+        case 'judgment_load_today': return 1_000_000;
+        default: return /^refund_/.test(fn) ? 0 : [];
+      }
+    });
+    const inner = d.deps.db;
+    const deps = { ...d.deps, db: ((env, options) => {
+      const db = inner(env, options);
+      return { rpc: async (fn: string, args: Record<string, unknown>) => fn === 'instance_settings' ? { ...(await db.rpc<object>(fn, args)), systemEnabled: enabled } : db.rpc(fn, args) };
+    }) as typeof d.deps.db };
+    const res = await handle(post({ slot: SLOT }), deps);
+    assert.equal(res.status, 200);
+    const said = ((await res.json()) as any).adoptions;
+    assert.equal(said.status, enabled ? 'ok' : 'off');
+    assert.equal(said.files[0].verdict, verdict);
+    const lines = warned.mock.calls.map((c) => c.arguments as unknown[]).filter((a) => String(a[0]).startsWith('adoption files'));
+    assert.deepEqual(lines, verdict === 'off' ? [] : [['adoption files failed or left waiting', SLOT, JSON.stringify(said.files)]], verdict);
+  }
+});
+
 test('staff: a throw is a 500 naming the slot and nothing else', async () => {
   const d = fakeDeps((fn) => { if (fn === 'refund_stale_reports') throw new Error('secret detail'); return null; });
   const res = await handle(post({ slot: SLOT }), d.deps);

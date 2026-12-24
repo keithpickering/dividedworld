@@ -971,29 +971,30 @@ language sql stable security definer set search_path = public, pg_temp as $$
     join folded f on f.ch = s.ch
     group by d.piece
   ),
-  -- Each reading as arrays: where each piece ends, in the reading and in its pieces' folds put end to end.
+  placed as materialized (
+    select p.r, p.n, p.piece = ' ' as blank, (sum(length(p.piece)) over w)::integer as ends, (sum(length(f.key)) over w)::integer as folds,
+      -- The folds of the forty pieces that start here, so a candidate is cut from a short text: cutting one from the whole reading would walk the reading for every candidate.
+      string_agg(f.key, '') over (partition by p.r order by p.n rows between current row and 39 following) as ahead
+    from pieces p join keyed f on f.piece = p.piece
+    window w as (partition by p.r order by p.n)
+  ),
+  -- Where each piece of a reading ends, in the reading and in its pieces' folds put end to end.
   laid as materialized (
-    select q.r, array_agg(q.ends order by q.n) as ends, array_agg(q.folds order by q.n) as folds, array_agg(q.piece = ' ' order by q.n) as blank, string_agg(q.key, '' order by q.n) as joined
-    from (
-      select p.r, p.n, p.piece, f.key, (sum(length(p.piece)) over w)::integer as ends, (sum(length(f.key)) over w)::integer as folds
-      from pieces p join keyed f on f.piece = p.piece
-      window w as (partition by p.r order by p.n)
-    ) q
-    group by q.r
+    select q.r, array_agg(q.ends order by q.n) as ends, array_agg(q.folds order by q.n) as folds, array_agg(q.blank order by q.n) as blank from placed q group by q.r
   ),
   spans as materialized (
-    select l.r, i, j,
-      substr(l.joined, coalesce(l.folds[i - 1], 0) + 1, l.folds[j] - coalesce(l.folds[i - 1], 0)) as key
-    from laid l
-    cross join lateral generate_series(1, cardinality(l.ends)) i
-    cross join lateral generate_series(i, least(cardinality(l.ends), i + 39)) j
-    where not l.blank[i] and not l.blank[j] and l.ends[j] - coalesce(l.ends[i - 1], 0) <= 40
+    select h.r, h.n as i, j, left(h.ahead, l.folds[j] - coalesce(l.folds[h.n - 1], 0)) as key
+    from placed h join laid l on l.r = h.r
+    cross join lateral generate_series(h.n::integer, least(cardinality(l.ends), h.n::integer + 39)) j
+    where not h.blank and not l.blank[j] and l.ends[j] - coalesce(l.ends[h.n - 1], 0) <= 40
   ),
+  -- How far the character's own name reaches, said at a piece or before it: a candidate that ends by there is inside it.
   mine as materialized (
-    select s.r, s.i, s.j from spans s join own o on s.key = any (o.keys)
+    select h.r, h.n as i, max(o.j) over (partition by h.r order by h.n) as reach
+    from placed h left join (select s.r, s.i, max(s.j) as j from spans s join own o on s.key = any (o.keys) group by s.r, s.i) o on o.r = h.r and o.i = h.n
   ),
   said as materialized (
-    select distinct s.key from spans s where not exists (select 1 from mine m where m.r = s.r and m.i <= s.i and m.j >= s.j)
+    select distinct s.key from spans s join mine m on m.r = s.r and m.i = s.i where s.j > coalesce(m.reach, 0)
   ),
   -- The names not in NFKC form, folded from their plain spelling in the same way, twenty at a time.
   compat as materialized (

@@ -52,7 +52,7 @@ declare
   agency jsonb := '{"key": "az-agency", "name": "Zq Pound", "tagline": "Every mask finds a home, and every home finds a mask"}';
   boss uuid; ag uuid; dev uuid; persona uuid; g uuid; c uuid; player uuid; t uuid; hot uuid; root uuid; mine uuid; reply uuid; got jsonb; m uuid; other uuid;
   k text; why text; n bigint; day_start timestamptz := date_trunc('day', now() at time zone 'utc') at time zone 'utc';
-  posts uuid[] := '{}'; p uuid; play uuid; admin uuid; i integer;
+  posts uuid[] := '{}'; p uuid; play uuid; admin uuid; old_season bigint; i integer;
 begin
   insert into settings (key, value) values ('systemEnabled', 'true') on conflict (key) do update set value = excluded.value;
   insert into characters (name, staff, staff_kind, debuted_at) values ('Az Boss', 'az-boss', 'persona', now()) returning id into boss;
@@ -166,8 +166,15 @@ begin
   insert into post_veils (play, post, veil, author, ends_at) values (play, posts[13], 'author', m, now() + interval '1 day');
   perform tests.act(m, 'edit', t, '{"body": "Az post 12, edited"}', posts[12]);
   perform tests.post(m, t, '   ', now() - interval '27 hours' + interval '1 minute');
+  -- Words of its own that are not a post's.
+  perform tests.act(m, 'spin', t, '{"title": "Az spun", "body": "Az spun words"}', posts[1], now());
   got := adoption_character(m) -> 'posts';
   perform pg_temp.expect(got = (select jsonb_agg(case when k.n = 12 then 'Az post 12, edited' else 'Az post ' || k.n end order by k.n desc) from generate_series(3, 12) k(n)), 'the posts: ' || got::text);
+  -- The open season's standing, whatever an older one held.
+  insert into seasons (number, starts_at, ends_at) values (9901, '1999-01-01', '1999-02-01') returning id into old_season;
+  insert into standings (season, "character", amount, name) values (old_season, m, 77, 'Az Subject'), ((select x.id from seasons x where x.ends_at is null order by x.starts_at desc limit 1), m, 4321, 'Az Subject')
+    on conflict on constraint standings_pkey do update set amount = excluded.amount;
+  perform pg_temp.expect(adoption_character(m) -> 'standing' = '4321'::jsonb, 'the standing: ' || (adoption_character(m) ->> 'standing'));
   -- A class made public is told once, with its latest day; a class held and never shown is not; an announced Turn is told once it lands.
   perform tests.act(m, 'unmask', t, '{"class": "beta", "via": "act"}', null, now() - interval '5 days');
   perform tests.act(m, 'unmask', t, '{"class": "beta", "via": "act"}', null, now() - interval '2 days');
@@ -185,7 +192,7 @@ end $$;
 do $$
 declare n text;
 begin
-  foreach n in array array['Grubba', 'Az O''Hara', 'Mr. T.', 'Az Two Words', 'Biscuit', 'Azsquare²', '[Az]', 'Az Unborn'] loop
+  foreach n in array array['Grubba', 'Az O''Hara', 'Mr. T.', 'Az Two Words', 'Biscuit', 'Azsquare²', '[Az]', 'Az Unborn', 'Az The Fortieth Letter Of This Name Is Z', 'A.Z.B.Y.C.X.D.W.E.V.F.U.G.T.H.S.I.R.J.Q.'] loop
     perform tests.character(pg_temp.writer('az-names-' || n), n);
   end loop;
   update characters set debuted_at = null where name = 'Az Unborn';
@@ -196,6 +203,9 @@ begin
   perform pg_temp.named('Az N5', array['Grubbas and aGrubba and Grubba2'], '');
   perform pg_temp.named('Az N6', array['Azsquare2 and az unborn', 'the [az] one'], 'Az Unborn,Azsquare²,[Az]');
   perform pg_temp.named('Az N7', array['Grubba', 'grubba again'], 'Grubba');
+  -- The longest name there can be, from its first letter to its last, in words and as forty pieces.
+  perform pg_temp.named('Az N10', array['So, a.z.b.y.c.x.d.w.e.v.f.u.g.t.h.s.i.r.j.q.'], 'A.Z.B.Y.C.X.D.W.E.V.F.U.G.T.H.S.I.R.J.Q.');
+  perform pg_temp.named('Az N9', array['So, az the fortieth letter of this name is z.'], 'Az The Fortieth Letter Of This Name Is Z');
   -- Only the composed-and-folded reading spells this one: a circled letter is a piece of its own, and no fold of it is its plain letter.
   perform pg_temp.named('Az N8', array['Gⓡubba'], 'Grubba');
 end $$;
