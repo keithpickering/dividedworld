@@ -660,7 +660,7 @@ function drivesOf(played: readonly PlayedDrive[], card: string, gifts: ReadonlyM
 
 const NOTHING_WRITTEN: ReadonlyMap<Id, Written> = new Map();
 /** A takeover's releases: its own plays' alone, so it holds by what was let go of it, never by another card's release on the post. */
-const releasedOf = (released: ReadonlySet<Id>, mine: readonly CardPlay[]): ReadonlySet<Id> => (released.size === 0 ? released : new Set(mine.filter((p) => released.has(p.id)).map((p) => p.id)));
+const releasedOf = (released: ReadonlySet<Id>, mine: readonly CardPlay[]): ReadonlySet<Id> => new Set(mine.filter((p) => released.has(p.id)).map((p) => p.id));
 
 /** What an effect is given of the tails: those of its own plays that write, and none for a card that does not. */
 function writtenOf(all: ReadonlyMap<Id, Written>, mine: readonly CardPlay[], keys: ReadonlySet<string>): ReadonlyMap<Id, Written> {

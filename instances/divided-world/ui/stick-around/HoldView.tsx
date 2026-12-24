@@ -256,7 +256,7 @@ export function HoldView({ post, play, stage, release, onBreakFree, marks, words
   return (
     <Overlay
       title="Stick Around" label="Stick Around" className="kb-hold-view" onBeside={setLensHost} surface="effect" closeAt="none" onClose={onClose}
-      {...(panel ? { onOver: setOver } : {})}
+      onOver={panel ? setOver : undefined}
       aside={(
         <>
           {panel && <div ref={setLine} className="kb-brought-line kb-hold-line" />}

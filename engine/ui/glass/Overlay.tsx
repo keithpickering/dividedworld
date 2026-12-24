@@ -74,7 +74,7 @@ export interface OverlayProps {
    * Gives an empty element over the whole box and inside its cut corners (the box's own clip cuts it), above all the box holds and taking no pointer: where a takeover under a rewind draws what lies on its panel (`EffectProps.panel`). Told with null when it
    * is gone. Pass a stable function.
    */
-  readonly onOver?: (el: HTMLElement | null) => void;
+  readonly onOver?: ((el: HTMLElement | null) => void) | undefined;
   /** The part of the page the overlay opens by, as a popover; with none it stands in the middle of the window. */
   readonly anchor?: RefObject<HTMLElement | null>;
   /** With an anchor: the window's width, in px, below which the overlay is a sheet above the HUD rather than a popover. */

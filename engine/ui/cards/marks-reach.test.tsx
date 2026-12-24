@@ -180,6 +180,10 @@ describe('how far the marks reach over a post\'s area', () => {
     const [marked, bare] = [...host.querySelectorAll<HTMLElement>('.kb-marks')] as [HTMLElement, HTMLElement];
     expect(areaUnder(marked)).toBe(host.querySelector('[data-kb-marks-under]'));
     expect(areaUnder(bare)).toBeNull();
+    /* A strip taken out of every row (its anchor stands in none) is over no area. */
+    const loose = document.createElement('span');
+    loose.append(document.createElement('span'));
+    expect(areaUnder(loose.firstElementChild!)).toBeNull();
   });
 
   test('an area drawn at another size than it is laid out at (a dialog scaling in) is told the reach in the layout\'s own px', async () => {
