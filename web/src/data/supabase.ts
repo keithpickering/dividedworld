@@ -2008,6 +2008,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     }),
     setCard: (card, character, target, config, when) => act({ action: 'setCard', card, character, target, config, ...(when ? { when } : {}) }, toAct),
     takeBack: (character, set) => act({ action: 'takeBack', character, set }, toAct),
+    reclaim: async () => ({ ok: false, error: 'not built' }),
+    giveUp: async () => ({ ok: false, error: 'not built' }),
+    writeLetter: async () => ({ ok: false, error: 'not built' }),
+    poundPage: async () => ({ masks: [], next: null }),
     useCard: (card, character, target, config, message, reach, fromPost) => act({ action: 'useCard', card, character, target, config, message, ...beyond(reach, fromPost) }, toAct),
     async myFaceDown(sets) {
       if (sets.length === 0) return {};
