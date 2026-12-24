@@ -78,3 +78,100 @@
 .kb-letter-class > .kb-letter-line { margin-top: var(--kb-glass-space-s); }
 
 :is(.kb-give-up, .kb-letter) .kb-glass-form-foot > .kb-button-row { margin-left: auto; }
+
+/*
+ * The Pound page (PoundPage.tsx): a column of glass panes, one for each character waiting, its words on the left and its one button on the right, standing under the words on the phone.
+ * A name or a tagline may be one long word, so the words' column may be narrower than them and breaks them rather than pushing the button off the pane.
+ */
+.kb-pound {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--kb-glass-space-m);
+}
+
+.kb-pound > * {
+  min-inline-size: 0;
+}
+
+.kb-pound-lead,
+.kb-pound-none p,
+.kb-pound-tagline,
+.kb-pound-facts,
+.kb-pound-file {
+  margin: 0;
+  max-width: 62ch;
+  font: var(--kb-glass-type-body);
+  color: var(--kb-glass-text);
+  overflow-wrap: anywhere;
+}
+
+.kb-pound-none {
+  padding-block: var(--kb-glass-space-m);
+}
+
+.kb-pound-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--kb-glass-space-s);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kb-pound-row {
+  --kb-cut: var(--kb-glass-chamfer-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kb-glass-space-m) var(--kb-glass-space-l);
+  padding: var(--kb-glass-space-m) var(--kb-glass-space-l);
+}
+
+.kb-pound-who {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+}
+
+.kb-pound-who > * + * {
+  margin-top: var(--kb-glass-space-2xs);
+}
+
+.kb-pound-name {
+  margin: 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.kb-pound-name a {
+  color: var(--kb-glass-pale);
+  text-underline-offset: 4px;
+}
+
+.kb-pound-facts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--kb-glass-space-l);
+  color: var(--kb-glass-text-2);
+}
+
+.kb-pound-row > .kb-pound-write {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.kb-pound-more {
+  display: grid;
+  justify-items: start;
+  gap: var(--kb-glass-space-xs);
+}
+
+.kb-pound-more > [role='status']:empty {
+  display: none;
+}
+
+.kb-pound-failure {
+  color: var(--kb-glass-salty-text);
+}

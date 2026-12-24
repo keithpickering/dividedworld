@@ -1,0 +1,248 @@
+/** The Pound page (docs/plans/2026-12-21-the-pound-plan.md, Task 14): what its acceptance tests leave open. A file that closes while the page is open, More, the re-read after a letter, the System off, and the dark build. */
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { GLASS, glassPaths } from '../../../web/src/glass-paths.ts';
+import { LoadedPound } from '../loaded.tsx';
+import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
+
+const mode = vi.hoisted(() => ({ where: 'dev' as 'dev' | 'deployed' }));
+vi.mock('../where.ts', () => ({ get WHERE() { return mode.where; } }));
+
+beforeEach(() => { localStorage.clear(); mode.where = 'dev'; });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+const HOUR = 3_600_000;
+const INTRO = 'Characters waiting for a new player. Write a letter to ask for one.';
+const CLOSED = 'The Pound is closed right now. No letters can be sent.';
+const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/gu, ' ').trim();
+const said = () => norm(document.body.textContent);
+
+function world(options: { readonly systemEnabled?: boolean } = {}) {
+  const settings = { systemEnabled: options.systemEnabled ?? true, pound: { letterPrice: 50, fileHours: 24, staleHours: 48, lettersMost: 5, rulingsPerDay: 20 } };
+  const instance = { ...testInstance, settings: { ...testInstance.settings, ...settings } };
+  const fake = buildWorld(settings, instance);
+  const account = (name: string) => { const id = fake.seed.account(name); fake.seed.wallet(id, 500); return id; };
+  const me = account('me');
+  const giver = account('giver');
+  const give = async (who: string, name: string) => {
+    const id = fake.seed.character(who, name, 'face');
+    fake.signInAs(who);
+    await fake.giveUp(id);
+    return id;
+  };
+  /** `n` characters in the Pound, a minute apart, oldest first. */
+  const many = async (n: number) => {
+    const ids: string[] = [];
+    for (let i = 0; i < n; i++) { fake.clock.advance(60_000); ids.push(await give(giver, `Waiting ${String(i).padStart(2, '0')}`)); }
+    return ids;
+  };
+  const letter = async (id: string) => {
+    const writer = account(`writer-${id}`);
+    fake.signInAs(writer);
+    await fake.writeLetter(id, 'heel', 'I would look after it.');
+    return writer;
+  };
+  const open = () => { fake.signInAs(me); return renderIn(fake, <LoadedPound />, { path: '/pound', settings, instance }); };
+  return { fake, me, giver, give, many, letter, open };
+}
+
+const rowOf = (id: string) => document.querySelector<HTMLElement>(`a[href="/c/${id}"]`)?.closest('li') ?? null;
+const findRow = async (id: string) => { await waitFor(() => expect(rowOf(id)).not.toBeNull()); return rowOf(id)!; };
+const write = (row: HTMLElement) => within(row).queryByRole('button', { name: /^Write a letter/u });
+const linkOf = (row: HTMLElement) => within(row).getByRole('link');
+
+async function send(name: string) {
+  const dialog = await screen.findByRole('dialog', { name: `A letter for ${name}` });
+  await userEvent.type(await within(dialog).findByRole('textbox', { name: /^Your letter/u }), 'I would look after it.');
+  await userEvent.click(within(dialog).getByRole('radio', { name: /Heel/u }));
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Send the letter' }));
+  await waitFor(() => expect(said()).toContain('Sent. The file closes'));
+  /* The dialog's own Close, at its foot: the bar's cross is named Close too. */
+  await userEvent.click(within(dialog).getAllByRole('button', { name: 'Close' }).find((b) => b.textContent === 'Close')!);
+}
+
+describe('the head', () => {
+  test('one plain sentence under the heading', async () => {
+    const w = world();
+    await w.give(w.giver, 'Spritey');
+    w.open();
+    await waitFor(() => expect(said()).toContain(INTRO));
+    expect(said()).not.toContain(CLOSED);
+  });
+
+  test('with the System off it says the Pound is closed, lists who waits and their files, and draws no button to write', async () => {
+    const w = world();
+    const one = await w.give(w.giver, 'Spritey');
+    await w.letter(one);
+    const off = world({ systemEnabled: false });
+    const two = await off.give(off.giver, 'Sprocket');
+    off.open();
+    const row = await findRow(two);
+    expect(said()).toContain(CLOSED);
+    expect(said()).not.toContain(INTRO);
+    expect(norm(row.textContent)).toContain('No letters yet');
+    expect(write(row)).toBeNull();
+  });
+});
+
+describe('the rows', () => {
+  test('each button is told apart, and nothing marks the reader\'s own row', async () => {
+    const w = world();
+    const own = await w.give(w.me, 'Spritey');
+    const theirs = await w.give(w.giver, 'Sprocket');
+    w.open();
+    const a = await findRow(own);
+    const b = await findRow(theirs);
+    expect(write(a)).toHaveAccessibleName('Write a letter for Spritey');
+    expect(write(b)).toHaveAccessibleName('Write a letter for Sprocket');
+    const shape = (row: HTMLElement, id: string, name: string) => row.outerHTML.replaceAll(id, 'ID').replaceAll(name, 'NAME');
+    expect(shape(a, own, 'Spritey')).toBe(shape(b, theirs, 'Sprocket'));
+  });
+
+  test('a file that closes while the page is open says so and loses its button, and focus moves to the name', async () => {
+    const w = world();
+    const id = await w.give(w.giver, 'Spritey');
+    await w.letter(id);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    w.open();
+    const row = await findRow(id);
+    write(row)!.focus();
+    await act(async () => { w.fake.clock.advance(25 * HOUR); await vi.advanceTimersByTimeAsync(25 * HOUR); });
+    expect(norm(row.textContent)).toContain('This file has closed. The ruling is on its way.');
+    expect(write(row)).toBeNull();
+    expect(document.activeElement).toBe(linkOf(row));
+  });
+});
+
+describe('after a letter', () => {
+  test('only that row\'s page is read again, a newcomer pushes no row out, and focus returns to its button', async () => {
+    const w = world();
+    const ids = await w.many(30);
+    w.open();
+    await findRow(ids[29]!);
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    const row = await findRow(ids[2]!);
+    const read = vi.spyOn(w.fake, 'poundPage');
+    await userEvent.click(write(row)!);
+    await send('Waiting 02');
+    await waitFor(() => expect(norm(rowOf(ids[2]!)!.textContent)).toContain('A file is open.'));
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read.mock.calls[0]![0]).not.toBeNull();
+    expect(document.querySelectorAll('li.kb-pound-row')).toHaveLength(30);
+    await waitFor(() => expect(document.activeElement).toBe(write(rowOf(ids[2]!)!)));
+  });
+
+  test('the first page read again keeps the row a newcomer pushed past its end', async () => {
+    const w = world();
+    const ids = await w.many(25);
+    w.open();
+    const row = await findRow(ids[0]!);
+    w.fake.clock.advance(60_000);
+    await w.give(w.giver, 'Newcomer');
+    w.fake.signInAs(w.me);
+    await userEvent.click(write(row)!);
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await act(async () => {});
+    expect(document.querySelectorAll('li.kb-pound-row')).toHaveLength(25);
+    expect(rowOf(ids[0]!)).not.toBeNull();
+  });
+
+  test('a character that left meanwhile goes, and focus moves to the row that took its place', async () => {
+    const w = world();
+    const ids = await w.many(3);
+    w.open();
+    const row = await findRow(ids[1]!);
+    await userEvent.click(write(row)!);
+    await screen.findByRole('dialog');
+    const writer = await w.letter(ids[1]!);
+    w.fake.closeFile(ids[1]!, 'placed', writer);
+    w.fake.signInAs(w.me);
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(rowOf(ids[1]!)).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(linkOf(rowOf(ids[0]!)!)));
+  });
+
+  test('a letter sent stays said when the read after it fails', async () => {
+    const w = world();
+    const id = await w.give(w.giver, 'Spritey');
+    w.open();
+    const row = await findRow(id);
+    await userEvent.click(write(row)!);
+    vi.spyOn(w.fake, 'poundPage').mockRejectedValue(new Error('offline'));
+    await send('Spritey');
+    await act(async () => {});
+    expect(norm(row.textContent)).toContain('A file is open. It closes');
+    expect(norm(row.textContent)).not.toContain('No letters yet');
+  });
+
+  test('the dialog keeps the words it opened with while the row under it changes', async () => {
+    const w = world();
+    const id = await w.give(w.giver, 'Spritey');
+    w.open();
+    await userEvent.click(write(await findRow(id))!);
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(await within(dialog).findByRole('textbox', { name: /^Your letter/u }), 'I would look after it.');
+    await userEvent.click(within(dialog).getByRole('radio', { name: /Heel/u }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send the letter' }));
+    await waitFor(() => expect(said()).toContain('Sent. The file closes'));
+    expect(norm(dialog.textContent)).toContain('Sent. The file closes');
+    expect(norm(rowOf(id)!.textContent)).toContain('A file is open.');
+  });
+});
+
+describe('More', () => {
+  test('a read that fails keeps the rows, says so and can be tried again; then focus goes to the first new row', async () => {
+    const w = world();
+    const ids = await w.many(30);
+    w.open();
+    await findRow(ids[29]!);
+    const read = vi.spyOn(w.fake, 'poundPage').mockRejectedValueOnce(new Error('offline'));
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    expect(said()).toContain("That didn't load.");
+    expect(document.querySelectorAll('li.kb-pound-row')).toHaveLength(25);
+    expect(document.activeElement).toBe(again);
+    await userEvent.click(again);
+    await findRow(ids[0]!);
+    expect(document.querySelectorAll('li.kb-pound-row')).toHaveLength(30);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(linkOf(rowOf(ids[4]!)!)));
+  });
+});
+
+describe('a first read that fails', () => {
+  test('says so under the heading, and Try again reads it', async () => {
+    const w = world();
+    const id = await w.give(w.giver, 'Spritey');
+    vi.spyOn(w.fake, 'poundPage').mockRejectedValueOnce(new Error('offline'));
+    w.open();
+    await screen.findByRole('heading', { name: 'The Pound' });
+    await waitFor(() => expect(said()).toContain("That didn't load."));
+    expect(said()).not.toContain('Nobody is waiting.');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    const row = await findRow(id);
+    await waitFor(() => expect(document.activeElement).toBe(linkOf(row)));
+  });
+});
+
+describe('the dark build', () => {
+  test('/pound is a glass path where the flag is lit alone', () => {
+    expect(glassPaths('dev')['/pound']).toBe('settings');
+    expect(GLASS['/pound']).toBe('settings');
+    expect(glassPaths('deployed')).not.toHaveProperty('/pound');
+  });
+
+  test('there is no page at /pound, and nothing is read', async () => {
+    const w = world();
+    await w.give(w.giver, 'Spritey');
+    mode.where = 'deployed';
+    const read = vi.spyOn(w.fake, 'poundPage');
+    w.open();
+    await waitFor(() => expect(said()).not.toBe(''));
+    expect(screen.queryByRole('heading', { name: 'The Pound' })).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+});

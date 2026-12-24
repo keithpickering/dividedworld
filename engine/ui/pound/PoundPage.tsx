@@ -1,0 +1,248 @@
+/**
+ * The Pound, a glass page at /pound under the menu's Characters (the Pound plan, Task 14): who waits for a new player, newest first, and a button to write a letter for one. Plain glass,
+ * out of character.
+ *
+ * "A response never proves a private fact": the list is the same for every account, and each row is drawn from that list alone. No row says how many letters its file has, whose the
+ * character was, that it was the reader's, or that the reader has written to it. A file says only that it is open, full or closed, and when it closes; a closing time that passes while the
+ * page is open is said by itself (useAhead), and the button goes with it.
+ *
+ * The list is read a page at a time by the server's cursor ("More"), never all of it. When the letter's dialog closes, the one page its row was on is read again, so a letter sent, a file
+ * that filled or a character that left meanwhile shows true. That read changes the rows the page has and adds none: a character given up since would push another past the page's end,
+ * which the next page no longer holds.
+ */
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { engineFlags } from '../../flags.ts';
+import { dayAndTime, figure } from '../characters/format.ts';
+import { useAhead } from '../composer/until.ts';
+import { useKayfa } from '../context.tsx';
+import type { Id, PoundCursor, PoundMask, PoundPage } from '../data/api.ts';
+import { GlassButton } from '../glass/Button.tsx';
+import { CalmRegion } from '../glass/Calm.tsx';
+import { GlassLink } from '../glass/Link.tsx';
+import { PageHead } from '../glass/PageHead.tsx';
+import { Pane } from '../glass/Pane.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
+import type { PoundDoc } from '../glass-docs.ts';
+import { SignInPrompt } from '../mini.tsx';
+import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
+import { PageTitle } from '../title.ts';
+import { WHERE } from '../where.ts';
+import { Letter } from './Letter.tsx';
+import './pound.css';
+
+const TITLE = 'The Pound';
+const OPEN = 'Characters waiting for a new player. Write a letter to ask for one.';
+const CLOSED = 'The Pound is closed right now. No letters can be sent.';
+const UNREAD = "That didn't load.";
+
+/** One page as it was read, and the cursor that began it. */
+interface Block { readonly from: PoundCursor | null; readonly masks: readonly PoundMask[] }
+
+/** The list as the page has it; `blocks` is null where the first read failed. */
+interface View { readonly doc: PoundDoc; readonly blocks: readonly Block[] | null; readonly next: PoundCursor | null; readonly loading: boolean; readonly failed: boolean }
+
+const listOf = (page: PoundPage | null) => ({ blocks: page === null ? null : [{ from: null, masks: page.masks }], next: page?.next ?? null });
+const fresh = (doc: PoundDoc): View => ({ doc, ...listOf(doc.page), loading: false, failed: false });
+
+/** The rows in order, none twice. */
+function rowsOf(blocks: readonly Block[]): readonly PoundMask[] {
+  const seen = new Set<Id>();
+  return blocks.flatMap((b) => b.masks).filter((m) => !seen.has(m.id) && seen.add(m.id));
+}
+
+/** Whether `m` stands after `last` in the server's order, newest first and then by id. */
+function after(m: PoundMask, last: PoundMask): boolean {
+  const by = Date.parse(m.since) - Date.parse(last.since);
+  return by < 0 || (by === 0 && m.id < last.id);
+}
+
+/** A page's rows as a second read of it finds them. A row the read should have held and does not has left; one past its end is kept as it was. */
+function reread(old: readonly PoundMask[], found: PoundPage): readonly PoundMask[] {
+  const now = new Map(found.masks.map((m) => [m.id, m]));
+  const last = found.masks.at(-1);
+  return old.flatMap((m) => now.get(m.id) ?? (found.next !== null && last && after(m, last) ? m : []));
+}
+
+const linkIn = (list: HTMLElement | null, id: Id) => list?.querySelector<HTMLElement>(`[data-kb-mask="${CSS.escape(id)}"] a`) ?? null;
+
+/** A row's button, which hands its focus on where it goes while focused (its file filled or closed), never to the page. */
+function Write({ name, onWrite, onGone }: { readonly name: string; readonly onWrite: () => void; readonly onGone: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  /* A layout effect's cleanup runs while the button is still on the page, so whether it has focus can still be asked. */
+  useLayoutEffect(() => {
+    const el = button.current;
+    return () => { if (el !== null && document.activeElement === el) gone.current(); };
+  }, []);
+  return <GlassButton ref={button} className="kb-pound-write" aria-label={`Write a letter for ${name}`} onClick={onWrite}>Write a letter</GlassButton>;
+}
+
+function Row({ mask, open, onWrite }: { readonly mask: PoundMask; readonly open: boolean; readonly onWrite: () => void }) {
+  const link = useRef<HTMLSpanElement>(null);
+  const ahead = useAhead(mask.file?.closesAt);
+  const file = mask.file;
+  const closes = file === null ? null : <time dateTime={file.closesAt}>{dayAndTime(file.closesAt)}</time>;
+  return (
+    <Pane as="li" cut="panel" className="kb-pound-row" data-kb-mask={mask.id}>
+      <div className="kb-pound-who">
+        <h2 className="kb-pound-name"><span ref={link}><GlassLink to={`/c/${mask.id}`}>{mask.name}</GlassLink></span></h2>
+        {mask.tagline !== '' && <p className="kb-pound-tagline">{mask.tagline}</p>}
+        <p className="kb-pound-facts">
+          <span>Standing {figure(mask.standing)}</span>{' '}
+          <span>Waiting since <time dateTime={mask.since}>{dayAndTime(mask.since)}</time></span>
+        </p>
+        <p className="kb-pound-file">
+          {file === null ? 'No letters yet'
+            : !ahead ? 'This file has closed. The ruling is on its way.'
+              : file.full ? <>This file is full. It closes {closes}.</>
+                : <>A file is open. It closes {closes}.</>}
+        </p>
+      </div>
+      {open && (file === null || (ahead && !file.full)) && <Write name={mask.name} onWrite={onWrite} onGone={() => link.current?.querySelector('a')?.focus()} />}
+    </Pane>
+  );
+}
+
+export function PoundScreen({ doc }: { readonly doc: ScreenDoc<PoundDoc> }) {
+  if (!engineFlags.lit('the-pound', WHERE)) return null;
+  if (isSignedOutDoc(doc)) return <div className="kb-pound"><CalmRegion className="kb-pound-none"><PageTitle page={TITLE} /><SignInPrompt /></CalmRegion></div>;
+  return <PoundList doc={doc} />;
+}
+
+function PoundList({ doc }: { readonly doc: PoundDoc }) {
+  const { api, settings } = useKayfa();
+  const [view, setView] = useState<View>(() => fresh(doc));
+  /* A new document (a reload the router made) starts the page over. */
+  if (view.doc !== doc) setView(fresh(doc));
+  /* The row whose letter is open, as it was when its button was pressed, so no read under the dialog changes what it says. */
+  const [writing, setWriting] = useState<{ readonly mask: PoundMask; readonly from: PoundCursor | null } | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const none = useRef<HTMLParagraphElement>(null);
+  /* One generation for each page, by where it begins, so a newer read of it, a new document or an unmount drops an older one's answer. */
+  const gens = useRef(new Map<string, number>());
+  const life = useRef(0);
+  useEffect(() => () => { life.current++; }, [doc]);
+  const reading = useRef(false);
+  /* Where focus goes once the rows a read brought are drawn: a row's name, or the line above the list where no row is left (null). */
+  const [focus, setFocus] = useState<{ readonly id: Id | null } | null>(null);
+  useLayoutEffect(() => {
+    if (focus === null) return;
+    (focus.id === null ? none.current : linkIn(list.current, focus.id))?.focus();
+    setFocus(null);
+  }, [focus]);
+
+  const rows = view.blocks === null ? [] : rowsOf(view.blocks);
+  /* The rows as last drawn, for a read that lands after a newer render than the one that asked for it. */
+  const drawn = useRef(rows);
+  drawn.current = rows;
+
+  const bump = (from: PoundCursor | null) => {
+    const key = from === null ? '' : `${from.at} ${from.id}`;
+    const gen = (gens.current.get(key) ?? 0) + 1;
+    gens.current.set(key, gen);
+    return () => gens.current.get(key) === gen;
+  };
+
+  /** Reads the page after the last one, or the first where it was not read. */
+  const more = async () => {
+    if (reading.current) return;
+    reading.current = true;
+    const from = view.blocks === null ? null : view.next;
+    const mine = life.current;
+    setView((v) => ({ ...v, loading: true }));
+    try {
+      const page = await api.poundPage(from);
+      if (mine !== life.current) return;
+      const had = new Set(drawn.current.map((m) => m.id));
+      /* The button goes with the last page: focus is on the first row it brought, or the last row where it brought none. */
+      if (page.next === null) setFocus({ id: (page.masks.find((m) => !had.has(m.id)) ?? drawn.current.at(-1))?.id ?? null });
+      setView((v) => ({ ...v, blocks: [...(v.blocks ?? []), { from, masks: page.masks }], next: page.next, loading: false, failed: false }));
+    } catch {
+      if (mine === life.current) setView((v) => ({ ...v, loading: false, failed: true }));
+    } finally {
+      reading.current = false;
+    }
+  };
+
+  /** Reads the page that began at `from` again, after its letter's dialog closed. A read that fails leaves the rows as they are. */
+  const again = async (from: PoundCursor | null) => {
+    const current = bump(from);
+    const mine = life.current;
+    let found: PoundPage;
+    try {
+      found = await api.poundPage(from);
+    } catch {
+      return;
+    }
+    if (mine !== life.current || !current()) return;
+    const was = drawn.current;
+    const held = document.activeElement?.closest<HTMLElement>('[data-kb-mask]')?.dataset.kbMask;
+    setView((v) => {
+      if (v.blocks === null) return v;
+      const last = v.blocks.at(-1)?.from === from;
+      return { ...v, blocks: v.blocks.map((b) => (b.from === from ? { from, masks: reread(b.masks, found) } : b)), next: last && found.next === null ? null : v.next };
+    });
+    /* The row with focus has left: focus goes to the row that took its place. */
+    const at = was.findIndex((m) => m.id === held);
+    if (at < 0) return;
+    const block = view.blocks?.find((b) => b.from === from);
+    const stays = new Set(block ? reread(block.masks, found).map((m) => m.id) : []);
+    const leaves = (m: PoundMask) => block?.masks.some((x) => x.id === m.id) === true && !stays.has(m.id);
+    if (!leaves(was[at]!)) return;
+    const next = was.slice(at + 1).find((m) => !leaves(m)) ?? was.slice(0, at).reverse().find((m) => !leaves(m));
+    setFocus({ id: next?.id ?? null });
+  };
+
+  /** A letter was taken: its row says a file is open now, whatever the read after it finds. */
+  const sent = (id: Id, from: PoundCursor | null, closesAt: string) => {
+    bump(from);
+    setView((v) => ({ ...v, blocks: v.blocks?.map((b) => ({ ...b, masks: b.masks.map((m) => (m.id === id && m.file === null ? { ...m, file: { closesAt, full: false } } : m)) })) ?? null }));
+  };
+
+  const write = (mask: PoundMask) => setWriting({ mask, from: view.blocks?.find((b) => b.masks.some((m) => m.id === mask.id))?.from ?? null });
+  /*
+   * The page to read again, asked for from an effect and not the press: the dialog gives focus back as it closes (modal.tsx), and a read that answered before that would find focus
+   * nowhere, then leave it on a button it is about to take away.
+   */
+  const [closed, setClosed] = useState<{ readonly from: PoundCursor | null } | null>(null);
+  useEffect(() => {
+    if (closed !== null) void again(closed.from);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each close, with the rows as that render has them
+  }, [closed]);
+  const close = () => {
+    setClosed({ from: writing!.from });
+    setWriting(null);
+  };
+
+  const unread = view.blocks === null;
+  return (
+    <div className="kb-pound">
+      <PageHead title={TITLE} />
+      <CalmRegion as="p" className="kb-pound-lead">{settings.systemEnabled ? OPEN : CLOSED}</CalmRegion>
+      {rows.length === 0 && !unread && view.next === null && <CalmRegion className="kb-pound-none"><p ref={none} tabIndex={-1}>Nobody is waiting.</p></CalmRegion>}
+      {rows.length > 0 && (
+        <CalmRegion>
+          <ul ref={list} className="kb-pound-list">
+            {rows.map((m) => <Row key={m.id} mask={m} open={settings.systemEnabled} onWrite={() => write(m)} />)}
+          </ul>
+        </CalmRegion>
+      )}
+      {(unread || view.next !== null) && (
+        <CalmRegion className="kb-pound-more">
+          {/* Mounted before it holds anything, so what lands in it is read out. */}
+          <div role="status">{(unread || view.failed) && <RefusalLine className="kb-pound-failure">{UNREAD}</RefusalLine>}</div>
+          {/* One button for More and for trying again, so focus stays on it through both. */}
+          <GlassButton busy={view.loading} onClick={() => void more()}>{unread || view.failed ? 'Try again' : 'More'}</GlassButton>
+        </CalmRegion>
+      )}
+      {writing !== null && (
+        <Letter
+          key={writing.mask.id} character={writing.mask.id} mask={writing.mask} onClose={close}
+          onSent={(closesAt) => sent(writing.mask.id, writing.from, closesAt)}
+          returnFocusTo={() => linkIn(list.current, writing.mask.id) ?? list.current?.querySelector<HTMLElement>('a') ?? none.current}
+        />
+      )}
+    </div>
+  );
+}

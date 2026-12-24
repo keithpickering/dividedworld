@@ -706,7 +706,7 @@ describe('the welcome', () => {
     expect(within(menu).getByRole('link', { name: 'Back to the board' })).toBeInTheDocument();
     const { copy } = instanceUi;
     /* The tabs are the menu's one list (engine/ui/glass/menu.ts), not a second copy of it. */
-    const tabs = menuEntries({ market: copy.marketName, vending: copy.shopName, trading: copy.tradingPostName }, false).map((e) => e.label);
+    const tabs = menuEntries({ market: copy.marketName, vending: copy.shopName, trading: copy.tradingPostName }, false, true).map((e) => e.label);
     expect(tabs.length).toBeGreaterThan(1);
     for (const tab of tabs) expect(await within(menu).findByRole('link', { name: new RegExp(`^${tab}`, 'iu') })).toBeInTheDocument();
   });

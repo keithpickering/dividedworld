@@ -8,6 +8,8 @@ export interface GlassNav {
   /** The player's Alerts: what happened to their characters, and what is new in the game. */
   readonly alerts: string;
   readonly characters: string;
+  /** The Pound, the second page under the menu's Characters; a deployed build draws no link to it while it is dark. */
+  readonly pound: string;
   /** The season page: Rankings and News. `/rankings` and `/standings` open it. */
   readonly season: string;
   readonly log: string;
@@ -43,6 +45,7 @@ export const GLASS_NAV: GlassNav = {
   alerts: '/alerts',
   vending: '/vending',
   characters: '/characters',
+  pound: '/pound',
   season: '/season',
   log: '/log',
   guide: '/guide',

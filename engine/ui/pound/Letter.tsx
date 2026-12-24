@@ -33,6 +33,10 @@ export interface LetterProps {
   readonly onClose: () => void;
   /** The character's row on the Pound page, so that nothing is read twice. */
   readonly mask?: PoundMask;
+  /** Told once a letter is taken, with when its file closes, so the page under the dialog can say so whatever its next read finds. */
+  readonly onSent?: (closesAt: string) => void;
+  /** Where focus goes on close when the control that opened the dialog has left the page. */
+  readonly returnFocusTo?: () => HTMLElement | null;
 }
 
 export function Letter(props: LetterProps) {
@@ -70,12 +74,12 @@ function useFound(character: Id, mask: PoundMask | undefined) {
   return { found: given ? { name: mask.name, mask } : read, retry: useCallback(() => setTries((n) => n + 1), []) };
 }
 
-function LetterDialog({ character, onClose, mask }: LetterProps) {
+function LetterDialog({ character, onClose, mask, onSent, returnFocusTo }: LetterProps) {
   const { found, retry } = useFound(character, mask);
   const name = found === null || found === 'failed' ? null : found.name;
   return (
-    <Overlay title={name === null ? 'A letter' : `A letter for ${name}`} kicker="The Pound" surface="characters" onClose={onClose}>
-      <LetterBody character={character} found={found} retry={retry} onClose={onClose} />
+    <Overlay title={name === null ? 'A letter' : `A letter for ${name}`} kicker="The Pound" surface="characters" onClose={onClose} returnFocusTo={returnFocusTo}>
+      <LetterBody character={character} found={found} retry={retry} onClose={onClose} onSent={onSent} />
     </Overlay>
   );
 }
@@ -83,7 +87,7 @@ function LetterDialog({ character, onClose, mask }: LetterProps) {
 type Missing = 'class' | 'blank' | 'long';
 const MISSING: Readonly<Record<Missing, string>> = { class: 'Pick a class.', blank: 'Write your letter first.', long: `A letter is at most ${LETTER_MAX} characters.` };
 
-function LetterBody({ character, found, retry, onClose }: { readonly character: Id; readonly found: Found | 'failed' | null; readonly retry: () => void; readonly onClose: () => void }) {
+function LetterBody({ character, found, retry, onClose, onSent }: { readonly character: Id; readonly found: Found | 'failed' | null; readonly retry: () => void; readonly onClose: () => void; readonly onSent?: (closesAt: string) => void }) {
   const { api, instance, settings } = useKayfa();
   const { characters, loaded, refresh, session, sessionKnown } = usePlayer();
   /* The reader's own characters, which say whether a slot is free: unread until the session is. */
@@ -142,8 +146,10 @@ function LetterBody({ character, found, retry, onClose }: { readonly character: 
     setBusy(true);
     try {
       const answer = await api.writeLetter(character, cls!, body);
-      if (answer.ok) setSent(answer.value.closesAt);
-      else setRefusal(answer.error);
+      if (answer.ok) {
+        setSent(answer.value.closesAt);
+        onSent?.(answer.value.closesAt);
+      } else setRefusal(answer.error);
       /* The price has left the wallet, or may have. */
       if (answer.ok || answer.uncertain) await readBack(refresh);
     } catch {
