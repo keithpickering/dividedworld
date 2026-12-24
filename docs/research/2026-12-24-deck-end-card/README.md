@@ -32,13 +32,14 @@ Minimal Green shows its boards bar at its foot, since its banner alone is black.
 Hot Debate's fire on the site is adapted from a work under CC BY-SA 3.0, and whether its share-alike terms would reach a film is not a question to
 leave open. The owner chose flames of the film's own, with "that webby 90s-00s gif look if so - not necessarily low resolution, but something
 more like real simulated fluid". `instances/divided-world/ui/deck/flames.py` simulates burning gas and writes `flames.png` beside it: 36 frames, one above another with
-the first at the top, each 640 by 200 (and its two edge rows drawn twice), 30 a second, on black, in 64 colors, and joining at the sides. It takes nothing from the site's fire. The same
+the first at the top, each 640 by 200 (202 in the file, its top and bottom rows drawn twice), 30 a second, on black, in 64 colors, and joining at the sides. It takes nothing from the site's fire. The same
 versions of numpy, scipy and pillow give the same bytes. `end-card-own-flames.mp4` is the card with them: a frame's pixel is one of 1920, so the
 fire is 200 high there, 80 of the banner's, and its first frame is at 0.86 s, as Hot Debate opens.
 
 The mock-ups with the earlier fire (`end-card-skins.mp4`, `end-card-skins.webp` and `skins/fire.png`) are kept as the record of what was approved, and are
-no part of the film. Their fire is adapted from Nevit Dilmen's "Animated fire" under CC BY-SA 3.0, on the same license, as
-`instances/divided-world/ui/themes/hot-debate/CREDITS.md` says of the site's.
+no part of the film. Their fire is adapted from "Animated fire" by Nevit Dilmen, 2008 (https://commons.wikimedia.org/wiki/File:Animated_fire_by_nevit.gif),
+under CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), and is offered under that same license. Changes: the site's own adaptation of it
+(`instances/divided-world/ui/themes/hot-debate/CREDITS.md`), its 24 frames enlarged 2.5 times and put in one strip.
 
 ## The order, changed
 

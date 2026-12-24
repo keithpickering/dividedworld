@@ -106,7 +106,7 @@ test('the flames in skins.css are the strip\'s own: a frame to each step, and th
   const to = Number(/background-position-y: -([\d.]+)px/.exec(css)![1]);
   const scale = width! / png.readUInt32BE(16), pitch = (png.readUInt32BE(20) / steps!) * scale;
   expect(ms! / steps!).toBeCloseTo(1000 / 30);
-  /* They start as their banner opens, wherever it is in the order. */
+  /* They start as their banner opens, wherever it is in the order, and `both` holds the last frame. */
   expect(/animation: kb-deck-skin-fire .* (calc\(.*\)) both;/.exec(css)![1]).toBe(/animation: kb-deck-skin-open .* (calc\(.*\)) both/.exec(css)![1]);
   /* A frame's first row is its second drawn twice, so a frame starts one row in. */
   expect(from).toBeCloseTo(scale);
@@ -122,7 +122,9 @@ test('nothing in it is the theme\'s own fire, which is another\'s work', () => {
   document.documentElement.style.setProperty('--kb-banner-art-moving', 'url("fire.gif")');
   document.documentElement.style.setProperty('--kb-banner-art-still', 'url("fire-still.png")');
   try {
-    for (const b of root.querySelectorAll('.kb-banner')) {
+    const banners = root.querySelectorAll('.kb-banner');
+    expect(banners).toHaveLength(SKINS.length);
+    for (const b of banners) {
       for (const art of ['moving', 'still']) expect(getComputedStyle(b).getPropertyValue(`--kb-banner-art-${art}`).trim(), art).toBe('none');
     }
   } finally {
