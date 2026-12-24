@@ -226,6 +226,28 @@ begin
   end loop;
 end $$;
 
+-- ---- #2508: a ruling that does not lengthen a ban is told to the player who appealed, and not to whoever holds the character now ----
+do $$
+declare
+  a uuid := pg_temp.who('a'); b uuid := pg_temp.who('b');
+  t uuid := tests.thread('Mv shorter');
+  m uuid; hit jsonb; ap uuid; verdict text; i integer; closed jsonb;
+begin
+  foreach verdict in array array['reduced', 'overturned', 'upheld'] loop
+    update wallets set balance = 500 where account = a;
+    m := pg_temp.mask(a, 'S ' || verdict);
+    for i in 1..3 loop hit := infract(m, 'moderate', tests.post(m, t, 'bad ' || i), 'mv-m1'); end loop;
+    perform tests.become(a);
+    ap := (open_appeal(m, (hit ->> 'ban')::uuid, 'No.') ->> 'appeal')::uuid;
+    perform tests.unbecome();
+    perform move_mask(m, b, ap, clock_timestamp());
+    perform pg_temp.quiet();
+    closed := close_appeal(ap, verdict, 'So be it.');
+    perform pg_temp.expect(closed ->> 'verdict' = verdict and pg_temp.alerts_of(a, 'ruling', 'appealAnswered') = 1, format('%s: the appellant hears once: %s', verdict, closed));
+    perform pg_temp.expect(pg_temp.alerts_of(b, 'ruling') = 0, format('a ban %s was told to the character''s new player', verdict));
+  end loop;
+end $$;
+
 -- ---- #2457: a retired character is not moved ----
 do $$
 declare
@@ -323,6 +345,14 @@ begin
   insert into acts (character, kind, thread, target_act_id, payload) values (m, 'take_back', t, p2, jsonb_build_object('set', s2::text));
   why := pg_temp.said(format('select take_back(%L, %L, %L)', a, m, s2));
   perform pg_temp.expect(why = plays, 'A, a back that is over: ' || coalesce(why, 'it was taken'));
+  -- Nor is one whose time has passed: it is not said to end on a date behind it.
+  set constraints all immediate;
+  set constraints all deferred;
+  alter table face_down disable trigger face_down_no_update;
+  update face_down f set ends_at = now() - interval '1 day' where f.play = s;
+  alter table face_down enable always trigger face_down_no_update;
+  why := pg_temp.said(format('select take_back(%L, %L, %L)', a, m, s));
+  perform pg_temp.expect(why = plays, 'A, a back whose time has passed: ' || coalesce(why, 'it was taken'));
 end $$;
 
 -- ---- The log's duel line: the log says since when the caller has held each character that was ever away ----
