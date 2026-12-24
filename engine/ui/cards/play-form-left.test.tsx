@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { landsOn, ok, type CardRules, type Reach } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
-import type { Act, Answer, Id } from '../data/api.ts';
+import { LOST_ANSWER, type Act, type Answer, type Id } from '../data/api.ts';
 import { createFake } from '../data/fake.ts';
 import { Frame } from '../frame/Frame.tsx';
 import { hudKey, usePlayer, type Player } from '../player.tsx';
@@ -266,6 +266,22 @@ describe('a left play that did not land is said in a notice', () => {
     expect(document.activeElement).toBe(focused);
     await p.user.click(within(notices()[0]!).getByRole('button', { name: 'Dismiss' }));
     await waitFor(() => expect(notices()).toHaveLength(0));
+  });
+
+  test.each([
+    ['the client\'s own words for no answer', LOST_ANSWER, 'No answer came back for your Note', ''],
+    ['the server\'s words, which are an answer', 'the server had a problem', 'Your Note may not have gone through', 'The server had a problem. '],
+  ])('an uncertain answer with %s', async (_what, error, line, why) => {
+    const p = await page();
+    const dialog = await form(p, 'note', 'theirs');
+    const button = within(dialog).getByRole('button', { name: 'Play as Pipewrench' });
+    await waitFor(() => expect(button).toBeEnabled());
+    let give!: (a: Answer<Act>) => void;
+    vi.spyOn(p.fake, 'playCard').mockImplementationOnce(() => new Promise((r) => { give = r as never; }) as never);
+    await p.user.click(button);
+    await p.user.keyboard('{Escape}');
+    await act(async () => { give({ ok: false, error, uncertain: true }); await new Promise((r) => setTimeout(r, 60)); });
+    expect(lines()).toEqual([[line, `${why}Your play is not on Gloomba's post #1 yet. Look there before you play it again.`]]);
   });
 
   test('a target that could not be read is said as that', async () => {

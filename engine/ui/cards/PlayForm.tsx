@@ -35,7 +35,7 @@ import { isPost } from '../../rules/types.ts';
 import { casterMessage, castOnPost, cuttable, decideSet, gearNotFreeWords, giftHand, giftProblem, MESSAGE_MOST, playOf, withheld, type CardEffect, type CardRules, type CardTarget, type Gift } from '../../rules/cards.ts';
 import { rewindConfig } from '../../rules/rewind.ts';
 import { useKayfa } from '../context.tsx';
-import type { Act, Id, PostPlaysRead } from '../data/api.ts';
+import { LOST_ANSWER, type Act, type Id, type PostPlaysRead } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Choice } from '../glass/Choice.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
@@ -426,7 +426,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       onPlayed(); return;
     }
     setAgain(true);
-    if (left()) onUntold?.({ how: 'unanswered', looked });
+    if (left()) onUntold?.({ how: 'unanswered', looked, why: words === null || words === LOST_ANSWER ? null : sentence(words, names) });
     setRefusal(`${words === null ? 'No answer came back.' : sentence(words, names)} ${looked ? `Your play is not on the ${beyond?.reach ?? 'post'} yet.` : `The ${beyond?.reach ?? 'post'} could not be checked for it.`} Press “${verb} again anyway” to ${verb.toLowerCase()} it again.`);
   };
 
