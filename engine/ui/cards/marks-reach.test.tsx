@@ -197,6 +197,11 @@ describe('how far the marks reach over a post\'s area', () => {
     const stop = watchReach(strip, area);
     resized(area);
     expect(reach(area)).toBe('80px');
+    /* With no laid-out width to read there is no scale to take off. */
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(0);
+    resized(area);
+    expect(reach(area)).toBe('190px');
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
     stop();
     /* A thread's own area never scales: one whose box is another width is turned (a camera's roll), and is read as it is drawn. */
     area.removeAttribute('data-kb-marks-under');

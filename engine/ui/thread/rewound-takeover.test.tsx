@@ -187,6 +187,10 @@ describe('a takeover drawn from a rewind’s picture', () => {
     expect(store.present(), 'nobody pressed anything about it').toBe('play-a');
     act(() => { store.showPresent(null); });
     expect(store.present()).toBeNull();
+    /* Another post's present takes the place of one that is shown. */
+    act(() => { store.showPresent('play-a'); store.showPresent('play-b'); });
+    expect(store.present()).toBe('play-b');
+    act(() => { store.showPresent(null); });
     /* One shown since goes with its own Lens, as ever. */
     act(() => { store.toggle(lens('b')); store.showPresent('play-b'); store.close(); });
     expect(store.present()).toBeNull();
