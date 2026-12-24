@@ -14,8 +14,12 @@
  * the write, or PostgREST's own error answer to it (a refused statement), is the BROKE words (500, `sent: false`); any other throw while the
  * write is in flight is the lost-answer words (503, it may have landed); a throw building the
  * broadcasts after the write returned keeps the write's own answer with no broadcasts, logged.
+ *
+ * A press that carries an id (`request`, for an action of ONCE) is written through a claim (act_once, act_once_for), which runs the
+ * write once however often it is sent. One sent again (`again`) is first looked up, and a refusal of it is said only once
+ * settle_request has closed the id, since the first copy may have landed and be what the rules now refuse it for.
  */
-import { decide } from '../../../engine/rules/actions.ts';
+import { ONCE, decide, type Decision } from '../../../engine/rules/actions.ts';
 import { hintFor, windowStart, type HintSettings, type QuadrantCounts } from '../../../engine/rules/hints.ts';
 import { casterMessage, gearNotFreeWords, giftNotHeldKey, giftNotHeldWords, giftProblem, refusalTime, decideDraw, decidePlay, decideSet, decideUse, decideWash, effectsOnTarget, postTarget, type CardEffect, type CardRules, type SetConditions, type CardTarget, type EffectsAbove, type PostTarget, type Reach } from '../../../engine/rules/cards.ts';
 import { forgedList, forgedSet } from '../../../engine/bbcode/quoted.ts';
@@ -39,6 +43,8 @@ export interface ActionAnswer {
    * verify_jwt off anyone reaches this function, and what an action does after the answer is the service's work.
    */
   readonly nobodyNamed?: true;
+  /** The answer kept for a press whose first copy landed: what follows an action followed that copy, so nothing follows this. */
+  readonly landed?: true;
 }
 
 /** The one signed-out answer; compared by identity, which no database answer can share. */
@@ -184,7 +190,9 @@ const REPEATABLE = new Set(['whoami', 'card_target', 'card_target_reach', 'card_
   // What a post shows in its content area (0456), which a draw's frame is held to: a read of the post's versions, its signature and its poll, never an owner.
   'surface_frame_of',
   // The forged-quote verdict of a body (0393): a read of the posts' versions as they stand, which an edit's new words are mapped against.
-  'quote_forged']);
+  'quote_forged',
+  // A press's claim (0570), which a second send finds and runs nothing; the look for its answer writes nothing, and settling again says the same.
+  'act_once', 'act_once_for', 'request_answer', 'settle_request']);
 export const SAFE_TO_REPEAT = (fn: string): boolean => REPEATABLE.has(fn);
 
 /** The act function's two connections: as the player, and as the service; each sends a write once. */
@@ -201,6 +209,7 @@ const NO_ACCOUNT = '28000';
 const NOT_RUN_WORDS = 'it did not go through; try again';
 const LOST_ANSWER_WORDS = 'no answer came back, so this may have gone through: look before you try again';
 const BROKE_WORDS = 'something went wrong. Try again';
+const LOST: ActionAnswer = { status: 503, body: { error: LOST_ANSWER_WORDS } };
 
 const refused = (field: string, why: string): ActionAnswer => ({ status: 400, body: { field, error: why } });
 
@@ -292,10 +301,76 @@ async function placesOfEdit(service: Db, post: string, body: string): Promise<Ro
 /** The actions that are new with the Pound, refused as no action at all while it is dark (engine/flags.ts). */
 const POUND_ACTIONS: readonly unknown[] = ['giveUp', 'reclaim', 'writeLetter'];
 
+/** The answer a refusal meant for a player gets, in its own words; null for any other failure. */
+function refusalOf(e: unknown, instance: Instance, args: Readonly<Record<string, unknown>>): ActionAnswer | null {
+  const barred = barredAnswer(e);
+  if (barred) return barred;
+  if (!(e instanceof DatabaseError) || e.hint !== REFUSAL_HINT) return null;
+  // The database holds no gear names, so it refuses a wrap of a gear that is not free by the gear's key; the instance's name for it is said in the engine's words.
+  const gear = typeof args.gift_gear === 'string' ? instance.gear.find((g) => g.key === args.gift_gear) : undefined;
+  const wrapped = typeof args.gift_card === 'string' ? instance.cards.find((c) => c.key === args.gift_card) : undefined;
+  const reason = gear !== undefined && e.reason === `You hold no free ${gear.key}` ? gearNotFreeWords(gear.name)
+    : wrapped !== undefined && e.reason === giftNotHeldKey(wrapped.key) ? giftNotHeldWords(wrapped.name) : e.reason;
+  const answer: ActionAnswer = { status: e.status >= 400 && e.status < 500 ? e.status : 400, body: { error: reason, code: e.code } };
+  // 28000: the SQL function found no account behind the session (0002, 0005, 0009 raise it so).
+  return e.code === NO_ACCOUNT ? { ...answer, nobodyNamed: true } : answer;
+}
+
+/** What tells one press's request from another's: a hash of everything it says but the id and `again`, whatever order its keys are in. */
+async function digestOf(request: Row): Promise<string> {
+  const { request: _id, again: _again, ...said } = request;
+  const sorted = JSON.stringify(said, (_key, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, (v as Row)[k]])) : v));
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sorted));
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** A press's id and the digest of what it asked: what its write is claimed under. */
+interface Press { readonly request: string; readonly digest: string }
+
 export async function runAction(dbs: { player: Db; service: Db }, instance: Instance, request: unknown, where: Where = WHERE): Promise<ActionAnswer> {
-  const dark = !engineFlags.lit('the-pound', where) && POUND_ACTIONS.includes((request as Row | null)?.action);
+  const r = request as Row | null;
+  const dark = !engineFlags.lit('the-pound', where) && POUND_ACTIONS.includes(r?.action);
   const decision = decide(dark ? {} : request, instance);
+  const id = r?.request;
+  if (dark || id === undefined || id === null || !ONCE.has(r!.action as string)) return carryOut(dbs, instance, decision, null);
+  if (typeof id !== 'string' || !UUID.test(id)) return { ...refused('request', 'is not an id'), nobodyNamed: true };
+  const press: Press = { request: id, digest: await digestOf(r!) };
+  if (r!.again !== true) return carryOut(dbs, instance, decision, press);
+  // A press sent again is looked up before anything is decided: the first copy may have spent the card or filled the post.
+  try {
+    const held = await dbs.player.rpc<{ answer: unknown } | null>('request_answer', { ...press });
+    if (held) return { status: 200, body: held.answer, landed: true };
+  } catch (e) {
+    if (sessionRefused(e)) return SIGN_IN;
+    const refusal = refusalOf(e, instance, {});
+    if (refusal) return refusal;
+    // Nothing is written on a look that failed, and nothing says so: the first copy may have landed.
+    console.error('act failed', 'request_answer', e);
+    return LOST;
+  }
+  const out = await carryOut(dbs, instance, decision, press);
+  // Only a refusal is settled: not a failure, not a session that is refused (401), and not the database finding no account (nobodyNamed on a decided action).
+  if (out.status < 400 || out.status >= 500 || out.status === 401 || (decision.ok && out.nobodyNamed)) return out;
+  // Closing the id is what makes the refusal the last word; where the first copy landed meanwhile, the closing says so.
+  try {
+    const settled = await dbs.player.rpc<{ did: string; answer?: unknown }>('settle_request', { request: id });
+    return settled.did === 'landed' ? { status: 200, body: settled.answer, landed: true } : out;
+  } catch (e) {
+    if (sessionRefused(e)) return SIGN_IN;
+    console.error('act failed', 'settle_request', e);
+    return LOST;
+  }
+}
+
+/** A decided action, read for and written; under a press's claim where it has one. */
+async function carryOut(dbs: { player: Db; service: Db }, instance: Instance, decision: Decision, press: Press | null): Promise<ActionAnswer> {
   if (!decision.ok) return { ...refused(decision.field, decision.why), nobodyNamed: true };
+  // The one write an action makes. Claimed, it goes to the function that runs it once, for the account named where the service writes it, and answers what the write did.
+  const written = async (db: Db, fn: string, args: Readonly<Record<string, unknown>>, who?: string): Promise<unknown> => {
+    if (!press) return db.rpc<unknown>(fn, args);
+    const claim = { ...press, call: fn, args };
+    return (await db.rpc<{ answer: unknown }>(who === undefined ? 'act_once' : 'act_once_for', who === undefined ? claim : { who, ...claim })).answer;
+  };
   // Set immediately before a write's own call: a transport failure with it still false came from a read that ran first, so no write was sent.
   let writing = false;
   try {
@@ -310,7 +385,7 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
         if (surface_places.length > 0) args = { ...args, surface_places };
       }
       writing = true;
-      const body = await dbs.player.rpc<unknown>(decision.rpc, args).catch((e) => { if (sessionRefused(e)) return SIGN_IN; throw e; });
+      const body = await written(dbs.player, decision.rpc, args).catch((e) => { if (sessionRefused(e)) return SIGN_IN; throw e; });
       if (body === SIGN_IN) return SIGN_IN;
       return { status: 200, body, broadcasts: liveAfterWrite(decision.rpc, body) };
     }
@@ -452,30 +527,20 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
       }
     }
     writing = true;
-    const body = await dbs.service.rpc<unknown>(rpc, args);
+    const body = await written(dbs.service, rpc, args, who as string);
     return { status: 200, body, broadcasts: liveAfterWrite(rpc, body, decision.args) };
   } catch (e) {
-    const barred = barredAnswer(e);
-    if (barred) return barred;
-    if (e instanceof DatabaseError && e.hint === REFUSAL_HINT) {
-      // The database holds no gear names, so it refuses a wrap of a gear that is not free by the gear's key; the instance's name for it is said in the engine's words.
-      const gear = typeof decision.args.gift_gear === 'string' ? instance.gear.find((g) => g.key === decision.args.gift_gear) : undefined;
-      const wrapped = typeof decision.args.gift_card === 'string' ? instance.cards.find((c) => c.key === decision.args.gift_card) : undefined;
-      const reason = gear !== undefined && e.reason === `You hold no free ${gear.key}` ? gearNotFreeWords(gear.name)
-        : wrapped !== undefined && e.reason === giftNotHeldKey(wrapped.key) ? giftNotHeldWords(wrapped.name) : e.reason;
-      const answer: ActionAnswer = { status: e.status >= 400 && e.status < 500 ? e.status : 400, body: { error: reason, code: e.code } };
-      // 28000: the SQL function found no account behind the session (0002, 0005, 0009 raise it so).
-      return e.code === NO_ACCOUNT ? { ...answer, nobodyNamed: true } : answer;
-    }
+    const refusal = refusalOf(e, instance, decision.args);
+    if (refusal) return refusal;
     // The answer was lost, and the write may have committed: said so, never "it failed".
     if (e instanceof TransportError) {
       // Certainly not made: a read before the write failed, or every attempt at the write was a 503. Sending again cannot duplicate.
       if (!writing || e.ran === 'never') return { status: 503, body: { error: NOT_RUN_WORDS, sent: false } };
-      return { status: 503, body: { error: LOST_ANSWER_WORDS } };
+      return LOST;
     }
     console.error('act failed', decision.rpc, e);
     // PostgREST's own error answer is a refused statement, which rolled back; any other throw with the write in flight, an answer that could not be read included, may have landed.
-    if (writing && (!(e instanceof DatabaseError) || e instanceof UnreadableAnswer)) return { status: 503, body: { error: LOST_ANSWER_WORDS } };
+    if (writing && (!(e instanceof DatabaseError) || e instanceof UnreadableAnswer)) return LOST;
     // Nothing was written, so it says so: the screen keeps what the player typed and "Try again" is true (#1313).
     return { status: 500, body: { error: BROKE_WORDS, sent: false } };
   }
@@ -572,8 +637,8 @@ export async function handleAction(o: {
   readonly where?: Where;
 }): Promise<ActionAnswer> {
   const out = await runAction(o.dbs, o.instance, o.body, o.where);
-  // A request that named no account schedules nothing (ActionAnswer.nobodyNamed says why).
-  if (out.nobodyNamed) return out;
+  // A request that named no account schedules nothing, nor does a press that had landed already (ActionAnswer says why of each).
+  if (out.nobodyNamed || out.landed) return out;
   // A reaction that was written may have earned its Act's player a hint; read from the answer's own Act, after the answer.
   const decision = decide(o.body, o.instance);
   const reacted = out.status === 200 && decision.ok && decision.rpc === 'react' && typeof (out.body as Row | null)?.act === 'string' ? (out.body as Row).act as string : null;

@@ -1,0 +1,234 @@
+// The builder's tests of One press happens once, Task 2 (docs/plans/2026-12-24-one-press-plan.md): every write path goes through the claim, and a
+// press sent again is never told a refusal or a "nothing was sent" that the first copy could belie.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { REFUSAL_HINT, SAFE_TO_REPEAT, handleAction, runAction } from './core.ts';
+import { BARRED_HINT, DatabaseError, TransportError, UnreadableAnswer, type Db } from '../_shared/rpc.ts';
+import { instance } from '../_shared/instance.ts';
+import { LOST_ANSWER } from '../../../engine/ui/data/api.ts';
+
+const id = '11111111-1111-4111-8111-111111111111';
+const target = '22222222-2222-4222-8222-222222222222';
+const account = '33333333-3333-4333-8333-333333333333';
+const thread = '44444444-4444-4444-8444-444444444444';
+const press = 'abcdefab-cdef-4abc-8def-abcdefabcdef';
+
+const dab = { strokes: [{ width: 0.012, aspect: 1, points: [[0.505, 0.505]] }] };
+const strokes = (i: unknown) => ({ ok: true as const, value: { strokes: (i as { strokes: never[] }).strokes, payload: { strokes: (i as { strokes: unknown[] }).strokes } } });
+const cuts = () => ({ ok: true as const, value: { cuts: [], payload: { cuts: [] } } });
+const base = instance.cards.find((c) => c.key === 'whoops')!;
+const wall = { ...base, key: 'wall', name: 'Wall', stack: 1, screenReads: [{ key: 'wall.limit', whole: true, min: 1, max: 100 }], surface: { limitKey: 'wall.limit', mostLive: 7, coats: { line: 20, most: 40 }, validateDraw: strokes, validateWash: cuts } };
+const walled = { ...instance, cards: [...instance.cards, wall], settings: { ...instance.settings, cardSettings: { ...instance.settings.cardSettings, 'wall.limit': 40 } } };
+
+const reach = { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] };
+const reads: Record<string, unknown> = {
+  whoami: account, card_target_reach: reach, card_of_play: 'wall', surface_acts: { covered: 0, acts: [], older: 0 },
+  instance_settings: { economy: instance.settings.economy, cardSettings: { ...instance.settings.cardSettings, 'wall.limit': 40 } },
+};
+const made = { id: 'a', thread, covered: 1 };
+
+/** What a function answers: a value, or an error it throws. The claim answers as the function it names would. */
+type Says = Record<string, unknown>;
+async function run(body: unknown, says: Says = {}, where?: 'deployed' | 'dev') {
+  const calls: { who: string; fn: string; args: Record<string, unknown> }[] = [];
+  const answer = (fn: string): unknown => {
+    const said = fn in says ? says[fn] : fn in reads ? reads[fn] : fn === 'request_answer' ? null : made;
+    if (said instanceof Error) throw said;
+    return said;
+  };
+  const make = (who: string): Db => ({ rpc: async <T>(fn: string, args: Record<string, unknown>) => {
+    calls.push({ who, fn, args: JSON.parse(JSON.stringify(args)) as Record<string, unknown> });
+    if ((fn === 'act_once' || fn === 'act_once_for') && !(fn in says)) return { answer: answer(args.call as string), again: false } as T;
+    return answer(fn) as T;
+  } });
+  const sent: unknown[] = [];
+  let later: (() => Promise<void>) | undefined;
+  const out = await handleAction({ dbs: { player: make('player'), service: make('service') }, instance: walled, body, where, send: async (m) => { sent.push(...m); }, after: (w) => { later = w; } });
+  await later?.();
+  return { out, calls, sent, names: calls.map((c) => `${c.who}:${c.fn}`) };
+}
+
+const offer = { action: 'postOffer', give: [{ item: 'card', card: 'whoops', n: 1 }], want: [{ exact: { item: 'card', card: 'whoops' }, n: 2 }] };
+const play = { action: 'playCard', card: 'whoops', character: id, target, config: { color: 'red' }, message: '' };
+const PRESSES: readonly Record<string, unknown>[] = [
+  play,
+  { action: 'playCard', card: 'wall', character: id, target, config: { color: 'red' }, message: '', first: dab },
+  { action: 'setCard', card: 'whoops', character: id, target, config: { color: 'red' } },
+  { action: 'draw', character: id, play: target, input: dab },
+  { action: 'wash', character: id, play: target, input: { cuts: [] } },
+  offer,
+  { action: 'takeOffer', offer: id, picks: [[{ item: 'card', card: 'whoops', n: 1 }]] },
+];
+
+test('a play, a set card, a draw, a wash and an offer each make today\'s calls, the last one as the claim', async () => {
+  for (const body of PRESSES) {
+    const today = await run(body);
+    assert.equal(today.out.status, 200, `${body.action}: ${JSON.stringify(today.out.body)}`);
+    const now = await run({ ...body, request: press });
+    const write = today.calls.at(-1)!;
+    assert.deepEqual(now.calls.slice(0, -1), today.calls.slice(0, -1), String(body.action));
+    const claim = now.calls.at(-1)!;
+    const { digest, ...rest } = claim.args;
+    assert.equal(`${claim.who}:${claim.fn}`, 'service:act_once_for', String(body.action));
+    assert.match(String(digest), /^[0-9a-f]{64}$/);
+    assert.deepEqual(rest, { who: account, request: press, call: write.fn, args: write.args }, String(body.action));
+    assert.deepEqual(now.out, today.out, String(body.action));
+    assert.deepEqual(now.sent, today.sent, String(body.action));
+  }
+});
+
+test('a press sent again and then refused after its reads is settled: landed answers, nothing refuses', async () => {
+  for (const body of PRESSES) {
+    const refusing: Says = body.action === 'draw' || body.action === 'wash' ? { card_of_play: 'whoops' }
+      : body.action === 'playCard' || body.action === 'setCard' ? { card_target_reach: null }
+        : { act_once_for: new DatabaseError('act_once_for: gone', 'P0001', 400, 'gone', REFUSAL_HINT) };
+    const today = await run(body, body.action === 'postOffer' ? { post_offer: new DatabaseError('x: gone', 'P0001', 400, 'gone', REFUSAL_HINT) }
+      : body.action === 'takeOffer' ? { take_offer: new DatabaseError('x: gone', 'P0001', 400, 'gone', REFUSAL_HINT) } : refusing);
+    assert.equal(today.out.status, 400, String(body.action));
+    const again = { ...body, request: press, again: true };
+    const landed = await run(again, { ...refusing, settle_request: { did: 'landed', answer: made } });
+    assert.deepEqual(landed.out, { status: 200, body: made, landed: true }, String(body.action));
+    assert.equal(landed.names[0], 'player:request_answer');
+    assert.equal(landed.names.at(-1), 'player:settle_request');
+    assert.deepEqual(landed.sent, []);
+    const nothing = await run(again, { ...refusing, settle_request: { did: 'nothing' } });
+    assert.deepEqual(nothing.out, today.out, String(body.action));
+  }
+});
+
+test('settle_request failing never lets the refusal stand: the answer is the lost one, or sign in where the session is gone', async (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'warn', () => {});
+  const again = { ...play, request: press, again: true };
+  for (const failure of [new TransportError('lost'), new TransportError('busy', 'never'), new DatabaseError('x', 'XX000', 500), new DatabaseError('x: no', '28000', 403, 'no', REFUSAL_HINT)]) {
+    logged.mock.resetCalls();
+    const r = await run(again, { card_target_reach: null, settle_request: failure });
+    assert.deepEqual(logged.mock.calls[0]!.arguments, ['act failed', 'settle_request', failure]);
+    assert.deepEqual(r.out, { status: 503, body: { error: LOST_ANSWER } }, failure.message);
+  }
+  const signedOut = await run(again, { card_target_reach: null, settle_request: new DatabaseError('x', 'PGRST301', 401) });
+  assert.deepEqual(signedOut.out, { status: 401, body: { error: 'sign in to act' }, nobodyNamed: true });
+});
+
+test('request_answer failing with no refusal writes nothing, and answers the lost words without sent', async (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
+  for (const failure of [new TransportError('lost'), new TransportError('busy', 'never'), new DatabaseError('x', 'PGRST202', 404), new UnreadableAnswer('x', '', 200)]) {
+    for (const body of [play, offer]) {
+      logged.mock.resetCalls();
+      const r = await run({ ...body, request: press, again: true }, { request_answer: failure });
+      assert.deepEqual(r.out, { status: 503, body: { error: LOST_ANSWER } }, failure.message);
+      assert.deepEqual(r.names, ['player:request_answer'], failure.message);
+      assert.deepEqual(logged.mock.calls[0]!.arguments, ['act failed', 'request_answer', failure]);
+    }
+  }
+});
+
+test('request_answer\'s own refusals are answered as a refusal is today, and settle nothing', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const cases: [DatabaseError, unknown][] = [
+    [new DatabaseError('x: called off', 'P0001', 400, 'called off', REFUSAL_HINT), { status: 400, body: { error: 'called off', code: 'P0001' } }],
+    [new DatabaseError('x: no account', '28000', 403, 'no account', REFUSAL_HINT), { status: 403, body: { error: 'no account', code: '28000' }, nobodyNamed: true }],
+    [new DatabaseError('x: barred', 'P0001', 403, 'barred', BARRED_HINT), { status: 403, body: { error: 'barred', hint: BARRED_HINT } }],
+    [new DatabaseError('x', 'PGRST301', 401), { status: 401, body: { error: 'sign in to act' }, nobodyNamed: true }],
+  ];
+  for (const [refusal, expected] of cases) {
+    const r = await run({ ...play, request: press, again: true }, { request_answer: refusal });
+    assert.deepEqual(r.out, expected, refusal.message);
+    assert.deepEqual(r.names, ['player:request_answer']);
+  }
+});
+
+test('a refusal settles whatever its hint; a 401, a 5xx and a refusal for no account never do', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'warn', () => {});
+  const refusal = (code: string, status: number, hint: string) => new DatabaseError('x: no', code, status, 'no', hint);
+  const cases: [string, DatabaseError | TransportError, boolean][] = [
+    ['refusal', refusal('P0001', 400, REFUSAL_HINT), true],
+    ['barred', refusal('P0001', 403, BARRED_HINT), true],
+    ['no account', refusal('28000', 403, REFUSAL_HINT), false],
+    ['a 401 with a hint', refusal('P0001', 401, REFUSAL_HINT), false],
+    ['no session', refusal('PGRST301', 401, ''), false],
+    ['a database error', refusal('23505', 409, ''), false],
+    ['a lost answer', new TransportError('lost'), false],
+  ];
+  for (const [what, failure, settles] of cases) {
+    const r = await run({ ...play, request: press, again: true }, { act_once_for: failure, settle_request: { did: 'landed', answer: made } });
+    assert.equal(r.names.includes('player:settle_request'), settles, what);
+    assert.equal(r.out.status === 200, settles, what);
+  }
+});
+
+test('a refusal raised with a 500 is answered 400, so it settles like any refusal', async () => {
+  const r = await run(play, { play_card: new DatabaseError('x: no', 'P0001', 500, 'no', REFUSAL_HINT) });
+  assert.deepEqual(r.out, { status: 400, body: { error: 'no', code: 'P0001' } });
+});
+
+test('only again === true asks first or settles', async () => {
+  for (const again of [false, 'true', 1, null]) {
+    const r = await run({ ...play, request: press, again }, { card_target_reach: null });
+    assert.equal(r.out.status, 400);
+    assert.equal(r.names.some((n) => /request_answer|settle_request/.test(n)), false, String(again));
+  }
+});
+
+test('a request that is no UUID names nobody; capitals are the same id', async () => {
+  for (const request of ['x', 5, [press], `0${press}`]) {
+    const r = await run({ ...play, request });
+    assert.deepEqual(r.out, { status: 400, body: { field: 'request', error: 'is not an id' }, nobodyNamed: true }, JSON.stringify(request));
+    assert.deepEqual(r.calls, []);
+  }
+  const upper = await run({ ...play, request: press.toUpperCase() });
+  assert.equal(upper.calls.at(-1)!.args.request, press.toUpperCase());
+});
+
+test('a dark action with a request is still no action at all', async () => {
+  const body = { action: 'giveUp', character: id };
+  const today = await run(body, {}, 'deployed');
+  for (const extra of [{ request: press, again: true }, { request: 'x' }]) {
+    const r = await run({ ...body, ...extra }, {}, 'deployed');
+    assert.deepEqual(r.out, today.out);
+    assert.deepEqual(r.calls, []);
+  }
+});
+
+test('the digest tells apart every value, a key named __proto__ and nested ones included, and ignores key order', async () => {
+  const digest = async (json: string) => (await run(JSON.parse(json))).calls.at(-1)!.args.digest;
+  const post = (more: string) => `{"action":"post","thread":"${id}","character":"${id}","body":"x","request":"${press}"${more}}`;
+  const all = await Promise.all(['', ',"__proto__":1', ',"__proto__":2', ',"n":{"__proto__":{"a":1}}', ',"n":{"__proto__":{"a":2}}', ',"n":{}', ',"n":[]', ',"n":null', ',"n":"null"', ',"n":[1,[2]]', ',"n":[[1],2]', ',"n":1', ',"n":"1"']
+    .map((more) => digest(post(more))));
+  assert.equal(new Set(all).size, all.length);
+  assert.equal(await digest(post(',"n":{"b":[{"d":1,"c":2}],"a":1,"2":0,"10":0}')), await digest(post(',"n":{"10":0,"a":1,"2":0,"b":[{"c":2,"d":1}]}')));
+});
+
+test('settle is the player\'s own call; a lost one says so, and no session is asked to sign in', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const body = { action: 'settle', request: press };
+  const r = await run(body, { settle_request: { did: 'nothing' } });
+  assert.deepEqual(r.out, { status: 200, body: { did: 'nothing' }, broadcasts: [] });
+  assert.deepEqual(r.calls, [{ who: 'player', fn: 'settle_request', args: { request: press } }]);
+  assert.deepEqual((await run(body, { settle_request: new TransportError('lost') })).out, { status: 503, body: { error: LOST_ANSWER } });
+  assert.equal((await run(body, { settle_request: new DatabaseError('x', 'PGRST301', 401) })).out.status, 401);
+});
+
+test('the claim and the two looks are safe to send again', () => {
+  for (const fn of ['act_once', 'act_once_for', 'request_answer', 'settle_request']) assert.equal(SAFE_TO_REPEAT(fn), true, fn);
+});
+
+test('runAction alone claims as handleAction does', async () => {
+  const calls: string[] = [];
+  const db: Db = { rpc: async <T>(fn: string) => { calls.push(fn); return { answer: made, again: false } as T; } };
+  const out = await runAction({ player: db, service: db }, walled, { action: 'post', thread: id, character: id, body: 'x', request: press });
+  assert.deepEqual([out.body, calls], [made, ['act_once']]);
+});
+
+test('with again, a reaction that had landed checks no hint: the first copy\'s own answer was followed by it', async () => {
+  const react = { action: 'react', act: target, character: id, kind: instance.reactions[0]!.key };
+  const landed = { act: target, thread };
+  const looked = await run({ ...react, request: press, again: true }, { request_answer: { answer: landed } });
+  assert.deepEqual([looked.out.status, looked.out.body, looked.names], [200, landed, ['player:request_answer']]);
+  const refusal = new DatabaseError('not now', 'P0001', 400, 'not now', REFUSAL_HINT);
+  const settled = await run({ ...react, request: press, again: true }, { act_once: refusal, settle_request: { did: 'landed', answer: landed } });
+  assert.deepEqual([settled.out.status, settled.out.body, settled.names], [200, landed, ['player:request_answer', 'player:act_once', 'player:settle_request']]);
+  const fresh = await run({ ...react, request: press, again: true }, { react: landed });
+  assert.ok(fresh.names.includes('service:act_window_counts'), 'a reaction written now is still checked');
+});
