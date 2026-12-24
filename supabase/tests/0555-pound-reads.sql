@@ -1,5 +1,5 @@
--- What the screens read of The Pound (0555; docs/plans/2026-12-21-the-pound-plan.md, Task 9), beside the laid 0521-pound-reads.acceptance.sql. The new views are not granted yet, so most of this reads them as
--- the file's own role with the caller's claim set. The last parts read every changed page as a signed-in player, before and after the grants the lift will make.
+-- What the screens read of The Pound (0555; docs/plans/2026-12-21-the-pound-plan.md, Task 9), beside the laid 0521-pound-reads.acceptance.sql. Most of this reads them as
+-- the file's own role with the caller's claim set. The last parts read every changed page as a signed-in player, without and with the grants 0575 made.
 
 -- The ids one part hands the next.
 create table ids (label text primary key, value uuid not null);
@@ -221,10 +221,13 @@ begin
   perform pg_temp.expect(not (log_page(null) ? 'placements'), 'the log has none');
 end $$;
 
--- ---- A signed-in player before the lift: every changed page answers, and holds no placement, letter or Pound row ----
+-- ---- A player with no grant, as before 0575: every changed page answers, and holds no placement, letter or Pound row ----
 do $$
 declare g uuid := pg_temp.id('g'); m uuid := pg_temp.id('twice'); t uuid := pg_temp.id('thread'); got text; q text;
 begin
+  -- The grants 0575 made, taken back for this part (the file is rolled back).
+  revoke select on placements_public, my_letters, my_pound from authenticated;
+  revoke execute on function pound_page(timestamptz, uuid) from authenticated;
   foreach q in array array[
     format('select jsonb_agg(x -> ''placements'') from jsonb_array_elements(thread_page(%L, 1, null, 20, array[]::text[]) -> ''people'') x', t),
     format('select jsonb_build_array(profile_page(%L) -> ''placements'')', m),
@@ -233,17 +236,17 @@ begin
     'select jsonb_agg(x -> ''placements'') from jsonb_array_elements(my_characters_page() -> ''characters'') x',
     'select jsonb_build_array(log_page(null) -> ''sources'' -> ''letters'', log_page(null) -> ''sources'' -> ''pound'')'] loop
     got := pg_temp.role_read(g, q);
-    perform pg_temp.expect(got ~ '^\[\[\](, \[\])*\]$', 'before the lift: ' || q || ' answered ' || got);
+    perform pg_temp.expect(got ~ '^\[\[\](, \[\])*\]$', 'with no grant: ' || q || ' answered ' || got);
   end loop;
   got := pg_temp.role_read(g, format('select season_page(''rankings'', null, null, 1) -> ''standings'' @> jsonb_build_array(jsonb_build_object(''character'', %L::uuid, ''in_pound'', false))', m));
   perform pg_temp.expect(got = 'true', 'in_pound as a player: ' || got);
   got := pg_temp.role_read(g, 'select count(*) from my_characters where in_pound_since is null and file_closes_at is null and not reclaim_waits');
   perform pg_temp.expect(got::integer >= 2, 'my_characters as a player: ' || got);
   got := pg_temp.role_read(g, 'select pound_page()');
-  perform pg_temp.expect(got like 'refused 42501%', 'pound_page before the lift: ' || got);
+  perform pg_temp.expect(got like 'refused 42501%', 'pound_page with no grant: ' || got);
 end $$;
 
--- ---- After the lift's grants the same player reads the rows ----
+-- ---- With the views' grants (0575) the same player reads the rows ----
 do $$
 declare g uuid := pg_temp.id('g'); m uuid := pg_temp.id('twice'); got text; q text;
 begin
@@ -255,10 +258,10 @@ begin
     format('select count(*) from jsonb_array_elements(season_page(''rankings'', null, null, 1) -> ''placements'') x where x ->> ''character'' = %L', m),
     format('select jsonb_array_length(x -> ''placements'') from jsonb_array_elements(my_characters_page() -> ''characters'') x where x ->> ''id'' = %L', m)] loop
     got := pg_temp.role_read(g, q);
-    perform pg_temp.expect(got = '2', 'after the lift: ' || q || ' answered ' || got);
+    perform pg_temp.expect(got = '2', 'granted: ' || q || ' answered ' || got);
   end loop;
   got := pg_temp.role_read(g, 'select jsonb_array_length(log_page(null) -> ''sources'' -> ''letters'') = (select count(*) from my_letters) and jsonb_array_length(log_page(null) -> ''sources'' -> ''pound'') = (select count(*) from my_pound) and (select count(*) from my_pound) > 0');
-  perform pg_temp.expect(got = 'true', 'the log after the lift: ' || got);
+  perform pg_temp.expect(got = 'true', 'the log, granted: ' || got);
   revoke select on placements_public, my_letters, my_pound from authenticated;
 end $$;
 

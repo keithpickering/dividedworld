@@ -3,9 +3,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act, Alert } from '../data/api.ts';
 import { plainText, wordsFor, type WordsContext } from './words.ts';
 
-const mode = vi.hoisted(() => ({ where: 'dev' as 'dev' | 'deployed' }));
-vi.mock('../where.ts', () => ({ get WHERE() { return mode.where; } }));
-beforeEach(() => { mode.where = 'dev'; });
 
 const AT = '2026-11-02T09:41:00.000Z';
 const ruled = { id: 'r', character: 'j', kind: 'placement', thread: 'tp', targetActId: 'g', seq: 4, createdAt: AT, payload: {}, currentPayload: {}, editedAt: null, shownEditedAt: null } as unknown as Act;
@@ -33,9 +30,5 @@ describe('the words of the Pound\'s rulings', () => {
     ['adopted', 'A character was adopted'],
   ] as const)('%s with no name still reads', (sub, line) => {
     expect(said(sub, null).line).toBe(line);
-  });
-  test('a deployed build keeps the generic ruling words', () => {
-    mode.where = 'deployed';
-    expect(said('letterChosen').line).toBe('A ruling landed on Spritey');
   });
 });

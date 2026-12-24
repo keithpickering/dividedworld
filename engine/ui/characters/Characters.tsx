@@ -45,7 +45,7 @@ import { GlassLink } from '../glass/Link.tsx';
 import { Portrait } from './Portrait.tsx';
 import { dayAndTime, figure, inDays, spanWords } from './format.ts';
 import { GiveUpDialog } from './GiveUpDialog.tsx';
-import { fullRosterWords, poundLit, waits } from './pound.ts';
+import { fullRosterWords, waits } from './pound.ts';
 import { GiveUpControl, PoundCell } from './PoundControls.tsx';
 import { readBack, STALE_PAGE } from './readBack.ts';
 import { RevealOverlay } from './RevealOverlay.tsx';
@@ -443,11 +443,11 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
           {live && <GlassButton to="/characters/edit" state={{ character: c.id }} aria-label="Edit profile">Edit profile</GlassButton>}
           {live && <GlassButton to="/wardrobe" state={{ character: c.id }} aria-label={`Dress up ${c.name}`}>Dress up</GlassButton>}
           {/* Its own tab of My log, chosen by the navigation's state and never the address (engine/ui/log/Log.tsx), as the Roster board draws the link. */}
-          <GlassButton to="/log" state={{ character: c.id }} data-kb-return={poundLit() ? '' : undefined}>{c.name}'s log</GlassButton>
+          <GlassButton to="/log" state={{ character: c.id }} data-kb-return="">{c.name}'s log</GlassButton>
           {live && c.classShownAt === null && <GlassButton aria-label={`Reveal ${c.name}'s class`} onClick={() => show({ kind: 'reveal', id: c.id })}>Reveal…</GlassButton>}
-          {live && poundLit() && <GiveUpControl c={c} onOpen={() => show({ kind: 'giveUp', id: c.id })} />}
+          {live && <GiveUpControl c={c} onOpen={() => show({ kind: 'giveUp', id: c.id })} />}
         </div>
-        <p className="kb-roster-line kb-roster-most">{per} characters at most. {poundLit() ? 'Giving one up frees its slot' : 'To free a slot, ask an admin to retire one'}; every Act it made stays on the board.</p>
+        <p className="kb-roster-line kb-roster-most">{per} characters at most. Giving one up frees its slot; every Act it made stays on the board.</p>
       </Leaving>
     );
   };

@@ -27,8 +27,8 @@ import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { readContext } from '../_shared/pool-read.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected, NotSent } from '../_shared/models/index.ts';
-import { instanceSet, judgedRead, learnMod, notTheCalls, OLD_VOICE_POST_TOKENS, OUT_OF_TIME, pronounsOfCharacter, roomForACall, said, stopsTheRun } from './core.ts';
+import { AnswerRejected, NotSent, OUT_OF_TIME } from '../_shared/models/index.ts';
+import { instanceSet, judgedRead, learnMod, notTheCalls, OLD_VOICE_POST_TOKENS, pronounsOfCharacter, roomForACall, said, stopsTheRun } from './core.ts';
 
 /** The most visits one run writes a concession for. */
 export const CONCESSIONS_PER_RUN = 10;

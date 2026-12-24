@@ -23,8 +23,8 @@ import type { Trim } from '../../../engine/system/validate.ts';
 import type { PostingOffice } from '../../../engine/system/pool.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected, NotSent } from '../_shared/models/index.ts';
-import { OUT_OF_TIME, notTheCalls, roomForACall, said, stopsTheRun } from './core.ts';
+import { AnswerRejected, NotSent, OUT_OF_TIME } from '../_shared/models/index.ts';
+import { notTheCalls, roomForACall, said, stopsTheRun } from './core.ts';
 
 /** What `owed_lines_due` returns for a line: the speaker, the key, where it goes, the facts, the speaker's office now, and the act its call is recorded against (null when the debt has none). */
 interface Due {

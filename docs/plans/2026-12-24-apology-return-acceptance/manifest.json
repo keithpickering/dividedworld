@@ -1,0 +1,31 @@
+{
+  "plan": "docs/plans/2026-12-24-apology-return-plan.md",
+  "boundary": {
+    "1": [
+      "engine/rules/instance.ts",
+      "engine/rules/test-instance.ts",
+      "instances/divided-world/index.ts",
+      "supabase/migrations/0580_apology_return.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "2": [
+      "supabase/functions/staff/apology.ts",
+      "supabase/functions/_shared/rpc.ts",
+      "supabase/functions/_shared/instance.ts",
+      "instances/divided-world/system/fixtures/index.ts"
+    ],
+    "3": [
+      "engine/rules/alerts.ts",
+      "engine/ui/alerts/words.ts",
+      "engine/ui/data/api.ts"
+    ]
+  },
+  "files": [
+    { "source": "files/engine/rules/apology-return.acceptance.test.ts", "target": "engine/rules/apology-return.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/instances/divided-world/apology-return-instance.acceptance.test.ts", "target": "instances/divided-world/apology-return-instance.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/supabase/tests/0580-apology-return.acceptance.sql", "target": "supabase/tests/0580-apology-return.acceptance.sql", "task": "1", "kind": "test" },
+    { "source": "files/supabase/tests/0580-apology-return-races.acceptance.sql", "target": "supabase/tests/0580-apology-return-races.acceptance.sql", "task": "1", "kind": "test" },
+    { "source": "files/supabase/functions/staff/apology-return-judge.acceptance.test.ts", "target": "supabase/functions/staff/apology-return-judge.acceptance.test.ts", "task": "2", "kind": "test" },
+    { "source": "files/engine/ui/alerts/apology-returned.acceptance.test.tsx", "target": "engine/ui/alerts/apology-returned.acceptance.test.tsx", "task": "3", "kind": "test" }
+  ]
+}

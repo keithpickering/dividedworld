@@ -47,7 +47,7 @@ export interface ModelOptions {
   /** How long one attempt may take before it counts as never answered. */
   readonly timeoutMs?: number;
   readonly now?: () => number;
-  /** The time, by `now`, every call must have ended by, retries and waits included; none when unset. */
+  /** The time, by `now`, every call must have ended by, retries and waits included; none when unset. A function builds its models with `modelsUntil` (until.ts), which requires it. */
   readonly deadline?: number;
   /** Price tables by provider; the shipped ones when unset. */
   readonly prices?: Readonly<Record<string, PriceTable>>;
@@ -57,6 +57,15 @@ export interface ModelOptions {
 
 /** The least time an attempt is given: with less left before the deadline it is not sent, since it would most likely be cut off and could still be billed. */
 export const LEAST_ATTEMPT_MS = 20_000;
+
+/** What a run must have left of its time to begin an item that asks a model: the shortest attempt, and 5 seconds for the item's reads before it. */
+export const CALL_ROOM_MS = LEAST_ATTEMPT_MS + 5_000;
+
+/** Whether a run begun at `started` has room to begin another item that asks a model, when its calls must have ended `budget` ms in. */
+export const roomForACallIn = (budget: number, clock: () => number, started: number): boolean => clock() - started <= budget - CALL_ROOM_MS;
+
+/** What a run's record says of an item left for want of time. */
+export const OUT_OF_TIME = 'the run\'s time was spent';
 
 /** At most this many retries after the first attempt. */
 export const MAX_RETRIES = 3;

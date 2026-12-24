@@ -6,10 +6,10 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { FILES_PER_RUN, STALE_PER_RUN, runAdoptions, runAdoptionsAfterFilings } from './adoption.ts';
 import { instance } from '../_shared/instance.ts';
-import { CALL_ROOM_MS, RUN_BUDGET_MS } from './core.ts';
+import { RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.ts';
-import { AnswerLost, AnswerRejected, LedgerWriteFailed, NotSent, MAX_RETRIES, models as realModels } from '../_shared/models/index.ts';
+import { AnswerLost, AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, MAX_RETRIES, models as realModels, NotSent } from '../_shared/models/index.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
 import type { ChatRequest, Models } from '../../../engine/system/model.ts';
@@ -95,17 +95,16 @@ function setup(w: World = {}, answer: (n: number) => unknown = () => ({ placemen
     calls,
     chats,
     files,
-    run: (asked: Models = models) => runAdoptions(db, asked, tuned, SLOT, 'dev'),
+    run: (asked: Models = models) => runAdoptions(db, asked, tuned, SLOT),
     /** The run on a clock of the test's, begun at 0. */
-    timed: (clock: () => number) => runAdoptions(db, models, tuned, SLOT, 'dev', clock, 0),
-    after: () => runAdoptionsAfterFilings(db, models, tuned, SLOT, 'dev'),
+    timed: (clock: () => number) => runAdoptions(db, models, tuned, SLOT, clock, 0),
+    after: () => runAdoptionsAfterFilings(db, models, tuned, SLOT),
     fns: () => calls.map((c) => c.fn),
     of: (fn: string) => calls.filter((c) => c.fn === fn).map((c) => c.args),
   };
 }
 const filesOf = (out: Awaited<ReturnType<typeof runAdoptions>>) => {
-  assert.notEqual(out.status, 'dark');
-  return (out as Exclude<typeof out, { status: 'dark' }>).files;
+  return out.files;
 };
 const brief = (out: Awaited<ReturnType<typeof runAdoptions>>) => filesOf(out).map((f) => [f.verdict, f.calls]);
 
@@ -320,7 +319,7 @@ test('no due file reads nothing more; a run asks for FILES_PER_RUN', async () =>
 
 test('a slot that is not a time is refused', async () => {
   const d = setup();
-  await assert.rejects(runAdoptions({ rpc: async () => { throw new Error('read'); } }, {} as Models, instance, 'soon', 'dev'), /slot is not a time/);
+  await assert.rejects(runAdoptions({ rpc: async () => { throw new Error('read'); } }, {} as Models, instance, 'soon'), /slot is not a time/);
   assert.equal(d.calls.length, 0);
 });
 

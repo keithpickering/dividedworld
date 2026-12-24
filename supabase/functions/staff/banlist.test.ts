@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runBanEntries, runBanEntriesAfterFilings } from './banlist.ts';
-import { CALL_ROOM_MS, OLD_VOICE_LINE_TOKENS, RUN_BUDGET_MS } from './core.ts';
+import { OLD_VOICE_LINE_TOKENS, RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import { placeholderMonitor } from '../../../instances/divided-world/system/fixtures/placeholder-monitor.ts';
-import { AnswerRejected, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
+import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';

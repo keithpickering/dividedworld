@@ -4,13 +4,12 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { HiddenNoEdit, useMyHidden } from './Hidden.tsx';
 
-const mode = vi.hoisted(() => ({ where: 'dev' as 'dev' | 'deployed', read: vi.fn() }));
-vi.mock('../where.ts', () => ({ get WHERE() { return mode.where; } }));
+const mode = vi.hoisted(() => ({ read: vi.fn() }));
 /* One api for every render, as the app's is: a new one each time would read again and hide a late answer. */
 const kayfa = vi.hoisted(() => ({ value: {} as object }));
 vi.mock('../context.tsx', () => ({ useKayfa: () => kayfa.value }));
 kayfa.value = { api: { myHiddenVersion: mode.read } };
-beforeEach(() => { mode.where = 'dev'; mode.read.mockReset(); });
+beforeEach(() => { mode.read.mockReset(); });
 
 const SAID = "You can't edit this post. Only an admin can bring it back.";
 
@@ -19,11 +18,6 @@ describe('the no-edit line', () => {
     const { container } = render(<main><HiddenNoEdit /></main>);
     expect(screen.getByText(SAID)).toBeInTheDocument();
     expect(describeViolations(await axeViolations(container))).toBe('');
-  });
-  test('is nothing in a deployed build', () => {
-    mode.where = 'deployed';
-    const { container } = render(<HiddenNoEdit />);
-    expect(container).toBeEmptyDOMElement();
   });
 });
 

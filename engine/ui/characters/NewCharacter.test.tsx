@@ -162,7 +162,7 @@ describe('New character', () => {
 
   test('on a full roster says so, and that giving one up frees a slot', async () => {
     open(world(1));
-    expect(await screen.findByText(/give one up on My characters: its slot frees at once/iu)).toBeInTheDocument();
+    expect(await screen.findByText(/Giving up a character on My characters frees a slot at once, so you can make another/iu)).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'New character' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Back to your characters' })).toHaveAttribute('href', '/characters');
   });

@@ -27,8 +27,6 @@ import { forgedList, forgedSet } from '../../../engine/bbcode/quoted.ts';
 import { contentOf, mapPlaces, type Attachment } from '../../../engine/rules/anchor.ts';
 import { frameProblem } from '../../../engine/rules/frame.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
-import { engineFlags, type Where } from '../../../engine/flags.ts';
-import { WHERE } from '../_shared/where.ts';
 import { DatabaseError, TransportError, UnreadableAnswer, barredAnswer, postgrest, sessionRefused, type Db } from '../_shared/rpc.ts';
 import type { Broadcast } from '../_shared/broadcast.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
@@ -307,9 +305,6 @@ async function placesOfEdit(service: Db, post: string, body: string): Promise<Ro
   return alive.map((g) => ({ draw: g.draw, grp: g.grp, place: by.get(g) ?? null }));
 }
 
-/** The actions that are new with the Pound, refused as no action at all while it is dark (engine/flags.ts). */
-const POUND_ACTIONS: readonly unknown[] = ['giveUp', 'reclaim', 'writeLetter'];
-
 /** The answer a refusal meant for a player gets, in its own words; null for any other failure. */
 function refusalOf(e: unknown, instance: Instance, args: Readonly<Record<string, unknown>>): ActionAnswer | null {
   const barred = barredAnswer(e);
@@ -338,12 +333,11 @@ interface Press { readonly request: string; readonly digest: string }
 /** `unsettled`: a refusal that came after a try of the same write whose answer was lost, so it is not said until the id is settled. */
 type Carried = ActionAnswer & { readonly unsettled?: true };
 
-export async function runAction(dbs: { player: Db; service: Db }, instance: Instance, request: unknown, where: Where = WHERE): Promise<ActionAnswer> {
+export async function runAction(dbs: { player: Db; service: Db }, instance: Instance, request: unknown): Promise<ActionAnswer> {
   const r = request as Row | null;
-  const dark = !engineFlags.lit('the-pound', where) && POUND_ACTIONS.includes(r?.action);
-  const decision = decide(dark ? {} : request, instance);
+  const decision = decide(request, instance);
   const id = r?.request;
-  if (dark || id === undefined || id === null || !ONCE.has(r!.action as string)) return carryOut(dbs, instance, decision, null);
+  if (id === undefined || id === null || !ONCE.has(r!.action as string)) return carryOut(dbs, instance, decision, null);
   if (typeof id !== 'string' || !UUID.test(id)) return { ...refused('request', 'is not an id'), nobodyNamed: true };
   const press: Press = { request: id, digest: await digestOf(r!) };
   const again = r!.again === true;
@@ -668,10 +662,8 @@ export async function handleAction(o: {
   readonly after: (work: () => Promise<void>) => void;
   /** Writes the waiting card texts of one post (the write function's runWrites, with the connection and models the edge holds); absent where none is wired. */
   readonly write?: (post: string) => Promise<unknown>;
-  /** Which instance this is (../_shared/where.ts); the runtime's own where left out. */
-  readonly where?: Where;
 }): Promise<ActionAnswer> {
-  const out = await runAction(o.dbs, o.instance, o.body, o.where);
+  const out = await runAction(o.dbs, o.instance, o.body);
   // A request that named no account schedules nothing, nor does a press that had landed already (ActionAnswer says why of each).
   if (out.nobodyNamed || out.landed) return out;
   // A reaction that was written may have earned its Act's player a hint; read from the answer's own Act, after the answer.

@@ -15,8 +15,7 @@ import { pixelArtPlugin } from '../tools/pixel-art.mjs';
 import { splashPlugin } from '../tools/splash.mjs';
 import { fileURLToPath } from 'node:url';
 import { SECURITY_HEADERS } from './headers.ts';
-import { glassPaths } from './src/glass-paths.ts';
-import { whereOf } from '../engine/ui/where.ts';
+import { GLASS } from './src/glass-paths.ts';
 import glassData from '../instances/divided-world/ui/glass.json' with { type: 'json' };
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -31,11 +30,7 @@ export function buildOptions() {
   return { outDir: 'dist', emptyOutDir: true, assetsInlineLimit: (file: string) => (/\.(mp3|wav|ogg|m4a)$/u.test(file) || /\/ui\/haze\/[^/]+\.webp$/u.test(file) || /\/steel-chair\/art\//u.test(file) ? false : undefined) };
 }
 
-/** The paths the first-load splash draws as glass pages in a build of `mode`: the app's own answer (src/glass-paths.ts), so a dark page is splashed as any unknown path is. */
-export const splashPaths = (mode: string): string[] => Object.keys(glassPaths(whereOf({ MODE: mode })));
-
-/* A function, for the mode: what a flag keeps dark is left out of a deployed build's splash too. */
-export default defineConfig(({ mode }) => ({
+export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   publicDir: fileURLToPath(new URL('../instances/divided-world/ui/public', import.meta.url)),
   plugins: [
@@ -46,7 +41,7 @@ export default defineConfig(({ mode }) => ({
        throbber strip (ui/index.ts's `throbber`: 10 frames) in its corner (docs/plans/2026-12-06-browser-toolbar-design.md, section 4). */
     splashPlugin({
       fallbackTheme: fileURLToPath(new URL('../instances/divided-world/ui/theme.css', import.meta.url)),
-      glassPaths: splashPaths(mode),
+      glassPaths: Object.keys(GLASS),
       /* The desktop outside a windowed board's frame: the glass's ground, the value applyGlass puts on the root for the standard key (glass.json). */
       glassGround: glassData.keys.standard['--kb-glass-ground'].value,
       throbber: { strip: fileURLToPath(new URL('../instances/divided-world/ui/throbber/flip.webp', import.meta.url)), frames: 10 },
@@ -57,4 +52,4 @@ export default defineConfig(({ mode }) => ({
   /* `vite preview` answers with the headers the site is served with (headers.ts), so the e2e run is under the real policy. */
   preview: { headers: { ...SECURITY_HEADERS } },
   build: buildOptions(),
-}));
+});

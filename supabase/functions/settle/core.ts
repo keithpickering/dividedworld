@@ -22,7 +22,7 @@
  * (`roster_due`, oldest first) is read (`roster_facts`: public facts only), given one light-tier call for its commentary in the Boss's name, and written (`write_roster_entry`: the
  * Boss's posts and the entry). It runs after `apply_settlement` has committed and is never the settlement's failure: whatever goes wrong in it is logged and the run goes on, and a
  * window whose entry was not written is still due at the next run, which writes it (a run with nothing to settle writes the entries that wait). A model that fails posts the entry under
- * the stock heading and says why on its record; a database or ledger error stops the roster there, leaving the window due. The settlement's answer says nothing of it.
+ * the stock heading and says why on its record; a database or ledger error, or a call there was no time to send, stops the roster there, leaving the window due. The settlement's answer says nothing of it.
  */
 import { settle, shareEntries } from '../../../engine/rules/settle.ts';
 import type { Instance, SettlementInput } from '../../../engine/rules/types.ts';
@@ -31,7 +31,7 @@ import type { Models } from '../../../engine/system/model.ts';
 import { DEFAULT_ROSTER_COPY, rosterBodies, rosterCommentary, rosterIsEmpty, rosterPrompt, type RosterCopy, type RosterFacts } from '../../../engine/system/roster.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
-import { LedgerWriteFailed } from '../_shared/models/index.ts';
+import { LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 
 type Window = { readonly start: string; readonly end: string };
@@ -76,6 +76,13 @@ export const MOST_WINDOWS_PER_RUN = 31;
  * rather than a kill stopping it inside one. The next firing carries on.
  */
 export const MOST_RUN_MS = 60_000;
+
+/**
+ * When the Roster Report's calls must have ended, counted from the run's start (handler.ts sets it on the models). An entry begins within `MOST_RUN_MS`, so each has 40 seconds at the least; the rest of
+ * the 150 seconds the platform gives is kept for the call's ledger row and the entry's own write. The schedule stops listening for the answer at 60 (schedule_settlement), which a run of many windows already passes: the
+ * platform does not document that this ends the function, and if it did, the entry would be due at the next run.
+ */
+export const ROSTER_DEADLINE_MS = 100_000;
 
 /** How many windows' entries one run writes: as many as a run settles. */
 const MOST_ROSTER_WINDOWS = MOST_WINDOWS_PER_RUN;
@@ -170,7 +177,8 @@ async function commentary(db: Db, tuned: Instance, models: () => Promise<Models>
     return answer.text === null ? { text: null, trims, failed: 'the answer held no commentary' } : { text: answer.text, trims };
   } catch (e) {
     // A ledger that cannot be written, or a database that cannot be reached, is a fact about the infrastructure: the entry waits for the next run, as a paid call that cannot be recorded must not be followed by anything.
-    if (e instanceof LedgerWriteFailed || e instanceof DatabaseError || e instanceof TransportError) throw e;
+    // A call there was no time to send was never made, so the entry is not written without its commentary; it waits too.
+    if (e instanceof NotSent || e instanceof LedgerWriteFailed || e instanceof DatabaseError || e instanceof TransportError) throw e;
     return { text: null, trims: [], failed: said(e) };
   }
 }

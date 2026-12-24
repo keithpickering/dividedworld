@@ -7,6 +7,7 @@
 import { postgrest, type Db } from './rpc.ts';
 import type { Environment } from './serve.ts';
 import { models } from './models/index.ts';
+import type { TimedModels } from './models/until.ts';
 import { broadcaster } from './broadcast.ts';
 import { authAdmin } from './mail/auth-admin.ts';
 import { resendMailer } from './mail/resend.ts';
@@ -17,7 +18,7 @@ export interface JobDeps {
   readonly env: (name: string) => string | undefined;
   /** The service's database client: deployed, `postgrest` with the secret key, sending a write again only where `safeToRepeat` says. */
   readonly db: (env: Environment, o?: { safeToRepeat?: (fn: string) => boolean }) => Db;
-  readonly models: typeof models;
+  readonly models: TimedModels;
   readonly fetch: typeof fetch;
   readonly broadcaster: typeof broadcaster;
   /** The mail job's sender, built from the environment where it is needed (the Resend key is read there and never logged). */

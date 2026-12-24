@@ -34,8 +34,6 @@ import { alignmentTag, playWord, rarityName } from '../cards/faces.ts';
 import { shareWords, upperFirst, withArticle } from '../copy-words.ts';
 import { CARD_GONE_WHY } from '../cards/marks.ts';
 import { quotedWords, shortQuote, springConditions, surfaceShare, surfaceWords, whoWords } from '../cards/lens-words.ts';
-import { engineFlags } from '../../flags.ts';
-import { WHERE } from '../where.ts';
 
 /** A piece of a line's words: plain text, or a link to an Act or a thread. */
 export type Segment = string | { readonly text: string; readonly href: string };
@@ -440,7 +438,7 @@ export function logRows(data: LogData, words: Words, cap: number, tab: Id | null
   rows.push(...surfaceRows(data, words).filter((r) => inTab(r.characters)));
   rows.push(...pollRows(data, words).filter((r) => inTab(r.characters)));
   rows.push(...tradeRows(data, words));
-  if (engineFlags.lit('the-pound', WHERE)) rows.push(...[...poundRows(data, words), ...letterRows(data, words, cap)].filter((r) => inTab(r.characters)));
+  rows.push(...[...poundRows(data, words), ...letterRows(data, words, cap)].filter((r) => inTab(r.characters)));
 
   const ORDER: Record<LineKind, number> = { estimate: 0, settlement: 1, turn: 2, rank: 3, bought: 4, pack: 4, played: 4, returned: 4, retired: 4, onMine: 4, saved: 4, written: 4, set: 4, sprung: 4, payout: 4, setEnded: 4, caught: 4, struck: 4, gimmickEnded: 4, ended: 4, infraction: 4, ban: 4, duel: 4, fallTaken: 4, report: 4, appeal: 4, bribe: 4, grouped: 4, grant: 4, crowd: 4, found: 4, gearGranted: 4, trophy: 4, beltLost: 4, beltBack: 4, gift: 4, drew: 4, washed: 4, conduct: 4, ballot: 4, pollClose: 4, threadMoved: 4, trade: 4, pound: 4, letter: 4 };
   rows.sort((a, b) => micros(b.at) - micros(a.at) || ORDER[a.kind] - ORDER[b.kind]);
@@ -739,7 +737,6 @@ function groupRows(data: LogData, words: Words): LogRow[] {
  * while the character is still the player's, and only by an admin once it is somebody else's (#2457). Where the author cannot be told (a veil's stand-in), it says neither.
  */
 function conductRows(data: LogData): LogRow[] {
-  const pound = engineFlags.lit('the-pound', WHERE);
   return (data.conduct ?? []).map((c): LogRow => {
     const title = data.titles.get(c.thread);
     const where: Segment = title === undefined ? 'a thread' : { text: title, href: threadHref(c.thread, 1) };
@@ -747,10 +744,10 @@ function conductRows(data: LogData): LogRow[] {
     const mailed = ' An admin may have emailed you the details.';
     const held = data.mine.find((m) => m.id === owner);
     const mine = held !== undefined;
-    const moved = pound && !mine && owner !== null && owner !== undefined && data.conductAuthors?.has(owner) === true;
-    const untilEdit = c.outcome === 'hideUntilEdited' && (mine || !pound);
+    const moved = !mine && owner !== null && owner !== undefined && data.conductAuthors?.has(owner) === true;
+    const untilEdit = c.outcome === 'hideUntilEdited' && mine;
     /* A character in the Pound edits nothing, so the edit waits on taking it back. */
-    const away = pound && untilEdit && held?.inPoundSince !== undefined ? ` ${held.name} is in the Pound, so you can edit it once you take ${held.name} back.` : '';
+    const away = untilEdit && held?.inPoundSince !== undefined ? ` ${held.name} is in the Pound, so you can edit it once you take ${held.name} back.` : '';
     const [what, details]: [string, readonly Segment[]] = c.outcome === 'unhide' ? ['An admin brought back your post', ['An admin brought back your post in ', where, '.']]
       : c.outcome === 'approve' ? ['An admin approved your edit', ['An admin approved your edit in ', where, '.']]
       : ["An admin hid your post", ['An admin hid your post in ', where, ` (code of conduct)${untilEdit ? ' until you edit it' : ''}.${moved ? ' Only an admin can bring it back.' : ''}${away}${mailed}`]];
