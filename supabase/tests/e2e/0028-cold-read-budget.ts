@@ -415,7 +415,7 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full|s
  * alone dropped index_page's figure is what it was before 0545 (measured on a local Postgres 16, before and after). index_page stood that close under its budget: measured by the workflow's sql job on its Postgres 17, 6.304 MB (6.7; 6.3),
  * with no statement of its own changed.
  * What the screens read of The Pound (0555_pound_reads.sql, 2026-12-24), each budget moved by the increase measured on a local Postgres 17 before and after: my_characters' three new columns add about 57 kB to the query tree
- * `boot` keeps, which takes a second 1 MB block for it, so boot goes from 6.8 to 7.9, its plain case from 7.0 to 8.1 and its full case from 8.4 to 9.5, and my_characters_page from 4.0 to 4.7 (0.65 MB). log_page's two new
+ * `boot` keeps, which takes a second 1 MB block for it, so boot goes from 6.8 to 7.9, its plain case from 7.0 to 8.1 and its full case from 8.4 to 9.5, and my_characters_page from 4.0 to 4.2 (0.15 MB). log_page's two new
  * steps add 0.1 MB (14.3 to 14.4), season_page's in_pound 0.07 (2.7 to 2.8) and thread_page's placements 0.04 (the full case, 22.1 to 22.2). The placements and the log's two sources are planned only for a reader who may
  * read their views, so the lift, which grants them, measures them. pound_page is new: 0.735 MB (1.1).
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
@@ -428,7 +428,7 @@ export const BUDGETS: Record<string, Case[]> = {
   drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
   index_page: [budget(() => 'public.index_page()', player, 6.7), onPlain(() => 'public.index_page()', reader, 7.4), onFull(() => 'public.index_page()', reader, 7.4)],
   log_page: [budget(() => 'public.log_page(null)', player, 14.4), onPlain(() => 'public.log_page(null)', reader, 13.1), onFull(() => 'public.log_page(null)', reader, 15.9)],
-  my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.7)],
+  my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.2)],
   // pound_page (0555): an empty Pound, its one statement planned whole. Its caller is not granted it yet (DARK_SCREENS).
   pound_page: [budget(() => 'public.pound_page()', player, 1.1)],
   profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.4), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.3), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 7.5)],

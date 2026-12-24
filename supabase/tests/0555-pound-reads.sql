@@ -284,3 +284,141 @@ begin
   j := log_page(cut - interval '200 hours') -> 'sources';
   perform pg_temp.expect(jsonb_array_length(j -> 'letters') = 2 and j -> 'letters' -> 1 ->> 'body' = 'log 201' and jsonb_array_length(j -> 'pound') = 2, 'paging back: ' || (j -> 'letters')::text);
 end $$;
+
+-- ---- The open stays (pound_stays_open) are the stays with no leave, however each was written ----
+create function pg_temp.open_agrees(after text) returns void language plpgsql as $$
+declare bad text;
+begin
+  select string_agg(x.side || ' ' || x.character, ', ') into bad from (
+    (select 'missing' as side, s.id, s."character", s.at from pound_stays s where not exists (select 1 from pound_leaves l where l.stay = s.id)
+     except all select 'missing', o.stay, o."character", o.at from pound_stays_open o)
+    union all
+    (select 'kept', o.stay, o."character", o.at from pound_stays_open o
+     except all select 'kept', s.id, s."character", s.at from pound_stays s where not exists (select 1 from pound_leaves l where l.stay = s.id))) x;
+  perform pg_temp.expect(bad is null, 'pound_stays_open after ' || after || ': ' || bad);
+end $$;
+do $$
+declare g uuid := pg_temp.id('g'); m uuid; own uuid; act_ uuid; stay_ uuid;
+begin
+  perform pg_temp.open_agrees('the parts above');
+  m := pg_temp.mask(g, 'R Open');
+  perform pg_temp.open_agrees('a give-up');
+  perform pg_temp.expect(exists (select 1 from pound_stays_open o where o."character" = m), 'a waiting mask has no open row');
+  perform pg_temp.as_(g);
+  perform reclaim(m);
+  perform pg_temp.open_agrees('a reclaim');
+  perform pg_temp.expect(not exists (select 1 from pound_stays_open o where o."character" = m), 'a mask taken back keeps its open row');
+  own := tests.character(g, 'R Direct');
+  select s.act into act_ from pound_stays s limit 1;
+  insert into pound_stays (character, owner, class_key, act) values (own, g, 'alpha', act_) returning id into stay_;
+  perform pg_temp.open_agrees('a direct insert');
+  insert into pound_leaves (stay, how) values (stay_, 'retired');
+  perform pg_temp.open_agrees('a direct leave');
+  perform pg_temp.expect(not has_table_privilege('anon', 'pound_stays_open', 'select') and not has_table_privilege('authenticated', 'pound_stays_open', 'select')
+    and has_table_privilege('service_role', 'pound_stays_open', 'select') and not has_table_privilege('service_role', 'pound_stays_open', 'insert, update, delete, truncate'), 'who reads and writes pound_stays_open');
+  perform pg_temp.expect((select c.relrowsecurity from pg_class c where c.oid = 'pound_stays_open'::regclass) and not exists (select 1 from pg_policy p where p.polrelid = 'pound_stays_open'::regclass), 'pound_stays_open''s row security');
+  perform pg_temp.expect(not exists (select 1 from unnest(array['pound_stays_open_add()', 'pound_stays_open_remove()']) f, unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, f, 'execute')), 'a role runs a trigger function');
+end $$;
+
+-- ---- A waiting mask retired by an admin was not placed ----
+do $$
+declare g uuid := pg_temp.id('g'); m uuid;
+begin
+  m := pg_temp.mask(g, 'R Never Placed');
+  perform pg_temp.as_(pg_temp.id('a'));
+  perform retire_character(m);
+  perform pg_temp.expect(not exists (select 1 from placements_public p where p.character = m), 'a retired waiting mask has a placement');
+end $$;
+
+-- ---- season_page holds the placements of the characters on its standings alone ----
+do $$
+declare g uuid := pg_temp.id('g'); w uuid := pg_temp.id('w'); m uuid; j jsonb;
+begin
+  m := pg_temp.mask(g, 'R Unranked');
+  perform pg_temp.write(w, m);
+  perform pg_temp.rule(m, 'placed', w);
+  delete from standings where character = m;
+  perform pg_temp.as_(g);
+  j := season_page('rankings', null, null, 1);
+  perform pg_temp.expect(exists (select 1 from placements_public p where p.character = m) and not (j -> 'standings') @> jsonb_build_array(jsonb_build_object('character', m)), 'the fixture is a placed character off the standings');
+  perform pg_temp.expect(not (j -> 'placements') @> jsonb_build_array(jsonb_build_object('character', m)), 'a placement of a character not on the page: ' || (j -> 'placements')::text);
+end $$;
+
+-- ---- pound_page: a standing of an ended season, no profile row, and more stays of one time than a page ----
+do $$
+declare g uuid := pg_temp.id('g'); m uuid; old_ bigint; e jsonb; t timestamptz := now() + interval '10 days'; act_ uuid; i integer; one jsonb; two jsonb; got text[]; want text[]; c uuid; h uuid;
+begin
+  m := pg_temp.mask(g, 'R Old Standing');
+  delete from character_profiles where character = m;
+  insert into seasons (number, starts_at, ends_at) values (99, '1990-01-01', '1990-02-01') returning id into old_;
+  delete from standings where character = m;
+  insert into standings (character, season, amount, name) values (m, old_, 55, 'R Old Standing');
+  select x into e from jsonb_array_elements(pound_page() -> 'masks') x where x ->> 'id' = m::text;
+  perform pg_temp.expect(standings_season() is distinct from old_ and e -> 'standing' = '0'::jsonb, 'a standing of an ended season: ' || e::text);
+  perform pg_temp.expect(e -> 'tagline' = '""'::jsonb and e -> 'pronouns' = 'null'::jsonb, 'no profile row: ' || e::text);
+
+  select s.act into act_ from pound_stays s limit 1;
+  h := pg_temp.player('r-many');
+  for i in 1 .. 27 loop
+    c := tests.character(h, 'R Tie ' || i);
+    insert into pound_stays (character, owner, class_key, act, at) values (c, h, 'alpha', act_, t);
+    want := want || c::text;
+  end loop;
+  want := array(select u from unnest(want) u order by u::uuid desc);
+  one := pound_page();
+  two := pound_page((one -> 'next' ->> 'at')::timestamptz, (one -> 'next' ->> 'id')::uuid);
+  got := array(select x ->> 'id' from jsonb_array_elements(one -> 'masks') with ordinality a(x, o) order by o)
+      || array(select x ->> 'id' from jsonb_array_elements(two -> 'masks') with ordinality a(x, o) where (x ->> 'since')::timestamptz = t order by o);
+  perform pg_temp.expect(got = want, 'two pages of one time: ' || cardinality(got) || ' ids of ' || cardinality(want) || ', ' || got::text);
+  perform pg_temp.expect(not (pound_page(t, null) -> 'masks') @> jsonb_build_array(jsonb_build_object('id', want[1]::uuid)), 'a time with no id holds a stay of that time');
+  insert into pound_leaves (stay, how) select o.stay, 'retired' from pound_stays_open o where o.at = t;
+end $$;
+
+-- ---- A file closed with the Pound off, and a reclaim dropped for a full roster before the same stay is adopted ----
+do $$
+declare g uuid := pg_temp.id('g'); w uuid := pg_temp.id('w'); m uuid; h uuid;
+begin
+  m := pg_temp.mask(g, 'R Off');
+  perform pg_temp.write(w, m);
+  perform pg_temp.rule(m, 'off');
+  perform pg_temp.as_(w);
+  perform pg_temp.expect((select l.outcome = 'unruled' and l.refunded from my_letters l where l.character = m), 'a file closed off: ' || coalesce((select l.outcome || ' ' || l.refunded from my_letters l where l.character = m), 'none'));
+
+  h := pg_temp.player('r-full');
+  m := pg_temp.mask(h, 'R Full');
+  perform pg_temp.write(w, m);
+  perform pg_temp.as_(h);
+  perform reclaim(m);
+  update settings set value = '1' where key = 'charactersPerPlayer';
+  perform tests.character(h, 'R Filler');
+  perform pg_temp.rule(m, 'nobody');
+  update settings set value = '30' where key = 'charactersPerPlayer';
+  perform pg_temp.expect(pg_temp.mine(h, m) = 'gaveUp,reclaimDropped:full,reclaimWaits', 'dropped, roster full: ' || pg_temp.mine(h, m));
+  perform pg_temp.write(pg_temp.id('w2'), m);
+  perform pg_temp.rule(m, 'placed', pg_temp.id('w2'));
+  perform pg_temp.expect(pg_temp.mine(h, m) = 'adopted,gaveUp,reclaimDropped:full,reclaimWaits', 'then adopted: ' || pg_temp.mine(h, m));
+end $$;
+
+-- ---- The log's order among rows of one time ----
+do $$
+declare n uuid := pg_temp.player('r-tie'); t timestamptz := now() - interval '300 days'; act_ uuid; a1 uuid; a2 uuid; c1 uuid; c2 uuid; s uuid; f uuid; j jsonb; i integer; lo uuid; hi uuid;
+begin
+  select least(x.id, y.id), greatest(x.id, y.id) into a1, a2 from (select act as id from pound_stays limit 1) x, lateral (select a.id from acts a where a.id is distinct from x.id limit 1) y;
+  c1 := tests.character(n, 'R Tie One'); c2 := tests.character(n, 'R Tie Two');
+  lo := least(c1, c2); hi := greatest(c1, c2);
+  -- Written the other way about from the order they are read in: the higher act first, and of the one act the higher character first.
+  insert into pound_stays (character, owner, class_key, act, at) values (lo, n, 'alpha', a2, t) returning id into s;
+  insert into adoption_files (stay, opened_at, closes_at) values (s, t, t) returning id into f;
+  insert into adoption_letters (id, file, account, class_key, body, price, at) values ('ffffffff-0000-4000-8000-000000000001', f, n, 'alpha', 'second', 0, t);
+  insert into pound_leaves (stay, how, at) values (s, 'retired', t);
+  insert into pound_stays (character, owner, class_key, act, at) values (hi, n, 'alpha', a1, t) returning id into s;
+  insert into adoption_files (stay, opened_at, closes_at) values (s, t, t) returning id into f;
+  insert into adoption_letters (id, file, account, class_key, body, price, at) values ('00000000-0000-4000-8000-000000000001', f, n, 'alpha', 'first', 0, t);
+  insert into pound_leaves (stay, how, at) values (s, 'retired', t);
+  insert into pound_stays (character, owner, class_key, act, at) values (lo, n, 'alpha', a1, t);
+  perform pg_temp.as_(n);
+  j := log_page(null) -> 'sources';
+  perform pg_temp.expect(j -> 'letters' -> 0 ->> 'body' = 'first' and j -> 'letters' -> 1 ->> 'body' = 'second', 'letters of one time: ' || (j -> 'letters')::text);
+  perform pg_temp.expect((select string_agg((x ->> 'act') || ' ' || (x ->> 'character'), ',' order by o) from jsonb_array_elements(j -> 'pound') with ordinality e(x, o))
+    = concat_ws(',', a1 || ' ' || lo, a1 || ' ' || hi, a2 || ' ' || lo), 'Pound rows of one time: ' || (j -> 'pound')::text);
+end $$;

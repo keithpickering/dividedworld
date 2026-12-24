@@ -27,7 +27,7 @@
  * view count's (0018_reading.sql). Last of the checks, with the role back to origin: play_post and post_kinds, which triggers
  * keep and a replica skipped (supabase/migrations/0408_play_post.sql, 0409_post_kinds.sql), are held to the Acts by
  * play_post_drift(), and a row it names refuses the import. Each character's owner, whose agreement with
- * character_owners a replica does not check either (0514_character_owners.sql), is held to its latest row's, its first row is there, and it has at most one open stay. Any failure rolls all of it back.
+ * character_owners a replica does not check either (0514_character_owners.sql), is held to its latest row's, its first row is there, it has at most one open stay, and pound_stays_open (0555_pound_reads.sql) holds exactly the open ones. Any failure rolls all of it back.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -133,7 +133,7 @@ async function load(db, dir, manifest) {
     select count(*) into n from public.characters where name_key is distinct from public.name_skeleton(name) or name_look is distinct from public.name_look(name);
     if n > 0 then raise exception '% character(s) carry a name key that is not their name''s: the export was edited after it was made', n; end if;
   end $$;\n`);
-  // A restore fires no trigger, so the agreement of each character's owner with character_owners (0514) is checked here: the latest row's owner, a first row, and no row for a staff character; and at most one open stay.
+  // A restore fires no trigger, so the agreement of each character's owner with character_owners (0514) is checked here: the latest row's owner, a first row, and no row for a staff character; and at most one open stay, and pound_stays_open holding exactly the open ones.
   await write(`do $$ declare n bigint; begin
     select count(*) into n from public.characters c
       where c.owner is distinct from (select o.owner from public.character_owners o where o."character" = c.id order by o.from_at desc limit 1);
@@ -143,6 +143,11 @@ async function load(db, dir, manifest) {
     if n > 0 then raise exception '% character(s) with no first character_owners row: the export was edited after it was made', n; end if;
     select count(*) into n from (select 1 from public.pound_stays s where not exists (select 1 from public.pound_leaves l where l.stay = s.id) group by s."character" having count(*) > 1) d;
     if n > 0 then raise exception '% character(s) with more than one open pound_stays row: the export was edited after it was made', n; end if;
+    -- pound_stays_open (0555) is kept by triggers a replica's write skipped: the rows carried are the stays with no leave, each once.
+    with open as (select s.id, s."character", s.at from public.pound_stays s where not exists (select 1 from public.pound_leaves l where l.stay = s.id)),
+         kept as (select o.stay, o."character", o.at from public.pound_stays_open o)
+    select count(*) into n from ((select * from open except select * from kept) union all (select * from kept except select * from open)) d;
+    if n > 0 then raise exception 'pound_stays_open differs from the stays with no leave in % row(s): the export was edited after it was made', n; end if;
   end $$;\n`);
   // Each identity and serial column's next value past its rows.
   await write(`do $$ declare s record; most bigint; begin

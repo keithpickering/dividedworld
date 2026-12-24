@@ -1,24 +1,25 @@
 -- The Pound: what the screens read (docs/plans/2026-12-21-the-pound-plan.md, Task 9; design docs/plans/2026-12-21-the-pound-design.md, section 4). Each function and view replaced here is copied whole from its
 -- latest definition on main, named below (checked against a replayed database), with only the change named.
 --
---   1. pound_stays_newest, pound_stays_by_owner
---                            new indexes, for pound_page and my_pound. pound_stays is never edited, so ended stays pile up.
+--   1. pound_stays_open, pound_stays_by_owner
+--                            a new table of the stays with no leave, one for a character, kept by triggers on pound_stays and pound_leaves and filled here from the stays open now; and an index for my_pound.
+--                            pound_stays is never edited, so ended stays pile up, and what asks who waits reads this instead.
 --   2. pound_setting (0545)   the same answer, now plpgsql with a kept plan: pound_page, a screen read, asks it, and a `language sql` function is planned at every call.
 --   3. pound_page             new, definer: the characters waiting, newest first, 25 a page. It reads no caller.
 --   4. placements_public, my_letters, my_pound
 --                            new views, read as their owner.
 --   5. current_standings (0030)
---                            in_pound, at its end, asked of the newest stay alone.
+--                            in_pound, at its end.
 --   6. my_characters (0550)   in_pound_since, file_closes_at and reclaim_waits, at its end. my_characters_page hands on the view's whole row.
 --   7. thread_page (0518), profile_page (0470), record_page (0434), my_characters_page (0368), season_page (0504)
 --                            `placements` beside `turns`; season_page's standings rows gain in_pound.
 --   8. log_page (0545)        the sources `letters` and `pound`, each windowed and capped at 200 as the others are.
 --   9. punishments_now         new, definer: the bans and bars in force on a character, with their apologies and whether each was appealed, for whoever holds it now (#2467). The service's alone until the lift.
---  10. presence_listed (0540)  asks about a character's newest stay alone, so its cost no longer grows with how often a character was given up (#2457).
+--  10. presence_listed (0540)  asks pound_stays_open, so its cost no longer grows with how often characters were given up (#2457).
 --
 -- log_page's `turns` are only for its latest-Turn line, and reveal_season settles a season and hands no screen a character, so neither carries placements.
 --
--- Dark: pound_page, punishments_now and the three new views are the service's alone until the lift. The page functions run as their caller, so each asks whether its caller may read the view before it does; until the lift's grant
+-- Dark: pound_stays_open is the service's alone for good. pound_page, punishments_now and the three new views are the service's alone until the lift. The page functions run as their caller, so each asks whether its caller may read the view before it does; until the lift's grant
 -- a player is answered an empty list, and nothing is planned for it. The lift grants all five to authenticated (the plan's Task 16 names every one but punishments_now, which #2467 asks for), and the pages fill with no change to them. in_pound and
 -- my_characters' columns are false or null until somebody can give a character up.
 --
@@ -26,17 +27,45 @@
 -- character, or on a class. A placement is a public Act. my_letters and my_pound are the caller's own rows. my_pound holds only stays whose giver is the caller, so it says nothing of a later holder's. punishments_now
 -- answers only whoever holds the character now, the same text whoever held it before; presence_listed lists whom it listed.
 --
--- A busy instance: pound_page walks pound_stays newest first until it has 26 open stays, so ended stays newer than the oldest one shown are each passed over once. Each other read is by an index from the characters
--- or the account it names.
--- presence_listed asks two index probes a listed character, whatever the instance's history holds, where 0540's form read every stay the instance ever had. With 5,000 online (Postgres 17, the box at the index) it
--- takes 5 ms more with no past stays, 21 ms more with 4 each and about the same with 20 each; with 200 online and 100,000 past stays, 3 ms against 11. current_standings.in_pound: a season's 5,000 standings, with
--- 100,000 past stays, 14 ms against 151.
+-- A busy instance: what asks who waits reads pound_stays_open, whose size is the number waiting, never the instance's past stays; each other read is by an index from the characters or the account it names.
+-- Measured on Postgres 17 with 100,000 ended stays: pound_page 0.2 ms with 5 waiting and 0.4 ms with 925 or 5,000; with 5 waiting, a walk of pound_stays took 20 ms. The online box with 5,000 online took 6.7, 6.7
+-- and 7.0 ms at 0, 4 and 20 past stays each, where 0540's view took 5.8, 11 and 46. A give-up and each way out write one row here besides their own.
 --
 -- Cost: no model call.
 -- Ways out: nothing here adds a state.
 
-create index pound_stays_newest on pound_stays (at desc, "character" desc);
+-- The stays with no leave, one for a character: the partial index an append-only file cannot have, as adoption_files_open is for files. Kept by the two triggers, so a stay or a leave written by anything is seen.
+-- A restore (a replica's write) fires neither, so its rows are exported and imported as every table's are, and the import holds them to the stays and leaves.
+create table pound_stays_open (
+  stay uuid primary key references pound_stays (id),
+  "character" uuid not null unique references characters (id),
+  at timestamptz not null
+);
+create index pound_stays_open_newest on pound_stays_open (at desc, "character" desc);
 create index pound_stays_by_owner on pound_stays (owner);
+alter table pound_stays_open enable row level security;
+revoke all on pound_stays_open from public, anon, authenticated, service_role;
+grant select on pound_stays_open to service_role;
+
+create function pound_stays_open_add() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  insert into pound_stays_open (stay, "character", at) values (new.id, new."character", new.at);
+  return null;
+end $$;
+create function pound_stays_open_remove() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  delete from pound_stays_open o where o.stay = new.stay;
+  return null;
+end $$;
+revoke all on function pound_stays_open_add(), pound_stays_open_remove() from public, anon, authenticated, service_role;
+create trigger pound_stays_opened after insert on pound_stays for each row execute function pound_stays_open_add();
+create trigger pound_leaves_closed after insert on pound_leaves for each row execute function pound_stays_open_remove();
+
+-- The stays open as this runs. The triggers are already there, and creating them holds off writers of both tables until this commits.
+insert into pound_stays_open (stay, "character", at)
+select s.id, s."character", s.at from pound_stays s where not exists (select 1 from pound_leaves l where l.stay = s.id);
 
 create or replace function pound_setting() returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
@@ -54,9 +83,8 @@ begin
   return (
     with found as materialized (
       -- A cursor is a time and an id. No time: the first page. A time with no id: what is older than it.
-      select s.id as stay, s."character", s.at from pound_stays s
+      select s.stay, s."character", s.at from pound_stays_open s
       where (s.at, s."character") < (coalesce(pound_page.before_at, 'infinity'::timestamptz), coalesce(pound_page.before_id, '00000000-0000-0000-0000-000000000000'::uuid))
-        and not exists (select 1 from pound_leaves l where l.stay = s.id)
       order by s.at desc, s."character" desc
       limit 26
     ), page as materialized (
@@ -124,9 +152,8 @@ grant select on placements_public, my_letters, my_pound to service_role;
 
 create or replace view current_standings as
   select s."character", s.amount as standing,
-         -- Whether it waits in the Pound (0555): of its newest stay alone, as presence_listed asks below, or a whole season's standings read every stay.
-         coalesce((select true from (select p.id from pound_stays p where p."character" = s."character" order by p.at desc fetch first 1 rows with ties) y
-                   where not exists (select 1 from pound_leaves l where l.stay = y.id) limit 1), false) as in_pound
+         -- Whether it waits in the Pound (0555).
+         exists (select 1 from pound_stays_open o where o."character" = s."character") as in_pound
   from standings s
   where s.season = standings_season();
 
@@ -160,12 +187,10 @@ create or replace view my_characters as
           from (select case when y.how in ('reclaim', 'adoption') then y.at + span_interval((select x.value -> 'giveUp' from settings x where x.key = 'poundWaits')) end as ends
                 from (select l.how, l.at from pound_stays s left join pound_leaves l on l.stay = s.id where s."character" = c.id order by s.at desc, l.at desc limit 1) y) w) as give_up_opens_at,
          -- The Pound (0555): the open stay, its file while no ruling is on it, and whether a take-back waits for that ruling.
-         (select s.at from pound_stays s where s."character" = c.id and not exists (select 1 from pound_leaves l where l.stay = s.id)) as in_pound_since,
-         (select f.closes_at from pound_stays s join adoption_files f on f.stay = s.id join adoption_files_open o on o.file = f.id
-          where s."character" = c.id and not exists (select 1 from pound_leaves l where l.stay = s.id)) as file_closes_at,
-         exists (select 1 from pound_stays s join adoption_files f on f.stay = s.id join pound_reclaims r on r.file = f.id
-                 where s."character" = c.id and not exists (select 1 from pound_leaves l where l.stay = s.id)
-                   and not exists (select 1 from pound_reclaim_ends e where e.file = r.file)) as reclaim_waits
+         (select s.at from pound_stays_open s where s."character" = c.id) as in_pound_since,
+         (select f.closes_at from pound_stays_open s join adoption_files f on f.stay = s.stay join adoption_files_open o on o.file = f.id where s."character" = c.id) as file_closes_at,
+         exists (select 1 from pound_stays_open s join adoption_files f on f.stay = s.stay join pound_reclaims r on r.file = f.id
+                 where s."character" = c.id and not exists (select 1 from pound_reclaim_ends e where e.file = r.file)) as reclaim_waits
   from characters c
   cross join lateral (select x.class_key, x.started_at, x.due_at from class_history x where x.character = c.id order by x.started_at desc limit 1) h
   cross join lateral (
@@ -1911,8 +1936,7 @@ end $$;
 revoke all on function punishments_now(uuid) from public, anon, authenticated;
 grant execute on function punishments_now(uuid) to service_role;
 
--- Whether a character waits, asked of its newest stay alone (#2457): it has at most one open stay, and that one is its newest, since give_up dates a stay under the character's lock. WITH TIES reads every stay
--- dated with the newest, so an open one is found where an ended one carries the same time, and no older stay is read. Written into the view, so that no function is called for each character online.
+-- Whether a character waits (#2457), written into the view so that no function is called for each character online.
 create or replace view presence_listed as
  SELECT c.id,
     c.name,
@@ -1925,7 +1949,7 @@ create or replace view presence_listed as
     false AS staff
    FROM (presence p
      JOIN characters c ON ((c.id = p."character")))
-  WHERE ((c.debuted_at IS NOT NULL) AND (c.retired_at IS NULL) AND ((( SELECT true FROM ( SELECT s.id FROM pound_stays s WHERE (s."character" = c.id) ORDER BY s.at DESC FETCH FIRST 1 ROWS WITH TIES) y WHERE (NOT (EXISTS ( SELECT 1 FROM pound_leaves l WHERE (l.stay = y.id)))) LIMIT 1)) IS NOT TRUE) AND (NOT (EXISTS ( SELECT 1
+  WHERE ((c.debuted_at IS NOT NULL) AND (c.retired_at IS NULL) AND (NOT (EXISTS ( SELECT 1 FROM pound_stays_open o WHERE (o."character" = c.id)))) AND (NOT (EXISTS ( SELECT 1
            FROM presence_hidden h
           WHERE (h."character" = p."character")))))
 UNION ALL

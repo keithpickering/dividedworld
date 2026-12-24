@@ -135,6 +135,7 @@ begin
   end;
   perform pg_temp.expect(got -> 'bans' -> 1 -> 'rule' = 'null'::jsonb and not (got -> 'bans' -> 1 ->> 'appealed')::boolean, 'a play''s ban has no rule: ' || before);
   perform pg_temp.expect(jsonb_array_length(got -> 'bars') = 2, 'the bars in force, not the one that ran out: ' || before);
+  perform pg_temp.expect(got -> 'bars' -> 0 ->> 'move' = least(move, endless)::text and got -> 'bars' -> 1 ->> 'move' = greatest(move, endless)::text, 'bars of one board, by move: ' || before);
   select x into bar from jsonb_array_elements(got -> 'bars') x where x ->> 'move' = endless::text;
   perform pg_temp.expect(bar -> 'until' = 'null'::jsonb and bar -> 'apologies' = '[]'::jsonb and bar ->> 'group' = 'trialMembers' and bar ->> 'board' = (select id::text from boards where slug = 'pn-board'), 'the open-ended bar: ' || bar::text);
   select x into bar from jsonb_array_elements(got -> 'bars') x where x ->> 'move' = move::text;
