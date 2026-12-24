@@ -299,8 +299,8 @@ describe('a left play that did not land is said in a notice', () => {
   test('it does not say the card is still held once it is not', async () => {
     const p = await page();
     const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'refusal');
-    p.fake.seed.cards(p.me, { note: 0 });
-    vi.spyOn(p.fake, 'myCards').mockResolvedValue([]);
+    /* Another card is still in the hand, and says nothing of this one. */
+    p.fake.seed.cards(p.me, { sparkle: 3 });
     await answer();
     await waitFor(() => expect(lines()).toEqual([["Your Note didn't go through", 'The server says no.']]));
   });
@@ -369,6 +369,17 @@ describe('a left play that did not land is said in a notice', () => {
     await act(async () => { p.now.play.dismissNotice('an alert'); });
     expect(p.now.play.notices).toBe(none);
     expect(p.now.play).toBe(controls);
+  });
+
+  test('two left plays have a notice each, and dismissing one leaves the other', async () => {
+    const p = await page();
+    const first = await playAndLeave(p, await form(p, 'note', 'theirs'), 'refusal');
+    const second = await playAndLeave(p, await form(p, 'sparkle', 'character'), 'refusal');
+    await first();
+    await second();
+    expect(lines().map(([line]) => line)).toEqual(["Your Note didn't go through", "Your Sparkle didn't go through"]);
+    await p.user.click(within(notices()[0]!).getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(lines().map(([line]) => line)).toEqual(["Your Sparkle didn't go through"]));
   });
 
   test('it waits while another form is open, then is drawn and read out', async () => {

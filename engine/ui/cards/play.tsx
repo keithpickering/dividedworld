@@ -170,7 +170,6 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   const openings = useRef(0);
   const [saidHeld, setSaidHeld] = useState<{ readonly words: string; readonly for: Id | null }>({ words: '', for: null });
   const [untoldHeld, setUntoldHeld] = useState<readonly { readonly id: string; readonly for: Id; readonly card: string; readonly where: string; readonly failure: PlayFailure }[]>([]);
-  const untoldCount = useRef(0);
   const [handOpen, setHandOpenState] = useState(false);
   const { api } = useKayfa();
   const names = useRefusalNames();
@@ -465,8 +464,8 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
           onUntold={(failure) => {
             const owner = form.for;
             if (owner === null || accountNow.current !== owner) return;
-            untoldCount.current += 1;
-            const id = `play-${untoldCount.current}`;
+            /* A form is left once, with one play out, so its opening names its notice. */
+            const id = `play-${form.opening}`;
             setUntoldHeld((was) => [...was, { id, for: owner, card: form.card, where: whereOf(form.target), failure }]);
           }}
           onPlayed={() => {

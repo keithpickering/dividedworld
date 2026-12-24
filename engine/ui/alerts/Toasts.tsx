@@ -148,7 +148,7 @@ export interface ToastsProps {
   readonly composing?: boolean;
 }
 
-export function Toasts({ arrivals, hold, mark, returnFocus, notices = NO_NOTICES, onDismissNotice, composing = false }: ToastsProps) {
+export function Toasts({ arrivals, hold, mark, returnFocus, notices = NO_NOTICES, onDismissNotice, composing }: ToastsProps) {
   const { api, instance, ui, settings } = useKayfa();
   const keepsOnToast = useToastKinds();
   /* A toast's entrance and exit take the feel's times and ease, so the Motion setting moves them; under Off there is no motion. */
