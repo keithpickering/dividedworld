@@ -362,18 +362,24 @@
     "card": "time-machine",
     "look": "blue-steel",
     "play": true,
-    "seat": "snuckles",
+    "seat": "tweener",
+    "world": "snapshot",
     "examples": [
-      "rewind",
-      "vhs-frame"
+      "clean-up",
+      "mess-back"
     ],
+    "looks": {
+      "mess-back": {
+        "look": "hot-rod"
+      }
+    },
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000c",
+        "post": "00000000-0000-4000-a000-000000000015",
         "real": true
       }
     ],
-    "beats": "Version picked; the rewind streaks, then the VHS frame"
+    "beats": "The author scrubs the ink off his post and peels a correction from it, until it is clean; a cut to another player, in another theme, who casts Time Machine and picks the moment the ink landed; the rewind runs and the mess is back, for the author too, who scrubs again and finds the peeled correction back under the ink"
   },
   {
     "id": "17-console-slog",
