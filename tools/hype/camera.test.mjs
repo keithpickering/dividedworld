@@ -440,11 +440,12 @@ test('words dragged over low in a box that scrolls are selected, and the box sta
 
 /*
  * The board's own page scrolls by its body's overflow, which passes to the window. Holding the root still too would make the body a box of its own, and a press on words
- * would move a bar that sticks to the top, or lose the page's place for good.
+ * would move a bar that sticks to the top, or lose the page's place for good. A dialog sets the body's overflow to hidden, which passes to the window just the same.
  */
 test('a press on words moves nothing on a page that scrolls by its body', async () => {
   const pages = {
     'a bar that sticks': '<body style="margin:0;overflow-y:scroll"><div id="bar" style="position:sticky;top:0;height:20px">bar</div><p id="words" style="margin:60px 0">hooves</p><div style="height:3000px"></div>',
+    'a page held behind an open dialog': '<body style="margin:0;overflow:hidden"><div id="bar" style="position:sticky;top:0;height:20px">bar</div><p id="words" style="margin:60px 0">hooves</p><div style="height:3000px"></div>',
     'a body as tall as the window': '<style>html,body{height:100%;margin:0}body{overflow-y:auto}</style><div id="bar" style="position:sticky;top:0;height:20px">bar</div><p id="words" style="margin:60px 0">hooves</p><div style="height:3000px"></div>',
   };
   for (const [name, html] of Object.entries(pages)) {

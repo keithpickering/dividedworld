@@ -585,8 +585,8 @@ const selectScript = `(() => {
     if (!event.isTrusted) return;
     release();
     for (let e = event.target instanceof Element ? event.target : event.target.parentElement; e; e = e.parentElement) {
-      /* The body's overflow is the window's, so with the body held the root is left alone: with both, the body would be a box of its own and the page would move. */
-      if (e === document.documentElement ? still.some(([held]) => held === document.body) : !/auto|scroll/.test(getComputedStyle(e).overflow)) continue;
+      /* The body's overflow is the window's, so where the body sets one the root is left alone: with both, the body would be a box of its own and the page would move. */
+      if (e === document.documentElement ? getComputedStyle(document.body).overflow !== 'visible' : !/auto|scroll/.test(getComputedStyle(e).overflow)) continue;
       for (const side of ['overflow-x', 'overflow-y']) {
         still.push([e, side, e.style.getPropertyValue(side), e.style.getPropertyPriority(side)]);
         e.style.setProperty(side, 'hidden', 'important');
