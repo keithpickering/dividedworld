@@ -1,5 +1,6 @@
 /** Builder tests for the edit's arithmetic beyond the acceptance spec: fractional fps, touching silences, long decks, silencedetect's log, loudnorm's two passes. */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JOIN, TARGET, duckSpans, formatLength, kept, loudnormFilter, parseLoudnorm, parseSilences, shortfall, soundPieces, timeline } from './edit-plan.mjs';
 
@@ -127,3 +128,16 @@ test('soundPieces: each join\'s two sides reach half the crossfade into what was
 });
 
 test('the crossfade is no longer than a frame, so the shortest piece holds it whole', () => assert.ok(JOIN > 0.005 && JOIN < 1 / 60, `${JOIN}`));
+
+const UI = 'instances/divided-world/ui/deck';
+const read = (file: string) => JSON.parse(readFileSync(`${UI}/${file}`, 'utf8'));
+for (const file of ['cuts-light.json', 'cuts-tight.json']) test(`${file}: its segments are the sheet's, its stretches stand in order, and each says why`, () => {
+  const ids = read('run-sheet.json').map((e: { id: string }) => e.id);
+  const cuts: Record<string, { from: number, to: number, why: string }[]> = read(file);
+  assert.ok(Object.keys(cuts).length > 0);
+  for (const [id, list] of Object.entries(cuts)) {
+    assert.ok(ids.includes(id), `${id} is not in the sheet`);
+    assert.equal(kept(id, Number.MAX_SAFE_INTEGER, list).length, list.length + 1);
+    for (const c of list) assert.ok(c.why?.length > 10, `${id} ${c.from}: no why`);
+  }
+});

@@ -1,0 +1,19 @@
+{
+  "01-whoops": [
+    { "from": 782, "to": 1045, "why": "the first strokes, seen; the hand is at the right of the words on both sides" },
+    { "from": 1091, "to": 1353, "why": "the top line coming through; the hand goes on from the same place" }
+  ],
+  "16-time-machine": [
+    { "from": 210, "to": 592, "why": "the first strokes, seen; the hand is at the right on both sides, and the words are through" },
+    { "from": 650, "to": 870, "why": "the right side, scrubbed; the hand goes on to the middle" },
+    { "from": 1004, "to": 1263, "why": "the left of the splat, rubbed down to its last scraps" }
+  ],
+  "22-graffiti": [
+    { "from": 698, "to": 822, "why": "the scrawl half under foam; the hand is at the same place on both sides" }
+  ],
+  "pile-up": [
+    { "from": 2541, "to": 2829, "why": "Whoops!: the first strokes, seen; the hand is at the middle on both sides" },
+    { "from": 2885, "to": 3149, "why": "Whoops!: the middle of the work, seen; the hand goes on from the right" },
+    { "from": 3468, "to": 3720, "why": "Graffiti: from the blue scribble, scrubbed, to the red letter's last strokes" }
+  ]
+}
