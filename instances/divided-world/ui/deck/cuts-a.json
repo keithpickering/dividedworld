@@ -61,16 +61,16 @@
   ],
   "16-time-machine": [
     { "from": 15, "to": 66, "why": "a still hold before the scrub" },
-    { "from": 210, "to": 592, "why": "the first strokes, seen; the hand is at the right on both sides, and the words are through" },
-    { "from": 650, "to": 870, "why": "the right side, scrubbed; the hand goes on to the middle" },
-    { "from": 1004, "to": 1263, "why": "the left of the splat, rubbed down to its last scraps" },
-    { "from": 1734, "to": 1824, "why": "a still hold on the clean post" },
-    { "from": 1862, "to": 2064, "why": "the hand, seen in other scenes; it goes straight to the form that picks the moment" },
-    { "from": 2078, "to": 2140, "why": "the form at rest before the moment is picked" },
-    { "from": 2388, "to": 2464, "why": "a still hold on the rewound post" },
-    { "from": 2570, "to": 2676, "why": "a still hold on the author's screen" },
-    { "from": 2819, "to": 2881, "why": "the second scrub's middle, seen in the first" },
-    { "from": 3090, "to": 3225, "why": "a still hold after the joke is uncovered" }
+    { "from": 210, "to": 565, "why": "the first strokes, seen; the hand is at the right on both sides, and the words are through" },
+    { "from": 624, "to": 776, "why": "the right side, scrubbed; the hand goes on to the middle" },
+    { "from": 910, "to": 1127, "why": "the left of the splat, rubbed down to its last scraps" },
+    { "from": 1598, "to": 1688, "why": "a still hold on the clean post" },
+    { "from": 1726, "to": 1928, "why": "the hand, seen in other scenes; it goes straight to the form that picks the moment" },
+    { "from": 1942, "to": 2004, "why": "the form at rest before the moment is picked" },
+    { "from": 2252, "to": 2328, "why": "a still hold on the rewound post" },
+    { "from": 2434, "to": 2540, "why": "a still hold on the author's screen" },
+    { "from": 2683, "to": 2745, "why": "the second scrub's middle, seen in the first" },
+    { "from": 2954, "to": 3089, "why": "a still hold after the joke is uncovered" }
   ],
   "17-console-slog": [
     { "from": 24, "to": 60, "why": "a still hold on the post before the card" },
