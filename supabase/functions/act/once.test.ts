@@ -311,7 +311,8 @@ test('after a try that may have landed, a refusal is settled before it is said, 
   }
 });
 
-test('after a lost try, an id that landed is asked for with this press\'s own digest, so another press\'s answer is never given as its own', async () => {
+test('after a lost try, an id that landed is asked for with this press\'s own digest, so another press\'s answer is never given as its own', async (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
   const other = { id: target, kind: 'post', thread };
   const reused = { status: 400, code: 'P0001', message: 'that request was for something else; press again', hint: REFUSAL_HINT };
   for (const [body, fn, calls] of WAYS) {
@@ -329,6 +330,7 @@ test('after a lost try, an id that landed is asked for with this press\'s own di
         const failed = await say(slow, [failing]);
         assert.deepEqual([failed.answer, failed.calls, failed.sent], [LOST_503, all, []], `${fn}, ${JSON.stringify(failing)}`);
       }
+      assert.match(String(logged.mock.calls.at(-1)!.arguments[2]), /an id that had landed is not there/, 'the last of those, an answer of nothing, is logged as what it is');
     }
   }
 });
