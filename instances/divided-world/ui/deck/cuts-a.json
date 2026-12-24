@@ -1,8 +1,8 @@
 {
   "01-whoops": [
-    { "from": 782, "to": 1045, "why": "the first strokes, seen; the hand is at the right of the words on both sides" },
-    { "from": 1091, "to": 1353, "why": "the top line coming through; the hand goes on from the same place" },
-    { "from": 1580, "to": 1704, "why": "the foam popping after the scrub, a still hold" }
+    { "from": 782, "to": 1284, "why": "the first strokes, seen; the hand is at the right of the words on both sides" },
+    { "from": 1337, "to": 1435, "why": "the right of the words coming through; the hand goes on from the same place" },
+    { "from": 1655, "to": 1779, "why": "the foam popping after the scrub, a still hold" }
   ],
   "02-kick-me": [
     { "from": 204, "to": 268, "why": "a still hold on the first sign" },
@@ -108,7 +108,7 @@
   "24-stick-around": [
     { "from": 12, "to": 258, "why": "the hand and the play form, seen in other scenes; it opens on the card landing" },
     { "from": 345, "to": 448, "why": "a still hold before the reader scrolls" },
-    { "from": 1055, "to": 1122, "why": "a still hold on the thread, the reader free" }
+    { "from": 1079, "to": 1146, "why": "a still hold on the thread, the reader free" }
   ],
   "pile-up": [
     { "from": 245, "to": 326, "why": "a still hold on the taped post" },
