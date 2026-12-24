@@ -235,7 +235,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   }, [api, placedLive]);
 
   /*
-   * A placement heard live: a class the adopted character had revealed before it is no longer said on its postbit (`reveals`). The character is the author of the give-up the placement rules on, read by id through the
+   * An adoption heard live (a placement that placed the character; one that chose nobody changes no class): a class the adopted character had revealed before it is no longer said on its postbit (`reveals`). The character is the author of the give-up the placement rules on, read by id through the
    * batching loader, so a give-up on another page is found too.
    */
   const adopted = useCallback(async (giveUp: Id, at: string): Promise<void> => {
@@ -1019,7 +1019,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
         /* A draw or a wash is no post and no line of the thread: the surface it is on is told on its own event (`onSurface`). */
         if (a.kind === 'draw' || a.kind === 'wash') return;
         if (a.kind === 'announce' && a.character !== null) void relearnTurns(a.character).catch(quietly);
-        if (a.kind === 'placement' && a.targetActId !== null) void adopted(a.targetActId, a.createdAt).catch(quietly);
+        if (a.kind === 'placement' && a.payload.verdict === 'placed' && a.targetActId !== null) void adopted(a.targetActId, a.createdAt).catch(quietly);
         /* A move landing, ending or kept is read into the moves the bands draw from (`heardMove`); the Act then goes its way into the thread. */
         heardMove(a);
         /* A poll, a ballot and a close are no place in the thread: each changes the one poll it names. A voter the poll does not name yet is read once, for the name alone. */

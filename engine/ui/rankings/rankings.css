@@ -288,10 +288,16 @@
 /* ---- the tag and the chips ---- */
 
 /* "Yours" is the `yours` Tag, set after the name; it keeps its own fill and ink on a lit row. */
-.kb-rankings-yours,
-.kb-rankings-pound {
+.kb-rankings-yours {
   margin-left: var(--kb-glass-space-s);
   vertical-align: 2px;
+}
+
+/* "In the Pound" stands on a line of its own under the name, whatever the name's length: beside a long name or "Yours" it would wrap anyway, and an inline tag on a second line runs into the face above it. */
+.kb-rankings-pound {
+  display: flex;
+  width: fit-content;
+  margin-block: var(--kb-glass-space-s) var(--kb-glass-space-xs);
 }
 
 .kb-rankings-table .kb-glass-tag[data-kb-tone='yours'] {
@@ -470,8 +476,7 @@
   min-height: 48px;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-rankings-yours,
-:where(:root[data-kb-layout='phone']) .kb-rankings-pound {
+:where(:root[data-kb-layout='phone']) .kb-rankings-yours {
   margin-left: var(--kb-glass-space-xs);
 }
 

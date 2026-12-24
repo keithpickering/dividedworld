@@ -8,13 +8,16 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
 import { NAME_MAX_LENGTH } from '../../rules/name-limit.ts';
 import { useKayfa } from '../context.tsx';
+import type { Id } from '../data/api.ts';
 import { LoadedThread } from '../loaded.tsx';
 import type { World } from '../story.tsx';
-import { storyWork } from '../story-moves.ts';
+import { storyPoll, storyWork } from '../story-moves.ts';
 
 const SEASON = 1;
 const HOUR = 3_600_000;
 const SPUN = 'About that adoption';
+/** How often a story looks for its thread before it says there is none. */
+const LOOKS = 40;
 
 /** A thread by its title, on any board: a story cannot know the id its world gives it. A world that made no such thread says so on the page. */
 function Titled({ title }: { readonly title: (roster: string) => string }) {
@@ -22,13 +25,26 @@ function Titled({ title }: { readonly title: (roster: string) => string }) {
   const [id, setId] = useState<string | null | 'missing'>(null);
   useEffect(() => {
     const wanted = title((instance.copy.poundThreadTitle ?? '').replace('{season}', String(SEASON)));
-    void storyWork((async () => {
+    let found: Id | null = null;
+    let looking = false;
+    let looks = 0;
+    const look = async () => {
       for (const board of await api.boards()) {
-        const found = (await api.threads(board.id, { offset: 0, limit: 200 })).threads.find((t) => t.title === wanted);
-        if (found) { setId(found.id); return; }
+        const thread = (await api.threads(board.id, { offset: 0, limit: 200 })).threads.find((t) => t.title === wanted);
+        if (thread) { found = thread.id; return; }
       }
-      setId('missing');
-    })());
+    };
+    /* The world's spin lands after the story's first render, so the page looks again until it is there. */
+    return storyPoll(() => {
+      if (found !== null) { setId(found); return true; }
+      if (looks === LOOKS) { setId('missing'); return true; }
+      if (!looking) {
+        looking = true;
+        looks++;
+        void storyWork(look()).finally(() => { looking = false; });
+      }
+      return false;
+    }, 50);
   }, [api, instance, title]);
   if (id === 'missing') return <p role="alert">The story&apos;s world has no such thread.</p>;
   return id ? <LoadedThread thread={id} /> : <div aria-busy="true" />;
@@ -46,7 +62,8 @@ const worldOf = (words: Words): World => (fake, instance) => {
   const writer = seed.account('writer');
   const viewer = seed.account('viewer');
   for (const a of [giver, writer, viewer]) seed.wallet(a, 500);
-  const long = Date.now() - 30 * 24 * HOUR;
+  /* Every date is told by the fake's own clock, which is not the wall's: a reveal dated by the wall would stand after the adoption, and the class would still be said. */
+  const long = fake.now() - 30 * 24 * HOUR;
   seed.season({ number: SEASON, startsAt: new Date(long).toISOString() });
   /* The agency signs a ruling; the fake's staff seed names no such office in its type, though it rules by it. */
   const agency = instance.system.agency;
@@ -55,7 +72,10 @@ const worldOf = (words: Words): World => (fake, instance) => {
   const viewing = seed.character(viewer, 'Gloomba', cls(1), { at: long });
   const board = instance.boards.find((b) => !b.system) ?? instance.boards[0]!;
   const talk = seed.thread(board.slug, viewing, 'Who is who', 'Say it, then.', { at: long });
-  for (const c of [back, taken, left]) seed.reveal(c, talk.thread, { at: long + HOUR });
+  [back, taken, left].forEach((c, i) => {
+    for (let n = 0; n <= i + 1; n++) seed.post(talk.thread, c, 'Not telling.', { at: long + (n + 1) * HOUR });
+    seed.reveal(c, talk.thread, { at: long + 24 * HOUR });
+  });
   const tick = () => fake.clock.advance(HOUR);
   fake.signInAs(giver);
   for (const c of [back, taken, left]) { void storyWork(fake.giveUp(c)); tick(); }
@@ -90,7 +110,8 @@ const spunWorld: World = (fake, instance) => {
   worldOf(plain)(fake, instance);
   const board = instance.boards.find((b) => !b.system) ?? instance.boards[0]!;
   const me = fake.seed.account('spinner');
-  const mask = fake.seed.character(me, 'Thwompson', (instance.classes[0]!).key);
+  const mask = fake.seed.character(me, 'Thwompson', (instance.classes[0]!).key, { at: fake.now() - 30 * 24 * HOUR });
+  fake.seed.thread(board.slug, mask, 'Present', 'Here.', { at: fake.now() - 24 * HOUR });
   fake.signInAs(me);
   void storyWork((async () => {
     for (const b of await fake.boards()) {
