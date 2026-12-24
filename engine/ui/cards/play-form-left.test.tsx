@@ -250,8 +250,8 @@ describe('a left play that did not land is said in a notice', () => {
   test.each([
     ['a post', 'refusal', 'note', 'theirs', false, REFUSED],
     ['a Set', 'refusal', 'note', 'mine', true, REFUSED],
-    ['a post', 'one that never came, for a play that is not there', 'note', 'theirs', false, ['No answer came back for your Note', "Your play is not on Gloomba's post #1 yet. Look there before you play it again."]],
-    ['a character', 'one that never came, for a play that is not there', 'sparkle', 'character', false, ['No answer came back for your Sparkle', 'Your play is not on Gloomba yet. Look there before you play it again.']],
+    ['a post', 'one that never came, for a play that is not there', 'note', 'theirs', false, ['No answer came back for your Note', "Your play was not on Gloomba's post #1 when it was checked. Look there before you play it again."]],
+    ['a character', 'one that never came, for a play that is not there', 'sparkle', 'character', false, ['No answer came back for your Sparkle', 'Your play was not on Gloomba when it was checked. Look there before you play it again.']],
     ['a post, by a card that replies', 'caught', 'cutter', 'theirs', false, ['Your Cutter was caught by a trap', 'It did nothing, and it cost you the card. Your reply was not posted.']],
   ] as const)('on %s, answered: %s (%s)', async (_on, how, key, where, down, words) => {
     const p = await page();
@@ -262,6 +262,10 @@ describe('a left play that did not land is said in a notice', () => {
     const focused = document.activeElement;
     await answer();
     expect(lines()).toEqual([words]);
+    /* Another toast's dismissal leaves it, and changes nothing. */
+    const held = p.now.play.notices;
+    await act(async () => { p.now.play.dismissNotice('an alert'); });
+    expect(p.now.play.notices).toBe(held);
     expect(heard()).toBe(`${words[0]}. ${words[1]}`);
     expect(document.activeElement).toBe(focused);
     await p.user.click(within(notices()[0]!).getByRole('button', { name: 'Dismiss' }));
@@ -281,7 +285,7 @@ describe('a left play that did not land is said in a notice', () => {
     await p.user.click(button);
     await p.user.keyboard('{Escape}');
     await act(async () => { give({ ok: false, error, uncertain: true }); await new Promise((r) => setTimeout(r, 60)); });
-    expect(lines()).toEqual([[line, `${why}Your play is not on Gloomba's post #1 yet. Look there before you play it again.`]]);
+    expect(lines()).toEqual([[line, `${why}Your play was not on Gloomba's post #1 when it was checked. Look there before you play it again.`]]);
   });
 
   test('a target that could not be read is said as that', async () => {
@@ -326,6 +330,45 @@ describe('a left play that did not land is said in a notice', () => {
     await waitFor(() => expect(dialog.isConnected).toBe(false));
     await act(async () => { read(); await new Promise((r) => setTimeout(r, 60)); });
     expect(notices()).toHaveLength(0);
+  });
+
+  test('a refusal that comes while the left form is still playing its close out is said', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    const p = await page();
+    const dialog = await form(p, 'note', 'theirs');
+    const button = within(dialog).getByRole('button', { name: 'Play as Pipewrench' });
+    await waitFor(() => expect(button).toBeEnabled());
+    let give!: (a: Answer<Act>) => void;
+    vi.spyOn(p.fake, 'playCard').mockImplementationOnce(() => new Promise((r) => { give = r as never; }) as never);
+    await p.user.click(button);
+    await p.user.keyboard('{Escape}');
+    /* The close is still on the page as the answer comes. */
+    expect(dialog.closest('[data-kb-exiting]')).not.toBeNull();
+    expect(dialog.isConnected).toBe(true);
+    await act(async () => { give(NO); });
+    await waitFor(() => expect(lines()).toEqual([REFUSED]));
+  });
+
+  test('it waits while a card\'s own screen is open on a post', async () => {
+    const p = await page();
+    const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'refusal');
+    await act(async () => { p.now.play.openCompose('note', p.targets.last); });
+    await answer();
+    expect(notices()).toHaveLength(0);
+    await act(async () => { p.now.play.cancelCompose(); });
+    expect(lines()).toEqual([REFUSED]);
+  });
+
+  test('with no notice, neither a change to the hand nor a dismissal that is another toast\'s makes the play controls new', async () => {
+    const p = await page();
+    const none = p.now.play.notices;
+    const controls = p.now.play;
+    p.fake.seed.cards(p.me, { note: 1 });
+    await act(async () => { await p.now.player.refresh(); });
+    await waitFor(() => expect(p.now.player.cards).toHaveLength(1));
+    await act(async () => { p.now.play.dismissNotice('an alert'); });
+    expect(p.now.play.notices).toBe(none);
+    expect(p.now.play).toBe(controls);
   });
 
   test('it waits while another form is open, then is drawn and read out', async () => {

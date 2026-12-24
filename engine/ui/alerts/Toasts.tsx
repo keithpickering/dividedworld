@@ -65,7 +65,8 @@ export interface Notice {
   readonly line: string;
   readonly detail: string;
 }
-const NO_NOTICES: readonly Notice[] = [];
+/** None: one array, so having none is never a change. */
+export const NO_NOTICES: readonly Notice[] = [];
 /** A notice as a toast, with a crossed card for its icon: every notice today is of a card. */
 const noticeToast = (n: Notice): Toast => ({ id: n.id, order: 0, kind: 'cardOnYours', line: n.line, detail: n.detail, way: null, at: null });
 

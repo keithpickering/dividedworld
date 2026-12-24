@@ -1,7 +1,7 @@
 /**
  * What the page says of a play that did not land after its form was left (issue #2573): what the form would have said, standing alone, since the form
  * is gone. It says no more than the open form would have: a caught cast says a trap caught it and never whose or which, and a play whose answer never
- * came says only what was read of its target. Out of character, plain and true.
+ * came says only what was read of its target, as what was read then, since the notice stands while the play may still land. Out of character, plain and true.
  */
 
 /** How a play ended without landing, as PlayForm knows it. */
@@ -19,6 +19,6 @@ export function leftWords(failure: PlayFailure, card: string, where: string, kep
     case 'refused': return { line: `Your ${card} didn't go through`, detail: `${kept ? 'You still have the card. ' : ''}${failure.why}` };
     /* "Cost you the card" and not "spent": some traps take the card for their setter, which the form does not say. */
     case 'caught': return { line: `Your ${card} was caught by a trap`, detail: 'It did nothing, and it cost you the card. Your reply was not posted.' };
-    case 'unanswered': return { line: failure.why === null ? `No answer came back for your ${card}` : `Your ${card} may not have gone through`, detail: `${failure.why === null ? '' : `${failure.why} `}${failure.looked ? `Your play is not on ${where} yet.` : `${where} could not be checked for it.`} Look there before you play it again.` };
+    case 'unanswered': return { line: failure.why === null ? `No answer came back for your ${card}` : `Your ${card} may not have gone through`, detail: `${failure.why === null ? '' : `${failure.why} `}${failure.looked ? `Your play was not on ${where} when it was checked.` : `${where} could not be checked for it.`} Look there before you play it again.` };
   }
 }

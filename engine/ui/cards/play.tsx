@@ -42,7 +42,7 @@ import { useBoard } from '../glass/useBoard.ts';
 import type { Act, Answer, Id } from '../data/api.ts';
 import { PlayForm } from './PlayForm.tsx';
 import { leftWords, type PlayFailure } from './left-words.ts';
-import type { Notice } from '../alerts/Toasts.tsx';
+import { NO_NOTICES, type Notice } from '../alerts/Toasts.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
@@ -226,10 +226,10 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   useWarmCues(account ? ['card.arm', 'card.disarm'] : []);
   const nameOf = useCallback((card: string) => instance.cards.find((c) => c.key === card)?.name ?? card, [instance]);
   /* Whether the card is still held is read now, not when the play was refused: it can be played again while the notice stands. */
-  const notices = useMemo<readonly Notice[]>(() => untoldHeld.filter((u) => u.for === account).map((u) => ({
+  const notices = useMemo<readonly Notice[]>(() => (untoldHeld.length === 0 ? NO_NOTICES : untoldHeld.filter((u) => u.for === account).map((u) => ({
     id: u.id, ...leftWords(u.failure, nameOf(u.card), u.where, player.cards.some((c) => c.card === u.card && c.held > 0)),
-  })), [untoldHeld, account, nameOf, player.cards]);
-  const dismissNotice = useCallback((id: string) => setUntoldHeld((was) => was.filter((u) => u.id !== id)), []);
+  }))), [untoldHeld, account, nameOf, player.cards]);
+  const dismissNotice = useCallback((id: string) => setUntoldHeld((was) => (was.some((u) => u.id === id) ? was.filter((u) => u.id !== id) : was)), []);
   /* Read by the callbacks below without making each of them a new function when the state moves. */
   const armedNow = useRef(armed);
   armedNow.current = armed;
