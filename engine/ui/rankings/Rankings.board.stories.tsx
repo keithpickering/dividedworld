@@ -27,7 +27,7 @@ const utc = (day: number, hour = 12, minute = 0) => Date.UTC(2026, 9, day, hour,
 const SETTLED = utc(30, 8, 17);
 
 /** The season after the Oct 30 settlement, signed in as the player. */
-const season: World = (fake, instance) => {
+function seedSeason(fake: Parameters<World>[0], instance: Parameters<World>[1]) {
   const cls = (i: number) => (instance.classes[i] ?? instance.classes[0]!).key;
   const { seed } = fake;
   seed.season({ number: 1, startsAt: new Date(utc(1, 0)).toISOString() });
@@ -58,6 +58,18 @@ const season: World = (fake, instance) => {
     at: SETTLED, turns: false,
     standings: { [spritey]: 650, [hooligan]: 420, [pipewrench]: 330, [gloomba]: 180, [thwompson]: 40 },
   });
+  fake.signInAs(player);
+  return { player, rival, spritey, gloomba };
+}
+const season: World = (fake, instance) => { seedSeason(fake, instance); };
+
+/** The season with two characters waiting in the Pound, the player's own Spritey and the rival's Gloomba: each row says "In the Pound". */
+const inPound: World = (fake, instance) => {
+  const { player, rival, spritey, gloomba } = seedSeason(fake, instance);
+  for (const [account, character] of [[player, spritey], [rival, gloomba]] as const) {
+    fake.signInAs(account);
+    void storyWork(fake.giveUp(character));
+  }
   fake.signInAs(player);
 };
 
@@ -150,6 +162,14 @@ export const FinishedSeasonPhone: StoryObj<typeof FinishedStory> = {
   name: 'Finished season, phone 390 × 844',
   render: () => <FinishedStory />,
   parameters: { world: finished, path: '/season?tab=rankings&season=1' },
+  globals: { viewport: { value: 'glassPhone390', isRotated: false } },
+};
+/** Two characters marked "In the Pound", the player's own and another player's, at 1440 wide. */
+export const InThePound: Story = { parameters: { world: inPound } };
+/** The same on the Phone board's layout, at 390 by 844. */
+export const InThePoundPhone: Story = {
+  name: 'In the Pound, phone 390 × 844',
+  parameters: { world: inPound },
   globals: { viewport: { value: 'glassPhone390', isRotated: false } },
 };
 /** Before the first settlement: nobody is ranked yet. */

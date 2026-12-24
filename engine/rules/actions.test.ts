@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decide } from './actions.ts';
+import { decide, LETTER_MAX } from './actions.ts';
 import type { Instance } from './types.ts';
 import { systemSettings, testCosmeticsContent, testSystem, testGroups } from './test-system.ts';
 
@@ -502,4 +502,22 @@ test('a retired reaction kind is refused, and a live one and a local key are not
   assert.deepEqual(decide({ action: 'react', act: other, character: id, kind: 'old-hat' }, withOld), { ok: false, field: 'kind', why: 'the reaction "old-hat" is retired' });
   assert.equal(decide({ action: 'react', act: other, character: id, kind: 'fire' }, withOld).ok, true);
   assert.equal(decide({ action: 'react', act: other, character: id, kind: 'x-1f480' }, withOld).ok, true);
+});
+
+test('the Pound\'s actions call their functions with the character, and a letter with its class and trimmed words', () => {
+  const character = '11111111-1111-4111-8111-111111111111';
+  const cls = instance.classes[0]!.key;
+  const of = (request: object) => decide(request, instance);
+  assert.deepEqual(of({ action: 'giveUp', character }), { ok: true, rpc: 'give_up', args: { of_character: character } });
+  assert.deepEqual(of({ action: 'reclaim', character }), { ok: true, rpc: 'reclaim', args: { of_character: character } });
+  assert.deepEqual(of({ action: 'writeLetter', character, class: cls, text: '  Please.  ' }), { ok: true, rpc: 'write_letter', args: { of_character: character, as_class: cls, body: 'Please.' } });
+  assert.equal(of({ action: 'writeLetter', character, class: cls, text: ` ${'x'.repeat(LETTER_MAX)} ` }).ok, true);
+  for (const [bad, field] of [[{ class: cls, text: '   ' }, 'text'], [{ class: cls, text: 7 }, 'text'], [{ class: cls, text: 'x'.repeat(LETTER_MAX + 1) }, 'text'], [{ class: 'nope', text: 'Please.' }, 'class'], [{ text: 'Please.' }, 'class']] as const) {
+    const out = of({ action: 'writeLetter', character, ...bad });
+    assert.equal(!out.ok && out.field, field, JSON.stringify(bad).slice(0, 60));
+  }
+  for (const action of ['giveUp', 'reclaim', 'writeLetter']) {
+    const out = of({ action, character: 'not an id', class: cls, text: 'Please.' });
+    assert.equal(!out.ok && out.field, 'character', action);
+  }
 });

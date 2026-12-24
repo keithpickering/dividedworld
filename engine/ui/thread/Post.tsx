@@ -52,7 +52,7 @@ import { ThreadCtx, useOwnerOf, useThread, type ThreadContext, type Under } from
 import { moveLabel, moveOffice, officeRole, UNINTRODUCED } from '../board/move-words.ts';
 import { GroupMoveLine, RulingTag, rulingOf } from './GroupMove.tsx';
 import { ConcealingLate, ConcealingNote, HiddenNote, HiddenOwn, useMyHidden } from '../conduct/Hidden.tsx';
-import { AnnounceLine, LastEdited, SystemPost, UnmaskLine, quoteHead, mentionOf, text, useHistory, when, type PostAbout } from './lines.tsx';
+import { AnnounceLine, LastEdited, PoundPost, SystemPost, UnmaskLine, quoteHead, mentionOf, text, useHistory, when, type PostAbout } from './lines.tsx';
 import { pageOf, threadHref } from './pages.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { Poll } from '../polls/Poll.tsx';
@@ -139,6 +139,17 @@ function Body({ act, name, spoken, person, editing, own, onEdit, onDone, marks, 
           <BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(act.currentPayload)} />
           <Reactions act={act.id} author={act.character} authorName={spoken} tallies={tallies} mine={mine} />
           {person && <Signature text={person.character.signature} />}
+        </>
+      );
+    /* The Pound's three are plain lines and never bands (the Pound's plan, Task 15): a band breaks up a thread it falls inside, and the Pound's thread holds nothing else. A give-up's and a take-back's
+       reactions are scored for their character; a placement is nobody's to score, as a tally is. */
+    case 'give_up':
+    case 'reclaim':
+    case 'placement':
+      return (
+        <>
+          <PoundPost act={act} name={name} />
+          <Reactions act={act.id} author={act.character} authorName={spoken} tallies={tallies} mine={mine} />
         </>
       );
     case 'tally':

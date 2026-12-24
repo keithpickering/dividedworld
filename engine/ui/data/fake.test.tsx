@@ -293,7 +293,7 @@ describe('a spin picks its board (0444_spin_board.sql)', () => {
     expect(must(await fake.spin(opener, anaFace, 'Away', 'b', undefined, undefined, 'side')).thread.board).toBe(await boardId(fake, 'side'));
     const sorry = must(await fake.apologize(move, anaFace, 'Sorry', 'I was wrong.', undefined, 'general'));
     expect(sorry.thread.board).toBe(await boardId(fake, 'general'));
-    expect((await fake.myApologies(anaFace)).map((a) => a.move)).toEqual([move]);
+    expect((await fake.barState(anaFace, move)).apologies.map((a) => a.move)).toEqual([move]);
   });
   test('an apology names a board by the same rules (not The System\'s, not missing), and with none lands where it did', async () => {
     const { fake, anaFace, bar } = pickWorld();
@@ -336,7 +336,7 @@ describe('a spin picks its board (0444_spin_board.sql)', () => {
     expect(await fake.spin(opener, anaFace, 'T', 'b')).toEqual(refused(words));
     expect(await fake.apologize(move, anaFace, 'Sorry', 'x', undefined, 'attic')).toEqual(refused(words));
     expect(await fake.spunFrom(opener)).toEqual([]);
-    expect(await fake.myApologies(anaFace)).toEqual([]);
+    expect((await fake.barState(anaFace, move)).apologies).toEqual([]);
   });
   test('spinPlaces from The System\'s board defaults to the players\' board; a missing Act answers a null default and the list', async () => {
     const { fake, anaFace } = pickWorld();
@@ -4073,7 +4073,7 @@ describe('framed alerts', () => {
       const w = framedWorld();
       const at = Date.now() - 3_600_000;
       const move = w.fake.seed.groupMove('boss', { character: w.anaFace, group: 'trialMembers', board: 'general', at, expiresAt: at + 86_400_000 });
-      const wrote = async () => ({ threads: (await w.fake.threads('general', { offset: 0, limit: 50 })).total, apologies: await w.fake.myApologies(w.anaFace) });
+      const wrote = async () => ({ threads: (await w.fake.threads('general', { offset: 0, limit: 50 })).total, apologies: (await w.fake.barState(w.anaFace, move)).apologies });
       return { ...w, move, wrote };
     }
     test.each([['empty', ''], ['whitespace', '  \n ']])('a %s body is refused by body, and writes no thread, Act or apology', async (_name, body) => {

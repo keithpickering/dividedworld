@@ -22,6 +22,8 @@ import { forgedList, forgedSet } from '../../../engine/bbcode/quoted.ts';
 import { contentOf, mapPlaces, type Attachment } from '../../../engine/rules/anchor.ts';
 import { frameProblem } from '../../../engine/rules/frame.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
+import { engineFlags, type Where } from '../../../engine/flags.ts';
+import { WHERE } from '../_shared/where.ts';
 import { DatabaseError, TransportError, UnreadableAnswer, barredAnswer, postgrest, sessionRefused, type Db } from '../_shared/rpc.ts';
 import type { Broadcast } from '../_shared/broadcast.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
@@ -126,6 +128,10 @@ const BROADCASTS: Record<string, (answer: Row, args: Row) => Broadcast[]> = {
   take_back: (a) => act(a),
   start_thread: (a) => [...thread(a.thread), ...act(a.act)],
   spin: (a) => [...thread(a.thread), ...act(a.act)],
+  // The Pound (0540, 0545): a give-up and a take-back are Acts of the Pound's thread, whose board hears the thread where this one made it; a take-back that waits on a file writes no Act yet. A letter is its writer's alone: nothing of one is ever sent.
+  give_up: (a) => [...thread(a.thread), ...act(a.act)],
+  reclaim: (a) => [...thread(a.thread), ...act(a.act)],
+  write_letter: () => [],
   // An apology is the spin of a move's Act (0130), and is heard as one.
   apologize: (a) => [...thread(a.thread), ...act(a.act)],
   unmask: (a) => act(a),
@@ -283,8 +289,12 @@ async function placesOfEdit(service: Db, post: string, body: string): Promise<Ro
   return alive.map((g) => ({ draw: g.draw, grp: g.grp, place: by.get(g) ?? null }));
 }
 
-export async function runAction(dbs: { player: Db; service: Db }, instance: Instance, request: unknown): Promise<ActionAnswer> {
-  const decision = decide(request, instance);
+/** The actions that are new with the Pound, refused as no action at all while it is dark (engine/flags.ts). */
+const POUND_ACTIONS: readonly unknown[] = ['giveUp', 'reclaim', 'writeLetter'];
+
+export async function runAction(dbs: { player: Db; service: Db }, instance: Instance, request: unknown, where: Where = WHERE): Promise<ActionAnswer> {
+  const dark = !engineFlags.lit('the-pound', where) && POUND_ACTIONS.includes((request as Row | null)?.action);
+  const decision = decide(dark ? {} : request, instance);
   if (!decision.ok) return { ...refused(decision.field, decision.why), nobodyNamed: true };
   // Set immediately before a write's own call: a transport failure with it still false came from a read that ran first, so no write was sent.
   let writing = false;
@@ -558,8 +568,10 @@ export async function handleAction(o: {
   readonly after: (work: () => Promise<void>) => void;
   /** Writes the waiting card texts of one post (the write function's runWrites, with the connection and models the edge holds); absent where none is wired. */
   readonly write?: (post: string) => Promise<unknown>;
+  /** Which instance this is (../_shared/where.ts); the runtime's own where left out. */
+  readonly where?: Where;
 }): Promise<ActionAnswer> {
-  const out = await runAction(o.dbs, o.instance, o.body);
+  const out = await runAction(o.dbs, o.instance, o.body, o.where);
   // A request that named no account schedules nothing (ActionAnswer.nobodyNamed says why).
   if (out.nobodyNamed) return out;
   // A reaction that was written may have earned its Act's player a hint; read from the answer's own Act, after the answer.

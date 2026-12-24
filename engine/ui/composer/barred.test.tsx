@@ -23,8 +23,8 @@ beforeEach(() => { localStorage.clear(); Element.prototype.scrollIntoView = vi.f
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 /** Pipewrench is barred from General by the Boss (or a Mod, `by: 'mod'`) for three days, and may apologize. */
-function barred(by: 'boss' | 'mod' = 'boss') {
-  const w = threadWorld(2, { groups: GROUPS });
+function barred(by: 'boss' | 'mod' = 'boss', settings: Parameters<typeof threadWorld>[1] = {}) {
+  const w = threadWorld(2, { groups: GROUPS, ...settings });
   w.fake.seed.wallet(w.me, 500);
   const boss = w.fake.seed.staff('director', 'The Director', by);
   const at = w.fake.clock.now() - 3_600_000;
@@ -264,7 +264,7 @@ describe('the three states of an apology', () => {
     const w = barred();
     w.fake.seed.apology(w.pipe, w.move, 'pending');
     openThread(w, undefined, { settings: { groups: GROUPS } });
-    expect(await screen.findByText('Your apology is with the Boss.')).toBeInTheDocument();
+    expect(await screen.findByText('An apology is with the Boss.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Write an apology' })).toBeNull();
   });
 
@@ -272,7 +272,7 @@ describe('the three states of an apology', () => {
     const w = barred('mod');
     w.fake.seed.apology(w.pipe, w.move, 'pending');
     openThread(w, undefined, { settings: { groups: GROUPS } });
-    expect(await screen.findByText('Your apology is with a Mod.')).toBeInTheDocument();
+    expect(await screen.findByText('An apology is with a Mod.')).toBeInTheDocument();
   });
 
   test('rejected: says when the next may be written, and offers none before then', async () => {
@@ -281,7 +281,7 @@ describe('the three states of an apology', () => {
     w.fake.seed.apology(w.pipe, w.move, 'rejected', { at: wrote });
     openThread(w, undefined, { settings: { groups: GROUPS } });
     const next = new Date(wrote + 24 * 3_600_000).toISOString();
-    expect(await screen.findByText(`Your last apology was turned down. The next can be written ${dayAndTime(next)}.`)).toBeInTheDocument();
+    expect(await screen.findByText(`The last apology was turned down. The next can be written ${dayAndTime(next)}.`)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Write an apology' })).toBeNull();
   });
 
@@ -290,6 +290,24 @@ describe('the three states of an apology', () => {
     w.fake.seed.apology(w.pipe, w.move, 'rejected', { at: w.fake.clock.now() - 25 * 3_600_000 });
     openThread(w, undefined, { settings: { groups: GROUPS } });
     expect(await screen.findByRole('button', { name: 'Write an apology' })).toBeInTheDocument();
+  });
+
+  /* The same words whoever made it: the character may have been adopted since, and nothing says so. */
+  test('accepted: says the bar lifts, and offers no second one', async () => {
+    const w = barred();
+    vi.spyOn(w.fake, 'barState').mockResolvedValue({ appealed: false, apologies: [{ move: w.move, state: 'accepted', at: new Date(w.at).toISOString(), nextAt: null }] });
+    openThread(w, undefined, { settings: { groups: GROUPS } });
+    expect(await screen.findByText('The apology was accepted. The bar lifts within a few minutes.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Write an apology' })).toBeNull();
+  });
+
+  test('asks for this move\'s state alone, and says it was appealed where the answer says so', async () => {
+    const w = barred();
+    const asked = vi.spyOn(w.fake, 'barState').mockResolvedValue({ appealed: true, apologies: [] });
+    openThread(w, undefined, { settings: { groups: GROUPS } });
+    expect(await screen.findByText('This move has been appealed. Each move gets one judged appeal.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Appeal to/u })).toBeNull();
+    expect(asked).toHaveBeenCalledWith(w.pipe, w.move);
   });
 
   test('returned: the judgment failed, and the next may be written at once', async () => {
@@ -324,5 +342,22 @@ describe('a mask both barred and banned', () => {
     /* The one Appeal on the page is the ban's, to the Boss; the move's is not offered while the ban holds. */
     expect(screen.getAllByRole('button', { name: /^Appeal to/u })).toHaveLength(1);
     expect(screen.queryByRole('dialog', { name: 'Appeal the move' })).toBeNull();
+  });
+});
+
+describe('a bar on a character adopted out of the Pound', () => {
+  test('the adopter sees nothing of the last player\'s apology that could not be judged; their own says so', async () => {
+    /* The System is on: the Pound takes no letter while it is off. */
+    const w = barred('boss', { systemEnabled: true });
+    w.fake.seed.apology(w.pipe, w.move, 'returned', { at: w.fake.clock.now() - 60_000 });
+    openThread(w, undefined, { settings: { groups: GROUPS } });
+    expect(await screen.findByText('Your last apology couldn\'t be judged. You can write another.')).toBeInTheDocument();
+    cleanup();
+    expect((await w.fake.giveUp(w.pipe)) as { error?: string }).not.toHaveProperty('error');
+    w.fake.signInAs(w.other);
+    w.fake.seed.wallet(w.other, 500);
+    expect((await w.fake.writeLetter(w.pipe, 'face', 'Please.')) as { error?: string }).not.toHaveProperty('error');
+    w.fake.closeFile(w.pipe, 'placed', w.other);
+    expect((await w.fake.barState(w.pipe, w.move)).apologies).toEqual([]);
   });
 });

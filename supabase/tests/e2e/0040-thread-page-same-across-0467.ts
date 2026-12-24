@@ -205,9 +205,9 @@ test('thread_page answers the same document after 0467 as before it, for the pla
       begin
         if v like 'ERROR %' or v = 'NULL' then return to_jsonb(v); end if;
         d := pg_temp.no_sprite(v::jsonb);
-        -- entrance and entered on each of the people are 0491's (the debut band plan, Task 1), and this file runs the migrations after 0467 too; the comparison is of what 0467 promised, so the two keys 0489 added are left out of both sides.
+        -- entrance and entered on each of the people are 0491's (the debut band plan, Task 1), and this file runs the migrations after 0467 too; the comparison is of what 0467 promised, so the two keys 0489 added are left out of both sides. placements (0555) is a later part too.
         if jsonb_typeof(d -> 'people') = 'array' then
-          d := jsonb_set(d, array['people'], (select coalesce(jsonb_agg(e - 'entrance' - 'entered'), '[]'::jsonb) from jsonb_array_elements(d -> 'people') e));
+          d := jsonb_set(d, array['people'], (select coalesce(jsonb_agg(e - 'entrance' - 'entered' - 'placements'), '[]'::jsonb) from jsonb_array_elements(d -> 'people') e));
         end if;
         -- moves is 0493's (the move band plan, Task 1): moves_now of the page's moves, and of the moves its ends and keeps are of. This file runs the migrations after 0467 too; the comparison is of what 0467 promised, so the key 0493 added is left out of both sides.
         d := d - 'moves';
