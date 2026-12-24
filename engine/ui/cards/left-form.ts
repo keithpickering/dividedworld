@@ -127,6 +127,12 @@ export function landedSince(form: LeftForm, plays: readonly CardPlay[], card: Ca
   return doubt !== null && plays.some((p) => p.caster === mask && (form.faceDown && p.faceDown === true || p.card === card.key) && !doubt.plays.includes(p.id) && !(card.replies === true && p.caught !== undefined));
 }
 
+/** A doubt less the plays known to be others'. */
+export const doubtLess = (doubt: Doubt | null, others: readonly Id[]): Doubt | null => {
+  const more = doubt === null ? [] : others.filter((p) => !doubt.plays.includes(p));
+  return doubt === null || more.length === 0 ? doubt : { ...doubt, plays: [...doubt.plays, ...more] };
+};
+
 /** Whether what it holds landed with the play in doubt: that play is there (`landedSince`), and it carried exactly this. */
 export const wentWith = (form: LeftForm, plays: readonly CardPlay[], card: CardRules, mask: Id): boolean => landedSince(form, plays, card, mask) && saysOf(form) === form.doubt?.said;
 

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { landsOn, ok, refuse, type CardEffect, type CardRules, type CardTarget } from '../../rules/cards.ts';
 import { clearDrafts } from '../composer/draft.ts';
 import { testInstance } from '../test-world.tsx';
-import { asItFits, doubtAfter, doubtIn, holds, landedSince, leftKey, notTheOne, readLeft, sameSettings, saysOf, wentWith, writeLeft, type LeftForm, type Now } from './left-form.ts';
+import { asItFits, doubtAfter, doubtIn, doubtLess, holds, landedSince, leftKey, notTheOne, readLeft, sameSettings, saysOf, wentWith, writeLeft, type LeftForm, type Now } from './left-form.ts';
 import { noConditions } from './SetConditions.tsx';
 import type { CardPlay } from './types.ts';
 
@@ -107,6 +107,13 @@ describe('a play in doubt that landed', () => {
     expect(wentWith({ ...unsure, doubt: { plays: ['old'], said: sent, press: 'p' } }, [], note, 'm1')).toBe(false);
     expect(wentWith({ ...unsure, message: 'b', doubt: { plays: ['old'], said: sent, press: 'p' } }, there, note, 'm1')).toBe(false);
     expect(wentWith(unsure, there, note, 'm1')).toBe(false);
+  });
+
+  test('a doubt less the plays known to be others\'', () => {
+    const doubt = { plays: ['old'], said: sent, press: 'p' };
+    expect(doubtLess(doubt, ['n1', 'old'])).toEqual({ ...doubt, plays: ['old', 'n1'] });
+    expect(doubtLess(doubt, ['old'])).toBe(doubt);
+    expect(doubtLess(null, ['n1'])).toBeNull();
   });
 
   test('a later play refused leaves the doubt as it was, and what is kept is no longer its to take once it is there', () => {

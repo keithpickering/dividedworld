@@ -16,8 +16,11 @@ export type PlayFailure =
   | { readonly how: 'refused'; readonly why: string }
   /** A trap caught a card that replies. */
   | { readonly how: 'caught' }
-  /** Whether it landed is not known, and it was not found on its target (`looked`), or the target could not be read. `why` is the server's sentence where one came (a failure that may have done it), null where no answer did. */
-  | { readonly how: 'unanswered'; readonly looked: boolean; readonly why: string | null };
+  /** Whether it landed is not known, and it was not found on its target (`looked`), or the target could not be read; `looked` is null where a play was found there that may be this one or another of the player's. `why` is the server's sentence where one came (a failure that may have done it), null where no answer did. */
+  | { readonly how: 'unanswered'; readonly looked: boolean | null; readonly why: string | null };
+
+/** What is said where a play of the player's may have landed. */
+const lookFirst = (where: string): string => `Look on ${where} first: that play may have landed.`;
 
 /** `where` is the target as "Played … on …" names it (`whereOf`); `held` is whether the player holds the card now, since one refused may have been spent elsewhere; `kept` is whether what the form held is kept (left-form.ts). */
 export function leftWords(failure: PlayFailure, card: string, where: string, held: boolean, kept: boolean): { readonly line: string; readonly detail: string } {
@@ -27,12 +30,17 @@ export function leftWords(failure: PlayFailure, card: string, where: string, hel
     /* "Cost you the card" and not "spent": some traps take the card for their setter, which the form does not say. */
     case 'caught': return { line: `Your ${card} was caught by a trap`, detail: `It did nothing, and it cost you the card. Your reply was not posted${kept ? ', but what you filled in is kept' : ''}.` };
     /* That the words are kept comes before the advice, which stands last: they are no reason to play again unlooked. */
-    case 'unanswered': return { line: failure.why === null ? `No answer came back for your ${card}` : `Your ${card} may not have gone through`, detail: `${failure.why === null ? '' : `${failure.why} `}${failure.looked ? `Your play was not on ${where} when it was checked.` : `${upperFirst(where)} could not be checked for it.`} ${kept ? `${filled}, but look` : 'Look'} there before you play it again.` };
+    case 'unanswered': {
+      const why = failure.why === null ? '' : `${failure.why} `;
+      const advice = failure.looked === null ? `${kept ? `${filled}. ` : ''}${lookFirst(where)}`
+        : `${failure.looked ? `Your play was not on ${where} when it was checked.` : `${upperFirst(where)} could not be checked for it.`} ${kept ? `${filled}, but look` : 'Look'} there before you play it again.`;
+      return { line: failure.why === null ? `No answer came back for your ${card}` : `Your ${card} may not have gone through`, detail: `${why}${advice}` };
+    }
   }
 }
 
 /** What the form says when it opens with what was kept. A play with no answer may have landed since it was looked for (`unsure`), or be seen to while the form is open (`landed`). */
 export function backWords(where: string, state: 'failed' | 'unsure' | 'landed'): string {
   const line = 'What you filled in last time is back.';
-  return state === 'failed' ? line : state === 'unsure' ? `${line} Look on ${where} first: that play may have landed.` : `${line} That play did land, so playing this makes a second one.`;
+  return state === 'failed' ? line : state === 'unsure' ? `${line} ${lookFirst(where)}` : `${line} That play did land, so playing this makes a second one.`;
 }

@@ -468,8 +468,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
             /* A form left with nothing in it takes nothing away. One with words of its own takes the place of another's, whose notice then no longer says they are kept. */
             const before = readLeft(key);
             const same = before !== null && held !== null && saysOf(before) === saysOf(held);
-            /* The same words typed again there are still those an earlier play may have posted. */
-            const kept = held !== null && holds(held) && writeLeft(key, same ? { ...held, doubt: held.doubt ?? before.doubt } : held) ? key : null;
+            const kept = held !== null && holds(held) && writeLeft(key, held) ? key : null;
             const replaced = kept !== null && !same;
             setUntoldHeld((was) => [...(replaced ? was.map((u) => (u.kept === key ? { ...u, kept: null } : u)) : was), { id, for: owner, card: form.card, where: whereOf(form.target), failure, kept }]);
           }}
