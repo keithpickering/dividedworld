@@ -7,7 +7,8 @@
 --  4. a function that answers null replays as landed; an empty digest and an unknown account are refused
 --  5. every function an action is written by has one overload in public and returns jsonb
 --  6. a post, a play, a set, a draw, a wash and a trade offer posted and taken, as the act function makes them, do what the direct call does
---  7. the job records its heartbeat
+--  7. a purge of several batches, with one `at` shared across a batch's edge, deletes and counts every old row
+--  8. the job records its heartbeat
 
 create function pg_temp.run(who uuid, stmt text, as_service boolean default false) returns jsonb language plpgsql as $$
 declare out jsonb; state text; msg text;
@@ -222,7 +223,23 @@ begin
   perform pg_temp.same(bob, 'take_offer', jsonb_build_object('who', bob, 'offer', offer, 'picks', picks), format('select take_offer(%L, %L, %L)', bob, offer, picks));
 end $$;
 
--- ---- 7. The job ----
+-- ---- 7. A purge of several batches ----
+do $$
+declare
+  alice uuid := tests.account('rq-purge');
+  n integer;
+begin
+  -- 4,000 rows at one moment, then 7,000 at the next, which the first batch of 5,000 cuts and the second too; then 2,000 apart; and one row young enough to stay.
+  insert into requests (account, request, digest, at) select alice, gen_random_uuid(), 'd', now() - interval '30 days' from generate_series(1, 4000);
+  insert into requests (account, request, digest, at) select alice, gen_random_uuid(), 'd', now() - interval '20 days' from generate_series(1, 7000);
+  insert into requests (account, request, digest, at) select alice, gen_random_uuid(), 'd', now() - interval '10 days' + g * interval '1 second' from generate_series(1, 2000) g;
+  insert into requests (account, request, digest, at) values (alice, gen_random_uuid(), 'd', now() - interval '6 days');
+  n := purge_requests();
+  perform pg_temp.expect(n = 13000, 'the purge counted ' || n || ' of 13000');
+  perform pg_temp.expect((select count(*) from requests where account = alice) = 1, 'the purge left old rows, or took the young one');
+end $$;
+
+-- ---- 8. The job ----
 do $$
 declare
   c record;

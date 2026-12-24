@@ -148,12 +148,17 @@ end $$;
 create function purge_requests() returns integer
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
+  -- The greatest `at` the last batch deleted. The batches are one transaction, so each would otherwise walk the index past every row the ones before it deleted.
+  since timestamptz := '-infinity';
   batch integer;
   total integer := 0;
 begin
   loop
-    delete from requests where ctid = any (array(select r.ctid from requests r where r.at < now() - interval '7 days' order by r.at limit 5000 for update skip locked));
-    get diagnostics batch = row_count;
+    with gone as (
+      delete from requests where ctid = any (array(select r.ctid from requests r where r.at >= since and r.at < now() - interval '7 days' order by r.at limit 5000 for update skip locked))
+      returning at
+    )
+    select count(*), coalesce(max(gone.at), since) into batch, since from gone;
     total := total + batch;
     exit when batch = 0;
   end loop;
