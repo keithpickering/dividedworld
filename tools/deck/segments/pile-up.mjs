@@ -10,25 +10,28 @@
  *
  * The landings, in the order of the sheet's `cards`: Feelin' Fab, Autocorrect (`CORRECTION`, held on the foil for a beat, `STRIP_HOLD`, before
  * anything covers it), Graffiti (with its caster's first tag, which a play of it must carry: the owner's M and four scribbles around it, `tagOf`, the
- * first line of words left clear), Whoops! (in a purple the wall has no line in), It's Curtains, Tune It Out, Below the Fold. Each is asserted on the
- * page where the effect bands draw it (docs/plans/2026-12-18-effect-bands-design.md, section 2): the foil in `ground`, the tape in the words, the wall
+ * first line of words left clear; sprayed on by the game once the landing is over, and played by another player than the one whose screen is filmed,
+ * `HANDS`, since a reader's own drawing is there whole at once), Whoops! (in a purple the wall has no line in), It's Curtains, Tune It Out, Below the
+ * Fold. Each is asserted on the page where the effect bands draw it (docs/plans/2026-12-18-effect-bands-design.md, section 2): the foil in `ground`, the tape in the words, the wall
  * and the ink in `surface` (the ink over the wall), then the row's layers in `rowOrder` (the curtain, then the set), and last the fold, which slams the
  * row shut into its bar, outside every layer (segments/10-below-the-fold.mjs). The bar holds for a beat. Should the engine refuse Tune It Out, the
  * sheet's alternate, AdFlock, is landed and cleared in its place (its pop-ups after the curtain) and `note.alternates` says so.
  *
  * Each cast is seen by another player in their own look: the take cuts to the next of the sheet's seven looks (in their order of first appearance)
- * before each card is played, cast 1 in the first and cast 7 in the seventh (`note.looks`), and signs in that cast's own player, seven players in
+ * before each card is played, cast 1 in the first and cast 7 in the seventh (`note.looks`), and signs in that cast's player (`CASTERS`), seven players in
  * all, each with a character, Aura and a hand on the HUD (`note.seats`). The clean-up is one player, the first cast's (Reply Guy, down to his own foil), in one look, house dark
  * (`CLEANUP`), signed in again before the fold is pressed open and to the end (`note.cleanup`). No clear changes the look or the player.
  *
  * Autocorrect's strips are read on the foil, each piece's box and its word's, and held to them twice more: when the curtain has opened, and just
  * before the peek. Each must be the size it was and cover its word (`stripsHold`), whatever the fold's swing did to the post in between.
  *
- * Tune It Out's wrong channels in this film are the owner's own cartoons alone (`HOTEL_MARIO`): the reader's deal comes from the screens' own dice,
- * and `stage.chance` seeds them with one whose deal is those (the game's pool is not changed). The take asserts it of the deal the set kept, and of
- * every clip it showed. The seed does not fix the deal: how many throws the page made before the set dealt varies from run to run (see `stage`).
+ * Tune It Out's wrong channels in this film are the owner's own cartoons alone (tools/deck/tuning-hand.mjs's `HOTEL_MARIO`): the reader's deal comes from
+ * the screens' own dice, and `stage.chance` seeds them with one whose deal is those, laid out for the reader's hunt (the game's pool is not changed). The
+ * take asserts it of the deal the set kept, and of every clip it showed. The set opens on plain static on the caster's screen and on the next, and no
+ * clip plays there: a screen is a new set, whose clip would start over, so the clips are kept for the reader (the owner, 2026-12-23: "it looked like the
+ * same clip started playing twice"). `after` asserts that none begins twice.
  *
- * The six clears, outermost first: Below the Fold's bar (pressed open), Tune It Out's two dials (by keys, as e2e/tune-dial.ts), It's Curtains' press,
+ * The six clears, outermost first: Below the Fold's bar (pressed open), Tune It Out's two dials (by keys, hunting: tools/deck/tuning-hand.mjs), It's Curtains' press,
  * Whoops!'s scrub, Graffiti's scrub (the wall is under the ink, so it comes after it; a reader's scrub of a wall is theirs for the visit), then
  * Autocorrect's peek. Feelin' Fab gives a reader no way out, so it is left shining at the end. The two scrubs are a quick hand's: over the splat wide
  * and fast, warming up and then tiring (`SCRUB`); over the wall going back along the marks as they were sprayed, the scribbles first and the M last
@@ -37,7 +40,8 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { buzz, glide, seeded } from '../../hype/pointer.mjs';
-import { seatAs } from '../take.mjs';
+import { gesture, seatAs, sprayed, spraysHeard } from '../take.mjs';
+import { CLIP, clipsBeginOnce, hunt, oursAlone, roadOf, SNOW, STATIC } from '../tuning-hand.mjs';
 
 /* The stencil pack, by URL: the tools' type check takes no import path that ends in .ts. */
 const { STENCILS } = await import(new URL('../../../instances/divided-world/cards/graffiti/stencils.ts', import.meta.url).href);
@@ -46,13 +50,15 @@ const SHEET = JSON.parse(readFileSync(new URL('../../../instances/divided-world/
 /** The sheet's looks, in its segments' order of first appearance. */
 const LOOKS = /** @type {[string, string?][]} */ ([...new Map(SHEET.filter((e) => e.look).map((e) => [`${e.look} ${e.mode ?? ''}`, e.mode ? [e.look, e.mode] : [e.look]])).values()]);
 /**
- * `chance` seeds the screens' dice, from which Tune It Out deals the reader's channels: one whose deal is the owner's cartoons alone (`HOTEL_MARIO`).
- * The live set deals with 19 throws (instances/divided-world/ui/tune-it-out/tuning.ts's `fresh`) after every throw the page made before it, and how
- * many those were is not fixed: runs of this take have dealt from 62 to 66 throws down the stream, and earlier takes from 59 or from 78, one set's
- * worth more. No seed deals the cartoons at every depth. `pile-up-646` does at 60 to 64, 66 and 79 to 81 throws, found by dealing each seed offline
- * at each depth; the take asserts the deal, so a run dealt otherwise fails and is shot again.
+ * `chance` seeds the screens' dice, from which Tune It Out deals the reader's set: one whose deal is the owner's cartoons alone, laid out for the hunt
+ * (`roadOf`). The page throws three times as it opens and then deals the set five times as the card lands, keeping the last, so what a seed deals can be
+ * worked out without the page, as tuning-hand.test.mjs does. This one's two wrong channels are not segment 08's, and its first comes clear before that
+ * clip's one early pause wherever the picture's roll stands. A change to what throws before the set changes the deal: the take then fails on it as the set
+ * lands, and wants another seed.
  */
-export const stage = { look: LOOKS[0][0], mode: LOOKS[0][1], chance: 'pile-up-646' };
+export const stage = { look: LOOKS[0][0], mode: LOOKS[0][1], chance: 'pu-2023408038' };
+/** The owner, 2026-12-23, for the second wrong channel: "sort of roll over the second wrong channel (growing less patient)". */
+const SECOND = 'roll past';
 /** The sheet names no post for this take: it films the stage's own thread (tools/deck/segments.test.mjs). */
 export const posts = [];
 /**
@@ -83,23 +89,18 @@ export const THREAD = {
   reply: { seat: 'snuckles', name: 'Snuckles', body: "You can't think of [b]any[/b] reason why someone might appreciate fangames?" },
 };
 /**
- * Who casts each card: seven players, each signed in for their own cast, with a character, Aura and a hand (`ready`). The film's cast has five seats;
- * the take seats the other two itself (`ADDED`). The first caster, Reply Guy (`tweener`), comes back to do the clean-up (`CLEANER`). A caster sees
+ * Whose screen each card's cast is filmed on: seven players, each signed in for their own cast, with a character, Aura and a hand (`ready`), who
+ * play it too, save where `HANDS` names another. The film's cast has five seats; the take seats the other two itself (`ADDED`). The first caster, Reply Guy (`tweener`), comes back to do the clean-up (`CLEANER`). A caster sees
  * the effects as any reader does: an effect asks only whether its reader wrote the post (`reader.author`), and Hotel Mario, who did, is no seat.
  */
 export const CASTERS = { 'feelin-fab': 'tweener', autocorrect: 'accountant', graffiti: 'snuckles', whoops: 'wholesome', 'its-curtains': 'roboto', 'tune-it-out': 'potato', 'below-the-fold': 'pixel' };
+/** Who plays a card in the place of the one whose screen is filmed: the game sprays a wall on only for a reader who did not draw it. */
+export const HANDS = { graffiti: 'pixel' };
 /** The players the take seats beside the deck's five, by seat and character. */
 export const ADDED = { potato: 'Couch Potato', pixel: 'Pixel Pusher' };
 export const CLEANER = 'tweener';
 /** The opening post's number in its thread. */
 const SEQ = 1;
-/**
- * The owner's cartoons, the only wrong channels this film's set shows (instances/divided-world/ui/tune-it-out/clips/clips.json): the reader's deal comes
- * from the screens' own dice, which `stage.chance` seeds, and the seed is one whose deal is these alone. The game's pool is not changed.
- */
-const HOTEL_MARIO = ['border-1', 'border-2', 'border-3', 'island-1', 'island-2'];
-/** Whether a clip's URL is one of the owner's cartoons (the build may add a hash to its name: `border-1-AbC123.webm`). @param {string} src */
-const isOurs = (src) => HOTEL_MARIO.some((k) => src.split('/').at(-1).startsWith(`${k}-`) || src.split('/').at(-1).startsWith(`${k}.`));
 /** The order the take clears the layers in, outermost first: AdFlock, standing in for Tune It Out, is cleared after the curtain. @param {boolean} flocked */
 const CLEARS = (flocked) => (flocked ? ['below-the-fold', 'its-curtains', 'adflock', 'whoops', 'graffiti', 'autocorrect'] : ['below-the-fold', 'tune-it-out', 'its-curtains', 'whoops', 'graffiti', 'autocorrect']);
 /**
@@ -415,7 +416,10 @@ export async function take(deck) {
      the post brought back where it was. */
   const cut = async (/** @type {[string, string?]} */ to, key, label) => {
     await putOn(to);
+    /* The page is drawn afresh, and the film is held for longer than a drawing takes: whether one was sprayed again is noted as it happens. */
+    await ev(`(() => { const seen = window.__pileUpSprayed = { again: false }; seen.watch = new MutationObserver((all) => { seen.again ||= all.some((m) => m.target.hasAttribute('data-kb-spraying')); }); seen.watch.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-kb-spraying'] }); })()`);
     await seatAs(deck, key);
+    deck.assert(`${label}: nothing already shown is sprayed again`, !(await ev(`(() => { const s = window.__pileUpSprayed; s.watch.disconnect(); return s.again || document.querySelector('[data-kb-spraying]') !== null; })()`)));
     await ev(`(() => { document.scrollingElement.scrollTop += ${POST}.getBoundingClientRect().top - 90; })()`);
     const name = await ev(`(async () => (await window.__kbDeck.fake.myCharacters())[0]?.name ?? null)()`);
     const hud = await ev(HUD);
@@ -466,6 +470,8 @@ export async function take(deck) {
      time never answers). */
   await cut(LOOKS[0], CASTERS[cards[0]], `${cards[0]} is cast`);
   await deck.start();
+  /* The page's sound is locked until its first gesture, and every landing would be silent. */
+  await gesture(deck);
 
   let p = { x: 1500, y: 560 }, legSeed = 3;
   await cam.move(p.x, p.y);
@@ -524,14 +530,22 @@ export async function take(deck) {
     const held = stripsHold(foil, await ev(`window.__pileUp.strips(${JSON.stringify(CORRECTION.phrase)})`));
     deck.assert(`${when}, each strip covers its word as it did on the foil (${held.says})`, held.ok);
   };
-  /* The clips the set showed while it was tuned: only a shown channel's clip goes to the mixer (instances/divided-world/ui/tune-it-out/Cover.tsx). */
-  const shown = new Set();
+  /* The reader's set as their browser keeps it (engine/ui/cards/reader-memory.ts): the station, the dials, the channels and what each was dealt. */
+  const KEPT = `(() => { try { for (const k of Object.keys(localStorage)) { if (!k.startsWith('kb-reader:')) continue; const v = JSON.parse(localStorage.getItem(k)); if (v?.station) return v; } return null; } catch { return null; } })()`;
+  const onStatic = async (whose) => {
+    const snow = await ev(SNOW), clip = await ev(CLIP);
+    deck.assert(`the set is plain static on ${whose} screen, and no clip plays (the snow is at ${snow}, ${clip === null ? 'no clip' : clip.src})`, snow >= STATIC && clip === null);
+  };
   /* Each of the sheet's cards: who lands it, and what the page then shows. */
   const LANDINGS = {
     graffiti: async () => {
-      await land('graffiti', { seat: CASTERS.graffiti, first: tag.draw });
+      /* No settle: the wall is sprayed on as soon as the landing is over, and is filmed from there. */
+      await land('graffiti', { seat: HANDS.graffiti, first: tag.draw }, 0);
+      deck.note.sprayed = [await sprayed(deck, SEQ, { mid: 'the wall going on, the can on it' })];
       await layer("Graffiti's wall", '.kb-graffiti-ink', 'surface');
       deck.assert('the wall has paint on it', (await ev(`window.__pileUp.paint('.kb-graffiti-ink')`)) > 100);
+      await deck.run(0.5);
+      deck.still('the wall, sprayed on');
     },
     whoops: async () => {
       await land('whoops', { seat: CASTERS.whoops, config: { color: INK } }, 0.5);
@@ -566,6 +580,10 @@ export async function take(deck) {
       if (flocked) {
         deck.assert('no pop-up is drawn while the cover over the post is shut', (await ev(ADS)) === 0);
       } else {
+        const kept = await ev(KEPT);
+        deck.assert(`every channel the set was dealt is one of the owner's cartoons (${kept?.deal?.join(', ')})`, oursAlone(kept?.deal));
+        roadOf(kept, SECOND);
+        await onStatic("the caster's");
         tuneZ = await ev(z('.kb-row-cover .dw-tune'));
         /* The curtain stays on the page under the set, shut, as the next cover (`kb-row-under`, engine/ui/thread/cover.tsx), so the set's picture of
            the post shows it and the set fades onto it; any other curtain is in that picture (instances/divided-world/ui/tune-it-out/row-picture.ts). */
@@ -615,52 +633,28 @@ export async function take(deck) {
   await deck.run(1.2);
   deck.still(flocked ? 'unfolded: the pile under it' : 'unfolded: the set over the row');
 
-  /* ---- Tune It Out: the two dials, by keys ------------------------------------------------------------------------------------------------------------ */
+  /* ---- Tune It Out: the two dials, by keys, hunting (tools/deck/tuning-hand.mjs) ---------------------------------------------------------------------- */
   if (!flocked) {
-    const DIAL = (name) => `document.querySelector('.dw-tune [role=slider][aria-label="${name}"]')`;
-    const read = (name) => ev(`(() => { const d = ${DIAL(name)}; return d ? Number(d.getAttribute('aria-valuenow')) / 1000 : null; })()`);
-    const press = (name, key) => ev(`(() => { const d = ${DIAL(name)}; if (!d) return; d.focus({ preventScroll: true }); d.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true, cancelable: true })); })()`);
-    const KEPT = `(() => { try { for (const k of Object.keys(localStorage)) { if (!k.startsWith('kb-reader:')) continue; const v = JSON.parse(localStorage.getItem(k)); if (v?.station) return v; } return null; } catch { return null; } })()`;
     const kept = await ev(KEPT);
     deck.assert('the set kept its station for the reader', kept?.station);
-    /* The film's wrong channels are the owner's own cartoons alone (`HOTEL_MARIO`), dealt by the screens' dice from `stage.chance`. */
-    const ours = (deal) => Array.isArray(deal) && deal.length > 0 && deal.every((k) => HOTEL_MARIO.includes(k));
-    deck.note.set = { station: kept.station, channels: kept.channels, deal: kept.deal };
-    deck.assert(`every channel the set was dealt is one of the owner's cartoons (${kept.deal?.join(', ')})`, ours(kept.deal));
-    const SHOWN = `(() => { const v = document.querySelector('.dw-tune video.dw-tune-clip'); return v && !v.hidden ? v.currentSrc : ''; })()`;
-    const dialBox = await ev(`(() => { const r = ${DIAL('Fine tuning')}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-    await reach(dialBox, 0.8);
-    const STEP = 0.008;
-    /* The keys come at a hand's uneven pace: 3 to 6 frames apart. */
-    const beat = seeded(71);
+    deck.note.set = { station: kept.station, dials: kept.dials, channels: kept.channels, deal: kept.deal };
+    await onStatic("the reader's");
     /* The set's last frame held on the station before it fades (its `degauss`, Cover.tsx), and where its screen is: its picture of the post then is
        held against the curtain itself once the set is gone. */
+    /** @type {any} */
     let held = null;
     const SCREEN = `(() => { const t = ${POST}.querySelector('.kb-row-cover .dw-tune'); const s = t?.querySelector('.dw-tune-screen'); if (!s) return null; const r = s.getBoundingClientRect(); return { phase: t.getAttribute('data-phase'), x: r.left, y: r.top, w: r.width, h: r.height }; })()`;
-    for (let i = 0, next = 0; i < 30 * F; i++) {
-      if (await ev(`${POST}.querySelector('.kb-row-cover .dw-tune') === null`)) break;
-      if (i === next) {
-        next += 3 + Math.floor(beat() * 4);
-        for (const [name, goal] of [['Fine tuning', kept.station.x], ['Vertical hold', kept.station.y]]) {
-          const at = await read(name);
-          if (at === null || Math.abs(goal - at) <= 0.012) continue;
-          const diff = goal - at;
-          await press(name, Math.abs(diff) > 5 * STEP ? (diff > 0 ? 'PageUp' : 'PageDown') : diff > 0 ? 'ArrowRight' : 'ArrowLeft');
-          break;
-        }
-      }
-      const buf = await deck.frame();
-      const c = await ev(SHOWN);
-      if (c) shown.add(c);
+    const each = async (buf) => {
       const screen = await ev(SCREEN);
       if (screen?.phase === 'degauss') held = { buf, screen, t: deck.t };
-    }
-    deck.assert('the set showed a channel\'s clip as it was tuned', shown.size > 0);
-    deck.note.set.shown = [...shown].map((c) => c.split('/').at(-1));
-    deck.assert(`every clip the set showed is one of the owner's cartoons (${deck.note.set.shown.join(', ')})`, [...shown].every(isOurs));
+    };
+    const { watched, pointer } = await hunt(deck, { kept, second: SECOND, each, on: (key, n) => { say(`channel ${n}: ${key}`); deck.still(`channel ${n}: ${key}`); } });
+    p = pointer;
+    deck.assert(`the two false channels are different clips (${deck.note.caught.join(', ')}), the first watched`, new Set(deck.note.caught).size === 2 && watched.length === 1 && watched[0].key === deck.note.caught[0]);
+    for (let i = 0; i < 4 * F && (await ev(`${POST}.querySelector('.kb-row-cover .dw-tune') !== null`)); i++) await each(await deck.frame());
     const after = await ev(KEPT);
     deck.note.set.dealt = after?.deal ?? null;
-    deck.assert(`no station was dealt another clip while it was tuned (${after?.deal?.join(', ')})`, after === null || ours(after.deal));
+    deck.assert(`no station was dealt another clip while it was tuned (${after?.deal?.join(', ')})`, after === null || oursAlone(after.deal));
     deck.assert('the set has tuned in and gone', await ev(`${POST}.querySelector('.kb-row-cover .dw-tune') === null`));
     cleared('tune-it-out');
     deck.assert('the curtain is what hides the post now', await until(`${POST}.querySelector('.kb-row-cover .dw-curtain-button') !== null`, 3));
@@ -733,13 +727,15 @@ export async function take(deck) {
   /* Where the hand's lines lie on the screen: their points are ems from the middle of the post's words box. They are gone along in the order they were
      sprayed (the scribbles, then the M), each from whichever of its ends is nearer the hand, so it never crosses the post to start the next. */
   const mid = await ev(`(() => { const b = ${POST}.querySelector('.kb-act-main'), r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, f: parseFloat(getComputedStyle(b).fontSize) }; })()`);
-  const sprayed = wallPath(tag.hand.map((line) => line.map(([x, y]) => ({ x: mid.x + x * mid.f, y: mid.y + y * mid.f }))), p);
+  const marked = wallPath(tag.hand.map((line) => line.map(([x, y]) => ({ x: mid.x + x * mid.f, y: mid.y + y * mid.f }))), p);
   const walled = await ev(`window.__pileUp.paint('.kb-graffiti-ink')`);
   deck.assert(`the wall's paint is still there (${walled} samples)`, walled > 100);
   /* The wall's canvas must be there to be clean: a wall that vanished (redrawn at a look change) has no paint either. */
   const WALL_GONE = `[...${POST}.querySelectorAll('.kb-graffiti-ink')].some((c) => c.width > 0 && c.height > 0) && window.__pileUp.paint('.kb-graffiti-ink') <= ${Math.floor(walled * 0.02)}`;
+  /* The last flecks: the hand goes after them for up to 2.5 s more, and leaves what will not come. */
+  const WALL_DONE = `${WALL_GONE} && (window.__pileUp.paint('.kb-graffiti-ink') <= ${Math.floor(walled * 0.002)} || (window.__pileUp.late = (window.__pileUp.late ?? 0) + 1) > ${2.5 * F})`;
   began = deck.t;
-  deck.assert("Graffiti's paint is scrubbed away", await scrub('.kb-graffiti-ink', WALL_GONE, 41, WALL_SECONDS, false, { ...WALL_HAND, path: sprayed, length: lengthOf(sprayed) }));
+  deck.assert("Graffiti's paint is scrubbed away", await scrub('.kb-graffiti-ink', WALL_DONE, 41, WALL_SECONDS, false, { ...WALL_HAND, path: marked, length: lengthOf(marked) }));
   deck.note.scrubs.graffiti = Number((deck.t - began).toFixed(2));
   deck.note.paint = { before: walled, after: await ev(`window.__pileUp.paint('.kb-graffiti-ink')`) };
   cleared('graffiti');
@@ -771,8 +767,6 @@ export async function take(deck) {
 
   /* ---- what is left ----------------------------------------------------------------------------------------------------------------------------------- */
   const clips = await ev(`Object.values(window.__deckScore().media).map((m) => m.src)`);
-  /* Tune It Out's set plays its channel through the mixer; AdFlock, standing in for it, has no clip of its own. */
-  if (!flocked) deck.assert('a clip the set showed is in the score', clips.some((c) => shown.has(c)));
   deck.assert('every clip in the score has its source', clips.every(Boolean));
   deck.assert('the covers are still gone, the ink and the wall still clean', (await ev(`${POST}.querySelector('.kb-row-cover') === null`)) && (await ev(INK_GONE)) && (await ev(WALL_GONE)));
   deck.assert('the foil, which a reader cannot clear, is still on the post', await ev(`${POST}.querySelector('.dw-fab-foil') !== null`));
@@ -782,4 +776,16 @@ export async function take(deck) {
     LOOKS.length === 7 && deck.note.looks.length === 7 && deck.note.looks.every((l, i) => l.look === LOOKS[i].join(' ')));
   deck.assert(`the clean-up was all in one look, ${CLEANUP.join(' ')}, from before the fold was opened to the end`, deck.note.cleanup.t < deck.note.clearedFrom && (await ev(worn(CLEANUP))));
   deck.still('the end: what a reader cannot clear');
+}
+
+/** Every cast is heard: its landing's sting, on a page whose sound the first gesture unlocked. The can sounds with the wall, and once. */
+export async function after(deck, { score, wav }) {
+  const casts = [...deck.note.looks, { cast: 'the clean-up', t: deck.note.cleanup.t }];
+  for (const [i, { cast, t }] of deck.note.looks.entries()) {
+    const loud = wav.rms(t, casts[i + 1].t);
+    deck.assert(`${cast}'s landing is heard (RMS ${loud.toFixed(4)})`, loud > 0.005);
+  }
+  /* The set's clips play through the mixer; AdFlock, standing in for it, has none. */
+  if (deck.note.caught) clipsBeginOnce(deck, score, deck.note.caught);
+  spraysHeard(deck, score, deck.note.sprayed);
 }

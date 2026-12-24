@@ -410,6 +410,9 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full|s
  * An old Act answers to the player who made it (0519_who_answers.sql, 2026-12-23): log_page reads its saved effects from a view of their own, `my_effects_saved`, dated by the save, which adds about 0.026 MB for each case (measured on a local Postgres 16,
  * before and after); the rest of the rise since 0513 came before it. Measured by the workflow's sql job on its Postgres 17: the full case a hair over 15.500 MB (15.9; 15.5), and the plain case 12.786 (13.1; 12.8), which stood 0.014 MB under its
  * budget. The base case (14.071) is inside its budget, which stays.
+ * The Pound's placement (0545_adoption_files.sql, 2026-12-24) gives `acts` one more check on a payload, `acts_placement_payload`, and every read that opens the table holds it in its catalog cache: 0.008 MB for each case, and with that check
+ * alone dropped index_page's figure is what it was before 0545 (measured on a local Postgres 16, before and after). index_page stood that close under its budget: measured by the workflow's sql job on its Postgres 17, 6.304 MB (6.7; 6.3),
+ * with no statement of its own changed.
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
@@ -418,7 +421,7 @@ export const BUDGETS: Record<string, Case[]> = {
   board_page: [budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 8.0), onPlain((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 7.5), onFull((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 9.0), onSystem(() => `public.board_page('the-system', 1, array[]::text[])`, reader, 5.1)],
   boot: [budget(() => 'public.boot()', player, 6.8), onPlain(() => 'public.boot()', (f) => f.newcomer, 7.0), onFull(() => 'public.boot()', reader, 8.4)],
   drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
-  index_page: [budget(() => 'public.index_page()', player, 6.3), onPlain(() => 'public.index_page()', reader, 7.4), onFull(() => 'public.index_page()', reader, 7.4)],
+  index_page: [budget(() => 'public.index_page()', player, 6.7), onPlain(() => 'public.index_page()', reader, 7.4), onFull(() => 'public.index_page()', reader, 7.4)],
   log_page: [budget(() => 'public.log_page(null)', player, 14.3), onPlain(() => 'public.log_page(null)', reader, 13.1), onFull(() => 'public.log_page(null)', reader, 15.9)],
   my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.0)],
   profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.4), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.3), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 7.5)],

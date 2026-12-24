@@ -41,6 +41,10 @@ put up at once, so a busy wall or a page that has caught up is never more than a
 **What is on the wall is what is there.** Paint can be scrubbed from the moment it is seen: a reader's press takes what has been
 sprayed, and paint still to come is not there to be hit.
 
+Correction, 2026-12-23: the owner decided on #2537 that a scrub may thin paint of the same drawing that is still to come, within the sponge's
+reach, because a saved wash names a drawing and its presses and never when they were made. Another drawing arriving over a scrubbed patch still
+lies on top.
+
 ## 3. Weighed
 
 - **The same without the can.** Shown to the owner. The paint alone leaves it unsaid that somebody is there.
