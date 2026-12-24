@@ -16,9 +16,9 @@ import { migratedDatabase, psqlDb, scratchSeed, scratchUrl, sql } from './psql-d
 import { runSettlement } from '../../functions/settle/core.ts';
 import { instance } from '../../functions/_shared/instance.ts';
 
-/** The tables the migrations fill themselves (tools/instance-files.mjs), held below to what a fresh database holds. */
+/** The tables the migrations fill themselves, held below to what a fresh database holds, and the ones no export carries (tools/instance-files.mjs). */
 const files = '../../../tools/instance-files.mjs';
-const { MIGRATION_DATA } = (await import(files)) as { MIGRATION_DATA: readonly string[] };
+const { MIGRATION_DATA, NOT_CARRIED } = (await import(files)) as { MIGRATION_DATA: readonly string[]; NOT_CARRIED: readonly string[] };
 
 const root = path.resolve(import.meta.dirname, '../../..');
 
@@ -33,9 +33,9 @@ const ANN_BALLOTS = 'Exported secret poll?:Exported A:[1]';
 const psqlOn = (url: string, text: string) =>
   execFileSync('psql', ['-v', 'ON_ERROR_STOP=1', '-qtAX', url, '-f', '-'], { input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
 
-/** Every table of ours and the logins beside them, each as one sorted JSON value. */
+/** Every table of ours an export carries and the logins beside them, each as one sorted JSON value. */
 const contents = (url: string): Map<string, string> => {
-  const tables = psqlOn(url, `select format('%I.%I', schemaname, tablename) from pg_tables where schemaname = 'public' union all select 'auth.users' union all select 'auth.identities' where to_regclass('auth.identities') is not null order by 1`).split('\n');
+  const tables = psqlOn(url, `select format('%I.%I', schemaname, tablename) from pg_tables where schemaname = 'public' union all select 'auth.users' union all select 'auth.identities' where to_regclass('auth.identities') is not null order by 1`).split('\n').filter((t) => !NOT_CARRIED.includes(t));
   return new Map(tables.map((t) => [t, psqlOn(url, `select coalesce(jsonb_agg(x order by x::text), '[]')::text from (select to_jsonb(t) x from ${t} t) s`)]));
 };
 
@@ -532,6 +532,8 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into link_flags (a, signal) values ('00000000-0000-4000-8000-0000000000d1', 'door');
       insert into sign_in_networks (account, key) select id, 'exported-network' from accounts order by id limit 1;
       insert into register_attempts (key) values ('address:exported');
+      -- The answer kept for a press (0570): no export carries it, held below.
+      insert into requests (account, request, digest, answer) select id, gen_random_uuid(), 'exported', '{"kept": true}' from accounts order by id limit 1;
       -- An allowed address on the open door flag (0530), and its use by the second account, so both rows round-trip with the flag and accounts they name.
       insert into address_allowances (address, holder, flag) select 'exported+second@example.org', f.a, f.id from link_flags f where f.signal = 'door' order by f.id limit 1;
       insert into address_allowance_uses (allowance, account) select max(w.id), (select id from accounts order by id offset 1 limit 1) from address_allowances w;
@@ -1017,6 +1019,8 @@ test('an instance exported and imported into a fresh database is the same instan
     psqlOn(fresh.toString(), 'create table public.export_probe (id integer primary key, amount numeric(10,2), tags text[], said text);');
 
     // The export is as private as the database: no file in it is readable by anyone else.
+    assert.equal(psqlOn(from, 'select count(*) from public.requests'), '1', 'the instance holds an answer kept for a press');
+    assert.ok(!fs.existsSync(path.join(dir, 'public.requests.jsonl')), 'the export carries no press\'s answer');
     for (const f of fs.readdirSync(dir, { recursive: true }) as string[]) assert.equal(fs.statSync(path.join(dir, f)).mode & 0o077, 0, `${f} is readable by others`);
 
     // A short file is refused, naming the table, and leaves the database as it was.
@@ -1357,7 +1361,7 @@ test('an instance exported and imported into a fresh database is the same instan
 
     // The jobs that run the instance are there, each scheduled from the imported settings: the
     // settlement's, the view count's, the Boss's meeting and the pool's chatter.
-    assert.equal(psqlOn(fresh.toString(), `select string_agg(jobname, ',' order by jobname) from cron.job where jobname like 'kayfabb-%'`), 'kayfabb-chatter,kayfabb-conceal,kayfabb-mail,kayfabb-meet,kayfabb-outbox,kayfabb-search-rebuild,kayfabb-settle,kayfabb-staff,kayfabb-system-tick,kayfabb-trade-expiry,kayfabb-view-counts,kayfabb-write');
+    assert.equal(psqlOn(fresh.toString(), `select string_agg(jobname, ',' order by jobname) from cron.job where jobname like 'kayfabb-%'`), 'kayfabb-chatter,kayfabb-conceal,kayfabb-mail,kayfabb-meet,kayfabb-outbox,kayfabb-requests,kayfabb-search-rebuild,kayfabb-settle,kayfabb-staff,kayfabb-system-tick,kayfabb-trade-expiry,kayfabb-view-counts,kayfabb-write');
 
     // And a second import onto what is no longer a fresh instance is refused, naming why.
     const twice = await run('import-instance.mjs', ['--from', dir, '--to', fresh.toString(), '--storage', newStore.url]);
