@@ -82,7 +82,7 @@ async function kick(page: Page, kicker = KICKER): Promise<void> {
     const w = globalThis as E2eWindow;
     const fake = w.__kbFake;
     const { me } = w.__kbDemo;
-    const state = (globalThis as unknown as { __kick: { post: string; casters: number; caster?: string; character?: string } }).__kick;
+    const state = (globalThis as unknown as { __kick: { post: string; casters: number; casts?: number; caster?: string; character?: string } }).__kick;
     if (state.caster === undefined) {
       state.caster = fake.seed.account('kick-caster', { seasoned: true });
       state.character = fake.seed.character(state.caster, 'Casty', 'face');
@@ -92,6 +92,7 @@ async function kick(page: Page, kicker = KICKER): Promise<void> {
     const answer = await fake.playCard(kicker, state.character!, state.post, how, '');
     fake.signInAs(me);
     if (!answer.ok) throw new Error(`the cast was refused: ${answer.error}`);
+    state.casts = (state.casts ?? 0) + 1;
   }, { kicker, how: kicker === BARE_KICKER ? { quadrant: 'excitedPositive' } : {} });
 }
 
@@ -451,16 +452,16 @@ test('Kick Me: a landing skipped by a press still leaves its kick to be seen bef
   await watchKicks(page);
   await page.evaluate(() => {
     const row = document.querySelector('.dw-kick-frame')!.closest('[data-kb-post-row]')!;
-    const look = new MutationObserver(() => {
-      if (!document.querySelector('.kb-landing-layer')) return;
-      look.disconnect();
-      /* Late enough that both casts are in, and well before the first lands (its throw is 300 ms). */
-      setTimeout(() => {
-        (globalThis as unknown as { __skipped: boolean }).__skipped = document.querySelector('.kb-landing-layer') !== null;
+    const w = globalThis as unknown as { __kick: { casts?: number }; __skipped?: boolean };
+    /* Once both casts are in and the first is in the air, and two frames more for the page to take the second. */
+    const look = (): void => {
+      if (w.__kick.casts !== 2 || !document.querySelector('.kb-landing-layer')) { requestAnimationFrame(look); return; }
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        w.__skipped = document.querySelector('.kb-landing-layer') !== null;
         row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-      }, 100);
-    });
-    look.observe(document.body, { subtree: true, childList: true });
+      }));
+    };
+    look();
   });
   await Promise.all([kick(page, BARE_KICKER), kick(page)]);
   await expect.poll(async () => (await seenKicks(page)).rests.at(-1), { message: 'the sign comes to rest twice kicked', timeout: 20_000 }).toBe(2);

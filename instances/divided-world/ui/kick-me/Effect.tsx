@@ -28,7 +28,7 @@
  * thrown after it and plays its own. The previous rest frame stays while the kick sheet (`kick<k>`, k the new stage,
  * so a jump from 1 to 3 plays kick3 alone) is painted, then its frames are drawn on requestAnimationFrame at the manifest's fps and the sign ends on the rest stage; a sheet that answers null goes straight to
  * the new stage. At the impact frame (the manifest's) the sounds are asked for (`kick-me.thud` for every kick, `kick-me.rip` for the third) and a puff of grit in the new print's mud flies from the print's center as
- * the frame draws it (sheets.ts `impactPoint`, the sign's middle if none is found); its pieces take no pointer and are gone by 550 ms. A sign that mounts already kicked, a moment and reduced motion draw the new
+ * the frame draws it (sheets.ts `impactPoint`, the sign's middle if none is found); its pieces take no pointer and are gone by 550 ms. A sign that mounts already kicked with none before it on the page, a moment and reduced motion draw the new
  * stage at once, with no frames and no puff. The sounds follow Present For You's house rule: motion does not decide them, the game's sound settings do (issue #1463 asks the owner), so reduced motion still asks
  * for them, as the kick arrives.
  *
@@ -167,7 +167,7 @@ function useDrawn(key: string, stage: number, still: boolean): Drawn {
 }
 
 /** The sign: a slot the frame of the rest strip (or, in a kick, of the kick's strip) is drawn in, or the old drawing while there is no strip. One label either way. */
-function Sign({ handedOut, count, play, stage: now, boos, still, ended, page, landing, holdLandings }: { handedOut: number; count: number; play: string; stage: number; boos: number; still: boolean; ended: boolean; page: Drawn; /** A landing is on the post: a kick waits for it to end. */ landing: boolean; holdLandings: (held: boolean) => void }) {
+function Sign({ handedOut, count, play, stage: target, boos, still, ended, page, landing, holdLandings }: { handedOut: number; count: number; play: string; stage: number; boos: number; still: boolean; ended: boolean; page: Drawn; /** A landing is on the post: a kick waits for it to end. */ landing: boolean; holdLandings: (held: boolean) => void }) {
   const moves = `${alignmentTag(kickMe.refunds!.flavors[0]!)} Moves`;
   const label = ended
     ? `Kick Me sign, ended: ${Math.min(count, handedOut)} of ${count} ${moves} had gone back to their players by then`
@@ -197,12 +197,12 @@ function Sign({ handedOut, count, play, stage: now, boos, still, ended, page, la
   /* The stage the rest strip shows, which trails `stage` while a kick is asked for and played: the sign mounts on its stage, and a rise it is on screen for is played, once no landing is on the post (`stage`, the last stage the sign was free to go to). The latest boos and sounds are read from refs so a repaint or a render mid-kick does not restart it. */
   const [shown, setShown] = useState(page.stage);
   const [stage, setStage] = useState(page.stage);
-  if (!landing && stage !== now) setStage(now);
+  if (!landing && stage !== target) setStage(target);
   /* The stage the sign that replaces this one starts from. A kick whose boot has landed is not played again. */
   useLayoutEffect(() => { page.stage = shown; }, [page, shown]);
   /* Held from the moment a landing is on the post, before its cast is counted: a press ends a landing at once, and the next would start with it.
    * As an effect and not a layout effect: the sign this one replaces lets its own hold go in one, and all of those run first. */
-  const owed = !still && (landing || now !== shown);
+  const owed = !still && (landing || target !== shown);
   useEffect(() => { holdLandings(owed); }, [holdLandings, owed]);
   const [kick, setKick] = useState<Kick | null>(null);
   const [puff, setPuff] = useState<Puff | null>(null);
