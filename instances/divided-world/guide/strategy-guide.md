@@ -132,7 +132,7 @@ After the wait, you can take it back whenever you have a free slot, unless someb
 
 To adopt a character, you need a free slot and a **letter** saying why it should be yours. A letter costs a little Aura, and you don't get it back if you lose. The first one starts a clock, and when time's up, the Pound reads the letters and picks one of them, or nobody. No other player can see who wrote, who was chosen, or who gave the character up in the first place.
 
-An adopted character comes as is, like a used yacht: same name, same posts, same standing, same warn bar. Only the class is new. It's the one you picked in your letter, and it starts out secret.
+An adopted character comes as is, like a used yacht: same name, same posts, same standing, same warn bar. Whatever it was wearing stays with the player who gave it up. The class is new, too: it's the one you picked in your letter, and it starts out secret.
 
 <!-- kayfabb:end -->
 
