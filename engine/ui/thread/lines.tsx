@@ -223,3 +223,44 @@ export { Debuts };
 export function SystemPost({ act }: { readonly act: Act }) {
   return act.kind === 'reveal' ? <RevealPost act={act} quoteHead={quoteHead} mention={mentionOf} /> : <TallyPost act={act} quoteHead={quoteHead} mention={mentionOf} />;
 }
+
+/**
+ * The line a Pound Act draws in its thread; `name` is the given-up character's. A placement's sentence is followed by what the agency wrote, as plain text in a paragraph of its own: it is a model's
+ * words, so no tag in it is ever read. It never says who gave the character up, who has it now or how many wrote.
+ */
+export function PoundLine({ act, name }: { readonly act: Act; readonly name: string }): ReactNode {
+  if (act.kind !== 'placement') return <p className="kb-act-line">{name} {act.kind === 'reclaim' ? 'was taken back.' : 'was given up to the Pound.'}</p>;
+  const line = text(act.payload.line);
+  return (
+    <>
+      <p className="kb-act-line">{act.payload.verdict === 'nobody' ? `Nobody was chosen for ${name}.` : `${name} was adopted.`}</p>
+      {line !== '' && <p className="kb-act-words">{line}</p>}
+    </>
+  );
+}
+
+/**
+ * A Pound Act in a thread or an ORIGIN box. `name` is the Act's own character's, which is the given-up one for a give-up and a take-back. A placement is by nobody or by the agency, so its character is
+ * the author of the give-up it rules on: found in the thread's own Acts, or else read by id. Until it is found the line keeps its room and shows nothing, never a wrong name.
+ */
+export function PoundPost({ act, name }: { readonly act: Act; readonly name: string }): ReactNode {
+  const heldAct = useContext(ThreadCtx)?.heldAct;
+  if (act.kind !== 'placement') return <PoundLine act={act} name={name} />;
+  if (act.targetActId === null) return <PoundLine act={act} name="A character" />;
+  const held = heldAct?.(act.targetActId);
+  return held ? <Adopted act={act} character={held.character} /> : <AdoptedRead act={act} giveUp={act.targetActId} />;
+}
+
+const PoundWait = ({ act }: { readonly act: Act }) => <div className="kb-pound-wait" aria-busy="true" aria-hidden="true"><PoundLine act={act} name="A character" /></div>;
+
+function AdoptedRead({ act, giveUp }: { readonly act: Act; readonly giveUp: Id }) {
+  const read = useKnownAct(giveUp);
+  return read === undefined ? <PoundWait act={act} /> : <Adopted act={act} character={read?.character ?? null} />;
+}
+
+function Adopted({ act, character }: { readonly act: Act; readonly character: Id | null }) {
+  const person = useContext(ThreadCtx)?.personOf?.(character);
+  const read = useCharacter(person ? null : character);
+  const found = person?.character ?? read;
+  return found === undefined ? <PoundWait act={act} /> : <PoundLine act={act} name={found?.name ?? 'A character'} />;
+}

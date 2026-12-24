@@ -26,7 +26,7 @@
  * Message column head over side-by-side posts.
  *
  * Cost: a page is one read of the Acts, one each of its characters, stats, standings, reveals,
- * turns and tallies for the characters and Acts it holds, never one per post; a character that
+ * turns, placements and tallies for the characters and Acts it holds, never one per post; a character that
  * first appears live costs the same, once. Tallies live in a keyed store, so a storm of them
  * re-renders the posts it lands on and not the page.
  */
@@ -180,6 +180,9 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
 
   /* ------------------------------------------------------------------------ people ---- */
   const people = useRef(new Map<Id, PostbitPerson>());
+  /* The adoptions heard live, by the adopted character (`adopted`): laid beside what every read says, so one asked before the placement was written does not put the old class back. */
+  const heardPlaced = useRef(new Map<Id, string>());
+  const placedLive = useCallback(() => [...heardPlaced.current].map(([character, at]) => ({ character, at })), []);
   const asked = useRef(new Map<Id, Promise<void>>());
   const [, bump] = useState(0);
   /* A character's lockout from this thread is the latest end of every live lockout: the one the page was read with (`lockedUntil`, the server's own latest), and each spring heard since, but for the ones an admin has ended
@@ -211,10 +214,10 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     if (need.length > 0) {
       const batch = (async () => {
         /* Where each entered (the debut band design, section 4); a character the read does not name has entered, so no post of theirs draws a band. */
-        const [chars, stats, standings, revealed, turns, entrances] = await Promise.all([
-          api.characters(need), api.characterStats(need), api.standingAmounts(need), api.classReveals(need), api.turnsAnnounced(need), api.entrances(need),
+        const [chars, stats, standings, revealed, turns, entrances, placed] = await Promise.all([
+          api.characters(need), api.characterStats(need), api.standingAmounts(need), api.classReveals(need), api.turnsAnnounced(need), api.entrances(need), api.placements(need),
         ]);
-        const said = reveals(revealed, turns);
+        const said = reveals(revealed, turns, [...placed, ...placedLive()]);
         const entered = new Map(entrances.map((e) => [e.character, e] as const));
         for (const c of chars) {
           const statement = said.get(c.id);
@@ -229,7 +232,24 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       for (const id of need) asked.current.set(id, batch);
     }
     await Promise.all(wanted.map((id) => asked.current.get(id)));
-  }, [api]);
+  }, [api, placedLive]);
+
+  const heldAct = useCallback((id: Id) => feedRef.current.shown.get(id) ?? feedRef.current.held.get(id), []);
+
+  /*
+   * An adoption heard live (a placement that placed the character; one that chose nobody changes no class): a class the adopted character had revealed before it is no longer said on its postbit (`reveals`). The character is the author of the give-up the placement rules on: taken from the thread's own Acts,
+   * where a failed read cannot lose it, or else read by id through the batching loader, so a give-up on another page is found too.
+   */
+  const adopted = useCallback(async (giveUp: Id, at: string): Promise<void> => {
+    const mask = (heldAct(giveUp) ?? await actLoader(api).ask(giveUp))?.character;
+    if (!mask) return;
+    const was = heardPlaced.current.get(mask);
+    if (was === undefined || Date.parse(at) > Date.parse(was)) heardPlaced.current.set(mask, at);
+    const held = people.current.get(mask);
+    if (!held?.revealed || Date.parse(held.revealed.at) >= Date.parse(at)) return;
+    people.current.set(mask, { ...held, revealed: null });
+    bump((n) => n + 1);
+  }, [api, heldAct]);
 
   /*
    * An Act heard live, as it bears on its author's entrance (the debut band design, section 4), once its author is held. An author held as not entered enters by their first post or spin, which then draws
@@ -465,7 +485,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
    */
   const absorb = useCallback((page: ThreadPage, ticket: number): ThreadPage => {
     takeMoves(page.moves);
-    const said = reveals(page.people.flatMap((p) => p.reveals), page.people.flatMap((p) => p.turns));
+    const said = reveals(page.people.flatMap((p) => p.reveals), page.people.flatMap((p) => p.turns), [...page.people.flatMap((p) => p.placements), ...placedLive()]);
     const ownVeiled = new Set(page.veiled.map((v) => v.post));
     const shownAs = new Map([...page.acts, ...page.above.map((x) => x.act), ...page.kept.map((x) => x.act)].map((a) => [a.id, a.character] as const));
     const veiledFor = (post: Id, author: Id) => ownVeiled.has(post) || (shownAs.has(post) && shownAs.get(post) !== author);
@@ -626,7 +646,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     if (back.size === 0) return page;
     const acts = [...page.acts, ...[...back.values()].filter((a) => !onPage.has(a.id))].sort((x, y) => (x.seq ?? 0) - (y.seq ?? 0));
     return { ...page, acts, cut: page.cut.filter((c) => !back.has(c.seq)) };
-  }, [api, instance.cards, tallies, mine, plays, polls, originPlays, originPolls, veils, putNested, dropNested, latestLock, ensurePeople, takeMoves]);
+  }, [api, instance.cards, tallies, mine, plays, polls, originPlays, originPolls, veils, putNested, dropNested, latestLock, ensurePeople, takeMoves, placedLive]);
 
   /* The first page: from the document, before the first render, so the first frame is whole. */
   /* What the thread showed and knew of when the reader left for the glass, when Back brought them here; the first page only. */
@@ -1001,6 +1021,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
         /* A draw or a wash is no post and no line of the thread: the surface it is on is told on its own event (`onSurface`). */
         if (a.kind === 'draw' || a.kind === 'wash') return;
         if (a.kind === 'announce' && a.character !== null) void relearnTurns(a.character).catch(quietly);
+        if (a.kind === 'placement' && a.payload.verdict === 'placed' && a.targetActId !== null) void adopted(a.targetActId, a.createdAt).catch(quietly);
         /* A move landing, ending or kept is read into the moves the bands draw from (`heardMove`); the Act then goes its way into the thread. */
         heardMove(a);
         /* A poll, a ballot and a close are no place in the thread: each changes the one poll it names. A voter the poll does not name yet is read once, for the name alone. */
@@ -1129,7 +1150,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     };
     const off = api.subscribeThread(thread, listener);
     return () => { off(); joined.current.thread = false; };
-  }, [api, thread, ensurePeople, enter, tallies, polls, plays, effects, rewinding, veils, ui.copy.staffWord, joinedAt, nestedBy, putNested, dropNested, heard, markLocked, relearnTurns, heardMove]);
+  }, [api, thread, ensurePeople, enter, tallies, polls, plays, effects, rewinding, veils, ui.copy.staffWord, joinedAt, nestedBy, putNested, dropNested, heard, markLocked, relearnTurns, heardMove, adopted]);
 
   /* A play beyond a post is announced on `reach`, which every signed-in page hears, since it is played from a post in some other thread
      as often as this one (a character's) and on The System's announcements thread (a board's). This page keeps the plays whose target it
@@ -1266,8 +1287,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   }, [api, holdsNomination, staffTry]);
   const veiled = useMemo<ReadonlyMap<Id, Veiled>>(() => new Map(veiledHeld.current), [veilTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const context = useMemo<ThreadContext | null>(
-    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, know: ensurePeople, knowAgain, reread, catchUp, observer, quote: canReply ? quote : null, changed } : null),
-    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, ensurePeople, knowAgain, reread, catchUp, observer, canReply, quote, changed],
+    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, know: ensurePeople, knowAgain, reread, catchUp, observer, quote: canReply ? quote : null, changed } : null),
+    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, ensurePeople, knowAgain, reread, catchUp, observer, canReply, quote, changed],
   );
   const shown = useMemo(() => ordered(feed.shown), [feed.shown]);
   /* Each board card goes under the newest shown Act written before it (the first, for one older than every Act shown). */
