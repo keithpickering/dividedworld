@@ -117,15 +117,19 @@ begin
   return got;
 end $$;
 
--- For a race of more than two: `stmt` is sent on a connection of its own, named `conn`, and seen to wait on a lock or to answer. `answer` reads what it answered and closes the connection.
-create function pg_temp.sent(conn text, who uuid, stmt text) returns void language plpgsql as $$
+-- For a race of more than two: `stmt` is sent on a connection of its own, named `conn`, and seen to wait on a lock; one that answers at once raises, unless `may_answer`. `answer` reads what it answered and closes the connection.
+create function pg_temp.sent(conn text, who uuid, stmt text, may_answer boolean default false) returns void language plpgsql as $$
 declare tries integer := 0;
 begin
   perform extensions.dblink_connect(conn, current_setting('kayfabb.scratch_url'));
   perform extensions.dblink_send_query(conn, format('select /* %s */ tests.af_racer(%L, %L)', conn, who, stmt));
   loop
     perform pg_stat_clear_snapshot();
-    exit when exists (select 1 from pg_stat_activity where query like '%/* ' || conn || ' */%' and pid <> pg_backend_pid() and wait_event_type = 'Lock') or extensions.dblink_is_busy(conn) = 0;
+    exit when exists (select 1 from pg_stat_activity where query like '%/* ' || conn || ' */%' and pid <> pg_backend_pid() and wait_event_type = 'Lock');
+    if extensions.dblink_is_busy(conn) = 0 then
+      if may_answer then exit; end if;
+      raise exception '% answered without waiting', conn;
+    end if;
     tries := tries + 1;
     if tries > 1200 then raise exception '% neither waited nor answered', conn; end if;
     perform pg_sleep(0.025);
@@ -404,7 +408,8 @@ begin
   perform pg_temp.committed_stale(masks[2], 50);
   perform pg_temp.held(format('select 1 from accounts where id = %L for no key update', ids[1]));
   perform pg_temp.sent('af_1', null, 'select refund_stale_files(100)');
-  perform pg_temp.sent('af_2', ids[2], pg_temp.letter_sql(masks[1]));
+  -- With the sweep holding no mask yet, the letter waits for nothing and is refused at once.
+  perform pg_temp.sent('af_2', ids[2], pg_temp.letter_sql(masks[1]), true);
   perform pg_temp.released();
   letter := pg_temp.answer('af_2');
   got := pg_temp.answer('af_1');
