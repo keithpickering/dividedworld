@@ -135,8 +135,9 @@ test('a cut from a take\'s first frame or to its last opens and closes the sound
     const out = path.join(t.dir, 'out.mp4');
     assert.equal(edit([...t.cutArgs, '--out', out]).status, 0);
     assert.ok(highest(out, 0, 1500) < 0.004, `the start clicks: ${highest(out, 0, 1500)}`);
-    /* The next take starts here too, on a zero, so what is heard is this one's end. */
-    assert.ok(highest(out, 118 * 800 - 1500, 118 * 800 + 1500) < 0.004, `the end clicks: ${highest(out, 118 * 800 - 1500, 118 * 800 + 1500)}`);
+    /* The next take's tone starts on this sample too, which alone measures 0.004; an end with no fade measures over 0.2. */
+    const end = highest(out, 118 * 800 - 1500, 118 * 800 + 1500);
+    assert.ok(end < 0.02, `the end clicks: ${end}`);
   } finally { t.done(); }
 });
 
