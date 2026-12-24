@@ -19,8 +19,11 @@
  * focus is held (the layer counts it) and the page behind is inert. Scrolling and keys typed in the Lens are the Lens's own and push nothing past the post, and Esc in it closes the Lens (the float
  * answers the key first, glass/Float.tsx), so the next Esc is a press of Break free again. The post's words are not drawn here: they
  * are moved into `words` by the effect (Effect.tsx), so nothing in them is drawn again.
+ *
+ * Under a rewind's picture the view's panel is one of the pieces the rewind brought back (`panel`): the tape lies on the glass, out to the box's cut corners (Overlay's `onOver`), and its read-out stands in the title bar.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode, type RefCallback } from 'react';
+import { useIsPresent } from 'motion/react';
 import type { CardPlay, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { LensHost } from '../../../../engine/ui/cards/Lens.tsx';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
@@ -68,10 +71,23 @@ interface Props {
    * each null when it goes. The view gives them, and the effect gives the moment's frame the slot they make.
    */
   readonly slot: { readonly plate: RefCallback<HTMLDivElement>; readonly frame: RefCallback<HTMLElement> };
+  /**
+   * Given only under a rewind's picture (`EffectProps.panel`): the view then makes an element over its box and one in its title bar, between the title and the caster's tag, and says them for as long as it is up (not while it leaves, when another
+   * play's view may already have said its own).
+   */
+  readonly panel?: EffectProps['panel'];
 }
 
-export function HoldView({ post, play, stage, release, onBreakFree, marks, words, slot }: Props) {
+export function HoldView({ post, play, stage, release, onBreakFree, marks, words, slot, panel }: Props) {
   const { api } = useKayfa();
+  const [over, setOver] = useState<HTMLElement | null>(null);
+  const [line, setLine] = useState<HTMLElement | null>(null);
+  const present = useIsPresent();
+  useLayoutEffect(() => {
+    if (!panel || !present || !over || !line) return undefined;
+    panel({ over, line });
+    return () => panel(null);
+  }, [panel, present, over, line]);
   const frozen = stage.mode === 'view';
   const [level, setLevel] = useState(stage.mode === 'view' ? stage.level : 0);
   const [names, setNames] = useState<{ author: string; caster: string }>({ author: 'A character', caster: 'A character' });
@@ -240,7 +256,13 @@ export function HoldView({ post, play, stage, release, onBreakFree, marks, words
   return (
     <Overlay
       title="Stick Around" label="Stick Around" className="kb-hold-view" onBeside={setLensHost} surface="effect" closeAt="none" onClose={onClose}
-      aside={<p className="kb-hold-tag"><span>{names.caster}{play.message ? `: “${play.message}”` : ''}</span></p>}
+      {...(panel ? { onOver: setOver } : {})}
+      aside={(
+        <>
+          {panel && <div ref={setLine} className="kb-brought-line kb-hold-line" />}
+          <p className="kb-hold-tag"><span>{names.caster}{play.message ? `: “${play.message}”` : ''}</span></p>
+        </>
+      )}
     >
       <LensHost host={lensHost}>
       <div ref={inner} className="kb-hold-inner">
@@ -253,7 +275,7 @@ export function HoldView({ post, play, stage, release, onBreakFree, marks, words
               <span><time dateTime={post.createdAt}>{when(post.createdAt)}</time> {post.seq !== null && ` · #${post.seq}`}</span>
               {marks}
             </header>
-            <div ref={words} className="kb-hold-post-body" />
+            <div ref={words} className="kb-hold-post-body" data-kb-marks-under="" />
           </article>
           <section className="kb-hold-release" aria-label="Release">
             <Pane as="label" className="kb-hold-check">

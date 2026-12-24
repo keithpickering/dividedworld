@@ -9,6 +9,9 @@
  * React board's story draws one post (engine/ui/reactions/Picker.board.stories.tsx); `HoldStage` holds one state still
  * (the thread with the post held, the view with its bar at 40%, the view with a long post scrolled midway) where the page
  * itself would move on.
+ *
+ * The last three are the view under a Time Machine, held from the rewind's picture, with the tape on the panel (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3): the light board, the dark and a phone. No board moment holds a rewind, so
+ * each seeds a world of its own, and every other story names the board's moment for itself. e2e/time-machine.spec.ts measures these three.
  */
 import { ENGINE_DEFAULT_PRONOUNS } from '../../../../engine/rules/pronouns.ts';
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -22,6 +25,10 @@ import { useLocation } from '../../../../engine/ui/router.tsx';
 import { seqOfHash } from '../../../../engine/ui/thread/pages.ts';
 import { ActArticle, ThreadCtx, type ThreadContext } from '../../../../engine/ui/thread/Post.tsx';
 import { createTallies } from '../../../../engine/ui/thread/tallies.ts';
+import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
+import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
+import { cardOf, type World } from '../../../../engine/ui/story.tsx';
+import { timeMachine } from '../../cards/time-machine.ts';
 import { takeoverPending } from './takeover.ts';
 import { HoldStage, type HoldStageValue } from './Effect.tsx';
 import { storyWork, useStoryLift, useStoryMove } from '../../../../engine/ui/story-moves.ts';
@@ -95,39 +102,106 @@ function HeldPost({ stage, long = false, inked = false }: { readonly stage: Hold
   );
 }
 
+const MINUTE = 60_000;
+/** What the page shows once a rewound world's plays are done. */
+let rewound: Promise<string> = Promise.resolve('');
+
+/** A post held by Stick Around, edited since, under a Time Machine that returns it to the edit before: the reader, who played neither card and wrote nothing, is held from the picture. */
+const rewoundWorld: World = (fake, instance) => {
+  const board = instance.boards.find((b) => !b.system)!.slug;
+  const first = instance.classes[0]!.key;
+  const owner = fake.seed.account('story-author', { seasoned: true });
+  const author = fake.seed.character(owner, 'Spritey', first);
+  const caster = fake.seed.account('story-caster', { seasoned: true });
+  const hooligan = fake.seed.character(caster, 'Mrs. Hooligan', first);
+  const reader = fake.seed.account('story-reader', { seasoned: true });
+  fake.clock.advance(Date.now() - 30 * MINUTE - fake.clock.now());
+  const wait = (minutes: number) => fake.clock.advance(minutes * MINUTE);
+  const thread = fake.seed.thread(board, author, 'Season Two', 'The thread the tape is on.');
+  const body = 'The new level editor is fine.\n\nStop asking for slopes. They are not coming.';
+  const post = fake.seed.post(thread.thread, author, body);
+  fake.seed.cards(caster, { [timeMachine.key]: 1 });
+  rewound = (async () => {
+    wait(1);
+    fake.seed.card(hooligan, post, cardOf(instance.cards, 'stick-around').key, { message: 'required reading' });
+    wait(10);
+    fake.signInAs(owner);
+    const point = await fake.edit(post, author, `${body}\n\nEdit: still not taking questions.`);
+    if (!point.ok) throw new Error(`the edit was refused: ${point.error}`);
+    const to = (await fake.history(post)).at(-1)!.id;
+    wait(1);
+    const later = await fake.edit(post, author, 'Never mind.');
+    if (!later.ok) throw new Error(`the edit was refused: ${later.error}`);
+    wait(10);
+    fake.signInAs(caster);
+    const answer = await fake.playCard(timeMachine.key, hooligan, post, { to }, '', 'post');
+    if (!answer.ok) throw new Error(`the play was refused: ${answer.error}`);
+    fake.signInAs(reader);
+    return thread.thread;
+  })();
+};
+
+const VIEW: HoldStageValue = { mode: 'view', level: 0.4 };
+
+function RewoundView({ mode }: { readonly mode: 'light' | 'dark' }) {
+  const [thread, setThread] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void storyWork(rewound.then((id) => { if (live) setThread(id); }).catch((e: unknown) => { console.error('the rewound story could not be seeded', e); }));
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-kb-mode', mode);
+    return () => root.removeAttribute('data-kb-mode');
+  }, [mode]);
+  useStoryMove(() => document.querySelector('.kb-hold-view .dw-tm-layer') !== null, []);
+  return <Frame>{thread === null ? <div aria-busy="true" /> : <HoldStage.Provider value={VIEW}><LoadedThread thread={thread} /></HoldStage.Provider>}</Frame>;
+}
+
 const meta: Meta<typeof HeldPost> = {
   title: 'Boards/08 Hold',
   component: HeldPost,
-  parameters: { moment: '08-hold', layout: 'fullscreen' },
+  parameters: { layout: 'fullscreen' },
 };
 export default meta;
 
 type Story = StoryObj<typeof HeldPost>;
 
+/** Board 08's moment (engine/ui/story.tsx). */
+const HOLD = { moment: '08-hold' };
+const underRewind = (mode: 'light' | 'dark'): Story => ({ parameters: { world: rewoundWorld }, render: () => <RewoundView mode={mode} /> });
+
 /** The post held in its thread: the game's frame and the card's tag on the post, before it takes the reader over. */
-export const HeldInThread: Story = { args: { stage: { mode: 'thread' } } };
+export const HeldInThread: Story = { parameters: HOLD, args: { stage: { mode: 'thread' } } };
 
 /** The full-screen view at board 08's size (1440 by 980), the bar at 40%, the caster's checkbox at the end of the short post. */
-export const View: Story = { args: { stage: { mode: 'view', level: 0.4 } } };
+export const View: Story = { parameters: HOLD, args: { stage: { mode: 'view', level: 0.4 } } };
 
 /** A long post, read midway in the view: it scrolls inside, and the release stands at its end, out of sight until it is read to. */
-export const LongPostScrolled: Story = { args: { stage: { mode: 'view', level: 0.4, scrolled: 0.5 }, long: true } };
+export const LongPostScrolled: Story = { parameters: HOLD, args: { stage: { mode: 'view', level: 0.4, scrolled: 0.5 }, long: true } };
 
 /** The view on the Phone board's 390 by 844. */
 export const Phone: Story = {
+  parameters: HOLD,
   args: { stage: { mode: 'view', level: 0.4 } },
   globals: { viewport: { value: 'glassPhone390', isRotated: false } },
 };
 
 /** The page itself, on a longer page: the post pulls the reader in when they stop with it in view, and a push past its end fills the bar. Try it. */
-export const Live: Story = { args: { stage: { mode: 'live' } } };
+export const Live: Story = { parameters: HOLD, args: { stage: { mode: 'live' } } };
 
 /** The page itself with a long post, which the view has to scroll to its end before a push past it counts (e2e/hold.spec.ts reads it so). */
-export const LiveLongPost: Story = { args: { stage: { mode: 'live' }, long: true } };
+export const LiveLongPost: Story = { parameters: HOLD, args: { stage: { mode: 'live' }, long: true } };
 
 /** A post with Whoops!'s ink under the hold, in its thread: the hold wraps the ink, and the post's tags, reactions and actions still stand in front of it (e2e/whoops.spec.ts reads it so). */
-export const WhoopsUnderHold: Story = { args: { stage: { mode: 'thread' }, inked: true } };
+export const WhoopsUnderHold: Story = { parameters: HOLD, args: { stage: { mode: 'thread' }, inked: true } };
 
 /** The page itself with Whoops!'s ink under the hold: a reader's unsaved scrubbing must survive the lift into the view and the release back (e2e/hold.spec.ts reads it so). */
-export const LiveInked: Story = { args: { stage: { mode: 'live' }, inked: true } };
+export const LiveInked: Story = { parameters: HOLD, args: { stage: { mode: 'live' }, inked: true } };
 
+
+/** The view under a Time Machine: the tape on the whole panel, its read-out in the title bar. */
+export const UnderRewind: Story = underRewind('light');
+export const UnderRewindDark: Story = underRewind('dark');
+export const UnderRewindPhone: Story = { ...underRewind('light'), globals: { viewport: { value: 'glassPhone390', isRotated: false } } };

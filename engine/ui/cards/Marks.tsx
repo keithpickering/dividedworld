@@ -387,8 +387,8 @@ export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghos
   const store = useLensStore();
   const open = useLensFor(store, owner);
   const anchor = useRef<HTMLSpanElement>(null);
-  /* Gone with its Lens open (the post left the page): the page's Lens is closed with it. */
-  useEffect(() => () => { if (store.get()?.owner === owner) store.close(); }, [store, owner]);
+  /* Gone with its Lens open (the post left the page, or a takeover's view did as the present was shown from it): the page's Lens is closed with it, a present it shows kept (`LensStore.leave`). */
+  useEffect(() => () => { if (store.get()?.owner === owner) store.leave(); }, [store, owner]);
   const cue = useLensCue();
   /* A mark's press sounds as the React button does (useLensCue): its open as it opens a Lens (another post's included), its close as the same mark closes it. Never from mount or unmount. */
   const onOpen = useCallback<Open>((kind, opener) => {

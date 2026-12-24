@@ -229,3 +229,98 @@ test('9. a narrow bar keeps "Show post" on it, and its date whole or not at all'
   expect(dates[390], 'no date under 600 px').toBe('none');
   expect(dates[1440], 'the date on a wide screen').toBe('whole');
 });
+
+/*
+ * Stick Around's full-screen view under a rewind (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3), the stories under-rewind of Hold.board.stories.tsx: the tape lies on the whole panel, out to the box's cut corners, the read-out in the title
+ * bar is over its noise, and nothing of it takes a press. Its poisons are the element over the box held inside the box's padding (`.kb-glass-overlay-over`'s `inset: 0`), the line held under the noise, the phone's bar left as one column, the title
+ * let shrink, and the element over the box taking the pointer.
+ */
+const VIEW = (name: string) => `/?fixture=boards&story=boards-08-hold--${name}`;
+
+/** Opens the view and waits for its tape, the rewind run (the read-out says PLAY) and the fonts. */
+async function openView(page: Page, name: string, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await page.goto(VIEW(name));
+  await expect(page.locator('.kb-hold-view .dw-tm-layer[data-tm-piece="view"]')).toBeAttached({ timeout: 20_000 });
+  await expect(page.locator('.kb-hold-view .dw-tm-osd').first()).toHaveText('PLAY', { timeout: 10_000 });
+  await expect(page.locator('[data-tm-streak]')).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready);
+  await settled(page, { loops: true });
+}
+
+for (const [name, width, height] of [['under-rewind', 1440, 980], ['under-rewind-dark', 700, 800], ['under-rewind-phone', 390, 844], ['under-rewind', 320, 640]] as const) {
+  test(`10. in the view (${name}, ${width} px) the tape fills the panel to its cut corners, and the read-out is over it in the title bar`, async ({ page }) => {
+    await openView(page, name, width, height);
+    const at = await page.evaluate(() => {
+      const rect = (s: string) => { const r = document.querySelector(s)!.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      const dialog = document.querySelector<HTMLElement>('.kb-hold-view')!;
+      const title = dialog.querySelector('h2')!;
+      /* What is painted over what is asked of the browser with everything taking the pointer, which changes nothing that is drawn. */
+      const style = document.head.appendChild(document.createElement('style'));
+      style.textContent = '.kb-hold-view *, .kb-hold-view .kb-glass-overlay-over { pointer-events: auto !important; }';
+      const osd = dialog.querySelector('.kb-brought-line .dw-tm-osd')!.getBoundingClientRect();
+      const onReadout = document.elementFromPoint(osd.left + osd.width / 2, osd.top + osd.height / 2)?.closest('.kb-brought-line, .kb-glass-overlay-over')?.className ?? null;
+      /* The panel's own corner is cut off, so nothing of the panel, tape included, is there; a little in from it along the diagonal the tape is. */
+      const box = dialog.getBoundingClientRect();
+      /* The view's cut corners are its top right and bottom left. */
+      const corner = dialog.contains(document.elementFromPoint(box.right - 2, box.top + 2)) || dialog.contains(document.elementFromPoint(box.left + 2, box.bottom - 2));
+      const inset = document.elementFromPoint(box.right - 24, box.top + 24)?.closest('.kb-glass-overlay-over') !== null && document.elementFromPoint(box.left + 24, box.bottom - 24)?.closest('.kb-glass-overlay-over') !== null;
+      style.remove();
+      const boxes = [...dialog.querySelectorAll<HTMLElement>('.kb-brought-line .dw-tm-osd')].filter((e) => e.getBoundingClientRect().height > 0).map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0);
+      const titleText = document.createRange();
+      titleText.selectNodeContents(title);
+      return {
+        dialog: rect('.kb-hold-view'), over: rect('.kb-hold-view > .kb-glass-overlay-over'), layer: rect('.kb-hold-view .dw-tm-layer'), bar: rect('.kb-hold-view .kb-glass-dialog-bar'), line: rect('.kb-hold-view .kb-brought-line'),
+        onReadout, corner, inset,
+        readout: { left: Math.min(...boxes.map((b) => b.left)), top: boxes[0]!.top, right: boxes[0]!.right, bottom: boxes[0]!.bottom },
+        title: [...titleText.getClientRects()].map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })),
+        titleCut: title.scrollWidth > title.clientWidth + 1,
+        tag: rect('.kb-hold-view .kb-hold-tag > span'),
+      };
+    });
+    for (const [what, r] of [['the element over the box', at.over], ['the tape', at.layer]] as const) {
+      for (const side of ['left', 'top', 'right', 'bottom'] as const) expect(Math.abs(r[side] - at.dialog[side]), `${what}: its ${side} edge is the panel's`).toBeLessThanOrEqual(1.5);
+    }
+    expect(at.corner, 'the corner is cut').toBe(false);
+    expect(at.inset, 'the tape reaches the corner').toBe(true);
+    expect(at.onReadout, 'the read-out is over the noise').toContain('kb-brought-line');
+    const meets = (a: typeof at.readout, b: typeof at.readout) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
+    expect(at.readout.top, 'the read-out is in the title bar').toBeGreaterThanOrEqual(at.bar.top - 0.5);
+    expect(at.readout.bottom, 'the read-out is in the title bar').toBeLessThanOrEqual(at.bar.bottom + 0.5);
+    expect(at.readout.right, 'the read-out is inside the panel').toBeLessThanOrEqual(at.dialog.right);
+    expect(at.titleCut, 'the title is whole').toBe(false);
+    expect(at.title.length, 'the title is on one line: the read-out gives way first').toBe(1);
+    expect(at.title.filter((t) => meets(at.readout, t)), 'the read-out is off the title').toEqual([]);
+    expect(meets(at.readout, at.tag), 'the read-out is off the tag').toBe(false);
+    expect(at.tag.right, "the caster's tag is inside the panel").toBeLessThanOrEqual(at.dialog.right);
+    if (width === 390) {
+      expect(at.readout.top, "on a phone the read-out shares the tag's row").toBeLessThan(at.tag.bottom);
+      expect(at.readout.left, "on a phone the read-out stands right of the tag").toBeGreaterThanOrEqual(at.tag.right);
+    }
+  });
+}
+
+test('11. in the view a press goes through the tape to the checkbox, and Return to present from the post\'s marks leaves the page as it was', async ({ page }) => {
+  await openView(page, 'under-rewind', 1440, 980);
+  const box = page.locator('.kb-hold-view').getByRole('checkbox');
+  await box.scrollIntoViewIfNeeded();
+  /* Playwright's own click refuses a target another element covers, so a tape that took the pointer fails here. */
+  await box.click({ timeout: 5_000 });
+  await expect(page.locator('.kb-hold-view')).toHaveCount(0, { timeout: 10_000 });
+  await openView(page, 'under-rewind', 1440, 980);
+  await page.locator('.kb-hold-view').getByRole('button', { name: /^Time Machine, /u }).click({ timeout: 5_000 });
+  await page.getByRole('button', { name: 'Return to present' }).click({ timeout: 5_000 });
+  await expect(page.getByRole('button', { name: 'Back to the rewind' })).toBeVisible({ timeout: 10_000 });
+});
+
+/* K1 of issue #2514: the view lifts the post out of its content area, and still says how far its marks reach, so Kick Me's sign stands clear of them there too. Its poison is the box of words no longer marked as under the marks. */
+test('12. in the view the reach of the post\'s marks is told to the words under them', async ({ page }) => {
+  await openView(page, 'under-rewind', 700, 800);
+  const found = await page.evaluate(() => {
+    const body = document.querySelector<HTMLElement>('.kb-hold-view .kb-hold-post-body')!;
+    const strip = document.querySelector('.kb-hold-view .kb-hold-post-line .kb-marks')!.getBoundingClientRect();
+    return { told: parseFloat(body.style.getPropertyValue('--kb-marks-reach')), reach: body.getBoundingClientRect().right - strip.left };
+  });
+  expect(found.reach).toBeGreaterThan(0);
+  expect(Math.abs(found.told - found.reach)).toBeLessThanOrEqual(1.5);
+});

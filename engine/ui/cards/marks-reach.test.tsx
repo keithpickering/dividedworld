@@ -173,6 +173,34 @@ describe('how far the marks reach over a post\'s area', () => {
     host.remove();
   });
 
+  test('a view that lifts a post out of its area has the reach on what it marks as standing under the strip\'s row', async () => {
+    const { areaUnder } = await import('./marks-reach.ts');
+    const host = document.createElement('div');
+    host.innerHTML = '<header><span class="kb-marks-anchor"><span class="kb-marks"></span></span></header><div data-kb-marks-under></div><header><span class="kb-marks-anchor"><span class="kb-marks"></span></span></header><div></div>';
+    const [marked, bare] = [...host.querySelectorAll<HTMLElement>('.kb-marks')] as [HTMLElement, HTMLElement];
+    expect(areaUnder(marked)).toBe(host.querySelector('[data-kb-marks-under]'));
+    expect(areaUnder(bare)).toBeNull();
+  });
+
+  test('an area drawn at another size than it is laid out at (a dialog scaling in) is told the reach in the layout\'s own px', async () => {
+    const { areaUnder, watchReach } = await import('./marks-reach.ts');
+    const host = document.body.appendChild(document.createElement('div'));
+    host.innerHTML = '<header><span class="kb-marks-anchor"><span class="kb-marks"></span></span></header><div data-kb-content-area data-kb-marks-under></div>';
+    const strip = host.querySelector<HTMLElement>('.kb-marks')!;
+    /* Laid out 300px wide with no border and drawn at half of that: the strip, drawn 40px in from the area's right edge, stands 80px in from it. */
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, 'clientLeft', 'get').mockReturnValue(0);
+    areaWidth = 150;
+    lefts = () => 150;
+    const area = areaUnder(strip)!;
+    const stop = watchReach(strip, area);
+    resized(area);
+    expect(reach(area)).toBe('80px');
+    stop();
+    host.remove();
+  });
+
   test('every area starts at 0, so a box inside a post never inherits the post\'s', () => {
     const css = fs.readFileSync('engine/ui/thread/thread.css', 'utf8');
     expect(/\n\[data-kb-content-area\] \{([^}]*)\}/u.exec(css)![1]).toContain('--kb-marks-reach: 0px;');

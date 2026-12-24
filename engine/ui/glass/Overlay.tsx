@@ -70,6 +70,11 @@ export interface OverlayProps {
    * where a takeover hosts the Lens (cards/Lens.tsx `LensHost`), which the clip would cut. Told with null when it is gone.
    */
   readonly onBeside?: (el: HTMLElement | null) => void;
+  /**
+   * Gives an empty element over the whole box and inside its cut corners (the box's own clip cuts it), above all the box holds and taking no pointer: where a takeover under a rewind draws what lies on its panel (`EffectProps.panel`). Told with null when it
+   * is gone. Pass a stable function.
+   */
+  readonly onOver?: (el: HTMLElement | null) => void;
   /** The part of the page the overlay opens by, as a popover; with none it stands in the middle of the window. */
   readonly anchor?: RefObject<HTMLElement | null>;
   /** With an anchor: the window's width, in px, below which the overlay is a sheet above the HUD rather than a popover. */
@@ -137,7 +142,7 @@ function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Place
   return p.side;
 }
 
-export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, aside, closeAt = 'bar', smoke, focusFirst, onBeside, anchor, sheetBelow = 0, onPlace, className, kicker, style, data, sounds }: OverlayProps) {
+export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, aside, closeAt = 'bar', smoke, focusFirst, onBeside, onOver, anchor, sheetBelow = 0, onPlace, className, kicker, style, data, sounds }: OverlayProps) {
   const id = useId();
   const { overlay, box, closeButton, beside } = useModalLayer({ onClose, returnFocusTo, smoke, focusFirst });
   /* Whether the layer is open: false from the render in which its caller closed it, while its exit plays (layer.tsx). */
@@ -244,6 +249,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
           </div>
         </Smoke>
         </InDialog.Provider>
+        {onOver && <div ref={onOver} className="kb-glass-overlay-over" />}
       </Pane>
       {onBeside && <div ref={besideRef} className="kb-glass-overlay-beside" />}
     </motion.div>,
