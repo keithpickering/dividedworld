@@ -296,18 +296,75 @@ test('after a try that may have landed, a refusal is settled before it is said, 
         const all = [...(again ? ['request_answer'] : []), ...calls, 'settle_request'];
         const nothing = await say({ status: 200, value: { did: 'nothing' } });
         assert.deepEqual([nothing.answer, nothing.calls, nothing.sent], [said, all, []], `${fn}, nothing`);
-        const landed = await say({ status: 200, value: { did: 'landed', answer: made } });
-        assert.deepEqual([landed.answer, landed.calls, landed.sent], [{ status: 200, body: made }, all, []], `${fn}, landed`);
         for (const failing of [cut, expired]) {
           const failed = await say(failing);
           assert.deepEqual([failed.answer, failed.calls, failed.sent], [LOST_503, all, []], `${fn}, the settling failing`);
         }
       }
     }
+    // With no lost try before it, a press sent again is answered from the settling alone: it was looked up by its digest first.
+    const looked = await tried({ ...body, request: press, again: true }, { [fn]: [slow], settle_request: [{ status: 200, value: { did: 'landed', answer: made } }] });
+    assert.deepEqual([looked.answer, looked.calls.at(-1)], [{ status: 200, body: made }, 'settle_request'], fn);
     // A database that finds no account cannot settle for it, so whether the first try landed stays unknown.
     const nobody = await tried({ ...body, request: press }, { [fn]: [{ status: 502 }, { status: 403, code: '28000', message: 'sign in first', hint: REFUSAL_HINT }] });
     assert.deepEqual([nobody.answer, nobody.calls], [LOST_503, calls], fn);
   }
+});
+
+test('after a lost try, an id that landed is asked for with this press\'s own digest, so another press\'s answer is never given as its own', async () => {
+  const other = { id: target, kind: 'post', thread };
+  const reused = { status: 400, code: 'P0001', message: 'that request was for something else; press again', hint: REFUSAL_HINT };
+  for (const [body, fn, calls] of WAYS) {
+    for (const again of [false, true]) {
+      const looks: Try[] = again ? [{ status: 200, value: null }] : [];
+      const say = (refusal: Try, asked: readonly Try[]) => tried({ ...body, request: press, ...(again ? { again } : {}) },
+        { [fn]: [{ status: 502 }, refusal], settle_request: [{ status: 200, value: { did: 'landed', answer: other } }], request_answer: [...looks, ...asked] });
+      const all = [...(again ? ['request_answer'] : []), ...calls, 'settle_request', 'request_answer'];
+      const mine = await say(slow, [{ status: 200, value: { answer: made } }]);
+      assert.deepEqual([mine.answer, mine.calls, mine.sent], [{ status: 200, body: made }, all, []], `${fn}, its own`);
+      const theirs = await say(reused, [reused]);
+      assert.deepEqual([theirs.answer, theirs.calls, theirs.sent], [{ status: 400, body: { error: reused.message, code: 'P0001' } }, all, []], `${fn}, another's`);
+      const nobody = { status: 403, code: '28000', message: 'sign in first', hint: REFUSAL_HINT };
+      for (const failing of [cut, expired, nobody, { status: 200, value: null }]) {
+        const failed = await say(slow, [failing]);
+        assert.deepEqual([failed.answer, failed.calls, failed.sent], [LOST_503, all, []], `${fn}, ${JSON.stringify(failing)}`);
+      }
+    }
+  }
+});
+
+test('the question asked after a lost try carries the claim\'s own digest', async () => {
+  const slowed = Object.assign(new DatabaseError('x: slow down', 'P0001', 400, 'slow down', REFUSAL_HINT), { mayHaveRunBefore: true });
+  const r = await run({ ...play, request: press }, { act_once_for: slowed, settle_request: { did: 'landed', answer: null }, request_answer: { answer: made } });
+  const digest = r.calls.find((c) => c.fn === 'act_once_for')!.args.digest;
+  assert.deepEqual(r.calls.at(-1), { who: 'player', fn: 'request_answer', args: { request: press, digest } });
+  assert.deepEqual(r.out, { status: 200, body: made, landed: true });
+});
+
+test('a session refused after a lost try is logged by its code alone, never in the gateway\'s words', async (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
+  const echo = { status: 401, message: 'you sent Bearer a-session' };
+  const settled = { status: 200, value: { did: 'landed', answer: made } };
+  for (const [body, fn] of WAYS) {
+    const name = fn === 'act_once' ? 'post' : 'buy_card';
+    for (const [what, tries] of [[name, { [fn]: [{ status: 502 }, echo] }], ['settle_request', { [fn]: [{ status: 502 }, slow], settle_request: [echo] }],
+      ['request_answer', { [fn]: [{ status: 502 }, slow], settle_request: [settled], request_answer: [echo] }]] as const) {
+      logged.mock.resetCalls();
+      const r = await tried({ ...body, request: press }, tries);
+      assert.deepEqual(r.answer, LOST_503, what);
+      assert.deepEqual(logged.mock.calls.map((c) => c.arguments), [['act failed', what, 'the session was refused: no code, so the gateway refused the request']]);
+    }
+  }
+  logged.mock.resetCalls();
+  await tried({ ...reply, request: press }, { act_once: [{ status: 502 }, expired] });
+  assert.deepEqual(logged.mock.calls[0]!.arguments, ['act failed', 'post', 'the session was refused: PGRST301']);
+});
+
+test('that a refusal waited to be settled is never part of the answer', async () => {
+  const slowed = Object.assign(new DatabaseError('x: slow down', 'P0001', 400, 'slow down', REFUSAL_HINT), { mayHaveRunBefore: true });
+  const db: Db = { rpc: async <T>(fn: string) => { if (fn === 'settle_request') return { did: 'nothing' } as T; throw slowed; } };
+  const out = await runAction({ player: db, service: db }, walled, { action: 'post', thread: id, character: id, body: 'x', request: press });
+  assert.deepEqual(out, { status: 400, body: { error: 'slow down', code: 'P0001' } });
 });
 
 test('with no try that may have landed before it, an error is answered as it was: nothing was sent, and nothing is settled', async () => {

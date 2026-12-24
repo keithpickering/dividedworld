@@ -44,7 +44,10 @@ export interface ActionAnswer {
    * verify_jwt off anyone reaches this function, and what an action does after the answer is the service's work.
    */
   readonly nobodyNamed?: true;
-  /** The answer kept for a press whose first copy landed: what follows an action followed that copy, so nothing follows this. */
+  /**
+   * The answer kept for a press that had landed. What follows an action is that copy's own to do, so nothing follows this. Where the copy was a try of this same request whose answer
+   * was lost, nothing followed it either: no broadcast is sent and a reaction's hint is not checked, and other screens show the Act at their next read.
+   */
   readonly landed?: true;
 }
 
@@ -212,6 +215,9 @@ const NOT_RUN_WORDS = 'it did not go through; try again';
 const LOST_ANSWER_WORDS = 'no answer came back, so this may have gone through: look before you try again';
 const BROKE_WORDS = 'something went wrong. Try again';
 const LOST: ActionAnswer = { status: 503, body: { error: LOST_ANSWER_WORDS } };
+/** What failed behind a lost answer, in the log. A refused session is its code alone, as sessionRefused logs it: a gateway may fill its answer's text with what it was sent. */
+const logLost = (what: string, e: unknown): void =>
+  console.error('act failed', what, e instanceof DatabaseError && e.status === 401 ? `the session was refused: ${e.code || 'no code, so the gateway refused the request'}` : e);
 
 const refused = (field: string, why: string): ActionAnswer => ({ status: 400, body: { field, error: why } });
 
@@ -360,10 +366,24 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
   // Closing the id is what makes the refusal the last word; where the first copy landed meanwhile, the closing says so.
   try {
     const settled = await dbs.player.rpc<{ did: string; answer?: unknown }>('settle_request', { request: id });
-    return settled.did === 'landed' ? { status: 200, body: settled.answer, landed: true } : out;
+    if (settled.did !== 'landed') return out;
+    if (!unsettled) return { status: 200, body: settled.answer, landed: true };
   } catch (e) {
     if (!unsettled && sessionRefused(e)) return SIGN_IN;
-    console.error('act failed', 'settle_request', e);
+    logLost('settle_request', e);
+    return LOST;
+  }
+  // The id landed, and settling does not say with whose words: the refusal after a lost try may be that the id was used for something else. So it is asked for with this press's own digest.
+  // A press sent again with no lost try was looked up by its digest above. What that leaves is one id that another press, with other words, takes between that look and the settling: one id used by
+  // two presses at the same moment, which no page does.
+  try {
+    const held = await dbs.player.rpc<{ answer: unknown } | null>('request_answer', { ...press });
+    if (held) return { status: 200, body: held.answer, landed: true };
+    throw new Error('request_answer: an id that had landed is not there');
+  } catch (e) {
+    const refusal = refusalOf(e, instance, {});
+    if (refusal && !refusal.nobodyNamed) return refusal;
+    logLost('request_answer', e);
     return LOST;
   }
 }
@@ -542,7 +562,7 @@ async function carryOut(dbs: { player: Db; service: Db }, instance: Instance, de
     if (afterLostTry(e)) {
       // No account is found to settle for (28000), so that is a lost answer too.
       if (refusal && !refusal.nobodyNamed) return { ...refusal, unsettled: true };
-      console.error('act failed', decision.rpc, e);
+      logLost(decision.rpc, e);
       return LOST;
     }
     if (refusal) return refusal;

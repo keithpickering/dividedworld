@@ -48,6 +48,8 @@ Spec:
 - An id is its account's: another account's press with the same id runs as its own, and settling it says `nothing` whether or not the first account's landed.
 - Signed out, each of the player's functions is refused (28000 or no privilege), and `authenticated` may not call `act_once_for` or `purge_requests`.
 - `act_once` runs `call` with the player's own privileges: a function `authenticated` may not execute (`buy_card`) is refused through it as it is without it (42501), and nothing runs.
+- (Settled by the design session on 2026-12-24, #2619.) `act_once` and `act_once_for` refuse a `call` that is not volatile, before it runs, and keep nothing: every action's write is volatile, and a read has
+  no use for a claim (`supabase/migrations/0580_requests_writes.sql`).
 - `purge_requests() returns integer`: for the service. Deletes the rows older than seven days and answers how many. The job `kayfabb-requests` runs it daily.
 
 Acceptance: supabase/tests/0570-requests.acceptance.sql
@@ -84,6 +86,10 @@ Spec:
 - (Settled by the design session on 2026-12-24, #2618.) Where `act_once` or `act_once_for` gets an answer after an earlier try of the same call that may have run (a 502, a 504, a timeout,
   a failed fetch): a 5xx or a refused session (401) is the 503 of a lost answer, with no `sent`. A refusal meant for a player goes as a refusal of a press marked `again`: `settle_request` closes
   the id first, `landed` answers the kept answer with status 200 and no broadcasts, `nothing` answers the refusal, and a settling that fails is the 503 of a lost answer. With no such try before it, nothing changes.
+- (Settled by the design session on 2026-12-24, #2621.) After such a try, a refusal for no account (28000) and a database error that is neither a 5xx nor a refusal (a 409) are the 503 of a lost answer too.
+  Where settling after such a try says `landed`, with or without `again`, `request_answer` is asked with this press's own digest before anything is answered: its answer is the 200, its refusal is
+  the answer, and anything else is the 503 of a lost answer. The `settle` action takes no digest. A press sent again with no such try is answered from the settling alone, since its opening look asked by digest;
+  what that leaves is one id that another press with other words takes between that look and the settling, which needs one id used by two presses at the same moment, and no page does that.
 
 Acceptance: engine/rules/once-actions.acceptance.test.ts, supabase/functions/act/once.acceptance.test.ts
 
