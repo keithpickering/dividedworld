@@ -396,7 +396,7 @@ describe('the look', () => {
     expect(sheet).toMatch(/@font-face\s*\{[^}]*font-family:\s*'DW Tape'[^}]*Silkscreen-Regular\.woff2[^}]*font-display:\s*block/u);
     const out = rule('.dw-tm-readout');
     expect(out).toMatch(/top:\s*var\(--dw-tm-top, 6px\)/u);
-    expect(out).toMatch(/right:\s*8px/u);
+    expect(out).toMatch(/right:\s*var\(--dw-tm-right, 8px\)/u);
     expect(out).toMatch(/flex-wrap:\s*wrap/u);
     expect(out).toMatch(/max-width:/u);
     const box = rule('.dw-tm-osd');
