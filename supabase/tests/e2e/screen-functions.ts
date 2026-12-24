@@ -25,9 +25,6 @@ export const SEARCH_READS = ['search_posts', 'search_threads', 'search_suggest']
  */
 export const DEFINER_SCREENS = ['pound_page'];
 
-/** Screen functions a flag still covers, so no player may run them yet. The lift grants one and takes it off this list: the guard names a listed one that `authenticated` can run. */
-export const DARK_SCREENS = ['pound_page'];
-
 /** The rule as a SQL predicate over a `pg_proc` row's name. */
 export const screenPredicate = (name: string): string =>
   `(${name} = 'boot' or ${name} like '%\\_page' or ${name} = any (${lit(SEARCH_READS)})) and ${name} <> all (${lit(NOT_SCREEN_FUNCTIONS)})`;

@@ -13,8 +13,6 @@ import type { Id, MyHiddenVersion } from '../data/api.ts';
 import { GlassButton } from '../glass/Button.tsx';
 import { Link } from '../router.tsx';
 import { LateNote } from '../jobs/LateNote.tsx';
-import { engineFlags } from '../../flags.ts';
-import { WHERE } from '../where.ts';
 import './report.css';
 
 /** The code of conduct's page, where the note's link goes. */
@@ -67,7 +65,6 @@ export function useMyHidden(post: Id, own: boolean, hidden: boolean): MyHiddenVe
  * said. It says nothing of who wrote the hidden words.
  */
 export function HiddenNoEdit() {
-  if (!engineFlags.lit('the-pound', WHERE)) return null;
   return <div className="kb-glass kb-hidden-own"><p>You can't edit this post. Only an admin can bring it back.</p></div>;
 }
 

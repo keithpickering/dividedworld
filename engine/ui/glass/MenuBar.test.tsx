@@ -25,7 +25,7 @@ const signedIn = (fake: Fake) => fake.signInAs(fake.seed.account('me'));
 
 const bar = () => screen.getByRole('navigation', { name: 'Menu' });
 /* The tabs' words, in the menu's own order (menu.ts), in the test world's copy; no spec keeps a list of its own. */
-const entries = (admin: boolean) => menuEntries({ market: 'Market', vending: 'Shop', trading: 'Trading Post' }, admin, true);
+const entries = (admin: boolean) => menuEntries({ market: 'Market', vending: 'Shop', trading: 'Trading Post' }, admin);
 const BACK = 'Back to the board';
 /* The bar's own links: a group's strip, inside the bar too, is no tab. */
 const tabs = () => within(bar()).getAllByRole('link').filter((a) => !a.closest('.kb-glass-menu-strip')).map((a) => a.textContent?.trim());
@@ -136,7 +136,7 @@ describe('the strip under the Market tab', () => {
 describe('the menu\'s list and the routes', () => {
   test('every address in the menu is the matching GLASS_NAV route, so a route changed in nav.ts cannot leave menu.ts stale', () => {
     const nav: Readonly<Record<string, string>> = { ...GLASS_NAV };
-    for (const e of menuEntries({ market: 'M', vending: 'V', trading: 'T' }, true, true)) {
+    for (const e of menuEntries({ market: 'M', vending: 'V', trading: 'T' }, true)) {
       expect(e.to, e.key).toBe(e.key === 'market' ? GLASS_NAV.vending : nav[e.key]);
       for (const p of e.pages) expect(p.to, p.key).toBe(nav[p.key]);
     }

@@ -363,17 +363,17 @@ describe('Give up', () => {
 });
 
 describe('a full roster and a waiting profile', () => {
-  const MOST = 'You play 2 of 2 characters, the most there are. To make another, give one up';
+  const MOST = 'You play 2 of 2 characters, the most there are. Giving up a character';
 
   test('My characters and New character say a slot is freed by giving one up', async () => {
     const w = world(undefined, 2);
     open(w);
     await panel();
-    expect(norm(document.body.textContent)).toContain(`${MOST}: its slot frees at once.`);
+    expect(norm(document.body.textContent)).toContain(`${MOST} frees a slot at once, so you can make another.`);
     expect(said()).toContain('2 characters at most. Giving one up frees its slot; every Act it made stays on the board.');
     cleanup();
     renderIn(w.fake, <NewCharacter />, { path: '/characters/new', settings: w.settings });
-    await waitFor(() => expect(norm(document.body.textContent)).toContain(`${MOST} on My characters: its slot frees at once.`));
+    await waitFor(() => expect(norm(document.body.textContent)).toContain(`${MOST} on My characters frees a slot at once, so you can make another.`));
   });
 
   test('a waiting character takes no slot on New character', async () => {

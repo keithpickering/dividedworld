@@ -15,7 +15,6 @@
  */
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { engineFlags } from '../../flags.ts';
 import { useKayfa } from '../context.tsx';
 import { addressOf, useLocation, useNavigation, useRouterInternals } from '../router.tsx';
 import type { GlassSurface } from '../types.ts';
@@ -36,7 +35,6 @@ import { PAGE_LAYER } from './smoke-hold.ts';
 import { useBoard } from './useBoard.ts';
 import { useCue, useFill, useWarmCues } from './useCue.ts';
 import { FILL_CUES } from './cues.ts';
-import { WHERE } from '../where.ts';
 import './shell.css';
 
 export interface PageProps {
@@ -66,7 +64,7 @@ export function Page({ surface, menu = true, children }: PageProps) {
   const { ui } = useKayfa();
   const feel = useFeel(ui.glass.motion);
   /* The admin's list, since the Admin tab has a place in the order whoever is looking; the words in it are not read. */
-  const entries = useMemo(() => menuEntries({ market: ui.copy.marketName, vending: ui.copy.shopName, trading: ui.copy.tradingPostName }, true, engineFlags.lit('the-pound', WHERE)), [ui.copy]);
+  const entries = useMemo(() => menuEntries({ market: ui.copy.marketName, vending: ui.copy.shopName, trading: ui.copy.tradingPostName }, true), [ui.copy]);
   const place = menuPlace(entries, path);
   const [seen, setSeen] = useState(place);
   const [dir, setDir] = useState<1 | -1>(1);
