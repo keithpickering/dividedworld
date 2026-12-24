@@ -45,7 +45,7 @@ import { ballotLine } from '../polls/words.ts';
 import { usePlayer } from '../player.tsx';
 import { Link } from '../router.tsx';
 import { newer } from '../thread/feed.ts';
-import { AnnounceLine, LastEdited, SystemPost, UnmaskLine, quoteHead, mentionOf, text, useHistory, when } from '../thread/lines.tsx';
+import { AnnounceLine, LastEdited, PoundPost, SystemPost, UnmaskLine, quoteHead, mentionOf, text, useHistory, when } from '../thread/lines.tsx';
 import { useThread } from '../thread/context.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { FoldedRow } from '../thread/fold.tsx';
@@ -190,7 +190,7 @@ function Byline({ who, at }: { readonly who: ReactNode; readonly at: string | nu
 
 /** Whether the box draws an Act of this kind as a post, its words under a byline: every kind the box's switch leaves to its default. */
 function isPostLike(kind: Act['kind']): boolean {
-  return !['update', 'card', 'draw', 'wash', 'unmask', 'announce', 'tally', 'reveal', 'report', 'report_verdict', 'appeal', 'appeal_ruling'].includes(kind);
+  return !['update', 'card', 'draw', 'wash', 'unmask', 'announce', 'give_up', 'reclaim', 'placement', 'tally', 'reveal', 'report', 'report_verdict', 'appeal', 'appeal_ruling'].includes(kind);
 }
 
 /** The post a part of a play's place names, as its words and its address: `at` (the pressed post) or, with `at` left out, `from` (the cast-from post). */
@@ -370,6 +370,9 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
       case 'wash': return null;
       case 'unmask': return <UnmaskLine act={act} name={name} />;
       case 'announce': return <AnnounceLine act={act} name={name} />;
+      case 'give_up':
+      case 'reclaim':
+      case 'placement': return <PoundPost act={act} name={name} />;
       case 'tally':
       case 'reveal': return <SystemPost act={act} />;
       /* A report, a verdict, an appeal or a ruling: the exchange, with its own two bylines (the box draws none over the area). */
