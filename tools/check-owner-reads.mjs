@@ -138,6 +138,7 @@ const THEN = {
 
 /** The account a thing came from. */
 const PAYER = {
+  my_pound: 'the stay\'s owner is the account the stay came from, the one who gave the mask up: each row is told to it, whoever holds the mask now',
   play_payer: 'the account on the back, on the present\'s box or on the `played` row',
   reverse_card: 'the caster told is the account that paid for the play, else who held the mask then',
   refund_card_write: 'the account that paid is refunded and told',
