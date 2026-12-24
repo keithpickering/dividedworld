@@ -118,6 +118,11 @@ readonly wait?: (ms: number) => Promise<void>;
   `sent: false`, it is `notSent` as today only if every try said so.
 - A press made offline is not sent, as today, and nothing waits.
 - An action outside `ONCE` carries no `request` and is posted once, as today.
+- (Settled by the design session on 2026-12-24.) A press is not sent again once a newer press about the same thing was made on the page. Only the copies stop: a try already out is still
+  waited for, and its answer, if it comes, is the press's. With none it ends as after the fifth try. What counts as the same thing is one table keyed by action, and an action of `ONCE` with
+  no entry fails a test. A copy already on its way can still land after the newer press; PRs 3 to 5 settle the older press before a new one is made.
+- (Settled by the design session on 2026-12-24.) A 401 on a copy, after a try that may have landed, is a try with no answer. A 401 on the first try is the press's answer, as today.
+- (Settled by the design session on 2026-12-24.) A copy is posted only as the account that pressed. Signed out, or in another account, the page posts nothing, and that try has no answer.
 - `settle` posts `{ action: 'settle', request }` and answers `landed` with the value the action itself would have answered with, or `nothing`.
 - The fake: `seed.loseNextAnswer(went)` loses the next press's whole ten seconds, for any action of `ONCE`, and its refusal carries `unanswered`. `settle` then says `landed` with the value where
   `went` was true, and `nothing` where it was not. A `settle` while the fake is offline is refused as not sent.
