@@ -324,3 +324,44 @@ test('12. in the view the reach of the post\'s marks is told to the words under 
   expect(found.reach).toBeGreaterThan(0);
   expect(Math.abs(found.told - found.reach)).toBeLessThanOrEqual(1.5);
 });
+
+/**
+ * The page itself under a rewind, the reader pulled in as they stop on the held post and let go: the tape goes from the words to the panel and back with them, one at a time. Its poisons are the body's tape drawn beside the panel's, and the
+ * panel never said to be gone (HoldView.tsx's `panel(null)`), which leaves the words with no tape.
+ */
+for (const way of ['Break free', 'the checkbox'] as const) {
+  test(`13. under a rewind the reader is pulled in, and let go by ${way} to the taped post, with nothing left inert`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 700 });
+    await page.goto(VIEW('under-rewind-live'));
+    const body = page.locator('article .dw-tm-layer:not([data-tm-piece])');
+    await expect(body).toHaveCount(1, { timeout: 20_000 });
+    await page.mouse.move(700, 400);
+    /* The held post stands below the first screen. */
+    await page.mouse.wheel(0, 800);
+    const view = page.locator('.kb-hold-view');
+    await expect(view).toBeVisible({ timeout: 10_000 });
+    await expect(view.locator('.dw-tm-layer')).toHaveCount(1);
+    await expect(page.locator('.dw-tm-layer'), 'one tape while the panel is up').toHaveCount(1);
+    await expect(page.locator('.dw-tm-readout')).toHaveCount(1);
+    /* One press fills a part of the bar, which drains, so the button is pressed until the view lets go; made in the page, so none lands on what is under it afterward. */
+    if (way === 'Break free') {
+      await page.evaluate(async () => {
+        for (let i = 0; i < 60; i += 1) {
+          const button = [...document.querySelectorAll<HTMLButtonElement>('.kb-hold-view button')].find((b) => b.textContent === 'Break free' && !b.closest('[data-kb-exiting]'));
+          if (!button) return;
+          button.click();
+          await new Promise((r) => setTimeout(r, 130));
+        }
+      });
+    } else await view.getByRole('checkbox').click({ timeout: 5_000 });
+    await expect(view).toHaveCount(0, { timeout: 10_000 });
+    await expect(body, 'the words have their tape again').toHaveCount(1);
+    await expect(page.locator('.dw-tm-layer')).toHaveCount(1);
+    await expect(page.locator('.dw-tm-readout')).toHaveCount(1);
+    expect(await page.evaluate(() => document.querySelectorAll('[inert]').length), 'nothing is left inert').toBe(0);
+    /* Let go for the visit: stopping on it again pulls nobody. The settle is waited out, since nothing marks a pull that does not come. */
+    await page.mouse.wheel(0, 40);
+    await page.waitForTimeout(1_500);
+    await expect(view).toHaveCount(0);
+  });
+}

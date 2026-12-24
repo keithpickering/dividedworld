@@ -10,8 +10,8 @@
  * (the thread with the post held, the view with its bar at 40%, the view with a long post scrolled midway) where the page
  * itself would move on.
  *
- * The last three are the view under a Time Machine, held from the rewind's picture, with the tape on the panel (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3): the light board, the dark and a phone. No board moment holds a rewind, so
- * each seeds a world of its own, and every other story names the board's moment for itself. e2e/time-machine.spec.ts measures these three.
+ * The last four are the hold under a Time Machine, from the rewind's picture, with the tape on the panel (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3): the view on the light board, the dark and a phone, and the page itself. No board
+ * moment holds a rewind, so each seeds a world of its own, and every other story names the board's moment for itself. e2e/time-machine.spec.ts reads these four.
  */
 import { ENGINE_DEFAULT_PRONOUNS } from '../../../../engine/rules/pronouns.ts';
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -120,6 +120,8 @@ const rewoundWorld: World = (fake, instance) => {
   const thread = fake.seed.thread(board, author, 'Season Two', 'The thread the tape is on.');
   const body = 'The new level editor is fine.\n\nStop asking for slopes. They are not coming.';
   const post = fake.seed.post(thread.thread, author, body);
+  /* Enough after it that the page scrolls on, so a reader can stop on the held post and be let go past it. */
+  for (const words of ['Slopes when?', 'He said they are not coming.', 'So, next season then.', 'I would settle for a ramp.', 'A ramp is a slope.', 'A ramp is a slope with ambition.']) fake.seed.post(thread.thread, hooligan, words);
   fake.seed.cards(caster, { [timeMachine.key]: 1 });
   rewound = (async () => {
     wait(1);
@@ -142,8 +144,9 @@ const rewoundWorld: World = (fake, instance) => {
 };
 
 const VIEW: HoldStageValue = { mode: 'view', level: 0.4 };
+const LIVE: HoldStageValue = { mode: 'live' };
 
-function RewoundView({ mode }: { readonly mode: 'light' | 'dark' }) {
+function RewoundView({ mode, stage }: { readonly mode: 'light' | 'dark'; readonly stage: HoldStageValue }) {
   const [thread, setThread] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -155,8 +158,8 @@ function RewoundView({ mode }: { readonly mode: 'light' | 'dark' }) {
     root.setAttribute('data-kb-mode', mode);
     return () => root.removeAttribute('data-kb-mode');
   }, [mode]);
-  useStoryMove(() => document.querySelector('.kb-hold-view .dw-tm-layer') !== null, []);
-  return <Frame>{thread === null ? <div aria-busy="true" /> : <HoldStage.Provider value={VIEW}><LoadedThread thread={thread} /></HoldStage.Provider>}</Frame>;
+  useStoryMove(() => document.querySelector(stage.mode === 'view' ? '.kb-hold-view .dw-tm-layer' : '.dw-tm-layer') !== null, []);
+  return <Frame>{thread === null ? <div aria-busy="true" /> : <HoldStage.Provider value={stage}><LoadedThread thread={thread} /></HoldStage.Provider>}</Frame>;
 }
 
 const meta: Meta<typeof HeldPost> = {
@@ -170,7 +173,7 @@ type Story = StoryObj<typeof HeldPost>;
 
 /** Board 08's moment (engine/ui/story.tsx). */
 const HOLD = { moment: '08-hold' };
-const underRewind = (mode: 'light' | 'dark'): Story => ({ parameters: { world: rewoundWorld }, render: () => <RewoundView mode={mode} /> });
+const underRewind = (mode: 'light' | 'dark', stage: HoldStageValue = VIEW): Story => ({ parameters: { world: rewoundWorld }, render: () => <RewoundView mode={mode} stage={stage} /> });
 
 /** The post held in its thread: the game's frame and the card's tag on the post, before it takes the reader over. */
 export const HeldInThread: Story = { parameters: HOLD, args: { stage: { mode: 'thread' } } };
@@ -200,8 +203,10 @@ export const WhoopsUnderHold: Story = { parameters: HOLD, args: { stage: { mode:
 /** The page itself with Whoops!'s ink under the hold: a reader's unsaved scrubbing must survive the lift into the view and the release back (e2e/hold.spec.ts reads it so). */
 export const LiveInked: Story = { parameters: HOLD, args: { stage: { mode: 'live' }, inked: true } };
 
-
 /** The view under a Time Machine: the tape on the whole panel, its read-out in the title bar. */
 export const UnderRewind: Story = underRewind('light');
 export const UnderRewindDark: Story = underRewind('dark');
 export const UnderRewindPhone: Story = { ...underRewind('light'), globals: { viewport: { value: 'glassPhone390', isRotated: false } } };
+
+/** The page itself under a Time Machine: the reader is pulled in from the taped post, and let go back to it. Try it. */
+export const UnderRewindLive: Story = underRewind('light', LIVE);
