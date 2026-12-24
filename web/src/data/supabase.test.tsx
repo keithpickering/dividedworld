@@ -86,7 +86,7 @@ function rows(list: unknown[], total?: number): Response {
   return json(list, 200, total === undefined ? {} : { 'content-range': list.length ? `0-${list.length - 1}/${total}` : `*/${total}` });
 }
 
-function harness(router: Router, where?: 'deployed' | 'dev') {
+function harness(router: Router) {
   const log: Rec[] = [];
   const fetchFake = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const req = new Request(input as string, init);
@@ -99,7 +99,7 @@ function harness(router: Router, where?: 'deployed' | 'dev') {
     if (reply instanceof Error) throw reply;
     return reply;
   }) as typeof fetch;
-  const api = createSupabaseApi({ url: URL_, publishableKey: PUBLISHABLE, settingsFallback: FALLBACK, fetch: fetchFake, ...(where === undefined ? {} : { where }) });
+  const api = createSupabaseApi({ url: URL_, publishableKey: PUBLISHABLE, settingsFallback: FALLBACK, fetch: fetchFake });
   const rest = () => log.filter((r) => r.url.pathname.startsWith(`${REST}/`));
   const to = (name: string) => log.filter((r) => r.url.pathname === `${REST}/${name}`);
   return { api, log, rest, to };
@@ -4434,29 +4434,15 @@ describe('reports, appeals and what a page says of a ban', () => {
     expect(await harness(() => json({ message: 'no' }, 500)).api.reportsLeft(B)).toBeNull();
   });
 
-  it('names who judges a board\'s reports through beat_mod_name, and the ban now running through my_bans while the Pound is dark', async () => {
-    const h = harness((r) => {
-      if (r.url.pathname === `${REST}/rpc/beat_mod_name`) return json({ mod: 'The Clerk', pronouns: PRONOUN_PRESETS.he, board: 'General' });
-      if (r.url.pathname === `${REST}/my_bans`) return rows([{ ban: 'b1', character: B, until: '2099-01-01T00:00:00+00:00', days: 3, rule: 'Rule 2: No double posting' }]);
-      return undefined;
-    }, 'deployed');
+  it('names who judges a board\'s reports through beat_mod_name', async () => {
+    const h = harness((r) => (r.url.pathname === `${REST}/rpc/beat_mod_name` ? json({ mod: 'The Clerk', pronouns: PRONOUN_PRESETS.he, board: 'General' }) : undefined));
     expect(await h.api.beatMod(C)).toEqual({ mod: 'The Clerk', pronouns: PRONOUN_PRESETS.he, board: 'General' });
     expect(h.log.find((r) => r.url.pathname.endsWith('/rpc/beat_mod_name'))?.body).toEqual({ in_board: C });
-    expect(await h.api.myBan(B)).toEqual({ ban: 'b1', character: B, until: '2099-01-01T00:00:00+00:00', days: 3, rule: 'Rule 2: No double posting' });
-    const q = h.to('my_bans')[0]!.url.searchParams;
-    expect([q.get('character'), q.get('until')?.startsWith('gt.'), q.get('limit')]).toEqual([`eq.${B}`, true, '1']);
     expect(await harness(() => json(null)).api.beatMod(C)).toBeNull();
   });
 
-  it('reads whether a move was appealed from my_appeals while the Pound is dark, leaving out an appeal refunded for a failed or stale judgment, and sends a move\'s appeal as any other', async () => {
-    const h = harness((r) => (r.url.pathname === `${REST}/my_appeals`
-      ? rows([{ punishment: 'm1', refund: null }, { punishment: 'm2', refund: 'failed' }, { punishment: 'm3', refund: 'stale' }, { punishment: 'm4', refund: 'expired' }, { punishment: 'm5', refund: 'overturned' }])
-      : r.url.pathname === `${REST}/rpc/my_apologies` ? json([])
-      : r.url.pathname === '/functions/v1/staff/appeal' ? json({ appeal: 'a1', verdict: 'overturned', line: 'Gone.', points_delta: 0, refunded: 50 }) : undefined), 'deployed');
-    const appealed = async (move: string) => (await h.api.barState(B, move)).appealed;
-    expect(await Promise.all(['m1', 'm2', 'm3', 'm4', 'm5', 'm6'].map(appealed))).toEqual([true, false, false, true, true, false]);
-    const q = h.to('my_appeals')[0]!.url.searchParams;
-    expect([q.get('character'), q.get('punishment_kind')]).toEqual([`eq.${B}`, 'eq.move']);
+  it('sends a move\'s appeal as any other', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/staff/appeal' ? json({ appeal: 'a1', verdict: 'overturned', line: 'Gone.', points_delta: 0, refunded: 50 }) : undefined));
     expect(await h.api.fileAppeal(B, PUNISHMENT, 'please')).toMatchObject({ ok: true, value: { verdict: 'overturned', refunded: 50 } });
   });
 
@@ -4784,7 +4770,6 @@ describe('the face a list row carries: the square avatar as a URL, null where th
 describe('the Pound', () => {
   const AT = '2026-12-01T10:00:00+00:00';
   const PLACED = { character: B, at: AT, act: C };
-  const PRIVATE_NAMES = ['rpc/pound_page', 'rpc/punishments_now', 'my_letters', 'my_pound', 'placements_public'];
   const LETTER = { letter: A, character: B, name: 'Ann', class: 'heel', price: 50, at: AT, closes_at: '2026-12-02T10:00:00+00:00', ruled_at: null, outcome: 'waiting', refunded: false };
   const POUND = { act: null, kind: 'reclaimWaits', character: B, name: 'Ann', at: AT, why: null };
   const LETTER_ROW = { letter: A, character: B, name: 'Ann', class: 'heel', price: 50, at: AT, closesAt: '2026-12-02T10:00:00+00:00', ruledAt: null, outcome: 'waiting', refunded: false };
@@ -4972,26 +4957,6 @@ describe('the Pound', () => {
       const h = punished([], [{ move: A, appealed: false, apologies: [] }], []);
       expect(await h.api.barState(B, A)).toEqual({ apologies: [], appealed: false });
     });
-  });
-
-  it('dark, asks for none of what is not granted yet, and reads bans and bars as before', async () => {
-    const h = harness((r) => {
-      if (r.url.pathname === `${REST}/rpc/my_apologies`) return json([{ move_act: A, state: 'pending', created_at: AT, next_at: null }, { move_act: C, state: 'pending', created_at: AT, next_at: null }]);
-      if (r.url.pathname === `${REST}/my_appeals`) return rows([{ punishment: A, refund: 'expired' }]);
-      if (r.url.pathname === `${REST}/my_bans`) return rows([{ ban: 'b1', character: B, until: '2099-01-01T00:00:00+00:00', days: 3, rule: null }]);
-      if (r.url.pathname === `${REST}/rpc/log_page`) return json({ sources: {}, shares: [] });
-      return empty(r);
-    }, 'deployed');
-    expect(await h.api.poundPage(null)).toEqual({ masks: [], next: null });
-    expect(await h.api.placements([B])).toEqual([]);
-    expect(h.log).toEqual([]);
-    expect(await h.api.myBan(B)).toEqual({ ban: 'b1', character: B, until: '2099-01-01T00:00:00+00:00', days: 3, rule: null });
-    expect(await h.api.barState(B, A)).toEqual({ apologies: [{ move: A, state: 'pending', at: AT, nextAt: null }], appealed: true });
-    const older = await h.api.log(AT);
-    expect(older).not.toHaveProperty('letters');
-    expect(older).not.toHaveProperty('pound');
-    await Promise.allSettled([h.api.logPage(null), h.api.logPage(AT), h.api.threadPage(T, { page: 1 }, 20, []), h.api.profilePage(B), h.api.recordPage(B, 'all', 1), h.api.myCharactersPage(), h.api.seasonPage('standings', null, null, 1)]);
-    for (const name of PRIVATE_NAMES) expect(h.to(name), name).toEqual([]);
   });
 
   it('knows the agency as an office of its own, which a move by no other office reads as', async () => {

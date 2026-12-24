@@ -13,8 +13,6 @@ import { shortQuote, springConditions } from '../cards/lens-words.ts';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { upperFirst } from '../copy-words.ts';
 import { inSentence, lockoutEnd, plain, utcDay } from '../log/lines.ts';
-import { engineFlags } from '../../flags.ts';
-import { WHERE } from '../where.ts';
 
 /** A run of words: plain, or a title set in italics, as the board draws it. */
 export type Part = string | { readonly em: string };
@@ -355,7 +353,7 @@ function rulingWords(row: Alert, act: Act | undefined, ctx: WordsContext): Said 
   const about = act?.kind === 'infraction' && typeof act.payload.about_act === 'string' ? ctx.acts.get(act.payload.about_act) : aboutPost(act, ctx);
   const post = postWay(about, row, ctx);
   const p = act?.payload ?? {};
-  const pound = engineFlags.lit('the-pound', WHERE) ? poundWords(row, post) : null;
+  const pound = poundWords(row, post);
   if (pound) return pound;
   switch (row.sub) {
     case 'warning': {

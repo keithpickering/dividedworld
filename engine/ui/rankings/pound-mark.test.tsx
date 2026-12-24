@@ -1,5 +1,5 @@
 /**
- * Rankings marks the characters waiting in the Pound (the Pound's plan, Task 15), in a build where the Pound is lit; pound-mark-dark.test.tsx holds a deployed one.
+ * Rankings marks the characters waiting in the Pound (the Pound's plan, Task 15).
  */
 import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';

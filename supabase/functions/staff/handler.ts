@@ -19,7 +19,6 @@ import { runApologiesAfterFilings } from './apology.ts';
 import { runOwedLinesAfterFilings } from './owed.ts';
 import { runBanEntriesAfterFilings } from './banlist.ts';
 import { runAdoptionsAfterFilings } from './adoption.ts';
-import { WHERE } from '../_shared/where.ts';
 import { appealDoor } from './appeal.ts';
 import { reportDoor } from './report.ts';
 import { chooseInstance } from '../_shared/instance.ts';
@@ -78,8 +77,8 @@ export const handle = asJob('kayfabb-staff', async (request: Request, deps: JobD
       const odd = banEntries.entries.filter((b) => b.source !== 'model' || b.status !== 'posted' || b.trims.length > 0);
       if (odd.length) console.warn('ban entries from stock, left, or trimmed', slot, JSON.stringify(odd));
     }
-    // The Pound's due files, after the ban entries and on their own: a ruling's failure costs the filings nothing (a ledger failure is rethrown, as theirs is). Dark until the Pound opens (adoption.ts).
-    const adoptions = await runAdoptionsAfterFilings(db, modelsNow, instance, slot, WHERE, Date.now, begun);
+    // The Pound's due files, after the ban entries and on their own: a ruling's failure costs the filings nothing (a ledger failure is rethrown, as theirs is).
+    const adoptions = await runAdoptionsAfterFilings(db, modelsNow, instance, slot, Date.now, begun);
     if (adoptions.status === 'ok' || adoptions.status === 'off') {
       const odd = adoptions.files.filter((f) => f.verdict === 'failed' || f.verdict === 'waits');
       if (odd.length) console.warn('adoption files failed or left waiting', slot, JSON.stringify(odd));

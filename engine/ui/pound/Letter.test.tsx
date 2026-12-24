@@ -1,4 +1,4 @@
-/** The letter's dialog (docs/plans/2026-12-21-the-pound-plan.md, Task 13): each state it can be in, each boundary, and the dark build. */
+/** The letter's dialog (docs/plans/2026-12-21-the-pound-plan.md, Task 13): each state it can be in, each boundary. */
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -8,10 +8,7 @@ import { LOST_ANSWER, type PoundMask } from '../data/api.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { Letter } from './Letter.tsx';
 
-const mode = vi.hoisted(() => ({ where: 'dev' as 'dev' | 'deployed' }));
-vi.mock('../where.ts', () => ({ get WHERE() { return mode.where; } }));
-
-beforeEach(() => { localStorage.clear(); mode.where = 'dev'; });
+beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const PUBLIC = 'One letter is chosen, or none. The ruling is public and may touch on what the letters said, so leave out anything you want kept private.';
@@ -58,17 +55,6 @@ async function fill(words = 'I would look after it.') {
   await userEvent.type(await box(), words);
   await userEvent.click(heel());
 }
-
-describe('the dark build', () => {
-  test('draws nothing and reads nothing', async () => {
-    mode.where = 'deployed';
-    let reads: ReturnType<typeof vi.spyOn> | undefined;
-    await world({ before: (fake) => { reads = vi.spyOn(fake, 'poundPage'); } });
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(said()).toBe('');
-    expect(reads).not.toHaveBeenCalled();
-  });
-});
 
 describe('the read', () => {
   test('until it lands the dialog is busy and names nobody', async () => {

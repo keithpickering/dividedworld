@@ -5,9 +5,7 @@ import { LoadedThread } from '../loaded.tsx';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { Wardrobe } from '../wardrobe/Wardrobe.tsx';
 
-const mode = vi.hoisted(() => ({ where: 'dev' as 'dev' | 'deployed' }));
-vi.mock('../where.ts', () => ({ get WHERE() { return mode.where; } }));
-beforeEach(() => { mode.where = 'dev'; Element.prototype.scrollIntoView = vi.fn(); });
+beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); });
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 const said = () => (document.body.textContent ?? '').replace(/\s+/gu, ' ');
@@ -38,9 +36,8 @@ test('the wardrobe says the same of dressing', async () => {
   expect(said()).toContain('None of your characters can be dressed now. My characters says when you can take one back from the Pound.');
 });
 
-test.each([['with none in the Pound', false, 'dev'], ['in a deployed build', true, 'deployed']] as const)('%s both say what they said before', async (_, gives, where) => {
-  mode.where = where;
-  const w = await world(gives);
+test('with none in the Pound both say what they said before', async () => {
+  const w = await world(false);
   renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}` });
   expect(await screen.findByText(/None of your characters can post yet\./u)).toBeInTheDocument();
   cleanup();

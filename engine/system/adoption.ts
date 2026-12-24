@@ -12,9 +12,11 @@
  * The masks. The character's record is public play: its name, pronouns, tagline, signature, standing, the classes made public and its posts. A letter is private to the account that wrote it, so the line
  * everyone reads is held by code and not only by the prompt: it shares no five words in a row with any letter, and says no name a letter says. The input has no field for who wrote a letter, who gave the
  * character up or the class a writer chose, a letter goes to the model by its number and its id stays here, and the model is told to say neither a number nor how many letters came.
+ * Known limits: a name or a quote in a language written without spaces between words, or spelled with another script's look-alike letters, is not caught.
  *
  * Portable by construction: no vendor client is imported, and the engine knows no instance.
  */
+import { BBCODE_TAGS } from '../bbcode/parse.ts';
 import type { PronounSet } from '../rules/pronouns.ts';
 import type { AdoptionLines } from '../rules/types.ts';
 import { cutAtSentence } from './chatter.ts';
@@ -114,14 +116,26 @@ export interface RepairedAdoption {
 /** Without the characters a reader never sees (a soft hyphen, a zero-width space), which would hide a word from a check. */
 const seen = (s: string): string => s.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '');
 
+/** Each mark written for an apostrophe, as one. */
+const oneApostrophe = (s: string): string => s.replace(/[’‘ʼʻ′`]/g, '\'');
+
+/** The tags the forum draws (`[b]`, `[/color]`, `[url=…]`), and anything else in that shape, `[h1]` too. Neither pattern crosses a `[`, so a run of open brackets is read once. */
+const DRAWN_TAG = new RegExp(`\\[\\/?(?:${BBCODE_TAGS.join('|')})(?:=[^\\[\\]]*)?\\]`, 'giu');
+const ANY_TAG = /\[\/?[a-z][a-z0-9]*(?:=[^[\]]*)?\]/giu;
+
 /**
- * The ways a text may be read, with one apostrophe: as written, and with its formatting tags gone (`[b]`, `[/color]`), since a tag inside a phrase would break it and a word someone put in brackets is still a
- * word; and each with its letters composed, and folded to plain ones, since folding makes a full-width name the same name and "Boss™" a longer word.
+ * The ways a text may be read, with one apostrophe. Each way of each column is taken with each of the others, and a check that any reading fails is failed:
+ *   letters   composed; folded to plain ones, since folding makes a full-width name the same name; and folded with each sign and small figure a space first, since folding makes "Boss™" and "Boss²" longer words
+ *   tags      as written; without the forum's tags, so a bracketed word beside one is still a word; without anything shaped like a tag
+ *   marks     kept; without the marks of emphasis (`**`, `_`, `~`, a backtick), which would break a word
  */
-const readings = (s: string): string[] => ['NFC', 'NFKC'].flatMap((form) => {
-  const text = seen(s).normalize(form).replace(/[’‘ʼ]/g, '\'');
-  return [text, text.replace(/\[\/?[a-z]+(?:=[^\]]*)?\]/giu, '')];
-});
+const readings = (s: string): string[] => {
+  const shown = seen(s);
+  const letters = [shown.normalize('NFC'), shown.normalize('NFKC'), shown.replace(/[\p{So}\p{No}]/gu, ' ').normalize('NFKC')];
+  const tagged = letters.flatMap((text) => [text, text.replace(DRAWN_TAG, ''), text.replace(ANY_TAG, '')]);
+  const marked = tagged.flatMap((text) => [text, text.replace(/[*_~`]/g, '')]);
+  return [...new Set(marked.map(oneApostrophe))];
+};
 
 /** A reading's words for the quoting check: lower case, letters and digits only. An apostrophe inside a word does not split it, nor a point or comma inside a number; a hyphen or a dash does. */
 const wordsOf = (s: string): string[] =>
@@ -147,8 +161,8 @@ const plain = (s: string): string[] => readings(s).map(oneLine);
  */
 const namesOne = (line: string, bodies: readonly string[], names: readonly string[]): boolean => {
   const [said, ...written] = [line, ...bodies].map(plain);
-  /* A name is read with its brackets, composed and folded: with them gone it might be another word. */
-  const wanted = names.flatMap((name) => { const [composed, , folded] = plain(name); return [composed!, folded!]; });
+  /* A name is read with its brackets and marks, composed and folded: with them gone it might be another word. */
+  const wanted = names.flatMap((name) => ['NFC', 'NFKC'].map((form) => oneLine(oneApostrophe(seen(name).normalize(form)))));
   return wanted.filter((name) => name !== '').some((name) => {
     const whole = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\p{L}\\p{M}\\p{N}])`, 'iu');
     return said!.some((text) => whole.test(text)) && written.some((body) => body.some((text) => whole.test(text)));

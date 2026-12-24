@@ -116,9 +116,31 @@ Pay attention to how the crowd responds to your characters over time, and Turn s
 
 A character's class can be exactly as secret or public as its player wants it to be. When a class is made known to other players, that act is called a **reveal**. It takes place alongside a Turn (an announced "Face Turn", "Tweener Turn", etc.), or it can be done on its own at any time, once for each class a character holds. In any case, it is a public Act others can react to.
 
-A reveal can't be taken back: once a character's class is revealed, it stays visible on the character's profile. The only way to make it go away is to announce a Turn to a different class, and keep that one a secret. (A silent Turn leaves the old reveal up, with its date.)
+A reveal can't be taken back: once a character's class is revealed, it stays visible on the character's profile. The only way to make it go away and keep the character is to announce a Turn to a different class, and keep that one a secret. (A silent Turn leaves the old reveal up, with its date.)
 
 Revealing is a deliberate and social act: consider the impact a particular character might have as a "loud and proud" archetype, compared to that of a subtler performance.
+
+## The Pound
+
+Not every character works out. I've shelved enough sequels to know. If one of yours isn't going anywhere, you can give it up from [My characters](/characters). Its slot frees at once, everything it posted stays on the board, and it waits in [the Pound](/pound) for somebody else to want it.
+
+Once you give a character up, you can't take it back for {{setting:poundWaits.takeBack}}, and somebody else might get it in the meantime. I'm told this is called a consequence. When a character does come out of the Pound, whoever has it is keeping it for at least {{setting:poundWaits.giveUp}}.
+
+After the wait, you can take it back whenever you have a free slot, unless somebody has adopted it. If a letter is already in, you'll have to sit through the ruling first.
+
+<!-- kayfabb:if system-on -->
+
+To adopt a character, you need a free slot and a **letter** saying why it should be yours. A letter costs a little Aura, and you don't get it back if you lose. The first one starts a clock, and when time's up, the Pound reads the letters and picks one of them, or nobody. No other player can see who wrote, who was chosen, or who gave the character up in the first place.
+
+An adopted character comes as is, like a used yacht: same name, same posts, same standing, same warn bar. Only the class is new. It's the one you picked in your letter, and it starts out secret.
+
+<!-- kayfabb:end -->
+
+<!-- kayfabb:if system-off -->
+
+The Pound isn't taking letters right now, because the staff are not switched on. Until they are, nobody can adopt anybody, and a character you give up just waits there for you.
+
+<!-- kayfabb:end -->
 
 ## Cards
 

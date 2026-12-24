@@ -237,7 +237,7 @@ for (const path of ['/characters', '/characters/new', '/characters/edit', '/sett
 }
 
 /* The bar's tabs come once the session is read, which a page drawn signed out (Season) can beat, so a test that reads a tab finds it. */
-test('/pound is the Pound\'s page on the glass, where the flag is lit', async () => {
+test('/pound is the Pound\'s page on the glass', async () => {
   window.history.pushState(null, '', '/pound');
   const fake = createFake({ instance, settings: fallbackSettings });
   seedDemo(fake);

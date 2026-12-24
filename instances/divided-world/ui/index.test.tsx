@@ -238,7 +238,9 @@ describe('Divided World\'s Strategy Guide', () => {
   });
   test('the staff passage says the Boss has a fleet of Mod Bots, inside the system-on passage', () => {
     const md = instanceUi.guide.markdown;
-    const on = md.slice(md.indexOf('<!-- kayfabb:if system-on -->'), md.indexOf('<!-- kayfabb:end -->', md.indexOf('<!-- kayfabb:if system-on -->')));
+    /* The staff section's own passage: the Pound's section has one before it. */
+    const from = md.indexOf('<!-- kayfabb:if system-on -->', md.indexOf('## The staff'));
+    const on = md.slice(from, md.indexOf('<!-- kayfabb:end -->', from));
     expect(on).toContain('The Boss has a fleet of **Mod Bots** to do its bidding.');
     expect(md).not.toContain('The other Cores are **Mod Bots**.');
   });
@@ -250,7 +252,7 @@ describe('Divided World\'s Strategy Guide', () => {
     const titles = sectionsOf(parse(instanceUi.guide.markdown), (p) => `{{setting:${p}}}`).map((s) => s.title);
     expect(titles).toEqual([
       'Introduction', 'The metagame', 'Your first character', 'Reactions', 'Aura', 'Seasons', 'Classes', 'Turns and reveals',
-      'Cards', 'The staff', 'The actual rules', 'Bug reports',
+      'The Pound', 'Cards', 'The staff', 'The actual rules', 'Bug reports',
     ]);
   });
   test('"The actual rules" is real moderation, so the persona does not speak in it', () => {

@@ -1799,29 +1799,9 @@ test('a give-up and a reclaim send the thread where one was made, then the Act; 
   assert.deepEqual(await sent(POUND[2]!, { letter: id, closes_at: '2026-12-02T10:00:00+00:00', balance: 120, act: written, thread }), []);
 });
 
-test('while the Pound is dark its three actions are refused as an unknown one is, before any call to the database', async () => {
-  const unknown = await runAction(pair({}).dbs, instance, { action: 'nothing' });
-  for (const request of POUND) {
-    const { dbs, calls } = pair({ whoami: id });
-    assert.deepEqual(await runAction(dbs, instance, request, 'deployed'), unknown, request.action);
-    assert.deepEqual(calls, []);
-    const scheduled: unknown[] = [];
-    const out = await handleAction({ dbs, instance, body: request, where: 'deployed', send: async () => undefined, after: (w) => { scheduled.push(w); } });
-    assert.deepEqual([out, calls, scheduled], [unknown, [], []], request.action);
-  }
-});
-
-test('a request that is no object is refused while the Pound is dark, as it is lit', async () => {
-  for (const request of [null, undefined, 'giveUp']) {
-    const [dark, lit] = [await runAction(pair({}).dbs, instance, request, 'deployed'), await runAction(pair({}).dbs, instance, request, 'dev')];
-    assert.equal(dark.status, 400);
-    assert.deepEqual(dark, lit);
-  }
-});
-
-test('lit, each of the three reaches its function as the player, and every other action is as it was while dark', async () => {
+test('each of the Pound\'s three reaches its function as the player, beside every other action', async () => {
   const { dbs, calls } = pair({ give_up: {}, reclaim: {}, write_letter: {}, post: {} });
-  for (const request of POUND) assert.equal((await handleAction({ dbs, instance, body: request, where: 'dev', send: async () => undefined, after: () => undefined })).status, 200);
-  assert.equal((await runAction(dbs, instance, { action: 'post', thread: id, character: id, body: 'Hello.' }, 'deployed')).status, 200);
+  for (const request of POUND) assert.equal((await handleAction({ dbs, instance, body: request, send: async () => undefined, after: () => undefined })).status, 200);
+  assert.equal((await runAction(dbs, instance, { action: 'post', thread: id, character: id, body: 'Hello.' })).status, 200);
   assert.deepEqual(calls.map((c) => c.split(':').slice(0, 2).join(':')), ['player:give_up', 'player:reclaim', 'player:write_letter', 'player:post']);
 });
