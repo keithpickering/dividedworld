@@ -390,6 +390,15 @@ describe('a full roster and a waiting profile', () => {
     expect(await screen.findByRole('form', { name: 'New character' })).toBeInTheDocument();
   });
 
+  test('Edit profile opens on a character that can be edited, though the HUD has not read the player\'s own yet', async () => {
+    const w = world();
+    /* Mrs. Hooligan stands first in the page's list. */
+    expect((await w.fake.giveUp(w.hoolie)).ok).toBe(true);
+    vi.spyOn(w.fake, 'myCharacters').mockReturnValue(new Promise(() => {}));
+    renderIn(w.fake, <LoadedCharacters />, { path: '/characters/edit', settings: w.settings });
+    expect(await screen.findByLabelText('Character')).toHaveValue(w.spritey);
+  });
+
   test('Edit profile says a waiting character\'s profile can\'t be edited', async () => {
     const w = world();
     await give(w);
