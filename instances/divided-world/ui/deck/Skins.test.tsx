@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { cleanup } from '@testing-library/react';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { buildWorld, renderIn } from '../../../../engine/ui/test-world.tsx';
 import { instance } from '../../index.ts';
 import { instanceUi } from '../index.ts';
@@ -47,6 +47,24 @@ test('each banner has its own theme\'s ground, and what its theme leaves unset i
   }
 });
 
+test('its sheet is on the page while it is drawn, beside what was there, and off once it goes', () => {
+  class Sheet { css = ''; replaceSync(css: string) { this.css = css; } }
+  vi.stubGlobal('CSSStyleSheet', Sheet);
+  const other = new Sheet();
+  const page = document as unknown as { adoptedStyleSheets?: Sheet[] };
+  page.adoptedStyleSheets = [other];
+  try {
+    draw();
+    expect(page.adoptedStyleSheets.map((s) => s.css)).toEqual(['', skinSheet()]);
+    cleanup();
+    expect(page.adoptedStyleSheets).toEqual([other]);
+  } finally {
+    cleanup();
+    delete page.adoptedStyleSheets;
+    vi.unstubAllGlobals();
+  }
+});
+
 test('Fan Site has its level, with the coin and the mushroom; Hot Debate its flames; Minimal Green its bar; and no other has them', () => {
   const root = draw();
   const has = (s: string) => SKINS.map((k) => k.key).filter((k) => skin(root, k).querySelector(s));
@@ -68,7 +86,8 @@ test('it is decoration: hidden from a screen reader, inert, and without a word',
 });
 
 test('each waits its turn to open (skins.css reads its place from --i)', () => {
-  const at = SKINS.map((s) => Number(skin(draw(), s.key).style.getPropertyValue('--i')));
+  const root = draw();
+  const at = SKINS.map((s) => Number(skin(root, s.key).style.getPropertyValue('--i')));
   expect(at).toEqual([0, 1, 2, 3, 4, 5]);
 });
 

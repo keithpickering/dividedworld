@@ -1,9 +1,8 @@
 /**
- * The end card (instances/divided-world/ui/deck/EndCard.tsx; issue #2545): the stage's `view=end`, 5 s. The coin's line runs out across the picture, the board's six
- * themes open one over another above it, ending on House, the coin
- * spins in and settles, the title's plates wipe in as the card titles do, and a glint crosses the coin; then it stands to be read, the coin still turning
- * slightly and the haze moving behind. The music fades out over it (tools/deck/edit.mjs); the picture does not. Nothing is pointed at or
- * pressed. The sheet's entry names no look, so it is the stage's default: the house theme.
+ * The end card (instances/divided-world/ui/deck/EndCard.tsx; issue #2545): the stage's `view=end`, 5 s. The coin's line runs out across the picture, the board's
+ * six themes open one over another above it, ending on House, the coin spins in and settles, the title's plates wipe in as the card titles do, and a glint
+ * crosses the coin; then it stands to be read, the coin still turning slightly and the haze moving behind. The music fades out over it (tools/deck/edit.mjs);
+ * the picture does not. Nothing is pointed at or pressed. The sheet's entry names no look, so it is the stage's default: the house theme.
  */
 import { settle } from '../../hype/stage.mjs';
 
@@ -35,12 +34,14 @@ const WRONG = `(() => {
   if (Math.abs((line.top + line.bottom) - (coin.top + coin.bottom)) > 0.1) wrong.push('the line is off the middle of the coin');
   if (Math.abs(line.left) > 0.1 || Math.abs(line.right - innerWidth) > 0.1) wrong.push('the line stops short of a side');
   const half = box('.kb-deck-end-skins'), banners = [...document.querySelectorAll('.kb-deck-end-skins .kb-banner')];
+  /* The page is House, so a theme whose own sheet is not on its banner has House's ground. */
+  const ground = (el) => getComputedStyle(el).getPropertyValue('--kb-banner-bg').trim(), page = ground(document.documentElement);
   if (Math.abs(half.top) > 0.1 || Math.abs(half.bottom - line.top) > 0.1) wrong.push('the themes do not end at the line');
   if (banners.length !== 6) wrong.push('there are ' + banners.length + ' themes');
   for (const b of banners) {
     const r = b.getBoundingClientRect(), key = b.parentElement.dataset.skin;
     if ([r.left - half.left, r.top - half.top, r.right - half.right, r.bottom - half.bottom].some((d) => Math.abs(d) > 0.1)) wrong.push(key + ' does not fill the half');
-    if (getComputedStyle(b.parentElement).getPropertyValue('--kb-banner-bg').trim() === '') wrong.push(key + ' has no ground');
+    if ((ground(b) === page) !== (key === 'house')) wrong.push(key + ' has not its own ground');
   }
   return wrong;
 })()`;

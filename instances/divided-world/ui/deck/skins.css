@@ -31,6 +31,8 @@
   padding: 0;
   border: 0;
   border-radius: 0;
+  /* The theme's light as at a desk, however small the window: the board gives a phone another (frame.css). */
+  --kb-banner-glow-now: var(--kb-banner-glow);
   transform-origin: 0 0;
   /* 2.5 of the mock-up's pixels to one of the board's: a length over a length, which only atan2 divides everywhere. */
   scale: tan(atan2(calc(2.5 * var(--px)), 1px));
