@@ -1,0 +1,34 @@
+{
+  "plan": "docs/plans/2026-12-23-pound-waits-plan.md",
+  "boundary": {
+    "1": [
+      "engine/rules/instance.ts",
+      "engine/rules/test-instance.ts",
+      "instances/divided-world/index.ts",
+      "supabase/migrations/0550_pound_waits.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "2": [
+      "engine/ui/data/fake.ts",
+      "engine/ui/guide/markdown.ts",
+      "engine/rules/test-instance.ts"
+    ],
+    "3": [
+      "engine/ui/loaded.tsx",
+      "engine/ui/pound/Letter.tsx",
+      "engine/ui/data/fake.ts",
+      "engine/rules/test-instance.ts",
+      "engine/ui/a11y.ts",
+      "engine/ui/test-world.tsx"
+    ]
+  },
+  "files": [
+    { "source": "files/supabase/migrations/0550_pound_waits.sql", "target": "supabase/migrations/0550_pound_waits.sql", "task": "1", "kind": "stub" },
+    { "source": "files/engine/rules/pound-waits.acceptance.test.ts", "target": "engine/rules/pound-waits.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/instances/divided-world/pound-waits-instance.acceptance.test.ts", "target": "instances/divided-world/pound-waits-instance.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/supabase/tests/0550-pound-waits-setting.acceptance.sql", "target": "supabase/tests/0550-pound-waits-setting.acceptance.sql", "task": "1", "kind": "test" },
+    { "source": "files/supabase/tests/0550-pound-waits.acceptance.sql", "target": "supabase/tests/0550-pound-waits.acceptance.sql", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/data/pound-waits-fake.acceptance.test.ts", "target": "engine/ui/data/pound-waits-fake.acceptance.test.ts", "task": "2", "kind": "test" },
+    { "source": "files/engine/ui/characters/pound-waits.acceptance.test.tsx", "target": "engine/ui/characters/pound-waits.acceptance.test.tsx", "task": "3", "kind": "test" }
+  ]
+}
