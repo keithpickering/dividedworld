@@ -341,7 +341,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const shown: Problems = Object.keys(problems).length > 0 ? problems : placed ? { [placed.field]: placed.why } : {};
 
   /* What the form holds, as it is kept when its play fails once it is left. Read through a ref, so the answer to a form that is gone finds what was last in it. */
-  const opened = restored && back?.config !== undefined ? back.configAtOpen : configAtOpen.current;
+  const opened = cleared === 0 && back?.config !== undefined ? back.configAtOpen : configAtOpen.current;
   const configChosen = config !== undefined && !sameSettings(config, opened);
   const faceDownNow = setting || down;
   const holding = useMemo((): LeftForm => ({ message, reply, ...(configChosen ? { config, ...(opened ? { configAtOpen: opened } : {}) } : {}), gift, when: draft, thread: picked ?? null, faceDown: faceDownNow, doubt }), [message, reply, configChosen, config, opened, gift, draft, picked, faceDownNow, doubt]);
@@ -361,10 +361,13 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     clearLeft(kept.key);
     forgotten.current?.(kept.key);
   }, [kept]);
-  /* What was kept is a draft while it stands in the form: a change is kept as it is made. What landed, or no longer fits at all, is let go. */
+  /* What was kept is a draft while it stands in the form: a change is kept as it is made. What landed, or no longer fits at all, is let go. Emptied by hand, or let go in another tab (its play landed there, or the account signed out), it is over, and the form is as any other. */
   useEffect(() => {
     if (kept !== null && (kept.form === null || cameAfterAll)) { forget(); return; }
-    if (kept !== null && keeping.current && !writeLeft(kept.key, { ...holding, doubt: pressed.current ?? holding.doubt })) forgotten.current?.(kept.key);
+    if (kept === null || !keeping.current) return;
+    if (!holds(holding)) { forget(); setRestored(false); return; }
+    if (readLeft(kept.key) === null) { keeping.current = false; return; }
+    if (!writeLeft(kept.key, { ...holding, doubt: pressed.current ?? holding.doubt })) forgotten.current?.(kept.key);
   }, [kept, cameAfterAll, holding, forget]);
   /** Marks what was put back as being played again, or (null) as answered. */
   const mark = (there: readonly Id[] | null) => {
@@ -418,9 +421,9 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const gearGone = restored && gift?.kind === 'gear' && typeof wardrobe !== 'string' && !wardrobe.some((w) => w.gear === gift.gear);
   useEffect(() => { if (gearGone) setGift(null); }, [gearGone]);
   const formEl = useRef<HTMLFormElement>(null);
-  /* Clear is gone once it is pressed, so focus goes to the first field it emptied. */
+  /* Clear is gone once it is pressed, so focus goes to the first field it emptied, past the choice of how to play it. */
   const toField = useRef(false);
-  useEffect(() => { if (!toField.current) return; toField.current = false; formEl.current?.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled)')?.focus(); }, [cleared]);
+  useEffect(() => { if (!toField.current) return; toField.current = false; formEl.current?.querySelector<HTMLElement>('input:not([type=radio]):not(:disabled), textarea:not(:disabled)')?.focus(); }, [cleared]);
 
   if (!rules || !face) return null;
   const length = post ? lengthOf(post) : 0;

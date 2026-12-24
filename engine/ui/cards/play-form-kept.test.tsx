@@ -346,6 +346,43 @@ describe('its ways out', () => {
     expect(detail()).toEqual(['You still have the card. The server says no.']);
   });
 
+  test('once emptied by hand it is over: what is typed after is this form\'s own, not said to be back, and not kept if the form is left before Play', async () => {
+    const { p } = await left();
+    const next = await open(p, 'ink', 'theirs');
+    await p.user.clear(message(next));
+    await p.user.clear(next.getByRole('textbox', { name: 'Phrase' }));
+    await p.user.type(message(next), 'other words');
+    expect(back(next)).toBeNull();
+    expect(drafts()).toEqual([]);
+    await p.user.clear(message(next));
+    /* The color it opened with is still no choice of the player's. */
+    await playAndLeave(p, next, 'refused');
+    expect(drafts()).toEqual([]);
+  });
+
+  test('Clear on a form that asks how to play it takes focus to a field it emptied, not to that choice', async () => {
+    const p = await page();
+    const first = await open(p, 'ink', 'mine', true);
+    await p.user.type(first.getByRole('textbox', { name: 'Phrase' }), 'the first');
+    await playAndLeave(p, first, 'refused');
+    const next = await open(p, 'ink', 'mine');
+    expect(next.getByRole('radio', { name: 'Set face down' })).toBeChecked();
+    await p.user.click(next.getByRole('button', { name: 'Clear' }));
+    expect(next.getByRole('radio', { name: 'Set face down' })).toBeChecked();
+    expect(next.getByRole('textbox', { name: 'Phrase' })).toHaveFocus();
+  });
+
+  test('let go in another tab, it is not written again by a change here', async () => {
+    const { p } = await left();
+    const next = await open(p, 'ink', 'theirs');
+    localStorage.removeItem(drafts()[0]!);
+    await p.user.type(message(next), ' again');
+    expect(message(next)).toHaveValue('nice try again');
+    expect(drafts()).toEqual([]);
+    await shut(p);
+    expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('');
+  });
+
   test.each([false, true])('its play lands (the form left before the answer: %s)', async (leave) => {
     const { p } = await left();
     const next = await open(p, 'ink', 'theirs');
