@@ -36,6 +36,7 @@ import type { Act, Id, Visit, VisitEnd } from '../data/api.ts';
 import type { Mine } from '../reactions/mine.ts';
 import type { Tallies } from '../thread/tallies.ts';
 import { drawnInOrder, useNarrow, useOnInk, useUntil } from './Effects.tsx';
+import { areaUnder, watchReach, watchWidth } from './marks-reach.ts';
 import { tipHeldBack, useShutCards } from '../thread/cover.tsx';
 import { useRowFold } from '../thread/fold.tsx';
 import { FaceCloud, FaceIcon, countOf, kindFace, faceStyle, useInk, keptOf } from './mark-face.tsx';
@@ -282,23 +283,18 @@ export function MarkStrip({ post, plays, tallies, onOpen, open = null, ghost, re
   /* A strip a takeover hosts (Stick Around's view) offers no ghost mark: its play form would open under the view. */
   const hosted = useLensHost() !== document.body;
   const postTotal = usePostTotal(tallies, post, compare);
-  /*
-   * The strip is out of the page's flow, so the row it hangs on cannot know its width: it measures itself and tells its
-   * parent cell (`--kb-marks-width`, marks.css), which takes that room in the row's width. The row's words give way to it
-   * and the row's height is the same.
-   */
+  /* The strip is out of the page's flow, so it is measured: its cell is told its width, and the content area under its row how far the marks reach over it (marks-reach.ts). */
   const strip = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => watchWidth(strip.current!), []);
+  /* Looked up on every draw, and watched anew only where it changed: a fold moves the strip to its bar and back, and an ORIGIN box's area comes after its head. */
+  const over = useRef<{ readonly area: HTMLElement; readonly stop: () => void } | null>(null);
   useLayoutEffect(() => {
-    const el = strip.current;
-    const cell = el?.parentElement;
-    if (!el || !cell) return;
-    const tell = () => cell.style.setProperty('--kb-marks-width', `${Math.ceil(el.getBoundingClientRect().width)}px`);
-    tell();
-    if (typeof ResizeObserver === 'undefined') return;
-    const watch = new ResizeObserver(tell);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
+    const area = areaUnder(strip.current!);
+    if (area === (over.current?.area ?? null)) return;
+    over.current?.stop();
+    over.current = area && { area, stop: watchReach(strip.current!, area) };
+  });
+  useLayoutEffect(() => () => { over.current?.stop(); over.current = null; }, []);
   /* A card back whose time has passed with nothing springing it is gone, as the server drops it. */
   const { api, instance, ui } = useKayfa();
   /* A play beyond a post goes at its end, by itself: no reread (its way out). */

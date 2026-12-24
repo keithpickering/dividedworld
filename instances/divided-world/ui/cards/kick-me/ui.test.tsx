@@ -80,14 +80,14 @@ describe('Kick Me\'s sign', () => {
     expect(sign()!.getAttribute('aria-label')).toBe('Kick Me sign: 0 of 3 Salty Moves still go back to their players');
   });
 
-  test('a sign a rewind or a moment shows, that has ended since, says it ended and what it had sent back, and one still up says what it does now', () => {
+  test('a sign a rewind or a moment shows, that has ended since, says it ended and what it had sent back, and one still up says what was left then', () => {
     const then = { at: Date.parse('2026-10-29T12:30:00Z') };
     const label = () => sign()!.getAttribute('aria-label');
     mount({ plays: [play({ handedOut: 1, ends: PAST })], moment: then });
     expect(label()).toBe('Kick Me sign, ended: 1 of 3 Salty Moves had gone back to their players by then');
     cleanup();
     mount({ plays: [play({ handedOut: 1 })], moment: then });
-    expect(label()).toBe('Kick Me sign: 2 of 3 Salty Moves still go back to their players');
+    expect(label()).toBe('Kick Me sign: 2 of 3 Salty Moves were still to go back to their players then');
   });
 
   test.each(['thread', 'origin'] as const)('one a card cut short since says it ended too, as the thread\'s own plays have it (%s)', (place) => {
@@ -96,7 +96,7 @@ describe('Kick Me\'s sign', () => {
     held.add([{ id: 'km1', character: 'c1', kind: 'card', thread: 't1', targetActId: 'p1', seq: 2, createdAt: '2026-10-29T12:00:00Z', payload: { card: 'kick-me', reach: 'post', layer: 1, config: {}, ends: FAR, handedOut: 1 }, currentPayload: {}, editedAt: null, shownEditedAt: null } as unknown as Act]);
     const label = () => sign()!.getAttribute('aria-label');
     mount({ plays: [play({ handedOut: 1 })], moment: { at: Date.parse('2026-10-29T12:30:00Z') }, place, held });
-    expect(label()).toBe('Kick Me sign: 2 of 3 Salty Moves still go back to their players');
+    expect(label()).toBe('Kick Me sign: 2 of 3 Salty Moves were still to go back to their players then');
     act(() => { held.setEnded(['km1']); });
     expect(label()).toBe('Kick Me sign, ended: 1 of 3 Salty Moves had gone back to their players by then');
   });
@@ -108,7 +108,7 @@ describe('Kick Me\'s sign', () => {
       const label = () => sign()!.getAttribute('aria-label');
       let ends = '';
       renderInWorld(<Later play={() => play({ handedOut: 1, ends })} />, { seed: (fake) => { world = fake; ends = new Date(fake.clock.now() + 60_000).toISOString(); } });
-      expect(label()).toBe('Kick Me sign: 2 of 3 Salty Moves still go back to their players');
+      expect(label()).toBe('Kick Me sign: 2 of 3 Salty Moves were still to go back to their players then');
       world.clock.advance(60_001);
       await act(async () => { await vi.advanceTimersByTimeAsync(60_001); });
       expect(label()).toBe('Kick Me sign, ended: 1 of 3 Salty Moves had gone back to their players by then');

@@ -276,6 +276,10 @@ export interface BroughtPiece {
  * events and context pass through the portal as through any child. Where the host is in no content area, or in a row's layer or cover, the slot is
  * made in the host element itself. Two effects asking the same band and key share one slot, and the engine drops it, and the layer with the last slot,
  * when the effect unmounts or its key goes null.
+ *
+ * A piece that hangs over the area's top border toward its right would stand on the post's marks. What the engine says about them is one custom property every element in the area inherits, `--kb-marks-reach`:
+ * how many px in from the area's right edge the marks reach, 0 where there are none over it (engine/ui/cards/body.ts says what it holds and where it is not set). An effect reads it in its CSS and never
+ * looks for the marks themselves.
  */
 export interface EffectProps {
   /** The post, as every reader sees it now (its current words included). */
