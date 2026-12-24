@@ -204,7 +204,12 @@ function Sign({ handedOut, count, play, stage: target, boos, still, ended, page,
   /* Held from the moment a landing is on the post, before its cast is counted: a press ends a landing at once, and the next would start with it.
    * As an effect and not a layout effect: the sign this one replaces lets its own hold go in one, and all of those run first. */
   const owed = !still && (landing || target !== shown);
-  useEffect(() => { holdLandings(owed); }, [holdLandings, owed]);
+  useEffect(() => {
+    if (!owed) return;
+    holdLandings(true);
+    /* Let go as the kick is over, and as the sign goes with one owed: its time can run out, and the engine goes on drawing the effect around where it hung. */
+    return () => holdLandings(false);
+  }, [holdLandings, owed]);
   const [kick, setKick] = useState<Kick | null>(null);
   const [puff, setPuff] = useState<Puff | null>(null);
   const puffs = useRef(0); // each puff's own id, so its pieces are new elements and their CSS animation restarts

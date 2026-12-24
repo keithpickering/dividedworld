@@ -522,14 +522,14 @@ describe('a kick and the landing of the card that kicked', () => {
   const held: boolean[] = [];
   const holding = () => held.at(-1) === true;
   let store: ReturnType<typeof createPlays>;
-  let show: (s: { id?: string; handedOut?: number; around?: 'none' | 'one' | 'two' | 'gone' }) => void = () => {};
+  let show: (s: { id?: string; ends?: string; handedOut?: number; around?: 'none' | 'one' | 'two' | 'gone' }) => void = () => {};
 
   /** The sign on a thread's post, wrapped by nothing, by one effect or by another, or not drawn: a change of what is around it draws the sign afresh, as a card landing outside it does. */
   function Thread({ moment, place }: { moment: boolean; place: 'thread' | 'origin' }) {
-    const [state, setState] = useState<{ id: string; handedOut: number; around: 'none' | 'one' | 'two' | 'gone' }>({ id: 'km1', handedOut: 0, around: 'none' });
+    const [state, setState] = useState<{ id: string; ends?: string; handedOut: number; around: 'none' | 'one' | 'two' | 'gone' }>({ id: 'km1', handedOut: 0, around: 'none' });
     show = (s) => setState((was) => ({ ...was, ...s }));
     const props = {
-      covered: false, post, plays: [play({ id: state.id, ...(state.handedOut > 0 ? { handedOut: state.handedOut } : {}) })], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place, reach: 'post', still: false,
+      covered: false, post, plays: [play({ id: state.id, ...(state.ends ? { ends: state.ends } : {}), ...(state.handedOut > 0 ? { handedOut: state.handedOut } : {}) })], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place, reach: 'post', still: false,
       moment: moment ? { at: Date.parse('2026-10-30T12:00:00Z') } : null, show: () => {}, settling: () => {}, obscure: () => {}, followed: () => {}, ink: NO_INK, holdScreen: () => {}, holdLandings: hold, marks: null,
       save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p data-kb-words>The words of the post.</p>,
     } as unknown as EffectProps;
@@ -708,6 +708,19 @@ describe('a kick and the landing of the card that kicked', () => {
     await later(4000);
     expect(frameOf()).toBe(2);
     expect(asked, 'the second kick is not played again').not.toHaveBeenCalled();
+  });
+
+  test.each(['a landing is on the post', 'a kick is playing'] as const)('a sign whose time runs out while %s lets the next landing go', async (when) => {
+    const { fake } = await thread();
+    act(() => show({ ends: new Date(fake.clock.now() + 200).toISOString() }));
+    if (when === 'a kick is playing') act(() => show({ handedOut: 1 }));
+    else act(() => { landings().arrive({ play: 'k1', home: 'p1', beyond: false }); });
+    await later(100);
+    expect(holding()).toBe(true);
+    fake.clock.advance(300);
+    await later(200);
+    expect(document.querySelector('.dw-kick'), 'the sign is gone').toBeNull();
+    expect(holding(), 'and holds nothing').toBe(false);
   });
 
   test('a kick whose sheet never comes goes to its new stage after a while and lets the next landing go', async () => {
