@@ -155,14 +155,15 @@ export async function take(deck) {
 
   /* The others groan and boo, live. */
   for (const [seat, kind] of [['accountant', 'thumbs-down'], ['tweener', 'yawn'], ['roboto', 'red-flag'], ['accountant', 'tomato'], ['tweener', 'facepalm']]) {
-    /* Not `fake.seed.react`: the seed's writes are muted, so the page would never hear them. */
+    /* Not `fake.seed.react`: the seed's writes are muted, so the page would never hear them. The fake reads who is signed in as the call is made, so the
+     * reader is signed back in before it is answered: were they not, the page could draw itself as the other seat's, which draws the thread afresh at its top. */
     await cam.evaluate(`(async () => {
-      const d = window.__kbDeck, fake = d.fake, s = d.seats['${seat}'];
-      fake.signInAs(s.account);
-      try {
-        const done = await fake.react('${mine.id}', s.character, '${kind}');
-        if (!done.ok) throw new Error('${seat}: the ${kind} was refused: ' + done.error);
-      } finally { d.signBack(); }
+      const d = window.__kbDeck, s = d.seats['${seat}'];
+      d.fake.signInAs(s.account);
+      const reacted = d.fake.react('${mine.id}', s.character, '${kind}');
+      d.signBack();
+      const done = await reacted;
+      if (!done.ok) throw new Error('${seat}: the ${kind} was refused: ' + done.error);
     })()`);
     await deck.run(0.3);
   }
