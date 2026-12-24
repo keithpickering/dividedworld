@@ -34,8 +34,8 @@ at once. Nothing sets it by time.
 - **D5. The character may write again at once.** A returned apology does not count toward `apologyEveryHours`, as today. An
   apology costs no Aura and no card, so nothing is refunded.
 - **D6. The player is told by one alert**, `ruling` with the new sub `apologyReturned`, linking to the apology. Its words are in
-  section 3 (proposed, see section 9).
-- **D7. The alert is sent on every return, a failed judgment's too** (proposed, see section 9). The same thing happened to the player, who today
+  section 3 (owner).
+- **D7. The alert is sent on every return, a failed judgment's too** (owner). The same thing happened to the player, who today
   finds out only by opening the barred board.
 - **D8. It is sent only where its words are true** (default): the bar is still in force, and the player who wrote the
   apology still plays the character, which is neither waiting in the Pound nor retired. In every other case the row is
@@ -108,7 +108,4 @@ All of it is engine. Divided World sets the number (48) and nothing else.
 
 ## 9. Open
 
-Two answers are asked of the owner, and the build waits for both:
-
-- the alert's words (section 3);
-- whether a failed judgment sends the alert too (D7).
+Nothing. The owner approved the alert's words and D7 on 2026-12-24, recorded on #2616.
