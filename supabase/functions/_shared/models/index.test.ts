@@ -215,6 +215,16 @@ test('a call that throws in the adapter still writes a failed row, with the retr
   assert.equal(m.rows[0]?.retries, 3);
 });
 
+test('a call nobody answered writes a failed row naming noAnswer, in both modes; a refused call names nothing (#2592)', async () => {
+  for (const run of [(m: ReturnType<typeof models>) => m.chat(asked), (m: ReturnType<typeof models>) => m.complete({ duty: 'standingOrderLine', prompt: 'x', temperature: 1, topP: 1, stop: [], maxTokens: 10 })]) {
+    for (const [reply, predicate] of [[new TypeError('connection refused'), 'noAnswer'], ['hang', 'noAnswer'], [json({}, 429), 'noAnswer'], [json({}, 503), 'noAnswer'], [json({}, 401), null]] as const) {
+      const l = ledger();
+      await assert.rejects(run(models(env, l.record, { fetch: fake([reply]).fetch, sleep: async () => {}, timeoutMs: 20 })));
+      assert.deepEqual(l.rows.map((r) => [r.outcome, r.predicate, r.costMicrodollars]), [['failed', predicate, 0]], String(reply));
+    }
+  }
+});
+
 test('a rejected structured output writes a rejected row with its predicate, its trims and its cost (the answer was paid for)', async () => {
   const l = ledger();
   const twelve = JSON.stringify({ moves: Array.from({ length: 12 }, (_, i) => String(i)) });
