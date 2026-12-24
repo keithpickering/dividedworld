@@ -1,4 +1,4 @@
--- The Pound opens (0565; docs/plans/2026-12-21-the-pound-plan.md, Task 16), beside the laid 0523-pound-opens and 0523-pound-closed: every read and call here is made as the API's role, on a world where a
+-- The Pound opens (0575; docs/plans/2026-12-21-the-pound-plan.md, Task 16), beside the laid 0523-pound-opens and 0523-pound-closed: every read and call here is made as the API's role, on a world where a
 -- character was given up, written for, placed and taken back, so a grant missing anywhere under a screen is a refusal here.
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$

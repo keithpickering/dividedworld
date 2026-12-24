@@ -1,5 +1,5 @@
 -- What the screens read of The Pound (0555; docs/plans/2026-12-21-the-pound-plan.md, Task 9), beside the laid 0521-pound-reads.acceptance.sql. Most of this reads them as
--- the file's own role with the caller's claim set. The last parts read every changed page as a signed-in player, without and with the grants 0565 made.
+-- the file's own role with the caller's claim set. The last parts read every changed page as a signed-in player, without and with the grants 0575 made.
 
 -- The ids one part hands the next.
 create table ids (label text primary key, value uuid not null);
@@ -221,11 +221,11 @@ begin
   perform pg_temp.expect(not (log_page(null) ? 'placements'), 'the log has none');
 end $$;
 
--- ---- A player with no grant, as before 0565: every changed page answers, and holds no placement, letter or Pound row ----
+-- ---- A player with no grant, as before 0575: every changed page answers, and holds no placement, letter or Pound row ----
 do $$
 declare g uuid := pg_temp.id('g'); m uuid := pg_temp.id('twice'); t uuid := pg_temp.id('thread'); got text; q text;
 begin
-  -- The grants 0565 made, taken back for this part (the file is rolled back).
+  -- The grants 0575 made, taken back for this part (the file is rolled back).
   revoke select on placements_public, my_letters, my_pound from authenticated;
   revoke execute on function pound_page(timestamptz, uuid) from authenticated;
   foreach q in array array[
@@ -246,7 +246,7 @@ begin
   perform pg_temp.expect(got like 'refused 42501%', 'pound_page with no grant: ' || got);
 end $$;
 
--- ---- With the views' grants (0565) the same player reads the rows ----
+-- ---- With the views' grants (0575) the same player reads the rows ----
 do $$
 declare g uuid := pg_temp.id('g'); m uuid := pg_temp.id('twice'); got text; q text;
 begin

@@ -1,5 +1,5 @@
 -- punishments_now (0555; issue #2467): the punishments in force on a character, for whoever holds it now, so the next player may appeal a ban, or apologize for or appeal a bar, that the last one earned. The reads
--- here are made as the file's own role with the caller's claim set (0565 grants the call; 0565-pound-opens.sql makes it as the role); the appeals and apologies are made by the real functions.
+-- here are made as the file's own role with the caller's claim set (0575 grants the call; 0575-pound-opens.sql makes it as the role); the appeals and apologies are made by the real functions.
 
 create function pg_temp.as_(who uuid) returns void language sql as $$
   select set_config('request.jwt.claims', case when who is null then '' else jsonb_build_object('sub', who, 'role', 'authenticated')::text end, true) $$;

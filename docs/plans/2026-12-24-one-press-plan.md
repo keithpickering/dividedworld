@@ -81,6 +81,9 @@ Spec:
 - A refusal by `request_answer` itself, a request with no session, and a failure that is no refusal (a 5xx) are answered as today, and call no `settle_request`.
 - `{ action: 'settle', request }` calls `settle_request {request}` as the player and answers its body with status 200, with no broadcasts.
 - A write whose answer is lost is still the 503 of today.
+- (Settled by the design session on 2026-12-24, #2618.) Where `act_once` or `act_once_for` gets an answer after an earlier try of the same call that may have run (a 502, a 504, a timeout,
+  a failed fetch): a 5xx or a refused session (401) is the 503 of a lost answer, with no `sent`. A refusal meant for a player goes as a refusal of a press marked `again`: `settle_request` closes
+  the id first, `landed` answers the kept answer with status 200 and no broadcasts, `nothing` answers the refusal, and a settling that fails is the 503 of a lost answer. With no such try before it, nothing changes.
 
 Acceptance: engine/rules/once-actions.acceptance.test.ts, supabase/functions/act/once.acceptance.test.ts
 

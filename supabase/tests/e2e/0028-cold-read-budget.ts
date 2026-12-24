@@ -421,10 +421,10 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full|s
  * steps add 0.1 MB: 14.227 (14.6; 14.3). season_page's in_pound adds 0.05: 2.715 (3.1; 2.7). thread_page's placements add 0.01, and its full case is 22.113 (22.5; 22.1). The placements and the log's two sources are planned
  * only for a reader who may read their views, so the lift, which grants them, measures them. pound_page is new: 0.686 MB (1.0). queue_page, with no statement of its own changed, went a hair over 4.100 MB (4.5; 4.1): the
  * foreign key of `pound_stays_open` puts two internal triggers on `characters`, and every read that opens that table holds them in its catalog cache, 256 bytes (measured on a local Postgres 17, statement by statement).
- * The Pound opens (0565_pound_opens.sql, 2026-12-24): a player may now read `placements_public`, `my_letters` and `my_pound`, so log_page plans its two sources and the pages their placements. Measured locally on Postgres
+ * The Pound opens (0575_pound_opens.sql, 2026-12-24): a player may now read `placements_public`, `my_letters` and `my_pound`, so log_page plans its two sources and the pages their placements. Measured locally on Postgres
  * 17.12, with the views' grants out and then in: log_page from 14.365 to 15.027 MB (15.4; 14.6), its plain case 13.074 to 13.674 (14.0; 13.1) and its full case 15.828 to 16.420 (16.8; 15.9); thread_page 14.333 to 14.420
  * (14.8; 14.4). The other pages that gain placements stay inside theirs (season_page 2.864, thread_page's plain 13.699 and full 22.354, my_characters_page 4.098), and so does pound_page, now called as a player: 0.758 (1.0).
- * That local server reads about 0.14 MB over the workflow's sql job on the same code, which confirms these; results_page reads 0.703 on it with or without 0565, and keeps the budget the job holds it to.
+ * That local server reads about 0.14 MB over the workflow's sql job on the same code, which confirms these; results_page reads 0.703 on it with or without 0575, and keeps the budget the job holds it to.
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */

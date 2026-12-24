@@ -46,9 +46,11 @@ declare
                            'my_poll_closes',
                            -- My log's moved threads (0423): the moves of threads the caller's own characters started, read by the log alone.
                            'my_threads_moved',
-                           -- The Pound (0565): the adoptions, a character and a time, both public on the Act; and the caller's own letters and give-ups (auth.uid()).
+                           -- The Pound (0575): the adoptions, a character and a time, both public on the Act; and the caller's own letters and give-ups (auth.uid()).
                            'placements_public', 'my_letters', 'my_pound'];
   callable text[] := array['react(uuid,uuid,text)', 'start_thread(text,uuid,text,text,uuid[],jsonb)', 'post(uuid,uuid,text,uuid,uuid[],jsonb)',
+                           -- A press run once (0570): run as the player, run_call reaches only what the caller may call already; the answers are the caller's own account's; request_keep_mine writes nothing outside act_once.
+                           'act_once(uuid,text,text,jsonb)', 'run_call(text,jsonb)', 'request_answer(uuid,text)', 'settle_request(uuid)', 'request_keep_mine(uuid,text,jsonb)',
                            'edit_post(uuid,uuid,text,jsonb,jsonb)',
                            -- A ballot and a poll's two closes (0395): the player's doors, which verify the caller plays the character; an admin's close checks the caller inside. The poll's draft is written inside post, start_thread and edit_post.
                            'cast_ballot(uuid,uuid,integer[])', 'close_poll(uuid,uuid)', 'close_poll_as_admin(uuid)', 'close_offer_as_admin(uuid)',
@@ -233,7 +235,7 @@ declare
                            'card_row_sign(text,uuid,uuid)',
                            -- A kind's older plays on a post, a page at a time (0410): an invoker for a signed-in player, writing nothing; the page is the same for every caller but for the caller's own reactions (`mine`), read through my_reactions.
                            'kind_plays(uuid,text,timestampwithtimezone,uuid,integer)',
-                           -- The Pound (0565): the caller's own give-up, take-back and letter; the page of who waits, the same for every caller; and the punishments on a character, for whoever holds it now.
+                           -- The Pound (0575): the caller's own give-up, take-back and letter; the page of who waits, the same for every caller; and the punishments on a character, for whoever holds it now.
                            'give_up(uuid)', 'reclaim(uuid)', 'write_letter(uuid,text,text)', 'pound_page(timestampwithtimezone,uuid)', 'punishments_now(uuid)'];
   -- What a visitor (anon) may execute, on purpose; each is also in the list above.
   visitor_callable text[] := array['move_progress(uuid)', 'staff_career(text)', 'staff_days_crowd(text)',
