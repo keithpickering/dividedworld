@@ -438,6 +438,36 @@ test('words dragged over low in a box that scrolls are selected, and the box sta
   }
 });
 
+/*
+ * The board's own page scrolls by its body's overflow, which passes to the window. Holding the root still too would make the body a box of its own, and a press on words
+ * would move a bar that sticks to the top, or lose the page's place for good.
+ */
+test('a press on words moves nothing on a page that scrolls by its body', async () => {
+  const pages = {
+    'a bar that sticks': '<body style="margin:0;overflow-y:scroll"><div id="bar" style="position:sticky;top:0;height:20px">bar</div><p id="words" style="margin:60px 0">hooves</p><div style="height:3000px"></div>',
+    'a body as tall as the window': '<style>html,body{height:100%;margin:0}body{overflow-y:auto}</style><div id="bar" style="position:sticky;top:0;height:20px">bar</div><p id="words" style="margin:60px 0">hooves</p><div style="height:3000px"></div>',
+  };
+  for (const [name, html] of Object.entries(pages)) {
+    const cam = await openCamera({ url: `data:text/html,${encodeURIComponent(`<!doctype html>${html}`)}`, css: { width: 320, height: 180 }, scale: 2 });
+    try {
+      await cam.until('document.readyState === "complete" && document.getElementById("words") !== null', { label: 'the words' });
+      await cam.evaluate('scrollTo(0, 40)');
+      const place = () => cam.evaluate('[scrollY, document.getElementById("bar").getBoundingClientRect().top, document.getElementById("words").getBoundingClientRect().top]');
+      const before = await place(), [, , top] = before;
+      assert.deepEqual(before.slice(0, 2), [40, 0], name);
+      await cam.freeze();
+      await cam.move(10, top + 8);
+      await cam.frame(true);
+      await cam.press();
+      for (let i = 0; i < 3; i++) await cam.frame(true);
+      assert.deepEqual(await place(), before, `${name}, the button down`);
+      await cam.release();
+      for (let i = 0; i < 3; i++) await cam.frame(true);
+      assert.deepEqual(await place(), before, `${name}, the button up`);
+    } finally { await cam.close(); }
+  }
+});
+
 /* A frame drawn before the film starts that nobody films asks for no display update: with the haze's WebGL canvases on a software renderer, such a frame's display update was never
  * acknowledged in the Hot Debate look (#2218), and nothing is read from it. Every filmed frame, and every frame once the film's time is frozen, asks for one. */
 test('a frame nobody films, before the film starts, asks for no display update; every other frame does', async () => {

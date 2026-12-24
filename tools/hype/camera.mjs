@@ -576,6 +576,7 @@ const wheelScript = (/** @type {number} */ scale) => `(() => {
  * The page's script that keeps a box still while words in it are selected by a drag. Chromium scrolls a box by itself when the drag passes the box's edge, and looks for
  * the pointer by the window's coordinates, which are the page's times the scale: at scale 2 any drag below the middle of the page counts as past it, and the box runs to
  * its end. So from the selection's start until the button is up, the words' boxes and the page are `hidden`, which keeps the place each is scrolled to and stops the scroll.
+ * A drag inside a text field is not held: the window hears no `selectstart` from one, and no take makes one.
  */
 const selectScript = `(() => {
   const still = [];
@@ -584,14 +585,16 @@ const selectScript = `(() => {
     if (!event.isTrusted) return;
     release();
     for (let e = event.target instanceof Element ? event.target : event.target.parentElement; e; e = e.parentElement) {
-      if (e !== document.documentElement && !/auto|scroll/.test(getComputedStyle(e).overflow)) continue;
+      /* The body's overflow is the window's, so with the body held the root is left alone: with both, the body would be a box of its own and the page would move. */
+      if (e === document.documentElement ? still.some(([held]) => held === document.body) : !/auto|scroll/.test(getComputedStyle(e).overflow)) continue;
       for (const side of ['overflow-x', 'overflow-y']) {
         still.push([e, side, e.style.getPropertyValue(side), e.style.getPropertyPriority(side)]);
         e.style.setProperty(side, 'hidden', 'important');
       }
     }
   }, true);
-  for (const name of ['mouseup', 'blur']) addEventListener(name, release, true);
+  addEventListener('mouseup', release, true);
+  addEventListener('blur', (event) => { if (event.target === window) release(); }, true);
 })()`;
 
 /**
