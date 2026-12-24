@@ -21,7 +21,7 @@ export function returnsOf(read: ReadBasis, adoptions: readonly Adoption[], acts:
   const lastRead = all.filter(([act]) => known.has(act)).at(-1)?.[0];
   /* The stretches still to be answered: after the read's latest adoption where it says the character is returning, and after each adoption heard that the read did not know, where the character had entered before it. */
   const open = all.flatMap(([act, after], i) => {
-    const waits = known.has(act) ? read.returning && act === lastRead : read.entered || said.some((a) => a.when < after);
+    const waits = known.has(act) ? read.returning && act === lastRead : read.entered || said.some((a) => a.when <= after);
     return waits ? [{ after, to: all[i + 1]?.[1] ?? Infinity }] : [];
   });
   /* A read that says returning and knows no adoption waits from before anything heard. */

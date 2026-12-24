@@ -45,6 +45,10 @@ describe('returnsOf', () => {
     assert.deepEqual(returnsOf(read({ entered: false }), [adoption(10)], [said(5), said(11)]), { returns: ['post-11'], returning: false });
   });
 
+  test('an Act of the same moment as a heard adoption is no return of it, and is one the character had entered by', () => {
+    assert.deepEqual(returnsOf(read({ entered: false }), [adoption(10)], [said(10), said(11)]), { returns: ['post-11'], returning: false });
+  });
+
   test('a character that had not entered has no return: its first post is its entrance', () => {
     assert.deepEqual(returnsOf(read({ entered: false }), [adoption(10)], []), { returns: [], returning: false });
     assert.deepEqual(returnsOf(read({ entered: false }), [adoption(10)], [said(11), said(12)]), { returns: [], returning: false });
@@ -58,6 +62,10 @@ describe('returnsOf', () => {
     assert.deepEqual(returnsOf(waiting, [adoption(20)], [said(21), said(11)]), { returns: ['post-11', 'post-21'], returning: false });
     assert.deepEqual(returnsOf(waiting, [adoption(20)], [said(21)]), { returns: ['post-21'], returning: false });
     assert.deepEqual(returnsOf(waiting, [adoption(20)], [said(11)]), { returns: ['post-11'], returning: true });
+  });
+
+  test('an adoption heard late, older than one the read knew, takes no Act later than that one', () => {
+    assert.deepEqual(returnsOf(read({ adoptions: [adoption(20)] }), [adoption(10)], [said(21)]), { returns: [], returning: false });
   });
 
   test('a read that waits and knows no adoption takes the first heard Act', () => {

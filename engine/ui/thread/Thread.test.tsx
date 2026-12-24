@@ -4127,6 +4127,7 @@ describe('the re-debut', () => {
         if (held) write(w, 'old self');
         await adopt(w);
         const tapped = tapThread(w.fake);
+        const read = vi.spyOn(w.fake, 'entrances');
         const n = held ? 2 : 1;
         await opened(w, n, veiling);
         const written = write(w, 'new hands');
@@ -4142,6 +4143,8 @@ describe('the re-debut', () => {
         await screen.findByRole('article', { name: new RegExp(`^Post ${n + 1} by Nobody$`, 'u') });
         await act(async () => { await pause(50); });
         expect(redebuts(), `held: ${held}`).toHaveLength(0);
+        /* An author the page names has what the server gives them from the page itself, and is not read again. */
+        if (held) expect(read.mock.calls.filter(([ids]) => ids.includes(w.mask))).toHaveLength(0);
         const next = await heard(w, write(w, 'a second try'));
         deliver(() => tapped().onAct?.(next));
         const second = await article(n + 2);
