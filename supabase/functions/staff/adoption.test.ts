@@ -9,7 +9,7 @@ import { instance } from '../_shared/instance.ts';
 import { RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.ts';
-import { AnswerRejected, LedgerWriteFailed, MAX_RETRIES, models as realModels } from '../_shared/models/index.ts';
+import { AnswerLost, AnswerRejected, LedgerWriteFailed, MAX_RETRIES, models as realModels } from '../_shared/models/index.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
 import type { ChatRequest, Models } from '../../../engine/system/model.ts';
@@ -179,7 +179,8 @@ test('a failed or rejected call is on record and closes the file failed, saying 
 
 test('a provider that could not be reached, timed out or was overloaded leaves the file waiting, on record and not closed (#2592)', async () => {
   for (const [thrown, why] of [[new TransportFailure('no answer (connection reset)'), 'the call failed: no answer (connection reset)'], [new TransportFailure('no answer within 60000 ms'), 'the call failed: no answer within 60000 ms'],
-    [new TransportFailure('HTTP 429', 429), 'the call failed: HTTP 429'], [new TransportFailure('HTTP 529', 529), 'the call failed: HTTP 529']] as const) {
+    [new TransportFailure('HTTP 429', 429), 'the call failed: HTTP 429'], [new TransportFailure('HTTP 529', 529), 'the call failed: HTTP 529'],
+    [new AnswerLost(), 'the answer was rejected: answerArrived']] as const) {
     const d = setup({}, () => thrown);
     const out = await d.run();
     assert.deepEqual(filesOf(out), [{ file: d.files[0]!.file, verdict: 'waits', calls: 1, why }]);
@@ -189,12 +190,14 @@ test('a provider that could not be reached, timed out or was overloaded leaves t
 });
 
 test('a run that finds the provider down asks nothing more of it, and still closes a file with no letter to read', async () => {
-  const d = setup({ files: 4, unlettered: file(4).file }, (n) => (n === 2 ? new TransportFailure('HTTP 503', 503) : { placement: '2', line: 'Stamped.' }));
-  const out = await d.run();
-  assert.deepEqual(brief(out), [['placed', 1], ['waits', 1], ['waits', 0], ['failed', 0]]);
-  assert.match(filesOf(out)[2]!.why!, /provider/);
-  assert.equal(d.chats.length, 2);
-  assert.deepEqual(d.of('close_file').map((c) => [c['of_file'], c['verdict']]), [[d.files[0]!.file, 'placed'], [d.files[3]!.file, 'failed']]);
+  for (const down of [new TransportFailure('HTTP 503', 503), new AnswerLost()]) {
+    const d = setup({ files: 4, unlettered: file(4).file }, (n) => (n === 2 ? down : { placement: '2', line: 'Stamped.' }));
+    const out = await d.run();
+    assert.deepEqual(brief(out), [['placed', 1], ['waits', 1], ['waits', 0], ['failed', 0]]);
+    assert.match(filesOf(out)[2]!.why!, /provider/);
+    assert.equal(d.chats.length, 2);
+    assert.deepEqual(d.of('close_file').map((c) => [c['of_file'], c['verdict']]), [[d.files[0]!.file, 'placed'], [d.files[3]!.file, 'failed']]);
+  }
 });
 
 test('the next run asks again about a file an outage left, and rules on it', async () => {

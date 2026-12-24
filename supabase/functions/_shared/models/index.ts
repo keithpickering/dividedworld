@@ -30,7 +30,7 @@ import { complete as completeOverHttp } from './completions.ts';
 import { PRICES, price } from './prices.ts';
 import type { PriceTable } from './prices.ts';
 import type { ModelCallRow, RecordModelCall } from './ledger.ts';
-import { NotJson, ProviderRefusal, TransportFailure } from './transport.ts';
+import { BodyLost, NotJson, ProviderRefusal, TransportFailure } from './transport.ts';
 import type { Wire } from './transport.ts';
 
 export type Env = (name: string) => string | undefined;
@@ -65,6 +65,14 @@ const REQUEST_REFUSED = 'refused:';
 /** True for an AnswerRejected the provider turned away before answering (a 400, 413 or 422), as opposed to an answer that could not be used. */
 export function requestRefused(e: AnswerRejected): boolean { return e.predicate.startsWith(REQUEST_REFUSED); }
 
+/**
+ * A 2xx whose body never finished arriving: the connection broke or timed out after the headers. It may be billed, so it is never sent again here; it is an `AnswerRejected` so a caller that handles a call with no
+ * usable answer handles this one, and its own type so a caller that would wait out an outage can tell it from an answer that came and could not be used.
+ */
+export class AnswerLost extends AnswerRejected {
+  constructor() { super('the answer broke off before it had arrived', 'answerArrived'); }
+}
+
 /** The ledger could not be written; the call it was for is not trusted. */
 export class LedgerWriteFailed extends Error {}
 
@@ -92,6 +100,7 @@ export function models(env: Env, record: RecordModelCall, options: ModelOptions)
         return await attempt();
       } catch (e) {
         // A 2xx that is not JSON was answered (and may be billed): a rejection, never a second attempt.
+        if (e instanceof BodyLost) throw new AnswerLost();
         if (e instanceof NotJson) throw new AnswerRejected(e.message, 'validJson');
         if (!(e instanceof TransportFailure) || call.retries >= MAX_RETRIES) throw e;
         await sleep(250 * 2 ** call.retries);

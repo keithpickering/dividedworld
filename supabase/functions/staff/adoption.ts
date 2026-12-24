@@ -8,7 +8,8 @@
  * costs nothing), one light-tier call is made in the judge's voice and ledgered with `staff` set, it is recorded against the file's Act (duty `adoption`), and `close_file` takes the choice and the line. A file with
  * no letter to read, a dropped or rejected answer, and a call the provider refused or that failed for any reason but an outage each close it `failed`. The judge is the agency in its own prompt, or the season's Boss in its persona's words with the office's premise around them.
  *
- * An outage is the model layer's `TransportFailure` and nothing else: the provider could not be reached, timed out or was overloaded (a 5xx or a 429), once the layer's own retries are spent (issue #2592). It closes nothing:
+ * An outage is the model layer's `TransportFailure` (the provider could not be reached, timed out or was overloaded: a 5xx or a 429, once the layer's own retries are spent) or its `AnswerLost` (an answer that broke off
+ * partway, which may be billed and so is not retried there), and nothing else (issue #2592). It closes nothing:
  * the file waits, and so does every later file of the run that has letters, unasked, so one run spends one call's retries on an outage. Its call is a ledger row and counts toward the day's calls as any other does.
  *
  * Ways out: a file left `waits` (an outage, the run's time, the allowance, a judge with no prompt, a database error, a close the database turned down) is due again at the next run, and one nothing can rule on ends with the stale refund.
@@ -28,7 +29,7 @@ import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
-import { AnswerRejected } from '../_shared/models/index.ts';
+import { AnswerLost, AnswerRejected } from '../_shared/models/index.ts';
 import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
@@ -97,6 +98,9 @@ function judgeSelfPrompt(system: Instance['system'], judge: string | null): stri
 /** Why a call left no answer. A rejection is told by its predicate and a refusal by its status, never by their messages, which can hold the provider's own words about a request full of letters. */
 const whyFailed = (e: unknown): string =>
   e instanceof AnswerRejected ? `the answer was rejected: ${e.predicate}` : `the call failed: ${e instanceof ProviderRefusal ? `the provider refused it (${e.status})` : said(e)}`;
+
+/** The provider could not be reached, timed out (before its answer or partway through it) or was overloaded, by the model layer's own types. */
+const isOutage = (e: unknown): boolean => e instanceof TransportFailure || e instanceof AnswerLost;
 
 export async function runAdoptions(db: Db, models: Models, instance: Instance, slot: string, where: Where = WHERE, clock: () => number = Date.now, started: number = clock()): Promise<AdoptionOutcome> {
   if (!engineFlags.lit('the-pound', where)) return { status: 'dark' };
@@ -175,7 +179,7 @@ export async function runAdoptions(db: Db, models: Models, instance: Instance, s
     } catch (e) {
       if (stopsTheRun(e)) throw e;
       failed = whyFailed(e);
-      providerDown = e instanceof TransportFailure;
+      providerDown = isOutage(e);
     }
     const verdict = repaired?.verdict ?? null;
     // The billed call has its record before anything that could fail after it.
