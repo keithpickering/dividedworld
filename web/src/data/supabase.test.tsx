@@ -4043,6 +4043,12 @@ describe('a screen in one call', () => {
       expect(older.log.bans[0]).not.toHaveProperty('duel');
     });
 
+    it('maps log_page\'s heldSince, and an older payload without it has none', async () => {
+      const page = await once('log_page', doc(SRC(), { heldSince: [{ character: B, at: '2026-10-30T09:00:00+00:00' }] })).api.logPage(null);
+      expect(page.heldSince).toEqual([{ character: B, at: '2026-10-30T09:00:00+00:00' }]);
+      expect(await once('log_page', doc(SRC())).api.logPage(null)).not.toHaveProperty('heldSince');
+    });
+
     it('maps log_page\'s ballots and pollCloses (options, changed, place, a withdrawal\'s empty picks), and an older payload without them reads as none', async () => {
       const place = { kind: 'post', thread: T, title: 'Best kart?', seq: 12 };
       const ballot = { act: A, poll: C, character: B, picks: [1], at: '2026-10-30T09:00:00+00:00', question: 'Best part?', secret: true, options: ['Wheel', 'Pipe Frame'], changed: true, place };

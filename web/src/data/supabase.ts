@@ -2754,6 +2754,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         threads: rowsOf(d['threads']).map(toThread), boards: rowsOf(d['boards']).map(toBoard), standings: Object.fromEntries(rowsOf(d['standings']).map((r) => [r['character'], num(r['standing'])])),
         turns: rowsOf(d['turns']).map(toTurn), season: isObject(d['season']) ? toSeason(d['season']) : null,
         ...(Array.isArray(d['gives']) ? { gives: rowsOf(d['gives']).map((r): LogGive => ({ box: r['box'], how: r['how'] === 'give' ? 'give' : 'spring', card: str(r['card']), gear: str(r['gear']) })) } : {}),
+        ...(Array.isArray(d['heldSince']) ? { heldSince: rowsOf(d['heldSince']).map((r) => ({ character: r['character'], at: r['at'] })) } : {}),
       };
     },
     estimate() {

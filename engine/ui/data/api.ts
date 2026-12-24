@@ -388,6 +388,8 @@ export type ActKind = 'post' | 'spin' | 'card' | 'edit' | 'tally' | 'reveal' | '
   | 'visit' | 'visit_join' | 'visit_end' | 'report' | 'report_verdict' | 'intercept' | 'infraction' | 'ban' | 'appeal' | 'appeal_ruling'
   /* A mask given up to the Pound, and one taken back (0540): each a place in the season's Pound thread, whose payload is empty. */
   | 'give_up' | 'reclaim'
+  /* The adoption agency's ruling on a mask's file (0545): a place in the season's Pound thread, on the give-up it rules on, its payload a verdict and a line. */
+  | 'placement'
   /* A gift to a drive (0153): an Act of the drive's thread on its opening play, no place in the thread (`seq` null). */
   | 'donation'
   /* A surface's layer (0317): a draw adds strokes to a play, a wash by the post's character takes ink off. Acts of the play's thread on the play, no place in the thread (`seq` null), and no post to draw. */
@@ -1824,7 +1826,7 @@ export interface LogSettlement {
 export interface WalletEvent {
   readonly settlement: number | null;
   /* `report`, `refund`, `appeal` and `bribe` are the Mod Bots' (0107 to 0109): a report's or an appeal's price (its `ref` the Act), the price going back, and a bribe that talked a visit down (its `ref` the interception). `grant` is an admin's (0146): Aura given by the instance's operator, `ref` null. `crowd` is crowd pay (0384): the settlement's, `ref` null; the Acts are `Log.crowd`. */
-  readonly kind: 'settlement' | 'purchase' | 'play' | 'trap' | 'trapSystem' | 'report' | 'refund' | 'appeal' | 'bribe' | 'grant' | 'gift_out' | 'gift_in' | 'crowd' | 'withdrawal';
+  readonly kind: 'settlement' | 'purchase' | 'play' | 'trap' | 'trapSystem' | 'report' | 'refund' | 'appeal' | 'bribe' | 'grant' | 'gift_out' | 'gift_in' | 'crowd' | 'withdrawal' | 'letter';
   readonly change: number;
   /** What the cap held back of a settlement's credit. */
   readonly overflow: number;
@@ -3173,6 +3175,8 @@ export interface LogPage {
   readonly season: Awaited<ReturnType<KayfaApi['season']>>;
   /** What the caller's own boxes among the page's card rows hold (`log_page`'s `gives`): how each was wrapped and what is inside, from the first minute, before any open. Absent from a payload older than the field; read it as none. */
   readonly gives?: readonly LogGive[];
+  /** Since when the caller has held each character of theirs that was ever away (`log_page`'s `heldSince`); one held from the beginning is not named. Absent from a payload older than the field; read it as none. */
+  readonly heldSince?: readonly { readonly character: Id; readonly at: string }[];
 }
 
 export interface KayfaApi {

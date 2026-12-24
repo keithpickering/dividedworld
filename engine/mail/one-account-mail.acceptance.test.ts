@@ -16,8 +16,8 @@ const everything = (m: ReturnType<typeof renderMail>) => [m.subject, m.preheader
 const renderNoReply = (facts: Readonly<Record<string, unknown>> = {}) =>
   (renderDoorMail as (template: string, facts?: Readonly<Record<string, unknown>>) => ReturnType<typeof renderDoorMail>)('variantAddressNoReply', facts);
 
-test('the conduct templates are today\'s seven and linkFlags, in that order', () => {
-  assert.deepEqual([...CONDUCT_TEMPLATES], ['reportRead', 'nudge', 'hidden', 'hiddenUntilEdited', 'suspended', 'banned', 'lifted', 'linkFlags']);
+test('the conduct templates are today\'s eight and linkFlags, in that order', () => {
+  assert.deepEqual([...CONDUCT_TEMPLATES], ['reportRead', 'nudge', 'hidden', 'hiddenUntilEdited', 'hiddenMoved', 'suspended', 'banned', 'lifted', 'linkFlags']);
 });
 
 test('linkFlags has no slots and says the Spec\'s words', () => {

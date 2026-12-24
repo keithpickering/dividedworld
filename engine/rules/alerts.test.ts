@@ -35,10 +35,10 @@ test('the settlement and followed threads are derived when read, never stored; e
 });
 
 test('a ruling names what landed in its sub-key (rulings design, section 7)', () => {
-  assert.deepEqual([...RULING_SUBS], ['warning', 'ban', 'fallTaken', 'reportJudged', 'reportRefunded', 'appealAnswered', 'appealRefunded', 'grouped', 'threadMoved', 'trophyReversed', 'pollClosed', 'gearGiven']);
+  assert.deepEqual([...RULING_SUBS], ['warning', 'ban', 'fallTaken', 'reportJudged', 'reportRefunded', 'appealAnswered', 'appealRefunded', 'grouped', 'threadMoved', 'trophyReversed', 'pollClosed', 'gearGiven', 'letterChosen', 'letterNotChosen', 'letterRefunded', 'reclaimLanded', 'reclaimDropped', 'adopted']);
   assert.deepEqual([...CARD_ENDED_SUBS], ['onYours', 'refunded']);
   assert.deepEqual([...CARD_ON_YOURS_SUBS], ['drew']);
-  assert.deepEqual([...CONDUCT_SUBS], ['hide', 'hideUntilEdited', 'unhide', 'approve']);
+  assert.deepEqual([...CONDUCT_SUBS], ['hide', 'hideUntilEdited', 'hideMoved', 'unhide', 'approve']);
 });
 
 test('each sub list holds no duplicate', () => {

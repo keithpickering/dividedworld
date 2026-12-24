@@ -23,7 +23,7 @@ export type WrittenKind = (typeof WRITTEN_KINDS)[number];
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
 /** The sub-keys of `ruling`: what landed on the character or the post. */
-export const RULING_SUBS = ['warning', 'ban', 'fallTaken', 'reportJudged', 'reportRefunded', 'appealAnswered', 'appealRefunded', 'grouped', 'threadMoved', 'trophyReversed', 'pollClosed', 'gearGiven'] as const;
+export const RULING_SUBS = ['warning', 'ban', 'fallTaken', 'reportJudged', 'reportRefunded', 'appealAnswered', 'appealRefunded', 'grouped', 'threadMoved', 'trophyReversed', 'pollClosed', 'gearGiven', 'letterChosen', 'letterNotChosen', 'letterRefunded', 'reclaimLanded', 'reclaimDropped', 'adopted'] as const;
 export type RulingSub = (typeof RULING_SUBS)[number];
 
 /** The sub-keys of `cardEnded`. A null sub is the caster's own card ended, as first built. */
@@ -34,8 +34,11 @@ export type CardEndedSub = (typeof CARD_ENDED_SUBS)[number];
 export const CARD_ON_YOURS_SUBS = ['drew'] as const;
 export type CardOnYoursSub = (typeof CARD_ON_YOURS_SUBS)[number];
 
-/** The sub-keys of `conduct`: the outcomes' own names in `conduct_decisions`. */
-export const CONDUCT_SUBS = ['hide', 'hideUntilEdited', 'unhide', 'approve'] as const;
+/**
+ * The sub-keys of `conduct`: the outcomes' own names in `conduct_decisions`, and `hideMoved`, a hide-until-edited told to a writer who no longer holds the character
+ * (supabase/migrations/0545_adoption_files.sql), whose edit is not asked for.
+ */
+export const CONDUCT_SUBS = ['hide', 'hideUntilEdited', 'hideMoved', 'unhide', 'approve'] as const;
 export type ConductSub = (typeof CONDUCT_SUBS)[number];
 
 export function isWritten(kind: AlertKind): kind is WrittenKind {

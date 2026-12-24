@@ -17,7 +17,7 @@ create function pg_temp.thread(title text, next_seq integer default 3) returns u
 create function pg_temp.act(by_character uuid, kind text, at timestamptz, payload jsonb default '{}', target uuid default null, in_thread uuid default null, seq integer default null) returns uuid language sql as $$
   insert into acts (character, kind, thread, payload, target_act_id, created_at, seq)
   values (by_character, kind, coalesce(in_thread, (select t.id from threads t where t.title = 'Bs')), payload, target, at, case when kind is distinct from 'edit' then coalesce(seq, nextval('pg_temp.bs_seq')::integer) end) returning id $$;
-create function pg_temp.ended(play uuid) returns uuid language sql as $$ select pg_temp.act(null, 'card_end', now(), '{"by": "admin", "why": "reversed"}', play) $$;
+create function pg_temp.ended(play uuid, moment timestamptz default now()) returns uuid language sql as $$ select pg_temp.act(null, 'card_end', moment, '{"by": "admin", "why": "reversed"}', play) $$;
 create function pg_temp.want(read text, who text, key text) returns void language sql as $$ insert into bs_want values (read, who, key) $$;
 -- A lockedOut spring, as a play writes one, of a card its setter set face down at `set_at`.
 create function pg_temp.spring(by_character uuid, locks uuid, at timestamptz, target uuid, set_at timestamptz) returns uuid language sql as $$
@@ -113,31 +113,31 @@ begin
     insert into surface_marks (act, play, post, author, character, kind, cells, at) values (x, gen_random_uuid(), cause, mask, h, 'draw', 1, at);
     perform pg_temp.want('my_walls_drawn_on', who, x::text);
 
-    -- my_cards_ended, a row of each branch. Each card_end is dated now, after every move.
+    -- my_cards_ended, a row of each branch. A 'cast' row is the play's moment (its end dated now, after every move); an 'onMine' row is the end's (0545_adoption_files.sql), so those ends are dated at the moment.
     p := pg_temp.act(h, 'post', off, '{"body": "cast on"}');
     x := pg_temp.act(mask, 'card', at, '{"card": "sweetie"}', p);
     perform pg_temp.ended(x);
     perform pg_temp.want('my_cards_ended (cast)', who, x::text);
     p := pg_temp.act(mask, 'post', off, '{"body": "on my post"}');
     x := pg_temp.act(h, 'card', at, '{"card": "sweetie"}', p);
-    perform pg_temp.ended(x);
+    perform pg_temp.ended(x, at);
     perform pg_temp.want('my_cards_ended (my post)', who, x::text);
     x := pg_temp.act(h, 'card', at, '{"card": "sweetie", "reach": "character"}', cause);
     insert into play_reach (play, reach, character, ends_at, started_at) values (x, 'character', mask, now(), at);
-    perform pg_temp.ended(x);
+    perform pg_temp.ended(x, at);
     perform pg_temp.want('my_cards_ended (my character)', who, x::text);
     t := pg_temp.thread('Bs reach', 2);
     perform pg_temp.act(mask, 'post', off, '{"body": "opener"}', null, t, 1);
     x := pg_temp.act(h, 'card', at, '{"card": "sweetie", "reach": "thread"}', cause);
     insert into play_reach (play, reach, thread, ends_at, started_at) values (x, 'thread', t, now(), at);
-    perform pg_temp.ended(x);
+    perform pg_temp.ended(x, at);
     perform pg_temp.want('my_cards_ended (my thread)', who, x::text);
     -- A lockout is the setter's by when the trap was set, whoever holds the mask when it springs, and the locked mask's by when it sprang.
     x := pg_temp.spring(mask, h, off, cause, at);
     perform pg_temp.ended(x);
     perform pg_temp.want('my_cards_ended (my lockout)', who, x::text);
     x := pg_temp.spring(h, mask, at, cause, off);
-    perform pg_temp.ended(x);
+    perform pg_temp.ended(x, at);
     perform pg_temp.want('my_cards_ended (locked out)', who, x::text);
 
     t := pg_temp.thread('Bs moved', 2);

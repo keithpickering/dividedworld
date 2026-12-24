@@ -18,6 +18,7 @@ import { loadLog, logKey, type LogDoc } from '../glass-docs.ts';
 import { Routes, type Route } from '../routes.tsx';
 import { isSignedOutDoc } from '../screen-docs.ts';
 import { LogScreen } from './Log.tsx';
+import { logDataOf } from './useLog.ts';
 import { usePlayer } from '../player.tsx';
 import { Link, useRouterAccount } from '../router.tsx';
 import logCss from './log.css?raw';
@@ -508,6 +509,15 @@ describe('My log', () => {
 });
 
 describe('My log is its document', () => {
+  test('carries since when the player has held each character, and nothing where the document does not say', async () => {
+    const { fake, pipe } = world();
+    const page = await fake.logPage(null);
+    const at = '2026-10-30T09:00:00.000Z';
+    const held = (over: object) => logDataOf({ page: { ...page, ...over }, estimate: null }, [], null, null).heldSince;
+    expect(held({ heldSince: [{ character: pipe, at }] })).toEqual(new Map([[pipe, at]]));
+    expect(held({ heldSince: undefined })).toBeUndefined();
+  });
+
   test('is whole in its first render, from the document: the lines, the tabs, the estimate and its words; nothing is read', async () => {
     const { fake, me, hoo } = world();
     localStorage.setItem(hudKey(me), hoo);

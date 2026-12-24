@@ -395,6 +395,7 @@ function conductWords(row: Alert, ctx: WordsContext, act: Act | undefined): Said
   switch (row.sub) {
     case 'hide': return said(`An admin hid ${own} for the code of conduct`);
     case 'hideUntilEdited': return said(`An admin hid ${own} until it is edited`, ['Edit the post to bring it back.']);
+    case 'hideMoved': return said(`An admin hid ${own} for the code of conduct`, ['An admin hid this post. You no longer play this character, so only an admin can bring it back.']);
     case 'unhide': return said(`An admin brought back ${own}`);
     case 'approve': return said(`An admin approved the edit to ${own}`);
     default: return said(`A code of conduct decision on ${own}`);

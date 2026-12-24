@@ -15,7 +15,7 @@
  */
 import type { Block, Mail } from './types.ts';
 
-export const CONDUCT_TEMPLATES = ['reportRead', 'nudge', 'hidden', 'hiddenUntilEdited', 'suspended', 'banned', 'lifted', 'linkFlags'] as const;
+export const CONDUCT_TEMPLATES = ['reportRead', 'nudge', 'hidden', 'hiddenUntilEdited', 'hiddenMoved', 'suspended', 'banned', 'lifted', 'linkFlags'] as const;
 export type ConductTemplate = (typeof CONDUCT_TEMPLATES)[number];
 
 export interface ConductWords {
@@ -85,6 +85,20 @@ export const TEMPLATES: Readonly<Record<ConductTemplate, Template>> = {
       paragraphs: [
         "An admin hid your post because part of it broke the code of conduct. The whole post doesn't need to go: edit it, and it comes back.",
         `Use the button to open the post and change what the admin's note describes. If a post of yours has been hidden this way before, an admin has to approve the edit before it shows again. ${APPEAL}`,
+      ],
+      note: CONDUCT_NOTE,
+    },
+  },
+  /* A hide-until-edited whose writer no longer holds the character (supabase/migrations/0545_adoption_files.sql): no edit is asked for, so no button. */
+  hiddenMoved: {
+    slots: ['post', 'thread', 'section', 'note', 'conduct', 'words'],
+    words: {
+      subject: 'An admin hid your post',
+      preheader: 'Your post broke the code of conduct.',
+      heading: 'Your post was hidden',
+      paragraphs: [
+        'An admin hid this post. You no longer play this character, so only an admin can bring it back.',
+        `Which post, which rule and the admin's note are below, with your words as they were. ${APPEAL}`,
       ],
       note: CONDUCT_NOTE,
     },
