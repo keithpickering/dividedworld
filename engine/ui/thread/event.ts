@@ -17,13 +17,14 @@ export interface EventCard {
   readonly effect: EventEffect | null;
   /** The whole of it in one sentence, for a screen reader. */
   readonly sentence: string;
+  readonly again?: true;
 }
 /**
  * The card a character's entrance draws in front of its first post (the debut band design, sections 1 and 4): the debut story,
  * no class (a debut lands on the character, with no plate), no line and no effect; for a screen reader, the old debut line.
  * Drawn from the thread's own facts (the author's `entrance`), never read from an Act, so `eventCard` never returns one.
  */
-export function debutCard(name: string): EventCard {
+export function debutCard(name: string, _again?: boolean): EventCard {
   return { kind: 'debut', story: 'debut', from: null, to: null, line: '', effect: null, sentence: `${name} debuts.` };
 }
 export interface EventAct { readonly id: string; readonly kind: string; readonly payload: Readonly<Record<string, unknown>> }
