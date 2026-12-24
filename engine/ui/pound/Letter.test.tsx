@@ -260,6 +260,8 @@ describe('in place of the form', () => {
     let closes = '';
     await world({ mask: (now) => { const f = file(now, 3_600_000, true); closes = f.file.closesAt; return f; } });
     await waitFor(() => expect(said()).toContain(`This file is full. It closes ${dayAndTime(closes)}.`));
+    /* The dialog's own, and one in the foot where Send would be. */
+    expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(2);
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send the letter' })).toBeNull();
   });
