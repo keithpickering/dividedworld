@@ -226,7 +226,7 @@ begin
   end loop;
 end $$;
 
--- ---- #2508: a ruling that shortens or ends a ban is told to the player who appealed, and not to whoever holds the character now ----
+-- ---- #2508: a ruling that does not lengthen a ban is told to the player who appealed, and not to whoever holds the character now ----
 do $$
 declare
   a uuid := pg_temp.who('a'); b uuid := pg_temp.who('b');

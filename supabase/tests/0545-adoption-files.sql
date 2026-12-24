@@ -66,12 +66,14 @@ begin
 end $$;
 create function pg_temp.committed_letter(who uuid, mask uuid) returns void language sql as $$
   select tests.commit(format($sql$ do $f$ begin perform set_config('request.jwt.claims', %L, true); perform write_letter(%L, 'beta', 'Take me.'); end $f$ $sql$, jsonb_build_object('sub', who, 'role', 'authenticated'), mask)) $$;
-create function pg_temp.committed_lapse(mask uuid) returns void language sql as $$
+-- The mask's file closed `hours` ago, committed.
+create function pg_temp.committed_stale(mask uuid, hours integer) returns void language sql as $$
   select tests.commit(format($sql$
     alter table adoption_files disable trigger user;
-    update adoption_files f set closes_at = now() - interval '1 hour' from pound_stays s where s.id = f.stay and s.character = %L;
+    update adoption_files f set closes_at = now() - make_interval(hours => %s) from pound_stays s where s.id = f.stay and s.character = %L;
     alter table adoption_files enable trigger user;
-  $sql$, mask)) $$;
+  $sql$, hours, mask)) $$;
+create function pg_temp.committed_lapse(mask uuid) returns void language sql as $$ select pg_temp.committed_stale(mask, 1) $$;
 create function pg_temp.close_sql(mask uuid, verdict text, writer uuid default null) returns text language sql as $$
   select format('select close_file(%L, %L, %L, %L, %L)', (select id from adoption_files f where f.stay in (select s.id from pound_stays s where s.character = mask) order by opened_at desc limit 1),
     verdict, case when writer is not null then pg_temp.letter_of(writer, mask) end, case when verdict in ('placed', 'nobody') then 'A line.' end, 'af-agency') $$;
@@ -104,7 +106,7 @@ begin
   perform extensions.dblink_send_query('af_c', format('select /* af_c */ tests.af_racer(%L, %L)', who, stmt));
   loop
     perform pg_stat_clear_snapshot();
-    exit when exists (select 1 from pg_stat_activity where query like '%af_c%' and pid <> pg_backend_pid() and wait_event_type = 'Lock') or extensions.dblink_is_busy('af_c') = 0;
+    exit when exists (select 1 from pg_stat_activity where query like '%af_c%' and datname = current_database() and pid <> pg_backend_pid() and wait_event_type = 'Lock') or extensions.dblink_is_busy('af_c') = 0;
     tries := tries + 1;
     if tries > 1200 then raise exception '%: it neither waited nor answered', what; end if;
     perform pg_sleep(0.025);
@@ -117,7 +119,7 @@ begin
   return got;
 end $$;
 
--- For a race of more than two: `stmt` is sent on a connection of its own, named `conn`, and seen to wait on a lock; one that answers at once raises, unless `may_answer`. `answer` reads what it answered and closes the connection.
+-- For a race `behind` cannot stage: `stmt` is sent on a connection of its own, named `conn`, and seen to wait on a lock; one that answers at once raises, unless `may_answer`. `answer` reads what it answered and closes the connection.
 create function pg_temp.sent(conn text, who uuid, stmt text, may_answer boolean default false) returns void language plpgsql as $$
 declare tries integer := 0;
 begin
@@ -125,7 +127,7 @@ begin
   perform extensions.dblink_send_query(conn, format('select /* %s */ tests.af_racer(%L, %L)', conn, who, stmt));
   loop
     perform pg_stat_clear_snapshot();
-    exit when exists (select 1 from pg_stat_activity where query like '%/* ' || conn || ' */%' and pid <> pg_backend_pid() and wait_event_type = 'Lock');
+    exit when exists (select 1 from pg_stat_activity where query like '%/* ' || conn || ' */%' and datname = current_database() and pid <> pg_backend_pid() and wait_event_type = 'Lock');
     if extensions.dblink_is_busy(conn) = 0 then
       if may_answer then exit; end if;
       raise exception '% answered without waiting', conn;
@@ -155,12 +157,6 @@ begin
   perform extensions.dblink_exec('af_h', 'commit');
   perform extensions.dblink_disconnect('af_h');
 end $$;
-create function pg_temp.committed_stale(mask uuid, hours integer) returns void language sql as $$
-  select tests.commit(format($sql$
-    alter table adoption_files disable trigger user;
-    update adoption_files f set closes_at = now() - make_interval(hours => %s) from pound_stays s where s.id = f.stay and s.character = %L;
-    alter table adoption_files enable trigger user;
-  $sql$, hours, mask)) $$;
 
 -- ---- A reclaim against the first letter ----
 do $$
@@ -352,7 +348,7 @@ begin
   perform pg_temp.expect((select count(*) = 1 from acts a where a.kind = 'placement' and a.target_act_id = (select s.act from pound_stays s where s.character = m)), 'two closes wrote two placements');
 end $$;
 
--- ---- Two closes in a season with no Pound thread yet: one makes it, and only that one hands it on as new ----
+-- ---- Two closes in a season with no Pound thread yet: the second waits for the one that makes it, and does not hand it on as new ----
 do $$
 declare g uuid; w uuid; m uuid; masks uuid[] := '{}'; got text; i integer;
 begin
