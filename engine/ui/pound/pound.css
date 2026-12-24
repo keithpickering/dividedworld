@@ -145,7 +145,7 @@
 .kb-pound-name {
   margin: 0;
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-type-body-size);
+  font-size: var(--kb-glass-type-title-size);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-snug);
   overflow-wrap: anywhere;

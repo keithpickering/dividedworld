@@ -62,14 +62,14 @@ export const FileOpen: Story = { parameters: { world: holding({ ...spritey, lett
 export const FileFull: Story = { parameters: { world: ((fake, instance) => pound(fake, instance, [{ ...spritey, letters: instance.settings.pound.lettersMost }])) satisfies World } };
 /** The file's close has passed, and nobody has ruled. */
 export const FileClosed: Story = { parameters: { world: ((fake, instance) => pound(fake, instance, [{ ...spritey, letters: 1 }], false)) satisfies World } };
-/** Every file state at once, with a long name and a long tagline, one of them a single word. */
+/** Every file state at once, with a long name and the longest taglines a profile holds (40 characters), one of them a single word. */
 export const Several: Story = {
   parameters: {
     world: ((fake, instance) => pound(fake, instance, [
       spritey,
       { name: 'Pipewrench', letters: 1, standing: 305 },
-      { name: 'Gloomba', tagline: 'Waited here longer than anyone can say, and has opinions about every single one of the other characters', letters: instance.settings.pound.lettersMost },
-      { name: 'Wigglerwigglerwigglerwiggler', tagline: 'Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', standing: 99999 },
+      { name: 'Gloomba', tagline: 'Waited longer than anyone here can say', letters: instance.settings.pound.lettersMost },
+      { name: 'Wigglerwigglerwigglerwiggler', tagline: 'Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', standing: 99999 },
     ])) satisfies World,
   },
 };

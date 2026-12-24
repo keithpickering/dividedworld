@@ -31,7 +31,7 @@ import { Letter } from './Letter.tsx';
 import './pound.css';
 
 const TITLE = 'The Pound';
-const OPEN = 'Characters waiting for a new player. Write a letter to ask for one.';
+const OPEN = 'A character its player gave up waits here for a new one. Write a letter to ask for it.';
 const CLOSED = 'The Pound is closed right now. No letters can be sent.';
 const UNREAD = "That didn't load.";
 

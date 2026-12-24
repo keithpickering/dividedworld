@@ -13,7 +13,7 @@ beforeEach(() => { localStorage.clear(); mode.where = 'dev'; });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 const HOUR = 3_600_000;
-const INTRO = 'Characters waiting for a new player. Write a letter to ask for one.';
+const INTRO = 'A character its player gave up waits here for a new one. Write a letter to ask for it.';
 const CLOSED = 'The Pound is closed right now. No letters can be sent.';
 const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/gu, ' ').trim();
 const said = () => norm(document.body.textContent);
