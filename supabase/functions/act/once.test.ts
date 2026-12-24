@@ -232,3 +232,10 @@ test('with again, a reaction that had landed checks no hint: the first copy\'s o
   const fresh = await run({ ...react, request: press, again: true }, { react: landed });
   assert.ok(fresh.names.includes('service:act_window_counts'), 'a reaction written now is still checked');
 });
+
+test('a landed press whose answer was null is still landed, and a claim with no answer at all is a lost one', async () => {
+  const landed = await run({ ...play, request: press, again: true }, { request_answer: { answer: null } });
+  assert.deepEqual([landed.out.status, landed.out.body, landed.names], [200, null, ['player:request_answer']]);
+  const empty = await run({ ...play, request: press }, { act_once_for: null });
+  assert.deepEqual([empty.out.status, empty.out.body], [503, { error: LOST_ANSWER }]);
+});
