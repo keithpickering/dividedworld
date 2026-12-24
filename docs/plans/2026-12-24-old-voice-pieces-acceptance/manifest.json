@@ -1,0 +1,200 @@
+{
+  "plan": "docs/plans/2026-12-24-old-voice-pieces-plan.md",
+  "boundary": {
+    "1": [
+      "supabase/migrations/0561_card_write_pieces.sql"
+    ],
+    "2": [
+      "engine/rules/instance.ts",
+      "engine/rules/test-instance.ts",
+      "instances/divided-world/index.ts",
+      "supabase/migrations/0562_card_write_piece_settings.sql"
+    ],
+    "3": [
+      "engine/system/validate.ts",
+      "engine/system/scrub.ts",
+      "engine/system/model.ts",
+      "supabase/functions/_shared/models/index.ts",
+      "supabase/functions/_shared/models/transport.ts",
+      "instances/divided-world/cards/you-were-saying/frame.ts",
+      "engine/rules/cards.ts",
+      "engine/rules/test-instance.ts"
+    ],
+    "4": [
+      "supabase/functions/write/core.ts",
+      "supabase/functions/_shared/worker.ts",
+      "supabase/functions/_shared/rpc.ts",
+      "supabase/functions/_shared/instance.ts",
+      "supabase/functions/_shared/models/index.ts",
+      "supabase/functions/_shared/models/transport.ts",
+      "supabase/functions/act/core.ts",
+      "engine/system/model.ts",
+      "engine/system/tokens.ts",
+      "engine/rules/cards.ts",
+      "engine/rules/types.ts"
+    ],
+    "5": [
+      "engine/ui/cards/written.ts",
+      "engine/ui/cards/tails.ts",
+      "engine/ui/cards/types.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/data/api.ts",
+      "engine/rules/test-instance.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "6": [
+      "instances/divided-world/cards/you-were-saying/Effect.tsx",
+      "instances/divided-world/cards/you-were-saying/dots.ts",
+      "engine/ui/cards/types.ts",
+      "engine/ui/cards/claims.ts",
+      "engine/ui/data/api.ts",
+      "engine/ui/test-world.tsx"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/migrations/0561_card_write_pieces.sql",
+      "target": "supabase/migrations/0561_card_write_pieces.sql",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0561-card-write-pieces.acceptance.sql",
+      "target": "supabase/tests/0561-card-write-pieces.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0562_card_write_piece_settings.sql",
+      "target": "supabase/migrations/0562_card_write_piece_settings.sql",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/rules/instance.ts.patch",
+      "target": "engine/rules/instance.ts",
+      "task": "2",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/rules/card-write-pieces.acceptance.test.ts",
+      "target": "engine/rules/card-write-pieces.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/card-write-pieces-instance.acceptance.test.ts",
+      "target": "instances/divided-world/card-write-pieces-instance.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0562-card-write-piece-settings.acceptance.sql",
+      "target": "supabase/tests/0562-card-write-piece-settings.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/validate.ts.patch",
+      "target": "engine/system/validate.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/model.ts.patch",
+      "target": "engine/system/model.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/scrub.ts.patch",
+      "target": "engine/system/scrub.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/rules/cards.ts.patch",
+      "target": "engine/rules/cards.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/onward.acceptance.test.ts",
+      "target": "engine/system/onward.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/_shared/models/most-ms.acceptance.test.ts",
+      "target": "supabase/functions/_shared/models/most-ms.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/cards/you-were-saying/frame-onward.acceptance.test.ts",
+      "target": "instances/divided-world/cards/you-were-saying/frame-onward.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/_shared/worker.ts",
+      "target": "supabase/functions/_shared/worker.ts",
+      "task": "4",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/functions/write/pieces.acceptance.test.ts",
+      "target": "supabase/functions/write/pieces.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/act/no-writer.acceptance.test.ts",
+      "target": "supabase/functions/act/no-writer.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/cards/types.ts.patch",
+      "target": "engine/ui/cards/types.ts",
+      "task": "5",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/data/fake.ts.patch",
+      "target": "engine/ui/data/fake.ts",
+      "task": "5",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/cards/growing.acceptance.test.ts",
+      "target": "engine/ui/cards/growing.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/data/fake-pieces.acceptance.test.tsx",
+      "target": "engine/ui/data/fake-pieces.acceptance.test.tsx",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/cards/you-were-saying/dots.ts",
+      "target": "instances/divided-world/cards/you-were-saying/dots.ts",
+      "task": "6",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/cards/you-were-saying/dots.acceptance.test.ts",
+      "target": "instances/divided-world/cards/you-were-saying/dots.acceptance.test.ts",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/cards/you-were-saying/growing-tail.acceptance.test.tsx",
+      "target": "instances/divided-world/cards/you-were-saying/growing-tail.acceptance.test.tsx",
+      "task": "6",
+      "kind": "test"
+    }
+  ]
+}
