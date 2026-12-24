@@ -381,8 +381,8 @@ describe('the log', () => {
     w.fake.clock.advance(HOUR);
     w.fake.closeFile(w.mask, 'placed', w.writer);
     const after = await kinds(w, w.giver);
-    assert.deepEqual(after.slice(0, 2).map(String).sort(), ['adopted,', 'reclaimDropped,chosen']);
-    assert.deepEqual(after.slice(2).map((k) => k[0]), ['reclaimWaits', 'gaveUp', 'tookBack', 'gaveUp']);
+    assert.deepEqual(after[0], ['reclaimDropped', 'chosen']);
+    assert.deepEqual(after.slice(1).map((k) => k[0]), ['reclaimWaits', 'gaveUp', 'tookBack', 'gaveUp']);
     assert.deepEqual((await logOf(w, w.writer)).pound, [], 'the adopter reads none of the old player\'s rows');
   });
 
