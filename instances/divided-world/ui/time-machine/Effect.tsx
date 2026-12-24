@@ -103,7 +103,7 @@ function Taped({ id, playedAt, at, moment, still, brought, children }: EffectPro
 
   /* The strip holds the read-out: where its boxes wrap (a narrow area), or the face arrives, the strip grows by their height, so no word lies under them. The read-out's
      width does not depend on the strip, so the padding it sets cannot change what it measures. A view stands in place of the words' row, so they keep no strip there. */
-  const osdKey = osd === null ? '' : `${osd.word}${osd.date ?? ''}`;
+  const osdKey = `${osd?.word}${osd?.date}`;
   useLayoutEffect(() => {
     const el = host.current!;
     if (view) { el.style.setProperty('--dw-tm-strip', '0px'); return; }
@@ -116,7 +116,7 @@ function Taped({ id, playedAt, at, moment, still, brought, children }: EffectPro
 
   const streaks = fresh && !reduced;
   return (
-    <div ref={host} className="dw-tm">
+    <div ref={host} className="dw-tm" data-tm-view={view && ''}>
       {children as ReactNode}
       {!line && front?.kind !== 'cover' && hidden}
       {/* No tape before the slot has come, a commit after the first: a tape measures from the effect's own box, which is not yet held on the first. */}
@@ -142,7 +142,7 @@ function Taped({ id, playedAt, at, moment, still, brought, children }: EffectPro
  * placed over the content area from its slot's corner; with one it fills the piece's `over` by CSS and says its kind. `placed` puts its read-out where the body's would stand (a fill's). It measures itself,
  * again whenever a box it reads changes size.
  */
-function Tape({ host, slot, piece, placed = false, streaks, reduced, children }: {
+function Tape({ host, slot, piece, placed, streaks, reduced, children }: {
   readonly host: RefObject<HTMLDivElement | null>;
   readonly slot: HTMLElement | null;
   readonly piece?: BroughtPiece;

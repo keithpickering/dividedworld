@@ -6,7 +6,7 @@
  * drawn outside its box, and every part of it takes no pointer. Its 100% size is the body's fallback for the moment before the first measure. Colors are literals, as the instance's CSS is not held to the engine's tokens.
  *
  * The strip: `.dw-tm` pads 26 px at the top so the words begin under the read-out (more where the read-out's boxes wrap onto a second row: Effect.tsx measures their
- * height into `--dw-tm-strip`, so the strip always holds them), and 6 px at the bottom for the foot's noise; a strip of 0 (a view) takes the bottom's with it. No animation here moves a box. The band's drift is a
+ * height into `--dw-tm-strip`, so the strip always holds them), and 6 px at the bottom for the foot's noise (neither beside a view). No animation here moves a box. The band's drift is a
  * transform; its shiver, the foot and the snow move only a `background-position`; so none costs layout. Nothing blends. Off screen the browser does not paint them,
  * and no pause is added.
  */
@@ -19,7 +19,12 @@
 .dw-tm {
   position: relative;
   padding-top: var(--dw-tm-strip, 26px);
-  padding-bottom: min(6px, var(--dw-tm-strip, 26px));
+  padding-bottom: 6px;
+}
+
+/* Beside a view the words have no strip: `--dw-tm-strip` is 0 inline, and the foot's room goes with it. */
+.dw-tm[data-tm-view] {
+  padding-bottom: 0;
 }
 
 .dw-tm-layer {
