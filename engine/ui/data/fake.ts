@@ -16,7 +16,8 @@
  *  - A bar is not refused by post, start thread or spin (the database's `barred()` does); `apologize` is, `barState` reads it, and `myCharacters` carries `bars`.
  *  - The Pound's files are ruled on by `closeFile` alone, at any time (the server waits for the close); a line left out is written empty (the server asks 1 to 280 characters), there is no sweep of stale files, no verdict `off` and no mail of a move.
  *  - A waiting reclaim dropped because somebody else was chosen is logged as both `reclaimDropped` and `adopted`; `my_pound` (0555) lists the first alone.
- *  - After a move, the rows that were its old player's stay theirs by their moment (my_stretches); a blind post's totals are read by whoever holds the character now.
+ *  - After a move, the rows that were its old player's stay theirs by their moment (my_stretches).
+ *  - A barred account's writes are not refused (the server's refuse_if_barred); the bar shows in the session and sets its letters aside.
  *  - A month is thirty days (a cooldown, a lifetime); the server counts calendar months.
  *  - A name is taken by the engine's own `sameName` (case and look-alike folding, as the database's).
  *  - A new character is active at once and writes no Act (0436); `seed.character(..., { debuted: false })` still makes a waiting character of any kind, which the server makes only for a staff persona.
@@ -1068,7 +1069,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   function totalsWithheld(act: Id, account: Id | undefined): boolean {
     const live = liveVeils(act, 'totals');
     if (live.length === 0) return false;
-    return !live.some((v) => v.casterAccount === account || (v.author !== null && characters.get(v.author)?.owner === account && account !== undefined));
+    return !live.some((v) => v.casterAccount === account || heldThen(account, v.author, acts.get(act)!));
   }
   /** The versions hidden from players (hide, hideUntilEdited, and an edit that waits for an admin), as acts_public's `hidden` and `public_payload` serve them. */
   const hiddenVersions = new Map<Id, 'hide' | 'hideUntilEdited' | 'waiting'>();
@@ -5083,10 +5084,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /** What the next report and appeal are answered with: the Mod's judgment, which the fake does not make (`Seed.judging`). */
   const judged: { report: ReportVerdict | 'failed'; appeal: AppealVerdict | 'failed' } = { report: 'dismissed', appeal: 'upheld' };
   let meanwhile: (() => void) | undefined;
-  /** my_reports_left (0111): the day's quota (UTC) less the character's reports since midnight, none counted for one refunded for a failed judgment. */
+  /** my_reports_left (0517): the day's quota (UTC) less the reports the caller made with the character since midnight, none counted for one refunded for a failed judgment. */
   const reportsLeftNow = (character: Id): number => {
     const midnight = Math.floor(now() / 86_400_000) * 86_400_000;
-    return Math.max(0, settings.modBots.reportsPerDay - [...acts.values()].filter((a) => a.kind === 'report' && a.character === character && a.at >= midnight && refundedReports.get(a.id) !== 'failed').length);
+    return Math.max(0, settings.modBots.reportsPerDay - [...acts.values()].filter((a) => a.kind === 'report' && a.character === character && a.at >= midnight && heldThen(me()?.id, character, a) && refundedReports.get(a.id) !== 'failed').length);
   };
   /* ---------------------------------------------------------------- search ---- */
   /*
@@ -5708,8 +5709,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if ([...acts.values()].some((a) => a.kind === 'visit_end' && a.target === visit)) return refuse('this visit is over');
       if ([...acts.values()].some((a) => a.kind === 'intercept' && a.character === through && a.payload.visit_act === visit)) return refuse('this character has already tried this visit');
       const challenge = v.payload.challenge as { kind: string; price?: number };
-      /* A quiz is one try for each player, not each mask (0500): the same account's other character having answered refuses this one. */
-      if (challenge.kind === 'quiz' && [...acts.values()].some((a) => a.kind === 'intercept' && a.payload.visit_act === visit && characters.get(a.character ?? '')?.owner === who.owner)) return refuse('you\'ve already answered this quiz with one of your characters');
+      /* A quiz is one try for each player, not each mask (0500), by who held each interceptor when it tried (0519). */
+      if (challenge.kind === 'quiz' && [...acts.values()].some((a) => a.kind === 'intercept' && a.payload.visit_act === visit && heldThen(who.owner, a.character, a))) return refuse('you\'ve already answered this quiz with one of your characters');
       const quiz = visitQuizzes.get(visit);
       let worked: boolean;
       let bribed = 0;
@@ -5996,8 +5997,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
             const over = t.text === null && untakenPlays.has(t.play) && !mine.some((x) => x.order > t.order);
             return [{ ms: t.at, order: t.order, w: { play: t.play, post: post.id, version: t.version, failed: t.text === null, opening, over, at: iso(t.at) } }];
           })).map(({ w }) => w),
-          saves: newest(onMine.filter((a) => effects.has(a.id) && fits(effects.get(a.id)!.at)).map((a) => ({ ms: effects.get(a.id)!.at, order: a.order, a })))
-            .map(({ a, ms }) => ({ play: a.id, post: a.target!, savedAt: iso(ms) })),
+          /* my_effects_saved (0519): by who held the post's mask when the effect was saved, without the plays of a mask the caller held as they landed. */
+          saves: newest([...effects].flatMap(([play, saved]) => {
+            const a = acts.get(play)!;
+            const post = a.kind === 'card' && a.target !== null && reachOf(a) === 'post' ? acts.get(a.target) : undefined;
+            if (!post || a.character === null || !heldThen(account, post.character, { at: saved.at }) || heldThen(account, a.character, a) || !fits(saved.at)) return [];
+            return [{ ms: saved.at, order: a.order, a }];
+          })).map(({ a, ms }) => ({ play: a.id, post: a.target!, savedAt: iso(ms) })),
           /* The in-memory backend springs no trap, so a back ends here by its setter taking it back or by its time (my_face_down.ended_by); the caster's caught lines are the adapter's (my_caught). */
           setEnds: newest([...faceDown].filter(([, f]) => f.account === account && f.sprung === null && (f.takenBack !== undefined || f.endsAt <= now()))
             .map(([play, f]) => ({ ms: f.takenBack !== undefined ? acts.get(f.takenBack)!.at : f.endsAt, order: acts.get(play)!.order, f, play }))

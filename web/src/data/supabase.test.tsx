@@ -4895,6 +4895,12 @@ describe('the Pound', () => {
     expect([q('my_pound').get('select'), q('my_pound').get('at'), q('my_pound').get('order'), q('my_pound').get('limit')]).toEqual(['act,kind,character,name,at,why', `lte.${AT}`, 'at.desc,act.asc,kind.asc,character.asc', '200']);
   });
 
+  it('asks for letters and pound rows beside the other views, not after them', async () => {
+    const h = harness((r) => (r.url.pathname === `${REST}/my_ledger` ? (new Promise(() => {}) as never) : empty(r)));
+    void h.api.log(AT);
+    await vi.waitFor(() => expect([h.to('my_letters').length, h.to('my_pound').length]).toEqual([1, 1]));
+  });
+
   it('reads a full instant of letters and pound rows whole', async () => {
     const h = harness((r) => {
       if (r.url.pathname === `${REST}/my_letters`) return rows(Array.from({ length: 200 }, () => LETTER));

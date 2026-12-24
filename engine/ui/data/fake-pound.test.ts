@@ -17,11 +17,19 @@ const plain = { alignment: 'salty' as const, rarity: 'common' as const, playPric
 const splat = { ...plain, key: 'splat', name: 'Splat' };
 const present = { ...plain, key: 'present', name: 'Present', wraps: true as const, stack: 1 };
 const snare = { ...plain, key: 'snare', name: 'Snare', play: 'set' as const, trap: { trigger: { on: 'cast' as const } }, catches: () => 'splat' };
+const typewriter = { ...plain, key: 'typewriter', name: 'Typewriter', writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] as string[] }) } };
+const lockback = { ...plain, key: 'lockback', name: 'Lock Back', play: 'set' as const, trap: { trigger: { on: 'cast' as const }, match: { upTo: 'common' as const }, outcome: { kind: 'lockout' as const, hours: 24 } } };
+const whodunnit = { ...plain, key: 'whodunnit', name: 'Whodunnit', reaches: ['post' as const], lasts: { unit: 'day' as const, count: 30 }, veil: 'author' as const };
+const blind = { ...plain, key: 'blind', name: 'Blind', reaches: ['post' as const], lasts: { unit: 'day' as const, count: 30 }, veil: 'totals' as const };
+const list = (input: unknown, key: string) => ((input as Record<string, unknown>)[key] ?? []) as never;
+const wall = { ...plain, key: 'wall', name: 'Wall', surface: { limitKey: 'wall.limit', mostLive: 10, coats: { line: 20, most: 40 },
+  validateDraw: (i: unknown) => ({ ok: true as const, value: { strokes: list(i, 'strokes'), payload: { strokes: list(i, 'strokes') } } }),
+  validateWash: (i: unknown) => ({ ok: true as const, value: { cuts: list(i, 'cuts'), payload: { cuts: list(i, 'cuts') } } }) } };
 const duel = { key: 'face-off', name: 'Face Off', alignment: 'salty' as const, rarity: 'common' as const, reaches: ['character' as const], duel: { banDays: 3, restDays: 7 }, lasts: { unit: 'day' as const, count: 2 }, playPrice: () => 0, canApply: () => ({ ok: true as const, value: undefined }), validateConfig: (c: unknown) => ({ ok: true as const, value: c }) };
 
 function world(extra: Partial<Settings> = {}) {
   const settings = { ...testInstance.settings, systemEnabled: true, charactersPerPlayer: 3, pound: { letterPrice: 70, fileHours: 24, staleHours: 48, lettersMost: 2, rulingsPerDay: 20 }, ...extra };
-  const instance = { ...testInstance, cards: [...testInstance.cards, duel, splat, present, snare], classes: [...testInstance.classes, { key: 'b', name: 'B', earn: () => [] }], settings } as unknown as Instance;
+  const instance = { ...testInstance, cards: [...testInstance.cards, duel, splat, present, snare, typewriter, lockback, whodunnit, blind, wall], classes: [...testInstance.classes, { key: 'b', name: 'B', earn: () => [] }], settings } as unknown as Instance;
   const fake = createFake({ instance });
   const account = (name: string) => {
     const id = fake.seed.account(name, { admin: name === 'admin' });
@@ -413,5 +421,189 @@ describe('closeFile, as the server closes one', () => {
     await new Promise((done) => setTimeout(done));
     stop();
     assert.deepEqual(heard, ['placement', 'reclaim']);
+  });
+});
+
+/** Every owner-only read and log source, with one row of each made before a move and one after it: the old player keeps the first, and the new one reads the second alone. */
+describe('a move, then every read, for both players', () => {
+  async function history() {
+    const w = world({ cardSettings: { ...testInstance.settings.cardSettings, 'wall.limit': 9000 }, modBots: { ...testInstance.settings.modBots, reportsPerDay: 3, reportPrice: 1 } });
+    const { fake, mask, theirs, giver, writer, other } = w;
+    const own = fake.seed.character(giver, 'Ownly', 'a');
+    const own2 = fake.seed.character(giver, 'Spare', 'a');
+    const mine = fake.seed.character(writer, 'Writerly', 'a');
+    const admin = w.account('admin');
+    const mod = fake.seed.staff('mod', 'Mod Bot', 'mod');
+    for (const a of [giver, writer, other]) fake.seed.cards(a, { splat: 20, typewriter: 9, lockback: 9, whodunnit: 9, blind: 9, wall: 9, 'face-off': 3 });
+    const at = <T,>(who: string, f: () => T): T => (fake.signInAs(who), f());
+    const must = async <T,>(who: string, answer: () => Promise<{ readonly ok: boolean }>): Promise<T> => {
+      fake.signInAs(who);
+      const a = (await answer()) as { ok: boolean; value: T; error?: string };
+      assert.ok(a.ok, a.error);
+      return a.value;
+    };
+    const card = async (who: string, name: string, by: string, post: string) => (await must<{ id: string }>(who, () => fake.playCard(name, by, post, {}, ''))).id;
+    const thread = (by: string) => fake.seed.thread('general', by, 'T', 'Words.');
+
+    /* A duel is settled first: its window has to be over before the move. */
+    const duelThread = thread(theirs);
+    const duelPost = fake.seed.post(duelThread.thread, mask, 'Duel me.');
+    fake.seed.settle({ at: fake.clock.now(), ledger: [] });
+    fake.seed.nextSettlementAt(fake.clock.now() + DAY);
+    fake.clock.advance(1000);
+    const fight = (await must<{ id: string }>(other, () => fake.playCard('face-off', theirs, mask, {}, '', 'character', duelPost))).id;
+    for (const sum of [0, 1]) {
+      fake.clock.advance(DAY);
+      fake.seed.settle({ at: fake.clock.now(), ledger: sum ? [{ character: theirs, reason: 'face.cheered', amount: 100 }] : [] });
+      fake.seed.nextSettlementAt(fake.clock.now() + DAY);
+    }
+    /* The loser's ban runs out. */
+    fake.clock.advance(4 * DAY);
+
+    /* One round of rows on what the mask's holder does and what is done to it. */
+    const round = async (holder: string, second: string) => {
+      const posted = thread(mask);
+      const elsewhere = thread(theirs);
+      const played = await card(other, 'splat', theirs, posted.act);
+      const excluded = await card(holder, 'splat', second, posted.act);
+      /* Plays of the mask itself: on its own post, and on its player's other character's. Neither was ever another player's. */
+      const onSelf = await card(holder, 'splat', mask, posted.act);
+      const outward = await card(holder, 'splat', mask, thread(second).act);
+      const written = await card(other, 'typewriter', theirs, posted.act);
+      fake.seed.text(written, posted.act, { text: 'Typed.' });
+      fake.signInAs(holder);
+      assert.ok((await fake.saveEffect(played, mask, { seen: 1 })).ok);
+      assert.ok((await fake.saveEffect(excluded, mask, { seen: 1 })).ok);
+      assert.ok((await fake.saveEffect(onSelf, mask, { seen: 1 })).ok);
+      const cast = await card(holder, 'splat', mask, elsewhere.act);
+      at(holder, () => fake.seed.cardEnd(cast));
+      const onWall = fake.seed.card(theirs, posted.act, 'wall');
+      const draw = async (who: string, by: string, on: string) => (await must<{ act: string; id: string }>(who, () => fake.draw(on, by, { strokes: [{ width: 0.01, points: [[0.1, 0.1]] }] }))).id;
+      const wallOn = await draw(other, theirs, onWall);
+      const theirWall = fake.seed.card(theirs, elsewhere.act, 'wall');
+      const drew = await draw(holder, mask, theirWall);
+      const award = fake.seed.award(mask, holder === giver ? 'first' : 'second', { by: 'admin' });
+      const infraction = fake.seed.infraction(fake.seed.visit(mod, posted.act));
+      const pollPost = fake.seed.post(elsewhere.thread, theirs, 'Vote.');
+      const draft = { question: 'Q?', options: ['a', 'b'], pick: 1, secret: false, lasts: { unit: 'day' as const, count: 7 } };
+      const ballot = fake.seed.ballot(mask, fake.seed.poll(pollPost, draft), [0]);
+      const askedPost = fake.seed.post(posted.thread, mask, 'My poll.');
+      const close = fake.seed.pollClose(fake.seed.poll(askedPost, draft));
+      /* A lockout on each side: the mask's own back springs, and another's back locks the mask. */
+      const trapThread = thread(mask);
+      fake.signInAs(holder);
+      assert.equal(error(await fake.setCard('lockback', mask, trapThread.act, {})), null);
+      await card(other, 'splat', theirs, trapThread.act);
+      const lockThread = thread(theirs);
+      fake.signInAs(other);
+      assert.equal(error(await fake.setCard('lockback', theirs, lockThread.act, {})), null);
+      await card(holder, 'splat', mask, lockThread.act);
+      const sprung = async (setter: string) => (await fake.characterActs(setter, ['spring'], { offset: 0, limit: 1 }))[0]!.id;
+      const springs = [await sprung(mask), await sprung(theirs)];
+      for (const spring of springs) assert.ok((await (fake.signInAs(admin), fake.reverseCard(spring))).ok);
+      const veiled = thread(mask);
+      await card(holder, 'whodunnit', mask, veiled.act);
+      const hidden = thread(mask);
+      await card(other, 'blind', theirs, hidden.act);
+      fake.seed.react(other, theirs, hidden.act, 'fire');
+      return { onSelf, outward, posted, elsewhere, trapThread, played, written, cast, wallOn, drew, award, infraction, ballot, close, springs, veiled, hidden, pollPost };
+    };
+
+    const before = await round(giver, own);
+    fake.clock.advance(60_000);
+    await move(w);
+    fake.clock.advance(60_000);
+    const after = await round(writer, mine);
+    return { w, own, own2, mine, before, after, fight, admin };
+  }
+
+  test('each log source and owner-only read', async () => {
+    const { w, before, after, fight } = await history();
+    const read = async (who: string, row: typeof before) => {
+      w.fake.signInAs(who);
+      const log = await w.fake.log(null);
+      const page = await w.fake.threadPage(row.elsewhere.thread, {}, null, []);
+      return {
+        playsOnMine: log.playsOnMine.some((p) => p.play === row.played),
+        ownPlays: log.playsOnMine.filter((p) => p.play === row.onSelf || p.play === row.outward).length,
+        writes: log.writes.some((x) => x.play === row.written),
+        saves: log.saves.map((x) => x.play).filter((p) => p === row.played),
+        ownSaved: log.saves.length,
+        endedCast: log.ended.some((e) => e.play === row.cast),
+        setterEnded: log.ended.some((e) => e.play === row.springs[0]),
+        lockedEnded: log.ended.some((e) => e.play === row.springs[1]),
+        walls: log.wallsDrawn!.some((x) => x.act === row.wallOn),
+        draws: log.draws!.some((x) => x.act === row.drew),
+        cosmetics: log.cosmetics.some((x) => x.id === row.award),
+        infractions: log.infractions.some((x) => x.infraction === row.infraction),
+        ballots: log.ballots!.some((x) => x.act === row.ballot),
+        pollCloses: log.pollCloses!.some((x) => x.act === row.close),
+        myBallots: page!.myBallots.some((x) => x.act === row.ballot),
+        veiled: (await w.fake.threadPage(row.veiled.thread, {}, null, []))!.veiled.length > 0,
+        totals: Object.keys((await w.fake.tallies([row.hidden.act]))[row.hidden.act]!).length > 0,
+        following: await w.fake.following(row.trapThread.thread),
+      };
+    };
+    const all = { playsOnMine: true, writes: true, endedCast: true, setterEnded: true, lockedEnded: true, walls: true, draws: true, cosmetics: true, infractions: true, ballots: true, pollCloses: true, myBallots: true, veiled: true, totals: true, following: true };
+    const none = Object.fromEntries(Object.keys(all).map((k) => [k, false]));
+    const saved = (row: typeof before) => ({ saves: [row.played], ownSaved: 1, ownPlays: 0 });
+    const unsaved = { saves: [], ownSaved: 1, ownPlays: 0 };
+    assert.deepEqual(await read(w.giver, before), { ...all, ...saved(before) }, 'the old player, the row before');
+    assert.deepEqual(await read(w.writer, before), { ...none, ...unsaved }, 'the new player, the row before');
+    assert.deepEqual(await read(w.giver, after), { ...none, ...unsaved }, 'the old player, the row after');
+    assert.deepEqual(await read(w.writer, after), { ...all, ...saved(after) }, 'the new player, the row after');
+    for (const [who, mine] of [[w.giver, true], [w.writer, false]] as const) {
+      w.fake.signInAs(who);
+      assert.equal((await w.fake.log(null)).duels?.some((d) => d.play === fight) ?? false, mine, 'duels');
+    }
+  });
+
+  test('a followed thread counts another player\'s post by the mask, by who held it then', async () => {
+    const { w, before, after } = await history();
+    const fresh = async (who: string) => {
+      w.fake.signInAs(who);
+      for (const t of [before.posted.thread, after.posted.thread]) assert.ok((await w.fake.follow(t, true)).ok);
+      return (await w.fake.followed()).map((f) => [f.thread, f.newPosts]).filter(([t]) => t === before.posted.thread || t === after.posted.thread);
+    };
+    /* Each of those threads is the mask's opener and its post under a poll: the other player's posts are the new ones. */
+    assert.deepEqual(await fresh(w.giver), [[after.posted.thread, 2]]);
+    assert.deepEqual(await fresh(w.writer), [[before.posted.thread, 2]]);
+  });
+
+  test('the day\'s reports and a quiz\'s one try are each player\'s own', async () => {
+    const w = world({ modBots: { ...testInstance.settings.modBots, reportsPerDay: 1, reportPrice: 1 } });
+    const own = w.fake.seed.character(w.giver, 'Ownly', 'a');
+    const mine = w.fake.seed.character(w.writer, 'Writerly', 'a');
+    const mod = w.fake.seed.staff('mod', 'Mod Bot', 'mod');
+    const post = () => w.fake.seed.thread('general', w.theirs, 'T', 'Words.').act;
+    const visit = w.fake.seed.visit(mod, post(), { challenge: { kind: 'quiz', question: 'Q?', choices: ['yes', 'no'], answer: 'yes' } });
+    w.fake.signInAs(w.giver);
+    assert.equal(error(await w.fake.fileReport(w.mask, post(), 'Rude.')), null);
+    assert.equal(error(await w.fake.intercept(w.mask, visit, 'no')), null);
+    tick(w);
+    await move(w);
+    w.fake.signInAs(w.writer);
+    assert.equal(await w.fake.reportsLeft(w.mask), 1);
+    assert.equal(error(await w.fake.fileReport(w.mask, post(), 'Rude.')), null);
+    assert.equal(await w.fake.reportsLeft(w.mask), 0);
+    assert.equal(error(await w.fake.intercept(mine, visit, 'no')), null);
+    w.fake.signInAs(w.giver);
+    assert.equal(error(await w.fake.intercept(own, visit, 'no')), 'you\'ve already answered this quiz with one of your characters');
+  });
+
+  test('an effect saved after the move is the new player\'s, though the card landed before it', async () => {
+    const { w, before } = await history();
+    w.fake.clock.advance(60_000);
+    w.fake.signInAs(w.writer);
+    assert.equal(error(await w.fake.saveEffect(before.played, w.mask, { seen: 2 })), null);
+    const saves = async (who: string) => (w.fake.signInAs(who), (await w.fake.log(null)).saves.map((x) => x.play).includes(before.played));
+    assert.equal(await saves(w.writer), true);
+    assert.equal(await saves(w.giver), false);
+  });
+
+  test('neither player reacts to their own old post with another character', async () => {
+    const { w, before, own2 } = await history();
+    w.fake.signInAs(w.giver);
+    assert.equal(error(await w.fake.react(before.posted.act, own2, 'fire')), 'your characters cannot react to each other');
   });
 });

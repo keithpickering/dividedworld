@@ -1529,7 +1529,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (!('at' in range)) return list(() => page((range.before ? from().lte(column, range.before) : from()).order(column, { ascending: false })).limit(range.limit));
       return every((start, end) => whole.reduce((q: Q, c) => q.order(c, { ascending: true }), from().eq(column, range.at)).range(start, end));
     };
-    const [ledgerRows, walletRows, cardRows, packRows, playRows, writeRows, drawRows, wallRows, saveRows, endRows, caughtRows, endedRows, infractionRows, banRows, duelRows, fallRows, groupMoveRows, reportRows, appealRows, cosmeticRows] = await Promise.all([
+    const [ledgerRows, walletRows, cardRows, packRows, playRows, writeRows, drawRows, wallRows, saveRows, endRows, caughtRows, endedRows, infractionRows, banRows, duelRows, fallRows, groupMoveRows, reportRows, appealRows, cosmeticRows, letterRows, poundViewRows] = await Promise.all([
       rows(() => client.from('my_ledger').select('settlement,starts_at,ends_at,character,reason,amount,shares_kept,params'), 'ends_at',
         (q) => q.order('character', { ascending: true }).order('reason', { ascending: true }), ['settlement', 'character', 'reason']),
       rows(() => client.from('my_wallet_events').select('settlement,kind,change,overflow,floored,balance_after,ref,at'), 'at', (q) => q, ['settlement', 'kind', 'ref', 'change', 'overflow', 'floored', 'balance_after']),
@@ -1563,13 +1563,12 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       rows(() => client.from('my_appeals').select('appeal,character,at,punishment,punishment_kind,post_seq,thread,verdict,ruled_at,points_delta,hearer_name,refund,ruling_act'), 'at', (q) => q, ['appeal']),
       /* What happened to the player's characters beside Aura (0213): a find, an admin's gear, a trophy given or taken back, a belt lost; the caller's own rows alone. */
       rows(() => client.from('my_cosmetic_log').select('kind,id,at,character,outcome,item,text,copies,trophy,name,by,by_name,season,place,line,to_name'), 'at', (q) => q, ['kind', 'id']),
+      /* The caller's letters to the Pound and what became of the characters they gave up (0555), in log_page's order; a letter's words are never asked for. */
+      poundLit ? rows(() => client.from('my_letters').select('letter,character,name,class,price,at,closes_at,ruled_at,outcome,refunded'), 'at', (q) => q.order('letter', { ascending: true }), ['letter']) : Promise.resolve([]),
+      poundLit ? rows(() => client.from('my_pound').select('act,kind,character,name,at,why'), 'at',
+        (q) => q.order('act', { ascending: true }).order('kind', { ascending: true }).order('character', { ascending: true }), ['act', 'kind', 'character']) : Promise.resolve([]),
     ]);
-    /* The caller's letters to the Pound and what became of the characters they gave up (0555), in log_page's order; a letter's words are never asked for. */
-    const pound = !poundLit ? {} : await Promise.all([
-      rows(() => client.from('my_letters').select('letter,character,name,class,price,at,closes_at,ruled_at,outcome,refunded'), 'at', (q) => q.order('letter', { ascending: true }), ['letter']),
-      rows(() => client.from('my_pound').select('act,kind,character,name,at,why'), 'at',
-        (q) => q.order('act', { ascending: true }).order('kind', { ascending: true }).order('character', { ascending: true }), ['act', 'kind', 'character']),
-    ]).then(([letters, rest]) => ({ letters, pound: rest }));
+    const pound = !poundLit ? {} : { letters: letterRows, pound: poundViewRows };
     const ids = [...new Set(ledgerRows.map((r) => num(r['settlement'])))];
     /* Paged within each chunk of settlements, then merged in the read's own order. A settlement's rows all come from
        one chunk, already in the server's order (its collation for the text keys), so the merge is a stable sort
