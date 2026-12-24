@@ -41,7 +41,7 @@ import { useWindow } from '../frame/window.tsx';
 import { useBoard } from '../glass/useBoard.ts';
 import type { Act, Answer, Id } from '../data/api.ts';
 import { PlayForm } from './PlayForm.tsx';
-import { writeLeft } from './left-form.ts';
+import { holds, readLeft, saysOf, writeLeft } from './left-form.ts';
 import { leftWords, whereOf, type PlayFailure } from './left-words.ts';
 import { NO_NOTICES, type Notice } from '../alerts/Toasts.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
@@ -465,8 +465,13 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
             if (owner === null || accountNow.current !== owner) return;
             /* A form is left once, with one play out, so its opening names its notice. */
             const id = `play-${form.opening}`;
-            const kept = writeLeft(key, held) ? key : null;
-            setUntoldHeld((was) => [...was, { id, for: owner, card: form.card, where: whereOf(form.target), failure, kept }]);
+            /* A form left with nothing in it takes nothing away. One with words of its own takes the place of another's, whose notice then no longer says they are kept. */
+            const before = readLeft(key);
+            const same = before !== null && held !== null && saysOf(before) === saysOf(held);
+            /* The same words typed again there are still those an earlier play may have posted. */
+            const kept = held !== null && holds(held) && writeLeft(key, same ? { ...held, doubt: held.doubt ?? before.doubt } : held) ? key : null;
+            const replaced = kept !== null && !same;
+            setUntoldHeld((was) => [...(replaced ? was.map((u) => (u.kept === key ? { ...u, kept: null } : u)) : was), { id, for: owner, card: form.card, where: whereOf(form.target), failure, kept }]);
           }}
           onForgot={(key) => setUntoldHeld((was) => (was.some((u) => u.kept === key) ? was.map((u) => (u.kept === key ? { ...u, kept: null } : u)) : was))}
           onPlayed={() => {

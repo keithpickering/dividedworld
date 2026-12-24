@@ -3,8 +3,9 @@
  * draft, kept as the thread's reply draft is (composer/draft.ts) and under the same prefix: on this device alone and never sent, past a reload, for one
  * account and the mask that played, with no time limit; the account's sign-out clears it with the reply drafts (`clearDrafts`).
  *
- * Its ways out: its play lands, the player clears it (the form's Clear, or by emptying what came back), or the sign-out. A play whose answer never came may still have landed,
- * so its draft remembers the plays that were on the target when it was looked for (`doubt`), and one of the mask's there since is that play (`landedSince`): the words are not put back.
+ * Its ways out: its play lands, the player clears it (the form's Clear, or by emptying what came back), or the sign-out. A play whose answer never came may still have landed, so its draft
+ * remembers what was sent and the plays that were on the target when it was looked for (`Doubt`), and one of the mask's there since is that play (`landedSince`). Only the words that landed go
+ * with it (`wentWith`): any changed since, or that another play may have carried, are put back, and the form says that play did land.
  */
 import { castOnPost, cuttable, giftChoices, giftHand, withheld, type CardEffect, type CardRules, type CardTarget, type Gift } from '../../rules/cards.ts';
 import type { Settings } from '../../rules/types.ts';
@@ -15,6 +16,16 @@ import { noConditions, type ConditionsDraft } from './SetConditions.tsx';
 import type { CardPlay } from './types.ts';
 
 type Config = Readonly<Record<string, unknown>>;
+
+/** A play that may have landed: no answer came, or none has yet. */
+export interface Doubt {
+  /** The plays on the target when it was looked for and not found, or at its press. */
+  readonly plays: readonly Id[];
+  /** What it carried (`saysOf`); null where that cannot be told, or where its landing is known and the words were played again since. */
+  readonly said: string | null;
+  /** The press it came of, told from any other: an answer ends the doubt in its own play alone. */
+  readonly press: string;
+}
 
 export interface LeftForm {
   readonly message: string;
@@ -28,8 +39,8 @@ export interface LeftForm {
   /** The thread a board card is written in, where the player picked it. */
   readonly thread: ChosenThread | null;
   readonly faceDown: boolean;
-  /** The plays on the target when a play with no answer was looked for and not found, or when these words were last played and no answer has come yet; null when it is known not to have landed. */
-  readonly doubt: readonly Id[] | null;
+  /** The play of it that may have landed; null when none can have. */
+  readonly doubt: Doubt | null;
 }
 
 /** One card on one target, by one mask of one account. `draftKey`'s prefix is what the sign-out clears. */
@@ -46,9 +57,19 @@ export const sameSettings = (a: Config | undefined, b: Config | undefined): bool
   return said(a) === said(b);
 };
 
+/** A value with its keys in one order and nothing blank in it, so two that say the same are written the same. */
+const plain = (v: unknown): unknown => (Array.isArray(v) ? v.map(plain) : isObject(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => !blank(x)).sort(([x], [y]) => (x < y ? -1 : 1)).map(([k, x]) => [k, plain(x)])) : v);
+/** All the player put in it, as one string: whether two forms hold the same is whether these are equal. */
+export const saysOf = (f: LeftForm): string => JSON.stringify(plain({ message: f.message.trim(), reply: f.reply.trim(), config: f.config, gift: f.gift, when: f.when, thread: f.thread }));
+
 /** Whether the player put anything in it. */
 export const holds = (f: LeftForm): boolean => f.message.trim() !== '' || f.reply.trim() !== '' || !blank(f.config) || f.gift !== null || f.thread !== null
   || f.when.says.trim() !== '' || f.when.passage.trim() !== '' || f.when.mode !== 'anyone' || f.when.who.length > 0;
+
+function doubtOf(v: unknown): Doubt | null {
+  if (!isObject(v) || !Array.isArray(v.plays)) return null;
+  return { plays: v.plays.filter((p): p is Id => typeof p === 'string'), said: typeof v.said === 'string' ? v.said : null, press: text(v.press) };
+}
 
 function giftOf(v: unknown): Gift | null {
   if (!isObject(v)) return null;
@@ -70,7 +91,7 @@ export function readLeft(key: string): LeftForm | null {
     const thread = isObject(v.thread) && typeof v.thread.id === 'string' && typeof v.thread.title === 'string' ? { id: v.thread.id, title: v.thread.title } : null;
     const form: LeftForm = {
       message: text(v.message), reply: text(v.reply), ...(isObject(v.config) ? { config: v.config } : {}), ...(isObject(v.configAtOpen) ? { configAtOpen: v.configAtOpen } : {}), gift: giftOf(v.gift), when: whenOf(v.when), thread,
-      faceDown: v.faceDown === true, doubt: Array.isArray(v.doubt) ? v.doubt.filter((d): d is Id => typeof d === 'string') : null,
+      faceDown: v.faceDown === true, doubt: doubtOf(v.doubt),
     };
     return holds(form) ? form : null;
   } catch { return null; }
@@ -89,22 +110,32 @@ export function clearLeft(key: string): void {
   try { globalThis.localStorage?.removeItem(key); } catch { /* nothing kept, nothing to clear */ }
 }
 
-/** Another play by this mask landed here, with words of its own: it is not one in doubt, whichever card that was, since a back names no card. */
-export function notTheOne(account: Id, mask: Id, target: Id, play: Id): void {
+/** Another play by this mask landed here, with words of its own: it is not one in doubt, whichever card that was, since a back names no card. `but` is a draft whose play it was. */
+export function notTheOne(account: Id, mask: Id, target: Id, play: Id, but: string | null = null): void {
   let keys: string[] = [];
   try { keys = Object.keys(globalThis.localStorage ?? {}); } catch { /* nothing kept */ }
   for (const key of keys) {
-    if (!key.startsWith(draftKey(account, `play:${mask}:`)) || !key.endsWith(`:${target}`)) continue;
+    if (key === but || !key.startsWith(draftKey(account, `play:${mask}:`)) || !key.endsWith(`:${target}`)) continue;
     const kept = readLeft(key);
-    if (kept?.doubt) writeLeft(key, { ...kept, doubt: [...kept.doubt, play] });
+    if (kept?.doubt) writeLeft(key, { ...kept, doubt: { ...kept.doubt, plays: [...kept.doubt.plays, play] } });
   }
 }
 
 /** Whether the play in doubt is on the target after all: a play by the mask, of this card or a back (which names no card), that was not there then. A reply a trap caught was not posted, so its words are still to be used. */
 export function landedSince(form: LeftForm, plays: readonly CardPlay[], card: CardRules, mask: Id): boolean {
   const { doubt } = form;
-  return doubt !== null && plays.some((p) => p.caster === mask && (form.faceDown && p.faceDown === true || p.card === card.key) && !doubt.includes(p.id) && !(card.replies === true && p.caught !== undefined));
+  return doubt !== null && plays.some((p) => p.caster === mask && (form.faceDown && p.faceDown === true || p.card === card.key) && !doubt.plays.includes(p.id) && !(card.replies === true && p.caught !== undefined));
 }
+
+/** Whether what it holds landed with the play in doubt: that play is there (`landedSince`), and it carried exactly this. */
+export const wentWith = (form: LeftForm, plays: readonly CardPlay[], card: CardRules, mask: Id): boolean => landedSince(form, plays, card, mask) && saysOf(form) === form.doubt?.said;
+
+/** The doubt a play leaves once it is refused or caught: the one there was before it. Where that older play is on the target by now, the words were played again since, so they are no longer its to take. */
+export const doubtAfter = (form: LeftForm, plays: readonly CardPlay[], card: CardRules, mask: Id): Doubt | null => (form.doubt !== null && landedSince(form, plays, card, mask) ? { ...form.doubt, said: null } : form.doubt);
+
+/** The doubt in a play of this form that carried `sent`. An older one still in doubt that carried something else leaves two that may turn up, and nothing says which one did. */
+export const doubtIn = (form: LeftForm, sent: string, plays: readonly CardPlay[], card: CardRules, mask: Id): Doubt =>
+  ({ plays: plays.map((p) => p.id), said: form.doubt === null || form.doubt.said === sent || landedSince(form, plays, card, mask) ? sent : null, press: Math.random().toString(36).slice(2) });
 
 /** What a choice is measured against: the target and the hand as they are now. */
 export interface Now {

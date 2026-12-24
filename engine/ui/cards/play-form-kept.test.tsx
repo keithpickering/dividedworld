@@ -470,6 +470,149 @@ describe('its ways out', () => {
     expect(next.queryByText('The server says no.')).toBeNull();
   });
 
+  const LANDED = `${BACK} That play did land, so playing this makes a second one.`;
+  /* The final review's F1: what is kept after a refusal is never taken for the older play that landed. */
+  test.each([['edited', ' and more'], ['as it was', '']])('the lost play turns up, the words are played again %s and refused: they are kept, and it says that play did land', async (_how, more) => {
+    const { p, later } = await left('landed later');
+    const next = await open(p, 'ink', 'theirs');
+    await later();
+    expect(back(next)).toBe(LANDED);
+    if (more) await p.user.type(message(next), more);
+    await playAndLeave(p, next, 'refused');
+    expect(detail().at(-1)).toMatch(/What you filled in is kept\.$/u);
+    const third = await open(p, 'ink', 'theirs');
+    expect(message(third)).toHaveValue(`nice try${more}`);
+    expect(back(third)).toBe(LANDED);
+  });
+
+  test('a form that was never answered while it was open, whose play lands before the next is refused: the later words are kept', async () => {
+    const p = await page();
+    const form = await open(p, 'ink', 'theirs');
+    await p.user.type(message(form), 'nice try');
+    const real = p.fake.playCard.bind(p.fake);
+    let sent: Parameters<typeof real> | null = null;
+    vi.spyOn(p.fake, 'playCard').mockImplementationOnce(async (...args) => { sent = args; throw new Error('lost'); });
+    await p.user.click(form.getByRole('button', { name: 'Play as Pipewrench' }));
+    await form.findByText(/No answer came back/u);
+    const late = await real(...sent!);
+    if (!late.ok) throw new Error(late.error);
+    await act(async () => { p.plays.add([late.value]); });
+    await p.user.type(message(form), ' and more');
+    await playAndLeave(p, form, 'refused');
+    expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('nice try and more');
+  });
+
+  test('words changed after a lost play are not dropped with it when it turns up: they are back, and it says that play did land', async () => {
+    const { p, later } = await left('landed later');
+    const next = await open(p, 'ink', 'theirs');
+    await p.user.type(message(next), ' and more');
+    await shut(p);
+    await later();
+    const third = await open(p, 'ink', 'theirs');
+    expect(message(third)).toHaveValue('nice try and more');
+    expect(back(third)).toBe(LANDED);
+    await shut(p);
+    expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('nice try and more');
+  });
+
+  test('two plays never answered, with other words each: one turning up does not drop the other\'s', async () => {
+    const { p, later } = await left('landed later');
+    const next = await open(p, 'ink', 'theirs');
+    await p.user.type(message(next), ' and more');
+    await playAndLeave(p, next, 'unanswered');
+    await later();
+    const third = await open(p, 'ink', 'theirs');
+    expect(message(third)).toHaveValue('nice try and more');
+    expect(back(third)).toBe(LANDED);
+  });
+
+  /* The final review's F2. */
+  test('an empty form of the card there, refused after it, does not take the words away', async () => {
+    const p = await page();
+    const first = await open(p, 'ink', 'theirs');
+    await p.user.type(message(first), 'a long message');
+    let second!: Form;
+    await playAndLeave(p, first, 'refused', async () => { second = await open(p, 'ink', 'theirs'); });
+    await playAndLeave(p, second, 'refused');
+    expect(detail()).toEqual(['You still have the card. The server says no. What you filled in is kept.', 'You still have the card. The server says no.']);
+    expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('a long message');
+  });
+
+  test('a later form\'s own words take their place, and the first notice no longer says they are kept', async () => {
+    const p = await page();
+    const first = await open(p, 'ink', 'theirs');
+    await p.user.type(message(first), 'first words');
+    let second!: Form;
+    await playAndLeave(p, first, 'refused', async () => { second = await open(p, 'ink', 'theirs'); });
+    await p.user.type(message(second), 'second words');
+    await playAndLeave(p, second, 'refused');
+    expect(detail()).toEqual(['You still have the card. The server says no.', 'You still have the card. The server says no. What you filled in is kept.']);
+    expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('second words');
+  });
+
+  test('the same words typed again in a later form, and refused, are still in doubt from the first play', async () => {
+    const p = await page();
+    const first = await open(p, 'ink', 'theirs');
+    await p.user.type(message(first), 'nice try');
+    let second!: Form;
+    const later = await playAndLeave(p, first, 'landed later', async () => { second = await open(p, 'ink', 'theirs'); });
+    await p.user.type(message(second), 'nice try');
+    await playAndLeave(p, second, 'refused');
+    const third = await open(p, 'ink', 'theirs');
+    expect(message(third)).toHaveValue('nice try');
+    expect(back(third)).toMatch(/may have landed\.$/u);
+    await later();
+    expect(back(third)).toBe(LANDED);
+  });
+
+  /* What was back is played again and left, then opened and changed before the answer. */
+  test.each<[End, string]>([['refused', BACK], ['landed', LANDED]])('a change made while it is being played again is kept, %s', async (end, line) => {
+    const { p } = await left();
+    await playAndLeave(p, await open(p, 'ink', 'theirs'), end, async () => {
+      await p.user.type(message(await open(p, 'ink', 'theirs')), ' and more');
+      await shut(p);
+    });
+    const third = await open(p, 'ink', 'theirs');
+    expect(message(third)).toHaveValue('nice try and more');
+    expect(back(third)).toBe(line);
+  });
+
+  test.each<[string, string, End]>([['changed, the first refused', ' and more', 'refused'], ['the same, the first refused', '', 'refused'], ['changed, the first unanswered', ' and more', 'unanswered']])('played twice more, %s: the last is still in doubt after a reload', async (_how, more, end) => {
+    const { p } = await left();
+    await playAndLeave(p, await open(p, 'ink', 'theirs'), end, async () => {
+      const next = await open(p, 'ink', 'theirs');
+      if (more) await p.user.type(message(next), more);
+      vi.spyOn(p.fake, 'playCard').mockImplementationOnce(() => new Promise(() => {}));
+      await p.user.click(next.getByRole('button', { name: 'Play as Pipewrench' }));
+      await shut(p);
+    });
+    await p.reload();
+    const last = await open(p, 'ink', 'theirs');
+    expect(message(last)).toHaveValue(`nice try${more}`);
+    expect(back(last)).toMatch(/may have landed\.$/u);
+  });
+
+  test('changed in another tab that did not know it was being played again, and never answered: it is in doubt', async () => {
+    const { p } = await left();
+    await playAndLeave(p, await open(p, 'ink', 'theirs'), 'unanswered', async () => {
+      const [key] = drafts();
+      localStorage.setItem(key!, JSON.stringify({ ...JSON.parse(localStorage.getItem(key!)!), message: 'nice try, there', doubt: null }));
+    });
+    const next = await open(p, 'ink', 'theirs');
+    expect(message(next)).toHaveValue('nice try, there');
+    expect(back(next)).toMatch(/may have landed\.$/u);
+  });
+
+  test('cleared while it is being played again, it does not come back with the refusal', async () => {
+    const { p } = await left();
+    await playAndLeave(p, await open(p, 'ink', 'theirs'), 'refused', async () => {
+      await p.user.click((await open(p, 'ink', 'theirs')).getByRole('button', { name: 'Clear' }));
+      await shut(p);
+    });
+    expect(detail().at(-1)).toBe('You still have the card. The server says no.');
+    expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('');
+  });
+
   test('a play of the same card there with words of its own does not take them', async () => {
     const p = await page();
     const first = await open(p, 'ink', 'theirs');

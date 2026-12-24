@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { landsOn, ok, refuse, type CardEffect, type CardRules, type CardTarget } from '../../rules/cards.ts';
 import { clearDrafts } from '../composer/draft.ts';
 import { testInstance } from '../test-world.tsx';
-import { asItFits, holds, landedSince, leftKey, notTheOne, readLeft, sameSettings, writeLeft, type LeftForm, type Now } from './left-form.ts';
+import { asItFits, doubtAfter, doubtIn, holds, landedSince, leftKey, notTheOne, readLeft, sameSettings, saysOf, wentWith, writeLeft, type LeftForm, type Now } from './left-form.ts';
 import { noConditions } from './SetConditions.tsx';
 import type { CardPlay } from './types.ts';
 
@@ -32,7 +32,7 @@ describe('kept on the device', () => {
   test('all of it comes back as it was', () => {
     const full: LeftForm = {
       message: 'a', reply: 'b', config: { phrase: 'c' }, configAtOpen: { color: 'pink' }, gift: { kind: 'card', card: 'note', config: { x: 1 }, how: 'spring' }, when: { says: 'd', passage: 'e', mode: 'except', who: [{ id: 'g', name: 'Gloomba' }] },
-      thread: { id: 't', title: 'T' }, faceDown: true, doubt: ['x'],
+      thread: { id: 't', title: 'T' }, faceDown: true, doubt: { plays: ['x'], said: 'y', press: 'p' },
     };
     expect(writeLeft(KEY, full)).toBe(true);
     expect(readLeft(KEY)).toEqual(full);
@@ -61,13 +61,15 @@ describe('kept on the device', () => {
   });
 
   test('a play in doubt that is no id is left out', () => {
-    localStorage.setItem(KEY, JSON.stringify({ ...empty, message: 'a', doubt: ['x', 7, null] }));
-    expect(readLeft(KEY)?.doubt).toEqual(['x']);
+    localStorage.setItem(KEY, JSON.stringify({ ...empty, message: 'a', doubt: { plays: ['x', 7, null], said: 7, press: 7 } }));
+    expect(readLeft(KEY)?.doubt).toEqual({ plays: ['x'], said: null, press: '' });
+    localStorage.setItem(KEY, JSON.stringify({ ...empty, message: 'a', doubt: { said: 'a' } }));
+    expect(readLeft(KEY)?.doubt).toBeNull();
   });
 
   test('one that holds nothing clears what was there', () => {
     writeLeft(KEY, { ...empty, message: 'a' });
-    expect(writeLeft(KEY, { ...empty, message: ' ', config: { phrase: '', cues: [''] }, faceDown: true, doubt: ['x'] })).toBe(false);
+    expect(writeLeft(KEY, { ...empty, message: ' ', config: { phrase: '', cues: [''] }, faceDown: true, doubt: { plays: ['x'], said: null, press: 'p' } })).toBe(false);
     expect(localStorage).toHaveLength(0);
   });
 
@@ -84,7 +86,7 @@ test.each([
 
 describe('a play in doubt that landed', () => {
   const play = (more: Partial<CardPlay>) => ({ id: 'n1', card: 'note', caster: 'm1', ...more }) as CardPlay;
-  const unsure: LeftForm = { ...empty, message: 'a', doubt: ['old'] };
+  const unsure: LeftForm = { ...empty, message: 'a', doubt: { plays: ['old'], said: null, press: 'p' } };
   test.each<[string, Partial<LeftForm>, Partial<CardPlay>, CardRules, boolean]>([
     ['the mask\'s own play of the card', {}, {}, note, true],
     ['one that was there before', {}, { id: 'old' }, note, false],
@@ -98,15 +100,44 @@ describe('a play in doubt that landed', () => {
     ['caught, for a card that replies', {}, { caught: 's' }, { ...note, replies: true }, false],
   ])('%s', (_what, form, p, rules, landed) => { expect(landedSince({ ...unsure, ...form }, [play(p)], rules, 'm1')).toBe(landed); });
 
+  const sent = saysOf(unsure);
+  const there = [play({})];
+  test('it takes with it only what it carried', () => {
+    expect(wentWith({ ...unsure, doubt: { plays: ['old'], said: sent, press: 'p' } }, there, note, 'm1')).toBe(true);
+    expect(wentWith({ ...unsure, doubt: { plays: ['old'], said: sent, press: 'p' } }, [], note, 'm1')).toBe(false);
+    expect(wentWith({ ...unsure, message: 'b', doubt: { plays: ['old'], said: sent, press: 'p' } }, there, note, 'm1')).toBe(false);
+    expect(wentWith(unsure, there, note, 'm1')).toBe(false);
+  });
+
+  test('a later play refused leaves the doubt as it was, and what is kept is no longer its to take once it is there', () => {
+    const doubt = { plays: ['old'], said: sent, press: 'p' };
+    expect(doubtAfter({ ...unsure, doubt }, [], note, 'm1')).toEqual(doubt);
+    expect(doubtAfter({ ...unsure, doubt }, there, note, 'm1')).toEqual({ plays: ['old'], said: null, press: 'p' });
+    expect(doubtAfter({ ...unsure, doubt: null }, there, note, 'm1')).toBeNull();
+  });
+
+  test('a later play in doubt too is known by what it carried, unless an older one that carried something else may still turn up', () => {
+    const other = { plays: ['old'], said: 'other', press: 'p' };
+    expect(doubtIn({ ...unsure, doubt: null }, sent, there, note, 'm1')).toEqual({ plays: ['n1'], said: sent, press: expect.not.stringMatching(/^p?$/u) });
+    expect(doubtIn({ ...unsure, doubt: { ...other, said: sent } }, sent, [], note, 'm1')).toEqual({ plays: [], said: sent, press: expect.not.stringMatching(/^p?$/u) });
+    expect(doubtIn({ ...unsure, doubt: other }, sent, [], note, 'm1')).toEqual({ plays: [], said: null, press: expect.not.stringMatching(/^p?$/u) });
+    expect(doubtIn({ ...unsure, doubt: other }, sent, there, note, 'm1')).toEqual({ plays: ['n1'], said: sent, press: expect.not.stringMatching(/^p?$/u) });
+  });
+
+  test('two forms say the same whatever the order of their settings, the spaces around the words, and how they would be played', () => {
+    expect(saysOf({ ...unsure, message: ' a ', config: { b: '', y: 1, x: [{ q: 1, p: 2 }] }, faceDown: true })).toBe(saysOf({ ...unsure, config: { x: [{ p: 2, q: 1 }], y: 1 }, doubt: null }));
+    for (const more of [{ message: 'b' }, { reply: 'b' }, { config: { x: 1 } }, { gift: { kind: 'gear', gear: 'hat' } }, { thread: { id: 't', title: 'T' } }, { when: { ...noConditions, says: 'b' } }] as Partial<LeftForm>[]) expect(saysOf({ ...unsure, ...more })).not.toBe(sent);
+  });
+
   test('another play by the mask is told apart, and one in no doubt is left as it is', () => {
     writeLeft(KEY, unsure);
     const others = [leftKey('a1', 'm2', 'note', 'p1'), leftKey('a1', 'm1', 'note', 'p2'), leftKey('a2', 'm1', 'note', 'p1')];
     const sameMask = leftKey('a1', 'm1', 'shield', 'p1');
     for (const key of [...others, sameMask]) writeLeft(key, unsure);
     notTheOne('a1', 'm1', 'p1', 'n1');
-    expect(readLeft(KEY)!.doubt).toEqual(['old', 'n1']);
-    expect(readLeft(sameMask)!.doubt).toEqual(['old', 'n1']);
-    for (const key of others) expect(readLeft(key)!.doubt).toEqual(['old']);
+    expect(readLeft(KEY)!.doubt!.plays).toEqual(['old', 'n1']);
+    expect(readLeft(sameMask)!.doubt!.plays).toEqual(['old', 'n1']);
+    for (const key of others) expect(readLeft(key)!.doubt!.plays).toEqual(['old']);
     writeLeft(KEY, { ...unsure, doubt: null });
     notTheOne('a1', 'm1', 'p1', 'n1');
     expect(readLeft(KEY)!.doubt).toBeNull();
