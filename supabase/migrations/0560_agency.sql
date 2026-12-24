@@ -953,13 +953,13 @@ language sql stable security definer set search_path = public, pg_temp as $$
     from readings x
     cross join lateral regexp_matches(x.reading, '((?:(?![\u24B6-\u24E9\U0001F130-\U0001F189])[[:alnum:]\u0300-\u036F])+|.)', 'g') with ordinality m(found, n)
   ),
-  -- name_skeleton costs milliseconds a call, so it is called for a couple of hundred characters at a time and never once a piece: a fold works a character at a time, so a piece's key is its characters' folds put
+  -- name_skeleton costs milliseconds a call, so it is called for fifty characters at a time (a longer text costs more a character) and never once a piece: a fold works a character at a time, so a piece's key is its characters' folds put
   -- together. A newline, which no reading and no name holds, keeps them apart.
   folded as materialized (
     select u.ch, coalesce(u.key, '') as key
     from (
       select array_agg(d.ch order by d.ch) as chs, string_agg(d.ch, E'\n' order by d.ch) as joined
-      from (select c.ch, (row_number() over () - 1) / 200 as chunk from (select distinct s.ch from readings x cross join lateral string_to_table(x.reading, null) s(ch)) c) d
+      from (select c.ch, (row_number() over () - 1) / 50 as chunk from (select distinct s.ch from readings x cross join lateral string_to_table(x.reading, null) s(ch)) c) d
       group by d.chunk
     ) g
     cross join lateral unnest(g.chs, string_to_array(name_skeleton(g.joined), E'\n')) u(ch, key)
