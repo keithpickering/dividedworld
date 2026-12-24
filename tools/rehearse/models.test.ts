@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CassetteMiss, rehearsalFetch, rehearsalModels, type Mode } from './models.ts';
-import { AnswerRejected, SchemaRefused } from '../../supabase/functions/_shared/models/index.ts';
+import { AnswerLost, AnswerRejected, SchemaRefused } from '../../supabase/functions/_shared/models/index.ts';
 import type { ModelCallRow } from '../../supabase/functions/_shared/models/ledger.ts';
 import type { ChatRequest, CompletionRequest, Models } from '../../engine/system/model.ts';
 
@@ -14,7 +14,7 @@ const completion: CompletionRequest = { duty: 'chatter', prompt: 'say', temperat
 const dir = (): string => mkdtempSync(join(tmpdir(), 'cassette-'));
 
 /** A fake of the real factory: counts live calls, writes a row through the record it was given, and costs 2 dollars a call. */
-function fakeLive(behavior: { reject?: boolean } = {}) {
+function fakeLive(behavior: { reject?: boolean; lose?: boolean } = {}) {
   const calls: string[] = [];
   const factory = ((_env: unknown, record: (row: ModelCallRow) => Promise<void>): Models => {
     const row = (duty: string, outcome: ModelCallRow['outcome'], predicate: string | null): ModelCallRow => ({
@@ -25,6 +25,7 @@ function fakeLive(behavior: { reject?: boolean } = {}) {
       async chat(r) {
         calls.push(r.duty);
         if (behavior.reject) { await record(row(r.duty, 'rejected', 'validJson')); throw new AnswerRejected('the answer is not JSON', 'validJson'); }
+        if (behavior.lose) { await record(row(r.duty, 'rejected', 'answerArrived')); throw new AnswerLost(); }
         await record(row(r.duty, 'ok', null));
         return { value: { words: 'live' }, usage: { inputTokens: 10, outputTokens: 5 }, provider: 'anthropic', model: 'big-model', trims: [], retries: 0, costMicrodollars: 2_000_000 };
       },
@@ -115,6 +116,14 @@ test('a rejection is saved, and a replay rethrows AnswerRejected with its predic
   assert.equal(again.rows[0]!.outcome, 'rejected');
   assert.equal(again.rows[0]!.predicate, 'validJson');
   assert.ok(again.made.calls[0]!.error);
+});
+
+test('an answer that broke off is not saved, so the next run asks live again', async () => {
+  const d = dir();
+  await assert.rejects(() => setup('record', d, fakeLive({ lose: true })).m.chat(chat), AnswerLost);
+  assert.deepEqual(readdirSync(d), []);
+  const again = setup('record', d);
+  assert.deepEqual((await again.m.chat(chat)).value, { words: 'live' });
 });
 
 test('stub never calls live: chat gets the least answer, complete fails as production does with no completions server, both priced at zero under provider stub', async () => {

@@ -104,6 +104,25 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   align-items: center;
 }
 
+/*
+ * Under a rewind the tape lies on the whole panel (`.kb-glass-overlay-over`, glass/shell.css) and its read-out stands in the title bar (`.kb-hold-line`), which must be read over it. A sticky bar, a flex item's `z-index` and the cut on what scrolls each make a layer the
+ * line could not rise out of, so here the bar stands still and unlayered, with no ground of its own, and the part is not cut: the view's post scrolls in `.kb-hold-scroll`, so nothing runs under the bar, and the box's own clip still cuts the corners.
+ */
+.kb-hold-view:has(.kb-hold-line) > .kb-glass-dialog-scroll {
+  clip-path: none;
+}
+
+.kb-hold-view:has(.kb-hold-line) .kb-glass-dialog-bar {
+  position: static;
+  z-index: auto;
+  background: none;
+}
+
+/* Where the bar is short of room the read-out gives way, its date first (fold.css), and never the title. */
+.kb-hold-view:has(.kb-hold-line) .kb-glass-dialog-bar > .kb-glass-dialog-head {
+  flex-shrink: 0;
+}
+
 /* The card's tag, in the view's bar: the caster's words on skewed glass, as on the post. */
 .kb-hold-tag {
   margin: 0;
@@ -338,6 +357,21 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 
   .kb-hold-view .kb-glass-dialog-bar > .kb-glass-dialog-head {
     margin-right: max(0px, calc(var(--kb-cut) + var(--kb-dialog-chamfer-clear) - var(--kb-dialog-pad-x) - var(--kb-dialog-bar-top)));
+  }
+
+  /* Under a rewind the tag and the read-out share the bar's second row, the read-out at its right (the mock-up's place), and each has a row of its own where both do not fit. */
+  .kb-hold-view:has(.kb-hold-line) .kb-glass-dialog-bar {
+    flex-flow: row wrap;
+    align-items: center;
+  }
+
+  .kb-hold-view:has(.kb-hold-line) .kb-glass-dialog-bar > .kb-glass-dialog-head {
+    flex: 0 1 100%;
+  }
+
+  .kb-hold-view:has(.kb-hold-line) .kb-hold-line {
+    order: 1;
+    margin-left: auto;
   }
 
   .kb-hold-tag {

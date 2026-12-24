@@ -2,31 +2,31 @@
  "pointer": {
   "words": {
    "left": 333.859375,
-   "top": 246.1875,
+   "top": 246.4375,
    "right": 487.5625,
-   "bottom": 264.1875
+   "bottom": 264.4375
   },
   "boo": {
    "x": 531.7497253417969,
-   "y": 220.1875,
+   "y": 220.4375,
    "on": true
   },
   "rest": {
    "x": 392.2665625,
-   "y": 193
+   "y": 194
   }
  },
  "splotched": {
   "one": 347,
-  "all": 2128
+  "all": 1598
  },
  "id": "02-kick-me",
  "seed": "02-kick-me",
- "frames": 1007,
+ "frames": 1176,
  "fps": 60,
- "length": 16.783333333333335,
- "peak": 0.8294,
- "wall": 262.5,
+ "length": 19.6,
+ "peak": 0.8688,
+ "wall": 364.2,
  "stills": [
   {
    "n": 1,
@@ -43,31 +43,31 @@
   {
    "n": 3,
    "label": "booed and groaned: the sign splotched",
-   "t": 11.2,
+   "t": 10.967,
    "file": ".runs/deck/stills/02-kick-me-3.png"
   },
   {
    "n": 4,
    "label": "boot print 1",
-   "t": 12.317,
+   "t": 13.1,
    "file": ".runs/deck/stills/02-kick-me-4.png"
   },
   {
    "n": 5,
    "label": "boot print 2",
-   "t": 13.433,
+   "t": 15.233,
    "file": ".runs/deck/stills/02-kick-me-5.png"
   },
   {
    "n": 6,
    "label": "boot print 3",
-   "t": 15.283,
+   "t": 18.1,
    "file": ".runs/deck/stills/02-kick-me-6.png"
   },
   {
    "n": 7,
    "label": "the sign with three boot prints",
-   "t": 15.883,
+   "t": 18.7,
    "file": ".runs/deck/stills/02-kick-me-7.png"
   }
  ],
@@ -135,52 +135,57 @@
   {
    "label": "their splotches are on the sign",
    "ok": true,
-   "t": 10.2
+   "t": 9.967
   },
   {
    "label": "the pointer rests off the post's words: as the sign is splotched",
    "ok": true,
-   "t": 11.2
+   "t": 10.967
+  },
+  {
+   "label": "the post does not hold the keyboard",
+   "ok": true,
+   "t": 10.967
   },
   {
    "label": "boot print 1 is on the sign, 2 of 3 Salty Moves left",
    "ok": true,
-   "t": 11.617
+   "t": 12.4
   },
   {
    "label": "the pointer rests off the post's words: at boot print 1",
    "ok": true,
-   "t": 12.317
+   "t": 13.1
   },
   {
    "label": "boot print 2 is on the sign, 1 of 3 Salty Moves left",
    "ok": true,
-   "t": 12.733
+   "t": 14.533
   },
   {
    "label": "the pointer rests off the post's words: at boot print 2",
    "ok": true,
-   "t": 13.433
+   "t": 15.233
   },
   {
    "label": "boot print 3 is on the sign, 0 of 3 Salty Moves left",
    "ok": true,
-   "t": 14.083
+   "t": 16.9
   },
   {
    "label": "the pointer rests off the post's words: at boot print 3",
    "ok": true,
-   "t": 15.283
+   "t": 18.1
   },
   {
    "label": "the landing is over",
    "ok": true,
-   "t": 15.283
+   "t": 18.1
   },
   {
    "label": "the pointer rests off the post's words: with three boot prints",
    "ok": true,
-   "t": 15.883
+   "t": 18.7
   }
  ],
  "errors": []
