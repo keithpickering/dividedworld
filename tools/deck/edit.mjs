@@ -72,14 +72,14 @@ function main() {
 
   mkdirSync(path.dirname(OUT), { recursive: true });
   const work = mkdtempSync(path.join(path.dirname(OUT), '.edit-work-'));
-  const cutting = tl.map((t) => ({ ...t, fps: takes[t.id].fps, whole: !cuts[t.id]?.length, pieces: kept(t.id, takes[t.id].frames, cuts[t.id]) }));
+  const cutting = tl.map((t) => ({ ...t, ...takes[t.id], whole: !cuts[t.id]?.length, pieces: kept(t.id, takes[t.id].frames, cuts[t.id]) }));
   try { film(cutting, last, length, DIR, MUSIC, OUT, work); } finally { rmSync(work, { recursive: true, force: true }); }
   console.log(`${OUT}: ${formatLength(length)}`);
 }
 
 /**
  * The picture, the sound, the mix and the leveling, in the scratch folder `work`.
- * @param {{ id: string, start: number, length: number, fps: number, whole: boolean, pieces: { from: number, to: number }[] }[]} tl each take, and the pieces kept of it
+ * @param {{ id: string, start: number, length: number, frames: number, fps: number, whole: boolean, pieces: { from: number, to: number }[] }[]} tl each take, and the pieces kept of it
  * @param {{ start: number, length: number }} last @param {number} length
  * @param {string} DIR @param {string} MUSIC @param {string} OUT @param {string} work
  */
@@ -101,12 +101,14 @@ function film(tl, last, length, DIR, MUSIC, OUT, work) {
    * The sound of the kept pieces, each crossed over into the next, as filters to stand between the take's and the hold after them; nothing for a whole take.
    * @param {typeof tl[number]} t @param {number} i
    */
-  const joined = ({ whole, pieces, fps }, i) => {
+  const joined = ({ whole, pieces, frames, fps, length }, i) => {
     if (whole) return '';
-    const parts = soundPieces(pieces, fps, RATE), last = parts[parts.length - 1].to;
+    const parts = soundPieces(pieces, fps, RATE), last = parts[parts.length - 1].to, half = JOIN * RATE / 2;
+    // A take cut at its very start or end has no sound of its own to cross into there, so it opens or closes with a fade.
+    const opens = parts[0].from > 0 ? `afade=t=in:ns=${half},` : '', closes = pieces[pieces.length - 1].to < frames ? `afade=t=out:ss=${Math.round(length * RATE) - half}:ns=${half},` : '';
     const cutOut = parts.map((p, k) => `[s${i}_${k}]atrim=start_sample=${p.from}:end_sample=${p.to},asetpts=N/SR/TB[p${i}_${k}]`);
     const cross = parts.slice(1).map((_, k) => `[${k === 0 ? `p${i}_0` : `x${i}_${k}`}][p${i}_${k + 1}]acrossfade=ns=${Math.round(JOIN * RATE)}:c1=qsin:c2=qsin[x${i}_${k + 1}]`);
-    return `apad=whole_len=${last},asplit=${parts.length}${parts.map((_, k) => `[s${i}_${k}]`).join('')};${[...cutOut, ...cross].join(';')};[${parts.length === 1 ? `p${i}_0` : `x${i}_${parts.length - 1}`}]`;
+    return `apad=whole_len=${last},asplit=${parts.length}${parts.map((_, k) => `[s${i}_${k}]`).join('')};${[...cutOut, ...cross].join(';')};[${parts.length === 1 ? `p${i}_0` : `x${i}_${parts.length - 1}`}]${opens}${closes}`;
   };
   const aChain = tl.map((t, i) => `[${i}:a]aresample=${RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,${joined(t, i)}apad=whole_dur=${t.length.toFixed(6)},atrim=0:${t.length.toFixed(6)},asetpts=N/SR/TB[a${i}]`);
   run([...aIn, '-filter_complex', `${aChain.join(';')};${tl.map((_, i) => `[a${i}]`).join('')}concat=n=${n}:v=0:a=1[a]`, '-map', '[a]', '-ar', String(RATE), game], 'join the sound');

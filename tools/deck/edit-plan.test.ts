@@ -107,6 +107,7 @@ test('kept: a stretch outside its take, out of order, overlapping, empty, backwa
   refused([cut(5, undefined)], /01-whoops.*5 to undefined/u, /whole frames/u);
   refused([cut('5', 10)], /whole frames/u);
   refused([cut(0, 100)], /01-whoops/u, /leave nothing/u);
+  for (const cuts of [cut(1, 2), null, 'all']) refused(cuts as unknown as { from: number, to: number }[], /01-whoops.*not a list/u);
 });
 
 test('timeline: the lengths and the starts count what is left after the cuts, a take\'s own frame rate kept', () => {

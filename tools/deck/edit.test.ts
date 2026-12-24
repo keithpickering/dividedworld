@@ -61,6 +61,13 @@ function small(cuts: unknown, whole = false) {
 }
 const probe = (file: string, stream: string) => Number(spawnSync('ffprobe', ['-v', 'error', '-select_streams', stream, '-count_frames', '-show_entries', stream === 'v' ? 'stream=nb_read_frames' : 'stream=duration', '-of', 'csv=p=0', file], { encoding: 'utf8' }).stdout.trim().replace(',', ''));
 
+/** The peak of a film's sound above 3 kHz from one sample to another: a tone has nothing there, and a click has. */
+function highest(file: string, from: number, to: number) {
+  const pcm = ffmpeg(['-i', file, '-af', 'highpass=f=3000:p=2,highpass=f=3000:p=2', '-ac', '1', '-ar', '48000', '-f', 'f32le', '-']);
+  const s = new Float32Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.length - pcm.length % 4));
+  return s.slice(from, to).reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+}
+
 test('--length with --cuts prints the length after the cuts', () => {
   const t = small({ a: [{ from: 30, to: 60 }, { from: 100, to: 150 }] });
   try {
@@ -114,14 +121,22 @@ test('the film leaves out exactly the frames named, and its sound is cut with th
     grays.forEach((g, i) => assert.ok(Math.abs(g - want[i]!) <= 1, `frame ${i}: gray ${g} is not ${want[i]}`));
     assert.equal(probe(out, 'v'), 160);
     assert.ok(Math.abs(probe(out, 'a') - 160 / 60) < 0.03, `the sound is ${probe(out, 'a')} s`);
-    /* The sound: a tone has nothing above 3 kHz, and a click has. Around each join it stays far under the tone. */
-    const pcm = ffmpeg(['-i', out, '-af', 'highpass=f=3000:p=2,highpass=f=3000:p=2', '-ac', '1', '-ar', '48000', '-f', 'f32le', '-']);
-    const s = new Float32Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.length - pcm.length % 4));
+    /* The sound around each join stays far under the tone. */
     for (const join of [31, 70]) {
-      const near = s.slice((join * 800) - 1500, (join * 800) + 1500);
-      const peak = near.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+      const peak = highest(out, join * 800 - 1500, join * 800 + 1500);
       assert.ok(peak < 0.004, `the join at frame ${join} clicks: ${peak}`);
     }
+  } finally { t.done(); }
+});
+
+test('a cut from a take\'s first frame or to its last opens and closes the sound without a click', () => {
+  const t = small({ a: [{ from: 0, to: 31 }, { from: 149, to: 180 }] }, true);
+  try {
+    const out = path.join(t.dir, 'out.mp4');
+    assert.equal(edit([...t.cutArgs, '--out', out]).status, 0);
+    assert.ok(highest(out, 0, 1500) < 0.004, `the start clicks: ${highest(out, 0, 1500)}`);
+    /* The next take starts here too, on a zero, so what is heard is this one's end. */
+    assert.ok(highest(out, 118 * 800 - 1500, 118 * 800 + 1500) < 0.004, `the end clicks: ${highest(out, 118 * 800 - 1500, 118 * 800 + 1500)}`);
   } finally { t.done(); }
 });
 

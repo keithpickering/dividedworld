@@ -22,6 +22,7 @@ export const JOIN = 0.016;
  * @returns {{ from: number, to: number }[]}
  */
 export function kept(id, frames, cuts = []) {
+  if (!Array.isArray(cuts)) throw new Error(`"${id}": its cuts are not a list of stretches`);
   /** @type {{ from: number, to: number }[]} */
   const pieces = [];
   let at = 0;
