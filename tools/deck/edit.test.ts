@@ -107,6 +107,26 @@ test('a track long enough only for the cut deck is taken with the cuts and refus
   } finally { t.done(); }
 });
 
+test('the track is at its full level from the first moment to the last, with no fade', () => {
+  const t = small({}, true);
+  try {
+    /* With no sound from the game, the track is never dipped, so a steady tone should come out steady. */
+    for (const [id, d] of [['a', 3], ['end', 1]] as const) ffmpeg(['-f', 'lavfi', '-i', `anullsrc=r=48000:cl=stereo:d=${d}`, path.join(t.dir, `${id}.wav`)]);
+    const track = path.join(t.dir, 'track.wav'), out = path.join(t.dir, 'out.mp4');
+    ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=440:r=48000:d=5', '-ac', '2', track]);
+    const r = edit([...t.args, '--music', track, '--out', out]);
+    assert.equal(r.status, 0, r.stderr);
+    const pcm = ffmpeg(['-i', out, '-ac', '1', '-ar', '48000', '-f', 'f32le', '-']);
+    const s = new Float32Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.length - pcm.length % 4));
+    const level = (from: number, to: number) => Math.sqrt(s.slice(from * 48000, to * 48000).reduce((n, x) => n + x * x, 0) / ((to - from) * 48000));
+    const middle = level(1.5, 2);
+    for (const [from, to] of [[0.02, 0.1], [3.1, 3.2], [3.85, 3.95]] as const) {
+      const share = level(from, to) / middle;
+      assert.ok(share > 0.9 && share < 1.1, `from ${from} s the track is at ${share.toFixed(2)} of its level in the middle`);
+    }
+  } finally { t.done(); }
+});
+
 test('the film leaves out exactly the frames named, and its sound is cut with them with no click at the joins', () => {
   const t = small({ a: [{ from: 31, to: 62 }, { from: 101, to: 150 }] }, true);
   try {
