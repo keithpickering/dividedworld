@@ -3,7 +3,7 @@
 Record, written 2026-12-24. The film Task 17 of `docs/plans/2026-12-21-effects-deck-plan.md` asks for: the final shoot, at
 full size, and the edit the owner chose (cut A, issue #2545). Every still here is a frame of the finished film.
 
-- **Length:** 23,348 frames at 60 a second, 6:29.133, at 1920 by 1080.
+- **Length:** 22,994 frames at 60 a second, 6:23.233, at 1920 by 1080.
 - **The takes:** filmed on 2026-12-24 at 2880 by 1620 from main at 7befabe91, except THIS, which was filmed again on this
   PR's camera after its first two takes failed (below). Each take passed all its own checks, with no error on its page.
 - **Left out:** Blind Study alone, by the owner's choice. It was filmed.
@@ -33,14 +33,14 @@ differ by some frames.
 | 16-time-machine | `16-time-machine` | 3:03.217 | 3128 frames, 52.13 s | 1620 frames, 27.00 s |
 | 17-console-slog | `17-console-slog` | 3:30.217 | 1191 frames, 19.85 s | 935 frames, 15.58 s |
 | 18-present-for-you | `18-present-for-you` | 3:45.800 | 1196 frames, 19.93 s | 1134 frames, 18.90 s |
-| 19-you-were-saying | `19-you-were-saying` | 4:04.700 | 4203 frames, 70.05 s | 1921 frames, 32.02 s |
-| 20-heads-will-roll | `20-heads-will-roll` | 4:36.717 | 704 frames, 11.73 s | 704 frames, 11.73 s |
-| 21-jimmy-wails | `21-jimmy-wails` | 4:48.450 | 554 frames, 9.23 s | 470 frames, 7.83 s |
-| 22-graffiti | `22-graffiti` | 4:56.283 | 1196 frames, 19.93 s | 818 frames, 13.63 s |
-| 23-its-curtains | `23-its-curtains` | 5:09.917 | 909 frames, 15.15 s | 649 frames, 10.82 s |
-| 24-stick-around | `24-stick-around` | 5:20.733 | 1160 frames, 19.33 s | 744 frames, 12.40 s |
-| pile-up | `pile-up` | 5:33.133 | 4203 frames, 70.05 s | 3060 frames, 51.00 s |
-| end | `end` | 6:24.133 | 300 frames, 5.00 s | 300 frames, 5.00 s |
+| 19-you-were-saying | `19-you-were-saying` | 4:04.700 | 4203 frames, 70.05 s | 1567 frames, 26.12 s |
+| 20-heads-will-roll | `20-heads-will-roll` | 4:30.817 | 704 frames, 11.73 s | 704 frames, 11.73 s |
+| 21-jimmy-wails | `21-jimmy-wails` | 4:42.550 | 554 frames, 9.23 s | 470 frames, 7.83 s |
+| 22-graffiti | `22-graffiti` | 4:50.383 | 1196 frames, 19.93 s | 818 frames, 13.63 s |
+| 23-its-curtains | `23-its-curtains` | 5:04.017 | 909 frames, 15.15 s | 649 frames, 10.82 s |
+| 24-stick-around | `24-stick-around` | 5:14.833 | 1160 frames, 19.33 s | 744 frames, 12.40 s |
+| pile-up | `pile-up` | 5:27.233 | 4203 frames, 70.05 s | 3060 frames, 51.00 s |
+| end | `end` | 6:18.233 | 300 frames, 5.00 s | 300 frames, 5.00 s |
 | 12-blind-study | `12-blind-study` | not in the film | 432 frames, 7.20 s | none |
 
 ## What the shoot found
@@ -48,6 +48,8 @@ differ by some frames.
 - **The cuts moved in four takes.** A scrub or a struggle ends when the game says so, so a take varies by some frames.
   Time Machine, Whoops!, Stick Around and Glitter Bomb had their cuts set again from their own frames, to keep the same
   moments. Both sides of every cut were looked at.
+- **You Were Saying? ends on the rant.** The owner chose, on seeing the edit, to leave out the erasing that follows it. The
+  scene ends at "something nice", where the rant's own text stops, held for a moment.
 - **THIS failed twice, at the words it selects.** At full size the camera's pointer made the browser scroll the play form
   while the words were being selected, and the selection was lost. The camera now holds the page still while words are
   selected (`tools/hype/camera.mjs`).
@@ -160,9 +162,9 @@ differ by some frames.
 
 **You Were Saying?** (`19-you-were-saying`)
 
-| The real words on a long post | The rant, its paragraph come round three times | Erased: the post is the author's again |
+| The real words on a long post | The rant, its paragraph come round again | The rant in full, where its text stops |
 |---|---|---|
-| ![the real words on a long post](film/19-you-were-saying-1.jpg) | ![the rant, its paragraph come round three times](film/19-you-were-saying-2.jpg) | ![erased: the post is the author's again](film/19-you-were-saying-3.jpg) |
+| ![the real words on a long post](film/19-you-were-saying-1.jpg) | ![the rant, its paragraph come round again](film/19-you-were-saying-2.jpg) | ![the rant in full, where its text stops](film/19-you-were-saying-3.jpg) |
 
 **Heads Will Roll** (`20-heads-will-roll`)
 
