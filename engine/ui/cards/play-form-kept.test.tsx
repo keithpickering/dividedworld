@@ -665,18 +665,36 @@ describe('its ways out', () => {
     expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('other words');
   });
 
+  /** Plays the form, whose answer is lost, and then another that was open before that, which is left with its play held. */
+  async function playedAfter(p: Page, first: Form) {
+    let second!: Form;
+    await playAndLeave(p, first, 'unanswered', async () => { second = await open(p, 'ink', 'theirs'); await p.user.type(message(second), 'other words'); });
+    const two = holdNext(p);
+    await press(p, second);
+    await shut(p);
+    return two;
+  }
+
+  test('a form opened when another form\'s play is there, and not heard of yet, has these words still', async () => {
+    const p = await page();
+    const first = await open(p, 'ink', 'theirs');
+    await p.user.type(message(first), 'nice try');
+    const two = await playedAfter(p, first);
+    const landed = await two.land();
+    await act(async () => { p.plays.add([landed]); });
+    expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('nice try');
+    await shut(p);
+    await two.answer();
+    const last = await open(p, 'ink', 'theirs');
+    expect(message(last)).toHaveValue('nice try');
+    expect(back(last)).toBe(MAY);
+  });
+
   test.each([['heard', 'heard'], ['seen, and heard once this one is closed', 'after'], ['seen, and then heard', 'then']])('another form\'s play lands while this one is open, %s: these words stay kept', async (_how, when) => {
     const p = await page();
     const first = await open(p, 'ink', 'theirs');
     await p.user.type(message(first), 'nice try');
-    let two!: ReturnType<typeof holdNext>;
-    await playAndLeave(p, first, 'unanswered', async () => {
-      const second = await open(p, 'ink', 'theirs');
-      await p.user.type(message(second), 'other words');
-      two = holdNext(p);
-      await press(p, second);
-      await shut(p);
-    });
+    const two = await playedAfter(p, first);
     const third = await open(p, 'ink', 'theirs');
     expect(message(third)).toHaveValue('nice try');
     const landed = await two.land();
