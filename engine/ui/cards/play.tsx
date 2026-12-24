@@ -26,7 +26,7 @@
  * it) and an account change put nothing back by a press, so they stay silent.
  *
  * A play that did not land after its form was left is said in a notice of its own (`notices`, issue #2573): the HUD's toast column draws it
- * (alerts/Toasts.tsx), and the player dismisses it. What the open form would have said, and nothing more, is in left-words.ts.
+ * (alerts/Toasts.tsx), and the player dismisses it. What the open form would have said, and that what it held is kept, is in left-words.ts; the keeping is left-form.ts's (issue #2584).
  *
  * All of it is the signed-in account's: the armed card, the open form and what was
  * said are kept with the account they were made for and read against the account signed in now, so
@@ -41,7 +41,8 @@ import { useWindow } from '../frame/window.tsx';
 import { useBoard } from '../glass/useBoard.ts';
 import type { Act, Answer, Id } from '../data/api.ts';
 import { PlayForm } from './PlayForm.tsx';
-import { leftWords, type PlayFailure } from './left-words.ts';
+import { writeLeft } from './left-form.ts';
+import { leftWords, whereOf, type PlayFailure } from './left-words.ts';
 import { NO_NOTICES, type Notice } from '../alerts/Toasts.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
@@ -146,8 +147,6 @@ const focusPost = (seq: number | null): void => { setTimeout(() => focusTarget(s
 /** What a trigger reads for: the card and the target's own id. */
 const askOf = (card: string, target: PlayTarget): string => `${card}:${target.reach ? target.reach.target : target.post?.id ?? ''}`;
 
-/** The target as the screen names it: "Gloomba's post #41", or what a play beyond a post went on. */
-const whereOf = (target: PlayTarget): string => (target.reach ? target.reach.name : `${target.author}'s post #${target.post?.seq ?? ''}`);
 interface Ask { readonly card: string; readonly target: PlayTarget }
 
 const Ctx = createContext<PlayControls | null>(null);
@@ -169,7 +168,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   /* A form opened once the last was closed is a form of its own, though that one is still leaving the page: it is spent (PlayForm.tsx holds it as it was at the press) and is never taken up again. One asked for over a form that is open stays that form. */
   const openings = useRef(0);
   const [saidHeld, setSaidHeld] = useState<{ readonly words: string; readonly for: Id | null }>({ words: '', for: null });
-  const [untoldHeld, setUntoldHeld] = useState<readonly { readonly id: string; readonly for: Id; readonly card: string; readonly where: string; readonly failure: PlayFailure }[]>([]);
+  const [untoldHeld, setUntoldHeld] = useState<readonly { readonly id: string; readonly for: Id; readonly card: string; readonly where: string; readonly failure: PlayFailure; /** The key what the form held is kept under; null when nothing is, or no longer. */ readonly kept: string | null }[]>([]);
   const [handOpen, setHandOpenState] = useState(false);
   const { api } = useKayfa();
   const names = useRefusalNames();
@@ -226,7 +225,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   const nameOf = useCallback((card: string) => instance.cards.find((c) => c.key === card)?.name ?? card, [instance]);
   /* Whether the card is still held is read now, not when the play was refused: it can be played again while the notice stands. */
   const notices = useMemo<readonly Notice[]>(() => (untoldHeld.length === 0 ? NO_NOTICES : untoldHeld.filter((u) => u.for === account).map((u) => ({
-    id: u.id, ...leftWords(u.failure, nameOf(u.card), u.where, player.cards.some((c) => c.card === u.card && c.held > 0)),
+    id: u.id, ...leftWords(u.failure, nameOf(u.card), u.where, player.cards.some((c) => c.card === u.card && c.held > 0), u.kept !== null),
   }))), [untoldHeld, account, nameOf, player.cards]);
   const dismissNotice = useCallback((id: string) => setUntoldHeld((was) => (was.some((u) => u.id === id) ? was.filter((u) => u.id !== id) : was)), []);
   /* Read by the callbacks below without making each of them a new function when the state moves. */
@@ -461,13 +460,15 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
           onChoose={choose}
           onSpent={() => { if (accountNow.current === form.for) playOver(form); }}
           onClose={() => { setFormHeld(null); prepared.cancel(); }}
-          onUntold={(failure) => {
+          onUntold={(failure, key, held) => {
             const owner = form.for;
             if (owner === null || accountNow.current !== owner) return;
             /* A form is left once, with one play out, so its opening names its notice. */
             const id = `play-${form.opening}`;
-            setUntoldHeld((was) => [...was, { id, for: owner, card: form.card, where: whereOf(form.target), failure }]);
+            const kept = writeLeft(key, held) ? key : null;
+            setUntoldHeld((was) => [...was, { id, for: owner, card: form.card, where: whereOf(form.target), failure, kept }]);
           }}
+          onForgot={(key) => setUntoldHeld((was) => (was.some((u) => u.kept === key) ? was.map((u) => (u.kept === key ? { ...u, kept: null } : u)) : was))}
           onPlayed={() => {
             if (accountNow.current !== form.for) return;
             if (playOver(form)) setFormHeld(null);

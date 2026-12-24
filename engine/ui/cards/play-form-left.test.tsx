@@ -252,7 +252,7 @@ describe('a left play that did not land is said in a notice', () => {
     ['a Set', 'refusal', 'note', 'mine', true, REFUSED],
     ['a post', 'one that never came, for a play that is not there', 'note', 'theirs', false, ['No answer came back for your Note', "Your play was not on Gloomba's post #1 when it was checked. Look there before you play it again."]],
     ['a character', 'one that never came, for a play that is not there', 'sparkle', 'character', false, ['No answer came back for your Sparkle', 'Your play was not on Gloomba when it was checked. Look there before you play it again.']],
-    ['a post, by a card that replies', 'caught', 'cutter', 'theirs', false, ['Your Cutter was caught by a trap', 'It did nothing, and it cost you the card. Your reply was not posted.']],
+    ['a post, by a card that replies', 'caught', 'cutter', 'theirs', false, ['Your Cutter was caught by a trap', 'It did nothing, and it cost you the card. Your reply was not posted, but what you filled in is kept.']],
   ] as const)('on %s, answered: %s (%s)', async (_on, how, key, where, down, words) => {
     const p = await page();
     const first = await form(p, key, where, down);

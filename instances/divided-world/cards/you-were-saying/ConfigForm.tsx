@@ -43,8 +43,9 @@ export function ConfigForm({ config, onChange, post, id }: ConfigFormProps) {
   // validateConfig holds no settings and bounds steps by the instance's defaults (a known engine gap), so a live override that raises the
   // most must not make the form offer a step the server refuses; a live override that lowers it still wins.
   const most = Math.min(mostSteps(settings), mostSteps(defaults));
-  const untouched = typeof config?.steps !== 'number';
-  const steps = untouched ? 0 : Math.max(0, Math.min(config.steps as number, most));
+  // A length put back from an earlier play that is now more than the most is none: the slider starts over at the base.
+  const untouched = typeof config?.steps !== 'number' || config.steps > most;
+  const steps = untouched ? 0 : Math.max(0, config.steps as number);
   useEffect(() => {
     if (untouched) onChange({ steps: 0 });
   }, [untouched, onChange]);
