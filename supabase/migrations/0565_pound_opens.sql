@@ -22,7 +22,8 @@ grant select on placements_public, my_letters, my_pound to authenticated;
 -- adoption_names (0553), copied whole; it stays the service's alone. Only the second of a letter's two readings changes, so that a name a letter breaks with marks reaches the check that keeps it out of the
 -- agency's line (#2311; `readings` in engine/system/adoption.ts takes the same marks out): without its tags, it is now also without a tag-like mark with a figure in it (`Grub[h1]ba`) and without the marks of
 -- emphasis (`Grub**ba**`). It is one reading and not a third, since each reading costs as much as the first and the worst letters already take seconds.
--- What it misses: a name broken by single underscores (`Grub_ba_`), which are kept because names hold them, and a name that itself holds one of the marks taken out and is also broken by a tag.
+-- What it misses: a name broken by single underscores (`Grub_ba_`), which are kept because names hold them, and a name broken by a tag
+-- that itself holds one of the marks taken out, or is joined to the next word by one (`Grub[i]ba[/i]~Zed`).
 create or replace function adoption_names(of_file uuid) returns jsonb
 language sql stable security definer set search_path = public, pg_temp as $$
   with own as materialized (
