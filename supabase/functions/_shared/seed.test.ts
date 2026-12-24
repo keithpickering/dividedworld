@@ -349,3 +349,12 @@ test('the seed carries each pack\'s name by key, and a pack with none goes by it
   const unnamed = instanceSeed({ ...instance, packs: instance.packs.map(({ name: _, ...p }) => p as PullPack) }, conduct);
   assert.deepEqual(unnamed.settings.packNames, { booster: 'booster', starter: 'starter' });
 });
+
+test('the agency is seeded by its key, name and tagline, never its prompt, and only where the Pound is lit', () => {
+  const agencyOf = (i: typeof instance, where: 'dev' | 'deployed') => (instanceSeed(i, conduct, where).system as { agency?: unknown }).agency;
+  const { key, name, tagline } = instance.system.agency!;
+  assert.deepEqual(agencyOf(instance, 'dev'), { key, name, tagline });
+  assert.ok(!('agency' in instanceSeed(instance, conduct, 'deployed').system), 'deployed, the payload has no agency at all');
+  const { agency: _, ...system } = instance.system;
+  assert.ok(!('agency' in instanceSeed({ ...instance, system }, conduct, 'dev').system), 'an instance with none seeds none');
+});
