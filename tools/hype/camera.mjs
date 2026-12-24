@@ -508,12 +508,17 @@ export function decodeClip(url, serve = {}) {
  * renderer's compositor hold the frame for the scroll event until a deadline a third of a frame on. The deadline is a timer, the page's
  * time is paused once its budget is spent, so it never comes and `beginFrame` is never answered. It happens only when the frame is begun
  * before the event reaches the compositor, so it hung some takes and not others.
+ *
+ * `scale` is the browser's own device scale factor, and it sets the size of a frame's picture: the picture is the browser's surface, which
+ * Emulation.setDeviceMetricsOverride does not resize. With the override alone the page lays out and draws for its scale, and the picture still
+ * comes out at 1 (#2582). Without `scale` the browser keeps its own.
  */
-export function chromiumArgs(profile, { pointer = undefined } = {}) {
+export function chromiumArgs(profile, { pointer = undefined, scale = undefined } = {}) {
   return [
     '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-sandbox',
     ...(pointer === 'mouse' ? ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'] : []),
+    ...(scale === undefined ? [] : [`--force-device-scale-factor=${scale}`]),
     '--enable-begin-frame-control', '--run-all-compositor-stages-before-draw', '--disable-new-content-rendering-timeout',
     '--disable-threaded-animation', '--disable-threaded-scrolling', '--disable-checker-imaging',
     '--disable-features=WaitForLateScrollEvents',
@@ -525,11 +530,11 @@ export function chromiumArgs(profile, { pointer = undefined } = {}) {
 /**
  * Starts a headless shell on a fresh profile and connects to it: `{ chrome, cdp, profile }`. The camera and tools/deck/render-score.mjs
  * both open their browser through this, so there is one launch. The caller closes it (`Browser.close`, then `chrome.kill()`), and removes
- * `profile` once the browser has left. `pointer` is passed to `chromiumArgs`.
+ * `profile` once the browser has left. `pointer` and `scale` are passed to `chromiumArgs`.
  */
-export async function launchBrowser({ pointer = undefined } = {}) {
+export async function launchBrowser({ pointer = undefined, scale = undefined } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'kb-hype-'));
-  const chrome = spawn(headlessShell(), chromiumArgs(profile, { pointer }), { stdio: ['ignore', 'ignore', 'pipe'] });
+  const chrome = spawn(headlessShell(), chromiumArgs(profile, { pointer, scale }), { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsUrl = await new Promise((resolve, reject) => {
     let err = '';
     chrome.stderr.on('data', (d) => { err += d; const m = /DevTools listening on (ws:\/\/\S+)/.exec(err); if (m) resolve(m[1]); });
@@ -561,7 +566,8 @@ export function pageScripts(init, score, film = false) {
 }
 
 /**
- * Opens the camera on a page. `css` is the page's size in CSS px, `scale` its device pixel ratio: the frames are css × scale.
+ * Opens the camera on a page. `css` is the page's size in CSS px, `scale` its device pixel ratio: the frames are css × scale (it is given
+ * to the browser at launch and to the page, and needs both: see `chromiumArgs`).
  * `serve` is files the camera answers for itself, by address ({ 'https://…': { file, type } }): a post shows a picture only from an
  * https address, and a film's picture is a file here, so the page asks for the address and the camera hands it the file.
  * `init` is scripts' source (strings), each run in every new document before the page's own scripts, in the order given.
@@ -575,7 +581,7 @@ export function pageScripts(init, score, film = false) {
  * `launch` is a test's seam: what opens the browser, `launchBrowser` unless a test passes a stand-in of the same shape.
  */
 export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], score = false, pointer: device = undefined, videos = undefined, frameTimeout = 30_000, launch = launchBrowser }) {
-  const { chrome, cdp, profile } = await launch({ pointer: device });
+  const { chrome, cdp, profile } = await launch({ pointer: device, scale });
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', width: css.width, height: css.height, enableBeginFrameControl: true });
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const S = (method, params) => cdp.send(method, params, sessionId);

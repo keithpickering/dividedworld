@@ -348,6 +348,36 @@ test('after the freeze, pointer events one frame apart are one frame apart on th
   } finally { await cam.close(); }
 });
 
+/** The pixel size a JPEG's own frame header gives, whatever anyone says of it: [width, height]. */
+function jpegSize(b) {
+  /* The segments after the start marker, each two bytes of marker and two of length, up to the frame's (SOF0 to SOF2). */
+  for (let i = 2; i + 9 <= b.length; i += 2 + b.readUInt16BE(i + 2)) {
+    if (b[i] === 0xff && b[i + 1] >= 0xc0 && b[i + 1] <= 0xc2) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+  }
+  throw new Error('the picture is no JPEG with a frame header');
+}
+
+/*
+ * The picture itself is css x scale (#2582). The page's devicePixelRatio and the film's size are not evidence of it: the emulated ratio reads 2 over a
+ * picture at 1, and openFilm's ffmpeg enlarges whatever it is given.
+ */
+test('a filmed frame is css x scale pixels, by the picture\'s own header, and the page is still css wide with a pixel ratio of scale', async () => {
+  for (const scale of [2, 1]) {
+    const cam = await openCamera({ url: `data:text/html,${encodeURIComponent('<!doctype html><p>small text')}`, css: { width: 320, height: 180 }, scale });
+    try {
+      await cam.freeze();
+      assert.deepEqual(jpegSize(await cam.frame(true)), [320 * scale, 180 * scale], `the picture at scale ${scale}`);
+      assert.deepEqual(await cam.evaluate('[innerWidth, innerHeight, devicePixelRatio]'), [320, 180, scale]);
+    } finally { await cam.close(); }
+  }
+});
+
+test('Chromium is told a scale only when it is given one: a browser opened to play a score has none', () => {
+  const flag = (args) => args.find((a) => a.startsWith('--force-device-scale-factor'));
+  assert.equal(flag(chromiumArgs('/tmp/p', { scale: 1.5 })), '--force-device-scale-factor=1.5');
+  assert.equal(flag(chromiumArgs('/tmp/p')), undefined);
+});
+
 /* A frame drawn before the film starts that nobody films asks for no display update: with the haze's WebGL canvases on a software renderer, such a frame's display update was never
  * acknowledged in the Hot Debate look (#2218), and nothing is read from it. Every filmed frame, and every frame once the film's time is frozen, asks for one. */
 test('a frame nobody films, before the film starts, asks for no display update; every other frame does', async () => {
