@@ -7,7 +7,8 @@
  * rows: the ledger's lines by their settlement's end, the wallet's events, the card ledger, the packs and the
  * plays on the player's posts and the texts cards wrote on them by when each happened, the effects' saves by when each was saved, the
  * player's face-down cards by when each sprang or ended, the player's caught plays by when each was played, the card plays an admin ended by when each was ended, and
- * the player's own infractions, bans, reports and appeals by when each was made, and their decided duels by their settlement's end.
+ * the player's own infractions, bans, reports and appeals by when each was made, and their decided duels by their settlement's end,
+ * and their letters to the Pound and what became of the characters they gave up by when each happened.
  * A staff move into a group (`groupMoves`) is paged by when it landed, with its end and its appeal's ruling on the same row: a recent end or ruling dated after its move shows
  * on the move's page, with its own time on its line, as an appeal's ruling does with `appeals`.
  * The shares are read whole for the settlements read. A source that came back full may hold more at
@@ -31,7 +32,7 @@
  * and even then it is that player's own rows at that instant, never more than their whole history.
  */
 import { lineKey } from '../../rules/settle.ts';
-import type { LogBallot, LogPollClose, LogThreadMoved, CardEnded, CardEvent, CaughtPlay, CrowdPaid, EffectSaved, FaceDownEnd, Log, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogDuel, LogInfraction, LogLine, LogReport, LogSettlement, LogShare, PackEvent, PlayOnMine, ScoredAs, SurfaceLogRow, TradeLogRow, WalletEvent, WrittenOnMine } from './api.ts';
+import type { LetterRow, LogBallot, PoundRow, LogPollClose, LogThreadMoved, CardEnded, CardEvent, CaughtPlay, CrowdPaid, EffectSaved, FaceDownEnd, Log, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogDuel, LogInfraction, LogLine, LogReport, LogSettlement, LogShare, PackEvent, PlayOnMine, ScoredAs, SurfaceLogRow, TradeLogRow, WalletEvent, WrittenOnMine } from './api.ts';
 
 /** The most rows a page reads from each source. */
 export const LOG_ROWS = 200;
@@ -94,6 +95,9 @@ export interface LogRead {
   readonly cosmetics: readonly LogCosmetic[];
   /** The caller's own trades (`my_trade_log_rows`); a backend or an older payload that has none leaves it out (the older pages' views read none). */
   readonly trades?: readonly TradeLogRow[];
+  /** The caller's letters to the Pound (`my_letters`) and what became of the characters they gave up (`my_pound`), 0555; a backend or an older payload that has none leaves them out. */
+  readonly letters?: readonly LetterRow[];
+  readonly pound?: readonly PoundRow[];
 }
 
 /**
@@ -135,6 +139,8 @@ export function cutLog(read: LogRead, limit: number = LOG_ROWS): Log {
     ...reached(read.appeals, () => read.appeals[read.appeals.length - 1]!.at),
     ...reached(read.cosmetics, () => read.cosmetics[read.cosmetics.length - 1]!.at),
     ...reached(read.trades ?? [], () => read.trades![read.trades!.length - 1]!.at),
+    ...reached(read.letters ?? [], () => read.letters![read.letters!.length - 1]!.at),
+    ...reached(read.pound ?? [], () => read.pound![read.pound!.length - 1]!.at),
   ];
   /* The newest of the times a full source reached, as that source wrote it, so the next read starts exactly there. */
   const after = edges.length === 0 ? null : edges.reduce((a, b) => (micros(b) > micros(a) ? b : a));
@@ -197,6 +203,8 @@ export function cutLog(read: LogRead, limit: number = LOG_ROWS): Log {
     appeals: read.appeals.filter((e) => keep(e.at)),
     cosmetics: read.cosmetics.filter((e) => keep(e.at)),
     ...(read.trades === undefined ? {} : { trades: read.trades.filter((e) => keep(e.at)) }),
+    ...(read.letters === undefined ? {} : { letters: read.letters.filter((e) => keep(e.at)) }),
+    ...(read.pound === undefined ? {} : { pound: read.pound.filter((e) => keep(e.at)) }),
     before: after,
   };
 }

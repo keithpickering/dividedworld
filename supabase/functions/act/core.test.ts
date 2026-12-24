@@ -1780,3 +1780,40 @@ test('a read before the write answered with something that is not JSON wrote not
     assert.deepEqual(out, { status: 500, body: { error: BROKE, sent: false } });
   } finally { console.error = was; }
 });
+
+const POUND = [
+  { action: 'giveUp', character: id },
+  { action: 'reclaim', character: id },
+  { action: 'writeLetter', character: id, class: instance.classes[0]!.key, text: 'My own words.' },
+];
+
+test('a give-up and a reclaim send the thread where one was made, then the Act; a waiting reclaim and a letter send nothing', async () => {
+  const thread = { id, board: id };
+  const written = { id, thread: id, kind: 'give_up' };
+  const sent = async (request: object, answer: unknown) => (await runAction(pair({ give_up: answer, reclaim: answer, write_letter: answer }).dbs, instance, request)).broadcasts;
+  const both = [{ topic: `board:${id}`, event: 'thread', payload: thread }, { topic: `thread:${id}`, event: 'act', payload: written }];
+  assert.deepEqual(await sent(POUND[0]!, { act: written, thread }), both);
+  assert.deepEqual(await sent(POUND[0]!, { act: written, thread: null }), [both[1]]);
+  assert.deepEqual(await sent(POUND[1]!, { waits: false, act: written, thread }), both);
+  assert.deepEqual(await sent(POUND[1]!, { waits: true, closes_at: '2026-12-02T10:00:00+00:00' }), []);
+  assert.deepEqual(await sent(POUND[2]!, { letter: id, closes_at: '2026-12-02T10:00:00+00:00', balance: 120, act: written, thread }), []);
+});
+
+test('while the Pound is dark its three actions are refused as an unknown one is, before any call to the database', async () => {
+  const unknown = await runAction(pair({}).dbs, instance, { action: 'nothing' });
+  for (const request of POUND) {
+    const { dbs, calls } = pair({ whoami: id });
+    assert.deepEqual(await runAction(dbs, instance, request, 'deployed'), unknown, request.action);
+    assert.deepEqual(calls, []);
+    const scheduled: unknown[] = [];
+    const out = await handleAction({ dbs, instance, body: request, where: 'deployed', send: async () => undefined, after: (w) => { scheduled.push(w); } });
+    assert.deepEqual([out, calls, scheduled], [unknown, [], []], request.action);
+  }
+});
+
+test('lit, each of the three reaches its function as the player, and every other action is as it was while dark', async () => {
+  const { dbs, calls } = pair({ give_up: {}, reclaim: {}, write_letter: {}, post: {} });
+  for (const request of POUND) assert.equal((await handleAction({ dbs, instance, body: request, where: 'dev', send: async () => undefined, after: () => undefined })).status, 200);
+  assert.equal((await runAction(dbs, instance, { action: 'post', thread: id, character: id, body: 'Hello.' }, 'deployed')).status, 200);
+  assert.deepEqual(calls.map((c) => c.split(':').slice(0, 2).join(':')), ['player:give_up', 'player:reclaim', 'player:write_letter', 'player:post']);
+});

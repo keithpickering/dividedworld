@@ -40,6 +40,8 @@ export function mergeLogs(newer: Log, older: Log): Log {
     appeals: [...newer.appeals, ...older.appeals],
     cosmetics: [...newer.cosmetics, ...older.cosmetics],
     ...(newer.trades === undefined && older.trades === undefined ? {} : { trades: [...(newer.trades ?? []), ...(older.trades ?? [])] }),
+    ...(newer.letters === undefined && older.letters === undefined ? {} : { letters: [...(newer.letters ?? []), ...(older.letters ?? [])] }),
+    ...(newer.pound === undefined && older.pound === undefined ? {} : { pound: [...(newer.pound ?? []), ...(older.pound ?? [])] }),
     ...(newer.gives === undefined && older.gives === undefined ? {} : { gives: [...(newer.gives ?? []), ...(older.gives ?? [])] }),
     falls: [...newer.falls, ...older.falls],
     before: older.before,

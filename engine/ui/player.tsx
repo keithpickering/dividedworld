@@ -40,7 +40,7 @@ export interface Player extends KeptFaces {
   readonly sessionKnown: boolean;
   /** Every character the player plays, waiting and retired ones included. */
   readonly characters: readonly MyCharacter[];
-  /** Those that can act now: debuted and not retired. */
+  /** Those that can act now: debuted, not retired and not waiting in the Pound. */
   readonly actingCharacters: readonly MyCharacter[];
   /**
    * The masks whose own posts the player answers for: every debuted one, retired among them. Only what is on a post the mask
@@ -96,7 +96,8 @@ function clearHud(account: Id): void {
   try { globalThis.localStorage?.removeItem(hudKey(account)); } catch { /* nothing kept, nothing to clear */ }
 }
 
-const canAct = (c: MyCharacter) => c.debutedAt !== null && c.retiredAt === null;
+/* A retired character can not be acted through, nor one waiting in the Pound. Both are still the player's (`characters`), and their posts theirs to wash. */
+const canAct = (c: MyCharacter) => c.debutedAt !== null && c.retiredAt === null && c.inPoundSince === undefined;
 
 /** The player's rows as the provider holds them, with the account they were read for. */
 interface Held {

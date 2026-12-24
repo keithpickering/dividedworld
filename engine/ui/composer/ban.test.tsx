@@ -6,6 +6,9 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
+import { dayAndTime } from '../characters/format.ts';
+import { LoadedCharacters } from '../loaded.tsx';
+import { renderIn } from '../test-world.tsx';
 import { openThread, replyBox, threadWorld } from './support.tsx';
 
 beforeEach(() => { localStorage.clear(); Element.prototype.scrollIntoView = vi.fn(); });
@@ -18,7 +21,7 @@ function banned(hours = 5) {
   const visit = w.fake.seed.visit(clerk, w.ids[1]!, { at: w.fake.clock.now() - 3_600_000, endsInMs: 60_000 });
   const inf = w.fake.seed.infraction(visit, { points: 10, band: 'severe' });
   w.fake.seed.ban(w.pipe, w.fake.clock.now() + hours * 3_600_000, { infraction: inf });
-  return w;
+  return { ...w, inf };
 }
 
 describe('the composer of a banned mask', () => {
@@ -58,6 +61,54 @@ describe('the composer of a banned mask', () => {
     expect(form).toHaveTextContent('The punishment: a ban of');
     expect(form.querySelector('[aria-busy="true"]')).toBeNull();
     expect(button).not.toHaveAttribute('aria-busy');
+  });
+
+  test('a ban already appealed opens no form: the button gives way to a sentence, focused, beside the ban\'s own end as it now stands', async () => {
+    const w = banned(48);
+    const given = (await w.fake.myCharacters())[0]!.bannedUntil!;
+    /* A ruling moves the end: what is said beside the sentence is the ban's, not the one it was given with. */
+    w.fake.seed.wallet(w.me, 500);
+    w.fake.seed.judging({ appeal: 'reduced' });
+    await w.fake.fileAppeal(w.pipe, (await w.fake.myBan(w.pipe))!.ban, 'Please.');
+    const now = (await w.fake.myCharacters())[0]!.bannedUntil!;
+    expect(dayAndTime(now)).not.toBe(dayAndTime(given));
+    const real = w.fake.myBan.bind(w.fake);
+    vi.spyOn(w.fake, 'myBan').mockImplementation(async (c) => { const b = await real(c); return b && { ...b, appealed: true }; });
+    openThread(w);
+    await replyBox();
+    await userEvent.click(await screen.findByRole('button', { name: 'Appeal to the Boss \u00b7 0.50 Aura' }));
+    const said = await screen.findByText('This ban has been appealed. Each ban gets one judged appeal.');
+    await waitFor(() => expect(said).toHaveFocus());
+    expect(said.closest('p')).toHaveTextContent(`Pipewrench is banned until ${dayAndTime(now)}.`);
+    expect(screen.queryByRole('button', { name: /^Appeal to the Boss/u })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Switch to Zed' }));
+    await waitFor(() => expect(screen.queryByText('This ban has been appealed. Each ban gets one judged appeal.')).toBeNull());
+  });
+
+  test('on My characters too, the sentence stands beside the ban\'s own end', async () => {
+    const w = banned();
+    const until = (await w.fake.myCharacters())[0]!.bannedUntil!;
+    const real = w.fake.myBan.bind(w.fake);
+    vi.spyOn(w.fake, 'myBan').mockImplementation(async (c) => { const b = await real(c); return b && { ...b, appealed: true }; });
+    renderIn(w.fake, <LoadedCharacters />, { path: '/characters' });
+    await userEvent.click(await screen.findByRole('button', { name: /^Appeal to the Boss/u }));
+    const said = await screen.findByText('This ban has been appealed. Each ban gets one judged appeal.');
+    expect(said.closest('p')).toHaveTextContent(`Pipewrench is banned until ${dayAndTime(until)}.`);
+  });
+
+  test('a sentence on one banned mask is not carried to the next one\'s', async () => {
+    const w = banned();
+    w.fake.seed.ban(w.zed, w.fake.clock.now() + 7_200_000, { infraction: w.inf });
+    const real = w.fake.myBan.bind(w.fake);
+    vi.spyOn(w.fake, 'myBan').mockImplementation(async (c) => { const b = await real(c); return b && { ...b, appealed: c === w.pipe }; });
+    openThread(w);
+    await replyBox();
+    await userEvent.click(await screen.findByRole('button', { name: /^Appeal to the Boss/u }));
+    await screen.findByText('This ban has been appealed. Each ban gets one judged appeal.');
+    await userEvent.click(screen.getByRole('button', { name: 'Switch to Zed' }));
+    expect(await screen.findByRole('button', { name: /^Appeal to the Boss/u })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   test('a ban that cannot be read opens nothing and says so plainly beside the button', async () => {

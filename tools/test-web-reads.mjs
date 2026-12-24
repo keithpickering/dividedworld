@@ -69,6 +69,13 @@ for (const t of ['ledger_shares', 'ledger_shares_kept']) {
   check(`.from('${t}'), the table under the log's own view, fires`, fires(`client.from('${t}').select('*');`).length === 1);
 }
 
+/* The Pound's reads (0555): the public page and the caller's own letters, stays and punishments are named; the tables under them are not. */
+for (const t of ['my_letters', 'my_pound']) check(`.from('${t}'), the player's own, is clean`, fires(`client.from('${t}').select('*');`).length === 0);
+for (const f of ['pound_page', 'punishments_now']) check(`.rpc('${f}') is clean`, fires(`client.rpc('${f}', {});`).length === 0);
+for (const t of ['adoption_letters', 'pound_stays', 'pound_stays_open', 'adoption_files']) {
+  check(`.from('${t}'), a table under the Pound's reads, fires`, fires(`client.from('${t}').select('*');`).length === 1);
+}
+
 /* ---- a Supabase client only in web/src/data/ ---- */
 check('supabase-js imported in a screen fires', fires(`import { createClient } from '@supabase/supabase-js';`, 'engine/ui/thread/Thread.tsx').length === 1);
 check('supabase-js imported in the web app outside its data layer fires', fires(`import { createClient } from '@supabase/supabase-js';`, 'web/src/App.tsx').length === 1);

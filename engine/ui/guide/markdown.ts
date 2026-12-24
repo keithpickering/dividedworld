@@ -380,7 +380,8 @@ export function parse(md: string): Block[] {
 
 /* --------------------------------------------------------------------- settings ---- */
 
-type Kind = 'aura' | 'count' | 'span' | 'map';
+/* 'spans': a map of spans, each said by its own path. */
+type Kind = 'aura' | 'count' | 'span' | 'spans' | 'map';
 
 /**
  * How each screen setting may be said. The record is typed by `ScreenSettings`' own keys, so a setting added there is a line to
@@ -389,7 +390,7 @@ type Kind = 'aura' | 'count' | 'span' | 'map';
 const KINDS: { readonly [K in keyof ScreenSettings]-?: Kind | null } = {
   postsPerPage: 'count', searchLanguage: null, searchRankPool: 'count', hotReplies: 'count', editGrace: 'span', reactionCap: 'count', crowdPayEach: 'aura', crowdFloor: 'aura', crowdPayMost: 'count', charactersPerPlayer: 'count', invitesPerPlayer: 'count',
   inviteLifetime: 'span', turnCooldown: 'span', walletCap: 'aura', postMaxLength: 'count', titleMaxLength: 'count', pollOptionsMax: 'count', pollQuestionMax: 'count', pollOptionMax: 'count', pollLastsMin: 'span', pollLastsMax: 'span', registrationMode: null, pronouns: null,
-  settlementLength: 'span', systemEnabled: null, seasonLength: 'span', setLasts: 'span', oldVoiceWindow: 'count', oldVoicePromptFloor: 'count', presencePollSeconds: 'count', presenceWindow: 'span', cardSettings: 'map', cardEconomy: 'map', economy: 'map', toastDefaults: null, groups: null, toastMs: 'count',
+  settlementLength: 'span', systemEnabled: null, seasonLength: 'span', setLasts: 'span', oldVoiceWindow: 'count', oldVoicePromptFloor: 'count', presencePollSeconds: 'count', presenceWindow: 'span', cardSettings: 'map', cardEconomy: 'map', economy: 'map', toastDefaults: null, groups: null, toastMs: 'count', poundWaits: 'spans',
 };
 
 const isSpan = (v: unknown): v is { readonly unit: string; readonly count: number } =>
@@ -422,12 +423,10 @@ export function settingText(path: string, settings: ScreenSettings, opens = fals
     if (!finite(n)) return undefined;
     return head === 'cardEconomy' && rest.endsWith('.price') ? figure(n) : String(n);
   }
+  const saySpan = (span: unknown): string | undefined => (isSpan(span) ? `${sayCount(span.count, opens)}${spanWords(span as Parameters<typeof spanWords>[0]).slice(String(span.count).length)}` : undefined);
+  if (kind === 'spans') return typeof value === 'object' && value !== null && Object.hasOwn(value, rest) ? saySpan((value as Record<string, unknown>)[rest]) : undefined;
   if (rest !== '' || kind === null) return undefined;
-  if (kind === 'span') {
-    if (!isSpan(value)) return undefined;
-    const said = spanWords(value as Parameters<typeof spanWords>[0]);
-    return `${sayCount(value.count, opens)}${said.slice(String(value.count).length)}`;
-  }
+  if (kind === 'span') return saySpan(value);
   if (!finite(value)) return undefined;
   return kind === 'aura' ? figure(value) : sayCount(value, opens);
 }
