@@ -446,6 +446,26 @@ describe('reads that answer out of turn', () => {
     expect([...document.querySelectorAll<HTMLElement>('li.kb-pound-row')].map((r) => r.dataset.kbMask)).toEqual([ids[1], ids[0]]);
   });
 
+  test('a More dropped that way leaves the button ready, and its next press reads on from the new end', async () => {
+    const w = world();
+    const ids = await w.many(52);
+    w.open();
+    await findRow(ids[51]!);
+    const second = await w.fake.poundPage((await firstPage(w)).next);
+    const late = held(w, second);
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    late.read.mockReturnValueOnce(second as never);
+    await userEvent.click(write(rowOf(ids[51]!)!)!);
+    await cancel();
+    await waitFor(() => expect(rowOf(ids[51]!)).toBeNull());
+    await late.land();
+    const button = screen.getByRole('button', { name: 'More' });
+    expect(button).not.toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(button);
+    await findRow(ids[0]!);
+    expect(document.querySelectorAll('li.kb-pound-row')).toHaveLength(27);
+  });
+
   test('a row that left while its dialog was open hands focus to the first row, and to the line where none is left', async () => {
     for (const left of [1, 0]) {
       const w = world();
