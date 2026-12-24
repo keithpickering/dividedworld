@@ -184,7 +184,7 @@ describe('on a page that is laid out', () => {
     /* A view leaves the words none, over them or under them, and gives them back when it goes. */
     page.give([open('view')]);
     expect(strip()).toBe('0px');
-    expect(host()).toHaveAttribute('data-tm-view');
+    expect(host()).toHaveAttribute('data-tm-view', '');
     page.give([]);
     expect(strip()).toBe('52px');
     expect(host()).not.toHaveAttribute('data-tm-view');
