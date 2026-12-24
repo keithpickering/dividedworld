@@ -379,3 +379,39 @@ describe('a waiting character', () => {
     assert.match(error(await w.fake.takeBack(w.mask, back)) ?? '', /^the character that set that card is no longer yours, so it can't be taken back; it ends by itself on [A-Z][a-z]{2} \d{1,2}, \d{4}$/);
   });
 });
+
+describe('an old Act answers to the player who made it', () => {
+  test('neither the player who made a post nor the one who plays its character now reacts to it', async () => {
+    const w = world();
+    const { act } = w.fake.seed.thread('general', w.mask, 'Hello', 'Hello there.');
+    const spare = w.fake.seed.character(w.giver, 'Spare', 'a');
+    const second = w.fake.seed.character(w.writer, 'Second', 'a');
+    tick(w);
+    await move(w);
+    w.fake.signInAs(w.giver);
+    assert.equal(error(await w.fake.react(act, spare, 'fire')), 'your characters cannot react to each other');
+    w.fake.signInAs(w.writer);
+    assert.equal(error(await w.fake.react(act, second, 'fire')), 'your characters cannot react to each other');
+    w.fake.signInAs(w.other);
+    assert.equal(error(await w.fake.react(act, w.theirs, 'fire')), null);
+  });
+});
+
+describe('closeFile, as the server closes one', () => {
+  test('a waiting reclaim that lands is heard after the ruling, and only a placement names a writer', async () => {
+    const w = world();
+    await give(w);
+    assert.equal(error(await write(w, w.writer)), null);
+    w.fake.signInAs(w.giver);
+    assert.ok((await w.fake.reclaim(w.mask)).ok);
+    assert.throws(() => w.fake.closeFile(w.mask, 'nobody', w.writer), /only a placement names a writer/);
+    assert.throws(() => w.fake.closeFile(w.mask, 'failed', w.writer), /only a placement names a writer/);
+    const thread = (await w.fake.act((await w.fake.log(null)).pound!.at(-1)!.act!))!.thread;
+    const heard: string[] = [];
+    const stop = w.fake.subscribeThread(thread, { onAct: (a) => heard.push(a.kind) });
+    w.fake.closeFile(w.mask, 'nobody', undefined, 'Nobody.');
+    await new Promise((done) => setTimeout(done));
+    stop();
+    assert.deepEqual(heard, ['placement', 'reclaim']);
+  });
+});

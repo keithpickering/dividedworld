@@ -14,7 +14,7 @@
  *
  * Where it differs from the server, and says so:
  *  - A bar is not refused by post, start thread or spin (the database's `barred()` does); `apologize` is, `barState` reads it, and `myCharacters` carries `bars`.
- *  - The Pound's files are ruled on by `closeFile` alone, at any time (the server waits for the close); there is no sweep of stale files, no verdict `off` and no mail of a move.
+ *  - The Pound's files are ruled on by `closeFile` alone, at any time (the server waits for the close); a line left out is written empty (the server asks 1 to 280 characters), there is no sweep of stale files, no verdict `off` and no mail of a move.
  *  - A waiting reclaim dropped because somebody else was chosen is logged as both `reclaimDropped` and `adopted`; `my_pound` (0555) lists the first alone.
  *  - After a move, the rows that were its old player's stay theirs by their moment (my_stretches); a blind post's totals are read by whoever holds the character now.
  *  - A month is thirty days (a cooldown, a lifetime); the server counts calendar months.
@@ -1902,11 +1902,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     sendAct(act);
     return ok({ thread: act.thread });
   }
-  /** write_reclaim (0545): the reclaim Act and the stay's leave. */
+  /** write_reclaim (0545): the reclaim Act and the stay's leave. The caller sends the Act. */
   function landReclaim(stay: StayRec): ActRec {
     const act = write({ character: stay.character, kind: 'reclaim', thread: poundThread(), payload: {} });
     stay.leave = { how: 'reclaim', act: act.id, at: act.at, order: act.order };
-    sendAct(act);
     return act;
   }
   function reclaim(character: Id): Answer<{ readonly waits: boolean }> {
@@ -1923,7 +1922,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return ok({ waits: true });
     }
     if (rosterFull(account.id)) return refuse(ROSTER_FULL);
-    landReclaim(stay);
+    sendAct(landReclaim(stay));
     return ok({ waits: false });
   }
   function writeLetter(character: Id, cls: string, body: string): Answer<{ readonly closesAt: string; readonly balance: number }> {
@@ -1962,6 +1961,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const stay = openStay(character);
     const file = openFile(stay);
     if (!stay || !file) throw new Error('there is no open file on that character');
+    if (verdict !== 'placed' && writer !== undefined) throw new Error('only a placement names a writer');
     const c = characters.get(character)!;
     const aside = new Set(file.letters.filter((l) => setAside(l.account)));
     const picked = verdict === 'placed' ? file.letters.find((l) => l.account === writer) : undefined;
@@ -1991,6 +1991,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (wants) file.reclaimEnd = { how: lands ? 'landed' : 'dropped', why: lands ? null : picked ? 'chosen' : 'full', at, order: ++order };
     file.ruling = { verdict, letter: picked?.id ?? null, act: placement?.id ?? null, at };
     if (placement) sendAct(placement);
+    if (came) sendAct(came);
     for (const l of file.letters) tellRuling(l.account, character, l === picked ? 'letterChosen' : !ruled || aside.has(l) ? 'letterRefunded' : 'letterNotChosen', placement?.id ?? stay.act);
     if (wants) {
       if (picked?.account !== stay.owner) tellRuling(stay.owner, character, lands ? 'reclaimLanded' : 'reclaimDropped', came?.id ?? placement?.id ?? stay.act);
@@ -2499,7 +2500,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (target.kind === 'edit') return refuse('an edit is not reacted to; react to the post');
     const account = me()!;
     const author = target.character === null ? null : characters.get(target.character);
-    if (author && author.owner === account.id) return refuse('your characters cannot react to each other');
+    if (author && (author.owner === account.id || heldThen(account.id, author.id, target))) return refuse('your characters cannot react to each other');
     if (local) {
       const held = postKinds.get(postKindKey(act, kind));
       if (!held) return refuse(`there is no reaction ${JSON.stringify(kind)}`, 'kind');
