@@ -78,6 +78,11 @@
  * actions are checkout, setup-node and download-artifact alone, and no line of it names `git/refs` or `git update-ref`, so neither
  * an action nor the refs API can move main another way; and no other job of release.yml and no other workflow pushes to main.
  *
+ * R19 holds every artifact a job gathers (#1256): an `upload-artifact` step whose name a `download-artifact` step of any workflow could
+ * match has `overwrite: true`. A re-run keeps the artifacts of the attempts before it, and the download takes the highest id of a name,
+ * which is not always the newest, so without it a shard that failed and then passed could still be read as failed. With it the upload
+ * deletes the report it replaces, and a shard that was not re-run keeps the one it has. An upload that nothing gathers is left alone.
+ *
  * Carried from currents' check of the same name, cut down: its state paths, ignore script,
  * alive check and cockpit reference stay behind.
  *
@@ -128,6 +133,20 @@ const GIT_PUSH = /\bgit(?:\s+(?:-[Cc]\s+\S+|--?[\w-]+(?:=\S+)?))*\s+push\b/;
 const POSTGRES_IMAGE = /^(?:(?:docker\.io\/)?library\/)?postgres(?:[:@]|$)/;
 /** The one accepted spelling: a version tag and the digest Docker actually pulls by. */
 const PINNED_POSTGRES = /^(?:(?:docker\.io\/)?library\/)?postgres:[0-9][\w.-]*@sha256:[0-9a-f]{64}$/;
+
+/** An artifact's name or a download's pattern as a list of characters, `null` for "any run of characters": an expression, or a glob's `*`. */
+const nameParts = (text, glob) => {
+  /* A glob with more than `*` in it (a brace list, a class) is read as matching anything, so it can only ask for more. */
+  if (glob && /[?[\]{}()!+@]/.test(text.replace(/\$\{\{[\s\S]*?\}\}/g, ''))) return [null];
+  return text.split(/(\$\{\{[\s\S]*?\}\})/).flatMap((t, k) => (k % 2 ? [null] : [...t].map((c) => (glob && c === '*' ? null : c))));
+};
+/** Whether some one name fits both. @param {(string | null)[]} a @param {(string | null)[]} b @returns {boolean} */
+const canMatch = (a, b) => {
+  if (!a.length || !b.length) return [...a, ...b].every((c) => c === null);
+  if (a[0] === null) return canMatch(a.slice(1), b) || canMatch(a, b.slice(1));
+  if (b[0] === null) return canMatch(a, b.slice(1)) || canMatch(a.slice(1), b);
+  return a[0] === b[0] && canMatch(a.slice(1), b.slice(1));
+};
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
@@ -642,6 +661,19 @@ export function problems(files, exists = (p) => fs.existsSync(p)) {
       if (path === RELEASE) continue;
       const names = Object.entries(isObj(doc.jobs) ? doc.jobs : {}).filter(([, job]) => list(job?.steps).flatMap(shellLines).some(pushesMain)).map(([n]) => n);
       if (names.length) out.push(`${path}: R18 job ${names.join(', ')} pushes to main; only release.yml's prices job does`);
+    }
+  }
+
+  // R19: a gathered artifact replaces the one an earlier attempt of its run left. A called workflow's uploads are gathered by its
+  // caller, so every workflow's downloads are read against every workflow's uploads.
+  const stepsUsing = (action) => Object.entries(docs).flatMap(([path, doc]) => Object.entries(isObj(doc.jobs) ? doc.jobs : {})
+    .flatMap(([jobName, job]) => list(job?.steps).filter((s) => String(s?.uses ?? '').startsWith(`actions/${action}`)).map((s) => ({ path, jobName, w: isObj(s.with) ? s.with : {} }))));
+  /* A download with a name takes that one, with a pattern what it matches, and with neither (or with ids) anything. */
+  const gathered = stepsUsing('download-artifact').map(({ w }) => (w.name !== undefined ? nameParts(String(w.name), false) : w.pattern !== undefined ? nameParts(String(w.pattern), true) : [null]));
+  for (const { path, jobName, w } of stepsUsing('upload-artifact')) {
+    const name = String(w.name ?? 'artifact');
+    if (w.overwrite !== true && gathered.some((g) => canMatch(g, nameParts(name, false)))) {
+      out.push(`${path}: R19 job ${jobName} uploads ${name}, which a job gathers, without overwrite: true, so after a re-run an earlier attempt's report could be read in its place`);
     }
   }
 

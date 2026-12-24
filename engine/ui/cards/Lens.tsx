@@ -309,7 +309,7 @@ export function useMomentThen(store: Plays, post: Id, then?: ReadonlySet<Id>): R
 export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (character: Id | null) => string, postAt?: string, shown?: ReadonlySet<Id>): CardView {
   const { api, instance, settings, ui } = useKayfa();
   const then = useMomentThen(store, post, shown);
-  const { past, shown: rewoundShown } = usePast(store, post);
+  const { past } = usePast(store, post);
   const given = useCardView(store, post, kind);
   /*
    * What this kind's words read of the post, as one string: its plays (who, when, caught by what, ending when, starting when, revealed as what, configured how) and
@@ -339,13 +339,13 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
   const economy = useMemo(() => withCardEconomy(instance.settings, settings.cardEconomy), [instance.settings, settings.cardEconomy]);
   /* A kind is spent when every play of it is over (spent-marks design, section 1): the engine's view is then the only one, so an effect's last view, or an effect that forgot its own end, is never shown. */
   const spent = !isBack(kind) && kindSpent(here.plays, now, keeping, then);
-  /* Under a picture a play that is over is drawn as it stood, but its way out is never ahead: it says it ended (`shownAgain`). */
-  const again = past.size === 0 ? NO_AGAIN : shownAgain(past, store.get(post).plays, now, keeping);
+  /* A play shown as it stood (a picture's, or a moment's) that is over now is drawn as it was, but its way out is never ahead: it says it ended (`shownAgain`). */
+  const again = then === undefined ? NO_AGAIN : shownAgain(then, store.get(post).plays, now, keeping);
   const againKey = [...again].join();
   const fallback = useMemo(() => {
     const cardName = (key: string) => instance.cards.find((c) => c.key === key)?.name ?? key;
     const ofKind = here.plays.filter((p) => p.card === kind);
-    /* One clock, judged per play as `playOver` does: a play in `then` is as it stood, so its timed end does not count and its way out says "Ends" and never "Ended". No moment time reaches the Lens, so the clock that says so is one before every end. */
+    /* One clock, judged per play as `playOver` does: a play in `then` that is still up is as it stood. No moment time reaches the Lens, so the clock that says so is one before every end. */
     const clockOf = (p: CardPlay) => (then?.has(p.id) && !again.has(p.id) ? BEFORE_EVERY_END : now);
     if (isBack(kind) && ofKind.length > 0) {
       const say = (p: CardPlay) => backWords(p, nameOf?.(p.caster) ?? 'someone', cardName, clockOf(p));
@@ -402,12 +402,15 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
   }, [instance.cards, ui.cards, kind, economy, here, nameOf, now, then, keeping, spent, againKey]);
   /* An effect's own view, with the catches the engine knows of beside its notes. */
   const view = !given || spent ? fallback : Object.keys(fallback.notes).length > 0 && !isBack(kind) ? { ...given, notes: { ...fallback.notes, ...given.notes } } : given;
-  /* Where every play of the kind still shown is one the rewind shows again, the way out says it ended, whatever the effect's own view says. The engine's own words say what a card does while it is up, which an ended
-     one no longer does, so the heading is `ENDED_STATE` with no report, or how the kind was spent where `fallback` says; an effect's own view says what the rewind draws, and stays. A play the rewind hides is
-     still in force until it is over, so while one is, the kind says what it does. */
-  const still = again.size === 0 ? [] : rewoundShown().filter((p) => p.card === kind);
-  if (still.length === 0 || !still.every((p) => again.has(p.id)) || here.plays.some((p) => !again.has(p.id) && !playOver(p, now, keeping))) return view;
-  const last = Math.max(...still.map((p) => again.get(p.id) ?? -Infinity));
+  /* Where every play of the kind that is not over is one shown as it stood that is over by now (`again`), the way out says it ended. The engine's own words say what a card does while it is up, which an ended one
+     no longer does, so the heading is `ENDED_STATE` with no report, or how the kind was spent where `fallback` says. An effect's own view says what is drawn, and stays: whole in a moment, and under a rewind with
+     the way out put right. A play a rewind hides is still in force until it is over, so while one is, the kind says what it does. */
+  const still = [...again.keys()].filter((id) => here.plays.some((p) => p.id === id));
+  if (still.length === 0 || here.plays.some((p) => !again.has(p.id) && !playOver(p, now, keeping))) return view;
+  if ((given || spent) && !still.some((id) => past.has(id))) return view;
+  /* The latest end of the kind's: under a rewind of the cards it shows again alone, since it says nothing of one it hides. */
+  const ended = past.size > 0 ? still.map((id) => again.get(id)) : here.plays.map((p) => endedAt(p, store.get(post).plays, now));
+  const last = Math.max(...ended.map((at) => at ?? -Infinity));
   const { report: _report, ...rest } = view;
   return { ...(given || spent ? view : { ...rest, state: ENDED_STATE }), ends: Number.isFinite(last) ? endsWords(new Date(last).toISOString(), now) : 'Ended earlier' };
 }

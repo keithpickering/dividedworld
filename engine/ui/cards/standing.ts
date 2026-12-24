@@ -61,9 +61,9 @@ export function useStanding(plays: Plays, post: Id): Standing {
 
 /**
  * The picture's cards alone (`Standing.past`), for a mark and its view: drawn again only when the set changes, so a play of one kind redraws no other kind's mark, as `useStanding`, which follows every
- * play of the post, would. `shown` reads the plays that show under the rewind, as they are when asked.
+ * play of the post, would.
  */
-export function usePast(plays: Plays, post: Id): { readonly past: ReadonlySet<Id>; readonly shown: () => readonly CardPlay[] } {
+export function usePast(plays: Plays, post: Id): { readonly past: ReadonlySet<Id> } {
   const { instance, api } = useKayfa();
   /* The landing's state is read in the snapshot and not followed by a render of its own, which every live play would cause in every mark. */
   const landings = landingsOf(plays);
@@ -82,7 +82,7 @@ export function usePast(plays: Plays, post: Id): { readonly past: ReadonlySet<Id
   }, [plays, landings, post]);
   const ids = useSyncExternalStore(subscribe, () => { const now = drawn(); return now === null ? '' : [...pictured(now)].join(' '); });
   const past = useMemo(() => (ids === '' ? NONE_PAST : new Set(ids.split(' '))), [ids]);
-  return { past, shown: () => drawn()?.shown ?? [] };
+  return { past };
 }
 
 /**

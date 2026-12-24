@@ -253,6 +253,31 @@ describe('the kick', () => {
     expect(released).toHaveBeenCalledWith('km1', 2, 0, 'kick2');
   });
 
+  test('a kick holds the reach of the marks it started with, and gives it up as it ends', async () => {
+    /* The style sheet is not loaded here, so the reach the sign inherits is answered for it (e2e/kick-me.spec.ts reads the real one). */
+    let reach = '68px';
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const style = real(el, pseudo);
+      return el === sign() ? new Proxy(style, { get: (t, k) => (k === 'getPropertyValue' ? (name: string) => (name === '--dw-kick-reach' ? reach : t.getPropertyValue(name)) : Reflect.get(t, k)) }) : style;
+    });
+    const held = () => sign().style.getPropertyValue('--dw-kick-reach');
+    mount({ plays: [play()] });
+    await flush();
+    expect(held()).toBe('');
+    kicked(1);
+    await flush();
+    expect(strip()).toContain('blob:kick1');
+    expect(held()).toBe('68px');
+    reach = '110px';
+    await later(STEP * 3);
+    expect(strip()).toContain('blob:kick1');
+    expect(held()).toBe('68px');
+    await later(STEP * manifest.sheets.kick1.frames);
+    expect(strip()).toContain('blob:rest');
+    expect(held()).toBe('');
+  });
+
   test('a sign mounted at 2 plays nothing, and neither does one that stays where it is', async () => {
     mount({ plays: [play({ handedOut: 2 })] });
     await flush();

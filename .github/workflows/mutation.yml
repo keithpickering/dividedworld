@@ -141,6 +141,9 @@ jobs:
         with: { node-version: 22, cache: npm }
       - name: Install
         run: npm ci --no-audit --no-fund
+      # A sampled line of the deck's edit is held by tests that cut small films (tools/deck/edit.test.ts); the runner has no ffmpeg.
+      - name: Install ffmpeg
+        run: command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg)
       - uses: actions/download-artifact@v4
         with:
           name: mutation-part-plan-${{ github.event.pull_request.head.sha }}

@@ -1,24 +1,105 @@
 /**
- * The edit's arithmetic (docs/plans/2026-12-21-effects-deck-plan.md, Task 16): where each take sits when they are laid end to end,
- * which spans of the game's sound the music ducks under, how a length is said, how short a track is, and what ffmpeg's two logs
+ * The edit's arithmetic (docs/plans/2026-12-21-effects-deck-plan.md, Task 16; the cuts, #2545): what is kept of a take with
+ * stretches left out, where each take sits when they are laid end to end, which spans of the game's sound the music ducks under, how a length is said, how short a track is, and what ffmpeg's two logs
  * (`silencedetect` and `loudnorm`) mean. Pure: no files, no ffmpeg; `edit.mjs` runs the commands and uses these.
  */
 
 /** The mix's loudness target: integrated LUFS and true peak in dBTP. */
 export const TARGET = Object.freeze({ i: -14, tp: -1, lra: 11 });
 
+/** How long the sound crosses over at a join inside a take, seconds: long enough to hide the join, and under a frame, so one kept frame still holds it whole. */
+export const JOIN = 0.016;
+
 /**
- * The takes laid end to end in the sheet's order, hard cuts.
+ * A stretch left out of a take, in the take's own frames: `from` is the first frame left out and `to` the first one shown again.
+ * @typedef {{ from: number, to: number }} Cut
+ */
+
+/**
+ * A cut list, by segment id: the stretches left out of a scene, or `{ drop }`, the whole scene left out and why.
+ * @typedef {Record<string, Cut[] | { drop: string }>} Cuts
+ */
+
+/**
+ * The pieces of a take its cuts leave, in frames (`to` is the first frame not kept). A take with no cuts is one piece. Throws, naming the take and the stretch, on one
+ * that is not in whole frames, leaves out nothing, is outside the take, is out of order or overlaps the one before it.
+ * @param {string} id @param {number} frames @param {Cut[]} [cuts]
+ * @returns {{ from: number, to: number }[]}
+ */
+export function kept(id, frames, cuts = []) {
+  if (!Array.isArray(cuts)) throw new Error(`"${id}": its cuts are not a list of stretches`);
+  /** @type {{ from: number, to: number }[]} */
+  const pieces = [];
+  let at = 0;
+  /** @type {Cut | null} */
+  let before = null;
+  for (const c of cuts) {
+    /** @param {string} why */
+    const refuse = (why) => new Error(`"${id}": the cut ${c?.from} to ${c?.to} ${why}`);
+    if (!Number.isInteger(c?.from) || !Number.isInteger(c.to)) throw refuse('is not in whole frames');
+    if (c.to <= c.from) throw refuse('leaves out nothing: its end is not after its start');
+    if (c.from < 0 || c.to > frames) throw refuse(`is outside its take, which has ${frames} frames`);
+    if (before && c.from < before.from) throw refuse(`is out of order: it comes after ${before.from} to ${before.to}`);
+    if (before && c.from < before.to) throw refuse(`overlaps ${before.from} to ${before.to}`);
+    if (c.from > at) pieces.push({ from: at, to: c.from });
+    at = c.to;
+    before = c;
+  }
+  if (frames > at) pieces.push({ from: at, to: frames });
+  if (pieces.length === 0) throw new Error(`"${id}": its cuts leave nothing of it`);
+  return pieces;
+}
+
+/**
+ * The stretches of a take's sound to crossfade into the sound of its kept pieces, in samples. At each join both sides reach half of `JOIN` into what was left out,
+ * so the crossfade takes back exactly what they added, and the sound stays under its picture.
+ * @param {{ from: number, to: number }[]} pieces `kept`'s @param {number} fps @param {number} rate
+ * @returns {{ from: number, to: number }[]}
+ */
+export function soundPieces(pieces, fps, rate) {
+  const half = Math.round(JOIN * rate / 2);
+  /** @param {number} frame */
+  const at = (frame) => Math.round(frame * rate / fps);
+  return pieces.map((p, i) => ({ from: at(p.from) - (i > 0 ? half : 0), to: at(p.to) + (i < pieces.length - 1 ? half : 0) }));
+}
+
+/**
+ * The scenes the film shows: the sheet's, in its order, less the ones the cut list drops. A scene with a stretch left out is still shown. Throws on a list that is not
+ * an object, on a segment the sheet does not hold, on a drop that does not say why, and on a list that drops every scene.
+ * @template {{ id: string }} E
+ * @param {E[]} sheet @param {Cuts} [cuts]
+ * @returns {E[]}
+ */
+export function shown(sheet, cuts = {}) {
+  if (cuts === null || typeof cuts !== 'object' || Array.isArray(cuts)) throw new Error('the cut list is not an object with a segment id for each key');
+  const dropped = new Set();
+  for (const [id, of] of Object.entries(cuts)) {
+    if (!sheet.some((e) => e.id === id)) throw new Error(`the cut list has cuts for "${id}", which the run sheet does not hold`);
+    if (Array.isArray(of)) continue;
+    if (typeof of?.drop !== 'string' || of.drop.trim() === '') throw new Error(`"${id}": its cuts are not a list of stretches, and not { "drop": "<why>" } that says why`);
+    dropped.add(id);
+  }
+  const left = sheet.filter((e) => !dropped.has(e.id));
+  if (dropped.size > 0 && left.length === 0) throw new Error('the cut list drops every scene');
+  return left;
+}
+
+/** The stretches the list leaves out of a scene that is shown. @param {string} id @param {Cuts} cuts @returns {Cut[]} */
+export const stretches = (id, cuts) => /** @type {Cut[]} */ (cuts[id] ?? []);
+
+/**
+ * The takes of the scenes shown, laid end to end in the sheet's order, hard cuts, each as long as its cuts leave it.
  * @param {{ id: string }[]} sheet the run sheet's entries
  * @param {Record<string, { frames: number, fps: number }>} takes
+ * @param {Cuts} [cuts] the scenes and stretches left out, by segment id
  * @returns {{ id: string, start: number, length: number }[]}
  */
-export function timeline(sheet, takes) {
+export function timeline(sheet, takes, cuts = {}) {
   let start = 0;
-  return sheet.map(({ id }) => {
+  return shown(sheet, cuts).map(({ id }) => {
     const take = takes[id];
     if (!take) throw new Error(`the run sheet has a segment "${id}" with no take`);
-    const length = take.frames / take.fps;
+    const length = kept(id, take.frames, stretches(id, cuts)).reduce((n, p) => n + p.to - p.from, 0) / take.fps;
     const out = { id, start, length };
     start += length;
     return out;

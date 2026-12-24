@@ -309,16 +309,52 @@
   pointer-events: none;
 }
 
+/* A bar's line is read over what is drawn into its `over`: the `over` stands one level down and the line at the top. */
+.kb-fold-bar > .kb-brought-over {
+  z-index: 2147483646;
+}
+
+/* The bar's focus outline lies under what the `over` holds, so it is drawn again over it. */
+.kb-fold-bar:has(.kb-fold-toggle:focus-visible) > .kb-brought-over::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  outline: 2px solid var(--kb-head-focus);
+  outline-offset: -3px;
+}
+
 [data-kb-row-layer] > .kb-brought-over {
   clip-path: var(--kb-row-clip);
 }
 
 .kb-brought-line {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  z-index: 2147483647;
   pointer-events: none;
+}
+
+/*
+ * Where a bar has no room for the name and what its line holds, the name gives way first: its shrink is so much the larger that the line gives up next to nothing while the name has any width. The line's
+ * pixel of slack keeps that next to nothing from being felt by what it holds.
+ */
+.kb-brought-line:not(:empty) {
+  padding-right: 1px;
+}
+
+.kb-fold-bar:has(> .kb-brought-line:not(:empty)) > .kb-fold-name {
+  flex: 0 100000 auto;
 }
 
 /* While nothing is drawn in it, it is no flex item, so the bar's gap is not counted twice around it. */
 .kb-brought-line:empty {
   position: absolute;
+}
+
+/* A phone's bar with something in its line has its items closer, so the name keeps what width it can and the line its words beside three of the strip's tiles. */
+@media (max-width: 599px) {
+  .kb-fold-bar:has(> .kb-brought-line:not(:empty)) {
+    column-gap: 0.25em;
+  }
 }

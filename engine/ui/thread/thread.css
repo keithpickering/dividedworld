@@ -417,6 +417,8 @@
 [data-kb-content-area] {
   --kb-bend: none;
   --kb-bend-words: none;
+  /* How far the post's marks reach over the area (engine/ui/cards/marks-reach.ts, which sets it on the area): 0 until it is told, and for a nested area too, whose marks are its own. */
+  --kb-marks-reach: 0px;
 }
 
 [data-kb-words-box] {

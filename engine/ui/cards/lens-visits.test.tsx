@@ -1143,21 +1143,29 @@ describe('a spent kind', () => {
     expect(problems()).toEqual([]);
   });
 
-  test('a gimmick in then whose end has passed says what it did while it was up, and Ends', async () => {
+  test('a gimmick in then whose end has passed says it ended, and nothing it no longer does (#2549)', async () => {
     width(false);
     const { at } = strip([{ id: 'g', ends: 'past' }], { instance: gimmicked, then: new Set(['g']) });
     await openMark();
-    expect(heading()).toBe('Cannot be quoted');
-    expect(endsLine()).toBe(`Ends ${dayAndTime(at.past)}`);
+    expect(heading()).toBe('Ended');
+    expect(endsLine()).toBe(`Ended ${dayAndTime(at.past)}`);
     expect(problems()).toEqual([]);
   });
 
-  test('a gimmick of two plays, one in then and ended earlier and one outside it ended later: the live heading, and Ends from the one in then', async () => {
+  test('a gimmick of two plays in then, one over by its time and one an admin ended: the way out says the time that is known (#2549)', async () => {
+    width(false);
+    const { at } = strip([{ id: 'a', ends: 'past' }, { id: 'b', reversed: true }], { instance: gimmicked, then: new Set(['a', 'b']) });
+    await openMark();
+    expect(heading()).toBe('Ended');
+    expect(endsLine()).toBe(`Ended ${dayAndTime(at.past)}`);
+  });
+
+  test('a gimmick of two plays, one in then and ended earlier and one outside it ended later: it ended, when the later did (#2549)', async () => {
     width(false);
     const { at } = strip([{ id: 'a', ends: 'older' }, { id: 'b', ends: 'past' }], { instance: gimmicked, then: new Set(['a']) });
     await openMark();
-    expect(heading()).toBe('Cannot be quoted');
-    expect(endsLine()).toBe(`Ends ${dayAndTime(at.older)}`);
+    expect(heading()).toBe('Ended');
+    expect(endsLine()).toBe(`Ended ${dayAndTime(at.past)}`);
     expect(problems()).toEqual([]);
   });
 
@@ -1315,17 +1323,17 @@ describe('a spent kind', () => {
     expect(problems()).toEqual([]);
   });
 
-  test('a kind of a play in then and one outside it: each end is worded by its own play, the way out the latest', async () => {
+  test('a kind of a play in then and one outside it: both over, the way out is the latest end', async () => {
     width(false);
     /* The newer end is the one outside then, already gone: Ended. */
     const first = strip([{ id: 'in', ends: 'older' }, { id: 'out', ends: 'past' }], { then: new Set(['in']) });
     await openMark();
     expect(endsLine()).toBe(`Ended ${dayAndTime(first.at.past)}`);
     cleanup();
-    /* The newer end is the one in then, as it stood: Ends. */
+    /* The newer end is the one in then, over by now too (#2549). */
     const second = strip([{ id: 'in', ends: 'past' }, { id: 'out', ends: 'older' }], { then: new Set(['in']) });
     await openMark();
-    expect(endsLine()).toBe(`Ends ${dayAndTime(second.at.past)}`);
+    expect(endsLine()).toBe(`Ended ${dayAndTime(second.at.past)}`);
   });
 });
 

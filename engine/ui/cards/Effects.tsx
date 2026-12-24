@@ -49,7 +49,7 @@ import { MomentFrame, MomentView, useShownMoment, useShownPresent } from './Mome
 import { backoff, REPEAT_TRIES, tailStore, useTails } from './tails.ts';
 import { driveStore, drivesOfPlays, giftOf, useDriveGifts, type Gifts, type PlayedDrive } from './drives.ts';
 import { currentVersion, resolveWritten, versionAt, versionsOf } from './written.ts';
-import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, rewindStandIn, shownPlays, TIMER_MOST, useAt, useNearWalls, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
+import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playedBy, playOf, playsFallingOn, readSurface, rewindStandIn, shownPlays, TIMER_MOST, useAt, useNearWalls, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
 import { useBrought, useBroughtStore, type BroughtStore } from './brought.ts';
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, PAST_SLOT, registerCovers, type Covers } from './obscure.ts';
@@ -130,7 +130,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
    */
   const picture = rewound && !presenting ? rewound.picture : null;
   const drawing = picture === null ? null : momentDrawing(picture, instance.cards, ui.cards);
-  const pastPlays = useMemo(() => (drawing === null ? NO_PLAYS : withHandedOut(drawing.parts.drawn.filter((p) => rewound!.past.has(p.id)))), [drawing, rewound]);
+  const pastPlays = useMemo(() => (drawing === null ? NO_PLAYS : withHandedOut(drawing.parts.drawn.filter((p) => rewound!.past.has(p.id)), playedBy(here.plays, Date.parse(rewound!.rewind.at)))), [drawing, rewound, here.plays]);
   const pastIds = useMemo(() => new Set(pastPlays.map((p) => p.id)), [pastPlays]);
   /* The picture's walls and drives as they stood (`PlayMoment`'s `past`). */
   const pasts = useMemo(() => (picture === null ? NO_PASTS : pastsOf(picture)), [picture]);
@@ -930,11 +930,13 @@ export function MomentEffects({ moment, place, nameOf, onView, lands, children }
   const { parts, store } = momentDrawing(moment, instance.cards, ui.cards);
   const here = store.get(moment.version.id);
   /* A play the moment's own store has not landed yet is not drawn, as on a live post (`useLanding.ts`). */
-  const { withheld: held } = usePostLanding(store, moment.version.id);
+  const { withheld: landing } = usePostLanding(store, moment.version.id);
   /* The play to land is withheld from the first frame, before it is arrived below, so its effect is never drawn and taken away again. */
   const [asked, setAsked] = useState(lands === undefined);
-  const withheld = useMemo(() => (asked || lands === undefined || held.has(lands) ? held : new Set([...held, lands])), [asked, lands, held]);
-  const counted = useMemo(() => withHandedOut(drawnNow(here.plays, withheld)), [here.plays, withheld]);
+  const withheld = useMemo(() => (asked || lands === undefined || landing.has(lands) ? landing : new Set([...landing, lands])), [asked, lands, landing]);
+  /* The casts by the moment, whatever they draw and whether or not they were over by then: its layers hold every card on the post before it. */
+  const casts = useMemo(() => moment.layers.flatMap(({ act }) => playOf(act) ?? []), [moment]);
+  const counted = useMemo(() => withHandedOut(drawnNow(here.plays, withheld), drawnNow(casts, withheld)), [here.plays, casts, withheld]);
   const above = parts.above !== null && !withheld.has(parts.above.id) ? parts.above : null;
   /* Where the moment's words are drawn, for the moment's landing host (Landing.tsx). */
   const seat = useRef<HTMLElement | null>(null);

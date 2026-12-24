@@ -1,6 +1,6 @@
 /**
  * Kick Me's effect (docs/plans/2026-12-06-kick-me-renders-plan.md, Task 6; docs/plans/2026-12-06-kick-me-renders-design.md, sections 1, 3 and 5; first built in
- * docs/plans/2026-11-20-refund-outcome-plan.md, task 8): a cardboard sign taped across the top border of the post's content area, about a third of the way in from the right,
+ * docs/plans/2026-11-20-refund-outcome-plan.md, task 8): a cardboard sign taped across the top border of the post's content area, about a third of the way in from the right and always clear of the post's marks (kick-me.css),
  * rendered in Blender and painted on the page (sheets.ts). At rest it is one frame of the `rest` strip, drawn by `background-position` as the present's box is: the frame is the
  * stage, `min(handedOut, 3)`, and each kick (a card handed back) has stamped a boot print and crumpled the sign one stage further. A splotch is drawn for each boo since the sign
  * went up (`boosOf`, over the kinds in the Gimmick's quadrants, `isBooOf`), repainted at most once per 500 ms while the tally grows. A fresh sign is pristine: no prints.
@@ -20,7 +20,7 @@
  * The sign assumes it is the only effect writing the area's inline paddingTop while it is up: it puts back what the area had when it goes.
  *
  * Nothing in it is pressable and it covers nothing pressable: the layer takes no press (kick-me.css) and holds no control. The sign is a picture with a label that says how many kicks
- * are left; the prints and dirt are decoration. A sign a moment or a rewind shows that has ended since hands nothing back, so its label says it ended and how many had gone back by the time shown (`useEndedSince`). The count of kicks and the tally are public (what a cast's flavor and caster already show, and the reader's own Reactions row), so the
+ * are left; the prints and dirt are decoration. A sign a moment or a rewind shows that has ended since hands nothing back, so its label says it ended and how many had gone back by the time shown (`useEndedSince`); one still up says how many were left then, since more may have gone back by now. The count of kicks and the tally are public (what a cast's flavor and caster already show, and the reader's own Reactions row), so the
  * effect reads nothing about who is looking. A moment draws its plays' stage with no tally, so no splotches.
  *
  * The kick (Task 7; design section 4). A sign that is on screen when `handedOut` grows past the stage it drew plays that kick: the previous rest frame stays while the kick sheet (`kick<k>`, k the new stage,
@@ -133,8 +133,8 @@ function useThrottled<T>(value: T, ms: number): T {
   return shown;
 }
 
-/** What a kick in flight draws: its strip and its frame now. */
-interface Kick { readonly url: string; readonly frames: number; readonly frame: number }
+/** What a kick in flight draws: its strip and its frame now, and how far the post's marks reached as it started, which it holds: a mark that lands meanwhile moves the sign once the kick is done. */
+interface Kick { readonly url: string; readonly frames: number; readonly frame: number; readonly reach: string }
 /** The grit a kick threw: where (a share of the frame) and in what color. It lives apart from the kick, so it outlasts the kick's last frame and fades over the rest frame. */
 interface Puff { readonly id: number; readonly at: { readonly x: number; readonly y: number }; readonly mud: string }
 
@@ -143,7 +143,7 @@ function Sign({ handedOut, count, play, stage, boos, still, ended }: { handedOut
   const moves = `${alignmentTag(kickMe.refunds!.flavors[0]!)} Moves`;
   const label = ended
     ? `Kick Me sign, ended: ${Math.min(count, handedOut)} of ${count} ${moves} had gone back to their players by then`
-    : `Kick Me sign: ${Math.max(0, count - handedOut)} of ${count} ${moves} still go back to their players`;
+    : `Kick Me sign: ${Math.max(0, count - handedOut)} of ${count} ${moves} ${still ? 'were still to go back to their players then' : 'still go back to their players'}`;
   const repaint = useThrottled(boos, REPAINT_MS);
   const reduced = useMotionReduced();
   const sound = useSound();
@@ -178,6 +178,7 @@ function Sign({ handedOut, count, play, stage, boos, still, ended }: { handedOut
   }, [puff]);
   const latest = useRef({ boos: repaint, sound, reduced });
   latest.current = { boos: repaint, sound, reduced };
+  const drawn = useRef<HTMLSpanElement>(null);
   const thud = (k: number): void => { void latest.current.sound.play('kick-me.thud'); if (k === LAST_STAGE) void latest.current.sound.play('kick-me.rip'); };
   useEffect(() => {
     if (stage === shown) return;
@@ -196,7 +197,7 @@ function Sign({ handedOut, count, play, stage, boos, still, ended }: { handedOut
       got = true;
       const step = 1000 / (spec.fps ?? 24);
       let start = -1, at = -1, landed = false;
-      setKick({ url: answer, frames: spec.frames, frame: 0 });
+      setKick({ url: answer, frames: spec.frames, frame: 0, reach: getComputedStyle(drawn.current!).getPropertyValue('--dw-kick-reach') });
       const tick = (now: number): void => {
         if (start < 0) start = now;
         const f = Math.floor((now - start) / step);
@@ -222,16 +223,17 @@ function Sign({ handedOut, count, play, stage, boos, still, ended }: { handedOut
   /* A kick that supersedes one in flight shows the sign's rest stage in between (`shown`, the last stage it came to rest on) until its own sheet answers: the old strip is released at once and the drawn stage is never one that was not reached. */
   }, [stage, shown, still, play]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (url === null && kick === null) return <span className="dw-kick-sign" role="img" aria-label={label}><Fallback /></span>;
+  if (url === null && kick === null) return <span ref={drawn} className="dw-kick-sign" role="img" aria-label={label}><Fallback /></span>;
   /* The frame of the strip: the stage's, its position a share of the strip over (frames - 1). */
   const frames = kick?.frames ?? LAST_STAGE + 1;
   const x = ((kick?.frame ?? Math.min(shown, LAST_STAGE)) / (frames - 1)) * 100;
   return (
     <span
+      ref={drawn}
       className="dw-kick-frame"
       role="img"
       aria-label={label}
-      style={{ backgroundImage: `url(${kick?.url ?? url})`, backgroundSize: `${frames * 100}% 100%`, backgroundPosition: `${x}% 0%` }}
+      style={{ backgroundImage: `url(${kick?.url ?? url})`, backgroundSize: `${frames * 100}% 100%`, backgroundPosition: `${x}% 0%`, ...(kick?.reach ? { '--dw-kick-reach': kick.reach } : {}) } as CSSProperties}
     >
       {puff && Array.from({ length: PUFF_PIECES }, (_, i) => {
         const { dx, dy } = flight(i);
