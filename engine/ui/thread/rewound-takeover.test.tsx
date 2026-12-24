@@ -34,10 +34,10 @@ const rules = (key: string, name: string, extra: Partial<Rules> = {}): Rules => 
   key, name, alignment: 'salty', rarity: 'common', reaches: ['post'], playPrice: () => 0,
   validateConfig: (c) => ({ ok: true, value: c ?? {} }), canApply: () => ({ ok: true, value: undefined }), lasts: { unit: 'minute', count: 10 }, ...extra,
 });
-const KEYS = ['hold', 'grip', 'mask', 'clock'];
+const KEYS = ['hold', 'grip', 'mask', 'lid', 'clock'];
 const instance = {
   ...testInstance,
-  cards: [rules('hold', 'Hold', { stack: 2 }), rules('grip', 'Grip'), rules('mask', 'Mask'), rules('clock', 'Clock', { rarity: 'rare', lasts: { unit: 'minute', count: 30 }, rewind: { upTo: 'rare' } })],
+  cards: [rules('hold', 'Hold', { stack: 2 }), rules('grip', 'Grip'), rules('mask', 'Mask'), rules('lid', 'Lid'), rules('clock', 'Clock', { rarity: 'rare', lasts: { unit: 'minute', count: 30 }, rewind: { upTo: 'rare' } })],
 };
 
 const latest: Record<string, EffectProps> = {};
@@ -49,7 +49,7 @@ const Draws = (key: string, holds = false) => function Effect(p: EffectProps) {
 };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
 const ui = (key: string, Effect: CardUi['Effect'], extra: Partial<CardUi> = {}): CardUi => ({ key, art, summary: 'x', lasts: () => 'Until it ends', effect: () => `${key}.`, Effect, ...extra });
-const cards: CardUi[] = [ui('hold', Draws('hold', true), { takeover: true }), ui('grip', Draws('grip'), { takeover: true }), ui('mask', Draws('mask')), ui('clock', Draws('clock'))];
+const cards: CardUi[] = [ui('hold', Draws('hold', true), { takeover: true }), ui('grip', Draws('grip'), { takeover: true }), ui('mask', Draws('mask')), ui('lid', Draws('lid'), { coversRow: true }), ui('clock', Draws('clock'))];
 
 beforeEach(() => { held.length = 0; for (const k of KEYS) delete latest[k]; Element.prototype.scrollIntoView = vi.fn(); localStorage.clear(); document.documentElement.setAttribute('data-kb-motion', 'reduce'); });
 afterEach(() => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); vi.restoreAllMocks(); });
@@ -118,6 +118,17 @@ describe('a takeover drawn from a rewind’s picture', () => {
     await waitFor(() => expect(boxes(post, 'mask')).toHaveLength(1));
     expect(boxes(post, 'hold')).toEqual([outer]);
     expect(outer.dataset.moment).toBe('picture');
+  });
+
+  test('a moment shown draws its own cover, and the picture’s is not drawn around it as well', async () => {
+    const w = await world(['hold', 'lid', 'mask']);
+    const post = await open(w);
+    await pictured(post, 'lid');
+    await userEvent.click(within(post).getAllByRole('button', { name: /^Mask, /u })[0]!);
+    await userEvent.click(await within(screen.getByRole('dialog', { name: 'Cards on this post' })).findByRole('button', { name: 'As it landed' }));
+    await waitFor(() => expect(latest.mask!.moment).not.toBeNull());
+    await waitFor(() => expect(boxes(post, 'lid')).toHaveLength(1));
+    expect(boxes(post, 'hold')).toHaveLength(1);
   });
 
   test('is inside one of the same card played since, which is told nothing of the picture’s', async () => {

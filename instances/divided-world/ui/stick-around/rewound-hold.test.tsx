@@ -12,9 +12,17 @@ import { timeMachine } from '../../cards/time-machine.ts';
 import { instance } from '../../index.ts';
 import { instanceUi } from '../index.ts';
 
+/* Whether every layer is told it is leaving, as AnimatePresence tells one that is closed and still drawn: jsdom ends an exit at once, so the one test that needs a view on its way out sets it. */
+const leaving = { all: false };
+vi.mock('motion/react', async (original) => {
+  const motion = await original<typeof import('motion/react')>();
+  return { ...motion, useIsPresent: () => { const present = motion.useIsPresent(); return present && !leaving.all; } };
+});
+
 const HOUR = 3_600_000;
 
 beforeEach(() => {
+  leaving.all = false;
   localStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
   document.documentElement.setAttribute('data-kb-motion', 'reduce');
@@ -22,7 +30,7 @@ beforeEach(() => {
   window.scrollBy = vi.fn() as unknown as typeof window.scrollBy;
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    const on = this.classList.contains('kb-hold') || (this.matches('article') && this.querySelector('.kb-hold') !== null);
+    const on = this.matches('.kb-hold, .kb-hold-off') || (this.matches('article') && this.querySelector('.kb-hold, .kb-hold-off') !== null);
     const top = on ? 200 : 0, bottom = on ? 520 : 0;
     return { top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
   });
@@ -82,6 +90,13 @@ describe('Stick Around’s panel under a Time Machine', () => {
     expect(panel.querySelector(':scope > .kb-glass-overlay-over > .dw-tm-layer[data-tm-piece="view"]')).not.toBeNull();
   });
 
+  test('a view that is leaving says no panel, so it cannot take away the one that stays', async () => {
+    leaving.all = true;
+    await open(await world());
+    expect(document.querySelector('.kb-hold-view')).not.toBeNull();
+    expect(document.querySelector('.kb-hold-view .dw-tm-layer[data-tm-piece="view"]')).toBeNull();
+  });
+
   test('the tag of a hold with no words says the caster alone', async () => {
     await open(await world({ message: '' }));
     expect(view()!.querySelector('.kb-hold-tag')).toHaveTextContent(/^Face of holder$/u);
@@ -97,6 +112,20 @@ describe('Stick Around’s panel under a Time Machine', () => {
     await wait(100);
     expect(lensDialog()).not.toBeNull();
     await settle();
+    expect(lensDialog()).not.toBeNull();
+  });
+
+  test('a settle leaves a Lens open on a post whose box was checked before', async () => {
+    const w = await world();
+    w.fake.signInAs(w.account.reader);
+    expect((await w.fake.releaseEffect(w.clock)).ok).toBe(true);
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance, cards: instanceUi.cards });
+    await screen.findByText('The second words.');
+    fireEvent.click(screen.getByRole('button', { name: /^Stick Around, /u }));
+    await act(async () => { await new Promise((r) => setTimeout(r, TUNING.settleMs + 60)); });
+    vi.useFakeTimers();
+    await settle();
+    expect(view()).toBeNull();
     expect(lensDialog()).not.toBeNull();
   });
 
@@ -117,6 +146,8 @@ describe('Stick Around’s panel under a Time Machine', () => {
   test('with the rewind over two of the card, the second asks its box in the same panel, and only then is the rewind let go', async () => {
     const w = await world({ before: 2 });
     const asked = vi.spyOn(w.fake, 'releaseEffect');
+    /* With motion, so the view that goes is still leaving while the new one says where its panel is. */
+    document.documentElement.removeAttribute('data-kb-motion');
     await open(w);
     await check();
     expect(view()).not.toBeNull();
