@@ -90,7 +90,7 @@ jobs:
       # The shard's own report, on a failure as well: sql-total reads every shard's and fails on one that is missing.
       # overwrite: a re-run keeps every earlier attempt's artifacts, and the download takes the highest id of a name, which is not
       # always the newest (#1256). So the upload deletes the report it replaces, and a shard not re-run keeps the one it has
-      # (tools/check-release-workflows.mjs, R19). The old one still stands if the delete fails, or if a re-run ends before this step:
+      # (tools/check-release-workflows.mjs, R19). The old one still stands if the delete fails, or if a re-run leaves no report to upload:
       # sql-total's last step reads the shards' own result, so an old pass never hides a new failure.
       - uses: actions/upload-artifact@v4
         if: always()
