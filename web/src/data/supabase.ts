@@ -47,7 +47,6 @@ import { ADMIN_AWARDS_PAGE, ALERTS_PAGE, ALERTS_UNREAD_BOUND, MOVES_LOG_PAGE, RE
 import { RECORD_PAGE } from '../../../engine/ui/profile/record.ts';
 import { ENGINE_DEFAULT_PRONOUNS, normalizePronouns, type PronounSet } from '../../../engine/rules/pronouns.ts';
 import type { JobRow } from '../../../engine/rules/jobs.ts';
-import { ONCE } from '../../../engine/rules/actions.ts';
 import { ALERT_KINDS, type AlertKind } from '../../../engine/rules/alerts.ts';
 import type { Group, GiveLine, GroupPlay, Pick as TradePick, WantLine } from '../../../engine/rules/trades.ts';
 import { ALIGNMENTS, type Alignment } from '../../../engine/rules/types.ts';
@@ -1242,12 +1241,11 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   }
 
   /** One POST to an edge function. `resend` is true only for a read (the estimate): a write is resent only by `pressOnce`, under its id. */
-  async function edge(fn: string, body: unknown, lost: string, resend = false, keepalive = false): Promise<Answer<Row>> {
+  async function edge(fn: string, body: unknown, lost: string, resend = false): Promise<Answer<Row>> {
     if (!resend && offline()) return notSent();
-    /* A keepalive call with a known token takes no await before fetch, so the request starts within the caller's task. */
-    const token = keepalive && knownToken !== undefined ? knownToken : await bearer();
-    let got = await send(fn, body, token, keepalive);
-    if (resend && (got === null || got.status >= 500)) got = await send(fn, body, token, keepalive);
+    const token = await bearer();
+    let got = await send(fn, body, token, false);
+    if (resend && (got === null || got.status >= 500)) got = await send(fn, body, token, false);
     if (got === null) return resend || lost !== LOST ? refusal(lost) : uncertain();
     return answered(got, lost, resend);
   }
@@ -1274,7 +1272,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     const at = Date.now();
     const request = newRequest();
     const first = { ...body, request };
-    /* A page closing may not live through a wait, so a keepalive press is sent once, with no await before its fetch when the token is known. */
+    /* A page closing may not live through a wait, so a keepalive press is sent once. With a known token it takes no await before its fetch, so the request starts within the caller's task. */
     const waits = keepalive ? [] : RESEND_WAITS;
     const session = keepalive && knownToken !== undefined ? { token: knownToken, who: null } : await sessionNow();
     let got = await send('act', first, session.token, keepalive);
@@ -1680,7 +1678,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   const buying = (b: Row) => ['buy', b['slot']];
   /* A post's play carries no `reach` (`beyond`). */
   const playing = (b: Row) => ['card', b['reach'] ?? 'post', b['target']];
-  /* Every action of ONCE has a row: supabase.test.tsx holds it. */
+  /* The actions of ONCE (engine/rules/actions.ts), each with a row: supabase.test.tsx holds it. */
   const PRESSES = {
     startThread: pressRow((r: Row) => ({ thread: toNewThread(r['thread'], toAct(r['act'])), act: toAct(r['act']) }), (b) => ['startThread', b['board'], b['character']]),
     post: pressRow(toAct, (b) => ['post', b['thread'], b['character']]),
@@ -1737,7 +1735,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     /* Counted from the moment it is made: before the press is found to be offline, or anything is awaited. */
     if (key !== null) newest.set(key, mine);
     try {
-      const a = await (ONCE.has(action) ? pressOnce(action, body, keepalive, () => key !== null && newest.get(key) !== mine) : edge('act', body, LOST, false, keepalive));
+      const a = await pressOnce(action, body, keepalive, () => key !== null && newest.get(key) !== mine);
       return a.ok ? { ok: true, value: (value as (r: Row) => Answered<K>)(a.value) } : a;
     } finally {
       if (key !== null && newest.get(key) === mine) newest.delete(key);

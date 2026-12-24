@@ -5164,6 +5164,22 @@ describe('one press is sent again, quietly', () => {
     }
   });
 
+  it('a play whose reply is on a thread nobody listens to is answered as any other', async () => {
+    const h = pressing([json({ ...ACT_ROW, kind: 'card', under: { parent: D, play: A, act: { ...ACT_ROW, id: C } } })]);
+    expect(await h.api.playCard('line-cutter', B, C, {}, '')).toMatchObject({ ok: true, value: { id: A, kind: 'card' } });
+  });
+
+  it('a card an admin ends answers the ending Act and the play', async () => {
+    const h = pressing([json({ id: A, play: C, kind: 'card_end' })]);
+    expect(await h.api.reverseCard(C)).toEqual({ ok: true, value: { act: A, play: C } });
+  });
+
+  it('a sign-in with no answer is posted once and refused plainly, with nothing to settle or look for', async () => {
+    const h = pressing([gone]);
+    expect(await h.api.requestCode('a@b.c', null, null)).toEqual({ ok: false, error: 'that could not be done right now; try again' });
+    expect(h.sent).toHaveLength(1);
+  });
+
   it('a settled play hands its reply to the thread it is on, as the play does', async () => {
     const reply = { ...ACT_ROW, id: C };
     const h = pressing([json({ did: 'landed', answer: { ...ACT_ROW, kind: 'card', under: { parent: D, play: A, act: reply } } })]);
@@ -5311,6 +5327,17 @@ describe('a press is not sent again once a newer one is about the same thing', (
 
   it('a keepalive press stops the older one', async () => {
     expect(await triesOfTheFirst((a) => a.react(A, B, 'fire'), (a) => a.react(A, B, 'fire', { keepalive: true }))).toBe(1);
+  });
+
+  it('an older press ending does not stop the newer one', async () => {
+    const h = held(() => gone);
+    const older = h.api.edit(A, B, 'old');
+    await h.settled();
+    const newer = h.api.edit(A, B, 'new');
+    await h.run();
+    await Promise.all([older, newer]);
+    expect(h.sent.filter((b) => b['body'] === 'old')).toHaveLength(1);
+    expect(h.sent.filter((b) => b['body'] === 'new')).toHaveLength(5);
   });
 
   it('a press that is over stops nothing', async () => {
