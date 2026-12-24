@@ -55,8 +55,8 @@ end $$;
 
 -- Posts added so the board holds `upto` of them since the landing (they start after the ones already there), 100 to a thread. Not one long
 -- thread: a post updates its thread's row, and inside this file's one transaction no old version of that row can be pruned, so each post
--- walks every version before it. 20,000 posts to one thread took 95 s that way; players' posts, each its own transaction, cost the same at
--- any length (#2188). The tables the evaluator joins are analyzed with `acts`: with `characters` left at the template's statistics the
+-- walks every version before it. 20,000 posts to one thread took 95 s that way; players' posts, each its own transaction, cost the same from
+-- the 1st to the 8,000th (#2188). The tables the evaluator joins are analyzed with `acts`: with `characters` left at the template's statistics the
 -- planner expected one character, and read every post once for each of the 50 (30 s a call against under 1 s).
 create function pg_temp.fill(upto integer) returns void language plpgsql as $$
 declare have integer := (select count(*) from acts where thread in (select id from scale_threads) and kind = 'post');
@@ -64,7 +64,7 @@ begin
   insert into acts (character, kind, thread, payload, created_at)
   select c.id, 'post', th.id, jsonb_build_object('body', 'p' || i), now() + make_interval(secs => i)
   from generate_series(have + 1, upto) i join scale_chars c on c.n = 1 + (i % 50) join scale_threads th on th.n = 1 + (i - 1) / 100;
-  if (select count(*) from acts where thread in (select id from scale_threads) and kind = 'post') <> upto then
+  if (select count(*) from acts where thread in (select id from scale_threads) and kind = 'post') is distinct from upto then
     raise exception 'the board does not hold the % posts this file measures', upto;
   end if;
   analyze acts, characters, threads;
