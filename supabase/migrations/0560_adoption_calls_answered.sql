@@ -1,4 +1,4 @@
--- The Pound's day of calls leaves out a call nobody answered (issue #2592, the owner's answer of 2026-12-24). `pound.rulingsPerDay` is the most rulings the agency asks for in a UTC day. The staff run comes every few
+-- The Pound's day of calls leaves out a call nobody answered (issue #2592; the owner's answer of 2026-12-24 is in PR #2601, under Design questions). `pound.rulingsPerDay` is the most rulings the agency asks for in a UTC day. The staff run comes every few
 -- minutes and spends a call on each run of an outage, so an outage of under two hours used the day up, and no file was ruled on until midnight even with the provider back.
 --
 --   adoption_calls_today (0553)  copied whole, with one condition added: a `failed` row whose predicate is `noAnswer` is not counted. The model layer (supabase/functions/_shared/models/index.ts) writes it on a call that

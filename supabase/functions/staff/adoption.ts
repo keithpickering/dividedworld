@@ -181,6 +181,8 @@ export async function runAdoptions(db: Db, models: Models, instance: Instance, s
       if (stopsTheRun(e)) throw e;
       failed = whyFailed(e);
       providerDown = isOutage(e);
+      // As `adoption_calls_today` counts it: a call nobody answered is not one of the day's.
+      if (e instanceof TransportFailure) used--;
     }
     const verdict = repaired?.verdict ?? null;
     // The billed call has its record before anything that could fail after it.

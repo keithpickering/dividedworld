@@ -11,9 +11,9 @@
  *
  * Every call, whatever its end, writes one ledger row (ledger.ts) in a `finally`: used (`ok`), an
  * answer that could not be used (`rejected`, with the predicate and the trims made before it), or
- * anything else (`failed`, with `noAnswer` where nobody answered). A call whose ledger write fails throws: an unrecorded call is the
- * silent failure the ledger exists to prevent. If the call had failed too, its own error is the
- * thrown one's `cause`.
+ * anything else (`failed`, with `noAnswer` where nobody answered). A call whose ledger write fails
+ * throws: an unrecorded call is the silent failure the ledger exists to prevent. If the call had
+ * failed too, its own error is the thrown one's `cause`.
  *
  * Secrets come through `env`, an accessor passed in, and are never printed or put in an error.
  * A tier's model comes from the caller, which passes the instance's `modelTiers` setting; nothing
