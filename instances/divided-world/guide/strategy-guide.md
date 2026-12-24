@@ -116,7 +116,7 @@ Pay attention to how the crowd responds to your characters over time, and Turn s
 
 A character's class can be exactly as secret or public as its player wants it to be. When a class is made known to other players, that act is called a **reveal**. It takes place alongside a Turn (an announced "Face Turn", "Tweener Turn", etc.), or it can be done on its own at any time, once for each class a character holds. In any case, it is a public Act others can react to.
 
-A reveal can't be taken back: once a character's class is revealed, it stays visible on the character's profile. The only way to make it go away and keep the character is to announce a Turn to a different class, and keep that one a secret. (A silent Turn leaves the old reveal up, with its date.)
+A reveal can't be taken back: once a character's class is revealed, it stays visible on the character's profile. The simplest way to make it go away and keep the character is to announce a Turn to a different class, and keep that one a secret. (A silent Turn leaves the old reveal up, with its date.)
 
 Revealing is a deliberate and social act: consider the impact a particular character might have as a "loud and proud" archetype, compared to that of a subtler performance.
 
