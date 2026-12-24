@@ -286,11 +286,11 @@ export function rewoundOf(here: Pick<PostPlays, 'plays' | 'rewinds'>, now: numbe
 
 /**
  * When a play that is over ended, as an epoch: the earliest of its own time, its box's opening, the play that cut it and the play that spent it (`all` are the post's plays), of those already past. Null
- * where none of these says.
+ * where none of these says. An admin's end (`reversed`) comes before the play's own time and the page is not told when, so that time says nothing of such a play (#2514, K4).
  */
 export function endedAt(play: CardPlay, all: readonly CardPlay[], now: number): number | null {
   const times = [
-    play.ends, play.opening?.at, play.cut ? all.find((p) => p.id === play.cut!.by)?.playedAt : undefined,
+    play.reversed ? undefined : play.ends, play.opening?.at, play.cut ? all.find((p) => p.id === play.cut!.by)?.playedAt : undefined,
     ...all.filter((p) => p.pierce?.by === play.id).map((p) => p.playedAt),
   ].flatMap((t) => (t === undefined ? [] : [Date.parse(t)])).filter((t) => t <= now);
   return times.length === 0 ? null : Math.min(...times);
@@ -468,6 +468,8 @@ export interface PostPlays {
   readonly billed: readonly CardPlay[];
   readonly states: Readonly<Record<Id, EffectState>>;
   readonly released: ReadonlySet<Id>;
+  /** The takeovers the reader has let go of under each live rewind, by the rewind's play (`Plays.letGo`): the page's memory alone, never sent. A rewind with none has no entry. */
+  readonly letGo: ReadonlyMap<Id, ReadonlySet<Id>>;
   /** How many times the post's page has been read (each `setBilling`): what the tags opened on it are closed by. */
   readonly read: number;
   /** Which card each of the reader's own card backs on the post is, by set (`my_face_down`): on the setter's screen alone. */
@@ -487,7 +489,7 @@ export interface KindTally { readonly all: number; readonly took: number }
 /** A surface play as the store holds it. */
 export interface Surface extends SurfaceNow { readonly acts: readonly SurfaceAct[] | null }
 
-const NONE: PostPlays = Object.freeze({ plays: Object.freeze([]), billed: Object.freeze([]), states: Object.freeze({}), released: new Set<Id>(), read: 0, faces: Object.freeze({}), surfaces: Object.freeze({}), counts: new Map<string, KindTally>(), rewinds: Object.freeze([]) });
+const NONE: PostPlays = Object.freeze({ plays: Object.freeze([]), billed: Object.freeze([]), states: Object.freeze({}), released: new Set<Id>(), letGo: new Map<Id, ReadonlySet<Id>>(), read: 0, faces: Object.freeze({}), surfaces: Object.freeze({}), counts: new Map<string, KindTally>(), rewinds: Object.freeze([]) });
 
 /** The kind a play is counted under: its card, the back kind for a back, and none for a back not sprung (it is not counted until its spring arrives). */
 const countedKind = (p: Pick<CardPlay, 'card' | 'revealed'>): string | null => (isBack(p.card) ? (p.revealed || p.card !== CARD_BACK ? CARD_BACK : null) : p.card);
@@ -555,6 +557,8 @@ export interface Plays {
   setSpent(plays: readonly Id[]): boolean;
   /** The reader released themselves from these plays. */
   setReleased(plays: readonly Id[]): boolean;
+  /** The reader let go of this takeover under this rewind (release.ts `useRewoundRelease`): kept by the page until it is reloaded, and read with the post's plays (`PostPlays.letGo`). */
+  letGo(rewind: Id, play: Id): void;
   /** The reader's own card backs' cards, by set: drawn under the back on their screen alone, never sent. */
   setFaces(faces: Readonly<Record<Id, string>>): boolean;
   /** Keep each surface play's cells covered and live ids, as the page's read or the channel says them (the live Acts read before are kept until read again); true when any changed. A surface for a play not here is kept for when it is. */
@@ -618,6 +622,8 @@ export function createPlays(duels: ReadonlySet<string> = NO_KEYS): Plays {
   const homesBy = new Map<Id, readonly Id[]>();
   const states = new Map<Id, EffectState>();
   const released = new Set<Id>();
+  /* The takeovers let go of under each rewind, by the rewind's play: a new set each time, so what reads it sees a new value. */
+  const letGone = new Map<Id, ReadonlySet<Id>>();
   const faces = new Map<Id, string>();
   const surfaces = new Map<Id, Surface>();
   /* The server's count of each kind on a post, kept current by the plays heard since (`bump`). A kind with none is counted from the plays held (`get`). */
@@ -712,6 +718,7 @@ export function createPlays(duels: ReadonlySet<string> = NO_KEYS): Plays {
           billed: (order.get(post) ?? []).map((id) => own!.get(id)!),
           states: Object.fromEntries(plays.filter((p) => states.has(p.id)).map((p) => [p.id, states.get(p.id)!])),
           released: new Set(plays.filter((p) => released.has(p.id)).map((p) => p.id)),
+          letGo: new Map(plays.flatMap((p) => { const gone = letGone.get(p.id); return gone ? [[p.id, gone] as const] : []; })),
           read: reads.get(post) ?? 0,
           faces: Object.fromEntries(plays.filter((p) => faces.has(p.id)).map((p) => [p.id, faces.get(p.id)!])),
           surfaces: Object.fromEntries(plays.filter((p) => surfaces.has(p.id)).map((p) => [p.id, surfaces.get(p.id)!])),
@@ -889,6 +896,12 @@ export function createPlays(duels: ReadonlySet<string> = NO_KEYS): Plays {
       }
       changed(touched);
       return touched.size > 0;
+    },
+    letGo(rewind, play) {
+      letGone.set(rewind, new Set([...(letGone.get(rewind) ?? []), play]));
+      const touched = new Set<Id>();
+      wake(rewind, touched);
+      changed(touched);
     },
     setFaces(next) {
       const touched = new Set<Id>();

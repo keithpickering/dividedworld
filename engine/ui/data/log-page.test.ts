@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { CardEvent, WalletEvent } from './api.ts';
+import type { CardEvent, LetterRow, PoundRow, WalletEvent } from './api.ts';
 import { cutLog, justBefore, LOG_ROWS, micros, readLogPage, type LedgerRow, type LogRange, type LogRead, type ShareRow } from './log-page.ts';
 
 const none: LogRead = { ledger: [], shares: [], wallet: [], cards: [], packs: [], playsOnMine: [], writes: [], saves: [], setEnds: [], caught: [], ended: [], infractions: [], bans: [], groupMoves: [], reports: [], appeals: [], cosmetics: [] };
@@ -191,4 +191,19 @@ test('duels are paged by their settlement\'s end: a full source ends the page, a
   const cut = cutLog({ ...none, cards, duels: [duel(1, '2026-10-28T08:17:00Z')] }, 2);
   assert.deepEqual(cut.duels, []);
   assert.equal(cutLog(none, 2).duels, undefined);
+});
+
+test('letters to the Pound and what became of a character given up page by when each happened: a full source ends the page, and a read with none names none', () => {
+  const letter = (n: string, at: string): LetterRow => ({ letter: n, character: 'p', name: 'Pip', class: 'face', price: 50, at, closesAt: at, ruledAt: null, outcome: 'waiting', refunded: false });
+  const pound = (kind: PoundRow['kind'], at: string): PoundRow => ({ act: null, kind, character: 'p', name: 'Pip', at, why: null });
+  const [late, early] = ['2026-12-22T10:00:00Z', '2026-12-21T10:00:00Z'];
+  const byLetters = cutLog({ ...none, letters: [letter('b', late), letter('a', early)], pound: [pound('gaveUp', early)] }, 2);
+  assert.equal(byLetters.before, early);
+  assert.deepEqual([byLetters.letters?.map((l) => l.letter), byLetters.pound], [['b'], []]);
+  const byPound = cutLog({ ...none, letters: [letter('a', early)], pound: [pound('tookBack', late), pound('gaveUp', early)] }, 2);
+  assert.equal(byPound.before, early);
+  assert.deepEqual([byPound.letters, byPound.pound?.map((r) => r.kind)], [[], ['tookBack']]);
+  const short = cutLog({ ...none, letters: [letter('a', early)], pound: [pound('gaveUp', early)] }, 2);
+  assert.deepEqual([short.before, short.letters?.length, short.pound?.length], [null, 1, 1]);
+  assert.ok(!('letters' in cutLog(none)) && !('pound' in cutLog(none)));
 });

@@ -287,6 +287,13 @@ describe('settingText', () => {
     assert.equal(settingText('turnCooldown', settings, true), 'Thirty days');
     assert.equal(settingText('settlementLength', settings, true), 'One day');
   });
+  test('each of the Pound\'s two waits is a span, and a wait the instance has not is nothing', () => {
+    const waits = { ...settings, poundWaits: { takeBack: { unit: 'day', count: 3 } } } as unknown as ScreenSettings;
+    assert.equal(settingText('poundWaits.takeBack', waits), 'three days');
+    assert.equal(settingText('poundWaits.takeBack', waits, true), 'Three days');
+    for (const path of ['poundWaits', 'poundWaits.giveUp', 'poundWaits.toString']) assert.equal(settingText(path, waits), undefined);
+    assert.equal(settingText('poundWaits.takeBack', settings), undefined);
+  });
   test('a span setting that holds no span is nothing', () => {
     assert.equal(settingText('editGrace', { ...settings, editGrace: 5 } as unknown as ScreenSettings), undefined);
   });

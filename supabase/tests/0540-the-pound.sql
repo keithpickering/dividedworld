@@ -323,6 +323,25 @@ begin
   insert into presence (character, place_kind, place, board, place_since, online_since, seen_at) values (m, 'index', null, null, now(), now(), now());
   perform pg_temp.expect(not exists (select 1 from presence_listed l where l.id = m), 'a waiting mask is listed present');
   delete from presence where character = m;
+  insert into standings (season, "character", amount) values (standings_season(), m, 1) on conflict (season, "character") do nothing;
+  perform pg_temp.expect((select c.in_pound from current_standings c where c."character" = m), 'a waiting mask''s standing does not say so');
+  -- Taken back, it is listed again, and so after a second time given up and taken back (#2457).
+  for i in 1..2 loop
+    perform pg_temp.as_(a);
+    if i = 2 then
+      perform give_up(m);
+      insert into presence (character, place_kind, place, board, place_since, online_since, seen_at) values (m, 'index', null, null, now(), now(), now());
+      perform pg_temp.expect(not exists (select 1 from presence_listed l where l.id = m), 'a mask given up again is listed present');
+      delete from presence where character = m;
+    end if;
+    perform reclaim(m);
+    insert into presence (character, place_kind, place, board, place_since, online_since, seen_at) values (m, 'index', null, null, now(), now(), now());
+    perform pg_temp.expect(exists (select 1 from presence_listed l where l.id = m), format('a mask taken back %s time(s) is not listed present', i));
+    perform pg_temp.expect((select not c.in_pound from current_standings c where c."character" = m), format('the standing of a mask taken back %s time(s) says it waits', i));
+    delete from presence where character = m;
+  end loop;
+  perform pg_temp.as_(a);
+  perform give_up(m);
   perform here('index', null, m);
   perform pg_temp.expect(not exists (select 1 from presence p where p.character = m), 'here wrote a row for a waiting mask');
   perform pg_temp.expect(not exists (select 1 from suggest_characters('Pdpresent', 8) s where s.id = m), 'a waiting mask is suggested');

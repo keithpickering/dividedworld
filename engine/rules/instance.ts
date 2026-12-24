@@ -356,6 +356,20 @@ function poundRule(v: unknown): string | null {
   return null;
 }
 
+/** The Pound's two waits (`Settings.poundWaits`), each left out or a span no longer than 60 days. Mirrors the `poundWaits` branch of `settings_held`. */
+const WAIT_UNITS = ['hour', 'day', 'week'] as const;
+const WAIT_MOST = { hour: SPAN_MOST, day: 60, week: 8 } as const;
+function poundWaitsRule(v: unknown): string | null {
+  const shape = 'an object giving takeBack (how long after a character is given up before its player can take it back) and giveUp (how long after it comes out of the Pound before it can be given up), each left out or a span: a unit of hour, day or week and a whole count of at least 1, at most 1000 hours, 60 days or 8 weeks';
+  if (!isPlain(v)) return shape;
+  const extra = strayAt(v, 'poundWaits');
+  if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
+  for (const [k, wait] of Object.entries(v)) {
+    if (wait !== undefined && !(isSpan(wait, WAIT_UNITS) && wait.count <= WAIT_MOST[wait.unit as (typeof WAIT_UNITS)[number]])) return `${shape}; "${k}" is not`;
+  }
+  return null;
+}
+
 /**
  * The cosmetics' settings (`Settings.cosmetics`): exactly the fields of CosmeticsSettings, each held as its own words say. Every
  * weight is a positive whole number, and only an event's `none` may be 0.
@@ -472,6 +486,7 @@ export const SETTING_FIELDS: { readonly [path: string]: readonly string[] } = {
   conduct: CONDUCT_KEYS,
   trading: Object.keys(TRADING_BOUNDS),
   pound: Object.keys(POUND_BOUNDS),
+  poundWaits: ['takeBack', 'giveUp'],
   cosmetics: ['gear', 'trophies', 'events'],
   'cosmetics.gear': ['wornMost', 'reach'],
   'cosmetics.trophies': ['shownMost'],
@@ -628,6 +643,7 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   cosmetics: cosmeticsRule,
   trading: tradingRule,
   pound: poundRule,
+  poundWaits: poundWaitsRule,
 };
 
 /**
@@ -675,7 +691,7 @@ export function settingsProblems(settings: Settings): string[] {
 }
 
 /** The settings an instance may leave out: their readers give the default, and a missing one is no problem. */
-export const OPTIONAL_SETTINGS: readonly string[] = Object.freeze(['door', 'linkSignals']);
+export const OPTIONAL_SETTINGS: readonly string[] = Object.freeze(['door', 'linkSignals', 'poundWaits']);
 
 /** Every setting's key, the optional ones included: the one list the checks and settings_held's tests read. */
 export const SETTING_KEYS: readonly string[] = Object.freeze(Object.keys(SETTINGS));

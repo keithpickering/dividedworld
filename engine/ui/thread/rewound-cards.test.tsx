@@ -221,11 +221,11 @@ describe('the row of a post under a rewind with a picture', () => {
 });
 
 describe('the other cards of a picture', () => {
-  test('a takeover still in force at the point wraps the post live', async () => {
+  test('a takeover still in force at the point is drawn once, from the picture', async () => {
     const w = await world(['hold', 'paint']);
     await open(w);
     const post = await post1();
-    await waitFor(() => expect(moments(post, 'hold')).toEqual(['live']));
+    await waitFor(() => expect(moments(post, 'hold')).toEqual(['then']));
   });
 
   test('a writing card’s tail is the one of the version the rewind shows', async () => {
@@ -368,16 +368,15 @@ describe('the other cards of a picture', () => {
     expect(within(post).queryByRole('button', { name: /^Chips, /u })).toBeNull();
   });
 
-  test('a takeover cut since is not drawn, and nothing says the rewind is showing it', async () => {
+  test('a takeover cut since is drawn from the picture, and the Lens says the rewind is showing it', async () => {
     const w = await world(['hold', 'chips'], ['mask'], 24 * 60);
     await open(w, w.cy, (doc) => ({ ...doc, plays: doc.plays.map((a) => (a.id === w.later.mask ? { ...a, payload: { ...a.payload, cut: { play: w.old.hold!, card: 'hold' } } } : a)) }));
     const post = await post1();
     await waitFor(() => expect(moments(post, 'chips')).toEqual(['then']));
-    expect(boxes(post, 'hold')).toHaveLength(0);
+    expect(moments(post, 'hold')).toEqual(['then']);
     await userEvent.click(within(post).getByRole('button', { name: /^Hold, /u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    expect((await within(lens).findAllByText(/Ended early/u)).length).toBeGreaterThan(0);
-    expect(within(lens).queryByText(/The rewind is showing it/u)).toBeNull();
+    expect((await within(lens).findAllByText(/The rewind is showing it/u)).length).toBeGreaterThan(0);
   });
 
   test('“The present” marks a card played between the point and the rewind, which the rewind leaves out', async () => {
@@ -757,6 +756,19 @@ describe('what a card says of itself in its own moment (As it landed), once it h
     await landed(post, 'Boon');
     await waitFor(() => expect(moments(post, 'boon')).toEqual(['then']));
     expect(await label(post, 'Boon')).toMatch(/^Boon, 1 play, Ended\./u);
+  });
+
+  /* The admin's end is an hour after the play; the page is opened when the play's own time, a day, has passed too. */
+  test('one an admin ended early says it ended earlier, and never the time it would have ended (#2514, K4)', async () => {
+    const w = await world(['boon'], [], 24 * 60);
+    w.fake.clock.advance(60 * MINUTE);
+    w.fake.signInAs(w.boss);
+    expect((await w.fake.reverseCard(w.old.boon!)).ok).toBe(true);
+    w.fake.clock.advance(48 * 60 * MINUTE);
+    await open(w);
+    const lens = await landed(await post1(), 'Boon');
+    expect(lens.querySelector('.kb-lens-ends')!.textContent).toBe('Ended earlier');
+    expect(lens.textContent).not.toMatch(/End(s|ed) [A-Z][a-z]{2} \d/u);
   });
 
   test('one still up says what it does', async () => {

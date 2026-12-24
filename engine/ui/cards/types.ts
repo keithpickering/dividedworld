@@ -375,10 +375,16 @@ export interface EffectProps {
    */
   readonly holdScreen: (held: boolean) => void;
   /**
+   * Given only to a takeover drawn from a live rewind's picture; absent for every other effect. The card says where its full-screen panel is while it is up, and null when it is not (as soon as the panel begins to leave): `over` is an empty element over the whole panel and
+   * inside its edge, `line` one in its title bar (null where it has no line of words), both taking no pointer. The engine hands them to the effect that rewinds as the `view` piece of `brought`. Stable for the card on the post.
+   */
+  readonly panel?: (at: { readonly over: HTMLElement; readonly line: HTMLElement | null } | null) => void;
+  /**
    * Null on a live post. In a play's moment, the moment's time as an epoch (`at`): the clock the effect judges everything by, which does not
    * advance. The effect starts from `states`, `post` and `plays` as given and runs as it runs live. `reader` is nobody. `save`, `release`,
    * `give` and a surface's `draw` and `wash` refuse without asking, `followed` and `holdScreen` do nothing, `marks` is null, and `fold`, `kept`
-   * and `wallet` are absent or null. A wall or a drive whose layer holds what it was then (`PlayMoment.layers[].past`, a rewind's picture) is handed it as `surface` or a closed `drives`; where the layer holds none, the card is not drawn. Nothing the reader does is saved or sent. The same object for the same `at`, so an effect may
+   * and `wallet` are absent or null. A takeover drawn from a live rewind's picture is the exception (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3): it holds the reader as on the post, so its `reader` is who they are, its `marks` are the post's, its
+   * `holdScreen` and `release` work, and it is given `panel`; its `save` still refuses. A wall or a drive whose layer holds what it was then (`PlayMoment.layers[].past`, a rewind's picture) is handed it as `surface` or a closed `drives`; where the layer holds none, the card is not drawn. Nothing the reader does is saved or sent. The same object for the same `at`, so an effect may
    * list it in its dependencies (docs/plans/2026-11-16-playable-moments-design.md, sections 2 and 3).
    */
   readonly moment: { readonly at: number } | null;
@@ -389,7 +395,7 @@ export interface EffectProps {
    */
   readonly landing?: { readonly play: Id; readonly phase: 'covered' | 'opened' };
   /**
-   * While true, no landing starts on this post (landings.ts `hold`): an effect whose own arrival is running holds the post's next landing back until it has ended. Stable for the card on the post, and released when the
+   * While true, no landing starts on this post (landings.ts `hold`): an effect whose own arrival is running, or that is playing what a landed card did to it (a kick on a Kick Me sign), holds the post's next landing back until it has ended. Stable for the card on the post, and released when the
    * effect unmounts. An entrance effect holds in the same commit it sees `opened` (as a layout effect or the render's own call), so the next owed play does not start in between. In a moment and in History it does nothing.
    */
   readonly holdLandings: (held: boolean) => void;
@@ -417,7 +423,7 @@ export interface EffectProps {
   readonly reactions?: ReactionDeck;
   /** True while any cover over this post is shut for this reader (`CoveredCtx`): an effect that starts on sight waits until it is false. Given to every effect, in a moment too, from the moment's own row. */
   readonly covered: boolean;
-  /** The post's marks, drawn where the card's effect puts them (a takeover's only; null for every other card). */
+  /** The post's marks, drawn where the card's effect puts them (a takeover's only, live or drawn from a rewind's picture; null for every other card and in a moment). */
   readonly marks: ReactNode;
   /**
    * Save a play's state, as the post's author (the server refuses anyone else, and so does this,
@@ -425,7 +431,10 @@ export interface EffectProps {
    * Bounded and checked by the card's rules (`CardRules.validateState`), whose refusal comes back in its words.
    */
   readonly save: (play: Id, state: Readonly<Record<string, unknown>>) => Promise<Answer<{ readonly play: Id; readonly savedAt: string }>>;
-  /** Release the reader from a play's effect for good (Stick Around's certification), and show it at once. */
+  /**
+   * Release the reader from a play's effect for good (Stick Around's certification), and show it at once. A takeover drawn from a live rewind's picture lets the reader go for the rest of the rewind: `released` holds the play at once, kept by the page, and once every takeover
+   * of the picture is let go of, the rewind's own play is released (release.ts `useRewoundRelease`); the answer is the server's refusal where it gives one, and the play is not let go of then.
+   */
   readonly release: (play: Id) => Promise<Answer<{ readonly play: Id; readonly releasedAt: string }>>;
   /** A character's name as the screen the post is drawn on knows it, for a card that names a play's caster ("top: Spritey's yellow"). */
   readonly nameOf: (character: Id | null) => string;
@@ -633,7 +642,10 @@ export interface CardUi {
   readonly extra?: (settings: Settings) => string;
   /** A sentence the face-down explanation adds for a Move that waits for words when set. */
   readonly setNote?: string;
-  /** The effect covers the post (the reader cannot read it as it stands), so the Lens leads with the card's controls. */
+  /**
+   * The effect covers the post (the reader cannot read it as it stands), so the Lens leads with the card's controls. A moment never draws it, and so never holds anyone; a live rewind's picture does (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3), so a
+   * takeover holds under a rewind as on the post: it says where its panel is (`EffectProps.panel`), and `release` there lets the reader go for the rest of the rewind.
+   */
   readonly takeover?: boolean;
   /**
    * The keys of the instance's sounds (`InstanceUi.sounds`) this card's effect may play. The engine warms them when a post wearing the card is drawn, so they are ready

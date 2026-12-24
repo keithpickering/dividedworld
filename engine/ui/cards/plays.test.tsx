@@ -8,7 +8,7 @@ import type { Act } from '../data/api.ts';
 import type { ActKind } from '../data/api.ts';
 import { localKey } from '../../rules/emoji.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
-import { actsOnPost, asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindFinished, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
+import { actsOnPost, asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, endedAt, holdsEffects, hydrate, inForce, kindFinished, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
 import type { CardPlay, CardUi, CardView } from './types.ts';
 import { drivesOfPlays } from './drives.ts';
 import { effectsOf, landing } from './land.ts';
@@ -111,6 +111,14 @@ describe('a cast that was handed back (the refund outcome)', () => {
     expect(out.find((p) => p.id === a.id)).not.toHaveProperty('handedOut');
     const none = [sign, quiet];
     expect(withHandedOut(none)).toBe(none);
+  });
+  test('endedAt gives a play its own time once that has passed, and never to one an admin ended', () => {
+    const p = playOf(card({ payload: { card: 'whoops' } }))!;
+    const at = Date.parse('2026-10-29T13:00:00Z');
+    const timed = { ...p, ends: new Date(at).toISOString() };
+    expect(endedAt(timed, [timed], at)).toBe(at);
+    expect(endedAt(timed, [timed], at - 1)).toBeNull();
+    expect(endedAt({ ...timed, reversed: true }, [timed], at)).toBeNull();
   });
   test('withHandedOut leaves every play without the key where a cast names a play not on the post', () => {
     const quiet = playOf(card({ payload: { card: 'whoops' } }))!;

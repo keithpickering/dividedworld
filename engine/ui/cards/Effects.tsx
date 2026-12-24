@@ -25,12 +25,15 @@
  * element is the box itself. The moment draws the same box. An effect that bends the words filters it (`setBend`); a History version draws no box.
  *
  * **A play's moment is playable** (docs/plans/2026-11-16-playable-moments-design.md; the frame is Moment.tsx). `MomentEffects` draws each play that `playsInMoment` says is drawn
- * (it has an effect, is no takeover, and where its rules have a surface or a drive the moment holds its past, which until issue #774 only a rewind's picture does; the engine names no card) and names the rest (`momentParts`). Each effect is the
+ * (it has an effect, is no takeover, and where its rules have a surface or a drive the moment holds its past, which until issue #774 only a rewind's picture does, a live rewind's picture drawing takeovers too; the engine names no card) and names the rest (`momentParts`). Each effect is the
  * live effect, started from the state it had then and run at the moment's own time (`EffectProps.moment`: null on a live post, `{ at }` in a moment), so it takes input, moves and
  * sounds as it does live; the reader is nobody in particular (`{ author: false, caster: false }`, the same for everyone), `save`, `release`, `give` and a surface's `draw` and `wash`
  * refuse without asking, `followed` and `holdScreen` do nothing, and no marks or wallet are handed in: nothing a reader does in a moment is saved or sent. Each effect's `show` reaches the
  * strip where the moment is drawn (`onView`), so its mark and Lens speak in the moment. `EffectProps.still` is now History's alone (`VersionEffects`, through `StillEffect`): a
  * writing card's tail drawn whole from one version's rows, with no input.
+ *
+ * **A takeover under a live rewind** (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3) is drawn from the picture and holds as on the post, so what a moment refuses it is given: who the reader is, the post's marks, `holdScreen`, the rewind's `release`
+ * and `panel` (`PicturedTakeover`). It stays around a moment shown from the Lens, as a live post's takeover does.
  */
 import { createPortal } from 'react-dom';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
@@ -43,14 +46,14 @@ import { useFollowed } from './Cue.tsx';
 import { useHoldScreen } from '../tips/Tips.tsx';
 import { useLensStore } from './Lens.tsx';
 import { useStaged } from '../staged.ts';
-import { SAMPLE, useReleaseEffect } from './release.ts';
+import { SAMPLE, useReleaseEffect, useRewoundRelease } from './release.ts';
 import { PRESENT_BACK, PRESENT_LABEL } from './lens-words.ts';
 import { MomentFrame, MomentView, useShownMoment, useShownPresent } from './Moment.tsx';
 import { backoff, REPEAT_TRIES, tailStore, useTails } from './tails.ts';
 import { driveStore, drivesOfPlays, giftOf, useDriveGifts, type Gifts, type PlayedDrive } from './drives.ts';
 import { currentVersion, resolveWritten, versionAt, versionsOf } from './written.ts';
 import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playedBy, playOf, playsFallingOn, readSurface, rewindStandIn, shownPlays, TIMER_MOST, useAt, useNearWalls, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
-import { useBrought, useBroughtStore, type BroughtStore } from './brought.ts';
+import { useBrought, useBroughtPiece, useBroughtStore, type BroughtStore } from './brought.ts';
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, PAST_SLOT, registerCovers, type Covers } from './obscure.ts';
 import { Loading } from './Loading.tsx';
@@ -124,14 +127,25 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const presenting = rewound !== null && bodyOf !== undefined && shownPresent === rewound.rewind.play;
   const hidden = useMemo(() => hiddenByRewind(rewound, presenting), [rewound, presenting]);
   /*
-   * A rewind with a picture draws the cards as they stood at its point, as a moment draws them (`MomentEffect`): the picture's plays a moment can draw (`playsInMoment`), from the states the
-   * picture holds, less any ended or refunded since. They are nested with the live wraps below in one order, and left out of the live post layer. A card a moment cannot draw (a takeover,
-   * or a wall or a drive whose layer holds no past) stays in the live layer. None while the present is shown.
+   * A rewind with a picture draws the cards as they stood at its point, as a moment draws them (`MomentEffect`): the picture's plays a rewind can draw (`playsInMoment`), a takeover among them, from the states the
+   * picture holds, less any ended or refunded since. They are nested with the live wraps below in one order, and left out of the live post layer. A card a rewind cannot draw
+   * (a wall or a drive whose layer holds no past) stays in the live layer. None while the present is shown.
    */
   const picture = rewound && !presenting ? rewound.picture : null;
-  const drawing = picture === null ? null : momentDrawing(picture, instance.cards, ui.cards);
+  const drawing = picture === null ? null : momentDrawing(picture, instance.cards, ui.cards, true);
   const pastPlays = useMemo(() => (drawing === null ? NO_PLAYS : withHandedOut(drawing.parts.drawn.filter((p) => rewound!.past.has(p.id)), playedBy(here.plays, Date.parse(rewound!.rewind.at)))), [drawing, rewound, here.plays]);
   const pastIds = useMemo(() => new Set(pastPlays.map((p) => p.id)), [pastPlays]);
+  /*
+   * The takeovers drawn from the picture hold this reader as on a live post, and are let go of for the rest of the rewind together (`useRewoundRelease`, release.ts): a release of the rewind's own play holds every one of them released, and
+   * until then each is held released by the page as its own box is checked.
+   */
+  const takeoverIds = useMemo(() => pastPlays.filter((p) => ui.cards.find((c) => c.key === p.card)?.takeover === true).map((p) => p.id), [pastPlays, ui.cards]);
+  const rewindId = picture === null ? undefined : rewound!.rewind.play;
+  const rewindReleased = useMemo(
+    () => (rewindId !== undefined && here.released.has(rewindId) ? new Set(takeoverIds) : (rewindId === undefined ? undefined : here.letGo.get(rewindId)) ?? NONE_RELEASED),
+    [rewindId, takeoverIds, here.released, here.letGo],
+  );
+  const releaseRewound = useRewoundRelease(plays, post.id, rewindId, takeoverIds);
   /* The picture's walls and drives as they stood (`PlayMoment`'s `past`). */
   const pasts = useMemo(() => (picture === null ? NO_PASTS : pastsOf(picture)), [picture]);
   const nearThen = useNearWalls(plays, post.id, rewound?.rewind.play);
@@ -306,8 +320,8 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
    * those that fall on this post (`playsFallingOn`): up now, or of a card that keeps and written while the post was up, so a week-long play still lights a post written inside it.
    */
   const keeping = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
-  /* The post's plays with the sign's count (`withHandedOut`), so a refunded cast arriving live redraws the sign. Only the post layer handed to Effects reads it; the moment, tails and drives reads below use `here.plays`, which carry no count. */
-  const counted = useMemo(() => withHandedOut(here.plays), [here.plays]);
+  /* The post's plays with the sign's count (`withHandedOut`), so a refunded cast arriving live redraws the sign, once it has landed: the count changes with the drawing and not before it. Only the post layer handed to Effects reads it; the moment, tails and drives reads below use `here.plays`, which carry no count. */
+  const counted = useMemo(() => withHandedOut(here.plays, landed), [here.plays, landed]);
   /* An opened play whose card says its effect still has something to show this reader (an author's reveal of what a box held) stays on the post's layer until it has shown it. */
   const lingering = (p: CardPlay): boolean => p.opened === true && !p.reversed && !p.caught && !p.cut && !p.untaken && !p.faceDown && !p.reach && ui.cards.find((c) => c.key === p.card)?.lingers?.(api, session.account, p) === true;
   const layers = [
@@ -350,6 +364,8 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const deck = useReactionDeck();
   /* The row's pieces the rewind brought back, read by the effect of the card whose play is the rewind drawn and by no other (`EffectProps.brought`). */
   const broughtStore = useBroughtStore();
+  /* What a live effect, and a takeover of the picture, is told of who reads it. */
+  const readerOf = (mine: readonly CardPlay[]): EffectProps['reader'] => ({ author: author !== null, caster: mine.some((p) => actingCharacters.some((c) => c.id === p.caster)) });
   /* The fill layers' portals, drawn beside the post's own tree so that a layer coming or going never remounts the words. */
   const filled: ReactNode[] = [];
   /* `inRow`: a card that fills the row is drawn in its layer over the row (thread/fill.tsx), not around the words; a shown moment and a present have no row to fill (the moment's own row is drawn by `MomentEffects`). */
@@ -365,21 +381,25 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
       const hosted = layer ? row.host(key) : null;
       if (layer && hosted === null) continue;
       const id = past ? `${PAST_SLOT}${key}` : `${reach}:${key}`;
+      /* A takeover of the picture is run as a moment's effect, but for what holds the reader: who they are, the post's marks, the release, the screen held and where its panel is (`PicturedTakeover`). */
+      const pictured = card.takeover ? { Of: PicturedTakeover, extra: { rank: -(from + i), release: releaseRewound, marks } satisfies PicturedExtra } : { Of: MomentEffect, extra: {} };
       const bound = past ? (
-        <MomentEffect
+        <pictured.Of
+          {...(pictured.extra as PicturedExtra)}
           key={id} slot={id} Effect={Effect} store={plays} card={key} at={momentTime(picture!)} pasts={pasts} near={nearThen} onView={pastView} covers={covering} settles={settles}
           post={picture!.version} {...(bodyText(picture!.version) !== undefined ? { body: bodyText(picture!.version)! } : {})} {...(redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={of.states} released={of.released}
           written={writtenOf(pastWritten, mine, writing)} {...(pastAt !== null ? { version: pastAt } : {})}
+          {...(card.takeover && { released: releasedOf(rewindReleased, mine) })}
           {...(card.readsTally ? { ...(tallies && !withheld ? { tallies } : {}), localKinds } : {})}
-          reader={MOMENT_READER} tally={null} place={place} reach={reach} nameOf={nameOf} ink={claims.at(id, from + i)} {...row.props(card, reach)}
+          reader={card.takeover ? readerOf(mine) : MOMENT_READER} tally={null} place={place} reach={reach} nameOf={nameOf} ink={claims.at(id, from + i)} {...row.props(card, reach)}
           {...(deck !== undefined && card.drawsReactions ? { reactions: deck } : {})}
         >
           {layer ? null : wrapped}
-        </MomentEffect>
+        </pictured.Of>
       ) : (
         <BoundEffect
           key={`${reach}:${key}`} Effect={Effect} store={plays} covers={covering} settles={settles} reach={reach} cardKey={key}
-          post={post} plays={mine} states={of.states} released={of.released} place={place} marks={card.takeover ? marks : null}
+          post={post} plays={mine} states={of.states} released={card.takeover ? releasedOf(of.released, mine) : of.released} place={place} marks={card.takeover ? marks : null}
           {...(card.readsTally ? { ...(tallies && !withheld ? { tallies } : {}), localKinds } : {})}
           {...(drawnBody !== undefined ? { body: drawnBody } : {})}
           {...(redrawn && card.redraws !== true ? { redrawn: true as const } : {})}
@@ -387,7 +407,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
           save={reach === 'post' ? save : beyondSave} release={release} nameOf={nameOf}
           give={give} moreGifts={moreGifts} wallet={wallet}
           {...(reach === 'post' && driving.has(key) ? { drives: drivesOf(played, key, gifts, at) } : {})}
-          reader={{ author: author !== null, caster: mine.some((p) => actingCharacters.some((c) => c.id === p.caster)) }}
+          reader={readerOf(mine)}
           {...row.props(card, reach)}
           {...(deck !== undefined && reach === 'post' && card.drawsReactions ? { reactions: deck } : {})}
           {...(rewound !== null && reach === 'post' && mine.some((p) => p.id === rewound.rewind.play) ? { broughtFrom: broughtStore } : {})}
@@ -422,8 +442,8 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
         back={() => lens.showMoment(null)} onView={(card, view) => plays.setView(post.id, card, view)}
       />
     );
-    /* A card that fills the row is drawn by the moment's own row (`MomentEffects`, in the row's layer), so the live post's is not drawn around the moment as well. */
-    const unfilled = (list: readonly Wrap[]) => list.filter((w) => { if (w.past) return false; const c = ui.cards.find((x) => x.key === w.key); return c === undefined || !row.fills(c, w.reach); });
+    /* A card that fills the row is drawn by the moment's own row (`MomentEffects`, in the row's layer), so the live post's is not drawn around the moment as well. A takeover of a rewind's picture stays around it, as a live one does, and holds whoever it held. */
+    const unfilled = (list: readonly Wrap[]) => list.filter((w) => { const c = ui.cards.find((x) => x.key === w.key); if (w.past) return c?.takeover === true; return c === undefined || !row.fills(c, w.reach); });
     const [over, under] = [unfilled(takeovers), unfilled(covers)];
     return <>{slot(wrapIn(wrapIn(shown, over, 0), under, over.length))}{NO_FILLS}{landing}</>;
   }
@@ -639,6 +659,9 @@ function drivesOf(played: readonly PlayedDrive[], card: string, gifts: ReadonlyM
 }
 
 const NOTHING_WRITTEN: ReadonlyMap<Id, Written> = new Map();
+/** A takeover's releases: its own plays' alone, so it holds by what was let go of it, never by another card's release on the post. */
+const releasedOf = (released: ReadonlySet<Id>, mine: readonly CardPlay[]): ReadonlySet<Id> => new Set(mine.filter((p) => released.has(p.id)).map((p) => p.id));
+
 /** What an effect is given of the tails: those of its own plays that write, and none for a card that does not. */
 function writtenOf(all: ReadonlyMap<Id, Written>, mine: readonly CardPlay[], keys: ReadonlySet<string>): ReadonlyMap<Id, Written> {
   if (all.size === 0 || !mine.some((p) => writes(p, keys))) return NOTHING_WRITTEN;
@@ -734,10 +757,11 @@ export interface MomentParts {
 /**
  * Whether a card's effect plays in a moment (docs/plans/2026-11-16-playable-moments-design.md, section 5): it has an effect, is no takeover,
  * and, where its rules have a surface or a drive, the moment holds that card's past (`past`, a rewind's picture's layer: PlayMoment). A
- * landing's or a spin's moment holds none until issue #774 reads it, so there such a card is named.
+ * landing's or a spin's moment holds none until issue #774 reads it, so there such a card is named. A live rewind's picture (`rewind`) draws a takeover too (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3): it is the post as everyone sees it now,
+ * where a moment is a look back that one reader opened, which never holds anyone.
  */
-export function playsInMoment(rules: CardRules | undefined, ui: CardUi | undefined, past: boolean = false): boolean {
-  return ui?.Effect !== undefined && ui.takeover !== true && (past || (rules?.surface === undefined && rules?.drive === undefined));
+export function playsInMoment(rules: CardRules | undefined, ui: CardUi | undefined, past: boolean = false, rewind: boolean = false): boolean {
+  return ui?.Effect !== undefined && (rewind || ui.takeover !== true) && (past || (rules?.surface === undefined && rules?.drive === undefined));
 }
 
 /**
@@ -777,7 +801,7 @@ export function momentTime(moment: PlayMoment): number {
  * what it was on, and never drawn, since its moment isn't one post's; the moment's own play, where it is on a character, is the one
  * exception (`above`), judged at the moment's time as every other is: live then, and its card's effect drawn. A card whose effect does not play in a moment (`playsInMoment`) is named.
  */
-export function momentParts(moment: PlayMoment, rules: readonly CardRules[], ui: readonly CardUi[], nameOf: (character: Id | null) => string): MomentParts {
+export function momentParts(moment: PlayMoment, rules: readonly CardRules[], ui: readonly CardUi[], nameOf: (character: Id | null) => string, rewind: boolean = false): MomentParts {
   const at = momentTime(moment);
   const cardName = (key: string) => rules.find((c) => c.key === key)?.name ?? key;
   const springs = moment.layers.map((l) => l.act).filter((a) => a.kind === 'spring');
@@ -826,7 +850,7 @@ export function momentParts(moment: PlayMoment, rules: readonly CardRules[], ui:
     }
     if (play.ends !== undefined && Date.parse(play.ends) <= at) continue;
     const card = rules.find((c) => c.key === play.card);
-    if (playsInMoment(card, ui.find((c) => c.key === play.card), past != null)) {
+    if (playsInMoment(card, ui.find((c) => c.key === play.card), past != null, rewind)) {
       drawn.push(play);
       if (state) states[play.id] = state;
     } else if (act.id !== self) {
@@ -846,20 +870,22 @@ export function momentParts(moment: PlayMoment, rules: readonly CardRules[], ui:
   };
 }
 
-/** What a moment draws: its parts, and the store of its drawn plays and their saved states. Kept by the moment object, built again only for other rules or other cards. */
+/** What a moment draws: its parts, and the store of its drawn plays and their saved states. Kept by the moment object, built again only for other rules or other cards. A rewind's drawing, which holds its takeovers, is kept apart from a moment's. */
 interface Drawing { readonly rules: readonly CardRules[]; readonly ui: readonly CardUi[]; readonly parts: MomentParts; readonly store: Plays }
 const drawings = new WeakMap<PlayMoment, Drawing>();
-function momentDrawing(moment: PlayMoment, rules: readonly CardRules[], ui: readonly CardUi[]): Drawing {
-  const kept = drawings.get(moment);
+const rewindDrawings = new WeakMap<PlayMoment, Drawing>();
+function momentDrawing(moment: PlayMoment, rules: readonly CardRules[], ui: readonly CardUi[], rewind: boolean = false): Drawing {
+  const cache = rewind ? rewindDrawings : drawings;
+  const kept = cache.get(moment);
   if (kept && kept.rules === rules && kept.ui === ui) return kept;
   /* What is drawn does not depend on names, so the parts are made with none. */
-  const parts = momentParts(moment, rules, ui, () => '');
+  const parts = momentParts(moment, rules, ui, () => '', rewind);
   const store = createPlays();
   /* The moment's own play on a character is in the store too (it is `above`, not drawn among the post's layers), so the moment's landing host finds it to throw. */
   store.add(moment.layers.map((l) => l.act).filter((a) => parts.drawn.some((p) => p.id === a.id) || a.id === parts.above?.id));
   store.setStates(parts.states);
   const made = { rules, ui, parts, store };
-  drawings.set(moment, made);
+  cache.set(moment, made);
   return made;
 }
 
@@ -867,8 +893,8 @@ function momentDrawing(moment: PlayMoment, rules: readonly CardRules[], ui: read
  * The Plays store of a moment's drawn plays with the states they had saved then (`momentParts`), one for a moment (the cache holds one entry per moment, replaced when its rules or cards change): the moment's effects (`MomentEffects`) and the row a moment is
  * drawn in (thread/row.tsx `usePostRow`) read the same store, so the fold, the covers and the fills of the row are those of the plays the moment draws. Nothing here reads or changes a live post's store.
  */
-export function momentStore(moment: PlayMoment, rules: readonly CardRules[], ui: readonly CardUi[]): Plays {
-  return momentDrawing(moment, rules, ui).store;
+export function momentStore(moment: PlayMoment, rules: readonly CardRules[], ui: readonly CardUi[], rewind: boolean = false): Plays {
+  return momentDrawing(moment, rules, ui, rewind).store;
 }
 
 const NOTHING_SAVED = 'nothing in a moment is saved';
@@ -1066,7 +1092,9 @@ const NO_STATES: Readonly<Record<Id, EffectState>> = Object.freeze({});
  * handing the whole view to `onView`, which hears null when the effect is gone. Nothing it does is saved or sent: `save`, `release`, `give`
  * and a surface refuse without asking, `followed` and `holdScreen` do nothing, and it has no marks and no wallet.
  */
-function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, settles, slot, tallies, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'landing' | 'holdLandings'> & {
+function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, settles, slot, tallies, holds, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'landing' | 'holdLandings'> & {
+  /** What a takeover of a rewind's picture is given in place of a moment's refusals (`PicturedTakeover`). */
+  readonly holds?: Pick<EffectProps, 'holdScreen' | 'release' | 'marks' | 'panel'>;
   readonly Effect: ComponentType<EffectProps>; /** The moment's own store, whose landings the moment's host runs. */ readonly store: Plays; readonly card: string; readonly at: number; /** The moment's walls and drives as they stood, by play (`pastsOf`). */ readonly pasts: ReadonlyMap<Id, SurfaceThen | DriveGifts>; readonly onView: (card: string, view: CardView | null) => void; readonly covers: Covers; readonly settles: Settling;
   /** The name its covers and its busy marks go under, where it is not the card's own on its reach: a picture's card under a rewind, beside the same card played live. */
   readonly slot?: string;
@@ -1100,7 +1128,21 @@ function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, se
   const covered = useCovered();
   /* The moment's own play lands on it as it does live ("As it landed"), so an effect that draws its own arrival is told where that run is. */
   const { landing } = useEntrance({ store, post: props.post.id, card, plays: props.plays, own, covered });
-  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${slot ?? `${props.reach}:${card}`}`}>{props.children}</Loading>}><Effect {...props} {...(tallies ? { tally: present } : {})} still={false} moment={moment} covered={covered} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} {...(drives ? { drives } : {})} {...(landing ? { landing } : {})} /></Suspense>;
+  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${slot ?? `${props.reach}:${card}`}`}>{props.children}</Loading>}><Effect {...props} {...(tallies ? { tally: present } : {})} still={false} moment={moment} covered={covered} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} {...(drives ? { drives } : {})} {...(landing ? { landing } : {})} {...holds} /></Suspense>;
+}
+
+/** What a takeover of the picture is given that no other card of it is. */
+type PicturedExtra = Pick<Parameters<typeof PicturedTakeover>[0], 'rank' | 'release' | 'marks'>;
+
+/**
+ * A takeover drawn from a live rewind's picture (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3): a moment's effect (`MomentEffect`) that holds the reader as a live post's does. It is given the post's marks, a `holdScreen` that holds the page's tips back,
+ * the rewind's `release` (`useRewoundRelease`) and `panel`, which puts the elements of its panel in the row's store as the rewind's `view` piece (brought.ts), so what rewinds draws on the panel as on every other piece. Of two such panels the lower `rank` is the one handed out.
+ */
+function PicturedTakeover({ rank, release, marks, ...props }: Omit<Parameters<typeof MomentEffect>[0], 'holds'> & { readonly rank: number; readonly release: EffectProps['release']; readonly marks: ReactNode }) {
+  const holdScreen = useHoldScreen();
+  const [at, panel] = useState<Parameters<NonNullable<EffectProps['panel']>>[0]>(null);
+  useBroughtPiece('view', rank, at?.over ?? null, at?.line ?? null, true);
+  return <MomentEffect {...props} holds={{ holdScreen, release, marks, panel }} />;
 }
 
 /**

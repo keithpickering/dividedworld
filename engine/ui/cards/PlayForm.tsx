@@ -29,12 +29,13 @@
  * that goes on (a refusal, a caught cast, an answer that never came) lets go and reads them as they are now.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useIsPresent } from 'motion/react';
 import { ENGINE_DEFAULT_PRONOUNS, words } from '../../rules/pronouns.ts';
 import { isPost } from '../../rules/types.ts';
 import { casterMessage, castOnPost, cuttable, decideSet, gearNotFreeWords, giftHand, giftProblem, MESSAGE_MOST, playOf, withheld, type CardEffect, type CardRules, type CardTarget, type Gift } from '../../rules/cards.ts';
 import { rewindConfig } from '../../rules/rewind.ts';
 import { useKayfa } from '../context.tsx';
-import type { Act, Id, PostPlaysRead } from '../data/api.ts';
+import { LOST_ANSWER, type Act, type Id, type PostPlaysRead } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Choice } from '../glass/Choice.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
@@ -61,6 +62,7 @@ import { effectCards, livePlays, readEffects, stackPlays, usePlays } from './pla
 import { usePostVersion } from './tails.ts';
 import { RewindPoints } from './RewindPoints.tsx';
 import { useStill } from './still.ts';
+import type { PlayFailure } from './left-words.ts';
 import type { PlayTarget } from './play.tsx';
 import { conditionWords, countOf, fieldOfRefusal, noConditions, SetConditions, whenOf, type ConditionsDraft, type Field, type Problems } from './SetConditions.tsx';
 import './play.css';
@@ -80,6 +82,8 @@ export interface PlayFormProps {
   readonly onChoose?: (faceDown: boolean) => void;
   /** The play is over but the form stays (a cast a trap caught, whose reply is still in the editor): what `onPlayed` does for the screen, short of closing. */
   readonly onSpent?: () => void;
+  /** The play did not land and the form had been left when that was known, so the form could not say it (left-words.ts). */
+  readonly onUntold?: (failure: PlayFailure) => void;
 }
 
 /** A post's own plays as the effects the server reads on it (`effectsOf`): the card, the play, its reach and its end. */
@@ -91,7 +95,7 @@ const PRESENT_ON_STAFF = "a present is left on a player's post, since only its a
 /** Where the message's counter starts to speak: its last stretch before the limit. */
 const MESSAGE_NEAR = MESSAGE_MOST - 20;
 
-export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown = false, onChoose, onSpent }: PlayFormProps) {
+export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown = false, onChoose, onSpent, onUntold }: PlayFormProps) {
   const { api, instance, settings: screen, ui } = useKayfa();
   const names = useRefusalNames();
   /* Priced as the server will charge (withCardEconomy): a surcharge an admin has tuned is the one shown. */
@@ -351,6 +355,10 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const held = useRef(new Set<Id>());
   /* A hold is taken only while the form is mounted: a form closed while its play was out has nothing left to wait for, and nothing would release a hold taken after it. */
   const mounted = useRef(false);
+  /* Left is not yet unmounted: a form plays its close out on the page (glass/layer.tsx), and what it would say then is not read. */
+  const present = useRef(true);
+  present.current = useIsPresent();
+  const left = () => !mounted.current || !present.current;
   const landOwn = (acts: readonly Act[], pressed: Id) => {
     bringFramed(contentAreaOfPost(target.post?.seq));
     if (mounted.current) {
@@ -380,7 +388,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     await player.refresh();
     if (accountNow.current !== account) return;
     /* A cast a trap caught wrote no reply: the form stays to say so, with the words still in the editor, and Close is its way out. */
-    if (replying && typeof act.payload.caught === 'string') { setCaught(true); setWasCaught(true); setSpent(true); onSpent?.(); return; }
+    if (replying && typeof act.payload.caught === 'string') { setCaught(true); setWasCaught(true); setSpent(true); onSpent?.(); if (left()) onUntold?.({ how: 'caught' }); return; }
     closing.current = true;
     onPlayed();
   };
@@ -418,6 +426,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       onPlayed(); return;
     }
     setAgain(true);
+    if (left()) onUntold?.({ how: 'unanswered', looked, why: words === null || words === LOST_ANSWER ? null : sentence(words, names) });
     setRefusal(`${words === null ? 'No answer came back.' : sentence(words, names)} ${looked ? `Your play is not on the ${beyond?.reach ?? 'post'} yet.` : `The ${beyond?.reach ?? 'post'} could not be checked for it.`} Press “${verb} again anyway” to ${verb.toLowerCase()} it again.`);
   };
 
@@ -451,6 +460,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       else if (answer.uncertain) await look(answer.error, before, (setting ? setter : hud).id);
       else {
         still.current = false;
+        /* Judged as the refusal comes: a player who saw it and then left has been told. */
+        const untold = left();
         /* A refusal that belongs to a condition stands beside its field, which takes the focus; any other is the form's alert. */
         const field = when ? fieldOfRefusal(answer.error) : null;
         if (field !== null) {
@@ -460,6 +471,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
         } else setRefusal(settle(answer.error));
         /* The post may have changed under the play (a fourth Whoops! landed first): read its plays again so this form and the post stop offering it. */
         try { await read(); } catch { /* the refusal stands; the next read is the live one */ }
+        /* After the read, so whether the card is still held is known. */
+        if (untold) onUntold?.({ how: 'refused', why: sentence(answer.error, names) });
       }
     } finally {
       /* A form that closes stays busy, so a press as it goes never plays a second card. */

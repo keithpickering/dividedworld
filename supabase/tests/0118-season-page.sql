@@ -54,7 +54,7 @@ begin
   doc := season_page('rankings', null, null, 2);
   if doc -> 'season' is distinct from (select to_jsonb(s) from current_season s) then raise exception 'season: %', doc -> 'season'; end if;
   if (doc ->> 'page')::integer is distinct from 2 then raise exception 'page: %', doc -> 'page'; end if;
-  if doc -> 'standings' is distinct from (select jsonb_agg(to_jsonb(s) order by s.place, s.name) from standings_page(50, 50) s) then raise exception 'standings page 2: %', doc -> 'standings'; end if;
+  if doc -> 'standings' is distinct from (select jsonb_agg(to_jsonb(s) || '{"in_pound": false}' order by s.place, s.name) from standings_page(50, 50) s) then raise exception 'standings page 2: %', doc -> 'standings'; end if;
   if jsonb_array_length(doc -> 'standings') < 10 then raise exception 'page 2 holds the rest of the season: %', doc -> 'standings'; end if;
   if (doc ->> 'size')::integer is distinct from (select characters from season_size) then raise exception 'size: %', doc -> 'size'; end if;
   if doc -> 'finished' is distinct from (select jsonb_agg(to_jsonb(f) order by f.number desc) from finished_seasons() f) or jsonb_array_length(doc -> 'finished') is distinct from 1 then raise exception 'finished: %', doc -> 'finished'; end if;
@@ -73,7 +73,7 @@ begin
   if (season_page('rankings', null, null, 0) ->> 'page')::integer is distinct from 1 or (season_page('rankings', null, null, null) ->> 'page')::integer is distinct from 1
      or (season_page('rankings', null, null, 99999) ->> 'page')::integer is distinct from 10000 then raise exception 'the page is clamped'; end if;
   if season_page('rankings', (select number from current_season), null, 2) is distinct from doc then raise exception 'the current season named is the standings'; end if;
-  if season_page('rankings', null, null, 1) -> 'standings' is distinct from (select jsonb_agg(to_jsonb(s) order by s.place, s.name) from standings_page(0, 50) s) then raise exception 'standings page 1'; end if;
+  if season_page('rankings', null, null, 1) -> 'standings' is distinct from (select jsonb_agg(to_jsonb(s) || '{"in_pound": false}' order by s.place, s.name) from standings_page(0, 50) s) then raise exception 'standings page 1'; end if;
 
   -- News.
   doc := season_page('news', null, null, null);

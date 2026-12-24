@@ -181,9 +181,10 @@ test('profile_page answers the same document after 0470 as before it, for plain 
       declare v text := current_setting('pf.' || phase || g);
       begin
         if v like 'ERROR %' or v = 'NULL' then return to_jsonb(v); end if;
+        -- placements (0555) is a later part, and so is left out of both sides.
         -- The list the old function gave in no order (it had no ORDER BY) is compared as a set, each element sorted by its text; the staged function gives it in id order.
         return (select coalesce(jsonb_object_agg(e.key, case when e.key in (${UNORDERED.map((k) => `'${k}'`).join(', ')}) and jsonb_typeof(e.value) = 'array'
-                                                          then (select coalesce(jsonb_agg(m order by m::text), '[]'::jsonb) from jsonb_array_elements(e.value) m) else e.value end), '{}'::jsonb) from jsonb_each(pg_temp.no_sprite(v::jsonb)) e);
+                                                          then (select coalesce(jsonb_agg(m order by m::text), '[]'::jsonb) from jsonb_array_elements(e.value) m) else e.value end), '{}'::jsonb) from jsonb_each(pg_temp.no_sprite(v::jsonb) - 'placements') e);
       end $f$;`;
     const n = cases.length - 1;
     const final = `

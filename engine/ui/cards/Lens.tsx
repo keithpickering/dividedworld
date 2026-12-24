@@ -103,6 +103,11 @@ export interface LensStore {
   select(card: string): void;
   close(): void;
   /**
+   * Close the Lens as `close` does, but leave a present shown: for a Lens that goes by no press of the reader's (its strip leaves the page, a takeover lifts its post over it). The present's frame has its own way back to the rewind, and from then only that,
+   * or another moment or present shown, ends it.
+   */
+  leave(): void;
+  /**
    * The play whose moment the page shows (As it landed), or null. One shows on a page at a time, and it goes with its Lens: every
    * change of the open Lens (another strip's, or closed) clears it.
    */
@@ -152,6 +157,8 @@ function createLensStore(): LensStore {
   let shown: Id | null = null;
   /* The shown view is the present of the rewind play `shown`, and no moment. */
   let presenting = false;
+  /* That present was left by its Lens (`leave`), so no Lens opened or closed since ends it. */
+  let left = false;
   const moments = new Map<Id, PlayMoment | null>();
   const reading = new Map<Id, Promise<void>>();
   const runs = new Map<Id, number>();
@@ -159,8 +166,8 @@ function createLensStore(): LensStore {
   const wake = () => { for (const l of [...listeners]) l(); };
   const set = (next: LensOpen | null) => {
     if (next === open) return;
-    /* Another strip's Lens, or none: the moment goes with the Lens it was shown from. A tab of the same Lens keeps it. */
-    if (next === null || next.owner !== open?.owner) { shown = null; presenting = false; }
+    /* Another strip's Lens, or none: the moment goes with the Lens it was shown from. A tab of the same Lens keeps it. A present left by its Lens (`leave`) goes with none: its frame has its own way back. */
+    if (!(presenting && left) && (next === null || next.owner !== open?.owner)) { shown = null; presenting = false; }
     open = next;
     wake();
   };
@@ -170,6 +177,10 @@ function createLensStore(): LensStore {
     toggle(next) { set(togglesShut(open, next) ? null : next); },
     select(card) { if (open && open.card !== card) set({ ...open, card }); },
     close() { set(null); },
+    leave() {
+      if (!presenting) set(null);
+      else if (open !== null) { left = true; open = null; wake(); }
+    },
     moment: () => (presenting ? null : shown),
     showMoment(play) {
       if (play === shown && !presenting) return;
@@ -181,7 +192,7 @@ function createLensStore(): LensStore {
     present: () => (presenting ? shown : null),
     showPresent(play) {
       if (play === null) { if (presenting) { shown = null; presenting = false; wake(); } return; }
-      if (!presenting || shown !== play) { shown = play; presenting = true; wake(); }
+      if (!presenting || shown !== play) { shown = play; presenting = true; left = false; wake(); }
     },
     kept: (play) => moments.get(play),
     seedMoment(key, moment) { if (!moments.has(key)) moments.set(key, moment); },
@@ -409,7 +420,9 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
   if (still.length === 0 || here.plays.some((p) => !again.has(p.id) && !playOver(p, now, keeping))) return view;
   if ((given || spent) && !still.some((id) => past.has(id))) return view;
   /* The latest end of the kind's: under a rewind of the cards it shows again alone, since it says nothing of one it hides. */
-  const ended = past.size > 0 ? still.map((id) => again.get(id)) : here.plays.map((p) => endedAt(p, store.get(post).plays, now));
+  /* `here` may hold them as they stood, without what ended them, so each is read as the post holds it. */
+  const all = store.get(post).plays;
+  const ended = past.size > 0 ? still.map((id) => again.get(id)) : here.plays.map((p) => endedAt(all.find((held) => held.id === p.id) ?? p, all, now));
   const last = Math.max(...ended.map((at) => at ?? -Infinity));
   const { report: _report, ...rest } = view;
   return { ...(given || spent ? view : { ...rest, state: ENDED_STATE }), ends: Number.isFinite(last) ? endsWords(new Date(last).toISOString(), now) : 'Ended earlier' };

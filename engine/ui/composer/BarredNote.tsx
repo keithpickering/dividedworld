@@ -1,7 +1,7 @@
 /**
  * The box a barred mask's composer holds where the reply box (or New thread's fields) would be (docs/plans/2026-11-06-member-groups-plan.md, Task 10; the mockup's last panel,
  * docs/research/2026-11-06-member-groups/01-bars.html). A conferGroup move that bars a character from a board is a public Act, so the bar is a public fact (`bars_now`, carried by
- * `my_characters.bars`) and nothing private; the one private read is the character's own apology state (`my_apologies`), which the player's own mask alone gets.
+ * `my_characters.bars`) and nothing private; the one private read is what was done about it (`barState`: its apologies and whether it was appealed), which the player who holds the character now alone gets.
  *
  * It is board copy: plain and true about the game's state, never in the staff member's voice (the fiction may lie; the log never does). It names who made the move by the office
  * the move's staff character held when it landed (stamped on the move's Act; a Mod may make this move), the group by the instance's name for it, the date of the move and the end of the bar. The way out is the
@@ -72,8 +72,8 @@ export function BarredNote({ character, bar }: { readonly character: { readonly 
     let live = true;
     setDetail(null);
     void (async () => {
-      const [move, boards, apologies, appealed] = await Promise.all([api.act(bar.move), api.boardNames(), api.myApologies(character.id), api.appealedMoves(character.id)]);
-      if (live) setDetail({ move, board: boards.find((b) => b.id === bar.board)?.name ?? null, apologies: apologies.filter((a) => a.move === bar.move), appealed: appealed.includes(bar.move) });
+      const [move, boards, state] = await Promise.all([api.act(bar.move), api.boardNames(), api.barState(character.id, bar.move)]);
+      if (live) setDetail({ move, board: boards.find((b) => b.id === bar.board)?.name ?? null, apologies: state.apologies, appealed: state.appealed });
     })().catch(() => { if (live) setDetail('failed'); });
     return () => { live = false; };
   }, [api, bar.move, bar.board, character.id]);
@@ -121,9 +121,10 @@ export function BarredNote({ character, bar }: { readonly character: { readonly 
         {bar.expiresAt ? <>It ends on <strong>{shortDate(bar.expiresAt)}</strong>, or sooner if {lowerFirst(who)} accepts a public apology.</> : <>It ends if {lowerFirst(who)} accepts a public apology.</>}
         {' '}You can still read everything here.
       </p>
-      {waiting && <p role="status">Your apology is with {lowerFirst(who)}.</p>}
-      {!waiting && accepted && <p role="status">Your apology was accepted. The bar lifts within a few minutes.</p>}
-      {!waiting && !accepted && next !== null && <p role="status">Your last apology was turned down. The next can be written {dayAndTime(new Date(next).toISOString())}.</p>}
+      {/* "An" and "The", not "Your": the apology may be the character's last player's, and the words are the same whoever made it. A `returned` one is always the reader's own. */}
+      {waiting && <p role="status">An apology is with {lowerFirst(who)}.</p>}
+      {!waiting && accepted && <p role="status">The apology was accepted. The bar lifts within a few minutes.</p>}
+      {!waiting && !accepted && next !== null && <p role="status">The last apology was turned down. The next can be written {dayAndTime(new Date(next).toISOString())}.</p>}
       {returned && <p role="status">Your last apology couldn't be judged. You can write another.</p>}
       {writing && (
         <SpinForm
