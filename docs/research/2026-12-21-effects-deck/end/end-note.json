@@ -1,64 +1,91 @@
 {
  "haze": {
   "frames": [
-   126,
-   174,
-   222
+   120,
+   192,
+   240
   ],
   "fps": 60
  },
  "id": "end",
  "seed": "end",
- "frames": 240,
+ "frames": 300,
  "fps": 60,
- "length": 4,
+ "length": 5,
  "peak": 0,
- "wall": 68.5,
+ "wall": 54.6,
  "stills": [
   {
    "n": 1,
-   "label": "0 s: the title over the haze",
+   "label": "0 s: the haze, before the line",
    "t": 0.017,
    "file": ".runs/deck/stills/end-1.png"
   },
   {
    "n": 2,
-   "label": "2 s: the haze has moved",
-   "t": 2,
+   "label": "1 s: the coin spinning in, the plates wiping",
+   "t": 1,
    "file": ".runs/deck/stills/end-2.png"
   },
   {
    "n": 3,
-   "label": "4 s: the end",
-   "t": 4,
+   "label": "2.45 s: the glint",
+   "t": 2.45,
    "file": ".runs/deck/stills/end-3.png"
+  },
+  {
+   "n": 4,
+   "label": "3 s: all in, standing to be read",
+   "t": 3,
+   "file": ".runs/deck/stills/end-4.png"
+  },
+  {
+   "n": 5,
+   "label": "5 s: the end",
+   "t": 5,
+   "file": ".runs/deck/stills/end-5.png"
   }
  ],
  "asserts": [
   {
-   "label": "the title and its fact strip are on the page",
+   "label": "the card's movements are held (11 of them)",
+   "ok": true,
+   "t": 0
+  },
+  {
+   "label": "the title and the address are on the page",
    "ok": true,
    "t": 0.017
   },
   {
-   "label": "the haze's loop is ready at 0 s (frames 126)",
+   "label": "the haze's loop is ready at 0 s (frames 120)",
    "ok": true,
    "t": 0.017
   },
   {
-   "label": "the haze's loop is ready at 2 s (frames 174)",
+   "label": "the card has come in, whole and level",
    "ok": true,
-   "t": 2
+   "t": 3
   },
   {
-   "label": "the haze's loop is ready at 4 s (frames 222)",
+   "label": "the haze's loop is ready at 3 s (frames 192)",
    "ok": true,
-   "t": 4
+   "t": 3
   },
   {
-   "label": "the haze is at three different frames at 0 s, 2 s and 4 s (126, 174, 222)",
+   "label": "the haze's loop is ready at 5 s (frames 240)",
    "ok": true,
-   "t": 4
+   "t": 5
+  },
+  {
+   "label": "the coin is still turning at the end (-7.3 to 19.2 degrees, and 0.072 in the last frame)",
+   "ok": true,
+   "t": 5
+  },
+  {
+   "label": "the haze is at three different frames at 0 s, 3 s and 5 s (120, 192, 240)",
+   "ok": true,
+   "t": 5
   }
  ],
  "errors": []

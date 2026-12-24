@@ -11,6 +11,9 @@
   --pale: #c9f8ff;
   --cyan: #19e3ff;
   --violet: #8c24fa;
+  /* Its rim, over the seam and under it. */
+  --over: #cfc8e6;
+  --under: #4a189a;
   /* In flow, and out to the window's sides: a fixed box would be held to the page's shorter containing block. */
   width: 100vw;
   margin-inline: calc(50% - 50vw);
@@ -93,6 +96,13 @@
   background: linear-gradient(115deg, transparent 43%, rgb(25 227 255 / .4) 48%, #fff 49.2% 50.8%, rgb(140 36 250 / .28) 52%, transparent 57%) 0 0 / 300% 100% no-repeat;
   animation: kb-deck-end-glint 700ms cubic-bezier(.45, 0, .55, 1) 2100ms both;
 }
+.kb-deck-end-disc {
+  position: absolute;
+  inset: calc(1 * var(--px));
+  border-radius: 50%;
+  background: linear-gradient(var(--over) 46.7%, var(--pale) 46.7% 50%, var(--cyan) 50% 53.3%, var(--under) 53.3%);
+  transform: translateZ(calc(var(--i) * 2 * var(--px)));
+}
 .kb-deck-end-facet {
   position: absolute;
   left: calc(50% - 17 * var(--px));
@@ -100,13 +110,13 @@
   width: calc(34 * var(--px));
   height: calc(13 * var(--px));
   backface-visibility: hidden;
-  background: #4a189a;
+  background: var(--under);
   transform: rotateZ(calc((var(--i) + .5) * 3.75deg)) translateX(calc(186 * var(--px))) rotateY(90deg);
 }
 /* The facets go clockwise from the coin's right: the lower half first. The two either side of the middle, at each side, are its seam. */
-.kb-deck-end-facet:nth-child(n + 49) { background: #cfc8e6; }
-.kb-deck-end-facet:is(:nth-child(1), :nth-child(48)) { background: var(--cyan); }
-.kb-deck-end-facet:is(:nth-child(49), :nth-child(96)) { background: var(--pale); }
+.kb-deck-end-facet:nth-child(n + 49 of .kb-deck-end-facet) { background: var(--over); }
+.kb-deck-end-facet:is(:nth-child(1 of .kb-deck-end-facet), :nth-child(48 of .kb-deck-end-facet)) { background: var(--cyan); }
+.kb-deck-end-facet:is(:nth-child(49 of .kb-deck-end-facet), :nth-child(96 of .kb-deck-end-facet)) { background: var(--pale); }
 
 .kb-deck-end-title {
   --kb-deck-a: linear-gradient(100deg, var(--cyan), #6a3cff 55%, var(--violet));

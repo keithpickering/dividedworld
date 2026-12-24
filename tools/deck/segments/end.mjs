@@ -4,20 +4,29 @@
  * slightly and the haze moving behind. The music's fade takes the picture out. Nothing is pointed at or pressed. The sheet's entry names no look, so it is the
  * stage's default: the house theme.
  */
+import { settle } from '../../hype/stage.mjs';
+
 export const stage = { view: 'end' };
 /** The sheet names no post for this take: it films the stage's own thread (tools/deck/segments.test.mjs). */
 export const posts = [];
 
+/**
+ * Where the haze's loop starts, in seconds of its own time. The odd 240th keeps the film's frames off the instants the loop (24 frames a second) changes picture,
+ * where the clock's last fraction of a millisecond would choose between two.
+ */
+const HAZE_FROM = 5 + 1 / 240;
 const FRAMES = `[...document.querySelectorAll('canvas.kb-smoke-motion-canvas')].map((c) => c.getAttribute('data-kb-motion-frame'))`;
-/** Where the card's movements have got to: the latest time any of them holds, in ms, and how many there are. */
-const CLOCK = `(() => { const a = document.querySelector('.kb-deck-end').getAnimations({ subtree: true }); return { n: a.length, at: Math.max(...a.map((x) => Number(x.currentTime))) }; })()`;
+/** Takes the card's movements (end.css) in hand, stopped, for `POSE`; answers how many there are. */
+const HOLD = `(() => { window.__endCard = document.querySelector('.kb-deck-end').getAnimations({ subtree: true }); for (const a of window.__endCard) a.pause(); return window.__endCard.length; })()`;
+/** Puts every one of them at `ms` from the card's start. */
+const POSE = (ms) => `(() => { for (const a of window.__endCard) a.currentTime = ${ms}; })()`;
 /** The coin's turn about its upright, in degrees. */
 const TURN = `(() => { const m = new DOMMatrix(getComputedStyle(document.querySelector('.kb-deck-end-coin')).transform); return Math.atan2(-m.m13, m.m11) * 180 / Math.PI; })()`;
 /** What stands wrong once the card has come in: a word or plate not in its place or cut off by the frame, or the line off the coin's middle or short of a side. */
 const WRONG = `(() => {
   const wrong = [], of = (s) => document.querySelector('.kb-deck-end ' + s), box = (s) => of(s).getBoundingClientRect();
   for (const s of ['h1 > span', 'h1 > span + span', 'p', '.kb-deck-back', '.kb-deck-front', '.kb-deck-end-site > .kb-deck-slab', '.kb-deck-end-drop']) {
-    if (of(s).getAnimations().some((a) => a.playState !== 'finished')) wrong.push(s + ' is still coming in');
+    if (of(s).getAnimations().some((a) => a.currentTime < a.effect.getComputedTiming().endTime)) wrong.push(s + ' is still coming in');
     const b = box(s);
     if (b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight) wrong.push(s + ' is cut off by the frame');
   }
@@ -30,6 +39,8 @@ const WRONG = `(() => {
 export async function take(deck) {
   const { cam } = deck;
   const F = deck.fps;
+  /* The haze is still coming up, and the card still coming in, as the shooter hands the stage over: both are let finish, so the film starts from the same page each time. */
+  await settle(cam, 3 * F);
   await deck.start();
   const seen = [], turns = [];
   const haze = async (label) => {
@@ -37,32 +48,32 @@ export async function take(deck) {
     deck.assert(`the haze's loop is ready at ${label} (frames ${f.join(', ') || 'none'})`, f.length > 0 && f.every((v) => v !== null && Number.isFinite(Number(v))));
     seen.push(Number(f[0]));
   };
-  const onClock = async () => {
-    const c = await cam.evaluate(CLOCK);
-    deck.assert(`the card's movements are on the film's clock (${c.n} of them, the latest at ${c.at.toFixed(1)} ms)`, c.n > 0 && Math.abs(c.at - deck.t * 1000) <= 1000 / F + 1);
-  };
-  /* The card has been standing since the stage drew it: it starts over on the film's first frame. */
-  await cam.evaluate('window.__kbDeck.playEnd()');
-  await deck.frame();
+  /*
+   * The card and the haze have been playing since the stage drew them, on the wall clock. Both start again on the film's first frame, and the card is put at each
+   * frame's own time, so two shoots are the same: left to run, the browser's timeline is a tenth of a millisecond off the film's, and not by the same each time.
+   */
+  const held = await cam.evaluate(HOLD);
+  deck.assert(`the card's movements are held (${held} of them)`, held > 0);
+  await cam.evaluate(`window.__kbDeck.hazeAt(${HAZE_FROM})`);
+  const run = async (frames) => { for (let i = 0; i < frames; i++) { await cam.evaluate(POSE(deck.t * 1000)); await deck.frame(); } };
+  await run(1);
   await deck.check('the title and the address are on the page', `(() => { const t = document.querySelector('.kb-deck-end')?.textContent ?? ''; return t.includes('Divided World') && t.includes('dw.gripe'); })()`);
-  await onClock();
   await haze('0 s');
   deck.still('0 s: the haze, before the line');
-  await deck.run(1 - 1 / F);
+  await run(F - 1);
   deck.still('1 s: the coin spinning in, the plates wiping');
-  await deck.run(1.45);
+  await run(1.45 * F);
   deck.still('2.45 s: the glint');
-  await deck.run(0.55);
+  await run(0.55 * F);
   const wrong = await cam.evaluate(WRONG);
   deck.assert(`the card has come in, whole and level${wrong.length ? `: ${wrong.join('; ')}` : ''}`, wrong.length === 0);
   await haze('3 s');
   turns.push(await cam.evaluate(TURN));
   deck.still('3 s: all in, standing to be read');
-  await deck.run(2 - 1 / F);
+  await run(2 * F - 1);
   const before = await cam.evaluate(TURN);
-  await deck.frame();
+  await run(1);
   turns.push(await cam.evaluate(TURN));
-  await onClock();
   await haze('5 s');
   deck.still('5 s: the end');
   deck.assert(`the coin is still turning at the end (${turns.map((t) => t.toFixed(1)).join(' to ')} degrees, and ${(turns[1] - before).toFixed(3)} in the last frame)`, turns[1] > turns[0] && turns[1] > before);

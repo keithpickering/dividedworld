@@ -3,7 +3,7 @@
  * software switch already on, lets the loop go on unmount, and takes its look, seat and world from its address. The acceptance test beside it holds the
  * switches; this holds what the acceptance test does not.
  */
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import { allowSoftwareMotion, softwareMotionAllowed, type HazeMotion } from '../../../../engine/ui/glass/haze-motion.ts';
 import { HazeMotionContext } from '../../../../engine/ui/glass/haze-motion-react.tsx';
@@ -23,11 +23,11 @@ const LAYER = { kind: 'soft', lit: 'floor', scale: [1, 2], seed: 1, cut: [0.3, 0
 const glass: any = { ...testGlass, smoke: { ...testGlass.smoke, field: { layers: [LAYER], narrow: [LAYER], motion: { wide: LOOP } } } };
 
 /** A stand-in controller: records each request with the software switch's value at that moment. */
-function standIn() {
+function standIn(video: { currentTime: number } | null = null) {
   const calls: { motion: unknown; level: string; softwareMotion: boolean }[] = [];
   const controller: HazeMotion = {
     request: (motion, level) => { calls.push({ motion, level, softwareMotion: softwareMotionAllowed() }); },
-    status: () => 'still', onStatus: () => () => {}, video: () => null, motion: () => null, subscribe: () => () => {}, dispose: () => {},
+    status: () => 'still', onStatus: () => () => {}, video: () => video as never, motion: () => null, subscribe: () => () => {}, dispose: () => {},
   };
   return { calls, controller };
 }
@@ -61,6 +61,22 @@ describe('the haze loop (#2152)', () => {
     expect(last.motion).toBeUndefined();
     expect(last.level).toBe('full');
     expect(last.softwareMotion).toBe(false);
+  });
+});
+
+describe('hazeAt()', () => {
+  test('it puts the haze\'s loop at a time of its own, so a take can start it at the same place each time', async () => {
+    const video = { currentTime: 17.3 };
+    draw(standIn(video).controller);
+    await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
+    window.__kbDeck!.hazeAt(5);
+    expect(video.currentTime).toBe(5);
+  });
+
+  test('with no loop playing it throws and says so', async () => {
+    draw(standIn(null).controller);
+    await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
+    expect(() => window.__kbDeck!.hazeAt(5)).toThrow(/the haze's loop is not playing/);
   });
 });
 
@@ -179,17 +195,5 @@ describe('the label and the end card (Task 8)', () => {
     const seen = document.body.cloneNode(true) as HTMLElement;
     seen.querySelectorAll('.kb-visually-hidden, script, style').forEach((n) => { n.remove(); });
     expect((seen.textContent ?? '').replace('Divided World', '').replace('dw.gripe', '').trim()).toBe('');
-  });
-
-  test('playEnd() draws a fresh end card at once, so its movements start over, and leaves the page behind it standing', async () => {
-    draw();
-    await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
-    window.__kbDeck!.show('end');
-    await waitFor(() => expect(document.querySelector('.kb-deck-end')).not.toBeNull(), { timeout: 5000 });
-    const card = document.querySelector('.kb-deck-end'), page = document.querySelector('main');
-    act(() => { window.__kbDeck!.playEnd(); });
-    expect(document.querySelectorAll('.kb-deck-end')).toHaveLength(1);
-    expect(document.querySelector('.kb-deck-end')).not.toBe(card);
-    expect(document.querySelector('main')).toBe(page);
   });
 });
