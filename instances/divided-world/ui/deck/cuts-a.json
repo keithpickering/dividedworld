@@ -6,9 +6,9 @@
   ],
   "02-kick-me": [
     { "from": 204, "to": 268, "why": "a still hold on the first sign" },
-    { "from": 429, "to": 505, "why": "a wait between two kicks, nothing new on the sign" },
-    { "from": 627, "to": 654, "why": "a still hold before Mooch is played" },
-    { "from": 888, "to": 940, "why": "a still hold after the last boot print" }
+    { "from": 429, "to": 505, "why": "the wait for the first boo to count; its one splotch is on the sign after it" },
+    { "from": 613, "to": 640, "why": "a still hold before Mooch is played" },
+    { "from": 1057, "to": 1109, "why": "a still hold after the last boot print" }
   ],
   "03-autocorrect": [
     { "from": 560, "to": 690, "why": "a long still on Johnny's question, read by then" },
