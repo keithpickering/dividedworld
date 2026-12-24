@@ -12,13 +12,14 @@ import { useWarmSoundsWhenInterfaceOn } from '../audio/sound.ts';
 import { postLandings } from '../thread/post-landing.ts';
 import { usePlayer } from '../player.tsx';
 import { CharactersFailed } from '../characters/CharactersFailed.tsx';
+import { NoneCanPost } from '../characters/NoneCanPost.tsx';
 import { BannedNote } from '../composer/BannedNote.tsx';
 import { BarredNote, useBar } from '../composer/BarredNote.tsx';
 import { useBannedUntil } from '../composer/ban.ts';
 import { Editor } from '../composer/Editor.tsx';
 import { PollEditor, problemOf } from '../polls/PollDraft.tsx';
 import type { PollDraft } from '../data/api.ts';
-import { Link, useNavigate } from '../router.tsx';
+import { useNavigate } from '../router.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { BoardButton } from '../button/BoardButton.tsx';
 
@@ -99,7 +100,7 @@ export function NewThread({ board, boardId }: { readonly board: string; /** The 
           <CharactersFailed className="kb-new-thread-none" />
         ) : !hudCharacter ? (
           <p className="kb-new-thread-none">
-            None of your characters can post yet. <Link to="/characters/new">Make a character</Link>; a character waiting to debut can post after the debut.
+            <NoneCanPost />
           </p>
         ) : (
           <>

@@ -406,6 +406,25 @@ describe('an old Act answers to the player who made it', () => {
 });
 
 describe('closeFile, as the server closes one', () => {
+  test('a take-back dropped for a full roster stays in the log when that player is chosen in a later file', async () => {
+    const w = world({ charactersPerPlayer: 1 });
+    await give(w);
+    assert.equal(error(await write(w, w.writer)), null);
+    w.fake.signInAs(w.giver);
+    const spare = w.fake.seed.character(w.giver, 'Replacement', 'a');
+    assert.equal(error(await w.fake.reclaim(w.mask)), null);
+    tick(w);
+    w.fake.closeFile(w.mask, 'nobody');
+    tick(w);
+    w.fake.seed.retire(spare);
+    assert.equal(error(await write(w, w.giver)), null);
+    tick(w);
+    w.fake.closeFile(w.mask, 'placed', w.giver);
+    w.fake.signInAs(w.giver);
+    /* Its own file's ruling decides, as `my_pound` (0555) asks; the later choice says itself in the letter's row, with no `adopted` here. */
+    assert.deepEqual((await w.fake.log(null)).pound!.map((r) => [r.kind, r.why]), [['reclaimDropped', 'full'], ['reclaimWaits', null], ['gaveUp', null]]);
+  });
+
   test('a waiting reclaim that lands is heard after the ruling, and only a placement names a writer', async () => {
     const w = world();
     await give(w);

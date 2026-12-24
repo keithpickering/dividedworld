@@ -4,7 +4,7 @@
  * styles; the default alone in the slice) and the avatar. The page has one address; the character
  * is chosen in the page, from a select of the player's own, opening on the one the My characters link
  * carried in history.state, else on the HUD's. No address names a character the player plays. A
- * character still waiting to debut has no profile to edit until it has.
+ * character still waiting to debut has no profile to edit until it has, nor one waiting in the Pound until it is back.
  *
  * The page is two columns at a wide window (the Edit profile board): the fields and the avatar on
  * the left, and on the right "What everyone will see", the postbit as the board draws it (ProfilePreview.tsx),
@@ -21,6 +21,7 @@ import { usePlayer } from '../player.tsx';
 import { useLocation, useRouterInternals } from '../router.tsx';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { useFaces } from '../characters/faces.ts';
+import { waits } from '../characters/pound.ts';
 import { GlassLink } from '../glass/Link.tsx';
 import { PronounPicker, pronounsHold } from '../characters/PronounPicker.tsx';
 import { words as pronounWords, type PronounSet } from '../../rules/pronouns.ts';
@@ -59,13 +60,13 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
   /* Coming to the page again with another character carried in history.state starts from that one; a read of the same page does not. */
   const carriedId = carriedBy(location.state);
   useEffect(() => { setPicked(null); }, [carriedId]);
+  const isLive = (c: MyCharactersPage['characters'][number]) => c.debutedAt !== null && c.retiredAt === null && !waits(c);
   const own = (x: unknown): x is Id => typeof x === 'string' && characters.some((c) => c.id === x);
   const id: Id | null = [picked, carriedId, hudCharacter?.id].find(own)
-    ?? characters.find((c) => c.debutedAt !== null && c.retiredAt === null)?.id ?? characters[0]?.id ?? null;
+    ?? characters.find(isLive)?.id ?? characters[0]?.id ?? null;
   const mine = characters.find((c) => c.id === id) ?? null;
-  const live = mine !== null && mine.debutedAt !== null && mine.retiredAt === null;
-  /* The profile of the character chosen, from the document: the saved one, and the form's values (a character chosen starts the form afresh). */
-  const profile: Character | null = live && id !== null ? faces.get(id) ?? null : null;
+  /* The profile of the character chosen, from the document: the saved one, and the form's values (a character chosen starts the form afresh). One that is not live is shown no form, below. */
+  const profile: Character | null = id !== null ? faces.get(id) ?? null : null;
   const [title, setTitle] = useState(profile?.title ?? '');
   const [signature, setSignature] = useState(profile?.signature ?? '');
   const [pip, setPip] = useState(profile?.pipStyle ?? 'default');
@@ -123,6 +124,9 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
   );
   if (mine.retiredAt !== null) {
     return shell(<><CalmRegion as="p" className="kb-notice">{mine.name} is retired. An admin can restore {pronounWords(mine.pronouns).them}; until then {pronounWords(mine.pronouns).their} profile cannot be edited.</CalmRegion>{back}</>);
+  }
+  if (waits(mine)) {
+    return shell(<><CalmRegion as="p" className="kb-notice">{mine.name} is in the Pound, so its profile can&apos;t be edited now. My characters says when you can take it back.</CalmRegion>{back}</>);
   }
   if (mine.debutedAt === null) {
     return shell(<><CalmRegion as="p" className="kb-notice">{mine.name} is waiting to debut at the next settlement. {pronounWords(mine.pronouns).They} {pronounWords(mine.pronouns).has} no profile to edit until {pronounWords(mine.pronouns).they} {pronounWords(mine.pronouns).has} debuted.</CalmRegion>{back}</>);

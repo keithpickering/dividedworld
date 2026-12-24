@@ -29,9 +29,12 @@ import type { WorldParameters } from '../engine/ui/story.tsx';
 import { instance } from '../instances/divided-world/index.ts';
 import { instanceUi } from '../instances/divided-world/ui/index.ts';
 import { fromAddress, seededChance, type Chance } from '../engine/ui/chance.ts';
-import { fallbackSettings } from '../web/src/data/settings.ts';
+import { fallbackSettings as compiled } from '../web/src/data/settings.ts';
 import { assertMoment, boardMachine, createBoardsFake, seedBoards } from '../web/src/data/fixtures/boards.ts';
 import { onPageClock } from '../web/src/data/fixtures/page-clock.ts';
+
+/* What a deployed instance's screens read: the compiled settings, and the Pound's waits, which have no fallback (web/src/data/supabase.ts) and come from the instance's row. */
+const fallbackSettings = { ...compiled, poundWaits: instance.settings.poundWaits };
 
 /* The instance's glass, as the app puts it on the page. */
 applyGlass(document.documentElement, instanceUi.glass, 'standard');

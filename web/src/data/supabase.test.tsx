@@ -227,6 +227,8 @@ describe('what the adapter may request', () => {
     expect(await h.api.myHiddenVersion(B)).toBeNull();
     answer = { status: 'something', version: A };
     expect(await h.api.myHiddenVersion(B)).toBeNull();
+    /* A failure is not the answer that there is nothing: the screen would tell an author they can't edit a post they can. */
+    await expect(harness(() => json({}, 500)).api.myHiddenVersion(B)).rejects.toThrow();
   });
 
   it('hides a mask from presence through set_presence_hidden, and answers whether it is hidden', async () => {

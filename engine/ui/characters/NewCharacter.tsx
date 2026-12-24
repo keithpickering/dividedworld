@@ -1,7 +1,7 @@
 /**
  * New character: a name, a class from the class cards and pronouns. The character is on the board
- * as soon as it is made, and nothing announces it (0436). A full roster says so, and that an admin
- * can retire a character on request.
+ * as soon as it is made, and nothing announces it (0436). A full roster says so, and how a slot is
+ * freed (pound.ts).
  *
  * It is a glass page in the Roster board's look (My characters' own), and the menu bar's Back and
  * Cancel are its ways out. Its surface draws no class's large text (engine/ui/glass/apply.ts), so
@@ -21,6 +21,7 @@ import { ClassCards } from './ClassCards.tsx';
 import { PronounPicker, pronounsHold } from './PronounPicker.tsx';
 import { words, type PronounSet } from '../../rules/pronouns.ts';
 import { newCharacterFooter } from './footers.ts';
+import { fullRosterWords, waits } from './pound.ts';
 import './characters.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
@@ -48,13 +49,13 @@ export function NewCharacter() {
   if (signedIn === null || (signedIn && !loaded)) return <div className="kb-new-character" aria-busy="true" />;
   if (!signedIn) return <div className="kb-new-character"><PageTitle page="New character" /><SignInPrompt /></div>;
 
-  const active = characters.filter((c) => c.retiredAt === null).length;
+  const active = characters.filter((c) => c.retiredAt === null && !waits(c)).length;
   if (active >= settings.charactersPerPlayer) {
     return (
       <div className="kb-new-character">
         <PageHead title="New character" />
         <CalmRegion as="p" className="kb-notice">
-          You play {active} of {settings.charactersPerPlayer} characters, the most there are. There is no way to free a slot yet; an admin can retire a character on request, and keeps every Act it made.
+          {fullRosterWords(active, settings.charactersPerPlayer)}
         </CalmRegion>
         <CalmRegion><ButtonRow><GlassButton to="/characters">Back to your characters</GlassButton></ButtonRow></CalmRegion>
       </div>

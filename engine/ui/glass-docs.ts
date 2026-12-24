@@ -10,6 +10,8 @@
 import { createElement, lazy, useState, type ComponentProps, type ComponentType } from 'react';
 import type { KayfaApi, Act, AlertsPage, ConductLogRow, ContactLink, Estimate, Id, LogPage, MyCharactersPage, MyInvite, QueuePage, ReportsPage, SeasonPage, TradeCursor, TradedOffer, TradeOffer, UpdatesPage } from './data/api.ts';
 import { SIGNED_OUT_DOC, type LoadEnv, type ScreenDoc } from './screen-docs.ts';
+import { engineFlags } from '../flags.ts';
+import { WHERE } from './where.ts';
 
 /** What a glass loader needs of the app: the api, and whether a player is signed in now. */
 export type GlassEnv = Pick<LoadEnv, 'api' | 'signedIn'>;
@@ -209,7 +211,7 @@ export interface LogDoc {
   /** The Acts the estimate's lines name that the page did not (`log_page` does not know the estimate), read with it. */
   readonly estimateActs?: readonly Act[];
   /** What admins did to the player's posts (`conductLog`), the versions' Acts and the threads' titles the lines name: the page's log is not asked about them. */
-  readonly conduct?: { readonly rows: readonly ConductLogRow[]; readonly acts: readonly Act[]; readonly titles: ReadonlyMap<Id, string> };
+  readonly conduct?: { readonly rows: readonly ConductLogRow[]; readonly acts: readonly Act[]; readonly titles: ReadonlyMap<Id, string>; /** The versions' characters known to be real ones, never a veil's stand-in. */ readonly authors?: readonly Id[] };
   readonly estimateLater?: Promise<Estimate | null>;
 }
 
@@ -248,7 +250,12 @@ export function loadLog(env: GlassEnv, preload: Preload): Promise<ScreenDoc<LogD
         env.api.actsById([...new Set(rows.map((r) => r.versionAct))]).catch((): readonly Act[] => []),
         Promise.all(threads.map((t) => env.api.thread(t).catch(() => null))),
       ]);
-      return { rows, acts, titles: new Map(found.flatMap((t) => (t ? [[t.id, t.title] as const] : []))) };
+      const titles = new Map(found.flatMap((t) => (t ? [[t.id, t.title] as const] : [])));
+      if (!engineFlags.lit('the-pound', WHERE)) return { rows, acts, titles };
+      /* Whether a version's character is real or a veil's stand-in decides what the line says of the way out; a read that fails names none. */
+      const written = [...new Set(acts.flatMap((a) => (a.character ? [a.character] : [])))];
+      const people = written.length === 0 ? [] : await Promise.resolve().then(() => env.api.characters(written)).catch(() => []);
+      return { rows, acts, titles, authors: people.filter((p) => p.office !== 'anonymous').map((p) => p.id) };
     })().catch(() => undefined);
     const withActs = Promise.resolve(env.api.estimate()).then(
       async (estimate): Promise<{ readonly estimate: Estimate; readonly acts: readonly Act[] } | null> => {
@@ -262,8 +269,13 @@ export function loadLog(env: GlassEnv, preload: Preload): Promise<ScreenDoc<LogD
     const read = await paged;
     const held = new Set(read.acts.map((a) => a.id));
     const plays = playsCutAsked(read.log, read.acts);
-    const cutting = plays.length === 0 ? [] : (await env.api.actsCutting(plays)).filter((a) => !held.has(a.id));
-    const page = cutting.length === 0 ? read : { ...read, acts: [...read.acts, ...cutting] };
+    const cuttingRead = plays.length === 0 ? [] : env.api.actsCutting(plays);
+    /* The Acts the Pound's lines link, which the server's page does not name (0555); a failed read leaves those lines in plain words. */
+    const linked = [...new Set((read.log.pound ?? []).flatMap((p) => (p.act && !held.has(p.act) ? [p.act] : [])))];
+    const poundRead = linked.length === 0 ? [] : env.api.actsById(linked).catch((): readonly Act[] => []);
+    const [cutting, pound] = await Promise.all([cuttingRead, poundRead]);
+    const extra = [...cutting.filter((a) => !held.has(a.id)), ...pound];
+    const page = extra.length === 0 ? read : { ...read, acts: [...read.acts, ...extra] };
     const conduct = await conductRead;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const waited = await Promise.race([withActs, new Promise<'late'>((resolve) => { timer = setTimeout(() => resolve('late'), ESTIMATE_WAIT_MS); })]);

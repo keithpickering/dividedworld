@@ -288,6 +288,38 @@ describe('the alerts, updates, queue and log loaders', () => {
     expect(doc).toMatchObject({ estimate: { lines: expect.any(Array) }, estimateActs: [{ id: 'a2' }] });
   });
 
+  test('the log reads the pound rows\' Acts its page does not name, and a failed read leaves the page', async () => {
+    const logPage = vi.fn(() => Promise.resolve({ acts: [{ id: 'a1' }], log: { cards: [], pound: [{ act: 'a1' }, { act: 'a2' }, { act: null }, { act: 'a2' }] } }));
+    const estimate = vi.fn(() => Promise.resolve({ lines: [] }));
+    const actsById = vi.fn((ids: readonly string[]) => Promise.resolve(ids.map((id) => ({ id }))));
+    const doc = await loadLog({ api: apiOf({ logPage, estimate, actsById }), signedIn: signed(true) }, chunk);
+    expect(actsById).toHaveBeenCalledTimes(1);
+    expect(actsById).toHaveBeenCalledWith(['a2']);
+    expect(doc).toMatchObject({ page: { acts: [{ id: 'a1' }, { id: 'a2' }] } });
+    const failed = await loadLog({ api: apiOf({ logPage, estimate, actsById: () => Promise.reject(new Error('down')) }), signedIn: signed(true) }, chunk);
+    expect(failed).toMatchObject({ page: { acts: [{ id: 'a1' }] } });
+  });
+
+  test('the log asks for no Act when the page holds every pound row\'s', async () => {
+    const logPage = vi.fn(() => Promise.resolve({ acts: [{ id: 'a1' }], log: { cards: [], pound: [{ act: 'a1' }] } }));
+    const actsById = vi.fn(() => Promise.resolve([]));
+    await loadLog({ api: apiOf({ logPage, estimate: () => Promise.resolve({ lines: [] }), actsById }), signedIn: signed(true) }, chunk);
+    expect(actsById).not.toHaveBeenCalled();
+  });
+
+  test('the conduct read names which versions\' characters are real, leaving out a veil\'s stand-in, and a failed read names none', async () => {
+    const logPage = vi.fn(() => Promise.resolve({ acts: [], log: { cards: [] } }));
+    const conductLog = vi.fn(() => Promise.resolve([{ versionAct: 'v1', thread: 't1' }, { versionAct: 'v2', thread: 't1' }, { versionAct: 'v3', thread: 't1' }]));
+    const actsById = vi.fn(() => Promise.resolve([{ id: 'v1', character: 'c1' }, { id: 'v2', character: 'anon' }, { id: 'v3', character: null }]));
+    const characters = vi.fn(() => Promise.resolve([{ id: 'c1' }, { id: 'anon', office: 'anonymous' }]));
+    const reads = { logPage, conductLog, actsById, thread: () => Promise.resolve(null), estimate: () => Promise.resolve({ lines: [] }) };
+    const doc = await loadLog({ api: apiOf({ ...reads, characters }), signedIn: signed(true) }, chunk);
+    expect(characters).toHaveBeenCalledWith(['c1', 'anon']);
+    expect(doc).toMatchObject({ conduct: { authors: ['c1'] } });
+    const failed = await loadLog({ api: apiOf({ ...reads, characters: () => Promise.reject(new Error('down')) }), signedIn: signed(true) }, chunk);
+    expect(failed).toMatchObject({ conduct: { authors: [] } });
+  });
+
   test('the log reads the Acts that cut its page\'s plays, past those the page holds, and a failed read fails the page', async () => {
     /* c0 is a reversed cutter the page names (its ended row): the play it cut is asked too, as another cutter may still hold it. */
     const logPage = () => Promise.resolve({ acts: [{ id: 'k1' }, { id: 'c0', kind: 'card', payload: { cut: { play: 'g9', card: 'kick' } } }], log: { cards: [{ act: 'k1' }, { act: 'k1' }, { act: 'k2' }, { act: null }] } });

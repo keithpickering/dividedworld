@@ -8,6 +8,7 @@
  * month it joined, its pip style (the profile's, saved as it is chosen), and its Turn: the button,
  * the date it opens, a silent pending Turn with Change, Withdraw and Announce, or a committed (announced) Turn,
  * which stands and offers nothing but the thread it was announced in.
+ * A character can be given up to the Pound, and one waiting there takes no slot and shows only its facts, its log and the way back (PoundControls.tsx).
  *
  * Nothing here is public: every class is
  * drawn from the player's own rows to the player alone ("A response never proves a private fact").
@@ -43,7 +44,10 @@ import { useFaces } from './faces.ts';
 import { GlassLink } from '../glass/Link.tsx';
 import { Portrait } from './Portrait.tsx';
 import { dayAndTime, figure, inDays, spanWords } from './format.ts';
-import { readBack } from './readBack.ts';
+import { GiveUpDialog } from './GiveUpDialog.tsx';
+import { fullRosterWords, poundLit, waits } from './pound.ts';
+import { GiveUpControl, PoundCell } from './PoundControls.tsx';
+import { readBack, STALE_PAGE } from './readBack.ts';
 import { RevealOverlay } from './RevealOverlay.tsx';
 import { TurnDialog } from './TurnDialog.tsx';
 import './characters.css';
@@ -53,10 +57,10 @@ import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { PageTitle } from '../title.ts';
 
 type Dialog =
-  | { readonly kind: 'turn' | 'reveal' | 'announce'; readonly id: Id };
+  | { readonly kind: 'turn' | 'reveal' | 'announce' | 'giveUp'; readonly id: Id };
 
 /** Where focus goes when the control that opened a dialog has been replaced by the dialog's own result. */
-const returnTo = (id: Id) => () => document.querySelector<HTMLElement>(`[data-kb-character="${id}"] [data-kb-return]`);
+const returnTo = (id: Id) => () => document.querySelector<HTMLElement>(`[data-kb-character="${id}"] [data-kb-return]:not(:disabled)`);
 
 /** The roster's panel, a Pane on the air. While it is the one leaving (a swap to another character) it gives up its id, so the one arriving is what the tabs control. */
 function PanelRegion({ id, ...props }: ComponentProps<'section'>) {
@@ -79,12 +83,12 @@ function BanLine({ c }: { readonly c: MyCharacter }) {
 }
 
 /**
- * Whether another of the player's masks can post as usual right now: one that is acting (debuted, not retired) and not banned.
+ * Whether another of the player's masks can post as usual right now: one that is acting (debuted, not retired, not waiting in the Pound) and not banned.
  * A board bar or a thread lockout is per place and does not stop a mask posting elsewhere, so neither counts. While every
  * other mask is banned, it waits on the soonest of their ends (`useAhead`), so the answer turns true by itself with no read.
  */
 function useOthersCanPost(others: readonly MyCharacter[], now: number): boolean {
-  const acting = others.filter((o) => o.debutedAt !== null && o.retiredAt === null);
+  const acting = others.filter((o) => o.debutedAt !== null && o.retiredAt === null && !waits(o));
   const free = acting.some((o) => o.bannedUntil === undefined || Date.parse(o.bannedUntil) <= now);
   const soonest = free ? null : acting.map((o) => o.bannedUntil!).sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
   useAhead(soonest);
@@ -100,7 +104,7 @@ function BanNote({ c, others }: { readonly c: MyCharacter; readonly others: read
   return (
     <p className="kb-notice" role="status">
       <b>{c.name} is banned until {dayAndTime(c.bannedUntil)}.</b> The ban ends by itself then, and it holds only this character{othersCanPost ? ': your other characters can post as usual.' : '.'}{' '}
-      <BanAppeal character={c.id} glass />
+      {!waits(c) && <BanAppeal character={c.id} glass />}
     </p>
   );
 }
@@ -150,6 +154,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
   const [savingPip, setSavingPip] = useState<{ readonly id: Id; readonly style: string } | null>(null);
   const [savingHidden, setSavingHidden] = useState<{ readonly id: Id; readonly hidden: boolean } | null>(null);
   const [problem, setProblem] = useState<{ readonly id: Id; readonly text: string; readonly pip?: boolean } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   const [refocus, setRefocus] = useState<{ readonly id: Id; readonly was: MyCharactersPage } | null>(null);
   /* Only what Reveal… pre-fills: it opens nothing by itself, so Back to a thread and forward again land here quietly. */
   const thread = carriedThread(location.state);
@@ -175,11 +180,17 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
     if (refocus === null || page === refocus.was) return;
     setRefocus(null);
     const at = document.activeElement;
-    if (at !== null && at !== document.body) return;
-    returnTo(refocus.id)()?.focus();
+    /* The character has gone from the list (adopted meanwhile): its panel and dialog are leaving, so focus still in one is about to be lost. */
+    const gone = !page.characters.some((c) => c.id === refocus.id);
+    const leaving = gone && at?.closest(`[role=dialog], [data-kb-character="${refocus.id}"]`);
+    if (at !== null && at !== document.body && !leaving) return;
+    if (!gone) { returnTo(refocus.id)()?.focus(); return; }
+    const heading = root.current?.querySelector<HTMLElement>('h1');
+    heading?.setAttribute('tabindex', '-1');
+    heading?.focus();
   }, [refocus, page]);
 
-  const active = mine.filter((c) => c.retiredAt === null);
+  const active = mine.filter((c) => c.retiredAt === null && !waits(c));
   const per = settings.charactersPerPlayer;
   const open = Math.max(0, per - active.length);
   const className = (k: string) => instance.classes.find((c) => c.key === k)?.name ?? k;
@@ -195,7 +206,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
   const current = useRef(opening);
   current.current = opening;
   /* A write that landed answers for the opening it was sent from: a late answer never closes or flashes over a newer dialog. */
-  const done = (message: string, from: number) => { if (from !== current.current) return; setFlash(message); if (dialog) setRefocus({ id: dialog.id, was: page }); setDialog(null); reload(); };
+  const done = (message: string, from: number) => { if (from !== current.current) return; setFlash(message); setProblem(null); if (dialog) setRefocus({ id: dialog.id, was: page }); setDialog(null); reload(); };
   /* Words from an earlier action are not left standing under a new one. */
   const show = (next: Dialog) => { setFlash(''); setProblem(null); setOpening((n) => n + 1); setDialog(next); };
 
@@ -209,6 +220,31 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
       await readBack(player.refresh);
       reload();
       setFlash(`${c.name}'s Turn is withdrawn.`);
+      setRefocus({ id: c.id, was: page });
+    } catch {
+      setProblem({ id: c.id, text: 'That could not be sent. Check your connection and try again.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const takeBack = async (c: MyCharacter) => {
+    setBusy(c.id);
+    setProblem(null);
+    setFlash('');
+    try {
+      const answer = await api.reclaim(c.id);
+      if (!answer.ok) {
+        setProblem({ id: c.id, text: answer.error });
+        /* The page showed a button the server no longer grants, or the answer was lost: it is read again and shows which. */
+        await readBack(player.refresh);
+        reload();
+        setRefocus({ id: c.id, was: page });
+        return;
+      }
+      const fresh = await readBack(player.refresh);
+      reload();
+      setFlash(`${answer.value.waits ? `You asked for ${c.name} back.` : `${c.name} is back.`}${fresh ? '' : STALE_PAGE}`);
       setRefocus({ id: c.id, was: page });
     } catch {
       setProblem({ id: c.id, text: 'That could not be sent. Check your connection and try again.' });
@@ -266,6 +302,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
   /* A card's last line: where its Turn stands, in a few words. */
   const cardTurn = (c: MyCharacter) => {
     if (c.retiredAt !== null) return <span className="kb-roster-turn" data-kb-enter="text">Retired</span>;
+    if (waits(c)) return <span className="kb-roster-turn" data-kb-enter="text">In the Pound</span>;
     if (c.pendingTurn) return <span className="kb-roster-turn" data-kb-enter="text" data-kb-state="ready">{c.pendingTurn.announced ? 'Turn announced' : 'Turn waiting'}</span>;
     if (c.turnOpensAt) return <span className="kb-roster-turn" data-kb-enter="text">Next Turn opens {shortDate(c.turnOpensAt)}</span>;
     return <span className="kb-roster-turn" data-kb-enter="text" data-kb-state="ready">Turn ready</span>;
@@ -302,7 +339,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
             <GlassButton aria-label={`Announce ${c.name}'s Turn`} onClick={() => show({ kind: 'announce', id: c.id })}>Announce</GlassButton>
             <GlassButton aria-label={`Withdraw ${c.name}'s Turn`} busy={busy === c.id} onClick={() => void withdraw(c)}>Withdraw</GlassButton>
           </ButtonRow>
-          {problem?.id === c.id && !problem.pip && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem.text}</RefusalLine>}
+          {dialog?.id !== c.id && problem?.id === c.id && !problem.pip && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem.text}</RefusalLine>}
         </div>
       );
     }
@@ -336,7 +373,9 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
 
   const panel = (c: MyCharacter) => {
     const face = faces.get(c.id);
-    const live = c.debutedAt !== null && c.retiredAt === null;
+    const playing = c.debutedAt !== null && c.retiredAt === null;
+    const waiting = waits(c);
+    const live = playing && !waiting;
     const posts = page.counts[c.id]?.posts ?? null;
     const before = was.get(c.id);
     return (
@@ -363,7 +402,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
           {before && <Stat label="Was" value={`${className(before)}, announced publicly`} />}
           <Stat label="Rank" value={standingLine(c)} />
           {player.wallet && <Stat label="Wallet" value={<><span className="kb-num">{figure(player.wallet.balance)}</span> of {figure(player.wallet.cap)}</>} />}
-          {live && face?.joined && <Stat label="Posts" value={<>{posts === null ? '' : <><span className="kb-num">{posts}</span> · </>}joined {monthYear(face.joined)}</>} />}
+          {playing && face?.joined && <Stat label="Posts" value={<>{posts === null ? '' : <><span className="kb-num">{posts}</span> · </>}joined {monthYear(face.joined)}</>} />}
         </Stats>
         {live && face && (
           <label className="kb-roster-pip kb-glass-stat-row">
@@ -398,22 +437,28 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
         )}
         {problem?.id === c.id && problem.pip && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem.text}</RefusalLine>}
         <div className="kb-roster-actions">
-          {turnCell(c)}
+          {/* A waiting character has no Turn to ask for; one already announced still stands, and is still said. */}
+          {(!waiting || c.pendingTurn?.announced) && turnCell(c)}
+          {waiting && <PoundCell c={c} busy={busy === c.id} refusal={dialog?.id !== c.id && problem?.id === c.id && !problem.pip ? problem.text : null} onTakeBack={() => void takeBack(c)} />}
           {live && <GlassButton to="/characters/edit" state={{ character: c.id }} aria-label="Edit profile">Edit profile</GlassButton>}
           {live && <GlassButton to="/wardrobe" state={{ character: c.id }} aria-label={`Dress up ${c.name}`}>Dress up</GlassButton>}
           {/* Its own tab of My log, chosen by the navigation's state and never the address (engine/ui/log/Log.tsx), as the Roster board draws the link. */}
-          <GlassButton to="/log" state={{ character: c.id }}>{c.name}'s log</GlassButton>
+          <GlassButton to="/log" state={{ character: c.id }} data-kb-return={poundLit() ? '' : undefined}>{c.name}'s log</GlassButton>
           {live && c.classShownAt === null && <GlassButton aria-label={`Reveal ${c.name}'s class`} onClick={() => show({ kind: 'reveal', id: c.id })}>Reveal…</GlassButton>}
+          {live && poundLit() && <GiveUpControl c={c} onOpen={() => show({ kind: 'giveUp', id: c.id })} />}
         </div>
-        <p className="kb-roster-line kb-roster-most">{per} characters at most. To free a slot, ask an admin to retire one; every Act it made stays on the board.</p>
+        <p className="kb-roster-line kb-roster-most">{per} characters at most. {poundLit() ? 'Giving one up frees its slot' : 'To free a slot, ask an admin to retire one'}; every Act it made stays on the board.</p>
       </Leaving>
     );
   };
 
   return (
-    <div className="kb-characters">
+    <div className="kb-characters" ref={root}>
       <PageHead title="Your characters" count={`(${active.length} of ${per})`} lead="This page is out of character, and no other player can see it. Classes are shown here and nowhere else unless you reveal them." />
       <div role="status" className="kb-flash">{flash && <CalmRegion as="p" className="kb-notice">{flash}</CalmRegion>}</div>
+
+      {/* A refusal about a character the read after it no longer holds (adopted meanwhile) has no panel to stand in. */}
+      {problem && !mine.some((c) => c.id === problem.id) && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem.text}</RefusalLine>}
 
       {mine.length === 0 && <CalmRegion as="p" className="kb-characters-empty">You have no characters yet. <GlassLink to="/characters/new">Make one</GlassLink> to start playing.</CalmRegion>}
 
@@ -461,7 +506,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
         </AnimatePresence>
           {open === 0 && (
             <CalmRegion as="p" className="kb-characters-new">
-              You play {active.length} of {per} characters, the most there are. There is no way to free a slot yet; an admin can retire a character on request, and keeps every Act it made.
+              {fullRosterWords(active.length, per, true)}
             </CalmRegion>
           )}
       </div>
@@ -469,6 +514,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
       <Layers>
       {dialog && target && dialog.kind === 'announce' && <TurnDialog key={`announce-${opening}`} announce character={target} face={faces.get(target.id)} standing={standings[target.id]} nextSettlement={next} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(m) => done(m, opening)} returnFocusTo={returnTo(target.id)} />}
       {dialog && target && dialog.kind === 'turn' && <TurnDialog key={`turn-${opening}`} character={target} face={faces.get(target.id)} standing={standings[target.id]} nextSettlement={next} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(m) => done(m, opening)} returnFocusTo={returnTo(target.id)} />}
+      {dialog && target && dialog.kind === 'giveUp' && <GiveUpDialog key={`giveup-${opening}`} character={target} onClose={() => { if (opening === current.current) { setProblem(null); setDialog(null); } }} onDone={(m) => done(m, opening)} onRefused={(text) => { setProblem({ id: target.id, text }); setRefocus({ id: target.id, was: page }); reload(); }} returnFocusTo={() => document.querySelector<HTMLElement>(`[data-kb-character="${target.id}"] [data-kb-giveup]`) ?? returnTo(target.id)()} />}
       {dialog && target && dialog.kind === 'reveal' && <RevealOverlay key={`reveal-${opening}`} kicker="My characters › Reveal" character={target} at={thread} onClose={() => { if (opening === current.current) setDialog(null); }} onDone={(message) => { if (opening === current.current) { setFlash(message); reload(); } }} returnFocusTo={() => document.querySelector<HTMLElement>(`[data-kb-character="${target.id}"] [data-kb-revealed]`) ?? returnTo(target.id)()} />}
       </Layers>
     </div>

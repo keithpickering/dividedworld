@@ -16,7 +16,8 @@ import { postLandings } from '../thread/post-landing.ts';
 import type { Id, SpinPlaces } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
 import { CharactersFailed } from '../characters/CharactersFailed.tsx';
-import { Link, useNavigate } from '../router.tsx';
+import { NoneCanPost } from '../characters/NoneCanPost.tsx';
+import { useNavigate } from '../router.tsx';
 import { expectOrigin, spunLoader } from './spun.ts';
 import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import './spin.css';
@@ -104,7 +105,7 @@ export function SpinForm({ origin, label: named, at, onClose, draft, onDraft, ap
   if (!hudCharacter) {
     return (
       <div className="kb-spin-form kb-box" role="group" aria-label={label}>
-        <p>None of your characters can post yet. <Link to="/characters/new">Make a character</Link>; a character waiting to debut can post after the debut.</p>
+        <p><NoneCanPost /></p>
       </div>
     );
   }

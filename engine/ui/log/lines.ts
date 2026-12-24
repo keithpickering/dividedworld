@@ -34,6 +34,8 @@ import { alignmentTag, playWord, rarityName } from '../cards/faces.ts';
 import { shareWords, upperFirst, withArticle } from '../copy-words.ts';
 import { CARD_GONE_WHY } from '../cards/marks.ts';
 import { quotedWords, shortQuote, springConditions, surfaceShare, surfaceWords, whoWords } from '../cards/lens-words.ts';
+import { engineFlags } from '../../flags.ts';
+import { WHERE } from '../where.ts';
 
 /** A piece of a line's words: plain text, or a link to an Act or a thread. */
 export type Segment = string | { readonly text: string; readonly href: string };
@@ -66,7 +68,9 @@ export type LineKind = 'estimate' | 'settlement' | 'turn' | 'rank' | 'bought' | 
   /* The polls plan, Task 8: the player's own ballot (cast, changed or withdrawn) and an admin's close of their poll. */
   | 'ballot' | 'pollClose' | 'threadMoved'
   /* The Trading Post design, section 8: the player's own trade events, each a line of the trades source. */
-  | 'trade';
+  | 'trade'
+  /* The Pound's plan, Task 13: what became of a character given up, and the player's own letters. */
+  | 'pound' | 'letter';
 
 /** One row of the log. */
 export interface LogRow {
@@ -118,6 +122,8 @@ export interface LogData {
   readonly gives?: ReadonlyMap<Id, LogGive>;
   /** What admins did to the player's own posts (`my_conduct_log`): newest first, read once with the first page. Absent: none. */
   readonly conduct?: readonly ConductLogRow[];
+  /** The characters of those lines' versions that are known to be real ones: never a veil's stand-in. Absent: none is known. */
+  readonly conductAuthors?: ReadonlySet<Id>;
   /** Since when the player has held each of their characters that was ever away (`log_page`'s `heldSince`). A character it does not name has been theirs from the beginning; absent, all have. */
   readonly heldSince?: ReadonlyMap<Id, string>;
 }
@@ -434,8 +440,9 @@ export function logRows(data: LogData, words: Words, cap: number, tab: Id | null
   rows.push(...surfaceRows(data, words).filter((r) => inTab(r.characters)));
   rows.push(...pollRows(data, words).filter((r) => inTab(r.characters)));
   rows.push(...tradeRows(data, words));
+  if (engineFlags.lit('the-pound', WHERE)) rows.push(...[...poundRows(data, words), ...letterRows(data, words, cap)].filter((r) => inTab(r.characters)));
 
-  const ORDER: Record<LineKind, number> = { estimate: 0, settlement: 1, turn: 2, rank: 3, bought: 4, pack: 4, played: 4, returned: 4, retired: 4, onMine: 4, saved: 4, written: 4, set: 4, sprung: 4, payout: 4, setEnded: 4, caught: 4, struck: 4, gimmickEnded: 4, ended: 4, infraction: 4, ban: 4, duel: 4, fallTaken: 4, report: 4, appeal: 4, bribe: 4, grouped: 4, grant: 4, crowd: 4, found: 4, gearGranted: 4, trophy: 4, beltLost: 4, beltBack: 4, gift: 4, drew: 4, washed: 4, conduct: 4, ballot: 4, pollClose: 4, threadMoved: 4, trade: 4 };
+  const ORDER: Record<LineKind, number> = { estimate: 0, settlement: 1, turn: 2, rank: 3, bought: 4, pack: 4, played: 4, returned: 4, retired: 4, onMine: 4, saved: 4, written: 4, set: 4, sprung: 4, payout: 4, setEnded: 4, caught: 4, struck: 4, gimmickEnded: 4, ended: 4, infraction: 4, ban: 4, duel: 4, fallTaken: 4, report: 4, appeal: 4, bribe: 4, grouped: 4, grant: 4, crowd: 4, found: 4, gearGranted: 4, trophy: 4, beltLost: 4, beltBack: 4, gift: 4, drew: 4, washed: 4, conduct: 4, ballot: 4, pollClose: 4, threadMoved: 4, trade: 4, pound: 4, letter: 4 };
   rows.sort((a, b) => micros(b.at) - micros(a.at) || ORDER[a.kind] - ORDER[b.kind]);
   return [...estimateRows(data, words, tab), ...rows];
 }
@@ -728,18 +735,26 @@ function groupRows(data: LogData, words: Words): LogRow[] {
 /**
  * What an admin did to the player's own posts under the code of conduct (the conduct design, section 8; `my_conduct_log`), in plain words and never in character. The
  * rows say which post's thread and what changed and never who reported or which admin: "An admin" is the whole of the answer. "An admin may have emailed you the
- * details" is the one honest thing to say of the mail, which waits where no admin address is set and may be refused. A hide until edited says how it ends.
+ * details" is the one honest thing to say of the mail, which waits where no admin address is set and may be refused. A hide until edited says how it ends: by an edit
+ * while the character is still the player's, and only by an admin once it is somebody else's (#2457). Where the author cannot be told (a veil's stand-in), it says neither.
  */
 function conductRows(data: LogData): LogRow[] {
+  const pound = engineFlags.lit('the-pound', WHERE);
   return (data.conduct ?? []).map((c): LogRow => {
     const title = data.titles.get(c.thread);
     const where: Segment = title === undefined ? 'a thread' : { text: title, href: threadHref(c.thread, 1) };
     const owner = data.acts.get(c.versionAct)?.character;
     const mailed = ' An admin may have emailed you the details.';
+    const held = data.mine.find((m) => m.id === owner);
+    const mine = held !== undefined;
+    const moved = pound && !mine && owner !== null && owner !== undefined && data.conductAuthors?.has(owner) === true;
+    const untilEdit = c.outcome === 'hideUntilEdited' && (mine || !pound);
+    /* A character in the Pound edits nothing, so the edit waits on taking it back. */
+    const away = pound && untilEdit && held?.inPoundSince !== undefined ? ` ${held.name} is in the Pound, so you can edit it once you take ${held.name} back.` : '';
     const [what, details]: [string, readonly Segment[]] = c.outcome === 'unhide' ? ['An admin brought back your post', ['An admin brought back your post in ', where, '.']]
       : c.outcome === 'approve' ? ['An admin approved your edit', ['An admin approved your edit in ', where, '.']]
-      : ["An admin hid your post", ['An admin hid your post in ', where, ` (code of conduct)${c.outcome === 'hideUntilEdited' ? ' until you edit it' : ''}.${mailed}`]];
-    return { key: `conduct:${c.decision}`, kind: 'conduct', at: c.at, what, details: mergeText(details), aura: 0, wallet: null, characters: owner && data.mine.some((m) => m.id === owner) ? [owner] : [] };
+      : ["An admin hid your post", ['An admin hid your post in ', where, ` (code of conduct)${untilEdit ? ' until you edit it' : ''}.${moved ? ' Only an admin can bring it back.' : ''}${away}${mailed}`]];
+    return { key: `conduct:${c.decision}`, kind: 'conduct', at: c.at, what, details: mergeText(details), aura: 0, wallet: null, characters: held ? [held.id] : [] };
   });
 }
 
@@ -1795,6 +1810,44 @@ function tradeRows(data: LogData, words: Words): LogRow[] {
   return rows;
 }
 
+/** A character a Pound line is about: in its tab where it is the player's now, and in every tab where it is not. */
+const heldNow = (data: LogData, id: Id): readonly Id[] => (data.mine.some((c) => c.id === id) ? [id] : []);
+
+/** What became of each character the player gave up (`my_pound`), the character's name linking its Act in the Pound thread where that was read. */
+function poundRows(data: LogData, words: Words): LogRow[] {
+  return (data.log.pound ?? []).map((p): LogRow => {
+    const act = p.act === null ? undefined : data.acts.get(p.act);
+    const name: Segment = act ? { text: p.name, href: threadHref(act.thread, act.seq === null ? 1 : pageOf(act.seq, words.postsPerPage), act.seq ?? undefined) } : p.name;
+    const [what, details]: [string, Segment[]] = p.kind === 'gaveUp' ? ['Given up', ['You gave up ', name, '.']]
+      : p.kind === 'tookBack' ? ['Taken back', ['You took back ', name, '.']]
+      : p.kind === 'reclaimWaits' ? ['Asked for back', ['You asked for ', name, ' back. You get it if nobody is chosen when its file closes.']]
+      : p.kind === 'adopted' ? ['Adopted', [name, ' was adopted.']]
+      : ['Not back', [name, ` didn't come back${p.why === 'chosen' ? ': somebody was chosen for it' : p.why === 'full' ? ': your roster was full' : ''}.`]];
+    return { key: `pound:${p.kind}:${p.character}:${p.at}`, kind: 'pound', at: p.at, what, details, aura: 0, wallet: null, characters: heldNow(data, p.character) };
+  });
+}
+
+/**
+ * The player's own letters (`my_letters`): the writing, with the price it took, and once ruled the outcome. A price that came back is the wallet's own `refund`
+ * event of the letter, and says what the cap held back of it.
+ */
+function letterRows(data: LogData, words: Words, cap: number): LogRow[] {
+  const event = (kind: WalletEvent['kind'], letter: Id) => data.log.wallet.find((w) => w.kind === kind && w.ref === letter);
+  return (data.log.letters ?? []).flatMap((l): LogRow[] => {
+    const shared = { kind: 'letter' as const, characters: heldNow(data, l.character) };
+    const wrote: LogRow = { ...shared, key: `letter:${l.letter}`, at: l.at, what: 'Letter written', details: [`You wrote a letter for ${l.name}.`], aura: -l.price, wallet: event('letter', l.letter)?.balanceAfter ?? null };
+    if (l.outcome === 'waiting' || l.ruledAt === null) return [wrote];
+    const [what, said] = l.outcome === 'chosen' ? ['Letter chosen', `Your letter for ${l.name} was chosen. It became yours, as ${className(words.instance, l.class)}.`]
+      : l.outcome === 'notChosen' ? ['Letter not chosen', `Your letter for ${l.name} wasn't chosen.`]
+      : l.outcome === 'setAside' ? ['Letter set aside', `Your letter for ${l.name} was set aside: you couldn't take on a character when the ruling came.`]
+      : ['File closed', `The file on ${l.name} closed without a ruling.`];
+    const refund = l.refunded ? event('refund', l.letter) : undefined;
+    const held = heldBack(refund, cap);
+    const price = l.refunded ? ` Your letter's price came back.${held ? ` ${held}` : ''}` : ` You paid ${plain(l.price)} Aura.`;
+    return [wrote, { ...shared, key: `letterRuled:${l.letter}`, at: l.ruledAt, what: what!, details: [`${said}${price}`], aura: l.refunded ? l.price : 0, wallet: refund?.balanceAfter ?? null }];
+  });
+}
+
 /**
  * The poll lines, for the player's own characters (`my_ballots`, `my_poll_closes`), in plain words and true, never in character: a ballot cast, changed or withdrawn, with the picks said from the poll's own options and
  * "(secret ballot)" where the poll is, and an admin's close of a poll the character wrote. A line says what the character did and names no one else who voted; the picks of a secret ballot are the player's own fact,
@@ -1886,6 +1939,7 @@ export function actsNamed(log: Log, estimate: Estimate | null, turns: readonly T
   for (const c of log.caught) { ids.add(c.play); ids.add(c.post); ids.add(c.spring); }
   for (const e of log.ended) { ids.add(e.play); ids.add(e.cardEnd); }
   for (const w of log.wallet) if ((w.kind === 'bribe' || w.kind === 'gift_out' || w.kind === 'gift_in') && w.ref) ids.add(w.ref);
+  for (const p of log.pound ?? []) if (p.act) ids.add(p.act);
   return [...ids];
 }
 

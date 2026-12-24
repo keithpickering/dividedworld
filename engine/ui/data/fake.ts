@@ -2047,16 +2047,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const poundRows = (account: Id | undefined): { ms: number; order: number; row: PoundRow }[] => [...stays.values()].flat().filter((s) => s.owner === account).flatMap((s) => {
     const of = (kind: PoundRow['kind'], act: Id | null, when: { readonly at: number; readonly order: number }, why: PoundRow['why'] = null) =>
       ({ ms: when.at, order: when.order, row: { act, kind, character: s.character, name: characters.get(s.character)!.name, at: iso(when.at), why } });
-    const chosen = s.files.some((f) => f.letters.some((l) => l.id === f.ruling?.letter && l.account === s.owner));
+    /* Whether a file's ruling chose the account's own letter: asked of each file for its dropped reclaim, and of them all for `adopted`. */
+    const choseOwner = (f: (typeof s.files)[number]) => f.letters.some((l) => l.id === f.ruling?.letter && l.account === s.owner);
     return [
       of('gaveUp', s.act, s),
       ...(s.leave?.how === 'reclaim' ? [of('tookBack', s.leave.act, s.leave)] : []),
       ...s.files.flatMap((f) => [
         ...(f.reclaim ? [of('reclaimWaits', null, f.reclaim)] : []),
-        ...(f.reclaimEnd?.how === 'dropped' && !chosen ? [of('reclaimDropped', f.ruling!.act, f.reclaimEnd, f.reclaimEnd.why)] : []),
+        ...(f.reclaimEnd?.how === 'dropped' && !choseOwner(f) ? [of('reclaimDropped', f.ruling!.act, f.reclaimEnd, f.reclaimEnd.why)] : []),
       ]),
       /* A dropped reclaim of a character somebody else was chosen for says it was adopted. */
-      ...(s.leave?.how === 'adoption' && !chosen && !s.files.some((f) => f.reclaimEnd?.why === 'chosen') ? [of('adopted', s.leave.act, s.leave)] : []),
+      ...(s.leave?.how === 'adoption' && !s.files.some((f) => choseOwner(f) || f.reclaimEnd?.why === 'chosen') ? [of('adopted', s.leave.act, s.leave)] : []),
     ];
   });
 
