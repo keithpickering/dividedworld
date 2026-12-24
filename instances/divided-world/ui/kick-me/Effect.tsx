@@ -24,7 +24,7 @@
  * effect reads nothing about who is looking. A moment draws its plays' stage with no tally, so no splotches.
  *
  * The kick (Task 7; design section 4). A sign that is on screen when `handedOut` grows past the stage it drew plays that kick, once the post's landing is over: the card that kicked it is thrown at the post,
- * and a cover floods the row, so a kick played then is under the card (#2514, K2). While a kick is owed or plays the sign holds the post's next landing (`holdLandings`), so a second kick close on the first is
+ * and a cover floods the row, so a kick played then is under the card (#2514, K2). While a landing is on the post and while a kick is owed or plays, the sign holds the post's next landing (`holdLandings`), so a second kick close on the first is
  * thrown after it and plays its own. The previous rest frame stays while the kick sheet (`kick<k>`, k the new stage,
  * so a jump from 1 to 3 plays kick3 alone) is painted, then its frames are drawn on requestAnimationFrame at the manifest's fps and the sign ends on the rest stage; a sheet that answers null goes straight to
  * the new stage. At the impact frame (the manifest's) the sounds are asked for (`kick-me.thud` for every kick, `kick-me.rip` for the third) and a puff of grit in the new print's mud flies from the print's center as
@@ -200,8 +200,9 @@ function Sign({ handedOut, count, play, stage: now, boos, still, ended, page, la
   if (!landing && stage !== now) setStage(now);
   /* The stage the sign that replaces this one starts from. A kick whose boot has landed is not played again. */
   useLayoutEffect(() => { page.stage = shown; }, [page, shown]);
-  /* As an effect and not a layout effect: the sign this one replaces lets its own hold go in one, and all of those run first. */
-  const owed = !still && now !== shown;
+  /* Held from the moment a landing is on the post, before its cast is counted: a press ends a landing at once, and the next would start with it.
+   * As an effect and not a layout effect: the sign this one replaces lets its own hold go in one, and all of those run first. */
+  const owed = !still && (landing || now !== shown);
   useEffect(() => { holdLandings(owed); }, [holdLandings, owed]);
   const [kick, setKick] = useState<Kick | null>(null);
   const [puff, setPuff] = useState<Puff | null>(null);

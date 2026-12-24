@@ -444,3 +444,28 @@ test('Kick Me: a kick close on another waits until the first has played', async 
   expect(seen.under, 'no frame of a kick is drawn under a landing').toBe(0);
   expect(seen.signs, 'the second landing drew the sign afresh, which is what this is about').toBeGreaterThan(1);
 });
+
+/** A press on the post ends a landing at once, and the next would start with it. Poison, in the source: Effect.tsx's sign holds only once the count has grown; fails at "each kick is seen". */
+test('Kick Me: a landing skipped by a press still leaves its kick to be seen before the next lands', async ({ page }) => {
+  await open(page);
+  await watchKicks(page);
+  await page.evaluate(() => {
+    const row = document.querySelector('.dw-kick-frame')!.closest('[data-kb-post-row]')!;
+    const look = new MutationObserver(() => {
+      if (!document.querySelector('.kb-landing-layer')) return;
+      look.disconnect();
+      /* Late enough that both casts are in, and well before the first lands (its throw is 300 ms). */
+      setTimeout(() => {
+        (globalThis as unknown as { __skipped: boolean }).__skipped = document.querySelector('.kb-landing-layer') !== null;
+        row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      }, 100);
+    });
+    look.observe(document.body, { subtree: true, childList: true });
+  });
+  await Promise.all([kick(page, BARE_KICKER), kick(page)]);
+  await expect.poll(async () => (await seenKicks(page)).rests.at(-1), { message: 'the sign comes to rest twice kicked', timeout: 20_000 }).toBe(2);
+  expect(await page.evaluate(() => (globalThis as unknown as { __skipped?: boolean }).__skipped), 'the first landing was skipped').toBe(true);
+  const seen = await seenKicks(page);
+  expect(seen.kicks.length, `each kick is seen (${JSON.stringify(seen)})`).toBe(2);
+  expect(seen.rests, 'the sign rests between the kicks on the stage it reached').toEqual([0, 1, 2]);
+});

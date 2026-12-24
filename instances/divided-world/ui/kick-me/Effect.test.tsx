@@ -592,6 +592,20 @@ describe('a kick and the landing of the card that kicked', () => {
     expect(holding()).toBe(false);
   });
 
+  test('a landing skipped by a press does not let the next one start before its kick has played', async () => {
+    await thread();
+    act(() => { landings().arrive({ play: 'k1', home: 'p1', beyond: false }); });
+    await flush();
+    expect(holding(), 'held while the kicker flies, before its cast is counted').toBe(true);
+    /* The press opens the landing and ends it in one go, and the count grows with it. */
+    act(() => { landings().open('p1'); landings().done('p1'); show({ handedOut: 1 }); });
+    await flush();
+    expect(held.slice(held.indexOf(true)), 'never let go between').not.toContain(false);
+    await later(KICK_MS);
+    expect(frameOf()).toBe(1);
+    expect(holding()).toBe(false);
+  });
+
   test('a sign drawn afresh after the boot has landed does not play that kick again', async () => {
     await thread();
     act(() => show({ handedOut: 1 }));
