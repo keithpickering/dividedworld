@@ -45,16 +45,16 @@ begin
   where p.pronamespace = 'public'::regnamespace and p.proname = run_call.call and p.prokind = 'f' and not p.proretset
     and not exists (select 1 from jsonb_object_keys(run_call.args) k
                     where not exists (select 1 from unnest(p.proargnames, coalesce(p.proargmodes, array_fill('i'::"char", array[coalesce(cardinality(p.proargnames), 0)]))) a(name, mode)
-                                      where a.name = k and a.mode in ('i', 'b', 'v')));
+                                      where a.name = k and a.mode in ('i', 'b')));
   if matches = 0 then raise exception 'there is no function % with those arguments', quote_ident(run_call.call) using errcode = '42883'; end if;
   if matches > 1 then raise exception 'more than one function % takes those arguments', quote_ident(run_call.call) using errcode = '42725'; end if;
   -- The input arguments the call names, each with its type: proargtypes lists the input arguments alone, in the order their names appear.
-  select string_agg(format('%I => r.%I', i.name, i.name), ', ' order by i.n), string_agg(format('%I %s', i.name, format_type(i.type, null)), ', ' order by i.n)
+  select string_agg(format('%I => r.%I', i.name, i.name), ', ' order by i.n), string_agg(format('%I %s', i.name, format_type(i.type, -1)), ', ' order by i.n)
     into given, types
   from (select a.name, a.n, p.proargtypes[(row_number() over (order by a.n))::integer - 1] as type
         from pg_proc p
         cross join lateral unnest(p.proargnames, coalesce(p.proargmodes, array_fill('i'::"char", array[coalesce(cardinality(p.proargnames), 0)]))) with ordinality a(name, mode, n)
-        where p.oid = found_oid and a.mode in ('i', 'b', 'v')) i
+        where p.oid = found_oid and a.mode in ('i', 'b')) i
   where run_call.args ? i.name;
   if given is null then
     execute format('select to_jsonb(public.%I())', run_call.call) into out;
@@ -69,7 +69,8 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   held requests%rowtype;
 begin
-  if who is null or request is null or coalesce(digest, '') = '' then raise exception 'a press names its account, its id and its digest' using errcode = '22023'; end if;
+  -- The digest is a hash's hex: held to that length, so the table keeps nothing a player chose at length.
+  if who is null or request is null or coalesce(length(digest), 0) not between 1 and 64 then raise exception 'a press names its account, its id and its digest' using errcode = '22023'; end if;
   perform pg_advisory_xact_lock(hashtextextended('kayfabb.once.' || who || '.' || request, 0));
   select * into held from requests r where r.account = request_look.who and r.request = request_look.request;
   if not found then return null; end if;
@@ -96,7 +97,7 @@ create function request_keep_mine(request uuid, digest text, answer jsonb) retur
 language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   -- act_once sets this for the length of its own insert. A player calls one function a request and cannot set it over the API.
-  if current_setting('kayfabb.once', true) is distinct from request_keep_mine.request::text then
+  if coalesce(current_setting('kayfabb.once', true), '') is distinct from request_keep_mine.request::text then
     raise exception 'only a press keeps its answer' using errcode = '42501';
   end if;
   perform request_keep(whoami(), request_keep_mine.request, request_keep_mine.digest, request_keep_mine.answer);

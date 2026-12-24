@@ -66,6 +66,10 @@ create function public.t_nothing() returns jsonb language sql as 'select null::j
 create function public.t_echo("select" text, many uuid[] default null) returns jsonb language sql as 'select jsonb_build_object(''select'', "select", ''many'', to_jsonb(many))';
 create function public.t_two(n integer) returns jsonb language sql as 'select to_jsonb(n)';
 create function public.t_two(n integer, m integer default 0) returns jsonb language sql as 'select to_jsonb(n + m)';
+create function public.t_kind(n integer) returns jsonb language sql as 'select to_jsonb(n)';
+create function public.t_kind(n text) returns jsonb language sql as 'select to_jsonb(n)';
+create function public.t_many(n integer) returns setof jsonb language sql as 'select to_jsonb(g) from generate_series(1, n) g';
+create function public.t_char(c char(3)) returns jsonb language sql as 'select to_jsonb(c)';
 do $$
 declare
   alice uuid := tests.account('rq-alice');
@@ -82,6 +86,8 @@ begin
   got := pg_temp.run(alice, format('select to_jsonb(request_keep_mine(%L, ''d'', ''1''))', req));
   perform pg_temp.expect(not got ? 'ok', 'the helper was taken for another request''s setting: ' || got::text);
   perform set_config('kayfabb.once', '', true);
+  got := pg_temp.run(alice, 'select to_jsonb(request_keep_mine(null, ''d'', ''1''))');
+  perform pg_temp.expect(got ->> 'state' = '42501', 'the helper was asked to keep no request: ' || got::text);
   perform pg_temp.expect(not exists (select 1 from requests where account = alice), 'the helper alone wrote a row');
   -- The setting is cleared after a press, so a second statement of the same transaction cannot use it.
   got := pg_temp.run(alice, format(procedure_call, gen_random_uuid(), 't_nothing', '{}'));
@@ -109,8 +115,16 @@ begin
   end loop;
   got := pg_temp.run(alice, format(procedure_call, req, 't_two', '{"n": 1}'));
   perform pg_temp.expect(got ->> 'state' = '42725', 'an ambiguous call should be refused: ' || got::text);
+  got := pg_temp.run(alice, format(procedure_call, req, 't_kind', '{"n": 1}'));
+  perform pg_temp.expect(got ->> 'state' = '42725', 'a call two overloads differ on by type alone should be refused: ' || got::text);
+  got := pg_temp.run(alice, format(procedure_call, req, 't_many', '{"n": 2}'));
+  perform pg_temp.expect(got ->> 'state' = '42883', 'a function that answers rows should be refused: ' || got::text);
+  got := pg_temp.run(alice, 'select run_call(''t_char'', ''{"c": "abc"}'')');
+  perform pg_temp.expect(got -> 'ok' = '"abc"', 'an argument was cut to its type''s least length: ' || got::text);
   got := pg_temp.run(alice, format(procedure_call, req, 't_echo', '[1]'));
-  perform pg_temp.expect(not got ? 'ok', 'arguments that are no object were taken: ' || got::text);
+  perform pg_temp.expect(got ->> 'state' = '22023', 'arguments that are no object: ' || got::text);
+  got := pg_temp.run(alice, format('select act_once(%L, ''d'', ''t_nothing'', null)', req));
+  perform pg_temp.expect(got ->> 'state' = '22023', 'no arguments at all: ' || got::text);
   got := pg_temp.run(alice, format(procedure_call, req, 't_echo', jsonb_build_object('select', $q$it's "%L"$q$, 'many', jsonb_build_array(alice))));
   perform pg_temp.expect(got -> 'ok' -> 'answer' = jsonb_build_object('select', $q$it's "%L"$q$, 'many', jsonb_build_array(alice)), 'a reserved argument name and an array: ' || got::text);
 
@@ -128,6 +142,8 @@ begin
   -- An empty digest would read as closed; an account that does not exist.
   got := pg_temp.run(alice, format('select act_once(%L, '''', ''t_nothing'', ''{}'')', gen_random_uuid()));
   perform pg_temp.expect(got ->> 'state' = '22023', 'an empty digest: ' || got::text);
+  got := pg_temp.run(alice, format('select act_once(%L, %L, ''t_nothing'', ''{}'')', gen_random_uuid(), repeat('d', 65)));
+  perform pg_temp.expect(got ->> 'state' = '22023', 'a digest longer than a hash: ' || got::text);
   select count(*) into n from acts;
   got := pg_temp.run(null, format('select act_once_for(%L, %L, ''d'', ''post'', %L::jsonb)', gen_random_uuid(), gen_random_uuid(), jsonb_build_object('in_thread', t, 'through', am, 'body', 'x')), true);
   perform pg_temp.expect(not got ? 'ok' and (select count(*) from acts) = n, 'act_once_for an unknown account: ' || got::text);
@@ -141,7 +157,7 @@ do $$
 declare
   fn text;
 begin
-  -- The functions of engine/rules/actions.ts's ACTIONS, and play_surface_card, which the act function takes for a play with a first draw.
+  -- The functions of engine/rules/actions.ts's ACTIONS, and play_surface_card, which the act function takes for a play with a first draw. engine/rules/actions.test.ts fails where this list lacks one.
   foreach fn in array array['start_thread', 'post', 'edit_post', 'spin', 'apologize', 'react', 'cast_ballot', 'close_poll', 'close_poll_as_admin', 'turn', 'announce_turn', 'withdraw_turn', 'unmask',
       'buy_card', 'buy_pack', 'donate', 'post_offer', 'take_offer', 'withdraw_offer', 'play_card', 'play_surface_card', 'set_card', 'take_back', 'give_up', 'reclaim', 'write_letter',
       'draw_on_surface', 'wash_surface', 'create_character', 'create_invite', 'reissue_invite', 'open_account', 'reverse_card', 'open_gift', 'save_effect_state'] loop
@@ -229,13 +245,14 @@ declare
   alice uuid := tests.account('rq-purge');
   n integer;
 begin
-  -- 4,000 rows at one moment, then 7,000 at the next, which the first batch of 5,000 cuts and the second too; then 2,000 apart; and one row young enough to stay.
+  -- 4,000 rows at one moment, then 7,000 at the next, which the first batch of 5,000 cuts and the second too; then 2,000 apart; and one row on each side of the seven days.
   insert into requests (account, request, digest, at) select alice, gen_random_uuid(), 'd', now() - interval '30 days' from generate_series(1, 4000);
   insert into requests (account, request, digest, at) select alice, gen_random_uuid(), 'd', now() - interval '20 days' from generate_series(1, 7000);
   insert into requests (account, request, digest, at) select alice, gen_random_uuid(), 'd', now() - interval '10 days' + g * interval '1 second' from generate_series(1, 2000) g;
-  insert into requests (account, request, digest, at) values (alice, gen_random_uuid(), 'd', now() - interval '6 days');
+  insert into requests (account, request, digest, at) values (alice, gen_random_uuid(), 'd', now() - interval '7 days' + interval '1 minute');
+  insert into requests (account, request, digest, at) values (alice, gen_random_uuid(), 'd', now() - interval '7 days 1 minute');
   n := purge_requests();
-  perform pg_temp.expect(n = 13000, 'the purge counted ' || n || ' of 13000');
+  perform pg_temp.expect(n = 13001, 'the purge counted ' || n || ' of 13001');
   perform pg_temp.expect((select count(*) from requests where account = alice) = 1, 'the purge left old rows, or took the young one');
 end $$;
 
