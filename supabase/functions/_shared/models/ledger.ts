@@ -20,7 +20,7 @@ export interface ModelCallRow {
   readonly gpuSeconds: number | null;
   readonly costMicrodollars: number;
   readonly outcome: 'ok' | 'rejected' | 'failed';
-  /** The bound a rejection failed, or `unpriced` for a call whose model has no price. */
+  /** The bound a rejection failed, `unpriced` for a call whose model has no price, or `noAnswer` for one nobody answered. */
   readonly predicate: string | null;
   readonly trims: readonly unknown[];
   readonly retries: number;

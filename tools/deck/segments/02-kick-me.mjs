@@ -155,14 +155,15 @@ export async function take(deck) {
 
   /* The others groan and boo, live. */
   for (const [seat, kind] of [['accountant', 'thumbs-down'], ['tweener', 'yawn'], ['roboto', 'red-flag'], ['accountant', 'tomato'], ['tweener', 'facepalm']]) {
-    /* Not `fake.seed.react`: the seed's writes are muted, so the page would never hear them. */
+    /* Not `fake.seed.react`: the seed's writes are muted, so the page would never hear them. The fake reads who is signed in as the call is made, so the
+     * reader is signed back in before it is answered: were they not, the page could draw itself as the other seat's, which draws the thread afresh at its top. */
     await cam.evaluate(`(async () => {
-      const d = window.__kbDeck, fake = d.fake, s = d.seats['${seat}'];
-      fake.signInAs(s.account);
-      try {
-        const done = await fake.react('${mine.id}', s.character, '${kind}');
-        if (!done.ok) throw new Error('${seat}: the ${kind} was refused: ' + done.error);
-      } finally { d.signBack(); }
+      const d = window.__kbDeck, s = d.seats['${seat}'];
+      d.fake.signInAs(s.account);
+      const reacted = d.fake.react('${mine.id}', s.character, '${kind}');
+      d.signBack();
+      const done = await reacted;
+      if (!done.ok) throw new Error('${seat}: the ${kind} was refused: ' + done.error);
     })()`);
     await deck.run(0.3);
   }
@@ -172,6 +173,10 @@ export async function take(deck) {
   await deck.run(1);
   await rest('as the sign is splotched');
   deck.still('booed and groaned: the sign splotched');
+
+  /* The boo was pressed in the post, so the post still holds the keyboard, and a key pressed there ends its landings (`gesture`, which `landed` makes, is one): it is put down. */
+  await cam.evaluate('document.activeElement?.blur()');
+  await deck.check('the post does not hold the keyboard', `!${post}.closest('article').contains(document.activeElement)`);
 
   /* The kicks: each Salty Move lands, goes back to its caster's hand, and stamps a boot print. */
   const kicks = [['accountant', 'excitedPositive'], ['tweener', 'calmPositive'], ['roboto', 'excitedNegative']];

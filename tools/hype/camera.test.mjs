@@ -348,6 +348,63 @@ test('after the freeze, pointer events one frame apart are one frame apart on th
   } finally { await cam.close(); }
 });
 
+/** The pixel size a JPEG's own frame header gives, whatever anyone says of it: [width, height]. */
+function jpegSize(b) {
+  /* The segments after the start marker, each two bytes of marker and two of length, up to the frame's (SOF0 to SOF2). */
+  for (let i = 2; i + 9 <= b.length; i += 2 + b.readUInt16BE(i + 2)) {
+    if (b[i] === 0xff && b[i + 1] >= 0xc0 && b[i + 1] <= 0xc2) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+  }
+  throw new Error('the picture is no JPEG with a frame header');
+}
+
+/*
+ * The picture itself is css x scale (#2582). The page's devicePixelRatio and the film's size are not evidence of it: the emulated ratio reads 2 over a
+ * picture at 1, and openFilm's ffmpeg enlarges whatever it is given.
+ */
+test('a filmed frame is css x scale pixels, by the picture\'s own header, and the page is still css wide with a pixel ratio of scale', async () => {
+  for (const scale of [2, 1]) {
+    const cam = await openCamera({ url: `data:text/html,${encodeURIComponent('<!doctype html><p>small text')}`, css: { width: 320, height: 180 }, scale });
+    try {
+      await cam.freeze();
+      assert.deepEqual(jpegSize(await cam.frame(true)), [320 * scale, 180 * scale], `the picture at scale ${scale}`);
+      assert.deepEqual(await cam.evaluate('[innerWidth, innerHeight, devicePixelRatio]'), [320, 180, scale]);
+    } finally { await cam.close(); }
+  }
+});
+
+/*
+ * The scale moves nothing (#2582): the words lie where they lie at scale 1, a press lands where it is aimed and a turn of the wheel is as long. A take is cut by what stands
+ * where on which frame, and Chromium launched with a device scale of its own gives as large a picture with the words up to a pixel off.
+ */
+test('the words, a press and a turn of the wheel are where they are at scale 1, at any scale', async () => {
+  const html = `<!doctype html><body style="margin:0;height:3000px;font-family:Verdana,'DejaVu Sans',sans-serif">${[11, 13.75, 15, 17, 18.3].map((px) => `<p style="font-size:${px}px"><a>small words here</a></p>`).join('')}
+    <button style="position:absolute;left:200px;top:100px;width:20px;height:20px"></button>
+    <script>window.seen=[];addEventListener("mousemove",(e)=>{window.moved=[e.clientX,e.clientY]});addEventListener("mousedown",(e)=>seen.push(["press",e.clientX,e.clientY,e.target.tagName]));addEventListener("wheel",(e)=>seen.push(["turn",e.clientX,e.clientY,e.deltaX,e.deltaY]))</script>`;
+  const at = async (scale) => {
+    const cam = await openCamera({ url: `data:text/html,${encodeURIComponent(html)}`, css: { width: 320, height: 180 }, scale });
+    try {
+      await cam.until('document.readyState === "complete" && document.querySelectorAll("a").length === 5', { label: 'the page' });
+      const words = await cam.evaluate('[...document.querySelectorAll("a")].map((a) => { const r = a.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })');
+      await cam.freeze();
+      await cam.move(210, 110);
+      await cam.frame(true);
+      await cam.frame(true);
+      const moved = await cam.evaluate('window.moved');
+      await cam.press();
+      await cam.frame(true);
+      await cam.release();
+      await cam.frame(true);
+      await cam.wheel(12);
+      for (let i = 0; i < 20; i++) await cam.frame(true);
+      return { words, moved, seen: await cam.evaluate('seen'), scrolled: await cam.evaluate('scrollY') };
+    } finally { await cam.close(); }
+  };
+  const one = await at(1);
+  assert.deepEqual({ ...one, words: 5 }, { words: 5, moved: [210, 110], seen: [['press', 210, 110, 'BUTTON'], ['turn', 210, 110, 0, 12]], scrolled: 12 });
+  /* What a listener reads of a turn is the turn over the pixel ratio, as it was before the picture was full size: Stick Around's take is timed on it. */
+  for (const scale of [1.5, 2]) assert.deepEqual(await at(scale), { ...one, seen: [one.seen[0], ['turn', 210, 110, 0, 12 / scale]] }, `at scale ${scale}`);
+});
+
 /* A frame drawn before the film starts that nobody films asks for no display update: with the haze's WebGL canvases on a software renderer, such a frame's display update was never
  * acknowledged in the Hot Debate look (#2218), and nothing is read from it. Every filmed frame, and every frame once the film's time is frozen, asks for one. */
 test('a frame nobody films, before the film starts, asks for no display update; every other frame does', async () => {
