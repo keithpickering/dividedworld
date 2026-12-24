@@ -273,12 +273,14 @@ const expired = { status: 401, code: 'PGRST301', message: 'JWT expired' };
 const slow = { status: 400, code: 'P0001', message: 'slow down', hint: REFUSAL_HINT };
 const barred = { status: 403, code: 'P0001', message: 'you are out', hint: BARRED_HINT };
 
-test('after a try that may have landed, a database error or a refused session is a lost answer, never "nothing was sent"', async () => {
+test('after a try that may have landed, a database error or a refused session is a lost answer, never "nothing was sent"', async (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
   for (const [body, fn, calls] of WAYS) {
     for (const first of [{ status: 502 }, { status: 504 }, 'timeout'] as const) {
       for (const then of [cut, expired, { status: 409, code: '23505', message: 'duplicate key' }]) {
         const r = await tried({ ...body, request: press }, { [fn]: [first, then] });
         assert.deepEqual([r.answer, r.calls], [LOST_503, calls], `${fn}: ${JSON.stringify([first, then])}`);
+        assert.deepEqual(logged.mock.calls.at(-1)!.arguments.slice(0, 2), ['act failed', fn === 'act_once' ? 'post' : 'buy_card'], 'it is logged under the write\'s own name');
       }
     }
     // Two tries may be between the lost one and the answer.

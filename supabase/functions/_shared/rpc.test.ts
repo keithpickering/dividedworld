@@ -162,4 +162,9 @@ test('a database error says whether an earlier try of the same call may have run
     const db = postgrest({ url: 'https://p.example', key: 'k', fetch: scripted(...answers).fetch, sleep: noWait });
     await assert.rejects(db.rpc('f', {}), (e: unknown) => e instanceof DatabaseError && e.mayHaveRunBefore === before, what);
   }
+  // An answer nothing can read has no code to give, whichever way it could not be read.
+  for (const status of [200, 500]) {
+    const db = postgrest({ url: 'https://p.example', key: 'k', fetch: scripted(new Response('<html>', { status })).fetch, sleep: noWait });
+    await assert.rejects(db.rpc('f', {}), { code: '', status }, String(status));
+  }
 });
