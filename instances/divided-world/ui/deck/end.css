@@ -1,13 +1,172 @@
 /*
- * The deck's end card (Deck.board.stories.tsx, `view=end`; docs/plans/2026-12-21-effects-deck-plan.md, Task 8): the glass's title lockup and its fact strip,
- * centered in the frame (the owner, #2171). The head stands inset (PageHead's `inset`), so its slab and strip stay inside their own box and nothing runs off
- * the window's edge; this box is the window's height and centers it (in flow: a fixed box would be held to the page's shorter containing block).
+ * The deck's end card (EndCard.tsx; the mock-up is docs/research/2026-12-24-deck-end-card/end-card.html). The mock-up is drawn on a 1920 by 1080 frame, so
+ * `--px` is one of its pixels and every length here is a count of them: the card is the same picture at any 16:9 size. The slabs, their wipe and the words'
+ * slide are the card titles' (label.css), slowed by `--t`; `--wait` is when each begins. Every movement is a CSS animation, so it goes by the film's clock.
+ * Each element's own style is the card finished, which is what reduced motion shows.
  */
 .kb-deck-end {
+  --px: calc(100vw / 1920);
+  --t: 1.4;
+  /* The coin's own colors (coin.svg): its seam's two rows, and its glass. */
+  --pale: #c9f8ff;
+  --cyan: #19e3ff;
+  --violet: #8c24fa;
+  /* In flow, and out to the window's sides: a fixed box would be held to the page's shorter containing block. */
+  width: 100vw;
+  margin-inline: calc(50% - 50vw);
   min-height: 100dvh;
   display: grid;
-  place-items: center;
+  align-items: center;
 }
-.kb-deck-end > .kb-page-head {
+.kb-deck-end-card {
+  position: relative;
+  height: calc(1080 * var(--px));
+  overflow: hidden;
+  perspective: calc(2200 * var(--px));
+  /* The coin's middle, so its seam stays level with the line as it turns. */
+  perspective-origin: 50% calc(392 * var(--px));
+}
+.kb-deck-end-line {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(390 * var(--px));
+  height: calc(4 * var(--px));
+  background: linear-gradient(var(--pale) 50%, var(--cyan) 50%);
+  box-shadow: 0 0 calc(18 * var(--px)) calc(2 * var(--px)) rgb(25 227 255 / .55);
+  animation: kb-deck-end-line 700ms var(--expo) both;
+}
+
+/* The coin: 372 across and 34 thick, about its own middle. */
+.kb-deck-end-drop {
+  position: absolute;
+  left: calc(774 * var(--px));
+  top: calc(206 * var(--px));
+  width: calc(372 * var(--px));
+  height: calc(372 * var(--px));
+  transform-style: preserve-3d;
+  animation: kb-deck-end-drop 700ms var(--back) 260ms both;
+}
+.kb-deck-end-coin {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: rotateY(-16deg);
+  /* The turn after it settles outlasts the film's 5 s, so the coin never stops in it. */
+  animation: kb-deck-end-spin 1500ms cubic-bezier(.12, .75, .2, 1) 260ms both, kb-deck-end-sway 3600ms ease-in-out 1760ms forwards;
+}
+.kb-deck-end-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  backface-visibility: hidden;
+  transform: translateZ(calc(17 * var(--px)));
+}
+.kb-deck-end-face[data-side='back'] {
+  transform: rotateY(180deg) translateZ(calc(17 * var(--px)));
+}
+/* The drawing's circle is 60 of its 64 units: at 64/60 of the face it fills it. */
+.kb-deck-end-face > img {
+  position: absolute;
+  inset: calc(-100% / 30);
+  width: calc(100% * 64 / 60);
+  height: calc(100% * 64 / 60);
+  max-width: none;
+}
+/* The line runs on across the ring to the drawing's seam, whose two colors it has: over the seam itself it is not seen. */
+.kb-deck-end-face::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  top: calc(50% - 2 * var(--px));
+  height: calc(4 * var(--px));
+  background: linear-gradient(var(--pale) 50%, var(--cyan) 50%);
+}
+/* The glint: one bright band across the front, inside the ring, with a faint cool edge on each side that shows it on the white half. */
+.kb-deck-end-face[data-side='front']::after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  inset: 2.5%;
+  border-radius: 50%;
+  background: linear-gradient(115deg, transparent 43%, rgb(25 227 255 / .4) 48%, #fff 49.2% 50.8%, rgb(140 36 250 / .28) 52%, transparent 57%) 0 0 / 300% 100% no-repeat;
+  animation: kb-deck-end-glint 700ms cubic-bezier(.45, 0, .55, 1) 2100ms both;
+}
+.kb-deck-end-facet {
+  position: absolute;
+  left: calc(50% - 17 * var(--px));
+  top: calc(50% - 6.5 * var(--px));
+  width: calc(34 * var(--px));
+  height: calc(13 * var(--px));
+  backface-visibility: hidden;
+  background: #4a189a;
+  transform: rotateZ(calc((var(--i) + .5) * 3.75deg)) translateX(calc(186 * var(--px))) rotateY(90deg);
+}
+/* The facets go clockwise from the coin's right: the lower half first. The two either side of the middle, at each side, are its seam. */
+.kb-deck-end-facet:nth-child(n + 49) { background: #cfc8e6; }
+.kb-deck-end-facet:is(:nth-child(1), :nth-child(48)) { background: var(--cyan); }
+.kb-deck-end-facet:is(:nth-child(49), :nth-child(96)) { background: var(--pale); }
+
+.kb-deck-end-title {
+  --kb-deck-a: linear-gradient(100deg, var(--cyan), #6a3cff 55%, var(--violet));
+  --wait: 700ms;
+  position: absolute;
+  left: calc(420 * var(--px));
+  top: calc(640 * var(--px));
+  width: calc(1080 * var(--px));
+  height: calc(216 * var(--px));
+}
+.kb-deck-end-title > .kb-deck-front {
+  /* Solid, and lighter at its left, so that end's slant shows against the dark as the back slab's does at the right. */
+  background: linear-gradient(100deg, #1d2b58, #130d2c 34%, #1a0a38);
+}
+.kb-deck-end h1,
+.kb-deck-end p {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   margin: 0;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.kb-deck-end h1 {
+  gap: .22em;
+  font: 400 calc(168 * var(--px))/1 var(--kb-glass-font-display);
+  color: #fff;
+  transform: skewX(-10deg);
+}
+.kb-deck-end h1 > span { animation: kb-deck-c-slide calc(460ms * var(--t)) var(--expo) calc(var(--wait) + 170ms * var(--t)) both; }
+.kb-deck-end h1 > span + span { --wait: 780ms; }
+.kb-deck-end-site {
+  --wait: 1140ms;
+  position: absolute;
+  left: calc(812 * var(--px));
+  top: calc(836 * var(--px));
+  width: calc(296 * var(--px));
+  height: calc(76 * var(--px));
+}
+.kb-deck-end-site > .kb-deck-slab {
+  background: var(--cyan);
+  animation: kb-deck-c-wipe calc(300ms * var(--t)) var(--expo) var(--wait) both;
+}
+.kb-deck-end p {
+  font: 800 calc(46 * var(--px))/1 var(--kb-glass-font-body);
+  letter-spacing: .14em;
+  /* The last letter's spacing, so the word is centered. */
+  text-indent: .14em;
+  color: #07050d;
+  animation: kb-deck-c-slide calc(460ms * var(--t)) var(--expo) calc(var(--wait) + 100ms) both;
+}
+
+@keyframes kb-deck-end-line { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes kb-deck-end-drop { from { transform: scale(0); } to { transform: none; } }
+@keyframes kb-deck-end-spin { from { transform: rotateY(-900deg); } to { transform: rotateY(-16deg); } }
+@keyframes kb-deck-end-sway { from { transform: rotateY(-16deg); } to { transform: rotateY(20deg); } }
+@keyframes kb-deck-end-glint { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .kb-deck-end *,
+  .kb-deck-end *::after { animation: none !important; }
 }

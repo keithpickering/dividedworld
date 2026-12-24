@@ -3,7 +3,7 @@
  * software switch already on, lets the loop go on unmount, and takes its look, seat and world from its address. The acceptance test beside it holds the
  * switches; this holds what the acceptance test does not.
  */
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import { allowSoftwareMotion, softwareMotionAllowed, type HazeMotion } from '../../../../engine/ui/glass/haze-motion.ts';
 import { HazeMotionContext } from '../../../../engine/ui/glass/haze-motion-react.tsx';
@@ -175,13 +175,21 @@ describe('the label and the end card (Task 8)', () => {
     window.__kbDeck!.show('end');
     await waitFor(() => expect(document.body.textContent).toContain('dw.gripe'), { timeout: 5000 });
     expect(document.querySelector('main h1')?.textContent).toBe('Divided World');
-    /* Centered in the frame, with nothing cut off at its edge (the owner, #2171): the head stands inset, in the end card's centering box. */
-    const head = document.querySelector('.kb-deck-end > .kb-page-head');
-    expect(head, 'the head in the end card\'s centering box').not.toBeNull();
-    expect(head!.hasAttribute('data-kb-inset')).toBe(true);
     /* Every word on the page that a viewer sees: the glass's spoken "screen loaded" status is drawn nowhere (kb-visually-hidden). */
     const seen = document.body.cloneNode(true) as HTMLElement;
     seen.querySelectorAll('.kb-visually-hidden, script, style').forEach((n) => { n.remove(); });
     expect((seen.textContent ?? '').replace('Divided World', '').replace('dw.gripe', '').trim()).toBe('');
+  });
+
+  test('playEnd() draws a fresh end card at once, so its movements start over, and leaves the page behind it standing', async () => {
+    draw();
+    await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
+    window.__kbDeck!.show('end');
+    await waitFor(() => expect(document.querySelector('.kb-deck-end')).not.toBeNull(), { timeout: 5000 });
+    const card = document.querySelector('.kb-deck-end'), page = document.querySelector('main');
+    act(() => { window.__kbDeck!.playEnd(); });
+    expect(document.querySelectorAll('.kb-deck-end')).toHaveLength(1);
+    expect(document.querySelector('.kb-deck-end')).not.toBe(card);
+    expect(document.querySelector('main')).toBe(page);
   });
 });
