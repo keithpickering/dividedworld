@@ -1376,7 +1376,7 @@ describe('plays shown as they stood (then)', () => {
     expect(asThen(plays, new Set(['never']))).toBe(plays);
   });
 
-  test('a play in then whose end has passed since says Ends in its way out, as it stood', async () => {
+  test('a play in then whose end has passed since says it ended, and when (#2549)', async () => {
     width(false);
     const w = world();
     w.fake.clock.advance(60_000);
@@ -1388,7 +1388,7 @@ describe('plays shown as they stood (then)', () => {
     const then = new Set(['then-timed']);
     renderIn(w.fake, <LensProvider><PostMarks post={w.second} plays={plays} to="/post" nameOf={() => 'Spritey'} faceOf={() => null} tallies={createTallies()} mine={createMine()} compare={false} moments={false} onSpin={() => {}} then={then} /></LensProvider>, { path: '/', instance, cards });
     await userEvent.click(await screen.findByRole('button', { name: /^Card 2, 1 play/u }));
-    expect(lens().querySelector('.kb-lens-ends')!.textContent).toBe(`Ends ${dayAndTime(ended)}`);
+    expect(lens().querySelector('.kb-lens-ends')!.textContent).toBe(`Ended ${dayAndTime(ended)}`);
   });
 
   test("the same play, not in then, is ended: its effect's view is not said", async () => {

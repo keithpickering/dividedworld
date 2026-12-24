@@ -12,6 +12,11 @@
  * these numbers covers the body, however the words inside it are laid out. Whoops! measures the same box its own way
  * (instances/divided-world/cards/whoops/Effect.tsx), and the shine effects (Feelin' Fab, Glitter Bomb) use this.
  *
+ * The post's marks stand in the row over the area, at its right. An effect that hangs something over the area's top border there reads `--kb-marks-reach`, a CSS length every element in the area inherits: the
+ * px from the area's right edge, inside its border, to the left edge of the leftmost mark, 0 where the post has none or they stand elsewhere (a fold's bar), kept true by the engine as the marks or the area
+ * change size (marks-reach.ts). It is for CSS (`right: calc(var(--kb-marks-reach) + 6px)`), and an effect sets nothing on it. In a view that lifts the words out of every area it is not set, so an effect
+ * drawn there gives `var()` its own fallback. The ORIGIN box's area has its own, from the marks on the box's head.
+ *
  * An effect that paints the body on a canvas does it through the tile layer (engine/ui/cards/tiles.ts), which finds and measures this box
  * itself, cuts it into tiles and holds a canvas only for the tiles near the viewport: Hot Box is the first, and the others move onto it
  * step by step (docs/plans/2026-11-16-effect-tiles-design.md, section 7). `paintScale` and `paintShare` below remain the shine effects'

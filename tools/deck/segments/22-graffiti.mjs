@@ -2,14 +2,16 @@
  * 22, Graffiti (instances/divided-world/ui/deck/run-sheet.json), hot-rod, seat roboto reading Spritey's "I forgot what it was. But it exists".
  *   1. Serious Deer's play makes the post a wall with a first tag, which stands alone for a beat. Then the others go up one at a
  *      time, each its own drawing after a gap of its own (`GAPS`): people walking up to a wall, never a page still loading (the owner, 2026-12-23).
+ *      Each, the first tag once the landing is over, is sprayed on by the game itself, a can moving along its lines (graffiti/useSpray.tsx).
  *   2. the reader scrubs the scrawl off the post's words with the sponge until they read clean. A reader's scrub is on their own screen only
  *      (graffiti/Effect.tsx): the wall's saved Acts are checked to be what they were.
- *   3. straight away another player draws over the words, live. Nobody ever finishes cleaning it: that is the card's hook (the owner, 2026-12-23).
+ *   3. straight away another player draws over the words, live, sprayed on as the others were.
+ *      Nobody ever finishes cleaning it: that is the card's hook (the owner, 2026-12-23).
  *
  * The first tag goes with the play (`deck.play`'s `first`): a surface card is refused without its first draw.
  */
 import { buzz, glide } from '../../hype/pointer.mjs';
-import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
+import { endTake, gesture, landed, postOf, scrollToPost, sprayed, spraysHeard } from '../take.mjs';
 import { realPlays } from './real-plays.mjs';
 
 /* The stencils are TypeScript, which node loads and the tools' type check does not resolve: read as the pile-up reads them. */
@@ -58,8 +60,8 @@ const drawn = (key, can, x, y, size, lean) => STENCILS[key].strokes.map((s) => {
 /** The scrawl over the post's words, by hand: what the reader scrubs off. */
 const SCRAWL = [[-30.3, -9.4], [-26.4, -10.9], [-21.9, -11.0], [-16.0, -10.6], [-14.8, -10.1], [-19.6, -9.5], [-25.6, -9.7], [-29.1, -8.3], [-24.2, -7.9], [-18.3, -9.0], [-13.7, -8.8], [-12.9, -7.6], [-17.1, -6.8]];
 /**
- * The wall, one draw after another, each by another hand than the one before: a smiley and a scrawl through the words, somebody's mustache on the smiley (crooked, and not
- * where a mustache goes), then a crown that misses its head, a heart, and a zigzag straight through it. The marks are the owner's
+ * The wall, one draw after another, each by another hand than the one before: a smiley and a scrawl through the words, somebody's mustache and then somebody's crown on the smiley's face and
+ * head, each at a lean of its own, a heart, and a zigzag straight through it. The marks are the owner's
  * hand-drawn stencils at sizes and leans of their own, and two scribbles; nothing is lined up with anything (the owner, 2026-12-23: haphazard, never
  * arranged). Points are ems from the middle of the wall, whose size is `box`.
  * @param {{ w: number, h: number }} box
@@ -70,14 +72,14 @@ export function wallOf(box) {
   const draw = (...marks) => ({ box, groups: marks.map((strokes) => ({ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: strokes.map((s) => ({ ...s, points: s.points.map(([x, y]) => [r2(x), r2(y)]) })) })) });
   return [
     { seat: 'accountant', draw: draw(drawn('smiley', 'yellow', -3.6, 1.6, 17, -9), [{ can: 'red', cap: 'stock', points: loose(SCRAWL) }]) },
-    { seat: 'tweener', draw: draw(drawn('mustache', 'purple', -1.1, 3.1, 14.5, 13)) },
-    { seat: 'wholesome', draw: draw(drawn('crown', 'orange', 5.2, -6.3, 9.8, 31)) },
+    { seat: 'tweener', draw: draw(drawn('mustache', 'purple', -3.3, 3.5, 11.5, -5)) },
+    { seat: 'wholesome', draw: draw(drawn('crown', 'orange', -2.9, -6.9, 8.8, 11)) },
     { seat: 'accountant', draw: draw(drawn('heart', 'pink', 16.8, 4.9, 6.6, -17)) },
     { seat: 'tweener', draw: draw([{ can: 'lime', cap: 'stock', points: loose([[11.6, 9.3], [14.9, 2.6], [18.3, 8.1], [18.9, 0.7], [22.6, 4.9], [21.4, -3.3], [26.7, 0.9], [23.8, -6.4], [29.4, -5.0], [27.6, -9.3]]) }]) },
   ];
 }
 
-/** The seconds the wall stands as it is before each drawing after the first, and then full, before the sponge. The game shows a drawing at once, with no sound or motion of its own, so the gaps alone say that each came by itself. */
+/** The seconds the wall stands as it is between the end of one drawing and the next, so each is its own visit, and then full, before the sponge. */
 const GAPS = [0.85, 0.7, 1.0, 0.65], FULL_FOR = 0.8;
 
 /**
@@ -142,10 +144,16 @@ export async function take(deck) {
     let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return n; })()`;
   const ALL = `(() => { const c = ${post}.querySelector('.kb-graffiti-ink'); if (!c || !c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return n; })()`;
   for (let i = 0; i < 4 * deck.fps && !(await cam.evaluate(IDLE)); i++) await deck.frame();
-  if (real) await drawsAs(deck, wall[0].seat, deck.note.play, wall[0].draw);
   /* The label goes when it has had its hold, whichever drawing is going up by then. */
   let labeled = true;
   const unlabelWhenDue = async () => { if (labeled && deck.t - labeledAt >= 3) { labeled = false; await cam.evaluate('window.__kbDeck.unlabel()'); } };
+  if (real) await drawsAs(deck, wall[0].seat, deck.note.play, wall[0].draw);
+  const wentUp = [];
+  const goesOn = async (mid) => {
+    const { from, to } = await sprayed(deck, seq, { each: unlabelWhenDue, mid });
+    wentUp.push({ from: Number(from.toFixed(3)), to: Number(to.toFixed(3)) });
+  };
+  await goesOn();
   await deck.frame();
   await deck.frame();
   const one = await cam.evaluate(ALL);
@@ -154,18 +162,15 @@ export async function take(deck) {
 
   /* --- the others walk up, one at a time -------------------------------------------------------------------------------------------------------------------- */
   let painted = one;
-  const wentUp = [];
   for (const [i, { seat, draw }] of wall.slice(1).entries()) {
     await deck.run(GAPS[i], unlabelWhenDue);
     deck.assert(`the wall stood as it was until drawing ${i + 2}`, (await cam.evaluate(ALL)) === painted);
     await drawsAs(deck, seat, deck.note.play, draw);
-    for (let n = 0; n < 6 && (await cam.evaluate(ALL)) <= painted + 500; n++) await deck.frame();
+    await goesOn(i === 0 ? 'the mustache going on, the can on it' : undefined);
     const now = await cam.evaluate(ALL);
     deck.assert(`drawing ${i + 2} is on the wall too (${painted} then ${now} painted px)`, now > painted + 500);
     painted = now;
-    wentUp.push(Number(deck.t.toFixed(2)));
   }
-  deck.note.wentUp = wentUp;
   await deck.run(FULL_FOR, unlabelWhenDue);
   deck.assert('the wall is full, and has held', (await cam.evaluate(ALL)) === painted);
   deck.still('the wall, full');
@@ -233,6 +238,8 @@ export async function take(deck) {
 
   /* --- and straight away another player draws over them ------------------------------------------------------------------------------------------------------ */
   await drawsAs(deck, over.seat, deck.note.play, over.draw);
+  await goesOn('drawn over: the can on the words');
+  deck.note.wentUp = wentUp;
   await deck.run(0.8);
   const red = await cam.evaluate(RED);
   deck.assert(`the scrawl the reader scrubbed off stays gone under the new drawing (${red} of ${redBefore} red px)`, redBefore > 5000 && red < redBefore * 0.03);
@@ -244,6 +251,7 @@ export async function take(deck) {
   await endTake(deck, 1.2);
 }
 
-export async function after(deck, { wav }) {
+export async function after(deck, { score, wav }) {
   deck.assert(`the film has sound (WAV peak ${wav.peak.toFixed(3)})`, wav.peak > 0.02);
+  spraysHeard(deck, score, deck.note.wentUp);
 }

@@ -1,5 +1,5 @@
 /**
- * A post under a Time Machine whose picture folds, covers and fills the row, for e2e/brought-pieces.spec.ts: the row holds the empty elements of the pieces the rewind brought back (engine/ui/cards/brought.ts),
+ * A post under a Time Machine whose picture folds, covers and fills the row, and one whose picture leaves it, for e2e/brought-pieces.spec.ts: the row holds the empty elements of the pieces the rewind brought back (engine/ui/cards/brought.ts),
  * and the spec asks a browser whether any of them takes a pointer. The story is the end-to-end build's alone: web/src/data/fixtures/stories.tsx adds `e2e/*.board.stories.tsx` to its globs.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -12,9 +12,10 @@ import { cardOf, type World } from '../engine/ui/story.tsx';
 
 const MINUTE = 60_000;
 
-let made: string | null = null;
+/** The thread each story's world makes, by the cards its post wears. */
+const made = new Map<string, string>();
 
-const world: World = (fake, instance) => {
+const worldOf = (cards: readonly string[]): World => (fake, instance) => {
   const cls = instance.classes[0]!.key;
   const board = instance.boards.find((b) => !b.system)!.slug;
   const owner = fake.seed.account('story-author', { seasoned: true });
@@ -31,7 +32,7 @@ const world: World = (fake, instance) => {
   fake.seed.cards(caster, { [rewind]: 1 });
   void storyWork((async () => {
     wait(1);
-    for (const key of ['below-the-fold', 'its-curtains', 'hot-box']) fake.seed.card(hooligan, post, cardOf(instance.cards, key).key, { message: '', config: {} });
+    for (const key of cards) fake.seed.card(hooligan, post, cardOf(instance.cards, key).key, { message: '', config: {} });
     /* Past the edit grace window, so the edit is a version a rewind can name. */
     wait(10);
     fake.signInAs(owner);
@@ -47,32 +48,46 @@ const world: World = (fake, instance) => {
     const answer = await fake.playCard(rewind, hooligan, post, { to }, '', 'post');
     if (!answer.ok) throw new Error(`the play was refused: ${answer.error}`);
     fake.signInAs(reader);
-    made = thread.thread;
+    made.set(cards.join(), thread.thread);
   })());
 };
 
-function Brought() {
+function Brought({ cards, round = false }: { readonly cards: readonly string[]; readonly round?: boolean }) {
   const { api, instance } = useKayfa();
   const [thread, setThread] = useState<string | null>(null);
+  useEffect(() => {
+    if (!round) return undefined;
+    const root = document.documentElement;
+    /* A round theme's own radius (instances/divided-world/ui/themes/minimal-green.css). */
+    root.style.setProperty('--kb-radius', '8px');
+    return () => { root.style.removeProperty('--kb-radius'); };
+  }, [round]);
   useEffect(() => {
     let live = true;
     void storyWork((async () => {
       /* Every card is met, so no one-line tip hangs off the bar. */
       for (const c of instance.cards) await api.closeCue(c.key);
-      for (let i = 0; i < 40 && made === null; i++) await storyWait(50);
-      if (made === null) throw new Error('the rewound story has no thread');
-      if (live) setThread(made);
+      for (let i = 0; i < 40 && !made.has(cards.join()); i++) await storyWait(50);
+      const found = made.get(cards.join());
+      if (found === undefined) throw new Error('the rewound story has no thread');
+      if (live) setThread(found);
     })());
     return () => { live = false; };
-  }, [api, instance]);
+  }, [api, instance, cards]);
   return <Frame>{thread === null ? <div aria-busy="true" /> : <LoadedThread thread={thread} />}</Frame>;
 }
 
 const meta: Meta<typeof Brought> = {
   title: 'E2E/Brought Pieces',
   component: Brought,
-  parameters: { layout: 'fullscreen', world },
+  parameters: { layout: 'fullscreen' },
 };
 export default meta;
 
-export const Rewound: StoryObj<typeof Brought> = {};
+type Story = StoryObj<typeof Brought>;
+
+const under = (cards: readonly string[]): Story => ({ args: { cards }, parameters: { world: worldOf(cards) } });
+
+export const Rewound: Story = under(['below-the-fold', 'its-curtains', 'hot-box']);
+/** The rewound post is the thread's last, at the frame's round foot (round as a theme may make it), under the card whose layer is drawn past its row. */
+export const LastPost: Story = { ...under(['adflock']), args: { cards: ['adflock'], round: true } };
