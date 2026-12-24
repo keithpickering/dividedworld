@@ -19,7 +19,7 @@
 -- open at the very moment it ends. A reclaim already waiting on a file lands at its close (close_file reads no wait), and retire_character and restore_character read none.
 -- Ways out: each wait ends by itself within 60 days; a mask inside the take-back wait may be adopted, or retired by an admin and restored.
 -- Masks: a wait is told only to the mask's own player, after everyone else has been refused in the words they had, and in my_characters, whose rows are the reader's own. No grant is added.
--- Busy instance: a wait is one read of the mask's latest stay (pound_stays_by_character) and its leave by key; a write through a mask that is not waiting reads nothing more.
+-- Busy instance: the give-up wait reads the mask's latest stay (pound_stays_by_character) and its leave by key, and the take-back wait the mask's own stays, as waiting() does; a write through a mask that is not waiting reads nothing more.
 -- Cost: no model call.
 
 -- A time as a refusal says a wait's end (as not_banned, 0104, says a ban's): refusal_time (0055), of the time rounded up to the minute, so a player is never told a time at which they are still refused.
