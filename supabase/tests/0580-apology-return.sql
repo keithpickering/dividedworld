@@ -96,10 +96,10 @@ end $$;
 create function pg_temp.slow() returns trigger language plpgsql as $$
 begin perform pg_sleep(2.2); return new; end $$;
 do $$
-declare secs text; old pg_temp.scene; young pg_temp.scene; answer jsonb; both boolean;
+declare secs text; old pg_temp.scene; young pg_temp.scene; answer jsonb; roomy boolean;
 begin
   foreach secs in array array['60', '1'] loop
-    both := secs = '60';
+    roomy := secs = '60';
     old := pg_temp.scene('slow-old-' || secs);
     young := pg_temp.scene('slow-young-' || secs);
     perform pg_temp.age(old.apology, interval '100 hours');
@@ -109,8 +109,8 @@ begin
     answer := system_tick();
     perform pg_temp.budget('');
     drop trigger slow_one on apologies;
-    perform pg_temp.expect(pg_temp.state(old.apology) = 'returned' and pg_temp.state(young.apology) = case when both then 'returned' else 'pending' end
-      and answer -> 'budget' = to_jsonb(not both), 'a budget of ' || secs || ' seconds and a slow return: the one behind it is ' || pg_temp.state(young.apology) || ', ' || answer::text);
+    perform pg_temp.expect(pg_temp.state(old.apology) = 'returned' and pg_temp.state(young.apology) = case when roomy then 'returned' else 'pending' end
+      and answer -> 'budget' = to_jsonb(not roomy), 'a budget of ' || secs || ' seconds and a slow return: the one behind it is ' || pg_temp.state(young.apology) || ', ' || answer::text);
     perform system_tick();
     perform pg_temp.expect(pg_temp.state(young.apology) = 'returned', 'the next tick did not return the one the time cut off');
   end loop;
