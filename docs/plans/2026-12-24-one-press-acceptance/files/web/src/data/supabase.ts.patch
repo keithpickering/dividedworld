@@ -1,0 +1,21 @@
+diff --git a/web/src/data/supabase.ts b/web/src/data/supabase.ts
+index 9a38c90d0..4fda21cdd 100644
+--- a/web/src/data/supabase.ts
++++ b/web/src/data/supabase.ts
+@@ -67,6 +67,8 @@ export interface SupabaseApiOptions {
+   readonly settingsFallback: ScreenSettings;
+   /** For tests; the platform's `fetch` otherwise. */
+   readonly fetch?: typeof fetch;
++  /** Waits; the browser's timer by default. */
++  readonly wait?: (ms: number) => Promise<void>;
+   /** Which build this is (engine/ui/where.ts): the Pound's reads nobody is granted yet are asked for only where its flag is lit. The build's own where left out. */
+   readonly where?: Where;
+   /** For tests of the live channels: a client made elsewhere. */
+@@ -2853,6 +2855,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
+     createInvite: () => act({ action: 'createInvite' }, (r) => ({ invite: r['invite'], code: r['code'] })),
+     reissueInvite: (invite) => act({ action: 'reissueInvite', invite }, (r) => ({ invite: r['invite'], code: r['code'] })),
+ 
++    settle: async () => ({ ok: false as const, error: 'not built' }),
+     startThread: (board, character, title, body, framing, poll) => act({ action: 'startThread', board, character, title, body, ...framed(framing), ...(poll ? { poll } : {}) }, (r) => ({ thread: toNewThread(r['thread'], toAct(r['act'])), act: toAct(r['act']) })),
+     post: (thread, character, body, quote, framing, poll) => act({ action: 'post', thread, character, body, ...(quote ? { quote } : {}), ...framed(framing), ...(poll ? { poll } : {}) }, toAct),
+     edit: (post, character, body, poll) => act({ action: 'edit', post, character, body, ...(poll ? { poll } : {}) }, toAct),

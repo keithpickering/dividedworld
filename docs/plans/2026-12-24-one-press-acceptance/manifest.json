@@ -1,0 +1,119 @@
+{
+  "plan": "docs/plans/2026-12-24-one-press-plan.md",
+  "boundary": {
+    "1": [
+      "supabase/migrations/0570_requests.sql"
+    ],
+    "2": [
+      "engine/rules/actions.ts",
+      "supabase/functions/act/core.ts"
+    ],
+    "3": [
+      "engine/ui/data/api.ts",
+      "engine/ui/data/fake.ts",
+      "web/src/data/supabase.ts",
+      "engine/rules/test-instance.ts"
+    ],
+    "4": [
+      "engine/ui/frame/Frame.tsx",
+      "engine/ui/thread/Thread.tsx",
+      "engine/ui/data/api.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "5": [
+      "engine/ui/loaded.tsx",
+      "engine/ui/thread/Thread.tsx",
+      "engine/ui/data/api.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "6": [
+      "engine/ui/loaded.tsx",
+      "engine/ui/vending/Vending.tsx",
+      "engine/ui/data/api.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/test-world.tsx"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/migrations/0570_requests.sql",
+      "target": "supabase/migrations/0570_requests.sql",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0570-requests.acceptance.sql",
+      "target": "supabase/tests/0570-requests.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/rules/actions.ts.patch",
+      "target": "engine/rules/actions.ts",
+      "task": "2",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/rules/once-actions.acceptance.test.ts",
+      "target": "engine/rules/once-actions.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/act/once.acceptance.test.ts",
+      "target": "supabase/functions/act/once.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/data/api.ts.patch",
+      "target": "engine/ui/data/api.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/data/fake.ts.patch",
+      "target": "engine/ui/data/fake.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/web/src/data/supabase.ts.patch",
+      "target": "web/src/data/supabase.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/web/src/data/once-press.acceptance.test.ts",
+      "target": "web/src/data/once-press.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/data/once-fake.acceptance.test.ts",
+      "target": "engine/ui/data/once-fake.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/cards/once-play.acceptance.test.tsx",
+      "target": "engine/ui/cards/once-play.acceptance.test.tsx",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/composer/once-reply.acceptance.test.tsx",
+      "target": "engine/ui/composer/once-reply.acceptance.test.tsx",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/vending/once-buy.acceptance.test.tsx",
+      "target": "engine/ui/vending/once-buy.acceptance.test.tsx",
+      "task": "6",
+      "kind": "test"
+    }
+  ]
+}
