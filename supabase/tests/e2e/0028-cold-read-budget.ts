@@ -98,7 +98,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sql } from './psql-db.ts';
-import { DARK_SCREENS, screenNames } from './screen-functions.ts';
+import { screenNames } from './screen-functions.ts';
 import { makeShapes, type Plain, type Full } from './cold-shapes.ts';
 
 const MB = 1024 * 1024;
@@ -200,9 +200,8 @@ const HELD = `select json_build_object(
     'caches', count(*) filter (where name = 'CacheMemoryContext'))
   from pg_backend_memory_contexts;`;
 
-/** The SQL that makes the call's caller: the account. A dark screen (DARK_SCREENS) has no grant, so its caller stays the harness's role with the account's claim set. */
-const becomes = (call: string, as: string): string =>
-  DARK_SCREENS.some((n) => call.startsWith(`public.${n}(`)) ? `set_config('request.jwt.claims', '{"sub": "${as}", "role": "authenticated"}', true)` : `tests.become('${as}')`;
+/** The SQL that makes the call's caller: the account. */
+const becomes = (as: string): string => `tests.become('${as}')`;
 
 /**
  * The document one call answers as its caller, on a connection of its own that nothing measures: the call's last line of output, parsed. A refusal makes psql fail, so a call
@@ -210,7 +209,7 @@ const becomes = (call: string, as: string): string =>
  */
 export function answer(call: string, as: string): Record<string, unknown> {
   requireRecorded();
-  const lines = sql(`begin; select ${becomes(call, as)}; select ${call}; commit;`).split(/\r?\n/).filter(Boolean);
+  const lines = sql(`begin; select ${becomes(as)}; select ${call}; commit;`).split(/\r?\n/).filter(Boolean);
   const doc = JSON.parse(lines.at(-1) ?? '') as unknown;
   assert.ok(typeof doc === 'object' && doc !== null && !Array.isArray(doc), `${call} did not answer a document: ${lines.at(-1)}`);
   return doc as Record<string, unknown>;
@@ -253,7 +252,7 @@ export function kept(call: string, as: string): number {
   const out = sql(`
     ${HELD}
     begin;
-    do $cold$ begin perform ${becomes(call, as)}; perform ${call}; perform tests.unbecome(); end $cold$;
+    do $cold$ begin perform ${becomes(as)}; perform ${call}; perform tests.unbecome(); end $cold$;
     commit;
     ${HELD}`);
   return keptBytes(...heldPair(out));
@@ -269,7 +268,7 @@ export function contexts(call: string, as: string, most = 12): string {
   requireRecorded();
   return sql(`
     begin;
-    do $cold$ begin perform ${becomes(call, as)}; perform ${call}; perform tests.unbecome(); end $cold$;
+    do $cold$ begin perform ${becomes(as)}; perform ${call}; perform tests.unbecome(); end $cold$;
     commit;
     select name || coalesce(': ' || left(regexp_replace(ident, '\\s+', ' ', 'g'), 140), '') || ' (' || round(total_bytes / 1024.0) || ' kB'
       || case when name = 'CacheMemoryContext' then ', ' || round(used_bytes / 1024.0) || ' kB used, the figure counted' else '' end || ')'
@@ -287,7 +286,7 @@ export function calledSqlFunctions(call: string, as: string): string[] {
   requireRecorded();
   const out = sql(`
     begin;
-    do $cold$ begin perform ${becomes(call, as)}; perform ${call}; perform tests.unbecome(); end $cold$;
+    do $cold$ begin perform ${becomes(as)}; perform ${call}; perform tests.unbecome(); end $cold$;
     select 'sqlfn:' || p.proname from pg_proc p join pg_language l on l.oid = p.prolang
     where p.pronamespace = 'public'::regnamespace and l.lanname = 'sql' and pg_stat_get_xact_function_calls(p.oid) > 0 order by p.proname;
     commit;`);
@@ -422,6 +421,10 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full|s
  * steps add 0.1 MB: 14.227 (14.6; 14.3). season_page's in_pound adds 0.05: 2.715 (3.1; 2.7). thread_page's placements add 0.01, and its full case is 22.113 (22.5; 22.1). The placements and the log's two sources are planned
  * only for a reader who may read their views, so the lift, which grants them, measures them. pound_page is new: 0.686 MB (1.0). queue_page, with no statement of its own changed, went a hair over 4.100 MB (4.5; 4.1): the
  * foreign key of `pound_stays_open` puts two internal triggers on `characters`, and every read that opens that table holds them in its catalog cache, 256 bytes (measured on a local Postgres 17, statement by statement).
+ * The Pound opens (0565_pound_opens.sql, 2026-12-24): a player may now read `placements_public`, `my_letters` and `my_pound`, so log_page plans its two sources and the pages their placements. Measured locally on Postgres
+ * 17.12, with the views' grants out and then in: log_page from 14.365 to 15.027 MB (15.4; 14.6), its plain case 13.074 to 13.674 (14.0; 13.1) and its full case 15.828 to 16.420 (16.8; 15.9); thread_page 14.333 to 14.420
+ * (14.8; 14.4). The other pages that gain placements stay inside theirs (season_page 2.864, thread_page's plain 13.699 and full 22.354, my_characters_page 4.098), and so does pound_page, now called as a player: 0.758 (1.0).
+ * That local server reads about 0.14 MB over the workflow's sql job on the same code, which confirms these; results_page reads 0.703 on it with or without 0565, and keeps the budget the job holds it to.
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
@@ -431,9 +434,9 @@ export const BUDGETS: Record<string, Case[]> = {
   boot: [budget(() => 'public.boot()', player, 8.1), onPlain(() => 'public.boot()', (f) => f.newcomer, 8.2), onFull(() => 'public.boot()', reader, 9.6)],
   drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
   index_page: [budget(() => 'public.index_page()', player, 6.7), onPlain(() => 'public.index_page()', reader, 7.8), onFull(() => 'public.index_page()', reader, 7.8)],
-  log_page: [budget(() => 'public.log_page(null)', player, 14.6), onPlain(() => 'public.log_page(null)', reader, 13.1), onFull(() => 'public.log_page(null)', reader, 15.9)],
+  log_page: [budget(() => 'public.log_page(null)', player, 15.4), onPlain(() => 'public.log_page(null)', reader, 14.0), onFull(() => 'public.log_page(null)', reader, 16.8)],
   my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.3)],
-  // pound_page (0555): an empty Pound, its one statement planned whole. Its caller is not granted it yet (DARK_SCREENS).
+  // pound_page (0555): an empty Pound, its one statement planned whole.
   pound_page: [budget(() => 'public.pound_page()', player, 1.0)],
   profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.4), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.3), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 7.5)],
   queue_page: [budget(() => 'public.queue_page()', admin, 4.5)],
@@ -443,7 +446,7 @@ export const BUDGETS: Record<string, Case[]> = {
   search_suggest: [budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.4)],
   search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.7), onFull((f) => `public.search_threads('cold', '${f.mine}', null, null, null, false, null, null, 5)`, reader, 9.1), withCursor(() => `public.search_threads('cold', null, null, null, null, false, 'newest', ${CURSOR}, 5)`, player, 6.9)],
   season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 3.1)],
-  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 14.4), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 13.7), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 22.5)],
+  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 14.8), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 13.7), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 22.5)],
   updates_page: [budget(() => 'public.updates_page(null, null, null)', player, 2.1)],
   // trading_page (0485): the open tab, no can_fill, an empty list. Measured by the workflow's sql job on its Postgres 17 (2026-12-11): 0.745 MB, so 1.1.
   trading_page: [budget(() => `public.trading_page('open', null, false, null)`, player, 1.1)],

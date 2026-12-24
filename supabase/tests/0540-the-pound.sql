@@ -576,13 +576,14 @@ begin
   perform pg_temp.expect(l_at >= s_at, format('a retirement ended a stay at %s that began at %s', l_at, s_at));
 end $$;
 
--- ---- Nobody but the service role runs any of it ----
+-- ---- Who runs any of it: a player the two of their own (0565), a visitor none ----
 do $$
 declare fn text; who text;
 begin
   foreach fn in array array['give_up(uuid)', 'reclaim(uuid)', 'pound_thread(bigint)'] loop
     foreach who in array array['anon', 'authenticated'] loop
-      perform pg_temp.expect(not has_function_privilege(who, fn, 'execute'), who || ' can run ' || fn);
+      -- A player's own two are granted (0565); the thread's maker stays the service's.
+      perform pg_temp.expect(has_function_privilege(who, fn, 'execute') = (who = 'authenticated' and fn <> 'pound_thread(bigint)'), who || ' may or may not run ' || fn || ', the other way about');
     end loop;
     perform pg_temp.expect(has_function_privilege('service_role', fn, 'execute'), 'service_role cannot run ' || fn);
   end loop;

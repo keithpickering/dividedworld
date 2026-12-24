@@ -1,5 +1,5 @@
--- punishments_now (0555; issue #2467): the punishments in force on a character, for whoever holds it now, so the next player may appeal a ban, or apologize for or appeal a bar, that the last one earned. Nothing
--- is granted until the lift, so the reads here are made as the file's own role with the caller's claim set; the appeals and apologies are made by the real functions.
+-- punishments_now (0555; issue #2467): the punishments in force on a character, for whoever holds it now, so the next player may appeal a ban, or apologize for or appeal a bar, that the last one earned. The reads
+-- here are made as the file's own role with the caller's claim set (0565 grants the call; 0565-pound-opens.sql makes it as the role); the appeals and apologies are made by the real functions.
 
 create function pg_temp.as_(who uuid) returns void language sql as $$
   select set_config('request.jwt.claims', case when who is null then '' else jsonb_build_object('sub', who, 'role', 'authenticated')::text end, true) $$;
@@ -155,8 +155,8 @@ begin
 
   -- Nobody else: a stranger, no caller, a missing character.
   perform pg_temp.expect(pg_temp.read(b, m) = empty and pg_temp.read(null, m) = empty and pg_temp.read(a, gen_random_uuid()) = empty and pg_temp.read(a, null) = empty, 'someone else''s punishments were told');
-  perform pg_temp.expect(has_function_privilege('service_role', 'punishments_now(uuid)', 'execute') and not has_function_privilege('authenticated', 'punishments_now(uuid)', 'execute')
-    and not has_function_privilege('anon', 'punishments_now(uuid)', 'execute'), 'who may run punishments_now before the lift');
+  perform pg_temp.expect(has_function_privilege('service_role', 'punishments_now(uuid)', 'execute') and has_function_privilege('authenticated', 'punishments_now(uuid)', 'execute')
+    and not has_function_privilege('anon', 'punishments_now(uuid)', 'execute'), 'who may run punishments_now');
 
   -- The move, by the real calls. The next player reads the same text the one who earned it read; the former player reads nothing.
   perform pg_temp.as_(a);

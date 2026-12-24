@@ -723,14 +723,15 @@ begin
   perform pg_temp.expect(reads < 200, format('files_due read %s rows of 3001 files', reads));
 end $$;
 
--- ---- Nobody but the service role reads or runs any of it ----
+-- ---- Nobody but the service role reads or runs any of it, but a player's write_letter (0565) ----
 do $$
 declare fn text; who text; tbl text;
 begin
   foreach who in array array['anon', 'authenticated'] loop
     foreach fn in array array['pound_setting()', 'roster_full(uuid)', 'set_aside(uuid)', 'open_file_of(uuid)', 'write_reclaim(uuid, uuid, uuid)', 'write_letter(uuid, text, text)', 'files_due(integer)', 'file_letters(uuid)',
                               'close_file(uuid, text, uuid, text, text)', 'refund_stale_files(integer)'] loop
-      perform pg_temp.expect(not has_function_privilege(who, fn, 'execute'), who || ' can run ' || fn);
+      -- A player writes letters (0565); the rest stays the service's.
+      perform pg_temp.expect(has_function_privilege(who, fn, 'execute') = (who = 'authenticated' and fn = 'write_letter(uuid, text, text)'), who || ' may or may not run ' || fn || ', the other way about');
     end loop;
     foreach tbl in array array['adoption_files', 'adoption_files_open', 'adoption_letters', 'adoption_rulings', 'letter_refunds', 'pound_reclaims', 'pound_reclaim_ends'] loop
       perform pg_temp.expect(not has_table_privilege(who, tbl, 'select'), who || ' can read ' || tbl);
