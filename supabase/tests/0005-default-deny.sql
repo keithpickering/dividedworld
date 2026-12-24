@@ -47,6 +47,8 @@ declare
                            -- My log's moved threads (0423): the moves of threads the caller's own characters started, read by the log alone.
                            'my_threads_moved'];
   callable text[] := array['react(uuid,uuid,text)', 'start_thread(text,uuid,text,text,uuid[],jsonb)', 'post(uuid,uuid,text,uuid,uuid[],jsonb)',
+                           -- A press run once (0570): run as the player, run_call reaches only what the caller may call already; the answers are the caller's own account's; request_keep_mine writes nothing outside act_once.
+                           'act_once(uuid,text,text,jsonb)', 'run_call(text,jsonb)', 'request_answer(uuid,text)', 'settle_request(uuid)', 'request_keep_mine(uuid,text,jsonb)',
                            'edit_post(uuid,uuid,text,jsonb,jsonb)',
                            -- A ballot and a poll's two closes (0395): the player's doors, which verify the caller plays the character; an admin's close checks the caller inside. The poll's draft is written inside post, start_thread and edit_post.
                            'cast_ballot(uuid,uuid,integer[])', 'close_poll(uuid,uuid)', 'close_poll_as_admin(uuid)', 'close_offer_as_admin(uuid)',

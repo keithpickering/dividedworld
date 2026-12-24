@@ -302,8 +302,8 @@ a module is not found, stop there and file what it printed.
    `kayfabb_jobs_key` with the `kayfabb_jobs` secret key, which the jobs send in `apikey`. The Vault screen keeps the
    key out of the SQL editor's history. The next scheduled minute after both exist runs.
 3. **Check the schedules.** The admin **Jobs** page (`/admin/jobs`, from the strip's Jobs button or the Admin tab) reads
-   all twelve jobs, each running or stopped since a time: `kayfabb-chatter`, `kayfabb-conceal`, `kayfabb-mail`,
-   `kayfabb-meet`, `kayfabb-outbox`, `kayfabb-search-rebuild`, `kayfabb-settle`, `kayfabb-staff`, `kayfabb-system-tick`, `kayfabb-trade-expiry`,
+   all thirteen jobs, each running or stopped since a time: `kayfabb-chatter`, `kayfabb-conceal`, `kayfabb-mail`,
+   `kayfabb-meet`, `kayfabb-outbox`, `kayfabb-requests`, `kayfabb-search-rebuild`, `kayfabb-settle`, `kayfabb-staff`, `kayfabb-system-tick`, `kayfabb-trade-expiry`,
    `kayfabb-view-counts` and `kayfabb-write`. The seed's settings schedule them, so every one should read running within
    its grace after the seed, and the two Vault entries of step 2 are what let the Edge Function jobs call out. The same
    read runs every hour in the **Job health** workflow (`.github/workflows/job-health.yml`, in the `production`
@@ -455,11 +455,12 @@ and step 5 releases the site while it still points at the test project.
       ```
 
    3. Do step 6 of the first deploy against the new project: seed it, add its two Vault secrets, and check the
-      schedules. Season 1 opens at the seed. The Jobs page should list all twelve jobs, `kayfabb-meet` at `0 11 * * *` and
+      schedules. Season 1 opens at the seed. The Jobs page should list all thirteen jobs, `kayfabb-meet` at `0 11 * * *` and
       `kayfabb-settle` at `0 10 * * *` among them. The seed's schedule calls begin each job's row, so the check prints
       "stopped, since <seed time>" (never "never run") for any job whose due time has passed its grace without a good
-      run. The hourly **Job health** workflow, now reading the new project, goes red then. The three SQL jobs
-      (`system-tick`, `search-rebuild`, `view-counts`) need no Vault entries; the other seven stay red until both exist.
+      run. The hourly **Job health** workflow, now reading the new project, goes red then. The five SQL jobs
+      (`system-tick`, `search-rebuild`, `view-counts`, `trade-expiry`, `requests`) need no Vault entries; the other eight
+      stay red until both exist.
       Dispatch it once and read it green before counting the relaunch done.
 5. **Point the site at it.** In Netlify, set the **production** context's `VITE_SUPABASE_URL` and
    `VITE_SUPABASE_PUBLISHABLE_KEY` to the new project's, then redeploy production under **Deploys > Trigger deploy**
