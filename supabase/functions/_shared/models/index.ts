@@ -5,16 +5,19 @@
  *
  * "Three unrelated timeouts are not a poison pill": a transport failure (a 5xx, a 429, a fetch
  * that threw or never answered) is retried on the request itself, waiting longer each time, at
- * most three times; under a caller's `deadline` an attempt is given at most the time left, and neither an
- * attempt nor the wait before one starts that could not fit in it (#2602); a 4xx other than 429 is thrown at once: a completions endpoint's 400, 413
+ * most three times; a 4xx other than 429 is thrown at once: a completions endpoint's 400, 413
  * and 422 as a rejection, any other as a ProviderRefusal. The number of retries rides on the
  * result.
  *
- * A call there is no time to make before the deadline is thrown back as `NotSent`. Every other call, whatever its end, writes one ledger row (ledger.ts) in a `finally`: used (`ok`), an
- * answer that could not be used (`rejected`, with the predicate and the trims made before it), or
- * anything else (`failed`, with `noAnswer` where nobody answered). A call whose ledger write fails
- * throws: an unrecorded call is the silent failure the ledger exists to prevent. If the call had
- * failed too, its own error is the thrown one's `cause`.
+ * Under a caller's `deadline` (#2602) an attempt is given at most the time left, and neither an
+ * attempt nor the wait before one starts that could not fit in it. A call there is no time to
+ * make at all is thrown back as `NotSent`.
+ *
+ * Every call made, whatever its end, writes one ledger row (ledger.ts) in a `finally`: used
+ * (`ok`), an answer that could not be used (`rejected`, with the predicate and the trims made
+ * before it), or anything else (`failed`, with `noAnswer` where nobody answered). A call whose
+ * ledger write fails throws: an unrecorded call is the silent failure the ledger exists to
+ * prevent. If the call had failed too, its own error is the thrown one's `cause`.
  *
  * Secrets come through `env`, an accessor passed in, and are never printed or put in an error.
  * A tier's model comes from the caller, which passes the instance's `modelTiers` setting; nothing

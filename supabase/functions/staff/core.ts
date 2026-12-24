@@ -351,7 +351,7 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
         } catch (e) {
           if (stopsTheRun(e)) throw e;
           // With no time left to ask, the visit is filed with its line and no move, as where the day has no room for the second call.
-          if (e instanceof NotSent) { used--; calls--; }
+          if (e instanceof NotSent) calls--;
           dropped.push({ path: 'move', predicate: e instanceof NotSent ? 'notSent' : `callFailed: ${said(e)}` });
         }
       }

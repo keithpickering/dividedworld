@@ -41,6 +41,9 @@ export type ApologyOutcome = { readonly status: 'off' } | { readonly status: 'ok
 /** The ruling's word bound, under `Settings.apology`. */
 const rulingMaxWords = (s: Settings): number => s.apology.apologyRulingMaxWords;
 
+/** An apology this run had no time for. */
+const waits = (p: Pending): ApologyRecord => ({ apology: p.apology, staff: p.staff, status: 'waits', why: OUT_OF_TIME, trims: [] });
+
 /** The apology run after the filings, as the Edge Function calls it: a failure that stops the run is rethrown so the invocation answers 500 as the filings do. */
 export async function runApologiesAfterFilings(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, started: number = clock()): Promise<ApologyOutcome | { readonly status: 'failed' }> {
   try {
@@ -61,7 +64,7 @@ export async function runApologies(db: Db, models: Models, instance: Instance, c
   const records: ApologyRecord[] = [];
 
   for (const p of pending) {
-    if (!roomForACall(clock, started)) { records.push({ apology: p.apology, staff: p.staff, status: 'waits', why: OUT_OF_TIME, trims: [] }); continue; }
+    if (!roomForACall(clock, started)) { records.push(waits(p)); continue; }
     const persona = tuned.system.roster.find((r) => r.key === p.staff);
     if (!persona) {
       await db.rpc('rule_apology', { in_apology: p.apology, verdict: 'returned', ruling: '' });
@@ -83,7 +86,7 @@ export async function runApologies(db: Db, models: Models, instance: Instance, c
       repaired = repairApology(out.value, maxWords);
     } catch (e) {
       if (stopsTheRun(e)) throw e;
-      if (e instanceof NotSent) { records.push({ apology: p.apology, staff: p.staff, status: 'waits', why: OUT_OF_TIME, trims: [] }); continue; }
+      if (e instanceof NotSent) { records.push(waits(p)); continue; }
       failed = (e instanceof AnswerRejected ? 'the answer was rejected: ' : 'the call failed: ') + said(e);
     }
     const verdict = repaired?.verdict ?? null;

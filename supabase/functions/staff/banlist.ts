@@ -16,7 +16,7 @@
  * ban's own, told with their own pronouns from `character_faces` (the instance's default where they have no profile row); the board's premise is the row's.
  *
  * Retries: a transport failure is retried inside models.chat; here one call is made. A transport or ledger failure stops the run (stopsTheRun); a database error on one entry is recorded and the run goes on, the
- * entry staying owed for the next run or the tick's grace.
+ * entry staying owed for the next run or the tick's grace; so does an entry the run's time has no room for (`waits`), which posts no stock.
  *
  * Masks: the facts are the ban's own, a public Act: the character, the days, the season, and the rule's words or the match's card, other side and sums. Never an owner, a class or another of the player's characters.
  *
@@ -101,9 +101,9 @@ export async function runBanEntries(db: Db, models: Models, instance: Instance, 
   /** The model calls made for the entry in hand, so a failure after the call is billed still says so. */
   let callsMade = 0;
   for (const b of pending) {
-    if (!roomForACall(clock, started)) { records.push({ ban: b.ban_act, staff: b.staff, status: 'waits', why: OUT_OF_TIME, trims: [], calls: 0 }); continue; }
     callsMade = 0;
     try {
+      if (!roomForACall(clock, started)) throw new NotSent();
       records.push(await oneEntry(b));
     } catch (e) {
       if (stopsTheRun(e)) throw e;

@@ -117,9 +117,9 @@ export async function runConcessions(db: Db, models: Models, instance: Instance,
   /** The model calls made for the visit in hand, so a failure after the call is billed still says so. */
   let callsMade = 0;
   for (const v of pending) {
-    if (!roomForACall(clock, started)) { records.push({ visit: v.visit_act, staff: v.staff, status: 'left', why: OUT_OF_TIME, trims: [], calls: 0 }); continue; }
     callsMade = 0;
     try {
+      if (!roomForACall(clock, started)) throw new NotSent();
       records.push(await oneConcession(v));
     } catch (e) {
       if (stopsTheRun(e)) throw e;

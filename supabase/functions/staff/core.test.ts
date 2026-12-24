@@ -784,3 +784,10 @@ test('an old voice\'s line is filed without its move where no time is left to as
   assert.deepEqual(out.filings.map((f) => [f.status, f.line, f.calls, f.dropped]), [['filed', 'model', 1, [{ path: 'move', predicate: 'notSent' }]]]);
   assert.equal(d.of('record_staff_call')[0]!.record.calls, 1);
 });
+
+test('an old voice\'s move call that fails costs the visit its move alone, and says why', async () => {
+  const d = fakeDb({ visits: [due(V1, P1)] });
+  const out = await run(d, fakeModels(() => new ProviderRefusal('provider said no', 401), 'An old-voice line.'), withVoice(MON, 'oldVoice'));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.filings.map((f) => [f.status, f.line, f.calls, f.dropped]), [['filed', 'model', 2, [{ path: 'move', predicate: 'callFailed: provider said no' }]]]);
+});

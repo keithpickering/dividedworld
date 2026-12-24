@@ -71,8 +71,8 @@ export async function runOwedLines(db: Db, models: Models, instance: Instance, c
   };
 
   for (const d of due) {
-    if (!roomForACall(clock, started)) { records.push({ owed: d.id, staff: d.staff, status: 'waits', why: OUT_OF_TIME, trims: [] }); continue; }
     try {
+      if (!roomForACall(clock, started)) throw new NotSent();
       records.push(await oneLine(d));
     } catch (e) {
       if (stopsTheRun(e)) throw e;

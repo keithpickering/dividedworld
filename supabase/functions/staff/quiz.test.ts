@@ -218,6 +218,7 @@ test('no bank question leaves the visit pending and says so on the record; a dat
   const e = fakeDb({ enabled: false, pending: [pend(V1, P1), pend(V2, P2)], failOn: { bank_quiz_for: 'always' } });
   const bad = await run(e, fakeModels());
   assert.deepEqual(bad.quizzes.map((q) => q.status), ['left', 'left']);
+  assert.match(bad.quizzes[0]!.why!, /connection dropped/);
 });
 
 test('a failed read banks with the reason on the record; a post absent from the read banks too; no call is made for either', async () => {

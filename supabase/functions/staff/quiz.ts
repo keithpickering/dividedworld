@@ -82,8 +82,8 @@ export async function runQuizzes(db: Db, models: Models, instance: Instance, slo
   };
 
   for (const v of pending) {
-    if (!roomForACall(clock, started)) { records.push({ visit: v.visit_act, staff: v.staff, status: 'left', why: OUT_OF_TIME, trims: [], calls: 0 }); continue; }
     try {
+      if (!roomForACall(clock, started)) throw new NotSent();
       records.push(await oneQuiz(v));
     } catch (e) {
       if (stopsTheRun(e)) throw e;

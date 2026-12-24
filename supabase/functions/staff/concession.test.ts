@@ -237,6 +237,7 @@ test('a post that fails after the recorded call still counts the call made', asy
   const d = fakeDb({ failOn: { post_visit_concession: 'always' } });
   const out = await run(d, fakeModels());
   assert.deepEqual(out.concessions.map((c) => [c.status, c.calls]), [['left', 1]]);
+  assert.match(out.concessions[0]!.why!, /connection dropped/);
   assert.equal(d.records.length, 1);
 });
 
