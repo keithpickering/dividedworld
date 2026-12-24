@@ -155,7 +155,8 @@ describe('a form opened after one that was left is not touched by the left play\
     expect(p.now.player.cards.find((c) => c.card === key)?.held).toBe(lands(how) ? 2 : 3);
     /* A Set costs only the card, and so does the cast that replies. */
     expect(p.now.player.wallet?.balance).toBe(lands(how) && !down && key !== 'cutter' ? 437 : 462);
-    if (how === 'success' || how === 'lost, and found on the target') expect(said()).toMatch(new RegExp(`^Played ${nameOf(key)} on `, 'u'));
+    /* One found there with its answer lost may be another press's (#2584): its notice says to look. */
+    if (how === 'success') expect(said()).toMatch(new RegExp(`^Played ${nameOf(key)} on `, 'u'));
     else expect(said()).not.toMatch(/^Played/u);
     /* And the form is one that plays. */
     await p.user.click(within(next).getByRole('button', { name: 'Play as Pipewrench' }));
@@ -252,7 +253,7 @@ describe('a left play that did not land is said in a notice', () => {
     ['a Set', 'refusal', 'note', 'mine', true, REFUSED],
     ['a post', 'one that never came, for a play that is not there', 'note', 'theirs', false, ['No answer came back for your Note', "Your play was not on Gloomba's post #1 when it was checked. Look there before you play it again."]],
     ['a character', 'one that never came, for a play that is not there', 'sparkle', 'character', false, ['No answer came back for your Sparkle', 'Your play was not on Gloomba when it was checked. Look there before you play it again.']],
-    ['a post, by a card that replies', 'caught', 'cutter', 'theirs', false, ['Your Cutter was caught by a trap', 'It did nothing, and it cost you the card. Your reply was not posted.']],
+    ['a post, by a card that replies', 'caught', 'cutter', 'theirs', false, ['Your Cutter was caught by a trap', 'It did nothing, and it cost you the card. Your reply was not posted, but what you filled in is kept.']],
   ] as const)('on %s, answered: %s (%s)', async (_on, how, key, where, down, words) => {
     const p = await page();
     const first = await form(p, key, where, down);
@@ -296,21 +297,42 @@ describe('a left play that did not land is said in a notice', () => {
     expect(lines()).toEqual([['No answer came back for your Note', "Gloomba's post #1 could not be checked for it. Look there before you play it again."]]);
   });
 
-  test('it does not say the card is still held once it is not', async () => {
+  test('a target whose name starts in lowercase still opens its sentence with a capital, and is as it is inside one', async () => {
+    const p = await page();
+    const staff = { ...p, targets: { ...p.targets, theirs: { ...p.targets.theirs, author: 'the staff' } } };
+    const answer = await playAndLeave(staff, await form(staff, 'note', 'theirs'), 'one that never came, for a play that is not there');
+    const read = vi.spyOn(p.fake, 'postPlays').mockRejectedValue(new Error('down'));
+    await answer();
+    expect(lines()[0]![1]).toBe("The staff's post #1 could not be checked for it. Look there before you play it again.");
+    read.mockRestore();
+    await (await playAndLeave(staff, await form(staff, 'note', 'theirs'), 'one that never came, for a play that is not there'))();
+    expect(lines()[1]![1]).toBe("Your play was not on the staff's post #1 when it was checked. Look there before you play it again.");
+  });
+
+  test.each(['gone from the hand', 'none left'])('it does not say the card is still held once it is not (%s)', async (how) => {
     const p = await page();
     const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'refusal');
     /* Another card is still in the hand, and says nothing of this one. */
     p.fake.seed.cards(p.me, { sparkle: 3 });
+    if (how === 'none left') vi.spyOn(p.fake, 'myCards').mockResolvedValue([{ card: 'note', held: 0 }, { card: 'sparkle', held: 3 }]);
     await answer();
     await waitFor(() => expect(lines()).toEqual([["Your Note didn't go through", 'The server says no.']]));
   });
 
-  test.each(['success', 'lost, and found on the target'] as const)('one that landed gets none (%s)', async (how) => {
+  test('one that landed gets none', async () => {
     const p = await page();
-    const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), how);
+    const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'success');
     await answer();
     expect(said()).toMatch(/^Played Note/u);
     expect(notices()).toHaveLength(0);
+  });
+
+  test('one that landed with its answer lost is not said to have: the notice says to look', async () => {
+    const p = await page();
+    const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'lost, and found on the target');
+    await answer();
+    expect(said()).not.toMatch(/^Played/u);
+    expect(lines()).toEqual([['No answer came back for your Note', "Look on Gloomba's post #1 first: that play may have landed."]]);
   });
 
   test('a form still open says it itself, and one left after that says nothing more', async () => {
