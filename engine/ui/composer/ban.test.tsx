@@ -79,6 +79,8 @@ describe('the composer of a banned mask', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Appeal to the Boss \u00b7 0.50 Aura' }));
     const said = await screen.findByText('This ban has been appealed. Each ban gets one judged appeal.');
     await waitFor(() => expect(said).toHaveFocus());
+    /* Focused by the screen alone: it is no stop of the Tab key's. */
+    expect(said).toHaveAttribute('tabindex', '-1');
     expect(said.closest('p')).toHaveTextContent(`Pipewrench is banned until ${dayAndTime(now)}.`);
     expect(screen.queryByRole('button', { name: /^Appeal to the Boss/u })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();

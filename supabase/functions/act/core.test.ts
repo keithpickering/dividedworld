@@ -1811,6 +1811,14 @@ test('while the Pound is dark its three actions are refused as an unknown one is
   }
 });
 
+test('a request that is no object is refused while the Pound is dark, as it is lit', async () => {
+  for (const request of [null, undefined, 'giveUp']) {
+    const [dark, lit] = [await runAction(pair({}).dbs, instance, request, 'deployed'), await runAction(pair({}).dbs, instance, request, 'dev')];
+    assert.equal(dark.status, 400);
+    assert.deepEqual(dark, lit);
+  }
+});
+
 test('lit, each of the three reaches its function as the player, and every other action is as it was while dark', async () => {
   const { dbs, calls } = pair({ give_up: {}, reclaim: {}, write_letter: {}, post: {} });
   for (const request of POUND) assert.equal((await handleAction({ dbs, instance, body: request, where: 'dev', send: async () => undefined, after: () => undefined })).status, 200);

@@ -4810,11 +4810,11 @@ describe('the Pound', () => {
 
   it('reads a page of the Pound from pound_page by its cursor', async () => {
     const mask = { id: B, name: 'Ann', pronouns: null, tagline: 'Woof', standing: 12, since: AT, file: { closes_at: '2026-12-02T10:00:00+00:00', full: true } };
-    const h = harness((r) => (r.url.pathname.endsWith('/rpc/pound_page') ? json({ masks: [mask, { ...mask, id: C, file: null }], next: { at: AT, id: C } }) : undefined));
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/pound_page') ? json({ masks: [mask, { ...mask, id: C, file: null }, { ...mask, id: A, file: { ...mask.file, full: false } }], next: { at: AT, id: C } }) : undefined));
     const page = await h.api.poundPage({ at: AT, id: D });
     expect(h.to('rpc/pound_page')[0]?.body).toEqual({ before_at: AT, before_id: D });
     const shown = { id: B, name: 'Ann', pronouns: ENGINE_DEFAULT_PRONOUNS, tagline: 'Woof', standing: 12, since: AT, file: { closesAt: '2026-12-02T10:00:00+00:00', full: true } };
-    expect(page).toEqual({ masks: [shown, { ...shown, id: C, file: null }], next: { at: AT, id: C } });
+    expect(page).toEqual({ masks: [shown, { ...shown, id: C, file: null }, { ...shown, id: A, file: { ...shown.file, full: false } }], next: { at: AT, id: C } });
     await h.api.poundPage(null);
     expect(h.to('rpc/pound_page')[1]?.body).toEqual({ before_at: null, before_id: null });
     expect((await harness(() => json({ masks: [], next: null })).api.poundPage(null)).next).toBeNull();
@@ -4855,6 +4855,15 @@ describe('the Pound', () => {
     };
     for (const got of await run([PLACED])) expect(got).toEqual([{ act: C, character: B, at: AT }]);
     for (const got of await run(undefined)) expect(got).toEqual([]);
+  });
+
+  it('merges the placements of the player\'s characters by when each landed, and by Act where two landed at once', async () => {
+    const at = (day: number) => `2026-12-0${day}T10:00:00+00:00`;
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/my_characters_page') ? json({ characters: [
+      { id: B, name: 'Ann', placements: [{ act: D, character: B, at: at(2) }, { act: A, character: B, at: at(3) }] },
+      { id: C, name: 'Bob', placements: [{ act: B, character: C, at: at(1) }, { act: C, character: C, at: at(2) }] },
+    ] }) : undefined));
+    expect((await h.api.myCharactersPage()).placements.map((p) => p.act)).toEqual([B, C, D, A]);
   });
 
   it('says on the season\'s standings which characters wait in the Pound', async () => {
