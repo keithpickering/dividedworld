@@ -4,7 +4,7 @@
  */
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { FILES_PER_RUN, runAdoptions, runAdoptionsAfterFilings } from './adoption.ts';
+import { FILES_PER_RUN, STALE_PER_RUN, runAdoptions, runAdoptionsAfterFilings } from './adoption.ts';
 import { instance } from '../_shared/instance.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { ProviderRefusal } from '../_shared/models/transport.ts';
@@ -29,6 +29,10 @@ const LETTERS = [
 interface World {
   enabled?: boolean;
   files?: number;
+  /** The stale files the database holds. */
+  stale?: number;
+  /** How many stale files are refunded before the database fails. */
+  staleBreaksAfter?: number;
   today?: number;
   perDay?: number;
   judge?: string | null;
@@ -41,6 +45,8 @@ function setup(w: World = {}, answer: (n: number) => unknown = () => ({ placemen
   const enabled = w.enabled ?? true;
   const tuned = { ...instance, settings: { ...instance.settings, systemEnabled: enabled, pound } as typeof instance.settings };
   const files = Array.from({ length: w.files ?? 1 }, (_, i) => file(i + 1));
+  let stale = w.stale ?? 0;
+  let refunds = 0;
   const calls: { fn: string; args: Record<string, any> }[] = [];
   const chats: ChatRequest[] = [];
   const db: Db = {
@@ -51,7 +57,12 @@ function setup(w: World = {}, answer: (n: number) => unknown = () => ({ placemen
       if (w.fails?.[fn] && (of === undefined || firsts.includes(of as string))) throw w.fails[fn]!;
       switch (fn) {
         case 'instance_settings': return { economy: instance.settings.economy, systemEnabled: enabled, pound } as T;
-        case 'refund_stale_files': return 2 as T;
+        case 'refund_stale_files': {
+          if (refunds === w.staleBreaksAfter) throw new DatabaseError('refund_stale_files: deadlock detected', '40P01', 500);
+          const closed = Math.min(Number(args['most']), stale);
+          stale -= closed; refunds += closed;
+          return closed as T;
+        }
         case 'files_due': return files.slice(0, Number(args['most'])) as T;
         case 'adoption_calls_today': return (w.today ?? 0) as T;
         case 'adoption_judge': return (w.judge === undefined ? AGENCY.key : w.judge) as T;
@@ -159,6 +170,23 @@ test('a refund that fails in the database counts nothing and the run goes on; a 
   assert.deepEqual(setup().fns(), []);
 });
 
+test('stale files are refunded one a call, until none is left or the run has done its most', async () => {
+  const few = setup({ stale: 3, files: 0 });
+  assert.equal((await few.run() as { refunded: number }).refunded, 3);
+  assert.deepEqual(few.of('refund_stale_files'), Array(4).fill({ most: 1 }), 'the fourth finds none');
+  const many = setup({ stale: 1000 });
+  assert.equal((await many.run() as { refunded: number }).refunded, STALE_PER_RUN);
+  assert.equal(many.of('refund_stale_files').length, 50);
+  assert.equal(many.of('close_file').length, 1, 'and the rulings follow');
+});
+
+test('a database error among the refunds ends them, keeps their count, and the run goes on', async () => {
+  const d = setup({ stale: 9, staleBreaksAfter: 2 });
+  assert.equal((await d.run() as { refunded: number }).refunded, 2);
+  assert.equal(d.of('refund_stale_files').length, 3);
+  assert.equal(d.of('close_file').length, 1);
+});
+
 test('a transport or ledger failure stops the run', async () => {
   for (const fn of ['file_letters', 'record_staff_call', 'close_file']) await assert.rejects(setup({ fails: { [fn]: new TransportError('no answer') } }).run(), TransportError, fn);
   const d = setup({ files: 2 }, () => new LedgerWriteFailed('no ledger'));
@@ -197,7 +225,7 @@ test('The System off reads no letters and no count', async () => {
 
 test('no due file reads nothing more; a run asks for FILES_PER_RUN', async () => {
   const d = setup({ files: 0 });
-  assert.deepEqual(await d.run(), { status: 'ok', refunded: 2, files: [] });
+  assert.deepEqual(await d.run(), { status: 'ok', refunded: 0, files: [] });
   assert.deepEqual(d.fns(), ['refund_stale_files', 'files_due']);
   assert.equal(FILES_PER_RUN, 10);
   assert.deepEqual(d.of('files_due'), [{ most: 10 }]);

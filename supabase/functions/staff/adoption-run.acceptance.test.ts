@@ -44,6 +44,7 @@ function setup(w: World = {}, answer: (n: number) => unknown = () => ({ placemen
     settings: { ...instance.settings, systemEnabled: enabled, pound } as typeof instance.settings,
   };
   const files = Array.from({ length: w.files ?? 1 }, (_, i) => file(i + 1));
+  let stale = w.stale ?? 0;
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const chats: ChatRequest[] = [];
   const numberOf = (args: Record<string, unknown>): number => 1 + files.findIndex((f) => f.file === args['of_file'] || f.character === args['of_character'] || f.act === args['cause_act']);
@@ -53,7 +54,7 @@ function setup(w: World = {}, answer: (n: number) => unknown = () => ({ placemen
       if (w.breaks && w.breaks.fn === fn && numberOf(args) === w.breaks.file) throw new DatabaseError(`${fn}: the connection dropped`, '08006', 500);
       switch (fn) {
         case 'instance_settings': return { economy: instance.settings.economy, systemEnabled: enabled, pound } as T;
-        case 'refund_stale_files': return (w.stale ?? 0) as T;
+        case 'refund_stale_files': { const closed = Math.min(Number(args['most']), stale); stale -= closed; return closed as T; }
         case 'files_due': return files.slice(0, Number(args['most'])) as T;
         case 'adoption_calls_today': return (w.today ?? 0) as T;
         case 'adoption_judge': return JUDGE as T;

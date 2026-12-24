@@ -35,6 +35,9 @@ import { said, stopsTheRun } from './core.ts';
 /** The most files one run takes, so that a backlog is worked off over several runs and no run outlasts its time. */
 export const FILES_PER_RUN = 10;
 
+/** The most stale files one run refunds, a call each: no model is asked, so more than it rules on. */
+export const STALE_PER_RUN = 50;
+
 /** The cap on the answer: a choice and a line of at most 280 characters, in JSON, with room to spare. */
 const ADOPTION_TOKENS = 600;
 
@@ -66,15 +69,19 @@ export async function runAdoptionsAfterFilings(db: Db, models: Models, instance:
   }
 }
 
-/** The stale files' letters refunded, and how many files that was. A database error costs the rulings nothing: the next run asks again. */
+/**
+ * The stale files' letters refunded, and how many files that was. One file a call, so each is a transaction of its own and no transaction holds two files' wallets, which the settlement takes in another order.
+ * A database error ends the refunds and costs the rulings nothing: the next run asks again.
+ */
 async function refundStale(db: Db): Promise<number> {
+  let refunded = 0;
   try {
-    return await db.rpc<number>('refund_stale_files', { most: 1 });
+    while (refunded < STALE_PER_RUN && await db.rpc<number>('refund_stale_files', { most: 1 }) > 0) refunded++;
   } catch (e) {
     if (stopsTheRun(e) || !(e instanceof DatabaseError)) throw e;
-    console.warn('the stale files were not refunded this run', said(e));
-    return 0;
+    console.warn('the stale files were not all refunded this run', said(e));
   }
+  return refunded;
 }
 
 /** The judge's self-prompt: the agency's alone, since it holds no office, or a roster persona's with the Boss's premise. Null for a key that is neither. */
