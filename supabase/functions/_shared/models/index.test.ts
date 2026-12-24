@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AnswerRejected, PromptTooLong, SchemaRefused, models as modelsFor } from './index.ts';
+import { AnswerLost, AnswerRejected, PromptTooLong, SchemaRefused, models as modelsFor } from './index.ts';
 import type { ModelOptions } from './index.ts';
 import { PRICES } from './prices.ts';
 import { ProviderRefusal, TransportFailure } from './transport.ts';
@@ -296,11 +296,33 @@ test('the real writer calls record_model_call with the row in snake case', async
     cache_write_5m_tokens: 4, cache_write_1h_tokens: 5, gpu_seconds: null, cost_microdollars: 9, outcome: 'ok', predicate: null, trims: [], retries: 0, meeting: null, play: 'a-play' } });
 });
 
+test('a 200 whose body never finishes, cut off or past its timeout, is one attempt and an AnswerLost, with one rejected row naming answerArrived (#2592)', async () => {
+  const broken = async () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"id":')); c.error(new TypeError('connection reset')); } }), { status: 200 });
+  const stalled = async (_: unknown, init?: RequestInit) => new Response(new ReadableStream({ start(c) { init?.signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError'))); } }), { status: 200 });
+  for (const answer of [broken, stalled]) {
+    const l = ledger();
+    let fetches = 0;
+    const fetch = (async (url: unknown, init?: RequestInit) => { fetches++; return answer(url, init); }) as typeof globalThis.fetch;
+    await assert.rejects(models(env, l.record, { fetch, sleep: async () => {}, timeoutMs: 20 }).chat(chat), (e: Error) => e instanceof AnswerLost && e instanceof AnswerRejected && e.message === 'the answer broke off before it had arrived');
+    assert.equal(fetches, 1, 'it may be billed, so it is not sent again');
+    assert.deepEqual(l.rows.map((r) => [r.outcome, r.predicate, r.retries]), [['rejected', 'answerArrived', 0]]);
+  }
+});
+
+test('a refusal or a 5xx whose body breaks off is still told by its status (#2592)', async () => {
+  for (const [status, kind, fetches] of [[503, TransportFailure, 4], [401, ProviderRefusal, 1]] as const) {
+    let made = 0;
+    const fetch = (async () => { made++; return new Response(new ReadableStream({ start(c) { c.error(new TypeError('connection reset')); } }), { status }); }) as typeof globalThis.fetch;
+    await assert.rejects(models(env, noRecord, { fetch, sleep: async () => {} }).chat(chat), kind, String(status));
+    assert.equal(made, fetches, String(status));
+  }
+});
+
 test('a 200 whose body is not JSON is one attempt: not retried, and one rejected row naming validJson', async () => {
   for (const run of [(m: ReturnType<typeof models>) => m.chat(chat), (m: ReturnType<typeof models>) => m.complete({ duty: 'standingOrderLine', prompt: 'x', temperature: 1, topP: 1, stop: [], maxTokens: 10 })]) {
     const f = fake([new Response('<html>gateway</html>', { status: 200 })]);
     const l = ledger();
-    await assert.rejects(run(models(env, l.record, { fetch: f.fetch, sleep: async () => {} })), (e: Error) => e instanceof AnswerRejected && e.predicate === 'validJson');
+    await assert.rejects(run(models(env, l.record, { fetch: f.fetch, sleep: async () => {} })), (e: Error) => e instanceof AnswerRejected && !(e instanceof AnswerLost) && e.predicate === 'validJson');
     assert.equal(f.calls.length, 1);
     assert.equal(l.rows.length, 1);
     assert.equal(l.rows[0]?.retries, 0);

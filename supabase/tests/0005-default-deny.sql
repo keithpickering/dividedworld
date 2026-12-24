@@ -338,7 +338,7 @@ begin
   if bad <> '' then raise exception 'the trading tables can be changed or read:%', bad; end if;
 end $$;
 
--- Who held each mask, and the Pound's stays and leaves (0514), are private: row level security with no policy, append-only guards firing always, read by the service role alone and written by no API role. The reads
+-- Who held each mask, and the Pound's stays and leaves (0514) and the open ones (0555), are private: row level security with no policy, append-only guards firing always, read by the service role alone and written by no API role. The reads
 -- and the move are the service role's: no client calls them.
 do $$
 declare bad text := ''; r record; f text;
@@ -349,9 +349,9 @@ begin
     bad := bad || E'\n  an append-only guard is missing';
   end if;
   for r in select c.relname, a.rolname, p.what from pg_class c cross join (values ('anon'), ('authenticated'), ('service_role')) a(rolname) cross join (values ('select'), ('insert'), ('update'), ('delete'), ('truncate')) p(what)
-    where c.relname in ('character_owners', 'pound_stays', 'pound_leaves') and c.relnamespace = 'public'::regnamespace and not (a.rolname = 'service_role' and p.what = 'select') and has_table_privilege(a.rolname, c.oid, p.what)
+    where c.relname in ('character_owners', 'pound_stays', 'pound_leaves', 'pound_stays_open') and c.relnamespace = 'public'::regnamespace and not (a.rolname = 'service_role' and p.what = 'select') and has_table_privilege(a.rolname, c.oid, p.what)
   loop bad := bad || format(E'\n  %s can %s %s', r.rolname, r.what, r.relname); end loop;
-  for r in select c.relname from pg_class c where c.relname in ('character_owners', 'pound_stays', 'pound_leaves') and c.relnamespace = 'public'::regnamespace
+  for r in select c.relname from pg_class c where c.relname in ('character_owners', 'pound_stays', 'pound_leaves', 'pound_stays_open') and c.relnamespace = 'public'::regnamespace
                                                   and (not c.relrowsecurity or exists (select 1 from pg_policy p where p.polrelid = c.oid) or not has_table_privilege('service_role', c.oid, 'select'))
   loop bad := bad || format(E'\n  %s has no row level security, has a policy, or is not read by the service role', r.relname); end loop;
   foreach f in array array['public.held_by(uuid, uuid, timestamptz)', 'public.stretches_of(uuid)', 'public.move_mask(uuid, uuid, uuid, timestamptz)', 'public.waiting(uuid)'] loop

@@ -6,11 +6,11 @@
  *      reads are now plpgsql with `plan_cache_mode = force_generic_plan`, which records none: what a migration removes from under a page
  *      is found by the call-coverage guard in tools/test-sql.mjs (docs/plans/2026-11-13-plan-once-design.md, section 5). Dependencies are
  *      still read below for whichever screen function has a SQL-standard body (a plpgsql one has none, and is checked by 2 and 4);
- *   2. it is `security invoker` and `stable`: it reads as the caller, under the caller's policies, and writes nothing;
+ *   2. it is `security invoker` and `stable`: it reads as the caller, under the caller's policies, and writes nothing (DEFINER_SCREENS, screen-functions.ts, need only be stable);
  *   3. every relation it depends on, and every `public` function, is one a screen may read (ALLOWED_READS, ALLOWED_RPCS and SCREEN_HELPERS in
  *      tools/check-web-reads.mjs, the list the web app's own reads answer to), and every such function is itself stable or
  *      immutable, so a screen function never reaches a write (`here`, `mark_read`);
- *   4. `authenticated` can execute it and `anon` cannot.
+ *   4. `authenticated` can execute it (but for DARK_SCREENS, which it must not) and `anon` cannot.
  * `screenFaults` is that detection, and each poison below is a screen function broken in exactly one of those ways, created in a
  * transaction that is rolled back: the guard is trusted because it has been seen to answer a fault for each. With no screen
  * function yet the real check passes; later tasks add functions it then holds. Run by tools/test-sql.mjs, like its neighbors.
@@ -18,7 +18,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sql } from './psql-db.ts';
-import { lit, screenPredicate, SEARCH_READS, type Query } from './screen-functions.ts';
+import { DARK_SCREENS, DEFINER_SCREENS, lit, screenPredicate, SEARCH_READS, type Query } from './screen-functions.ts';
 // @ts-expect-error the guard's lists live in a plain .mjs
 import { ALLOWED_READS, ALLOWED_RPCS, SCREEN_HELPERS } from '../../../tools/check-web-reads.mjs';
 
@@ -38,7 +38,7 @@ export async function screenFaults(db: Query): Promise<string[]> {
       where d.refclassid in ('pg_class'::regclass, 'pg_proc'::regclass)
     ),
     faults as (
-      select proname, 'it is security definer, so it reads as its owner and not the caller' as why from screens where prosecdef
+      select proname, 'it is security definer, so it reads as its owner and not the caller' as why from screens where prosecdef and proname <> all (${lit(DEFINER_SCREENS)})
       union all select proname, 'it is not stable (provolatile = ''' || provolatile::text || ''')' from screens where provolatile <> 's'
       union all select s.proname, 'it depends on relation ' || n.nspname || '.' || c.relname || ', which is not in ALLOWED_READS'
         from deps d join screens s on s.oid = d.screen join pg_class c on d.kind = 'pg_class' and c.oid = d.refobjid join pg_namespace n on n.oid = c.relnamespace
@@ -49,7 +49,8 @@ export async function screenFaults(db: Query): Promise<string[]> {
       union all select s.proname, 'it depends on function ' || f.proname || ', which is volatile and may write'
         from deps d join screens s on s.oid = d.screen join pg_proc f on d.kind = 'pg_proc' and f.oid = d.refobjid
         where f.pronamespace = 'public'::regnamespace and f.oid <> s.oid and f.provolatile = 'v'
-      union all select proname, 'authenticated cannot execute it' from screens where not has_function_privilege('authenticated', oid, 'execute')
+      union all select proname, 'authenticated cannot execute it' from screens where proname <> all (${lit(DARK_SCREENS)}) and not has_function_privilege('authenticated', oid, 'execute')
+      union all select proname, 'it is listed dark and authenticated can execute it' from screens where proname = any (${lit(DARK_SCREENS)}) and has_function_privilege('authenticated', oid, 'execute')
       union all select proname, 'anon can execute it' from screens where has_function_privilege('anon', oid, 'execute')
     )
     select proname || ': ' || why from faults order by 1;`);
@@ -73,6 +74,8 @@ const poisons: { name: string; create: string; why: RegExp }[] = [
     /* Declared stable, so only the volatile-dependency clause can catch it: here is in ALLOWED_RPCS. */
     create: `create function public.poison_page() returns jsonb language sql stable begin atomic select to_jsonb(public.here('board', null, null)); end;
       grant execute on function public.poison_page() to authenticated; revoke execute on function public.poison_page() from public, anon;` },
+  { name: 'is dark and granted', why: /pound_page: it is listed dark and authenticated can execute it/,
+    create: `grant execute on function public.pound_page(timestamptz, uuid) to authenticated;` },
   { name: 'is granted to anon', why: /poison_page: anon can execute it/,
     create: `create function public.poison_page() returns jsonb language sql stable begin atomic select to_jsonb(1); end;
       grant execute on function public.poison_page() to authenticated, anon;` },

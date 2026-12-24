@@ -4,7 +4,7 @@
  * session (Authorization), as it calls the act function; nothing is done as the service before the database has taken the report AS THE PLAYER (`open_report` verifies the
  * session, that the caller plays the character, and that it is not banned), and a request with no session is answered 401 the same whoever its target is. A player's appeal is
  * the same door at `/staff/appeal` (`open_appeal`, which does not refuse a banned character: a ban is appealed by the banned). The work is
- * core.ts (the filing run), patrol.ts (the patrol run, on the same schedule: each patrol due is claimed once, judged, and its findings start visits), apology.ts (the apology run, on the same schedule: each waiting apology is judged by the move's staff member and ruled on or returned), owed.ts (the owed lines, on the same schedule: a move's end, a request's lapse and a Boss's arrival are owed by their speaker when they happen, and each is voiced here by its persona with one light call, or paid from that persona's own stock set, the instance's being the last resort; the tick's grace pays from stock what this run did not reach), banlist.ts (the Banlist entries, after the filings: a ban's entry is a line owed for an act that has happened, voiced by the Mod whose infraction filled the bar, or posted from stock), report.ts (the report) and appeal.ts (the appeal), through door.ts; this is the edge: the environment, the model adapters
+ * core.ts (the filing run), patrol.ts (the patrol run, on the same schedule: each patrol due is claimed once, judged, and its findings start visits), apology.ts (the apology run, on the same schedule: each waiting apology is judged by the move's staff member and ruled on or returned), owed.ts (the owed lines, on the same schedule: a move's end, a request's lapse and a Boss's arrival are owed by their speaker when they happen, and each is voiced here by its persona with one light call, or paid from that persona's own stock set, the instance's being the last resort; the tick's grace pays from stock what this run did not reach), banlist.ts (the Banlist entries, after the filings: a ban's entry is a line owed for an act that has happened, voiced by the Mod whose infraction filled the bar, or posted from stock), adoption.ts (the agency's rulings on the Pound's due files, after the ban entries: one light call a file, or closed `off` with The System off), report.ts (the report) and appeal.ts (the appeal), through door.ts; this is the edge: the environment, the model adapters
  * (supabase/functions/_shared/models/) and an answer that says what happened. No secret is ever logged or returned: the model key is read by the adapter from the environment accessor it is given
  * and appears in no message.
  *
@@ -18,6 +18,8 @@ import { runPatrolsAfterFilings } from './patrol.ts';
 import { runApologiesAfterFilings } from './apology.ts';
 import { runOwedLinesAfterFilings } from './owed.ts';
 import { runBanEntriesAfterFilings } from './banlist.ts';
+import { runAdoptionsAfterFilings } from './adoption.ts';
+import { WHERE } from '../_shared/where.ts';
 import { appealDoor } from './appeal.ts';
 import { reportDoor } from './report.ts';
 import { chooseInstance } from '../_shared/instance.ts';
@@ -76,6 +78,12 @@ export const handle = asJob('kayfabb-staff', async (request: Request, deps: JobD
       const odd = banEntries.entries.filter((b) => b.source !== 'model' || b.status !== 'posted' || b.trims.length > 0);
       if (odd.length) console.warn('ban entries from stock, left, or trimmed', slot, JSON.stringify(odd));
     }
+    // The Pound's due files, after the ban entries and on their own: a ruling's failure costs the filings nothing (a ledger failure is rethrown, as theirs is). Dark until the Pound opens (adoption.ts).
+    const adoptions = await runAdoptionsAfterFilings(db, modelsNow, instance, slot, WHERE, Date.now, begun);
+    if (adoptions.status === 'ok' || adoptions.status === 'off') {
+      const odd = adoptions.files.filter((f) => f.verdict === 'failed' || f.verdict === 'waits');
+      if (odd.length) console.warn('adoption files failed or left waiting', slot, JSON.stringify(odd));
+    }
     // The patrols due, after the filings and on their own: a patrol's failure costs the filings nothing, and a filing run's failure is thrown before any patrol is claimed.
     const patrols = await runPatrolsAfterFilings(db, modelsNow, instance, Date.now, begun, slot);
     // The apologies waiting for their judge, after the patrols and on their own: an apology's failure costs the filings nothing (a ledger failure is rethrown, as theirs is).
@@ -98,7 +106,7 @@ export const handle = asJob('kayfabb-staff', async (request: Request, deps: JobD
       const odd = outcome.filings.filter((f) => f.status === 'failed' || f.trims.length > 0 || f.dropped.length > 0 || f.why !== undefined);
       if (odd.length) console.warn('filings with a trim, a drop, a stock line or a failure', slot, JSON.stringify(odd.map((f) => ({ visit: f.visit, staff: f.staff, status: f.status, why: f.why, trims: f.trims, dropped: f.dropped }))));
     }
-    return json(200, { ...outcome, quizzes, concessions, banEntries, patrols, apologies, owed });
+    return json(200, { ...outcome, quizzes, concessions, banEntries, adoptions, patrols, apologies, owed });
   } catch (e) {
     // The details go to the function's log; the answer says only that it failed, and for which slot.
     console.error('staff failed', slot, e instanceof Error ? e.message : 'unknown');

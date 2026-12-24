@@ -21,7 +21,7 @@ test('staff: a body without a valid slot is a 400 and reads nothing', async () =
   }
 });
 
-test('staff: a good request runs the quizzes, then the concessions, then the filings, then the ban entries, then the patrols, then the apologies, then the owed lines, on deps.db with the WRITES set and models built with the database tiers', async () => {
+test('staff: a good request runs the quizzes, then the concessions, then the filings, then the ban entries, then the adoptions, then the patrols, then the apologies, then the owed lines, on deps.db with the WRITES set and models built with the database tiers', async () => {
   const d = fakeDeps((fn) => {
     switch (fn) {
       case 'refund_stale_reports': case 'refund_stale_appeals': return 0;
@@ -29,6 +29,8 @@ test('staff: a good request runs the quizzes, then the concessions, then the fil
       case 'pending_concessions': return [];
       case 'filings_due': return [];
       case 'pending_ban_entries': return [];
+      case 'refund_stale_files': return 0;
+      case 'files_due': return [];
       case 'judgment_load_today': return 1_000_000; // the patrols' day is spent: they claim nothing
       case 'pending_apologies': return [];
       case 'owed_lines_due': return [];
@@ -42,18 +44,71 @@ test('staff: a good request runs the quizzes, then the concessions, then the fil
   assert.equal(body.quizzes.status, 'ok');
   assert.equal(body.concessions.status, 'ok');
   assert.equal(body.banEntries.status, 'ok');
+  assert.deepEqual(body.adoptions, { status: 'ok', refunded: 0, files: [] });
   assert.equal(body.patrols.status, 'ok');
   assert.equal(body.apologies.status, 'ok');
   assert.equal(body.owed.status, 'ok');
   const order = d.calls.map((c) => c.fn).filter((fn) => fn !== 'instance_settings' && fn !== 'record_job_run');
-  assert.deepEqual(order, ['pending_quizzes', 'pending_concessions', 'refund_stale_reports', 'refund_stale_appeals', 'filings_due', 'pending_ban_entries', 'judgment_load_today', 'pending_apologies', 'owed_lines_due']);
+  assert.deepEqual(order, ['pending_quizzes', 'pending_concessions', 'refund_stale_reports', 'refund_stale_appeals', 'filings_due', 'pending_ban_entries', 'refund_stale_files', 'files_due', 'judgment_load_today', 'pending_apologies', 'owed_lines_due']);
   assert.equal(d.dbs.length, 2, "the run's client, then the heartbeat's");
   assert.equal(d.dbs[0]!.env.secret, KEY);
   const safe = d.dbs[0]!.safeToRepeat!;
   for (const w of ['record_model_call', 'record_staff_call', 'record_patrol_call', 'claim_patrol', 'pay_owed_line', 'post_ban_entry']) assert.equal(safe(w), false, w);
   assert.equal(safe('file_visit'), true);
+  // A second close_file answers `ruled` and a second refund_stale_files finds other files, so a lost answer to either is asked again.
+  for (const w of ['close_file', 'refund_stale_files']) assert.equal(safe(w), true, w);
   assert.deepEqual(d.built.map((b) => b.options.tiers), [TIERS]);
   assert.equal(d.built[0]!.options.fetch, d.deps.fetch);
+});
+
+test('staff: the log names an adoption file that failed or waits, and says nothing where none did', async (t) => {
+  const due = { file: 'f0000000-0000-4000-8000-000000000001', character: 'c0000000-0000-4000-8000-000000000001', act: 'a0000000-0000-4000-8000-000000000001', closes_at: SLOT };
+  const warned = t.mock.method(console, 'warn', () => {});
+  for (const [enabled, closed, verdict] of [[true, true, 'failed'], [true, false, 'waits'], [false, false, 'waits'], [false, true, 'off']] as const) {
+    warned.mock.resetCalls();
+    const d = fakeDeps((fn) => {
+      switch (fn) {
+        case 'refund_stale_files': case 'adoption_calls_today': return 0;
+        case 'files_due': return [due];
+        case 'adoption_judge': return dividedWorld.system.agency!.key;
+        case 'file_letters': return [];
+        case 'close_file': return closed ? { closed } : { closed, why: 'ruled' };
+        case 'judgment_load_today': return 1_000_000;
+        default: return /^refund_/.test(fn) ? 0 : [];
+      }
+    });
+    const inner = d.deps.db;
+    const deps = { ...d.deps, db: ((env, options) => {
+      const db = inner(env, options);
+      return { rpc: async (fn: string, args: Record<string, unknown>) => fn === 'instance_settings' ? { ...(await db.rpc<object>(fn, args)), systemEnabled: enabled } : db.rpc(fn, args) };
+    }) as typeof d.deps.db };
+    const res = await handle(post({ slot: SLOT }), deps);
+    assert.equal(res.status, 200);
+    const said = ((await res.json()) as any).adoptions;
+    assert.equal(said.status, enabled ? 'ok' : 'off');
+    assert.equal(said.files[0].verdict, verdict);
+    const lines = warned.mock.calls.map((c) => c.arguments as unknown[]).filter((a) => String(a[0]).startsWith('adoption files'));
+    assert.deepEqual(lines, verdict === 'off' ? [] : [['adoption files failed or left waiting', SLOT, JSON.stringify(said.files)]], verdict);
+  }
+});
+
+test('staff: the adoptions count the run\'s time from its start, so filings that spent it leave the files waiting', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  let now = Date.parse(SLOT);
+  t.mock.method(Date, 'now', () => now);
+  const d = fakeDeps((fn) => {
+    switch (fn) {
+      case 'filings_due': now += 200_000; return [];
+      case 'refund_stale_files': case 'adoption_calls_today': return 0;
+      case 'files_due': return [{ file: 'f0000000-0000-4000-8000-000000000001', character: 'c0000000-0000-4000-8000-000000000001', act: 'a0000000-0000-4000-8000-000000000001', closes_at: SLOT }];
+      case 'adoption_judge': return dividedWorld.system.agency!.key;
+      case 'judgment_load_today': return 1_000_000;
+      default: return /^refund_/.test(fn) ? 0 : [];
+    }
+  });
+  const said = ((await (await handle(post({ slot: SLOT }), d.deps)).json()) as any).adoptions;
+  assert.deepEqual(said.files, [{ file: 'f0000000-0000-4000-8000-000000000001', verdict: 'waits', calls: 0, why: 'the run\'s time was spent' }]);
+  assert.ok(!d.calls.some((c) => c.fn === 'file_letters' || c.fn === 'close_file'));
 });
 
 test('staff: a throw is a 500 naming the slot and nothing else', async () => {

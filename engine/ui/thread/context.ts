@@ -35,6 +35,8 @@ export interface ThreadContext {
   readonly originPolls?: Polls;
   /** The post a reply is drawn under, by the reply's id, or undefined for a post of the thread's own: what a card that replies reads to leave itself off a reply. Stable; a reply is drawn only after it is known. A thread drawn with none has no replies. */
   readonly underOf?: (act: Id) => Id | undefined;
+  /** An Act of this thread the screen holds, by its id: what a placement's line finds the give-up it rules on by, with no read. Stable. Absent outside the thread screen. */
+  readonly heldAct?: (act: Id) => Act | undefined;
   /** Each post's latest visit, by the post's id, as the pages read carried it. */
   readonly visits?: ReadonlyMap<Id, Visit>;
   /** Each outcome post's visit, by the outcome post's id (a visit's `answers`): the post carries the visit's mark though the visited post may be on another page. */

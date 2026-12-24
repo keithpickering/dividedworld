@@ -23,7 +23,7 @@
 /*
  * Where the sign stands: `--dw-kick-right`, from the layer's right edge to the sign's. A third of the way in from the right, and farther left where the post's marks reach under it: the engine says on the
  * content area how far they do (`--kb-marks-reach`, engine/ui/cards/marks-reach.ts), and the sign keeps 6 px clear of them past its own tape, which stands out 0.09 W on each side. It goes no farther left
- * than its tape's left end on the area's left edge, so on a post too narrow for both it goes as far as it can. In a view that lifts the post out of every area nothing says it, and the sign keeps the 84 px
+ * than its tape's left end on the area's left edge, so on a post too narrow for both it goes as far as it can. A view that lifts the post out of every area says it on its own box of words; where nothing says it, the sign keeps the 84 px
  * it needs beside one mark (64 + 6 + 14.4). A kick holds the reach it started with (Effect.tsx sets `--dw-kick-reach` on the frame), so a mark that lands with it never moves the sign mid-kick.
  */
 .dw-kick-layer {

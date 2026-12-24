@@ -170,7 +170,9 @@ begin
        select move, at, thread, character, from_board, to_board, title, from_name, to_name from my_threads_moved order by at desc, move limit 200) r)) then raise exception 'moved: %', doc -> 'sources' -> 'moved'; end if;
   -- The caller's trades (0485): this caller made none here; 0485-trade-reads.sql holds their rows.
   if doc -> 'sources' -> 'trades' is distinct from '[]'::jsonb then raise exception 'trades: %', doc -> 'sources' -> 'trades'; end if;
-  if (select count(*) from jsonb_object_keys(doc -> 'sources')) is distinct from 26 then raise exception 'twenty-six sources, not %', (select count(*) from jsonb_object_keys(doc -> 'sources')); end if;
+  if (select count(*) from jsonb_object_keys(doc -> 'sources')) is distinct from 28 then raise exception 'twenty-eight sources, not %', (select count(*) from jsonb_object_keys(doc -> 'sources')); end if;
+  -- The letters and the Pound's rows (0555) are read once the lift grants their views; 0555-pound-reads.sql holds their rows.
+  if doc -> 'sources' -> 'letters' is distinct from '[]'::jsonb or doc -> 'sources' -> 'pound' is distinct from '[]'::jsonb then raise exception 'letters and pound: %, %', doc -> 'sources' -> 'letters', doc -> 'sources' -> 'pound'; end if;
   -- The polls' two sources (0396) are this caller's own and empty here (0396-poll-reads.sql holds their rows).
   if doc -> 'sources' -> 'ballots' is distinct from '[]'::jsonb or doc -> 'sources' -> 'pollCloses' is distinct from '[]'::jsonb then raise exception 'ballots and pollCloses: %, %', doc -> 'sources' -> 'ballots', doc -> 'sources' -> 'pollCloses'; end if;
   if doc::text like '%' || b1::text || '"%' and exists (select 1 from jsonb_array_elements(doc -> 'sources' -> 'ledger') x where x ->> 'character' = b1::text) then raise exception 'another player''s ledger line is in the page'; end if;
@@ -241,7 +243,7 @@ begin
   -- A signed-in caller with nothing: empty sources, no error.
   perform tests.become(nobody);
   doc := log_page(null);
-  if (select count(*) from jsonb_object_keys(doc -> 'sources')) is distinct from 26 or exists (select 1 from jsonb_each(doc -> 'sources') e where e.value is distinct from '[]'::jsonb) then raise exception 'a caller with nothing reads twenty-six empty sources: %', doc -> 'sources'; end if;
+  if (select count(*) from jsonb_object_keys(doc -> 'sources')) is distinct from 28 or exists (select 1 from jsonb_each(doc -> 'sources') e where e.value is distinct from '[]'::jsonb) then raise exception 'a caller with nothing reads twenty-eight empty sources: %', doc -> 'sources'; end if;
   perform tests.unbecome();
 
   -- A visitor is refused.

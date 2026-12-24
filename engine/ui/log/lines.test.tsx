@@ -1829,6 +1829,18 @@ describe('two pages of duels', () => {
     expect(mergeLogs({ ...empty, duels: [d(2)] }, { ...empty }).duels?.map((x) => x.settlement)).toEqual([2]);
     expect(mergeLogs({ ...empty }, { ...empty }).duels).toBeUndefined();
   });
+  test('mergeLogs keeps the letters and the Pound rows of both pages, newer first, and names neither where neither page has them', () => {
+    const at = '2026-12-22T10:00:00.000Z';
+    const l = (letter: string) => ({ letter, character: 'p', name: 'Pip', class: 'face', price: 50, at, closesAt: at, ruledAt: null, outcome: 'waiting' as const, refunded: false });
+    const p = (kind: 'gaveUp' | 'tookBack') => ({ act: null, kind, character: 'p', name: 'Pip', at, why: null });
+    const both = mergeLogs({ ...empty, letters: [l('b')], pound: [p('tookBack')] }, { ...empty, letters: [l('a')], pound: [p('gaveUp')] });
+    expect([both.letters?.map((x) => x.letter), both.pound?.map((x) => x.kind)]).toEqual([['b', 'a'], ['tookBack', 'gaveUp']]);
+    const one = mergeLogs({ ...empty }, { ...empty, letters: [l('a')], pound: [p('gaveUp')] });
+    expect([one.letters?.length, one.pound?.length]).toEqual([1, 1]);
+    const neither = mergeLogs({ ...empty }, { ...empty });
+    expect('letters' in neither || 'pound' in neither).toBe(false);
+  });
+
 });
 
 describe('a pack in the log', () => {
