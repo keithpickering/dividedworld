@@ -4,7 +4,7 @@
  * the order PostEffects wraps them; every other play on the post then, and every play above it, named in words. The cards are the
  * engine's own test cards, never an instance's.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act as settled, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
 import { LensProvider, useLensStore } from './Lens.tsx';
@@ -25,6 +25,7 @@ import { when } from '../thread/lines.tsx';
 import type { CardPlay } from './types.ts';
 import { MomentEffects, momentParts, momentStore, momentTime, playsInMoment } from './Effects.tsx';
 import { createPlays } from './plays.ts';
+import { LOADING_MARK } from './settling.ts';
 import { useRef } from 'react';
 import { useKayfa } from '../context.tsx';
 import { FoldedRow } from '../thread/fold.tsx';
@@ -128,6 +129,35 @@ describe('a moment gives each effect the moment\'s version\'s body (EffectProps.
     render(<KayfaProvider value={kayfa}><CueProvider memory={null}><MomentEffects moment={m} place="thread" nameOf={() => ''} onView={() => {}}><span>then</span></MomentEffects></CueProvider></KayfaProvider>);
     expect(got.length).toBeGreaterThan(0);
     expect(new Set(got)).toEqual(new Set(['[b]then[/b]']));
+  });
+});
+
+describe('a moment whose cards\' code is still loading', () => {
+  test.each([['the first played', 0], ['the last played', 1]] as const)('two cards loading are told apart: with %s here first, the area says it is loading until the other has arrived', async (_, first) => {
+    /* An effect whose code arrives when the test says so. */
+    const arriving = () => {
+      let here = false;
+      let arrive = () => {};
+      const code = new Promise<void>((resolve) => { arrive = () => { here = true; resolve(); }; });
+      const Effect = ({ children }: EffectProps) => { if (!here) throw code; return <>{children}</>; };
+      return { Effect, arrive: async () => {
+        await settled(async () => { arrive(); await code; });
+        /* A card's loading mark goes in the frame after its fallback does (Loading.tsx). */
+        await settled(async () => { await new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); }); });
+      } };
+    };
+    const [one, two] = [arriving(), arriving()];
+    const [early, late] = first === 0 ? [one, two] : [two, one];
+    const api = buildWorld({}, instance);
+    const kayfa = { api, instance, ui: { cards: [ui('smear', { Effect: one.Effect }), ui('ripple', { Effect: two.Effect })], glass: {} }, settings: {} } as unknown as Kayfa;
+    const m = moment([{ act: card('k1', 'smear', 1), state: null }, { act: card('k2', 'ripple', 2), state: null }]);
+    const { container } = render(<KayfaProvider value={kayfa}><CueProvider memory={null}><div data-kb-content-area><MomentEffects moment={m} place="thread" nameOf={() => ''} onView={() => {}}><span>then</span></MomentEffects></div></CueProvider></KayfaProvider>);
+    const area = container.querySelector('[data-kb-content-area]')!;
+    await waitFor(() => expect(area).toHaveAttribute(LOADING_MARK));
+    await early.arrive();
+    expect(area).toHaveAttribute(LOADING_MARK);
+    await late.arrive();
+    await waitFor(() => expect(area).not.toHaveAttribute(LOADING_MARK));
   });
 });
 
