@@ -150,7 +150,7 @@ begin
   return out;
 end $$;
 do $$
-declare s pg_temp.scene; got text;
+declare s pg_temp.scene; got text; read_ text;
 begin
   s := pg_temp.scene('plan');
   -- A busy instance's history: settled apologies, which only ever accumulate. Their acts are not looked at, so their keys are not held here.
@@ -159,13 +159,11 @@ begin
   select s.move, gen_random_uuid(), s.mask, (array['accepted', 'rejected', 'returned'])[1 + g % 3], now() - g * interval '1 hour' from generate_series(1, 5000) g;
   set local session_replication_role = origin;
   analyze apologies;
-  got := pg_temp.plan($q$select x.id from apologies x where x.state = 'pending' and x.created_at <= now() - make_interval(hours => apology_setting('apologyStaleHours'))
-    order by x.created_at, x.id for update skip locked$q$);
+  -- Each query is read from the function that runs it, so a change there is what is planned here.
+  read_ := (select substring(p.prosrc from 'for unruled in\s+(select .*? skip locked)\s+loop') from pg_proc p where p.oid = 'system_tick()'::regprocedure);
+  perform pg_temp.expect(read_ is not null, 'the tick''s read of the unruled apologies was not found');
+  got := pg_temp.plan(read_);
   perform pg_temp.expect(got like '%apologies_one_pending%' and got not like '%Seq Scan on apologies%', 'the tick''s read: ' || got);
-  got := pg_temp.plan($q$select x.id from apologies x
-    join acts m on m.id = x.move_act join characters s on s.id = m.character
-    join acts a on a.id = x.apology_act join characters c on c.id = x.character
-    where x.state = 'pending' and x.created_at > now() - make_interval(hours => apology_setting('apologyStaleHours'))
-    order by x.created_at, x.id limit apology_setting('apologyJudgeBatch')$q$);
+  got := pg_temp.plan((select p.prosrc from pg_proc p where p.oid = 'pending_apologies()'::regprocedure));
   perform pg_temp.expect(got like '%apologies_one_pending%' and got not like '%Seq Scan on apologies%', 'pending_apologies'' read: ' || got);
 end $$;
