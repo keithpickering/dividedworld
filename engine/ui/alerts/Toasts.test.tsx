@@ -8,6 +8,7 @@ import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { RouterProvider } from '../router.tsx';
 import { testGlass } from '../test-world.tsx';
 import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
+import { AlertIcon } from './AlertIcon.tsx';
 import { Toasts } from './Toasts.tsx';
 import { TOAST_DEFAULTS, toastsOn } from './toast-kinds.ts';
 import { announceToastChoice } from './toast-choice.ts';
@@ -864,6 +865,14 @@ describe('the page\'s own notices', () => {
     expect(text()).toEqual(['One', 'Two']);
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(text()).toEqual(['One', 'Two']);
+  });
+
+  test('are drawn with the icon and the ink a card\'s own alert has', () => {
+    const { container } = render(<AlertIcon kind="cardOnYours" className="kb-toast-ico" />);
+    const icon = container.querySelector('.kb-toast-ico')!.outerHTML;
+    show(backend());
+    expect(toasts().map((t) => t.querySelector('.kb-toast-ico')!.outerHTML)).toEqual([icon, icon]);
+    expect(toasts().map((t) => t.getAttribute('data-kb-kind'))).toEqual(['cardOnYours', 'cardOnYours']);
   });
 
   test('dismissing one tells the page which, and hands focus to the next', async () => {
