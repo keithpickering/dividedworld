@@ -279,6 +279,18 @@ describe('Give up', () => {
     expect(norm((await screen.findByRole('dialog')).textContent)).toContain('Its waiting Turn is withdrawn, and anything it wears goes back to your wardrobe.');
   });
 
+  test('a refusal goes while the next try is out', async () => {
+    const w = world();
+    vi.spyOn(w.fake, 'giveUp').mockResolvedValueOnce({ ok: false, error: 'not now' }).mockReturnValue(new Promise(() => {}));
+    open(w);
+    await panel();
+    await userEvent.click(shown('Give up…')!);
+    await userEvent.click(await screen.findByRole('button', { name: 'Give it up' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not now.');
+    await userEvent.click(screen.getByRole('button', { name: 'Give it up' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   test('while the send is out it is sent once, and neither Escape, Close nor Keep it ends the dialog', async () => {
     const w = world();
     const sends = vi.spyOn(w.fake, 'giveUp').mockReturnValue(new Promise(() => {}));
@@ -367,6 +379,13 @@ describe('a full roster and a waiting profile', () => {
   test('a waiting character takes no slot on New character', async () => {
     const w = world(undefined, 2);
     await give(w);
+    renderIn(w.fake, <NewCharacter />, { path: '/characters/new', settings: w.settings });
+    expect(await screen.findByRole('form', { name: 'New character' })).toBeInTheDocument();
+  });
+
+  test('a retired character takes no slot on New character', async () => {
+    const w = world(undefined, 2);
+    w.fake.seed.retire(w.spritey);
     renderIn(w.fake, <NewCharacter />, { path: '/characters/new', settings: w.settings });
     expect(await screen.findByRole('form', { name: 'New character' })).toBeInTheDocument();
   });

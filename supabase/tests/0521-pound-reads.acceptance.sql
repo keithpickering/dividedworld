@@ -102,17 +102,17 @@ begin
   end if;
   perform pg_temp.as_(g);
   act_ := (give_up(m1) -> 'act' ->> 'id')::uuid;
-  if (pg_temp.mine(g, m1)).in_pound_since is distinct from now() or (pg_temp.mine(g, m1)).file_closes_at is not null or (pg_temp.mine(g, m1)).reclaim_waits is distinct from false then
+  if (pg_temp.mine(g, m1)).in_pound_since is distinct from (select a.created_at from acts a where a.id = act_) or (pg_temp.mine(g, m1)).file_closes_at is not null or (pg_temp.mine(g, m1)).reclaim_waits is distinct from false then
     raise exception 'a waiting mask with no file: %', to_jsonb(pg_temp.mine(g, m1));
   end if;
   e := pg_temp.entry(m1);
   select string_agg(k, ',' order by k) into keys from jsonb_object_keys(e) k;
   if keys is distinct from 'file,id,name,pronouns,since,standing,tagline' then raise exception 'a mask''s keys: %', keys; end if;
-  if e ->> 'name' is distinct from 'Pr One' or e ->> 'tagline' is distinct from 'A quiet one' or e -> 'standing' is distinct from '77'::jsonb or (e ->> 'since')::timestamptz is distinct from now()
+  if e ->> 'name' is distinct from 'Pr One' or e ->> 'tagline' is distinct from 'A quiet one' or e -> 'standing' is distinct from '77'::jsonb or (e ->> 'since')::timestamptz is distinct from (select a.created_at from acts a where a.id = act_)
      or e -> 'file' is distinct from 'null'::jsonb or e -> 'pronouns' is distinct from (select pronouns from character_profiles where character = m1) then
     raise exception 'a waiting mask on the page: %', e;
   end if;
-  if (select p_.kind || coalesce(p_.why, '') from my_pound p_ where p_.character = m1 and p_.act = act_ and p_.name = 'Pr One' and p_.at = now()) is distinct from 'gaveUp' then
+  if (select p_.kind || coalesce(p_.why, '') from my_pound p_ where p_.character = m1 and p_.act = act_ and p_.name = 'Pr One' and p_.at = (select a.created_at from acts a where a.id = act_)) is distinct from 'gaveUp' then
     raise exception 'my_pound after a give-up: %', (select jsonb_agg(to_jsonb(y)) from my_pound y);
   end if;
 

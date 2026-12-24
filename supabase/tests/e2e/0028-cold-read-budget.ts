@@ -417,32 +417,33 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full|s
  * The agency's indexes (0553_agency.sql, 2026-12-24): `characters` has two more, characters_one_agency and characters_name_compat, and every read that opens the table holds both in its catalog cache: 0.011 MB for each case, and with those two
  * alone left out index_page's figure is what it was before 0553 to 0.001 MB (measured on a local Postgres 16, before and after). index_page's plain and full stood that close under their budget: measured by the workflow's sql job on its Postgres 17,
  * 7.410 MB (7.8; 7.4), with no statement of its own changed.
- * What the screens read of The Pound (0555_pound_reads.sql, 2026-12-24), each budget moved by the increase measured on a local Postgres 17 before and after: my_characters' three new columns add about 57 kB to the query tree
- * `boot` keeps, which takes a second 1 MB block for it, so boot goes from 6.8 to 7.9, its plain case from 7.0 to 8.1 and its full case from 8.4 to 9.5, and my_characters_page from 4.0 to 4.2 (0.15 MB). log_page's two new
- * steps add 0.1 MB (14.3 to 14.4), season_page's in_pound 0.07 (2.7 to 2.8) and thread_page's placements 0.04 (the full case, 22.1 to 22.2). The placements and the log's two sources are planned only for a reader who may
- * read their views, so the lift, which grants them, measures them. pound_page is new: 0.735 MB (1.1).
+ * What the screens read of The Pound (0555_pound_reads.sql, 2026-12-24), each measured by the workflow's sql job on its Postgres 17 (run 51529806642): my_characters' three new columns add about 57 kB to the query tree
+ * `boot` keeps, which takes a second 1 MB block for it, so boot is 7.751 MB (8.1; 6.8), its plain case 7.892 (8.2; 7.0) and its full case 9.289 (9.6; 8.4), and my_characters_page is 3.955 (4.3; 4.0). log_page's two new
+ * steps add 0.1 MB: 14.227 (14.6; 14.3). season_page's in_pound adds 0.05: 2.715 (3.1; 2.7). thread_page's placements add 0.01, and its full case is 22.113 (22.5; 22.1). The placements and the log's two sources are planned
+ * only for a reader who may read their views, so the lift, which grants them, measures them. pound_page is new: 0.686 MB (1.0). queue_page, with no statement of its own changed, went a hair over 4.100 MB (4.5; 4.1): the
+ * foreign key of `pound_stays_open` puts two internal triggers on `characters`, and every read that opens that table holds them in its catalog cache, 256 bytes (measured on a local Postgres 17, statement by statement).
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
 export const BUDGETS: Record<string, Case[]> = {
   alerts_page: [budget(() => 'public.alerts_page(null)', player, 5.2), onPlain(() => 'public.alerts_page(null)', reader, 4.5), onFull(() => 'public.alerts_page(null)', reader, 8.8)],
   board_page: [budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 8.0), onPlain((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 7.5), onFull((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 9.0), onSystem(() => `public.board_page('the-system', 1, array[]::text[])`, reader, 5.1)],
-  boot: [budget(() => 'public.boot()', player, 7.9), onPlain(() => 'public.boot()', (f) => f.newcomer, 8.1), onFull(() => 'public.boot()', reader, 9.5)],
+  boot: [budget(() => 'public.boot()', player, 8.1), onPlain(() => 'public.boot()', (f) => f.newcomer, 8.2), onFull(() => 'public.boot()', reader, 9.6)],
   drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
   index_page: [budget(() => 'public.index_page()', player, 6.7), onPlain(() => 'public.index_page()', reader, 7.8), onFull(() => 'public.index_page()', reader, 7.8)],
-  log_page: [budget(() => 'public.log_page(null)', player, 14.4), onPlain(() => 'public.log_page(null)', reader, 13.1), onFull(() => 'public.log_page(null)', reader, 15.9)],
-  my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.2)],
+  log_page: [budget(() => 'public.log_page(null)', player, 14.6), onPlain(() => 'public.log_page(null)', reader, 13.1), onFull(() => 'public.log_page(null)', reader, 15.9)],
+  my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.3)],
   // pound_page (0555): an empty Pound, its one statement planned whole. Its caller is not granted it yet (DARK_SCREENS).
-  pound_page: [budget(() => 'public.pound_page()', player, 1.1)],
+  pound_page: [budget(() => 'public.pound_page()', player, 1.0)],
   profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.4), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.3), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 7.5)],
-  queue_page: [budget(() => 'public.queue_page()', admin, 4.1)],
+  queue_page: [budget(() => 'public.queue_page()', admin, 4.5)],
   record_page: [budget((f) => `public.record_page('${f.mine}', 'post', 1)`, player, 6.4)],
   results_page: [budget(() => 'public.results_page(1, 1)', player, 0.7)],
   search_posts: [budget(() => `public.search_posts('post', null, null, null, null, false, null, null, 5)`, player, 6.4), withCursor(() => `public.search_posts('post', null, null, null, null, false, 'newest', ${CURSOR}, 5)`, player, 6.6)],
   search_suggest: [budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.4)],
   search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.7), onFull((f) => `public.search_threads('cold', '${f.mine}', null, null, null, false, null, null, 5)`, reader, 9.1), withCursor(() => `public.search_threads('cold', null, null, null, null, false, 'newest', ${CURSOR}, 5)`, player, 6.9)],
-  season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 2.8)],
-  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 14.4), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 13.7), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 22.2)],
+  season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 3.1)],
+  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 14.4), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 13.7), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 22.5)],
   updates_page: [budget(() => 'public.updates_page(null, null, null)', player, 2.1)],
   // trading_page (0485): the open tab, no can_fill, an empty list. Measured by the workflow's sql job on its Postgres 17 (2026-12-11): 0.745 MB, so 1.1.
   trading_page: [budget(() => `public.trading_page('open', null, false, null)`, player, 1.1)],

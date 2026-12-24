@@ -1,12 +1,15 @@
 /** The line for a hidden post's own player who has nothing to edit, and the read that decides it (the Pound's plan, Task 13; #2467). */
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { HiddenNoEdit, useMyHidden } from './Hidden.tsx';
 
 const mode = vi.hoisted(() => ({ where: 'dev' as 'dev' | 'deployed', read: vi.fn() }));
 vi.mock('../where.ts', () => ({ get WHERE() { return mode.where; } }));
-vi.mock('../context.tsx', () => ({ useKayfa: () => ({ api: { myHiddenVersion: mode.read } }) }));
+/* One api for every render, as the app's is: a new one each time would read again and hide a late answer. */
+const kayfa = vi.hoisted(() => ({ value: {} as object }));
+vi.mock('../context.tsx', () => ({ useKayfa: () => kayfa.value }));
+kayfa.value = { api: { myHiddenVersion: mode.read } };
 beforeEach(() => { mode.where = 'dev'; mode.read.mockReset(); });
 
 const SAID = "You can't edit this post. Only an admin can bring it back.";
@@ -42,14 +45,22 @@ describe('the read behind it', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.getByText('unread')).toBeInTheDocument();
   });
+  test('an answer that comes after another post was read leaves that post\'s answer', async () => {
+    let land: (v: unknown) => void = () => {};
+    mode.read.mockImplementation((post: string) => (post === 'p1' ? new Promise((yes) => { land = yes; }) : Promise.resolve(null)));
+    const { rerender } = render(<Probe />);
+    rerender(<Probe post="p2" />);
+    expect(await screen.findByText('nothing more')).toBeInTheDocument();
+    await act(async () => { land({ status: 'late' }); await new Promise((r) => setTimeout(r, 0)); });
+    expect(screen.getByText('nothing more')).toBeInTheDocument();
+  });
   test('a failure that comes after another post was read leaves that post\'s answer', async () => {
     let fail: (e: Error) => void = () => {};
     mode.read.mockImplementation((post: string) => (post === 'p1' ? new Promise((_, no) => { fail = no; }) : Promise.resolve(null)));
     const { rerender } = render(<Probe />);
     rerender(<Probe post="p2" />);
     expect(await screen.findByText('nothing more')).toBeInTheDocument();
-    fail(new Error('no network'));
-    await new Promise((r) => setTimeout(r, 0));
+    await act(async () => { fail(new Error('no network')); await new Promise((r) => setTimeout(r, 0)); });
     expect(screen.getByText('nothing more')).toBeInTheDocument();
   });
 });
