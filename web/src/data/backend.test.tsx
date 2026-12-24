@@ -121,6 +121,22 @@ describe('createBackend and the demo', () => {
   });
 });
 
+describe('createBackend and the Pound\'s waits', () => {
+  it('keeps the instance\'s waits, and drops them in the e2e build alone when the address asks', async () => {
+    vi.stubEnv('PROD', true);
+    vi.stubEnv('MODE', 'e2e');
+    vi.stubEnv('VITE_SUPABASE_URL', '');
+    vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', '');
+    at('');
+    expect(await (await createBackend()).settings()).toHaveProperty('poundWaits');
+    at('?waits=none');
+    expect(await (await createBackend()).settings()).not.toHaveProperty('poundWaits');
+    vi.stubEnv('PROD', false);
+    vi.stubEnv('MODE', 'development');
+    expect(await (await createBackend()).settings()).toHaveProperty('poundWaits');
+  });
+});
+
 /* The end-to-end build's fixture: the boards' season at a moment, named by the address. */
 describe('createBackend and the boards fixture', () => {
   const e2e = () => {

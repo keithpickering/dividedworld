@@ -4,8 +4,8 @@ import { open, type E2eWindow } from './glass-screens.ts';
 
 /* The counts are the menu's own list (engine/ui/glass/menu.ts): the words in it are not read here. */
 const NAMES = { market: 'Market', vending: 'Vending Machine', trading: 'Trading Post' };
-const PLAYER_TABS = menuEntries(NAMES, false, true).length;
-const ADMIN_TABS = menuEntries(NAMES, true, true).length;
+const PLAYER_TABS = menuEntries(NAMES, false).length;
+const ADMIN_TABS = menuEntries(NAMES, true).length;
 
 /**
  * The menu bar holds an admin's tabs and Back on one row (board 37, the admin queue): the bar is as tall as a player's, every tab
