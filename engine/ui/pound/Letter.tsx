@@ -6,7 +6,6 @@
  * "A response never proves a private fact": what is read is the Pound's own list, the same for every account, and the reader's own characters.
  */
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { engineFlags } from '../../flags.ts';
 import { LETTER_MAX } from '../../rules/actions.ts';
 import { ClassCards } from '../characters/ClassCards.tsx';
 import { dayAndTime, figure, spanWords } from '../characters/format.ts';
@@ -20,7 +19,6 @@ import { Overlay } from '../glass/Overlay.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { usePlayer } from '../player.tsx';
 import { Link } from '../router.tsx';
-import { WHERE } from '../where.ts';
 import '../cards/forms.css';
 import '../characters/characters.css';
 import './pound.css';
@@ -37,10 +35,6 @@ export interface LetterProps {
   readonly onSent?: (closesAt: string) => void;
   /** Where focus goes on close when the control that opened the dialog has left the page. */
   readonly returnFocusTo?: () => HTMLElement | null;
-}
-
-export function Letter(props: LetterProps) {
-  return engineFlags.lit('the-pound', WHERE) ? <LetterDialog {...props} /> : null;
 }
 
 /** What was read of the character: its name, and its row in the Pound, or null where it is not in it. */
@@ -74,7 +68,7 @@ function useFound(character: Id, mask: PoundMask | undefined) {
   return { found: given ? { name: mask.name, mask } : read, retry: useCallback(() => setTries((n) => n + 1), []) };
 }
 
-function LetterDialog({ character, onClose, mask, onSent, returnFocusTo }: LetterProps) {
+export function Letter({ character, onClose, mask, onSent, returnFocusTo }: LetterProps) {
   const { found, retry } = useFound(character, mask);
   const name = found === null || found === 'failed' ? null : found.name;
   return (

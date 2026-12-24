@@ -6,9 +6,6 @@ import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { Log as LogScreenPart } from './Log.tsx';
 import { actsNamed, logRows, type LogData, type LogRow, type Words } from './lines.ts';
 
-const mode = vi.hoisted(() => ({ where: 'dev' as 'dev' | 'deployed' }));
-vi.mock('../where.ts', () => ({ get WHERE() { return mode.where; } }));
-beforeEach(() => { mode.where = 'dev'; });
 
 const empty: Log = { infractions: [], bans: [], groupMoves: [], reports: [], appeals: [], settlements: [], wallet: [], cards: [], packs: [], playsOnMine: [], writes: [], saves: [], setEnds: [], caught: [], ended: [], cosmetics: [], falls: [], before: null };
 const words: Words = {
@@ -54,10 +51,6 @@ describe('the pound rows', () => {
     expect(rows(d, 'c1').map((r) => r.characters)).toEqual([['c1'], []]);
     expect(rows(d, 'c2').map(text)).toEqual(['Gone was adopted.']);
     expect(rows(d, null)).toHaveLength(2);
-  });
-  test('has no line in a deployed build', () => {
-    mode.where = 'deployed';
-    expect(rows(data({ rows: { pound: [pound('gaveUp')], letters: [letter('chosen')] } }))).toEqual([]);
   });
 });
 
@@ -122,10 +115,6 @@ describe('the conduct line of a post whose character moved', () => {
   test('an unhide and an approval are not touched', () => {
     expect(said('unhide', 'gone', ['gone'])).toBe('An admin brought back your post in a thread.');
     expect(said('approve', 'gone', ['gone'])).toBe('An admin approved your edit in a thread.');
-  });
-  test('a deployed build says it as before', () => {
-    mode.where = 'deployed';
-    expect(said('hideUntilEdited', 'gone', ['gone'])).toBe(`${HID} until you edit it.${MAIL}`);
   });
 });
 

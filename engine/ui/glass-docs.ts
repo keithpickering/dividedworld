@@ -10,8 +10,6 @@
 import { createElement, lazy, useState, type ComponentProps, type ComponentType } from 'react';
 import type { KayfaApi, Act, AlertsPage, ConductLogRow, ContactLink, Estimate, Id, LogPage, MyCharactersPage, MyInvite, PoundPage, QueuePage, ReportsPage, SeasonPage, TradeCursor, TradedOffer, TradeOffer, UpdatesPage } from './data/api.ts';
 import { SIGNED_OUT_DOC, type LoadEnv, type ScreenDoc } from './screen-docs.ts';
-import { engineFlags } from '../flags.ts';
-import { WHERE } from './where.ts';
 
 /** What a glass loader needs of the app: the api, and whether a player is signed in now. */
 export type GlassEnv = Pick<LoadEnv, 'api' | 'signedIn'>;
@@ -251,7 +249,6 @@ export function loadLog(env: GlassEnv, preload: Preload): Promise<ScreenDoc<LogD
         Promise.all(threads.map((t) => env.api.thread(t).catch(() => null))),
       ]);
       const titles = new Map(found.flatMap((t) => (t ? [[t.id, t.title] as const] : [])));
-      if (!engineFlags.lit('the-pound', WHERE)) return { rows, acts, titles };
       /* Whether a version's character is real or a veil's stand-in decides what the line says of the way out; a read that fails names none. */
       const written = [...new Set(acts.flatMap((a) => (a.character ? [a.character] : [])))];
       const people = written.length === 0 ? [] : await Promise.resolve().then(() => env.api.characters(written)).catch(() => []);

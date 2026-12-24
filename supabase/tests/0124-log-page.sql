@@ -171,7 +171,7 @@ begin
   -- The caller's trades (0485): this caller made none here; 0485-trade-reads.sql holds their rows.
   if doc -> 'sources' -> 'trades' is distinct from '[]'::jsonb then raise exception 'trades: %', doc -> 'sources' -> 'trades'; end if;
   if (select count(*) from jsonb_object_keys(doc -> 'sources')) is distinct from 28 then raise exception 'twenty-eight sources, not %', (select count(*) from jsonb_object_keys(doc -> 'sources')); end if;
-  -- The letters and the Pound's rows (0555) are read once the lift grants their views; 0555-pound-reads.sql holds their rows.
+  -- The letters and the Pound's rows (0555): this caller wrote none and gave up none; 0555-pound-reads.sql holds their rows.
   if doc -> 'sources' -> 'letters' is distinct from '[]'::jsonb or doc -> 'sources' -> 'pound' is distinct from '[]'::jsonb then raise exception 'letters and pound: %, %', doc -> 'sources' -> 'letters', doc -> 'sources' -> 'pound'; end if;
   -- The polls' two sources (0396) are this caller's own and empty here (0396-poll-reads.sql holds their rows).
   if doc -> 'sources' -> 'ballots' is distinct from '[]'::jsonb or doc -> 'sources' -> 'pollCloses' is distinct from '[]'::jsonb then raise exception 'ballots and pollCloses: %, %', doc -> 'sources' -> 'ballots', doc -> 'sources' -> 'pollCloses'; end if;

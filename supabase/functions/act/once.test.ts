@@ -29,7 +29,7 @@ const made = { id: 'a', thread, covered: 1 };
 
 /** What a function answers: a value, or an error it throws. The claim answers as the function it names would. */
 type Says = Record<string, unknown>;
-async function run(body: unknown, says: Says = {}, where?: 'deployed' | 'dev') {
+async function run(body: unknown, says: Says = {}) {
   const calls: { who: string; fn: string; args: Record<string, unknown> }[] = [];
   const answer = (fn: string): unknown => {
     const said = fn in says ? says[fn] : fn in reads ? reads[fn] : fn === 'request_answer' ? null : made;
@@ -43,7 +43,7 @@ async function run(body: unknown, says: Says = {}, where?: 'deployed' | 'dev') {
   } });
   const sent: unknown[] = [];
   let later: (() => Promise<void>) | undefined;
-  const out = await handleAction({ dbs: { player: make('player'), service: make('service') }, instance: walled, body, where, send: async (m) => { sent.push(...m); }, after: (w) => { later = w; } });
+  const out = await handleAction({ dbs: { player: make('player'), service: make('service') }, instance: walled, body, send: async (m) => { sent.push(...m); }, after: (w) => { later = w; } });
   await later?.();
   return { out, calls, sent, names: calls.map((c) => `${c.who}:${c.fn}`) };
 }
@@ -181,13 +181,17 @@ test('a request that is no UUID names nobody; capitals are the same id', async (
   assert.equal(upper.calls.at(-1)!.args.request, press.toUpperCase());
 });
 
-test('a dark action with a request is still no action at all', async () => {
-  const body = { action: 'giveUp', character: id };
-  const today = await run(body, {}, 'deployed');
-  for (const extra of [{ request: press, again: true }, { request: 'x' }]) {
-    const r = await run({ ...body, ...extra }, {}, 'deployed');
-    assert.deepEqual(r.out, today.out);
-    assert.deepEqual(r.calls, []);
+test('giving a character up, taking it back and writing a letter each go to the claim as the player\'s own call', async () => {
+  for (const [body, call] of [
+    [{ action: 'giveUp', character: id }, 'give_up'],
+    [{ action: 'reclaim', character: id }, 'reclaim'],
+    [{ action: 'writeLetter', character: id, class: 'heel', text: 'Mine.' }, 'write_letter'],
+  ] as const) {
+    const r = await run({ ...body, request: press });
+    assert.equal(r.out.status, 200, `${call}: ${JSON.stringify(r.out.body)}`);
+    assert.deepEqual(r.names, ['player:act_once'], call);
+    assert.equal(r.calls[0]!.args.call, call);
+    assert.equal(r.calls[0]!.args.request, press);
   }
 });
 

@@ -225,9 +225,26 @@ test('formatting tags hide neither a quote nor a name, and a word in brackets is
   stocked('noQuote(5)', 'They will water the tomatoes every day.', [], one('I will [b]water[/b] the [color=red]tomatoes[/color] every morning.'));
   stocked('noQuote(5)', 'They will wat[i]er[/i] the [b]tomatoes[/b] every day.');
   stocked('noQuote(5)', 'They will water the tomatoes every day.', [], one('I will [water] the tomatoes every morning.'));
+  /* A word in brackets and a tag in one phrase, each way round. */
+  stocked('noQuote(5)', 'They will [water] the [b]tomatoes[/b] every day.');
+  stocked('noQuote(5)', 'They will water the tomatoes every day.', [], one('I will [water] the [color=red]tomatoes[/color] every morning.'));
   stocked('noNaming', 'Grub[b]ba[/b] wins.', ['Grubba']);
   stocked('noNaming', 'Grubba wins.', ['Grubba'], one('Ask Grub[i]ba[/i].'));
   stocked('noNaming', 'Hail [Grubba] today.', ['Grubba']);
+});
+
+test('marks inside a word that are no tag hide neither a name nor a quote', () => {
+  for (const hidden of ['Grub[h1]ba[/h1]', 'Grub[h1]ba', 'Grub[x]ba', 'Grub[/x]ba', 'Grub[size9x=a b]ba', 'Grub[x=]ba', 'Grub**ba**', 'Grub__ba__', 'Grub~~ba~~', 'Grub`ba`', '[b]Grub**ba**[/b]']) {
+    stocked('noNaming', `${hidden} wins.`, ['Grubba']);
+    stocked('noNaming', 'Grubba wins.', ['Grubba'], one(`Ask ${hidden}.`));
+  }
+  stocked('noQuote(5)', 'They will wa**ter** the to~~ma~~toes every day.');
+  /* A mark that parts two words still parts them. */
+  stocked('noNaming', 'Hail *Grubba*~Zed.', ['Grubba']);
+});
+
+test('a letter of nothing but open brackets is read to the end', () => {
+  for (const body of ['['.repeat(1000), '[a='.repeat(333), '[/'.repeat(500)]) kept('Off you go.', ['Grubba'], one(body));
 });
 
 test('a full-width name is the same name', () => {
@@ -236,6 +253,9 @@ test('a full-width name is the same name', () => {
   /* Compatibility folding spells ™ as two letters, which would make a longer word of the name beside it. */
   stocked('noNaming', 'Grubba™ wins.', ['Grubba']);
   stocked('noNaming', 'Ｇｒｕｂｂａ™ wins.', ['Ｇｒｕｂｂａ'], one('Ask Ｇｒｕｂｂａ.'));
+  stocked('noNaming', 'Ｇｒｕｂｂａ™ wins.', ['Grubba']);
+  stocked('noNaming', 'Grubba wins.', ['Grubba'], one('Ask Ｇｒｕｂｂａ™.'));
+  for (const small of ['¹', '²', '⁷', '₂']) stocked('noNaming', `Grubba${small} wins.`, ['Grubba']);
   stocked('noNaming', 'Grubba wins.', ['Grubba'], one('Ask Grubba™.'));
 });
 
@@ -282,6 +302,10 @@ test('a name a letter holds is not said, possessive or not', () => {
   stocked('noNaming', 'A win for Grubba.', ['Grubba'], one("That is Grubba's band."));
   stocked('noNaming', 'Say hello to O’Malley.', ["O'Malley"], one("Me and O'Malley agree."));
   for (const mark of ['‘', 'ʼ']) stocked('noNaming', `Say hello to O${mark}Malley.`, ["O'Malley"], one("Me and O'Malley agree."));
+  for (const mark of ['`', '´', '′', 'ʻ']) {
+    stocked('noNaming', `Say hello to O${mark}Malley.`, ["O'Malley"], one("Me and O'Malley agree."));
+    stocked('noNaming', `Grubba${mark}s day has come.`, ['Grubba']);
+  }
   stocked('noNaming', 'Say hello to Mister Fix.', ['Mister  Fix'], one('mister\nfix agrees'));
   stocked('noNaming', 'So says José.', ['Jose\u0301'], one('José agrees'));
 });

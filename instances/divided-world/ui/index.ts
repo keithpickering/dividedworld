@@ -342,12 +342,13 @@ export const instanceUi: InstanceUi = Object.freeze({
   }),
   /* The developer persona's picture, by the key the instance's rules name (index.ts, `developer`). */
   avatars: Object.freeze({ gabe }),
-  /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff, and coolguy2003. */
+  /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff, and coolguy2003; and by its key the agency's, the board's coin, a portrait too so that the tall slot draws it whole. */
   staffAvatars: Object.freeze({
     fangame: Object.freeze({ square: fangameSquare, portrait: fangamePortrait }),
     ontopic: Object.freeze({ square: ontopicSquare, portrait: ontopicPortrait }),
     'quality-control': Object.freeze({ square: qualityControlSquare, portrait: qualityControlPortrait }),
     coolguy: Object.freeze({ square: coolguySquare, portrait: coolguyPortrait }),
+    agency: Object.freeze({ square: coinUrl, portrait: coinUrl }),
   }),
   glass,
   cards: cardsUi,
