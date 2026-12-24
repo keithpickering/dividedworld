@@ -18,11 +18,14 @@ const THEMES = ['house', 'blue-steel', 'midnight', 'hot-rod', 'fan-site', 'minim
 /** The mode asked; a theme of one mode fixes its own whatever is asked. */
 const MODE = 'dark';
 
-/** What the root computes for each of House's properties, once the theme's sheet is the one in. */
+/**
+ * What the root computes for each of House's properties, once the look asked for is on: its sheet is in and its mode is marked. The page starts in the
+ * device's look, which is House too and marks no mode, so the theme's key alone would be read before the player's own dark is on.
+ */
 async function worn(page: Page, theme: string): Promise<Record<string, string>> {
   await page.waitForFunction((key) => {
     const link = document.querySelector<HTMLLinkElement>('link#kb-theme');
-    return document.documentElement.getAttribute('data-kb-theme') === key && link?.sheet != null && link.sheet.href === link.href;
+    return document.documentElement.getAttribute('data-kb-theme') === key && document.documentElement.hasAttribute('data-kb-mode') && link?.sheet != null && link.sheet.href === link.href;
   }, theme);
   return page.evaluate((names) => {
     const style = getComputedStyle(document.documentElement);
