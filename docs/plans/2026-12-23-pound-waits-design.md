@@ -175,3 +175,5 @@ Sent to the coordinating session on 2026-12-23. The plan is written on the recom
 **Answers** (the owner, 2026-12-23, relayed by the coordinating session): A to all three. They read and approved the
 dialog, the panel's lines, the letter form's line and the Guide's sentences as section 7 has them. They were told that the
 refusals say the same with the exact time, and have not yet read those lines word for word; the PR of this design quotes them.
+
+The owner approved the three refusals word for word, as section 7 has them, on 2026-12-24.

@@ -105,6 +105,7 @@ const settings: Settings = {
   recap: { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 },
   trading: { offerHours: 168, openMost: 5, linesMost: 8, copiesMost: 60 },
   pound: { letterPrice: 50, fileHours: 24, staleHours: 48, lettersMost: 8, rulingsPerDay: 20 },
+  poundWaits: { takeBack: { unit: 'day', count: 3 }, giveUp: { unit: 'day', count: 7 } },
   cosmetics: {
     gear: { wornMost: 12, reach: 0.4 },
     trophies: { shownMost: 3 },
@@ -2687,4 +2688,23 @@ test('a roster persona\'s announcing is text of at most ANNOUNCING_MOST characte
   assert.equal(problems('a'.repeat(ANNOUNCING_MOST + 1)).length, 1);
   assert.equal(problems(' ').length, 1);
   assert.equal(problems(null).length, 1);
+});
+
+test('the pound waits may be left out, and hold either wait or both, each a span of at most 60 days (the two waits, Task 1)', () => {
+  const problems = (v: unknown) => settingsProblems({ ...settings, poundWaits: v as Settings['poundWaits'] }).filter((p) => p.includes('poundWaits')).join('\n');
+  const { poundWaits: _gone, ...without } = settings;
+  assert.deepEqual(settingsProblems(without as Settings).filter((p) => p.includes('poundWaits')), []);
+  assert.ok(OPTIONAL_SETTINGS.includes('poundWaits'));
+  for (const good of [{}, { takeBack: undefined }, { takeBack: { unit: 'hour', count: 1000 } }, { giveUp: { unit: 'day', count: 60 } }, { takeBack: { unit: 'week', count: 8 }, giveUp: { unit: 'day', count: 1 } }]) {
+    assert.equal(problems(good), '', JSON.stringify(good));
+  }
+  for (const wait of ['takeBack', 'giveUp']) {
+    for (const bad of [null, { unit: 'hour', count: 1001 }, { unit: 'day', count: 61 }, { unit: 'week', count: 9 }, { unit: 'month', count: 1 }, { unit: 'day', count: 0 }]) {
+      assert.match(problems({ [wait]: bad }), new RegExp(`setting "poundWaits".*at most 1000 hours, 60 days or 8 weeks; "${wait}" is not$`), `${wait} ${JSON.stringify(bad)}`);
+    }
+  }
+  assert.match(problems({ other: 1 }), /takeBack \(how long after a character is given up.*"other" is not one of its fields$/);
+  for (const group of [null, 5, 'x', []]) assert.match(problems(group), /it must be an object giving takeBack .* 8 weeks$/, JSON.stringify(group));
+  assert.deepEqual(SETTING_FIELDS.poundWaits, ['takeBack', 'giveUp']);
+  assert.deepEqual(dropUnknownFields({ ...settings, poundWaits: { takeBack: { unit: 'day', count: 1 }, later: 1 } as Settings['poundWaits'] }).dropped, ['poundWaits.later']);
 });
