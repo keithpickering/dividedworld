@@ -112,7 +112,7 @@ const manifest: BoardManifest = {
     { id: 'panel-log', role: 'link', name: 'Pipewrench\'s log', within: 'panel', box: 'none' },
     {
       id: 'panel-most', role: 'text', name: 'Six characters at most. To free a slot, ask an admin to retire one; every Act it made stays on the board.',
-      /* The Pound is lit in the end-to-end build, so the line says how a player frees a slot. */
+      /* The build is lit, so it says what the Pound's plan (docs/plans/2026-12-21-the-pound-plan.md, Task 13) says: giving one up frees its slot, which the board predates. */
       buildName: '6 characters at most. Giving one up frees its slot; every Act it made stays on the board.',
       /* Below the Online status row, so only found: its words are compared, and neither its place nor its size (the board's line is shorter). */
       within: 'panel', box: 'none',
