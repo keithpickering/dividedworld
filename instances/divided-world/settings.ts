@@ -236,6 +236,11 @@ export const defaults: Settings = deepFreeze<Settings>({
    * a file holds eight letters and at most twenty files are ruled on in a day.
    */
   pound: { letterPrice: 50, fileHours: 24, staleHours: 48, lettersMost: 8, rulingsPerDay: 20 },
+  /**
+   * The Pound's two waits (`docs/plans/2026-12-23-pound-waits-design.md`): a character given up can't be taken back for three days, so somebody else may get it, and one that came out
+   * of the Pound can't be given up again for a week.
+   */
+  poundWaits: { takeBack: { unit: 'day', count: 3 }, giveUp: { unit: 'day', count: 7 } },
   /** A board's name is at most 60 characters, whoever proposes it. */
   boardNameMaxLength: 60,
   /** A starting point: no move runs longer than six weeks. */
