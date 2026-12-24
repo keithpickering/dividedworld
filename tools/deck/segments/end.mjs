@@ -1,7 +1,7 @@
 /**
  * The end card (instances/divided-world/ui/deck/EndCard.tsx; issue #2545): the stage's `view=end`, 5 s. The coin's line runs out across the picture, the coin
  * spins in and settles, the title's plates wipe in as the card titles do, and a glint crosses the coin; then it stands to be read, the coin still turning
- * slightly and the haze moving behind. The music's fade takes the picture out. Nothing is pointed at or pressed. The sheet's entry names no look, so it is the
+ * slightly and the haze moving behind. The music fades out over it (tools/deck/edit.mjs); the picture does not. Nothing is pointed at or pressed. The sheet's entry names no look, so it is the
  * stage's default: the house theme.
  */
 import { settle } from '../../hype/stage.mjs';

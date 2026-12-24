@@ -191,6 +191,7 @@ describe('the label and the end card (Task 8)', () => {
     window.__kbDeck!.show('end');
     await waitFor(() => expect(document.body.textContent).toContain('dw.gripe'), { timeout: 5000 });
     expect(document.querySelector('main h1')?.textContent).toBe('Divided World');
+    expect(document.title).toMatch(/^Divided World - /);
     /* Every word on the page that a viewer sees: the glass's spoken "screen loaded" status is drawn nowhere (kb-visually-hidden). */
     const seen = document.body.cloneNode(true) as HTMLElement;
     seen.querySelectorAll('.kb-visually-hidden, script, style').forEach((n) => { n.remove(); });
