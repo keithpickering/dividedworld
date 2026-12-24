@@ -20,16 +20,16 @@ export function returnsOf(read: ReadBasis, adoptions: readonly Adoption[], acts:
   const all = [...new Map([...adoptions, ...read.adoptions].map((a) => [a.act, Date.parse(a.at)] as const))].sort(([, a], [, b]) => a - b);
   const lastRead = all.filter(([act]) => known.has(act)).at(-1)?.[0];
   /* The stretches still to be answered: after the read's latest adoption where it says the character is returning, and after each adoption heard that the read did not know, where the character had entered before it. */
-  const open = all.flatMap(([act, from], i) => {
-    const waits = known.has(act) ? read.returning && act === lastRead : read.entered || said.some((a) => a.when < from);
-    return waits ? [{ from, to: all[i + 1]?.[1] ?? Infinity }] : [];
+  const open = all.flatMap(([act, after], i) => {
+    const waits = known.has(act) ? read.returning && act === lastRead : read.entered || said.some((a) => a.when < after);
+    return waits ? [{ after, to: all[i + 1]?.[1] ?? Infinity }] : [];
   });
   /* A read that says returning and knows no adoption waits from before anything heard. */
-  if (read.returning && lastRead === undefined) open.unshift({ from: -Infinity, to: all[0]?.[1] ?? Infinity });
+  if (read.returning && lastRead === undefined) open.unshift({ after: -Infinity, to: all[0]?.[1] ?? Infinity });
   const returns = [...read.returns];
   let returning = false;
-  for (const { from, to } of open) {
-    const back = said.find((a) => a.when > from && a.when <= to);
+  for (const { after, to } of open) {
+    const back = said.find((a) => a.when > after && a.when <= to);
     returning = back === undefined && to === Infinity;
     if (back && (back.kind === 'post' || back.kind === 'spin') && !returns.includes(back.id)) returns.push(back.id);
   }
