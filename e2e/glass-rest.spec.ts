@@ -829,6 +829,7 @@ for (const [label, viewport] of SIZES) {
       await page.mouse.move(-10, -10);
       await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
       expect(await page.locator('[data-kb-debut] .kb-event-window').count(), `${story.name}: a debut band stands`).toBeGreaterThan(0);
+      if (story.path.includes('--redebut-')) await expect(page.locator('.kb-event-kind', { hasText: 'Re-debut' }), `${story.name}: a re-debut stands`).toHaveCount(1);
       const read = await readBandRest(page);
       wrong.push(...read.blurring.map((w) => `${story.name}: ${w} blurs`), ...read.flares.map((w) => `${story.name}: a flare is still drawn: ${w}`));
     }

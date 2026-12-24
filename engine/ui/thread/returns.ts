@@ -13,6 +13,8 @@ export interface HeardAct { readonly id: Id; readonly kind: 'post' | 'spin' | 'u
 export interface Returns { readonly returns: readonly Id[]; readonly returning: boolean }
 
 export function returnsOf(read: ReadBasis, adoptions: readonly Adoption[], acts: readonly HeardAct[]): Returns {
+  /* Almost every author: nobody ever adopted them, so nothing heard of them is a return. */
+  if (!read.returning && adoptions.length === 0 && read.adoptions.length === 0) return { returns: read.returns, returning: false };
   const said = acts.map((a) => ({ ...a, when: Date.parse(a.createdAt) })).sort((a, b) => a.when - b.when || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const known = new Set(read.adoptions.map((a) => a.act));
   const all = [...new Map([...adoptions, ...read.adoptions].map((a) => [a.act, Date.parse(a.at)] as const))].sort(([, a], [, b]) => a - b);

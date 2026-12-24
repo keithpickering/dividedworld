@@ -272,10 +272,10 @@ export const DebutMixedPhone: Story = { name: 'Debut, a reveal and a Turn, phone
 /** An adopted character's first post for its new player: the band reads "Re-debut". */
 export const RedebutReply: Story = { args: { title: REDEBUT_REPLY }, parameters: { world: told(redebutReply) } };
 /** The same, on the phone. */
-export const RedebutReplyPhone: Story = { name: 'Redebut, a reply, phone 390 × 844', args: { title: REDEBUT_REPLY }, parameters: { world: told(redebutReply) }, globals: phone };
+export const RedebutReplyPhone: Story = { name: 'Re-debut, a reply, phone 390 × 844', args: { title: REDEBUT_REPLY }, parameters: { world: told(redebutReply) }, globals: phone };
 /** The same with motion off: the band drawn at rest. */
-export const RedebutReplyStill: Story = { name: 'Redebut, a reply, motion off', args: { title: REDEBUT_REPLY }, parameters: { world: told(redebutReply, { motion: 'reduce' }) } };
+export const RedebutReplyStill: Story = { name: 'Re-debut, a reply, motion off', args: { title: REDEBUT_REPLY }, parameters: { world: told(redebutReply, { motion: 'reduce' }) } };
 /** A first debut and a re-debut on one page. */
 export const RedebutMixed: Story = { args: { title: REDEBUT_MIXED }, parameters: { world: told(redebutMixed) } };
 /** The same, on the phone. */
-export const RedebutMixedPhone: Story = { name: 'Debut and redebut, phone 390 × 844', args: { title: REDEBUT_MIXED }, parameters: { world: told(redebutMixed) }, globals: phone };
+export const RedebutMixedPhone: Story = { name: 'Debut and re-debut, phone 390 × 844', args: { title: REDEBUT_MIXED }, parameters: { world: told(redebutMixed) }, globals: phone };

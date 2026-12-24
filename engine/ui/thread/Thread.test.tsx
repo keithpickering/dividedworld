@@ -3917,8 +3917,8 @@ describe('the re-debut', () => {
   }
   const stale = { entrance: null, entered: true, returns: [], returning: true } as const;
   /**
-   * The placement of an adoption from the Pound's thread, heard by the open one with no number of its own here: the thread screen reads a placement heard live wherever it came from, and this keeps it
-   * out of the feed, whose numbers are this thread's.
+   * The placement of an adoption from the Pound's thread, handed to the open one here in place of hearing it there. A placement is told only to the readers of the
+   * thread it is in, so any other thread learns of an adoption from its next read. It has no number, which keeps it out of the feed, whose numbers are this thread's.
    */
   const placementHeard = async (w: World, pound: Id): Promise<Act> => ({ ...(await w.fake.acts(pound, 1, 20)).find((a) => a.kind === 'placement')!, seq: null });
 
