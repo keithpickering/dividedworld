@@ -173,7 +173,7 @@ begin
   perform pg_temp.one_letter(w2, m2, 'chosen', false, true);
   perform pg_temp.one_letter(w1, m2, 'notChosen', false, true);
   perform pg_temp.one_letter(w3, m2, 'setAside', true, true);
-  if (select count(*) from placements_public) <> 1 or (select count(*) from placements_public y where y.character = m2 and y.at = now() and y.act = (r -> 'act' ->> 'id')::uuid) <> 1 then
+  if (select count(*) from placements_public) is distinct from 1 or (select count(*) from placements_public y where y.character = m2 and y.at = now() and y.act = (r -> 'act' ->> 'id')::uuid) is distinct from 1 then
     raise exception 'placements_public: %', (select jsonb_agg(to_jsonb(y)) from placements_public y);
   end if;
   select string_agg(k, ',' order by k) into keys from placements_public y, jsonb_object_keys(to_jsonb(y)) k;
@@ -193,7 +193,7 @@ begin
     raise exception 'after nobody: %', pg_temp.entry(m1);
   end if;
   perform pg_temp.one_letter(w1, m1, 'notChosen', false, true);
-  if (select count(*) from placements_public) <> 1 then raise exception 'nobody is listed as a placement'; end if;
+  if (select count(*) from placements_public) is distinct from 1 then raise exception 'nobody is listed as a placement'; end if;
 
   -- ---- A file closed without a ruling ----
   m3 := pg_temp.waiting_mask(g, 'Pr Three');
@@ -262,7 +262,7 @@ begin
   if (select string_agg(k, ',' order by k) from jsonb_object_keys(p -> 'next') k) is distinct from 'at,id' then raise exception 'next: %', p -> 'next'; end if;
   q := pg_temp.page((p -> 'next' ->> 'at')::timestamptz, (p -> 'next' ->> 'id')::uuid);
   if jsonb_array_length(q -> 'masks') <> 2 or q -> 'next' is distinct from 'null'::jsonb then raise exception 'the second page: %', q; end if;
-  if (select count(distinct y ->> 'id') from jsonb_array_elements((p -> 'masks') || (q -> 'masks')) y) <> 27 then raise exception 'the two pages repeat a mask'; end if;
+  if (select count(distinct y ->> 'id') from jsonb_array_elements((p -> 'masks') || (q -> 'masks')) y) is distinct from 27 then raise exception 'the two pages repeat a mask'; end if;
   if (select array_agg((y.v ->> 'since')::timestamptz order by y.n) from jsonb_array_elements((p -> 'masks') || (q -> 'masks')) with ordinality y(v, n))
      is distinct from (select array_agg((y ->> 'since')::timestamptz order by (y ->> 'since')::timestamptz desc) from jsonb_array_elements((p -> 'masks') || (q -> 'masks')) y) then
     raise exception 'the pages are not newest first';
