@@ -12,6 +12,9 @@
  *    that opens the thread; `DebutMixed`, a debut, a reveal and a Turn on one page. Each has its phone's (390 by 844), and `DebutReplyHighContrast` is the first under high contrast. Each character's entrance is
  *    its first post, written by the fake's own posting; the characters who are to have none have each posted before, in a thread of their own.
  *
+ *  - The re-debut (docs/plans/2026-12-21-the-pound-re-debut-plan.md, Task 2): `RedebutReply`, an adopted character's first post for its new player, a reply, with the band before it reading "Re-debut";
+ *    `RedebutMixed`, a first debut and a re-debut on one page. Each has its phone's, and `RedebutReplyStill` is the first with motion off. Gloomba is given up, adopted by another player through the Pound, and posts.
+ *
  * A band's entrance plays once it has been framed for a moment; under reduced motion (the specs' own) it is drawn at rest from its first frame, which is how the pictures are taken.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -33,6 +36,8 @@ const ORIGIN = 'Spun from a reveal';
 const DEBUT_REPLY = 'A newcomer replies';
 const DEBUT_OPENING = 'A newcomer opens a thread';
 const DEBUT_MIXED = 'A debut, a reveal and a Turn';
+const REDEBUT_REPLY = 'Under new management';
+const REDEBUT_MIXED = 'One new face, one old face in new hands';
 
 /** The thread with this title, wherever the world put it. A world with none says so, never a page left loading. */
 function ThreadTitled({ title }: { readonly title: string }) {
@@ -170,6 +175,49 @@ const debutMixed: World = (fake, instance) => {
 };
 
 /**
+ * Gloomba, the player's, who has posted before, is given up, and another player writes for it and is chosen: its next post is a re-debut. Every Act is written by the fake's own Pound, a few minutes
+ * after the story's earlier posts, and the player is signed in at the end.
+ */
+function adoptGloomba(fake: Parameters<World>[0], c: ReturnType<typeof cast>) {
+  const writer = c.seed.account('story-writer');
+  c.seed.wallet(writer, 500);
+  c.seed.season({ number: 1, startsAt: new Date(T0 - 60 * MIN).toISOString() });
+  fake.clock.advance(T0 + 10 * MIN - fake.now());
+  fake.signInAs(c.me);
+  void storyWork(fake.giveUp(c.gloomba));
+  fake.clock.advance(MIN);
+  fake.signInAs(writer);
+  void storyWork(fake.writeLetter(c.gloomba, c.cls(2), 'I would look after it.'));
+  fake.clock.advance(MIN);
+  fake.closeFile(c.gloomba, 'placed', writer, 'The paperwork is in order.');
+  fake.clock.advance(MIN);
+}
+
+/** An adopted character's first post for its new player is a reply: the band before it reads "Re-debut". */
+const redebutReply: World = (fake, instance) => {
+  const c = cast(fake, instance);
+  veterans(c);
+  const t = c.seed.thread(c.general, c.spritey, REDEBUT_REPLY, 'Has anybody seen Gloomba?', { at: T0 });
+  c.seed.post(t.thread, c.pipe, 'Not lately.', { at: T0 + MIN });
+  adoptGloomba(fake, c);
+  c.seed.post(t.thread, c.gloomba, 'Right here. I feel like a whole new person.');
+  c.seed.post(t.thread, c.spritey, 'You sound like one.');
+  fake.signInAs(c.me);
+};
+
+/** A first debut and a re-debut on one page. */
+const redebutMixed: World = (fake, instance) => {
+  const c = cast(fake, instance);
+  veterans(c);
+  const t = c.seed.thread(c.general, c.spritey, REDEBUT_MIXED, 'Roll call.', { at: T0 });
+  c.seed.post(t.thread, c.thwomp, 'Hello. I am new, and I came to stomp.', { at: T0 + MIN });
+  adoptGloomba(fake, c);
+  c.seed.post(t.thread, c.gloomba, 'Present, under new management.');
+  c.seed.post(t.thread, c.pipe, 'Two entrances in one night.');
+  fake.signInAs(c.me);
+};
+
+/**
  * Every story's world. A browser plays a band's entrance (the owner's eye is on it, in Storybook); a document that cannot animate (the sweep's jsdom, web/a11y-stories.tsx, has no Web Animations) is given the
  * player's setting that draws every band at rest, which is how a reader who asks for reduced motion sees it, so the sweep reads the band and not an entrance it cannot play.
  */
@@ -221,3 +269,13 @@ export const DebutOpeningPhone: Story = { name: 'Debut, an opening post, phone 3
 export const DebutMixed: Story = { args: { title: DEBUT_MIXED }, parameters: { world: told(debutMixed) } };
 /** The same, on the phone. */
 export const DebutMixedPhone: Story = { name: 'Debut, a reveal and a Turn, phone 390 × 844', args: { title: DEBUT_MIXED }, parameters: { world: told(debutMixed) }, globals: phone };
+/** An adopted character's first post for its new player: the band reads "Re-debut". */
+export const RedebutReply: Story = { args: { title: REDEBUT_REPLY }, parameters: { world: told(redebutReply) } };
+/** The same, on the phone. */
+export const RedebutReplyPhone: Story = { name: 'Redebut, a reply, phone 390 × 844', args: { title: REDEBUT_REPLY }, parameters: { world: told(redebutReply) }, globals: phone };
+/** The same with motion off: the band drawn at rest. */
+export const RedebutReplyStill: Story = { name: 'Redebut, a reply, motion off', args: { title: REDEBUT_REPLY }, parameters: { world: told(redebutReply, { motion: 'reduce' }) } };
+/** A first debut and a re-debut on one page. */
+export const RedebutMixed: Story = { args: { title: REDEBUT_MIXED }, parameters: { world: told(redebutMixed) } };
+/** The same, on the phone. */
+export const RedebutMixedPhone: Story = { name: 'Debut and redebut, phone 390 × 844', args: { title: REDEBUT_MIXED }, parameters: { world: told(redebutMixed) }, globals: phone };

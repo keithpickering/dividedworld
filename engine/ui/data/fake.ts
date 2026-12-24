@@ -1054,22 +1054,40 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
    * character_entrances (0491; docs/plans/2026-12-15-debut-band-design.md, sections 3-4): one entry for each distinct id of a character the directory shows (a debuted one), none for another. A staff character has entered with no entrance;
    * a player's has entered by its first Act of kind post, spin, unmask or announce by creation time, then id, as `shownAuthor` shows the Act's character (a post under a live author veil is the stand-in's, so it is not its author's
    * entrance until the veil is over); the entrance is that Act's id when it is a post or a spin, else null.
+   *
+   * The re-debut (docs/plans/2026-12-21-the-pound-re-debut-plan.md, Task 1): the character's return after each adoption (a `placed` placement on a give-up of its own) is its first such Act later than
+   * the adoption and not later than the next, by creation time and then id. `returns` holds each return that is a post or a spin and not the entrance, oldest first; `returning` says it has entered,
+   * been adopted and has no return after the latest adoption. A staff character has none.
    */
   function entrancesOf(ids: readonly Id[]): Entrance[] {
-    const first = new Map<Id, ActRec>();
+    const made = new Map<Id, ActRec[]>();
+    const adoptions = new Map<Id, number[]>();
     for (const a of acts.values()) {
+      if (a.kind === 'placement' && a.payload.verdict === 'placed' && a.target !== null) {
+        const adopted = acts.get(a.target)?.character;
+        if (adopted) adoptions.set(adopted, [...(adoptions.get(adopted) ?? []), a.at]);
+        continue;
+      }
       if (a.kind !== 'post' && a.kind !== 'spin' && a.kind !== 'unmask' && a.kind !== 'announce') continue;
       const who = shownAuthor(a);
       if (who === null) continue;
-      const held = first.get(who);
-      if (held === undefined || a.at < held.at || (a.at === held.at && a.id < held.id)) first.set(who, a);
+      const held = made.get(who);
+      if (held === undefined) made.set(who, [a]); else held.push(a);
     }
+    const isPosted = (a: ActRec) => a.kind === 'post' || a.kind === 'spin';
     return [...new Set(ids)].flatMap((id): Entrance[] => {
       const c = charOf(id);
       if (c === undefined || c.debutedAt === null) return [];
-      if (c.staff !== undefined) return [{ character: id, entrance: null, entered: true }];
-      const a = first.get(id);
-      return [a === undefined ? { character: id, entrance: null, entered: false } : { character: id, entrance: a.kind === 'post' || a.kind === 'spin' ? a.id : null, entered: true }];
+      if (c.staff !== undefined) return [{ character: id, entrance: null, entered: true, returns: [], returning: false }];
+      const mine = [...(made.get(id) ?? [])].sort((x, y) => x.at - y.at || (x.id < y.id ? -1 : 1));
+      const first = mine[0];
+      const placed = [...(adoptions.get(id) ?? [])].sort((x, y) => x - y);
+      const back = placed.map((at, i) => mine.find((a) => a.at > at && a.at <= (placed[i + 1] ?? Infinity)));
+      return [{
+        character: id, entrance: first !== undefined && isPosted(first) ? first.id : null, entered: first !== undefined,
+        returns: back.flatMap((a) => (a !== undefined && a !== first && isPosted(a) ? [a.id] : [])),
+        returning: first !== undefined && placed.length > 0 && back.at(-1) === undefined,
+      }];
     });
   }
   /** my_veiled_posts (0357): the caller's own live author veils among these posts, by post, for the player of the post's own character alone. */
@@ -6508,6 +6526,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           character: ((until) => (until === null ? character : { ...character, lockedUntil: iso(until) }))(lockedOutUntil(character.id, thread)), posts: stats[character.id]?.posts ?? 0, standing: standings[character.id] ?? 0,
           reveals: reveals.filter((r) => r.character === character.id), turns: turns.filter((t) => t.character === character.id), placements: placementsOf([character.id]),
           entrance: entered.get(character.id)?.entrance ?? null, entered: entered.get(character.id)?.entered ?? false,
+          returns: entered.get(character.id)?.returns ?? [], returning: entered.get(character.id)?.returning ?? false,
         })),
         moves: movesNowOf(moveIds),
         plays, counts: read.counts, surfaces: surfacesOn(plays), above, under, cut, kept, faces: core.myFaceDown(played.filter((a) => a.kind === 'set').map((a) => a.id)), veiled: myVeiled(posts.map((a) => a.id)),

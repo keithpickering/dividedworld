@@ -10,6 +10,7 @@ import type { Instance } from '../../rules/types.ts';
 import type { Fake } from '../data/fake.ts';
 import { buildWorld, holdReads, renderIn, tapThread, testCutter, testInstance } from '../test-world.tsx';
 import { landsOn, ok, refuse, type CardRules } from '../../rules/cards.ts';
+import { adoptionInstance, poundWorld } from '../test-pound-world.ts';
 import { pageOf, pageRange, threadHref } from './pages.ts';
 import { createTallies } from './tallies.ts';
 import { landingsOf } from '../cards/landings.ts';
@@ -3636,7 +3637,7 @@ describe('the debut band', () => {
       let release!: () => void;
       const gate = new Promise<void>((resolve) => { release = resolve; });
       /* The read was answered before the post was written: it says the newcomer has not entered. */
-      vi.spyOn(w.fake, 'entrances').mockImplementationOnce(async (ids) => { await gate; return ids.map((character) => ({ character, entrance: null, entered: false })); });
+      vi.spyOn(w.fake, 'entrances').mockImplementationOnce(async (ids) => { await gate; return ids.map((character) => ({ character, entrance: null, entered: false, returns: [], returning: false })); });
       open(w);
       await screen.findByRole('article', { name: /^Post 2 /u });
       see(sentinel(), true);
@@ -3801,7 +3802,7 @@ describe('the debut band', () => {
         const [character] = await w.fake.characters([newbie]);
         const page = vi.spyOn(w.fake, 'threadPage').mockImplementation(async (...a) => {
           const doc = (await real(...a))!;
-          return { ...doc, people: [...doc.people.filter((p) => p.character.id !== newbie), { character: character!, posts: 0, standing: 0, reveals: [], turns: [], placements: [], entrance: null, entered: false }] };
+          return { ...doc, people: [...doc.people.filter((p) => p.character.id !== newbie), { character: character!, posts: 0, standing: 0, reveals: [], turns: [], placements: [], entrance: null, entered: false, returns: [], returning: false }] };
         });
         await act(async () => { await veilOn(w, w.spritey, w.other, w.ids[0]!); });
         await waitFor(() => expect(page).toHaveBeenCalled());
@@ -3832,7 +3833,7 @@ describe('the debut band', () => {
         const [character] = await w.fake.characters([newbie]);
         const page = vi.spyOn(w.fake, 'threadPage').mockImplementation(async (...a) => {
           const doc = (await real(...a))!;
-          return { ...doc, people: [...doc.people.filter((p) => p.character.id !== newbie), { character: character!, posts: 0, standing: 0, reveals: [], turns: [], placements: [], entrance: null, entered: false }] };
+          return { ...doc, people: [...doc.people.filter((p) => p.character.id !== newbie), { character: character!, posts: 0, standing: 0, reveals: [], turns: [], placements: [], entrance: null, entered: false, returns: [], returning: false }] };
         });
         await act(async () => { await veilOn(w, w.spritey, w.other, w.ids[0]!); });
         await waitFor(() => expect(page).toHaveBeenCalled());
@@ -3870,6 +3871,295 @@ describe('the debut band', () => {
         await act(async () => { await pause(50); });
         expect(reads()).toBe(once);
       });
+    });
+  });
+});
+
+/* ------------------------------------------------------------ the re-debut (docs/plans/2026-12-21-the-pound-re-debut-plan.md, Task 2) ---- */
+describe('the re-debut', () => {
+  const bands = () => [...document.querySelectorAll<HTMLElement>('[data-kb-debut]')];
+  const eyebrow = (band: Element) => band.querySelector('.kb-event-kind')?.textContent;
+  const redebuts = () => bands().filter((b) => eyebrow(b) === 'Re-debut');
+  const okAnswer = <T,>(value: T) => ({ ok: true as const, value });
+  const veiling: Instance = {
+    ...adoptionInstance,
+    anonymous: { name: 'Nobody', tagline: 'Could be anyone.' },
+    cards: [...adoptionInstance.cards, {
+      key: 'whodunnit', name: 'Whodunnit?', alignment: 'pepperoni', rarity: 'rare', reaches: ['post'], lasts: { unit: 'minute', count: 10 }, veil: 'author',
+      playPrice: () => 0, validateConfig: (c) => okAnswer(c ?? {}), canApply: (t, e, _c, now) => landsOn({ key: 'whodunnit', reaches: ['post'] }, t, e, now),
+    }],
+  };
+  type World = ReturnType<typeof poundWorld>;
+  /** `character` given up by `from` and placed with `to`, a month later than whatever came before; the viewer is signed in after. */
+  async function adopt(w: World, character: Id = w.mask, from: string = w.giver, to: string = w.writer) {
+    w.fake.clock.advance(30 * 86_400_000);
+    w.fake.signInAs(from);
+    const gave = await w.fake.giveUp(character);
+    if (!gave.ok) throw new Error(gave.error);
+    w.fake.signInAs(to);
+    const wrote = await w.fake.writeLetter(character, 'face', 'Pick me.');
+    if (!wrote.ok) throw new Error(wrote.error);
+    w.fake.clock.advance(60_000);
+    w.fake.closeFile(character, 'placed', to, 'Off you go.');
+    w.fake.clock.advance(60_000);
+    w.fake.signInAs(w.viewer);
+    return gave.value.thread!;
+  }
+  const write = (w: World, text: string, who: Id = w.mask) => { w.fake.clock.advance(60_000); return w.fake.seed.post(w.thread, who, text, { at: w.fake.now() }); };
+  const heard = async (w: World, id: Id): Promise<Act> => (await w.fake.actsById([id]))[0]!;
+  const openPound = (w: World, instance: Instance = adoptionInstance) => renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance });
+  const article = (seq: number) => screen.findByRole('article', { name: new RegExp(`^Post ${seq} `, 'u') });
+  /** Opens the thread and waits for its posts, at the bottom of it. */
+  async function opened(w: World, seq: number, instance?: Instance) {
+    openPound(w, instance);
+    await article(seq);
+    see(sentinel(), true);
+  }
+  const stale = { entrance: null, entered: true, returns: [], returning: true } as const;
+  /**
+   * The placement of an adoption from the Pound's thread, heard by the open one with no number of its own here: the thread screen reads a placement heard live wherever it came from, and this keeps it
+   * out of the feed, whose numbers are this thread's.
+   */
+  const placementHeard = async (w: World, pound: Id): Promise<Act> => ({ ...(await w.fake.acts(pound, 1, 20)).find((a) => a.kind === 'placement')!, seq: null });
+
+  test('a page with a return draws a Re-debut before it, and none before the character\'s later post', async () => {
+    const w = poundWorld();
+    write(w, 'old self');
+    await adopt(w);
+    write(w, 'new hands');
+    write(w, 'still here');
+    openPound(w);
+    await article(4);
+    expect(redebuts()).toHaveLength(1);
+    expect(redebuts()[0]!.nextElementSibling).toBe(post(3));
+    expect(redebuts()[0]!.querySelector('.kb-event-said')).toHaveTextContent('Spritey re-debuts.');
+    expect(post(4).previousElementSibling).toBe(post(3));
+  });
+
+  test('adopted twice in one thread: two bands, each before its own post', async () => {
+    const w = poundWorld();
+    write(w, 'old self');
+    await adopt(w);
+    write(w, 'new hands');
+    await adopt(w, w.mask, w.writer, w.giver);
+    write(w, 'home again');
+    openPound(w);
+    await article(4);
+    expect(redebuts().map((b) => b.nextElementSibling)).toEqual([post(3), post(4)]);
+  });
+
+  describe('live', () => {
+    test('a post from an author the page holds as returning draws the band before it, and their next post does not', async () => {
+      const w = poundWorld();
+      write(w, 'old self');
+      await adopt(w);
+      const tapped = tapThread(w.fake);
+      await opened(w, 2);
+      expect(redebuts()).toHaveLength(0);
+      const first = await heard(w, write(w, 'new hands'));
+      deliver(() => tapped().onAct?.(first));
+      const third = await article(3);
+      expect(redebuts()).toEqual([third.previousElementSibling]);
+      const next = await heard(w, write(w, 'still here'));
+      deliver(() => tapped().onAct?.(next));
+      const fourth = await article(4);
+      expect(redebuts()).toHaveLength(1);
+      expect(fourth.previousElementSibling).toBe(third);
+    });
+
+    test('a post from a returning author the page did not hold draws the band', async () => {
+      const w = poundWorld();
+      await adopt(w);
+      const tapped = tapThread(w.fake);
+      await opened(w, 1);
+      const first = await heard(w, write(w, 'new hands'));
+      deliver(() => tapped().onAct?.(first));
+      const second = await article(2);
+      await waitFor(() => expect(redebuts()).toEqual([second.previousElementSibling]));
+    });
+
+    test('a reveal or an announced Turn ends returning with no band', async () => {
+      for (const how of ['unmask', 'announce'] as const) {
+        const w = poundWorld();
+        write(w, 'old self');
+        await adopt(w);
+        const tapped = tapThread(w.fake);
+        await opened(w, 2);
+        w.fake.clock.advance(60_000);
+        const id = how === 'unmask' ? w.fake.seed.reveal(w.mask, w.thread, { at: w.fake.now() }) : w.fake.seed.announceTurn(w.mask, w.thread, { class: 'heel', at: w.fake.now() });
+        const said = await heard(w, id);
+        deliver(() => tapped().onAct?.(said));
+        await article(3);
+        const next = await heard(w, write(w, 'new hands'));
+        deliver(() => tapped().onAct?.(next));
+        await article(4);
+        expect(redebuts(), how).toHaveLength(0);
+        cleanup();
+      }
+    });
+
+    test('a placement heard live makes its character returning, so their next post draws the band', async () => {
+      const w = poundWorld();
+      write(w, 'old self');
+      const tapped = tapThread(w.fake);
+      await opened(w, 2);
+      const pound = await adopt(w);
+      const placement = await placementHeard(w, pound);
+      deliver(() => tapped().onAct?.(placement));
+      await act(async () => {});
+      const first = await heard(w, write(w, 'new hands'));
+      deliver(() => tapped().onAct?.(first));
+      const third = await article(3);
+      await waitFor(() => expect(redebuts()).toEqual([third.previousElementSibling]));
+    });
+
+    test('a placement that chose nobody does not', async () => {
+      const w = poundWorld();
+      write(w, 'old self');
+      const tapped = tapThread(w.fake);
+      await opened(w, 2);
+      w.fake.clock.advance(60_000);
+      w.fake.signInAs(w.giver);
+      const gave = await w.fake.giveUp(w.mask);
+      if (!gave.ok) throw new Error(gave.error);
+      w.fake.signInAs(w.writer);
+      expect((await w.fake.writeLetter(w.mask, 'face', 'Pick me.')).ok).toBe(true);
+      w.fake.clock.advance(60_000);
+      w.fake.closeFile(w.mask, 'nobody', undefined, 'No.');
+      w.fake.signInAs(w.giver);
+      expect((await w.fake.reclaim(w.mask)).ok).toBe(true);
+      w.fake.signInAs(w.viewer);
+      const placement = await placementHeard(w, gave.value.thread!);
+      deliver(() => tapped().onAct?.(placement));
+      await act(async () => {});
+      const next = await heard(w, write(w, 'back'));
+      deliver(() => tapped().onAct?.(next));
+      await article(3);
+      await act(async () => {});
+      expect(redebuts()).toHaveLength(0);
+    });
+
+    test('a page read answered before the post and arriving after it leaves the one band on the first post', async () => {
+      const w = poundWorld();
+      write(w, 'old self');
+      await adopt(w);
+      let channel: ThreadListener | undefined;
+      const subscribe = w.fake.subscribeThread.bind(w.fake);
+      w.fake.subscribeThread = (t, l) => { channel = l; return subscribe(t, l); };
+      const tapped = tapThread(w.fake);
+      await opened(w, 2);
+      const first = await heard(w, write(w, 'new hands'));
+      deliver(() => tapped().onAct?.(first));
+      await article(3);
+      const second = await heard(w, write(w, 'still here'));
+      deliver(() => tapped().onAct?.(second));
+      await article(4);
+      const band = redebuts()[0]!;
+      const real = w.fake.threadPage.bind(w.fake);
+      let answered = false;
+      vi.spyOn(w.fake, 'threadPage').mockImplementation(async (...a) => {
+        const doc = (await real(...a))!;
+        answered = true;
+        return { ...doc, people: doc.people.map((p) => (p.character.id === w.mask ? { ...p, ...stale, posts: 0 } : p)) };
+      });
+      /* The channel joins again: the page is read again. */
+      deliver(() => channel!.onJoined?.());
+      await waitFor(() => expect(answered).toBe(true));
+      await act(async () => { await pause(50); });
+      /* Another character's post redraws the thread, so what the stale read put on the postbit is on the screen. */
+      const other = await heard(w, write(w, 'meanwhile', w.other));
+      deliver(() => tapped().onAct?.(other));
+      await article(5);
+      expect(redebuts()).toEqual([band]);
+      expect(band.nextElementSibling).toBe(post(3));
+    });
+
+    test('an entrances read answered before the post and arriving after it draws one band, before the first post', async () => {
+      const w = poundWorld();
+      await adopt(w);
+      const tapped = tapThread(w.fake);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      vi.spyOn(w.fake, 'entrances').mockImplementationOnce(async (ids) => { await gate; return ids.map((character) => ({ character, ...stale })); });
+      await opened(w, 1);
+      const a = await heard(w, write(w, 'new hands'));
+      const b = await heard(w, write(w, 'still here'));
+      deliver(() => { tapped().onAct?.(a); tapped().onAct?.(b); });
+      release();
+      await article(3);
+      const second = await article(2);
+      expect(redebuts()).toEqual([second.previousElementSibling]);
+    });
+
+    test('two posts heard the later one first settle the band on the earlier', async () => {
+      const w = poundWorld();
+      write(w, 'old self');
+      await adopt(w);
+      const tapped = tapThread(w.fake);
+      await opened(w, 2);
+      const a = await heard(w, write(w, 'new hands'));
+      const b = await heard(w, write(w, 'still here'));
+      deliver(() => tapped().onAct?.(b));
+      await article(4);
+      deliver(() => tapped().onAct?.(a));
+      const third = await article(3);
+      await waitFor(() => expect(redebuts()).toEqual([third.previousElementSibling]));
+    });
+
+    test('a veil that goes up on the return takes it back, and the next post draws the band', async () => {
+      for (const held of [true, false]) {
+        const w = poundWorld(veiling);
+        if (held) write(w, 'old self');
+        await adopt(w);
+        const tapped = tapThread(w.fake);
+        const n = held ? 2 : 1;
+        await opened(w, n, veiling);
+        const written = write(w, 'new hands');
+        const first = await heard(w, written);
+        deliver(() => tapped().onAct?.(first));
+        await article(n + 1);
+        await waitFor(() => expect(redebuts()).toHaveLength(1));
+        w.fake.seed.cards(w.writer, { whodunnit: 1 });
+        w.fake.signInAs(w.writer);
+        const played = await w.fake.playCard('whodunnit', w.mask, written, {}, '');
+        expect(played.ok).toBe(true);
+        w.fake.signInAs(w.viewer);
+        await screen.findByRole('article', { name: new RegExp(`^Post ${n + 1} by Nobody$`, 'u') });
+        await act(async () => { await pause(50); });
+        expect(redebuts(), `held: ${held}`).toHaveLength(0);
+        const next = await heard(w, write(w, 'a second try'));
+        deliver(() => tapped().onAct?.(next));
+        const second = await article(n + 2);
+        await waitFor(() => expect(redebuts(), `held: ${held}`).toEqual([second.previousElementSibling]));
+        cleanup();
+      }
+    });
+
+    test('a character that had not entered when adopted debuts with its first post, and never re-debuts', async () => {
+      const w = poundWorld();
+      const fresh = w.fake.seed.character(w.giver, 'Newbie', 'face', { at: w.fake.now() });
+      const tapped = tapThread(w.fake);
+      const read = vi.spyOn(w.fake, 'entrances');
+      await opened(w, 1);
+      /* The page comes to hold them by a play of theirs, which is no entrance: they are given up and placed after that read. */
+      const played = live(w.thread, null as unknown as number, fresh, { kind: 'card', seq: null, targetActId: (await w.fake.acts(w.thread, 1, 5))[0]!.id, payload: { card: 'whoops', layer: 1, message: 'oops' }, currentPayload: { card: 'whoops', layer: 1, message: 'oops' } });
+      deliver(() => tapped().onAct?.(played));
+      await waitFor(() => expect(read.mock.calls.some(([ids]) => ids.includes(fresh))).toBe(true));
+      await act(async () => {});
+      const pound = await adopt(w, fresh);
+      const placement = await placementHeard(w, pound);
+      deliver(() => tapped().onAct?.(placement));
+      await act(async () => {});
+      const first = await heard(w, write(w, 'hello', fresh));
+      deliver(() => tapped().onAct?.(first));
+      const second = await article(2);
+      const next = await heard(w, write(w, 'again', fresh));
+      deliver(() => tapped().onAct?.(next));
+      await article(3);
+      await act(async () => {});
+      expect(second.previousElementSibling).toBe(bands().at(-1));
+      expect(eyebrow(bands().at(-1)!)).toBe('Debut');
+      expect(redebuts()).toHaveLength(0);
     });
   });
 });

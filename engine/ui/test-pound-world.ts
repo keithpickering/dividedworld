@@ -7,8 +7,8 @@ import { createFake } from './data/fake.ts';
 
 export const adoptionInstance = { ...testInstance, settings: { ...testInstance.settings, charactersPerPlayer: 3, systemEnabled: true, pound: { letterPrice: 70, fileHours: 24, staleHours: 48, lettersMost: 2, rulingsPerDay: 20 } } } as unknown as Instance;
 
-export function poundWorld() {
-  const fake = createFake({ instance: adoptionInstance });
+export function poundWorld(instance: Instance = adoptionInstance) {
+  const fake = createFake({ instance });
   const account = (name: string) => {
     const id = fake.seed.account(name);
     fake.seed.wallet(id, 500);
