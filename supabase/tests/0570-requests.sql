@@ -168,23 +168,32 @@ begin
     perform pg_temp.expect(not exists (select 1 from requests where request = req), reads || ' left a row');
   end loop;
 end $$;
--- The claim's own functions, read from the catalog: every function a signed-in player or the service may call that reads or writes the table or names another of them, so one added later is refused here until run_call lists it.
+-- The claim's own functions, read from the catalog, so one added later fails here until run_call lists it: run_call, every function whose definition says `requests` as a name of its own, and every
+-- function that calls one of those, however many calls away. Comments and quoted text are left out, so a name built as text is not found. Those a signed-in player or the service may call are refused.
+create function pg_temp.said(f oid) returns text language sql as $$
+  select regexp_replace(regexp_replace(regexp_replace(pg_get_functiondef(f), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g'), '''[^'']*''', '', 'g')
+$$;
 do $$
 declare
   alice uuid := tests.account('rq-claim');
   own text[]; fn text; req uuid; got jsonb;
 begin
-  select array_agg(p.proname::text order by p.proname) into own from pg_proc p
-  where p.pronamespace = 'public'::regnamespace and p.prosrc ~* '\m(from|join|into|update|only)\s+(public\.)?requests\M|\m(request_(look|answer|keep|keep_mine)|act_once|act_once_for|settle_request|run_call)\M'
-    and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('service_role', p.oid, 'execute'));
-  perform pg_temp.expect(own = array['act_once', 'act_once_for', 'purge_requests', 'request_answer', 'request_keep', 'request_keep_mine', 'request_look', 'run_call', 'settle_request'],
-    'the claim''s functions are now ' || own::text || ': list a new one in run_call, and here');
+  with recursive f as materialized (
+    select p.oid, p.proname::text as name, pg_temp.said(p.oid) as said from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'
+  ), claim as (
+    select f.oid, f.name from f where f.name = 'run_call' or f.said ~* '\mrequests\M'
+    union
+    select f.oid, f.name from claim c join f on f.said ~* ('\m' || c.name || '\s*\(')
+  )
+  select array_agg(distinct c.name order by c.name) into own from claim c
+  where has_function_privilege('authenticated', c.oid, 'execute') or has_function_privilege('service_role', c.oid, 'execute');
+  perform pg_temp.expect(cardinality(own) >= 9, 'the catalog shows fewer of the claim''s functions than 0570 made: ' || own::text);
   foreach fn in array own loop
     req := gen_random_uuid();
     foreach got in array array[
       pg_temp.run(alice, format('select act_once(%L, ''d'', %L, ''{}'')', req, fn)),
       pg_temp.run(null, format('select act_once_for(%L, %L, ''d'', %L, ''{}'')', alice, req, fn), true)] loop
-      perform pg_temp.expect(got ->> 'state' = '42809' and got ->> 'message' like '%part of the claim%', fn || ' through a claim: ' || got::text);
+      perform pg_temp.expect(got ->> 'state' = '42809' and got ->> 'message' like '%part of the claim%', fn || ' is of the claim, and run_call does not refuse it as one: ' || got::text);
     end loop;
     perform pg_temp.expect(not exists (select 1 from requests where request = req), fn || ' left a row');
   end loop;

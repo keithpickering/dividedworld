@@ -2,7 +2,7 @@
 -- seven days, and a signed-in player calling act_once by hand could have it keep any read's answer, with a new id each time.
 --
 --   run_call          copied whole from 0570_requests.sql, with two more refusals, each raised before the function runs, so nothing is kept: a function that is not volatile, and the claim's own
---                     functions, which are volatile and would keep a kept answer again under each new id. The list is here alone; supabase/tests/0570-requests.sql finds its members in the catalog.
+--                     functions, which are volatile and would keep a kept answer again under each new id. The list is here alone; supabase/tests/0570-requests.sql finds the functions in the catalog and fails where this lacks one.
 
 create or replace function run_call(call text, args jsonb) returns jsonb
 language plpgsql set search_path = public, pg_temp as $$
