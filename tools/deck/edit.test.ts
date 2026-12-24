@@ -141,12 +141,56 @@ test('a cut from a take\'s first frame or to its last opens and closes the sound
   } finally { t.done(); }
 });
 
-test('an empty cut list makes the same film as none', () => {
+test('the sound left out is the picture\'s own frames, to the frame', () => {
+  const t = small({ a: [{ from: 30, to: 60 }] }, true);
+  try {
+    /* A tone that sounds only in frames 20 to 25 and 70 to 75, which are kept, and in 32 to 58, which are not. */
+    const on = (from: number, to: number) => `between(t,${from}/60,${to}/60-1/48000)`;
+    ffmpeg(['-f', 'lavfi', '-i', `aevalsrc='0.5*sin(2*PI*600*t)*(${on(20, 25)}+${on(32, 58)}+${on(70, 75)})':s=48000:d=3`, '-ac', '2', path.join(t.dir, 'a.wav')]);
+    ffmpeg(['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo:d=1', path.join(t.dir, 'end.wav')]);
+    const out = path.join(t.dir, 'out.mp4');
+    assert.equal(edit([...t.cutArgs, '--out', out]).status, 0);
+    const pcm = ffmpeg(['-i', out, '-ac', '1', '-ar', '48000', '-f', 'f32le', '-']);
+    const s = new Float32Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.length - pcm.length % 4));
+    const level = Array.from({ length: 210 }, (_, f) => Math.sqrt(s.slice(f * 800, f * 800 + 800).reduce((n, x) => n + x * x, 0) / 800)), top = Math.max(...level);
+    assert.deepEqual(level.flatMap((l, f) => (l > top / 2 ? [f] : [])), [20, 21, 22, 23, 24, 40, 41, 42, 43, 44]);
+  } finally { t.done(); }
+});
+
+test('a whole take gets no filter of the cuts, with no list, an empty one or one for another take', () => {
   const t = small({}, true);
   try {
-    const a = path.join(t.dir, 'plain.mp4'), b = path.join(t.dir, 'empty.mp4');
-    assert.equal(edit([...t.args, '--out', a]).status, 0);
-    assert.equal(edit([...t.cutArgs, '--out', b]).status, 0);
-    assert.ok(readFileSync(a).equals(readFileSync(b)));
+    /* An ffmpeg in front of the real one that writes down what it was asked. */
+    const log = path.join(t.dir, 'asked.txt'), real = spawnSync('which', ['ffmpeg'], { encoding: 'utf8' }).stdout.trim();
+    writeFileSync(path.join(t.dir, 'ffmpeg'), `#!/bin/sh\nprintf '%s\\n' "$@" >> "${log}"\nexec "${real}" "$@"\n`, { mode: 0o755 });
+    const asked = (args: string[]) => {
+      rmSync(log, { force: true });
+      const r = spawnSync(process.execPath, ['tools/deck/edit.mjs', ...args, '--out', path.join(t.dir, 'out.mp4')], { encoding: 'utf8', env: { ...process.env, PATH: `${t.dir}:${process.env.PATH}` } });
+      assert.equal(r.status, 0, r.stderr);
+      return readFileSync(log, 'utf8').split('\n').filter((l) => l.includes('concat='));
+    };
+    const plain = asked(t.args), film = readFileSync(path.join(t.dir, 'out.mp4'));
+    assert.equal(plain.length, 2);
+    for (const filter of ['select=', 'asplit', 'start_sample', 'acrossfade', 'afade']) assert.ok(!plain.join().includes(filter), filter);
+    assert.deepEqual(asked(t.cutArgs), plain);
+    assert.ok(readFileSync(path.join(t.dir, 'out.mp4')).equals(film));
+    writeFileSync(path.join(t.dir, 'cuts.json'), JSON.stringify({ a: [{ from: 30, to: 60 }] }));
+    const other = asked(t.cutArgs);
+    other.forEach((chain, i) => assert.equal(chain.split(';').find((c) => c.startsWith('[1:')), plain[i]!.split(';').find((c) => c.startsWith('[1:'))));
+  } finally { t.done(); }
+});
+
+test('a dropped scene is not in the film, needs no take on disk, and comes back when its line goes', () => {
+  const t = small({ a: { drop: 'nothing new to see' } }, true);
+  try {
+    const out = path.join(t.dir, 'out.mp4');
+    assert.equal(edit(['--length', ...t.args]).stdout.trim(), '0:04.00');
+    for (const ext of ['json', 'mp4', 'wav']) rmSync(path.join(t.dir, `a.${ext}`));
+    const r = edit([...t.cutArgs, '--out', out]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /0:01\.00/u);
+    const grays = [...ffmpeg(['-i', out, '-vf', 'crop=200:200:800:400,scale=1:1:flags=area,format=gray', '-f', 'rawvideo', '-'])];
+    assert.equal(grays.length, 60);
+    grays.forEach((g, i) => assert.ok(Math.abs(g - (20 + i)) <= 1, `frame ${i}: gray ${g} is not the end card's`));
   } finally { t.done(); }
 });

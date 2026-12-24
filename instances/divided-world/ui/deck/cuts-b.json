@@ -1,0 +1,101 @@
+{
+  "01-whoops": [
+    { "from": 782, "to": 1045, "why": "the first strokes, seen; the hand is at the right of the words on both sides" },
+    { "from": 1091, "to": 1353, "why": "the top line coming through; the hand goes on from the same place" },
+    { "from": 1580, "to": 1704, "why": "the foam popping after the scrub, a still hold" }
+  ],
+  "02-kick-me": { "drop": "a paper sign and boot prints on a still post: little to see" },
+  "03-autocorrect": [
+    { "from": 536, "to": 1897, "why": "the second post: the same strip and the same landing three more times, then a slow peel" }
+  ],
+  "04-feelin-fab": [
+    { "from": 22, "to": 85, "why": "a still hold on the conversation before the card" }
+  ],
+  "05-feelin-glam": { "drop": "Feelin' Fab's pearl again, on three posts" },
+  "06-steel-chair": [
+    { "from": 1135, "to": 1194, "why": "a still hold on the wreck" }
+  ],
+  "07-whodunnit": { "drop": "one changed byline on a still post" },
+  "08-tune-it-out": [
+    { "from": 111, "to": 193, "why": "plain static, before the first cartoon comes in" },
+    { "from": 782, "to": 822, "why": "plain static between the channels, no cartoon in it" },
+    { "from": 1380, "to": 1520, "why": "the last hunt: the post rolls by, no cartoon and near silence" },
+    { "from": 1722, "to": 1782, "why": "a still hold on the tuned post" }
+  ],
+  "09-laugh-track": { "drop": "a joke for the ear: the screen barely moves" },
+  "10-below-the-fold": [
+    { "from": 296, "to": 326, "why": "a still hold on the opened post" },
+    { "from": 468, "to": 540, "why": "a still hold on the folded thread" }
+  ],
+  "11-hot-box": [
+    { "from": 22, "to": 288, "why": "the hand and the play form, seen in other scenes; it opens on the card landing" },
+    { "from": 738, "to": 792, "why": "the smoke rolling back slowly, a middle" }
+  ],
+  "12-blind-study": { "drop": "one still line of text and no motion: the least to see of any scene" },
+  "13-glitter-bomb": [
+    { "from": 222, "to": 338, "why": "a settled hold between the two bursts" },
+    { "from": 545, "to": 613, "why": "a settled hold after the second burst" }
+  ],
+  "14-this": [
+    { "from": 12, "to": 260, "why": "the hand and the play form, seen in other scenes; it opens on the card landing" },
+    { "from": 552, "to": 576, "why": "a still hold on the three pointers" }
+  ],
+  "15-adflock": [
+    { "from": 12, "to": 60, "why": "a still hold on the post before the card" },
+    { "from": 853, "to": 1116, "why": "Wiggler's segments going pink, one like the next; he is at the same place on both sides" }
+  ],
+  "16-time-machine": [
+    { "from": 15, "to": 66, "why": "a still hold before the scrub" },
+    { "from": 210, "to": 592, "why": "the first strokes, seen; the hand is at the right on both sides, and the words are through" },
+    { "from": 650, "to": 870, "why": "the right side, scrubbed; the hand goes on to the middle" },
+    { "from": 1004, "to": 1263, "why": "the left of the splat, rubbed down to its last scraps" },
+    { "from": 1734, "to": 1824, "why": "a still hold on the clean post" },
+    { "from": 1862, "to": 2064, "why": "the hand, seen in other scenes; it goes straight to the form that picks the moment" },
+    { "from": 2078, "to": 2140, "why": "the form at rest before the moment is picked" },
+    { "from": 2388, "to": 2464, "why": "a still hold on the rewound post" },
+    { "from": 2570, "to": 2676, "why": "a still hold on the author's screen" },
+    { "from": 2819, "to": 2881, "why": "the second scrub's middle, seen in the first" },
+    { "from": 3090, "to": 3225, "why": "a still hold after the joke is uncovered" }
+  ],
+  "17-console-slog": { "drop": "mostly typing, letter by letter" },
+  "18-present-for-you": [
+    { "from": 512, "to": 546, "why": "a still hold on the second post" },
+    { "from": 1106, "to": 1134, "why": "a still hold on the splat, the smoke gone" }
+  ],
+  "19-you-were-saying": [
+    { "from": 270, "to": 390, "why": "the first card typing its answer, a middle" },
+    { "from": 678, "to": 794, "why": "the second card typing its answer, a middle" },
+    { "from": 1207, "to": 1293, "why": "the author's hold wiping the answers, a middle" }
+  ],
+  "21-jimmy-wails": [
+    { "from": 456, "to": 540, "why": "a still hold on the three banners" }
+  ],
+  "22-graffiti": [
+    { "from": 148, "to": 178, "why": "a still between two tags" },
+    { "from": 344, "to": 386, "why": "a still between two tags" },
+    { "from": 450, "to": 478, "why": "a still between two tags" },
+    { "from": 542, "to": 568, "why": "a still on the full wall" },
+    { "from": 698, "to": 822, "why": "the scrawl half under foam; the hand is at the same place on both sides" },
+    { "from": 948, "to": 996, "why": "the foam popping after the scrub" },
+    { "from": 1085, "to": 1165, "why": "a still hold on the last tag" }
+  ],
+  "23-its-curtains": [
+    { "from": 12, "to": 272, "why": "the hand and the play form, seen in other scenes; it opens on the card landing" }
+  ],
+  "24-stick-around": [
+    { "from": 12, "to": 258, "why": "the hand and the play form, seen in other scenes; it opens on the card landing" },
+    { "from": 345, "to": 448, "why": "a still hold before the reader scrolls" },
+    { "from": 1055, "to": 1122, "why": "a still hold on the thread, the reader free" }
+  ],
+  "pile-up": [
+    { "from": 245, "to": 326, "why": "a still hold on the taped post" },
+    { "from": 1010, "to": 1046, "why": "a still hold on the folded thread" },
+    { "from": 1214, "to": 1242, "why": "plain static, before the first cartoon comes in" },
+    { "from": 1740, "to": 1768, "why": "plain static between the channels, no cartoon in it" },
+    { "from": 1914, "to": 2014, "why": "the last hunt: the curtain rolls by, no cartoon" },
+    { "from": 2146, "to": 2212, "why": "a still hold on the curtain before the drumroll" },
+    { "from": 2541, "to": 2829, "why": "Whoops!: the first strokes, seen; the hand is at the middle on both sides" },
+    { "from": 2885, "to": 3149, "why": "Whoops!: the middle of the work, seen; the hand goes on from the right" },
+    { "from": 3468, "to": 3720, "why": "Graffiti: from the blue scribble, scrubbed, to the red letter's last strokes" }
+  ]
+}

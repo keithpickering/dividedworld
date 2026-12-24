@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { JOIN, TARGET, duckSpans, formatLength, kept, loudnormFilter, parseLoudnorm, parseSilences, shortfall, soundPieces, timeline } from './edit-plan.mjs';
+import { JOIN, TARGET, duckSpans, formatLength, kept, loudnormFilter, parseLoudnorm, parseSilences, shortfall, shown, soundPieces, timeline } from './edit-plan.mjs';
 
 test('timeline: fractional fps lengths add up and the last start plus length is the deck', () => {
   const sheet = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
@@ -107,6 +107,7 @@ test('kept: a stretch outside its take, out of order, overlapping, empty, backwa
   refused([cut(5, undefined)], /01-whoops.*5 to undefined/u, /whole frames/u);
   refused([cut('5', 10)], /whole frames/u);
   refused([cut(0, 100)], /01-whoops/u, /leave nothing/u);
+  refused([null as unknown as { from: number, to: number }], /01-whoops.*whole frames/u);
   for (const cuts of [cut(1, 2), null, 'all']) refused(cuts as unknown as { from: number, to: number }[], /01-whoops.*not a list/u);
 });
 
@@ -118,6 +119,29 @@ test('timeline: the lengths and the starts count what is left after the cuts, a 
 
 test('timeline: cuts for a segment the sheet does not hold are refused by name, not ignored', () => {
   assert.throws(() => timeline([{ id: 'a' }], { a: { frames: 60, fps: 60 } }, { 'a-typo': [cut(1, 2)] }), /a-typo/u);
+});
+
+test('shown: a scene the list drops is left out, one with stretches or none stays, and the order is the sheet\'s', () => {
+  const sheet = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'end' }];
+  assert.deepEqual(shown(sheet, { b: { drop: 'nothing new to see' }, c: [cut(1, 2)] }), [{ id: 'a' }, { id: 'c' }, { id: 'end' }]);
+  assert.deepEqual(shown(sheet), sheet);
+  assert.throws(() => shown(sheet, { 'b-typo': { drop: 'nothing new to see' } }), /b-typo/u);
+  assert.throws(() => shown([{ id: 'a' }, { id: 'b' }], { a: { drop: 'one' }, b: { drop: 'two' } }), /drops every scene/u);
+});
+
+test('timeline: a dropped scene takes no time, needs no take, and the next one starts where it would have', () => {
+  const sheet = [{ id: 'a' }, { id: 'b' }, { id: 'end' }], takes = { a: { frames: 120, fps: 60 }, end: { frames: 60, fps: 60 } };
+  assert.deepEqual(timeline(sheet, takes, { b: { drop: 'nothing new to see' } }), [{ id: 'a', start: 0, length: 2 }, { id: 'end', start: 2, length: 1 }]);
+});
+
+test('a drop that does not say why is refused by name, not taken for a drop or for a whole take', () => {
+  for (const bad of [{}, { drop: '' }, { drop: '  ' }, { drop: true }]) {
+    assert.throws(() => timeline([{ id: 'a' }, { id: 'end' }], { a: { frames: 60, fps: 60 }, end: { frames: 60, fps: 60 } }, { a: bad as { drop: string } }), /"a".*"drop".*why/u);
+  }
+});
+
+test('a cut list that is not an object of scenes is refused by name', () => {
+  for (const bad of [null, [], [cut(1, 2)], 'all', 3]) assert.throws(() => shown([{ id: 'a' }], bad as unknown as Record<string, never>), /the cut list is not an object/u);
 });
 
 test('soundPieces: each join\'s two sides reach half the crossfade into what was left out, so the crossfaded whole is as long as the picture', () => {
@@ -132,13 +156,15 @@ test('the crossfade is no longer than a frame, so the shortest piece holds it wh
 
 const UI = 'instances/divided-world/ui/deck';
 const read = (file: string) => JSON.parse(readFileSync(`${UI}/${file}`, 'utf8'));
-for (const file of ['cuts-light.json', 'cuts-tight.json']) test(`${file}: its segments are the sheet's, its stretches stand in order, and each says why`, () => {
-  const ids = read('run-sheet.json').map((e: { id: string }) => e.id);
-  const cuts: Record<string, { from: number, to: number, why: string }[]> = read(file);
-  assert.ok(Object.keys(cuts).length > 0);
+for (const file of ['cuts-a.json', 'cuts-b.json']) test(`${file}: its segments are the sheet's, its stretches stand in order, each says why, and the pile-up and the end card stay`, () => {
+  const sheet: { id: string }[] = read('run-sheet.json');
+  const cuts: Record<string, { from: number, to: number, why: string }[] | { drop: string }> = read(file);
+  const left = shown(sheet, cuts).map((e) => e.id);
+  assert.deepEqual(left.slice(-2), ['pile-up', 'end']);
   for (const [id, list] of Object.entries(cuts)) {
-    assert.ok(ids.includes(id), `${id} is not in the sheet`);
-    assert.equal(kept(id, Number.MAX_SAFE_INTEGER, list).length, list.length + 1);
+    if (!Array.isArray(list)) { assert.ok(list.drop.length > 10, `${id}: no why`); continue; }
+    assert.ok(list.length > 0, `${id}: an empty list`);
+    kept(id, Number.MAX_SAFE_INTEGER, list);
     for (const c of list) assert.ok(c.why?.length > 10, `${id} ${c.from}: no why`);
   }
 });

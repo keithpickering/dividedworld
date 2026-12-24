@@ -10,9 +10,10 @@
  * and stops. MUSIC starts at 0, fades in over 0.5 s and out over the end card, and dips 8 dB wherever the game's sound is above
  * -50 dBFS (`silencedetect`, inverted by `duckSpans`); a track shorter than the deck is refused with `shortfall`'s message. The mix is
  * leveled by two-pass `loudnorm` to -14 LUFS integrated and -1 dBTP. The film is 1920 x 1080, 60 fps, H.264 and AAC at 48 kHz.
- * CUTS leave named stretches out of a take: `{ "<segment id>": [{ "from", "to", "why" }] }`, in the take's own frames, `from` the first one left out and `to` the
+ * CUTS leave scenes and stretches out of the film, and the takes and the sheet stay as they are. `{ "<segment id>": { "drop": "<why>" } }` leaves out the whole scene, whose
+ * take need not be there; removing its line puts it back. For stretches inside a take: `{ "<segment id>": [{ "from", "to", "why" }] }`, in the take's own frames, `from` the first one left out and `to` the
  * first one shown again (`instances/divided-world/ui/deck/cuts-*.json`). The picture jumps there, and the sound crosses over in 16 ms (`JOIN`) so that it does not
- * click. Every length above is the length after the cuts. With no `--cuts` every take is whole.
+ * click. Every length above is the length after the cuts. With no `--cuts` every scene is shown and every take is whole.
  * Pure arithmetic is in `edit-plan.mjs`; nothing runs ffmpeg unless this file is the command.
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -21,7 +22,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { duckExpression } from '../hype/edit-commentary.mjs';
 import { duration, expr, flag, run } from '../hype/cutting.mjs';
-import { JOIN, duckSpans, formatLength, kept, loudnormFilter, parseLoudnorm, parseSilences, shortfall, soundPieces, timeline } from './edit-plan.mjs';
+import { JOIN, duckSpans, formatLength, kept, loudnormFilter, parseLoudnorm, parseSilences, shortfall, shown, soundPieces, stretches, timeline } from './edit-plan.mjs';
 
 export const FPS = 60, RATE = 48000, FADE_IN = 0.5, SILENT_DB = -50, DUCK = { db: -8, attack: 0.15, release: 0.4 };
 
@@ -57,7 +58,7 @@ function main() {
   const MUSIC = flag('music', ''), OUT = flag('out', path.join('.runs', 'deck', 'effects-deck.mp4'));
   const sheet = JSON.parse(readFileSync(SHEET, 'utf8'));
   const lengthOnly = process.argv.includes('--length');
-  const takes = readTakes(DIR, sheet, !lengthOnly);
+  const takes = readTakes(DIR, shown(sheet, cuts), !lengthOnly);
   const tl = timeline(sheet, takes, cuts);
   const last = tl[tl.length - 1];
   if (!last) throw new Error('the run sheet is empty');
@@ -72,7 +73,10 @@ function main() {
 
   mkdirSync(path.dirname(OUT), { recursive: true });
   const work = mkdtempSync(path.join(path.dirname(OUT), '.edit-work-'));
-  const cutting = tl.map((t) => ({ ...t, ...takes[t.id], whole: !cuts[t.id]?.length, pieces: kept(t.id, takes[t.id].frames, cuts[t.id]) }));
+  const cutting = tl.map((t) => {
+    const out = stretches(t.id, cuts);
+    return { ...t, ...takes[t.id], whole: out.length === 0, pieces: kept(t.id, takes[t.id].frames, out) };
+  });
   try { film(cutting, last, length, DIR, MUSIC, OUT, work); } finally { rmSync(work, { recursive: true, force: true }); }
   console.log(`${OUT}: ${formatLength(length)}`);
 }
