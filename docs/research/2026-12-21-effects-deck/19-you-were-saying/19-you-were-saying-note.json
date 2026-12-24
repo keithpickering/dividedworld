@@ -1,11 +1,11 @@
 {
  "id": "19-you-were-saying",
  "seed": "19-you-were-saying",
- "frames": 1330,
+ "frames": 4203,
  "fps": 60,
- "length": 22.166666666666668,
- "peak": 0.6726,
- "wall": 1205.7,
+ "length": 70.05,
+ "peak": 0.673,
+ "wall": 1975.8,
  "stills": [
   {
    "n": 1,
@@ -27,15 +27,27 @@
   },
   {
    "n": 4,
-   "label": "the author's hold, part way through",
-   "t": 19.167,
+   "label": "Johnny's first stops in the middle of a word",
+   "t": 22.417,
    "file": ".runs/deck/stills/19-you-were-saying-4.png"
   },
   {
    "n": 5,
-   "label": "erased: the post is the author's again",
-   "t": 22.167,
+   "label": "the rant, its paragraph come round three times",
+   "t": 58.217,
    "file": ".runs/deck/stills/19-you-were-saying-5.png"
+  },
+  {
+   "n": 6,
+   "label": "the author's hold, part way through",
+   "t": 67.05,
+   "file": ".runs/deck/stills/19-you-were-saying-6.png"
+  },
+  {
+   "n": 7,
+   "label": "erased: the post is the author's again",
+   "t": 70.05,
+   "file": ".runs/deck/stills/19-you-were-saying-7.png"
   }
  ],
  "asserts": [
@@ -60,49 +72,74 @@
    "t": 14.567
   },
   {
-   "label": "the last landing is over",
+   "label": "no landing is left before the next card (00000000-0000-4000-a000-000000000013)",
    "ok": true,
    "t": 15.567
   },
   {
+   "label": "Johnny's words 1 have typed after the ones before",
+   "ok": true,
+   "t": 21.417
+  },
+  {
+   "label": "no landing is left before the next card (00000000-0000-4000-a000-000000000013)",
+   "ok": true,
+   "t": 22.417
+  },
+  {
+   "label": "Johnny's words 2 have typed after the ones before",
+   "ok": true,
+   "t": 57.217
+  },
+  {
+   "label": "the three plays on the short post read on from one another",
+   "ok": true,
+   "t": 58.217
+  },
+  {
+   "label": "the last landing is over",
+   "ok": true,
+   "t": 58.217
+  },
+  {
    "label": "the author's tail is whole on their post",
    "ok": true,
-   "t": 16.267
+   "t": 64.15
   },
   {
    "label": "the hold erases from the end",
    "ok": true,
-   "t": 17.167
+   "t": 65.05
   },
   {
    "label": "the hold is part way through (105 of 233 characters left)",
    "ok": true,
-   "t": 19.167
+   "t": 67.05
   },
   {
    "label": "the hold is part way through (12 of 233 characters left)",
    "ok": true,
-   "t": 19.167
+   "t": 67.05
   },
   {
    "label": "the tail is erased entirely and gone from the post",
    "ok": true,
-   "t": 21.167
+   "t": 69.05
   },
   {
    "label": "the author's clear is saved (the post's status says Erased.)",
    "ok": true,
-   "t": 21.167
+   "t": 69.05
   },
   {
    "label": "the label has been taken off before the end",
    "ok": true,
-   "t": 22.167
+   "t": 70.05
   },
   {
    "label": "the take has sound (peak 0.673)",
    "ok": true,
-   "t": 22.167
+   "t": 70.05
   }
  ],
  "errors": []
