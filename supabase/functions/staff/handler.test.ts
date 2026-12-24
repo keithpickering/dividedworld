@@ -61,6 +61,8 @@ test('staff: a good request runs the quizzes, then the concessions, then the fil
   for (const w of ['close_file', 'refund_stale_files']) assert.equal(safe(w), true, w);
   assert.deepEqual(d.built.map((b) => b.options.tiers), [TIERS]);
   assert.equal(d.built[0]!.options.fetch, d.deps.fetch);
+  assert.equal(d.built[0]!.options.oldVoice.window, dividedWorld.settings.oldVoiceWindow);
+  assert.ok(d.built[0]!.options.oldVoice.count('a few words') > 0);
 });
 
 test('staff: the log names an adoption file that failed or waits, and says nothing where none did', async (t) => {
@@ -177,6 +179,33 @@ test('staff: every job counts the run\'s time from the handler\'s start, so none
   assert.deepEqual([body.quizzes.quizzes, body.concessions.concessions, body.filings, body.banEntries.entries, body.apologies.apologies, body.owed.lines].map((l: any[]) => l.map((x) => x.status)), [['left'], ['left'], ['late'], ['waits'], ['waits'], ['waits']]);
   assert.ok(!d.calls.some((c) => ['mod_standing', 'claim_patrol', 'bank_quiz_for', 'post_ban_entry', 'rule_apology', 'pay_owed_line', 'file_visit'].includes(c.fn)), 'nothing is asked, paid, ruled or claimed');
   assert.equal(d.built[0]!.options.deadline, Date.parse(SLOT) + RUN_BUDGET_MS);
+});
+
+test('staff: the log names the apologies and the owed lines the run left, and not the ones it answered (#2602)', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  let now = Date.parse(SLOT);
+  t.mock.method(Date, 'now', () => now);
+  for (const spends of [0, RUN_BUDGET_MS]) {
+    warned.mock.resetCalls();
+    const d = fakeDeps((fn) => {
+      switch (fn) {
+        case 'pending_apologies': return [7, 8].map((n) => ({ apology: n, apology_act: `a-${n}`, staff: MOD, line: 'Ann was made Pariah on Games.', body: 'I am sorry.' }));
+        case 'owed_lines_due': return [{ id: 9, staff: MOD, line_key: 'moveMet', thread: 't-9', office: 'mod', cause_act: 'a-9', facts: {} }];
+        case 'mod_standing': return { office: 'mod', allowance: 0, order: null, beat: [] };
+        case 'judgment_load_today': return 1_000_000;
+        default: return /^refund_|_today$/.test(fn) ? 0 : [];
+      }
+    });
+    // The first apology's call spends the run's time, or none of it.
+    const answers = { chat: async (r: { duty: string }) => { if (r.duty === 'apologyJudge') now += spends; return { value: r.duty === 'apologyJudge' ? { verdict: 'accepted', ruling: 'Fine.' } : { line: 'Done.' }, trims: [] }; } };
+    const res = await handle(post({ slot: SLOT }), { ...d.deps, models: (() => answers) as unknown as typeof d.deps.models });
+    const said = (await res.json()) as any;
+    assert.deepEqual(said.apologies.apologies.map((a: any) => a.status), spends ? ['accepted', 'waits'] : ['accepted', 'accepted']);
+    assert.deepEqual(warned.mock.calls.map((c) => c.arguments), spends ? [
+      ['apologies returned, left or trimmed', SLOT, JSON.stringify([said.apologies.apologies[1]])],
+      ['owed lines paid from stock, left, failed or trimmed', SLOT, JSON.stringify(said.owed.lines)],
+    ] : []);
+  }
 });
 
 test('staff: a throw is a 500 naming the slot and nothing else', async () => {

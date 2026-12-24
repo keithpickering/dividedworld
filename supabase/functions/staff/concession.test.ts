@@ -245,7 +245,7 @@ test('a talk-down the run has no room to ask for is left pending, with no call a
   let now = RUN_BUDGET_MS - CALL_ROOM_MS;
   const m = fakeModels(() => { now++; return { concession: 'Fine.' }; });
   const out = await runConcessions(d.db, m.models, bribe, SLOT, () => now, 0);
-  assert.deepEqual(out.concessions.map((c) => [c.visit, c.status, c.why, c.calls]), [[V1, 'posted', undefined, 1], [V2, 'left', 'the run\'s time was spent', 0]]);
+  assert.deepEqual(out.concessions.map((c) => [c.visit, c.status, c.why, c.trims, c.calls]), [[V1, 'posted', undefined, [], 1], [V2, 'left', 'the run\'s time was spent', [], 0]]);
   assert.equal(m.chats.length, 1);
   assert.equal(d.count('post_visit_concession'), 1);
 });
