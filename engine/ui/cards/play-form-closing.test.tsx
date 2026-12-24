@@ -88,13 +88,14 @@ async function open(w: World, key: string, on: Id, more: Partial<PlayTarget> = {
   const post = (await w.fake.act(on))!;
   plays.add((await w.fake.postPlays([on])).plays);
   const onPlayed = vi.fn();
+  const onClose = vi.fn();
   const board = (await w.fake.thread(w.thread))!.board;
   const target: PlayTarget = { post, board, title: 'a thread', author: 'Gloomba', to: `/t/${w.thread}`, plays, know: async () => {}, ...more };
-  renderIn(w.fake, <PlayForm card={key} target={target} faceDown={faceDown} onClose={() => {}} onPlayed={onPlayed} />, { path: `/t/${w.thread}`, instance, cards, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+  renderIn(w.fake, <PlayForm card={key} target={target} faceDown={faceDown} onClose={onClose} onPlayed={onPlayed} />, { path: `/t/${w.thread}`, instance, cards, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
   const dialog = await screen.findByRole('dialog', { name: rules.find((r) => r.key === key)!.name });
   const button = await within(dialog).findByRole('button', { name: /^(?:Play|Set face down) as Pipewrench$/u });
   await waitFor(() => { if (more.reach?.reach !== 'board' && key !== 'clock' && key !== 'cutter') expect(button).toBeEnabled(); });
-  return { dialog, button, plays, onPlayed, board, user: userEvent.setup() };
+  return { dialog, button, plays, onPlayed, onClose, board, user: userEvent.setup() };
 }
 
 /** What the form draws, as a reader sees it: its words, its field values, and which of its controls can be pressed. */
@@ -184,13 +185,15 @@ describe('a play that goes through: the form shows to its last frame what it sho
 
   test('a play whose answer was lost, found on the post by the read after it', async () => {
     const w = world();
-    const { dialog, button, onPlayed, user } = await open(w, 'tap', w.theirs);
+    const { dialog, button, onPlayed, onClose, user } = await open(w, 'tap', w.theirs);
     const real = w.fake.playCard.bind(w.fake);
     vi.spyOn(w.fake, 'playCard').mockImplementationOnce(async (...args) => { await real(...args); throw new Error('lost'); });
     const pressed = drawn(dialog);
     const stop = watch(dialog);
     await user.click(button);
-    await waitFor(() => expect(onPlayed).toHaveBeenCalledTimes(1));
+    /* It closes as one that may not have landed (#2584). */
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(onPlayed).not.toHaveBeenCalled();
     await act(async () => {});
     expectStill(stop(), pressed);
   });

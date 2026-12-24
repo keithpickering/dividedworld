@@ -22,14 +22,15 @@
  *
  * A play is not sent twice. An answer that never came back may have gone through, so the form reads
  * the wallet, the hand and the post again, and only if the play is still not on the post does it
- * offer to play again, in so many words ("Play again anyway").
+ * offer to play again, in so many words ("Play again anyway"). A play it finds there may be this one or another of the player's, which nothing on
+ * the post tells apart, so the form closes and the page's notice says to look (issue #2584).
  *
  * From the press of Play the form holds still what a play changes (`useStill`: the post, its plays, the wallet): its own play is on the target
  * before the form is gone, and a form that read it then would say the card cannot land there and price it a second time (issue #2544). A form
  * that goes on (a refusal, a caught cast, an answer that never came) lets go and reads them as they are now.
  *
  * What a form held when its play failed after it was left is kept (left-form.ts, issue #2584), and the next form of that card on that target, for the same account and mask, opens with it
- * and says so in one line with a Clear beside it. While it stands in the form it is a draft: what the player changes is kept, as in the reply box, until the play lands or they clear it.
+ * and says so in one line with a Clear beside it. While it stands in the form it is a draft: what the player changes is kept, as in the reply box, until an answer says it landed or they clear it.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useIsPresent } from 'motion/react';
@@ -65,8 +66,7 @@ import { effectCards, livePlays, readEffects, stackPlays, usePlays } from './pla
 import { usePostVersion } from './tails.ts';
 import { RewindPoints } from './RewindPoints.tsx';
 import { useStill } from './still.ts';
-import { anotherSent, asItFits, clearLeft, doubtAfter, doubtIn, doubtLess, holds, landedSince, leftKey, notTheOne, readLeft, sameSettings, saysOf, wentWith, writeLeft, type Doubt, type LeftForm } from './left-form.ts';
-import { answerPlay, isKnown, knowPlay, losePlay, othersThan, sendPlay, type Press } from './sent-plays.ts';
+import { asItFits, clearLeft, holds, leftKey, readLeft, sameSettings, saysOf, writeLeft, type LeftForm } from './left-form.ts';
 import { backWords, whereOf, type PlayFailure } from './left-words.ts';
 import type { PlayTarget } from './play.tsx';
 import { conditionWords, countOf, fieldOfRefusal, noConditions, SetConditions, whenOf, type ConditionsDraft, type Field, type Problems } from './SetConditions.tsx';
@@ -85,9 +85,9 @@ export interface PlayFormProps {
   readonly faceDown?: boolean;
   /** The player picked Play it now (false) or Set face down (true). */
   readonly onChoose?: (faceDown: boolean) => void;
-  /** The play is over but the form stays (a cast a trap caught, whose reply is still in the editor): what `onPlayed` does for the screen, short of closing. */
+  /** The play is over, but the form stays (a cast a trap caught, whose reply is still in the editor) or closes by `onClose` (one found with its answer lost): what `onPlayed` does for the screen, short of closing and of saying it was played. */
   readonly onSpent?: () => void;
-  /** The play did not land and the form had been left when that was known, so the form could not say it (left-words.ts); with what is to be kept of what the form held, null where the player cleared it meanwhile, and the key it is kept under (left-form.ts). */
+  /** The play did not land, or is not known to have, and the form is gone or going, so it cannot say it (left-words.ts); with what is to be kept of what the form held, null where the player cleared it meanwhile, and the key it is kept under (left-form.ts). */
   readonly onUntold?: (failure: PlayFailure, key: string, held: LeftForm | null) => void;
   /** What was kept under this key is gone: its play landed, or the player cleared it. */
   readonly onForgot?: (key: string) => void;
@@ -101,11 +101,6 @@ const PRESENT_ON_STAFF = "a present is left on a player's post, since only its a
 
 /** Where the message's counter starts to speak: its last stretch before the limit. */
 const MESSAGE_NEAR = MESSAGE_MOST - 20;
-
-/** What a play is told apart by on its target: a card back names no card. */
-const whatOf = (mask: Id, on: Id, card: string, faceDown: boolean): string => `${mask}:${on}:${faceDown ? '' : card}`;
-/** What a play carried, its card with it, which a back does not show. */
-const carriedBy = (card: string, said: string): string => `${card}:${said}`;
 
 export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown = false, onChoose, onSpent, onUntold, onForgot }: PlayFormProps) {
   const { api, instance, settings: screen, ui, chance } = useKayfa();
@@ -128,10 +123,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     const author = signedIn.actingCharacters.find((c) => target.reach === undefined && c.id === target.post?.character)?.id;
     for (const mask of new Set([signedIn.hudCharacter?.id, author])) {
       const key = mask === undefined ? '' : leftKey(own, mask, card, on);
-      const read = mask === undefined ? null : readLeft(key);
-      const form = read && { ...read, doubt: doubtLess(read.doubt, othersThan(target.plays, key)) };
+      const form = mask === undefined ? null : readLeft(key);
       if (!form || (mask !== signedIn.hudCharacter?.id && !form.faceDown)) continue;
-      if (wentWith(form, plays, card0, mask!)) return { key, mask: mask!, form: null };
       const now = api.now();
       const effects = ownEffects(livePlays(stackPlays(plays, now), now).filter((p) => !p.caught));
       return { key, mask: mask!, form: asItFits(card0, form, { cards: instance.cards, settings: instance.settings, held: signedIn.cards, target: to, effects, now: new Date(now) }) };
@@ -141,7 +134,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const back = kept?.form ?? null;
   /* Whether what was kept stands in the form: from the opening until the player clears it. */
   const [restored, setRestored] = useState(back !== null);
-  const [doubt, setDoubt] = useState(back?.doubt ?? null);
+  const [unheard, setUnheard] = useState(back?.unheard ?? []);
   const [config, setConfig] = useState<Readonly<Record<string, unknown>> | undefined>(back?.config);
   /* The settings as they stand, and as the form opened with them once the card's own form had put its defaults in: only what differs from those was chosen by the player. */
   const configNow = useRef(config);
@@ -351,22 +344,14 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const opened = cleared === 0 && back?.config !== undefined ? back.configAtOpen : configAtOpen.current;
   const configChosen = config !== undefined && !sameSettings(config, opened);
   const faceDownNow = setting || down;
-  /* A play answered for in another form is not the one in doubt here. */
-  const othersHere = kept ? othersThan(target.plays, kept.key).join(' ') : '';
-  const inDoubt = useMemo(() => doubtLess(doubt, othersHere === '' ? [] : othersHere.split(' ')), [doubt, othersHere]);
-  const holding = useMemo((): LeftForm => ({ message, reply, ...(configChosen ? { config, ...(opened ? { configAtOpen: opened } : {}) } : {}), gift, when: draft, thread: picked ?? null, faceDown: faceDownNow, doubt: inDoubt }), [message, reply, configChosen, config, opened, gift, draft, picked, faceDownNow, inDoubt]);
+  const holding = useMemo((): LeftForm => ({ message, reply, ...(configChosen ? { config, ...(opened ? { configAtOpen: opened } : {}) } : {}), gift, when: draft, thread: picked ?? null, faceDown: faceDownNow, unheard }), [message, reply, configChosen, config, opened, gift, draft, picked, faceDownNow, unheard]);
   const holdingNow = useRef(holding);
   holdingNow.current = holding;
-  /* The play in doubt came to the target while this form was open. */
-  const cameAfterAll = restored && back !== null && rules !== undefined && landedSince({ ...back, doubt: inDoubt }, homePlays.plays, rules, kept!.mask);
   /* Whether what was put back is still this form's to keep. */
   const keeping = useRef(back !== null);
-  /* What was put back is being played again: until the answer comes that play is in doubt, for a page left meanwhile and for a form opened beside it. `press` and `sent` are the last press and what it carried. */
-  const pressed = useRef<Doubt | null>(null);
+  /* The last press, and what it carried. */
   const press = useRef('');
   const sent = useRef('');
-  /* Another card's Set was in doubt here as this one went out, and a back names no card. */
-  const besides = useRef(false);
   const forgotten = useRef(onForgot);
   forgotten.current = onForgot;
   const forget = useCallback(() => {
@@ -375,45 +360,33 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     clearLeft(kept.key);
     forgotten.current?.(kept.key);
   }, [kept]);
-  /* What was kept is a draft while it stands in the form: a change is kept as it is made. What landed as it stands, or no longer fits at all, is let go. Emptied by hand, or let go in another tab (its play landed there, or the account signed out), it is over, and the form is as any other. */
-  const wentToo = cameAfterAll && saysOf(holding) === inDoubt?.said;
+  /* What was kept is a draft while it stands in the form: a change is kept as it is made. What no longer fits at all is let go. Emptied by hand, or let go in another tab (its play landed there, or the account signed out), it is over, and the form is as any other. */
   useEffect(() => {
-    if (kept !== null && (kept.form === null || wentToo)) { forget(); return; }
+    if (kept !== null && kept.form === null) { forget(); return; }
     if (kept === null || !keeping.current) return;
     if (!holds(holding)) { forget(); setRestored(false); return; }
-    if (readLeft(kept.key) === null) { keeping.current = false; return; }
-    if (!writeLeft(kept.key, { ...holding, doubt: pressed.current ?? holding.doubt })) forgotten.current?.(kept.key);
-  }, [kept, wentToo, holding, forget]);
-  /** Marks what was put back as being played again, or (null) as answered, unless it was played once more since from a form opened beside this one. */
-  const mark = (now: Doubt | null) => {
-    const was = pressed.current;
-    pressed.current = now;
-    const draft = keeping.current && kept !== null ? readLeft(kept.key) : null;
-    if (draft === null || (now === null && draft.doubt?.press !== press.current)) return;
-    const doubt = now ?? older(kept!.mask);
-    /* Another play that says something else went out since that press (`anotherSent`): the older one can no more be told from it. */
-    const unsure = now === null && doubt !== null && was !== null && was.said !== null && draft.doubt?.said === null;
-    writeLeft(kept!.key, { ...draft, doubt: unsure ? { ...doubt, said: null } : doubt });
-  };
-  /* The doubt there was before the last press, once that play is answered. */
-  const older = (by: Id): Doubt | null => (rules ? doubtAfter(asItWas(by, true), target.plays.get(home).plays, rules, by) : null);
-  /* The form with the doubt that stood before the last press: its own, or that of what is kept here since it opened (`same`: only where that says the same), less any play answered for elsewhere. */
-  const asItWas = (by: Id, same: boolean): LeftForm => {
+    const draft = readLeft(kept.key);
+    if (draft === null) { keeping.current = false; return; }
+    /* Which presses of it are unanswered is the draft's to say: a form opened beside this one may have played it too. */
+    if (!writeLeft(kept.key, { ...holding, unheard: draft.unheard })) forgotten.current?.(kept.key);
+  }, [kept, holding, forget]);
+  /** What is kept here holds what this press carries, put back in this form or left by another that says the same: until the answer comes the press may land, for a page left meanwhile and for a form opened beside it. */
+  const waiting = (by: Id) => {
     const key = leftKey(account ?? '', by, card, home);
-    const now = holdingNow.current;
-    const there = keeping.current ? null : readLeft(key);
-    return { ...now, doubt: doubtLess(now.doubt ?? (there !== null && (!same || saysOf(there) === saysOf(now)) ? there.doubt : null), othersThan(target.plays, key)) };
+    const draft = readLeft(key);
+    if (draft !== null && (keeping.current || saysOf(draft) === sent.current)) writeLeft(key, { ...draft, unheard: [...draft.unheard, press.current] });
   };
-  /* The doubt in the last press, as things stand now. */
-  const doubtNow = (by: Id, out: Press): Doubt => {
-    const doubt = doubtIn(asItWas(by, false), sent.current, press.current, target.plays.get(home).plays, rules!, by);
-    return besides.current || out.rivals.size > 0 ? { ...doubt, said: null } : doubt;
+  /** The last press was answered, so nothing of it is left to turn up. */
+  const answered = (by: Id) => {
+    const key = leftKey(account ?? '', by, card, home);
+    const draft = readLeft(key);
+    if (draft !== null) writeLeft(key, { ...draft, unheard: draft.unheard.filter((p) => p !== press.current) });
   };
   /* Empties the form of everything the player put in. How it is played (now, or face down) stays. */
   const empty = useCallback(() => {
     keeping.current = false;
     setRestored(false);
-    setDoubt(null);
+    setUnheard([]);
     configNow.current = undefined;
     setConfig(undefined);
     setGift(null);
@@ -534,31 +507,33 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   /* Set where the form goes on to close (`onPlayed`): the hold then lasts until the form is gone. */
   const closing = useRef(false);
 
-  /* The play is on the target: what is kept here and says what it carried went with it. What was put back in this form and changed since, in one opened beside it, stays, and so do words another form left. */
-  const wentThrough = (play: Id, by: Id) => {
+  /* The answer says the play landed: what is kept here and says what it carried went with it. What was put back in this form and changed since, in one opened beside it, stays, and so do words another form left. */
+  const wentThrough = (by: Id) => {
     const key = leftKey(account ?? '', by, card, home);
     const draft = readLeft(key);
-    const went = draft !== null && saysOf(draft) === sent.current;
-    const changed = keeping.current && draft !== null && !went ? key : null;
-    /* A play of the draft put back here, or of one that says the same, is that draft's: a form open with it is still told that it landed. */
-    knowPlay(target.plays, play, keeping.current || went ? key : null);
-    if (went) { clearLeft(key); forgotten.current?.(key); }
-    if (changed === null) keeping.current = false;
-    notTheOne(account ?? '', by, home, play, changed);
+    if (draft === null || saysOf(draft) !== sent.current) { answered(by); return; }
+    clearLeft(key);
+    forgotten.current?.(key);
+    keeping.current = false;
   };
-  /* The play did not land and the form is gone: what it held is kept for the next one. What was put back is taken as its draft has it, which a form opened beside this one may have changed, or cleared. `lost` is the doubt where its answer never came. */
-  const untold = (failure: PlayFailure, by: Id, lost: Doubt | null) => {
-    const draft = keeping.current && kept !== null;
-    const held = draft ? readLeft(kept.key) : holdingNow.current;
-    onUntold?.(failure, leftKey(account ?? '', by, card, home), held === null ? null : { ...held, faceDown: setting, doubt: draft && held.doubt && held.doubt.press !== press.current ? held.doubt : lost ?? older(by) });
+  /* The play did not land, or is not known to have, and the form is gone or going: what it held is kept for the next one. What was put back is taken as its draft has it, which a form opened beside this one may have changed, or cleared. */
+  const untold = (failure: PlayFailure, by: Id) => {
+    const key = leftKey(account ?? '', by, card, home);
+    const there = readLeft(key);
+    const own = keeping.current && kept !== null;
+    const held = own ? there : holdingNow.current;
+    /* Words another form left that say the same are these: what may have landed of them still may. */
+    const theirs = !own && held !== null && there !== null && saysOf(there) === saysOf(held) ? there.unheard : [];
+    const lost = failure.how === 'unanswered' ? [press.current] : [];
+    onUntold?.(failure, key, held === null ? null : { ...held, faceDown: setting, unheard: [...new Set([...held.unheard, ...theirs, ...lost])] });
     /* What is kept is the next form's from here: this one, on its way out, writes no more to it. */
     keeping.current = false;
   };
   /* A cast a trap caught wrote no reply: the form stays to say so, with the words still in the editor, and Close is its way out. */
-  const trapped = (play: Id, by: Id) => { knowPlay(target.plays, play, null); mark(null); setCaught(true); setWasCaught(true); setSpent(true); onSpent?.(); if (left()) untold({ how: 'caught' }, by, null); };
+  const trapped = (by: Id) => { answered(by); setCaught(true); setWasCaught(true); setSpent(true); onSpent?.(); if (left()) untold({ how: 'caught' }, by); };
   const landed = async (act: Act, by: Id) => {
     const unposted = replying && typeof act.payload.caught === 'string';
-    if (!unposted) wentThrough(act.id, by);
+    if (!unposted) wentThrough(by);
     /* The caster is named before the tag is drawn: a player's character may never have posted in this thread. */
     await target.know([act.character]);
     if (accountNow.current !== account) return;
@@ -571,7 +546,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     if (act.kind === 'set') target.plays.setFaces(await api.myFaceDown([act.id]).catch(() => ({})));
     await player.refresh();
     if (accountNow.current !== account) return;
-    if (unposted) { trapped(act.id, by); return; }
+    if (unposted) { trapped(by); return; }
     closing.current = true;
     onPlayed();
   };
@@ -590,44 +565,34 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     return acts;
   };
   const verb = setting ? 'Set' : how === 'use' ? 'Use' : 'Play';
-  const look = async (words: string | null, before: ReadonlySet<Id>, character: Id, out: Press) => {
+  const look = async (words: string | null, before: ReadonlySet<Id>, character: Id) => {
     let looked = true;
     let readActs: readonly Act[] = [];
     try { readActs = await read(true); } catch { looked = false; }
     if (accountNow.current !== account) return;
-    /* A Set comes back as a card back, which names no card: the new back by this character is it. */
-    const found = target.plays.get(home).plays.find((p) => !before.has(p.id) && !isKnown(target.plays, p.id) && (setting ? p.faceDown === true : p.card === card) && p.caster === character);
-    /* It may be an earlier play, or another form's, that carried something else: nothing says which, so what this one held is kept, and the form closes on the notice that says to look there. */
-    if (found && (pressed.current?.said === null || out.rivals.size > 0)) {
-      const unsure: Doubt = { ...pressed.current!, said: null };
-      const gone = left();
-      losePlay(target.plays, out, unsure.plays);
-      setDoubt(unsure);
-      untold({ how: 'unanswered', looked: null, why: words === null || words === LOST_ANSWER ? null : sentence(words, names) }, character, unsure);
-      if (!gone) { closing.current = true; onClose(); }
-      return;
-    }
+    const why = words === null || words === LOST_ANSWER ? null : sentence(words, names);
+    /* A Set comes back as a card back, which names no card: a new back by this character may be it. */
+    const found = target.plays.get(home).plays.find((p) => !before.has(p.id) && (setting ? p.faceDown === true : p.card === card) && p.caster === character);
+    /* It may be this play, or one of another form's, tab's or press's: nothing on the target says which. So it is not said to have landed: what the form held is kept, and the form closes on the notice that says to look there. */
     if (found) {
-      answerPlay(target.plays, out);
-      const unposted = replying && !setting && found.caught !== undefined;
-      if (!unposted) wentThrough(found.id, character);
-      /* The caster's own play is found: it lands at once on the post they pressed it on, as an answer that came would have it (`landed`), and the page is first brought to the post. Only this play is the caster's: the others the read returned are anyone's, and keep the framed rule. */
-      const pressed = target.post?.id;
+      /* Whichever it is, it is the caster's own: it lands at once on the post they pressed it on, as an answer that came would have it (`landed`), and the page is first brought to the post. The others the read returned are anyone's, and keep the framed rule. */
+      const on = target.post?.id;
       const own = readActs.find((a) => a.id === found.id);
-      if (pressed !== undefined && own) landOwn([own], pressed);
-      if (unposted) { trapped(found.id, character); return; }
+      if (on !== undefined && own) landOwn([own], on);
       /* A card that replies drew its reply with the play, and the answer that would have carried it was lost: the thread reads the post's page again so the reply is drawn under it. */
       if (replying && !setting && post) { try { await target.reread?.(post.id); } catch { /* the thread's own next read draws it */ } }
       if (accountNow.current !== account) return;
+      const gone = left();
+      /* The card is put down, as after any play that is there: playing it again takes picking it up. */
+      onSpent?.();
+      untold({ how: 'unanswered', looked: null, why }, character);
       closing.current = true;
-      onPlayed(); return;
+      if (!gone) onClose();
+      return;
     }
     setAgain(true);
-    const there = doubtNow(character, out);
-    losePlay(target.plays, out, there.plays);
-    setDoubt(there);
-    pressed.current = null;
-    if (left()) untold({ how: 'unanswered', looked, why: words === null || words === LOST_ANSWER ? null : sentence(words, names) }, character, there);
+    setUnheard((was) => [...was, press.current]);
+    if (left()) untold({ how: 'unanswered', looked, why }, character);
     setRefusal(`${words === null ? 'No answer came back.' : sentence(words, names)} ${looked ? `Your play is not on the ${beyond?.reach ?? 'post'} yet.` : `The ${beyond?.reach ?? 'post'} could not be checked for it.`} Press “${verb} again anyway” to ${verb.toLowerCase()} it again.`);
   };
 
@@ -637,8 +602,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     const said = setting ? { ok: true as const, value: '' } : casterMessage(message);
     if (!said.ok) { setRefusal(sentence(said.why, names)); return; }
     /* Every play there, those that are over with them: the read after a lost answer brings them all. */
-    const there = target.plays.get(home).plays;
-    const before = new Set(there.map((p) => p.id));
+    const before = new Set(target.plays.get(home).plays.map((p) => p.id));
     setBusy(true);
     setRefusal(null);
     setPlaced(null);
@@ -649,9 +613,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     sent.current = saysOf(holdingNow.current);
     press.current = String(chance.random());
     const by = (setting ? setter : hud).id;
-    const out = sendPlay(target.plays, whatOf(by, home, card, setting), carriedBy(card, sent.current), (lostWith) => landedSince({ ...holdingNow.current, faceDown: setting, doubt: doubtLess({ plays: lostWith, said: null, press: '' }, othersThan(target.plays, '')) }, there, rules, by));
-    besides.current = anotherSent(account ?? '', by, home, { card, said: sent.current, faceDown: setting }, there, instance.cards);
-    mark(doubtNow(by, out));
+    waiting(by);
     try {
       let answer;
       try {
@@ -663,14 +625,13 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
           : replying ? await api.playCard(card, hud.id, post!.id, config ?? {}, message, undefined, undefined, undefined, { body: reply, ...(framingArgs(reply).length > 0 ? { framing: framingArgs(reply)[0] } : {}) })
           : gift !== null && rules.wraps === true ? await api.playCard(card, hud.id, post!.id, config ?? {}, message, undefined, undefined, undefined, undefined, undefined, gift)
           : await api.playCard(card, hud.id, post!.id, config ?? {}, message);
-      } catch { await look(null, before, by, out); return; }
-      if (answer.ok || !answer.uncertain) answerPlay(target.plays, out);
+      } catch { await look(null, before, by); return; }
       if (accountNow.current !== account) return;
       if (answer.ok) await landed(answer.value, by);
-      else if (answer.uncertain) await look(answer.error, before, by, out);
+      else if (answer.uncertain) await look(answer.error, before, by);
       else {
         still.current = false;
-        mark(null);
+        answered(by);
         /* Judged as the refusal comes: a player who saw it and then left has been told. */
         const gone = left();
         /* A refusal that belongs to a condition stands beside its field, which takes the focus; any other is the form's alert. */
@@ -683,7 +644,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
         /* The post may have changed under the play (a fourth Whoops! landed first): read its plays again so this form and the post stop offering it. */
         try { await read(); } catch { /* the refusal stands; the next read is the live one */ }
         /* After the read, so whether the card is still held is known. */
-        if (gone) untold({ how: 'refused', why: sentence(answer.error, names) }, by, null);
+        if (gone) untold({ how: 'refused', why: sentence(answer.error, names) }, by);
       }
     } finally {
       /* A form that closes stays busy, so a press as it goes never plays a second card. */
@@ -737,7 +698,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
           </p>
           {isBack && (
             <div className="kb-play-back">
-              <p className="kb-play-sets" id={`${id}-back`} role="status" aria-label="What is back">{backWords(whereOf(target), cameAfterAll && inDoubt?.said !== null ? 'landed' : doubt !== null ? 'unsure' : 'failed')}</p>
+              <p className="kb-play-sets" id={`${id}-back`} role="status" aria-label="What is back">{backWords(whereOf(target), unheard.length > 0)}</p>
               <GlassButton size="s" disabled={busy} onClick={clear}>Clear</GlassButton>
             </div>
           )}

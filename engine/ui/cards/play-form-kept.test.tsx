@@ -116,7 +116,7 @@ function caughtUnheard(p: Page) {
 
 /** Presses Play with the answer held, leaves the form, does `between`, and then gives the answer. What it returns lands a play that was never answered and not found. */
 async function playAndLeave(p: Page, form: Form, end: End, between?: () => Promise<void>) {
-  const button = form.getByRole('button', { name: /^(?:Play|Set face down)/u, description: '' });
+  const button = form.getByRole('button', { name: /^(?:Play|Set face down|Set again)/u, description: '' });
   await waitFor(() => expect(button).toBeEnabled());
   const verb = button.textContent!.startsWith('Set') ? 'setCard' : 'playCard';
   const real = p.fake[verb].bind(p.fake) as (...args: unknown[]) => Promise<Answer<Act>>;
@@ -141,6 +141,18 @@ const detail = () => screen.queryAllByRole('article').map((n) => n.querySelector
 const played = () => screen.getByRole('status', { name: 'Playing a card', hidden: true }).textContent;
 const drafts = () => Object.keys(localStorage).filter((k) => k.startsWith('kb-draft:'));
 const BACK = 'What you filled in last time is back.';
+const MAY = `${BACK} Look on Gloomba's post #1 first: that play may have landed.`;
+const KEPT = 'What you filled in is kept. Look on Gloomba\'s post #1 first: that play may have landed.';
+const CAUGHT = 'It did nothing, and it cost you the card. Your reply was not posted, but what you filled in is kept.';
+
+const press = (p: Page, form: Form) => p.user.click(form.getByRole('button', { name: /^Play (?:as|again anyway)/u }));
+const gone = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+/** The next play lands, or never reaches the server, with its answer lost; the post cannot be read for it where `unread`. */
+function loseNext(p: Page, lands: boolean, unread: boolean) {
+  const real = p.fake.playCard.bind(p.fake);
+  vi.spyOn(p.fake, 'playCard').mockImplementationOnce(async (...args) => { if (lands) expect((await real(...args)).ok).toBe(true); throw new Error('lost'); });
+  if (unread) vi.spyOn(p.fake, 'postPlays').mockRejectedValueOnce(new Error('lost'));
+}
 
 describe('what a left form held is back in the next one', () => {
   test('refused: the message, in one line with its Clear, read out with the form, and the notice says it is kept', async () => {
@@ -161,11 +173,11 @@ describe('what a left form held is back in the next one', () => {
     const first = await open(p, 'cutter', 'theirs');
     await p.user.type(first.getByRole('textbox', { name: 'Your reply' }), 'Excuse me.');
     await playAndLeave(p, first, end);
-    expect(detail()).toEqual(['It did nothing, and it cost you the card. Your reply was not posted, but what you filled in is kept.']);
+    expect(detail()).toEqual([end === 'caught' ? CAUGHT : KEPT]);
     expect(played()).not.toMatch(/Played/u);
     const next = await open(p, 'cutter', 'theirs');
     expect(next.getByRole('textbox', { name: 'Your reply' })).toHaveValue('Excuse me.');
-    expect(back(next)).toBe(BACK);
+    expect(back(next)).toBe(end === 'caught' ? BACK : MAY);
   });
 
   test.each<End>(['caught', 'caught, its answer lost'])('a reply that was back is played again and %s: it is still kept', async (end) => {
@@ -174,13 +186,13 @@ describe('what a left form held is back in the next one', () => {
     await p.user.type(first.getByRole('textbox', { name: 'Your reply' }), 'Excuse me.');
     await playAndLeave(p, first, 'refused');
     await playAndLeave(p, await open(p, 'cutter', 'theirs'), end);
-    expect(detail().at(-1)).toBe('It did nothing, and it cost you the card. Your reply was not posted, but what you filled in is kept.');
+    expect(detail().at(-1)).toBe(end === 'caught' ? CAUGHT : KEPT);
     const next = await open(p, 'cutter', 'theirs');
     expect(next.getByRole('textbox', { name: 'Your reply' })).toHaveValue('Excuse me.');
-    expect(back(next)).toBe(BACK);
+    expect(back(next)).toBe(end === 'caught' ? BACK : MAY);
   });
 
-  test('caught, its answer lost, and the form still open: it says so there, with the reply in it, and what was back is still kept', async () => {
+  test('caught, its answer lost, and the form still open: it closes on the notice that says to look, and what was back is still kept', async () => {
     const p = await page();
     const first = await open(p, 'cutter', 'theirs');
     await p.user.type(first.getByRole('textbox', { name: 'Your reply' }), 'Excuse me.');
@@ -190,12 +202,9 @@ describe('what a left form held is back in the next one', () => {
     caughtUnheard(p);
     vi.spyOn(p.fake, 'playCard').mockImplementationOnce(async (...args) => { await real(...args); throw new Error('lost'); });
     await p.user.click(next.getByRole('button', { name: 'Play as Pipewrench' }));
-    await waitFor(() => expect(next.getByRole('status', { name: 'What came of the play' })).toHaveTextContent('Caught by a trap. It did nothing. Your reply was not posted.'));
-    await settle();
-    expect(screen.getByRole('dialog', { name: 'Cutter' })).toBeVisible();
-    expect(next.getByRole('textbox', { name: 'Your reply' })).toHaveValue('Excuse me.');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(detail().at(-1)).toBe(KEPT);
     expect(played()).not.toMatch(/Played/u);
-    expect(back(next)).toBe(BACK);
     expect(drafts()).toHaveLength(1);
   });
 
@@ -456,15 +465,41 @@ describe('its ways out', () => {
     expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('');
   });
 
-  test('its play lands with its answer lost, and is found there', async () => {
+  test('its play lands with its answer lost: it is kept, and is in the next form until a play of it is answered', async () => {
     const { p } = await left();
+    loseNext(p, true, false);
+    await press(p, await open(p, 'ink', 'theirs'));
+    await gone();
+    expect(detail().at(-1)).toBe(KEPT);
+    expect(played()).not.toMatch(/^Played/u);
     const next = await open(p, 'ink', 'theirs');
-    const real = p.fake.playCard.bind(p.fake);
-    vi.spyOn(p.fake, 'playCard').mockImplementationOnce(async (...args) => { expect((await real(...args)).ok).toBe(true); throw new Error('lost'); });
-    await p.user.click(next.getByRole('button', { name: 'Play as Pipewrench' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(message(next)).toHaveValue('nice try');
+    expect(back(next)).toBe(MAY);
+    await press(p, next);
+    await gone();
+    expect(played()).toMatch(/^Played Ink/u);
     expect(drafts()).toEqual([]);
+  });
+
+  test.each(['Clear', 'by hand'])('nor is it a trap: it can be let go in the form (%s)', async (how) => {
+    const { p } = await left('unanswered');
+    const next = await open(p, 'ink', 'theirs');
+    if (how === 'Clear') await p.user.click(next.getByRole('button', { name: 'Clear' })); else { await p.user.clear(message(next)); await p.user.clear(next.getByRole('textbox', { name: 'Phrase' })); }
+    expect(back(next)).toBeNull();
+    expect(drafts()).toEqual([]);
+    await shut(p);
     expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('');
+  });
+
+  test('a form with nothing in it, its play there and its answer lost: the notice says to look, and not that anything is kept', async () => {
+    const p = await page();
+    loseNext(p, true, false);
+    await press(p, await open(p, 'note', 'theirs'));
+    await gone();
+    expect(detail()).toEqual(["Look on Gloomba's post #1 first: that play may have landed."]);
+    expect(p.now.play.armed).toBeNull();
+    expect(played()).not.toMatch(/^Played/u);
+    expect(drafts()).toEqual([]);
   });
 
   test('Clear takes a refusal of what it empties with it', async () => {
@@ -477,15 +512,13 @@ describe('its ways out', () => {
     expect(next.queryByText('The server says no.')).toBeNull();
   });
 
-  const LANDED = `${BACK} That play did land, so playing this makes a second one.`;
   /* Where the play that is there may be another of the player's, it says no more than that. */
-  const MAY = `${BACK} Look on Gloomba's post #1 first: that play may have landed.`;
   /* The final review's F1: what is kept after a refusal is never taken for the older play that landed. */
   test.each([['edited', ' and more'], ['as it was', '']])('the lost play turns up, the words are played again %s and refused: they are kept, and it says to look there first', async (_how, more) => {
     const { p, later } = await left('landed later');
     const next = await open(p, 'ink', 'theirs');
     await later();
-    expect(back(next)).toBe(LANDED);
+    expect(back(next)).toBe(MAY);
     if (more) await p.user.type(message(next), more);
     await playAndLeave(p, next, 'refused');
     expect(detail().at(-1)).toMatch(/What you filled in is kept\.$/u);
@@ -511,7 +544,7 @@ describe('its ways out', () => {
     expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('nice try and more');
   });
 
-  test('words changed after a lost play are not dropped with it when it turns up: they are back, and it says that play did land', async () => {
+  test('words changed after a lost play are not dropped with it when it turns up: they are back, and it says to look first', async () => {
     const { p, later } = await left('landed later');
     const next = await open(p, 'ink', 'theirs');
     await p.user.type(message(next), ' and more');
@@ -519,7 +552,7 @@ describe('its ways out', () => {
     await later();
     const third = await open(p, 'ink', 'theirs');
     expect(message(third)).toHaveValue('nice try and more');
-    expect(back(third)).toBe(LANDED);
+    expect(back(third)).toBe(MAY);
     await shut(p);
     expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('nice try and more');
   });
@@ -559,7 +592,7 @@ describe('its ways out', () => {
     expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('second words');
   });
 
-  test('the same words typed again in a later form, and refused, are still in doubt from the first play', async () => {
+  test('the same words typed again in a later form, and refused, still say to look for the first play', async () => {
     const p = await page();
     const first = await open(p, 'ink', 'theirs');
     await p.user.type(message(first), 'nice try');
@@ -571,18 +604,9 @@ describe('its ways out', () => {
     expect(message(third)).toHaveValue('nice try');
     expect(back(third)).toMatch(/may have landed\.$/u);
     await later();
-    expect(back(third)).toBe(LANDED);
+    expect(back(third)).toBe(MAY);
   });
 
-  /* The delta review's D1 and D2, and what stands beside them: a play on the post is taken for this one only where it can be no other. */
-  const press = (p: Page, form: Form) => p.user.click(form.getByRole('button', { name: /^Play (?:as|again anyway)/u }));
-  const gone = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  /** The next play lands, or never reaches the server, with its answer lost; the post cannot be read for it where `unread`. */
-  function loseNext(p: Page, lands: boolean, unread: boolean) {
-    const real = p.fake.playCard.bind(p.fake);
-    vi.spyOn(p.fake, 'playCard').mockImplementationOnce(async (...args) => { if (lands) expect((await real(...args)).ok).toBe(true); throw new Error('lost'); });
-    if (unread) vi.spyOn(p.fake, 'postPlays').mockRejectedValueOnce(new Error('lost'));
-  }
   /** A play held at the server: `land` makes it there, `answer` gives its answer, `lose` loses it. */
   function holdNext(p: Page) {
     const real = p.fake.playCard.bind(p.fake);
@@ -593,7 +617,6 @@ describe('its ways out', () => {
     vi.spyOn(p.fake, 'playCard').mockImplementationOnce((...args) => { sent = args; return new Promise((yes, no) => { give = yes; fail = no; }); });
     return { lose: async () => { await act(async () => { fail(new Error('lost')); }); await settle(); }, land: async () => { made = await real(...sent); if (!made.ok) throw new Error(made.error); return made.value; }, answer: async () => { await act(async () => { give(made); }); await settle(); } };
   }
-  const KEPT = 'What you filled in is kept. Look on Gloomba\'s post #1 first: that play may have landed.';
 
   test('it landed unheard, and what the player added is lost on its way: the first is not taken for the second', async () => {
     const p = await page();
@@ -730,7 +753,7 @@ describe('its ways out', () => {
     expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('other words');
   });
 
-  test('a reply a trap caught, answered in one form, is not taken for another form\'s that was lost', async () => {
+  test('a reply a trap caught, answered in one form, is not said to be another form\'s that was lost', async () => {
     const p = await page();
     const first = await open(p, 'cutter', 'theirs');
     await p.user.type(first.getByRole('textbox', { name: 'Your reply' }), 'Excuse me.');
@@ -749,7 +772,7 @@ describe('its ways out', () => {
     caughtUnheard(p);
     await act(async () => { lose(); });
     await settle();
-    expect(detail().at(-1)).toMatch(/^Your play was not on Gloomba's post #1 when it was checked\./u);
+    expect(detail().at(-1)).toBe(KEPT);
   });
 
   /* The second delta review's E1 to E3. */
@@ -848,6 +871,28 @@ describe('its ways out', () => {
     expect(drafts().some((k) => k.includes(':note:'))).toBe(true);
   });
 
+  test('words lost in an open form, played again and refused, are not dropped for another form\'s play', async () => {
+    const p = await page();
+    const first = await open(p, 'ink', 'theirs');
+    await p.user.type(message(first), 'nice try');
+    loseNext(p, false, false);
+    await press(p, first);
+    await first.findByText(/Your play is not on the post yet/u);
+    let two!: ReturnType<typeof holdNext>;
+    await playAndLeave(p, first, 'refused', async () => {
+      const second = await open(p, 'ink', 'theirs');
+      await p.user.type(message(second), 'other words');
+      two = holdNext(p);
+      await press(p, second);
+      await shut(p);
+    });
+    const landed = await two.land();
+    await act(async () => { p.plays.add([landed]); });
+    const next = await open(p, 'ink', 'theirs');
+    expect(message(next)).toHaveValue('nice try');
+    expect(back(next)).toBe(MAY);
+  });
+
   test('nor the other way about: the first Set is not taken for the second, its answer lost', async () => {
     const p = await page();
     const press = async (form: Form) => { const b = form.getByRole('button', { name: /^Set face down as/u }); await waitFor(() => expect(b).toBeEnabled()); await p.user.click(b); };
@@ -882,6 +927,21 @@ describe('its ways out', () => {
     expect(back(third)).toBe(MAY);
   });
 
+  test('the same words sent from a second form, and the page left before the answer: they say to look first', async () => {
+    const p = await page();
+    const first = await open(p, 'ink', 'theirs');
+    await p.user.type(message(first), 'nice try');
+    let second!: Form;
+    await playAndLeave(p, first, 'refused', async () => { second = await open(p, 'ink', 'theirs'); });
+    await p.user.type(message(second), 'nice try');
+    vi.spyOn(p.fake, 'playCard').mockImplementationOnce(() => new Promise(() => {}));
+    await press(p, second);
+    await p.reload();
+    const third = await open(p, 'ink', 'theirs');
+    expect(message(third)).toHaveValue('nice try');
+    expect(back(third)).toBe(MAY);
+  });
+
   test('the same words landing from a second form are kept no longer', async () => {
     const p = await page();
     const first = await open(p, 'ink', 'theirs');
@@ -896,7 +956,7 @@ describe('its ways out', () => {
   });
 
   /* What was back is played again and left, then opened and changed before the answer. */
-  test.each<[End, string]>([['refused', BACK], ['landed', LANDED]])('a change made while it is being played again is kept, %s', async (end, line) => {
+  test.each<End>(['refused', 'landed'])('a change made while it is being played again is kept, %s', async (end) => {
     const { p } = await left();
     await playAndLeave(p, await open(p, 'ink', 'theirs'), end, async () => {
       await p.user.type(message(await open(p, 'ink', 'theirs')), ' and more');
@@ -904,10 +964,10 @@ describe('its ways out', () => {
     });
     const third = await open(p, 'ink', 'theirs');
     expect(message(third)).toHaveValue('nice try and more');
-    expect(back(third)).toBe(line);
+    expect(back(third)).toBe(BACK);
   });
 
-  test.each<[string, string, End]>([['changed, the first refused', ' and more', 'refused'], ['the same, the first refused', '', 'refused'], ['changed, the first unanswered', ' and more', 'unanswered']])('played twice more, %s: the last is still in doubt after a reload', async (_how, more, end) => {
+  test.each<[string, string, End]>([['changed, the first refused', ' and more', 'refused'], ['the same, the first refused', '', 'refused'], ['changed, the first unanswered', ' and more', 'unanswered']])('played twice more, %s: the last still says to look first after a reload', async (_how, more, end) => {
     const { p } = await left();
     await playAndLeave(p, await open(p, 'ink', 'theirs'), end, async () => {
       const next = await open(p, 'ink', 'theirs');
@@ -922,8 +982,8 @@ describe('its ways out', () => {
     expect(back(last)).toMatch(/may have landed\.$/u);
   });
 
-  /* The first of the three was never answered, so the second, once refused, has that older doubt to go back to. */
-  test('a refusal of one press does not write an older doubt over a later one', async () => {
+  /* The first of the three was never answered. */
+  test('a refusal of one press takes back only its own', async () => {
     const { p } = await left('unanswered');
     let later: string | null = null;
     await playAndLeave(p, await open(p, 'ink', 'theirs'), 'refused', async () => {
@@ -934,15 +994,17 @@ describe('its ways out', () => {
       await shut(p);
       later = localStorage.getItem(drafts()[0]!);
     });
-    expect(JSON.parse(later!)).toMatchObject({ message: 'nice try and more', doubt: { said: null } });
-    expect(localStorage.getItem(drafts()[0]!)).toBe(later);
+    expect(JSON.parse(later!)).toMatchObject({ message: 'nice try and more', unheard: [expect.any(String), expect.any(String), expect.any(String)] });
+    /* Only its own press is answered: the first, and the later one, may still have landed. */
+    const [one, , three] = JSON.parse(later!).unheard;
+    expect(JSON.parse(localStorage.getItem(drafts()[0]!)!)).toEqual({ ...JSON.parse(later!), unheard: [one, three] });
   });
 
-  test('changed in another tab that did not know it was being played again, and never answered: it is in doubt', async () => {
+  test('changed in another tab that did not know it was being played again, and never answered: it says to look first', async () => {
     const { p } = await left();
     await playAndLeave(p, await open(p, 'ink', 'theirs'), 'unanswered', async () => {
       const [key] = drafts();
-      localStorage.setItem(key!, JSON.stringify({ ...JSON.parse(localStorage.getItem(key!)!), message: 'nice try, there', doubt: null }));
+      localStorage.setItem(key!, JSON.stringify({ ...JSON.parse(localStorage.getItem(key!)!), message: 'nice try, there', unheard: [] }));
     });
     const next = await open(p, 'ink', 'theirs');
     expect(message(next)).toHaveValue('nice try, there');
@@ -972,26 +1034,15 @@ describe('its ways out', () => {
     expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('nice try');
   });
 
-  test('a play that was never answered and landed after all: the next form is empty', async () => {
-    const { p, later } = await left('landed later');
-    expect(drafts()).toHaveLength(1);
-    await later();
-    const next = await open(p, 'ink', 'theirs');
-    expect(message(next)).toHaveValue('');
-    expect(back(next)).toBeNull();
-    expect(drafts()).toEqual([]);
-    expect(detail().join()).not.toMatch(/filled in/u);
-  });
-
-  test('and one that lands while the form is open is said there, and is not put back again', async () => {
+  test('a play that was never answered and turns up, before the form is open or while it is: the words stay, and it says to look first', async () => {
     const { p, later } = await left('landed later');
     const next = await open(p, 'ink', 'theirs');
-    expect(back(next)).toMatch(/may have landed\.$/u);
     await later();
-    expect(back(next)).toBe(`${BACK} That play did land, so playing this makes a second one.`);
-    expect(message(next)).toHaveValue('nice try');
+    expect(back(next)).toBe(MAY);
     await shut(p);
-    expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('');
+    const third = await open(p, 'ink', 'theirs');
+    expect(message(third)).toHaveValue('nice try');
+    expect(back(third)).toBe(MAY);
   });
 
   /** Plays what came back with the answer held, and closes the form. */
@@ -1015,13 +1066,13 @@ describe('its ways out', () => {
     expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('');
   });
 
-  test('a form opened with it while it is being played again says so, and when that play lands', async () => {
+  test('a form opened with it while it is being played again says so, and once that play lands it is kept no longer', async () => {
     const { p } = await left();
     const land = await out(p);
     const next = await open(p, 'ink', 'theirs');
     expect(back(next)).toMatch(/may have landed\.$/u);
     await land();
-    expect(back(next)).toMatch(/so playing this makes a second one\.$/u);
+    expect(back(next)).toBe(MAY);
     await p.user.type(message(next), ' again');
     expect(drafts()).toEqual([]);
   });
@@ -1054,7 +1105,7 @@ describe('its ways out', () => {
     expect((await open(p, 'ink', 'mine')).getByRole('textbox', { name: 'Phrase' })).toHaveValue('the first');
   });
 
-  test('another card set there since is not taken for a Set in doubt', async () => {
+  test('another card set there since takes nothing of a Set that was never answered', async () => {
     const p = await page();
     const first = await open(p, 'ink', 'mine', true);
     await p.user.type(first.getByRole('textbox', { name: 'Phrase' }), 'the first');

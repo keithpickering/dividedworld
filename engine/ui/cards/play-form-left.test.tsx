@@ -155,7 +155,8 @@ describe('a form opened after one that was left is not touched by the left play\
     expect(p.now.player.cards.find((c) => c.card === key)?.held).toBe(lands(how) ? 2 : 3);
     /* A Set costs only the card, and so does the cast that replies. */
     expect(p.now.player.wallet?.balance).toBe(lands(how) && !down && key !== 'cutter' ? 437 : 462);
-    if (how === 'success' || how === 'lost, and found on the target') expect(said()).toMatch(new RegExp(`^Played ${nameOf(key)} on `, 'u'));
+    /* One found there with its answer lost may be another press's (#2584): its notice says to look. */
+    if (how === 'success') expect(said()).toMatch(new RegExp(`^Played ${nameOf(key)} on `, 'u'));
     else expect(said()).not.toMatch(/^Played/u);
     /* And the form is one that plays. */
     await p.user.click(within(next).getByRole('button', { name: 'Play as Pipewrench' }));
@@ -318,12 +319,20 @@ describe('a left play that did not land is said in a notice', () => {
     await waitFor(() => expect(lines()).toEqual([["Your Note didn't go through", 'The server says no.']]));
   });
 
-  test.each(['success', 'lost, and found on the target'] as const)('one that landed gets none (%s)', async (how) => {
+  test('one that landed gets none', async () => {
     const p = await page();
-    const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), how);
+    const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'success');
     await answer();
     expect(said()).toMatch(/^Played Note/u);
     expect(notices()).toHaveLength(0);
+  });
+
+  test('one that landed with its answer lost is not said to have: the notice says to look', async () => {
+    const p = await page();
+    const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'lost, and found on the target');
+    await answer();
+    expect(said()).not.toMatch(/^Played/u);
+    expect(lines()).toEqual([['No answer came back for your Note', "Look on Gloomba's post #1 first: that play may have landed."]]);
   });
 
   test('a form still open says it itself, and one left after that says nothing more', async () => {

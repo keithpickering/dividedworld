@@ -39,8 +39,5 @@ export function leftWords(failure: PlayFailure, card: string, where: string, hel
   }
 }
 
-/** What the form says when it opens with what was kept. A play with no answer may have landed since it was looked for (`unsure`), or be seen to while the form is open (`landed`). */
-export function backWords(where: string, state: 'failed' | 'unsure' | 'landed'): string {
-  const line = 'What you filled in last time is back.';
-  return state === 'failed' ? line : state === 'unsure' ? `${line} ${lookFirst(where)}` : `${line} That play did land, so playing this makes a second one.`;
-}
+/** What the form says when it opens with what was kept: a play of it with no answer (`unheard`) may have landed. */
+export const backWords = (where: string, unheard: boolean): string => `What you filled in last time is back.${unheard ? ` ${lookFirst(where)}` : ''}`;
