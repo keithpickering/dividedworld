@@ -52,6 +52,7 @@ function Wall({ surface, plays, children }: EffectProps) {
       <button type="button" onClick={() => draw(STAR)}>Draw star</button>
       <button type="button" onClick={() => void surface!.draw(plays[0]!.id, hud, { ...STAR, spot: 8 }, STAR).then((a) => setAnswer(a.ok ? 'drawn' : a.error))}>Draw star on a narrower screen</button>
       <output aria-label="Wall">{surface!.line ?? answer}</output>
+      <output aria-label="Answer">{answer}</output>
     </div>
   );
 }
@@ -340,6 +341,15 @@ describe('a drawing on a wall already there', () => {
     await waitFor(() => expect(wall()).toHaveTextContent('drawn'));
     expect(sends).toHaveBeenCalledTimes(1);
     expect(await draws(w)).toBe(2);
+  });
+
+  it('pressed again while the first cannot be asked after, sends nothing and answers that trying again is safe', async () => {
+    const { w, user, sends } = await walled();
+    vi.spyOn(w.fake, 'settle').mockResolvedValue({ ok: false, error: 'offline', uncertain: true });
+    await loseDraw(w, user, false);
+    await press(user, 'Draw heart');
+    expect(screen.getByRole('status', { name: 'Answer' }).textContent).toBe(SAFE_AGAIN);
+    expect(sends).toHaveBeenCalledTimes(1);
   });
 
   it('a drawing changed after the first landed says so, and is sent only when pressed again', async () => {
