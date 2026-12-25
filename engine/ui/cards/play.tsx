@@ -37,7 +37,7 @@
  * a switch (or a sign-out) takes them away in the very commit it happens, and an answer that comes
  * back for the other account changes nothing here.
  */
-import { createContext, useId, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useId, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import { usePlayer } from '../player.tsx';
 import { useNavigationGuard } from '../router.tsx';
@@ -46,7 +46,7 @@ import { useBoard } from '../glass/useBoard.ts';
 import type { Act, Answer, Id } from '../data/api.ts';
 import { PlayForm, type Asks, type OpenForm } from './PlayForm.tsx';
 import { adoptHeld, clearLanded, isKept, isLeftKey, leftKey, type PlayNote } from './left-form.ts';
-import { presses, useUnanswered, type Outcome } from '../data/unanswered.ts';
+import { presses, type Outcome } from '../data/unanswered.ts';
 import { pressOnce } from '../useOnce.ts';
 import { targetOf } from './land.ts';
 import { livePlays, stackPlays } from './plays.ts';
@@ -537,8 +537,12 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   }, [api, asks, composed, nameOf, oneAtATime, readPost, secondWords, setSaid]);
   /* A compose opened while a play of its own has no answer says so, closed and opened again or after a reload alike. */
   const mask = player.hudCharacter?.id;
-  const waiting = useUnanswered(api, account, 'play', account !== null && mask !== undefined && compose?.target.post ? leftKey(account, mask, compose.card, compose.target.post.id) : '');
-  const composeLine = compose === null || out ? null : toldHeld?.of === compose ? toldHeld.words : waiting.length > 0 ? sentences(full(noAnswer(nameOf(compose.card))), SAFE) : null;
+  const composeOn = account !== null && mask !== undefined && compose?.target.post ? leftKey(account, mask, compose.card, compose.target.post.id) : null;
+  const store = presses(api);
+  /* A snapshot of the open compose's own press, so a press elsewhere, or an account coming or going, draws nothing here again. */
+  const composeWaits = () => account !== null && composeOn !== null && store.unanswered(account, 'play', composeOn).length > 0;
+  const waiting = useSyncExternalStore(store.subscribe, composeWaits, composeWaits);
+  const composeLine = compose === null || out ? null : toldHeld?.of === compose ? toldHeld.words : waiting ? sentences(full(noAnswer(nameOf(compose.card))), SAFE) : null;
   /*
    * The post's body is brought clear of what covers the window's edges (the sticky bar, the HUD and the dock a card's screen sets at the foot) when a compose
    * opens, so the drawing has room. It is measured here, after the commit that mounted the card's `Compose` and after its layout effects set the root's scroll

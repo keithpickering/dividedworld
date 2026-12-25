@@ -1,12 +1,14 @@
 /** Playing a card that is played on the post (CardUi.Compose). Its world is test-play.tsx's; play.test.tsx's header says where a later play.tsx test goes. */
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { Profiler, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
 import { Frame } from '../frame/Frame.tsx';
-import { renderIn } from '../test-world.tsx';
+import { buildWorld, renderIn } from '../test-world.tsx';
+import { presses } from '../data/unanswered.ts';
+import { PlayProvider } from './play.tsx';
 import type { Answer } from '../data/api.ts';
 import type { CardUi, ComposeProps } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
@@ -588,4 +590,18 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
       expect(scroll).toHaveBeenCalledTimes(1);
     });
   });
+});
+
+test('a press elsewhere on the page does not draw the play screen again', async () => {
+  const fake = buildWorld();
+  const me = fake.seed.account('me');
+  fake.seed.character(me, 'Pipewrench', 'heel');
+  fake.signInAs(me);
+  const drawn = vi.fn();
+  renderIn(fake, <Profiler id="play" onRender={drawn}><PlayProvider>words</PlayProvider></Profiler>);
+  await act(async () => { await new Promise((r) => { setTimeout(r, 50); }); });
+  drawn.mockClear();
+  await act(async () => { await presses(fake).make(me, { kind: 'buy', about: 'machine', said: 'x', note: null }, async () => { fake.seed.loseNextAnswer(true); return fake.donate('nobody', 'd1', 10); }); });
+  expect(presses(fake).unanswered(me, 'buy')).toHaveLength(1);
+  expect(drawn).not.toHaveBeenCalled();
 });
