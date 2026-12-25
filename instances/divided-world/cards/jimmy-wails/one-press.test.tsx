@@ -26,14 +26,14 @@ function seeded(wallet = 200) {
   const fake = buildWorld(undefined, instance);
   const ana = fake.seed.account('ana');
   const bo = fake.seed.account('bo');
-  fake.seed.character(ana, 'Ana Face', 'face');
+  const giver = fake.seed.character(ana, 'Ana Face', 'face');
   const boFace = fake.seed.character(bo, 'Bo Face', 'face');
   const opening = fake.seed.thread('general', boFace, 'A thread', 'first words');
   fake.seed.wallet(ana, wallet);
   fake.seed.wallet(bo, 0);
   const drive = fake.seed.card(boFace, opening.act, 'jimmy-wails');
   fake.signInAs(ana);
-  return { fake, ana, post: opening.act, drive };
+  return { fake, ana, giver, post: opening.act, drive };
 }
 type World = ReturnType<typeof seeded>;
 
@@ -188,6 +188,15 @@ describe('a gift with no answer', () => {
     await tab.learns();
     await says(words);
     expect(donate).not.toHaveBeenCalled();
+  });
+
+  test('given again in another tab once the first came to nothing is said here to have gone through', async () => {
+    const { w, tab, donate } = await besideAnother(false);
+    await tab.learns();
+    await tab.pressesAgain(() => w.fake.donate(w.giver, w.drive, 25));
+    await says(wentThrough('gift'));
+    expect(donate).not.toHaveBeenCalled();
+    expect(await balance(w)).toBe(175);
   });
 
   test('another tab learned had landed, while this one cannot ask: the line stays, and pressing here gives nothing more', async () => {

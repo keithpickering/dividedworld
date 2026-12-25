@@ -245,6 +245,17 @@ describe('pressed again after what it cost or held changed', () => {
     expect(buys).not.toHaveBeenCalled();
   });
 
+  test('a purchase pressed again in another tab once the first came to nothing: this one says it went through, not that it did not', async () => {
+    const { m, tab, buys } = await besideAnother(false);
+    const whoops = (await m.fake.machine()).find((s) => 'card' in s.item && s.item.card === 'whoops')!;
+    await tab.learns();
+    await tab.pressesAgain(() => m.fake.buyCard(whoops));
+    await has(wentThrough('Whoops! purchase'));
+    expect(document.body).not.toHaveTextContent(didNotGo('Whoops! purchase'));
+    expect(buys).not.toHaveBeenCalled();
+    expect(await balance(m)).toBe(462);
+  });
+
   test('a purchase made here that another tab learned of first is said here at once', async () => {
     const m = await lost(true);
     const [key] = Object.entries(localStorage).find(([k]) => k.includes(':press:'))!;

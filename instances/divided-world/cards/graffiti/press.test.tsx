@@ -460,6 +460,16 @@ describe('a drawing on a wall already there', () => {
     expect(sends).not.toHaveBeenCalled();
   });
 
+  it('drawn again in another tab once the first came to nothing, it is said here to have gone through', async () => {
+    const { w, tab, sends } = await besideAnother(false);
+    const play = (await w.fake.postPlays([w.post])).plays.find((a) => a.kind === 'card')!.id;
+    await tab.learns();
+    sends.mockClear();
+    await tab.pressesAgain(() => w.fake.draw(play, hud, STAR));
+    expect(wall().textContent).toBe(wentThrough('drawing'));
+    expect(await draws(w)).toBe(2);
+  });
+
   it('learned in another tab to have landed, while this one cannot ask: the line stays, and pressing here draws no second one', async () => {
     const { w, user, tab, sends } = await besideAnother(true);
     vi.spyOn(tab.page, 'settle').mockResolvedValueOnce({ ok: false, error: 'lost', uncertain: true });

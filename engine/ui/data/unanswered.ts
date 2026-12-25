@@ -130,6 +130,9 @@ function createPresses(api: KayfaApi): Presses {
   const askings = new Map<Id, Asking>();
   /* The last place held for each thing: whoever holds it waits for those before. */
   const places = new Map<string, Promise<Went | null>>();
+  /* The things a line was shown for, until one of them is known to have landed: another tab's next press of the same is held here too, so this page says that one's end and not only the first's. */
+  const followed = new Map<Id, Set<string>>();
+  const thingOf = (kept: What) => JSON.stringify([kept.kind, kept.about]);
   const placeOf = (account: Id, kind: string, about: string) => `${account} ${kind} ${about}`;
   const listeners = new Map<string, Set<(o: Outcome) => void>>();
   const subscribers = new Set<() => void>();
@@ -234,6 +237,7 @@ function createPresses(api: KayfaApi): Presses {
       if (!told.has(id)) {
         told.add(id);
         const { value } = answer;
+        if (value.did === 'landed') followed.get(account)?.delete(thingOf(kept));
         tell({ kept: now ?? kept, came: value.did, value: value.did === 'landed' ? value.value : undefined, first });
       }
       changed();
@@ -297,9 +301,24 @@ function createPresses(api: KayfaApi): Presses {
     void pump(account, asking);
   }
 
+  function hold(account: Id, kept: Kept): void {
+    const { request } = kept.press;
+    if (gone.has(account) || told.has(`${account} ${request}`)) return;
+    followed.set(account, (followed.get(account) ?? new Set()).add(thingOf(kept)));
+    const all = own.get(account) ?? new Map<string, Own>();
+    const mine = all.get(request);
+    if (mine) { all.set(request, { ...mine, shown: true }); return; }
+    own.set(account, all.set(request, { kept, saved: true, everSaved: true, theirs: true, shown: true }));
+    changed();
+  }
+
   /* Another tab's write or removal of a press. */
   const heard = (e: StorageEvent) => {
     if (e.key !== null && !/^kb-draft:[^:]*:press:/.test(e.key)) return;
+    /* Read off the event: the press may have ended, and left the device, by now. */
+    const start = page === null ? null : prefix(page);
+    const next = start !== null && e.key?.startsWith(start) ? parse(e.newValue, e.key.slice(start.length)) : null;
+    if (page !== null && next !== null && followed.get(page)?.has(thingOf(next))) hold(page, next);
     changed();
     if (page === null) return;
     const there = onDevice(page);
@@ -340,6 +359,7 @@ function createPresses(api: KayfaApi): Presses {
       if (gen !== genOf(account) || gone.has(account)) return { answer, kept: null };
       if (stays) answer = { ...lost(), unanswered: heardPress! };
       const press = !answer.ok && answer.uncertain ? answer.unanswered ?? heardPress : undefined;
+      if (answer.ok) followed.get(account)?.delete(thingOf(what));
       if (heardPress && heardPress.request !== press?.request) drop(account, heardPress.request);
       let kept: Kept | null = null;
       if (press) {
@@ -354,15 +374,7 @@ function createPresses(api: KayfaApi): Presses {
     },
     unanswered,
     settle: (account, kept) => settle(account, kept),
-    hold(account, kept) {
-      const { request } = kept.press;
-      if (gone.has(account) || told.has(`${account} ${request}`)) return;
-      const all = own.get(account) ?? new Map<string, Own>();
-      const mine = all.get(request);
-      if (mine) { all.set(request, { ...mine, shown: true }); return; }
-      own.set(account, all.set(request, { kept, saved: true, everSaved: true, theirs: true, shown: true }));
-      changed();
-    },
+    hold,
     renote(account, kept, note) {
       const request = kept.press.request;
       const now = gone.has(account) ? undefined : held(account).get(request);
@@ -396,6 +408,7 @@ function createPresses(api: KayfaApi): Presses {
       if (asking && asking.timer !== null) clearTimeout(asking.timer);
       askings.delete(account);
       own.delete(account);
+      followed.delete(account);
       for (const id of places.keys()) if (id.startsWith(`${account} `)) places.delete(id);
       for (const id of inflight.keys()) if (id.startsWith(`${account} `)) inflight.delete(id);
       changed();

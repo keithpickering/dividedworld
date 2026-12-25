@@ -291,6 +291,63 @@ describe('two tabs', () => {
     expect(settle).toHaveBeenCalledTimes(1);
   });
 
+  it('another tab\'s next press of a thing is held here once a line was shown for it, until one landed', async () => {
+    const w = world();
+    const b = another(w.fake);
+    presses(b).on(w.me);
+    presses(b).subscribe(() => {});
+    const { got, hear } = heard();
+    presses(b).listen('reply', hear);
+    /** The other tab presses, and is answered before this page hears of it. */
+    const pressThere = async (about = 't') => {
+      const made = presses(w.fake).make(w.me, what('hello', about), send(w));
+      const key = stored()[0]!;
+      const newValue = localStorage.getItem(key);
+      await made;
+      for (const v of [newValue, null]) { window.dispatchEvent(new StorageEvent('storage', { key, newValue: v })); await tick(); }
+    };
+    await pressThere();
+    expect(got).toEqual([]);
+    const kept = await lose(w, false);
+    presses(b).hold(w.me, kept);
+    await presses(w.fake).settle(w.me, kept);
+    window.dispatchEvent(new StorageEvent('storage', { key: `kb-draft:${w.me}:press:${kept.press.request}` }));
+    await tick();
+    expect(got.map((o) => o.came)).toEqual(['nothing']);
+    await pressThere('elsewhere');
+    expect(got).toHaveLength(1);
+    await pressThere();
+    expect(got.map((o) => o.came)).toEqual(['nothing', 'landed']);
+    await pressThere();
+    expect(got).toHaveLength(2);
+  });
+
+  it('a press made and answered here ends the following of that thing, and so does a sign-out', async () => {
+    const w = world();
+    const b = another(w.fake);
+    presses(b).subscribe(() => {});
+    const { got, hear } = heard();
+    presses(b).listen('reply', hear);
+    const later = async () => {
+      const made = presses(w.fake).make(w.me, what(), send(w));
+      const key = stored()[0]!;
+      const newValue = localStorage.getItem(key);
+      await made;
+      for (const v of [newValue, null]) { window.dispatchEvent(new StorageEvent('storage', { key, newValue: v })); await tick(); }
+    };
+    for (const end of [async () => { await presses(b).make(w.me, what(), send(w, b)); }, async () => { presses(b).forget(w.me); presses(b).on(w.me); }]) {
+      presses(b).on(w.me);
+      const kept = await lose(w, false);
+      presses(b).hold(w.me, kept);
+      await presses(w.fake).settle(w.me, kept);
+      await presses(b).settle(w.me, kept);
+      got.length = 0;
+      await end();
+      await later();
+      expect(got).toEqual([]);
+    }
+  });
+
   it('one that is held here goes with the account at a sign-out', async () => {
     const w = world();
     const kept = await lose(w, false);

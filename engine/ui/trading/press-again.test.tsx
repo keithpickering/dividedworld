@@ -273,6 +273,16 @@ describe('an offer another tab posted with no answer, with the same one made up 
     expect(posts).not.toHaveBeenCalled();
   });
 
+  test('posted again there once the first came to nothing: it is shown as posted here', async () => {
+    const { p, tab, posts } = await besideAnother(false);
+    await tab.learns();
+    await tab.pressesAgain(() => p.fake.postOffer([card1('whoops')], [wantCard('stick', 1)]));
+    await has(POSTED);
+    expect(document.body).not.toHaveTextContent(didNotGo('offer'));
+    expect(posts).not.toHaveBeenCalled();
+    expect(await open(p)).toBe(1);
+  });
+
   test('learned there to have landed while this one cannot ask: the line stays, and pressing here posts no second one', async () => {
     const { p, d, tab, posts } = await besideAnother(true);
     vi.spyOn(tab.page, 'settle').mockResolvedValueOnce({ ok: false, error: 'lost', uncertain: true });
