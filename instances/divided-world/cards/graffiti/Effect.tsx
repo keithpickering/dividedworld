@@ -554,9 +554,9 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     const rect = el.getBoundingClientRect();
     return [clientX - rect.left - el.clientLeft, clientY - rect.top - el.clientTop];
   };
-  /** Presses to the sponge's walk to a px point: they thin the wall's top group with paint, and are kept in the stroke's chunks. */
-  const pressTo = (s: Live, p: Pt) => {
-    for (const press of wall().walk(s.walker, p)) {
+  /** Presses to the sponge's walk to a px point (`travel`: how far a sweep went to it, px): they thin the wall's top group with paint, and are kept in the stroke's chunks. */
+  const pressTo = (s: Live, p: Pt, travel?: number) => {
+    for (const press of wall().walk(s.walker, p, travel)) {
       if (press.draw === '') continue;
       const key = `${press.draw}/${press.group}`;
       let c = s.chunks.get(key);
@@ -902,7 +902,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
       const cur = sweepStroke.current;
       if (cur) {
         const last = cur.walker.last!;
-        pressTo(cur, px);
+        pressTo(cur, px, dt * SWEEP_PX_S);
         throwSuds([last[0] / b.w, last[1] / b.h], p);
       } else {
         const stroke = newLive(null, save);

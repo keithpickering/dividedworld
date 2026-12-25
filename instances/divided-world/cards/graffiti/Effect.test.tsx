@@ -1379,6 +1379,35 @@ describe('Hold to scrub: its pace and its bands', () => {
     expect(middle / 0.016).toBeLessThan(420);
   });
 
+  /* A strip narrower than a frame's travel (issue #2649): the sweep turns round within it and stands at the same point every frame. A slow machine's frame travels 20 px, so it meets more of them. */
+  test.each([
+    ['one line across a phone, 60 frames a second', { w: 360, h: 220 }, 16, 60, 'fat'],
+    ['one line across a phone, 20 frames a second', { w: 360, h: 220 }, 50, 60, 'fat'],
+    ['one thin line across a wide post, 20 frames a second', { w: 960, h: 300 }, 50, 60, 'skinny'],
+    ['one thin line across a wide post, 60 frames a second', { w: 960, h: 300 }, 16, 60, 'skinny'],
+    ['a dot, 20 frames a second', { w: 960, h: 300 }, 50, 0.2, 'stock'],
+  ] as const)('one hold washes the wall clean, down to its last strip: %s', (_name, box, frame, wide, cap) => {
+    fakeFrames();
+    const was = { ...BOX };
+    Object.assign(BOX, box);
+    try {
+      const points = Array.from({ length: 25 }, (_, i): [number, number] => [(i / 24 - 0.5) * wide, wide < 1 ? 0 : -4 + 1.6 * Math.sin((i / 24) * Math.PI * 2)]);
+      const { shown, root } = mount({ acts: [grouped('tag', points, { strokes: [{ can: 'red', cap, points }] })] });
+      const hold = shown.at(-1)!.controls.find((c) => c.label === 'Hold to scrub')! as { start: () => void; stop: () => void };
+      const wall = () => wallOf(vi.mocked(spray.paintWall).mock.calls.at(-1)!);
+      expect(wall().anyPaint()).toBe(true);
+      act(() => { hold.start(); });
+      for (let t = 0; t < 30_000 && wall().anyPaint(); t += frame) act(() => { vi.advanceTimersByTime(frame); });
+      expect(wall().anyPaint(), 'paint left after 30 seconds of holding').toBe(false);
+      const n = scrubbed(root);
+      for (let i = 0; i < 60; i++) act(() => { vi.advanceTimersByTime(16); });
+      expect(scrubbed(root), 'and the hold has gone idle').toBe(n);
+      act(() => { hold.stop(); });
+    } finally {
+      Object.assign(BOX, was);
+    }
+  });
+
   test('ends on a legacy draw in a 340 px box where a scrap lies 10.75 px from the row centers, past the old press radius', () => {
     fakeFrames();
     const was = BOX.w;
