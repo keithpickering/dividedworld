@@ -35,7 +35,7 @@ export function EventFace({ card, name, className: C, pattern, star, meta, date,
         <div className="kb-event-who">
           {card.kind === 'debut' ? <i className="kb-event-bloom" aria-hidden="true" /> : null}
           <div className="kb-event-eyebrow">
-            <span className="kb-event-kind" aria-hidden="true">{card.kind === 'debut' ? 'Debut' : card.kind === 'reveal' ? 'Reveal' : 'Turn'}</span>
+            <span className="kb-event-kind" aria-hidden="true">{card.kind === 'debut' ? (card.again ? 'Re-debut' : 'Debut') : card.kind === 'reveal' ? 'Reveal' : 'Turn'}</span>
             <span className="kb-event-meta">{meta}</span>
           </div>
           <div className="kb-event-name" aria-hidden="true" style={{ '--kb-event-word': Math.max(1, ...name.split(/\s+/u).map((w) => w.length)) } as CSSProperties}>

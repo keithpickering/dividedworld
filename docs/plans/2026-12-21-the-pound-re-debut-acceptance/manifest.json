@@ -1,12 +1,12 @@
 {
   "plan": "docs/plans/2026-12-21-the-pound-re-debut-plan.md",
   "boundary": {
-    "1": ["supabase/migrations/0524_re_debut.sql", "supabase/tests/setup/fixtures.sql"],
+    "1": ["supabase/migrations/0590_re_debut.sql", "supabase/tests/setup/fixtures.sql"],
     "2": ["engine/ui/thread/event.ts", "engine/ui/thread/EventFace.tsx", "engine/ui/a11y.ts", "engine/ui/test-world.tsx"]
   },
   "files": [
-    { "source": "files/supabase/migrations/0524_re_debut.sql", "target": "supabase/migrations/0524_re_debut.sql", "task": "1", "kind": "stub" },
-    { "source": "files/supabase/tests/0524-re-debut.acceptance.sql", "target": "supabase/tests/0524-re-debut.acceptance.sql", "task": "1", "kind": "test" },
+    { "source": "files/supabase/migrations/0524_re_debut.sql", "target": "supabase/migrations/0590_re_debut.sql", "task": "1", "kind": "stub" },
+    { "source": "files/supabase/tests/0524-re-debut.acceptance.sql", "target": "supabase/tests/0590-re-debut.acceptance.sql", "task": "1", "kind": "test" },
     { "source": "files/engine/ui/thread/event.ts.patch", "target": "engine/ui/thread/event.ts", "task": "2", "kind": "stub-patch" },
     { "source": "files/engine/ui/thread/re-debut.acceptance.test.tsx", "target": "engine/ui/thread/re-debut.acceptance.test.tsx", "task": "2", "kind": "test" }
   ]

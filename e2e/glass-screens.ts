@@ -248,6 +248,8 @@ export const BAND_STORIES: readonly Screen[] = [
   bandStory('The debut band, before a reply, under high contrast, in its story', 'debut-reply-high-contrast'),
   bandStory('The debut band, before a thread\'s opening post, in its story', 'debut-opening'),
   bandStory('The debut band, with a reveal and a Turn, in its story', 'debut-mixed'),
+  /* A first debut and an adopted character's re-debut on one page (docs/plans/2026-12-21-the-pound-re-debut-plan.md, Task 2). */
+  bandStory('The debut band and a re-debut, in its story', 'redebut-mixed'),
 ];
 /** The move band's stories (engine/ui/thread/MoveBand.board.stories.tsx): a move's thread in force, after each ending and a keep, and a bundle of three; it has no design board but the plan's pictures. */
 const moveStory = (name: string, story: string): Screen => ({ name, board: { none: 'the move band has no design board; the plan\'s pictures, and the glass text, layout and accessibility checks, hold it' }, path: `/?fixture=boards&story=boards-31-move-band--${story}` });

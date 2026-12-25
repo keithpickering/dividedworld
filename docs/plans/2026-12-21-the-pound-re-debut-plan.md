@@ -27,7 +27,7 @@ placements, through an index on the kind's targets.
 
 Model: sonnet
 
-**Files:** `supabase/migrations/0524_re_debut.sql` (numbered above main's newest when built; `character_entrances` dropped
+**Files:** `supabase/migrations/0590_re_debut.sql` (numbered above main's newest when built; `character_entrances` dropped
 and made again with two more columns, keeping its search path, its generic plan and its grants; `thread_page` copied from
 its newest migration with the two fields added to `people`; a partial index on `acts (target)` for placements, unless one
 stands), an amendment to the laid `supabase/tests/0489-entrances.acceptance.sql`, its SQL test, the export's and the cold-read budget's lists where they name either function.
@@ -40,7 +40,7 @@ the query keeps that form, or the test is changed with it and the PR says why.
 The laid 0489 test holds each of `thread_page`'s `people` to an exact list of keys. The amendment adds `returns` and
 `returning` to the list as PR 9 of the Pound's plan left it, so this PR waits on the owner.
 
-Boundary: supabase/migrations/0524_re_debut.sql, supabase/tests/setup/fixtures.sql
+Boundary: supabase/migrations/0590_re_debut.sql, supabase/tests/setup/fixtures.sql
 
 Spec:
 
@@ -64,7 +64,7 @@ targeting a `give_up` Act of the character's.
 - `thread_page`'s `people` each have `returns` (a list) and `returning`, equal to this function's row.
 - `anon` cannot run it; `authenticated` can `[holds]`.
 
-Acceptance: `supabase/tests/0524-re-debut.acceptance.sql`
+Acceptance: `supabase/tests/0590-re-debut.acceptance.sql`
 
 ## Task 2. The band in the thread
 

@@ -133,7 +133,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002c",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       },
       {
        "character": {
@@ -166,7 +168,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       },
       {
        "character": {
@@ -199,7 +203,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000f",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       }
      ],
      "moves": [],
@@ -826,7 +832,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002c",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       },
       {
        "character": {
@@ -859,7 +867,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       },
       {
        "character": {
@@ -892,7 +902,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000f",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       }
      ],
      "moves": [],
@@ -1482,7 +1494,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002c",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       },
       {
        "character": {
@@ -1515,7 +1529,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       }
      ],
      "moves": [],
@@ -1993,7 +2009,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002c",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       },
       {
        "character": {
@@ -2026,7 +2044,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000f",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       }
      ],
      "moves": [],
@@ -2486,7 +2506,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       },
       {
        "character": {
@@ -2519,7 +2541,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       }
      ],
      "moves": [],
@@ -3017,7 +3041,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       },
       {
        "character": {
@@ -3050,7 +3076,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-000000000020",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       }
      ],
      "moves": [],
@@ -3492,7 +3520,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       },
       {
        "character": {
@@ -3525,7 +3555,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       }
      ],
      "moves": [],
@@ -3985,7 +4017,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       },
       {
        "character": {
@@ -4018,7 +4052,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       }
      ],
      "moves": [],
@@ -4458,7 +4494,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       }
      ],
      "moves": [],
@@ -4749,7 +4787,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002c",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       }
      ],
      "moves": [],
@@ -5059,7 +5099,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       }
      ],
      "moves": [],
@@ -5370,7 +5412,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       },
       {
        "character": {
@@ -5403,7 +5447,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       }
      ],
      "moves": [],
@@ -5881,7 +5927,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002c",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       },
       {
        "character": {
@@ -5914,7 +5962,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-000000000020",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       }
      ],
      "moves": [],
@@ -6336,7 +6386,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       },
       {
        "character": {
@@ -6369,7 +6421,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000002e",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       }
      ],
      "moves": [],
@@ -6809,7 +6863,9 @@
        "turns": [],
        "placements": [],
        "entrance": "00000000-0000-4000-a000-00000000000c",
-       "entered": true
+       "entered": true,
+       "returns": [],
+       "returning": false
       }
      ],
      "moves": [],
