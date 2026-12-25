@@ -975,6 +975,13 @@ describe('a line all washed away', () => {
     expect(pixels(untouched).filter((p) => p.a > 0).length).toBeGreaterThan(1000);
     expect(pixels(after).filter((p) => p.a > 0).length, 'px of paint left').toBe(0);
   });
+
+  test('a line too small to hold a cell of paint still shows its mist, since no one has washed it', () => {
+    /* A core 0.6 px across, its center line on the edge between two cells: no cell's center is in it. */
+    const wall = wallOf([draw('a', group(SPAN, {}, 'fat'))], { emPx: 0.6 / CAPS_EM.fat });
+    expect(wall.anyPaint(), 'no cell of the line').toBe(false);
+    expect(paintOn(wall).px.some((p) => p.a > 0), 'its mist').toBe(true);
+  });
 });
 
 describe('a sweep that turns round within a strip narrower than its travel', () => {
