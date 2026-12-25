@@ -31,7 +31,11 @@
  * are said once, in words.
  *
  * What is bought is private: nothing here is sent to anyone, and a lost answer is read again from
- * the wallet and the hand rather than guessed at (player.tsx's buyCard).
+ * the wallet and the hand rather than guessed at (player.tsx's buyCard). A purchase with no answer
+ * is kept (useOnce.ts, the one press plan's Task 6): the screen says trying again is safe, and the
+ * next press asks what came of it before it sends anything. While one is unanswered its slot stays
+ * pickable and Buy pressable though it has sold out, left the machine or costs more than the wallet
+ * holds, since the press may only be there to learn that the purchase was made.
  *
  * The slots are the machine's as the server shows them now (`api.machine`, in its order): a card on sale, a pack on sale (drawn as the foil
  * pack the instance gives it, with what is in it and its odds beside the machine when it is selected), a slot that is sold out (greyed, saying
@@ -53,7 +57,10 @@ import type { PackArtLook } from '../cards/types.ts';
 import { signInHref } from '../account/next.ts';
 import { useKayfa } from '../context.tsx';
 import type { InstanceUi } from '../types.ts';
-import type { BoardName, Id, Slot, SlotMove } from '../data/api.ts';
+import type { Answer, BoardName, Bought, Id, Opened, Slot, SlotMove } from '../data/api.ts';
+import { useUnanswered } from '../data/unanswered.ts';
+import { didNotGo, SAFE_AGAIN, wentThrough } from '../once-words.ts';
+import { useHeard, useOnce } from '../useOnce.ts';
 import { backHref, boardPlace } from '../glass/back.ts';
 import { GlassButton } from '../glass/Button.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
@@ -237,8 +244,10 @@ function InPack({ pack, count, line, back }: { readonly pack: PackRules; readonl
   );
 }
 
-function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, feel, hand, cards, onLanded, shopName, marquees, random, retry, slotRef, inPack }: {
+function Machine({ items, askable, status, picked, onPick, onAbout, onBuy, busy, drop, feel, hand, cards, onLanded, shopName, marquees, random, retry, slotRef, inPack }: {
   readonly items: readonly Item[];
+  /** The slots a press of which got no answer: pickable though sold out. */
+  readonly askable: ReadonlySet<string>;
   readonly status: 'loading' | 'ready' | 'failed';
   readonly picked: Item | null;
   readonly onPick: (id: Id) => void;
@@ -302,9 +311,9 @@ function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, fe
                       type="button"
                       className={`kb-vending-slot${it.sold ? '' : ' kb-glass-lit-host'}`}
                       aria-label={nameOf(it, selected)}
-                      {...(it.sold ? { 'aria-disabled': true } : { 'aria-pressed': selected })}
+                      {...(it.sold && !askable.has(it.slot.id) ? { 'aria-disabled': true } : { 'aria-pressed': selected })}
                       data-kb-alignment={it.face?.alignment}
-                      onClick={() => { if (!it.sold) onPick(it.slot.id); }}
+                      onClick={() => { if (!it.sold || askable.has(it.slot.id)) onPick(it.slot.id); }}
                     >
                       <span className="kb-vending-slot-art">
                         <SlotArt it={it} />
@@ -439,7 +448,16 @@ export function Vending() {
   const heldNow = player.cards.reduce((n, c) => n + c.held, 0);
   /* On their way, the cards have not reached the hand: the count moves when they land. */
   const held = heldNow - (drop?.flying.length ?? 0);
-  const picked = items.find((it) => it.slot.id === pickedId && !it.sold) ?? null;
+  /* The purchases with no answer, by the slot pressed: that slot stays pickable, whatever it has become, so it can be pressed again. */
+  const once = useOnce();
+  const unanswered = useUnanswered(api, account, 'buy', 'machine');
+  const askable = new Set(unanswered.map((k) => k.said));
+  const waiting = unanswered.length > 0;
+  /* Each slot as it was last drawn, for one that has left the machine while its press is unanswered. */
+  const drawn = useRef(new Map<Id, Item>());
+  for (const it of items) drawn.current.set(it.slot.id, it);
+  const listed = items.find((it) => it.slot.id === pickedId);
+  const picked = (listed ? (!listed.sold || askable.has(listed.slot.id) ? listed : null) : pickedId !== null && askable.has(pickedId) ? drawn.current.get(pickedId) : null) ?? null;
   const aboutItem = items.find((it) => it.slot.id === about) ?? null;
   const short = picked !== null && balance < picked.price;
   const shortWords = picked ? `${picked.name} costs ${orbs(picked.price)} and your wallet holds ${orbs(balance)}. Only solid Aura can be spent; the ghost estimate cannot.` : '';
@@ -461,51 +479,106 @@ export function Vending() {
     return () => clearTimeout(t);
   }, [drop, account]);
 
+  /* The machine and the wallet as they stand, for the check a press makes after what is older has been asked after. */
+  const now = useRef({ items, balance });
+  now.current = { items, balance };
+  /** Why the slot cannot be bought now, in the screen's words; null where it can. */
+  const cannotBuy = (it: Item): string | null => {
+    const slot = now.current.items.find((i) => i.slot.id === it.slot.id);
+    if (!slot) return `${it.name} is not in the machine anymore.`;
+    if (slot.sold) return `${it.name} is ${soldWhy(slot.slot.move)}.`;
+    return now.current.balance < it.price ? `${it.name} costs ${orbs(it.price)} and your wallet holds ${orbs(now.current.balance)}. Only solid Aura can be spent; the ghost estimate cannot.` : null;
+  };
+
+  /**
+   * The pack's cards are in the hand: the outcome line, and the reveal that only shows them. A pack found to have landed has no balance to
+   * say and no drain to play, since the wallet was read again after the press that got no answer.
+   */
+  function opened(it: Item, rules: PackRules, contents: readonly string[], text: string, drainedFrom: number | null) {
+    /* The reveal returns focus to the slot it was bought from, so the slot has it as the reveal opens. */
+    slotButtons.current.get(it.slot.id)?.focus();
+    /* A card the pack gave that the machine does not sell on its own: said once the hit is turned, plainly. */
+    const hitKey = contents[contents.length - 1];
+    const alone = (key: string) => slots?.some((s) => 'card' in s.item && s.item.card === key && s.availability === 'onSale') ?? false;
+    const hit = hitKey === undefined || !packHit(rules) ? undefined : cardFaces.find((f) => f.key === hitKey);
+    const note = hit && !alone(hit.key) ? `${hit.name} isn't sold on its own; this is one of the ways to get it.` : null;
+    change(account, () => ({
+      busy: false, outcome: { tone: 'done', text }, opening: { slot: it.slot.id, name: it.name, art: it.look?.art, cards: contents, note, hit: packHit(rules) },
+      ...(drainedFrom === null || motionReduced() ? {} : { drainFrom: drainedFrom }),
+    }));
+  }
+
   async function buy() {
     if (!picked || !account || busy || pressed.current.has(account)) return;
-    if (balance < picked.price) {
-      change(account, () => ({ outcome: { tone: 'refusal', text: shortWords } }));
-      return;
-    }
+    const it = picked;
     pressed.current.add(account);
     change(account, () => ({ busy: true, outcome: null }));
-    const before = balance;
-    const bought = picked.pack ? await player.buyPack(picked.slot) : await player.buyCard(picked.slot);
+    /*
+     * A slot that cannot be bought is refused here, in `send` and not by `blocked`, so it is judged after the older presses are asked
+     * after and the answer still says what came of them.
+     */
+    let refusedHere = false;
+    let before = now.current.balance;
+    const send = (): Promise<Answer<Bought | Opened>> => {
+      const why = cannotBuy(it);
+      if (why !== null) { refusedHere = true; return Promise.resolve({ ok: false, error: why }); }
+      before = now.current.balance;
+      return it.pack ? player.buyPack(it.slot) : player.buyCard(it.slot);
+    };
+    const press = await once<Bought | Opened>({ kind: 'buy', about: 'machine', said: it.slot.id, note: { name: it.name, pack: it.pack !== null }, changed: 'send', send });
     pressed.current.delete(account);
     /* The answer is the account's that pressed: for anyone signed in now it is not shown. */
-    if (!bought.ok) {
-      change(account, () => ({ busy: false, outcome: { tone: 'refusal', text: bought.error } }));
-      /* A price that moved, or a slot that sold out, is read again, so the machine shows what it is now. */
-      void look();
-      return;
-    }
-    /* A purchase that landed is read again too: another slot may have changed while this one was bought. */
+    if (press.how === 'gone') { change(account, () => ({ busy: false })); return; }
+    /* Read again whatever came: a price that moved, or a slot that sold out, is shown as it is now. */
     void look();
-    const bou = picked.pack;
-    if (bou && 'contents' in bought.value) {
-      const { contents, balance: left } = bought.value;
-      const text = `${picked.name} opened: its ${contents.length} cards are in your hand. ${orbs(left)} is left, solid.`;
-      /* The reveal returns focus to the slot it was bought from, so the slot has it as the reveal opens. */
-      slotButtons.current.get(picked.slot.id)?.focus();
-      /* A card the pack gave that the machine does not sell on its own: said once the hit is turned, plainly. */
-      const hitKey = contents[contents.length - 1];
-      const alone = (key: string) => slots?.some((s) => 'card' in s.item && s.item.card === key && s.availability === 'onSale') ?? false;
-      const hit = hitKey === undefined || !packHit(bou) ? undefined : cardFaces.find((f) => f.key === hitKey);
-      const note = hit && !alone(hit.key) ? `${hit.name} isn't sold on its own; this is one of the ways to get it.` : null;
-      change(account, () => ({
-        busy: false, outcome: { tone: 'done', text }, opening: { slot: picked.slot.id, name: picked.name, art: picked.look?.art, cards: contents, note, hit: packHit(bou) },
-        ...(motionReduced() ? {} : { drainFrom: before }),
-      }));
+    if (press.how === 'landed') {
+      const value = press.value;
+      if (it.pack && 'contents' in value) opened(it, it.pack, value.contents, `${it.name} opened: its ${value.contents.length} cards are in your hand.`, null);
+      else change(account, () => ({ busy: false, outcome: { tone: 'done', text: `${it.name} is in your hand.` } }));
       return;
     }
-    const left = 'balance' in bought.value ? bought.value.balance : balance;
-    const text = `${picked.name} is in your hand. ${orbs(left)} is left, solid.`;
+    /* What came of the older presses, said ahead of this one's own outcome; this slot's own is left out where it has been bought now or got no answer again. */
+    const earlier = press.how === 'answered' || press.how === 'stopped' ? press.earlier : [];
+    const sent = press.how === 'answered' && !refusedHere && (press.answer.ok || press.answer.uncertain === true);
+    const older = earlier.filter((e) => !sent || e.said !== it.slot.id).map((e) => (e.landed ? wentThrough('purchase') : didNotGo('purchase')));
+    const say = (own: string | null) => change(account, () => ({
+      busy: false,
+      outcome: own === null && older.length === 0 ? null : { tone: 'refusal', text: [...older, ...(own === null ? [] : [own])].join(' ') },
+    }));
+    if (press.how === 'stopped') { say(SAFE_AGAIN); return; }
+    /* `changed: 'send'` and no `blocked`: neither of these happens. */
+    if (press.how !== 'answered') { say(null); return; }
+    const bought = press.answer;
+    if (!bought.ok) {
+      /* A press that is kept has its line from `waiting` below, so it survives the screen being left. */
+      const own = bought.uncertain && press.kept ? (older.length > 0 ? SAFE_AGAIN : null) : older.length > 0 ? sentence(bought.error, names) : bought.error;
+      say(own);
+      return;
+    }
+    if (it.pack && 'contents' in bought.value) {
+      const { contents, balance: left } = bought.value;
+      opened(it, it.pack, contents, [...older, `${it.name} opened: its ${contents.length} cards are in your hand. ${orbs(left)} is left, solid.`].join(' '), before);
+      return;
+    }
+    const left = 'balance' in bought.value ? bought.value.balance : now.current.balance;
+    const text = [...older, `${it.name} is in your hand. ${orbs(left)} is left, solid.`].join(' ');
     change(account, (m) => ({
       busy: false,
       outcome: { tone: 'done', text },
-      ...(motionReduced() ? {} : { drainFrom: before, drop: { n: (m.drop?.n ?? 0) + 1, flying: [...(m.drop?.flying ?? []), { id: (m.drop?.n ?? 0) + 1, key: picked.face!.key }] } }),
+      ...(motionReduced() ? {} : { drainFrom: before, drop: { n: (m.drop?.n ?? 0) + 1, flying: [...(m.drop?.flying ?? []), { id: (m.drop?.n ?? 0) + 1, key: it.face!.key }] } }),
     }));
   }
+
+  /* What the page found by asking on its own. No pack is opened: the reveal opens on a player's press. */
+  useHeard('buy', (came) => {
+    change(account, () => ({ outcome: came.landed ? { tone: 'done', text: wentThrough('purchase') } : { tone: 'refusal', text: didNotGo('purchase') } }));
+    if (came.landed) void player.refresh();
+    void look();
+    return true;
+  });
+
+  /* A press with no answer is said as long as it is kept, so the line is there again after the screen is left and opened. */
+  const line: Outcome | null = outcome ?? (waiting && !busy ? { tone: 'refusal', text: SAFE_AGAIN } : null);
 
   if (!player.sessionKnown || (player.session.signedIn && !player.loaded)) return <div className="kb-vending" aria-busy="true" />;
   if (!player.session.signedIn) {
@@ -563,14 +636,14 @@ export function Vending() {
                 ? `Playing it on a long post costs up to ${orbs(picked.face.extra)} more, never more than ${orbs(picked.price + picked.face.extra)} in all.`
                 : picked.pack ? 'Opening it costs nothing more.' : 'Playing it costs nothing more.'}
             </p>
-            {short && !outcome && <p className="kb-vending-fine">{shortWords}</p>}
+            {short && !line && <p className="kb-vending-fine">{shortWords}</p>}
             {/*
               * Each on the page from the start and empty until it speaks, so a screen reader hears the outcome (WCAG 4.1.3; #89 P2-1): a
               * purchase made politely, a refusal at once.
               */}
-            <p className="kb-vending-fine kb-vending-outcome" role="status" aria-live="polite" data-kb-enter="none" data-kb-tone="done">{outcome?.tone === 'refusal' ? '' : outcome?.text ?? ''}</p>
+            <p className="kb-vending-fine kb-vending-outcome" role="status" aria-live="polite" data-kb-enter="none" data-kb-tone="done">{line?.tone === 'refusal' ? '' : line?.text ?? ''}</p>
             {/* refusal-line: shows sentence() itself */}
-            <p className="kb-vending-fine kb-vending-outcome" role="alert" data-kb-enter="none" data-kb-tone="refusal">{outcome?.tone === 'refusal' ? sentence(outcome.text, names) : ''}</p>
+            <p className="kb-vending-fine kb-vending-outcome" role="alert" data-kb-enter="none" data-kb-tone="refusal">{line?.tone === 'refusal' ? sentence(line.text, names) : ''}</p>
             <p className="kb-vending-fine">The ghost estimate can't be spent. What you buy is private: no other player sees it until you play it.</p>
           </CalmRegion>
         </Pane>
@@ -584,7 +657,7 @@ export function Vending() {
       </aside>
 
       <Machine
-        items={items} status={status} picked={picked} busy={busy} drop={drop} shopName={ui.copy.shopName} marquees={ui.copy.marquees} random={chance.random}
+        items={items} askable={askable} status={status} picked={picked} busy={busy} drop={drop} shopName={ui.copy.shopName} marquees={ui.copy.marquees} random={chance.random}
         onPick={(id) => change(account, () => ({ pickedId: id, outcome: null }))}
         onAbout={(id, button) => { aboutButton.current = button; setAbout(id); }}
         onBuy={() => void buy()}

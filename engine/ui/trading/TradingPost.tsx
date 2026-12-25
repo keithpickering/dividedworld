@@ -12,18 +12,24 @@
  * changes it (a post or a withdrawal reads the list and Your offers; a take reads all three and the hand), and a stale Take is answered "no longer open", which closes the dialog, says so, and reads again. With "Only ones I can fill"
  * one read looks at a bounded number of offers, so a page may be short or empty with more to read: the page reads on until it has a row or the list ends, and offers "Keep looking" if that takes more than a few reads.
  *
+ * A post, a take or a withdrawal with no answer is kept (useOnce.ts, the one press plan's Task 6), and pressing it again never does it twice. The page also asks by itself what came of it: the open dialog for it says so, and
+ * where none holds it the page does, and reads the lists again.
+ *
  * The phone is one column: Post an offer, then a switch of three (a real tablist: Open, Yours with the count, Traded) over one part. `?tab=mine` and `?tab=recent` (an alert about the player's own offer opens `?tab=mine`) pick the switch's
  * part there; at the boards' width, where all three are on the screen, they move focus to that part's heading once the page has drawn. A part whose read failed says "That didn't load." in itself, with Try again, and the other two stand.
  */
 import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { fillOffer, type Item as TradeItem } from '../../rules/trades.ts';
 import { useKayfa } from '../context.tsx';
+import { presses } from '../data/unanswered.ts';
 import type { TradeCursor, TradedOffer, TradeOffer } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { didNotGo, SAFE_AGAIN, wentThrough } from '../once-words.ts';
+import { useHeard, useOnce, useWaiting, type Earlier } from '../useOnce.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Pane } from '../glass/Pane.tsx';
-import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { RefusalLine, sentence as refused, useRefusalNames } from '../glass/RefusalLine.tsx';
 import { Tabs, tabsPanelId, tabsTabId } from '../glass/Tabs.tsx';
 import { Tag } from '../glass/Tag.tsx';
 import { useBoard } from '../glass/useBoard.ts';
@@ -131,6 +137,9 @@ function MineRow({ offer, names, onWithdrawn, onGone }: { readonly offer: TradeO
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const once = useRef(false);
+  const press = useOnce();
+  const waiting = useWaiting('withdraw', offer.id);
+  const refusalNames = useRefusalNames();
   const now = api.now();
   const said = `${names.shown(offer.give)} for ${names.wanted(offer.want)}`;
   const comes = plural(offer.give.map((g) => ({ n: g.n }))) ? 'come' : 'comes';
@@ -139,20 +148,22 @@ function MineRow({ offer, names, onWithdrawn, onGone }: { readonly offer: TradeO
     once.current = true;
     setBusy(true);
     setRefusal(null);
-    try {
-      const answer = await player.withdrawOffer(offer.id);
-      if (answer.ok) { onWithdrawn(offer); return; }
-      if (answer.uncertain === true) { setRefusal('No answer came back, so the offer may have been withdrawn. Look at your hand before you try again.'); once.current = false; return; }
-      if (/no such open offer/iu.test(answer.error)) { onGone(); return; }
-      setRefusal(answer.error);
-      once.current = false;
-    } catch {
-      setRefusal('That could not be sent. Check your connection and look at your hand before you try again.');
-      once.current = false;
-    } finally {
-      setBusy(false);
-    }
+    const pressed = await press({ kind: 'withdraw', about: offer.id, said: 'withdraw', changed: 'stop', send: () => player.withdrawOffer(offer.id) });
+    /* Once withdrawn, a press on a row still on its way out asks nothing more. */
+    once.current = pressed.how === 'landed' || (pressed.how === 'answered' && pressed.answer.ok);
+    setBusy(false);
+    if (pressed.how === 'gone') return;
+    if (pressed.how === 'landed') { onWithdrawn(offer); return; }
+    if (pressed.how === 'stopped') { setRefusal(SAFE_AGAIN); return; }
+    if (pressed.how !== 'answered') return;
+    const { answer } = pressed;
+    if (answer.ok) { onWithdrawn(offer); return; }
+    /* A press that is kept has its line from `waiting`. */
+    if (answer.uncertain === true && pressed.kept) return;
+    if (/no such open offer/iu.test(answer.error)) { onGone(); return; }
+    setRefusal(pressed.earlier.some((e) => !e.landed) ? `${didNotGo('withdrawal')} ${refused(answer.error, refusalNames)}` : answer.error);
   };
+  const line = refusal ?? (waiting && !busy ? SAFE_AGAIN : null);
   return (
     <li className="kb-trade-rail-row" data-kb-offer={offer.id}>
       <RailSide label="Gives" lines={shownLines(offer.give, names)} />
@@ -162,7 +173,7 @@ function MineRow({ offer, names, onWithdrawn, onGone }: { readonly offer: TradeO
         {asking ? (
           <div role="group" aria-label="Withdraw this offer?" className="kb-trade-ask">
             <p>{`Withdraw this offer? ${names.shown(offer.give)} ${comes} back to your hand.`}</p>
-            {refusal !== null && <RefusalLine className="kb-trade-failure">{refusal}</RefusalLine>}
+            {line !== null && <RefusalLine className="kb-trade-failure">{line}</RefusalLine>}
             <ButtonRow>
               <GlassButton size="s" kind="primary" busy={busy} onClick={() => void withdraw()}>Withdraw it</GlassButton>
               <GlassButton size="s" onClick={() => { setAsking(false); setRefusal(null); }}>Keep it open</GlassButton>
@@ -200,6 +211,7 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
   const { api, instance, ui } = useKayfa();
   const names = useTradeNames();
   const hand = useHand();
+  const player = usePlayer();
   const ids = useId();
   const { board } = useBoard();
   const phone = board === 'phone';
@@ -214,6 +226,9 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
   if (view.doc !== doc) { setView(fresh(doc)); setSaid(''); }
   const [composing, setComposing] = useState(false);
   const [taking, setTaking] = useState<TradeOffer | null>(null);
+  /* The open dialog's own telling of what the page finds by asking on its own. */
+  const composerHeard = useRef<((came: Earlier) => boolean) | null>(null);
+  const takeHeard = useRef<((came: Earlier) => boolean) | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const post = useRef<HTMLButtonElement>(null);
   /* One generation for each part: a newer read, a new document or an unmount drops the answer of a read still out for the one before. */
@@ -361,6 +376,23 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
   /* A move that changes the list and Your offers: a post, a withdrawal. A take changes all three. */
   const reload = (all = false) => { void readList(askRef.current, null); void readMine(); if (all) void readTraded(null); };
 
+  /* What the page found by asking on its own: said once, by the dialog that holds the press, else here. A press that landed changed the lists and the hand. */
+  const found = (came: Earlier, what: string, all: boolean, dialog: ((came: Earlier) => boolean) | null): boolean => {
+    if (came.landed) { void player.refresh(); reload(all); }
+    if (!dialog?.(came)) setSaid(came.landed ? wentThrough(what) : didNotGo(what));
+    return true;
+  };
+  useHeard('offer', (came) => found(came, 'offer', false, composerHeard.current));
+  useHeard('take', (came) => found(came, 'trade', true, came.about === taking?.id ? takeHeard.current : null));
+  useHeard('withdraw', (came) => found(came, 'withdrawal', false, null));
+  /* A dialog closed with no answer yet has nobody to say what came of it: the page asks then. */
+  const { account } = player.session;
+  const postWaiting = useWaiting('offer');
+  const takeWaiting = useWaiting('take');
+  const unsaid = (postWaiting || takeWaiting) && !composing && taking === null;
+  useEffect(() => { if (unsaid && account !== null) presses(api).ask(account); }, [api, account, unsaid]);
+  const posted = (endsAt: string) => `Posted. It stays open until ${shortTime(endsAt, api.now())}.`;
+
   const postButton = (
     <div className="kb-trade-post">
       <GlassButton
@@ -481,20 +513,19 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
       {composing && (
         <PostOffer
           open={view.open} openMost={view.openMost} returnFocusTo={focusBack} onClose={closeDialogs}
-          onPosted={(posted) => {
-            closeDialogs();
-            setPartNow('mine');
-            setSaid(`Posted. It stays open until ${shortTime(posted.endsAt, api.now())}.`);
+          heard={composerHeard} onMoved={() => reload()}
+          onPosted={(offer, open) => {
+            if (open) { closeDialogs(); setPartNow('mine'); }
+            setSaid(posted(offer.endsAt));
             reload();
           }}
         />
       )}
       {taking !== null && (
         <TakeOffer
-          offer={taking} returnFocusTo={focusBack} onClose={closeDialogs}
-          onTaken={(offer) => { closeDialogs(); setSaid(sentence(`You took the offer. You received ${names.shown(offer.give)}`)); reload(true); }}
-          onGone={() => { closeDialogs(); setSaid('This offer is no longer open.'); reload(); }}
-          onUncertain={() => { closeDialogs(); setSaid('No answer came back, so the take may have gone through. Look at your hand before you try again.'); reload(true); }}
+          offer={taking} returnFocusTo={focusBack} onClose={closeDialogs} heard={takeHeard}
+          onTaken={(offer, open) => { if (open) closeDialogs(); setSaid(sentence(`You took the offer. You received ${names.shown(offer.give)}`)); reload(true); }}
+          onGone={(open) => { if (open) closeDialogs(); setSaid('This offer is no longer open.'); reload(); }}
         />
       )}
     </div>

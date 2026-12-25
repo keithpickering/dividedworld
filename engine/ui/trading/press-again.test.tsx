@@ -1,0 +1,328 @@
+/**
+ * A trade's press with no answer, pressed again (docs/plans/2026-12-24-one-press-plan.md, Task 6): what changed between the two presses, what the
+ * page finds by asking on its own, a dialog closed or a page loaded again meanwhile, and a sign-out. vending/once-buy.acceptance.test.tsx holds the
+ * plain cases.
+ */
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { Fake } from '../data/fake.ts';
+import { LoadedTrading } from '../loaded.tsx';
+import { didNotGo, SAFE_AGAIN, SECOND_OFFER, wentThrough } from '../once-words.ts';
+import { renderIn } from '../test-world.tsx';
+import { PostOffer } from './PostOffer.tsx';
+import { card1, FACES, PACKS, players, post, wantCard, type Players } from './test-trading.tsx';
+
+beforeEach(() => { localStorage.clear(); Element.prototype.scrollIntoView = vi.fn(); document.documentElement.setAttribute('data-kb-motion', 'reduce'); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); document.documentElement.removeAttribute('data-kb-motion'); });
+
+const show = (p: Players, fake: Fake = p.fake) => renderIn(fake, <LoadedTrading />, { instance: p.instance, cards: FACES, packs: PACKS as never, path: '/trading' });
+const has = (text: string | RegExp) => waitFor(() => expect(document.body).toHaveTextContent(text));
+const POSTED = /Posted\. It stays open until /u;
+const held = async (p: Players) => Object.fromEntries((await p.fake.myCards()).map((c) => [c.card, c.held]));
+const open = async (p: Players) => (await p.fake.tradingPage('mine', null, false, null)).rows.length;
+const click = (el: HTMLElement) => userEvent.click(el);
+/** The page asks by itself, as it does when the browser is online again. */
+const online = () => act(async () => { window.dispatchEvent(new Event('online')); await new Promise((r) => { setTimeout(r, 20); }); });
+function hold(fake: Fake, name: 'settle') {
+  const run = fake[name].bind(fake) as (...a: unknown[]) => Promise<unknown>;
+  let go!: () => void;
+  const held_ = new Promise<void>((r) => { go = r; });
+  vi.spyOn(fake, name).mockImplementationOnce((async (...a: unknown[]) => { await held_; return run(...a); }) as never);
+  return () => act(async () => { go(); await new Promise((r) => { setTimeout(r, 30); }); });
+}
+
+/* ---- posting ---- */
+const composer = () => screen.findByRole('dialog', { name: 'Post an offer' });
+async function choose(n: string) {
+  await click(await screen.findByRole('button', { name: 'Post an offer' }));
+  const d = await composer();
+  const field = await within(d).findByRole('textbox', { name: 'Whoops!' });
+  await userEvent.clear(field);
+  await userEvent.type(field, n);
+  await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
+  return d;
+}
+const postIt = (d: HTMLElement) => click(within(d).getByRole('button', { name: 'Post offer' }));
+async function lostPost(went: boolean, n = '1', p = players()) {
+  show(p);
+  const d = await choose(n);
+  p.fake.seed.loseNextAnswer(went);
+  await postIt(d);
+  await has(SAFE_AGAIN);
+  return { p, d };
+}
+const count = (d: HTMLElement) => within(d).getByRole('textbox', { name: 'Whoops!' });
+
+describe('an offer posted with no answer', () => {
+  test('changed after the first landed: nothing is posted, it says a second one, and the next press posts it', async () => {
+    const { p, d } = await lostPost(true);
+    await click(within(d).getByRole('button', { name: 'One more Whoops!' }));
+    const posts = vi.spyOn(p.fake, 'postOffer');
+    await postIt(d);
+    await has(SECOND_OFFER);
+    expect(posts).not.toHaveBeenCalled();
+    expect(count(d)).toHaveValue('2');
+    await postIt(d);
+    await has(POSTED);
+    expect(await open(p)).toBe(2);
+  });
+
+  test('all the hand given and landed: what was chosen stays, the button stays on, and pressing shows it posted', async () => {
+    const { p, d } = await lostPost(true, '6');
+    expect(count(d)).toHaveValue('6');
+    expect(within(d).getByRole('button', { name: 'Post offer' })).not.toHaveAttribute('aria-disabled');
+    await postIt(d);
+    await has(POSTED);
+    expect(await open(p)).toBe(1);
+  });
+
+  test('the book is full once the first landed: pressing again still asks', async () => {
+    const { p, d } = await lostPost(true, '1', players({}, 1));
+    await postIt(d);
+    await has(POSTED);
+    expect(await open(p)).toBe(1);
+  });
+
+  test('not landed and the cards gone since: it says it did not go through, and posts nothing', async () => {
+    const { p, d } = await lostPost(false, '6');
+    p.fake.seed.cards(p.ana, { whoops: 2, stick: 4 });
+    await postIt(d);
+    await has(didNotGo('offer'));
+    expect(await open(p)).toBe(0);
+    expect(count(d)).toHaveValue('6');
+  });
+
+  test.each([['landed', true], ['not landed', false]] as const)('the page finds it by itself with the dialog open: %s', async (_w, went) => {
+    const { p, d } = await lostPost(went);
+    const posts = vi.spyOn(p.fake, 'postOffer');
+    await online();
+    if (went) { await has(POSTED); expect(screen.queryByRole('dialog')).not.toBeInTheDocument(); }
+    else { await has(didNotGo('offer')); expect(count(d)).toHaveValue('1'); }
+    expect(document.body).not.toHaveTextContent(SAFE_AGAIN);
+    expect(posts).not.toHaveBeenCalled();
+  });
+
+  test('the page finds it landed after the choice changed: it says a second one', async () => {
+    const { d } = await lostPost(true);
+    await click(within(d).getByRole('button', { name: 'One more Whoops!' }));
+    await online();
+    await has(SECOND_OFFER);
+    expect(count(d)).toHaveValue('2');
+  });
+
+  test.each([['landed', true], ['not landed', false]] as const)('closed and opened again while asked after, sends once: %s', async (_w, went) => {
+    const { p, d } = await lostPost(went);
+    const posts = vi.spyOn(p.fake, 'postOffer');
+    const go = hold(p.fake, 'settle');
+    await postIt(d);
+    await click(within(d).getByRole('button', { name: 'Cancel' }));
+    const again = await choose('1');
+    await postIt(again);
+    await go();
+    await has(POSTED);
+    expect(posts).toHaveBeenCalledTimes(went ? 0 : 1);
+    expect(await open(p)).toBe(1);
+  });
+
+  test.each([['landed', true], ['not landed', false]] as const)('a page loaded again says what came of it, and reads the lists: %s', async (_w, went) => {
+    const { p } = await lostPost(went);
+    cleanup();
+    const later: Fake = { ...p.fake };
+    const posts = vi.spyOn(later, 'postOffer');
+    show(p, later);
+    await has(went ? wentThrough('offer') : didNotGo('offer'));
+    if (went) await screen.findByRole('list', { name: 'Your offers' });
+    expect(posts).not.toHaveBeenCalled();
+  });
+
+  test.each([['landed', true], ['not landed', false]] as const)('closed with no answer: the page asks then, and says what came of it: %s', async (_w, went) => {
+    const { p, d } = await lostPost(went);
+    const posts = vi.spyOn(p.fake, 'postOffer');
+    await click(within(d).getByRole('button', { name: 'Cancel' }));
+    await has(went ? wentThrough('offer') : didNotGo('offer'));
+    expect(posts).not.toHaveBeenCalled();
+  });
+
+  test('a second press on a dialog still there once it was posted posts nothing more', async () => {
+    const p = players();
+    renderIn(p.fake, <PostOffer open={0} openMost={null} onClose={() => {}} onPosted={() => {}} />, { instance: p.instance, cards: FACES, packs: PACKS as never });
+    const d = await composer();
+    await click(await within(d).findByRole('button', { name: 'One more Whoops!' }));
+    await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
+    await postIt(d);
+    await waitFor(async () => expect(await open(p)).toBe(1));
+    await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+    await postIt(d);
+    await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+    expect(await open(p)).toBe(1);
+  });
+
+  test('signed out while asked after: nothing is said and nothing sent', async () => {
+    const { p, d } = await lostPost(false);
+    const posts = vi.spyOn(p.fake, 'postOffer');
+    const go = hold(p.fake, 'settle');
+    await postIt(d);
+    await act(async () => { await p.fake.signOut(); });
+    await go();
+    await act(async () => { p.as('bo'); });
+    await screen.findByRole('button', { name: 'Post an offer' });
+    for (const text of [SAFE_AGAIN, didNotGo('offer'), wentThrough('offer')]) expect(document.body).not.toHaveTextContent(text);
+    expect(posts).not.toHaveBeenCalled();
+  });
+});
+
+/* ---- taking ---- */
+const takeDialog = () => screen.findByRole('dialog', { name: 'Take this offer' });
+const takeIt = (d: HTMLElement) => click(within(d).getByRole('button', { name: 'Take' }));
+async function offered(p = players()) {
+  const id = await post(p, 'bo', [card1('whoops', 2)], [wantCard('stick', 1)]);
+  p.as('ana');
+  show(p);
+  return { p, id };
+}
+async function openTake() {
+  await click(await screen.findByRole('button', { name: /^Take: /u }));
+  const d = await takeDialog();
+  await within(d).findByText(/in hand/u);
+  return d;
+}
+async function lostTake(went: boolean, p = players()) {
+  const o = await offered(p);
+  const d = await openTake();
+  o.p.fake.seed.loseNextAnswer(went);
+  await takeIt(d);
+  await has(SAFE_AGAIN);
+  return { ...o, d };
+}
+const TOOK = /You took the offer\./u;
+
+describe('an offer taken with no answer', () => {
+  test('the hand is short once it landed: pressing again shows it as taken', async () => {
+    const { p, d } = await lostTake(true, players({ ana: { stick: 1 } }));
+    expect(within(d).getByRole('button', { name: 'Take' })).not.toHaveAttribute('aria-disabled');
+    await takeIt(d);
+    await has(TOOK);
+    expect(await held(p)).toEqual({ whoops: 2 });
+  });
+
+  test('not landed and taken by someone else since: the offer is no longer open', async () => {
+    const { p, id, d } = await lostTake(false);
+    p.fake.seed.cards(p.cy, { stick: 1 });
+    /* In one batch, so the screen never sees the other account, which would be a sign-out of this one. */
+    await act(async () => {
+      p.as('cy');
+      const taken = p.fake.takeOffer(id, [[{ item: 'card', card: 'stick', n: 1 }]]);
+      p.as('ana');
+      expect((await taken).ok).toBe(true);
+    });
+    await takeIt(d);
+    await has('This offer is no longer open.');
+    expect(document.body).not.toHaveTextContent(TOOK);
+    expect((await held(p))['whoops']).toBe(6);
+  });
+
+  test.each([['landed', true], ['not landed', false]] as const)('the page finds it by itself with the dialog open: %s', async (_w, went) => {
+    const { d } = await lostTake(went);
+    await online();
+    if (went) { await has(TOOK); expect(screen.queryByRole('dialog')).not.toBeInTheDocument(); }
+    else { await has(didNotGo('trade')); expect(d.isConnected).toBe(true); }
+    expect(document.body).not.toHaveTextContent(SAFE_AGAIN);
+  });
+
+  test.each([['landed', true], ['not landed', false]] as const)('closed and opened again while asked after, sends once: %s', async (_w, went) => {
+    const { p, d } = await lostTake(went);
+    const takes = vi.spyOn(p.fake, 'takeOffer');
+    const go = hold(p.fake, 'settle');
+    await takeIt(d);
+    await click(within(d).getByRole('button', { name: 'Cancel' }));
+    const again = await openTake();
+    await takeIt(again);
+    await go();
+    await has(TOOK);
+    expect(takes).toHaveBeenCalledTimes(went ? 0 : 1);
+    expect((await held(p))['whoops']).toBe(8);
+  });
+
+  test.each([['landed', true], ['not landed', false]] as const)('a page loaded again says what came of it: %s', async (_w, went) => {
+    const { p } = await lostTake(went);
+    cleanup();
+    const later: Fake = { ...p.fake };
+    const takes = vi.spyOn(later, 'takeOffer');
+    show(p, later);
+    await has(went ? wentThrough('trade') : didNotGo('trade'));
+    expect(takes).not.toHaveBeenCalled();
+  });
+
+  test('signed out while asked after: nothing is said and nothing sent', async () => {
+    const { p, d } = await lostTake(false);
+    const takes = vi.spyOn(p.fake, 'takeOffer');
+    const go = hold(p.fake, 'settle');
+    await takeIt(d);
+    await act(async () => { await p.fake.signOut(); });
+    await go();
+    await act(async () => { p.as('cy'); });
+    await screen.findByRole('button', { name: 'Post an offer' });
+    for (const text of [SAFE_AGAIN, didNotGo('trade'), wentThrough('trade')]) expect(document.body).not.toHaveTextContent(text);
+    expect(takes).not.toHaveBeenCalled();
+  });
+});
+
+/* ---- withdrawing ---- */
+async function withdraw() {
+  if (screen.queryByRole('button', { name: 'Withdraw it' }) === null) await click(await screen.findByRole('button', { name: /^Withdraw:/u }));
+  await click(screen.getByRole('button', { name: 'Withdraw it' }));
+}
+async function lostWithdraw(went: boolean) {
+  const p = players();
+  await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
+  show(p);
+  await screen.findByRole('button', { name: /^Withdraw:/u });
+  p.fake.seed.loseNextAnswer(went);
+  await withdraw();
+  await has(SAFE_AGAIN);
+  return p;
+}
+const WITHDRAWN = 'Withdrawn. 2 Whoops! are back in your hand.';
+
+describe('an offer withdrawn with no answer', () => {
+  test('keeps saying trying again is safe after "Keep it open" and asking again', async () => {
+    const p = await lostWithdraw(false);
+    await click(screen.getByRole('button', { name: 'Keep it open' }));
+    await click(screen.getByRole('button', { name: /^Withdraw:/u }));
+    expect(screen.getByRole('alert')).toHaveTextContent(SAFE_AGAIN);
+    await withdraw();
+    await has(WITHDRAWN);
+    expect((await held(p))['whoops']).toBe(6);
+  });
+
+  test.each([['landed', true], ['not landed', false]] as const)('the page finds it by itself: %s', async (_w, went) => {
+    const p = await lostWithdraw(went);
+    const withdraws = vi.spyOn(p.fake, 'withdrawOffer');
+    await online();
+    await has(went ? wentThrough('withdrawal') : didNotGo('withdrawal'));
+    expect(document.body).not.toHaveTextContent(SAFE_AGAIN);
+    expect(withdraws).not.toHaveBeenCalled();
+  });
+
+  test.each([['landed', true], ['not landed', false]] as const)('a page loaded again says what came of it: %s', async (_w, went) => {
+    const p = await lostWithdraw(went);
+    cleanup();
+    const later: Fake = { ...p.fake };
+    show(p, later);
+    await has(went ? wentThrough('withdrawal') : didNotGo('withdrawal'));
+  });
+
+  test('signed out while asked after: nothing is said and nothing sent', async () => {
+    const p = await lostWithdraw(false);
+    const withdraws = vi.spyOn(p.fake, 'withdrawOffer');
+    const go = hold(p.fake, 'settle');
+    await withdraw();
+    await act(async () => { await p.fake.signOut(); });
+    await go();
+    await act(async () => { p.as('bo'); });
+    await screen.findByRole('button', { name: 'Post an offer' });
+    for (const text of [SAFE_AGAIN, didNotGo('withdrawal'), wentThrough('withdrawal')]) expect(document.body).not.toHaveTextContent(text);
+    expect(withdraws).not.toHaveBeenCalled();
+  });
+});
