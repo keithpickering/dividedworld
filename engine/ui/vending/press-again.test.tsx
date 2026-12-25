@@ -6,6 +6,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
+import { presses } from '../data/unanswered.ts';
 import { didNotGo, SAFE_AGAIN, wentThrough } from '../once-words.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { Vending } from './Vending.tsx';
@@ -203,6 +204,25 @@ describe('pressed again after what it cost or held changed', () => {
     await press(m, 'Stick Around');
     await has(`${wentThrough('purchase')} ${SAFE_AGAIN}`);
     expect(buys).not.toHaveBeenCalled();
+  });
+
+  test('bought in another tab, which learned that it landed while this one said trying again is safe: pressed again, nothing more is charged', async () => {
+    const m = await machine();
+    const other = { ...m.fake };
+    const whoops = (await m.fake.machine()).find((s) => 'card' in s.item && s.item.card === 'whoops')!;
+    await choose(m, 'Whoops!');
+    m.fake.seed.loseNextAnswer(true);
+    await presses(other).make(m.me, { kind: 'buy', about: 'machine', said: whoops.id, note: null }, () => other.buyCard(whoops));
+    vi.spyOn(m.fake, 'settle').mockResolvedValueOnce({ ok: false, error: 'lost', uncertain: true });
+    await press(m, 'Whoops!');
+    await screen.findByText(SAFE_AGAIN);
+    await act(async () => { await presses(other).settle(m.me, presses(other).unanswered(m.me, 'buy')[0]!); });
+    const buys = vi.spyOn(m.fake, 'buyCard');
+    await press(m, 'Whoops!');
+    await has('Whoops! is in your hand.');
+    expect(buys).not.toHaveBeenCalled();
+    expect(await balance(m)).toBe(462);
+    expect(await held(m)).toBe(1);
   });
 
   test('a pack whose look the instance does not give is bought and opened all the same', async () => {

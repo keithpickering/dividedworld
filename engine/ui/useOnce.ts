@@ -101,10 +101,11 @@ export async function pressOnce<T>(api: KayfaApi, account: Id, here: () => boole
     const older = store.unanswered(account, kind, about, { any: true });
     for (const k of older) { claimed.push(k.press.request); running.claimed.add(k.press.request); }
     let stopped: Refusal | null = null;
-    for (const k of older) {
+    for (const [i, k] of older.entries()) {
       const settled = await store.settle(account, k);
       if (gone()) return { how: 'gone' };
-      if (!settled.ok) { stopped = settled; break; }
+      /* Another tab may learn of these first and take them off the device: the next press here must still find them. */
+      if (!settled.ok) { stopped = settled; for (const unlearned of older.slice(i)) store.hold(account, unlearned); break; }
       earlier.push(earlierOf(k, settled.value.did === 'landed' ? settled.value.value : undefined, settled.value.did === 'landed'));
     }
     const landed = earlier.filter((e) => e.landed);

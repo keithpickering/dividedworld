@@ -44,6 +44,8 @@ export interface Presses {
   /** The presses nobody is still sending, oldest first. `any` counts another page's `out` press at any age. */
   unanswered(account: Id, kind: string, about?: string, opts?: { readonly any?: boolean }): readonly Kept[];
   settle(account: Id, kept: Kept): Promise<Answer<Settled>>;
+  /** This page told its player that a press can be made again safely: it asks after it from now on though another tab learns of it first and takes it off the device. */
+  hold(account: Id, kept: Kept): void;
   /** Change a held press's note; nothing where it is no longer held. */
   renote(account: Id, kept: Kept, note: Json): void;
   listen(kind: string, fn: (outcome: Outcome) => void): () => void;
@@ -107,8 +109,8 @@ function erase(account: Id, request: string): void {
   try { globalThis.localStorage.removeItem(prefix(account) + request); } catch { /* nothing kept */ }
 }
 
-/** A press this page life made. `saved`: the device took its latest write; `everSaved`: it took one at all. */
-interface Own { readonly kept: Kept; readonly saved: boolean; readonly everSaved: boolean }
+/** A press this page life made, or holds (`theirs`: another page made it, and may still be sending it). `saved`: the device took its latest write; `everSaved`: it took one at all. */
+interface Own { readonly kept: Kept; readonly saved: boolean; readonly everSaved: boolean; readonly theirs?: boolean }
 /** An account's asking: what an event asked for, what is to be asked later, and the one timer for that. */
 interface Asking { readonly wanted: Set<string>; readonly later: Map<string, number>; events: number; running: boolean; timer: ReturnType<typeof setTimeout> | null }
 
@@ -147,12 +149,15 @@ function createPresses(api: KayfaApi): Presses {
   const tell = (outcome: Outcome) => { for (const fn of [...(listeners.get(outcome.kept.kind) ?? [])]) try { fn(outcome); } catch (e) { globalThis.reportError(e); } };
   const heardBy = (kind: string) => (listeners.get(kind)?.size ?? 0) > 0;
 
+  /* Whether this page made it, so that it knows whether it is still being sent. */
+  const made = (account: Id, request: string): boolean => { const mine = own.get(account)?.get(request); return mine !== undefined && !mine.theirs; };
+
   /* The device's entry wins, since another tab may have changed its note; this page's own stays where the device has none or refused it. */
   function held(account: Id): Map<string, Kept> {
     const all = onDevice(account);
     for (const [request, mine] of own.get(account) ?? []) {
       if (!mine.saved || !all.has(request)) all.set(request, mine.kept);
-      all.set(request, { ...all.get(request)!, out: sending.has(request) });
+      if (!mine.theirs) all.set(request, { ...all.get(request)!, out: sending.has(request) });
     }
     return all;
   }
@@ -161,14 +166,14 @@ function createPresses(api: KayfaApi): Presses {
     const before = own.get(account)?.get(kept.press.request);
     const saved = write(account, kept);
     const all = own.get(account) ?? new Map<string, Own>();
-    own.set(account, all.set(kept.press.request, { kept, saved, everSaved: saved || before?.everSaved === true }));
+    own.set(account, all.set(kept.press.request, { ...before, kept, saved, everSaved: saved || before?.everSaved === true }));
   }
 
   /* What this page now holds of a press. Gone from the device since it was written, another tab settled it: it is not written back, and this page still asks. */
   function change(account: Id, kept: Kept): void {
     const { request } = kept.press;
     const mine = own.get(account)?.get(request);
-    if (mine?.everSaved && !onDevice(account).has(request)) own.get(account)!.set(request, { kept, saved: false, everSaved: true });
+    if (mine?.everSaved && !onDevice(account).has(request)) own.get(account)!.set(request, { ...mine, kept, saved: false, everSaved: true });
     else if (mine) keep(account, kept);
     else write(account, kept);
   }
@@ -199,7 +204,7 @@ function createPresses(api: KayfaApi): Presses {
         continue;
       }
       if ((kind !== null && kept.kind !== kind) || (about !== undefined && kept.about !== about) || sending.has(request)) continue;
-      if (kept.out && !opts?.any && !own.get(account)?.has(request) && now - kept.press.at < SENDING_MS) continue;
+      if (kept.out && !opts?.any && !made(account, request) && now - kept.press.at < SENDING_MS) continue;
       found.push(kept);
     }
     return found.sort((a, b) => a.press.at - b.press.at);
@@ -284,7 +289,7 @@ function createPresses(api: KayfaApi): Presses {
     for (const k of listened(account, { any: true })) {
       if (only !== undefined && k.kind !== only) continue;
       const askableAt = k.press.at + SENDING_MS;
-      if (k.out && !own.get(account)?.has(k.press.request) && clock() < askableAt) asking.later.set(k.press.request, askableAt);
+      if (k.out && !made(account, k.press.request) && clock() < askableAt) asking.later.set(k.press.request, askableAt);
       else asking.wanted.add(k.press.request);
     }
     arm(account, asking);
@@ -340,6 +345,14 @@ function createPresses(api: KayfaApi): Presses {
     },
     unanswered,
     settle: (account, kept) => settle(account, kept),
+    hold(account, kept) {
+      const { request } = kept.press;
+      if (gone.has(account) || told.has(`${account} ${request}`)) return;
+      const all = own.get(account) ?? new Map<string, Own>();
+      if (all.has(request)) return;
+      own.set(account, all.set(request, { kept, saved: true, everSaved: true, theirs: true }));
+      changed();
+    },
     renote(account, kept, note) {
       const request = kept.press.request;
       const now = gone.has(account) ? undefined : held(account).get(request);

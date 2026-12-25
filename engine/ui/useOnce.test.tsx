@@ -94,6 +94,25 @@ describe('pressed again', () => {
     expect(await balance(w)).toBe(462);
   });
 
+  /* The answer to another page's press can be had there first, and the press is then on the device no more. */
+  it.each(WHEN)('goes through once where another page learned what came of the first after this one could not, when it %s', async (_when, went) => {
+    const w = await world();
+    const other = another(w.fake);
+    /* Two, so the one it stopped at is not the only one it did not learn of. */
+    for (const card of ['stick', 'whoops'] as const) {
+      w.fake.seed.loseNextAnswer(went);
+      await presses(other).make(w.me, { kind: 'buy', about: 'machine', said: card, note: card }, () => other.buyCard(w.slots[card]));
+    }
+    const before = kept(w);
+    w.settles.mockResolvedValueOnce({ ok: false, error: 'lost', uncertain: true });
+    expect(await press(w)).toMatchObject({ how: 'stopped' });
+    for (const k of before) await presses(other).settle(w.me, k);
+    expect(localStorage).toHaveLength(0);
+    const had = await balance(w);
+    expect(await press(w)).toMatchObject({ how: went ? 'landed' : 'answered' });
+    expect(await balance(w)).toBe(went ? had : had - 100);
+  });
+
   it.each(WHEN)('one that cannot be made now still asks, and never sends, when the first %s', async (_when, went) => {
     const w = await world();
     await lose(w, went);
