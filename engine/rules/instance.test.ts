@@ -753,6 +753,15 @@ test('pool.strengths.chain is optional: a whole number of at least 1 where it is
   assert.match(run({ ...settings.pool.strengths, shouting: 5 }), /optionally chain/);
 });
 
+test('pool.strengths.mentioned is optional: a whole number of at least 1 where it is set', () => {
+  const run = (strengths: object) => settingsProblems({ ...settings, pool: { ...settings.pool, strengths } } as unknown as Settings).join('\n');
+  assert.equal('mentioned' in settings.pool.strengths, false);
+  assert.equal(run(settings.pool.strengths), '', 'absent');
+  for (const mentioned of [1, 8]) assert.equal(run({ ...settings.pool.strengths, mentioned }), '', `mentioned ${mentioned}`);
+  for (const mentioned of [0, 1.5, '5', null]) assert.match(run({ ...settings.pool.strengths, mentioned }), /"strengths\.mentioned" is not$/, String(mentioned));
+  assert.ok(run({ ...settings.pool.strengths, shouting: 5 }).includes('for each of named, quoted, legacy, successorStumbles, oldFlame, homeTurf, seasonTurn, hotOnBeat, and optionally chain and mentioned)'));
+});
+
 test('the pool\'s backoff is an object of exactly keep, above 0 and at most 1 (the staff loop\'s design, section 1)', () => {
   const run = (backoff: unknown) => settingsProblems({ ...settings, pool: { ...settings.pool, backoff } } as unknown as Settings).join('\n');
   for (const keep of [0.001, 0.5, 1]) assert.equal(run({ keep }), '', `keep ${keep}`);
