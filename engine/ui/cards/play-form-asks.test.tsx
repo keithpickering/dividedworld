@@ -1094,6 +1094,62 @@ describe('a notice that says the words are kept', () => {
   });
 });
 
+describe('two older plays, the first landed and the second still with no answer', () => {
+  async function both() {
+    const { p } = await lost(true, 'first');
+    await shut(p);
+    const [k] = entries();
+    const entry = JSON.parse(localStorage.getItem(k!)!);
+    const other = { ...entry, press: { ...entry.press, request: `${entry.press.request}-b`, at: entry.press.at + 1 }, said: 'other', note: { ...entry.note, says: 'other' } };
+    localStorage.setItem(`${k}-b`, JSON.stringify(other));
+    const real = p.fake.settle.bind(p.fake);
+    vi.spyOn(p.fake, 'settle').mockImplementation(async (press) => { if (press.request === other.press.request) throw new Error('lost'); return real(press); });
+    const form = await open(p, 'note', 'theirs');
+    await p.user.clear(message(form));
+    await p.user.type(message(form), 'NEW');
+    return { p, form };
+  }
+
+  test('the form says the first landed, plays nothing and keeps the words', async () => {
+    const { p, form } = await both();
+    await click(p, form);
+    expect(await plays(p)).toBe(1);
+    expect(dialog()).toHaveTextContent(SECOND);
+    expect(draft(p)).toBe('NEW');
+    expect(entries()).toHaveLength(1);
+  });
+
+  test('its form left, a notice says each', async () => {
+    const { p, form } = await both();
+    const give = holdSettling(p);
+    await click(p, form);
+    await shut(p);
+    await give();
+    const said = notices();
+    expect(said).toContain(`Your Note went through|${KEPT}`);
+    expect(said).toContain(`No answer came back for your Note|${KEPT} ${SAFE}`);
+    expect(draft(p)).toBe('NEW');
+  });
+
+  test('its form left, then signed out while the page reads the one that landed: nothing is kept or told', async () => {
+    const { p, form } = await both();
+    const give = holdSettling(p);
+    await click(p, form);
+    await shut(p);
+    let read!: () => void;
+    const reading = new Promise<void>((r) => { read = r; });
+    const wallet = p.fake.wallet.bind(p.fake);
+    vi.spyOn(p.fake, 'wallet').mockImplementation(async () => { await reading; return wallet(); });
+    await give();
+    await act(async () => { p.fake.signInAs(null); });
+    await act(async () => { p.fake.signInAs(p.me); });
+    await act(async () => { read(); });
+    await settle();
+    expect(notices()).toEqual([]);
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('kb-draft:'))).toEqual([]);
+  });
+});
+
 describe('the account changes while the page waits', () => {
   test.each([true, false])('for the press itself, gone through %s: nothing is told or written for either account', async (went) => {
     const p = await page();

@@ -705,15 +705,11 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       holdingNow.current = { ...holdingNow.current, second: true };
       const held = keepUnsent(by);
       if (left()) untold({ how: 'landed' }, held, second.press);
-      await draw(second.act);
-      if (accountNow.current !== account) return false;
     }
     if (trap) {
       still.current = false;
       const held = keepUnsent(by);
       if (left()) untold({ how: 'caught' }, held, trap.press);
-      await trappedBefore(trap.act);
-      if (accountNow.current !== account) return false;
     }
     if (stopped !== null) {
       still.current = false;
@@ -722,9 +718,10 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       setRefusal(!stopped.why.uncertain ? sentence(stopped.why.error, names) : unlisted ? sentences(full(noAnswer(face.name)), SAFE) : null);
       if (stopped.why.uncertain) setLossHere(true);
       if (left()) untold({ how: 'unanswered' }, keepUnsent(by), stopped.press);
-      return false;
     }
-    if (second || trap) return false;
+    /* All is said and kept by now: the page reads what landed last, and nothing waits on that. */
+    await Promise.all([second && draw(second.act), trap && trappedBefore(trap.act)]);
+    if (second || trap || stopped !== null) return false;
     if (!barred) return true;
     still.current = false;
     setTold('nothing');
