@@ -73,20 +73,24 @@ describe('an answer that never came back', () => {
     expect(box).toHaveValue('Thrown.');
   });
 
-  test('an edit that was saved is found in the history: the form closes; one that was not asks again', async () => {
+  test('an edit with no answer says that saving again is safe; one that did not go through is saved by the next Save, and one that did is found, not saved twice', async () => {
     const w = threadWorld(3);
     const edit = vi.spyOn(w.fake, 'edit');
     openThread(w);
     const mine = await screen.findByRole('article', { name: /^Post 2 by Pipewrench/u });
     await userEvent.click(within(mine).getByRole('button', { name: 'Edit' }));
     const box = within(mine).getByRole('textbox', { name: 'Your edit' });
+    const line = () => mine.querySelector('.kb-composer-once');
     await userEvent.type(box, ' (fixed)');
     w.fake.seed.loseNextAnswer(false);
     await userEvent.click(within(mine).getByRole('button', { name: 'Save' }));
-    expect(await within(mine).findByRole('alert')).toHaveTextContent(sentence(LOST_ANSWER, []));
+    await waitFor(() => expect(line()).toHaveTextContent("No answer came back. Your edit is kept. Saving it again is safe: it won't save twice."));
+    expect(within(mine).queryByRole('alert')).toBeNull();
     expect(box).toHaveValue('post 2 (fixed)');
     w.fake.seed.loseNextAnswer(true);
-    await userEvent.click(within(mine).getByRole('button', { name: 'Save again anyway' }));
+    await userEvent.click(within(mine).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(within(mine).getByRole('button', { name: 'Save' })).toBeEnabled());
+    await userEvent.click(within(mine).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(mine.querySelector('form')).toBeNull());
     expect(mine).toHaveTextContent('post 2 (fixed)');
     /* The second press was lost after it went through: it was found, not sent a third time. */
@@ -94,6 +98,7 @@ describe('an answer that never came back', () => {
     expect((await w.fake.history(w.ids[1]!)).map((v) => v.currentPayload.body)).toEqual(['post 2', 'post 2 (fixed)']);
     expect(within(mine).getByRole('button', { name: 'Edit' })).toHaveFocus();
   });
+
 });
 
 describe('after a reply lands', () => {

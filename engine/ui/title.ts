@@ -30,6 +30,9 @@ function set(next: Held): void {
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 const snapshot = () => (held ? shownOf(held) : null);
 
+/** The words of the shown page's heading, or null on the Index or before any page has said one. */
+export const pageName = (): string | null => held?.page ?? null;
+
 /** Called by a screen with the words of its main heading as shown, or null for the Index (the site's name alone). */
 export function useTitle(page: string | null): void {
   /* Outside a KayfaProvider there is no site name to put in a title, so no title is written (a screen never crashes for it). */

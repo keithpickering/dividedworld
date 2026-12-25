@@ -9,6 +9,9 @@
  * be written. **See the move** links to the move's post. **Appeal to the Boss** (or a Mod, whoever made the move) stands after it, with its price, for a punishment move not yet appealed:
  * it opens the appeal form on the move (cards/Forms.tsx's `MoveAppeal`), and once an appeal is made the box says the move has been appealed, since each move is appealed once.
  *
+ * An apology found posted after its words were changed (spin/SpinForm.tsx) has the box read its move again, so the form's button is off while the box would offer no
+ * apology.
+ *
  * The box belongs to the acting character: the composer swaps it away with the mask. A mask that is also banned is told of its ban instead (the composer does not draw this), so
  * no apology is offered while a ban holds.
  */
@@ -57,7 +60,11 @@ interface Detail {
   readonly appealed: boolean;
 }
 
-export function BarredNote({ character, bar }: { readonly character: { readonly id: Id; readonly name: string }; readonly bar: Bar }) {
+export function BarredNote({ character, bar, hidden }: {
+  readonly character: { readonly id: Id; readonly name: string }; readonly bar: Bar;
+  /** The box is mounted where the player cannot see it. */
+  readonly hidden?: boolean;
+}) {
   const head = useId();
   const { api, ui, settings, instance } = useKayfa();
   const [detail, setDetail] = useState<Detail | 'failed' | null>(null);
@@ -68,15 +75,17 @@ export function BarredNote({ character, bar }: { readonly character: { readonly 
   const [, tick] = useState(0);
   const write = useRef<HTMLButtonElement>(null);
 
+  /* Counted up to read the move again, with what is shown staying meanwhile. */
+  const [posted, setPosted] = useState(0);
+  useEffect(() => setDetail(null), [api, bar.move, bar.board, character.id]);
   useEffect(() => {
     let live = true;
-    setDetail(null);
     void (async () => {
       const [move, boards, state] = await Promise.all([api.act(bar.move), api.boardNames(), api.barState(character.id, bar.move)]);
       if (live) setDetail({ move, board: boards.find((b) => b.id === bar.board)?.name ?? null, apologies: state.apologies, appealed: state.appealed });
-    })().catch(() => { if (live) setDetail('failed'); });
+    })().catch(() => { if (live) setDetail((was) => was ?? 'failed'); });
     return () => { live = false; };
-  }, [api, bar.move, bar.board, character.id]);
+  }, [api, bar.move, bar.board, character.id, posted]);
   useEffect(() => { if (made) appealedNote.current?.focus(); }, [made]);
 
   /* A rejection's wait ends by itself: the box draws the button again at that time. */
@@ -128,7 +137,8 @@ export function BarredNote({ character, bar }: { readonly character: { readonly 
       {returned && <p role="status">Your last apology couldn't be judged. You can write another.</p>}
       {writing && (
         <SpinForm
-          origin={bar.move} label={null} apology={{ to: lowerFirst(who) }}
+          origin={bar.move} label={null} {...(hidden === undefined ? {} : { hidden })}
+          apology={{ to: lowerFirst(who), closed: waiting || accepted || next !== null, onPosted: () => setPosted((n) => n + 1) }}
           onClose={() => { setWriting(false); write.current?.focus(); }}
         />
       )}

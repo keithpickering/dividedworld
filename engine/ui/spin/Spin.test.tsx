@@ -1330,38 +1330,33 @@ describe('after a spin', () => {
     expect(box).toHaveAttribute('tabindex', '-1');
   });
 
-  test('a spin whose answer was lost and did happen is found: the player goes to it, and nothing is spun twice', async () => {
+  const lostSpin = async (went: boolean, title: string) => {
     const w = threadWorld(3);
     const spun = vi.spyOn(w.fake, 'spin');
     openThread(w);
     const article = await screen.findByRole('article', { name: /^Post 2 /u });
     await userEvent.click(spinLink(article));
     const form = within(article).getByRole('form', { name: 'Spin a thread from post 2' });
-    await userEvent.type(within(form).getByLabelText('Thread title'), 'Lost but made');
-    w.fake.seed.loseNextAnswer(true);
+    await userEvent.type(within(form).getByLabelText('Thread title'), title);
+    w.fake.seed.loseNextAnswer(went);
+    await waitFor(() => expect(within(form).getByRole('button', { name: 'Spin thread' })).toBeEnabled());
+    await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
+    await waitFor(() => expect(form).toHaveTextContent("No answer came back. Your thread is kept. Spinning it again is safe: it won't make two threads."));
+    expect(within(form).queryByRole('alert')).toBeNull();
+    expect(within(form).getByLabelText('Thread title')).toHaveValue(title);
+    expect(window.location.pathname).toBe(`/t/${w.thread}`);
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
     await waitFor(() => expect(window.location.pathname).not.toBe(`/t/${w.thread}`));
-    expect(spun).toHaveBeenCalledTimes(1);
-    expect((await w.fake.spunFrom(w.ids[1]!)).map((t) => t.title)).toEqual(['Lost but made']);
+    expect((await w.fake.spunFrom(w.ids[1]!)).map((t) => t.title)).toEqual([title]);
+    return spun;
+  };
+
+  test('a spin whose answer was lost and did happen is found by the next press: the player goes to it, and nothing is spun twice', async () => {
+    expect(await lostSpin(true, 'Lost but made')).toHaveBeenCalledTimes(1);
   });
 
-  test('a spin that did not happen keeps the form and asks to spin again anyway', async () => {
-    const w = threadWorld(3);
-    const spun = vi.spyOn(w.fake, 'spin');
-    openThread(w);
-    const article = await screen.findByRole('article', { name: /^Post 2 /u });
-    await userEvent.click(spinLink(article));
-    const form = within(article).getByRole('form', { name: 'Spin a thread from post 2' });
-    await userEvent.type(within(form).getByLabelText('Thread title'), 'Not made');
-    w.fake.seed.loseNextAnswer(false);
-    await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('look before you try again');
-    expect(within(form).getByLabelText('Thread title')).toHaveValue('Not made');
-    expect(window.location.pathname).toBe(`/t/${w.thread}`);
-    await userEvent.click(within(form).getByRole('button', { name: 'Spin again anyway' }));
-    await waitFor(() => expect(window.location.pathname).not.toBe(`/t/${w.thread}`));
-    expect(spun).toHaveBeenCalledTimes(2);
-    expect(await w.fake.spunFrom(w.ids[1]!)).toHaveLength(1);
+  test('a spin that did not happen keeps the form, and the next press spins it', async () => {
+    expect(await lostSpin(false, 'Not made')).toHaveBeenCalledTimes(2);
   });
 
   test('the form keeps an empty status region mounted, filled when the character is swapped', async () => {
