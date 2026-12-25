@@ -484,7 +484,11 @@ export interface EffectProps {
     readonly acts: readonly SurfaceAct[] | null;
     /** Ask for `acts`: read once, and again each time the surface changes after. A page of many walls reads only the walls that ask. */
     near(): void;
-    draw(play: Id, as: Id, input: unknown): Promise<Answer<SurfaceAct>>;
+    /**
+     * `says` is what the player made, as plain data, with nothing measured off the screen (as `ComposeProps.hold`'s): after a drawing got no answer it tells the same one pressed again from
+     * another, so a turned phone does not make it a second one. Without it `input` is compared.
+     */
+    draw(play: Id, as: Id, input: unknown, says?: unknown): Promise<Answer<SurfaceAct>>;
     /** What draw mode shows while a drawing on this wall got no answer and nothing is known of it yet; null or absent otherwise. */
     readonly line?: string | null;
     /** As the post's character; refused for anyone else. */

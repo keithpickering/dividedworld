@@ -44,12 +44,13 @@ function Tag({ submit, cancel, hold, line, children }: ComposeProps) {
 
 function Wall({ surface, plays, children }: EffectProps) {
   const [answer, setAnswer] = useState('');
-  const draw = (d: object) => void surface!.draw(plays[0]!.id, hud, d).then((a) => setAnswer(a.ok ? 'drawn' : a.error));
+  const draw = (d: object) => void surface!.draw(plays[0]!.id, hud, d, d).then((a) => setAnswer(a.ok ? 'drawn' : a.error));
   return (
     <div>
       {children}
       <button type="button" onClick={() => draw(HEART)}>Draw heart</button>
       <button type="button" onClick={() => draw(STAR)}>Draw star</button>
+      <button type="button" onClick={() => void surface!.draw(plays[0]!.id, hud, { ...STAR, spot: 8 }, STAR).then((a) => setAnswer(a.ok ? 'drawn' : a.error))}>Draw star on a narrower screen</button>
       <output aria-label="Wall">{surface!.line ?? answer}</output>
     </div>
   );
@@ -149,6 +150,17 @@ describe('the first drawing, which plays the card', () => {
     expect(toolbar()).toHaveTextContent(`${full(went('Graffiti'))} ${KEPT}`);
     expect(sends).toHaveBeenCalledTimes(1);
     expect(await plays(w)).toBe(1);
+  });
+
+  it.each([['the page asks', online], ['it is pressed', async (user: User) => { await press(user, 'Tag it'); }]] as const)('a drawing changed after the first landed is told of it though the post cannot be read, when %s', async (_w, then) => {
+    const w = world(); const user = userEvent.setup(); await open(w);
+    const sends = vi.spyOn(w.fake, 'playCard');
+    await lose(w, user, true);
+    await press(user, 'Star');
+    vi.spyOn(w.fake, 'postPlays').mockRejectedValue(new Error('offline'));
+    await then(user);
+    expect(toolbar()).toHaveTextContent(`${full(went('Graffiti'))} ${KEPT}`);
+    expect(sends).toHaveBeenCalledTimes(1);
   });
 
   it('a drawing changed after the first landed, where an admin has ended that wall, says so and sends it only when pressed again', async () => {
@@ -293,6 +305,15 @@ describe('a drawing on a wall already there', () => {
     await waitFor(() => expect(wall()).toHaveTextContent('drawn'));
     expect(await draws(w)).toBe(2);
     expect(sends).toHaveBeenCalledTimes(landed ? 1 : 2);
+  });
+
+  it('the same drawing measured on another screen size is still the same one', async () => {
+    const { w, user, sends } = await walled();
+    await loseDraw(w, user, true);
+    await press(user, 'Draw star on a narrower screen');
+    await waitFor(() => expect(wall()).toHaveTextContent('drawn'));
+    expect(sends).toHaveBeenCalledTimes(1);
+    expect(await draws(w)).toBe(2);
   });
 
   it('a drawing changed after the first landed says so, and is sent only when pressed again', async () => {

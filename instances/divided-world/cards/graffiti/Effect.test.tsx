@@ -963,7 +963,8 @@ describe('draw mode on a wall that is there', () => {
     drag(surfaceOf2(root), [[0.3, 0.2], [0.5, 0.2], [0.7, 0.2]]);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Tag it' })); });
     expect(surface.draw).toHaveBeenCalledTimes(1);
-    const [play, as, input] = vi.mocked(surface.draw).mock.calls[0]!;
+    const [play, as, input, says] = vi.mocked(surface.draw).mock.calls[0]!;
+    expect(says).toMatchObject({ kind: expect.any(String) });
     expect([play, as]).toEqual(['play-g', 'c1']);
     expect(input).toMatchObject({ box: { w: BOX.w / 16, h: BOX.h / 16 }, groups: [{ at: [0.5, 0.2], unit: 'em', strokes: [{ can: 'pink', cap: 'stock', points: [[-7.5, 0], [0, 0], [7.5, 0]] }] }] });
     expect((input as { groups: unknown[] }).groups).toHaveLength(1);

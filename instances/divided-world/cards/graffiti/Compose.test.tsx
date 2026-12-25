@@ -6,6 +6,7 @@
  * (cursor.test.tsx); here it is watched.
  */
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ComposeProps } from '../../../../engine/ui/cards/types.ts';
@@ -547,7 +548,7 @@ describe('the Draw tile\'s draw mode', () => {
     await user.click(screen.getByRole('radio', { name: 'Teal' }));
     drag(surface, LINE);
     await user.click(tag());
-    expect(props.submit).toHaveBeenCalledWith({ box: expect.anything(), groups: [expect.objectContaining({ strokes: [expect.objectContaining({ can: 'teal', cap: 'stock' })] })] });
+    expect(props.submit).toHaveBeenCalledWith({ box: expect.anything(), groups: [expect.objectContaining({ strokes: [expect.objectContaining({ can: 'teal', cap: 'stock' })] })] }, expect.objectContaining({ kind: 'freehand' }));
     await vi.waitFor(() => expect(props.done).toHaveBeenCalled());
     try { expect(localStorage.getItem('kb-graffiti-can:acct-1')).toBe('teal'); } catch { /* storage is off here */ }
   });
@@ -742,6 +743,32 @@ describe('what the engine says of a drawing with no answer (ComposeProps.line)',
     expect(screen.getByText(LINE_SAID)).toBeInTheDocument();
     await user.click(tag());
     expect(props.submit).toHaveBeenCalledTimes(1);
+  });
+
+  test('says what was made beside what it sends, which is measured off the screen', async () => {
+    const user = userEvent.setup();
+    const { surface, props } = mountDraw();
+    drag(surface, LINE);
+    await user.click(tag());
+    const [, says] = vi.mocked(props.submit).mock.calls[0]!;
+    expect(says).toEqual(vi.mocked(props.hold!).mock.calls.at(-1)![1]);
+    expect(says).toMatchObject({ kind: 'freehand' });
+  });
+
+  test('once the engine\'s line is over, the same words from the press are over too', async () => {
+    const user = userEvent.setup();
+    let over!: () => void;
+    function Host() {
+      const [line, setLine] = useState<string | null>(null);
+      over = () => setLine(null);
+      return <DrawMode box={BOX} wall={null} covered={0} most={4000} dockHost={null} asks cancel={() => {}} overlayStyle={{}} line={line} submit={async () => { setLine(LINE_SAID); return { ok: false, error: LINE_SAID, uncertain: true }; }} />;
+    }
+    const { container } = renderInWorld(<Host />);
+    drag(container.querySelector('[data-kb-draw-surface]') as HTMLElement, LINE);
+    await user.click(tag());
+    expect(await screen.findByText(LINE_SAID)).toBeInTheDocument();
+    act(() => over());
+    expect(screen.queryByText(LINE_SAID)).toBeNull();
   });
 
   test('an answer that says nothing shows nothing', async () => {

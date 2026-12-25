@@ -299,7 +299,10 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
       }
       say(null, false);
       if (came === 'nothing') setTold({ words: sentences(full(didNot(nameOf(open.card))), SAFE), of: open });
-      else void readPost(open).then(() => { if (composeNow.current === open) setTold({ words: secondWords(open), of: open }); }, () => {});
+      else {
+        const tell = (read: boolean) => { if (composeNow.current === open) setTold({ words: secondWords(open, read), of: open }); };
+        void readPost(open).then(() => tell(true), () => tell(false));
+      }
       return;
     }
     const form = [...forms.current].find((f) => f.about() === kept.about);
@@ -467,15 +470,15 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     c.target.plays.setCounts(got.counts);
     await playerNow.current.refresh();
   }, [api]);
-  /* Where the post takes no second one, playing does not make one. */
-  const secondWords = useCallback((c: Composing): string => {
+  /* Where the post takes no second one, or could not be read to know, playing is not said to make one. */
+  const secondWords = useCallback((c: Composing, read: boolean): string => {
     const post = c.target.post!;
     const rules = instance.cards.find((r) => r.key === c.card);
     const to = targetOf(post);
     const now = api.now();
     const effects = livePlays(stackPlays(c.target.plays.get(post.id).plays, now), now).filter((p) => !p.caught).map((p) => ({ card: p.card, act: p.id, ...(p.reach ? { reach: p.reach } : {}), ...(p.ends ? { ends: p.ends } : {}) }));
     const fits = rules !== undefined && to !== null && rules.canApply(to, effects, {}, new Date(now)).ok;
-    return fits ? SECOND : sentences(full(went(nameOf(c.card))), made.current !== null && KEPT);
+    return read && fits ? SECOND : sentences(full(went(nameOf(c.card))), made.current !== null && KEPT);
   }, [api, instance, nameOf]);
   const submitCompose = useCallback((config: unknown, first: unknown): Promise<Answer<unknown>> => {
     /* One play at a time: a press while one is out is the same press. */
@@ -510,8 +513,8 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
         return { ok: true, value: once.value };
       }
       if (once.how === 'second') {
-        try { await readPost(c); } catch { /* judged on what the page holds */ }
-        return say(secondWords(c));
+        const read = await readPost(c).then(() => true, () => false);
+        return say(secondWords(c, read));
       }
       /* Never: nothing here is blocked. */
       if (once.how === 'nothing') return say(sentences(full(didNot(nameOf(c.card))), SAFE));

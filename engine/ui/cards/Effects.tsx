@@ -247,7 +247,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   };
   /* A drawing that got no answer is asked after before another goes (useOnce.ts): the wall is read again wherever one is found to have landed. */
   const once = useOnce();
-  const draw = useCallback<NonNullable<EffectProps['surface']>['draw']>(async (play, as, input) => {
+  const draw = useCallback<NonNullable<EffectProps['surface']>['draw']>(async (play, as, input, says) => {
     if (staged) return { ok: false, error: SAMPLE };
     /* A wall that takes nothing now is only asked about. */
     const full = () => {
@@ -258,7 +258,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
       return rules && (on.surfaces[play]?.covered ?? 0) >= surfaceMost(of!.card, rules.limitKey, instance.settings) ? 'The wall is full.' : null;
     };
     const why = full();
-    const pressed = await once({ kind: drawingOn(play), about: play, said: JSON.stringify([as, input]), changed: 'stop', blocked: why !== null, send: () => api.draw(play, as, input) });
+    const pressed = await once({ kind: drawingOn(play), about: play, said: JSON.stringify([as, says ?? input]), changed: 'stop', blocked: why !== null, send: () => api.draw(play, as, input) });
     if (pressed.how === 'gone') return { ok: false, error: '' };
     if (pressed.how === 'second') {
       void readSurface(api, plays, play);

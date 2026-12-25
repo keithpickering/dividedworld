@@ -106,7 +106,25 @@ export function PostOffer({ open, openMost, onClose, onPosted, onMoved, heard, r
   const waiting = useWaiting('offer', 'post');
   /* The hand as it was at the press, which stands while the press is unanswered. */
   const [atPress, setAtPress] = useState<Hand | null>(null);
-  const hand = waiting || busy ? atPress ?? live : live;
+  /*
+   * What was chosen and is not held anymore, as after an older post that landed: it stays in the tray with none in hand while the dialog is open, so an offer never goes out with
+   * less than what was chosen, and it can be taken off.
+   */
+  const withChosen = (h: Hand): Hand => {
+    if (atPress === null || !h.loaded || h.failed) return h;
+    const had = atPress.holdings;
+    const cards = had.cards.filter((c) => give[`card:${c.card}`] !== undefined && !h.holdings.cards.some((x) => x.card === c.card));
+    const gear = had.gear.filter((g) => give[`gear:${g.gear}`] !== undefined && !h.holdings.gear.some((x) => x.gear === g.gear));
+    const sealed = had.packs.filter((p) => !h.holdings.packs.some((x) => x.id === p.id));
+    if (cards.length + gear.length + sealed.length === 0) return h;
+    return {
+      ...h,
+      holdings: { cards: [...h.holdings.cards, ...cards.map((c) => ({ ...c, count: 0 }))], gear: [...h.holdings.gear, ...gear.map((g) => ({ ...g, count: 0 }))], packs: [...h.holdings.packs, ...sealed] },
+      gearHeld: [...h.gearHeld, ...gear.filter((g) => !h.gearHeld.some((x) => x.gear === g.gear)).map((g) => ({ gear: g.gear, held: 0, free: 0, worn: 0 }))],
+      packs: [...h.packs, ...atPress.packs.filter((p) => sealed.some((x) => x.id === p.pack))],
+    };
+  };
+  const hand = waiting || busy ? atPress ?? live : withChosen(live);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const wantList = useRef<HTMLOListElement>(null);
@@ -162,6 +180,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, onMoved, heard, r
       for (const [i, d] of wants.entries()) if (d.n !== '' && typedCount(d.n) === null) return `For line ${i + 1}, counts are whole numbers from 1; you typed ${d.n}.`;
       for (const c of h.holdings.cards) if (whole(give[`card:${c.card}`] ?? '') > c.count) return `You typed ${whole(give[`card:${c.card}`] ?? '')} ${names.card(c.card)}, but you hold ${c.count}.`;
       for (const g of h.holdings.gear) if (whole(give[`gear:${g.gear}`] ?? '') > g.count) return `You typed ${whole(give[`gear:${g.gear}`] ?? '')} ${names.gear(g.gear)}, but only ${g.count} ${g.count === 1 ? 'is' : 'are'} free.`;
+      if (h.loaded) for (const pack of packs) if (!live.holdings.packs.some((p) => p.id === pack) && h !== atPress) return 'You do not hold that pack.';
       return null;
     };
     return { lines, over: over() };
@@ -177,7 +196,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, onMoved, heard, r
   const problem = unread(hand) ?? (waiting ? null : capped) ?? overProblem ?? offerProblem(giveLines, wantLines, trading, names.catalog);
   const blocked = problem !== null;
   /* Why the offer cannot be posted as things stand now, asked after the older presses are; a hand still being read is left to the server. */
-  const nowProblem = () => { const j = judged(live); return live.loaded ? unread(live) ?? capped ?? j.over ?? offerProblem(j.lines, wantLines, trading, names.catalog) : null; };
+  const nowProblem = () => { const j = judged(withChosen(live)); return live.loaded ? unread(live) ?? capped ?? j.over ?? offerProblem(j.lines, wantLines, trading, names.catalog) : null; };
   const stands = useRef(nowProblem);
   stands.current = nowProblem;
   /* What the player chose, never what the hand holds of it: a post that landed took those cards out of the hand. */
@@ -292,10 +311,10 @@ export function PostOffer({ open, openMost, onClose, onPosted, onMoved, heard, r
                     const key = `gear:${g.gear}`;
                     const name = names.gear(g.gear);
                     return (
-                      <li key={key} className="kb-trade-tile" data-kb-lit={lit(g.free > 0 ? whole(give[key] ?? '') : 0)}>
+                      <li key={key} className="kb-trade-tile" data-kb-lit={lit(whole(give[key] ?? ''))}>
                         <ItemArt of={{ kind: 'gear', key: g.gear }} width={ART_WIDTH.tile} />
                         <span className="kb-trade-tile-name">{name}</span>
-                        {g.free > 0 && <Stepper value={tileCount(key)} onChange={(v) => setGive((x) => ({ ...x, [key]: v }))} min={0} max={g.free} label={name} fewer={`One fewer ${name}`} more={`One more ${name}`} describedBy={`${id}-${key}-held`} />}
+                        {(g.free > 0 || give[key] !== undefined) && <Stepper value={tileCount(key)} onChange={(v) => setGive((x) => ({ ...x, [key]: v }))} min={0} max={g.free} label={name} fewer={`One fewer ${name}`} more={`One more ${name}`} describedBy={`${id}-${key}-held`} />}
                         <span id={`${id}-${key}-held`} className="kb-trade-held">{`${g.free} free`}</span>
                         {g.worn > 0 && <span className="kb-trade-held">{`${g.worn} worn`}</span>}
                         {g.worn > 0 && <GlassLink to={GLASS_NAV.wardrobe} className="kb-trade-dress">Dress-up page</GlassLink>}

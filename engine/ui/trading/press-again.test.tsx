@@ -68,6 +68,48 @@ describe('an offer posted with no answer', () => {
     expect(await open(p)).toBe(2);
   });
 
+  test('changed after all the hand was given and landed: the cards no longer held stay chosen and are said, and nothing less is posted', async () => {
+    const { p, d } = await lostPost(true, '6');
+    await click(within(d).getAllByRole('button', { name: 'One more Stick Around' })[0]!);
+    const posts = vi.spyOn(p.fake, 'postOffer');
+    await postIt(d);
+    await has(SECOND_OFFER);
+    expect(count(d)).toHaveValue('6');
+    await has('You typed 6 Whoops!, but you hold 0.');
+    await postIt(d);
+    expect(posts).not.toHaveBeenCalled();
+    await userEvent.clear(count(d));
+    await userEvent.type(count(d), '0');
+    await postIt(d);
+    await has(POSTED);
+    expect(posts).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([['a pack', 'pack'], ['gear', 'gear']] as const)('changed after %s was given and landed: it stays chosen until it is taken off', async (_what, kind) => {
+    const p = players();
+    /* A new character's account gets the welcome pack. */
+    if (kind === 'gear') p.fake.seed.gear(p.ana, { tall: 1 });
+    else expect((await p.fake.createCharacter('Zed', 'face')).ok).toBe(true);
+    show(p);
+    const d = await choose('1');
+    const pick = kind === 'pack' ? await within(d).findByRole('checkbox') : await within(d).findByRole('button', { name: 'One more Tall Hat' });
+    await click(pick);
+    p.fake.seed.loseNextAnswer(true);
+    await postIt(d);
+    await has(SAFE_AGAIN);
+    await click(within(d).getByRole('button', { name: 'One more Whoops!' }));
+    const posts = vi.spyOn(p.fake, 'postOffer');
+    await postIt(d);
+    await has(SECOND_OFFER);
+    await has(kind === 'pack' ? 'You do not hold that pack.' : 'You typed 1 Tall Hat, but only 0 are free.');
+    await postIt(d);
+    expect(posts).not.toHaveBeenCalled();
+    await click(kind === 'pack' ? within(d).getByRole('checkbox') : within(d).getByRole('button', { name: 'One fewer Tall Hat' }));
+    await postIt(d);
+    await has(POSTED);
+    expect(posts).toHaveBeenCalledTimes(1);
+  });
+
   test('all the hand given and landed: what was chosen stays, the button stays on, and pressing shows it posted', async () => {
     const { p, d } = await lostPost(true, '6');
     expect(count(d)).toHaveValue('6');

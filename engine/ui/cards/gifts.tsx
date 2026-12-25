@@ -33,7 +33,8 @@ export function useGifts(drives: readonly PlayedDrive[], staged: boolean): { rea
   now.current = { drives, wallet };
   /* A drive's news is one account's: another never reads it. */
   const [news, setNews] = useState<ReadonlyMap<Id, { readonly account: Id; readonly text: string }>>(new Map());
-  const drawn = useRef(new Map<Id, number>());
+  /* The drives a screen draws now: only those are listened for, since what came of a gift is dropped once it is heard, and nobody else would say it. */
+  const [drawn, setDrawn] = useState<ReadonlyMap<Id, number>>(new Map());
 
   const shown = useCallback((act: Donated['act']) => {
     /* The answer shows the gift at once; the same gift heard on the channel is the same gift (drives.ts keeps each by its id). */
@@ -66,8 +67,7 @@ export function useGifts(drives: readonly PlayedDrive[], staged: boolean): { rea
 
   const heard = useCallback((drive: Id, came: Earlier) => {
     if (came.landed) { shown((came.value as Donated).act); void refresh(); }
-    /* Nobody is told where no screen draws the drive: a landed one is then counted at the next press. */
-    if (account === null || !drawn.current.get(drive)) return false;
+    if (account === null) return false;
     setNews((was) => new Map(was).set(drive, { account, text: came.landed ? wentThrough('gift') : didNotGo('gift') }));
     return true;
   }, [account, refresh, shown]);
@@ -79,8 +79,9 @@ export function useGifts(drives: readonly PlayedDrive[], staged: boolean): { rea
     return next;
   }), []);
   const draws = useCallback((drive: Id) => {
-    drawn.current.set(drive, (drawn.current.get(drive) ?? 0) + 1);
-    return () => { drawn.current.set(drive, drawn.current.get(drive)! - 1); };
+    const by = (n: number) => setDrawn((was) => new Map(was).set(drive, (was.get(drive) ?? 0) + n));
+    by(1);
+    return () => by(-1);
   }, []);
 
   const lines: GiftLines | undefined = staged ? undefined : {
@@ -88,6 +89,6 @@ export function useGifts(drives: readonly PlayedDrive[], staged: boolean): { rea
     waiting: (drive) => account !== null && store.unanswered(account, kindOf(drive), drive).length > 0,
     news: (drive) => { const n = news.get(drive); return n !== undefined && n.account === account ? n.text : null; },
   };
-  const hearing = staged ? null : drives.map((d) => <HearGift key={d.id} drive={d.id} heard={heard} />);
+  const hearing = staged ? null : drives.filter((d) => (drawn.get(d.id) ?? 0) > 0).map((d) => <HearGift key={d.id} drive={d.id} heard={heard} />);
   return { give, lines, hearing };
 }

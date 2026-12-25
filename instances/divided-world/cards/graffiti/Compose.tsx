@@ -143,7 +143,8 @@ export interface DrawModeProps {
   /** Ask the question before leaving here (a host that is no engine compose); false where the engine asks (`hold`, `cancel`). */
   readonly asks: boolean;
   /** Land the drawing: `{ box, groups }` or `{ stencil, can, spot }`. The answer is the server's, or its refusal in its words. */
-  readonly submit: (input: unknown) => Promise<Answer<unknown>>;
+  /** `says` is the drawing as made, with nothing measured (`EffectProps.surface.draw`). */
+  readonly submit: (input: unknown, says: unknown) => Promise<Answer<unknown>>;
   /** Leave. Never asks where `asks` is false: the engine has asked. */
   readonly cancel: () => void;
   /** The drawing landed. */
@@ -218,7 +219,13 @@ export function DrawMode(p: DrawModeProps) {
   hold.current = p.hold;
   /* What was made is the drawing in strokes or the stencil, never what Tag it measures off the screen; it is said once the pointer lifts. */
   useEffect(() => { hold.current?.(held ? LEAVE_ASK : null, inking ? undefined : draft); }, [held, inking, version, tab, stencil, can, spot]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (p.line) setRefusal(null); }, [p.line]);
+  /* Its words are the line's to say: a press answers with the same ones, which are over when the line is. */
+  const lineWas = useRef<string | null>(null);
+  useEffect(() => {
+    const was = lineWas.current;
+    lineWas.current = p.line ?? null;
+    setRefusal((now) => (p.line || now === was ? null : now));
+  }, [p.line]);
   /* A wall that has filled since an unanswered press, perhaps with that drawing, does not stop the press that asks after it. */
   const shownMeter = p.line ? { ...meter, over: false } : meter;
 
@@ -263,7 +270,7 @@ export function DrawMode(p: DrawModeProps) {
     setBusy(true);
     setRefusal(null);
     let answer: Answer<unknown>;
-    try { answer = await p.submit(inputOf(draft, measureTagging(surfaceEl, p.box ?? frame.box, p.post ?? null, postVersion))); } catch { answer = { ok: false, error: LOST_ANSWER, uncertain: true }; }
+    try { answer = await p.submit(inputOf(draft, measureTagging(surfaceEl, p.box ?? frame.box, p.post ?? null, postVersion)), draft); } catch { answer = { ok: false, error: LOST_ANSWER, uncertain: true }; }
     if (!alive.current) return;
     setBusy(false);
     if (!answer.ok) { setRefusal(answer.error || null); return; }

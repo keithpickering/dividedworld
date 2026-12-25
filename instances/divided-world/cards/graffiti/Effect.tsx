@@ -989,8 +989,8 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
           <DrawMode
             box={box} post={post} wall={acts} covered={surface.covered} most={surface.most} asks line={surface.line ?? null}
             dockHost={dockHostOf(frameRef.current) ?? rootRef.current}
-            submit={async (input) => {
-              const answer = await surface.draw(plays[0]!.id, hudCharacter.id, input);
+            submit={async (input, says) => {
+              const answer = await surface.draw(plays[0]!.id, hudCharacter.id, input, says);
               if (answer.ok) follow();
               if (answer.ok && draftAct.current) { holding.current = { id: (answer.value as { id?: string } | null)?.id, acts: now.current.acts }; settleHold(); }
               return answer;
