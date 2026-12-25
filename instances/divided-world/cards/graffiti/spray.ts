@@ -1222,8 +1222,10 @@ export class Wall {
     return { press: { draw: f.draw, group: f.group, u, v }, r };
   }
 
-  /** A sponge pass: presses along the way from the last point to `to` (the first press at the first point). After a press on a group the next is a third of that group's radius on, and never less than `LEAST_STEP`; until one lands, a third of a full sponge's. */
-  walk(w: Walker, to: Pt): Press[] {
+  /** A sponge pass: presses along the way from the last point to `to` (the first press at the first point). After a press on a group the next is a third of that group's radius on, and never less than `LEAST_STEP`; until one lands, a third of a full sponge's.
+   *  `travel` is how far the hand went since the last point, px, where that is known: a sweep goes on at a hand's pace, and one that turns round within a strip of paint narrower than a frame's travel ends the frame
+   *  nearer its last point than it went, or on it. What the way there leaves of the travel is pressed at `to`, so the strip is rubbed away at that pace instead of never (issue #2649). */
+  walk(w: Walker, to: Pt, travel = 0): Press[] {
     const out: Press[] = [];
     let step = this.spongePx / PRESSES_PER_RADIUS;
     const take = (p: Pt) => { const made = this.pressed(p[0], p[1]); if (made) { out.push(made.press); step = Math.max(LEAST_STEP, made.r / PRESSES_PER_RADIUS); } return step; };
@@ -1231,7 +1233,9 @@ export class Wall {
     const [ax, ay] = w.last, len = Math.hypot(to[0] - ax, to[1] - ay);
     let d = w.left;
     while (d <= len) { const t = d / len; d += take([ax + t * (to[0] - ax), ay + t * (to[1] - ay)]); }
-    w.left = d - len; w.last = to;
+    const went = Math.max(len, travel);
+    while (d <= went) d += take(to);
+    w.left = d - went; w.last = to;
     return out;
   }
 

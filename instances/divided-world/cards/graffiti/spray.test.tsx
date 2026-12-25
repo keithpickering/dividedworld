@@ -954,6 +954,31 @@ describe('the sweep\'s bands tile the box', () => {
   });
 });
 
+describe('a sweep that turns round within a strip narrower than its travel', () => {
+  /* The sponge's radius is 30 px here and a press lands every third of it, so 10 px of travel is a press. */
+  const start = () => { const wall = wallOf([draw('a', group(SPAN))]), walker: Walker = { last: null, left: 0 }; expect(wall.walk(walker, [300, 200], 5)).toHaveLength(1); return { wall, walker }; };
+
+  test('presses where it stands, as often as if it had gone the distance', () => {
+    const { wall, walker } = start();
+    const made = [0, 1, 2, 3].map(() => wall.walk(walker, [300, 200], 5).length);
+    expect(made, 'a press each 10 px of travel, 5 px a frame').toEqual([0, 1, 0, 1]);
+    expect(wall.walk(walker, [300, 200], 20), 'and two in a frame of 20 px').toHaveLength(2);
+  });
+
+  test('a step shorter than the travel is made up where it ends, and one as long or longer is not added to', () => {
+    const short = start(), whole = start();
+    const at = short.wall.walk(short.walker, [304, 200], 10);
+    expect(at, 'the 10th px of travel is made at the end of a 4 px step').toHaveLength(1);
+    expect(short.wall.groups[0]!.log.at(-3), 'where that press stands across').toBeCloseTo(304, 0);
+    expect(whole.wall.walk(whole.walker, [330, 200], 5), 'a 30 px step is 3 presses whatever the travel').toHaveLength(3);
+  });
+
+  test('a hand that has not moved presses nothing', () => {
+    const { wall, walker } = start();
+    expect([0, 1, 2, 3, 4].flatMap(() => wall.walk(walker, [300, 200]))).toEqual([]);
+  });
+});
+
 describe('a wall built over the one before: unit', () => {
   test('a group that differs only in its unit is laid again, not reused', () => {
     const em = [draw('a', group(SPAN))], image = [draw('a', group(SPAN, { unit: 'image' }))];
