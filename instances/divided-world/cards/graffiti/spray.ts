@@ -785,8 +785,9 @@ export class Field {
     return true;
   }
 
-  /** Whether any dot shows: its cell holds mist or speckle and the core there is clean. */
+  /** Whether any dot shows: its cell holds mist or speckle and the core there is clean. A line all washed away takes the last of its mist with it: the sweep goes where the core is, so the specks past a press's reach would stay on a finished wash (issue #2649). */
   private anyMist(): boolean {
+    if (this.log.length > 0 && !this.inkedAny()) return false;
     for (let d = 0; d < this.dots.length; d += DOT) if (this.dotAlpha(d) > BARE) return true;
     return false;
   }

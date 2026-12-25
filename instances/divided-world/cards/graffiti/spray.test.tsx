@@ -922,7 +922,7 @@ describe('the painter gives its bitmaps back', () => {
     expect(second.every((c) => c.width === 0 && c.height === 0), 'no draft').toBe(true);
   });
 
-  test('a pass with no paint in it allocates no canvas (the overspray left beside the wash still has one)', () => {
+  test('a pass with no paint in it allocates no canvas: a clean core's, and its mist's, which goes with it', () => {
     fakeCanvases();
     const target = canvasOf();
     const wall = wallOf([draw('a', group(SPAN))]);
@@ -930,7 +930,7 @@ describe('the painter gives its bitmaps back', () => {
     expect(wall.anyPaint()).toBe(false);
     const made = watchCanvases();
     paintWall(target.getContext('2d') as CanvasRenderingContext2D, BOX, 1, wall);
-    expect(made, 'the halo pass only; the clean cores have none').toHaveLength(1);
+    expect(made).toHaveLength(0);
   });
 });
 
@@ -954,6 +954,29 @@ describe('the sweep\'s bands tile the box', () => {
   });
 });
 
+describe('a line all washed away', () => {
+  /** Presses wherever the line still is, until it is nowhere: what a held sweep does, with as few presses as can be. */
+  const washed = () => {
+    const wall = wallOf([draw('a', group(SPAN, {}, 'fat'))]);
+    for (let n = 0; wall.anyPaint(); n++) {
+      expect(n, 'presses to wash one line').toBeLessThan(500);
+      const [x0, x1] = wall.spanOf(0, BOX.h)!;
+      wall.press((x0 + x1) / 2, 200);
+      wall.press(x0 + 1, 200);
+    }
+    return wall;
+  };
+
+  test('takes its mist with it: a finished wash leaves no speck', () => {
+    const { pixels } = fakeCanvases();
+    const untouched = canvasOf(), after = canvasOf(), wall = washed();
+    paintWall(untouched.getContext('2d')!, BOX, 1, [draw('a', group(SPAN, {}, 'fat'))]);
+    paintWall(after.getContext('2d')!, BOX, 1, wall);
+    expect(pixels(untouched).filter((p) => p.a > 0).length).toBeGreaterThan(1000);
+    expect(pixels(after).filter((p) => p.a > 0).length, 'px of paint left').toBe(0);
+  });
+});
+
 describe('a sweep that turns round within a strip narrower than its travel', () => {
   /* The sponge's radius is 30 px here and a press lands every third of it, so 10 px of travel is a press. */
   const start = () => { const wall = wallOf([draw('a', group(SPAN))]), walker: Walker = { last: null, left: 0 }; expect(wall.walk(walker, [300, 200], 5)).toHaveLength(1); return { wall, walker }; };
@@ -965,12 +988,12 @@ describe('a sweep that turns round within a strip narrower than its travel', () 
     expect(wall.walk(walker, [300, 200], 20), 'and two in a frame of 20 px').toHaveLength(2);
   });
 
-  test('a step shorter than the travel is made up where it ends, and one as long or longer is not added to', () => {
+  test('a step shorter than the travel is made up where it ends, and one that is all of it is not added to', () => {
     const short = start(), whole = start();
     const at = short.wall.walk(short.walker, [304, 200], 10);
     expect(at, 'the 10th px of travel is made at the end of a 4 px step').toHaveLength(1);
     expect(short.wall.groups[0]!.log.at(-3), 'where that press stands across').toBeCloseTo(304, 0);
-    expect(whole.wall.walk(whole.walker, [330, 200], 5), 'a 30 px step is 3 presses whatever the travel').toHaveLength(3);
+    expect(whole.wall.walk(whole.walker, [330, 200], 30), 'a 30 px step that is all of the travel is 3 presses, not 6').toHaveLength(3);
   });
 
   test('a hand that has not moved presses nothing', () => {
