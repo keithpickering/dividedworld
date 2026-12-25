@@ -41,15 +41,18 @@ export type Once<T> =
   /** The account that pressed left the page: nothing more is sent, and nothing is said. */
   | { readonly how: 'gone' };
 
-/** The requests a press here is asking after itself, and what the page found meanwhile of the things being pressed. */
-interface Running { readonly claimed: Set<string>; readonly found: Map<string, Set<Map<string, Outcome>>> }
+/**
+ * The requests a press here is asking after itself; what the page found meanwhile of the things being pressed; and, of the things nobody is pressing, what the
+ * page found landed and nobody was told, which the next press of that thing counts. `left` says that its account has gone, and it with it.
+ */
+interface Running { readonly claimed: Set<string>; readonly found: Map<string, Set<Map<string, Outcome>>>; readonly untold: Map<string, Map<string, { readonly earlier: Earlier; readonly left: () => boolean }>>; readonly told: Set<string> }
 const runs = new WeakMap<Presses, Running>();
 function runningOf(store: Presses): Running {
   let running = runs.get(store);
-  if (running === undefined) { running = { claimed: new Set(), found: new Map() }; runs.set(store, running); }
+  if (running === undefined) { running = { claimed: new Set(), found: new Map(), untold: new Map(), told: new Set() }; runs.set(store, running); }
   return running;
 }
-const thingOf = (kind: string, about: string) => JSON.stringify([kind, about]);
+const thingOf = (account: Id, kind: string, about: string) => JSON.stringify([account, kind, about]);
 const earlierOf = (kept: Kept, value: unknown, landed: boolean): Earlier => ({ landed, said: kept.said, note: kept.note, value });
 
 /** `here` says whether the account that pressed is still the one on the page. */
@@ -61,7 +64,7 @@ export async function pressOnce<T>(api: KayfaApi, account: Id, here: () => boole
   const ahead = store.waiting(account, kind, [about]);
   /* Taken before anything is waited for, so a later press of the same thing waits behind this one until it is over. */
   const over = store.wait(account, kind, about);
-  const thing = thingOf(kind, about);
+  const thing = thingOf(account, kind, about);
   const found = new Map<string, Outcome>();
   running.found.set(thing, (running.found.get(thing) ?? new Set()).add(found));
   const claimed: string[] = [];
@@ -71,6 +74,8 @@ export async function pressOnce<T>(api: KayfaApi, account: Id, here: () => boole
     const before = (await Promise.all(ahead)).filter((w) => w !== null);
     if (gone()) return { how: 'gone' };
     const earlier: Earlier[] = before.map((w) => ({ landed: true, said: w.said, note: w.note, value: w.value }));
+    for (const untold of running.untold.get(thing)?.values() ?? []) if (!untold.left()) earlier.push(untold.earlier);
+    running.untold.delete(thing);
     for (const { kept, came, value } of found.values()) if (came !== 'old') earlier.push(earlierOf(kept, value, came === 'landed'));
     const older = store.unanswered(account, kind, about, { any: true });
     for (const k of older) { claimed.push(k.press.request); running.claimed.add(k.press.request); }
@@ -102,21 +107,34 @@ export async function pressOnce<T>(api: KayfaApi, account: Id, here: () => boole
   }
 }
 
-/** What a screen is told of a press of `kind` that the page asked after with nobody pressing: `landed` with its value, or `nothing`. */
-export function useHeard(kind: string, fn: (came: Earlier & { readonly about: string }) => void): void {
+/**
+ * What a screen is told of a press of `kind` that the page asked after with nobody pressing. `fn` answers whether the player was told: where nobody was, one that
+ * landed is counted by the next press of the same thing, so a line that still says trying again is safe stays true. Heard only while a screen of `kind` is up.
+ */
+export function useHeard(kind: string, fn: (came: Earlier & { readonly about: string }) => boolean): void {
   const { api } = useKayfa();
+  const { account } = usePlayer().session;
   const now = useRef(fn);
   now.current = fn;
   useEffect(() => {
+    if (account === null) return undefined;
     const store = presses(api);
+    const left = store.leaving(account);
     return store.listen(kind, (o) => {
       const running = runningOf(store);
-      if (running.claimed.has(o.kept.press.request)) return;
-      const pressing = running.found.get(thingOf(kind, o.kept.about));
-      if (pressing !== undefined) { for (const found of pressing) found.set(o.kept.press.request, o); return; }
-      if (o.came !== 'old') now.current({ ...earlierOf(o.kept, o.value, o.came === 'landed'), about: o.kept.about });
+      const { request } = o.kept.press;
+      if (running.claimed.has(request)) return;
+      const thing = thingOf(account, kind, o.kept.about);
+      const pressing = running.found.get(thing);
+      if (pressing !== undefined) { for (const found of pressing) found.set(request, o); return; }
+      if (o.came === 'old') return;
+      const earlier = earlierOf(o.kept, o.value, o.came === 'landed');
+      /* Two screens may hear of one press: told by either, it is over. */
+      const untold = running.untold.get(thing) ?? new Map<string, { readonly earlier: Earlier; readonly left: () => boolean }>();
+      if (now.current({ ...earlier, about: o.kept.about })) { running.told.add(request); untold.delete(request); }
+      else if (earlier.landed && !running.told.has(request)) running.untold.set(thing, untold.set(request, { earlier, left }));
     });
-  }, [api, kind]);
+  }, [api, account, kind]);
 }
 
 /** `pressOnce` for the player on the page. What an earlier press did is read again before it answers. */

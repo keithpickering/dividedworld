@@ -170,18 +170,18 @@ describe('the account that pressed', () => {
 });
 
 /* ---- on a screen ---- */
-interface Screen { once: <T>(press: OncePress<T>) => Promise<Once<T>>; waiting: boolean; balance: number | undefined; loaded: boolean; heard: (Earlier & { about: string })[] }
+interface Screen { once: <T>(press: OncePress<T>) => Promise<Once<T>>; waiting: boolean; balance: number | undefined; loaded: boolean; heard: (Earlier & { about: string })[]; told: boolean }
 function Shown({ into }: { readonly into: Screen }) {
   const player = usePlayer();
   into.once = useOnce();
   into.waiting = useWaiting('buy', 'machine');
   into.balance = player.wallet?.balance;
   into.loaded = player.loaded;
-  useHeard('buy', (came) => into.heard.push(came));
+  useHeard('buy', (came) => { into.heard.push(came); return into.told; });
   return null;
 }
-async function open(w: World, api: Fake = w.fake) {
-  const into = { heard: [] } as unknown as Screen;
+async function open(w: World, api: Fake = w.fake, told = true) {
+  const into = { heard: [], told } as unknown as Screen;
   const shown = renderIn(api, <Shown into={into} />, { instance: shop });
   await waitFor(() => expect(into.balance).toBeDefined());
   return { into, shown };
@@ -225,6 +225,47 @@ describe('on a screen', () => {
     expect(once).toMatchObject({ how: went ? 'landed' : 'answered' });
     expect(into.heard).toEqual([]);
     expect(await balance(w)).toBe(462);
+  });
+
+  it.each([['the same', 'whoops', 'landed'], ['another', 'stick', 'second']] as const)('one the page found landed and nobody was told of still counts, when what is pressed next is %s', async (_what, card, how) => {
+    const w = await world();
+    await lose(w, true);
+    const later = another(w.fake);
+    const { into } = await open(w, later, false);
+    await waitFor(() => expect(into.heard).toHaveLength(1));
+    let once: Once<Bought> | undefined;
+    await act(async () => { once = await into.once(buying(w, card, {}, later)); });
+    expect(once).toMatchObject({ how });
+    expect(w.buys).toHaveBeenCalledTimes(1);
+    /* Said once: the next press is its own. */
+    await act(async () => { once = await into.once(buying(w, card, {}, later)); });
+    expect(once).toMatchObject({ how: 'answered', earlier: [] });
+    expect(await balance(w)).toBe(362);
+  });
+
+  it('one the player was told of is over, and the next press is its own', async () => {
+    const w = await world();
+    await lose(w, true);
+    const later = another(w.fake);
+    const { into } = await open(w, later);
+    await waitFor(() => expect(into.heard).toHaveLength(1));
+    let once: Once<Bought> | undefined;
+    await act(async () => { once = await into.once(buying(w, 'whoops', {}, later)); });
+    expect(once).toMatchObject({ how: 'answered', earlier: [] });
+    expect(await balance(w)).toBe(362);
+  });
+
+  it('one nobody was told of goes with the account', async () => {
+    const w = await world();
+    await lose(w, true);
+    const later = another(w.fake);
+    const { into } = await open(w, later, false);
+    await waitFor(() => expect(into.heard).toHaveLength(1));
+    presses(later).forget(w.me);
+    presses(later).on(w.me);
+    let once: Once<Bought> | undefined;
+    await act(async () => { once = await into.once(buying(w, 'whoops', {}, later)); });
+    expect(once).toMatchObject({ how: 'answered', earlier: [] });
   });
 
   it('says nothing to a player who signed out meanwhile', async () => {
