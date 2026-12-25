@@ -12,7 +12,7 @@ import { Frame } from '../frame/Frame.tsx';
 import { LoadedBoard, LoadedThread } from '../loaded.tsx';
 import { renderIn } from '../test-world.tsx';
 import { draftKey, readDraft } from './draft.ts';
-import { openThread, threadWorld } from './support.tsx';
+import { openThread, Swapper, threadWorld } from './support.tsx';
 
 vi.setConfig({ testTimeout: 30_000 });
 class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
@@ -703,6 +703,118 @@ describe('a started thread', () => {
     await says(k, k.didNot);
     expect(sent).not.toHaveBeenCalled();
     expect(button(k)).toBeDisabled();
+  });
+});
+
+describe('a thread started as one mask and opened as another', () => {
+  const k: Kind = { ...START, show: (_w, api) => { renderIn(api, <><LoadedBoard slug="general" /><Swapper /></>, { path: '/b/general' }); } };
+  const swap = async (s: Set_, name: string) => { await s.user.click(await screen.findByRole('button', { name: `Switch to ${name}` })); };
+  const by = async (s: Set_) => { const all = (await s.fake.threads(s.board, { offset: 0, limit: 20 })).threads.filter((t) => t.title !== 'A short thread'); return Promise.all(all.map(async (t) => (await s.fake.act(t.firstAct!))!.character)); };
+  const confirm = () => within(k.form()!).queryByRole('button', { name: 'Confirm posting as Zed' });
+  const now = () => k.form()!.querySelector('.kb-composer-now-region')!;
+  /** Pressed as Pipewrench with no answer, then in the HUD as Zed, on this page or a later one. */
+  async function asZed(went: boolean, later: boolean) {
+    const s = await setup(k);
+    await lose(k, s, went);
+    const first = pressKeys()[0]!.split(':press:')[1]!;
+    /* The page does not learn of the press before the form is pressed again. */
+    const settle = s.fake.settle.bind(s.fake);
+    const asked = vi.spyOn(s.fake, 'settle').mockResolvedValue({ ok: false, error: LOST_ANSWER, uncertain: true });
+    await swap(s, 'Zed');
+    if (later) await reload(k, s, s.fake);
+    await idle();
+    asked.mockClear();
+    asked.mockImplementation(settle);
+    return { ...s, asked, first };
+  }
+
+  describe.each([['on the same page', false], ['after a reload', true]] as const)('%s', (_at, later) => {
+    test('one press posts nothing and asks nothing; the next asks after the first mask\'s press and then posts as this one', async () => {
+      const s = await asZed(false, later);
+      const sent = vi.spyOn(s.fake, 'startThread');
+      expect(now()).toHaveTextContent('now posting as Zed. This was started as Pipewrench. Press the button to confirm, then start, or switch back in the HUD.');
+      expect(box(k)).toHaveValue(' more');
+      await s.user.click(confirm()!);
+      await idle();
+      expect(sent).not.toHaveBeenCalled();
+      expect(s.asked).not.toHaveBeenCalled();
+      expect(now()).toBeEmptyDOMElement();
+      await press(k, s);
+      await waitFor(async () => expect(await by(s)).toEqual([s.zed]));
+      expect(s.asked).toHaveBeenCalledTimes(1);
+      expect(s.asked.mock.calls[0]![0].request).toBe(s.first);
+    });
+
+    test('confirmed, and the first mask\'s had landed: it says so and posts nothing as this one', async () => {
+      const s = await asZed(true, later);
+      await s.user.click(confirm()!);
+      await press(k, s);
+      await says(k, k.second);
+      expect(await by(s)).toEqual([s.pipe]);
+      expect(box(k)).toHaveValue(' more');
+    });
+
+    test('back in the HUD as the first, nothing is confirmed and it posts once', async () => {
+      const s = await asZed(false, later);
+      await swap(s, 'Pipewrench');
+      await waitFor(() => expect(confirm()).toBeNull());
+      expect(now()).toBeEmptyDOMElement();
+      await press(k, s);
+      await waitFor(async () => expect(await by(s)).toEqual([s.pipe]));
+    });
+
+    test('words that were refused ask as well', async () => {
+      const s = await setup(k);
+      await write(k, s);
+      vi.spyOn(s.fake, 'startThread').mockResolvedValueOnce({ ok: false, error: 'not just now' });
+      await press(k, s);
+      await waitFor(() => expect(k.form()).toHaveTextContent(/not just now/iu));
+      await swap(s, 'Zed');
+      if (later) await reload(k, s, s.fake);
+      await s.user.click(await waitFor(() => { expect(confirm()).not.toBeNull(); return confirm()!; }));
+      await idle();
+      expect(await by(s)).toEqual([]);
+      await press(k, s);
+      await waitFor(async () => expect(await by(s)).toEqual([s.zed]));
+    });
+  });
+
+  test('a banned mask, which can post nothing, asks after the first mask\'s press with no confirm', async () => {
+    const s = await setup(k);
+    await lose(k, s, false);
+    const clerk = s.fake.seed.staff('clerk', 'The Clerk', 'mod');
+    const visit = s.fake.seed.visit(clerk, s.ids[1]!, { at: s.fake.clock.now() - 3_600_000, endsInMs: 60_000 });
+    s.fake.seed.ban(s.zed, s.fake.clock.now() + 3_600_000, { infraction: s.fake.seed.infraction(visit, { points: 10, band: 'severe' }) });
+    const settle = s.fake.settle.bind(s.fake);
+    const asked = vi.spyOn(s.fake, 'settle').mockResolvedValue({ ok: false, error: LOST_ANSWER, uncertain: true });
+    await swap(s, 'Zed');
+    await reload(k, s, s.fake);
+    await screen.findByText(/is banned until/u);
+    await idle();
+    asked.mockImplementation(settle);
+    expect(confirm()).toBeNull();
+    expect(now()).toBeEmptyDOMElement();
+    await press(k, s);
+    await says(k, k.didNot);
+    expect(await by(s)).toEqual([]);
+  });
+
+  test('words never pressed ask as well, and with none written the form follows the HUD', async () => {
+    const s = await setup(k);
+    await swap(s, 'Zed');
+    await idle();
+    expect(confirm()).toBeNull();
+    await swap(s, 'Pipewrench');
+    await write(k, s);
+    await swap(s, 'Zed');
+    await waitFor(() => expect(confirm()).not.toBeNull());
+  });
+
+  test('another tab\'s kept words are those of the mask that wrote them', async () => {
+    const s = await setup(k);
+    localStorage.setItem(k.draft(s), JSON.stringify({ title: 'theirs', text: 'their words', as: s.zed }));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: k.draft(s) })); });
+    expect(now()).toHaveTextContent('now posting as Pipewrench. This was started as Zed.');
   });
 });
 

@@ -3,7 +3,8 @@
  * (a disclosure: closed it takes one line, and the draft survives closing): the title and the first
  * post, sent as the HUD's character. The character is never in the address; on success the player goes to the new thread,
  * which plays the instance's still stamp as it first shows (thread/use-stamp.ts).
- * A refusal is shown in the server's own words and the draft is kept.
+ * A refusal is shown in the server's own words and the draft is kept. Like the reply box, words started as one character and pressed with
+ * another in the HUD need the button pressed again.
  *
  * A thread is not started twice unwarned (data/once.ts). From the first press the words are kept on the device until they land, and a
  * press with no answer is kept: the form says that starting again is safe, and the next press asks the server before sending. A thread
@@ -12,7 +13,8 @@
  * form, whose button only asks after that press.
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { draftKey, marked, markOf, type Draft } from '../composer/draft.ts';
+import { draftKey, marked, markOf, useWhoPosts, type Draft } from '../composer/draft.ts';
+import { NowPosting, pressWords } from '../composer/NowPosting.tsx';
 import { onceLine } from '../composer/once-words.ts';
 import { framingArgs } from '../composer/text.ts';
 import '../composer/composer.css';
@@ -77,6 +79,9 @@ function NewThreadBody({ board, boardId, account }: NewThreadProps & { readonly 
   const empty = title === '' && body === '' && !poll;
   const banned = bannedUntil !== null;
   const hud = hudCharacter?.id ?? null;
+  const who = useWhoPosts(hud, !empty, opened?.as ?? null);
+  /* A banned mask posts nothing here, so there is nothing to confirm: its press only asks after an older one. */
+  const swapped = who.changed && !banned;
   const landed = ({ thread }: { readonly thread: ThreadSummary }, how: Landing) => {
     if (how.left) return;
     setRefusal(null);
@@ -98,11 +103,12 @@ function NewThreadBody({ board, boardId, account }: NewThreadProps & { readonly 
     onScreen: open && hud !== null && (bar === null || banned),
     refused: setRefusal, landed, holds: () => kept.mine(),
   });
-  const draftNow: Draft = { title, text: body, as: hud, ...(poll ? { poll } : {}), ...marked(once.mark) };
+  const draftNow: Draft = { title, text: body, as: who.as, ...(poll ? { poll } : {}), ...marked(once.mark) };
   const kept = useKeptDraft(draftAt, opened, draftNow, !empty, (next) => {
     setTitle(next?.title ?? '');
     setBody(next?.text ?? '');
     setPoll(next?.poll ?? null);
+    if (next) who.adopt(next.as);
     once.adopt(markOf(next));
   });
 
@@ -116,6 +122,7 @@ function NewThreadBody({ board, boardId, account }: NewThreadProps & { readonly 
     /* A submit event is a press of Start thread (Enter in the title presses it too); Ctrl or Command with Enter calls with none. */
     const pressed = e !== undefined;
     if (!hudCharacter || blocked) return;
+    if (swapped) { who.confirm(); return; }
     const problem = poll ? problemOf(poll, settings) : null;
     if (problem !== null) { setPollProblem(problem); return; }
     const character = hudCharacter.id;
@@ -164,6 +171,7 @@ function NewThreadBody({ board, boardId, account }: NewThreadProps & { readonly 
           <>
             <p className="kb-new-thread-as kb-small">Posting as <strong>{hudCharacter.name}</strong></p>
             {bannedUntil !== null && <BannedNote character={hudCharacter} until={bannedUntil} />}
+            <NowPosting region="kb-composer-now-region" name={hudCharacter.name} who={{ as: who.as, changed: swapped }} then="start" />
             <div className="kb-field">
               <label htmlFor={`${id}-title`}>Title</label>
               <input ref={titleBox} id={`${id}-title`} className="kb-input kb-new-thread-title" value={title} maxLength={settings.titleMaxLength} autoComplete="off" onChange={(e) => setTitle(e.target.value)} />
@@ -171,7 +179,7 @@ function NewThreadBody({ board, boardId, account }: NewThreadProps & { readonly 
             <div className="kb-field">
               <label htmlFor={`${id}-body`}>First post</label>
               <Editor id={`${id}-body`} label="First post" value={body} onChange={setBody} max={settings.postMaxLength} onSubmit={() => void submit()} submitVerb="starts it">
-                <BoardButton glyph="send" type="submit" primary disabled={blocked}>Start thread</BoardButton>
+                <BoardButton glyph="send" type="submit" primary disabled={blocked}>{pressWords(swapped, hudCharacter.name, 'Start thread')}</BoardButton>
               </Editor>
             </div>
             <PollEditor value={poll} onChange={(next) => { setPoll(next); setPollProblem(null); }} settings={settings} problem={pollProblem} />

@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { draftKey, marked, markOf, useWhoPosts, type Draft } from '../composer/draft.ts';
+import { NowPosting, pressWords } from '../composer/NowPosting.tsx';
 import { onceLine } from '../composer/once-words.ts';
 import '../composer/composer.css';
 import { framingArgs } from '../composer/text.ts';
@@ -220,20 +221,13 @@ function SpinBody({ origin, label: named, at, onClose, draft, onDraft, apology, 
   /* Closing the form is throwing it away, unless a press is out or unanswered; moving to another origin's form is not a close (Post.tsx). */
   const dismiss = () => { if (!once.out()) { kept.drop(); onDraft?.(null); } onClose(); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); dismiss(); } };
-  const was = characters.find((c) => c.id === who.as)?.name ?? 'another character';
 
   return (
     <form className="kb-spin-form kb-box" aria-label={label} onSubmit={(e) => void submit(e)} onKeyDown={key} noValidate>
       {apology
         ? <p className="kb-small">Writing an apology to {apology.to} as <strong>{hudCharacter.name}</strong>. It is a public thread, and {apology.to} reads it.</p>
         : <p className="kb-small">Spinning a thread from {named === null ? 'this Act' : <b>{named}</b>} as <strong>{hudCharacter.name}</strong></p>}
-      <div className="kb-spin-now-region" role="status">
-        {who.changed && (
-          <p className="kb-notice">
-            <span>now posting as <strong>{hudCharacter.name}</strong></span>. This was started as {was}. Press the button to confirm, then {apology ? 'send' : 'spin'}, or switch back in the HUD.
-          </p>
-        )}
-      </div>
+      <NowPosting region="kb-spin-now-region" name={hudCharacter.name} who={who} then={apology ? 'send' : 'spin'} />
       {unread
         ? <p className="kb-small">The boards could not be read. The thread will open where spins open by default.</p>
         : (
@@ -267,7 +261,7 @@ function SpinBody({ origin, label: named, at, onClose, draft, onDraft, apology, 
       {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
       <div className="kb-spin-actions">
         <BoardButton glyph="spin" type="submit" primary disabled={blocked}>
-          {who.changed ? `Confirm posting as ${hudCharacter.name}` : verb}
+          {pressWords(who.changed, hudCharacter.name, verb)}
         </BoardButton>
         <BoardButton glyph="cancel" type="button" onClick={dismiss}>Cancel</BoardButton>
       </div>

@@ -30,6 +30,7 @@ import { useBannedUntil } from './ban.ts';
 import { LockedOutNote } from './LockedOutNote.tsx';
 import { useLockedOutUntil } from './lockout.ts';
 import { draftKey, marked, markOf, readDraft, useWhoPosts, writeDraft } from './draft.ts';
+import { NowPosting, pressWords } from './NowPosting.tsx';
 import { onceLine } from './once-words.ts';
 import { PollEditor, problemOf, samePoll } from '../polls/PollDraft.tsx';
 import type { PollDraft } from '../data/api.ts';
@@ -162,7 +163,6 @@ function ComposerBody({ thread, board, latest, onPosted, ref, account }: Compose
   }
   /* A mask barred from this board holds this box in place of the reply box, unless it is banned too: the ban's note says so first, and no apology is offered while it holds. */
   if (bar !== null && bannedUntil === null) return <BarredNote key={bar.move} character={hudCharacter} bar={bar} />;
-  const nameOf = (id: Id | null) => characters.find((c) => c.id === id)?.name ?? 'another character';
   const line = onceLine('reply', once.say, !blank || poll !== null);
   /* A barred mask sends nothing, and may still press to ask after what it sent. */
   const blocked = once.busy || blank || over || (barred && !once.older);
@@ -191,13 +191,7 @@ function ComposerBody({ thread, board, latest, onPosted, ref, account }: Compose
       <p className="kb-composer-as kb-small" id={`composer-as-${thread}`}>Posting as <strong>{hudCharacter.name}</strong></p>
       {bannedUntil !== null && <BannedNote character={hudCharacter} until={bannedUntil} />}
       {bannedUntil === null && lockedUntil !== null && <LockedOutNote character={hudCharacter} until={lockedUntil} />}
-      <div className="kb-composer-now-region" role="status">
-        {who.changed && (
-          <p className="kb-notice kb-composer-now">
-            <span>now posting as <strong>{hudCharacter.name}</strong></span>. This draft was started as {nameOf(who.as)}. Press the button to confirm, then Send, or switch back in the HUD.
-          </p>
-        )}
-      </div>
+      <NowPosting region="kb-composer-now-region" name={hudCharacter.name} who={who} what="This draft" then="Send" />
       <Editor
         ref={editor}
         label="Your reply"
@@ -210,7 +204,7 @@ function ComposerBody({ thread, board, latest, onPosted, ref, account }: Compose
         onSubmit={() => void submit()}
       >
         <BoardButton glyph="send" type="submit" primary disabled={blocked}>
-          {who.changed ? `Confirm posting as ${hudCharacter.name}` : 'Send'}
+          {pressWords(who.changed, hudCharacter.name, 'Send')}
         </BoardButton>
       </Editor>
       <PollEditor value={poll} onChange={setPoll} settings={settings} problem={pollProblem} />

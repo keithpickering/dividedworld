@@ -2,8 +2,10 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { Fake } from '../data/fake.ts';
 import type { Instance } from '../../rules/types.ts';
 import type { World } from '../story.tsx';
+import { useEffect } from 'react';
 import { userEvent, within } from 'storybook/test';
 import { LoadedBoard } from '../loaded.tsx';
+import { usePlayer } from '../player.tsx';
 
 const meta: Meta<typeof LoadedBoard> = { title: 'Board/Thread list', component: LoadedBoard, args: { slug: 'general' } };
 export default meta;
@@ -19,7 +21,7 @@ const players = (fake: Fake, instance: Instance, withCharacter = true) => {
   const spritey = fake.seed.character(fake.seed.account('story-other'), 'Spritey', instance.classes[0]!.key, { at: T0 });
   const general = instance.boards.find((b) => !b.system)!.slug;
   fake.signInAs(me);
-  return { mine, spritey, general, system: instance.boards.find((b) => b.system)!.slug };
+  return { me, mine, spritey, general, system: instance.boards.find((b) => b.system)!.slug };
 };
 
 const threads: World = (fake, instance) => {
@@ -148,4 +150,25 @@ export const StartMakesASecond: Story = {
     await userEvent.click(c.getByRole('button', { name: 'Start thread' }));
     await said(c, /^That thread was posted/u);
   },
+};
+
+/** The HUD's swap to the player's other character, when the story says so. */
+const SWAP = 'story-swap';
+function OnSwap() {
+  const { actingCharacters, hudCharacter, setHudCharacter } = usePlayer();
+  useEffect(() => {
+    const swap = () => { const other = actingCharacters.find((c) => c.id !== hudCharacter?.id); if (other) setHudCharacter(other.id); };
+    window.addEventListener(SWAP, swap);
+    return () => window.removeEventListener(SWAP, swap);
+  }, [actingCharacters, hudCharacter?.id, setHudCharacter]);
+  return null;
+}
+/** Words started as one character, with another in the HUD: the first press only confirms. */
+export const StartAsAnotherCharacter: Story = {
+  parameters: {
+    world: ((fake, instance) => { const w = players(fake, instance); fake.seed.thread(w.general, w.spritey, 'post your desk', 'Go.', { at: T0 }); fake.seed.character(w.me, 'Zed', instance.classes[0]!.key, { at: T0 }); fake.seed.loseNextAnswer(false); }) satisfies World,
+    path: '/b/general',
+  },
+  render: (args) => <><LoadedBoard {...args} /><OnSwap /></>,
+  play: async ({ canvasElement }) => { const c = within(canvasElement); await startLost(c); window.dispatchEvent(new Event(SWAP)); await said(c, /^now posting as/u); },
 };
