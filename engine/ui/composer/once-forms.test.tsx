@@ -587,7 +587,7 @@ describe('an apology written where a thread would be started', () => {
     expect(where()).toBe('/b/general');
     await user.click(await toggle());
     expect(await screen.findByText('An apology is with the Boss.')).toBeInTheDocument();
-    expect(screen.queryByDisplayValue('Sorry')).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Write an apology' })).toBeNull();
   });
 });
 
