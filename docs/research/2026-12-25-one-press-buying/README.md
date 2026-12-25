@@ -2,16 +2,16 @@ Record, written 2026-12-25.
 
 # What buying, trading, gifts and drawings say of a press with no answer
 
-Stills of new words on screen, taken from the e2e build of the branch `claude/build-one-press-pr5` at commit 55358268, in Chromium, with motion reduced. Each picture shows the light and the dark mode, one over the other: wide (1440 by 900) on the left, a phone (390 by 844) on the right, both cropped to what matters. The glass surfaces look much the same in the two modes.
+Stills of new words on screen, taken from the e2e build of the branch `claude/build-one-press-pr5` at commit 55358268 (the three `vending-` pictures that name a purchase, `drawing-went-through`, `wall-went-through` and `wall-did-not` at d6e73494), in Chromium, with motion reduced. Each picture shows the light and the dark mode, one over the other: wide (1440 by 900) on the left, a phone (390 by 844) on the right, both cropped to what matters. The glass surfaces look much the same in the two modes.
 
 "Safe" below is the sentence "No answer came back. Trying again is safe: it won't go through twice."
 
 ## Vending Machine
 
 - `vending-no-answer.webp`: a purchase got no answer: Safe.
-- `vending-went-through.webp`: the page found it by itself: "Your purchase went through."
-- `vending-did-not.webp`: the page found it came to nothing: "Your purchase didn't go through."
-- `vending-another-slot.webp`: a Whoops! purchase landed with no answer, then Stick Around was bought: "Your purchase went through. Stick Around is in your hand. 4.00 is left, solid."
+- `vending-went-through.webp`: the page found it by itself: "Your Whoops! purchase went through."
+- `vending-did-not.webp`: the page found it came to nothing: "Your Whoops! purchase didn't go through."
+- `vending-another-slot.webp`: a Whoops! purchase landed with no answer, then Stick Around was bought: "Your Whoops! purchase went through. Stick Around is in your hand. 4.00 is left, solid."
 
 ## Trading Post
 
@@ -31,20 +31,17 @@ Stills of new words on screen, taken from the e2e build of the branch `claude/bu
 ## Graffiti
 
 - `drawing-no-answer.webp`: the drawing that plays the card: "No answer came back for your Graffiti. Playing it again is safe: it won't go through twice."
-- `drawing-went-through.webp`: that play had landed and the drawing was changed since: "Your Graffiti went through. What you filled in is kept."
+- `drawing-went-through.webp`: that play had landed and the drawing was changed since: "Your Graffiti went through. What you filled in is kept." Tag it is off, and the dock says why: "This post is already a wall. Draw on it instead."
 - `drawing-did-not.webp`: "Your Graffiti didn't go through. What you filled in is kept." This one picture was retaken at commit 83c641b6.
 - `wall-no-answer.webp`: a drawing on a wall already there: Safe.
+- `wall-went-through.webp`: the page found it by itself: "Your drawing went through."
+- `wall-did-not.webp`: the page found it came to nothing: "Your drawing didn't go through."
 - `wall-second.webp`: the older drawing had landed: "That drawing was posted, so posting this makes a second one."
 
 ## The Lens
 
 - `take-back-no-answer.webp`: taking a face-down card back: Safe.
 - `end-card-no-answer.webp`: the admin's "End this card?" dialog: Safe.
-
-## Seen while taking them
-
-- After `drawing-went-through.webp`, "Tag it" is still on. Pressing it says "This post is already a wall. Draw on it instead." A play form in the same place says at once why it cannot play, and turns Play off.
-- "Your purchase went through." does not name what was bought. In `vending-another-slot.webp` it means the Whoops!, and the card named next is Stick Around.
 
 ## How they were made
 
