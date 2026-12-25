@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createClaims } from '../../../../engine/ui/cards/claims.ts';
 import { bandSlot } from '../../../../engine/ui/cards/effect-bands.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
-import type { Act, SurfaceAct } from '../../../../engine/ui/data/api.ts';
+import type { Act, Answer, Settled, SurfaceAct, Unanswered } from '../../../../engine/ui/data/api.ts';
 import { LOST_ANSWER } from '../../../../engine/ui/data/api.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { BbCode } from '../../../../engine/ui/bbcode/render.tsx';
@@ -448,6 +448,107 @@ describe('the author\'s wash', () => {
     expect(wash).toHaveBeenCalledTimes(1);
     await act(async () => { await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS * 2 ** (MAX_SAVE_RETRIES + 2)); });
     expect(wash).toHaveBeenCalledTimes(1 + MAX_SAVE_RETRIES);
+  });
+
+  /* A wash the page gave up on carries the press to ask after (#2632): the card asks what became of it before it sends anything again. */
+  const press = (n: number) => ({ request: `r${n}`, action: 'wash', at: 0 });
+  const lostWash = (n: number) => ({ ok: false as const, error: LOST_ANSWER, uncertain: true as const, unanswered: press(n) });
+  const pressesOf = (input: unknown) => (input as { cuts: { presses: [number, number][] }[] }).cuts.flatMap((c) => c.presses);
+  /** The author's wall, its wash answered by `replies` in turn (then as `w-last`), one stroke made and its wash sent. */
+  async function lostOnce(settle: (p: Unanswered) => Promise<Answer<Settled>>, ...replies: Answer<SurfaceAct>[]) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const wash = vi.fn(async (_play: string, _input: unknown): Promise<Answer<SurfaceAct>> => replies.shift() ?? answered('w-last')());
+    const m = mount({ author: true, surface: surfaceOf(MIDDLE, { wash }) });
+    const asked = vi.fn(settle);
+    m.fake.settle = asked;
+    drag(m.frame, [[0.3, 0.5], [0.5, 0.5]]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(WASH_AFTER_MS); });
+    expect(wash).toHaveBeenCalledTimes(1);
+    expect(asked).not.toHaveBeenCalled();
+    return { ...m, wash, asked };
+  }
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const landed = (id = 'w1') => async () => ({ ok: true as const, value: { did: 'landed' as const, value: { id, kind: 'wash' } } });
+  const nothing = async () => ({ ok: true as const, value: { did: 'nothing' as const } });
+  const noAnswer = async () => ({ ok: false as const, error: LOST_ANSWER, uncertain: true as const });
+  const LONG = RETRY_AFTER_MS * 2 ** (MAX_SAVE_RETRIES + 2);
+
+  test('a wash with no answer that had landed is asked after and never sent again', async () => {
+    const { wash, asked, shown } = await lostOnce(landed(), lostWash(1));
+    expect(shown.at(-1)?.report).toBe(LOST_ANSWER);
+    await pass(RETRY_AFTER_MS - 1);
+    expect(asked).not.toHaveBeenCalled();
+    await pass(1);
+    expect(asked.mock.calls).toEqual([[press(1)]]);
+    expect(shown.at(-1)?.report).toBeUndefined();
+    await pass(LONG);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(wash).toHaveBeenCalledTimes(1);
+  });
+
+  test('a wash with no answer that had not landed is sent again, once, whole', async () => {
+    const { wash, asked, shown } = await lostOnce(nothing, lostWash(1));
+    await pass(RETRY_AFTER_MS);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(wash).toHaveBeenCalledTimes(2);
+    expect(wash.mock.calls[1]).toEqual(wash.mock.calls[0]);
+    expect(shown.at(-1)?.report).toBeUndefined();
+    await pass(LONG);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(wash).toHaveBeenCalledTimes(2);
+  });
+
+  test('each wash with no answer is asked after by its own press', async () => {
+    const { wash, asked } = await lostOnce(nothing, lostWash(1), lostWash(2));
+    await pass(LONG);
+    expect(asked.mock.calls).toEqual([[press(1)], [press(2)]]);
+    expect(wash).toHaveBeenCalledTimes(3);
+  });
+
+  test.each([
+    ['no answer', noAnswer],
+    ['a refusal', async () => ({ ok: false as const, error: 'sign in to act' })],
+    ['a throw', async () => { throw new Error('gone'); }],
+  ])('while asking gets %s nothing is sent, and it is given up on after a few; the next stroke asks again first', async (_what, reply) => {
+    const { wash, asked, frame } = await lostOnce(reply, lostWash(1));
+    await pass(LONG);
+    expect(wash).toHaveBeenCalledTimes(1);
+    expect(asked).toHaveBeenCalledTimes(MAX_SAVE_RETRIES);
+    asked.mockImplementation(landed());
+    drag(frame, [[0.7, 0.5], [0.9, 0.5]]);
+    await pass(WASH_AFTER_MS);
+    expect(asked).toHaveBeenCalledTimes(MAX_SAVE_RETRIES + 1);
+    await pass(LONG);
+    expect(wash).toHaveBeenCalledTimes(2);
+    /* The first stroke had landed: only the new one goes. */
+    for (const [u] of pressesOf(wash.mock.calls[1]![1])) expect(u).toBeGreaterThan(0.6);
+  });
+
+  test('a stroke made while a wash is unanswered goes with it where it had not landed', async () => {
+    const { wash, frame } = await lostOnce(nothing, lostWash(1));
+    drag(frame, [[0.7, 0.5], [0.9, 0.5]]);
+    await pass(LONG);
+    expect(wash).toHaveBeenCalledTimes(2);
+    const [first, both] = wash.mock.calls.map((c) => pressesOf(c[1]));
+    expect(both!.slice(0, first!.length)).toEqual(first);
+    expect(both!.length).toBeGreaterThan(first!.length);
+  });
+
+  test('a wash that had landed is asked after once the post has left, and nothing is sent again', async () => {
+    const { wash, asked, unmount } = await lostOnce(landed(), lostWash(1));
+    unmount();
+    await pass(LONG);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(wash).toHaveBeenCalledTimes(1);
+  });
+
+  test('a wash that never left the device is kept and sent again, with nothing to ask after', async () => {
+    const { wash, asked, shown } = await lostOnce(nothing, { ok: false, error: 'You are offline.', notSent: true });
+    expect(shown.at(-1)?.report).toBe('You are offline.');
+    await pass(LONG);
+    expect(asked).not.toHaveBeenCalled();
+    expect(wash).toHaveBeenCalledTimes(2);
+    expect(wash.mock.calls[1]).toEqual(wash.mock.calls[0]);
   });
 
   test('a refusal is announced once', async () => {
@@ -985,6 +1086,22 @@ describe('a hold, and the order of a scrub', () => {
     await act(async () => { await vi.mocked(lastSurface()!.wash).mock.results[0]!.value; });
     await act(async () => { await new Promise((done) => requestAnimationFrame(() => done(null))); });
     expect(at()).toBeCloseTo(thinned, 1);
+    expect(lastWall().groups[0]!.log.length, 'the presses replayed once, from the saved wash').toBe(made);
+  });
+
+  test('a wash with no answer that is on the wall before it is asked after, and whose settled answer names no id, is not made twice', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const lost = async () => ({ ok: false as const, error: LOST_ANSWER, uncertain: true as const, unanswered: { request: 'r1', action: 'wash', at: 0 } });
+    const { fake, frame, setActs } = hosted({ author: true, wash: lost as never });
+    fake.settle = vi.fn(async () => ({ ok: true as const, value: { did: 'landed' as const, value: null } }));
+    drag(frame, [[0.3, 0.5], [0.5, 0.5]]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(WASH_AFTER_MS + 10); });
+    const made = lastWall().groups[0]!.log.length;
+    const cuts = (vi.mocked(lastSurface()!.wash).mock.calls[0]![1] as { cuts: unknown[] }).cuts;
+    setActs([...MIDDLE, { id: 'w9', kind: 'wash', character: 'c', createdAt: '2026-10-29T21:09:00.000Z', payload: { cuts } } as unknown as SurfaceAct]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS); });
+    await act(async () => { await new Promise((done) => requestAnimationFrame(() => done(null))); });
+    expect(fake.settle).toHaveBeenCalledTimes(1);
     expect(lastWall().groups[0]!.log.length, 'the presses replayed once, from the saved wash').toBe(made);
   });
 
