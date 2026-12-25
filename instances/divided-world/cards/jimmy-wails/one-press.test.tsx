@@ -180,6 +180,16 @@ describe('a gift with no answer', () => {
     await waitFor(() => expect(status()).toBe(''));
   });
 
+  test('leaves nothing the page found said after a sign-out', async () => {
+    const w = seeded();
+    await page(w);
+    await lose(w, true);
+    await act(async () => { window.dispatchEvent(new Event('online')); });
+    await says(wentThrough('gift'));
+    await act(async () => { await w.fake.signOut(); });
+    await waitFor(() => expect(status()).toBe(''));
+  });
+
   test('leaves no result of a gift said after a sign-out', async () => {
     const w = seeded();
     await page(w);
