@@ -11,7 +11,7 @@ import type { Fake } from '../data/fake.ts';
 import { Frame } from '../frame/Frame.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { renderIn } from '../test-world.tsx';
-import { draftKey, readDraft } from './draft.ts';
+import { clearDrafts, draftKey, readDraft, writeDraft } from './draft.ts';
 import { openThread, replyBox, threadWorld } from './support.tsx';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -397,6 +397,44 @@ describe('a landing the page found', () => {
     expect(window.location.pathname + window.location.search).toBe(at);
     expect(post(6)).toBeNull();
   });
+
+  test('is said once, whether or not the thread has the reply yet, and moves nothing', async () => {
+    const w = setup();
+    await write(w, 'first words');
+    w.fake.broadcast.hold();
+    w.fake.seed.loseNextAnswer(true);
+    await w.user.click(send());
+    await waitFor(() => expect(line()).toHaveTextContent(KEPT_SAFE));
+    await w.user.click(box());
+    await online();
+    await waitFor(() => expect(screen.getAllByText('Reply posted')).toHaveLength(1));
+    await waitFor(() => expect(post(3)).toHaveTextContent('first words'));
+    await idle();
+    expect(box()).toHaveFocus();
+  });
+});
+
+describe('a reply answered as it is sent', () => {
+  test('takes the focus to it', async () => {
+    const w = setup();
+    await write(w, 'first words');
+    await w.user.click(send());
+    await waitFor(() => expect(post(3)!.contains(document.activeElement)).toBe(true));
+  });
+});
+
+describe('words a device refuses', () => {
+  test('leave with their own account and no other', () => {
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    writeDraft('kb-draft:one:t', { text: 'mine', as: null });
+    writeDraft('kb-draft:two:t', { text: 'theirs', as: null });
+    clearDrafts('one');
+    expect(readDraft('kb-draft:one:t')).toBeNull();
+    expect(readDraft('kb-draft:two:t')?.text).toBe('theirs');
+    clearDrafts('two');
+    expect(readDraft('kb-draft:two:t')).toBeNull();
+    full.mockRestore();
+  });
 });
 
 describe('one post for each Act', () => {
@@ -458,6 +496,59 @@ describe('the page\'s notice', () => {
     expect(way).toHaveAttribute('href', `/t/${w.thread}`);
     await user.click(way);
     await waitFor(() => expect(screen.queryByText("Your reply didn't go through.")).toBeNull());
+  });
+
+  /** The thread in its frame, its reply sent and the answer, a refusal, held. */
+  async function sentInFrame() {
+    vi.stubGlobal('IntersectionObserver', Observer);
+    const w = { ...threadWorld(), user: userEvent.setup() };
+    renderIn(w.fake, <Frame><Leavable thread={w.thread} /></Frame>, { path: `/t/${w.thread}` });
+    await write(w, 'first words');
+    let refuse!: () => void;
+    const gate = new Promise<void>((r) => { refuse = r; });
+    vi.spyOn(w.fake, 'post').mockImplementationOnce(async () => { await gate; return { ok: false, error: 'this thread is locked' }; });
+    await w.user.click(send());
+    return { w, leave: () => w.user.click(screen.getByRole('button', { name: 'leave' })), refuse: () => act(async () => { refuse(); await new Promise((r) => { setTimeout(r, 40); }); }) };
+  }
+  const signOutAndIn = async (w: Awaited<ReturnType<typeof sentInFrame>>['w']) => {
+    await act(async () => { w.fake.signInAs(null); });
+    await act(async () => { w.fake.signInAs(w.me); });
+    await screen.findByRole('button', { name: 'leave' });
+  };
+
+  test('is not made for a press refused after its account signed out, though it is back', async () => {
+    const { w, leave, refuse } = await sentInFrame();
+    await leave();
+    await signOutAndIn(w);
+    await refuse();
+    await idle();
+    expect(screen.queryByText("Your reply didn't go through.")).toBeNull();
+  });
+
+  test('goes with its account, though its words were cleared before', async () => {
+    const { w, leave, refuse } = await sentInFrame();
+    await w.user.clear(box());
+    await leave();
+    await refuse();
+    expect(await screen.findByText("Your reply didn't go through.")).toBeInTheDocument();
+    await signOutAndIn(w);
+    await idle();
+    expect(screen.queryByText("Your reply didn't go through.")).toBeNull();
+  });
+
+  test.each(['kept', 'cleared'])('is not made for a press too old to ask after, its words %s', async (words) => {
+    vi.stubGlobal('IntersectionObserver', Observer);
+    const w = setup();
+    await lose(w, true);
+    cleanup();
+    if (words === 'cleared') localStorage.removeItem(draftKey(w.me, w.thread));
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now + 7 * 86_400_000);
+    renderIn(w.fake, <Frame><p>elsewhere</p></Frame>, { path: '/' });
+    await waitFor(() => expect(pressKeys()).toEqual([]));
+    await idle();
+    expect(screen.queryByText("Your reply didn't go through.")).toBeNull();
+    expect(localStorage.getItem(draftKey(w.me, w.thread)) === null).toBe(words === 'cleared');
   });
 });
 

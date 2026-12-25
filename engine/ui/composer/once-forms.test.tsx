@@ -538,6 +538,18 @@ describe('a started thread', () => {
     expect(localStorage.getItem(k.draft(s))).toBeNull();
   });
 
+  test('thrown away in another tab, its title, words and poll all go', async () => {
+    const s = await setup(k);
+    await lose(k, s, false);
+    await s.user.click(within(k.form()!).getByRole('button', { name: 'Add a poll' }));
+    expect(within(k.form()!).queryByRole('button', { name: 'Add a poll' })).toBeNull();
+    localStorage.removeItem(k.draft(s));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: k.draft(s) })); });
+    expect(box(k)).toHaveValue('');
+    expect(within(k.form()!).getByRole('textbox', { name: 'First post' })).toHaveValue('');
+    expect(within(k.form()!).getByRole('button', { name: 'Add a poll' })).toBeInTheDocument();
+  });
+
   test('a banned mask may press only to ask after an unanswered one', async () => {
     const s = await setup(k);
     await lose(k, s, false);
@@ -614,5 +626,28 @@ describe('an apology that had landed, its words changed', () => {
     await waitFor(() => expect(send()).toBeDisabled());
     expect(within(form()).getByRole('textbox', { name: 'Your apology' })).toHaveValue('very much');
     expect(await screen.findByText('An apology is with the Boss.')).toBeInTheDocument();
+  });
+
+  test('keeps the box and the form when the move cannot be read again', async () => {
+    const w = threadWorld(2, { groups: GROUPS });
+    w.fake.seed.wallet(w.me, 500);
+    w.fake.seed.staff('director', 'The Director', 'boss');
+    w.fake.seed.groupMove('director', { character: w.pipe, group: 'trialMembers', board: 'general', at: w.fake.clock.now() - 3_600_000, expiresAt: w.fake.clock.now() + 86_400_000 });
+    const user = userEvent.setup();
+    openThread(w, undefined, { settings: { groups: GROUPS } });
+    await user.click(await screen.findByRole('button', { name: 'Write an apology' }));
+    const form = () => screen.getByRole('form', { name: 'Write an apology' });
+    await user.type(within(form()).getByRole('textbox', { name: 'Thread title' }), 'Sorry');
+    await user.type(within(form()).getByRole('textbox', { name: 'Your apology' }), 'very');
+    w.fake.seed.loseNextAnswer(true);
+    await waitFor(() => expect(within(form()).getByRole('button', { name: 'Send apology' })).toBeEnabled());
+    await user.click(within(form()).getByRole('button', { name: 'Send apology' }));
+    await waitFor(() => expect(form().querySelector('.kb-composer-once')).toHaveTextContent(/^No answer/u));
+    await user.type(within(form()).getByRole('textbox', { name: 'Your apology' }), ' much');
+    const read = vi.spyOn(w.fake, 'barState').mockRejectedValue(new Error('down'));
+    await online();
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await idle();
+    expect(within(form()).getByRole('textbox', { name: 'Your apology' })).toHaveValue('very much');
   });
 });
