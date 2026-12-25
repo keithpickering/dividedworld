@@ -893,6 +893,8 @@ test.describe('a drawing that arrives', () => {
     await expect(post(page).locator('.kb-graffiti')).not.toHaveAttribute('data-kb-spraying');
     await expect(page.locator('[data-kb-spray-can]')).toHaveCount(0);
     const whole = await inked(page, SOLID);
+    const width = () => wallInk(page).evaluate((c) => (c as HTMLCanvasElement).width);
+    const wide = await width();
     const frames = await recorded();
     const going = frames.filter((f) => f.on);
     const partWay = going.filter((f) => f.solid > before * 1.05 && f.solid < whole * 0.9);
@@ -903,6 +905,9 @@ test.describe('a drawing that arrives', () => {
     expect(all.filter((s, i) => i > 0 && s < all[i - 1]! - 20)).toEqual([]);
     /* A scrub of it holds: the paint stays thinned. */
     await hold(page, 'Hold to scrub', 6000);
+    /* The Lens narrows the post while it is open, and a narrower wall has fewer px of the same paint. The wall is drawn at its full width again only once the page has reported the
+       change of size, a frame or more after the Lens has gone, so the paint is counted from then on, at the width `whole` was counted at (issue #2639). */
+    await expect.poll(width, { message: 'the wall is as wide as before the Lens opened' }).toBe(wide);
     await expect.poll(() => inked(page, SOLID)).toBeLessThan(whole * 0.9);
     const scrubbed = await inked(page, SOLID);
     await page.waitForTimeout(2000);
