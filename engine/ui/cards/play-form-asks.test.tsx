@@ -5,7 +5,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act, Answer } from '../data/api.ts';
-import { leftKey, readLeft, writeLeft } from './left-form.ts';
+import { clearLeft, leftKey, readLeft, saysOf, writeLeft } from './left-form.ts';
 import { open, page, resetKept, restoreKept, settle, shut, type Form, type Page } from './test-kept.tsx';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -479,6 +479,65 @@ describe('an older play refused after a newer one', () => {
     await click(p, form);
     await closed();
     expect(message(await open(p, 'note', 'theirs'))).toHaveValue('first words');
+  });
+});
+
+describe('two refused plays that were out together', () => {
+  /** Both forms left with their plays out: `refuse(n)` answers one. */
+  async function twoOut() {
+    const p = await page();
+    const answers: ((a: Answer<Act>) => void)[] = [];
+    const out = (() => new Promise((r) => { answers.push(r as never); })) as never;
+    vi.spyOn(p.fake, 'playCard').mockImplementationOnce(out).mockImplementationOnce(out);
+    for (const words of ['words one', 'words two']) {
+      const form = await open(p, 'note', 'theirs');
+      await p.user.type(message(form), words);
+      await click(p, form);
+      await shut(p);
+    }
+    return { p, refuse: async (n: number) => { await act(async () => { answers[n]!({ ok: false, error: 'the server says no' }); }); await settle(); } };
+  }
+  const refused = (kept: boolean) => `${DIDNT.slice(0, -1)}|You still have the card. The server says no.${kept ? ` ${KEPT}` : ''}`;
+
+  test('the second refused with a form open on the first\'s words: a change there takes nothing of the second\'s, and the first\'s do not come back once played', async () => {
+    const { p, refuse } = await twoOut();
+    await refuse(0);
+    const form = await open(p, 'note', 'theirs');
+    expect(message(form)).toHaveValue('words one');
+    await refuse(1);
+    await p.user.type(message(form), '!');
+    await click(p, form);
+    await closed();
+    const next = await open(p, 'note', 'theirs');
+    expect(message(next)).toHaveValue('words two');
+    await click(p, next);
+    await closed();
+    expect(message(await open(p, 'note', 'theirs'))).toHaveValue('');
+  });
+
+  test('words another tab cleared, changed here: what waited under them is still kept', async () => {
+    const { p, refuse } = await twoOut();
+    await refuse(0);
+    await refuse(1);
+    const form = await open(p, 'note', 'theirs');
+    expect(message(form)).toHaveValue('words two');
+    clearLeft(key(p), saysOf(readLeft(key(p))!));
+    expect(draft(p)).toBe('words one');
+    await p.user.type(message(form), '!');
+    await click(p, form);
+    await closed();
+    expect(draft(p)).toBe('words one');
+  });
+
+  test('a notice stops saying its words are kept once they are played, and the other\'s still does', async () => {
+    const { p, refuse } = await twoOut();
+    await refuse(0);
+    await refuse(1);
+    expect(notices()).toEqual([refused(true), refused(true)]);
+    const form = await open(p, 'note', 'theirs');
+    await click(p, form);
+    await closed();
+    expect(notices()).toEqual([refused(true), refused(false)]);
   });
 });
 

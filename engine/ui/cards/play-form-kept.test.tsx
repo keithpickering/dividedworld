@@ -454,7 +454,7 @@ describe('its ways out', () => {
     expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('a long message');
   });
 
-  test('a later form\'s own words are put back first, and theirs once those are cleared: both notices say they are kept', async () => {
+  test('a later form\'s own words are put back first, and theirs once those are cleared: each notice says its own are kept until they are', async () => {
     const p = await page();
     const first = await open(p, 'ink', 'theirs');
     await p.user.type(message(first), 'first words');
@@ -468,7 +468,7 @@ describe('its ways out', () => {
     expect(message(next)).toHaveValue('second words');
     await p.user.click(next.getByRole('button', { name: 'Clear' }));
     await shut(p);
-    expect(detail()).toEqual([kept, kept]);
+    expect(detail()).toEqual([kept, 'You still have the card. The server says no.']);
     const last = await open(p, 'ink', 'theirs');
     expect(message(last)).toHaveValue('first words');
     await p.user.click(last.getByRole('button', { name: 'Clear' }));

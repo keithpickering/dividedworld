@@ -66,7 +66,7 @@ import { effectCards, livePlays, readEffects, stackPlays, usePlays } from './pla
 import { usePostVersion } from './tails.ts';
 import { RewindPoints } from './RewindPoints.tsx';
 import { useStill } from './still.ts';
-import { adoptHeld, asItFits, clearLanded, clearLeft, holds, keepLeft, leftKey, readLeft, sameSettings, saysOf, writeLeft, type LeftForm, type PlayNote } from './left-form.ts';
+import { adoptHeld, asItFits, clearLanded, clearLeft, holds, isKept, keepLeft, leftKey, readLeft, sameSettings, saysOf, type LeftForm, type PlayNote } from './left-form.ts';
 import { backWords, didNot, full, KEPT, noAnswer, SAFE, SECOND, sentences, went, whereOf, type PlayFailure } from './left-words.ts';
 import type { PlayTarget } from './play.tsx';
 import { conditionWords, countOf, fieldOfRefusal, noConditions, SetConditions, whenOf, type ConditionsDraft, type Field, type Problems } from './SetConditions.tsx';
@@ -88,7 +88,7 @@ export interface PlayFormProps {
   /** The play is over, or may be (a form left with no answer), though no form closes on it (also a cast a trap caught, whose reply is still in the editor): what `onPlayed` does for the screen, short of closing and of saying it was played. */
   readonly onSpent?: () => void;
   /** The play did not land, or is not known to have, and the form is gone or going, so it cannot say it (left-words.ts). `held` says what of its words is kept under `key`; `press` names the press that got no answer. */
-  readonly onUntold?: (failure: PlayFailure, key: string, held: { readonly kept: boolean;}, press?: string) => void;
+  readonly onUntold?: (failure: PlayFailure, key: string, held: { readonly kept: boolean; readonly says: string }, press?: string) => void;
   /** What was kept under this key is gone: its play landed, or the player cleared it. */
   readonly onForgot?: (key: string) => void;
   /** Where the page hears of this form, so what it asks by itself reaches it (play.tsx). */
@@ -136,7 +136,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   useUnanswered(api, signedIn.session.account, 'play');
   const id = useId();
   /* What an earlier play of this card here left behind when it failed, by the HUD's mask, or face down by the post's own; read once, before the first frame, and only as far as it still fits. */
-  const [{ kept, adopted }] = useState((): { readonly kept: { readonly key: string; readonly mask: Id; readonly form: LeftForm | null } | null; readonly adopted: readonly Kept[] } => {
+  const [{ kept, adopted }] = useState((): { readonly kept: { readonly key: string; readonly mask: Id; readonly says: string; readonly form: LeftForm | null } | null; readonly adopted: readonly Kept[] } => {
     const adopted: Kept[] = [];
     const none = { kept: null, adopted };
     const own = signedIn.session.account;
@@ -163,7 +163,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       const effects = ownEffects(livePlays(stackPlays(plays, now), now).filter((p) => !p.caught));
       /* While a press of it is unanswered nothing is dropped as no longer fitting: that press may be what spent it. */
       const asked = pressStore.unanswered(own, 'play', key, { any: true }).length > 0;
-      return { kept: { key, mask: mask!, form: asked ? form : asItFits(card0, form, { cards: instance.cards, settings: instance.settings, held: signedIn.cards, target: to, effects, now: new Date(now) }) }, adopted };
+      return { kept: { key, mask: mask!, says: saysOf(form), form: asked ? form : asItFits(card0, form, { cards: instance.cards, settings: instance.settings, held: signedIn.cards, target: to, effects, now: new Date(now) }) }, adopted };
     }
     return none;
   });
@@ -399,16 +399,16 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const typed = useRef({ says: saysOf(holding), at: back?.at ?? 0 });
   if (typed.current.says !== saysOf(holding)) typed.current = { says: saysOf(holding), at: clock() };
   holdingNow.current = { ...holding, at: typed.current.at };
-  /* The draft the form's words are followed under: what was put back, or what was kept when a press failed. */
-  const following = useRef<{ readonly key: string; readonly mask: Id; /** Nothing is kept yet: the form was empty when its press failed. */ readonly none?: true } | null>(kept?.form ? { key: kept.key, mask: kept.mask } : null);
+  /* The kept words that follow the form's: what was put back, or what was kept when a press failed. `says` is what they say as last written; null while the form, empty when its press failed, has none yet. */
+  const following = useRef<{ readonly key: string; readonly mask: Id; readonly says: string | null } | null>(kept?.form ? kept : null);
   const forgotten = useRef(onForgot);
   forgotten.current = onForgot;
   const forget = useCallback(() => {
-    const key = following.current?.key ?? kept?.key;
+    const was = following.current ?? kept;
     following.current = null;
-    if (key === undefined) return;
-    clearLeft(key);
-    forgotten.current?.(key);
+    if (was === null || was.says === null) return;
+    clearLeft(was.key, was.says);
+    forgotten.current?.(was.key);
   }, [kept]);
   /* What no longer fits at all is let go, once, as the form opens: what the form holds after that is its own, and may be kept under the same key as it closes. */
   useEffect(() => { if (kept !== null && kept.form === null) forget(); }, [kept, forget]);
@@ -442,11 +442,10 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   useEffect(() => {
     const to = following.current;
     if (to === null || to.mask !== maskNow) return;
-    if (!holds(holding)) { if (!to.none) { forget(); setRestored(false); } return; }
-    const draft = readLeft(to.key);
-    if (draft === null && !to.none) { following.current = null; return; }
-    following.current = { key: to.key, mask: to.mask };
-    if (to.none ? !keepLeft(to.key, holdingNow.current).kept : !writeLeft(to.key, { ...holdingNow.current, unheard: draft?.unheard ?? [] })) forgotten.current?.(to.key);
+    if (!holds(holding)) { if (to.says !== null) { forget(); setRestored(false); } return; }
+    if (to.says !== null && readLeft(to.key) === null) { following.current = null; return; }
+    following.current = { ...to, says: saysOf(holding) };
+    if (!keepLeft(to.key, holdingNow.current, to.says ?? undefined)) forgotten.current?.(to.key);
   }, [holding, maskNow, forget]);
   /* The way it was played is put back with the rest, so the ghost's name follows it. */
   useEffect(() => {
@@ -572,17 +571,18 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const wentThrough = (key: string, says: string) => {
     if (!clearLanded(key, says, pressStore.unanswered(account ?? '', 'play', key, { any: true }))) return;
     forgotten.current?.(key);
-    if (following.current?.key === key) following.current = null;
+    if (following.current?.key === key && following.current.says === says) following.current = null;
   };
   /* Keeps what the form holds as `by`'s draft, followed from here. A form on its way out takes a draft it was following as it stands, and a draft let go in another tab is not written again. */
   const keep = (by: Id) => {
     const key = leftKey(account ?? '', by, card, home);
-    const followed = following.current?.key === key;
-    const there = followed ? readLeft(key) : null;
-    if (followed && there === null && !following.current!.none) return { key, kept: false };
-    const done = keepLeft(key, followed && left() && there !== null ? { ...there, ...(holdingNow.current.second ? { second: true as const } : {}) } : { ...holdingNow.current, faceDown: setting });
-    following.current = done.draft ? { key, mask: by } : holds(holdingNow.current) ? null : { key, mask: by, none: true };
-    return { key, kept: done.kept };
+    const form: LeftForm = { ...holdingNow.current, faceDown: setting };
+    const says = saysOf(form);
+    const was = following.current?.key === key ? following.current.says : null;
+    if (was !== null && (readLeft(key) === null || (left() && !isKept(key, was)))) return { key, says, kept: readLeft(key) !== null };
+    const kept = keepLeft(key, form, was ?? undefined);
+    following.current = kept ? { key, mask: by, says } : holds(form) ? null : { key, mask: by, says: null };
+    return { key, says, kept };
   };
   /* What the form can no longer say, for the page's notice. */
   const untold = (failure: PlayFailure, held: ReturnType<typeof keep>, press?: string) => {
@@ -814,7 +814,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const unanswered = !busy && listed.length > 0;
   /* One another page may still be sending is not said to have no answer. */
   const noneCame = !busy && account !== null && about !== null && pressStore.unanswered(account, 'play', about).length > 0;
-  const keptHere = following.current !== null && !following.current.none && holds(holding);
+  const keptHere = following.current !== null && following.current.says !== null && holds(holding);
   /* Where the post, the hand, the wallet or a lockout takes no second one, playing does not make one. */
   const noSecond = out || short || !lands.ok || lockedUntil !== null;
   const status = told === 'second' ? (noSecond ? sentences(full(went(face.name)), keptHere && KEPT) : SECOND)

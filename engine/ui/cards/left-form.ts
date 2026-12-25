@@ -97,63 +97,60 @@ function writeAt(at: string, value: unknown): boolean {
 
 export const readLeft = (key: string): LeftForm | null => formOf(readAt(key));
 
-/** Writes the draft as its form changes it, or clears it where it holds nothing. Answers whether it is kept, so nothing is said to be that is not. */
+/** Writes `form` as the draft, over whatever is there; one that holds nothing is not kept. Answers whether it is. */
 export function writeLeft(key: string, form: LeftForm): boolean {
-  if (!holds(form)) { clearLeft(key); return false; }
+  if (!holds(form)) { writeAt(key, null); return false; }
   return writeAt(key, form);
 }
 
 /* Other words that were filled in on the same card and target wait under the draft, the latest first: each is the draft again once the one over it is played or cleared. */
 const underKey = (key: string) => `${key}:under`;
-function readUnder(key: string): readonly LeftForm[] {
-  const v = readAt(underKey(key));
-  return Array.isArray(v) ? v.flatMap((f) => formOf(f) ?? []) : [];
+function readAll(key: string): readonly LeftForm[] {
+  const under = readAt(underKey(key));
+  return [readLeft(key), ...(Array.isArray(under) ? under.map(formOf) : [])].filter((f) => f !== null);
 }
-
-/** The draft goes, and what waited under it is the draft. */
-export function clearLeft(key: string): void {
-  const [next, ...rest] = readUnder(key);
-  writeAt(key, next ?? null);
-  writeAt(underKey(key), rest.length > 0 ? rest : null);
+/* What waits is written first, so a disk that is full loses nothing that stood. */
+function writeAll(key: string, all: readonly LeftForm[]): boolean {
+  const [draft, ...under] = all;
+  const waits = writeAt(underKey(key), under.length > 0 ? under : null);
+  return (draft === undefined ? writeAt(key, null) : writeLeft(key, draft)) && waits;
 }
 
 /** Whether words that say `says` are kept under `key`, as the draft or under it. */
-export const isKept = (key: string, says: string): boolean => [readLeft(key), ...readUnder(key)].some((f) => f !== null && saysOf(f) === says);
+export const isKept = (key: string, says: string): boolean => readAll(key).some((f) => saysOf(f) === says);
+/** Whether what is stored at `at` (null: anything) may be what is kept under `key`. */
+export const isLeftKey = (at: string | null, key: string): boolean => at === null || at === key || at === underKey(key);
 
-/** Keeps `form` under `key`, carrying what an older build marked on the same words. The words typed last are the draft (`draft`: these are), and any others wait under it. */
-export function keepLeft(key: string, form: LeftForm): { readonly kept: boolean; readonly draft: boolean } {
-  if (!holds(form)) return { kept: false, draft: false };
-  const there = readLeft(key);
+/** What says the same as `says` goes, and what waited under it is the draft. True where there was any. */
+export function clearLeft(key: string, says: string): boolean {
+  const all = readAll(key);
+  const rest = all.filter((f) => saysOf(f) !== says);
+  if (rest.length === all.length) return false;
+  writeAll(key, rest);
+  return true;
+}
+
+/** Keeps `form` under `key` in place of what says `was` (itself, unless its form changed it), carrying what an older build marked on that. The words typed last are the draft, and any others wait under it. */
+export function keepLeft(key: string, form: LeftForm, was: string = saysOf(form)): boolean {
+  if (!holds(form)) return false;
   const says = saysOf(form);
-  if (there === null || saysOf(there) === says) {
-    const kept = writeAt(key, { ...form, at: Math.max(there?.at ?? 0, form.at ?? 0), unheard: [...new Set([...(there?.unheard ?? []), ...form.unheard])] });
-    return { kept, draft: kept };
-  }
-  const draft = (there.at ?? 0) <= (form.at ?? 0);
-  const under = [draft ? there : form, ...readUnder(key).filter((f) => saysOf(f) !== says)].sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
-  const waits = writeAt(underKey(key), under);
-  return draft ? { kept: writeAt(key, form), draft: true } : { kept: waits, draft: false };
+  const all = readAll(key);
+  const mine = all.filter((f) => [was, says].includes(saysOf(f)));
+  const next = { ...form, at: Math.max(form.at ?? 0, ...mine.map((f) => f.at ?? 0)), unheard: [...new Set([...mine.flatMap((f) => f.unheard), ...form.unheard])] };
+  return writeAll(key, [next, ...all.filter((f) => !mine.includes(f))].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)));
 }
 
 /** The owner's own data on a play's press (data/unanswered.ts): the card, the target as the screen names it, what was filled in (`saysOf`), and the words while no draft holds them. */
 export interface PlayNote { readonly card: string; readonly where: string; readonly says: string; readonly held?: LeftForm }
 
-/** A play saying `says` landed: what is kept under `key` that says the same is cleared, unless an unanswered press still carries those words. True where it was the draft. */
-export function clearLanded(key: string, says: string, unanswered: readonly { readonly note: unknown }[]): boolean {
-  if (unanswered.some((k) => (k.note as PlayNote).says === says)) return false;
-  const under = readUnder(key);
-  const rest = under.filter((f) => saysOf(f) !== says);
-  if (rest.length < under.length) writeAt(underKey(key), rest.length > 0 ? rest : null);
-  const draft = readLeft(key);
-  if (draft === null || saysOf(draft) !== says) return false;
-  clearLeft(key);
-  return true;
-}
+/** A play saying `says` landed: what is kept that says the same is cleared, unless an unanswered press still carries those words. True where there was any. */
+export const clearLanded = (key: string, says: string, unanswered: readonly { readonly note: unknown }[]): boolean =>
+  !unanswered.some((k) => (k.note as PlayNote).says === says) && clearLeft(key, says);
 
 /** The words a press still holds are kept as any others. */
 export function adoptHeld(key: string, press: { readonly note: unknown }): boolean {
   const { held } = press.note as PlayNote;
-  return held !== undefined && keepLeft(key, held).kept;
+  return held !== undefined && keepLeft(key, held);
 }
 
 /** What a choice is measured against: the target and the hand as they are now. */

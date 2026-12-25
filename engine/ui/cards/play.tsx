@@ -42,7 +42,7 @@ import { useWindow } from '../frame/window.tsx';
 import { useBoard } from '../glass/useBoard.ts';
 import type { Act, Answer, Id } from '../data/api.ts';
 import { PlayForm, type Asks, type OpenForm } from './PlayForm.tsx';
-import { adoptHeld, clearLanded, isKept, readLeft, type PlayNote } from './left-form.ts';
+import { adoptHeld, clearLanded, isKept, isLeftKey, type PlayNote } from './left-form.ts';
 import { presses, type Outcome } from '../data/unanswered.ts';
 import { draftKey } from '../composer/draft.ts';
 import { leftWords, whereOf, type PlayFailure } from './left-words.ts';
@@ -169,7 +169,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   /* A form opened once the last was closed is a form of its own, though that one is still leaving the page: it is spent (PlayForm.tsx holds it as it was at the press) and is never taken up again. One asked for over a form that is open stays that form. */
   const openings = useRef(0);
   const [saidHeld, setSaidHeld] = useState<{ readonly words: string; readonly for: Id | null }>({ words: '', for: null });
-  const [untoldHeld, setUntoldHeld] = useState<readonly { readonly id: string; readonly for: Id; readonly card: string; readonly failure: PlayFailure; /** The key what the form held is kept under; null when nothing is, or no longer. */ readonly kept: string | null }[]>([]);
+  const [untoldHeld, setUntoldHeld] = useState<readonly { readonly id: string; readonly for: Id; readonly card: string; readonly failure: PlayFailure; /** The key what the form held is kept under; null when nothing is, or no longer. */ readonly kept: string | null; /** What it held says (`saysOf`). */ readonly says: string }[]>([]);
   const [handOpen, setHandOpenState] = useState(false);
   const { api } = useKayfa();
   const names = useRefusalNames();
@@ -229,20 +229,19 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     id: u.id, ...leftWords(u.failure, nameOf(u.card), player.cards.some((c) => c.card === u.card && c.held > 0), u.kept !== null),
   }))), [untoldHeld, account, nameOf, player.cards]);
   const dismissNotice = useCallback((id: string) => setUntoldHeld((was) => (was.some((u) => u.id === id) ? was.filter((u) => u.id !== id) : was)), []);
-  /* The draft under `key` is gone: where nothing else is kept there, its notices stop saying that something is. */
-  const unkept = useCallback((key: string) => {
-    if (readLeft(key) !== null) return;
-    setUntoldHeld((was) => (was.some((u) => u.kept === key) ? was.map((u) => (u.kept === key ? { ...u, kept: null } : u)) : was));
+  /* Something kept under `key` went: a notice whose words are no longer there stops saying they are kept. */
+  const unkept = useCallback((key: string | null) => {
+    const gone = (u: (typeof untoldHeld)[number]) => u.kept !== null && isLeftKey(key, u.kept) && !isKept(u.kept, u.says);
+    setUntoldHeld((was) => (was.some(gone) ? was.map((u) => (gone(u) ? { ...u, kept: null } : u)) : was));
   }, []);
   /* Words cleared or played in another tab are kept no more, and a notice stops saying they are. */
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if (e.newValue !== null) return;
-      setUntoldHeld((was) => (was.some((u) => u.kept !== null && (e.key === null ? readLeft(u.kept) === null : u.kept === e.key)) ? was.map((u) => (u.kept !== null && (e.key === null ? readLeft(u.kept) === null : u.kept === e.key) ? { ...u, kept: null } : u)) : was));
+      if (e.key === null || e.key.startsWith('kb-draft:')) unkept(e.key);
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, []);
+  }, [unkept]);
   /* The forms on the page, the presses one is asking after by its own Play, and where each press's play goes. */
   const forms = useRef(new Set<OpenForm>());
   const asking = useRef(new Map<string, string>());
@@ -264,7 +263,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     const caught = came === 'landed' && instance.cards.find((c) => c.key === note.card)?.replies === true && typeof act.payload.caught === 'string';
     const say = (failure: PlayFailure | null, held: boolean, standing = false) => setUntoldHeld((was) => {
       if (failure === null) return was.filter((u) => u.id !== id);
-      const next = { id, for: owner, card: note.card, failure, kept: held ? kept.about : null };
+      const next = { id, for: owner, card: note.card, failure, kept: held ? kept.about : null, says: note.says };
       if (was.some((u) => u.id === id)) return was.map((u) => (u.id === id ? next : u));
       return standing ? was : [...was, next];
     });
@@ -539,7 +538,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
             if (owner === null || accountNow.current !== owner) return;
             /* A press that got no answer names its notice, so what comes of it takes that place; else a form is left once, so its opening does. */
             const id = press === undefined ? `play-${form.opening}` : `press-${press}`;
-            const next = { id, for: owner, card: form.card, failure, kept: held.kept ? key : null };
+            const next = { id, for: owner, card: form.card, failure, kept: held.kept ? key : null, says: held.says };
             setUntoldHeld((was) => (was.some((u) => u.id === id) ? was.map((u) => (u.id === id ? next : u)) : [...was, next]));
           }}
           onForgot={unkept}
