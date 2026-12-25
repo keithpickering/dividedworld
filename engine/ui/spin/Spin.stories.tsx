@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { ThreadSummary } from '../data/api.ts';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { cardOf, type World } from '../story.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
 import { SpinForm } from './SpinForm.tsx';
@@ -237,3 +238,34 @@ export const ExchangeBossRulingDark = exchangeStory('Boss ruling, spun from the 
 /** A report no one has answered: "Not answered yet." */
 export const ExchangeUnansweredLight = exchangeStory('Unanswered report, spun from the ask', 'light');
 export const ExchangeUnansweredDark = exchangeStory('Unanswered report, spun from the ask', 'dark');
+
+/*
+ * A spin whose press got no answer (docs/plans/2026-12-24-one-press-plan.md, Task 5): the fake loses the next answer, `went` saying whether the thread was made first.
+ * "Did not go through" is the page asking again, as it does when the browser is online again.
+ */
+const losing = (went: boolean): World => (fake, instance) => { world(fake, instance); fake.seed.loseNextAnswer(went); };
+const said = (canvas: ReturnType<typeof within>, words: RegExp) => canvas.findByText(words, {}, { timeout: 5000 });
+const spinLost = async (canvas: ReturnType<typeof within>) => {
+  await userEvent.type(await canvas.findByRole('textbox', { name: 'Thread title' }), 'A thought of its own');
+  const spin = canvas.getByRole('button', { name: 'Spin thread' });
+  await waitFor(() => expect(spin).toBeEnabled());
+  await userEvent.click(spin);
+  await said(canvas, /^No answer came back/u);
+};
+export const SpinNoAnswer: StoryObj = { render: () => <OpenForm />, parameters: { world: losing(false) }, play: async ({ canvasElement }) => { await spinLost(within(canvasElement)); } };
+export const SpinDidNotGoThrough: StoryObj = {
+  render: () => <OpenForm />,
+  parameters: { world: losing(false) },
+  play: async ({ canvasElement }) => { const c = within(canvasElement); await spinLost(c); window.dispatchEvent(new Event('online')); await said(c, /^Your thread didn't go through/u); },
+};
+export const SpinMakesASecond: StoryObj = {
+  render: () => <OpenForm />,
+  parameters: { world: losing(true) },
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement);
+    await spinLost(c);
+    await userEvent.type(c.getByRole('textbox', { name: 'Thread title' }), ', again');
+    await userEvent.click(c.getByRole('button', { name: 'Spin thread' }));
+    await said(c, /^That thread was posted/u);
+  },
+};

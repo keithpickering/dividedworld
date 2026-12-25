@@ -120,3 +120,32 @@ export const StaffStickies: Story = {
     path: '/b/announcements',
   },
 };
+
+/*
+ * A thread started with no answer (docs/plans/2026-12-24-one-press-plan.md, Task 5): the fake loses the next answer, `went` saying whether the thread was made first.
+ * "Did not go through" is the page asking again, as it does when the browser is online again.
+ */
+const losing = (went: boolean): World => (fake, instance) => { threads(fake, instance); fake.seed.loseNextAnswer(went); };
+const said = (canvas: ReturnType<typeof within>, words: RegExp) => canvas.findByText(words, {}, { timeout: 5000 });
+const startLost = async (canvas: ReturnType<typeof within>) => {
+  await userEvent.click(await canvas.findByRole('button', { name: 'Start a thread' }));
+  await userEvent.type(await canvas.findByRole('textbox', { name: 'Title' }), 'A new one');
+  await userEvent.type(canvas.getByRole('textbox', { name: 'First post' }), 'Its first words.');
+  await userEvent.click(canvas.getByRole('button', { name: 'Start thread' }));
+  await said(canvas, /^No answer came back/u);
+};
+export const StartNoAnswer: Story = { parameters: { world: losing(false), path: '/b/general' }, play: async ({ canvasElement }) => { await startLost(within(canvasElement)); } };
+export const StartDidNotGoThrough: Story = {
+  parameters: { world: losing(false), path: '/b/general' },
+  play: async ({ canvasElement }) => { const c = within(canvasElement); await startLost(c); window.dispatchEvent(new Event('online')); await said(c, /^Your thread didn't go through/u); },
+};
+export const StartMakesASecond: Story = {
+  parameters: { world: losing(true), path: '/b/general' },
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement);
+    await startLost(c);
+    await userEvent.type(c.getByRole('textbox', { name: 'Title' }), ', again');
+    await userEvent.click(c.getByRole('button', { name: 'Start thread' }));
+    await said(c, /^That thread was posted/u);
+  },
+};
