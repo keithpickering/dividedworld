@@ -39,7 +39,7 @@ import { casterMessage, castOnPost, cuttable, decideSet, gearNotFreeWords, giftH
 import { rewindConfig } from '../../rules/rewind.ts';
 import { useKayfa } from '../context.tsx';
 import { type Act, type Id, type PostPlaysRead, type Refusal } from '../data/api.ts';
-import { clock, presses, useUnanswered, type Kept, type Outcome } from '../data/unanswered.ts';
+import { clock, presses, useUnanswered, type Kept, type Outcome, type Went } from '../data/unanswered.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Choice } from '../glass/Choice.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
@@ -511,13 +511,11 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const about = account === null || maskNow === undefined ? null : leftKey(account, maskNow, card, home);
   const listed = account === null || about === null ? [] : pressStore.unanswered(account, 'play', about, { any: true });
   for (const k of listed) shownPresses.current.set(k.press.request, k);
+  /* A Set is the post's author's and a play now the HUD's, so each of them asks after the other's too. */
+  const abouts = (): readonly string[] => (account === null ? [] : [hud?.id, ownPost ? post?.character : undefined].flatMap((mask) => (mask ? [leftKey(account, mask, card, home)] : [])));
   const toAsk = (): readonly Kept[] => {
     const found = new Map(shownPresses.current);
-    /* A Set is the post's author's and a play now the HUD's, so each of them asks after the other's too. */
-    for (const mask of [hud?.id, ownPost ? post?.character : undefined]) {
-      if (account === null || !mask) continue;
-      for (const k of pressStore.unanswered(account, 'play', leftKey(account, mask, card, home), { any: true })) found.set(k.press.request, k);
-    }
+    for (const key of abouts()) for (const k of pressStore.unanswered(account!, 'play', key, { any: true })) found.set(k.press.request, k);
     return [...found.values()].sort((a, b) => a.press.at - b.press.at);
   };
   const blocked = lacking || (barred && toAsk().length === 0);
@@ -651,13 +649,24 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     /* Left, the card is put down: the play may be there, and the page now asks after it. */
     if (left()) { onSpent?.(); untold({ how: 'unanswered' }, held, press.press.request); }
   };
-  /* Asks what came of the presses before this one. True where none landed and a new one is to be sent. */
-  const askFirst = async (earlier: readonly Kept[], by: Id): Promise<boolean> => {
+  /* Asks what came of the presses before this one, or takes what those it waited for came to (`went`). True where none landed and a new one is to be sent; `over` ends this one's own wait. */
+  const askFirst = async (went: readonly Went[], by: Id, over: (went: Went | null) => void): Promise<boolean> => {
     const mine = leftKey(account!, by, card, home);
-    let same: { readonly act: Act; readonly says: string } | null = null;
-    let second: { readonly act: Act; readonly press: string } | null = null;
-    let trap: { readonly act: Act; readonly press: string } | null = null;
+    const found: { went?: Went; same?: { readonly act: Act; readonly says: string }; second?: { readonly act: Act; readonly press?: string }; trap?: { readonly act: Act; readonly press?: string } } = {};
     let stopped: { readonly why: Refusal; readonly press: string } | null = null;
+    const landedOne = ({ about: key, said, note }: Pick<Went, 'about' | 'said' | 'note'>, act: Act, press?: string) => {
+      const { says } = note as PlayNote;
+      found.went = { about: key, said, note, value: act };
+      if (said === saidNow && key === mine) found.same ??= { act, says };
+      else if (caughtReply(act)) found.trap = { act, press };
+      else {
+        found.second = { act, press };
+        if (key !== mine || says !== saysOf(holdingNow.current)) wentThrough(key, says);
+      }
+    };
+    for (const k of went) landedOne(k, k.value as Act);
+    /* One that landed while this one waited is answer enough: nothing is sent, so nothing older need be asked after now. */
+    const earlier = went.length > 0 ? [] : toAsk();
     for (const k of earlier) {
       asks?.settling(k.press.request, saidNow);
       const answer = await pressStore.settle(account!, k);
@@ -665,18 +674,16 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       if (accountNow.current !== account) return false;
       if (!answer.ok) { stopped = { why: answer, press: k.press.request }; break; }
       shownPresses.current.delete(k.press.request);
-      if (answer.value.did !== 'landed') continue;
-      const act = answer.value.value as Act;
-      const { says } = k.note as PlayNote;
-      if (k.said === saidNow && k.about === mine) same ??= { act, says };
-      else if (caughtReply(act)) trap = { act, press: k.press.request };
-      else {
-        second = { act, press: k.press.request };
-        if (k.about !== mine || says !== saysOf(holdingNow.current)) wentThrough(k.about, says);
-      }
+      if (answer.value.did === 'landed') landedOne(k, answer.value.value as Act, k.press.request);
     }
-    if (same !== null) { await landed(same.act, by, same.says); return false; }
-    if (second !== null) {
+    const { same, second, trap } = found;
+    /* This one is not sent then, so whoever waits behind it hears of the one that landed. */
+    if (found.went) over(found.went);
+    if (same) {
+      await landed(same.act, by, same.says);
+      return false;
+    }
+    if (second) {
       still.current = false;
       setTold('second');
       holdingNow.current = { ...holdingNow.current, second: true };
@@ -685,7 +692,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       await draw(second.act);
       if (accountNow.current !== account) return false;
     }
-    if (trap !== null) {
+    if (trap) {
       still.current = false;
       const held = keep(by);
       if (left()) untold({ how: 'caught' }, held, trap.press);
@@ -701,12 +708,12 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       if (left()) untold({ how: 'unanswered' }, keep(by), stopped.press);
       return false;
     }
-    if (second !== null || trap !== null) return false;
+    if (second || trap) return false;
     if (!barred) return true;
     still.current = false;
     setTold('nothing');
     const held = keep(by);
-    if (left()) untold({ how: 'nothing' }, held, earlier.at(-1)!.press.request);
+    if (left()) untold({ how: 'nothing' }, held, earlier.at(-1)?.press.request);
     return false;
   };
   /* A form's end of a press, or of hearing of one: it lets go of what it held still, unless it is closing. */
@@ -723,7 +730,6 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     if (busyNow.current || blocked || !hud || !setter || account === null) return;
     const said = setting ? { ok: true as const, value: '' } : casterMessage(message);
     if (!said.ok) { setRefusal(sentence(said.why, names)); return; }
-    const before = toAsk();
     /* What this press carries, read now: the player may type on while an older one is asked after, and those words are not in it. */
     const { second: _, ...carried } = holdingNow.current;
     const words: LeftForm = { ...carried, faceDown: setting };
@@ -740,12 +746,17 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     const by = (setting ? setter : hud).id;
     const key = leftKey(account, by, card, home);
     asks?.target(key, target);
+    /* Older presses to ask after, and a form of the same that waits on them already: this one takes its place behind both, so only one of the two is sent. */
+    const ahead = pressStore.waiting(account, 'play', abouts());
+    const over = ahead.length > 0 || toAsk().length > 0 ? pressStore.wait(account, 'play', key) : null;
     try {
-      if (before.length > 0) {
-        /* No press holds these words until the older ones are asked after, so a draft does from now, even where another tab let go of the one it followed: Play was pressed on them here. */
+      if (over !== null) {
+        /* No press holds these words until the older ones are over, so a draft does from now, even where another tab let go of the one it followed: Play was pressed on them here. */
         if (readLeft(key) === null) following.current = null;
         keep(by);
-        if (!await askFirst(before, by)) return;
+        const went = (await Promise.all(ahead)).filter((w) => w !== null);
+        if (accountNow.current !== account) return;
+        if (!await askFirst(went, by, over)) return;
       }
       const there = readLeft(key);
       /* The press holds the words only while no draft does, so a page closed before the answer loses nothing. */
@@ -758,6 +769,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
         : replying ? await api.playCard(card, hud.id, post!.id, config ?? {}, message, undefined, undefined, undefined, { body: reply, ...(framingArgs(reply).length > 0 ? { framing: framingArgs(reply)[0] } : {}) })
         : gift !== null && rules.wraps === true ? await api.playCard(card, hud.id, post!.id, config ?? {}, message, undefined, undefined, undefined, undefined, undefined, gift)
         : await api.playCard(card, hud.id, post!.id, config ?? {}, message)));
+      over?.(answer.ok ? { about: key, said: saidNow, note: { card, says } satisfies PlayNote, value: answer.value } : null);
       if (accountNow.current !== account) return;
       if (answer.ok) await landed(answer.value, by, says);
       else if (press !== null) unheardOf(press, by);
@@ -778,6 +790,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
         if (gone) untold({ how: answer.uncertain ? 'unanswered' : 'refused', why: sentence(answer.error, names) }, held);
       }
     } finally {
+      over?.(null);
       /* A form that closes stays busy, so a press as it goes never plays a second card. */
       done();
     }

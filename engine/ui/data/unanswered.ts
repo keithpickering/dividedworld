@@ -28,7 +28,17 @@ export type What = Pick<Kept, 'kind' | 'about' | 'said' | 'note'>;
 /** What came of a press. `value` is the action's own answer where it landed; `first` is false where another tab settled it already. */
 export interface Outcome { readonly kept: Kept; readonly came: 'landed' | 'nothing' | 'old'; readonly value: unknown; readonly first: boolean }
 
+/** What a press that waited came to where it landed: itself, or an older one that carried the same. */
+export interface Went { readonly about: string; readonly said: string; readonly note: Json; readonly value: unknown }
+
 export interface Presses {
+  /**
+   * Hold a place for a press that is not made yet, while older ones are asked after, until it is over: a form of the same thing pressed meanwhile waits for it, so the two never both go. It has no request
+   * to ask after, so it is this page's alone: another tab does not see it, and a reload leaves none. The function it gives ends it, once, with what landed or null.
+   */
+  wait(account: Id, kind: string, about: string): (went: Went | null) => void;
+  /** The places held now for any of `abouts`, each with what it comes to. Read before a place is taken behind them. */
+  waiting(account: Id, kind: string, abouts: readonly string[]): readonly Promise<Went | null>[];
   /** Send a press and keep it until it has an answer. Never rejects. `kept` is the press left unanswered, else null. */
   make<T>(account: Id, what: What, send: () => Promise<Answer<T>>): Promise<{ readonly answer: Answer<T>; readonly kept: Kept | null }>;
   /** The presses nobody is still sending, oldest first. `any` counts another page's `out` press at any age. */
@@ -114,6 +124,9 @@ function createPresses(api: KayfaApi): Presses {
   const inflight = new Map<string, Promise<Answer<Settled>>>();
   const last = new Map<string, number>();
   const askings = new Map<Id, Asking>();
+  /* The last place held for each thing: whoever holds it waits for those before. */
+  const places = new Map<string, Promise<Went | null>>();
+  const placeOf = (account: Id, kind: string, about: string) => `${account} ${kind} ${about}`;
   const listeners = new Map<string, Set<(o: Outcome) => void>>();
   const subscribers = new Set<() => void>();
   let page: Id | null = null;
@@ -280,6 +293,17 @@ function createPresses(api: KayfaApi): Presses {
   const heard = (e: StorageEvent) => { if (e.key === null || /^kb-draft:[^:]*:press:/.test(e.key)) changed(); };
 
   return {
+    wait(account, kind, about) {
+      const id = placeOf(account, kind, about);
+      let end!: (went: Went | null) => void;
+      const place = new Promise<Went | null>((r) => { end = r; });
+      places.set(id, place);
+      return (went) => {
+        if (places.get(id) === place) places.delete(id);
+        end(went);
+      };
+    },
+    waiting: (account, kind, abouts) => abouts.flatMap((about) => places.get(placeOf(account, kind, about)) ?? []),
     async make<T>(account: Id, what: What, send: () => Promise<Answer<T>>) {
       const gen = genOf(account);
       const missed = watch(account);
@@ -343,6 +367,7 @@ function createPresses(api: KayfaApi): Presses {
       if (asking && asking.timer !== null) clearTimeout(asking.timer);
       askings.delete(account);
       own.delete(account);
+      for (const id of places.keys()) if (id.startsWith(`${account} `)) places.delete(id);
       for (const id of inflight.keys()) if (id.startsWith(`${account} `)) inflight.delete(id);
       changed();
     },

@@ -631,6 +631,131 @@ describe('Play pressed on other words while an older play is asked after', () =>
   });
 });
 
+describe('a form opened again and played while the first one waits on an older play', () => {
+  /** `old` unanswered and not landed, then `words` played, its form left while the older one is asked after and opened again; `give` lets the asking go on. */
+  async function waiting(words = 'NEW', p?: Page) {
+    const on = p ?? await page();
+    const first = await open(on, 'note', 'theirs');
+    await on.user.type(message(first), 'old');
+    on.fake.seed.loseNextAnswer(false);
+    await click(on, first);
+    await on.user.clear(message(first));
+    await on.user.type(message(first), words);
+    const give = holdSettling(on);
+    const sent = vi.spyOn(on.fake, 'playCard');
+    await click(on, first);
+    await shut(on);
+    const form = await open(on, 'note', 'theirs');
+    expect(message(form)).toHaveValue(words);
+    return { p: on, form, give, sent };
+  }
+
+  test('the same words: one play is made, and both are over', async () => {
+    const { p, form, give, sent } = await waiting();
+    await click(p, form);
+    expect(sent).not.toHaveBeenCalled();
+    await give();
+    await closed();
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(await plays(p)).toBe(1);
+    expect(draft(p)).toBeNull();
+    expect(entries()).toEqual([]);
+    expect(notices()).toEqual([]);
+  });
+
+  test('played once the older one is settled and the first is on its way: still one', async () => {
+    const { p, form, give } = await waiting();
+    const land = hold(p);
+    await give();
+    await click(p, form);
+    await land();
+    await closed();
+    expect(await plays(p)).toBe(1);
+  });
+
+  test('other words: the first is played, and the form says another press makes a second one', async () => {
+    const { p, form, give } = await waiting();
+    await p.user.type(message(form), ' more');
+    await click(p, form);
+    await give();
+    expect(await plays(p)).toBe(1);
+    expect(dialog()).toHaveTextContent(SECOND);
+    expect(draft(p)).toBe('NEW more');
+    await click(p, form);
+    await closed();
+    expect(await plays(p)).toBe(2);
+  });
+
+  test('the first refused: the second is played, once', async () => {
+    const { p, form, give, sent } = await waiting();
+    sent.mockImplementationOnce(async () => ({ ok: false, error: 'the server says no' }));
+    await click(p, form);
+    await give();
+    await closed();
+    expect(sent).toHaveBeenCalledTimes(2);
+    expect(await plays(p)).toBe(1);
+  });
+
+  test.each([true, false])('the first with no answer, landed %s: it is asked after, and there is one play', async (went) => {
+    const { p, form, give } = await waiting();
+    p.fake.seed.loseNextAnswer(went);
+    await click(p, form);
+    await give();
+    await closed();
+    expect(await plays(p)).toBe(1);
+    expect(entries()).toEqual([]);
+  });
+
+  test('a third form waits on the second', async () => {
+    const { p, form, give } = await waiting();
+    await click(p, form);
+    await shut(p);
+    const third = await open(p, 'note', 'theirs');
+    await click(p, third);
+    await give();
+    await closed();
+    expect(await plays(p)).toBe(1);
+  });
+
+  test('a third form with the words of the first hears that they were played, past a second with others', async () => {
+    const { p, form, give } = await waiting();
+    await p.user.type(message(form), ' more');
+    await click(p, form);
+    await shut(p);
+    const third = await open(p, 'note', 'theirs');
+    await p.user.clear(message(third));
+    await p.user.type(message(third), 'NEW');
+    await click(p, third);
+    await give();
+    await closed();
+    expect(await plays(p)).toBe(1);
+  });
+
+  test('a page reloaded meanwhile keeps the words, and has no press of them to ask after', async () => {
+    const { p, form } = await waiting();
+    await click(p, form);
+    expect(entries()).toHaveLength(1);
+    await p.reload();
+    await settle();
+    const again = await open(p, 'note', 'theirs');
+    expect(message(again)).toHaveValue('NEW');
+    await click(p, again);
+    await closed();
+    expect(await plays(p)).toBe(1);
+  });
+
+  test('a form of another post waits on nothing', async () => {
+    const { p, give } = await waiting();
+    await shut(p);
+    const other = await open(p, 'note', 'mine');
+    await click(p, other);
+    await closed();
+    expect(await plays(p, p.mine)).toBe(1);
+    await give();
+    expect(await plays(p)).toBe(1);
+  });
+});
+
 describe('a page reloaded mid-press', () => {
   const midPress = async (went: boolean, age: number) => reloaded(await page(), went, age);
 

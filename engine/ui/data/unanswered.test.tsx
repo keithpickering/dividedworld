@@ -127,6 +127,54 @@ describe('a press is kept from the moment it is made', () => {
   });
 });
 
+describe('a press that waits on older ones', () => {
+  const went = { about: 'a', said: 's', note: null, value: 1 };
+
+  it('is known to a later one of the same thing until it is over, with what came of it', async () => {
+    const w = world();
+    const store = presses(w.fake);
+    expect(store.waiting(w.me, 'reply', ['a'])).toEqual([]);
+    const over = store.wait(w.me, 'reply', 'a');
+    const seen = store.waiting(w.me, 'reply', ['a', 'b']);
+    expect(seen).toHaveLength(1);
+    over(went);
+    over(null);
+    expect(await seen[0]).toEqual(went);
+    expect(store.waiting(w.me, 'reply', ['a'])).toEqual([]);
+  });
+
+  it('is none to another thing, another kind, another account or another page', () => {
+    const w = world();
+    const store = presses(w.fake);
+    store.wait(w.me, 'reply', 'a');
+    expect(store.waiting(w.me, 'reply', ['b'])).toEqual([]);
+    expect(store.waiting(w.me, 'play', ['a'])).toEqual([]);
+    expect(store.waiting('someone' as typeof w.me, 'reply', ['a'])).toEqual([]);
+    expect(presses(another(w.fake)).waiting(w.me, 'reply', ['a'])).toEqual([]);
+    expect(stored()).toEqual([]);
+  });
+
+  it('gives its place to a later one, whose end alone frees it', () => {
+    const w = world();
+    const store = presses(w.fake);
+    const first = store.wait(w.me, 'reply', 'a');
+    const second = store.wait(w.me, 'reply', 'a');
+    first(null);
+    expect(store.waiting(w.me, 'reply', ['a'])).toHaveLength(1);
+    second(null);
+    expect(store.waiting(w.me, 'reply', ['a'])).toEqual([]);
+  });
+
+  it('is gone with its account', () => {
+    const w = world();
+    const store = presses(w.fake);
+    store.wait(w.me, 'reply', 'a');
+    store.forget(w.me);
+    store.on(w.me);
+    expect(store.waiting(w.me, 'reply', ['a'])).toEqual([]);
+  });
+});
+
 describe('two tabs', () => {
   it('keep a press each, and neither overwrites the other', async () => {
     const w = world();
