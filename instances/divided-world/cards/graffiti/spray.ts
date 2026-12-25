@@ -1222,7 +1222,7 @@ export class Wall {
     return { press: { draw: f.draw, group: f.group, u, v }, r };
   }
 
-  /** A sponge pass: presses every third of the radius along the way from the last point to `to` (the first press at the first point); after a press on a group, the spacing is that group's radius's; until one lands, a full sponge's. */
+  /** A sponge pass: presses along the way from the last point to `to` (the first press at the first point). After a press on a group the next is a third of that group's radius on, and never less than `LEAST_STEP`; until one lands, a third of a full sponge's. */
   walk(w: Walker, to: Pt): Press[] {
     const out: Press[] = [];
     let step = this.spongePx / PRESSES_PER_RADIUS;
