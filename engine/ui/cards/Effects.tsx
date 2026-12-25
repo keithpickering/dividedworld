@@ -40,9 +40,8 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { useKayfa } from '../context.tsx';
 import { useGifts } from './gifts.tsx';
 import type { Act, DriveGifts, EffectState, Id, KayfaApi, PlayAbove, PlayMoment, SurfaceAct, SurfaceThen, SurfaceWritten } from '../data/api.ts';
-import { presses } from '../data/unanswered.ts';
-import { useHeard, useOnce } from '../useOnce.ts';
-import { didNotGo, SAFE_AGAIN, SECOND_DRAWING } from '../once-words.ts';
+import { useHeard, useOnce, useWaitingOn } from '../useOnce.ts';
+import { didNotGo, SAFE_AGAIN, SECOND_DRAWING, wentThrough } from '../once-words.ts';
 import { usePlayer } from '../player.tsx';
 import { useWarmSounds } from '../audio/sound.ts';
 import { usePlay, type Composing, type PlayControls } from './play.tsx';
@@ -247,6 +246,8 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   };
   /* A drawing that got no answer is asked after before another goes (useOnce.ts): the wall is read again wherever one is found to have landed. */
   const once = useOnce();
+  /* What the page found came of a drawing, until the next one is pressed: one account's, and another never reads it. */
+  const [drawNews, setDrawNews] = useState<ReadonlyMap<Id, { readonly account: Id | null; readonly text: string }>>(new Map());
   const draw = useCallback<NonNullable<EffectProps['surface']>['draw']>(async (play, as, input, says) => {
     if (staged) return { ok: false, error: SAMPLE };
     /* A wall that takes nothing now is only asked about. */
@@ -258,6 +259,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
       return rules && (on.surfaces[play]?.covered ?? 0) >= surfaceMost(of!.card, rules.limitKey, instance.settings) ? 'The wall is full.' : null;
     };
     const why = full();
+    setDrawNews((was) => (was.has(play) ? new Map([...was].filter(([id]) => id !== play)) : was));
     const pressed = await once({ kind: drawingOn(play), about: play, said: JSON.stringify([as, says ?? input]), changed: 'stop', blocked: why !== null, send: () => api.draw(play, as, input) });
     if (pressed.how === 'gone') return { ok: false, error: '' };
     if (pressed.how === 'second') {
@@ -280,9 +282,8 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   }, [api, author, plays, staged]);
   /* The walls here with a drawing nobody knows the end of: what draw mode says of it outlasts the screen, and a reload. */
   const walls = here.plays.filter((p) => instance.cards.find((c) => c.key === p.card)?.surface !== undefined);
-  const store = presses(api);
-  const waitingNow = () => walls.filter((p) => session.account !== null && store.unanswered(session.account, drawingOn(p.id), p.id).length > 0).map((p) => p.id).join(' ');
-  const drawingsWaiting = useSyncExternalStore(store.subscribe, waitingNow, waitingNow).split(' ');
+  const tellDrawing = (play: Id, text: string) => setDrawNews((was) => new Map(was).set(play, { account: session.account, text }));
+  const drawingsWaiting = useWaitingOn(walls.map((p) => ({ kind: drawingOn(p.id), about: p.id }))).map((k) => k.about);
   const surfaceOf = (key: string, mine: readonly CardPlay[], of: PostPlays): EffectProps['surface'] => {
     const rules = instance.cards.find((c) => c.key === key);
     /* A surface card has a stack of 1 (engine/rules/instance.ts refuses otherwise), so one play per post: the first is the only. */
@@ -292,8 +293,9 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     const acts: readonly SurfaceAct[] | null = held?.acts ?? null;
     const covered = held?.covered ?? 0;
     const most = surfaceMost(key, rules.surface.limitKey, instance.settings);
-    const line = drawingsWaiting.includes(play.id) ? SAFE_AGAIN : null;
-    const stamp = `${line !== null}|${covered}|${most}|${acts === null ? 'unread' : `read:${acts.map((a) => `${a.id}:${a.share ?? ''}`).join(',')}`}`;
+    const news = drawNews.get(play.id);
+    const line = drawingsWaiting.includes(play.id) ? SAFE_AGAIN : news !== undefined && news.account === session.account ? news.text : null;
+    const stamp = `${line}|${covered}|${most}|${acts === null ? 'unread' : `read:${acts.map((a) => `${a.id}:${a.share ?? ''}`).join(',')}`}`;
     const was = faces.current.get(play.id);
     if (was && was.key === stamp && was.face.draw === draw && was.face.wash === wash) return was.face;
     const face = { covered, most, acts, near: nearOf(play.id), draw, wash, line };
@@ -365,7 +367,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const plain = (inner: ReactNode) => (composing && Compose && bodyEl ? <CoversCtx.Provider value={covering}><WordsIn el={bodyEl} covers={covering} settles={settles} seat={seat}>{inner}</WordsIn></CoversCtx.Provider> : <CoversCtx.Provider value={covering}><WordsBox covers={covering} settles={settles} seat={seat}>{inner}</WordsBox></CoversCtx.Provider>);
   /* The post's landing host (Landing.tsx) is the last sibling on every path, in the same place, so a path changing (a first play arriving) moves neither it nor the words: a fragment's children are placed by position, and `filled` is an array that is empty where a path draws no fills. */
   const landing = <Landing key="landing" plays={plays} post={post} board={board} seat={seat} settles={settles} />;
-  const wallPress = walls.map((p) => <WallPress key={p.id} play={p.id} plays={plays} />);
+  const wallPress = walls.map((p) => <WallPress key={p.id} play={p.id} plays={plays} tell={tellDrawing} />);
   if (layers.every((l) => l.acting.length === 0) && pastPlays.length === 0 && !momentAct && !presenting) return <>{slot(plain(words))}{NO_FILLS}{landing}{wallPress}</>;
   /* Each layer's cards in the order each was first played there; `nestOrder` says the order they nest in. */
   const firsts = layers.flatMap((l) => [...new Set(l.acting.map((p) => p.card))].map((key): Wrap => ({ reach: l.reach, key, mine: l.acting.filter((p) => p.card === key), of: l.of })));
@@ -561,7 +563,7 @@ function ComposeSlot({ composing, Compose, post, play, body, children }: {
   }, [play, composing]);
   return (
     <div className="kb-compose-slot">
-      <Compose post={post} box={box} under={body} submit={play.submitCompose} cancel={play.cancelCompose} hold={play.holdCompose} line={play.composeLine} ready={play.composeReady}>{children}</Compose>
+      <Compose post={post} box={box} under={body} submit={play.submitCompose} cancel={play.cancelCompose} hold={play.holdCompose} line={play.composeLine} shut={play.composeShut} ready={play.composeReady}>{children}</Compose>
       {/* Esc and Cancel do nothing while the play is out; this is where a sighted player sees why (the status says it aloud). */}
       {play.sending && <p className="kb-notice">Your play is on its way.</p>}
     </div>
@@ -599,12 +601,13 @@ function WordsIn({ el, covers, settles, seat, children }: { readonly el: HTMLDiv
 
 const drawingOn = (play: Id): string => `draw:${play}`;
 
-/** The page asks after a drawing on this wall that got no answer while the wall is up, and reads the wall again where it had landed. Nothing is said here: draw mode may still say that trying again is safe. */
-function WallPress({ play, plays }: { readonly play: Id; readonly plays: Plays }) {
+/** The page asks after a drawing on this wall that got no answer while the wall is up, and reads the wall again where it had landed. Draw mode says what came of it; the same drawing pressed again is still that one, so it counts as untold. */
+function WallPress({ play, plays, tell }: { readonly play: Id; readonly plays: Plays; readonly tell: (play: Id, text: string) => void }) {
   const { api } = useKayfa();
   useHeard(drawingOn(play), (came) => {
     const drawn = came.value as SurfaceWritten | undefined;
     if (came.landed && drawn) afterSurface(plays, api, play, drawn.covered, drawn.live);
+    tell(play, came.landed ? wentThrough('drawing') : didNotGo('drawing'));
     return false;
   });
   return null;

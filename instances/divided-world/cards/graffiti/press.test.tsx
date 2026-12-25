@@ -11,10 +11,11 @@ import type { Instance } from '../../../../engine/rules/types.ts';
 import type { CardUi, ComposeProps, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import type { Answer } from '../../../../engine/ui/data/api.ts';
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
-import { SAFE_AGAIN, SECOND_DRAWING } from '../../../../engine/ui/once-words.ts';
-import { full, KEPT, noAnswer, SAFE, SECOND, went } from '../../../../engine/ui/cards/left-words.ts';
+import { didNotGo, SAFE_AGAIN, SECOND_DRAWING, wentThrough } from '../../../../engine/ui/once-words.ts';
+import { didNot, full, KEPT, noAnswer, SAFE, SECOND, went } from '../../../../engine/ui/cards/left-words.ts';
 import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
+import { secondTab } from '../../../../engine/ui/test-tabs.ts';
 import { buildWorld, renderIn } from '../../../../engine/ui/test-world.tsx';
 import { instance } from '../../index.ts';
 import { ui as graffitiUi } from '../../ui/cards/graffiti/ui.ts';
@@ -26,7 +27,7 @@ const HEART = { stencil: 'heart', can: 'red', spot: 4 };
 const STAR = { stencil: 'crown', can: 'teal', spot: 0 };
 const NO_ANSWER = `${full(noAnswer('Graffiti'))} ${SAFE}`;
 
-function Tag({ submit, cancel, hold, line, children }: ComposeProps) {
+function Tag({ submit, cancel, hold, line, shut, children }: ComposeProps) {
   const [drawing, setDrawing] = useState<object | null>(null);
   const [answer, setAnswer] = useState<Answer<unknown> | null>(null);
   const draw = (d: object) => { setDrawing(d); setAnswer(null); hold(ASK, d); };
@@ -37,6 +38,7 @@ function Tag({ submit, cancel, hold, line, children }: ComposeProps) {
       <button type="button" onClick={() => draw(STAR)}>Star</button>
       <button type="button" onClick={() => void submit({}, drawing).then(setAnswer)}>Tag it</button>
       <button type="button" onClick={cancel}>Cancel drawing</button>
+      <output aria-label="Shut">{shut ?? ''}</output>
       <output aria-label="Toolbar">{line ?? (answer && !answer.ok ? answer.error : '')}</output>
     </div>
   );
@@ -84,6 +86,8 @@ const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30
 const online = async () => { await act(async () => { window.dispatchEvent(new Event('online')); }); await settle(); };
 const post1 = () => document.getElementById('post-1')!;
 const toolbar = () => screen.getByRole('status', { name: 'Toolbar' });
+const shut = () => screen.getByRole('status', { name: 'Shut' }).textContent;
+const ALREADY = 'This post is already a wall. Draw on it instead.';
 const wall = () => screen.getByRole('status', { name: 'Wall' });
 const said = () => screen.getByRole('status', { name: 'Playing a card' });
 const notices = () => [...document.querySelectorAll('.kb-toast-line')].map((n) => `${n.textContent}|${n.parentElement!.querySelector('.kb-toast-detail')?.textContent ?? ''}`);
@@ -149,8 +153,28 @@ describe('the first drawing, which plays the card', () => {
     await press(user, 'Star');
     await press(user, 'Tag it');
     expect(toolbar()).toHaveTextContent(`${full(went('Graffiti'))} ${KEPT}`);
+    expect(shut()).toBe(ALREADY);
     expect(sends).toHaveBeenCalledTimes(1);
     expect(await plays(w)).toBe(1);
+    /* Changed again, it still cannot be played; the wall ended, it can. */
+    await press(user, 'Heart');
+    expect(toolbar()).toHaveTextContent('');
+    expect(shut()).toBe(ALREADY);
+    await press(user, 'Cancel drawing');
+    await user.click(within(screen.getByRole('dialog', { name: 'Leave?' })).getByRole('button', { name: 'Leave' }));
+    expect(screen.queryByTestId('compose')).toBeNull();
+  });
+
+  it('a compose shut by a play that landed opens again once an admin has ended that wall', async () => {
+    const w = world(); const user = userEvent.setup(); await open(w);
+    await lose(w, user, true);
+    await press(user, 'Star');
+    await online();
+    expect(shut()).toBe(ALREADY);
+    w.fake.seed.admin(w.me);
+    const first = (await w.fake.postPlays([w.post])).plays.find((a) => a.kind === 'card')!.id;
+    await act(async () => { expect((await w.fake.reverseCard(first)).ok).toBe(true); });
+    await waitFor(() => expect(shut()).toBe(''));
   });
 
   it.each([['the page asks', online], ['it is pressed', async (user: User) => { await press(user, 'Tag it'); }]] as const)('a drawing changed after the first landed is told of it though the post cannot be read, when %s', async (_w, then) => {
@@ -161,6 +185,7 @@ describe('the first drawing, which plays the card', () => {
     vi.spyOn(w.fake, 'postPlays').mockRejectedValue(new Error('offline'));
     await then(user);
     expect(toolbar()).toHaveTextContent(`${full(went('Graffiti'))} ${KEPT}`);
+    expect(shut()).toBe('');
     expect(sends).toHaveBeenCalledTimes(1);
   });
 
@@ -173,6 +198,7 @@ describe('the first drawing, which plays the card', () => {
     await press(user, 'Star');
     await press(user, 'Tag it');
     expect(toolbar()).toHaveTextContent(SECOND);
+    expect(shut()).toBe('');
     expect(await held(w)).toBe(1);
     await press(user, 'Tag it');
     await waitFor(() => expect(screen.queryByTestId('compose')).toBeNull());
@@ -250,6 +276,21 @@ describe('the first drawing, which plays the card', () => {
     await online();
     expect(toolbar()).toHaveTextContent(`${full(went('Graffiti'))} ${KEPT}`);
     expect(screen.getByTestId('compose')).toBeInTheDocument();
+  });
+
+  it('played in another tab that learns it never landed, it is said here too, and nothing is sent', async () => {
+    const w = world(); const user = userEvent.setup(); await open(w);
+    await lose(w, user, false);
+    const tab = secondTab(w.fake, w.me);
+    await open(w, tab.page);
+    await compose(user);
+    await press(user, 'Heart');
+    await tab.loses();
+    expect(toolbar()).toHaveTextContent(NO_ANSWER);
+    const sends = vi.spyOn(tab.page, 'playCard');
+    await tab.learns();
+    expect(toolbar()).toHaveTextContent(`${full(didNot('Graffiti'))} ${KEPT}`);
+    expect(sends).not.toHaveBeenCalled();
   });
 
   it('asked by the page, a drawing that never landed says so, and that the drawing is kept', async () => {
@@ -388,15 +429,56 @@ describe('a drawing on a wall already there', () => {
     expect(await draws(w)).toBe(2);
   });
 
-  it('asked by the page, the line goes once it is known what came of it', async () => {
+  it.each(WHEN)('asked by the page, the line says what came of it until the next press, when it %s', async (_w, landed) => {
     const { w, user, sends } = await walled();
-    await loseDraw(w, user, true);
+    await loseDraw(w, user, landed);
     await online();
-    expect(wall()).not.toHaveTextContent('drawn');
+    expect(wall().textContent).toBe(landed ? wentThrough('drawing') : didNotGo('drawing'));
     expect(sends).toHaveBeenCalledTimes(1);
     await press(user, 'Draw star');
     await waitFor(() => expect(wall()).toHaveTextContent('drawn'));
     expect(await draws(w)).toBe(2);
+  });
+
+  async function besideAnother(landed: boolean) {
+    const { w, user } = await walled();
+    await loseDraw(w, user, landed);
+    const tab = secondTab(w.fake, w.me);
+    await open(w, tab.page);
+    await screen.findByRole('button', { name: 'Draw heart' });
+    await tab.loses();
+    expect(wall().textContent).toBe(SAFE_AGAIN);
+    const sends = vi.spyOn(tab.page, 'draw');
+    sends.mockClear();
+    return { w, user, tab, sends };
+  }
+
+  it.each(WHEN)('made and learned of in another tab, it is said here too, when it %s', async (_w, landed) => {
+    const { tab, sends } = await besideAnother(landed);
+    await tab.learns();
+    expect(wall().textContent).toBe(landed ? wentThrough('drawing') : didNotGo('drawing'));
+    expect(sends).not.toHaveBeenCalled();
+  });
+
+  it('learned in another tab to have landed, while this one cannot ask: the line stays, and pressing here draws no second one', async () => {
+    const { w, user, tab, sends } = await besideAnother(true);
+    vi.spyOn(tab.page, 'settle').mockResolvedValueOnce({ ok: false, error: 'lost', uncertain: true });
+    await tab.learns();
+    expect(wall().textContent).toBe(SAFE_AGAIN);
+    await press(user, 'Draw star');
+    await waitFor(() => expect(wall()).toHaveTextContent('drawn'));
+    expect(sends).not.toHaveBeenCalled();
+    expect(await draws(w)).toBe(2);
+  });
+
+  it('what the page found is not said to another account, or after a sign-out', async () => {
+    const { w, user } = await walled();
+    await loseDraw(w, user, true);
+    await online();
+    expect(wall().textContent).toBe(wentThrough('drawing'));
+    await act(async () => { await w.fake.signOut(); });
+    await settle();
+    expect(screen.queryByText(wentThrough('drawing'))).toBeNull();
   });
 
   it('a sign-out leaves nothing said', async () => {

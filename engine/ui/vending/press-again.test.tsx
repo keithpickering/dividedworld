@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
 import { presses } from '../data/unanswered.ts';
 import { didNotGo, SAFE_AGAIN, wentThrough } from '../once-words.ts';
+import { secondTab } from '../test-tabs.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { Vending } from './Vending.tsx';
 
@@ -114,7 +115,7 @@ describe('pressed again after what it cost or held changed', () => {
     await waitFor(async () => expect(await slot('Whoops!')).toHaveAccessibleName(/sold out/u));
     const buys = vi.spyOn(m.fake, 'buyCard');
     await press(m, 'Whoops!');
-    await has(`${didNotGo('purchase')} Whoops! is sold out.`);
+    await has(`${didNotGo('Whoops! purchase')} Whoops! is sold out.`);
     expect(buys).not.toHaveBeenCalled();
     expect(await balance(m)).toBe(562);
   });
@@ -156,7 +157,7 @@ describe('pressed again after what it cost or held changed', () => {
     m.fake.seed.wallet(m.me, 50);
     /* The screen has not read the wallet since, so the server is asked and refuses. */
     await press(m, 'Whoops!');
-    await has(`${didNotGo('purchase')} That costs 1.00, and your wallet holds 0.50.`);
+    await has(`${didNotGo('Whoops! purchase')} That costs 1.00, and your wallet holds 0.50.`);
     expect(await balance(m)).toBe(50);
     expect(await held(m)).toBe(0);
   });
@@ -175,7 +176,7 @@ describe('pressed again after what it cost or held changed', () => {
     const buys = vi.spyOn(m.fake, 'buyCard');
     buys.mockClear();
     await press(m, 'Whoops!');
-    await has(`${didNotGo('purchase')} Whoops! costs 1.00 and your wallet holds 0.50.`);
+    await has(`${didNotGo('Whoops! purchase')} Whoops! costs 1.00 and your wallet holds 0.50.`);
     expect(buys).not.toHaveBeenCalled();
   });
 
@@ -186,8 +187,8 @@ describe('pressed again after what it cost or held changed', () => {
     await act(async () => { await m.fake.machine(); });
     await choose(m, 'Booster');
     await press(m, 'Booster');
-    await has(wentThrough('purchase'));
-    expect(document.body).not.toHaveTextContent(didNotGo('purchase'));
+    await has(wentThrough('Whoops! purchase'));
+    expect(document.body).not.toHaveTextContent(didNotGo('Whoops! purchase'));
     expect(await balance(m)).toBe(462);
     expect(packs.mock.calls.length).toBeLessThanOrEqual(1);
   });
@@ -202,7 +203,7 @@ describe('pressed again after what it cost or held changed', () => {
     const buys = vi.spyOn(m.fake, 'buyCard');
     await choose(m, 'Stick Around');
     await press(m, 'Stick Around');
-    await has(`${wentThrough('purchase')} ${SAFE_AGAIN}`);
+    await has(`${wentThrough('Whoops! purchase')} ${SAFE_AGAIN}`);
     expect(buys).not.toHaveBeenCalled();
   });
 
@@ -218,6 +219,37 @@ describe('pressed again after what it cost or held changed', () => {
     await screen.findByText(SAFE_AGAIN);
     await act(async () => { await presses(other).settle(m.me, presses(other).unanswered(m.me, 'buy')[0]!); });
     const buys = vi.spyOn(m.fake, 'buyCard');
+    await press(m, 'Whoops!');
+    await has('Whoops! is in your hand.');
+    expect(buys).not.toHaveBeenCalled();
+    expect(await balance(m)).toBe(462);
+    expect(await held(m)).toBe(1);
+  });
+
+  /** The machine open here with Whoops! chosen, while another tab's purchase of it gets no answer. */
+  async function besideAnother(went: boolean) {
+    const m = await lost(went);
+    const tab = secondTab(m.fake, m.me);
+    show(tab.page);
+    await choose(m, 'Whoops!');
+    await tab.loses();
+    await has(SAFE_AGAIN);
+    return { m, tab, buys: vi.spyOn(tab.page, 'buyCard') };
+  }
+
+  test.each([['landed', true], ['not landed', false]] as const)('a purchase another tab made and learned of is said here too: %s', async (_w, went) => {
+    const { tab, buys } = await besideAnother(went);
+    await tab.learns();
+    await has(went ? wentThrough('Whoops! purchase') : didNotGo('Whoops! purchase'));
+    expect(document.body).not.toHaveTextContent(SAFE_AGAIN);
+    expect(buys).not.toHaveBeenCalled();
+  });
+
+  test('a purchase another tab learned had landed, while this one cannot ask: the line stays, and pressing here charges nothing more', async () => {
+    const { m, tab, buys } = await besideAnother(true);
+    vi.spyOn(tab.page, 'settle').mockResolvedValueOnce({ ok: false, error: 'lost', uncertain: true });
+    await tab.learns();
+    expect(document.body).toHaveTextContent(SAFE_AGAIN);
     await press(m, 'Whoops!');
     await has('Whoops! is in your hand.');
     expect(buys).not.toHaveBeenCalled();
@@ -243,7 +275,16 @@ describe('pressed again after what it cost or held changed', () => {
     await choose(m, 'Stick Around');
     m.fake.seed.loseNextAnswer(false);
     await press(m, 'Stick Around');
-    await has(`${wentThrough('purchase')} ${SAFE_AGAIN}`);
+    await has(`${wentThrough('Whoops! purchase')} ${SAFE_AGAIN}`);
+  });
+
+  test('a purchase kept by a build that did not name it is said without a name', async () => {
+    const m = await lost(true);
+    const [key, raw] = Object.entries(localStorage).find(([k]) => k.includes(':press:'))! as [string, string];
+    cleanup();
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(raw), note: null }));
+    show({ ...m.fake });
+    await has(wentThrough('purchase'));
   });
 });
 
@@ -269,7 +310,7 @@ describe('a screen closed, a page loaded again, and a sign-out', () => {
     const later: Fake = { ...m.fake };
     const packs = vi.spyOn(later, 'buyPack');
     show(later);
-    await has(went ? wentThrough('purchase') : didNotGo('purchase'));
+    await has(went ? wentThrough('Booster purchase') : didNotGo('Booster purchase'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(SAFE_AGAIN);
     expect(packs).not.toHaveBeenCalled();
@@ -284,12 +325,12 @@ describe('a screen closed, a page loaded again, and a sign-out', () => {
     await go();
     await screen.findByText(/The Vending Machine is for players/u);
     expect(within(document.body).queryByText(SAFE_AGAIN)).not.toBeInTheDocument();
-    expect(document.body).not.toHaveTextContent(didNotGo('purchase'));
+    expect(document.body).not.toHaveTextContent(didNotGo('Whoops! purchase'));
     expect(buys).not.toHaveBeenCalled();
     const other = m.fake.seed.account('bo');
     await act(async () => { m.fake.signInAs(other); });
     await slot('Whoops!');
     expect(document.body).not.toHaveTextContent(SAFE_AGAIN);
-    expect(document.body).not.toHaveTextContent(didNotGo('purchase'));
+    expect(document.body).not.toHaveTextContent(didNotGo('Whoops! purchase'));
   });
 });

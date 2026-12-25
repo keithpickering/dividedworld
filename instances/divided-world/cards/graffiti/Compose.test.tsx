@@ -736,6 +736,25 @@ describe('what the engine says of a drawing with no answer (ComposeProps.line)',
     expect(await screen.findByText('Your Graffiti went through.')).toBeInTheDocument();
   });
 
+  test('Compose with a reason it cannot be played turns Tag it off and says why, and Cancel still leaves', async () => {
+    const user = userEvent.setup();
+    const why = 'This post is already a wall. Draw on it instead.';
+    const submit = vi.fn(ok);
+    const cancel = vi.fn();
+    const under = document.createElement('div');
+    document.body.append(under);
+    renderInWorld(<Compose post={POST} box={BOX} under={under} submit={submit} cancel={cancel} hold={() => {}} ready={() => {}} line="Your Graffiti went through." shut={why}><p>Words.</p></Compose>);
+    drag(under.querySelector<HTMLElement>('[data-kb-draw-surface]')!, LINE);
+    expect(tag()).toHaveAttribute('aria-disabled', 'true');
+    expect(tag()).toHaveAccessibleDescription(why);
+    expect(screen.getByText('Your Graffiti went through.')).toBeInTheDocument();
+    await user.click(tag());
+    expect(submit).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    under.remove();
+  });
+
   test('draw mode shows the line, and a wall that has filled since does not stop the press that asks', async () => {
     const user = userEvent.setup();
     const { surface, props } = mountDraw({ covered: 4000, most: 4000, line: LINE_SAID });

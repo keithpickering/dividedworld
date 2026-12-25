@@ -47,7 +47,7 @@ import type { Act, Answer, Id } from '../data/api.ts';
 import { PlayForm, type Asks, type OpenForm } from './PlayForm.tsx';
 import { adoptHeld, clearLanded, isKept, isLeftKey, leftKey, type PlayNote } from './left-form.ts';
 import { presses, type Outcome } from '../data/unanswered.ts';
-import { pressOnce } from '../useOnce.ts';
+import { pressOnce, useWaitingOn } from '../useOnce.ts';
 import { targetOf } from './land.ts';
 import { livePlays, stackPlays } from './plays.ts';
 import { draftKey } from '../composer/draft.ts';
@@ -134,6 +134,8 @@ export interface PlayControls {
   readonly holdCompose: (ask: string | null, says?: unknown) => void;
   /** What became of an earlier play of the open compose that got no answer (`ComposeProps.line`). */
   readonly composeLine: string | null;
+  /** Why the open compose cannot be played, once an earlier play of it is known to have landed (`ComposeProps.shut`). */
+  readonly composeShut: string | null;
   /** The compose's slot is gone (its post left the screen): the compose ends with it, with no ask the page could not wait for. */
   readonly dropCompose: (composing: Composing) => void;
   /** The compose's screen is on the page (`ComposeProps.ready`): the post being played on is brought clear of what the screen covers, a frame later. */
@@ -200,6 +202,8 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   const [out, setOut] = useState(false);
   /* What the open compose holds, as `said` compares it, and what the engine has told it of an earlier play. */
   const made = useRef<string | null>(null);
+  /* The compose an earlier play of which is known to have landed where no second one can go. */
+  const [landedOn, setLandedOn] = useState<Composing | null>(null);
   const [toldHeld, setTold] = useState<{ readonly words: string; readonly of: Composing } | null>(null);
   const askId = useId();
   /* The post is read before the form opens, so the form's first render holds the post as it stands. A target without a post (a thread's head, a board's banner) reads nothing. */
@@ -472,16 +476,22 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     c.target.plays.setCounts(got.counts);
     await playerNow.current.refresh();
   }, [api]);
-  /* Where the post takes no second one, or could not be read to know, playing is not said to make one. */
-  const secondWords = useCallback((c: Composing, read: boolean): string => {
+  /* Why the post takes no more of the card as it stands, or null. */
+  const whyNot = useCallback((c: Composing): string | null => {
     const post = c.target.post!;
     const rules = instance.cards.find((r) => r.key === c.card);
     const to = targetOf(post);
     const now = api.now();
     const effects = livePlays(stackPlays(c.target.plays.get(post.id).plays, now), now).filter((p) => !p.caught).map((p) => ({ card: p.card, act: p.id, ...(p.reach ? { reach: p.reach } : {}), ...(p.ends ? { ends: p.ends } : {}) }));
-    const fits = rules !== undefined && to !== null && rules.canApply(to, effects, {}, new Date(now)).ok;
-    return read && fits ? SECOND : sentences(full(went(nameOf(c.card))), made.current !== null && KEPT);
-  }, [api, instance, nameOf]);
+    const can = rules !== undefined && to !== null ? rules.canApply(to, effects, {}, new Date(now)) : null;
+    return can === null ? '' : can.ok ? null : can.why;
+  }, [api, instance]);
+  /* Where the post takes no second one, or could not be read to know, playing is not said to make one. */
+  const secondWords = useCallback((c: Composing, read: boolean): string => {
+    if (read && whyNot(c) === null) return SECOND;
+    if (read) setLandedOn(c);
+    return sentences(full(went(nameOf(c.card))), made.current !== null && KEPT);
+  }, [nameOf, whyNot]);
   const submitCompose = useCallback((config: unknown, first: unknown): Promise<Answer<unknown>> => {
     /* One play at a time: a press while one is out is the same press. */
     if (sending.current) return sending.current;
@@ -538,10 +548,13 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   /* A compose opened while a play of its own has no answer says so, closed and opened again or after a reload alike. */
   const mask = player.hudCharacter?.id;
   const composeOn = account !== null && mask !== undefined && compose?.target.post ? leftKey(account, mask, compose.card, compose.target.post.id) : null;
-  const store = presses(api);
-  /* A snapshot of the open compose's own press, so a press elsewhere, or an account coming or going, draws nothing here again. */
-  const composeWaits = () => account !== null && composeOn !== null && store.unanswered(account, 'play', composeOn).length > 0;
-  const waiting = useSyncExternalStore(store.subscribe, composeWaits, composeWaits);
+  const waiting = useWaitingOn(composeOn === null ? [] : [{ kind: 'play', about: composeOn }]).length > 0;
+  /* Read as the post changes, so an end of what is on it opens the compose again. */
+  const shutOn = compose !== null && landedOn === compose ? compose : null;
+  const readShut = () => (shutOn === null ? null : whyNot(shutOn));
+  const hearShut = useCallback((fn: () => void) => (shutOn?.target.post ? shutOn.target.plays.subscribe(shutOn.target.post.id, fn) : () => {}), [shutOn]);
+  const why = useSyncExternalStore(hearShut, readShut, readShut);
+  const composeShut = why ? sentence(why, names) : null;
   const composeLine = compose === null || out ? null : toldHeld?.of === compose ? toldHeld.words : waiting ? sentences(full(noAnswer(nameOf(compose.card))), SAFE) : null;
   /*
    * The post's body is brought clear of what covers the window's edges (the sticky bar, the HUD and the dock a card's screen sets at the foot) when a compose
@@ -607,8 +620,8 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   const playingCard = compose?.card ?? null;
   const playing = useMemo(() => (playingCard !== null && playingSeq !== null ? { card: playingCard, seq: playingSeq } : null), [playingCard, playingSeq]);
   const controls = useMemo<PlayControls>(
-    () => ({ armed, handOpen, setHandOpen, arm, faceDown, choose, openForm, readyForm, opening, compose, playing, openCompose, submitCompose, cancelCompose, sending: out, holdCompose, composeLine, dropCompose, composeReady: bringComposeClear, notices, dismissNotice }),
-    [armed, handOpen, setHandOpen, arm, faceDown, choose, openForm, readyForm, opening, compose, playing, openCompose, submitCompose, cancelCompose, out, holdCompose, composeLine, dropCompose, bringComposeClear, notices, dismissNotice],
+    () => ({ armed, handOpen, setHandOpen, arm, faceDown, choose, openForm, readyForm, opening, compose, playing, openCompose, submitCompose, cancelCompose, sending: out, holdCompose, composeLine, composeShut, dropCompose, composeReady: bringComposeClear, notices, dismissNotice }),
+    [armed, handOpen, setHandOpen, arm, faceDown, choose, openForm, readyForm, opening, compose, playing, openCompose, submitCompose, cancelCompose, out, holdCompose, composeLine, composeShut, dropCompose, bringComposeClear, notices, dismissNotice],
   );
 
   return (

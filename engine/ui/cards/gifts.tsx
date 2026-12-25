@@ -3,13 +3,12 @@
  * gift with no answer, and, for each drive on the post, the listener that hears what the page found by asking on its own. Each drive is its own kind of
  * press: listening to a kind makes the page ask, and a post without the drive must not take the news of it.
  */
-import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Donated, Id } from '../data/api.ts';
-import { presses } from '../data/unanswered.ts';
 import { didNotGo, SAFE_AGAIN, SECOND_GIFT, wentThrough } from '../once-words.ts';
 import { usePlayer } from '../player.tsx';
-import { useHeard, useOnce, type Earlier } from '../useOnce.ts';
+import { useHeard, useOnce, useWaitingOn, type Earlier } from '../useOnce.ts';
 import { driveStore, giftOf, type PlayedDrive } from './drives.ts';
 import { SAMPLE } from './release.ts';
 import type { EffectProps, GiftLines } from './types.ts';
@@ -27,10 +26,7 @@ export function useGifts(drives: readonly PlayedDrive[], staged: boolean): { rea
   const { hudCharacter, wallet, refresh, session } = usePlayer();
   const { account } = session;
   const once = useOnce();
-  const store = presses(api);
-  /* A snapshot of this post's own drives, so a press elsewhere on the page redraws no post. */
-  const waitingNow = () => drives.filter((d) => account !== null && store.unanswered(account, kindOf(d.id), d.id).length > 0).map((d) => d.id).join(' ');
-  const waits = useSyncExternalStore(store.subscribe, waitingNow, waitingNow).split(' ');
+  const waits = useWaitingOn(drives.map((d) => ({ kind: kindOf(d.id), about: d.id }))).map((k) => k.about);
   const now = useRef({ drives, wallet });
   now.current = { drives, wallet };
   /* A drive's news is one account's: another never reads it. */

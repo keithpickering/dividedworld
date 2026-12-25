@@ -625,6 +625,8 @@ export interface ComposeProps {
   hold(ask: string | null, says?: unknown): void;
   /** What the engine has to say of an earlier play that got no answer: shown where a refusal is, until it is null again. */
   readonly line?: string | null;
+  /** Why the post takes no more of this card, once an earlier play is known to have landed: the button that plays is off and says it, and Cancel stays. Null while it can be played. */
+  readonly shut?: string | null;
   /**
    * Say the card's screen is on the page: whatever it sets over the window's edges (a dock) is mounted and has set the root's scroll padding. The engine then brings the
    * post's body clear of it (clear.ts). A card whose screen is mounted in the commit that opens it need not call this, the engine measures once after that commit; one

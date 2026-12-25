@@ -6,10 +6,10 @@
  * `kind` and `about` name the thing pressed: a press waits for any other of the same thing on this page, so a screen closed and opened again never
  * sends a second beside the first. `said` is what the press carries; equal strings are the same press.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useKayfa } from './context.tsx';
 import type { Answer, Id, KayfaApi, Refusal } from './data/api.ts';
-import { presses, useUnanswered, type Json, type Kept, type Outcome, type Presses, type Went } from './data/unanswered.ts';
+import { presses, type Json, type Kept, type Outcome, type Presses, type Went } from './data/unanswered.ts';
 import { usePlayer } from './player.tsx';
 
 export interface OncePress<T> {
@@ -177,8 +177,25 @@ export function useOnce(): <T>(press: OncePress<T>) => Promise<Once<T>> {
   }, [api]);
 }
 
-/** Whether a press of this got no answer and nobody has learned what came of it. */
-export function useWaiting(kind: string, about?: string): boolean {
+export interface Thing { readonly kind: string; readonly about?: string }
+
+/**
+ * The presses of these things that got no answer, for a screen that says trying again is safe. Each is held while it is shown, so the line does not go
+ * without a word when another tab learns what came of it first, and the next press here still counts it. Draws again only as these presses change.
+ */
+export function useWaitingOn(things: readonly Thing[]): readonly Kept[] {
   const { api } = useKayfa();
-  return useUnanswered(api, usePlayer().session.account, kind, about).length > 0;
+  const { account } = usePlayer().session;
+  const store = presses(api);
+  const read = () => (account === null ? [] : things.flatMap((t) => store.unanswered(account, t.kind, t.about)));
+  const which = () => read().map((k) => k.press.request).join(' ');
+  const shown = useSyncExternalStore(store.subscribe, which, which);
+  const waiting = read();
+  const now = useRef(waiting);
+  now.current = waiting;
+  useEffect(() => { if (account !== null) for (const kept of now.current) store.hold(account, kept); }, [store, account, shown]);
+  return waiting;
 }
+
+/** Whether a press of this got no answer and nobody has learned what came of it. */
+export const useWaiting = (kind: string, about?: string): boolean => useWaitingOn([{ kind, ...(about === undefined ? {} : { about }) }]).length > 0;

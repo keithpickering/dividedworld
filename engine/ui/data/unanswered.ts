@@ -44,7 +44,7 @@ export interface Presses {
   /** The presses nobody is still sending, oldest first. `any` counts another page's `out` press at any age. */
   unanswered(account: Id, kind: string, about?: string, opts?: { readonly any?: boolean }): readonly Kept[];
   settle(account: Id, kept: Kept): Promise<Answer<Settled>>;
-  /** This page told its player that a press can be made again safely: it asks after it from now on though another tab learns of it first and takes it off the device. */
+  /** This page tells its player that a press can be made again safely: it asks after it from now on, and at once when another tab learns of it first and takes it off the device. */
   hold(account: Id, kept: Kept): void;
   /** Change a held press's note; nothing where it is no longer held. */
   renote(account: Id, kept: Kept, note: Json): void;
@@ -156,7 +156,8 @@ function createPresses(api: KayfaApi): Presses {
   function held(account: Id): Map<string, Kept> {
     const all = onDevice(account);
     for (const [request, mine] of own.get(account) ?? []) {
-      if (!mine.saved || !all.has(request)) all.set(request, mine.kept);
+      /* Off the device, another page's press is over there: nobody is still sending it. */
+      if (!mine.saved || !all.has(request)) all.set(request, mine.theirs ? { ...mine.kept, out: false } : mine.kept);
       if (!mine.theirs) all.set(request, { ...all.get(request)!, out: sending.has(request) });
     }
     return all;
@@ -297,7 +298,15 @@ function createPresses(api: KayfaApi): Presses {
   }
 
   /* Another tab's write or removal of a press. */
-  const heard = (e: StorageEvent) => { if (e.key === null || /^kb-draft:[^:]*:press:/.test(e.key)) changed(); };
+  const heard = (e: StorageEvent) => {
+    if (e.key !== null && !/^kb-draft:[^:]*:press:/.test(e.key)) return;
+    changed();
+    if (page === null) return;
+    const there = onDevice(page);
+    /* Learned over there: this page asks too, so what it said of them does not stand, or go, without a word. */
+    const over = [...(own.get(page) ?? [])].filter(([request, mine]) => mine.everSaved && !there.has(request));
+    for (const kind of new Set(over.map(([, mine]) => mine.kept.kind))) ask(page, kind);
+  };
 
   return {
     wait(account, kind, about) {

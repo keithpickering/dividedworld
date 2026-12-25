@@ -58,9 +58,8 @@ import { signInHref } from '../account/next.ts';
 import { useKayfa } from '../context.tsx';
 import type { InstanceUi } from '../types.ts';
 import type { Answer, BoardName, Bought, Id, Opened, Slot, SlotMove } from '../data/api.ts';
-import { useUnanswered } from '../data/unanswered.ts';
 import { didNotGo, SAFE_AGAIN, wentThrough } from '../once-words.ts';
-import { useHeard, useOnce } from '../useOnce.ts';
+import { useHeard, useOnce, useWaitingOn, type Earlier } from '../useOnce.ts';
 import { backHref, boardPlace } from '../glass/back.ts';
 import { GlassButton } from '../glass/Button.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
@@ -203,6 +202,9 @@ interface Opening {
   /** Whether the pack's last card is a hit (`packHit`). */
   readonly hit: boolean;
 }
+
+/** An earlier purchase as its outcome names it: what was bought is kept with the press, since its slot may be gone or not read yet. */
+const purchaseOf = (e: Earlier): string => (typeof e.note === 'string' ? `${e.note} purchase` : 'purchase');
 
 /** What the screen holds, with the account it was held for. */
 interface Kept {
@@ -450,7 +452,7 @@ export function Vending() {
   const held = heldNow - (drop?.flying.length ?? 0);
   /* The purchases with no answer, by the slot pressed: that slot stays pickable, whatever it has become, so it can be pressed again. */
   const once = useOnce();
-  const unanswered = useUnanswered(api, account, 'buy', 'machine');
+  const unanswered = useWaitingOn([{ kind: 'buy', about: 'machine' }]);
   const askable = new Set(unanswered.map((k) => k.said));
   const waiting = unanswered.length > 0;
   /* Each slot as it was last drawn, for one that has left the machine while its press is unanswered. */
@@ -525,7 +527,7 @@ export function Vending() {
       before = now.current.balance;
       return it.pack ? player.buyPack(it.slot) : player.buyCard(it.slot);
     };
-    const press = await once<Bought | Opened>({ kind: 'buy', about: 'machine', said: it.slot.id, changed: 'send', send });
+    const press = await once<Bought | Opened>({ kind: 'buy', about: 'machine', said: it.slot.id, note: it.name, changed: 'send', send });
     pressed.current.delete(account);
     /* The answer is the account's that pressed: for anyone signed in now it is not shown. */
     if (press.how === 'gone') { change(account, () => ({ busy: false })); return; }
@@ -540,7 +542,7 @@ export function Vending() {
     /* What came of the older presses, said ahead of this one's own outcome; this slot's own is left out where it has been bought now or got no answer again. */
     const earlier = press.how === 'answered' || press.how === 'stopped' ? press.earlier : [];
     const sent = press.how === 'answered' && !refusedHere && (press.answer.ok || press.answer.uncertain === true);
-    const older = earlier.filter((e) => !sent || e.said !== it.slot.id).map((e) => (e.landed ? wentThrough('purchase') : didNotGo('purchase')));
+    const older = earlier.filter((e) => !sent || e.said !== it.slot.id).map((e) => (e.landed ? wentThrough(purchaseOf(e)) : didNotGo(purchaseOf(e))));
     const say = (own: string | null) => change(account, () => ({
       busy: false,
       outcome: own === null && older.length === 0 ? null : { tone: 'refusal', text: [...older, ...(own === null ? [] : [own])].join(' ') },
@@ -571,7 +573,7 @@ export function Vending() {
 
   /* What the page found by asking on its own. No pack is opened: the reveal opens on a player's press. */
   useHeard('buy', (came) => {
-    change(account, () => ({ outcome: came.landed ? { tone: 'done', text: wentThrough('purchase') } : { tone: 'refusal', text: didNotGo('purchase') } }));
+    change(account, () => ({ outcome: came.landed ? { tone: 'done', text: wentThrough(purchaseOf(came)) } : { tone: 'refusal', text: didNotGo(purchaseOf(came)) } }));
     if (came.landed) void player.refresh();
     void look();
     return true;

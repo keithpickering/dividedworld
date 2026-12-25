@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
 import { LoadedTrading } from '../loaded.tsx';
 import { didNotGo, SAFE_AGAIN, SECOND_OFFER, wentThrough } from '../once-words.ts';
+import { secondTab } from '../test-tabs.ts';
 import { renderIn } from '../test-world.tsx';
 import { PostOffer } from './PostOffer.tsx';
 import { card1, FACES, PACKS, players, post, wantCard, type Players } from './test-trading.tsx';
@@ -250,6 +251,37 @@ describe('an offer posted with no answer', () => {
     await screen.findByRole('button', { name: 'Post an offer' });
     for (const text of [SAFE_AGAIN, didNotGo('offer'), wentThrough('offer')]) expect(document.body).not.toHaveTextContent(text);
     expect(posts).not.toHaveBeenCalled();
+  });
+});
+
+describe('an offer another tab posted with no answer, with the same one made up here', () => {
+  async function besideAnother(went: boolean) {
+    const { p } = await lostPost(went);
+    const tab = secondTab(p.fake, p.ana);
+    show(p, tab.page);
+    const d = await choose('1');
+    await tab.loses();
+    await has(SAFE_AGAIN);
+    return { p, d, tab, posts: vi.spyOn(tab.page, 'postOffer') };
+  }
+
+  test.each([['landed', true], ['not landed', false]] as const)('it is said here too once that tab learns of it: %s', async (_w, went) => {
+    const { tab, posts } = await besideAnother(went);
+    await tab.learns();
+    await has(went ? POSTED : didNotGo('offer'));
+    expect(document.body).not.toHaveTextContent(SAFE_AGAIN);
+    expect(posts).not.toHaveBeenCalled();
+  });
+
+  test('learned there to have landed while this one cannot ask: the line stays, and pressing here posts no second one', async () => {
+    const { p, d, tab, posts } = await besideAnother(true);
+    vi.spyOn(tab.page, 'settle').mockResolvedValueOnce({ ok: false, error: 'lost', uncertain: true });
+    await tab.learns();
+    expect(document.body).toHaveTextContent(SAFE_AGAIN);
+    await postIt(d);
+    await has(POSTED);
+    expect(posts).not.toHaveBeenCalled();
+    expect(await open(p)).toBe(1);
   });
 });
 

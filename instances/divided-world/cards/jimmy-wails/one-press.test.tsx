@@ -10,6 +10,7 @@ import { createPlays } from '../../../../engine/ui/cards/plays.ts';
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import { didNotGo, SAFE_AGAIN, SECOND_GIFT, wentThrough } from '../../../../engine/ui/once-words.ts';
 import { buildWorld, renderIn, testInstance } from '../../../../engine/ui/test-world.tsx';
+import { secondTab } from '../../../../engine/ui/test-tabs.ts';
 import { ui } from '../../ui/cards/jimmy-wails/ui.ts';
 import { jimmyWails } from '../jimmy-wails.ts';
 
@@ -169,6 +170,35 @@ describe('a gift with no answer', () => {
     first.unmount();
     await page(w, { ...w.fake });
     await says(SAFE_AGAIN);
+  });
+
+  async function besideAnother(went: boolean) {
+    const w = seeded();
+    await page(w);
+    await lose(w, went);
+    const tab = secondTab(w.fake, w.ana);
+    await page(w, tab.page);
+    await tab.loses();
+    await says(SAFE_AGAIN);
+    return { w, tab, donate: vi.spyOn(tab.page, 'donate') };
+  }
+
+  test.each([['had landed', true, wentThrough('gift')], ['had not landed', false, didNotGo('gift')]] as const)('made and learned of in another tab is said here too, when it %s', async (_when, went, words) => {
+    const { tab, donate } = await besideAnother(went);
+    await tab.learns();
+    await says(words);
+    expect(donate).not.toHaveBeenCalled();
+  });
+
+  test('another tab learned had landed, while this one cannot ask: the line stays, and pressing here gives nothing more', async () => {
+    const { w, tab, donate } = await besideAnother(true);
+    vi.spyOn(tab.page, 'settle').mockResolvedValueOnce({ ok: false, error: 'lost', uncertain: true });
+    await tab.learns();
+    expect(status()).toBe(SAFE_AGAIN);
+    give();
+    await says(LANDED);
+    expect(donate).not.toHaveBeenCalled();
+    expect(await balance(w)).toBe(175);
   });
 
   test('leaves nothing said after a sign-out', async () => {

@@ -258,6 +258,39 @@ describe('two tabs', () => {
     expect(settle).toHaveBeenCalledTimes(1);
   });
 
+  it('one that this page holds is over there once it leaves the device, though the other page was still sending it', async () => {
+    const w = world();
+    midPress(w);
+    const b = another(w.fake);
+    const kept = presses(b).unanswered(w.me, 'reply', 't', { any: true })[0]!;
+    presses(b).hold(w.me, kept);
+    expect(listed(b, w.me)).toEqual([]);
+    await presses(another(w.fake)).settle(w.me, kept);
+    expect(listed(b, w.me)).toEqual(['hello']);
+  });
+
+  it.each([['held here', true], ['made here', false]] as const)('one %s that another tab takes off the device is asked after at once, and any other write asks nothing', async (_w, theirs) => {
+    const w = world();
+    const [here, there] = theirs ? [another(w.fake), w.fake] : [w.fake, another(w.fake)];
+    const { got, hear } = heard();
+    presses(here).on(w.me);
+    presses(here).subscribe(() => {});
+    const kept = await lose(w, true);
+    presses(here).hold(w.me, kept);
+    presses(here).listen('reply', hear);
+    const { settle } = spy(here);
+    settle.mockResolvedValueOnce(lost);
+    await tick(6_000);
+    settle.mockClear();
+    const write = async () => { window.dispatchEvent(new StorageEvent('storage', { key: stored()[0] ?? `kb-draft:${w.me}:press:x` })); await tick(); };
+    await write();
+    expect(settle).not.toHaveBeenCalled();
+    await presses(there).settle(w.me, kept);
+    await write();
+    expect(got).toMatchObject([{ came: 'landed', first: false }]);
+    expect(settle).toHaveBeenCalledTimes(1);
+  });
+
   it('one that is held here goes with the account at a sign-out', async () => {
     const w = world();
     const kept = await lose(w, false);

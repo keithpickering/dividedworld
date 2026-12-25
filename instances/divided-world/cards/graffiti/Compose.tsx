@@ -153,6 +153,8 @@ export interface DrawModeProps {
   readonly hold?: (ask: string | null, says?: unknown) => void;
   /** What the engine says of an earlier press that got no answer (`ComposeProps.line`, `EffectProps.surface.line`): shown where a refusal is. */
   readonly line?: string | null;
+  /** Why no drawing can be landed here now (`ComposeProps.shut`): Tag it is off and says it. */
+  readonly shut?: string | null;
   /** The drawing, as the painter takes a draw, for the host to paint into its layer; null when there is none. */
   readonly onDraft?: (act: WallAct | null) => void;
   /** Where the lifted surface sits over the post body (the host's box). */
@@ -266,7 +268,7 @@ export function DrawMode(p: DrawModeProps) {
   }, [p.asks]);
 
   const send = async () => {
-    if (!draft || shownMeter.over || busy) return;
+    if (!draft || shownMeter.over || busy || p.shut) return;
     setBusy(true);
     setRefusal(null);
     let answer: Answer<unknown>;
@@ -425,7 +427,7 @@ export function DrawMode(p: DrawModeProps) {
     <Toolbar
       can={can} onCan={(c) => { setCan(c); rememberCan(account, c); }} cap={cap} onCap={setCap} tab={tab} onTab={(t) => { setTab(t); setRefusal(null); }}
       stencil={stencil} onStencil={(s) => { setStencil(s); setRefusal(null); }} spot={spot} onSpot={(s) => { setSpot(s); setRefusal(null); }}
-      meter={shownMeter} hasDraft={draft !== null} canUndo={strokes.current.length > 0 && !busy} onUndo={takeBack} onCancel={cancel} onSubmit={() => { void send(); }}
+      shut={p.shut ?? null} meter={shownMeter} hasDraft={draft !== null} canUndo={strokes.current.length > 0 && !busy} onUndo={takeBack} onCancel={cancel} onSubmit={() => { void send(); }}
       busy={busy} refusal={refusal ?? p.line ?? null} notice={notice} asking={asking} onLeave={() => { setAsking(null); p.cancel(); }} onStay={() => setAsking(null)} focusOnMount
     />
   );
@@ -444,7 +446,7 @@ export function DrawMode(p: DrawModeProps) {
 }
 
 /** The card's `CardUi.Compose`: the drawing beneath every layer of the post, and the toolbar under the post. */
-export function Compose({ post, box, under, submit, cancel, hold, line, ready, children }: ComposeProps) {
+export function Compose({ post, box, under, submit, cancel, hold, line, shut, ready, children }: ComposeProps) {
   const { settings } = useKayfa();
   const most = (settings.cardSettings['graffiti.limit'] ?? DEFAULT_LIMIT) * 100;
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -508,7 +510,7 @@ export function Compose({ post, box, under, submit, cancel, hold, line, ready, c
       {slot && size && createPortal(<canvas ref={canvasRef} className="kb-graffiti-ink" data-kb-effect-ink aria-hidden="true" style={{ left: 0, top: 0, width: size.w, height: size.h }} />, slot)}
       <DrawMode
         box={size} post={post} covered={0 /* a play makes its own wall: a post holds one live wall at a time (stack 1), so a new wall covers nothing; a Draw on a wall that is there is DrawMode with its `covered` */} most={most} dockHost={dockHost} dockPending={dockHost === null} asks={false}
-        submit={(first) => submit({}, first)} cancel={cancel} hold={hold} {...(line === undefined ? {} : { line })} onDraft={setDraft} overlayStyle={onBox} overlayHost={under}
+        submit={(first) => submit({}, first)} cancel={cancel} hold={hold} {...(line === undefined ? {} : { line })} shut={shut ?? null} onDraft={setDraft} overlayStyle={onBox} overlayHost={under}
       />
       <div ref={setFallback} className="kb-graffiti-dockhost" />
     </>
