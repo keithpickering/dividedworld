@@ -1,6 +1,6 @@
 /**
  * What a screen says of a press that got no answer, where the press is not a card's form (cards/left-words.ts has those)
- * (docs/plans/2026-12-24-one-press-plan.md, Task 6). Each sentence is here once, so changing it is one change. Out of character, plain and true.
+ * (docs/plans/2026-12-24-one-press-plan.md, Task 6). Why a thing cannot be done anymore is said by its own screen. Out of character, plain and true.
  */
 
 /** A press with no answer, where pressing again asks after it first (`pressOnce`). */

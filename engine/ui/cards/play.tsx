@@ -298,7 +298,9 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
         return;
       }
       say(null, false);
-      if (came === 'nothing') setTold({ words: sentences(full(didNot(nameOf(open.card))), SAFE), of: open });
+      /* What the press said of itself is over: its line says what came of it. */
+      setSaid('');
+      if (came === 'nothing') setTold({ words: sentences(full(didNot(nameOf(open.card))), KEPT), of: open });
       else {
         const tell = (read: boolean) => { if (composeNow.current === open) setTold({ words: secondWords(open, read), of: open }); };
         void readPost(open).then(() => tell(true), () => tell(false));

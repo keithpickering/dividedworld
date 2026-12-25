@@ -87,6 +87,18 @@ describe('a card taken back with no answer', () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
+  test('found landed by the page, the Lens goes and focus is on the post, as when it is pressed', async () => {
+    const w = mine();
+    open(w);
+    await openBack();
+    await lose(w, true);
+    const on = await article(4);
+    within(lens()).getByRole('button', { name: 'Take back' }).focus();
+    await act(async () => { window.dispatchEvent(new Event('online')); });
+    await gone();
+    await waitFor(() => expect(document.activeElement?.closest('article')).toBe(on));
+  });
+
   test('after a reload is asked after by the page, which says it did not go through', async () => {
     const w = mine();
     const settle = settleLater(w);

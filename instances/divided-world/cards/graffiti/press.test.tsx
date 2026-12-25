@@ -251,11 +251,13 @@ describe('the first drawing, which plays the card', () => {
     expect(screen.getByTestId('compose')).toBeInTheDocument();
   });
 
-  it('asked by the page, a drawing that never landed says so and that playing again is safe', async () => {
+  it('asked by the page, a drawing that never landed says so, and that the drawing is kept', async () => {
     const w = world(); const user = userEvent.setup(); await open(w);
     await lose(w, user, false);
     await online();
-    expect(toolbar()).toHaveTextContent(`Your Graffiti didn't go through. ${SAFE}`);
+    expect(toolbar()).toHaveTextContent(`Your Graffiti didn't go through. ${KEPT}`);
+    /* The line read out by itself does not go on saying that no answer came. */
+    expect(said()).not.toHaveTextContent('No answer came back');
     expect(await plays(w)).toBe(0);
   });
 

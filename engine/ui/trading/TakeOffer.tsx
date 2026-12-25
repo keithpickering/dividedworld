@@ -16,7 +16,7 @@ import { fillOffer, matches, picksProblem, type Holdings, type Pick, type WantLi
 import { useKayfa } from '../context.tsx';
 import type { Answer, OfferTaken, TradeOffer } from '../data/api.ts';
 import { didNotGo, SAFE_AGAIN } from '../once-words.ts';
-import { useOnce, useWaiting, type Earlier } from '../useOnce.ts';
+import { endOf, useOnce, useWaiting, type Earlier } from '../useOnce.ts';
 import { GlassButton } from '../glass/Button.tsx';
 import { FormFoot } from '../glass/FormFoot.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
@@ -144,20 +144,15 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, heard, returnFocusT
       return why === null ? player.takeOffer(offer.id, picks) : Promise.resolve({ ok: false, error: why });
     };
     /* An offer is taken once, so any take of it that landed is this one, whatever it picked. */
-    const pressed = await press({ kind: 'take', about: offer.id, said: 'take', changed: 'stop', send });
+    const end = endOf(await press({ kind: 'take', about: offer.id, said: 'take', changed: 'stop', send }));
     /* Once taken, a press on a dialog still on its way out asks nothing more. */
-    once.current = pressed.how === 'landed' || (pressed.how === 'answered' && pressed.answer.ok);
+    once.current = end.how === 'done';
     setBusy(false);
-    if (pressed.how === 'gone') return;
-    if (pressed.how === 'landed') { onTaken(offer, mounted.current); return; }
-    if (pressed.how === 'stopped') { setRefusal(SAFE_AGAIN); return; }
-    if (pressed.how !== 'answered') return;
-    const { answer } = pressed;
-    if (answer.ok) { onTaken(offer, mounted.current); return; }
-    /* A press that is kept has its line from `waiting`. */
-    if (answer.uncertain === true && pressed.kept) return;
-    if (/no longer open/iu.test(answer.error)) { onGone(mounted.current); return; }
-    setRefusal(pressed.earlier.some((e) => !e.landed) ? `${didNotGo('trade')} ${refused(answer.error, refusalNames)}` : answer.error);
+    if (end.how === 'done') { onTaken(offer, mounted.current); return; }
+    /* One that waits has its line from `waiting`. */
+    if (end.how !== 'refused') return;
+    if (/no longer open/iu.test(end.error)) { onGone(mounted.current); return; }
+    setRefusal(end.after ? `${didNotGo('trade')} ${refused(end.error, refusalNames)}` : end.error);
   };
 
   /* What the page found with nobody pressing. */

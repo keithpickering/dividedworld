@@ -42,6 +42,27 @@ export type Once<T> =
   | { readonly how: 'gone' };
 
 /**
+ * What a press that stops at a changed one comes to, for the screen it was pressed on: `waits` is one still unanswered, whose line is `useWaiting`'s to
+ * show; `refused` says whether an earlier press came to nothing first (`after`), which is then said ahead of why this one was refused.
+ */
+export type End<T> = { readonly how: 'done'; readonly value: T } | { readonly how: 'second' | 'waits' | 'gone' } | { readonly how: 'refused'; readonly error: string; readonly after: boolean };
+export function endOf<T>(pressed: Once<T>): End<T> {
+  switch (pressed.how) {
+    case 'landed': return { how: 'done', value: pressed.value };
+    case 'second': return { how: 'second' };
+    case 'stopped': return { how: 'waits' };
+    case 'answered': {
+      const { answer } = pressed;
+      if (answer.ok) return { how: 'done', value: answer.value };
+      if (answer.uncertain === true && pressed.kept) return { how: 'waits' };
+      return { how: 'refused', error: answer.error, after: pressed.earlier.some((e) => !e.landed) };
+    }
+    /* `nothing` is for a press made with `blocked`, whose screen says why itself. */
+    default: return { how: 'gone' };
+  }
+}
+
+/**
  * The requests a press here is asking after itself; what the page found meanwhile of the things being pressed; and, of the things nobody is pressing, what the
  * page found landed and nobody was told, which the next press of that thing counts. `left` says that its account has gone, and it with it.
  */

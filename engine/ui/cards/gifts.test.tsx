@@ -39,3 +39,20 @@ test('a gift is asked after once its drive is drawn, so what came of it is alway
   act(() => draw());
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(didNotGo('gift')));
 });
+
+test('a post redraws for a press of its own drive, and not for any other press on the page', async () => {
+  const fake = buildWorld();
+  const me = fake.seed.account('me');
+  fake.seed.character(me, 'Pipewrench', 'heel');
+  fake.signInAs(me);
+  let drawn = 0;
+  function Counted() { drawn += 1; const { lines } = useGifts(drives, false); return <output>{lines?.waiting('d1') ? 'waiting' : 'nothing'}</output>; }
+  renderIn(fake, <Counted />);
+  await act(async () => { await new Promise((r) => { setTimeout(r, 50); }); });
+  const lost = (kind: string) => act(async () => { await presses(fake).make(me, { kind, about: 'd1', said: 'x', note: null }, async () => { fake.seed.loseNextAnswer(true); return fake.donate('nobody', 'd1', 10); }); });
+  const before = drawn;
+  await lost('buy');
+  expect(drawn).toBe(before);
+  await lost('gift:d1');
+  expect(screen.getByRole('status')).toHaveTextContent('waiting');
+});

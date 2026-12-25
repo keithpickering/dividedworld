@@ -25,7 +25,7 @@ import { presses } from '../data/unanswered.ts';
 import type { TradeCursor, TradedOffer, TradeOffer } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { didNotGo, SAFE_AGAIN, wentThrough } from '../once-words.ts';
-import { useHeard, useOnce, useWaiting, type Earlier } from '../useOnce.ts';
+import { endOf, useHeard, useOnce, useWaiting, type Earlier } from '../useOnce.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Pane } from '../glass/Pane.tsx';
@@ -148,20 +148,15 @@ function MineRow({ offer, names, onWithdrawn, onGone }: { readonly offer: TradeO
     once.current = true;
     setBusy(true);
     setRefusal(null);
-    const pressed = await press({ kind: 'withdraw', about: offer.id, said: 'withdraw', changed: 'stop', send: () => player.withdrawOffer(offer.id) });
+    const end = endOf(await press({ kind: 'withdraw', about: offer.id, said: 'withdraw', changed: 'stop', send: () => player.withdrawOffer(offer.id) }));
     /* Once withdrawn, a press on a row still on its way out asks nothing more. */
-    once.current = pressed.how === 'landed' || (pressed.how === 'answered' && pressed.answer.ok);
+    once.current = end.how === 'done';
     setBusy(false);
-    if (pressed.how === 'gone') return;
-    if (pressed.how === 'landed') { onWithdrawn(offer); return; }
-    if (pressed.how === 'stopped') { setRefusal(SAFE_AGAIN); return; }
-    if (pressed.how !== 'answered') return;
-    const { answer } = pressed;
-    if (answer.ok) { onWithdrawn(offer); return; }
-    /* A press that is kept has its line from `waiting`. */
-    if (answer.uncertain === true && pressed.kept) return;
-    if (/no such open offer/iu.test(answer.error)) { onGone(); return; }
-    setRefusal(pressed.earlier.some((e) => !e.landed) ? `${didNotGo('withdrawal')} ${refused(answer.error, refusalNames)}` : answer.error);
+    if (end.how === 'done') { onWithdrawn(offer); return; }
+    /* One that waits has its line from `waiting`. */
+    if (end.how !== 'refused') return;
+    if (/no such open offer/iu.test(end.error)) { onGone(); return; }
+    setRefusal(end.after ? `${didNotGo('withdrawal')} ${refused(end.error, refusalNames)}` : end.error);
   };
   const line = refusal ?? (waiting && !busy ? SAFE_AGAIN : null);
   return (

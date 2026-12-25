@@ -723,11 +723,23 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
   const [refusal, setRefusal] = useState<string | null>(null);
   const said = useId();
   const pressing = useRef(false);
+  /* The card leaves the post. Its mark goes with it, so focus goes to the post it was on (the mark is read before it goes): never to the page's body. */
+  const off = (taken: Act): (() => void) => {
+    const mark = document.querySelector<HTMLElement>('.kb-mark[aria-expanded="true"]');
+    const post = mark?.closest<HTMLElement>('article') ?? null;
+    store.add([taken]);
+    return () => { setTimeout(() => { (mark?.isConnected ? mark : post)?.focus(); }, 0); };
+  };
   /* The page asked by itself: a landed one is read into the post as an answered one is. */
   useHeard(TAKE_BACK_KIND, (came) => {
     if (came.about !== play.id) return false;
-    if (came.landed) store.add([came.value as Act]);
-    else setRefusal(NOT_RUN);
+    if (came.landed) {
+      /* Nobody pressed just now: the Lens closes with no sound, and focus moves only if it would be lost with it. */
+      const inLens = document.activeElement?.closest('.kb-lens') !== null;
+      const focusPost = off(came.value as Act);
+      lens.close();
+      if (inLens) focusPost();
+    } else setRefusal(NOT_RUN);
     return true;
   });
   const press = async () => {
@@ -747,16 +759,13 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
       else if (r.how !== 'answered') return;
       else if (r.answer.ok) taken = r.answer.value;
       else { setRefusal(r.kept !== null ? SAFE_AGAIN : r.answer.error); return; }
-      /* The back's mark goes with it, so focus goes to the post it was on (the mark is read before it goes): never to the page's body. */
-      const mark = document.querySelector<HTMLElement>('.kb-mark[aria-expanded="true"]');
-      const post = mark?.closest<HTMLElement>('article') ?? null;
-      store.add([taken]);
+      const focusPost = off(taken);
       /* The card is gone and the Lens with it, by the player's own press: the close sounds as any deliberate close does, if the Lens is still open. A Lens already closed (the ×, Esc, leaving the page) sounded its own close or none, and another post's Lens is not this press's to close. */
       if (pressedIn !== undefined && lens.get()?.owner === pressedIn) {
         lensCue('close');
         lens.close();
       }
-      setTimeout(() => { (mark?.isConnected ? mark : post)?.focus(); }, 0);
+      focusPost();
     } catch {
       setRefusal('That could not be sent. Check your connection and look at the card before you try again.');
     } finally {

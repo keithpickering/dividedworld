@@ -19,7 +19,7 @@ import { alignmentTag, playWord, rarityName } from '../cards/faces.ts';
 import { useKayfa } from '../context.tsx';
 import type { Answer, OfferPosted } from '../data/api.ts';
 import { didNotGo, SAFE_AGAIN, SECOND_OFFER } from '../once-words.ts';
-import { useOnce, useWaiting, type Earlier } from '../useOnce.ts';
+import { endOf, useOnce, useWaiting, type Earlier } from '../useOnce.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { FormFoot } from '../glass/FormFoot.tsx';
 import { Stepper, notWholeSentence, typedCount } from '../glass/Stepper.tsx';
@@ -180,7 +180,8 @@ export function PostOffer({ open, openMost, onClose, onPosted, onMoved, heard, r
       for (const [i, d] of wants.entries()) if (d.n !== '' && typedCount(d.n) === null) return `For line ${i + 1}, counts are whole numbers from 1; you typed ${d.n}.`;
       for (const c of h.holdings.cards) if (whole(give[`card:${c.card}`] ?? '') > c.count) return `You typed ${whole(give[`card:${c.card}`] ?? '')} ${names.card(c.card)}, but you hold ${c.count}.`;
       for (const g of h.holdings.gear) if (whole(give[`gear:${g.gear}`] ?? '') > g.count) return `You typed ${whole(give[`gear:${g.gear}`] ?? '')} ${names.gear(g.gear)}, but only ${g.count} ${g.count === 1 ? 'is' : 'are'} free.`;
-      if (h.loaded) for (const pack of packs) if (!live.holdings.packs.some((p) => p.id === pack) && h !== atPress) return 'You do not hold that pack.';
+      /* Only one the hand had at the last press: it is still in the tray (`withChosen`), to be taken off. */
+      if (h.loaded && h !== atPress) for (const pack of packs) if (atPress?.holdings.packs.some((p) => p.id === pack) && !live.holdings.packs.some((p) => p.id === pack)) return 'You do not hold that pack.';
       return null;
     };
     return { lines, over: over() };
@@ -221,20 +222,15 @@ export function PostOffer({ open, openMost, onClose, onPosted, onMoved, heard, r
       const why = stands.current();
       return why === null ? player.postOffer(giveLines, wantLines) : Promise.resolve({ ok: false, error: why });
     };
-    const pressed = await press({ kind: 'offer', about: 'post', said, changed: 'stop', send });
+    const end = endOf(await press({ kind: 'offer', about: 'post', said, changed: 'stop', send }));
     /* Once posted, a press on a dialog still on its way out posts no second one. */
-    once.current = pressed.how === 'landed' || (pressed.how === 'answered' && pressed.answer.ok);
+    once.current = end.how === 'done';
     setBusy(false);
-    if (pressed.how === 'gone') return;
-    if (pressed.how === 'landed') { onPosted(pressed.value, mounted.current); return; }
-    if (pressed.how === 'second') { onMoved?.(); setRefusal(SECOND_OFFER); return; }
-    if (pressed.how === 'stopped') { setRefusal(SAFE_AGAIN); return; }
-    if (pressed.how !== 'answered') return;
-    const { answer } = pressed;
-    if (answer.ok) { onPosted(answer.value, mounted.current); return; }
-    /* A press that is kept has its line from `waiting`. */
-    if (answer.uncertain === true && pressed.kept) return;
-    setRefusal(pressed.earlier.some((e) => !e.landed) ? `${didNotGo('offer')} ${sentence(answer.error, refusalNames)}` : answer.error);
+    if (end.how === 'done') { onPosted(end.value, mounted.current); return; }
+    if (end.how === 'second') { onMoved?.(); setRefusal(SECOND_OFFER); return; }
+    /* One that waits has its line from `waiting`. */
+    if (end.how !== 'refused') return;
+    setRefusal(end.after ? `${didNotGo('offer')} ${sentence(end.error, refusalNames)}` : end.error);
   };
 
   /* What the page found with nobody pressing. */

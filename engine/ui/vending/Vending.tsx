@@ -525,7 +525,7 @@ export function Vending() {
       before = now.current.balance;
       return it.pack ? player.buyPack(it.slot) : player.buyCard(it.slot);
     };
-    const press = await once<Bought | Opened>({ kind: 'buy', about: 'machine', said: it.slot.id, note: { name: it.name, pack: it.pack !== null }, changed: 'send', send });
+    const press = await once<Bought | Opened>({ kind: 'buy', about: 'machine', said: it.slot.id, changed: 'send', send });
     pressed.current.delete(account);
     /* The answer is the account's that pressed: for anyone signed in now it is not shown. */
     if (press.how === 'gone') { change(account, () => ({ busy: false })); return; }

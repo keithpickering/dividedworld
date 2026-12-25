@@ -28,7 +28,9 @@ export function useGifts(drives: readonly PlayedDrive[], staged: boolean): { rea
   const { account } = session;
   const once = useOnce();
   const store = presses(api);
-  useSyncExternalStore(store.subscribe, store.version, store.version);
+  /* A snapshot of this post's own drives, so a press elsewhere on the page redraws no post. */
+  const waitingNow = () => drives.filter((d) => account !== null && store.unanswered(account, kindOf(d.id), d.id).length > 0).map((d) => d.id).join(' ');
+  const waits = useSyncExternalStore(store.subscribe, waitingNow, waitingNow).split(' ');
   const now = useRef({ drives, wallet });
   now.current = { drives, wallet };
   /* A drive's news is one account's: another never reads it. */
@@ -86,7 +88,7 @@ export function useGifts(drives: readonly PlayedDrive[], staged: boolean): { rea
 
   const lines: GiftLines | undefined = staged ? undefined : {
     account, clear, draws,
-    waiting: (drive) => account !== null && store.unanswered(account, kindOf(drive), drive).length > 0,
+    waiting: (drive) => waits.includes(drive),
     news: (drive) => { const n = news.get(drive); return n !== undefined && n.account === account ? n.text : null; },
   };
   const hearing = staged ? null : drives.filter((d) => (drawn.get(d.id) ?? 0) > 0).map((d) => <HearGift key={d.id} drive={d.id} heard={heard} />);

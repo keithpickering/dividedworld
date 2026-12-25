@@ -110,6 +110,20 @@ describe('an offer posted with no answer', () => {
     expect(posts).toHaveBeenCalledTimes(1);
   });
 
+  test('a chosen pack opened in another tab before any press is left out, and the offer can still be posted', async () => {
+    const p = players();
+    expect((await p.fake.createCharacter('Zed', 'face')).ok).toBe(true);
+    show(p);
+    const d = await choose('1');
+    await click(await within(d).findByRole('checkbox'));
+    const [sealed] = await p.fake.sealedPacks();
+    await act(async () => { expect((await p.fake.openPack(sealed!.pack)).ok).toBe(true); });
+    await waitFor(() => expect(within(d).queryByRole('checkbox')).toBeNull());
+    expect(screen.queryByText('You do not hold that pack.')).toBeNull();
+    await postIt(d);
+    await has(POSTED);
+  });
+
   test('all the hand given and landed: what was chosen stays, the button stays on, and pressing shows it posted', async () => {
     const { p, d } = await lostPost(true, '6');
     expect(count(d)).toHaveValue('6');
