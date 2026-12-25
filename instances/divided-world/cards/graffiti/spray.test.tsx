@@ -922,7 +922,7 @@ describe('the painter gives its bitmaps back', () => {
     expect(second.every((c) => c.width === 0 && c.height === 0), 'no draft').toBe(true);
   });
 
-  test('a pass with no paint in it allocates no canvas: a clean core's, and its mist's, which goes with it', () => {
+  test('a pass with no paint in it allocates no canvas: neither the clean cores nor the mist that went with them', () => {
     fakeCanvases();
     const target = canvasOf();
     const wall = wallOf([draw('a', group(SPAN))]);
