@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ALLOWED_READS, ALLOWED_RPCS as GUARD_RPCS } from '../../../tools/check-web-reads.mjs';
 import { failureKind, LOST_ANSWER, NOT_RUN, NOT_SENT } from '../../../engine/ui/data/api.ts';
 import { ONCE } from '../../../engine/rules/actions.ts';
-import type { Act, KayfaApi, ScreenSettings, ThreadSummary } from '../../../engine/ui/data/api.ts';
+import type { Act, KayfaApi, ScreenSettings, ThreadSummary, Unanswered } from '../../../engine/ui/data/api.ts';
 import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS } from '../../../engine/rules/pronouns.ts';
 import { createSupabaseApi } from './supabase.ts';
 import { fallbackSettings } from './settings.ts';
@@ -5028,6 +5028,46 @@ describe('one press is sent again, quietly', () => {
   const gone = new TypeError('network');
   const press = (api: KayfaApi) => api.post(T, B, 'hi', null);
 
+  it('hands each press over as it is made, under the id it posts and leaves unanswered', async () => {
+    const h = pressing([json(ACT_ROW), gone]);
+    const heard: Unanswered[] = [];
+    const stop = h.api.onPress((p) => heard.push(p));
+    const one = press(h.api);
+    expect(heard).toEqual([{ request: expect.any(String), action: 'post', at: expect.any(Number) }]);
+    await one;
+    const lostOne = await press(h.api);
+    expect(heard.map((p) => p.request)).toEqual([h.sent[0]!.body['request'], h.sent[1]!.body['request']]);
+    expect(!lostOne.ok && lostOne.unanswered).toEqual(heard[1]);
+    stop();
+    await press(h.api);
+    expect(heard).toHaveLength(2);
+  });
+
+  it.each([
+    ['a play', (api: KayfaApi) => api.playCard('a', A, B, {}, '')],
+    ['a keepalive reaction', (api: KayfaApi) => api.react(A, B, 'fire', { keepalive: true })],
+    ['a trade', (api: KayfaApi) => api.withdrawOffer(A)],
+  ])('hands %s over before the method awaits', (_what, make) => {
+    const h = pressing([gone]);
+    const heard: Unanswered[] = [];
+    h.api.onPress((p) => heard.push(p));
+    void make(h.api);
+    expect(heard).toHaveLength(1);
+  });
+
+  it('hands over nothing for a press found offline', async () => {
+    const h = pressing([json(ACT_ROW)]);
+    const heard = vi.fn();
+    h.api.onPress(heard);
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      expect(await press(h.api)).toMatchObject({ ok: false, notSent: true });
+      expect(heard).not.toHaveBeenCalled();
+    } finally {
+      online.mockRestore();
+    }
+  });
+
   it('a later try carries the token the session holds then', async () => {
     const h = pressing([gone, json(ACT_ROW)], (_n, held) => { held.who = { id: 'u-1', token: 'token-2' }; });
     expect(await press(h.api)).toEqual({ ok: true, value: ACT });
@@ -5122,6 +5162,24 @@ describe('one press is sent again, quietly', () => {
     } finally {
       vi.restoreAllMocks();
     }
+  });
+
+  /* #2633: the last word on a press is the function's own answer; what stands in front of it, or a session it did not know, says nothing of the press. */
+  it.each([404, 408, 429])('a gateway\'s %i to a settle, as a page or as JSON, is uncertain', async (status) => {
+    for (const reply of [new Response('<html><body>no</body></html>', { status, headers: { 'content-type': 'text/html' } }), json({ code: status, message: 'no' }, status)]) {
+      expect(await pressing([reply]).api.settle({ request: PRESS, action: 'post', at: 0 })).toEqual({ ok: false, error: LOST_ANSWER, uncertain: true });
+    }
+  });
+
+  it('a refused session, and a 200 that is a page, leave a settle uncertain', async () => {
+    for (const reply of [json({ error: 'sign in to act' }, 401), new Response('<html></html>', { status: 200 })]) {
+      expect(await pressing([reply]).api.settle({ request: PRESS, action: 'post', at: 0 })).toEqual({ ok: false, error: LOST_ANSWER, uncertain: true });
+    }
+  });
+
+  it('a settle refused in the function\'s own words says them, and a 5xx that never ran is not sent', async () => {
+    expect(await pressing([json({ error: 'the press names no id', field: 'request' }, 400)]).api.settle({ request: PRESS, action: 'post', at: 0 })).toEqual({ ok: false, error: 'the press names no id', field: 'request' });
+    expect(await pressing([json({ error: NOT_RUN, sent: false }, 503)]).api.settle({ request: PRESS, action: 'post', at: 0 })).toEqual({ ok: false, error: NOT_RUN, notSent: true });
   });
 
   it('a settle answer that says neither is uncertain, and so is a trade it cannot read', async () => {

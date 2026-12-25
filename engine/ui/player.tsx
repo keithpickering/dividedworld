@@ -26,6 +26,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Answer, Boot, Bought, Estimate, HeldCard, Id, KayfaApi, MyCharacter, Opened, Session, Slot, Wallet } from './data/api.ts';
 import { clearDrafts } from './composer/draft.ts';
+import { presses, useAsking } from './data/unanswered.ts';
 import { clearStamps } from './glass/stamp-seen.ts';
 import { REACH_SPREAD_MS } from './alerts/useAlertFeed.ts';
 import { useKayfa } from './context.tsx';
@@ -170,6 +171,8 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
   current.current = account;
 
   const { keptFaces, keepFace, holdReadFaces } = useKeptFaces(session);
+  /* What came of a press with no answer is asked for here, for every form's presses (data/unanswered.ts). */
+  useAsking(api, account, loaded);
 
   /* Each call is numbered: an earlier read landing after a later one changes nothing, and answers as the later one's rows stand. */
   const calls = useRef(0);
@@ -223,7 +226,7 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
        * ban-stamp memory (which names the viewer's own banned masks and is kept for no one account) off this device; signed in with no account for a moment (a token refresh, a whoami that failed) keeps them.
        */
       const was = current.current;
-      if (was && (!s.signedIn || (s.account !== null && s.account !== was))) { clearDrafts(was); clearHud(was); clearStamps(); }
+      if (was && (!s.signedIn || (s.account !== null && s.account !== was))) { clearDrafts(was); presses(api).forget(was); clearHud(was); clearStamps(); }
       setSession(s);
       setSessionKnown(true);
     });

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { landsOn, ok, refuse, type CardEffect, type CardRules, type CardTarget } from '../../rules/cards.ts';
 import { clearDrafts } from '../composer/draft.ts';
 import { testInstance } from '../test-world.tsx';
-import { asItFits, holds, leftKey, readLeft, sameSettings, saysOf, writeLeft, type LeftForm, type Now } from './left-form.ts';
+import { asItFits, clearLanded, clearLeft, holds, keepLeft, leftKey, readLeft, sameSettings, saysOf, writeLeft, type LeftForm, type Now } from './left-form.ts';
 import { noConditions } from './SetConditions.tsx';
 import type { CardPlay } from './types.ts';
 
@@ -114,5 +114,47 @@ describe('a choice that no longer fits is dropped', () => {
   test('typed words stay, and a form with nothing left is none', () => {
     expect(asItFits(note, held({ phrase: 'not in the post' }), at())).toEqual(held({ phrase: 'not in the post' }));
     expect(asItFits(cutter, { ...empty, config: { play: 'g1' } }, at({ effects: [] }))).toBeNull();
+  });
+});
+
+describe('words of more than one play on one key', () => {
+  const said = (message: string, at?: number): LeftForm => ({ ...empty, message, ...(at === undefined ? {} : { at }) });
+  const all = () => { const found: string[] = []; for (let f = readLeft('k'); f !== null; f = readLeft('k')) { found.push(f.message); clearLeft('k', saysOf(f)); } return found; };
+  beforeEach(() => localStorage.clear());
+
+  test('the ones typed last are the draft, whichever was kept first', () => {
+    for (const [m, at] of [['b', 2], ['c', 3], ['a', 1]] as const) expect(keepLeft('k', said(m, at))).toBe(true);
+    expect(all()).toEqual(['c', 'b', 'a']);
+  });
+  test('a change takes the place of what it changed, wherever that stands, and of the same words', () => {
+    for (const [m, at] of [['a', 1], ['b', 2]] as const) keepLeft('k', said(m, at));
+    keepLeft('k', said('a!', 3), saysOf(said('a')));
+    keepLeft('k', said('b', 1));
+    expect(all()).toEqual(['a!', 'b']);
+  });
+  test('a change that passes through other words that wait does not take them', () => {
+    for (const [m, at] of [['lol', 1], ['lol get', 2]] as const) keepLeft('k', said(m, at));
+    keepLeft('k', said('lol', 3), saysOf(said('lol get')));
+    keepLeft('k', said('lol nice', 4), saysOf(said('lol')));
+    expect(all()).toEqual(['lol nice', 'lol']);
+  });
+  test('words with no time go under any that have one, and nothing filled in is not kept', () => {
+    keepLeft('k', said('new', 5));
+    keepLeft('k', said('old'));
+    expect(keepLeft('k', said('  '))).toBe(false);
+    expect(all()).toEqual(['new', 'old']);
+  });
+  test('a play that landed takes its words from under the draft too, unless another press still carries them', () => {
+    for (const [m, at] of [['a', 1], ['b', 2]] as const) keepLeft('k', said(m, at));
+    const note = { card: 'x', says: saysOf(said('a')) };
+    expect(clearLanded('k', note.says, [{ note }])).toBe(false);
+    expect(clearLanded('k', note.says, [])).toBe(true);
+    expect(clearLanded('k', note.says, [])).toBe(false);
+    expect(all()).toEqual(['b']);
+  });
+  test('what waits is not read where it is not as it was written', () => {
+    keepLeft('k', said('a', 1));
+    localStorage.setItem('k:under', '{"message":"b"}');
+    expect(all()).toEqual(['a']);
   });
 });

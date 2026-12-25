@@ -635,7 +635,7 @@ const WRITES: ReadonlySet<string> = new Set(Object.keys({
   trophyAwardFailures: true, giveFailedAward: true, adminAwards: true, adminCharacterNamed: true, settle: true,
 } satisfies Record<WriteName, true>));
 /** The methods that are not a promise of something: everything else is made one. */
-const NOT_PROMISED = new Set(['now', 'onSession', 'subscribeThread', 'subscribeBoard', 'subscribeIndex', 'subscribeAccount', 'subscribeReach']);
+const NOT_PROMISED = new Set(['now', 'onPress', 'onSession', 'subscribeThread', 'subscribeBoard', 'subscribeIndex', 'subscribeAccount', 'subscribeReach']);
 type Sync<T> = { [K in keyof T]: T[K] extends (...a: infer A) => Promise<infer R> ? (...a: A) => R : T[K] };
 
 /**
@@ -2105,22 +2105,23 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   let answeredUnder: (() => void) | null = null;
   let echoing = true;
   let losing: { readonly went: boolean } | null = null;
-  /** The presses of ONCE that landed unanswered, by account and request: the value `settle` answers, and the reply a play carried, which it hands on. */
+  /** The presses of ONCE that landed, by account and request: the value `settle` answers, and the reply a play carried, which it hands on. */
   const landed = new Map<string, { readonly value: unknown; readonly hear: (() => void) | null }>();
-  /** `run`, whose next answer may be lost. With `action` (one of ONCE), the refusal carries the press to settle. */
+  const pressListeners = new Set<(press: Unanswered) => void>();
+  /** `run`, whose next answer may be lost. With `action` (one of ONCE), each call is a press: it has an id, is handed to `onPress` first and can be settled, and a lost answer carries it. */
   const lossy = <A extends unknown[], R>(run: (...a: A) => Answer<R>, action?: string) => (...a: A): Answer<R> => {
     const lose = losing;
-    if (!lose) return run(...a);
     losing = null;
     /* Read before the run: the account that pressed. */
     const account = me()?.id;
     const press = action === undefined ? undefined : { request: crypto.randomUUID(), action, at: Date.now() };
-    if (lose.went) {
-      answeredUnder = null;
-      const done = run(...a);
-      if (done.ok && press && account !== undefined) landed.set(`${account} ${press.request}`, { value: done.value, hear: answeredUnder });
-    }
-    return { ok: false, error: LOST_ANSWER, uncertain: true, ...(press ? { unanswered: press } : {}) };
+    if (press) for (const l of [...pressListeners]) l(press);
+    const lostAnswer: Refusal = { ok: false, error: LOST_ANSWER, uncertain: true, ...(press ? { unanswered: press } : {}) };
+    if (lose && !lose.went) return lostAnswer;
+    answeredUnder = null;
+    const done = run(...a);
+    if (done.ok && press && account !== undefined) landed.set(`${account} ${press.request}`, { value: done.value, hear: answeredUnder });
+    return lose ? lostAnswer : done;
   };
   const settle = ({ request }: Unanswered): Answer<Settled> => {
     const account = me()?.id;
@@ -6187,6 +6188,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     openGift,
     settle,
+    onPress(listener) {
+      pressListeners.add(listener);
+      return () => { pressListeners.delete(listener); };
+    },
     playCard,
     donate,
     driveGifts: (drives) => drives.slice(0, 100).map((id): DriveGifts => {

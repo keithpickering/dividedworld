@@ -7,10 +7,11 @@
  * `pressOf`'s (press.ts): from the reader's own screen, a reader who is not the post's author is denied (the box shakes and rattles for `DENY_MS` and the glass's tooltip says whose it is; no request is made and nothing is
  * written to the box's memory, so no other effect reads the denial as an open in flight), and the author is asked (the glass's Overlay) before anything is sent. In a moment and in History the box is a picture and no button.
  *
- * `Open it` asks the database to open the box (`openGift`), and the box shakes for exactly as long as that request is out: no longer on a refusal, a lost
- * answer or a read-back that finds the box still shut (it settles on its rest frame and the refusal is said as ever), and not at all in a moment, in History or under reduced motion. The open's shake is the author's screen's alone;
+ * `Open it` asks the database to open the box (`openGift`), and the box shakes for as long as that request or the asking after it is out: no longer on a refusal, no answer
+ * to the asking or an asking that finds the box still shut (it settles on its rest frame and the refusal is said as ever), and not at all in a moment, in History or under reduced motion. The open's shake is the author's screen's alone;
  * a reader who is not the author gets only a denial's short shake (`DENY_MS`), which is the presser's own screen's.
- * An answer that never came back is not guessed at: the box's own open Act is read (`cardEnds`, #1269 F5), which says whether it opened and what was inside; a read-back that finds it goes on as an answer would.
+ * An open with no answer is not guessed at (docs/plans/2026-12-24-one-press-design.md, section 3): it is kept (engine/ui/data/unanswered.ts) and asked after at once, on the next Open and when the page asks
+ * (back online, seen again, loaded anew). One that landed goes on as an answer would, unless the page already draws the box opened, when it is dropped with nothing replayed; one that did not leaves the box shut.
  *
  * The answer opens the box, in beats a reader can follow (timing.ts): the box settles still for a breath, then pops (its opening frames, the lid thrown by `Lid.tsx`, the pop), then the burst goes off,
  * read from the open Act's `inside` by `burstOf` and from nothing else: confetti (It's Curtains',
@@ -33,7 +34,7 @@
  * Privacy: this screen never holds what the box holds until the answer names it.
  *
  * Sounds (plan Task 9, design section 4), in the group `present-for-you`. The rattle loops for as long as a box's request is out (`unwrapping`, which the memory keeps: an effect starts it when one is and stops it when
- * none is, and on unmount, so a refusal, a lost answer and a remount each leave exactly one loop or none). The answer's sounds are played once, by `finish`, which an answer reaches once: the pop as the lid leaves, then
+ * none is, and on unmount, so a refusal, a lost answer and a remount each leave exactly one loop or none). The answer's sounds are played once, by `finish`, which `arrive` reaches once for a box: the pop as the lid leaves, then
  * the ta-da with confetti, the extinguisher's hiss with the puff, the fizzle with a fizzle, each at its beat. They play in a group with room for all three at once (`ONE_SHOT`), so none fades out another:
  * the ta-da rings its whole length over the pop. A remount plays none again: the beats are timers that write to the memory, set once by the answer. Motion does not decide them: reduced motion shows no shake, lid or burst, and the game's sound settings
  * alone decide whether these sound, as It's Curtains' do.
@@ -45,7 +46,8 @@ import { ThreadCtx } from '../../../../engine/ui/thread/context.ts';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { usePlayer } from '../../../../engine/ui/player.tsx';
-import type { Id } from '../../../../engine/ui/data/api.ts';
+import type { Id, KayfaApi } from '../../../../engine/ui/data/api.ts';
+import { presses, type Kept, type Outcome as Came } from '../../../../engine/ui/data/unanswered.ts';
 import { endingSentence } from '../../../../engine/ui/log/lines.ts';
 import { cardNameOf } from '../../../../engine/rules/card-names.ts';
 import { faceOf, withCardEconomy } from '../../../../engine/ui/cards/faces.ts';
@@ -101,9 +103,11 @@ const wrappingOf = (config: unknown): Wrapping => { const v = presentForYou.vali
 
 /** What an open came to: the gift landed, or went back with the words the refusal used. */
 type Outcome = { readonly did: Did; readonly why: string | null };
-/** What a given box held, as the open Act names it. */
-const insideOf = (v: unknown): Inside | null => { const o = v as Record<string, unknown> | null; return o && typeof o.card === 'string' ? { card: o.card, ...(typeof o.became === 'string' ? { became: o.became } : {}) } : o && typeof o.gear === 'string' ? { gear: o.gear } : null; };
 const outcomeOf = (payload: Readonly<Record<string, unknown>>): Outcome => ({ did: payload.did === 'returned' ? 'returned' : payload.did === 'given' ? 'given' : 'landed', why: typeof payload.why === 'string' && payload.why !== '' ? payload.why : null });
+/** What an open answers, and what the asking after one that landed answers. */
+type Opened = Extract<Awaited<ReturnType<KayfaApi['openGift']>>, { ok: true }>['value'];
+/** The kind a box's opens are kept under, one for each box: a press is asked after only where its own box's effect listens, so no other box's can take what came of it. */
+const opensOf = (box: Id): string => `openGift:${box}`;
 
 /**
  * What a given box held, lifting out of it: the card's face or the gear's default view, in a slot the box's own size where the box sat. It fills nothing. Under reduced motion it is shown at once, with no lift.
@@ -188,10 +192,10 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
   const boxes = useSyncExternalStore((l) => { memory.listeners.add(l); return () => { memory.listeners.delete(l); }; }, () => memory.boxes);
   /* This post's boxes' entries only: another post's box, and what became of it, is not drawn here. */
   const mine = (id: Id): Entry | undefined => { const e = boxes.get(id); return e !== undefined && e.post === post.id ? e : undefined; };
-  const setUnwrapping = (box: Id, to: boolean): void => remember(memory, box, post.id, (was) => ({ ...was, unwrapping: to }));
+  /* Ends a box's request with the line that goes under it, or none. */
+  const shut = (box: Id, problem: Entry['problem']): void => { if (problem !== null || memory.boxes.has(box)) remember(memory, box, post.id, (was) => ({ ...was, unwrapping: false, problem })); };
   /* Whether a box of this post is out (the request) or playing its open: its Open is off until it settles. */
   const busy = (id: Id): boolean => { const e = mine(id); return e !== undefined && (e.unwrapping || e.opening !== null); };
-  const [problem, setProblem] = useState<{ readonly box: Id; readonly words: string } | null>(null);
   /* What a press by a reader the box is not for sets off, kept here and nowhere in the box's shared memory: a denial is the presser's own screen's, so no other effect reads it as an open in flight (the rattle and the busy gate
      would follow it). `denied` is the box that shakes and rattles for DENY_MS, `tip` the tooltip's box and its restart count, `asking` the box whose question is on screen. */
   const [denied, setDenied] = useState<Id | null>(null);
@@ -208,6 +212,8 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
   const rooms = useRef(new Map<Id, HTMLElement>());
   const slot = useRef<HTMLDivElement>(null);
   const entries = [...boxes].filter(([, e]) => e.post === post.id);
+  /* The box whose button is owed the focus: a press here left it shut. */
+  const refocus = entries.find(([, e]) => e.problem?.focus === true)?.[0];
   /* What became of a box is said once the box has opened: its line and the gift rising wait for the open's last frame (a box opening is still drawn). */
   const outcomes = entries.flatMap(([box, e]) => (e.said === null || e.opening === 'hush' || e.opening === 'open' || e.opening === 'held' ? [] : [{ box, words: e.said, inside: e.inside }]));
   /* While a box fades the line and the gift are drawn over it, in its place, so the gift rises out of the box and nothing below moves. A gift that landed on the post has no line and no gift to take the
@@ -243,7 +249,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
     const was = inside !== null && 'card' in inside && inside.became !== undefined ? cardNameOf(instance, inside.card) : undefined;
     return inside === null || name === undefined ? GIVEN_UNSEEN : 'card' in inside ? gotCard(name, was) : gotGear(name);
   };
-  const finish = (play: CardPlay, outcome: Outcome, inside: Inside | null = null) => {
+  const finish = (play: CardPlay, outcome: Outcome, inside: Inside | null, unasked: boolean) => {
     const given = outcome.did === 'given';
     const line = outcome.did === 'returned' ? returnedWords(outcome.why, nameOf(play.caster)) : given ? givenWords(inside) : LANDED;
     /* The burst is read from the open Act's inside and the outcome, here and nowhere else; under reduced motion there is none, and the box goes with the answer. */
@@ -255,8 +261,8 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
       if (burst === 'smoke' || burst === 'both') void s.play('steel-chair.extinguisher-hiss', ONE_SHOT);
       if (burst === 'fizzle') void s.play('present-for-you.fizzle', ONE_SHOT);
     };
-    remember(memory, play.id, post.id, (was) => ({ ...was, said: line, inside: given ? inside : null, unwrapping: false, ...(reduced ? { gone: true, moved: true } : { opening: 'hush' as const }) }));
-    if (reduced) { void s.play('present-for-you.pop', ONE_SHOT); burstSound(); setProblem(null); holdLandings(false); return; }
+    remember(memory, play.id, post.id, (was) => ({ ...was, said: line, inside: given ? inside : null, unasked, problem: null, unwrapping: false, ...(reduced ? { gone: true, moved: true } : { opening: 'hush' as const }) }));
+    if (reduced) { void s.play('present-for-you.pop', ONE_SHOT); burstSound(); holdLandings(false); return; }
     /* The beats. Each moves on only from the one before it, and only while the box is still remembered. Not cleared with this effect: the timers only write to the memory, which whichever effect is mounted then reads. */
     const at = (from: Entry['opening']): boolean => memory.boxes.get(play.id)?.opening === from;
     setTimeout(() => {
@@ -269,7 +275,6 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
         burstSound();
       }, BURST_AFTER_MS);
     }, HUSH_MS);
-    setProblem(null);
   };
   /* The box's last opening frame: it holds open while the burst plays out, then fades under the gift, and is gone after. Not cleared with this effect: the timers only write to the memory, which whichever effect is mounted then reads. */
   const opened = (play: CardPlay) => {
@@ -286,34 +291,55 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const hold = () => { if (mounted.current) holdLandings(true); };
+  /* An open that landed, by its answer or by asking. Once for a box, however many effects hear of it: what it came to is in the memory. */
+  const arrive = (play: CardPlay, value: Opened) => {
+    const was = memory.boxes.get(play.id);
+    if (was !== undefined && was.said !== null) return;
+    /* The page already draws the box opened or ended, and no open of this screen's is out: nothing is replayed. */
+    if (was?.unwrapping !== true && (play.opened || play.reversed)) { remember(memory, play.id, post.id, () => null); return; }
+    /* The gift the open answered with is added at once, so it shows though the thread's channel dropped; the channel's own copy lands in the same place. */
+    hold();
+    if (value.gift) thread?.plays.add([value.gift], { arrived: true });
+    finish(play, outcomeOf({ did: value.did, why: value.why }), value.inside ?? null, was?.unwrapping !== true);
+  };
+  /* Asks what came of an open with no answer. True where nothing landed, so the box is still shut. */
+  const nothingCame = async (play: CardPlay, account: Id, kept: Kept): Promise<boolean> => {
+    const answer = await presses(api).settle(account, kept);
+    if (!answer.ok) { shut(play.id, { words: answer.uncertain || answer.notSent ? LOST_UNREAD : answer.error, focus: true }); return false; }
+    if (answer.value.did === 'landed') { arrive(play, answer.value.value as Opened); return false; }
+    return true;
+  };
   const open = async (play: CardPlay) => {
     if (!acts || busy(play.id)) return;
-    setProblem(null);
-    setUnwrapping(play.id, true);
-    let answer;
-    try { answer = await api.openGift(play.id); } catch { answer = undefined; }
-    if (answer?.ok) {
-      /* The gift the open answered with is added at once, so it shows though the thread's channel dropped; the channel's own copy lands in the same place. */
-      hold();
-      if (answer.value.gift) thread?.plays.add([answer.value.gift], { arrived: true });
-      const did = outcomeOf({ did: answer.value.did, why: answer.value.why });
-      /* What was inside comes with the answer, from the open Act it carries; only an open whose answer was lost is read back (below). */
-      finish(play, did, answer.value.inside);
-      return;
-    }
-    if (answer !== undefined && !answer.uncertain) { setUnwrapping(play.id, false); setProblem({ box: play.id, words: answer.error }); return; }
-    /* No answer: the open may have gone through, so read what the box's open Act says before anything more is offered. */
-    try {
-      const read = await api.cardEnds([play.id]);
-      const found = read.find((a) => a.kind === 'open_gift' && a.payload.box === play.id);
-      if (found) { hold(); finish(play, outcomeOf(found.payload), insideOf(found.payload.inside)); return; }
-      setUnwrapping(play.id, false);
-      setProblem({ box: play.id, words: LOST_SHUT });
-    } catch {
-      setUnwrapping(play.id, false);
-      setProblem({ box: play.id, words: LOST_UNREAD });
-    }
+    const account = session.account ?? '';
+    const store = presses(api);
+    remember(memory, play.id, post.id, (was) => ({ ...was, problem: null, unwrapping: true }));
+    /* An open of this box that got no answer is settled before another is made. */
+    for (const kept of store.unanswered(account, opensOf(play.id), play.id, { any: true })) if (!(await nothingCame(play, account, kept))) return;
+    const { answer, kept } = await store.make(account, { kind: opensOf(play.id), about: play.id, said: '', note: null }, () => api.openGift(play.id));
+    if (answer.ok) { arrive(play, answer.value); return; }
+    if (!answer.uncertain) { shut(play.id, { words: answer.error, focus: true }); return; }
+    if (kept === null) { shut(play.id, { words: LOST_UNREAD, focus: true }); return; }
+    if (await nothingCame(play, account, kept)) shut(play.id, { words: LOST_SHUT, focus: true });
   };
+  /* What the page's own asking comes to, for this post's boxes (a press here says its own: the box is unwrapping). */
+  const heard = useRef<(came: Came) => void>(() => {});
+  heard.current = (came) => {
+    const play = plays.find((p) => p.id === came.kept.about);
+    if (play === undefined) return;
+    if (came.came === 'landed') { arrive(play, came.value as Opened); return; }
+    if (memory.boxes.get(play.id)?.unwrapping === true || play.opened || play.reversed) return;
+    shut(play.id, came.came === 'nothing' ? { words: LOST_SHUT, focus: false } : null);
+  };
+  /* Only the opener's screen listens, to each of its post's boxes (an opened one too, so its press is dropped). Each `listen` asks, so a box is listened to once for as long as it is here. */
+  const listening = useRef(new Map<Id, () => void>());
+  const theirs = acts ? plays.map((p) => p.id).join(' ') : '';
+  useEffect(() => {
+    const now = new Set(theirs === '' ? [] : theirs.split(' '));
+    for (const [box, stop] of listening.current) if (!now.has(box)) { stop(); listening.current.delete(box); }
+    for (const box of now) if (!listening.current.has(box)) listening.current.set(box, presses(api).listen(opensOf(box), (came) => heard.current(came)));
+  }, [api, theirs]);
+  useEffect(() => () => { for (const stop of listening.current.values()) stop(); listening.current.clear(); }, [api]);
   /* The gift is thrown at the post as the box fades: the post's landings are held from the answer (`open`) until the box is gone (the memory's `gone`, which clears `opening`), and every path that
    * ends the unwrap releases: reduced motion at once (`finish`), a remount (the new mount reads the memory and holds again), and unmount. A refusal and a lost answer never took the hold. */
   const unwrapPlaying = entries.some(([, e]) => e.opening !== null);
@@ -323,14 +349,19 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
   }, [unwrapPlaying, holdLandings]);
   useEffect(() => () => { if (holding.current) { holding.current = false; holdLandings(false); } }, [holdLandings]);
   /* A refused or unread open leaves the box shut: the button was disabled while it was out, so focus is put back on it. */
-  const problemOut = problem !== null && mine(problem.box)?.unwrapping === true;
-  useEffect(() => { if (problem !== null && !problemOut) buttons.current.get(problem.box)?.focus(); }, [problem, problemOut]);
+  useEffect(() => {
+    if (refocus === undefined) return;
+    buttons.current.get(refocus)?.focus();
+    remember(memory, refocus, post.id, (was) => ({ ...was, problem: was.problem && { ...was.problem, focus: false } }));
+  }, [refocus]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!moved || !said.current) return;
     /* A gift that landed on the post says nothing here, so focus goes to the post's present mark, which says what the box held and where it went (the owner's answer on #1844), not to a region with nothing in it.
        Where any box that left says something, or the post has no such mark, focus goes to the line. */
     const quiet = entries.every(([, e]) => !e.moved || e.said === LANDED);
-    (quiet ? markOf(said.current, presentForYou.key) ?? said.current : said.current).focus();
+    /* A box the page opened by itself, with no press, leaves the focus where the reader has it: only a box that had it, now gone, passes it on. */
+    const elsewhere = entries.some(([, e]) => e.moved && e.unasked) && document.activeElement !== null && document.activeElement !== document.body;
+    if (!elsewhere) (quiet ? markOf(said.current, presentForYou.key) ?? said.current : said.current).focus();
     for (const [box, e] of entries) if (e.moved) remember(memory, box, post.id, (was) => ({ ...was, moved: false }));
   }, [moved]); // eslint-disable-line react-hooks/exhaustive-deps
   /* The box's parts, in the content area's px: where it is drawn and where its mouth is. The area is the post's content area (a post's body, or an ORIGIN box's), or the slot where there is none. */
@@ -485,10 +516,10 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
           return (
             <div key={play.id} className={`dw-present${fading ? ` is-fading${mine(play.id)?.said === LANDED ? ' is-in-place' : ''}` : ''}`}>
               <span className="dw-present-room" aria-hidden="true" ref={(el) => { if (el) rooms.current.set(play.id, el); else rooms.current.delete(play.id); }} />
-              {problem?.box === play.id && <RefusalLine id={`${play.id}-present-problem`} className="dw-present-problem">{problem.words}</RefusalLine>}
+              {mine(play.id)?.problem && <RefusalLine id={`${play.id}-present-problem`} className="dw-present-problem">{mine(play.id)!.problem!.words}</RefusalLine>}
               <OnSurface host={slot} room={() => rooms.current.get(play.id) ?? null} play={play.id} at={play.playedAt} className={fading ? ' is-fading' : ''} roomMoved={fading ? (mine(play.id)?.said === LANDED ? 'in-place' : 'fading') : ''} faceRef={(el) => { if (el) faces.current.set(play.id, el); else faces.current.delete(play.id); }}>
                 {pressable ? (
-                  <button type="button" className="dw-present-box" aria-label={BOX_NAME} ref={(el) => { if (el) buttons.current.set(play.id, el); else buttons.current.delete(play.id); }} aria-disabled={busy(play.id) || undefined} aria-describedby={problem?.box === play.id ? `${play.id}-present-problem` : undefined} onPointerEnter={() => warmShake(play)} onFocus={() => warmShake(play)} onClick={() => pressed(play)}>
+                  <button type="button" className="dw-present-box" aria-label={BOX_NAME} ref={(el) => { if (el) buttons.current.set(play.id, el); else buttons.current.delete(play.id); }} aria-disabled={busy(play.id) || undefined} aria-describedby={mine(play.id)?.problem ? `${play.id}-present-problem` : undefined} onPointerEnter={() => warmShake(play)} onFocus={() => warmShake(play)} onClick={() => pressed(play)}>
                     {sprite(!acts ? (denied === play.id && !reduced ? 'shake' : 'rest') : mine(play.id)?.opening === 'hush' ? 'rest' : mine(play.id)?.opening != null ? 'open' : mine(play.id)?.unwrapping === true ? 'shake' : 'rest', mine(play.id)?.opening === 'open' ? () => opened(play) : undefined)}
                   </button>
                 ) : (

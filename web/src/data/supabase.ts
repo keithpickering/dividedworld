@@ -1268,6 +1268,9 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     return said !== null && ((status >= 200 && status < 300) || typeof said['error'] === 'string');
   };
 
+  /** Who hears each press of ONCE as it is made (`onPress`). */
+  const pressListeners = new Set<(press: Unanswered) => void>();
+
   /**
    * One press of an action in ONCE: the body with an id of its own, and, with no answer or a 5xx, the same body marked `again` after each
    * wait. The first answer below 500 is the press's answer. A later try reads the session afresh and is posted only as the account of the
@@ -1279,6 +1282,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     const at = Date.now();
     const late = () => Date.now() - at >= RESEND_WITHIN_MS;
     const request = newRequest();
+    for (const l of [...pressListeners]) l({ request, action, at });
     const first = { ...body, request };
     /* A page closing may not live through a wait, so a keepalive press is sent once. With a known token it takes no await before its fetch, so the request starts within the caller's task. */
     const waits = keepalive ? [] : RESEND_WAITS;
@@ -1756,6 +1760,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
 
   const api: KayfaApi = {
     now: () => Date.now(),
+    onPress(listener) {
+      pressListeners.add(listener);
+      return () => { pressListeners.delete(listener); };
+    },
     session: currentSession,
     onSession(listener) {
       sessionListeners.add(listener);
@@ -2998,7 +3006,11 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     reissueInvite: (invite) => act({ action: 'reissueInvite', invite }, (r) => ({ invite: r['invite'], code: r['code'] })),
 
     async settle({ request, action }: Unanswered): Promise<Answer<Settled>> {
-      const a = await edge('act', { action: 'settle', request }, LOST);
+      if (offline()) return notSent();
+      const got = await send('act', { action: 'settle', request }, await bearer(), false);
+      /* Only the function's own answer is the last word on a press (as `pressOnce` has it): a refused session or a gateway's answer says nothing of it. */
+      if (got === null || (got.status < 500 && (got.status === 401 || !fromAct(got)))) return uncertain();
+      const a = answered(got, LOST, false);
       if (!a.ok) return a;
       if (a.value['did'] === 'nothing') return { ok: true, value: { did: 'nothing' } };
       if (a.value['did'] !== 'landed') return uncertain();

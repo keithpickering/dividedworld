@@ -12,7 +12,7 @@
  * closing the hand does not draw them again, and their clocks stand still, so each keeps the time it had left and nothing is lost to the hand.
  *
  * What a screen reader is told is a region of its own, always drawn and visually hidden (a polite status), apart from the visual list: each toast is
- * announced once, as "line. detail", when it becomes visible. That is on arrival, or for one that arrived while the hand was open, when the hand closes.
+ * announced once, as "line. detail", when it becomes visible, and a notice whose line changes under the same id once more. That is on arrival, or for one that arrived while the hand was open, when the hand closes.
  * Each announcement leaves the region after a couple of seconds, so it does not grow. A toast is a nudge, never a state: it names its way out (its dismiss button, or it fades by
  * itself) and everything it said is on the Alerts page. Only the kinds the player keeps on toast (toast-kinds.ts); every alert still counts.
  *
@@ -207,22 +207,28 @@ export function Toasts({ arrivals, hold, mark, returnFocus, notices = NO_NOTICES
   const behind = useModalOpen() || composing;
   const shown = behind ? alerts : [...alerts, ...notices.map(noticeToast)];
 
-  /* Each toast that has become visible is said once. */
-  const [said, setSaid] = useState<readonly { readonly id: string; readonly text: string }[]>([]);
+  /* Each toast that has become visible is said once, and once more for each new line under its id. */
+  const [said, setSaid] = useState<readonly { readonly key: number; readonly text: string }[]>([]);
+  const nth = useRef(0);
   const told = useRef(new Set<string>());
   const cue = useCue();
   const clears = useRef(new Set<ReturnType<typeof setTimeout>>());
   useEffect(() => {
     if (hold) return;
-    const fresh = shown.filter((t) => !told.current.has(t.id));
+    const fresh = shown.filter((t) => !told.current.has(JSON.stringify([t.id, t.line])));
     if (fresh.length === 0) return;
     /* One note for each toast that shows; `told` keeps a second effect (StrictMode's) from sounding it again. */
-    for (const t of fresh) { remember(told.current, t.id); cue('toast'); }
-    const entries = fresh.map((t) => ({ id: t.id, text: t.detail === '' ? t.line : `${t.line}. ${t.detail}` }));
+    for (const t of fresh) {
+      /* The lines it had before are forgotten, so one it returns to is new again. */
+      for (const k of told.current) if ((JSON.parse(k) as [string])[0] === t.id) told.current.delete(k);
+      remember(told.current, JSON.stringify([t.id, t.line]));
+      cue('toast');
+    }
+    const entries = fresh.map((t) => ({ key: ++nth.current, text: t.detail === '' ? t.line : `${t.line}. ${t.detail}` }));
     setSaid((now) => [...now, ...entries]);
     const timer = setTimeout(() => {
       clears.current.delete(timer);
-      setSaid((now) => now.filter((e) => !entries.some((x) => x.id === e.id)));
+      setSaid((now) => now.filter((e) => !entries.includes(e)));
     }, SAID_MS);
     clears.current.add(timer);
   }, [hold, shown, cue]);
@@ -231,7 +237,7 @@ export function Toasts({ arrivals, hold, mark, returnFocus, notices = NO_NOTICES
   return (
     <>
       <div className="kb-visually-hidden kb-toasts-live" role="status" aria-live="polite" aria-label="New alerts">
-        {said.map((e) => <p key={e.id}>{e.text}</p>)}
+        {said.map((e) => <p key={e.key}>{e.text}</p>)}
       </div>
       <div ref={column} className="kb-toasts">
       <div className="kb-toasts-list" hidden={hold}>

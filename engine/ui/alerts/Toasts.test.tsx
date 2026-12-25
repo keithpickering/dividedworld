@@ -898,4 +898,21 @@ describe('the page\'s own notices', () => {
     expect(text()).toEqual(['your post was quoted', 'One', 'Two']);
     expect(status.textContent).toBe('');
   });
+
+  test('one whose id stays and whose line changes is read out again, and only the new line', async () => {
+    vi.useFakeTimers();
+    const b = backend();
+    const world = kayfa(b);
+    const at = (notices: readonly { id: string; line: string; detail: string }[]) => <RouterProvider><KayfaProvider value={world}><Toasts arrivals={[]} hold={false} notices={notices} /></KayfaProvider></RouterProvider>;
+    const view = render(at([{ id: 'press-1', line: 'No answer', detail: '' }]));
+    const status = screen.getByRole('status', { name: 'New alerts' });
+    expect(status).toHaveTextContent('No answer');
+    /* Changed while the first is still in the region, and again once the region is empty. */
+    view.rerender(at([{ id: 'press-1', line: 'It went through', detail: '' }]));
+    expect(within(status).getByText('It went through')).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(status.textContent).toBe('');
+    view.rerender(at([{ id: 'press-1', line: 'No answer', detail: '' }]));
+    expect(status.textContent).toBe('No answer');
+  });
 });

@@ -3279,6 +3279,12 @@ export interface LogPage {
 }
 
 export interface KayfaApi {
+  /**
+   * Each press of an action in ONCE, handed over synchronously as it is made, before the method's first await, so it can be kept while
+   * it is out. None for a press found offline. The listener is told the press's id, action and time only, and never of another account's
+   * press. Returns a stop.
+   */
+  onPress(listener: (press: Unanswered) => void): () => void;
   /** What came of a press with no answer. An answer that is lost again is an `uncertain` refusal. */
   settle(press: Unanswered): Promise<Answer<Settled>>;
   /**
