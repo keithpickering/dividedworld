@@ -171,7 +171,7 @@ function NewThreadBody({ board, boardId, account }: NewThreadProps & { readonly 
           <>
             <p className="kb-new-thread-as kb-small">Posting as <strong>{hudCharacter.name}</strong></p>
             {bannedUntil !== null && <BannedNote character={hudCharacter} until={bannedUntil} />}
-            <NowPosting region="kb-composer-now-region" name={hudCharacter.name} who={{ as: who.as, changed: swapped }} then="start" />
+            <div className="kb-composer-now-region" role="status"><NowPosting name={hudCharacter.name} who={{ as: who.as, changed: swapped }} then="start" /></div>
             <div className="kb-field">
               <label htmlFor={`${id}-title`}>Title</label>
               <input ref={titleBox} id={`${id}-title`} className="kb-input kb-new-thread-title" value={title} maxLength={settings.titleMaxLength} autoComplete="off" onChange={(e) => setTitle(e.target.value)} />

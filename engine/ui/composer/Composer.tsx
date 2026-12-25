@@ -191,7 +191,7 @@ function ComposerBody({ thread, board, latest, onPosted, ref, account }: Compose
       <p className="kb-composer-as kb-small" id={`composer-as-${thread}`}>Posting as <strong>{hudCharacter.name}</strong></p>
       {bannedUntil !== null && <BannedNote character={hudCharacter} until={bannedUntil} />}
       {bannedUntil === null && lockedUntil !== null && <LockedOutNote character={hudCharacter} until={lockedUntil} />}
-      <NowPosting region="kb-composer-now-region" name={hudCharacter.name} who={who} what="This draft" then="Send" />
+      <div className="kb-composer-now-region" role="status"><NowPosting name={hudCharacter.name} who={who} what="This draft" then="Send" /></div>
       <Editor
         ref={editor}
         label="Your reply"

@@ -227,7 +227,7 @@ function SpinBody({ origin, label: named, at, onClose, draft, onDraft, apology, 
       {apology
         ? <p className="kb-small">Writing an apology to {apology.to} as <strong>{hudCharacter.name}</strong>. It is a public thread, and {apology.to} reads it.</p>
         : <p className="kb-small">Spinning a thread from {named === null ? 'this Act' : <b>{named}</b>} as <strong>{hudCharacter.name}</strong></p>}
-      <NowPosting region="kb-spin-now-region" name={hudCharacter.name} who={who} then={apology ? 'send' : 'spin'} />
+      <div className="kb-spin-now-region" role="status"><NowPosting name={hudCharacter.name} who={who} then={apology ? 'send' : 'spin'} /></div>
       {unread
         ? <p className="kb-small">The boards could not be read. The thread will open where spins open by default.</p>
         : (
