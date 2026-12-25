@@ -23,7 +23,7 @@ export type WrittenKind = (typeof WRITTEN_KINDS)[number];
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
 /** The sub-keys of `ruling`: what landed on the character or the post. */
-export const RULING_SUBS = ['warning', 'ban', 'fallTaken', 'reportJudged', 'reportRefunded', 'appealAnswered', 'appealRefunded', 'grouped', 'threadMoved', 'trophyReversed', 'pollClosed', 'gearGiven', 'letterChosen', 'letterNotChosen', 'letterRefunded', 'reclaimLanded', 'reclaimDropped', 'adopted'] as const;
+export const RULING_SUBS = ['warning', 'ban', 'fallTaken', 'reportJudged', 'reportRefunded', 'appealAnswered', 'appealRefunded', 'grouped', 'threadMoved', 'trophyReversed', 'pollClosed', 'gearGiven', 'letterChosen', 'letterNotChosen', 'letterRefunded', 'reclaimLanded', 'reclaimDropped', 'adopted', 'apologyReturned'] as const;
 export type RulingSub = (typeof RULING_SUBS)[number];
 
 /** The sub-keys of `cardEnded`. A null sub is the caster's own card ended, as first built. */

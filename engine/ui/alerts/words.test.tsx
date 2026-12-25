@@ -618,6 +618,16 @@ describe('a ruling, one line per sub (the rulings design, section 7)', () => {
     expect(said(r('appealAnswered', { act: 'v' }), c([v]))).toMatchObject({ line: "Pipewrench's appeal was reduced", ways: logWay });
     expect(said(r('appealRefunded'), c())).toMatchObject({ line: "Pipewrench's appeal was not heard", detail: 'Its cost was refunded. You can appeal again.' });
   });
+  test('apology returned: not heard, another can be written, and the way is the apology itself', () => {
+    const apology = act('ap', { kind: 'spin', character: 'c1', targetActId: 'mv', thread: 'tSorry', seq: 1, payload: { title: 'Sorry', body: 'So sorry.' } });
+    const sorry = { act: 'ap', thread: 'tSorry', title: 'Sorry' };
+    expect(said(r('apologyReturned', sorry), c([apology]))).toEqual({
+      line: "Pipewrench's apology was not heard", detail: 'You can write another. In Sorry.', ways: [{ text: 'Go to the post', to: '/t/tSorry?page=1#post-1' }], who: 'Pipewrench',
+    });
+    expect(said(r('apologyReturned', { ...sorry, name: null, title: null }), c())).toMatchObject({
+      line: 'Your apology was not heard', detail: 'You can write another.', ways: [{ text: 'Go to the thread', to: '/t/tSorry' }],
+    });
+  });
   /* A conferGroup move as the SQL writes it (0423, system_tick): {kind, params: {character, group}, body}, with `expires_at` only where the move lasts, which a conferGroup does not. */
   const confer = (extra: Record<string, unknown> = {}) => act('mv', { kind: 'move', character: null, seq: null, payload: { kind: 'conferGroup', params: { group: 'tardy', character: 'c1' }, body: 'Done.', ...extra } });
   const groups = (tone: 'punishment' | 'favor') => ({ instance: { cards: [], groups: { ladder: [], conferred: [{ key: 'tardy', name: 'Tardy', tone }] } } as unknown as WordsContext['instance'] });

@@ -1188,7 +1188,7 @@ export interface Bar {
   readonly expiresAt: string | null;
 }
 
-/** One apology a character wrote to a move (`my_apologies`): `pending` until the move's staff member rules, then `accepted` or `rejected`; `returned` when the judgment failed and the next may be written at once. */
+/** One apology a character wrote to a move (`my_apologies`): `pending` until the move's staff member rules, then `accepted` or `rejected`; `returned` when the judgment failed or none came in time, and the next may be written at once. */
 export interface Apology {
   readonly move: Id;
   readonly state: 'pending' | 'accepted' | 'rejected' | 'returned';
@@ -2934,14 +2934,23 @@ export interface ThreadPerson {
   readonly entrance: Id | null;
   /** `entrances([id])`'s `entered`: whether the character has entered. */
   readonly entered: boolean;
+  /** `entrances([id])`'s `returns` (the re-debut, docs/plans/2026-12-21-the-pound-re-debut-plan.md). */
+  readonly returns: readonly Id[];
+  /** `entrances([id])`'s `returning`. */
+  readonly returning: boolean;
 }
 
 /**
  * Where a character entered (`character_entrances`, 0491; docs/plans/2026-12-15-debut-band-design.md, sections 3-4): its first Act of kind post, spin, unmask or announce by creation time, as every reader reads the Act's character
  * (a post under a live author veil is the stand-in's). `entrance` is that Act's id when it is a post or a spin, else null; `entered` is whether there is such an Act, and is always true for a staff character.
  * The same for every caller, and computed from nothing private.
+ *
+ * The re-debut (docs/plans/2026-12-21-the-pound-re-debut-plan.md): an adoption is a `placement` that placed the character, and the character's return after one is its first such Act later than the
+ * adoption and not later than the next, by creation time and then id (so a post under a live author veil is no return). `returns` holds each return that is a post or a spin, oldest first, never the
+ * `entrance`; a return that is an unmask or an announced Turn is in no list. `returning` is true when the character has entered, has been adopted and has no return yet after its latest adoption. A
+ * staff character has `[]` and false.
  */
-export interface Entrance { readonly character: Id; readonly entrance: Id | null; readonly entered: boolean }
+export interface Entrance { readonly character: Id; readonly entrance: Id | null; readonly entered: boolean; readonly returns: readonly Id[]; readonly returning: boolean }
 
 /**
  * What the ORIGIN box draws of a spun thread, carried by the page that holds the thread's first Act (`origin` in thread_page, 0372; docs/plans/2026-11-14-origin-in-page-design.md, section 4):
@@ -3362,7 +3371,7 @@ export interface KayfaApi {
   moveSlots(items: readonly { readonly act: Id | null; readonly slot: Id }[]): Promise<Readonly<Record<Id, MoveSlot>>>;
   /**
    * What was done about a bar on a character the caller plays now, whichever player did it: the apologies made on its move and whether it was appealed (`punishments_now`, 0555, #2467), so a character
-   * adopted out of the Pound reads like any other. An apology whose judgment failed (`returned`) is the caller's own alone (`my_apologies`). Another player's character, or an id that is no one's,
+   * adopted out of the Pound reads like any other. An apology nobody ruled on (`returned`) is the caller's own alone (`my_apologies`). Another player's character, or an id that is no one's,
    * reads none. Rejects when it cannot be read.
    */
   barState(character: Id, move: Id): Promise<BarState>;

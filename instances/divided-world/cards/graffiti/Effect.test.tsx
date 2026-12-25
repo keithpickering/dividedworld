@@ -1122,7 +1122,7 @@ const grouped = (id: string, points: [number, number][], over: Record<string, un
 const EM_PX = 16;
 
 describe('the wash is sent in the groups\' own units', () => {
-  test('a group scaled to half sends its presses at twice the px distance, keyed by draw and group', async () => {
+  test('a group scaled to half sends its presses as far apart in its own ems as at its full size, keyed by draw and group', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const wide = grouped('wide', [[-40, 0], [40, 0]]);
     const { frame, surface } = mount({ author: true, acts: [wide] });
@@ -1138,11 +1138,9 @@ describe('the wash is sent in the groups\' own units', () => {
     expect([cuts[0]!.draw, cuts[0]!.group]).toEqual(['wide', 0]);
     const presses = cuts[0]!.presses;
     expect(presses.length).toBeGreaterThan(10);
-    /* A press every third of the sponge's radius (2 ems), px apart on the screen, and so px / (em * scale) in the group's units. */
-    const stepPx = (2 * EM_PX) / 3;
+    /* A press every third of the sponge's radius, which is 2 of the group's own ems at any scale (issue #2639). */
     const du = presses[1]![0] - presses[0]![0];
-    expect(du).toBeCloseTo(stepPx / (EM_PX * scale), 1);
-    expect(du).toBeGreaterThan((stepPx / EM_PX) * 1.9);
+    expect(du).toBeCloseTo(2 / 3, 1);
     expect(presses[0]![0]).toBeCloseTo((0.3 * BOX.w - 0.5 * BOX.w) / (EM_PX * scale), 1);
     expect(presses[0]![1]).toBeCloseTo(0, 1);
   });

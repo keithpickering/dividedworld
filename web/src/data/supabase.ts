@@ -494,6 +494,8 @@ const toUnread = (v: unknown): number => Math.min(ALERTS_UNREAD_BOUND, Math.max(
 /** character_post_counts' row, or none: a character that has done nothing counts zero. */
 const toCounts = (v: unknown): CharacterCounts => ({ posts: num(isObject(v) ? v['posts'] : 0), spins: num(isObject(v) ? v['spins'] : 0), cards: num(isObject(v) ? v['cards'] : 0) });
 const rowsOf = (v: unknown): Row[] => (Array.isArray(v) ? (v as Row[]) : []);
+/** A list of ids, or [] where the field is absent (a server older than the column). */
+const toIds = (v: unknown): Id[] => (Array.isArray(v) ? v.filter((x): x is Id => typeof x === 'string') : []);
 /** A `job_status` row (snake case) as the engine reads it: `grace` is the `jobGraceMinutes` setting's object, or null. */
 function toJobRow(x: Row): JobRow {
   const g = x['grace'];
@@ -2149,7 +2151,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     async entrances(chars) {
       if (chars.length === 0) return [];
       const rows = await byChunks(chars, async (part) => rowsOf((await read(() => client.rpc('character_entrances', { chars: part }))).data));
-      return rows.map((r): Entrance => ({ character: r['character'] as Id, entrance: typeof r['entrance'] === 'string' ? r['entrance'] : null, entered: r['entered'] === true }));
+      return rows.map((r): Entrance => ({ character: r['character'] as Id, entrance: typeof r['entrance'] === 'string' ? r['entrance'] : null, entered: r['entered'] === true, returns: toIds(r['returns']), returning: r['returning'] === true }));
     },
     async classReveals(chars) {
       if (chars.length === 0) return [];
@@ -2343,7 +2345,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         people: rowsOf(d['people']).map((p): ThreadPerson => ({
           character: toCharacter(p['character'], isObject(p['profile']) ? p['profile'] : undefined), posts: num(p['posts']), standing: num(p['standing']),
           reveals: rowsOf(p['reveals']).map(toClassReveal), turns: rowsOf(p['turns']).map(toTurn), placements: rowsOf(p['placements']).map(toPlacement),
-          entrance: typeof p['entrance'] === 'string' ? p['entrance'] : null, entered: p['entered'] === true,
+          entrance: typeof p['entrance'] === 'string' ? p['entrance'] : null, entered: p['entered'] === true, returns: toIds(p['returns']), returning: p['returning'] === true,
         })),
         visits: rowsOf(d['visits']).map(toVisit),
         plays, counts: rowsOf(d['counts']).map(toCount), surfaces: toSurfaces(d['surfaces']), above, under, cut, kept, faces: Object.fromEntries(rowsOf(d['faces']).map((f) => [f['play'], f['card']])),

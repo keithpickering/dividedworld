@@ -187,7 +187,7 @@ const backoffHeld = (b: unknown): boolean => {
   return strayAt(o, 'pool.backoff') === undefined && typeof o.keep === 'number' && o.keep > 0 && o.keep <= 1;
 };
 function poolRule(v: unknown): string | null {
-  const shape = 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), pitchesWeekly (a whole number from 0 to 7), holdback (from 0 to 0.5), cardRarityMost (common, uncommon, rare or legendary), strengths (a whole number, at least 1, for each of ' + POOL_TRIGGERS.filter((t) => t !== 'chain').join(', ') + ', and optionally chain) sessions (perDay, a whole number from 0 to 8; minutes, least and most, whole, from 10 to 180, the least not above the most; waking, from and to, whole UTC hours from 0 to 23), turns (waitHours, a whole number from 1 to 168; perThread, from 1 to 6; perSession, from perThread to 12), charsPerDay (a whole number from 0 to 20,000,000), readMost (a whole number from 1,000 to 200,000), chatterCron (a five-field cron expression, each field inside its range) and backoff (an object of exactly keep, a number above 0 and at most 1)';
+  const shape = 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), pitchesWeekly (a whole number from 0 to 7), holdback (from 0 to 0.5), cardRarityMost (common, uncommon, rare or legendary), strengths (a whole number, at least 1, for each of ' + POOL_TRIGGERS.filter((t) => t !== 'chain' && t !== 'mentioned').join(', ') + ', and optionally chain and mentioned) sessions (perDay, a whole number from 0 to 8; minutes, least and most, whole, from 10 to 180, the least not above the most; waking, from and to, whole UTC hours from 0 to 23), turns (waitHours, a whole number from 1 to 168; perThread, from 1 to 6; perSession, from perThread to 12), charsPerDay (a whole number from 0 to 20,000,000), readMost (a whole number from 1,000 to 200,000), chatterCron (a five-field cron expression, each field inside its range) and backoff (an object of exactly keep, a number above 0 and at most 1)';
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
   const given = v as Record<string, unknown>;
   const extra = strayAt(given, 'pool');
@@ -207,8 +207,8 @@ function poolRule(v: unknown): string | null {
   const s = strengths as Record<string, unknown>;
   const stray = strayAt(s, 'pool.strengths');
   if (stray !== undefined) return `${shape}; "strengths.${stray}" is not a trigger`;
-  // `chain` is held only where it is set; every other trigger's strength is required.
-  for (const t of POOL_TRIGGERS) if ((t !== 'chain' || s[t] !== undefined) && !isWhole(s[t], 1)) return `${shape}; "strengths.${t}" is not`;
+  // `mentioned` and `chain` are held only where they are set; every other trigger's strength is required.
+  for (const t of POOL_TRIGGERS) if (((t !== 'mentioned' && t !== 'chain') || s[t] !== undefined) && !isWhole(s[t], 1)) return `${shape}; "strengths.${t}" is not`;
   return null;
 }
 
@@ -273,16 +273,19 @@ function warnBarRule(v: unknown): string | null {
 }
 
 /**
- * The member groups' settings (`Settings.apology`): exactly the fields of ApologySettings, each a whole number, at least 1. Mirrors `setting_apology` in
- * supabase/migrations/0130_bars_apologies.sql, and supabase/tests/0079-settings-held.sql lists its poisons and goods.
+ * The member groups' settings (`Settings.apology`): exactly the fields of ApologySettings, each a whole number, at least 1; apologyStaleHours may be left out and is
+ * at most 720. Mirrors `setting_apology` in supabase/migrations/0580_apology_return.sql, and supabase/tests/0079-settings-held.sql lists its poisons and goods.
  */
 const APOLOGY_KEYS = ['apologyEveryHours', 'apologyJudgeBatch', 'apologyRulingMaxWords'] as const;
+const APOLOGY_STALE_MOST = 720;
 function apologyRule(v: unknown): string | null {
-  const shape = 'an object giving apologyEveryHours (the hours between a character\'s apologies to one move), apologyJudgeBatch (the most apologies one run of the judge hears) and apologyRulingMaxWords (the most words of a ruling), each a whole number, at least 1';
+  const shape = 'an object giving apologyEveryHours (the hours between a character\'s apologies to one move), apologyJudgeBatch (the most apologies one run of the judge hears) and apologyRulingMaxWords (the most words of a ruling), each a whole number, at least 1, and optionally apologyStaleHours (the hours an apology waits for a ruling before the tick hands it back), a whole number from 1 to 720';
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
   const extra = strayAt(v as Record<string, unknown>, 'apology');
   if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
   for (const k of APOLOGY_KEYS) if (!isWhole((v as Record<string, unknown>)[k], 1)) return `${shape}; "${k}" is not`;
+  const stale = (v as Record<string, unknown>).apologyStaleHours;
+  if (stale !== undefined && !(isWhole(stale, 1) && stale <= APOLOGY_STALE_MOST)) return `${shape}; "apologyStaleHours" is not`;
   return null;
 }
 
@@ -480,7 +483,7 @@ export const SETTING_FIELDS: { readonly [path: string]: readonly string[] } = {
   'modBots.cap': ['punishments', 'days'],
   warnBar: ['size', 'bands', 'decay', 'banDays'],
   'warnBar.bands': WARN_BAR_BANDS,
-  apology: APOLOGY_KEYS,
+  apology: [...APOLOGY_KEYS, 'apologyStaleHours'],
   owedLines: Object.keys(OWED_LINES_BOUNDS),
   staffRequests: STAFF_REQUESTS_KEYS,
   conduct: CONDUCT_KEYS,

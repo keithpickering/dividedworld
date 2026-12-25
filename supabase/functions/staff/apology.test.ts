@@ -20,7 +20,7 @@ const row = (apology: number, staff = MON) => ({
   line: 'Ann was made Pariah on Games.', title: null, body: 'I am sorry I bumped.', created_at: '2026-11-07T09:00:00Z',
 });
 
-function fakeDb(rows: ReturnType<typeof row>[], opts: { failOn?: string; enabled?: boolean; offices?: Record<string, string | null> } = {}) {
+function fakeDb(rows: ReturnType<typeof row>[], opts: { failOn?: string; enabled?: boolean; offices?: Record<string, string | null>; settled?: Record<number, string> } = {}) {
   const calls: { fn: string; args: Record<string, any> }[] = [];
   const db: Db = {
     async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
@@ -31,7 +31,10 @@ function fakeDb(rows: ReturnType<typeof row>[], opts: { failOn?: string; enabled
         case 'pending_apologies': return rows as T;
         case 'mod_standing': return { office: (opts.offices ?? { [BOSS]: 'boss', [MON]: 'mod' })[String(args.staff)] ?? null, allowance: 0, order: null, beat: [] } as T;
         case 'record_staff_call': return { recorded: true } as T;
-        case 'rule_apology': return { state: args.verdict } as T;
+        case 'rule_apology': {
+          const stands = opts.settled?.[args.in_apology as number];
+          return (stands === undefined ? { apology: args.in_apology, state: args.verdict, ruling_act: null } : { apology: args.in_apology, state: stands, ruling_act: null, already: true }) as T;
+        }
         default: throw new Error(`unexpected ${fn}`);
       }
     },
@@ -120,6 +123,25 @@ test('a staff key not on the roster returns the apology without a call', async (
   await runApologies(d.db, m.models, dividedWorld);
   assert.equal(m.chats.length, 0);
   assert.deepEqual(ruled(d), [{ in_apology: 6, verdict: 'returned', ruling: '' }]);
+});
+
+test('an apology settled while it was judged is recorded as it stands, and why, and the run goes on (#2616)', async () => {
+  const d = fakeDb([row(1), row(2), row(3)], { settled: { 1: 'returned', 2: 'accepted' } });
+  const out = await runApologies(d.db, fakeModels(() => ({ verdict: 'rejected', ruling: 'No.' })).models, dividedWorld);
+  assert.deepEqual(ruled(d).map((r) => [r.in_apology, r.verdict]), [[1, 'rejected'], [2, 'rejected'], [3, 'rejected']]);
+  assert.deepEqual(out.status === 'ok' && out.apologies.map((a) => [a.apology, a.status, a.why]), [
+    [1, 'returned', 'the apology was already settled'], [2, 'accepted', 'the apology was already settled'], [3, 'rejected', undefined],
+  ]);
+});
+
+test('the run\'s own returns are recorded as the apology stands too: a failed judgment, and a judge not on the roster (#2616)', async () => {
+  const d = fakeDb([row(1), row(2, 'nobody'), row(3), row(4, 'nobody')], { settled: { 1: 'accepted', 2: 'rejected' } });
+  const out = await runApologies(d.db, fakeModels(() => new Error('boom')).models, dividedWorld);
+  assert.deepEqual(ruled(d).map((r) => r.verdict), ['returned', 'returned', 'returned', 'returned']);
+  assert.deepEqual(out.status === 'ok' && out.apologies.map((a) => [a.apology, a.status, a.why]), [
+    [1, 'accepted', 'the apology was already settled'], [2, 'rejected', 'the apology was already settled'],
+    [3, 'returned', 'the call failed: boom'], [4, 'returned', 'the judge is not on the roster'],
+  ]);
 });
 
 test('a database error is thrown at once, and a ledger failure stops the run', async () => {

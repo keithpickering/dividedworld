@@ -42,6 +42,10 @@ export interface PostbitPerson extends Statement {
   readonly entrance?: Id | null;
   /** Whether the character has entered (`ThreadPerson.entered`). */
   readonly entered?: boolean;
+  /** The posts and spins the character returned by after an adoption (`ThreadPerson.returns`): the debut band is drawn before each as a re-debut. Not drawn by the postbit, as `returning` is not. */
+  readonly returns?: readonly Id[];
+  /** Whether the character's next post is such a return (`ThreadPerson.returning`). */
+  readonly returning?: boolean;
 }
 
 export type PostbitLayout = 'side' | 'stacked';

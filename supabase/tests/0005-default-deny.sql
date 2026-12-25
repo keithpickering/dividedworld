@@ -207,6 +207,8 @@ declare
                            'spin_board(uuid)', 'spin_places(uuid,uuid)',
                            -- Who has entered, and where (0491): thread_page is a security invoker and asks it as the signed-in player; it reads characters_public and acts_public alone, so it answers what both already show every reader.
                            'character_entrances(uuid[])',
+                           -- One character's returns after its adoptions (0590): character_entrances, a security invoker, asks it as the signed-in player; a definer for the give_ups it reads from acts, it answers the ids of public Acts, the same for every caller.
+                           'character_returns(uuid,uuid)',
                            -- What a move is now (0493): thread_page, a security invoker, asks it as the signed-in player; a definer for open_moves' stored count alone, it answers public Acts of staff characters and a public count, the same for every caller.
                            'moves_now(uuid[])',
                            -- The jobs' health (0450): job_status() is the schedule, the active flag, the first and last good run and the grace of each kayfabb- job, the same for every caller and readable by a visitor; admin_jobs() adds pg_cron's last run and whether two Vault secrets exist (never a value) and refuses anyone who is not an admin.

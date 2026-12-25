@@ -305,7 +305,7 @@ export const ActArticle = memo(function ActArticle({ act: read, person: readPers
   const move = act.kind === 'move' ? moves?.get(act.id) : undefined;
   return (
     <>
-      {(act.kind === 'post' || act.kind === 'spin') && person?.entrance === act.id && <DebutBand act={act} person={person} />}
+      {(act.kind === 'post' || act.kind === 'spin') && (person?.entrance === act.id || person?.returns?.includes(act.id)) && <DebutBand act={act} person={person} again={person.entrance !== act.id} />}
       {move && <MoveRow act={act} move={move} />}
       <PostArticle act={act} person={person} own={own} layout={layout} slid={slid} />
       {nested && <PostArticle act={nested.act} person={nestedPerson} own={nestedPerson} layout={layout} slid={false} cut={cut} />}
@@ -314,17 +314,17 @@ export const ActArticle = memo(function ActArticle({ act: read, person: readPers
 });
 
 /**
- * A character's first post makes an entrance: the debut band (the debut band design, section 4) is a row of its own in the thread's list, before the post's article. It is the Act's own place in the
+ * A character's first post makes an entrance, and so does an adopted character's first post for its new player (`again`, the re-debut; the Pound design, section 9): the debut band (the debut band design, section 4) is a row of its own in the thread's list, before the post's article. It is the Act's own place in the
  * thread and no Act of its own: no article, no number, no reactions (the post's are under the post), and its id is the post's, which no other band uses, so a band drawn again is the same band.
  * The row holds the band alone, drawn past the frame as a reveal's is (thread.css); its one sentence for a screen reader is the face's.
  */
-function DebutBand({ act, person }: { readonly act: Act; readonly person: PostbitPerson | undefined }) {
+function DebutBand({ act, person, again }: { readonly act: Act; readonly person: PostbitPerson | undefined; readonly again: boolean }) {
   const { thread, perPage, faceOf } = useThread();
   const { api, ui, instance } = useKayfa();
   const narrow = useNarrow();
   const name = nameOf(act, person, ui.copy.staffWord);
   const className = useCallback((key: string) => instance.classes.find((c) => c.key === key)?.name ?? key, [instance.classes]);
-  const card = useMemo(() => debutCard(name), [name]);
+  const card = useMemo(() => debutCard(name, again), [name, again]);
   const seq = act.seq!;
   return (
     <div className="kb-act kb-act-debut" data-kb-event="" data-kb-debut="">

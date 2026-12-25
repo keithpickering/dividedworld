@@ -90,7 +90,9 @@ const rulings: World = (fake, instance) => {
   const appeal = seed.appeal(pipewrench, warning, 'I did nothing wrong.', { at: utc(2, 9, 12) });
   mine('ruling', 'appealAnswered', seed.ruling(appeal, mod, 'reduced', { at: utc(2, 9, 13) }), pipewrench, 25);
   mine('ruling', 'appealRefunded', seed.appeal(pipewrench, warning, 'Please hear this one.', { at: utc(2, 9, 14) }), pipewrench, 26);
-  mine('ruling', 'grouped', seed.groupMove('boss', { character: hooligan, group: punishment.key, at: utc(2, 9, 15) }), hooligan, 27);
+  const barred = seed.groupMove('boss', { character: hooligan, group: punishment.key, at: utc(2, 9, 15) });
+  mine('ruling', 'grouped', barred, hooligan, 27);
+  mine('ruling', 'apologyReturned', seed.apology(hooligan, barred, 'returned', { at: utc(2, 9, 16) }), hooligan, 32);
   seed.board('crafts', 'Crafts');
   mine('ruling', 'threadMoved', seed.move('boss', { board: 'general', name: 'Crafts', lasting: { kind: 'moveThread', params: { thread: ink.thread, board: 'crafts' } }, at: utc(2, 9, 16) }), spritey, 28);
   mine('ruling', 'trophyReversed', ink.act, hooligan, 29);
