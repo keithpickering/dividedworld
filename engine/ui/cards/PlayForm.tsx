@@ -66,7 +66,7 @@ import { effectCards, livePlays, readEffects, stackPlays, usePlays } from './pla
 import { usePostVersion } from './tails.ts';
 import { RewindPoints } from './RewindPoints.tsx';
 import { useStill } from './still.ts';
-import { adoptHeld, asItFits, clearLanded, clearLeft, holds, isKept, keepLeft, leftKey, readLeft, sameSettings, saysOf, type LeftForm, type PlayNote } from './left-form.ts';
+import { adoptHeld, asItFits, clearLanded, clearLeft, holds, isKept, keepLeft, leftKey, letGo, readLeft, sameSettings, saysOf, type LeftForm, type PlayNote } from './left-form.ts';
 import { backWords, didNot, full, KEPT, noAnswer, SAFE, SECOND, sentences, went, whereOf, type PlayFailure } from './left-words.ts';
 import type { PlayTarget } from './play.tsx';
 import { conditionWords, countOf, fieldOfRefusal, noConditions, SetConditions, whenOf, type ConditionsDraft, type Field, type Problems } from './SetConditions.tsx';
@@ -172,7 +172,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   useEffect(() => {
     const own = signedIn.session.account;
     if (own === null) return;
-    for (const p of adopted) { const { held: _, ...note } = p.note as PlayNote; pressStore.renote(own, p, note); }
+    for (const p of adopted) pressStore.renote(own, p, letGo(p.note));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the form opens
   }, []);
   /* Whether what was kept stands in the form: from the opening until the player clears it. */
@@ -579,7 +579,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     const form: LeftForm = { ...holdingNow.current, faceDown: setting };
     const says = saysOf(form);
     const was = following.current?.key === key ? following.current.says : null;
-    if (was !== null && (readLeft(key) === null || (left() && !isKept(key, was)))) return { key, says, kept: readLeft(key) !== null };
+    if (was !== null && (readLeft(key) === null || (left() && !isKept(key, was)))) return { key, says, kept: isKept(key, was) };
     const kept = keepLeft(key, form, was ?? undefined);
     following.current = kept ? { key, mask: by, says } : holds(form) ? null : { key, mask: by, says: null };
     return { key, says, kept };
@@ -641,7 +641,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     setLossHere(true);
     const held = keep(by);
     /* A draft holds the words now. */
-    if (held.kept) { const { held: _, ...note } = press.note as PlayNote; pressStore.renote(account!, press, note); }
+    if (held.kept) pressStore.renote(account!, press, letGo(press.note));
     /* Left, the card is put down: the play may be there, and the page now asks after it. */
     if (left()) { onSpent?.(); untold({ how: 'unanswered' }, held, press.press.request); }
   };
@@ -729,7 +729,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       if (before.length > 0 && !await askFirst(before, by)) return;
       const there = readLeft(key);
       /* The press holds the words only while no draft does, so a page closed before the answer loses nothing. */
-      const note: PlayNote = { card, where: whereOf(target), says, ...(holds(words) && !(there && saysOf(there) === says) ? { held: words } : {}) };
+      const note: PlayNote = { card, says, ...(holds(words) && !(there && saysOf(there) === says) ? { held: words } : {}) };
       const { answer, kept: press } = await pressStore.make(account, { kind: 'play', about: key, said: saidNow, note }, async () => (beyond
         ? how === 'use' ? await api.useCard(card, hud.id, beyond.target, config ?? {}, message, beyond.reach, post?.id)
           : await api.playCard(card, hud.id, beyond.target, config ?? {}, message, beyond.reach, post?.id, undefined, undefined, boardThread?.id)
@@ -768,7 +768,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     shownPresses.current.delete(k.press.request);
     const note = k.note as PlayNote;
     const by = maskNow!;
-    if (came === 'old') { adoptHeld(k.about, k); return 'quiet'; }
+    if (came === 'old') return 'quiet';
     if (came === 'nothing') { setTold('nothing'); keep(by); return 'quiet'; }
     const act = value as Act;
     if (k.said === saidNow) {

@@ -117,7 +117,9 @@ function createPresses(api: KayfaApi): Presses {
 
   const genOf = (account: Id) => gens.get(account) ?? 0;
   const changed = () => { version += 1; for (const fn of [...subscribers]) fn(); };
-  const tell = (outcome: Outcome) => { for (const fn of [...(listeners.get(outcome.kept.kind) ?? [])]) fn(outcome); };
+  /* A listener that fails is reported, and stops neither the others nor the asking. */
+  const tell = (outcome: Outcome) => { for (const fn of [...(listeners.get(outcome.kept.kind) ?? [])]) try { fn(outcome); } catch (e) { globalThis.reportError(e); } };
+  const heardBy = (kind: string) => (listeners.get(kind)?.size ?? 0) > 0;
 
   /* The device's entry wins, since another tab may have changed its note; this page's own stays where the device has none or refused it. */
   function held(account: Id): Map<string, Kept> {
@@ -136,9 +138,21 @@ function createPresses(api: KayfaApi): Presses {
     own.set(account, all.set(kept.press.request, { kept, saved, everSaved: saved || before?.everSaved === true }));
   }
 
-  function drop(account: Id, request: string): void {
+  /* What this page now holds of a press. Gone from the device since it was written, another tab settled it: it is not written back, and this page still asks. */
+  function change(account: Id, kept: Kept): void {
+    const { request } = kept.press;
+    const mine = own.get(account)?.get(request);
+    if (mine?.everSaved && !onDevice(account).has(request)) own.get(account)!.set(request, { kept, saved: false, everSaved: true });
+    else if (mine) keep(account, kept);
+    else write(account, kept);
+  }
+
+  /* Answers whether this is the first to drop it: no other tab has. */
+  function drop(account: Id, request: string): boolean {
+    const first = onDevice(account).has(request) || own.get(account)?.get(request)?.everSaved === false;
     erase(account, request);
     own.get(account)?.delete(request);
+    return first;
   }
 
   function unanswered(account: Id, kind: string | null, about?: string, opts?: { readonly any?: boolean }): Kept[] {
@@ -148,10 +162,9 @@ function createPresses(api: KayfaApi): Presses {
     for (const [request, kept] of held(account)) {
       if (now - kept.press.at > OLD_MS) {
         /* Dropped only where someone can be told, so the words kept with it are not lost unheard. Told later: this may be a render. */
-        if (!listeners.get(kept.kind)?.size || sending.has(request)) continue;
+        if (!heardBy(kept.kind) || sending.has(request)) continue;
         const gen = genOf(account);
-        const first = onDevice(account).has(request) || own.get(account)?.get(request)?.everSaved === false;
-        drop(account, request);
+        const first = drop(account, request);
         queueMicrotask(() => {
           if (gen !== genOf(account)) return;
           tell({ kept, came: 'old', value: undefined, first });
@@ -166,7 +179,8 @@ function createPresses(api: KayfaApi): Presses {
     return found.sort((a, b) => a.press.at - b.press.at);
   }
 
-  function settle(account: Id, kept: Kept): Promise<Answer<Settled>> {
+  /* `asking` is the page's own asking, which nobody but a listener hears: with none left when the answer comes, the press stays for the next one. */
+  function settle(account: Id, kept: Kept, asking = false): Promise<Answer<Settled>> {
     if (gone.has(account)) return Promise.resolve(lost());
     const request = kept.press.request;
     const id = `${account} ${request}`;
@@ -178,10 +192,9 @@ function createPresses(api: KayfaApi): Presses {
       let answer: Answer<Settled>;
       try { answer = await api.settle(kept.press); } catch { answer = lost(); }
       if (gen !== genOf(account)) return lost();
-      if (!answer.ok) return answer;
+      if (!answer.ok || (asking && !heardBy(kept.kind))) return answer;
       const now = held(account).get(request);
-      const first = onDevice(account).has(request) || own.get(account)?.get(request)?.everSaved === false;
-      drop(account, request);
+      const first = drop(account, request);
       /* One telling for each press: a second settling of it here says nothing new. */
       if (!told.has(id)) {
         told.add(id);
@@ -195,7 +208,7 @@ function createPresses(api: KayfaApi): Presses {
     return asked;
   }
 
-  const listened = (account: Id, opts?: { readonly any?: boolean }) => unanswered(account, null, undefined, opts).filter((k) => listeners.get(k.kind)?.size);
+  const listened = (account: Id, opts?: { readonly any?: boolean }) => unanswered(account, null, undefined, opts).filter((k) => heardBy(k.kind));
 
   function arm(account: Id, asking: Asking): void {
     if (asking.timer !== null) clearTimeout(asking.timer);
@@ -224,7 +237,7 @@ function createPresses(api: KayfaApi): Presses {
       const free = (last.get(`${account} ${request}`) ?? -Infinity) + AGAIN_MS;
       if (clock() < free) { asking.later.set(request, free); continue; }
       const events = asking.events;
-      const answer = await settle(account, next);
+      const answer = await settle(account, next, true);
       if (!answer.ok && (answer.uncertain || answer.notSent) && events === asking.events) asking.wanted.clear();
     }
     asking.running = false;
@@ -272,25 +285,19 @@ function createPresses(api: KayfaApi): Presses {
       if (press) {
         const before = held(account).get(press.request);
         kept = { ...(before ?? what), press, out: false };
-        const mine = own.get(account)?.get(press.request);
-        /* Gone from the device since it was written: another tab settled it, so it is not written back; this page still asks. */
-        if (mine?.everSaved && !onDevice(account).has(press.request)) own.get(account)!.set(press.request, { kept, saved: false, everSaved: true });
+        if (own.get(account)?.has(press.request)) change(account, kept);
         else keep(account, kept);
       }
       changed();
       return { answer, kept };
     },
     unanswered,
-    settle,
+    settle: (account, kept) => settle(account, kept),
     renote(account, kept, note) {
       const request = kept.press.request;
       const now = gone.has(account) ? undefined : held(account).get(request);
       if (!now) return;
-      const next = { ...now, note };
-      const mine = own.get(account)?.get(request);
-      if (mine?.everSaved && !onDevice(account).has(request)) own.get(account)!.set(request, { kept: next, saved: false, everSaved: true });
-      else if (mine) keep(account, next);
-      else write(account, next);
+      change(account, { ...now, note });
       changed();
     },
     listen(kind, fn) {

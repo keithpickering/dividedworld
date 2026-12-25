@@ -269,6 +269,8 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     });
     const holdsThem = () => isKept(kept.about, note.says);
     const failure: PlayFailure | null = came === 'old' ? null : caught ? { how: 'caught' } : { how: came };
+    /* Words the press alone still holds, of a page that was closed or a form that was left, are kept as any others. */
+    if (came !== 'landed' || caught) adoptHeld(kept.about, kept);
     /* The form asking after it by its own Play does the rest itself. */
     const saying = asking.current.get(kept.press.request);
     if (saying !== undefined) { say(saying === kept.said ? null : failure, holdsThem(), true); return; }
@@ -278,8 +280,6 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
       say(how === 'through' ? { how: 'landed' } : null, false);
       return;
     }
-    /* Words the press still holds are a draft's from here. */
-    if (came !== 'landed' || caught) adoptHeld(kept.about, kept);
     if (came === 'landed' && !caught) {
       if (first && clearLanded(kept.about, note.says, presses(api).unanswered(owner, 'play', kept.about, { any: true }))) {
         unkept(kept.about);

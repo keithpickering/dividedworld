@@ -135,13 +135,17 @@ export function keepLeft(key: string, form: LeftForm, was: string = saysOf(form)
   if (!holds(form)) return false;
   const says = saysOf(form);
   const all = readAll(key);
-  const mine = all.filter((f) => [was, says].includes(saysOf(f)));
-  const next = { ...form, at: Math.max(form.at ?? 0, ...mine.map((f) => f.at ?? 0)), unheard: [...new Set([...mine.flatMap((f) => f.unheard), ...form.unheard])] };
-  return writeAll(key, [next, ...all.filter((f) => !mine.includes(f))].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)));
+  /* One alone: words changed until they say the same as others that wait are still apart from those. */
+  const mine = all.find((f) => saysOf(f) === was) ?? all.find((f) => saysOf(f) === says);
+  const next = { ...form, at: Math.max(form.at ?? 0, mine?.at ?? 0), unheard: [...new Set([...(mine?.unheard ?? []), ...form.unheard])] };
+  return writeAll(key, [next, ...all.filter((f) => f !== mine)].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)));
 }
 
-/** The owner's own data on a play's press (data/unanswered.ts): the card, the target as the screen names it, what was filled in (`saysOf`), and the words while no draft holds them. */
-export interface PlayNote { readonly card: string; readonly where: string; readonly says: string; readonly held?: LeftForm }
+/** The owner's own data on a play's press (data/unanswered.ts): the card, what was filled in (`saysOf`), and the words while no draft holds them. */
+export interface PlayNote { readonly card: string; readonly says: string; readonly held?: LeftForm }
+
+/** A press's note without the words, which are kept as a draft's now. */
+export const letGo = (note: unknown): PlayNote => { const { held: _, ...rest } = note as PlayNote; return rest; };
 
 /** A play saying `says` landed: what is kept that says the same is cleared, unless an unanswered press still carries those words. True where there was any. */
 export const clearLanded = (key: string, says: string, unanswered: readonly { readonly note: unknown }[]): boolean =>

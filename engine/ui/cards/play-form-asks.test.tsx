@@ -482,6 +482,30 @@ describe('an older play refused after a newer one', () => {
   });
 });
 
+describe('a press another tab was closed on, with a form of the same open here', () => {
+  test.each([['the page asks by itself', false], ['the form asks by its own Play', true]] as const)('its words are kept when it did not land: %s', async (_how, pressed) => {
+    const { p, form } = await lost(false, 'words here');
+    const k = entries()[0]!;
+    const entry = JSON.parse(localStorage.getItem(k)!);
+    const says = JSON.stringify({ message: 'words there' });
+    const held = { ...readLeft(key(p))!, message: 'words there', at: 1 };
+    await act(async () => {
+      localStorage.setItem(`${k}-tab`, JSON.stringify({ ...entry, said: says, note: { ...entry.note, says, held }, press: { ...entry.press, request: `${entry.press.request}-tab`, at: entry.press.at - 60_000 }, out: true }));
+      window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    });
+    if (pressed) { await click(p, form); await closed(); } else { await online(); await online(); await shut(p); }
+    const next = await open(p, 'note', 'theirs');
+    if (!pressed) {
+      expect(message(next)).toHaveValue('words here');
+      await p.user.click(next.getByRole('button', { name: 'Clear' }));
+      await shut(p);
+      await open(p, 'note', 'theirs');
+    }
+    expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveValue('words there');
+    expect(entries()).toEqual([]);
+  });
+});
+
 describe('two refused plays that were out together', () => {
   /** Both forms left with their plays out: `refuse(n)` answers one. */
   async function twoOut() {
@@ -513,6 +537,23 @@ describe('two refused plays that were out together', () => {
     await click(p, next);
     await closed();
     expect(message(await open(p, 'note', 'theirs'))).toHaveValue('');
+  });
+
+  test('played again and cleared while that play is out: its notice does not say they are kept, though others are', async () => {
+    const { p, refuse } = await twoOut();
+    await refuse(0);
+    await refuse(1);
+    let answer!: (a: Answer<Act>) => void;
+    vi.spyOn(p.fake, 'playCard').mockImplementationOnce((() => new Promise((r) => { answer = r as typeof answer; })) as never);
+    await click(p, await open(p, 'note', 'theirs'));
+    await shut(p);
+    const form = await open(p, 'note', 'theirs');
+    await p.user.click(form.getByRole('button', { name: 'Clear' }));
+    await shut(p);
+    await act(async () => { answer({ ok: false, error: 'the server says no' }); });
+    await settle();
+    expect(notices()).toEqual([refused(true), refused(false), refused(false)]);
+    expect(draft(p)).toBe('words one');
   });
 
   test('words another tab cleared, changed here: what waited under them is still kept', async () => {

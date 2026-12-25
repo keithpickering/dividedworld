@@ -132,6 +132,12 @@ describe('words of more than one play on one key', () => {
     keepLeft('k', said('b', 1));
     expect(all()).toEqual(['a!', 'b']);
   });
+  test('a change that passes through other words that wait does not take them', () => {
+    for (const [m, at] of [['lol', 1], ['lol get', 2]] as const) keepLeft('k', said(m, at));
+    keepLeft('k', said('lol', 3), saysOf(said('lol get')));
+    keepLeft('k', said('lol nice', 4), saysOf(said('lol')));
+    expect(all()).toEqual(['lol nice', 'lol']);
+  });
   test('words with no time go under any that have one, and nothing filled in is not kept', () => {
     keepLeft('k', said('new', 5));
     keepLeft('k', said('old'));
@@ -140,7 +146,7 @@ describe('words of more than one play on one key', () => {
   });
   test('a play that landed takes its words from under the draft too, unless another press still carries them', () => {
     for (const [m, at] of [['a', 1], ['b', 2]] as const) keepLeft('k', said(m, at));
-    const note = { card: 'x', where: 'y', says: saysOf(said('a')) };
+    const note = { card: 'x', says: saysOf(said('a')) };
     expect(clearLanded('k', note.says, [{ note }])).toBe(false);
     expect(clearLanded('k', note.says, [])).toBe(true);
     expect(clearLanded('k', note.says, [])).toBe(false);

@@ -573,3 +573,50 @@ describe('the fake hands over each press', () => {
     expect(got).toEqual([]);
   });
 });
+
+describe('what came of a press, when what would say it is gone or fails', () => {
+  it('found by the page asking, with nobody left to hear: the press stays, and the next to listen is told', async () => {
+    const w = world();
+    const store = presses(w.fake);
+    await lose(w, false);
+    store.on(w.me);
+    const out = hold();
+    const real = w.fake.settle.bind(w.fake);
+    vi.spyOn(w.fake, 'settle').mockImplementationOnce(async (press) => { await out.p; return real(press); });
+    const stop = store.listen('reply', () => {});
+    await tick();
+    stop();
+    out.free(lost);
+    await tick();
+    expect(listed(w.fake, w.me)).toEqual(['hello']);
+    const next = heard();
+    store.listen('reply', next.hear);
+    await tick(6_000);
+    expect(next.got.map((o) => [o.kept.note, o.came])).toEqual([[{ words: 'hello' }, 'nothing']]);
+    expect(stored()).toEqual([]);
+  });
+
+  it('settled by a caller of its own, with nobody listening: the caller has the answer, and the press is gone', async () => {
+    const w = world();
+    const kept = await lose(w, false);
+    expect(await presses(w.fake).settle(w.me, kept)).toMatchObject({ ok: true, value: { did: 'nothing' } });
+    expect(stored()).toEqual([]);
+  });
+
+  it('a listener that throws stops neither the others nor the asking', async () => {
+    const w = world();
+    const store = presses(w.fake);
+    await lose(w, false, 'one');
+    await lose(w, false, 'two');
+    store.on(w.me);
+    const failed: unknown[] = [];
+    vi.stubGlobal('reportError', (e: unknown) => { failed.push(e); });
+    const ears = heard();
+    store.listen('reply', () => { throw new Error('a fault'); });
+    store.listen('reply', ears.hear);
+    await tick(6_000);
+    vi.unstubAllGlobals();
+    expect(ears.got.map((o) => o.kept.said)).toEqual(['one', 'two']);
+    expect(failed).toHaveLength(2);
+  });
+});
