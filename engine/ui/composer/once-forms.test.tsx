@@ -287,6 +287,27 @@ describe.each([EDIT, SPIN, START])('$name', (k) => {
     expect(readDraft(k.draft(s))).toBeNull();
   });
 
+  test('a press too old to ask after is said nothing of, though its words are kept: it may have landed', async () => {
+    const s = await setup(k);
+    await lose(k, s, true);
+    cleanup();
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now + 7 * 86_400_000);
+    k.show(s, s.fake);
+    await k.open(s.user);
+    await waitFor(() => expect(pressKeys()).toEqual([]));
+    await waitFor(() => expect(line(k)).toBeEmptyDOMElement());
+    expect(box(k)).toHaveValue(`${k.blank} more`);
+    /* The same with the words changed, the form closed and opened once more. */
+    await s.user.type(box(k), '!');
+    cleanup();
+    k.show(s, s.fake);
+    await k.open(s.user);
+    await idle();
+    expect(box(k)).toHaveValue(`${k.blank} more!`);
+    expect(line(k)).toBeEmptyDOMElement();
+  });
+
   test('closed after a refusal, the words are thrown away, the device\'s draft too', async () => {
     const s = await setup(k);
     vi.spyOn(s.fake, k.write).mockResolvedValueOnce({ ok: false, error: 'this thread is locked' });
@@ -426,6 +447,17 @@ describe('an edit', () => {
 });
 
 describe('a spun thread', () => {
+  test('words emptied and typed again while its press is unanswered, then emptied and closed, do not come back', async () => {
+    const s = await setup(SPIN);
+    await lose(SPIN, s, false);
+    await s.user.clear(box(SPIN));
+    await s.user.type(box(SPIN), 'xy');
+    await s.user.clear(box(SPIN));
+    await SPIN.close(s.user);
+    await SPIN.open(s.user);
+    expect(box(SPIN)).toHaveValue('');
+  });
+
   test('left with Cancel while out, lands: the draft is gone, nobody is moved, and the form opens empty', async () => {
     const k = SPIN;
     const s = await setup(k);

@@ -29,7 +29,7 @@ import { BarredNote, useBar } from './BarredNote.tsx';
 import { useBannedUntil } from './ban.ts';
 import { LockedOutNote } from './LockedOutNote.tsx';
 import { useLockedOutUntil } from './lockout.ts';
-import { draftKey, readDraft, useWhoPosts, writeDraft } from './draft.ts';
+import { draftKey, marked, markOf, readDraft, useWhoPosts, writeDraft } from './draft.ts';
 import { onceLine } from './once-words.ts';
 import { PollEditor, problemOf, samePoll } from '../polls/PollDraft.tsx';
 import type { PollDraft } from '../data/api.ts';
@@ -118,11 +118,11 @@ function ComposerBody({ thread, board, latest, onPosted, ref, account }: Compose
     onPosted(act, !how.quiet && pressedNow.current, how.quiet);
   };
   const once = useOnce<Act>({
-    api, account, about: `reply:${thread}`, barred, second: kept?.second === true, refused: setRefusal, landed, onScreen: boxShown,
+    api, account, about: `reply:${thread}`, barred, mark: markOf(kept), refused: setRefusal, landed, onScreen: boxShown,
     said: blank && !poll ? null : JSON.stringify([hud, text, poll]),
   });
-  const { adopt: adoptSecond } = once;
-  useEffect(() => { writeDraft(key, { text, as, ...(poll ? { poll } : {}), ...(once.say === 'second' ? { second: true as const } : {}) }); }, [key, text, as, poll, once.say]);
+  const { adopt: adoptMark } = once;
+  useEffect(() => { writeDraft(key, { text, as, ...(poll ? { poll } : {}), ...marked(once.mark) }); }, [key, text, as, poll, once.mark]);
 
   /* The same draft in another tab: what it keeps or clears here is kept or cleared. */
   useEffect(() => {
@@ -132,11 +132,11 @@ function ComposerBody({ thread, board, latest, onPosted, ref, account }: Compose
       setText(kept?.text ?? '');
       setPollNow(kept?.poll ?? null);
       if (kept) adopt(kept.as);
-      adoptSecond(kept?.second === true);
+      adoptMark(markOf(kept));
     };
     window.addEventListener('storage', heard);
     return () => window.removeEventListener('storage', heard);
-  }, [key, adopt, adoptSecond]);
+  }, [key, adopt, adoptMark]);
 
   const max = settings.postMaxLength;
   const textRef = useRef(text);

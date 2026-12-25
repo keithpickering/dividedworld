@@ -3,7 +3,7 @@
  * share of asking after older presses, and the hook a plain form sends through: a reply, an edit, a spun or started thread, an apology.
  */
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { readDraft, writeDraft } from '../composer/draft.ts';
+import { readDraft, writeDraft, type Mark } from '../composer/draft.ts';
 import type { Answer, Id, KayfaApi, Refusal } from './api.ts';
 import { words, WORDS_KIND, clearSent, type OnceNote, type OpenWords } from './once-page.tsx';
 import { presses, type Kept, type Outcome, type Presses, type Went } from './unanswered.ts';
@@ -77,8 +77,8 @@ export interface OnceIn<T> {
   readonly unneeded?: () => void;
   /** The action is barred just now, so a press only asks after older ones. */
   readonly barred?: boolean;
-  /** The draft said, when it was read, that sending it makes a second one. */
-  readonly second?: boolean;
+  /** What the draft said, when it was read, of the press before it. */
+  readonly mark?: Mark;
   readonly landed: (value: T, how: Landing) => void;
   /** A press of this thing that this form did not wait on was refused (in the form's words), or came to nothing (null). */
   readonly refused?: (why: string | null) => void;
@@ -94,11 +94,13 @@ export interface Once<T> {
   readonly out: () => boolean;
   /** Ask after the older presses, then send unless one of them was this. Gives the refusal for the form to show, if any. */
   readonly press: (note: OnceNote, send: () => Promise<Answer<T>>) => Promise<Refusal | null>;
-  /** Another tab's draft says, or no longer says, that sending it makes a second one. */
-  readonly adopt: (second: boolean) => void;
+  /** What a draft of the form's words is to say of the press before it. */
+  readonly mark: Mark;
+  /** What another tab's draft says of it. */
+  readonly adopt: (mark: Mark) => void;
 }
 
-export function useOnce<T>({ api, account, about, said, empty: blank, whole = false, onScreen = true, kept: fromDraft = false, barred = false, second = false, word, unneeded, landed, refused }: OnceIn<T>): Once<T> {
+export function useOnce<T>({ api, account, about, said, empty: blank, whole = false, onScreen = true, kept: fromDraft = false, barred = false, mark: opened = null, word, unneeded, landed, refused }: OnceIn<T>): Once<T> {
   const empty = blank ?? said === null;
   const store = useMemo(() => presses(api), [api]);
   const hub = useMemo(() => (account === null ? null : words(api, account)), [api, account]);
@@ -114,8 +116,8 @@ export function useOnce<T>({ api, account, about, said, empty: blank, whole = fa
   /* The press that is out has sent its words, and is past asking after older ones. */
   const sentNow = useRef(false);
   /* What asking told this form, until the next press. */
-  const [told, setTold] = useState<Exclude<Say, 'none'> | null>(() => {
-    if (second) return 'second';
+  const [told, setTold] = useState<Exclude<Say, 'none'> | 'old' | null>(() => {
+    if (opened !== null) return opened;
     if (!fromDraft || account === null) return null;
     return store.unanswered(account, WORDS_KIND, about, { any: true }).length === 0 && store.waiting(account, WORDS_KIND, [about]).length === 0 ? 'nothing' : null;
   });
@@ -174,6 +176,7 @@ export function useOnce<T>({ api, account, about, said, empty: blank, whole = fa
       shown.current.delete(kept.press.request);
       if (came === 'landed') take(kept.said, kept.note as OnceNote, value as T);
       else if (came === 'nothing') setTold(emptyNow.current ? null : 'nothing');
+      else setTold((was) => (was === 'second' ? was : 'old'));
     },
     refused: (why) => {
       if (busyNow.current) return;
@@ -295,9 +298,9 @@ export function useOnce<T>({ api, account, about, said, empty: blank, whole = fa
     }
   };
 
-  const adopt = useRef((is: boolean) => setTold((was) => (is ? 'second' : was === 'second' ? null : was))).current;
-  const say: Say = told === 'second' ? 'second' : told === 'unanswered' || listed.length > 0 ? 'unanswered' : told ?? 'none';
+  const adopt = useRef((is: Mark) => setTold((was) => is ?? (was === 'second' || was === 'old' ? null : was))).current;
+  const say: Say = told === 'second' ? 'second' : told === 'unanswered' || listed.length > 0 ? 'unanswered' : told === 'old' ? 'none' : told ?? 'none';
   const waiting = () => account !== null && store.waiting(account, WORDS_KIND, [about]).length > 0;
   const out = () => busyNow.current || waiting() || (account !== null && store.unanswered(account, WORDS_KIND, about, { any: true }).length > 0);
-  return { busy, say, older: toAsk().length > 0 || (!busy && waiting()), out, press, adopt };
+  return { busy, say, mark: told === 'second' || told === 'old' ? told : null, older: toAsk().length > 0 || (!busy && waiting()), out, press, adopt };
 }

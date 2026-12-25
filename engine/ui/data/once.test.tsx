@@ -42,7 +42,7 @@ function Body({ w, thread, account, got, barred }: { w: World; thread: Id; accou
   const [refusal, setRefusal] = useState('');
   const [hidden, setHidden] = useState(false);
   const once = useOnce<Act>({
-    api, account, about: `reply:${thread}`, said: text === '' ? null : text, barred, second, refused: (why) => setRefusal(why ?? ''),
+    api, account, about: `reply:${thread}`, said: text === '' ? null : text, barred, mark: second ? 'second' : null, refused: (why) => setRefusal(why ?? ''),
     onScreen: !hidden, word: (r) => (r.field === undefined ? r.error : `The ${r.field} ${r.error}`),
     landed: (value, how) => { got.push({ value, how }); if (!how.left && how.clear) setText((now) => (now === how.note.text ? '' : now)); },
   });

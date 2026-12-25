@@ -13,7 +13,7 @@
  * other just now, its button is off.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { draftKey, useWhoPosts, type Draft } from '../composer/draft.ts';
+import { draftKey, marked, markOf, useWhoPosts, type Draft } from '../composer/draft.ts';
 import { onceLine } from '../composer/once-words.ts';
 import '../composer/composer.css';
 import { framingArgs } from '../composer/text.ts';
@@ -95,14 +95,9 @@ function SpinBody({ origin, label: named, at, onClose, draft, onDraft, apology, 
   const location = useLocation();
   const draftAt = account === null ? null : draftKey(account, `${apology ? 'apology' : 'spin'}:${origin}`);
   const opened = useOpenedDraft(draftAt);
-  const [title, setTitleNow] = useState(opened ? opened.title ?? '' : draft?.title ?? '');
-  const [body, setBodyNow] = useState(opened ? opened.text : draft?.body ?? '');
-  const [picked, setPickedNow] = useState<string | undefined>(opened ? opened.board : draft?.board);
-  /* Words that were pressed are on the device, so the page's own memory holds only those that are not. */
-  const keep = (next: { title: string; body: string; board: string | undefined }) => { if (!kept.held()) onDraft?.(next.board === undefined ? { title: next.title, body: next.body } : { title: next.title, body: next.body, board: next.board }); };
-  const setTitle = (t: string) => { setTitleNow(t); keep({ title: t, body, board: picked }); };
-  const setBody = (b: string) => { setBodyNow(b); keep({ title, body: b, board: picked }); };
-  const setPicked = (slug: string) => { setPickedNow(slug); keep({ title, body, board: slug }); };
+  const [title, setTitle] = useState(opened ? opened.title ?? '' : draft?.title ?? '');
+  const [body, setBody] = useState(opened ? opened.text : draft?.body ?? '');
+  const [picked, setPicked] = useState<string | undefined>(opened ? opened.board : draft?.board);
   /* The boards the form offers for this character: read on mount and when the HUD's character changes (the bars are the character's). A read that lands after either changed is dropped. */
   const [places, setPlaces] = useState<{ readonly for: string; readonly state: 'loading' | 'failed' | 'ready'; readonly value?: SpinPlaces }>({ for: '', state: 'loading' });
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -164,21 +159,27 @@ function SpinBody({ origin, label: named, at, onClose, draft, onDraft, apology, 
   };
   const once = useOnce<{ readonly thread: ThreadSummary; readonly act: Act }>({
     api, account, about: `${which}:${origin}`, whole: true, empty, onScreen: !hidden && !!hudCharacter,
-    kept: opened !== null, second: opened?.second === true,
+    kept: opened !== null, mark: markOf(opened),
     said: JSON.stringify([hud, title, body, list !== null ? board : picked ?? '', sentAt ?? null]),
     /* Every board barred: a press sends nothing, and still asks after what was sent. */
     barred: list !== null && board === '',
     refused: (why) => { if (why === NO_LONGER_ON_POST) setNoPost(true); setRefusal(why); },
     word: refusalWords, landed,
   });
-  const draftNow: Draft = { title, text: body, as: who.as, ...(picked === undefined ? {} : { board: picked }), ...(once.say === 'second' ? { second: true as const } : {}) };
+  const draftNow: Draft = { title, text: body, as: who.as, ...(picked === undefined ? {} : { board: picked }), ...marked(once.mark) };
   const kept = useKeptDraft(draftAt, opened, draftNow, !empty, (next) => {
-    setTitleNow(next?.title ?? '');
-    setBodyNow(next?.text ?? '');
-    setPickedNow(next?.board);
+    setTitle(next?.title ?? '');
+    setBody(next?.text ?? '');
+    setPicked(next?.board);
     if (next) who.adopt(next.as);
-    once.adopt(next?.second === true);
+    once.adopt(markOf(next));
   });
+  /* Words that were pressed are on the device, so the page's own memory holds only those that are not. After the device's write, whose effect runs first, so neither is ever the older of two. */
+  const remember = useRef(onDraft);
+  remember.current = onDraft;
+  const heldNow = useRef(kept.held);
+  heldNow.current = kept.held;
+  useEffect(() => { remember.current?.(heldNow.current() ? null : { title, body, ...(picked === undefined ? {} : { board: picked }) }); }, [title, body, picked]);
   const blocked = once.busy || reading || (list !== null && board === '' && !once.older) || title.trim() === '' || (apology !== undefined && body.trim() === '')
     || [...body].length > settings.postMaxLength || (apology?.closed === true && once.say === 'second');
   const line = onceLine(which, once.say, !empty);
@@ -199,7 +200,7 @@ function SpinBody({ origin, label: named, at, onClose, draft, onDraft, apology, 
     setRefusal(null);
     /* The board sent is kept with the words, so the form opened again presses the same. */
     const sent = list !== null && board !== '' ? board : picked;
-    if (sent !== picked) setPickedNow(sent);
+    if (sent !== picked) setPicked(sent);
     kept.keep({ ...draftNow, ...(sent === undefined ? {} : { board: sent }) });
     if (kept.held()) onDraft?.(null);
     const path = location.path;

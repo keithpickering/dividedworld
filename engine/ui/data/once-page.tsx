@@ -61,6 +61,12 @@ export function settleDraft(note: OnceNote): void {
   writeDraft(note.draft, sameDraft(d, note) ? { text: '', as: d.as } : { ...d, second: true });
 }
 
+/** A press grew too old to ask after: the draft no longer says it did not go through. */
+function settleOld(note: OnceNote): void {
+  const d = note.draft === null ? null : readDraft(note.draft);
+  if (d && !d.second) writeDraft(note.draft!, { ...d, old: true });
+}
+
 /** A mounted form, as the listener sees it. */
 export interface OpenWords {
   /** What came of a press on its thing; a form with a press of its own out learns from that instead. */
@@ -102,6 +108,8 @@ function createWords(api: KayfaApi, account: Id): Words {
   const forms = new Map<string, Set<OpenWords>>();
   const subscribers = new Set<() => void>();
   let notices: readonly Untold[] = [];
+  /* What was found too old with no form to hear it: one may be opening just now, its draft already read. */
+  const old = new Map<string, Outcome>();
   let holders = 0;
   let stop: (() => void) | null = null;
 
@@ -122,6 +130,7 @@ function createWords(api: KayfaApi, account: Id): Words {
     const { about } = o.kept;
     const open = [...(forms.get(about) ?? [])];
     for (const f of open) f.hear(o);
+    if (o.came === 'old' && open.length === 0) { settleOld(o.kept.note as OnceNote); old.set(about, o); }
     if (open.some((f) => f.shown())) return;
     /* Only the first to drop a press tells of it: another tab has where this one is not. */
     if (o.came === 'old' || !o.first || store.waiting(account, WORDS_KIND, [about]).length > 0) return;
@@ -161,6 +170,8 @@ function createWords(api: KayfaApi, account: Id): Words {
       const open = forms.get(about) ?? new Set<OpenWords>();
       forms.set(about, open.add(form));
       const release = hold();
+      const lapsed = old.get(about);
+      if (lapsed) { old.delete(about); form.hear(lapsed); }
       show(about, form);
       return () => { open.delete(form); release(); };
     },

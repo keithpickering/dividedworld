@@ -20,7 +20,15 @@ export interface Draft {
   readonly poll?: PollDraft;
   /** An earlier send of other words landed, so the form says that sending these makes a second one (data/once.ts). Kept so a reload still says it. */
   readonly second?: true;
+  /** Its press grew too old to ask after, so whether it landed is not known, and the form says nothing of it. */
+  readonly old?: true;
 }
+
+/** What a draft says of the press before it. */
+export type Mark = 'second' | 'old' | null;
+export const markOf = (d: Draft | null | undefined): Mark => (d?.second ? 'second' : d?.old ? 'old' : null);
+/** The same as a draft carries it. */
+export const marked = (mark: Mark): Pick<Draft, 'second' | 'old'> => (mark === 'second' ? { second: true } : mark === 'old' ? { old: true } : {});
 
 export const draftKey = (account: Id, thread: Id) => `kb-draft:${account}:${thread}`;
 
@@ -39,13 +47,13 @@ export function readDraft(key: string): Draft | null {
   try {
     const raw = globalThis.localStorage?.getItem(key);
     if (!raw) return null;
-    const d = JSON.parse(raw) as { text?: unknown; title?: unknown; board?: unknown; removed?: unknown; as?: unknown; poll?: unknown; second?: unknown };
+    const d = JSON.parse(raw) as { text?: unknown; title?: unknown; board?: unknown; removed?: unknown; as?: unknown; poll?: unknown; second?: unknown; old?: unknown };
     const poll = pollOf(d.poll);
     if (typeof d.text !== 'string') return null;
     const draft: Draft = {
       text: d.text, as: typeof d.as === 'string' ? d.as : null,
       ...(typeof d.title === 'string' && d.title !== '' ? { title: d.title } : {}), ...(typeof d.board === 'string' ? { board: d.board } : {}),
-      ...(d.removed === true ? { removed: true as const } : {}), ...(poll ? { poll } : {}), ...(d.second === true ? { second: true as const } : {}),
+      ...(d.removed === true ? { removed: true as const } : {}), ...(poll ? { poll } : {}), ...marked(d.second === true ? 'second' : d.old === true ? 'old' : null),
     };
     return holdsWords(draft) ? draft : null;
   } catch { return null; }

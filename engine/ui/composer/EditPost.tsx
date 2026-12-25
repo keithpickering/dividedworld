@@ -21,7 +21,7 @@ import { ThreadCtx } from '../thread/context.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { draftOfPoll, PollEditor, problemOf, samePoll } from '../polls/PollDraft.tsx';
 import { usePoll } from '../polls/store.ts';
-import { draftKey, type Draft } from './draft.ts';
+import { draftKey, marked, markOf, type Draft } from './draft.ts';
 import { Editor } from './Editor.tsx';
 import { onceLine } from './once-words.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
@@ -83,7 +83,7 @@ function EditBody({ act, seq, onDone, onSaved, start, account }: EditProps & { r
     onDone(stay);
   };
   const once = useOnce<Act>({
-    api, account, about: `edit:${act.id}`, whole: true, empty: same, second: opened?.second === true,
+    api, account, about: `edit:${act.id}`, whole: true, empty: same, mark: markOf(opened),
     /* A draft that says what the post says is no edit that failed to go through. */
     kept: opened !== null && (opened.text !== was || opened.poll !== undefined || opened.removed === true),
     said: JSON.stringify([act.character, text, !pollChanged ? null : poll ?? 'removed']),
@@ -92,12 +92,12 @@ function EditBody({ act, seq, onDone, onSaved, start, account }: EditProps & { r
   });
   /* A landing with other words marks the draft, so a reload still says it. */
   const draftNow: Draft = {
-    text, as: act.character, ...(!pollChanged ? {} : poll ? { poll } : { removed: true as const }), ...(once.say === 'second' ? { second: true as const } : {}),
+    text, as: act.character, ...(!pollChanged ? {} : poll ? { poll } : { removed: true as const }), ...marked(once.mark),
   };
   const kept = useKeptDraft(key, opened, draftNow, !same, (draft) => {
     setText(draft?.text ?? was);
     setPollNow(locked ? null : draft?.removed ? null : draft?.poll ?? first);
-    once.adopt(draft?.second === true);
+    once.adopt(markOf(draft));
   });
 
   const blocked = once.busy || over || text.trim() === '' || (same && !once.older);

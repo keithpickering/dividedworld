@@ -12,7 +12,7 @@
  * form, whose button only asks after that press.
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { draftKey, type Draft } from '../composer/draft.ts';
+import { draftKey, marked, markOf, type Draft } from '../composer/draft.ts';
 import { onceLine } from '../composer/once-words.ts';
 import { framingArgs } from '../composer/text.ts';
 import '../composer/composer.css';
@@ -92,18 +92,18 @@ function NewThreadBody({ board, boardId, account }: NewThreadProps & { readonly 
     navigate(`/t/${thread.id}`, { clicked: !how.quiet && pressedNow.current });
   };
   const once = useOnce<{ readonly thread: ThreadSummary; readonly act: Act }>({
-    api, account, about: `start:${boardId}`, whole: true, empty, barred: banned, kept: opened !== null, second: opened?.second === true,
+    api, account, about: `start:${boardId}`, whole: true, empty, barred: banned, kept: opened !== null, mark: markOf(opened),
     said: JSON.stringify([hud, title, body, poll]),
     /* A bar's box stands where the fields would be, and so does a ban's note where nothing is behind the form. */
     onScreen: open && hud !== null && (bar === null || banned),
     refused: setRefusal, landed,
   });
-  const draftNow: Draft = { title, text: body, as: hud, ...(poll ? { poll } : {}), ...(once.say === 'second' ? { second: true as const } : {}) };
+  const draftNow: Draft = { title, text: body, as: hud, ...(poll ? { poll } : {}), ...marked(once.mark) };
   const kept = useKeptDraft(draftAt, opened, draftNow, !empty, (next) => {
     setTitle(next?.title ?? '');
     setBody(next?.text ?? '');
     setPoll(next?.poll ?? null);
-    once.adopt(next?.second === true);
+    once.adopt(markOf(next));
   });
 
   if (!loaded) return null;
