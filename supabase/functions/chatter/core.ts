@@ -467,7 +467,7 @@ async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: 
     predecessor: context.predecessor,
   };
   // Which of the signals' threads are on The System's board, which takes no reply: asked once for all of them.
-  const signalThreads = [...new Set([...signals.named, ...signals.quoted, ...signals.legacy, ...signals.reversals, ...signals.handovers, ...signals.hot].map((x) => x.thread).filter((t): t is string => t !== null))];
+  const signalThreads = [...new Set([...(signals.mentioned ?? []), ...signals.named, ...signals.quoted, ...signals.legacy, ...signals.reversals, ...signals.handovers, ...signals.hot].map((x) => x.thread).filter((t): t is string => t !== null))];
   const systemThreads = new Set(signalThreads.length ? await db.rpc<string[]>('on_system_board', { ids: signalThreads }) : []);
   const ctx = { offices: context.offices, boards: context.boards, characters: context.characters, lockouts: context.lockouts ?? [], systemThreads };
   const cands = candidates(signals, roster, memories, phase, ctx);

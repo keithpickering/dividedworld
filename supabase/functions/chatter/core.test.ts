@@ -97,6 +97,8 @@ interface World {
   crashSessionCall?: number;
   /** From this `until` on, `pool_signals` names these personas instead (the signal window has shifted). */
   namedFrom?: { until: string; named: string[] };
+  /** The personas `pool_signals` lists as tagged (`mentioned`), by the same posts and threads as `named`; unset, the signals carry no such key. */
+  mentioned?: string[];
   /** What post_effects_up reports for the quoted post: the effects it draws in force. Unset reads 0. */
   effectsUp?: number;
   /** `pool_read` does not report the pick's Act among the thread's posts (the Act is a move's end, keep or arrival, not a post). */
@@ -265,7 +267,8 @@ function fakeDb(w: World = {}) {
         }
         case 'pool_signals': {
           const named = w.namedFrom && Date.parse(String(args.until)) >= Date.parse(w.namedFrom.until) ? w.namedFrom.named : (w.named ?? [SIGH, CLERK, MON]);
-          return { named: named.map((s, i) => ({ staff: s, act: (w.noThread ?? []).includes(s) ? null : quotes[i], thread: (w.noThread ?? []).includes(s) ? null : threads[i], n: 1 })), quoted: [], legacy: [], reversals: [], handovers: [], hot: [], tallies: [] } as T;
+          const mentioned = w.mentioned?.map((s, i) => ({ staff: s, act: quotes[i], thread: threads[i], n: 1 }));
+          return { ...(mentioned ? { mentioned } : {}), named: named.map((s, i) => ({ staff: s, act: (w.noThread ?? []).includes(s) ? null : quotes[i], thread: (w.noThread ?? []).includes(s) ? null : threads[i], n: 1 })), quoted: [], legacy: [], reversals: [], handovers: [], hot: [], tallies: [] } as T;
         }
         case 'pool_chains':
           if (w.chainsFail) throw new DatabaseError('pool_chains: failed', '22000', 400);
@@ -2827,6 +2830,24 @@ test('a pick whose signal is in a thread on The System\'s board is the day\'s st
   assert.equal(d.of('write_staff_spin')[0]!.board, undefined, 'naming no board');
   assert.equal(d.count('write_staff_act'), 0, 'and nothing replies in a System thread');
   assert.equal(d.count('write_staff_thread'), 0);
+});
+
+test('a tag in a thread on The System\'s board is asked about with the other signals, and spins off it', async () => {
+  const d = fakeDb({ systemThreads: [T1], named: [], mentioned: [SIGH, CLERK] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual([...(d.of('on_system_board')[0]!.ids as string[])].sort(), [T1, T2]);
+  assert.equal(d.count('write_staff_spin'), 1);
+  assert.equal(d.count('write_staff_thread'), 0);
+});
+
+test('a tagged persona\'s pick is written and spent with trigger mentioned', async () => {
+  const d = fakeDb({ pool: { threadsWeekly: 0 }, named: [], mentioned: [SIGH] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.picks.map((p) => [p.staff, p.trigger, p.status]), [[SIGH, 'mentioned', 'posted']]);
+  assert.equal(d.count('write_staff_act'), 1);
+  assert.deepEqual(d.state.spends.map((s) => [s.staff, s.trigger]), [[SIGH, 'mentioned']]);
 });
 
 test('a pick kept before spins were required, in a thread on The System\'s board and not a start, is skipped with the reason and writes nothing', async () => {

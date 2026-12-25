@@ -79,10 +79,10 @@ export interface PoolSettings {
   /** How many of a thread's newest public posts a pool persona is shown when it writes in it (`chatter`), each cut to `digestExcerptChars`. */
   readonly chatterThreadPosts: number;
   /**
-   * Each trigger's strength: a candidate's score is its trigger's strength times its persona's priority. A whole number, at least 1. `chain` alone may be left
-   * out (the staff loop's design, section 3): the engine's `CHAIN_STRENGTH` stands for it.
+   * Each trigger's strength: a candidate's score is its trigger's strength times its persona's priority. A whole number, at least 1. `mentioned` and `chain` may be left
+   * out (the staff mentions design, section 5; the staff loop's design, section 3): the engine's `MENTIONED_STRENGTH` and `CHAIN_STRENGTH` stand for them.
    */
-  readonly strengths: Readonly<Record<SettingTrigger, number>> & { readonly chain?: number };
+  readonly strengths: Readonly<Record<SettingTrigger, number>> & { readonly mentioned?: number; readonly chain?: number };
   /**
    * The back-off (the staff loop's design, section 1): a persona's reason to quote a post that sits on `d` staff posts in a row is kept with odds `keep` to the
    * power `d` (`keepOdds`). `keep` is above 0 and at most 1; 1 backs nothing off.

@@ -187,7 +187,7 @@ const backoffHeld = (b: unknown): boolean => {
   return strayAt(o, 'pool.backoff') === undefined && typeof o.keep === 'number' && o.keep > 0 && o.keep <= 1;
 };
 function poolRule(v: unknown): string | null {
-  const shape = 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), pitchesWeekly (a whole number from 0 to 7), holdback (from 0 to 0.5), cardRarityMost (common, uncommon, rare or legendary), strengths (a whole number, at least 1, for each of ' + POOL_TRIGGERS.filter((t) => t !== 'chain').join(', ') + ', and optionally chain) sessions (perDay, a whole number from 0 to 8; minutes, least and most, whole, from 10 to 180, the least not above the most; waking, from and to, whole UTC hours from 0 to 23), turns (waitHours, a whole number from 1 to 168; perThread, from 1 to 6; perSession, from perThread to 12), charsPerDay (a whole number from 0 to 20,000,000), readMost (a whole number from 1,000 to 200,000), chatterCron (a five-field cron expression, each field inside its range) and backoff (an object of exactly keep, a number above 0 and at most 1)';
+  const shape = 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), pitchesWeekly (a whole number from 0 to 7), holdback (from 0 to 0.5), cardRarityMost (common, uncommon, rare or legendary), strengths (a whole number, at least 1, for each of ' + POOL_TRIGGERS.filter((t) => t !== 'chain' && t !== 'mentioned').join(', ') + ', and optionally chain and mentioned) sessions (perDay, a whole number from 0 to 8; minutes, least and most, whole, from 10 to 180, the least not above the most; waking, from and to, whole UTC hours from 0 to 23), turns (waitHours, a whole number from 1 to 168; perThread, from 1 to 6; perSession, from perThread to 12), charsPerDay (a whole number from 0 to 20,000,000), readMost (a whole number from 1,000 to 200,000), chatterCron (a five-field cron expression, each field inside its range) and backoff (an object of exactly keep, a number above 0 and at most 1)';
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
   const given = v as Record<string, unknown>;
   const extra = strayAt(given, 'pool');
@@ -207,8 +207,8 @@ function poolRule(v: unknown): string | null {
   const s = strengths as Record<string, unknown>;
   const stray = strayAt(s, 'pool.strengths');
   if (stray !== undefined) return `${shape}; "strengths.${stray}" is not a trigger`;
-  // `chain` is held only where it is set; every other trigger's strength is required.
-  for (const t of POOL_TRIGGERS) if ((t !== 'chain' || s[t] !== undefined) && !isWhole(s[t], 1)) return `${shape}; "strengths.${t}" is not`;
+  // `mentioned` and `chain` are held only where they are set; every other trigger's strength is required.
+  for (const t of POOL_TRIGGERS) if (((t !== 'mentioned' && t !== 'chain') || s[t] !== undefined) && !isWhole(s[t], 1)) return `${shape}; "strengths.${t}" is not`;
   return null;
 }
 
