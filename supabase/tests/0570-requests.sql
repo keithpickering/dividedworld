@@ -9,7 +9,7 @@
 --  6. a post, a play, a set, a draw, a wash and a trade offer posted and taken, as the act function makes them, do what the direct call does
 --  7. a purge of several batches, with one `at` shared across a batch's edge, deletes and counts every old row
 --  8. the job records its heartbeat, and scheduling it says it is scheduled
---  9. the claim takes writes alone: a function that is not volatile is refused, and so is every function of the claim itself, and nothing is kept (0595_requests_writes.sql)
+--  9. the claim takes writes alone: a function that is not volatile is refused, and so is every function of the claim itself, and nothing is kept (0605_requests_writes.sql)
 
 create function pg_temp.run(who uuid, stmt text, as_service boolean default false) returns jsonb language plpgsql as $$
 declare out jsonb; state text; msg text;
