@@ -434,6 +434,29 @@ describe('an edit', () => {
     expect(reply).toHaveFocus();
   });
 
+  test('on a device that keeps nothing, closed with its press unanswered and opened again, shows the words and their press', async () => {
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    const s = await setup(k);
+    await lose(k, s, false);
+    await k.close(s.user);
+    await k.open(s.user);
+    expect(box(k)).toHaveValue('post 2 more');
+    expect(line(k)).toHaveTextContent(k.unanswered);
+    await press(k, s);
+    await gone(k);
+    expect(await k.written(s)).toEqual(['post 2 more']);
+    full.mockRestore();
+  });
+
+  test('thrown away in another tab while its press is unanswered, is not said to be kept', async () => {
+    const s = await setup(k);
+    await lose(k, s, false);
+    localStorage.removeItem(k.draft(s));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: k.draft(s) })); });
+    expect(box(k)).toHaveValue('post 2');
+    expect(line(k).textContent).toBe('No answer came back.');
+  });
+
   test('left with Cancel while out, the post shows it when it lands', async () => {
     const s = await setup(k);
     const held = hold(k, s);
@@ -447,6 +470,16 @@ describe('an edit', () => {
 });
 
 describe('a spun thread', () => {
+  test('words never pressed leave the page with their account', async () => {
+    const s = await setup(SPIN);
+    await write(SPIN, s);
+    await act(async () => { s.fake.signInAs(null); });
+    await gone(SPIN);
+    await act(async () => { s.fake.signInAs(s.me); });
+    await waitFor(() => expect(SPIN.form()).not.toBeNull());
+    expect(box(SPIN)).toHaveValue('');
+  });
+
   test('words emptied and typed again while its press is unanswered, then emptied and closed, do not come back', async () => {
     const s = await setup(SPIN);
     await lose(SPIN, s, false);
@@ -497,6 +530,14 @@ describe('a started thread', () => {
     expect(line(k)).toBeEmptyDOMElement();
   });
 
+  test('pressed blank, then written in: words never pressed are not put on the device', async () => {
+    const s = await setup(k);
+    await press(k, s);
+    await idle();
+    await write(k, s);
+    expect(localStorage.getItem(k.draft(s))).toBeNull();
+  });
+
   test('a banned mask may press only to ask after an unanswered one', async () => {
     const s = await setup(k);
     await lose(k, s, false);
@@ -512,6 +553,41 @@ describe('a started thread', () => {
     await says(k, k.didNot);
     expect(sent).not.toHaveBeenCalled();
     expect(button(k)).toBeDisabled();
+  });
+});
+
+describe('an apology written where a thread would be started', () => {
+  test.each(['the page asking', 'its answer'])('with "Start a thread" shut when %s finds it posted, moves nobody', async (how) => {
+    const w = threadWorld(2, { groups: GROUPS });
+    w.fake.seed.wallet(w.me, 500);
+    w.fake.seed.staff('director', 'The Director', 'boss');
+    w.fake.seed.groupMove('director', { character: w.pipe, group: 'trialMembers', board: 'general', at: w.fake.clock.now() - 3_600_000, expiresAt: w.fake.clock.now() + 86_400_000 });
+    const user = userEvent.setup();
+    renderIn(w.fake, <LoadedBoard slug="general" />, { path: '/b/general', settings: { groups: GROUPS } });
+    await user.click(await toggle());
+    await user.click(await screen.findByRole('button', { name: 'Write an apology' }));
+    const form = () => screen.getByRole('form', { name: 'Write an apology' });
+    await user.type(within(form()).getByRole('textbox', { name: 'Thread title' }), 'Sorry');
+    await user.type(within(form()).getByRole('textbox', { name: 'Your apology' }), 'very');
+    const send = within(form()).getByRole('button', { name: 'Send apology' });
+    await waitFor(() => expect(send).toBeEnabled());
+    let free = online;
+    if (how === 'its answer') {
+      const real = w.fake.apologize.bind(w.fake);
+      let go!: () => void;
+      const gate = new Promise<void>((r) => { go = r; });
+      vi.spyOn(w.fake, 'apologize').mockImplementationOnce(async (...a) => { const answer = await real(...a); await gate; return answer; });
+      free = () => act(async () => { go(); });
+    } else w.fake.seed.loseNextAnswer(true);
+    await user.click(send);
+    if (how !== 'its answer') await waitFor(() => expect(form().querySelector('.kb-composer-once')).toHaveTextContent(/^No answer came back/u));
+    await user.click(await toggle());
+    await free();
+    await idle();
+    expect(where()).toBe('/b/general');
+    await user.click(await toggle());
+    expect(await screen.findByText('An apology is with the Boss.')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Sorry')).toBeNull();
   });
 });
 

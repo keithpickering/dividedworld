@@ -228,7 +228,7 @@ export function Toasts({ arrivals, hold, mark, returnFocus, notices = NO_NOTICES
       remember(told.current, JSON.stringify([t.id, t.line]));
       cue('toast');
     }
-    const entries = fresh.map((t) => ({ key: ++nth.current, text: t.detail === '' ? t.line : `${t.line}. ${t.detail}` }));
+    const entries = fresh.map((t) => ({ key: ++nth.current, text: t.detail === '' ? t.line : `${t.line}${t.line.endsWith('.') ? '' : '.'} ${t.detail}` }));
     setSaid((now) => [...now, ...entries]);
     const timer = setTimeout(() => {
       clears.current.delete(timer);

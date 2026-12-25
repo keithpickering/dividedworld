@@ -110,7 +110,6 @@ export function useOnce<T>({ api, account, about, said, empty: blank, whole = fa
    */
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   useEffect(() => { redraw(); return store.subscribe(redraw); }, [store]);
-  const listed = account === null ? [] : store.unanswered(account, WORDS_KIND, about);
   const [busy, setBusy] = useState(false);
   const busyNow = useRef(false);
   /* The press that is out has sent its words, and is past asking after older ones. */
@@ -145,8 +144,10 @@ export function useOnce<T>({ api, account, about, said, empty: blank, whole = fa
 
   /* The unanswered presses this form has seen: another tab may settle one, and it is then listed no more, yet the next press must still ask after it. */
   const shown = useRef(new Map<Id, Kept>());
-  const all = account === null ? [] : store.unanswered(account, WORDS_KIND, about, { any: true });
-  for (const k of all) shown.current.set(k.press.request, k);
+  const pending = account === null ? [] : store.unanswered(account, WORDS_KIND, about, { any: true });
+  for (const k of pending) shown.current.set(k.press.request, k);
+  /* Those the form says are unanswered: not one another page may still be sending. */
+  const listed = pending.length > 0 && account !== null ? store.unanswered(account, WORDS_KIND, about) : pending;
   /* With nothing written and no press of this form running, one that is listed no more is over: words written next are a new thing. */
   useEffect(() => {
     if (!emptyNow.current || busyNow.current || account === null) return;
@@ -302,5 +303,5 @@ export function useOnce<T>({ api, account, about, said, empty: blank, whole = fa
   const say: Say = told === 'second' ? 'second' : told === 'unanswered' || listed.length > 0 ? 'unanswered' : told === 'old' ? 'none' : told ?? 'none';
   const waiting = () => account !== null && store.waiting(account, WORDS_KIND, [about]).length > 0;
   const out = () => busyNow.current || waiting() || (account !== null && store.unanswered(account, WORDS_KIND, about, { any: true }).length > 0);
-  return { busy, say, mark: told === 'second' || told === 'old' ? told : null, older: toAsk().length > 0 || (!busy && waiting()), out, press, adopt };
+  return { busy, say, mark: told === 'second' || told === 'old' ? told : null, older: shown.current.size > 0 || (!busy && waiting()), out, press, adopt };
 }

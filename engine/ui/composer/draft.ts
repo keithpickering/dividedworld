@@ -42,8 +42,13 @@ function pollOf(v: unknown): PollDraft | null {
     ? (p as unknown as PollDraft) : null;
 }
 
-/** Every access is guarded: a private window or a full disk keeps nothing, and the reply still goes. */
+/* What the device would not take (a private window, a full disk), kept while the page lives: a form closed over an unanswered press opens again on its words. */
+const refused = new Map<string, Draft>();
+
+/** Every access is guarded: a private window or a full disk keeps nothing past the page, and the reply still goes. */
 export function readDraft(key: string): Draft | null {
+  const here = refused.get(key);
+  if (here) return here;
   try {
     const raw = globalThis.localStorage?.getItem(key);
     if (!raw) return null;
@@ -61,6 +66,7 @@ export function readDraft(key: string): Draft | null {
 
 /** Every draft an account kept on this device: it leaves with the account's sign-out. */
 export function clearDrafts(account: Id): void {
+  for (const key of refused.keys()) if (key.startsWith(draftKey(account, ''))) refused.delete(key);
   try {
     const store = globalThis.localStorage;
     if (!store) return;
@@ -70,14 +76,15 @@ export function clearDrafts(account: Id): void {
 }
 
 export function writeDraft(key: string, draft: Draft): void {
+  refused.delete(key);
   try {
     if (!holdsWords(draft)) globalThis.localStorage?.removeItem(key);
     else globalThis.localStorage?.setItem(key, JSON.stringify(draft));
-  } catch { /* nothing kept */ }
+  } catch { if (holdsWords(draft)) refused.set(key, draft); }
 }
 
 /** Anything a player wrote or chose that a send would carry. A board picked is not words. */
-const holdsWords = (d: Draft) => d.text !== '' || !!d.title || !!d.poll || d.removed === true;
+export const holdsWords = (d: Draft) => d.text !== '' || !!d.title || !!d.poll || d.removed === true;
 
 /**
  * Who a draft is being written as. `as` follows the HUD while nothing is written; once something

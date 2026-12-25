@@ -4,7 +4,7 @@
  * between tabs. Words never pressed are not kept here. Also whose words a form holds, so a sign-out starts it afresh.
  */
 import { useEffect, useRef, useState } from 'react';
-import { readDraft, writeDraft, type Draft } from '../composer/draft.ts';
+import { holdsWords, readDraft, writeDraft, type Draft } from '../composer/draft.ts';
 import { usePlayer } from '../player.tsx';
 import type { Id } from './api.ts';
 
@@ -28,11 +28,11 @@ export function useOpenedDraft(key: string | null): Draft | null {
 }
 
 export interface KeptDraft {
-  /** The press: the form's words are kept from now. */
+  /** The press: the form's words are kept from now, where it has any. */
   readonly keep: (draft: Draft) => void;
   /** They landed or were thrown away. */
   readonly drop: () => void;
-  /** Whether the words are kept, and the device took them. */
+  /** Whether the words are kept. */
   readonly held: () => boolean;
 }
 
@@ -64,11 +64,11 @@ export function useKeptDraft(key: string | null, opened: Draft | null, now: Draf
     return () => window.removeEventListener('storage', heard);
   }, [key]);
   return {
-    keep: (draft) => { if (key !== null) { stored.current = true; writeDraft(key, draft); } },
+    keep: (draft) => { if (key !== null) { stored.current ||= holdsWords(draft); writeDraft(key, draft); } },
     drop: () => {
       if (key === null) return;
       stored.current = false;
-      try { globalThis.localStorage?.removeItem(key); } catch { /* nothing kept */ }
+      writeDraft(key, { text: '', as: null });
     },
     held: () => key !== null && stored.current && readDraft(key) !== null,
   };

@@ -151,6 +151,8 @@ function SpinBody({ origin, label: named, at, onClose, draft, onDraft, apology, 
     if (!how.clear) return;
     kept.drop();
     onDraft?.(null);
+    /* A form that was shut only lets its words go. */
+    if (hidden) { setTitle(''); setBody(''); return; }
     /* The thread is made: the player goes to it, and focus is on its ORIGIN when it opens. */
     expectOrigin(thread.id);
     postLandings.expect(thread.id, performance.now());

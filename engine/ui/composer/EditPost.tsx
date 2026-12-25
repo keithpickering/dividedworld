@@ -119,7 +119,8 @@ function EditBody({ act, seq, onDone, onSaved, start, account }: EditProps & { r
   const dismiss = () => { if (!once.out()) kept.drop(); onDone(); };
   const keyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); dismiss(); } };
   const grace = plural(settings.editGrace.count, settings.editGrace.unit);
-  const line = onceLine('edit', once.say, text.trim() !== '');
+  /* The post's own words are no edit kept, unless they were pressed here: an edit that landed unheard is on the post and still in the box. */
+  const line = onceLine('edit', once.say, text.trim() !== '' && (!same || kept.held()));
 
   return (
     <form ref={form} className="kb-edit-post" aria-label={`Edit post ${seq}`} onSubmit={(e) => void save(e)} onKeyDown={keyDown} noValidate>
