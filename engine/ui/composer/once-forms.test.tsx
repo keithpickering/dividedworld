@@ -3,7 +3,7 @@
  * for each form, words typed while a press is out or asked after, a form opened again meanwhile, a reload, words cleared or thrown away,
  * a sign-out, an older press that landed after the words changed, and the page's notice; then what is each form's own.
  */
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LOST_ANSWER, type Answer, type Id } from '../data/api.ts';
@@ -308,6 +308,22 @@ describe.each([EDIT, SPIN, START])('$name', (k) => {
     expect(line(k)).toBeEmptyDOMElement();
   });
 
+  test('a press found too old on another page is said nothing of when the form is opened in a later page life', async () => {
+    vi.stubGlobal('IntersectionObserver', Observer);
+    const s = await setup(k);
+    await lose(k, s, true);
+    cleanup();
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now + 7 * 86_400_000);
+    renderIn(s.fake, <Frame><p>elsewhere</p></Frame>, { path: '/' });
+    await waitFor(() => expect(pressKeys()).toEqual([]));
+    await idle();
+    await reload(k, s);
+    await idle();
+    expect(box(k)).toHaveValue(`${k.blank} more`);
+    expect(line(k)).toBeEmptyDOMElement();
+  });
+
   test('closed after a refusal, the words are thrown away, the device\'s draft too', async () => {
     const s = await setup(k);
     vi.spyOn(s.fake, k.write).mockResolvedValueOnce({ ok: false, error: 'this thread is locked' });
@@ -470,6 +486,22 @@ describe('an edit', () => {
 });
 
 describe('a spun thread', () => {
+  test('is not spun without a title', async () => {
+    const s = await setup(SPIN);
+    await waitFor(() => expect(within(SPIN.form()!).getByRole('combobox', { name: 'Board' })).toBeEnabled());
+    expect(button(SPIN)).toBeDisabled();
+    await s.user.type(box(SPIN), 'x');
+    expect(button(SPIN)).toBeEnabled();
+  });
+
+  test('keeps the board picked with the words', async () => {
+    const s = await setup(SPIN);
+    const boards = await waitFor(() => { const b = within(SPIN.form()!).getByRole('combobox', { name: 'Board' }); expect(b).toBeEnabled(); return b; });
+    fireEvent.change(boards, { target: { value: 'general' } });
+    await lose(SPIN, s, false);
+    expect(readDraft(SPIN.draft(s))?.board).toBe('general');
+  });
+
   test('words never pressed leave the page with their account', async () => {
     const s = await setup(SPIN);
     await write(SPIN, s);
@@ -626,6 +658,30 @@ describe('an apology that had landed, its words changed', () => {
     await waitFor(() => expect(send()).toBeDisabled());
     expect(within(form()).getByRole('textbox', { name: 'Your apology' })).toHaveValue('very much');
     expect(await screen.findByText('An apology is with the Boss.')).toBeInTheDocument();
+  });
+
+  test.each([['rejected', false], ['returned', true]] as const)('and since %s, the button is on only where another may be written now', async (state, on) => {
+    const w = threadWorld(2, { groups: GROUPS });
+    w.fake.seed.wallet(w.me, 500);
+    w.fake.seed.staff('director', 'The Director', 'boss');
+    const move = w.fake.seed.groupMove('director', { character: w.pipe, group: 'trialMembers', board: 'general', at: w.fake.clock.now() - 3_600_000, expiresAt: w.fake.clock.now() + 86_400_000 });
+    const user = userEvent.setup();
+    openThread(w, undefined, { settings: { groups: GROUPS } });
+    await user.click(await screen.findByRole('button', { name: 'Write an apology' }));
+    const form = () => screen.getByRole('form', { name: 'Write an apology' });
+    const send = () => within(form()).getByRole('button', { name: 'Send apology' });
+    await user.type(within(form()).getByRole('textbox', { name: 'Thread title' }), 'Sorry');
+    await user.type(within(form()).getByRole('textbox', { name: 'Your apology' }), 'very');
+    w.fake.seed.loseNextAnswer(true);
+    await waitFor(() => expect(send()).toBeEnabled());
+    await user.click(send());
+    await waitFor(() => expect(form().querySelector('.kb-composer-once')).toHaveTextContent(/^No answer/u));
+    await user.type(within(form()).getByRole('textbox', { name: 'Your apology' }), ' much');
+    const now = w.fake.clock.now();
+    vi.spyOn(w.fake, 'barState').mockResolvedValue({ appealed: false, apologies: [{ move, state, at: new Date(now).toISOString(), nextAt: state === 'rejected' ? new Date(now + 3_600_000).toISOString() : null }] } as never);
+    await user.click(send());
+    await screen.findByText(state === 'rejected' ? /^The last apology was turned down/u : /^Your last apology couldn't be judged/u);
+    if (on) expect(send()).toBeEnabled(); else expect(send()).toBeDisabled();
   });
 
   test('keeps the box and the form when the move cannot be read again', async () => {
