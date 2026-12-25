@@ -64,15 +64,23 @@ export interface Refusal {
   readonly error: string;
   readonly field?: string;
   /**
-   * Set when no answer came back from a write, so it may have gone through: the caller looks
-   * before it tries again (Acts are append-only, so a blind resend is a duplicate).
+   * Set when no answer came back from a write, so it may have gone through. A press of an action in ONCE is
+   * sent again under its id where it can be, and carries `unanswered`, for `settle` to ask after. After any other
+   * write the caller looks before it tries again (Acts are append-only, so a blind resend is a duplicate).
    */
   readonly uncertain?: true;
   /** Set when nothing left the device, or the server never ran the write: sending again cannot duplicate. */
   readonly notSent?: true;
   /** Set when the refusal is because the account is barred (a sign-in Auth refused as banned): the screen shows the bar's words, not this error. */
   readonly barred?: true;
+  /** For an action of ONCE whose answer never came: the press to settle. */
+  readonly unanswered?: Unanswered;
 }
+
+/** A press whose answer never came, and the id that asks after it. */
+export interface Unanswered { readonly request: string; readonly action: string; readonly at: number }
+/** What came of it. `value` is what the action itself answers with. */
+export type Settled = { readonly did: 'landed'; readonly value: unknown } | { readonly did: 'nothing' };
 
 /** The words of a write that never left the device. */
 export const NOT_SENT = "You're offline, so this was not sent.";
@@ -3271,6 +3279,8 @@ export interface LogPage {
 }
 
 export interface KayfaApi {
+  /** What came of a press with no answer. An answer that is lost again is an `uncertain` refusal. */
+  settle(press: Unanswered): Promise<Answer<Settled>>;
   /**
    * The time, in milliseconds, that the times this backend hands out are read against: every screen that sets a time from the data (an Act's date, a
    * play's end, a ban's or an expiry's) beside "now" reads it here and never the page's own clock (`Date.now()`), so no test's result depends on the
