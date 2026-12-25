@@ -75,6 +75,8 @@ export interface OpenWords {
   readonly refused: (why: string | null) => void;
   /** Whether the player can see it. */
   readonly shown: () => boolean;
+  /** Whether the device's draft at this key is its own to settle: another tab's words of the same thing are not. */
+  readonly holds: (draft: string | null) => boolean;
 }
 
 interface Untold {
@@ -128,16 +130,17 @@ function createWords(api: KayfaApi, account: Id): Words {
 
   function outcome(o: Outcome): void {
     const { about } = o.kept;
+    const note = o.kept.note as OnceNote;
     const open = [...(forms.get(about) ?? [])];
+    /* A mounted form settles its own draft. */
+    const settled = open.some((f) => f.holds(note.draft));
     for (const f of open) f.hear(o);
-    if (o.came === 'old' && open.length === 0) { settleOld(o.kept.note as OnceNote); old.set(about, o); }
+    if (o.came === 'old') { if (!settled) settleOld(note); if (open.length === 0) old.set(about, o); }
+    if (o.came === 'landed' && o.first && !settled) settleDraft(note);
     if (open.some((f) => f.shown())) return;
     /* Only the first to drop a press tells of it: another tab has where this one is not. */
     if (o.came === 'old' || !o.first || store.waiting(account, WORDS_KIND, [about]).length > 0) return;
-    const note = o.kept.note as OnceNote;
-    /* A mounted form settles its own draft. */
-    if (o.came === 'landed') { if (open.length === 0) settleDraft(note); }
-    else tell(`words-${o.kept.press.request}`, about, note, null, o);
+    if (o.came !== 'landed') tell(`words-${o.kept.press.request}`, about, note, null, o);
   }
 
   function hold(): () => void {

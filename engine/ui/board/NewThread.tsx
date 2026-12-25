@@ -96,7 +96,7 @@ function NewThreadBody({ board, boardId, account }: NewThreadProps & { readonly 
     said: JSON.stringify([hud, title, body, poll]),
     /* A bar's box stands where the fields would be, and so does a ban's note where nothing is behind the form. */
     onScreen: open && hud !== null && (bar === null || banned),
-    refused: setRefusal, landed,
+    refused: setRefusal, landed, holds: () => kept.mine(),
   });
   const draftNow: Draft = { title, text: body, as: hud, ...(poll ? { poll } : {}), ...marked(once.mark) };
   const kept = useKeptDraft(draftAt, opened, draftNow, !empty, (next) => {
@@ -122,7 +122,7 @@ function NewThreadBody({ board, boardId, account }: NewThreadProps & { readonly 
     pressedNow.current = pressed;
     setRefusal(null);
     kept.keep(draftNow);
-    const note = { draft: draftAt, title, text: body, poll, words: 'start' as const, way: { text: `Go to ${pageName() ?? board}`, to: `/b/${board}` } };
+    const note = { draft: kept.at(), title, text: body, poll, words: 'start' as const, way: { text: `Go to ${pageName() ?? board}`, to: `/b/${board}` } };
     const why = await once.press(note, () => (poll
       ? api.startThread(board, character, title, body, framingArgs(body)[0] ?? [], poll)
       : api.startThread(board, character, title, body, ...framingArgs(body))));

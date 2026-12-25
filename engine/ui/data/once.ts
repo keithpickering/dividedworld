@@ -79,6 +79,8 @@ export interface OnceIn<T> {
   readonly barred?: boolean;
   /** What the draft said, when it was read, of the press before it. */
   readonly mark?: Mark;
+  /** The key of the device's draft that is this form's, null for none (once-draft.ts `mine`). Not given, every draft of the thing is. */
+  readonly holds?: () => string | null;
   readonly landed: (value: T, how: Landing) => void;
   /** A press of this thing that this form did not wait on was refused (in the form's words), or came to nothing (null). */
   readonly refused?: (why: string | null) => void;
@@ -100,7 +102,7 @@ export interface Once<T> {
   readonly adopt: (mark: Mark) => void;
 }
 
-export function useOnce<T>({ api, account, about, said, empty: blank, whole = false, onScreen = true, kept: fromDraft = false, barred = false, mark: opened = null, word, unneeded, landed, refused }: OnceIn<T>): Once<T> {
+export function useOnce<T>({ api, account, about, said, empty: blank, whole = false, onScreen = true, kept: fromDraft = false, barred = false, mark: opened = null, holds, word, unneeded, landed, refused }: OnceIn<T>): Once<T> {
   const empty = blank ?? said === null;
   const store = useMemo(() => presses(api), [api]);
   const hub = useMemo(() => (account === null ? null : words(api, account)), [api, account]);
@@ -139,6 +141,8 @@ export function useOnce<T>({ api, account, about, said, empty: blank, whole = fa
   give.current = landed;
   const tellRefused = useRef(refused);
   tellRefused.current = refused;
+  const holdsNow = useRef(holds);
+  holdsNow.current = holds;
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
@@ -169,7 +173,7 @@ export function useOnce<T>({ api, account, about, said, empty: blank, whole = fa
     setTold(other ? 'second' : null);
     give.current(value, { note, clear: same, second: other, quiet: true, found: true, left: false });
   };
-  const heard = useRef<Omit<OpenWords, 'shown'>>({ hear: () => {}, refused: () => {} });
+  const heard = useRef<Pick<OpenWords, 'hear' | 'refused'>>({ hear: () => {}, refused: () => {} });
   heard.current = {
     hear: ({ kept, came, value }: Outcome) => {
       /* The page may settle an older press while this one waits its turn, and drop it: it is kept here, so this press still asks after it and does not send it again. */
@@ -185,7 +189,7 @@ export function useOnce<T>({ api, account, about, said, empty: blank, whole = fa
       else tellRefused.current?.(why);
     },
   };
-  const self = useRef<OpenWords>({ hear: (o) => heard.current.hear(o), refused: (why) => heard.current.refused(why), shown: () => onScreenNow.current });
+  const self = useRef<OpenWords>({ hear: (o) => heard.current.hear(o), refused: (why) => heard.current.refused(why), shown: () => onScreenNow.current, holds: (draft) => holdsNow.current === undefined || holdsNow.current() === draft });
   useEffect(() => hub?.register(about, self.current), [hub, about]);
   useEffect(() => { if (onScreen) hub?.show(about, self.current); }, [hub, about, onScreen]);
 

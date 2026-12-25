@@ -87,7 +87,7 @@ function EditBody({ act, seq, onDone, onSaved, start, account }: EditProps & { r
     /* A draft that says what the post says is no edit that failed to go through. */
     kept: opened !== null && (opened.text !== was || opened.poll !== undefined || opened.removed === true),
     said: JSON.stringify([act.character, text, !pollChanged ? null : poll ?? 'removed']),
-    refused: setRefusal, landed,
+    refused: setRefusal, landed, holds: () => kept.mine(),
     unneeded: same ? () => { kept.drop(); onDone(); } : undefined,
   });
   /* A landing with other words marks the draft, so a reload still says it. */
@@ -110,7 +110,7 @@ function EditBody({ act, seq, onDone, onSaved, start, account }: EditProps & { r
     setRefusal(null);
     if (!same) kept.keep(draftNow);
     const note = {
-      draft: key, text, poll: pollChanged ? poll : null, ...(pollChanged && !poll ? { removed: true as const } : {}),
+      draft: kept.at(), text, poll: pollChanged ? poll : null, ...(pollChanged && !poll ? { removed: true as const } : {}),
       words: 'edit' as const, way: { text: 'Go to the post', to: threadHref(act.thread, pageOf(seq, settings.postsPerPage), seq) },
     };
     const why = await once.press(note, () => api.edit(act.id, character, text, ...(pollChanged ? [poll ?? { removed: true as const }] : [])));

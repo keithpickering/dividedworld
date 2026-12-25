@@ -166,7 +166,7 @@ function SpinBody({ origin, label: named, at, onClose, draft, onDraft, apology, 
     /* Every board barred: a press sends nothing, and still asks after what was sent. */
     barred: list !== null && board === '',
     refused: (why) => { if (why === NO_LONGER_ON_POST) setNoPost(true); setRefusal(why); },
-    word: refusalWords, landed,
+    word: refusalWords, landed, holds: () => kept.mine(),
   });
   const draftNow: Draft = { title, text: body, as: who.as, ...(picked === undefined ? {} : { board: picked }), ...marked(once.mark) };
   const kept = useKeptDraft(draftAt, opened, draftNow, !empty, (next) => {
@@ -209,7 +209,7 @@ function SpinBody({ origin, label: named, at, onClose, draft, onDraft, apology, 
     const way = { text: path.startsWith('/t/') ? 'Go to the thread' : path === '/log' ? 'Open My log' : `Go to ${pageName() ?? 'the page'}`, to: addressOf(location) };
     /* A failed read sends no board: the server opens the thread where spins open by default. */
     const sendBoard = list !== null ? board : undefined;
-    const why = await once.press({ draft: draftAt, title, text: body, poll: null, ...(sent === undefined ? {} : { board: sent }), words: which, way }, () => (
+    const why = await once.press({ draft: kept.at(), title, text: body, poll: null, ...(sent === undefined ? {} : { board: sent }), words: which, way }, () => (
       apology ? (sendBoard === undefined ? api.apologize(origin, character, title, body, ...framingArgs(body)) : api.apologize(origin, character, title, body, framingArgs(body)[0], sendBoard))
         : sendBoard !== undefined ? api.spin(origin, character, title, body, framingArgs(body)[0], sentAt, sendBoard)
           : sentAt === undefined ? api.spin(origin, character, title, body, ...framingArgs(body)) : api.spin(origin, character, title, body, framingArgs(body)[0], sentAt)));

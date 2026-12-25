@@ -64,14 +64,35 @@ export function readDraft(key: string): Draft | null {
   } catch { return null; }
 }
 
+/**
+ * Two tabs may each hold words of their own for one thing. The first pressed are kept under the thing's key and the others beside it, so no tab
+ * writes over what another kept; each tab remembers which are its own, for its reload.
+ */
+const BESIDE = '~';
+
+/** Where a form keeps words that are not kept yet: the thing's own key, or beside it where other words are there. */
+export function freeKey(key: string): string {
+  if (readDraft(key) === null) return key;
+  const at = `${key}${BESIDE}${crypto.randomUUID()}`;
+  try { globalThis.sessionStorage?.setItem(key, at); } catch { /* a reload opens on the first kept */ }
+  return at;
+}
+
+/** Whose words a form opens on: this tab's own, else those under the thing's key, else any left beside it. */
+export function keptKey(key: string): string {
+  const mine: (string | null)[] = [key];
+  try { mine.unshift(globalThis.sessionStorage?.getItem(key) ?? null); } catch { /* none remembered */ }
+  try { mine.push(...Object.keys(globalThis.localStorage ?? {}).filter((k) => k.startsWith(key + BESIDE)).sort()); } catch { /* none kept */ }
+  mine.push(...[...refused.keys()].filter((k) => k.startsWith(key + BESIDE)));
+  return mine.find((k) => k !== null && readDraft(k) !== null) ?? key;
+}
+
 /** Every draft an account kept on this device: it leaves with the account's sign-out. */
 export function clearDrafts(account: Id): void {
   for (const key of refused.keys()) if (key.startsWith(draftKey(account, ''))) refused.delete(key);
   try {
-    const store = globalThis.localStorage;
-    if (!store) return;
     const prefix = `kb-draft:${account}:`;
-    for (const key of Object.keys(store)) if (key.startsWith(prefix)) store.removeItem(key);
+    for (const store of [globalThis.localStorage, globalThis.sessionStorage]) for (const key of Object.keys(store ?? {})) if (key.startsWith(prefix)) store.removeItem(key);
   } catch { /* nothing kept, nothing to clear */ }
 }
 

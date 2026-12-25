@@ -16,7 +16,7 @@ import { openThread, threadWorld } from './support.tsx';
 
 vi.setConfig({ testTimeout: 30_000 });
 class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
-beforeEach(() => { localStorage.clear(); Element.prototype.scrollIntoView = vi.fn(); window.history.replaceState(null, '', '/'); });
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); Element.prototype.scrollIntoView = vi.fn(); window.history.replaceState(null, '', '/'); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 type World = ReturnType<typeof threadWorld> & { readonly board: Id };
@@ -322,6 +322,112 @@ describe.each([EDIT, SPIN, START])('$name', (k) => {
     await idle();
     expect(box(k)).toHaveValue(`${k.blank} more`);
     expect(line(k)).toBeEmptyDOMElement();
+  });
+
+  describe('with other words of the same thing kept by another tab', () => {
+    const theirs = `${k.blank} theirs`;
+    const kept = (s: Set_) => Object.keys(localStorage).filter((key) => key.startsWith(k.draft(s))).map((key) => readDraft(key)!).map((d) => (k.name === 'edit' ? d.text : d.title));
+    /** This form is written in first; the other tab's press then keeps its own words, and this tab hears of it. */
+    async function other() {
+      const s = await setup(k);
+      await write(k, s);
+      localStorage.setItem(k.draft(s), JSON.stringify(k.name === 'edit' ? { text: theirs, as: s.pipe } : { title: theirs, text: 'their words', as: s.pipe }));
+      act(() => { window.dispatchEvent(new StorageEvent('storage', { key: k.draft(s) })); });
+      expect(box(k)).toHaveValue(typed);
+      return s;
+    }
+    const loseIt = async (s: Set_, went: boolean) => { s.fake.seed.loseNextAnswer(went); await press(k, s); await says(k, k.unanswered); };
+
+    test('a press that lands here leaves them on the device', async () => {
+      const s = await other();
+      await press(k, s);
+      await waitFor(async () => expect(await k.written(s)).toEqual([typed]));
+      await idle();
+      expect(kept(s)).toEqual([theirs]);
+      await reload(k, s);
+      expect(box(k)).toHaveValue(theirs);
+    });
+
+    test('a press with no answer keeps both, and this tab opens again on its own', async () => {
+      const s = await other();
+      await loseIt(s, false);
+      expect(kept(s).sort()).toEqual([typed, theirs]);
+      await s.user.type(box(k), '!');
+      expect(kept(s).sort()).toEqual([typed + '!', theirs].sort());
+      await reload(k, s);
+      expect(box(k)).toHaveValue(`${typed}!`);
+    });
+
+    test('words kept by a tab that is gone are opened once the others are', async () => {
+      const s = await other();
+      await loseIt(s, false);
+      sessionStorage.clear();
+      await reload(k, s);
+      expect(box(k)).toHaveValue(theirs);
+      cleanup();
+      localStorage.removeItem(k.draft(s));
+      await reload(k, s);
+      expect(box(k)).toHaveValue(typed);
+    });
+
+    test.each(['the page asks', 'a press here asks'])('words of a tab that is gone, found landed as %s, are not kept to be sent again', async (how) => {
+      const s = await other();
+      await loseIt(s, true);
+      sessionStorage.clear();
+      /* The page asks as it opens, before the form does. */
+      vi.spyOn(s.fake, 'settle').mockResolvedValueOnce({ ok: false, error: LOST_ANSWER, uncertain: true });
+      await reload(k, s, s.fake);
+      expect(box(k)).toHaveValue(theirs);
+      await says(k, k.unanswered);
+      if (how === 'the page asks') await online(); else await press(k, s);
+      await says(k, k.second);
+      expect(await k.written(s)).toEqual([typed]);
+      expect(box(k)).toHaveValue(theirs);
+      expect(kept(s)).toEqual([theirs]);
+    });
+
+    test('words of a tab that is gone, found landed with only a form of unpressed words open, go too', async () => {
+      const s = await other();
+      await loseIt(s, true);
+      vi.spyOn(s.fake, 'settle').mockResolvedValue({ ok: false, error: LOST_ANSWER, uncertain: true });
+      const own = Object.keys(localStorage).find((key) => key.startsWith(`${k.draft(s)}~`))!;
+      /* The form is opened and written in first; then the device holds the words another tab pressed, under the thing's own key. */
+      const device = localStorage.getItem(own)!;
+      const sent = pressKeys().map((key) => [key, localStorage.getItem(key)!.replace(own, k.draft(s))] as const);
+      localStorage.clear();
+      sessionStorage.clear();
+      cleanup();
+      window.history.replaceState(null, '', '/');
+      k.show(s, s.fake);
+      await k.open(s.user);
+      await write(k, s, ' mine');
+      const mine = (box(k) as HTMLInputElement).value;
+      localStorage.setItem(k.draft(s), device);
+      for (const [key, value] of sent) localStorage.setItem(key, value);
+      await act(async () => { for (const [key] of sent) window.dispatchEvent(new StorageEvent('storage', { key })); });
+      vi.mocked(s.fake.settle).mockRestore();
+      await online();
+      await says(k, k.second);
+      expect(box(k)).toHaveValue(mine);
+      expect(kept(s)).toEqual([]);
+    });
+
+    test('a form emptied by hand and pressed leaves them there', async () => {
+      const s = await other();
+      await s.user.clear(box(k));
+      if (k.name === 'start') await s.user.clear(within(k.form()!).getByRole('textbox', { name: 'First post' }));
+      if (!(button(k) as HTMLButtonElement).disabled) await press(k, s);
+      await idle();
+      expect(kept(s)).toEqual([theirs]);
+    });
+
+    test('both leave the device with the account', async () => {
+      const s = await other();
+      await loseIt(s, false);
+      await act(async () => { await s.fake.signOut(); });
+      await waitFor(() => expect(kept(s)).toEqual([]));
+      expect(Object.keys(sessionStorage)).toEqual([]);
+    });
   });
 
   test('closed after a refusal, the words are thrown away, the device\'s draft too', async () => {
