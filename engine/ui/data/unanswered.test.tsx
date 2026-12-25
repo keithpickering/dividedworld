@@ -320,9 +320,12 @@ describe('two tabs', () => {
     window.dispatchEvent(new StorageEvent('storage', { key: `kb-draft:${w.me}:press:x` }));
     window.dispatchEvent(new StorageEvent('storage', { key: 'kb-hud:x' }));
     expect(fn).toHaveBeenCalledTimes(1);
+    /* The whole device cleared. */
+    window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    expect(fn).toHaveBeenCalledTimes(2);
     stop();
     window.dispatchEvent(new StorageEvent('storage', { key: null }));
-    expect(fn).toHaveBeenCalledTimes(1);
+    expect(fn).toHaveBeenCalledTimes(2);
   });
 });
 

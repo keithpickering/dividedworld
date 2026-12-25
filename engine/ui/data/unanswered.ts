@@ -109,8 +109,8 @@ function erase(account: Id, request: string): void {
   try { globalThis.localStorage.removeItem(prefix(account) + request); } catch { /* nothing kept */ }
 }
 
-/** A press this page life made, or holds (`theirs`: another page made it, and may still be sending it). `saved`: the device took its latest write; `everSaved`: it took one at all. */
-interface Own { readonly kept: Kept; readonly saved: boolean; readonly everSaved: boolean; readonly theirs?: boolean }
+/** A press this page life made, or holds (`theirs`: another page made it, and may still be sending it). `saved`: the device took its latest write; `everSaved`: it took one at all. `shown`: a line says trying it again is safe. */
+interface Own { readonly kept: Kept; readonly saved: boolean; readonly everSaved: boolean; readonly theirs?: boolean; readonly shown?: boolean }
 /** An account's asking: what an event asked for, what is to be asked later, and the one timer for that. */
 interface Asking { readonly wanted: Set<string>; readonly later: Map<string, number>; events: number; running: boolean; timer: ReturnType<typeof setTimeout> | null }
 
@@ -303,8 +303,8 @@ function createPresses(api: KayfaApi): Presses {
     changed();
     if (page === null) return;
     const there = onDevice(page);
-    /* Learned over there: this page asks too, so what it said of them does not stand, or go, without a word. */
-    const over = [...(own.get(page) ?? [])].filter(([request, mine]) => mine.everSaved && !there.has(request));
+    /* Learned over there: of those it has a line about, this page asks too, so the line does not stand, or go, without a word. */
+    const over = [...(own.get(page) ?? [])].filter(([request, mine]) => mine.shown && mine.everSaved && !there.has(request));
     for (const kind of new Set(over.map(([, mine]) => mine.kept.kind))) ask(page, kind);
   };
 
@@ -358,8 +358,9 @@ function createPresses(api: KayfaApi): Presses {
       const { request } = kept.press;
       if (gone.has(account) || told.has(`${account} ${request}`)) return;
       const all = own.get(account) ?? new Map<string, Own>();
-      if (all.has(request)) return;
-      own.set(account, all.set(request, { kept, saved: true, everSaved: true, theirs: true }));
+      const mine = all.get(request);
+      if (mine) { all.set(request, { ...mine, shown: true }); return; }
+      own.set(account, all.set(request, { kept, saved: true, everSaved: true, theirs: true, shown: true }));
       changed();
     },
     renote(account, kept, note) {

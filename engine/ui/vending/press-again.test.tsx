@@ -245,6 +245,14 @@ describe('pressed again after what it cost or held changed', () => {
     expect(buys).not.toHaveBeenCalled();
   });
 
+  test('a purchase made here that another tab learned of first is said here at once', async () => {
+    const m = await lost(true);
+    const [key] = Object.entries(localStorage).find(([k]) => k.includes(':press:'))!;
+    localStorage.removeItem(key);
+    await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key })); });
+    await has(wentThrough('Whoops! purchase'));
+  });
+
   test('a purchase another tab learned had landed, while this one cannot ask: the line stays, and pressing here charges nothing more', async () => {
     const { m, tab, buys } = await besideAnother(true);
     vi.spyOn(tab.page, 'settle').mockResolvedValueOnce({ ok: false, error: 'lost', uncertain: true });
@@ -311,6 +319,7 @@ describe('a screen closed, a page loaded again, and a sign-out', () => {
     const packs = vi.spyOn(later, 'buyPack');
     show(later);
     await has(went ? wentThrough('Booster purchase') : didNotGo('Booster purchase'));
+    expect(screen.getByRole('alert').textContent).toBe(went ? '' : didNotGo('Booster purchase'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(SAFE_AGAIN);
     expect(packs).not.toHaveBeenCalled();
