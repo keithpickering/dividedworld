@@ -741,7 +741,12 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     const key = leftKey(account, by, card, home);
     asks?.target(key, target);
     try {
-      if (before.length > 0 && !await askFirst(before, by)) return;
+      if (before.length > 0) {
+        /* No press holds these words until the older ones are asked after, so a draft does from now, even where another tab let go of the one it followed: Play was pressed on them here. */
+        if (readLeft(key) === null) following.current = null;
+        keep(by);
+        if (!await askFirst(before, by)) return;
+      }
       const there = readLeft(key);
       /* The press holds the words only while no draft does, so a page closed before the answer loses nothing. */
       const note: PlayNote = { card, says, ...(holds(words) && !(there && saysOf(there) === says) ? { held: words } : {}) };

@@ -98,6 +98,15 @@ async function caughtLost(p: Page) {
   return form;
 }
 
+/** What the page hears of the session from here on, by hand: `away` signed in with no account, `back` as it was. */
+async function sessions(p: Page) {
+  const heard = new Set<(s: Session) => void>();
+  p.fake.onSession = (fn) => { heard.add(fn); return () => { heard.delete(fn); }; };
+  const was = await p.fake.session();
+  const say = async (s: Session) => { await act(async () => { for (const fn of [...heard]) fn(s); }); await settle(); };
+  return { away: () => say({ signedIn: true, account: null, bar: null, conductAccepted: true }), back: () => say(was) };
+}
+
 describe('the form that got no answer', () => {
   test('says so, keeps its words as the draft, follows them, and they are back after it is closed', async () => {
     const { p, form } = await lost(false);
@@ -479,15 +488,6 @@ describe('a card that replies, changed after a play a trap caught', () => {
 });
 
 describe('a session read with no account for a moment, as an answer comes', () => {
-  /** What the page hears of the session from here on, by hand: `away` signed in with no account, `back` as it was. */
-  async function sessions(p: Page) {
-    const heard = new Set<(s: Session) => void>();
-    p.fake.onSession = (fn) => { heard.add(fn); return () => { heard.delete(fn); }; };
-    const was = await p.fake.session();
-    const say = async (s: Session) => { await act(async () => { for (const fn of [...heard]) fn(s); }); await settle(); };
-    return { away: () => say({ signedIn: true, account: null, bar: null, conductAccepted: true }), back: () => say(was) };
-  }
-
   test('to the asking after a page reloaded mid-press: the words are kept, and the notice comes once the account is back', async () => {
     const p = await page();
     const now = await sessions(p);
@@ -539,6 +539,85 @@ describe('a session read with no account for a moment, as an answer comes', () =
       expect((how === 'caught' ? left?.reply : left?.message) ?? null).toBe(words);
       expect(entries()).toEqual([]);
     });
+  });
+});
+
+describe('Play pressed on other words while an older play is asked after', () => {
+  const older = {
+    /* The older play said nothing, so nothing was kept of it. */
+    'an older play with no words, its form opened again': async (p: Page) => {
+      const form = await open(p, 'note', 'theirs');
+      p.fake.seed.loseNextAnswer(false);
+      await click(p, form);
+      await shut(p);
+      return open(p, 'note', 'theirs');
+    },
+    'words cleared from the box, its form opened again': async (p: Page) => {
+      const form = await open(p, 'note', 'theirs');
+      await p.user.type(message(form), 'typed words');
+      p.fake.seed.loseNextAnswer(false);
+      await click(p, form);
+      await shut(p);
+      const again = await open(p, 'note', 'theirs');
+      await p.user.clear(message(again));
+      return again;
+    },
+    'words cleared from the box of the same form': async (p: Page) => {
+      const form = await open(p, 'note', 'theirs');
+      await p.user.type(message(form), 'typed words');
+      p.fake.seed.loseNextAnswer(false);
+      await click(p, form);
+      await p.user.clear(message(form));
+      return form;
+    },
+    'a draft let go in another tab': async (p: Page) => {
+      const form = await open(p, 'note', 'theirs');
+      await p.user.type(message(form), 'typed words');
+      p.fake.seed.loseNextAnswer(false);
+      await click(p, form);
+      clearLeft(key(p), saysOf(readLeft(key(p))!));
+      return form;
+    },
+  };
+
+  test.each(Object.keys(older) as (keyof typeof older)[])('a page reloaded meanwhile has them back: %s', async (how) => {
+    const p = await page();
+    const form = await older[how](p);
+    await p.user.type(message(form), 'NEW');
+    const said = (message(form) as HTMLTextAreaElement).value;
+    holdSettling(p);
+    await click(p, form);
+    expect(draft(p)).toBe(said);
+    await p.reload();
+    await settle();
+    expect(message(await open(p, 'note', 'theirs'))).toHaveValue(said);
+  });
+
+  test('an account gone for a moment meanwhile leaves them kept', async () => {
+    const p = await page();
+    const now = await sessions(p);
+    await p.reload();
+    await settle();
+    const here = { ...p, fake: p.now.api } as Page;
+    const form = await older['an older play with no words, its form opened again'](p);
+    await p.user.type(message(form), 'NEW');
+    const give = holdSettling(here);
+    await click(p, form);
+    await now.away();
+    await now.back();
+    await give();
+    expect(draft(p)).toBe('NEW');
+  });
+
+  test('once they are played, nothing of them is kept', async () => {
+    const p = await page();
+    const form = await older['an older play with no words, its form opened again'](p);
+    await p.user.type(message(form), 'NEW');
+    await click(p, form);
+    await closed();
+    expect(await plays(p)).toBe(1);
+    expect(draft(p)).toBeNull();
+    expect(entries()).toEqual([]);
   });
 });
 
