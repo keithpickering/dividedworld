@@ -214,6 +214,19 @@ describe('two tabs', () => {
     expect(listed(b, w.me)).toEqual([]);
   });
 
+  it('one whose later note the device refused is still told it was not first, once another settled it', async () => {
+    const w = world();
+    const kept = await lose(w, true);
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    presses(w.fake).renote(w.me, kept, { words: 'changed' });
+    full.mockRestore();
+    await presses(another(w.fake)).settle(w.me, kept);
+    const { got, hear } = heard();
+    presses(w.fake).listen('reply', hear);
+    await presses(w.fake).settle(w.me, kept);
+    expect(got).toMatchObject([{ came: 'landed', first: false, kept: { note: { words: 'changed' } } }]);
+  });
+
   it('one that this page holds is asked after though another settled it', async () => {
     const w = world();
     const kept = await lose(w, true);
