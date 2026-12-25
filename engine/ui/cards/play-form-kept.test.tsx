@@ -467,8 +467,8 @@ describe('its ways out', () => {
     const next = await open(p, 'ink', 'theirs');
     expect(message(next)).toHaveValue('second words');
     await p.user.click(next.getByRole('button', { name: 'Clear' }));
-    expect(detail()).toEqual([kept, kept]);
     await shut(p);
+    expect(detail()).toEqual([kept, kept]);
     const last = await open(p, 'ink', 'theirs');
     expect(message(last)).toHaveValue('first words');
     await p.user.click(last.getByRole('button', { name: 'Clear' }));
