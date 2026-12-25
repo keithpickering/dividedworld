@@ -324,6 +324,7 @@ describe('an offer taken with no answer', () => {
     });
     await takeIt(d);
     await has('This offer is no longer open.');
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.body).not.toHaveTextContent(TOOK);
     expect((await held(p))['whoops']).toBe(6);
   });
@@ -405,6 +406,20 @@ describe('an offer withdrawn with no answer', () => {
     await withdraw();
     await has(SAFE_AGAIN);
     expect(withdraws).not.toHaveBeenCalled();
+  });
+
+  test('pressed again on a row still on its way out, a withdrawn offer is asked for once', async () => {
+    const p = players();
+    await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
+    show(p);
+    await screen.findByRole('button', { name: /^Withdraw:/u });
+    const withdraws = vi.spyOn(p.fake, 'withdrawOffer');
+    /* The list is not read again yet, so the row stays. */
+    vi.spyOn(p.fake, 'tradingPage').mockImplementation(() => new Promise(() => {}));
+    await withdraw();
+    await has(WITHDRAWN);
+    await withdraw();
+    expect(withdraws).toHaveBeenCalledTimes(1);
   });
 
   test('keeps saying trying again is safe after "Keep it open" and asking again', async () => {

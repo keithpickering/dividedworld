@@ -261,6 +261,18 @@ describe('the first drawing, which plays the card', () => {
     expect(await plays(w)).toBe(0);
   });
 
+  it('says a play is on its way until it is answered', async () => {
+    const w = world(); const user = userEvent.setup(); await open(w);
+    await compose(user);
+    await press(user, 'Heart');
+    const go = hold(w.fake, 'playCard');
+    await press(user, 'Tag it');
+    expect(document.body).toHaveTextContent('Your play is on its way.');
+    await act(async () => { go(); });
+    await waitFor(() => expect(screen.queryByTestId('compose')).toBeNull());
+    expect(document.body).not.toHaveTextContent('Your play is on its way.');
+  });
+
   it('opened again with nothing drawn, a drawing the page finds never landed claims nothing is kept', async () => {
     const w = world(); const user = userEvent.setup(); await open(w);
     const settle = vi.spyOn(w.fake, 'settle').mockResolvedValue({ ok: false, error: 'offline', uncertain: true });

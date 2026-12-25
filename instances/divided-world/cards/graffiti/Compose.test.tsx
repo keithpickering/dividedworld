@@ -771,6 +771,18 @@ describe('what the engine says of a drawing with no answer (ComposeProps.line)',
     expect(screen.queryByText(LINE_SAID)).toBeNull();
   });
 
+  test('a send that throws says no answer came back, and the drawing can be sent again', async () => {
+    const user = userEvent.setup();
+    const { surface, props } = mountDraw({ submit: vi.fn(async (): Promise<Answer<unknown>> => { throw new Error('offline'); }) });
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    drag(surface, LINE);
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
+    await user.click(tag());
+    expect(await screen.findByText(/no answer came back/iu)).toBeInTheDocument();
+    await user.click(tag());
+    expect(props.submit).toHaveBeenCalledTimes(2);
+  });
+
   test('an answer that says nothing shows nothing', async () => {
     const user = userEvent.setup();
     const { surface, container } = mountDraw({ submit: vi.fn(async (): Promise<Answer<unknown>> => ({ ok: false, error: '' })) });

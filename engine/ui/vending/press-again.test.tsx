@@ -132,6 +132,16 @@ describe('pressed again after what it cost or held changed', () => {
     expect(await balance(m)).toBe(462);
   });
 
+  test('a slot that left the machine with nothing unanswered is not picked any more', async () => {
+    const m = await machine();
+    await choose(m, 'Whoops!');
+    const real = m.fake.machine.bind(m.fake);
+    vi.spyOn(m.fake, 'machine').mockImplementation(async () => (await real()).filter((s) => !('card' in s.item && s.item.card === 'whoops')));
+    await press(m, 'Whoops!');
+    await has('Whoops! is in your hand.');
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Buy Whoops! · /u })).toBeNull());
+  });
+
   test('the wallet is short after the first landed: pressing again still asks, and shows it as made', async () => {
     const m = await lost(true, 'Whoops!', 150);
     await press(m, 'Whoops!');
@@ -179,6 +189,33 @@ describe('pressed again after what it cost or held changed', () => {
     expect(document.body).not.toHaveTextContent(didNotGo('purchase'));
     expect(await balance(m)).toBe(462);
     expect(packs.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+
+  test('two older purchases, one landed and one that cannot be asked after: says the one, and that trying again is safe', async () => {
+    const m = await lost(true);
+    const [key, raw] = Object.entries(localStorage).find(([k]) => k.includes(':press:'))! as [string, string];
+    const kept = JSON.parse(raw) as { press: { request: string; at: number } };
+    localStorage.setItem(key.replace(kept.press.request, 'r2'), JSON.stringify({ ...kept, said: 'another slot', press: { ...kept.press, request: 'r2', at: kept.press.at + 1 } }));
+    const real = m.fake.settle.bind(m.fake);
+    vi.spyOn(m.fake, 'settle').mockImplementation(async (p) => (p.request === 'r2' ? { ok: false, error: 'offline', uncertain: true } : real(p)));
+    const buys = vi.spyOn(m.fake, 'buyCard');
+    await choose(m, 'Stick Around');
+    await press(m, 'Stick Around');
+    await has(`${wentThrough('purchase')} ${SAFE_AGAIN}`);
+    expect(buys).not.toHaveBeenCalled();
+  });
+
+  test('a pack whose look the instance does not give is bought and opened all the same', async () => {
+    const fake = buildWorld(undefined, shop);
+    const me = fake.seed.account('ana');
+    fake.seed.character(me, 'Pipewrench', 'heel');
+    fake.seed.wallet(me, 562);
+    fake.signInAs(me);
+    renderIn(fake, <Vending />, { instance: shop, cards: faces, path: '/vending' });
+    const m = { fake, me, user: userEvent.setup() };
+    await choose(m, 'booster');
+    await press(m, 'booster');
+    await has('booster opened: its 2 cards are in your hand.');
   });
 
   test('another slot that gets no answer says what came of the first, then that trying again is safe', async () => {
