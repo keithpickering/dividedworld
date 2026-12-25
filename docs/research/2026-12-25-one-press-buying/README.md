@@ -32,7 +32,7 @@ Stills of new words on screen, taken from the e2e build of the branch `claude/bu
 
 - `drawing-no-answer.webp`: the drawing that plays the card: "No answer came back for your Graffiti. Playing it again is safe: it won't go through twice."
 - `drawing-went-through.webp`: that play had landed and the drawing was changed since: "Your Graffiti went through. What you filled in is kept."
-- `drawing-did-not.webp`: "Your Graffiti didn't go through. Playing it again is safe: it won't go through twice."
+- `drawing-did-not.webp`: "Your Graffiti didn't go through. What you filled in is kept." This one picture was retaken at commit 83c641b6.
 - `wall-no-answer.webp`: a drawing on a wall already there: Safe.
 - `wall-second.webp`: the older drawing had landed: "That drawing was posted, so posting this makes a second one."
 
@@ -44,8 +44,6 @@ Stills of new words on screen, taken from the e2e build of the branch `claude/bu
 ## Seen while taking them
 
 - After `drawing-went-through.webp`, "Tag it" is still on. Pressing it says "This post is already a wall. Draw on it instead." A play form in the same place says at once why it cannot play, and turns Play off.
-- In `drawing-did-not.webp`, the screen-reader-only status "Playing a card" still holds the older "No answer came back for your Graffiti. …" sentence, while the visible line says it didn't go through.
-- The design's words for a play that did not go through are "Your Whoops! didn't go through. What you filled in is kept." The open drawing says the safe-to-play-again sentence in place of the second one, so it reads "didn't go through … won't go through twice".
 - "Your purchase went through." does not name what was bought. In `vending-another-slot.webp` it means the Whoops!, and the card named next is Stick Around.
 
 ## How they were made

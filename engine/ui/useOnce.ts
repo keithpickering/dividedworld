@@ -42,15 +42,15 @@ export type Once<T> =
   | { readonly how: 'gone' };
 
 /**
- * What a press that stops at a changed one comes to, for the screen it was pressed on: `waits` is one still unanswered, whose line is `useWaiting`'s to
- * show; `refused` says whether an earlier press came to nothing first (`after`), which is then said ahead of why this one was refused.
+ * What a press that stops at a changed one comes to, for the screen it was pressed on. `waits` is this one unanswered, whose line is `useWaiting`'s to
+ * show. `stopped` is an earlier one that could not be asked after: it may be another tab's still on its way, which `useWaiting` leaves out. `refused`
+ * says whether an earlier press came to nothing first (`after`), which is said ahead of why this one was refused.
  */
-export type End<T> = { readonly how: 'done'; readonly value: T } | { readonly how: 'second' | 'waits' | 'gone' } | { readonly how: 'refused'; readonly error: string; readonly after: boolean };
+export type End<T> = { readonly how: 'done'; readonly value: T } | { readonly how: 'second' | 'stopped' | 'waits' | 'gone' } | { readonly how: 'refused'; readonly error: string; readonly after: boolean };
 export function endOf<T>(pressed: Once<T>): End<T> {
   switch (pressed.how) {
     case 'landed': return { how: 'done', value: pressed.value };
-    case 'second': return { how: 'second' };
-    case 'stopped': return { how: 'waits' };
+    case 'second': case 'stopped': return { how: pressed.how };
     case 'answered': {
       const { answer } = pressed;
       if (answer.ok) return { how: 'done', value: answer.value };

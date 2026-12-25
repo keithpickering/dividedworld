@@ -228,6 +228,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, onMoved, heard, r
     setBusy(false);
     if (end.how === 'done') { onPosted(end.value, mounted.current); return; }
     if (end.how === 'second') { onMoved?.(); setRefusal(SECOND_OFFER); return; }
+    if (end.how === 'stopped') { setRefusal(SAFE_AGAIN); return; }
     /* One that waits has its line from `waiting`. */
     if (end.how !== 'refused') return;
     setRefusal(end.after ? `${didNotGo('offer')} ${sentence(end.error, refusalNames)}` : end.error);

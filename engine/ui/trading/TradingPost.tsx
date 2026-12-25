@@ -153,6 +153,7 @@ function MineRow({ offer, names, onWithdrawn, onGone }: { readonly offer: TradeO
     once.current = end.how === 'done';
     setBusy(false);
     if (end.how === 'done') { onWithdrawn(offer); return; }
+    if (end.how === 'stopped') { setRefusal(SAFE_AGAIN); return; }
     /* One that waits has its line from `waiting`. */
     if (end.how !== 'refused') return;
     if (/no such open offer/iu.test(end.error)) { onGone(); return; }

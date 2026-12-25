@@ -149,6 +149,7 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, heard, returnFocusT
     once.current = end.how === 'done';
     setBusy(false);
     if (end.how === 'done') { onTaken(offer, mounted.current); return; }
+    if (end.how === 'stopped') { setRefusal(SAFE_AGAIN); return; }
     /* One that waits has its line from `waiting`. */
     if (end.how !== 'refused') return;
     if (/no longer open/iu.test(end.error)) { onGone(mounted.current); return; }

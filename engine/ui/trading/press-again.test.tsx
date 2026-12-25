@@ -392,6 +392,21 @@ async function lostWithdraw(went: boolean) {
 const WITHDRAWN = 'Withdrawn. 2 Whoops! are back in your hand.';
 
 describe('an offer withdrawn with no answer', () => {
+  test('another tab is still sending it and it cannot be asked after: it says so, and sends nothing', async () => {
+    const p = players();
+    await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
+    const [offer] = (await p.fake.tradingPage('mine', null, false, null)).rows;
+    show(p);
+    await screen.findByRole('button', { name: /^Withdraw:/u });
+    /* What that tab keeps on this device while its press is on its way. */
+    localStorage.setItem(`kb-draft:${p.ana}:press:r1`, JSON.stringify({ kind: 'withdraw', about: offer!.id, said: 'withdraw', note: null, press: { request: 'r1', action: 'withdrawOffer', at: Date.now() }, out: true }));
+    vi.spyOn(p.fake, 'settle').mockResolvedValue({ ok: false, error: 'offline', uncertain: true });
+    const withdraws = vi.spyOn(p.fake, 'withdrawOffer');
+    await withdraw();
+    await has(SAFE_AGAIN);
+    expect(withdraws).not.toHaveBeenCalled();
+  });
+
   test('keeps saying trying again is safe after "Keep it open" and asking again', async () => {
     const p = await lostWithdraw(false);
     await click(screen.getByRole('button', { name: 'Keep it open' }));

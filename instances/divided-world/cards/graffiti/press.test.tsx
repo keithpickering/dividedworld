@@ -261,6 +261,18 @@ describe('the first drawing, which plays the card', () => {
     expect(await plays(w)).toBe(0);
   });
 
+  it('opened again with nothing drawn, a drawing the page finds never landed claims nothing is kept', async () => {
+    const w = world(); const user = userEvent.setup(); await open(w);
+    const settle = vi.spyOn(w.fake, 'settle').mockResolvedValue({ ok: false, error: 'offline', uncertain: true });
+    await lose(w, user, false);
+    await leave(user);
+    await compose(user);
+    settle.mockRestore();
+    await online();
+    expect(toolbar()).toHaveTextContent(`Your Graffiti didn't go through.`);
+    expect(toolbar()).not.toHaveTextContent(KEPT);
+  });
+
   it.each(WHEN)('left with no answer, the page tells what came of it and claims nothing is kept, when it %s', async (_w, landed) => {
     const w = world(); const user = userEvent.setup(); await open(w);
     await lose(w, user, landed);
