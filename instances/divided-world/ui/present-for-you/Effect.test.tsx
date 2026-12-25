@@ -1926,6 +1926,18 @@ describe('an open with no answer', () => {
     expect(pops()).toBe(1);
   });
 
+  test('a box the reader pressed takes the focus to what it says, though the focus moved on while it opened', async () => {
+    const w = await page();
+    await press();
+    const elsewhere = document.body.appendChild(document.createElement('input'));
+    elsewhere.focus();
+    await later(PLAYED);
+    expect(screen.getByText(got)).toBeInTheDocument();
+    expect(elsewhere).not.toHaveFocus();
+    elsewhere.remove();
+    expect(await hand(w.fake)).toBe(1);
+  });
+
   test('back online with no press, not landed: the still-shut words take the place of the unchecked ones, and focus stays', async () => {
     const w = await page();
     const opens = vi.spyOn(w.fake, 'openGift');

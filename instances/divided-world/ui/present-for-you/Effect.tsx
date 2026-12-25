@@ -296,7 +296,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
     const was = memory.boxes.get(play.id);
     if (was !== undefined && was.said !== null) return;
     /* The page already draws the box opened or ended, and no open of this screen's is out: nothing is replayed. */
-    if (was?.unwrapping !== true && (play.opened || play.reversed)) { if (was !== undefined) remember(memory, play.id, post.id, () => null); return; }
+    if (was?.unwrapping !== true && (play.opened || play.reversed)) { remember(memory, play.id, post.id, () => null); return; }
     /* The gift the open answered with is added at once, so it shows though the thread's channel dropped; the channel's own copy lands in the same place. */
     hold();
     if (value.gift) thread?.plays.add([value.gift], { arrived: true });

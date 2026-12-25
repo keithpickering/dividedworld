@@ -171,6 +171,21 @@ describe('a form opened after one that was left is not touched by the left play\
     expect(p.now.play.armed).toBeNull();
   });
 
+  test('a caught cast whose form is still open is said there, and no notice says it again once it is closed', async () => {
+    const p = await page();
+    const real = p.fake.playCard.bind(p.fake) as (...args: unknown[]) => Promise<Answer<Act>>;
+    vi.spyOn(p.fake, 'playCard').mockImplementationOnce((async (...args: unknown[]) => answers.caught(await real(...args))) as never);
+    const dialog = await form(p, 'cutter', 'theirs');
+    await ready(p, dialog, 'cutter');
+    const button = within(dialog).getByRole('button', { name: 'Play as Pipewrench' });
+    await waitFor(() => expect(button).toBeEnabled());
+    await p.user.click(button);
+    await waitFor(() => expect(within(dialog).getByRole('status', { name: 'What came of the play' })).toHaveTextContent('Your reply was not posted.'));
+    await p.user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(dialog.isConnected).toBe(false));
+    expect(p.now.play.notices).toHaveLength(0);
+  });
+
   test('left by its close button', async () => {
     const p = await page();
     const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'success', 'close');
