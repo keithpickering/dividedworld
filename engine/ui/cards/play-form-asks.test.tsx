@@ -820,6 +820,20 @@ describe('a form opened again and played while the first one waits on an older p
     expect(Object.keys(localStorage).filter((k) => k.startsWith('kb-draft:'))).toEqual([]);
   });
 
+  test('signed out while a form waits with other words, and in again, then the first lands: its words are not kept, and nothing is told', async () => {
+    const { p, form, give } = await waiting();
+    await p.user.type(message(form), ' more');
+    await click(p, form);
+    await shut(p);
+    const land = hold(p);
+    await give();
+    await act(async () => { p.fake.signInAs(null); });
+    await act(async () => { p.fake.signInAs(p.me); });
+    await land();
+    expect(notices()).toEqual([]);
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('kb-draft:'))).toEqual([]);
+  });
+
   test('signed out while the older play is asked after, both forms left: nothing is sent, kept or told', async () => {
     const { p, form, give, sent } = await waiting();
     await click(p, form);
