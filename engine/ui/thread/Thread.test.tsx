@@ -4054,6 +4054,41 @@ describe('the re-debut', () => {
       expect(redebuts()).toHaveLength(0);
     });
 
+    test('an adoption heard live of a character held here takes the class it had revealed off its post at once', async () => {
+      const w = poundWorld();
+      write(w, 'old self');
+      const tapped = tapThread(w.fake);
+      await opened(w, 2);
+      const shown = () => within(post(2)).queryByText(/^Revealed:/u);
+      const placement = await placementHeard(w, await adopt(w));
+      /* What the month gone by redraws is redrawn first, and the class is looked for as soon as the adoption is taken: a redraw for anything else would take it off too. */
+      await act(async () => { await pause(50); });
+      expect(shown()).not.toBeNull();
+      await act(async () => { tapped().onAct?.(placement); });
+      expect(shown()).toBeNull();
+    });
+
+    test('a first post whose veil ends is the entrance again, and the band already drawn on the next post says Re-debut', async () => {
+      const w = poundWorld(veiling);
+      const fresh = w.fake.seed.character(w.giver, 'Newbie', 'face', { at: w.fake.now() });
+      const entrance = write(w, 'hello', fresh);
+      await adopt(w, fresh);
+      w.fake.seed.cards(w.writer, { whodunnit: 1 });
+      w.fake.signInAs(w.writer);
+      const played = await w.fake.playCard('whodunnit', fresh, entrance, {}, '');
+      if (!played.ok) throw new Error(played.error);
+      w.fake.signInAs(w.viewer);
+      write(w, 'new hands', fresh);
+      const tapped = tapThread(w.fake);
+      await opened(w, 3, veiling);
+      const band = () => post(3).previousElementSibling!;
+      expect(eyebrow(band())).toBe('Debut');
+      const ended = await heard(w, w.fake.seed.cardEnd(played.value.id));
+      deliver(() => tapped().onAct?.(ended));
+      await waitFor(() => expect(eyebrow(band())).toBe('Re-debut'));
+      expect(band()).toHaveTextContent('Newbie re-debuts.');
+    });
+
     test('a page read answered before the post and arriving after it leaves the one band on the first post', async () => {
       const w = poundWorld();
       write(w, 'old self');

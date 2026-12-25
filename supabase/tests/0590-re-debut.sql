@@ -105,6 +105,21 @@ begin
   end loop;
 end $$;
 
+-- Adopted twice with nothing posted between: the one post after both is the later adoption's return, once, and the character is returning no more.
+select tests.unbecome();
+do $$
+declare
+  c uuid := tests.character(tests.account('re-twice'), 'ReTwice', 'alpha', now() - interval '30 days'); agency uuid := (select x.id from characters x where x.staff = 'agency');
+  t uuid := tests.thread('ReTwice thread'); base timestamptz := now() - interval '10 days'; back uuid; r record;
+begin
+  perform tests.post(c, t, 'Hello.', base);
+  perform pg_temp.adopt(c, agency, t, base + interval '1 day');
+  perform pg_temp.adopt(c, agency, t, base + interval '2 days');
+  back := tests.post(c, t, 'New hands.', base + interval '3 days');
+  select * into r from character_entrances(array[c]);
+  perform pg_temp.expect(r."returns" = array[back] and not r."returning", format('adopted twice with nothing posted between: %s, wanted the return %s', r, back));
+end $$;
+
 -- The read before this one (0491), to measure against.
 create function pg_temp.entrances_before(chars uuid[]) returns table ("character" uuid, entrance uuid, entered boolean)
 language plpgsql stable security invoker set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
