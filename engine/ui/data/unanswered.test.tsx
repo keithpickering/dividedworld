@@ -168,9 +168,13 @@ describe('a press that waits on older ones', () => {
   it('is gone with its account', () => {
     const w = world();
     const store = presses(w.fake);
+    const left = store.leaving(w.me);
     store.wait(w.me, 'reply', 'a');
+    expect(left()).toBe(false);
     store.forget(w.me);
     store.on(w.me);
+    expect(left()).toBe(true);
+    expect(store.leaving(w.me)()).toBe(false);
     expect(store.waiting(w.me, 'reply', ['a'])).toEqual([]);
   });
 });

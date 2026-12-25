@@ -28,8 +28,8 @@ export type What = Pick<Kept, 'kind' | 'about' | 'said' | 'note'>;
 /** What came of a press. `value` is the action's own answer where it landed; `first` is false where another tab settled it already. */
 export interface Outcome { readonly kept: Kept; readonly came: 'landed' | 'nothing' | 'old'; readonly value: unknown; readonly first: boolean }
 
-/** What a press that waited came to where it landed: itself, or an older one that carried the same. */
-export interface Went { readonly about: string; readonly said: string; readonly note: Json; readonly value: unknown }
+/** What landed where a press waited: the press itself, or an older one that kept it from being sent. `request` is the older one's, none for itself. */
+export interface Went { readonly about: string; readonly said: string; readonly note: Json; readonly value: unknown; readonly request?: Id }
 
 export interface Presses {
   /**
@@ -51,6 +51,8 @@ export interface Presses {
   ask(account: Id): void;
   /** The account on the page, or none. */
   on(account: Id | null): void;
+  /** Whether the account has left this device since this was called, though it be back: a form that was left does not hear of it, and nothing of its press is then sent, kept or told. */
+  leaving(account: Id): () => boolean;
   /** The account left this device: nothing of it is listed, asked after or written until it is `on` again. */
   forget(account: Id): void;
   subscribe(fn: () => void): () => void;
@@ -357,6 +359,10 @@ function createPresses(api: KayfaApi): Presses {
       if (page !== null && page !== account) { away.add(page); leaves.set(page, (leaves.get(page) ?? 0) + 1); }
       page = account;
       if (account !== null) { gone.delete(account); away.delete(account); }
+    },
+    leaving(account) {
+      const gen = genOf(account);
+      return () => gen !== genOf(account);
     },
     forget(account) {
       gens.set(account, genOf(account) + 1);

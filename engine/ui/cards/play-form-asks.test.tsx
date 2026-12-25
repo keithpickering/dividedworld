@@ -717,6 +717,120 @@ describe('a form opened again and played while the first one waits on an older p
     expect(await plays(p)).toBe(1);
   });
 
+  describe('a Set of the same words went first, which carries none', () => {
+    async function setFirst() {
+      const p = await page();
+      const first = await open(p, 'note', 'mine');
+      await p.user.type(message(first), 'old');
+      p.fake.seed.loseNextAnswer(false);
+      await click(p, first);
+      await p.user.clear(message(first));
+      await p.user.type(message(first), 'NEW');
+      await p.user.click(first.getByRole('radio', { name: 'Set face down' }).closest('label')!);
+      const give = holdSettling(p);
+      await click(p, first);
+      await shut(p);
+      const form = await open(p, 'note', 'mine');
+      await p.user.click(form.getByRole('radio', { name: 'Play it now' }).closest('label')!);
+      expect(message(form)).toHaveValue('NEW');
+      await click(p, form);
+      return { p, give, k: key(p, p.pipe, 'note', p.mine) };
+    }
+
+    test('the words are kept, with the form open and once it is closed', async () => {
+      const { p, give, k } = await setFirst();
+      await give();
+      expect(await plays(p, p.mine)).toBe(1);
+      expect(dialog()).toHaveTextContent(SECOND);
+      expect(draft(p, k)).toBe('NEW');
+      await shut(p);
+      expect(message(await open(p, 'note', 'mine'))).toHaveValue('NEW');
+    });
+
+    test('the words are kept where the form was left', async () => {
+      const { p, give, k } = await setFirst();
+      await shut(p);
+      await give();
+      expect(await plays(p, p.mine)).toBe(1);
+      expect(draft(p, k)).toBe('NEW');
+      expect(notices()).toEqual([`Your Note went through|${KEPT}`]);
+    });
+  });
+
+  describe('the older play had landed', () => {
+    async function landedFirst() {
+      const p = await page();
+      const first = await open(p, 'note', 'theirs');
+      await p.user.type(message(first), 'old');
+      p.fake.seed.loseNextAnswer(true);
+      await click(p, first);
+      await p.user.clear(message(first));
+      await p.user.type(message(first), 'NEW');
+      const give = holdSettling(p);
+      await click(p, first);
+      await shut(p);
+      const form = await open(p, 'note', 'theirs');
+      await click(p, form);
+      return { p, form, give };
+    }
+
+    test('the form says so, and the next press plays', async () => {
+      const { p, form, give } = await landedFirst();
+      await give();
+      expect(await plays(p)).toBe(1);
+      expect(dialog()).toHaveTextContent(SECOND);
+      await click(p, form);
+      await closed();
+      expect(await plays(p)).toBe(2);
+    });
+
+    test('the older words put back play again too, as the form said', async () => {
+      const { p, form, give } = await landedFirst();
+      await give();
+      await p.user.clear(message(form));
+      await p.user.type(message(form), 'old');
+      await click(p, form);
+      await closed();
+      expect(await plays(p)).toBe(2);
+    });
+
+    test('both forms left: one notice for the one play', async () => {
+      const { p, give } = await landedFirst();
+      await shut(p);
+      await give();
+      expect(await plays(p)).toBe(1);
+      expect(notices()).toEqual([`Your Note went through|${KEPT}`]);
+    });
+  });
+
+  test('signed out while a form waits, and in again: its play is not sent, and nothing is kept or told', async () => {
+    const { p, form, give, sent } = await waiting();
+    let refuse!: () => void;
+    sent.mockImplementationOnce(() => new Promise((r) => { refuse = () => r({ ok: false, error: 'the server says no' }); }));
+    await click(p, form);
+    await shut(p);
+    await give();
+    expect(sent).toHaveBeenCalledTimes(1);
+    await act(async () => { p.fake.signInAs(null); });
+    await act(async () => { p.fake.signInAs(p.me); });
+    await act(async () => { refuse(); });
+    await settle();
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(notices()).toEqual([]);
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('kb-draft:'))).toEqual([]);
+  });
+
+  test('signed out while the older play is asked after, both forms left: nothing is sent, kept or told', async () => {
+    const { p, form, give, sent } = await waiting();
+    await click(p, form);
+    await shut(p);
+    await act(async () => { p.fake.signInAs(null); });
+    await give();
+    expect(sent).not.toHaveBeenCalled();
+    expect(notices()).toEqual([]);
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('kb-draft:'))).toEqual([]);
+  });
+
   test('a third form with the words of the first hears that they were played, past a second with others', async () => {
     const { p, form, give } = await waiting();
     await p.user.type(message(form), ' more');
@@ -729,6 +843,8 @@ describe('a form opened again and played while the first one waits on an older p
     await give();
     await closed();
     expect(await plays(p)).toBe(1);
+    /* Play was pressed on these and they were not sent. */
+    expect(draft(p)).toBe('NEW more');
   });
 
   test('a page reloaded meanwhile keeps the words, and has no press of them to ask after', async () => {
@@ -976,6 +1092,51 @@ describe('the account changes while the page waits', () => {
     await give();
     expect(notices()).toEqual([]);
     /* The change of account dropped the old one's drafts and presses; the late answer brings none back. */
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('kb-draft:'))).toEqual([]);
+  });
+
+  test.each(['signed out', 'signed out and in again'])('for a play whose form was left, then refused: nothing is told or kept (%s)', async (how) => {
+    const p = await page();
+    const form = await open(p, 'note', 'theirs');
+    await p.user.type(message(form), 'typed words');
+    let refuse!: () => void;
+    vi.spyOn(p.fake, 'playCard').mockImplementationOnce(() => new Promise((r) => { refuse = () => r({ ok: false, error: 'the server says no' }); }));
+    await click(p, form);
+    await shut(p);
+    await act(async () => { p.fake.signInAs(null); });
+    if (how === 'signed out and in again') await act(async () => { p.fake.signInAs(p.me); });
+    await act(async () => { refuse(); });
+    await settle();
+    expect(notices()).toEqual([]);
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('kb-draft:'))).toEqual([]);
+  });
+
+  test.each(['refused', 'caught'])('for what a left form still reads once its play is %s: nothing is told or kept', async (how) => {
+    const p = await page();
+    const form = await open(p, how === 'caught' ? 'cutter' : 'note', 'theirs');
+    await p.user.type(how === 'caught' ? form.getByRole('textbox', { name: 'Your reply' }) : message(form), 'typed words');
+    const real = p.fake.playCard.bind(p.fake) as (...a: unknown[]) => Promise<Answer<Act>>;
+    let answer!: () => void;
+    const gate = new Promise<void>((r) => { answer = r; });
+    vi.spyOn(p.fake, 'playCard').mockImplementationOnce((async (...a: unknown[]) => {
+      if (how === 'refused') { await gate; return { ok: false, error: 'the server says no' }; }
+      const made = await real(...a);
+      await gate;
+      return made.ok ? { ok: true, value: { ...made.value, payload: { ...made.value.payload, caught: 'a-set' } } } : made;
+    }) as never);
+    await click(p, form);
+    await shut(p);
+    let read!: () => void;
+    const reading = new Promise<void>((r) => { read = r; });
+    const wallet = p.fake.wallet.bind(p.fake);
+    vi.spyOn(p.fake, 'wallet').mockImplementation(async () => { await reading; return wallet(); });
+    await act(async () => { answer(); });
+    await settle();
+    await act(async () => { p.fake.signInAs(null); });
+    await act(async () => { p.fake.signInAs(p.me); });
+    await act(async () => { read(); });
+    await settle();
+    expect(notices()).toEqual([]);
     expect(Object.keys(localStorage).filter((k) => k.startsWith('kb-draft:'))).toEqual([]);
   });
 
