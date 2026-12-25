@@ -8,7 +8,8 @@
 --  5. every function an action is written by has one overload in public and returns jsonb
 --  6. a post, a play, a set, a draw, a wash and a trade offer posted and taken, as the act function makes them, do what the direct call does
 --  7. a purge of several batches, with one `at` shared across a batch's edge, deletes and counts every old row
---  8. the job records its heartbeat
+--  8. the job records its heartbeat, and scheduling it says it is scheduled
+--  9. the claim takes writes alone: a function that is not volatile is refused, and so is every function of the claim itself, and nothing is kept (0605_requests_writes.sql)
 
 create function pg_temp.run(who uuid, stmt text, as_service boolean default false) returns jsonb language plpgsql as $$
 declare out jsonb; state text; msg text;
@@ -64,6 +65,8 @@ end $$;
 -- ---- 2 to 4 ----
 create function public.t_nothing() returns jsonb language sql as 'select null::jsonb';
 create function public.t_echo("select" text, many uuid[] default null) returns jsonb language sql as 'select jsonb_build_object(''select'', "select", ''many'', to_jsonb(many))';
+create function public.t_stable() returns jsonb language sql stable as 'select ''"read"''::jsonb';
+create function public.t_immutable() returns jsonb language sql immutable as 'select ''"read"''::jsonb';
 create function public.t_two(n integer) returns jsonb language sql as 'select to_jsonb(n)';
 create function public.t_two(n integer, m integer default 0) returns jsonb language sql as 'select to_jsonb(n + m)';
 create function public.t_kind(n integer) returns jsonb language sql as 'select to_jsonb(n)';
@@ -76,7 +79,7 @@ declare
   am uuid := tests.character(alice, 'Rq Alice');
   t uuid := tests.thread('Requests');
   req uuid := gen_random_uuid();
-  got jsonb; n bigint;
+  got jsonb; n bigint; reads text;
   procedure_call text := 'select act_once(%L, ''d'', %L, %L::jsonb)';
 begin
   -- The helper alone.
@@ -100,7 +103,7 @@ begin
     pg_temp.run(alice, format(procedure_call, req, 'request_look', jsonb_build_object('who', alice, 'request', req, 'digest', 'd'))),
     pg_temp.run(alice, format(procedure_call, req, 'purge_requests', '{}')),
     pg_temp.run(alice, format(procedure_call, req, 'act_once_for', jsonb_build_object('who', alice, 'request', req, 'digest', 'd', 'call', 't_nothing', 'args', '{}'::jsonb)))] loop
-    perform pg_temp.expect(not got ? 'ok' and got ->> 'state' in ('42501', 'P0001'), 'act_once reached a helper or a service function: ' || got::text);
+    perform pg_temp.expect(not got ? 'ok' and got ->> 'state' = '42809', 'act_once reached a helper or a service function: ' || got::text);
   end loop;
   perform pg_temp.expect(not exists (select 1 from requests where account = alice and request = req), 'a refused helper left a row');
 
@@ -150,6 +153,58 @@ begin
   -- A signed-in login with no account runs nothing.
   got := pg_temp.run(gen_random_uuid(), format(procedure_call, gen_random_uuid(), 't_nothing', '{}'));
   perform pg_temp.expect(got ->> 'state' = '28000', 'a login with no account: ' || got::text);
+  got := pg_temp.run(gen_random_uuid(), format('select settle_request(%L)', gen_random_uuid()));
+  perform pg_temp.expect(got ->> 'state' = '28000', 'a login with no account settling: ' || got::text);
+  got := pg_temp.run(alice, 'select settle_request(null)');
+  perform pg_temp.expect(got ->> 'state' = '22023', 'settling no id: ' || got::text);
+
+  -- 9. A read is refused by both claims, and keeps nothing.
+  foreach reads in array array['t_stable', 't_immutable'] loop
+    req := gen_random_uuid();
+    got := pg_temp.run(alice, format(procedure_call, req, reads, '{}'));
+    perform pg_temp.expect(got ->> 'state' = '42809', reads || ' through act_once: ' || got::text);
+    got := pg_temp.run(null, format('select act_once_for(%L, %L, ''d'', %L, ''{}'')', alice, req, reads), true);
+    perform pg_temp.expect(got ->> 'state' = '42809', reads || ' through act_once_for: ' || got::text);
+    perform pg_temp.expect(not exists (select 1 from requests where request = req), reads || ' left a row');
+  end loop;
+end $$;
+-- The claim's own functions, read from the catalog, so one added later fails here until run_call lists it: run_call, every function whose definition says `requests` as a name of its own, and every
+-- function that calls one of those, however many calls away. Comments and quoted text are left out, so a name built as text is not found. Those a signed-in player or the service may call are refused.
+create function pg_temp.said(f oid) returns text language sql as $$
+  -- In one pass, so that whichever of a string and a comment starts first is the one taken out.
+  select regexp_replace(pg_get_functiondef(f), '''[^'']*''|--[^\n]*|/\*([^*]|\*+[^*/])*\*+/', '', 'g')
+$$;
+do $$
+declare
+  alice uuid := tests.account('rq-claim');
+  own text[]; fn text; req uuid; got jsonb;
+begin
+  with recursive f as materialized (
+    select p.oid, p.proname::text as name, pg_temp.said(p.oid) as said from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'
+  ), claim as (
+    select f.oid, f.name from f where f.name = 'run_call' or f.said ~* '\mrequests\M'
+    union
+    select f.oid, f.name from claim c join f on f.said ~* ('\m' || c.name || '"?\s*\(')
+  )
+  select array_agg(distinct c.name order by c.name) into own from claim c
+  where has_function_privilege('authenticated', c.oid, 'execute') or has_function_privilege('service_role', c.oid, 'execute');
+  perform pg_temp.expect(cardinality(own) >= 9, 'the catalog shows fewer of the claim''s functions than 0570 made: ' || own::text);
+  foreach fn in array own loop
+    req := gen_random_uuid();
+    foreach got in array array[
+      pg_temp.run(alice, format('select act_once(%L, ''d'', %L, ''{}'')', req, fn)),
+      pg_temp.run(null, format('select act_once_for(%L, %L, ''d'', %L, ''{}'')', alice, req, fn), true)] loop
+      perform pg_temp.expect(got ->> 'state' = '42809' and got ->> 'message' like '%part of the claim%', fn || ' is of the claim, and run_call does not refuse it as one: ' || got::text);
+    end loop;
+    perform pg_temp.expect(not exists (select 1 from requests where request = req), fn || ' left a row');
+  end loop;
+  -- With arguments it takes: an answer that is kept is not kept again under another id.
+  req := gen_random_uuid();
+  got := pg_temp.run(alice, format('select act_once(%L, ''d'', ''t_nothing'', ''{}'')', req));
+  perform pg_temp.expect(got ? 'ok', 'a press: ' || got::text);
+  got := pg_temp.run(alice, format('select act_once(%L, ''d'', ''request_answer'', %L::jsonb)', gen_random_uuid(), jsonb_build_object('request', req, 'digest', 'd')));
+  perform pg_temp.expect(got ->> 'state' = '42809', 'a kept answer was kept again: ' || got::text);
+  perform pg_temp.expect((select count(*) from requests where account = alice) = 1, 'a refused copy left a row');
 end $$;
 
 -- ---- 5. One overload each, answering jsonb ----
@@ -163,6 +218,8 @@ begin
       'draw_on_surface', 'wash_surface', 'create_character', 'create_invite', 'reissue_invite', 'open_account', 'reverse_card', 'open_gift', 'save_effect_state'] loop
     perform pg_temp.expect((select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = fn) = 1, fn || ' does not have exactly one overload');
     perform pg_temp.expect((select p.prorettype = 'jsonb'::regtype and not p.proretset from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = fn), fn || ' does not return jsonb');
+    -- The claim refuses a function that is not volatile, so an action written by one could never be claimed.
+    perform pg_temp.expect((select p.provolatile = 'v' from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = fn), fn || ' is not volatile, so no claim runs it');
   end loop;
 end $$;
 
@@ -267,7 +324,9 @@ begin
   update job_runs set last_ok_at = null where job = 'kayfabb-requests';
   execute c.command;
   perform pg_temp.expect((select last_ok_at is not null from job_runs where job = 'kayfabb-requests'), 'the job recorded no heartbeat');
+  delete from job_runs where job = 'kayfabb-requests';
   perform schedule_requests();
+  perform pg_temp.expect(exists (select 1 from job_runs where job = 'kayfabb-requests'), 'scheduling the job did not say it is scheduled');
   perform pg_temp.expect((select count(*) from cron.job where jobname = 'kayfabb-requests') = 1, 'the job is scheduled twice');
   insert into settings (key, value) values ('jobGraceMinutes', '{"kayfabb-requests": 30}') on conflict (key) do update set value = excluded.value;
 end $$;
