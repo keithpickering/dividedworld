@@ -19,7 +19,8 @@
  * stroke has drips (drips.ts) that hang from the core: drawn in the core pass at the alpha of the core at their root cell and gone when it is clean, in no cell, no coat and no
  * count. A stroke still being drawn (`GroupSrc.live`, a draft's) has none.
  *
- * **The sponge.** A press is a disc of radius `R = 2r` (`r` is `SPONGE_EM / 2` ems of this screen's text) taking `10 * per * (1 - d^2/R^2)^3` tenths from
+ * **The sponge.** A press is a disc of radius `R = 2r` (`r` is `SPONGE_EM / 2` of the group's own ems as this screen shows them, `spongeOf`: a tag shrunk to fit has a smaller
+ * sponge, so a press takes the same paint of it on every screen and by the server's count) taking `10 * per * (1 - d^2/R^2)^3` tenths from
  * the cell it is over: presses every third of `r` along a straight line take one coat under the center, the rule `takesOf` (engine/rules/surface.ts)
  * counts for the server. A press goes to the top group of the wall with paint under its center (wall order: a later draw over an earlier, a later group
  * over an earlier), and takes from that group alone; a press with no paint under its center goes to the top group in that order with paint within
@@ -276,6 +277,8 @@ export class Field {
   readonly ox: number; readonly oy: number; readonly sx: number; readonly sy: number;
   /** How much placement shrank it (1 for a group that fits). */
   readonly scale: number;
+  /** The sponge's radius on it, px (`spongeOf`). */
+  readonly sponge: number;
   readonly draw: string; readonly group: number; readonly act: number; readonly legacy: boolean;
   /** The decimals a press in its units is kept to. */
   readonly keep: (n: number) => number;
@@ -319,6 +322,7 @@ export class Field {
     const { box } = layout;
     this.draw = src.draw; this.group = src.index; this.act = src.act; this.legacy = src.legacy; this.scale = spot.scale;
     ({ ox: this.ox, oy: this.oy, sx: this.sx, sy: this.sy } = Field.frameOf(src, spot, box));
+    this.sponge = spongeOf(src, this.sx, box);
     this.keep = src.legacy || src.unit !== 'em' ? round(4) : round(2);
     const em = src.unit === 'image' ? src.em ?? 1 : 1;
     const strokes: PxStroke[] = [];
@@ -926,6 +930,13 @@ export class Field {
 const unitPx = (src: GroupSrc, m: Measured | null, emPx: number): number =>
   src.unit === 'image' && src.anchor.kind === 'image' && m?.kind === 'rect' && finite(m.w) ? m.w : src.unit === 'em' ? emPx : (src.em ?? 1) * emPx;
 
+/**
+ * The sponge's radius on a group, px, where a unit of the group is `sx` px: `SPONGE_EM / 2` ems at the size the group is shown at, as the server takes a press in the drawer's ems (graffiti.ts,
+ * `frameOf`). So it shrinks with a group shrunk to fit, and follows an image group's image, whose width was `em` ems for its drawer. A legacy group's is `SPONGE / 2` of the box's width.
+ */
+const spongeOf = (src: GroupSrc, sx: number, box: Box): number =>
+  src.legacy ? (SPONGE / 2) * box.w : ((SPONGE_EM / 2) * sx) / (src.unit === 'image' ? src.em ?? 1 : 1);
+
 /** The brush radius of a stroke in its group's units: half its cap in ems, over an image group's ems to a unit. */
 const rOf = (src: GroupSrc, cap: string): number => (isCap(cap) ? CAPS_EM[cap] / 2 / (src.unit === 'image' ? src.em ?? 1 : 1) : 0);
 
@@ -1016,7 +1027,7 @@ interface Read { readonly acts: readonly WallAct[]; readonly layout: Layout; rea
 
 /** Adds presses at points of a group's units to its log, as `Field.apply` replays them. */
 function pressLog(log: number[], src: GroupSrc, spot: Spot, layout: Layout, list: readonly (readonly [number, number])[]): void {
-  const f = Field.frameOf(src, spot, layout.box), r = src.legacy ? (SPONGE / 2) * layout.box.w : (SPONGE_EM / 2) * layout.emPx;
+  const f = Field.frameOf(src, spot, layout.box), r = spongeOf(src, f.sx, layout.box);
   for (const [u, v] of list) log.push(0, f.ox + u * f.sx, f.oy + v * f.sy, r);
 }
 
@@ -1062,10 +1073,10 @@ function readActs(acts: readonly WallAct[], layout: Layout): Read {
 /** The wall as one screen holds it: a field for each group of each live draw, in wall order, with the saved washes and this visit's presses replayed. */
 export class Wall {
   readonly groups: readonly Field[];
-  /** The sponge's radius, px: `SPONGE_EM / 2` ems of this screen's text. */
+  /** The sponge's radius on a group at its full size, px: `SPONGE_EM / 2` ems of this screen's text. */
   readonly spongePx: number;
-  /** A group's sponge radius, px: the screen's, or for a legacy group `SPONGE / 2` of the box's width, as the server takes it. */
-  radiusOf(f: Field): number { return f.legacy ? (SPONGE / 2) * this.layout.box.w : this.spongePx; }
+  /** A group's sponge radius, px (`spongeOf`). */
+  radiusOf(f: Field): number { return f.sponge; }
   /** How far from its center a press looks for paint to take from when there is none under it, px: the sponge's radius, or a little more where that is less than a sweep's band is deep (a legacy group on a narrow box), so every band the sweep reports has a press that reaches it. */
   reachOf(f: Field): number {
     const r = this.radiusOf(f);

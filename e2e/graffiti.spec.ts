@@ -915,6 +915,41 @@ test.describe('a drawing that arrives', () => {
   });
 });
 
+/*
+ * A tag wider than the post is shrunk to fit it, and the sponge with it, so a wash takes the same paint on every screen and by the server's count (issue #2639): before, a tag washed clean
+ * on a phone was still there for a wide screen, and still counted.
+ */
+test.describe('a tag washed clean on a phone', () => {
+  test.use({ viewport: { width: 390, height: 1000 }, reducedMotion: 'reduce' });
+
+  test('is clean on a desktop, and no longer counts', async ({ page }) => {
+    test.setTimeout(60_000);
+    const counted = () => page.evaluate(async () => { const w = globalThis as E2eWindow; return (await w.__kbFake.surfaceActs(await w.__kbWall!))!.covered; });
+    await world(page, SMALL);
+    await openThread(page);
+    await wallInk(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await expect.poll(() => inked(page)).toBeGreaterThan(1000);
+    const before = await inked(page), cells = await counted();
+    expect(cells).toBeGreaterThan(500);
+    await post(page).locator('.kb-mark[data-kb-card="graffiti"]:not(.kb-ghost-mark)').click();
+    const lens = page.getByRole('dialog', { name: 'Cards on this post' });
+    await lens.getByRole('button', { name: 'Wash', exact: true }).focus();
+    await page.keyboard.down('Space');
+    await expect.poll(() => inked(page), { timeout: 30_000, message: 'the phone\'s wall is clean' }).toBeLessThan(before * 0.02);
+    /* What is left past here is under a cell of the phone's paint: the sweep is given time to take it, and stops by itself. */
+    await page.waitForTimeout(2000);
+    await page.keyboard.up('Space');
+    await page.keyboard.press('Escape');
+    await expect(lens).toBeHidden();
+    await expect.poll(counted, { message: 'the cells counted once the wash is saved' }).toBeLessThan(cells * 0.01);
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    /* A wall with no paint left counted may have no canvas; one with any is drawn at the wide post's width. */
+    await expect.poll(() => post(page).locator('.kb-act-main').evaluate((el) => el.clientWidth)).toBeGreaterThan(900);
+    await page.waitForTimeout(1000);
+    expect(await inked(page), 'the paint a desktop shows').toBeLessThan(before * 0.05);
+  });
+});
+
 test('while settlement is late, whose note makes the HUD taller, a small phone at 200% text still has room for the drawing tools and a part of the page', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.addInitScript(() => {

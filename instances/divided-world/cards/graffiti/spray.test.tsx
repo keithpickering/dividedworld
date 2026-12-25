@@ -5,7 +5,7 @@
  * The wall's own fields (coats, takes, placement, the press that goes to the top group) are read from `Wall` (docs/plans/2026-11-27-graffiti-everywhere-plan.md, Task 7).
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { takesOf, GRID } from '../../../../engine/rules/surface.ts';
+import { coatsOf, minusCoats, paintedCount, takesOf, GRID } from '../../../../engine/rules/surface.ts';
 import { CANS, CAPS, CAPS_EM, COATS, SPONGE, SPONGE_EM, graffiti } from '../graffiti.ts';
 import { RASTER, RASTER_AREA, Wall, hitAt, paintWall, wallDensity, type GroupSrc, type Press, type WallAct, type Walker, type Chunk } from './spray.ts';
 import { dripsOf } from './drips.ts';
@@ -226,7 +226,7 @@ describe('a pass of the sponge', () => {
     expect(coats(wall, 0, 300, 200)).toBeLessThan(12);
   });
 
-  test('a press keeps its group\'s units: a group scaled to half sends presses at twice the px distance', () => {
+  test('a press keeps its group\'s units: a group scaled to half sends presses as far apart in its own ems as at its full size', () => {
     /* 80 ems wide at 15 px is 1,200 px in a 600 px box: shrunk to a little under half. */
     const wall = wallOf([draw('a', group([[-40, 0], [40, 0]]))]);
     const f = wall.groups[0]!;
@@ -235,8 +235,8 @@ describe('a pass of the sponge', () => {
     const made = pass(wall, 200, 100, 400);
     const xs = made.map((p) => p.u);
     const spacing = xs[1]! - xs[0]!;
-    expect(spacing * f.sx).toBeCloseTo(wall.spongePx / 3, 0);
-    expect(spacing).toBeGreaterThan((wall.spongePx / 3 / EM) * 1.9);
+    expect(spacing).toBeCloseTo(SPONGE_EM / 2 / 3, 1);
+    expect(spacing * f.sx).toBeLessThan((wall.spongePx / 3) * 0.5);
     expect(made[0]!.v).toBeCloseTo(0, 1);
   });
 
@@ -258,6 +258,86 @@ describe('a pass of the sponge', () => {
     const acts = [draw('a', group(SPAN))];
     const cut: WallAct = { kind: 'wash', id: 'w', payload: { cuts: [{ draw: 'gone', group: 0, presses: [[0, 0]] }, { draw: 'a', group: 7, presses: [[0, 0]] }] } };
     expect(coats(wallOf([...acts, cut]), 0, 300, 200)).toBe(COATS.line);
+  });
+});
+
+/*
+ * A tag is one thing on every screen and by the server's count, whatever size a screen shows it at (issue #2639): a group wider than the box is shrunk into it, and an image's mark is as
+ * wide as the image, so the sponge is the size of the tag's own ems and not of the screen's.
+ */
+describe('the sponge is sized with the tag', () => {
+  /** A tag 40 ems across, by a drawer whose box is 60 by 20. */
+  const TAG: WallAct = { kind: 'draw', id: 'a', payload: { box: { w: 60, h: 20 }, groups: [group([[-20, 0], [20, 0]], {}, 'fat')] } };
+  const WIDE = { box: { w: 900, h: 300 } }, NARROW = { box: { w: 300, h: 500 } };
+  const image = { kind: 'image', version: 'v', n: 0, src: 'x.png', nth: 0, x: 0.5, y: 0.5 };
+  /** A mark across an image that was 30 ems wide for its drawer, and the image as a screen shows it. */
+  const MARK: WallAct = { kind: 'draw', id: 'a', payload: { box: { w: 60, h: 20 }, groups: [group([[-0.4, 0], [0.4, 0]], { anchor: image, unit: 'image', em: 30 }, 'fat')] } };
+  const shown = (w: number) => ({ box: { w: 600, h: 300 }, measured: () => ({ kind: 'rect' as const, x: 20, y: 50, w, h: w / 3 }) });
+
+  /** Sweeps the wall's bands, as "Wash" does, `rounds` times or until it is clean: the wash that saves it. */
+  const washed = (wall: Wall, rounds = 60): WallAct => {
+    const { w, h } = wall.layout.box, presses: [number, number][] = [];
+    for (let i = 0; i < rounds && wall.anyPaint(); i++) for (const y of wall.bands(h)) {
+      const walker: Walker = { last: null, left: 0 };
+      for (let x = 0; x <= w; x += 5) for (const made of wall.walk(walker, [x, y * h])) presses.push([made.u, made.v]);
+    }
+    return { kind: 'wash', id: 'w', payload: { cuts: [{ draw: 'a', group: 0, presses }] } };
+  };
+  const painted = (wall: Wall): number => {
+    const { w, h } = wall.layout.box;
+    let n = 0;
+    for (let y = 1; y < h; y += 2) for (let x = 1; x < w; x += 2) if (wall.hitAt(x, y)) n++;
+    return n;
+  };
+  /** The cells the server still counts of a draw after a wash. */
+  const counted = (tag: WallAct, wash: WallAct | null): number => {
+    const laid = graffiti.surface!.validateDraw(tag.payload);
+    if (!laid.ok) throw new Error(laid.why);
+    const cells = coatsOf(laid.value.strokes, COATS);
+    if (!wash) return paintedCount(cells);
+    const cut = graffiti.surface!.validateWash(wash.payload, new Map([['a', tag.payload]]));
+    if (!cut.ok) throw new Error(cut.why);
+    return paintedCount(cut.value.cuts.reduce((left, c) => minusCoats(left, takesOf(c.presses, c.radius, c.aspect)), cells));
+  };
+
+  for (const [what, tag, small, large] of [['a tag shrunk to fit', TAG, NARROW, WIDE], ['a mark on an image shown smaller', MARK, shown(150), shown(450)]] as const) {
+    test(`${what}, washed clean on one screen, is clean on every screen and by the server's count`, () => {
+      const before = { small: painted(wallOf([tag], small)), large: painted(wallOf([tag], large)), counted: counted(tag, null) };
+      expect(Math.min(before.small, before.large, before.counted)).toBeGreaterThan(100);
+      for (const [on, off] of [[small, large], [large, small]] as const) {
+        const wall = wallOf([tag], on);
+        const wash = washed(wall);
+        expect(wall.anyPaint(), 'clean where it was washed').toBe(false);
+        const there = wallOf([tag, wash], off), had = off === large ? before.large : before.small;
+        expect(painted(there) / had, 'left on the other screen').toBeLessThan(0.02);
+        expect(counted(tag, wash) / before.counted, 'left by the count').toBeLessThan(0.02);
+      }
+    });
+  }
+
+  test('one pass takes the same share of a tag at every size it is shown at', () => {
+    const wash = washed(wallOf([TAG], NARROW), 1);
+    const at = (over: typeof WIDE, u: number, v: number) => { const w = wallOf([TAG, wash], over), f = w.groups[0]!; return f.coatsAt(f.ox + u * f.sx, f.oy + v * f.sy); };
+    for (const u of [-15, -5, 0, 5, 15]) expect(Math.abs(at(NARROW, u, 0) - at(WIDE, u, 0)), `at ${u} ems`).toBeLessThan(1.5);
+  });
+
+  test('presses go every third of the tag\'s own sponge, and a tag at its full size has the whole one', () => {
+    const wall = wallOf([TAG], NARROW), f = wall.groups[0]!;
+    expect(f.scale).toBeLessThan(0.5);
+    expect(wall.radiusOf(f)).toBeCloseTo(wall.spongePx * f.scale, 6);
+    const full = wallOf([TAG], WIDE);
+    expect(full.radiusOf(full.groups[0]!)).toBe(full.spongePx);
+  });
+
+  test('a wash saved before the sponge was sized with the tag draws as it did where the tag is at its full size', () => {
+    /* One pass of the old sponge at a phone's width: 10 px between presses, 0.93 ems here. The coats are those the wall held then. */
+    const presses = Array.from({ length: 20 }, (_, i): [number, number] => [-9 + i * 0.93, 0]);
+    const old: WallAct = { kind: 'wash', id: 'w', payload: { cuts: [{ draw: 'a', group: 0, presses }] } };
+    const wall = wallOf([TAG, old], WIDE), f = wall.groups[0]!;
+    expect([-12, -9, -5, 0, 5, 9, 12].map((u) => Math.round(f.coatsAt(f.ox + u * f.sx, f.oy) * 100) / 100)).toEqual([19.82, 15.51, 12.84, 12.84, 12.84, 16.15, 19.96]);
+    /* On a phone it shows the paint every other screen shows and the server counts, which the author can now wash. */
+    const phone = wallOf([TAG, old], NARROW), g = phone.groups[0]!;
+    expect(Math.abs(g.coatsAt(g.ox, g.oy) - f.coatsAt(f.ox, f.oy))).toBeLessThan(1.5);
   });
 });
 
@@ -314,7 +394,9 @@ describe('where a group lands', () => {
     expect(wall.hitAt(225 + 100, 200)).toBe(true);
     /* Where the uncapped group's paint would have been, there is none to take. */
     expect(wall.hitAt(520, 200)).toBe(false);
-    expect(wall.press(520, 200)).toBeNull();
+    /* The mark is drawn 5 times the 7.5 px its declared 0.5 em makes a width, and its sponge with it: 150 px in radius, as the server takes it, so there is none to take only past that. */
+    expect(wall.radiusOf(f)).toBe(150);
+    expect(wall.press(590, 200)).toBeNull();
     const made = pass(wall, 200, 130, 320);
     expect(made.length).toBeGreaterThan(0);
     expect(coats(wall, 0, 225, 200)).toBeLessThan(COATS.line);
