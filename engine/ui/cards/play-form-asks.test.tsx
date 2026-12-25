@@ -593,6 +593,16 @@ describe('Play pressed on other words while an older play is asked after', () =>
     expect(message(await open(p, 'note', 'theirs'))).toHaveValue(said);
   });
 
+  test('a page reloaded meanwhile has the same words back, though another tab let go of the draft', async () => {
+    const p = await page();
+    const form = await older['a draft let go in another tab'](p);
+    holdSettling(p);
+    await click(p, form);
+    await p.reload();
+    await settle();
+    expect(message(await open(p, 'note', 'theirs'))).toHaveValue('typed words');
+  });
+
   test('an account gone for a moment meanwhile leaves them kept', async () => {
     const p = await page();
     const now = await sessions(p);
