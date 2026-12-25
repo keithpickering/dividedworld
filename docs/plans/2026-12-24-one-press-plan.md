@@ -158,6 +158,15 @@ Spec:
   filled in is kept.`, and the form opened again holds them. Either notice takes the place of the unanswered one.
 - Settling never plays a card.
 - Another account signed in on the device is told nothing of it.
+- (Settled by the design session on 2026-12-25.) A press is kept as unanswered from the moment it is made, with its words, and dropped when its answer comes, so a page closed meanwhile loses neither.
+  `KayfaApi.onPress(listener)` hands over each press's id and action as it is made. After a reload the account's page settles it as on any load.
+- (Settled by the design session on 2026-12-25.) A press still being sent from a form that was left is not settled when another form of that card on that target is played. The newer play stops its copies (Task 3), so it
+  ends unanswered and is settled in its own time.
+- (Settled by the design session on 2026-12-25.) A form opened again on an unanswered press says `What you filled in last time is back.` `Playing it again is safe: it won't go through twice.`, or, with nothing filled in,
+  `No answer came back for your <card>.` and the same last sentence. Words kept by #2590's build keep its `Look on … first`.
+- (Settled by the design session on 2026-12-25.) A form refused while open, or left open with no answer, keeps its words when it is closed. Playing them clears them, and so does Clear.
+- (Settled by the design session on 2026-12-25.) Present For You's open asks once, at once, when it has no answer. Landed: it opens as usual. Not landed: today's words for a box still shut. No answer to the asking:
+  today's words for a box that could not be checked, and Open settles the first open before it makes another.
 
 Acceptance: engine/ui/cards/once-play.acceptance.test.tsx
 
