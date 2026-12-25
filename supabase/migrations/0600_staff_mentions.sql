@@ -2,7 +2,7 @@
 --
 -- 1. mention_ids(body): the distinct ids of the well-formed mentions of a body, in order of first appearance. The grammar write_mentions (0480) reads, moved here so the database has one copy. Its search_path keeps it from being
 --    inlined, so pool_named's plan still matches a name in its one regexp_matches pass (supabase/tests/0090-pool-signals.sql). No API role runs it; the digest role does, for the two pool reads below.
--- 2. resolve_tags(body, author): a persona writes `@Name` in its own words and this writes the mention around the name. It only ever adds `@[`, `](id)` and `)`, and drops a `]` from the name as typed. Bounded however many `@`
+-- 2. resolve_tags(body, author): a persona writes `@Name` in its own words and this writes the mention around the name. It only ever adds `[` and `](id)`, and drops a `]` from the name as typed. Bounded however many `@`
 --    a body holds: the first 20 `@` that could be a tag are looked at, at most 40 characters after each, so at most 800 distinct prefixes are folded (once, as one set) and each looked up by equality on characters.name_key through its unique
 --    index; at most 41 walks of the body (bbcode_plain, two for each of the 20) check that a tag reads as a mention and changes no word; at most 3 are resolved. An `@` inside a [quote] or a web address is left alone. It reads names and debuted_at only,
 --    never who owns a character, a class or who reacted; an undebuted name is not found, as a name that was never made.
@@ -390,9 +390,13 @@ language sql stable security definer set search_path = public, pg_temp as $$
     from (select x.word from posts p cross join lateral unnest(string_to_array(p.body, ' ')) x(word) group by x.word) w
   ),
   words as (
-    select p.id, p.thread, p.created_at, p.author_staff, p.raw,
+    select p.id, p.thread, p.created_at, p.author_staff,
            (select string_agg(f.folded, ' ' order by x.n) from unnest(string_to_array(p.body, ' ')) with ordinality x(word, n) join folded f on f.word = x.word) as folded
     from posts p
+  ),
+  -- Each post's mentions by id (pool_mentioned, 0600), read once a post: a post may say a name as often as it likes, and a player writes it.
+  tagged as materialized (
+    select p.id as post, m.id as who from posts p cross join lateral mention_ids(p.raw) m where p.raw like '%@[%'
   ),
   hits as (
     select distinct p.id, p.thread, p.created_at, n.staff
@@ -401,8 +405,8 @@ language sql stable security definer set search_path = public, pg_temp as $$
     cross join lateral regexp_matches(p.folded, pat.re, 'g') m
     join names n on n.folded = m[1]
     where n.staff is distinct from p.author_staff
-      -- A post that mentions that persona counts as `mentioned` only (pool_mentioned, 0600).
-      and not exists (select 1 from mention_ids(p.raw) m where m.id = n.id)
+      -- A post that mentions that persona counts as `mentioned` only.
+      and not exists (select 1 from tagged g where g.post = p.id and g.who = n.id)
   ),
   ranked as (
     select h.*, row_number() over (partition by h.staff order by h.created_at desc, h.id desc) as rn, count(*) over (partition by h.staff) as n from hits h

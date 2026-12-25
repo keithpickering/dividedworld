@@ -121,10 +121,14 @@ begin
   perform pg_temp.expect(pg_temp.tagged(t) = t, 'a written mention changed: ' || pg_temp.tagged(t));
   -- A `]` in the typed words is dropped from the name.
   perform pg_temp.expect(pg_temp.tagged('@Pipewrench] x') like '@[Pipewrench](' || pw || ')] x', 'a ] after a name: ' || pg_temp.tagged('@Pipewrench] x'));
+  -- A name that itself holds a `]` or an `@`: the `]` is dropped from what is written (the grammar's name holds none), and an `@` inside a resolved name is not a tag of its own.
+  perform tests.character((select c.owner from characters c where c.name = 'Sm Cat'), 'Sm [Odd] One'); perform tests.character((select c.owner from characters c where c.name = 'Sm Cat'), 'Sm At @Pipewrench');
+  perform pg_temp.expect(pg_temp.tagged('Ask @Sm [Odd] One.') = format('Ask @[Sm [Odd One](%s).', pg_temp.who('Sm [Odd] One')), 'a name holding a ]: ' || pg_temp.tagged('Ask @Sm [Odd] One.'));
+  perform pg_temp.expect(pg_temp.tagged('@Sm At @Pipewrench hi') = format('@[Sm At @Pipewrench](%s) hi', pg_temp.who('Sm At @Pipewrench')), 'a name holding an @: ' || pg_temp.tagged('@Sm At @Pipewrench hi'));
   -- Where the parser would not read a mention, the words stay as written.
   foreach t in array array['[code]@Sm Cat[/code]', '[noparse]@Sm Cat[/noparse]', '[url=https://example.com/a]@Sm Cat[/url]', '[ispoiler]@Sm Cat[/ispoiler]',
       '[img]https://example.com/@Sm Cat.png[/img]', '[url=https://example.com/@Sm%20Cat]there[/url]', '[url=mailto:@Pipewrench]there[/url]', 'see https://example.com/~x/@Pipewrench', 'http://a.example/x:@Pipewrench',
-      format('[quote=%s]ask @Sm Cat first[/quote]', quoted), format('[/quote][quote=%s]ask @Sm Cat first[/quote]', quoted), '[quote=Bob]@Sm Cat[/quote]', format('[quote=%s][quote=%s]x[/quote] @Sm Cat[/quote]', quoted, quoted)] loop
+      format('[quote=%s]ask @Sm Cat first[/quote]', quoted), format('[/quote][quote=%s]ask @Sm Cat first[/quote]', quoted), '[quote=Bob]@Sm Cat[/quote]', '[QUOTE=Bob]@Sm Cat[/QUOTE]', '[/quote][quote=Bob]@Sm Cat[/quote]', format('[quote=%s][quote=%s]x[/quote] @Sm Cat[/quote]', quoted, quoted)] loop
     perform pg_temp.expect(pg_temp.tagged(t) = t, 'resolved where it should not: ' || pg_temp.tagged(t));
   end loop;
   -- Beside each, the same words outside resolve.
@@ -313,6 +317,8 @@ begin
   perform tests.post(pw, t1, format('@[a](%s) @[b](%s) @[c](%s)', pg_temp.id_of('sm-dev'), pg_temp.id_of('sm-anon'), pg_temp.id_of('sm-agency')), base + interval '4 minutes');
   perform pg_temp.say('sm-bot', t1, format('I am @[Sm Bot](%s).', bot), base + interval '5 minutes');
   staff_tags := pg_temp.say('sm-bot', t1, format('Ask @[Sm Warden](%s).', warden), base + interval '6 minutes');
+  -- A spin is no signal, as it is none for `named`.
+  perform tests.act(pw, 'spin', t1, jsonb_build_object('title', 'Sm spun', 'body', format('@[Sm Bot](%s) and Sm Bot', bot)), by_id, base + interval '6 minutes');
   -- Edited words are the words.
   added := tests.post(pw, t1, 'Nothing.', base + interval '7 minutes');
   perform tests.act(pw, 'edit', t1, jsonb_build_object('body', format('Nothing but @[Sm Warden](%s).', warden)), added, base + interval '8 minutes');
@@ -345,6 +351,24 @@ begin
   perform pg_temp.expect(d -> 'named' = '[]'::jsonb, 'a post that only mentions is also named: ' || (d -> 'named')::text);
   d := pg_temp.signals(base + interval '10 days', base + interval '11 days');
   perform pg_temp.expect(d -> 'mentioned' = '[]'::jsonb, 'an empty window mentions someone');
+end $$;
+
+-- A post is read for its mentions once however often it says a persona's name: any player may write such a post, so the scans follow the posts and never the words.
+do $$
+declare
+  base timestamptz := '2043-03-01T12:00:00Z';
+  t uuid := tests.thread('Sm names over and over');
+  p jsonb; loops bigint;
+begin
+  for i in 1..3 loop
+    perform tests.post(pg_temp.who('Pipewrench'), t, repeat('Sm Bot ', 200) || format('@[Sm Warden](%s)', pg_temp.id_of('sm-warden')), base + i * interval '1 minute');
+  end loop;
+  execute format('prepare sm_named(timestamptz, timestamptz) as %s', (select prosrc from pg_proc where oid = 'pool_named(timestamptz, timestamptz)'::regprocedure));
+  execute format('explain (analyze, format json) execute sm_named(%L, %L)', base, base + interval '1 hour') into p;
+  execute 'deallocate sm_named';
+  with recursive nodes(n) as (select p -> 0 -> 'Plan' union all select c from nodes, jsonb_array_elements(coalesce(n -> 'Plans', '[]'::jsonb)) c)
+  select sum((n ->> 'Actual Loops')::bigint) into loops from nodes where n ->> 'Function Name' = 'mention_ids';
+  perform pg_temp.expect(loops between 1 and 3, format('3 posts were read for mentions %s times', loops));
 end $$;
 
 -- ------------------------------------------------------------------------------- the setting and the spend ----
