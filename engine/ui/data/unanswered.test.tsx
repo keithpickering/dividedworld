@@ -1,0 +1,575 @@
+/**
+ * The presses that got no answer, kept on this device (engine/ui/data/unanswered.ts): docs/plans/2026-12-24-one-press-plan.md, Task 4.
+ * The backend is the fake; a second api object on the same localStorage stands for another tab or a later page life.
+ */
+import { act, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testInstance } from '../../rules/test-instance.ts';
+import { clearDrafts } from '../composer/draft.ts';
+import { renderInWorld } from '../test-world.tsx';
+import { LOST_ANSWER, type Answer, type KayfaApi, type Unanswered } from './api.ts';
+import { createFake, type Fake } from './fake.ts';
+import { presses, useAsking, useUnanswered, type Kept, type Outcome } from './unanswered.ts';
+
+function world() {
+  const fake = createFake({ instance: testInstance });
+  const me = fake.seed.account('me');
+  const mine = fake.seed.character(me, 'Pipewrench', testInstance.classes[0]!.key);
+  const { thread } = fake.seed.thread('general', mine, 'a thread', 'the first post');
+  fake.signInAs(me);
+  return { fake, me, mine, thread };
+}
+type World = ReturnType<typeof world>;
+
+/** The same backend as another object: its own store, as another tab or a later page life has. */
+const another = (fake: Fake): Fake => ({ ...fake });
+const what = (said = 'hello', about = 't') => ({ kind: 'reply', about, said, note: { words: said } });
+const send = (w: World, api: KayfaApi = w.fake, body = 'hello') => () => api.post(w.thread, w.mine, body, null);
+/** A press whose answer is lost, kept by `api`'s store. */
+async function lose(w: World, went: boolean, body = 'hello', api: Fake = w.fake, about = 't') {
+  w.fake.seed.loseNextAnswer(went);
+  const made = await presses(api).make(w.me, what(body, about), send(w, api, body));
+  return made.kept!;
+}
+const listed = (api: KayfaApi, account: string, about?: string) => presses(api).unanswered(account, 'reply', about).map((k) => k.said);
+const stored = () => Object.keys(localStorage).filter((k) => k.includes(':press:'));
+const posts = async (w: World) => (await w.fake.thread(w.thread))!.lastSeq;
+/** Counts settles and sends. */
+function spy(api: Fake) {
+  return { settle: vi.spyOn(api, 'settle'), post: vi.spyOn(api, 'post') };
+}
+const heard = () => { const got: Outcome[] = []; return { got, hear: (o: Outcome) => { got.push(o); } }; };
+const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+const lost: Answer<never> = { ok: false, error: LOST_ANSWER, uncertain: true };
+const hold = () => { let free!: (a: Answer<never>) => void; const p = new Promise<Answer<never>>((r) => { free = r; }); return { p, free }; };
+/** A send that hands over a press and never answers, as a page closed mid-press leaves it. */
+function midPress(w: World, api: Fake = w.fake, body = 'hello') {
+  const held = hold();
+  const made = presses(api).make(w.me, what(body), () => { void api.post(w.thread, w.mine, body, null); return held.p; });
+  return { ...held, made };
+}
+
+beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+describe('one store for each api', () => {
+  it('is the same object for the same api and another for another', () => {
+    const w = world();
+    expect(presses(w.fake)).toBe(presses(w.fake));
+    expect(presses(another(w.fake))).not.toBe(presses(w.fake));
+  });
+});
+
+describe('a press is kept from the moment it is made', () => {
+  it('is on the device while it is out, and is not one of the unanswered of this page', async () => {
+    const w = world();
+    const m = midPress(w);
+    expect(stored()).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem(stored()[0]!)!)).toMatchObject({ kind: 'reply', about: 't', said: 'hello', out: true, press: { action: 'post' } });
+    expect(listed(w.fake, w.me)).toEqual([]);
+    m.free(lost);
+    await m.made;
+    expect(listed(w.fake, w.me)).toEqual(['hello']);
+  });
+
+  it('with no answer stays, and a later page life has it', async () => {
+    const w = world();
+    const kept = await lose(w, true);
+    expect(kept).toMatchObject({ out: false, about: 't', note: { words: 'hello' }, press: { action: 'post' } });
+    expect(listed(another(w.fake), w.me, 't')).toEqual(['hello']);
+    expect(listed(another(w.fake), w.me, 'elsewhere')).toEqual([]);
+  });
+
+  it('answered, is gone', async () => {
+    const w = world();
+    const made = await presses(w.fake).make(w.me, what(), send(w));
+    expect(made.answer.ok).toBe(true);
+    expect(made.kept).toBeNull();
+    expect(stored()).toEqual([]);
+  });
+
+  it('refused by a certain answer, is gone', async () => {
+    const w = world();
+    const made = await presses(w.fake).make(w.me, what(), send(w, w.fake, ''));
+    expect(made.answer.ok).toBe(false);
+    expect(stored()).toEqual([]);
+  });
+
+  it('never made, being offline, keeps nothing', async () => {
+    const w = world();
+    w.fake.seed.offline(true);
+    const made = await presses(w.fake).make(w.me, what(), send(w));
+    expect(made).toMatchObject({ kept: null, answer: { ok: false, notSent: true } });
+    expect(stored()).toEqual([]);
+  });
+
+  it('whose send throws is unanswered under the id heard', async () => {
+    const w = world();
+    const made = await presses(w.fake).make(w.me, what(), () => { void w.fake.post(w.thread, w.mine, 'hello', null); throw new Error('lost'); });
+    expect(made.answer).toMatchObject({ ok: false, uncertain: true, error: LOST_ANSWER, unanswered: { action: 'post' } });
+    expect(made.kept!.press).toEqual((made.answer as { unanswered: Unanswered }).unanswered);
+    expect(listed(w.fake, w.me)).toEqual(['hello']);
+  });
+
+  it('whose send rejects with no press known keeps nothing', async () => {
+    const w = world();
+    const made = await presses(w.fake).make(w.me, what(), () => Promise.reject(new Error('lost')));
+    expect(made).toMatchObject({ kept: null, answer: { ok: false, uncertain: true } });
+    expect(stored()).toEqual([]);
+  });
+
+  it('takes the press the answer names over the one heard', async () => {
+    const w = world();
+    const named = { request: 'named', action: 'post', at: Date.now() };
+    const made = await presses(w.fake).make(w.me, what(), () => Promise.resolve<Answer<never>>({ ...lost, unanswered: named }));
+    expect(made.kept!.press).toEqual(named);
+    expect(listed(another(w.fake), w.me)).toEqual(['hello']);
+  });
+});
+
+describe('two tabs', () => {
+  it('keep a press each, and neither overwrites the other', async () => {
+    const w = world();
+    const b = another(w.fake);
+    await lose(w, false, 'one');
+    await lose(w, false, 'two', b);
+    expect(stored()).toHaveLength(2);
+    expect(listed(another(w.fake), w.me).sort()).toEqual(['one', 'two']);
+  });
+
+  it('one that another settled is still asked after here, and is told it was not first', async () => {
+    const w = world();
+    const b = another(w.fake);
+    const kept = await lose(w, true);
+    const a = heard();
+    const other = heard();
+    presses(w.fake).listen('reply', a.hear);
+    presses(b).listen('reply', other.hear);
+    await presses(b).settle(w.me, presses(b).unanswered(w.me, 'reply')[0]!);
+    expect(other.got).toMatchObject([{ came: 'landed', first: true }]);
+    expect(listed(another(w.fake), w.me)).toEqual([]);
+    await presses(w.fake).settle(w.me, kept);
+    expect(a.got).toMatchObject([{ came: 'landed', first: false }]);
+    expect(listed(w.fake, w.me)).toEqual([]);
+  });
+
+  it('one that another page read and a third settled is not listed by the reader', async () => {
+    const w = world();
+    await lose(w, false);
+    const b = another(w.fake);
+    expect(listed(b, w.me)).toEqual(['hello']);
+    await presses(w.fake).settle(w.me, presses(w.fake).unanswered(w.me, 'reply')[0]!);
+    expect(listed(b, w.me)).toEqual([]);
+  });
+
+  it('a press settled elsewhere while it was out is not written to the device again', async () => {
+    const w = world();
+    const m = midPress(w);
+    const b = another(w.fake);
+    await presses(b).settle(w.me, presses(b).unanswered(w.me, 'reply', 't', { any: true })[0]!);
+    expect(stored()).toEqual([]);
+    m.free(lost);
+    await m.made;
+    expect(stored()).toEqual([]);
+  });
+
+  it('a change another tab made is heard', () => {
+    const w = world();
+    const fn = vi.fn();
+    const stop = presses(w.fake).subscribe(fn);
+    window.dispatchEvent(new StorageEvent('storage', { key: `kb-draft:${w.me}:press:x` }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'kb-hud:x' }));
+    expect(fn).toHaveBeenCalledTimes(1);
+    stop();
+    window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a device that keeps nothing', () => {
+  const full = () => vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+
+  it('still keeps the press for this page, and tells it first', async () => {
+    full();
+    const w = world();
+    await lose(w, true);
+    expect(listed(w.fake, w.me)).toEqual(['hello']);
+    const h = heard();
+    presses(w.fake).listen('reply', h.hear);
+    await presses(w.fake).settle(w.me, presses(w.fake).unanswered(w.me, 'reply')[0]!);
+    expect(h.got).toMatchObject([{ came: 'landed', first: true }]);
+    expect(listed(w.fake, w.me)).toEqual([]);
+  });
+
+  it('forgets it at sign-out', async () => {
+    full();
+    const w = world();
+    await lose(w, true);
+    presses(w.fake).forget(w.me);
+    presses(w.fake).on(w.me);
+    expect(listed(w.fake, w.me)).toEqual([]);
+  });
+});
+
+describe('what the device holds wrong', () => {
+  const press = { request: 'r1', action: 'post', at: 0 };
+  it.each([
+    ['not JSON', '{'],
+    ['null', 'null'],
+    ['no press', JSON.stringify({ kind: 'reply', about: 't', said: '', note: null, out: false })],
+    ['an id that is not the key', JSON.stringify({ press: { ...press, request: 'other' }, kind: 'reply', about: 't', said: '', note: null, out: false })],
+    ['no time', JSON.stringify({ press: { request: 'r1', action: 'post' }, kind: 'reply', about: 't', said: '', note: null, out: false })],
+    ['no words', JSON.stringify({ press, kind: 'reply', about: 't', note: null, out: false })],
+  ])('%s is dropped', (_what, raw) => {
+    const w = world();
+    localStorage.setItem(`kb-draft:${w.me}:press:r1`, raw);
+    expect(listed(w.fake, w.me)).toEqual([]);
+    expect(stored()).toEqual([]);
+  });
+});
+
+describe('sign-out and another account', () => {
+  it.each(['landed', 'nothing', 'lost'] as const)('an answer to a settling that comes after (%s) tells nothing and writes nothing', async (came) => {
+    const w = world();
+    const kept = await lose(w, true);
+    const h = heard();
+    presses(w.fake).listen('reply', h.hear);
+    const held = hold();
+    vi.spyOn(w.fake, 'settle').mockReturnValue(held.p);
+    const asked = presses(w.fake).settle(w.me, kept);
+    clearDrafts(w.me);
+    presses(w.fake).forget(w.me);
+    held.free((came === 'lost' ? lost : { ok: true, value: { did: came, value: 1 } }) as Answer<never>);
+    expect(await asked).toMatchObject({ ok: false, uncertain: true });
+    expect(h.got).toEqual([]);
+    expect(stored()).toEqual([]);
+  });
+
+  it('an answer to a press that comes after does not write it again, even signed in again', async () => {
+    const w = world();
+    const m = midPress(w);
+    clearDrafts(w.me);
+    presses(w.fake).forget(w.me);
+    presses(w.fake).on(w.me);
+    m.free(lost);
+    expect((await m.made).kept).toBeNull();
+    expect(stored()).toEqual([]);
+    expect(listed(w.fake, w.me)).toEqual([]);
+  });
+
+  it('nothing of the account that left is listed or asked after', async () => {
+    const w = world();
+    const kept = await lose(w, true);
+    const { settle } = spy(w.fake);
+    presses(w.fake).listen('reply', () => {});
+    presses(w.fake).forget(w.me);
+    expect(listed(w.fake, w.me)).toEqual([]);
+    presses(w.fake).ask(w.me);
+    await presses(w.fake).settle(w.me, kept);
+    await tick(60_000);
+    expect(settle).not.toHaveBeenCalled();
+  });
+
+  it('the rest of a round is not asked once the account has left', async () => {
+    const w = world();
+    await lose(w, true, 'one');
+    await lose(w, true, 'two');
+    const held = hold();
+    const settle = vi.spyOn(w.fake, 'settle').mockReturnValue(held.p);
+    presses(w.fake).listen('reply', () => {});
+    presses(w.fake).ask(w.me);
+    await tick();
+    presses(w.fake).forget(w.me);
+    held.free({ ok: true, value: { did: 'nothing' } } as unknown as Answer<never>);
+    await tick(60_000);
+    expect(settle).toHaveBeenCalledTimes(1);
+  });
+
+  it('the provider forgets at sign-out, and asks when the player has loaded', async () => {
+    let me = '';
+    let kept!: Kept;
+    const r = renderInWorld(<p />, { seed: (fake) => {
+      me = fake.seed.account('me');
+      fake.signInAs(me);
+      kept = { press: { request: 'r1', action: 'post', at: Date.now() }, kind: 'reply', about: 't', said: 's', note: null, out: false };
+      localStorage.setItem(`kb-draft:${me}:press:r1`, JSON.stringify(kept));
+    } });
+    const h = heard();
+    const forget = vi.spyOn(presses(r.fake), 'forget');
+    presses(r.fake).listen('reply', h.hear);
+    await act(() => tick(100));
+    expect(h.got).toMatchObject([{ came: 'nothing' }]);
+    await act(async () => { await r.fake.signOut(); await tick(100); });
+    expect(forget).toHaveBeenCalledWith(me);
+  });
+});
+
+describe('45 seconds, and six days', () => {
+  it('a press another page is still sending is one of the unanswered only from 45 s, or to a second read', async () => {
+    const w = world();
+    midPress(w);
+    const b = presses(another(w.fake));
+    await tick(44_999);
+    expect(b.unanswered(w.me, 'reply')).toEqual([]);
+    expect(b.unanswered(w.me, 'reply', 't', { any: true })).toHaveLength(1);
+    await tick(1);
+    expect(b.unanswered(w.me, 'reply')).toHaveLength(1);
+  });
+
+  it('a press this page is still sending is none, to any read', async () => {
+    const w = world();
+    midPress(w);
+    await tick(60_000);
+    expect(presses(w.fake).unanswered(w.me, 'reply', 't', { any: true })).toEqual([]);
+  });
+
+  it('a press that becomes askable is asked after by a timer', async () => {
+    const w = world();
+    midPress(w);
+    const b = another(w.fake);
+    const { settle } = spy(b);
+    const h = heard();
+    presses(b).on(w.me);
+    presses(b).listen('reply', h.hear);
+    presses(b).ask(w.me);
+    await tick(44_999);
+    expect(settle).not.toHaveBeenCalled();
+    await tick(1);
+    expect(settle).toHaveBeenCalledTimes(1);
+    expect(h.got).toHaveLength(1);
+  });
+
+  it('a press older than six days is dropped and told as old', async () => {
+    const w = world();
+    await lose(w, true);
+    const b = another(w.fake);
+    const h = heard();
+    presses(b).listen('reply', h.hear);
+    await tick(6 * 86_400_000);
+    expect(listed(b, w.me)).toEqual(['hello']);
+    await tick(1);
+    expect(listed(b, w.me)).toEqual([]);
+    await tick();
+    expect(stored()).toEqual([]);
+    expect(h.got).toMatchObject([{ came: 'old', first: true, kept: { said: 'hello' } }]);
+  });
+
+  it('an old press of a kind nothing listens to waits for its form', async () => {
+    const w = world();
+    await lose(w, true);
+    await tick(7 * 86_400_000);
+    const b = presses(another(w.fake));
+    expect(b.unanswered(w.me, 'reply')).toEqual([]);
+    expect(stored()).toHaveLength(1);
+    const h = heard();
+    b.on(w.me);
+    b.listen('reply', h.hear);
+    await tick();
+    expect(h.got).toMatchObject([{ came: 'old' }]);
+    expect(stored()).toEqual([]);
+  });
+});
+
+describe('settling', () => {
+  it('two at once share one request', async () => {
+    const w = world();
+    const kept = await lose(w, true);
+    const { settle } = spy(w.fake);
+    const h = heard();
+    presses(w.fake).listen('reply', h.hear);
+    const [a, b] = await Promise.all([presses(w.fake).settle(w.me, kept), presses(w.fake).settle(w.me, kept)]);
+    expect(a).toBe(b);
+    expect(settle).toHaveBeenCalledTimes(1);
+    expect(h.got).toHaveLength(1);
+  });
+
+  it('forgets before it tells, and hands on the value', async () => {
+    const w = world();
+    const kept = await lose(w, true);
+    let atTelling: unknown;
+    presses(w.fake).listen('reply', (o) => { atTelling = [listed(w.fake, w.me), stored(), (o.value as { kind: string }).kind]; });
+    await presses(w.fake).settle(w.me, kept);
+    expect(atTelling).toEqual([[], [], 'post']);
+  });
+
+  it('a throw is uncertain, and the press stays', async () => {
+    const w = world();
+    const kept = await lose(w, true);
+    vi.spyOn(w.fake, 'settle').mockRejectedValue(new Error('no'));
+    expect(await presses(w.fake).settle(w.me, kept)).toMatchObject({ ok: false, uncertain: true });
+    expect(listed(w.fake, w.me)).toEqual(['hello']);
+  });
+
+  it('never sends a press', async () => {
+    const w = world();
+    const kept = await lose(w, false);
+    const { post } = spy(w.fake);
+    const before = await posts(w);
+    await presses(w.fake).settle(w.me, kept);
+    expect(post).not.toHaveBeenCalled();
+    expect(await posts(w)).toBe(before);
+    expect(listed(w.fake, w.me)).toEqual([]);
+  });
+
+  it('a note can be changed while the press is held, and not after', async () => {
+    const w = world();
+    const kept = await lose(w, false);
+    const p = presses(w.fake);
+    p.renote(w.me, kept, { words: 'adopted' });
+    expect(presses(another(w.fake)).unanswered(w.me, 'reply')[0]!.note).toEqual({ words: 'adopted' });
+    expect(p.unanswered(w.me, 'reply')[0]!.note).toEqual({ words: 'adopted' });
+    await p.settle(w.me, kept);
+    p.renote(w.me, kept, null);
+    expect(stored()).toEqual([]);
+  });
+});
+
+describe('asking', () => {
+  it('is one at a time, oldest first', async () => {
+    const w = world();
+    await lose(w, true, 'one');
+    await tick(10);
+    await lose(w, true, 'two');
+    const held = hold();
+    const settle = vi.spyOn(w.fake, 'settle').mockReturnValueOnce(held.p);
+    presses(w.fake).listen('reply', () => {});
+    presses(w.fake).ask(w.me);
+    await tick();
+    expect(settle).toHaveBeenCalledTimes(1);
+    expect(settle.mock.calls[0]![0]).toEqual(presses(w.fake).unanswered(w.me, 'reply')[0]!.press);
+    held.free({ ok: true, value: { did: 'nothing' } } as unknown as Answer<never>);
+    await tick();
+    expect(settle).toHaveBeenCalledTimes(2);
+  });
+
+  it('after no answer asks nothing more until the next event', async () => {
+    const w = world();
+    await lose(w, true, 'one');
+    await lose(w, true, 'two');
+    const settle = vi.spyOn(w.fake, 'settle').mockResolvedValue(lost);
+    presses(w.fake).listen('reply', () => {});
+    presses(w.fake).ask(w.me);
+    await tick(600_000);
+    expect(settle).toHaveBeenCalledTimes(1);
+    presses(w.fake).ask(w.me);
+    await tick();
+    expect(settle).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks a press once in five seconds, and makes an ask inside them when they are over', async () => {
+    const w = world();
+    await lose(w, true);
+    const settle = vi.spyOn(w.fake, 'settle').mockResolvedValue(lost);
+    presses(w.fake).listen('reply', () => {});
+    presses(w.fake).ask(w.me);
+    await tick(1000);
+    presses(w.fake).ask(w.me);
+    presses(w.fake).ask(w.me);
+    await tick(3999);
+    expect(settle).toHaveBeenCalledTimes(1);
+    await tick(1);
+    expect(settle).toHaveBeenCalledTimes(2);
+    await tick(600_000);
+    expect(settle).toHaveBeenCalledTimes(2);
+  });
+
+  it('an event while the ask is out is not lost to its having no answer', async () => {
+    const w = world();
+    await lose(w, true);
+    const held = hold();
+    const settle = vi.spyOn(w.fake, 'settle').mockReturnValueOnce(held.p).mockResolvedValue(lost);
+    presses(w.fake).listen('reply', () => {});
+    presses(w.fake).ask(w.me);
+    await tick(10);
+    presses(w.fake).ask(w.me);
+    held.free(lost);
+    await tick(5000);
+    expect(settle).toHaveBeenCalledTimes(2);
+  });
+
+  it('with no listener asks nothing, and a listener added asks', async () => {
+    const w = world();
+    await lose(w, true);
+    const { settle } = spy(w.fake);
+    presses(w.fake).on(w.me);
+    presses(w.fake).ask(w.me);
+    await tick(60_000);
+    expect(settle).not.toHaveBeenCalled();
+    const h = heard();
+    const stop = presses(w.fake).listen('reply', h.hear);
+    await tick();
+    expect(h.got).toHaveLength(1);
+    stop();
+  });
+
+  function Asking({ w, loaded }: { readonly w: World; readonly loaded: boolean }) {
+    useAsking(w.fake, w.me, loaded);
+    const waiting = useUnanswered(w.fake, w.me, 'reply', 't');
+    return <p>{waiting.length}</p>;
+  }
+
+  it('asks once loaded, at online and when the page is seen again, and a form follows', async () => {
+    const w = world();
+    await lose(w, true);
+    const settle = vi.spyOn(w.fake, 'settle').mockResolvedValue(lost);
+    presses(w.fake).listen('reply', () => {});
+    const r = render(<Asking w={w} loaded={false} />);
+    await act(() => tick());
+    window.dispatchEvent(new Event('online'));
+    await act(() => tick());
+    expect(settle).not.toHaveBeenCalled();
+    r.rerender(<Asking w={w} loaded />);
+    await act(() => tick());
+    expect(settle).toHaveBeenCalledTimes(1);
+    await act(() => tick(5000));
+    window.dispatchEvent(new Event('online'));
+    await act(() => tick());
+    expect(settle).toHaveBeenCalledTimes(2);
+    await act(() => tick(5000));
+    const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await act(() => tick());
+    expect(settle).toHaveBeenCalledTimes(2);
+    seen.mockReturnValue('visible');
+    settle.mockRestore();
+    expect(r.container.textContent).toBe('1');
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await tick(); });
+    expect(r.container.textContent).toBe('0');
+  });
+});
+
+describe('the fake hands over each press', () => {
+  const all = (w: World) => { const got: Unanswered[] = []; const stop = w.fake.onPress((p) => got.push(p)); return { got, stop }; };
+
+  it('as it is made, one for each, until stopped', async () => {
+    const w = world();
+    const { got, stop } = all(w);
+    const one = w.fake.post(w.thread, w.mine, 'one', null);
+    expect(got).toEqual([{ request: expect.any(String), action: 'post', at: Date.now() }]);
+    await one;
+    await w.fake.post(w.thread, w.mine, 'two', null);
+    expect(new Set(got.map((p) => p.request)).size).toBe(2);
+    stop();
+    await w.fake.post(w.thread, w.mine, 'three', null);
+    expect(got).toHaveLength(2);
+  });
+
+  it('under the id its lost answer carries, and settles every one that landed', async () => {
+    const w = world();
+    const { got } = all(w);
+    w.fake.seed.loseNextAnswer(false);
+    const answer = await w.fake.post(w.thread, w.mine, 'one', null);
+    expect(!answer.ok && answer.unanswered).toEqual(got[0]);
+    const landed = await w.fake.post(w.thread, w.mine, 'two', null);
+    expect(await w.fake.settle(got[1]!)).toEqual({ ok: true, value: { did: 'landed', value: landed.ok && landed.value } });
+  });
+
+  it('none offline, and none for a settling', async () => {
+    const w = world();
+    const { got } = all(w);
+    await w.fake.settle({ request: 'x', action: 'post', at: 0 });
+    w.fake.seed.offline(true);
+    await w.fake.post(w.thread, w.mine, 'one', null);
+    expect(got).toEqual([]);
+  });
+});

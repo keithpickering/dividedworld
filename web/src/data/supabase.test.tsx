@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ALLOWED_READS, ALLOWED_RPCS as GUARD_RPCS } from '../../../tools/check-web-reads.mjs';
 import { failureKind, LOST_ANSWER, NOT_RUN, NOT_SENT } from '../../../engine/ui/data/api.ts';
 import { ONCE } from '../../../engine/rules/actions.ts';
-import type { Act, KayfaApi, ScreenSettings, ThreadSummary } from '../../../engine/ui/data/api.ts';
+import type { Act, KayfaApi, ScreenSettings, ThreadSummary, Unanswered } from '../../../engine/ui/data/api.ts';
 import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS } from '../../../engine/rules/pronouns.ts';
 import { createSupabaseApi } from './supabase.ts';
 import { fallbackSettings } from './settings.ts';
@@ -5027,6 +5027,46 @@ describe('one press is sent again, quietly', () => {
   }
   const gone = new TypeError('network');
   const press = (api: KayfaApi) => api.post(T, B, 'hi', null);
+
+  it('hands each press over as it is made, under the id it posts and leaves unanswered', async () => {
+    const h = pressing([json(ACT_ROW), gone]);
+    const heard: Unanswered[] = [];
+    const stop = h.api.onPress((p) => heard.push(p));
+    const one = press(h.api);
+    expect(heard).toEqual([{ request: expect.any(String), action: 'post', at: expect.any(Number) }]);
+    await one;
+    const lostOne = await press(h.api);
+    expect(heard.map((p) => p.request)).toEqual([h.sent[0]!.body['request'], h.sent[1]!.body['request']]);
+    expect(!lostOne.ok && lostOne.unanswered).toEqual(heard[1]);
+    stop();
+    await press(h.api);
+    expect(heard).toHaveLength(2);
+  });
+
+  it.each([
+    ['a play', (api: KayfaApi) => api.playCard('a', A, B, {}, '')],
+    ['a keepalive reaction', (api: KayfaApi) => api.react(A, B, 'fire', { keepalive: true })],
+    ['a trade', (api: KayfaApi) => api.withdrawOffer(A)],
+  ])('hands %s over before the method awaits', (_what, make) => {
+    const h = pressing([gone]);
+    const heard: Unanswered[] = [];
+    h.api.onPress((p) => heard.push(p));
+    void make(h.api);
+    expect(heard).toHaveLength(1);
+  });
+
+  it('hands over nothing for a press found offline', async () => {
+    const h = pressing([json(ACT_ROW)]);
+    const heard = vi.fn();
+    h.api.onPress(heard);
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      expect(await press(h.api)).toMatchObject({ ok: false, notSent: true });
+      expect(heard).not.toHaveBeenCalled();
+    } finally {
+      online.mockRestore();
+    }
+  });
 
   it('a later try carries the token the session holds then', async () => {
     const h = pressing([gone, json(ACT_ROW)], (_n, held) => { held.who = { id: 'u-1', token: 'token-2' }; });

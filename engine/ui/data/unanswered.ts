@@ -1,0 +1,364 @@
+/**
+ * The presses that got no answer, kept on this device so the page can ask what came of them
+ * (docs/plans/2026-12-24-one-press-design.md, D3 and section 3). A form makes its press through `make`, which keeps it from the moment
+ * it is made; `settle` asks the server and never sends the press again. `kind` says which form owns a press, and `about` what that form
+ * presses again.
+ *
+ * Each press is one localStorage entry under the account's draft prefix, so two tabs never write over each other and the account's
+ * sign-out takes them with its drafts. The presses of this page life are held in memory too, which is all a device that keeps nothing has.
+ */
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { draftKey } from '../composer/draft.ts';
+import { LOST_ANSWER, type Answer, type Id, type KayfaApi, type Refusal, type Settled, type Unanswered } from './api.ts';
+
+/** Plain JSON, the owner's own. */
+export type Json = unknown;
+
+export interface Kept {
+  readonly press: Unanswered;
+  readonly kind: string;
+  readonly about: string;
+  /** What the press carried: equal strings mean nothing changed. */
+  readonly said: string;
+  readonly note: Json;
+  /** Still being sent: by this page, or by one that may be gone. */
+  readonly out: boolean;
+}
+export type What = Pick<Kept, 'kind' | 'about' | 'said' | 'note'>;
+/** What came of a press. `value` is the action's own answer where it landed; `first` is false where another tab settled it already. */
+export interface Outcome { readonly kept: Kept; readonly came: 'landed' | 'nothing' | 'old'; readonly value: unknown; readonly first: boolean }
+
+export interface Presses {
+  /** Send a press and keep it until it has an answer. Never rejects. `kept` is the press left unanswered, else null. */
+  make<T>(account: Id, what: What, send: () => Promise<Answer<T>>): Promise<{ readonly answer: Answer<T>; readonly kept: Kept | null }>;
+  /** The presses nobody is still sending, oldest first. `any` counts another page's `out` press at any age. */
+  unanswered(account: Id, kind: string, about?: string, opts?: { readonly any?: boolean }): readonly Kept[];
+  settle(account: Id, kept: Kept): Promise<Answer<Settled>>;
+  /** Change a held press's note; nothing where it is no longer held. */
+  renote(account: Id, kept: Kept, note: Json): void;
+  listen(kind: string, fn: (outcome: Outcome) => void): () => void;
+  /** Settle what waits for the listened kinds. */
+  ask(account: Id): void;
+  /** The account on the page, or none. */
+  on(account: Id | null): void;
+  /** The account left this device: nothing of it is listed, asked after or written until it is `on` again. */
+  forget(account: Id): void;
+  subscribe(fn: () => void): () => void;
+  version(): number;
+}
+
+/** The server forgets a press after seven days. */
+const OLD_MS = 6 * 86_400_000;
+/** A page sends a press again for 30 s and one try; after this another page's is taken to be over. */
+const SENDING_MS = 45_000;
+const AGAIN_MS = 5_000;
+
+const clock = () => Date.now();
+const lost = (): Refusal => ({ ok: false, error: LOST_ANSWER, uncertain: true });
+const prefix = (account: Id) => draftKey(account, 'press:');
+
+function parse(raw: string | null, request: string): Kept | null {
+  try {
+    const k = JSON.parse(raw ?? '') as Partial<Kept> | null;
+    const p = k?.press;
+    if (!k || !p || p.request !== request || typeof p.action !== 'string' || !Number.isFinite(p.at)
+      || typeof k.kind !== 'string' || typeof k.about !== 'string' || typeof k.said !== 'string' || typeof k.out !== 'boolean') return null;
+    return { press: { request, action: p.action, at: p.at }, kind: k.kind, about: k.about, said: k.said, note: k.note ?? null, out: k.out };
+  } catch { return null; }
+}
+
+/** Every entry the device holds for the account, by request; a malformed one is dropped. */
+function onDevice(account: Id): Map<string, Kept> {
+  const found = new Map<string, Kept>();
+  try {
+    const device = globalThis.localStorage;
+    const start = prefix(account);
+    for (const key of Object.keys(device)) {
+      if (!key.startsWith(start)) continue;
+      const request = key.slice(start.length);
+      const kept = parse(device.getItem(key), request);
+      if (kept) found.set(request, kept);
+      else device.removeItem(key);
+    }
+  } catch { /* nothing kept */ }
+  return found;
+}
+
+function write(account: Id, kept: Kept): boolean {
+  try {
+    globalThis.localStorage.setItem(prefix(account) + kept.press.request, JSON.stringify(kept));
+    return true;
+  } catch { return false; }
+}
+
+function erase(account: Id, request: string): void {
+  try { globalThis.localStorage.removeItem(prefix(account) + request); } catch { /* nothing kept */ }
+}
+
+/** A press this page life made. `saved`: the device took its latest write; `everSaved`: it took one at all. */
+interface Own { readonly kept: Kept; readonly saved: boolean; readonly everSaved: boolean }
+/** An account's asking: what an event asked for, what is to be asked later, and the one timer for that. */
+interface Asking { readonly wanted: Set<string>; readonly later: Map<string, number>; events: number; running: boolean; timer: ReturnType<typeof setTimeout> | null }
+
+function createPresses(api: KayfaApi): Presses {
+  const own = new Map<Id, Map<string, Own>>();
+  const sending = new Set<string>();
+  const told = new Set<string>();
+  /* Counted up when an account leaves, so an answer to what was asked before changes nothing. */
+  const gens = new Map<Id, number>();
+  const gone = new Set<Id>();
+  const inflight = new Map<string, Promise<Answer<Settled>>>();
+  const last = new Map<string, number>();
+  const askings = new Map<Id, Asking>();
+  const listeners = new Map<string, Set<(o: Outcome) => void>>();
+  const subscribers = new Set<() => void>();
+  let page: Id | null = null;
+  let version = 0;
+
+  const genOf = (account: Id) => gens.get(account) ?? 0;
+  const changed = () => { version += 1; for (const fn of [...subscribers]) fn(); };
+  const tell = (outcome: Outcome) => { for (const fn of [...(listeners.get(outcome.kept.kind) ?? [])]) fn(outcome); };
+
+  /* The device's entry wins, since another tab may have changed its note; this page's own stays where the device has none or refused it. */
+  function held(account: Id): Map<string, Kept> {
+    const all = onDevice(account);
+    for (const [request, mine] of own.get(account) ?? []) {
+      if (!mine.saved || !all.has(request)) all.set(request, mine.kept);
+      all.set(request, { ...all.get(request)!, out: sending.has(request) });
+    }
+    return all;
+  }
+
+  function keep(account: Id, kept: Kept): void {
+    const before = own.get(account)?.get(kept.press.request);
+    const saved = write(account, kept);
+    const all = own.get(account) ?? new Map<string, Own>();
+    own.set(account, all.set(kept.press.request, { kept, saved, everSaved: saved || before?.everSaved === true }));
+  }
+
+  function drop(account: Id, request: string): void {
+    erase(account, request);
+    own.get(account)?.delete(request);
+  }
+
+  function unanswered(account: Id, kind: string | null, about?: string, opts?: { readonly any?: boolean }): Kept[] {
+    if (gone.has(account)) return [];
+    const now = clock();
+    const found: Kept[] = [];
+    for (const [request, kept] of held(account)) {
+      if (now - kept.press.at > OLD_MS) {
+        /* Dropped only where someone can be told, so the words kept with it are not lost unheard. Told later: this may be a render. */
+        if (!listeners.get(kept.kind)?.size || sending.has(request)) continue;
+        const gen = genOf(account);
+        const first = onDevice(account).has(request) || own.get(account)?.get(request)?.everSaved === false;
+        drop(account, request);
+        queueMicrotask(() => {
+          if (gen !== genOf(account)) return;
+          tell({ kept, came: 'old', value: undefined, first });
+          changed();
+        });
+        continue;
+      }
+      if ((kind !== null && kept.kind !== kind) || (about !== undefined && kept.about !== about) || sending.has(request)) continue;
+      if (kept.out && !opts?.any && !own.get(account)?.has(request) && now - kept.press.at < SENDING_MS) continue;
+      found.push(kept);
+    }
+    return found.sort((a, b) => a.press.at - b.press.at);
+  }
+
+  function settle(account: Id, kept: Kept): Promise<Answer<Settled>> {
+    if (gone.has(account)) return Promise.resolve(lost());
+    const request = kept.press.request;
+    const id = `${account} ${request}`;
+    const running = inflight.get(id);
+    if (running) return running;
+    const gen = genOf(account);
+    last.set(id, clock());
+    const asked = (async (): Promise<Answer<Settled>> => {
+      let answer: Answer<Settled>;
+      try { answer = await api.settle(kept.press); } catch { answer = lost(); }
+      if (gen !== genOf(account)) return lost();
+      if (!answer.ok) return answer;
+      const now = held(account).get(request);
+      const first = onDevice(account).has(request) || own.get(account)?.get(request)?.everSaved === false;
+      drop(account, request);
+      /* One telling for each press: a second settling of it here says nothing new. */
+      if (!told.has(id)) {
+        told.add(id);
+        const { value } = answer;
+        tell({ kept: now ?? kept, came: value.did, value: value.did === 'landed' ? value.value : undefined, first });
+      }
+      changed();
+      return answer;
+    })().finally(() => inflight.delete(id));
+    inflight.set(id, asked);
+    return asked;
+  }
+
+  const listened = (account: Id, opts?: { readonly any?: boolean }) => unanswered(account, null, undefined, opts).filter((k) => listeners.get(k.kind)?.size);
+
+  function arm(account: Id, asking: Asking): void {
+    if (asking.timer !== null) clearTimeout(asking.timer);
+    asking.timer = null;
+    if (asking.later.size === 0) return;
+    asking.timer = setTimeout(() => {
+      asking.timer = null;
+      const now = clock();
+      for (const [request, at] of asking.later) if (at <= now) { asking.later.delete(request); asking.wanted.add(request); }
+      /* A form hears that a press became askable. */
+      changed();
+      void pump(account, asking);
+    }, Math.max(0, Math.min(...asking.later.values()) - clock()));
+  }
+
+  /* One at a time, oldest first. After no answer nothing more is asked until an event asks again. */
+  async function pump(account: Id, asking: Asking): Promise<void> {
+    if (asking.running) return;
+    asking.running = true;
+    const gen = genOf(account);
+    while (gen === genOf(account)) {
+      const next = listened(account).find((k) => asking.wanted.has(k.press.request));
+      if (!next) { asking.wanted.clear(); break; }
+      const request = next.press.request;
+      asking.wanted.delete(request);
+      const free = (last.get(`${account} ${request}`) ?? -Infinity) + AGAIN_MS;
+      if (clock() < free) { asking.later.set(request, free); continue; }
+      const events = asking.events;
+      const answer = await settle(account, next);
+      if (!answer.ok && (answer.uncertain || answer.notSent) && events === asking.events) asking.wanted.clear();
+    }
+    asking.running = false;
+    if (gen === genOf(account)) arm(account, asking);
+  }
+
+  function ask(account: Id, only?: string): void {
+    if (gone.has(account)) return;
+    const asking = askings.get(account) ?? { wanted: new Set<string>(), later: new Map<string, number>(), events: 0, running: false, timer: null };
+    askings.set(account, asking);
+    asking.events += 1;
+    for (const k of listened(account, { any: true })) {
+      if (only !== undefined && k.kind !== only) continue;
+      const askableAt = k.press.at + SENDING_MS;
+      if (k.out && !own.get(account)?.has(k.press.request) && clock() < askableAt) asking.later.set(k.press.request, askableAt);
+      else asking.wanted.add(k.press.request);
+    }
+    arm(account, asking);
+    void pump(account, asking);
+  }
+
+  /* Another tab's write or removal of a press. */
+  const heard = (e: StorageEvent) => { if (e.key === null || /^kb-draft:[^:]*:press:/.test(e.key)) changed(); };
+
+  return {
+    async make<T>(account: Id, what: What, send: () => Promise<Answer<T>>) {
+      const gen = genOf(account);
+      let heardPress = undefined as Unanswered | undefined;
+      const stop = api.onPress((press) => {
+        if (heardPress || gone.has(account)) return;
+        heardPress = press;
+        sending.add(press.request);
+        keep(account, { ...what, press, out: true });
+        changed();
+      });
+      let sent: Promise<Answer<T>>;
+      try { sent = send(); } catch (e) { sent = Promise.reject(e); } finally { stop(); }
+      let answer: Answer<T>;
+      try { answer = await sent; } catch { answer = { ...lost(), ...(heardPress ? { unanswered: heardPress } : {}) }; }
+      if (heardPress) sending.delete(heardPress.request);
+      if (gen !== genOf(account) || gone.has(account)) return { answer, kept: null };
+      const press = !answer.ok && answer.uncertain ? answer.unanswered ?? heardPress : undefined;
+      if (heardPress && heardPress.request !== press?.request) drop(account, heardPress.request);
+      let kept: Kept | null = null;
+      if (press) {
+        const before = held(account).get(press.request);
+        kept = { ...(before ?? what), press, out: false };
+        const mine = own.get(account)?.get(press.request);
+        /* Gone from the device since it was written: another tab settled it, so it is not written back; this page still asks. */
+        if (mine?.everSaved && !onDevice(account).has(press.request)) own.get(account)!.set(press.request, { kept, saved: false, everSaved: true });
+        else keep(account, kept);
+      }
+      changed();
+      return { answer, kept };
+    },
+    unanswered,
+    settle,
+    renote(account, kept, note) {
+      const request = kept.press.request;
+      const now = gone.has(account) ? undefined : held(account).get(request);
+      if (!now) return;
+      const next = { ...now, note };
+      const mine = own.get(account)?.get(request);
+      if (mine?.everSaved && !onDevice(account).has(request)) own.get(account)!.set(request, { kept: next, saved: false, everSaved: true });
+      else if (mine) keep(account, next);
+      else write(account, next);
+      changed();
+    },
+    listen(kind, fn) {
+      const set = listeners.get(kind) ?? new Set();
+      listeners.set(kind, set.add(fn));
+      /* Later, so listeners added together are all there to be told. */
+      queueMicrotask(() => { if (page !== null && set.has(fn)) ask(page, kind); });
+      return () => { set.delete(fn); };
+    },
+    ask: (account) => ask(account),
+    on(account) {
+      page = account;
+      if (account !== null) gone.delete(account);
+    },
+    forget(account) {
+      gens.set(account, genOf(account) + 1);
+      gone.add(account);
+      if (page === account) page = null;
+      const asking = askings.get(account);
+      if (asking && asking.timer !== null) clearTimeout(asking.timer);
+      askings.delete(account);
+      own.delete(account);
+      for (const id of inflight.keys()) if (id.startsWith(`${account} `)) inflight.delete(id);
+      changed();
+    },
+    subscribe(fn) {
+      if (subscribers.size === 0) globalThis.window?.addEventListener('storage', heard);
+      subscribers.add(fn);
+      return () => {
+        subscribers.delete(fn);
+        if (subscribers.size === 0) globalThis.window?.removeEventListener('storage', heard);
+      };
+    },
+    version: () => version,
+  };
+}
+
+const byApi = new WeakMap<KayfaApi, Presses>();
+
+/** The presses of a backend: the same object each time for the same api. */
+export function presses(api: KayfaApi): Presses {
+  let store = byApi.get(api);
+  if (store === undefined) { store = createPresses(api); byApi.set(api, store); }
+  return store;
+}
+
+/** The unanswered presses of a form, kept current. */
+export function useUnanswered(api: KayfaApi, account: Id | null, kind: string, about?: string): readonly Kept[] {
+  const store = useMemo(() => presses(api), [api]);
+  useSyncExternalStore(store.subscribe, store.version, store.version);
+  return account === null ? [] : store.unanswered(account, kind, about);
+}
+
+/** Ask what came of the account's presses: once the player has loaded, when the browser is online again and when the page is seen again. */
+export function useAsking(api: KayfaApi, account: Id | null, loaded: boolean): void {
+  useEffect(() => {
+    if (account === null || !loaded) return;
+    const store = presses(api);
+    const ask = () => store.ask(account);
+    const seen = () => { if (document.visibilityState === 'visible') ask(); };
+    store.on(account);
+    ask();
+    window.addEventListener('online', ask);
+    document.addEventListener('visibilitychange', seen);
+    return () => {
+      window.removeEventListener('online', ask);
+      document.removeEventListener('visibilitychange', seen);
+      store.on(null);
+    };
+  }, [api, account, loaded]);
+}
