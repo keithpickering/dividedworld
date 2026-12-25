@@ -28,61 +28,49 @@ const post = (seq: number) => document.getElementById(`post-${seq}`)!;
 const live = () => document.querySelector('.kb-thread [aria-live="polite"]:not(form *)')!;
 
 describe('an answer that never came back', () => {
-  test('a reply that did go through is found in the thread: the draft is cleared and the post shown, nothing is sent twice', async () => {
+  const said = () => document.querySelector('.kb-composer-once')!;
+
+  test('a reply that did go through is found by the next Send: the draft is cleared and the post shown, nothing is sent twice', async () => {
     const w = threadWorld();
     const sent = vi.spyOn(w.fake, 'post');
     openThread(w);
     const box = await say('It went through.');
     w.fake.seed.loseNextAnswer(true);
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(said()).toHaveTextContent(/Sending it again is safe/u));
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(post(3)).toHaveTextContent('It went through.'));
     expect(box).toHaveValue('');
     expect(localStorage.getItem(`kb-draft:${w.me}:${w.thread}`)).toBeNull();
     expect(sent).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Send again anyway' })).toBeNull();
   });
 
-  test('a reply that did not go through keeps the draft and the next press asks to send again anyway', async () => {
+  test('a reply that did not go through keeps the draft, and the next Send posts it', async () => {
     const w = threadWorld();
     const sent = vi.spyOn(w.fake, 'post');
     openThread(w);
     const box = await say('It did not.');
     w.fake.seed.loseNextAnswer(false);
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(sentence(LOST_ANSWER, []));
-    expect(screen.getByRole('alert')).toHaveTextContent(/not in the thread/u);
+    await waitFor(() => expect(said()).toHaveTextContent("No answer came back. Your reply is kept. Sending it again is safe: it won't post twice."));
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(box).toHaveValue('It did not.');
     expect(post(3)).toBeNull();
-    const again = screen.getByRole('button', { name: 'Send again anyway' });
-    expect(again).toBeEnabled();
-    await userEvent.click(again);
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(post(3)).toHaveTextContent('It did not.'));
     expect(sent).toHaveBeenCalledTimes(2);
     expect(box).toHaveValue('');
-    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
   });
 
-  test('a call that threw is treated the same way, and its words never invite a plain resend', async () => {
+  test('a call that threw with nothing to ask after is refused in the server\'s words, and the draft stays', async () => {
     const w = threadWorld();
     vi.spyOn(w.fake, 'post').mockRejectedValueOnce(new Error('network'));
     openThread(w);
-    await say('Thrown.');
+    const box = await say('Thrown.');
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-    const alert = await screen.findByRole('alert');
-    expect(alert).not.toHaveTextContent(/try again\b/iu);
-    expect(await screen.findByRole('button', { name: 'Send again anyway' })).toBeInTheDocument();
-  });
-
-  test('changing the words clears the confirmation: a different message is a plain Send', async () => {
-    const w = threadWorld();
-    openThread(w);
-    await say('First try.');
-    w.fake.seed.loseNextAnswer(false);
-    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-    await screen.findByRole('button', { name: 'Send again anyway' });
-    await userEvent.type(await replyBox(), ' More.');
-    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(sentence(LOST_ANSWER, []));
+    expect(box).toHaveValue('Thrown.');
   });
 
   test('an edit that was saved is found in the history: the form closes; one that was not asks again', async () => {
@@ -138,7 +126,7 @@ describe('a box that is kept for one account and thread', () => {
     return (
       <>
         <button type="button" onClick={() => setThread(b)}>go to the other thread</button>
-        <Composer thread={thread} board="a-board" latest={null} since={() => 0} onPosted={() => undefined} />
+        <Composer thread={thread} board="a-board" latest={null} onPosted={() => undefined} />
       </>
     );
   }

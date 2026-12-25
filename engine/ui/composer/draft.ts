@@ -12,6 +12,8 @@ export interface Draft {
   readonly as: Id | null;
   /** The poll being written with it, if one is open. */
   readonly poll?: PollDraft;
+  /** An earlier send of other words landed, so the form says that sending these makes a second one (data/once.ts). Kept so a reload still says it. */
+  readonly second?: true;
 }
 
 export const draftKey = (account: Id, thread: Id) => `kb-draft:${account}:${thread}`;
@@ -31,10 +33,10 @@ export function readDraft(key: string): Draft | null {
   try {
     const raw = globalThis.localStorage?.getItem(key);
     if (!raw) return null;
-    const d = JSON.parse(raw) as { text?: unknown; as?: unknown; poll?: unknown };
+    const d = JSON.parse(raw) as { text?: unknown; as?: unknown; poll?: unknown; second?: unknown };
     const poll = pollOf(d.poll);
     if (typeof d.text !== 'string' || (d.text === '' && !poll)) return null;
-    return { text: d.text, as: typeof d.as === 'string' ? d.as : null, ...(poll ? { poll } : {}) };
+    return { text: d.text, as: typeof d.as === 'string' ? d.as : null, ...(poll ? { poll } : {}), ...(d.second === true ? { second: true as const } : {}) };
   } catch { return null; }
 }
 
