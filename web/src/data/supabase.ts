@@ -2998,7 +2998,11 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     reissueInvite: (invite) => act({ action: 'reissueInvite', invite }, (r) => ({ invite: r['invite'], code: r['code'] })),
 
     async settle({ request, action }: Unanswered): Promise<Answer<Settled>> {
-      const a = await edge('act', { action: 'settle', request }, LOST);
+      if (offline()) return notSent();
+      const got = await send('act', { action: 'settle', request }, await bearer(), false);
+      /* Only the function's own answer is the last word on a press (as `pressOnce` has it): a refused session or a gateway's answer says nothing of it. */
+      if (got === null || (got.status < 500 && (got.status === 401 || !fromAct(got)))) return uncertain();
+      const a = answered(got, LOST, false);
       if (!a.ok) return a;
       if (a.value['did'] === 'nothing') return { ok: true, value: { did: 'nothing' } };
       if (a.value['did'] !== 'landed') return uncertain();

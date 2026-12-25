@@ -5124,6 +5124,24 @@ describe('one press is sent again, quietly', () => {
     }
   });
 
+  /* #2633: the last word on a press is the function's own answer; what stands in front of it, or a session it did not know, says nothing of the press. */
+  it.each([404, 408, 429])('a gateway\'s %i to a settle, as a page or as JSON, is uncertain', async (status) => {
+    for (const reply of [new Response('<html><body>no</body></html>', { status, headers: { 'content-type': 'text/html' } }), json({ code: status, message: 'no' }, status)]) {
+      expect(await pressing([reply]).api.settle({ request: PRESS, action: 'post', at: 0 })).toEqual({ ok: false, error: LOST_ANSWER, uncertain: true });
+    }
+  });
+
+  it('a refused session, and a 200 that is a page, leave a settle uncertain', async () => {
+    for (const reply of [json({ error: 'sign in to act' }, 401), new Response('<html></html>', { status: 200 })]) {
+      expect(await pressing([reply]).api.settle({ request: PRESS, action: 'post', at: 0 })).toEqual({ ok: false, error: LOST_ANSWER, uncertain: true });
+    }
+  });
+
+  it('a settle refused in the function\'s own words says them, and a 5xx that never ran is not sent', async () => {
+    expect(await pressing([json({ error: 'the press names no id', field: 'request' }, 400)]).api.settle({ request: PRESS, action: 'post', at: 0 })).toEqual({ ok: false, error: 'the press names no id', field: 'request' });
+    expect(await pressing([json({ error: NOT_RUN, sent: false }, 503)]).api.settle({ request: PRESS, action: 'post', at: 0 })).toEqual({ ok: false, error: NOT_RUN, notSent: true });
+  });
+
   it('a settle answer that says neither is uncertain, and so is a trade it cannot read', async () => {
     expect(await pressing([json({ did: 'perhaps' })]).api.settle({ request: PRESS, action: 'post', at: 0 })).toEqual({ ok: false, error: LOST_ANSWER, uncertain: true });
     for (const action of ['postOffer', 'takeOffer', 'withdrawOffer']) {

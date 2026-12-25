@@ -128,6 +128,7 @@ readonly wait?: (ms: number) => Promise<void>;
 - (Settled by the design session on 2026-12-24, #2631.) A ballot stops only an older ballot of the same character in that poll. Closing the poll stops them all.
 - (Settled by the design session on 2026-12-24.) No copy is posted once 30 seconds have passed since the press; it then ends as after the fifth try. A try already out is still waited for.
 - `settle` posts `{ action: 'settle', request }` and answers `landed` with the value the action itself would have answered with, or `nothing`.
+- (Settled by the design session on 2026-12-24, #2633.) `settle` is `uncertain` for anything that is neither its own answer nor a refusal in the `act` function's own words (`{ error }`), and for a 401.
 - The fake: `seed.loseNextAnswer(went)` loses the next press's whole ten seconds, for any action of `ONCE`, and its refusal carries `unanswered`. `settle` then says `landed` with the value where
   `went` was true, and `nothing` where it was not. A `settle` while the fake is offline is refused as not sent.
 
