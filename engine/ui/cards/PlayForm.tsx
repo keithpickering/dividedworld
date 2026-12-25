@@ -242,11 +242,10 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   /* Never held still: an answer is dropped by the account the screen is on now. */
   const account = signedIn.session.account;
   /*
-   * The account the screen is on now, read after every wait: an answer for another one is dropped. These checks are defense in
-   * depth behind PlayProvider (play.tsx), which reads the form as nothing in the very commit an account changes and unmounts it,
-   * so a form never renders under another account and this ref is never updated to one. No test can tell them from that
-   * (an unmounted form's ref still holds its own account), and they are kept for a form ever hosted where the provider's keying
-   * is not: there they would be the only guard. The provider's `onPlayed` carries its own check, which is the pinned one.
+   * The account the screen is on now, read after every wait: an answer for another one is dropped. PlayProvider (play.tsx)
+   * reads the form as nothing in the very commit an account changes, so a form never renders under another account; it can
+   * render once with none as it closes, where the session is read with no account for a moment. An answer that comes after
+   * that is not taken in here: its press stays, words and all, and is asked after once the account is back (unanswered.ts).
    */
   const accountNow = useRef(account);
   accountNow.current = account;

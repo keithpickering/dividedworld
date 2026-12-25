@@ -257,52 +257,63 @@ describe('sign-out and another account', () => {
     expect(listed(w.fake, w.me)).toEqual([]);
   });
 
-  it.each([['refused', false], ['answered', true]] as const)('a press %s while the page has no account for a moment stays, and is asked after once it is back', async (_how, went) => {
-    const w = world();
-    const store = presses(w.fake);
-    store.on(w.me);
-    const h = heard();
-    store.listen('reply', h.hear);
-    const gate = hold();
-    const made = store.make(w.me, what(), async () => {
-      if (!went) w.fake.seed.loseNextAnswer(false);
-      const a = await w.fake.post(w.thread, w.mine, 'hello', null);
-      await gate.p;
-      return went ? a : { ok: false, error: 'no' };
+  describe.each([['away as the answer comes', false], ['away and back before it', true]] as const)('with the account %s', (_when, backFirst) => {
+    it.each([['refused', false], ['answered', true]] as const)('a press %s stays, is told as no answer, and is asked after once the account is back', async (_how, went) => {
+      const w = world();
+      const store = presses(w.fake);
+      store.on(w.me);
+      const h = heard();
+      store.listen('reply', h.hear);
+      const gate = hold();
+      const made = store.make(w.me, what(), async () => {
+        if (!went) w.fake.seed.loseNextAnswer(false);
+        const a = await w.fake.post(w.thread, w.mine, 'hello', null);
+        await gate.p;
+        return went ? a : { ok: false, error: 'no' };
+      });
+      store.on(null);
+      const back = () => { store.on(w.me); store.ask(w.me); };
+      if (backFirst) back();
+      gate.free(lost);
+      const { answer, kept } = await made;
+      expect(answer).toMatchObject({ ok: false, uncertain: true });
+      expect(kept).not.toBeNull();
+      if (!backFirst) {
+        expect(listed(w.fake, w.me)).toEqual(['hello']);
+        expect(h.got).toEqual([]);
+        back();
+      }
+      await tick(6_000);
+      expect(h.got.map((o) => o.came)).toEqual([went ? 'landed' : 'nothing']);
+      expect(stored()).toEqual([]);
     });
-    store.on(null);
-    gate.free(lost);
-    await made;
-    expect(listed(w.fake, w.me)).toEqual(['hello']);
-    expect(h.got).toEqual([]);
-    store.on(w.me);
-    store.ask(w.me);
-    await tick(6_000);
-    expect(h.got.map((o) => o.came)).toEqual([went ? 'landed' : 'nothing']);
-    expect(stored()).toEqual([]);
-  });
 
-  it.each([['asked by the page', true], ['asked by a form', false]] as const)('an answer to a settling %s, while the page has no account for a moment, leaves the press for later', async (_how, byPage) => {
-    const w = world();
-    const kept = await lose(w, false);
-    const store = presses(w.fake);
-    store.on(w.me);
-    const gate = hold();
-    const real = w.fake.settle.bind(w.fake);
-    vi.spyOn(w.fake, 'settle').mockImplementationOnce(async (press) => { await gate.p; return real(press); });
-    const h = heard();
-    store.listen('reply', h.hear);
-    if (byPage) await tick(); else void store.settle(w.me, kept);
-    store.on(null);
-    gate.free(lost);
-    await tick();
-    expect(h.got).toEqual([]);
-    expect(stored()).toHaveLength(1);
-    store.on(w.me);
-    store.ask(w.me);
-    await tick(6_000);
-    expect(h.got.map((o) => o.came)).toEqual(['nothing']);
-    expect(stored()).toEqual([]);
+    it.each([['asked by the page', true], ['asked by a form', false]] as const)('an answer to a settling %s leaves the press for the next asking', async (_how, byPage) => {
+      const w = world();
+      const kept = await lose(w, false);
+      const store = presses(w.fake);
+      store.on(w.me);
+      const gate = hold();
+      const real = w.fake.settle.bind(w.fake);
+      vi.spyOn(w.fake, 'settle').mockImplementationOnce(async (press) => { await gate.p; return real(press); });
+      const h = heard();
+      store.listen('reply', h.hear);
+      if (byPage) await tick();
+      const asked = store.settle(w.me, kept);
+      store.on(null);
+      const back = () => { store.on(w.me); store.ask(w.me); };
+      if (backFirst) back();
+      /* Longer than the gap between two askings, so the one asked for on the return has joined this one. */
+      await tick(6_000);
+      gate.free(lost);
+      expect(await asked).toMatchObject({ ok: false, uncertain: true });
+      expect(h.got).toEqual([]);
+      expect(stored()).toHaveLength(1);
+      if (!backFirst) back();
+      await tick(6_000);
+      expect(h.got.map((o) => o.came)).toEqual(['nothing']);
+      expect(stored()).toEqual([]);
+    });
   });
 
   it('a press over six days old is not dropped while the page has no account', async () => {

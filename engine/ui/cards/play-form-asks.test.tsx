@@ -501,31 +501,44 @@ describe('a session read with no account for a moment, as an answer comes', () =
     expect(draft(p)).toBe('typed words');
   });
 
-  test.each([['refused', false], ['landed', true]] as const)('to the press itself, %s: it is asked after once the account is back', async (_how, went) => {
-    const p = await page();
-    const now = await sessions(p);
-    await p.reload();
-    await settle();
-    const form = await open(p, 'note', 'theirs');
-    await p.user.type(message(form), 'typed words');
-    let give!: () => void;
-    const gate = new Promise<void>((r) => { give = r; });
-    const api = p.now.api;
-    const real = api.playCard.bind(api) as (...a: unknown[]) => Promise<Answer<Act>>;
-    vi.spyOn(api, 'playCard').mockImplementationOnce((async (...a: unknown[]) => {
-      if (!went) p.fake.seed.loseNextAnswer(false);
-      const made = await real(...a);
-      await gate;
-      return went ? made : { ok: false, error: 'the server says no' };
-    }) as never);
-    await click(p, form);
-    await now.away();
-    await act(async () => { give(); });
-    await settle();
-    await now.back();
-    await waitFor(() => expect(notices()).toEqual([went ? 'Your Note went through|' : `Your Note didn't go through|${KEPT}`]), { timeout: 8_000 });
-    expect(draft(p)).toBe(went ? null : 'typed words');
-    expect(entries()).toEqual([]);
+  describe.each(['away as the answer comes', 'away and back before it'])('%s', (when) => {
+    test.each([
+      ['refused', `Your Note didn't go through|${KEPT}`, 'typed words'],
+      ['landed', 'Your Note went through|', null],
+      ['lost', 'Your Note went through|', null],
+      ['caught', 'Your Cutter was caught by a trap|It did nothing, and it cost you the card. Your reply was not posted, but what you filled in is kept.', 'Excuse me.'],
+    ] as const)('to the press itself, %s: it is asked after, and no words are lost', async (how, said, words) => {
+      const p = await page();
+      const now = await sessions(p);
+      await p.reload();
+      await settle();
+      const api = p.now.api;
+      const real = api.playCard.bind(api) as (...a: unknown[]) => Promise<Answer<Act>>;
+      let give!: () => void;
+      const gate = new Promise<void>((r) => { give = r; });
+      vi.spyOn(api, 'playCard').mockImplementationOnce((async (...a: unknown[]) => {
+        /* Sent, and its request known; the answer the page gets is the one the case names. */
+        p.fake.seed.loseNextAnswer(how !== 'refused');
+        const lostAnswer = await real(...a);
+        await gate;
+        if (how === 'refused') return { ok: false, error: 'the server says no' };
+        if (how === 'lost') return lostAnswer;
+        const made = (await p.fake.postPlays([p.theirs])).plays.at(-1)!;
+        return { ok: true, value: how === 'caught' ? { ...made, payload: { ...made.payload, caught: 'a-set' } } : made };
+      }) as never);
+      const form = how === 'caught' ? await caughtLost({ ...p, fake: api } as Page) : await open(p, 'note', 'theirs');
+      if (how !== 'caught') await p.user.type(message(form), 'typed words');
+      await click(p, form);
+      await now.away();
+      if (when === 'away and back before it') await now.back();
+      await act(async () => { give(); });
+      await settle();
+      if (when === 'away as the answer comes') await now.back();
+      await waitFor(() => expect(notices()).toEqual([said]), { timeout: 8_000 });
+      const left = readLeft(key(p, p.pipe, how === 'caught' ? 'cutter' : 'note'));
+      expect((how === 'caught' ? left?.reply : left?.message) ?? null).toBe(words);
+      expect(entries()).toEqual([]);
+    });
   });
 });
 

@@ -109,6 +109,8 @@ function createPresses(api: KayfaApi): Presses {
   const gone = new Set<Id>();
   /* Off the page and not signed out: a session read with no account for a moment. Nobody can take in what came of a press then, so its presses all stay, and are asked after once it is back. */
   const away = new Set<Id>();
+  /* How often each account left the page so. */
+  const leaves = new Map<Id, number>();
   const inflight = new Map<string, Promise<Answer<Settled>>>();
   const last = new Map<string, number>();
   const askings = new Map<Id, Asking>();
@@ -118,6 +120,13 @@ function createPresses(api: KayfaApi): Presses {
   let version = 0;
 
   const genOf = (account: Id) => gens.get(account) ?? 0;
+  /* Whether the account was off the page at any time from now until it is asked: a form goes with its account, so nobody it left is there to take in an answer, even once it is back. */
+  const watch = (account: Id): (() => boolean) => {
+    const before = leaves.get(account);
+    return () => away.has(account) || leaves.get(account) !== before;
+  };
+  /* A press that stayed for that is asked after now where its account is back already; else its return asks. */
+  const again = (account: Id) => { if (page === account) ask(account); };
   const changed = () => { version += 1; for (const fn of [...subscribers]) fn(); };
   /* A listener that fails is reported, and stops neither the others nor the asking. */
   const tell = (outcome: Outcome) => { for (const fn of [...(listeners.get(outcome.kept.kind) ?? [])]) try { fn(outcome); } catch (e) { globalThis.reportError(e); } };
@@ -189,12 +198,15 @@ function createPresses(api: KayfaApi): Presses {
     const running = inflight.get(id);
     if (running) return running;
     const gen = genOf(account);
+    const missed = watch(account);
+    let stayed = false;
     last.set(id, clock());
     const asked = (async (): Promise<Answer<Settled>> => {
       let answer: Answer<Settled>;
       try { answer = await api.settle(kept.press); } catch { answer = lost(); }
       if (gen !== genOf(account)) return lost();
-      if (!answer.ok || away.has(account) || (asking && !heardBy(kept.kind))) return answer;
+      if (missed()) { stayed = true; return lost(); }
+      if (!answer.ok || (asking && !heardBy(kept.kind))) return answer;
       const now = held(account).get(request);
       const first = drop(account, request);
       /* One telling for each press: a second settling of it here says nothing new. */
@@ -205,7 +217,10 @@ function createPresses(api: KayfaApi): Presses {
       }
       changed();
       return answer;
-    })().finally(() => inflight.delete(id));
+    })().finally(() => {
+      inflight.delete(id);
+      if (stayed) again(account);
+    });
     inflight.set(id, asked);
     return asked;
   }
@@ -267,6 +282,7 @@ function createPresses(api: KayfaApi): Presses {
   return {
     async make<T>(account: Id, what: What, send: () => Promise<Answer<T>>) {
       const gen = genOf(account);
+      const missed = watch(account);
       let heardPress = undefined as Unanswered | undefined;
       const stop = api.onPress((press) => {
         if (heardPress || gone.has(account)) return;
@@ -280,8 +296,10 @@ function createPresses(api: KayfaApi): Presses {
       let answer: Answer<T>;
       try { answer = await sent; } catch { answer = { ...lost(), ...(heardPress ? { unanswered: heardPress } : {}) }; }
       if (heardPress) sending.delete(heardPress.request);
+      const stays = heardPress !== undefined && missed();
       if (gen !== genOf(account) || gone.has(account)) return { answer, kept: null };
-      const press = away.has(account) ? heardPress : !answer.ok && answer.uncertain ? answer.unanswered ?? heardPress : undefined;
+      if (stays) answer = { ...lost(), unanswered: heardPress! };
+      const press = !answer.ok && answer.uncertain ? answer.unanswered ?? heardPress : undefined;
       if (heardPress && heardPress.request !== press?.request) drop(account, heardPress.request);
       let kept: Kept | null = null;
       if (press) {
@@ -291,6 +309,7 @@ function createPresses(api: KayfaApi): Presses {
         else keep(account, kept);
       }
       changed();
+      if (stays) again(account);
       return { answer, kept };
     },
     unanswered,
@@ -311,7 +330,7 @@ function createPresses(api: KayfaApi): Presses {
     },
     ask: (account) => ask(account),
     on(account) {
-      if (page !== null && page !== account) away.add(page);
+      if (page !== null && page !== account) { away.add(page); leaves.set(page, (leaves.get(page) ?? 0) + 1); }
       page = account;
       if (account !== null) { gone.delete(account); away.delete(account); }
     },
