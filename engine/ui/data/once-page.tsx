@@ -3,11 +3,12 @@
  *
  * Every plain form's press is of one kind, `words`, with `about` naming the thing written (`reply:<thread>`). One listener for each account
  * takes what came of them: a form open on that thing is told, and with none the device's draft is settled and, where nothing came of the
- * press, a notice stands in the toasts' column. The listener runs while the page (`WordsPage`) or an open form holds it, so a form drawn
+ * press, a notice stands in the toasts' column, at most one for a thing. A form that is mounted and not on the screen is told too, and
+ * since its player cannot see it, the notice stands as well. The listener runs while the page (`WordsPage`) or an open form holds it, so a form drawn
  * with no page around it still hears. A press that is out holds a place (`Presses.wait`): while one does for a thing, that press says what
  * comes of everything about it, and the listener is silent.
  *
- * A notice goes when it is dismissed, when its way is followed, when a form of that thing opens (which is told instead), when the draft it
+ * A notice goes when it is dismissed, when its way is followed, when a form of that thing is on the screen (which is told instead), when the draft it
  * says is kept goes, and with its account.
  */
 import { useEffect, useMemo, useReducer } from 'react';
@@ -30,15 +31,22 @@ export interface OnceNote {
   readonly draft: string | null;
   readonly text: string;
   readonly poll: PollDraft | null;
+  readonly title?: string;
+  readonly board?: string;
+  readonly removed?: true;
   readonly words: WordsKey;
   readonly way: Way | null;
 }
 
 const sameText = (d: Draft, note: OnceNote) => d.text === note.text;
 const samePollAs = (d: Draft, note: OnceNote) => samePoll(d.poll ?? null, note.poll);
+/** The draft says just what was sent. */
+const sameDraft = (d: Draft, note: OnceNote) => sameText(d, note) && samePollAs(d, note) && d.title === (note.title || undefined)
+  && d.board === note.board && d.removed === note.removed;
 
-/** A form that was left had its own press answered: what was sent leaves the draft, and what was typed since stays. */
+/** A form that was left had its own press answered: what was sent leaves the draft, and what was typed since stays. A reply goes piece by piece; any other form goes whole or stays. */
 export function clearSent(note: OnceNote): void {
+  if (note.words !== 'reply') { settleDraft(note); return; }
   if (note.draft === null) return;
   const d = readDraft(note.draft);
   if (!d) return;
@@ -50,15 +58,17 @@ export function settleDraft(note: OnceNote): void {
   if (note.draft === null) return;
   const d = readDraft(note.draft);
   if (!d) return;
-  writeDraft(note.draft, sameText(d, note) && samePollAs(d, note) ? { text: '', as: d.as } : { ...d, second: true });
+  writeDraft(note.draft, sameDraft(d, note) ? { text: '', as: d.as } : { ...d, second: true });
 }
 
-/** An open form, as the listener sees it. */
+/** A mounted form, as the listener sees it. */
 export interface OpenWords {
   /** What came of a press on its thing; a form with a press of its own out learns from that instead. */
   readonly hear: (outcome: Outcome) => void;
-  /** A press of this thing by a form that was left was refused. */
-  readonly refused: (why: string) => void;
+  /** A press of this thing that the form did not wait on came to nothing: refused (`why`), or not sent. */
+  readonly refused: (why: string | null) => void;
+  /** Whether the player can see it. */
+  readonly shown: () => boolean;
 }
 
 interface Untold {
@@ -76,6 +86,8 @@ interface Untold {
 export interface Words {
   /** Returns the way to take the form off. */
   register(about: string, form: OpenWords): () => void;
+  /** The form is on the screen: what a notice says of its thing is said by it instead. */
+  show(about: string, form: OpenWords): void;
   /** Keep the listener on for a page with no form. */
   hold(): () => void;
   /** A form that was left: nothing came of its press (`why` null), or it was refused. */
@@ -102,18 +114,20 @@ function createWords(api: KayfaApi, account: Id): Words {
   const tell = (id: string, about: string, note: OnceNote, why: string | null, outcome: Outcome | null) => {
     if (notices.some((u) => u.id === id)) return;
     const kept = note.draft !== null && readDraft(note.draft) !== null;
-    notices = [...notices, { id, about, note, kept, why, outcome, gone: store.leaving(account) }];
+    notices = [...notices.filter((u) => u.about !== about), { id, about, note, kept, why, outcome, gone: store.leaving(account) }];
     changed();
   };
 
   function outcome(o: Outcome): void {
     const { about } = o.kept;
-    const open = forms.get(about);
-    if (open && open.size > 0) { for (const f of [...open]) f.hear(o); return; }
+    const open = [...(forms.get(about) ?? [])];
+    for (const f of open) f.hear(o);
+    if (open.some((f) => f.shown())) return;
     /* Only the first to drop a press tells of it: another tab has where this one is not. */
     if (o.came === 'old' || !o.first || store.waiting(account, WORDS_KIND, [about]).length > 0) return;
     const note = o.kept.note as OnceNote;
-    if (o.came === 'landed') settleDraft(note);
+    /* A mounted form settles its own draft. */
+    if (o.came === 'landed') { if (open.length === 0) settleDraft(note); }
     else tell(`words-${o.kept.press.request}`, about, note, null, o);
   }
 
@@ -129,27 +143,31 @@ function createWords(api: KayfaApi, account: Id): Words {
     };
   }
 
+  function show(about: string, form: OpenWords): void {
+    if (!form.shown()) return;
+    const waiting = notices.filter((u) => u.about === about && !u.gone());
+    drop((u) => u.about === about);
+    for (const u of waiting) {
+      if (u.why !== null) form.refused(u.why);
+      else if (u.outcome) form.hear(u.outcome);
+      else form.refused(null);
+    }
+  }
+
   return {
     hold,
+    show,
     register(about, form) {
       const open = forms.get(about) ?? new Set<OpenWords>();
       forms.set(about, open.add(form));
       const release = hold();
-      const waiting = notices.filter((u) => u.about === about && !u.gone());
-      drop((u) => u.about === about);
-      for (const u of waiting) {
-        if (u.why !== null) form.refused(u.why);
-        else if (u.outcome) form.hear(u.outcome);
-      }
+      show(about, form);
       return () => { open.delete(form); release(); };
     },
     left(about, note, why) {
-      const open = forms.get(about);
-      if (open && open.size > 0) {
-        if (why !== null) for (const f of [...open]) f.refused(why);
-        return;
-      }
-      tell(`words-${crypto.randomUUID()}`, about, note, why, null);
+      const open = [...(forms.get(about) ?? [])];
+      for (const f of open) f.refused(why);
+      if (!open.some((f) => f.shown())) tell(`words-${crypto.randomUUID()}`, about, note, why, null);
     },
     untold: () => notices.filter((u) => !u.gone() && (!u.kept || readDraft(u.note.draft!) !== null)),
     dismiss: (id) => drop((u) => u.id === id),

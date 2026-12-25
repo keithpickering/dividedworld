@@ -1,5 +1,5 @@
 /**
- * The draft kept on the device, per account and thread, and the guard that makes a changed HUD
+ * The draft kept on the device, per account and thing written (a reply's thread, an edit's post, a spin's origin), and the guard that makes a changed HUD
  * character ask before anything is sent ("posting as the wrong mask is the one mistake that
  * unmasks you").
  */
@@ -7,7 +7,13 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Id, PollDraft } from '../data/api.ts';
 
 export interface Draft {
+  /** The box's words: a reply, a post's edit, a thread's opening post. */
   readonly text: string;
+  /** A new thread's title, and the board a spin form's player has picked. */
+  readonly title?: string;
+  readonly board?: string;
+  /** An edit that takes the post's poll away. */
+  readonly removed?: true;
   /** The character the draft was being written as. */
   readonly as: Id | null;
   /** The poll being written with it, if one is open. */
@@ -33,10 +39,15 @@ export function readDraft(key: string): Draft | null {
   try {
     const raw = globalThis.localStorage?.getItem(key);
     if (!raw) return null;
-    const d = JSON.parse(raw) as { text?: unknown; as?: unknown; poll?: unknown; second?: unknown };
+    const d = JSON.parse(raw) as { text?: unknown; title?: unknown; board?: unknown; removed?: unknown; as?: unknown; poll?: unknown; second?: unknown };
     const poll = pollOf(d.poll);
-    if (typeof d.text !== 'string' || (d.text === '' && !poll)) return null;
-    return { text: d.text, as: typeof d.as === 'string' ? d.as : null, ...(poll ? { poll } : {}), ...(d.second === true ? { second: true as const } : {}) };
+    if (typeof d.text !== 'string') return null;
+    const draft: Draft = {
+      text: d.text, as: typeof d.as === 'string' ? d.as : null,
+      ...(typeof d.title === 'string' && d.title !== '' ? { title: d.title } : {}), ...(typeof d.board === 'string' ? { board: d.board } : {}),
+      ...(d.removed === true ? { removed: true as const } : {}), ...(poll ? { poll } : {}), ...(d.second === true ? { second: true as const } : {}),
+    };
+    return holdsWords(draft) ? draft : null;
   } catch { return null; }
 }
 
@@ -52,10 +63,13 @@ export function clearDrafts(account: Id): void {
 
 export function writeDraft(key: string, draft: Draft): void {
   try {
-    if (draft.text === '' && !draft.poll) globalThis.localStorage?.removeItem(key);
+    if (!holdsWords(draft)) globalThis.localStorage?.removeItem(key);
     else globalThis.localStorage?.setItem(key, JSON.stringify(draft));
   } catch { /* nothing kept */ }
 }
+
+/** Anything a player wrote or chose that a send would carry. A board picked is not words. */
+const holdsWords = (d: Draft) => d.text !== '' || !!d.title || !!d.poll || d.removed === true;
 
 /**
  * Who a draft is being written as. `as` follows the HUD while nothing is written; once something

@@ -303,6 +303,8 @@ function createPresses(api: KayfaApi): Presses {
       return (went) => {
         if (places.get(id) === place) places.delete(id);
         end(went);
+        /* A form that offers to ask after it draws again. */
+        changed();
       };
     },
     waiting: (account, kind, abouts) => abouts.flatMap((about) => places.get(placeOf(account, kind, about)) ?? []),

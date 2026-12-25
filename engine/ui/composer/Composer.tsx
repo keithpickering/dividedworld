@@ -30,7 +30,7 @@ import { useBannedUntil } from './ban.ts';
 import { LockedOutNote } from './LockedOutNote.tsx';
 import { useLockedOutUntil } from './lockout.ts';
 import { draftKey, readDraft, useWhoPosts, writeDraft } from './draft.ts';
-import { NO_ANSWER, ONCE_WORDS, KEPT_IT } from './once-words.ts';
+import { onceLine } from './once-words.ts';
 import { PollEditor, problemOf, samePoll } from '../polls/PollDraft.tsx';
 import type { PollDraft } from '../data/api.ts';
 import { Editor, type EditorHandle } from './Editor.tsx';
@@ -102,6 +102,8 @@ function ComposerBody({ thread, board, latest, onPosted, ref, account }: Compose
   const as = who.as;
   const blank = text.trim() === '';
   const barred = bannedUntil !== null || lockedOut;
+  /* A barred mask's box, or the note for no character, stands where the reply box would be. */
+  const boxShown = hudCharacter !== null && (bar === null || bannedUntil !== null);
 
   /* The reply is in the thread: what was sent leaves the box, and what was typed since stays. */
   const landed = (act: Act, how: Landing) => {
@@ -116,7 +118,7 @@ function ComposerBody({ thread, board, latest, onPosted, ref, account }: Compose
     onPosted(act, !how.quiet && pressedNow.current, how.quiet);
   };
   const once = useOnce<Act>({
-    api, account, about: `reply:${thread}`, barred, second: kept?.second === true, refused: setRefusal, landed,
+    api, account, about: `reply:${thread}`, barred, second: kept?.second === true, refused: setRefusal, landed, onScreen: boxShown,
     said: blank && !poll ? null : JSON.stringify([hud, text, poll]),
   });
   const { adopt: adoptSecond } = once;
@@ -161,10 +163,7 @@ function ComposerBody({ thread, board, latest, onPosted, ref, account }: Compose
   /* A mask barred from this board holds this box in place of the reply box, unless it is banned too: the ban's note says so first, and no apology is offered while it holds. */
   if (bar !== null && bannedUntil === null) return <BarredNote key={bar.move} character={hudCharacter} bar={bar} />;
   const nameOf = (id: Id | null) => characters.find((c) => c.id === id)?.name ?? 'another character';
-  const words = ONCE_WORDS.reply;
-  const written = !blank || poll !== null;
-  const line = once.say === 'unanswered' ? (written ? words.unanswered : NO_ANSWER)
-    : !written ? null : once.say === 'second' ? words.second : once.say === 'nothing' ? `${words.didNot} ${KEPT_IT}` : null;
+  const line = onceLine('reply', once.say, !blank || poll !== null);
   /* A barred mask sends nothing, and may still press to ask after what it sent. */
   const blocked = once.busy || blank || over || (barred && !once.older);
 
@@ -183,7 +182,7 @@ function ComposerBody({ thread, board, latest, onPosted, ref, account }: Compose
     const why = await once.press({ draft: key, text: sent, poll: sentPoll, words: 'reply', way: { text: 'Go to the thread', to: `/t/${thread}` } }, () => (sentPoll
       ? api.post(thread, character, sent, firstQuote(sent), framingArgs(sent)[0] ?? [], sentPoll)
       : api.post(thread, character, sent, firstQuote(sent), ...framingArgs(sent))));
-    if (why !== null) setRefusal(why);
+    if (why !== null) setRefusal(why.error);
   };
 
   return (

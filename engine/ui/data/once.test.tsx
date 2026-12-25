@@ -13,7 +13,7 @@ import { buildWorld, renderIn } from '../test-world.tsx';
 import { LOST_ANSWER, type Act, type Answer, type Id } from './api.ts';
 import type { Fake } from './fake.ts';
 import { useOnce, type Landing } from './once.ts';
-import { useWordNotices, WordsPage } from './once-page.tsx';
+import { useWordNotices, words, WordsPage } from './once-page.tsx';
 import { presses } from './unanswered.ts';
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -40,8 +40,10 @@ function Body({ w, thread, account, got, barred }: { w: World; thread: Id; accou
   const [text, setText] = useState(() => readDraft(key)?.text ?? '');
   const [second] = useState(() => readDraft(key)?.second === true);
   const [refusal, setRefusal] = useState('');
+  const [hidden, setHidden] = useState(false);
   const once = useOnce<Act>({
-    api, account, about: `reply:${thread}`, said: text === '' ? null : text, barred, second, refused: setRefusal,
+    api, account, about: `reply:${thread}`, said: text === '' ? null : text, barred, second, refused: (why) => setRefusal(why ?? ''),
+    onScreen: !hidden, word: (r) => (r.field === undefined ? r.error : `The ${r.field} ${r.error}`),
     landed: (value, how) => { got.push({ value, how }); if (!how.left && how.clear) setText((now) => (now === how.note.text ? '' : now)); },
   });
   useEffect(() => { writeDraft(key, { text, as: w.mine, ...(once.say === 'second' ? { second: true } : {}) }); }, [key, text, once.say, w.mine]);
@@ -50,10 +52,11 @@ function Body({ w, thread, account, got, barred }: { w: World; thread: Id; accou
       e.preventDefault();
       setRefusal('');
       const note = { draft: key, text, poll: null, words: 'reply' as const, way: { text: 'Go to the thread', to: `/t/${thread}` } };
-      void once.press(note, () => api.post(thread, w.mine, note.text, null)).then((why) => { if (why !== null) setRefusal(why); });
+      void once.press(note, () => api.post(thread, w.mine, note.text, null)).then((why) => { if (why !== null) setRefusal(why.error); });
     }}>
       <input aria-label="words" value={text} onChange={(e) => setText(e.target.value)} />
       <button type="submit" disabled={once.busy}>go</button>
+      <button type="button" onClick={() => setHidden(!hidden)}>hide</button>
       <p data-testid="say">{once.say}</p>
       <p data-testid="older">{String(once.older)}</p>
       <p data-testid="refusal">{refusal}</p>
@@ -644,5 +647,119 @@ describe('with no form of the thing on the screen', () => {
     cleanup();
     open(w, { api: { ...w.fake }, shown: [] });
     await waitFor(() => expect(notices()).toEqual([`${DIDNT} | It is kept. | /t/${w.one}`]));
+  });
+});
+
+/** A press another tab is still sending, as it lands on the server and in the device's store. */
+async function otherTabSending(w: World, body: string) {
+  let press: { request: string; action: string; at: number } | undefined;
+  const off = w.fake.onPress((p) => { press = p; });
+  await w.fake.post(w.one, w.mine, body, null);
+  off();
+  const key = `kb-draft:${w.me}:press:${press!.request}`;
+  const note = { draft: draftKey(w.me, w.one), text: body, poll: null, words: 'reply', way: null };
+  localStorage.setItem(key, JSON.stringify({ press, kind: 'words', about: `reply:${w.one}`, said: body, note, out: true }));
+  await act(async () => { fireEvent(window, new StorageEvent('storage', { key })); });
+  return async () => { localStorage.removeItem(key); await act(async () => { fireEvent(window, new StorageEvent('storage', { key })); }); };
+}
+
+describe('a press another tab finished', () => {
+  test('is forgotten once nothing is written here: new words are sent with no second one said', async () => {
+    const w = world();
+    const p = open(w);
+    await found(w.one);
+    const done = await otherTabSending(w, 'from there');
+    await done();
+    await type(p.user, w.one, 'from here');
+    await p.user.click(go(w.one));
+    await waitFor(() => expect(box(w.one)).toHaveValue(''));
+    expect(say(w.one)).toHaveTextContent('none');
+    expect(await posts(w)).toEqual(['from there', 'from here']);
+  });
+});
+
+describe('a form left while asking', () => {
+  async function leftAsking(went: boolean, more: string, answer?: Answer<never>) {
+    const w = world();
+    const p = open(w);
+    await lose(w, p, went);
+    let free: () => Promise<void>;
+    if (answer === undefined) free = holdSettle(w);
+    else {
+      let go_!: () => void;
+      const gate = new Promise<void>((r) => { go_ = r; });
+      vi.spyOn(w.fake, 'settle').mockImplementationOnce(async () => { await gate; return answer; });
+      free = () => act(async () => { go_(); await new Promise((r) => { setTimeout(r, 20); }); });
+    }
+    if (more !== '') await p.user.type(box(w.one), more);
+    await p.user.click(go(w.one));
+    await p.user.click(toggle(1));
+    await free();
+    return { w, p };
+  }
+  const offline: Answer<never> = { ok: false, error: 'you are offline', notSent: true };
+
+  test('with words the older press did not carry, which landed: the notice says these did not go through', async () => {
+    const { w } = await leftAsking(true, ' more');
+    await waitFor(() => expect(notices()).toEqual([`${DIDNT} | It is kept. | /t/${w.one}`]));
+    expect(await posts(w)).toEqual(['hello']);
+  });
+
+  test.each([['lost', lost], ['offline', offline]])('with other words and no answer to the asking (%s): told, with no reason', async (_how, answer) => {
+    const { w } = await leftAsking(false, ' more', answer);
+    await waitFor(() => expect(notices()).toEqual([`${DIDNT} | It is kept. | /t/${w.one}`]));
+  });
+
+  test.each([['lost', lost], ['offline', offline]])('with the same words and no answer to the asking (%s): nothing is told', async (_how, answer) => {
+    await leftAsking(false, '', answer);
+    await idle();
+    expect(notices()).toEqual([]);
+  });
+});
+
+describe('one notice for one thing', () => {
+  test('a newer one takes the older one\'s place', async () => {
+    const w = world();
+    open(w, { shown: [] });
+    const note = { draft: null, text: 'x', poll: null, words: 'reply' as const, way: null };
+    await act(async () => {
+      const hub = words(w.fake, w.me);
+      hub.left(`reply:${w.one}`, note, 'first reason');
+      hub.left(`reply:${w.two}`, note, 'other reason');
+      hub.left(`reply:${w.one}`, note, 'second reason');
+    });
+    await waitFor(() => expect(notices()).toEqual([`${DIDNT} | Other reason. | `, `${DIDNT} | Second reason. | `]));
+  });
+});
+
+describe('a form that is mounted and not on the screen', () => {
+  const hide = (thread: Id) => within(form(thread)!).getByRole('button', { name: 'hide' });
+
+  test('nothing came of it: a notice tells, and goes when the form comes back, which says so', async () => {
+    const w = world();
+    const p = open(w);
+    await lose(w, p, false);
+    await p.user.click(hide(w.one));
+    await online();
+    await waitFor(() => expect(notices()).toEqual([`${DIDNT} | It is kept. | /t/${w.one}`]));
+    await p.user.click(hide(w.one));
+    await waitFor(() => expect(notices()).toEqual([]));
+    expect(say(w.one)).toHaveTextContent('nothing');
+  });
+
+  test('refused while off the screen: the notice gives the reason as the form words it', async () => {
+    const w = world();
+    const p = open(w);
+    let free!: () => void;
+    const gate = new Promise<void>((r) => { free = r; });
+    vi.spyOn(w.fake, 'post').mockImplementationOnce(async () => { await gate; return { ok: false, error: 'is too long', field: 'body' }; });
+    await type(p.user, w.one, 'hello');
+    await p.user.click(go(w.one));
+    await p.user.click(hide(w.one));
+    await act(async () => { free(); await new Promise((r) => { setTimeout(r, 20); }); });
+    await waitFor(() => expect(notices()).toEqual([`${DIDNT} | The body is too long. It is kept. | /t/${w.one}`]));
+    await p.user.click(hide(w.one));
+    await waitFor(() => expect(notices()).toEqual([]));
+    expect(refusal(w.one)).toHaveTextContent('is too long');
   });
 });
