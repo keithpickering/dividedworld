@@ -26,7 +26,7 @@
  *
  * The author's presses are also collected, by draw and group in the group's own units, and sent with `surface.wash` as `{ cuts }` once 1.5 seconds pass without a stroke, or as the post is left (a wash
  * Act is one batch, within the card's bounds). A refusal is shown and not retried. The page sends a wash with no answer again
- * by itself; where it gives up, the card asks what became of that press a little later, and sends the wash again only once it is told nothing did, even after the post is left (the retries outlive the effect, for at most about two minutes). "Hold to scrub" is the reader's keyboard path at Whoops!'s pace and stays on this screen for everyone; the author's "Wash" is the
+ * by itself; where it gives up, the card asks what became of that press a little later, and sends the wash again only once it is told nothing did, even after the post is left (the retries outlive the effect, for a few minutes at most where each try fails at once). "Hold to scrub" is the reader's keyboard path at Whoops!'s pace and stays on this screen for everyone; the author's "Wash" is the
  * same sweep, saved for everyone.
  *
  * The words under the paint. The body is never made `inert` and no copy of it is read out: the wall's canvas takes no pointer, so links, buttons and text
@@ -475,15 +475,13 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     if (unheard.current) {
       const { press, batch, washIds } = unheard.current;
       sending.current = true;
-      let settled: Answer<Settled>;
+      let settled: Answer<Settled> | null = null;
       try {
         settled = await apiNow.current.settle(press);
-      } catch {
-        settled = { ok: false, error: LOST_ANSWER, uncertain: true };
-      }
+      } catch { /* no answer */ }
       sending.current = false;
       /* Still not known, whatever the reason: sending now could write the wash twice. */
-      if (!settled.ok) { washLater(); return; }
+      if (!settled?.ok) { washLater(); return; }
       unheard.current = null;
       if (settled.value.did === 'landed') washed(settled.value.value, batch, washIds);
     }

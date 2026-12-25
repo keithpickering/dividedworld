@@ -434,6 +434,13 @@ describe('the author\'s wash', () => {
     expect(wash).toHaveBeenCalledTimes(1);
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
     expect(wash).toHaveBeenCalledTimes(2);
+    /* The next wait is twice as long, and the one after twice that. */
+    for (const [times, tries] of [[2, 3], [4, 4]] as const) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS * times - 1); });
+      expect(wash).toHaveBeenCalledTimes(tries - 1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(wash).toHaveBeenCalledTimes(tries);
+    }
     await act(async () => { await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS * 2 ** (MAX_SAVE_RETRIES + 2)); });
     expect(wash).toHaveBeenCalledTimes(1 + MAX_SAVE_RETRIES);
   });
@@ -1101,6 +1108,9 @@ describe('a hold, and the order of a scrub', () => {
     /* Another act arrives: it is not the wash that was sent, so the paint does not come back. */
     setActs([...MIDDLE, draw('other', 0.8)]);
     expect(at()).toBeCloseTo(thinned, 1);
+    /* It was saved, so nothing sends it again. */
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(vi.mocked(lastSurface()!.wash)).toHaveBeenCalledTimes(1);
     /* The wash arrives: the presses are replayed from it, and the wall is the same. */
     const saved: SurfaceAct = { id: 'w9', kind: 'wash', character: 'c', createdAt: '2026-10-29T21:09:00.000Z', payload: { cuts } } as unknown as SurfaceAct;
     setActs([...MIDDLE, draw('other', 0.8), saved]);
@@ -1130,6 +1140,18 @@ describe('a hold, and the order of a scrub', () => {
     await act(async () => { await new Promise((done) => requestAnimationFrame(() => done(null))); });
     expect(at()).toBeCloseTo(thinned, 1);
     expect(lastWall().groups[0]!.log.length, 'the presses replayed once, from the saved wash').toBe(made);
+  });
+
+  test('a wash answered with its id keeps its presses until the acts hold that very wash, not another newer one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { frame, setActs } = hosted({ author: true });
+    drag(frame, [[0.3, 0.5], [0.5, 0.5]]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(WASH_AFTER_MS + 10); });
+    const at = () => lastWall().groups[0]!.coatsAt(0.4 * BOX.w, 0.5 * BOX.h);
+    const thinned = at();
+    expect(thinned).toBeLessThan(COATS.line);
+    setActs([...MIDDLE, { id: 'w0', kind: 'wash', character: 'c', createdAt: '2026-10-29T21:09:00.000Z', payload: { cuts: [] } } as unknown as SurfaceAct]);
+    expect(at()).toBeCloseTo(thinned, 1);
   });
 
   test('a wash with no answer that is on the wall before it is asked after, and whose settled answer names no id, is not made twice', async () => {
