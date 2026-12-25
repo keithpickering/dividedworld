@@ -606,9 +606,17 @@ describe('a press that cannot be made any more', () => {
     await act(async () => { await p.now.player.refresh(); });
     await p.user.type(message(form), ' and more');
     await click(p, form);
-    expect(dialog()).toHaveTextContent(SECOND);
+    /* No second one can be made here, so the form does not say that playing makes one; it still says why Play is off. */
+    expect(within(dialog()).getByRole('status', { name: 'What came of your press' }).textContent).toBe(`Your Note went through. ${KEPT}`);
+    expect(within(dialog()).getByRole('status', { name: 'Cost' })).toHaveTextContent('your wallet holds');
     expect(await plays(p)).toBe(1);
     expect(button(form)).toBeDisabled();
+    p.fake.seed.wallet(p.me, 462);
+    await act(async () => { await p.now.player.refresh(); });
+    expect(dialog()).toHaveTextContent(SECOND);
+    await shut(p);
+    await open(p, 'note', 'theirs');
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeEnabled();
   });
 });
 

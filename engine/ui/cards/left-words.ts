@@ -23,6 +23,7 @@ export const SAFE = "Playing it again is safe: it won't go through twice.";
 export const SECOND = 'That play landed, so playing this makes a second one.';
 export const noAnswer = (card: string): string => `No answer came back for your ${card}`;
 export const didNot = (card: string): string => `Your ${card} didn't go through`;
+export const went = (card: string): string => `Your ${card} went through`;
 /** A line as a sentence: with its period, unless a card's own name ends it. */
 export const full = (line: string): string => (/[.!?]$/u.test(line) ? line : `${line}.`);
 /** The sentences that are there, one after the other. */
@@ -36,7 +37,7 @@ export function leftWords(failure: PlayFailure, card: string, held: boolean, kep
     case 'caught': return { line: `Your ${card} was caught by a trap`, detail: `It did nothing, and it cost you the card. Your reply was not posted${kept ? ', but what you filled in is kept' : ''}.` };
     case 'unanswered': return { line: noAnswer(card), detail: failure.why === undefined ? sentences(kept && KEPT, SAFE) : sentences(failure.why, kept && KEPT) };
     /* Kept there: the form was left with other words in it than the play that landed. */
-    case 'landed': return { line: `Your ${card} went through`, detail: kept ? KEPT : '' };
+    case 'landed': return { line: went(card), detail: kept ? KEPT : '' };
     case 'nothing': return { line: didNot(card), detail: kept ? KEPT : '' };
   }
 }

@@ -67,7 +67,7 @@ import { usePostVersion } from './tails.ts';
 import { RewindPoints } from './RewindPoints.tsx';
 import { useStill } from './still.ts';
 import { adoptHeld, asItFits, clearLanded, clearLeft, holds, keepLeft, leftKey, readLeft, sameSettings, saysOf, writeLeft, type LeftForm, type PlayNote } from './left-form.ts';
-import { backWords, didNot, full, KEPT, noAnswer, SAFE, SECOND, sentences, whereOf, type PlayFailure } from './left-words.ts';
+import { backWords, didNot, full, KEPT, noAnswer, SAFE, SECOND, sentences, went, whereOf, type PlayFailure } from './left-words.ts';
 import type { PlayTarget } from './play.tsx';
 import { conditionWords, countOf, fieldOfRefusal, noConditions, SetConditions, whenOf, type ConditionsDraft, type Field, type Problems } from './SetConditions.tsx';
 import './play.css';
@@ -817,7 +817,9 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   /* One another page may still be sending is not said to have no answer. */
   const noneCame = !busy && account !== null && about !== null && pressStore.unanswered(account, 'play', about).length > 0;
   const keptHere = following.current !== null && !following.current.none && holds(holding);
-  const status = told === 'second' ? SECOND
+  /* Where the post, the hand, the wallet or a lockout takes no second one, playing does not make one. */
+  const noSecond = out || short || !lands.ok || lockedUntil !== null;
+  const status = told === 'second' ? (noSecond ? sentences(full(went(face.name)), keptHere && KEPT) : SECOND)
     : told === 'nothing' ? sentences(full(didNot(face.name)), keptHere && KEPT)
     : noneCame && (lossHere || !isBack) ? sentences(full(noAnswer(face.name)), keptHere && KEPT, SAFE) : '';
 
