@@ -69,8 +69,15 @@ function hold(fake: Fake, name: 'settle') {
 
 describe('pressed again after what it cost or held changed', () => {
   test('the price moved after the first landed: nothing more is charged, and no old balance is said', async () => {
-    const m = await lost(true);
-    m.fake.seed.slot({ card: 'whoops' }, { price: 200 });
+    const m = await machine();
+    await choose(m, 'Whoops!');
+    m.fake.seed.loseNextAnswer(true);
+    const real = m.fake.machine.bind(m.fake);
+    /* The machine read again after the press shows the new price, and the second press is made on it. */
+    vi.spyOn(m.fake, 'machine').mockImplementation(async () => (await real()).map((s) => ('card' in s.item && s.item.card === 'whoops' ? { ...s, price: 200 } : s)));
+    await press(m, 'Whoops!');
+    await screen.findByText(SAFE_AGAIN);
+    await waitFor(async () => expect(await buyButton('Whoops!')).toHaveAccessibleName(/2\.00/u));
     const buys = vi.spyOn(m.fake, 'buyCard');
     await press(m, 'Whoops!');
     await has('Whoops! is in your hand.');

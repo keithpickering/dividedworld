@@ -77,6 +77,31 @@ describe('an offer posted with no answer', () => {
     expect(await open(p)).toBe(1);
   });
 
+  test('opened again with the book now full and the page still unable to ask: Post offer stays on, and shows it posted', async () => {
+    const p = players({}, 1);
+    const onPosted = vi.fn();
+    const at = (open: number) => <PostOffer open={open} openMost={1} onClose={() => {}} onPosted={onPosted} />;
+    const world = { instance: p.instance, cards: FACES, packs: PACKS as never };
+    const fill = async () => {
+      const d = await composer();
+      await click(await within(d).findByRole('button', { name: 'One more Whoops!' }));
+      await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
+      return d;
+    };
+    renderIn(p.fake, at(0), world);
+    const first = await fill();
+    p.fake.seed.loseNextAnswer(true);
+    await postIt(first);
+    await has(SAFE_AGAIN);
+    cleanup();
+    renderIn(p.fake, at(1), world);
+    const again = await fill();
+    expect(within(again).getByRole('button', { name: 'Post offer' })).not.toHaveAttribute('aria-disabled');
+    await postIt(again);
+    await waitFor(() => expect(onPosted).toHaveBeenCalledTimes(1));
+    expect(await open(p)).toBe(1);
+  });
+
   test('the book is full once the first landed: pressing again still asks', async () => {
     const { p, d } = await lostPost(true, '1', players({}, 1));
     await postIt(d);
@@ -204,6 +229,31 @@ describe('an offer taken with no answer', () => {
     await takeIt(d);
     await has(TOOK);
     expect(await held(p)).toEqual({ whoops: 2 });
+  });
+
+  test('opened again with the hand short and the page still unable to ask: Take stays on, and shows it as taken', async () => {
+    const { p, d } = await lostTake(true, players({ ana: { stick: 1 } }));
+    const settle = vi.spyOn(p.fake, 'settle').mockResolvedValue({ ok: false, error: 'lost', uncertain: true });
+    await click(within(d).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(settle).toHaveBeenCalled());
+    const again = await openTake();
+    await waitFor(() => expect(within(again).getByRole('button', { name: 'Take' })).not.toHaveAttribute('aria-disabled'));
+    settle.mockRestore();
+    await takeIt(again);
+    await has(TOOK);
+    expect(await held(p)).toEqual({ whoops: 2 });
+  });
+
+  test('a take that answers after its dialog closed leaves a newer dialog open', async () => {
+    const { p, d } = await lostTake(true);
+    const go = hold(p.fake, 'settle');
+    await takeIt(d);
+    await click(within(d).getByRole('button', { name: 'Cancel' }));
+    const composing = await choose('2');
+    await go();
+    await has(TOOK);
+    expect(composing.isConnected).toBe(true);
+    expect(count(composing)).toHaveValue('2');
   });
 
   test('not landed and taken by someone else since: the offer is no longer open', async () => {

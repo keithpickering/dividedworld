@@ -149,7 +149,9 @@ describe('the account that pressed', () => {
     const w = await world();
     await lose(w, false);
     const go = hold(w.fake, 'settle');
+    const asked = vi.mocked(w.fake.settle).mock.calls.length;
     const pressed = press(w);
+    await waitFor(() => expect(w.fake.settle).toHaveBeenCalledTimes(asked + 1));
     presses(w.fake).forget(w.me);
     go();
     expect(await pressed).toEqual({ how: 'gone' });
@@ -161,7 +163,9 @@ describe('the account that pressed', () => {
     await lose(w, false);
     let on = true;
     const go = hold(w.fake, 'settle');
+    const asked = vi.mocked(w.fake.settle).mock.calls.length;
     const pressed = pressOnce(w.fake, w.me, () => on, buying(w));
+    await waitFor(() => expect(w.fake.settle).toHaveBeenCalledTimes(asked + 1));
     on = false;
     go();
     expect(await pressed).toEqual({ how: 'gone' });
