@@ -943,9 +943,8 @@ test.describe('a tag washed clean on a phone', () => {
     await expect(lens).toBeHidden();
     await expect.poll(counted, { message: 'the cells counted once the wash is saved' }).toBeLessThan(cells * 0.01);
     await page.setViewportSize({ width: 1280, height: 1000 });
-    /* A wall with no paint left counted may have no canvas; one with any is drawn at the wide post's width. */
-    await expect.poll(() => post(page).locator('.kb-act-main').evaluate((el) => el.clientWidth)).toBeGreaterThan(900);
-    await page.waitForTimeout(1000);
+    /* Counted once the wall is drawn at the wide post's width, not on the phone's canvas (a wall with no paint may have none). */
+    await expect.poll(() => wallInk(page).evaluateAll((all) => all.every((el) => (el as HTMLCanvasElement).width > 900)), { message: 'the wall is drawn at the wide post\'s width' }).toBe(true);
     expect(await inked(page), 'the paint a desktop shows').toBeLessThan(before * 0.05);
   });
 });

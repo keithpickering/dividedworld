@@ -321,6 +321,19 @@ describe('the sponge is sized with the tag', () => {
     for (const u of [-15, -5, 0, 5, 15]) expect(Math.abs(at(NARROW, u, 0) - at(WIDE, u, 0)), `at ${u} ems`).toBeLessThan(1.5);
   });
 
+  test('an image shown at next to no size has presses a px apart, and one shown at none has no press', () => {
+    const at = (w: number) => wallOf([MARK], { box: { w: 600, h: 300 }, measured: () => ({ kind: 'rect' as const, x: 21, y: 51, w, h: w }) });
+    const none = at(0);
+    expect(none.press(21, 51)).toBeNull();
+    expect(none.walk({ last: null, left: 0 }, [21, 51])).toEqual([]);
+    const tiny = at(12), f = tiny.groups[0]!;
+    expect(tiny.radiusOf(f)).toBeLessThan(1);
+    const walker: Walker = { last: null, left: 0 };
+    const presses = [...tiny.walk(walker, [f.ox - 3, f.oy]), ...tiny.walk(walker, [f.ox + 3, f.oy])];
+    expect(presses.length).toBeGreaterThan(1);
+    expect((presses[1]!.u - presses[0]!.u) * f.sx).toBeCloseTo(1, 1);
+  });
+
   test('presses go every third of the tag\'s own sponge, and a tag at its full size has the whole one', () => {
     const wall = wallOf([TAG], NARROW), f = wall.groups[0]!;
     expect(f.scale).toBeLessThan(0.5);

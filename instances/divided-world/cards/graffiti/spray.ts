@@ -117,6 +117,8 @@ const REACHES = (SPECKLE_FAR.from + SPECKLE_FAR.span) / Math.cos(SPECKLE_FAR.til
 const PRESS_TENTHS = (10 * 35) / (6 * 32);
 /** How many presses to a sponge radius's travel. */
 const PRESSES_PER_RADIUS = 3;
+/** The least distance between two presses of a pass, px, whatever the sponge's size: a pass over a group shown at next to no size still ends, and soon. */
+const LEAST_STEP = 1;
 /** The old sponge's width, as a share of the box, which a legacy wash cut at. */
 const OLD_SPONGE = 0.06;
 
@@ -1073,7 +1075,7 @@ function readActs(acts: readonly WallAct[], layout: Layout): Read {
 /** The wall as one screen holds it: a field for each group of each live draw, in wall order, with the saved washes and this visit's presses replayed. */
 export class Wall {
   readonly groups: readonly Field[];
-  /** The sponge's radius on a group at its full size, px: `SPONGE_EM / 2` ems of this screen's text. */
+  /** The full sponge's radius, px: `SPONGE_EM / 2` ems of this screen's text, a text or post group's at its full size (`radiusOf` is any group's own). */
   readonly spongePx: number;
   /** A group's sponge radius, px (`spongeOf`). */
   radiusOf(f: Field): number { return f.sponge; }
@@ -1200,10 +1202,10 @@ export class Wall {
     return lo <= hi ? [lo, hi] : null;
   }
 
-  /** The top group a press at a px point goes to: the topmost with paint under the point, else the topmost with paint within the press's reach (`reachOf`). */
+  /** The top group a press at a px point goes to: the topmost with paint under the point, else the topmost with paint within the press's reach (`reachOf`). A group shown at no size (its image has none) takes no press. */
   topAt(x: number, y: number): Field | null {
-    for (let i = this.groups.length - 1; i >= 0; i--) if (this.groups[i]!.inked(x, y)) return this.groups[i]!;
-    for (let i = this.groups.length - 1; i >= 0; i--) if (this.groups[i]!.inkedNear(x, y, this.reachOf(this.groups[i]!))) return this.groups[i]!;
+    for (let i = this.groups.length - 1; i >= 0; i--) if (this.groups[i]!.sponge > 0 && this.groups[i]!.inked(x, y)) return this.groups[i]!;
+    for (let i = this.groups.length - 1; i >= 0; i--) if (this.groups[i]!.sponge > 0 && this.groups[i]!.inkedNear(x, y, this.reachOf(this.groups[i]!))) return this.groups[i]!;
     return null;
   }
 
@@ -1220,11 +1222,11 @@ export class Wall {
     return { press: { draw: f.draw, group: f.group, u, v }, r };
   }
 
-  /** A sponge pass: presses every third of the radius along the way from the last point to `to` (the first press at the first point); a press on a legacy group is spaced by that group's radius. */
+  /** A sponge pass: presses every third of the radius along the way from the last point to `to` (the first press at the first point); after a press on a group, the spacing is that group's radius's; until one lands, a full sponge's. */
   walk(w: Walker, to: Pt): Press[] {
     const out: Press[] = [];
     let step = this.spongePx / PRESSES_PER_RADIUS;
-    const take = (p: Pt) => { const made = this.pressed(p[0], p[1]); if (made) { out.push(made.press); step = made.r / PRESSES_PER_RADIUS; } return step; };
+    const take = (p: Pt) => { const made = this.pressed(p[0], p[1]); if (made) { out.push(made.press); step = Math.max(LEAST_STEP, made.r / PRESSES_PER_RADIUS); } return step; };
     if (!w.last) { w.left = take(to); w.last = to; return out; }
     const [ax, ay] = w.last, len = Math.hypot(to[0] - ax, to[1] - ay);
     let d = w.left;
