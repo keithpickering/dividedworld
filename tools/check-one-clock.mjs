@@ -45,6 +45,7 @@ export const WALL_CLOCK = {
   'engine/ui/data/fake.ts': { count: 1, why: 'when a press with no answer was made (`unanswered.at`), which the adapter stamps with the page\'s own clock too: the age of a press on this device, compared with no data time' },
   'engine/ui/data/unanswered.ts': { count: 1, why: 'the age of a kept press and the time since it was last asked after, against `unanswered.at`, which the page\'s own clock stamped: compared with no data time' },
   'engine/ui/frame/test-frame.tsx': { count: 2, why: 'the frame tests\' harness (a test double, never in a player\'s build): its fake backend\'s `now` and the settle job\'s last run "just now", read on the test\'s own clock, as the tests did before they shared it (#2055)' },
+  'engine/ui/cards/test-kept.tsx': { count: 1, why: 'the play form tests\' harness (a test double, never in a player\'s build): its fake backend\'s `now`, on the clock a kept press\'s age is read by' },
 };
 
 /** Each no-argument `Date.now()` / `new Date()` (also via `globalThis.` / `window.`) and each bare `Date.now` value in a source text, with its line. */
