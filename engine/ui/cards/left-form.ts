@@ -29,6 +29,8 @@ export interface LeftForm {
   readonly faceDown: boolean;
   /** Written only by the build before presses were kept (data/unanswered.ts): ids nothing knows, so words that have any say to look first. Read and carried, never added to. */
   readonly unheard: readonly string[];
+  /** An earlier play from this form, saying something else, was found to have landed: said again until these words are played. */
+  readonly second?: true;
 }
 
 /** One card on one target, by one mask of one account. `draftKey`'s prefix is what the sign-out clears. */
@@ -75,6 +77,7 @@ export function readLeft(key: string): LeftForm | null {
     const form: LeftForm = {
       message: text(v.message), reply: text(v.reply), ...(isObject(v.config) ? { config: v.config } : {}), ...(isObject(v.configAtOpen) ? { configAtOpen: v.configAtOpen } : {}), gift: giftOf(v.gift), when: whenOf(v.when), thread,
       faceDown: v.faceDown === true, unheard: Array.isArray(v.unheard) ? v.unheard.filter((p) => typeof p === 'string') : [],
+      ...(v.second === true ? { second: true as const } : {}),
     };
     return holds(form) ? form : null;
   } catch { return null; }
@@ -101,8 +104,8 @@ export function keepLeft(key: string, form: LeftForm): { readonly kept: boolean;
   return { kept, replaced: kept && !same };
 }
 
-/** The owner's own data on a play's press (data/unanswered.ts): the card, the target as the screen names it, what was filled in (`saysOf`), and the words while no draft holds them. */
-export interface PlayNote { readonly card: string; readonly where: string; readonly says: string; readonly held?: LeftForm }
+/** The owner's own data on a play's press (data/unanswered.ts): the card, the target as the screen names it, what was filled in (`saysOf`), and the words while no draft holds them; `over` is what the draft then said, where one stood. */
+export interface PlayNote { readonly card: string; readonly where: string; readonly says: string; readonly held?: LeftForm; readonly over?: string }
 
 /** A play saying `says` landed: the draft under `key` that says the same is cleared, unless an unanswered press still carries those words. True where it was. */
 export function clearLanded(key: string, says: string, unanswered: readonly { readonly note: unknown }[]): boolean {
@@ -112,10 +115,12 @@ export function clearLanded(key: string, says: string, unanswered: readonly { re
   return true;
 }
 
-/** The words a press still holds, made the draft: always where its page closed mid-press (`out`), else only where no draft stands, since what stands was tried after it. */
+/** The words a press still holds, made the draft where none stands, or, where its page closed mid-press (`out`), in place of the one that stood at the press. Any other was tried after it, and stays. */
 export function adoptHeld(key: string, press: { readonly note: unknown; readonly out: boolean }): boolean {
-  const { held } = press.note as PlayNote;
-  return held !== undefined && (press.out || readLeft(key) === null) && writeLeft(key, held);
+  const { held, over } = press.note as PlayNote;
+  if (held === undefined) return false;
+  const draft = readLeft(key);
+  return (draft === null || (press.out && saysOf(draft) === over)) && writeLeft(key, held);
 }
 
 /** What a choice is measured against: the target and the hand as they are now. */

@@ -216,6 +216,26 @@ describe('a play that goes through: the form shows to its last frame what it sho
     expect(button).toBeEnabled();
   });
 
+  test('a play with no answer, pressed again and found to have landed: only what the press takes down goes, and the rest is still to its last frame', async () => {
+    const w = world();
+    const { dialog, button, onPlayed, user } = await open(w, 'tap', w.theirs);
+    w.fake.seed.loseNextAnswer(true);
+    await user.click(button);
+    await waitFor(() => expect(dialog).toHaveTextContent("Playing it again is safe: it won't go through twice."));
+    const real = w.fake.settle.bind(w.fake);
+    let give!: () => void;
+    const gate = new Promise<void>((r) => { give = r; });
+    vi.spyOn(w.fake, 'settle').mockImplementationOnce(async (press) => { await gate; return real(press); });
+    await user.click(button);
+    const pressed = drawn(dialog);
+    expect(pressed.words).toContain('4.62 → 4.37 solid');
+    expect(pressed.words).not.toContain('No answer came back');
+    const stop = watch(dialog);
+    await act(async () => { give(); await new Promise((r) => setTimeout(r, 200)); });
+    expect(onPlayed).toHaveBeenCalledTimes(1);
+    expect(stop()).toEqual([pressed]);
+  });
+
   test('the same, for a form already left: it is still as it goes, and asks for no second close', async () => {
     const w = world();
     const { dialog, button, onPlayed, onClose, leave, user } = await open(w, 'tap', w.theirs);

@@ -269,7 +269,8 @@ describe('a left play that did not land is said in a notice', () => {
     const focused = document.activeElement;
     await answer();
     expect(lines()).toEqual([words]);
-    /* Another toast's dismissal leaves it, and changes nothing. */
+    /* Another toast's dismissal leaves it, and changes nothing. The player's own read after the play is over by then. */
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
     const held = p.now.play.notices;
     await act(async () => { p.now.play.dismissNotice('an alert'); });
     expect(p.now.play.notices).toBe(held);
