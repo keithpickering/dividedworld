@@ -522,10 +522,11 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
       if (answer.uncertain || answer.notSent) {
         if (answer.unanswered) unheard.current = { press: answer.unanswered, batch, washIds };
         washLater();
-      } else for (const c of batch) c.save = false;
-      return;
-    }
-    washed(answer.value, batch, washIds);
+        return;
+      }
+      for (const c of batch) c.save = false;
+    } else washed(answer.value, batch, washIds);
+    /* What was made while the wash was out. */
     if (toSend().length > 0) queueWash(gone.current ? 0 : WASH_AFTER_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [say]);

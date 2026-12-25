@@ -450,6 +450,23 @@ describe('the author\'s wash', () => {
     expect(wash).toHaveBeenCalledTimes(1 + MAX_SAVE_RETRIES);
   });
 
+  test.each([['on the post', false], ['once the post has left', true]])('a stroke made while a wash is out is sent though that wash is refused, %s', async (_where, leaves) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let refuse: () => void = () => {};
+    const wash = vi.fn(async (_play: string, _input: unknown) => answered()()).mockImplementationOnce(() => new Promise((done) => { refuse = () => done({ ok: false, error: 'no' } as never); }));
+    const { frame, unmount } = mount({ author: true, surface: surfaceOf(MIDDLE, { wash }) });
+    drag(frame, [[0.3, 0.5], [0.5, 0.5]]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(WASH_AFTER_MS); });
+    drag(frame, [[0.7, 0.5], [0.9, 0.5]]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(WASH_AFTER_MS); });
+    if (leaves) unmount();
+    expect(wash).toHaveBeenCalledTimes(1);
+    await act(async () => { refuse(); await vi.advanceTimersByTimeAsync(WASH_AFTER_MS); });
+    expect(wash).toHaveBeenCalledTimes(2);
+    /* The refused presses are not sent again. */
+    for (const cut of (wash.mock.calls[1]![1] as { cuts: { presses: [number, number][] }[] }).cuts) for (const [u] of cut.presses) expect(u).toBeGreaterThan(0.6);
+  });
+
   /* A wash the page gave up on carries the press to ask after (#2632): the card asks what became of it before it sends anything again. */
   const press = (n: number) => ({ request: `r${n}`, action: 'wash', at: 0 });
   const lostWash = (n: number) => ({ ok: false as const, error: LOST_ANSWER, uncertain: true as const, unanswered: press(n) });
@@ -484,6 +501,32 @@ describe('the author\'s wash', () => {
     await pass(LONG);
     expect(asked).toHaveBeenCalledTimes(1);
     expect(wash).toHaveBeenCalledTimes(1);
+  });
+
+  test('a press asked after is done with: the next stroke is sent with nothing asked', async () => {
+    const { wash, asked, frame } = await lostOnce(landed(), lostWash(1));
+    await pass(RETRY_AFTER_MS);
+    expect(asked).toHaveBeenCalledTimes(1);
+    drag(frame, [[0.7, 0.5], [0.9, 0.5]]);
+    await pass(WASH_AFTER_MS);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(wash).toHaveBeenCalledTimes(2);
+  });
+
+  test('a stroke made while the press is being asked after waits for the answer, and asks nothing itself', async () => {
+    let answer: (a: Answer<Settled>) => void = () => {};
+    const { wash, asked, frame } = await lostOnce(() => new Promise((done) => { answer = done; }), lostWash(1));
+    await pass(RETRY_AFTER_MS);
+    drag(frame, [[0.7, 0.5], [0.9, 0.5]]);
+    await pass(WASH_AFTER_MS);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(wash).toHaveBeenCalledTimes(1);
+    await act(async () => { answer(await landed()()); await vi.advanceTimersByTimeAsync(0); });
+    expect(wash).toHaveBeenCalledTimes(2);
+    for (const [u] of pressesOf(wash.mock.calls[1]![1])) expect(u).toBeGreaterThan(0.6);
+    await pass(LONG);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(wash).toHaveBeenCalledTimes(2);
   });
 
   test('a wash with no answer that had not landed is sent again, once, whole', async () => {
