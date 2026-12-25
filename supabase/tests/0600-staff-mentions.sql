@@ -145,6 +145,11 @@ begin
   perform pg_temp.expect(pg_temp.tagged(t) like '%@[Sm Cat](%', 'the twentieth @ was not looked at');
   t := repeat('@zz ', 20) || '@Sm Cat';
   perform pg_temp.expect(pg_temp.tagged(t) = t, 'a twenty-first @ was looked at');
+  -- An `@` that cannot be a tag (an address, a mention already written) is not one of the twenty.
+  t := repeat('a@b ', 20);
+  perform pg_temp.expect(pg_temp.tagged(t || '@Sm Cat') = t || format('@[Sm Cat](%s)', cat), 'twenty addresses used up the look');
+  t := repeat(format('@[Pipewrench](%s) ', pw), 20);
+  perform pg_temp.expect(pg_temp.tagged(t || '@Sm Cat') = t || format('@[Sm Cat](%s)', cat), 'twenty written mentions used up the look');
   -- A renamed character resolves by its name now.
   update characters set name = 'Sm New Name' where name = 'Sm Old Name';
   perform pg_temp.expect(pg_temp.tagged('@Sm New Name') = format('@[Sm New Name](%s)', pg_temp.who('Sm New Name')), 'the new name did not resolve');
