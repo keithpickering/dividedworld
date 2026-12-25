@@ -590,6 +590,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     /* What is kept is the next form's from here: this one writes no more to it. */
     following.current = null;
   };
+  /* Whether a trap caught this cast, so its reply was not posted. */
+  const caughtReply = (act: Act): boolean => replying && typeof act.payload.caught === 'string';
   /* A cast a trap caught wrote no reply: the form stays to say so, with the words still in the editor, and Close is its way out. */
   const trapped = (by: Id) => {
     const held = keep(by);
@@ -604,8 +606,13 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     if (act.kind === 'set') target.plays.setFaces(await api.myFaceDown([act.id]).catch(() => ({})));
     await player.refresh();
   };
+  /* An older cast, with other words than the form has now, was caught: said, and Play stays on, since what it would play was changed already. */
+  const trappedBefore = async (act: Act) => {
+    setCaught(true); setWasCaught(true);
+    await draw(act);
+  };
   const landed = async (act: Act, by: Id, says: string) => {
-    const unposted = replying && typeof act.payload.caught === 'string';
+    const unposted = caughtReply(act);
     if (!unposted) wentThrough(leftKey(account ?? '', by, card, home), says);
     await target.know([act.character]);
     if (accountNow.current !== account) return;
@@ -650,6 +657,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     const mine = leftKey(account!, by, card, home);
     let same: { readonly act: Act; readonly says: string } | null = null;
     let second: { readonly act: Act; readonly press: string } | null = null;
+    let trap: { readonly act: Act; readonly press: string } | null = null;
     let stopped: { readonly why: Refusal; readonly press: string } | null = null;
     for (const k of earlier) {
       asks?.settling(k.press.request, saidNow);
@@ -662,6 +670,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       const act = answer.value.value as Act;
       const { says } = k.note as PlayNote;
       if (k.said === saidNow && k.about === mine) same ??= { act, says };
+      else if (caughtReply(act)) trap = { act, press: k.press.request };
       else {
         second = { act, press: k.press.request };
         if (k.about !== mine || says !== saysOf(holdingNow.current)) wentThrough(k.about, says);
@@ -677,6 +686,13 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       await draw(second.act);
       if (accountNow.current !== account) return false;
     }
+    if (trap !== null) {
+      still.current = false;
+      const held = keep(by);
+      if (left()) untold({ how: 'caught' }, held, trap.press);
+      await trappedBefore(trap.act);
+      if (accountNow.current !== account) return false;
+    }
     if (stopped !== null) {
       still.current = false;
       /* Where nothing on the screen lists the press any more, the refusal says it. */
@@ -686,7 +702,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       if (left()) untold({ how: 'unanswered' }, keep(by), stopped.press);
       return false;
     }
-    if (second !== null) return false;
+    if (second !== null || trap !== null) return false;
     if (!barred) return true;
     still.current = false;
     setTold('nothing');
@@ -777,8 +793,9 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       closing.current = false;
       still.current = true;
       void landed(act, by, note.says).finally(done);
-      return replying && typeof act.payload.caught === 'string' ? 'quiet' : 'through';
+      return caughtReply(act) ? 'quiet' : 'through';
     }
+    if (caughtReply(act)) { keep(by); void trappedBefore(act); return 'quiet'; }
     if (note.says !== saysOf(holdingNow.current)) wentThrough(k.about, note.says);
     setTold('second');
     void draw(act);

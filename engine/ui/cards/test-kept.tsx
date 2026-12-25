@@ -66,10 +66,11 @@ export async function page() {
   localStorage.setItem(hudKey(me), pipe);
   const board = (await fake.thread(thread))!.board;
   const plays = createPlays();
-  const now = {} as { play: PlayControls; player: Player };
+  const now = {} as { play: PlayControls; player: Player; /** The page's own api: a copy of the fake after a reload. */ api: typeof fake };
   function Grab() { now.play = usePlay()!; now.player = usePlayer(); return null; }
   const settings = { postMaxLength: 1000, cardEconomy: (await fake.settings()).cardEconomy };
   const draw = async (api = fake) => {
+    now.api = api;
     renderIn(api, <Frame><Grab /></Frame>, { path: `/t/${thread}`, instance, cards, settings });
     await waitFor(() => expect(now.player.wallet).toBeTruthy());
   };

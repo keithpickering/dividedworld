@@ -7,7 +7,7 @@
  * Each press is one localStorage entry under the account's draft prefix, so two tabs never write over each other and the account's
  * sign-out takes them with its drafts. The presses of this page life are held in memory too, which is all a device that keeps nothing has.
  */
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 import { draftKey } from '../composer/draft.ts';
 import { LOST_ANSWER, type Answer, type Id, type KayfaApi, type Refusal, type Settled, type Unanswered } from './api.ts';
 
@@ -107,6 +107,8 @@ function createPresses(api: KayfaApi): Presses {
   /* Counted up when an account leaves, so an answer to what was asked before changes nothing. */
   const gens = new Map<Id, number>();
   const gone = new Set<Id>();
+  /* Off the page and not signed out: a session read with no account for a moment. Nobody can take in what came of a press then, so its presses all stay, and are asked after once it is back. */
+  const away = new Set<Id>();
   const inflight = new Map<string, Promise<Answer<Settled>>>();
   const last = new Map<string, number>();
   const askings = new Map<Id, Asking>();
@@ -162,7 +164,7 @@ function createPresses(api: KayfaApi): Presses {
     for (const [request, kept] of held(account)) {
       if (now - kept.press.at > OLD_MS) {
         /* Dropped only where someone can be told, so the words kept with it are not lost unheard. Told later: this may be a render. */
-        if (!heardBy(kept.kind) || sending.has(request)) continue;
+        if (!heardBy(kept.kind) || away.has(account) || sending.has(request)) continue;
         const gen = genOf(account);
         const first = drop(account, request);
         queueMicrotask(() => {
@@ -192,7 +194,7 @@ function createPresses(api: KayfaApi): Presses {
       let answer: Answer<Settled>;
       try { answer = await api.settle(kept.press); } catch { answer = lost(); }
       if (gen !== genOf(account)) return lost();
-      if (!answer.ok || (asking && !heardBy(kept.kind))) return answer;
+      if (!answer.ok || away.has(account) || (asking && !heardBy(kept.kind))) return answer;
       const now = held(account).get(request);
       const first = drop(account, request);
       /* One telling for each press: a second settling of it here says nothing new. */
@@ -279,7 +281,7 @@ function createPresses(api: KayfaApi): Presses {
       try { answer = await sent; } catch { answer = { ...lost(), ...(heardPress ? { unanswered: heardPress } : {}) }; }
       if (heardPress) sending.delete(heardPress.request);
       if (gen !== genOf(account) || gone.has(account)) return { answer, kept: null };
-      const press = !answer.ok && answer.uncertain ? answer.unanswered ?? heardPress : undefined;
+      const press = away.has(account) ? heardPress : !answer.ok && answer.uncertain ? answer.unanswered ?? heardPress : undefined;
       if (heardPress && heardPress.request !== press?.request) drop(account, heardPress.request);
       let kept: Kept | null = null;
       if (press) {
@@ -309,12 +311,14 @@ function createPresses(api: KayfaApi): Presses {
     },
     ask: (account) => ask(account),
     on(account) {
+      if (page !== null && page !== account) away.add(page);
       page = account;
-      if (account !== null) gone.delete(account);
+      if (account !== null) { gone.delete(account); away.delete(account); }
     },
     forget(account) {
       gens.set(account, genOf(account) + 1);
       gone.add(account);
+      away.delete(account);
       if (page === account) page = null;
       const asking = askings.get(account);
       if (asking && asking.timer !== null) clearTimeout(asking.timer);
@@ -353,19 +357,22 @@ export function useUnanswered(api: KayfaApi, account: Id | null, kind: string, a
 
 /** Ask what came of the account's presses: once the player has loaded, when the browser is online again and when the page is seen again. */
 export function useAsking(api: KayfaApi, account: Id | null, loaded: boolean): void {
+  /* In the same commit as the account goes, so no answer comes between. */
+  useLayoutEffect(() => {
+    if (account === null || !loaded) return;
+    presses(api).on(account);
+    return () => presses(api).on(null);
+  }, [api, account, loaded]);
   useEffect(() => {
     if (account === null || !loaded) return;
-    const store = presses(api);
-    const ask = () => store.ask(account);
+    const ask = () => presses(api).ask(account);
     const seen = () => { if (document.visibilityState === 'visible') ask(); };
-    store.on(account);
     ask();
     window.addEventListener('online', ask);
     document.addEventListener('visibilitychange', seen);
     return () => {
       window.removeEventListener('online', ask);
       document.removeEventListener('visibilitychange', seen);
-      store.on(null);
     };
   }, [api, account, loaded]);
 }

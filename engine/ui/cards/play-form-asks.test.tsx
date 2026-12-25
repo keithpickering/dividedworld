@@ -4,7 +4,7 @@
  */
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { Act, Answer } from '../data/api.ts';
+import type { Act, Answer, Session } from '../data/api.ts';
 import { clearLeft, leftKey, readLeft, saysOf, writeLeft } from './left-form.ts';
 import { open, page, resetKept, restoreKept, settle, shut, type Form, type Page } from './test-kept.tsx';
 
@@ -63,6 +63,39 @@ async function left(went: boolean, words = 'typed words') {
   await shut(p);
   await give();
   return p;
+}
+
+/** Reloads the page in the middle of a press with `typed words`, made `age` ms ago. */
+async function reloaded(p: Page, went: boolean, age: number) {
+  const form = await open(p, 'note', 'theirs');
+  await p.user.type(message(form), 'typed words');
+  const real = p.fake.playCard.bind(p.fake) as (...a: unknown[]) => Promise<Answer<Act>>;
+  p.fake.seed.loseNextAnswer(went);
+  vi.spyOn(p.fake, 'playCard').mockImplementationOnce(((...a: unknown[]) => { void real(...a); return new Promise(() => {}); }) as never);
+  await click(p, form);
+  for (const k of entries()) {
+    const entry = JSON.parse(localStorage.getItem(k)!);
+    localStorage.setItem(k, JSON.stringify({ ...entry, press: { ...entry.press, at: entry.press.at - age } }));
+  }
+  expect(draft(p)).toBeNull();
+  await p.reload();
+  await settle();
+  return p;
+}
+
+/** A card that replies, its form filled in: its next answer is lost, and asking finds that a trap caught it. */
+async function caughtLost(p: Page) {
+  const real = p.fake.settle.bind(p.fake);
+  vi.spyOn(p.fake, 'settle').mockImplementation(async (press) => {
+    const a = await real(press);
+    if (!a.ok || a.value.did !== 'landed') return a;
+    const act = a.value.value as Act;
+    return { ok: true, value: { did: 'landed', value: { ...act, payload: { ...act.payload, caught: 'a-set' } } } };
+  });
+  const form = await open(p, 'cutter', 'theirs');
+  await p.user.type(form.getByRole('textbox', { name: 'Your reply' }), 'Excuse me.');
+  p.fake.seed.loseNextAnswer(true);
+  return form;
 }
 
 describe('the form that got no answer', () => {
@@ -380,20 +413,6 @@ describe('two presses with other words, the newer given up on first', () => {
 });
 
 describe('a card that replies, caught by a trap, found by settling', () => {
-  async function caughtLost(p: Page) {
-    const real = p.fake.settle.bind(p.fake);
-    vi.spyOn(p.fake, 'settle').mockImplementation(async (press) => {
-      const a = await real(press);
-      if (!a.ok || a.value.did !== 'landed') return a;
-      const act = a.value.value as Act;
-      return { ok: true, value: { did: 'landed', value: { ...act, payload: { ...act.payload, caught: 'a-set' } } } };
-    });
-    const form = await open(p, 'cutter', 'theirs');
-    await p.user.type(form.getByRole('textbox', { name: 'Your reply' }), 'Excuse me.');
-    p.fake.seed.loseNextAnswer(true);
-    return form;
-  }
-
   test('with the form open, says a trap caught it and keeps the reply', async () => {
     const p = await page();
     const form = await caughtLost(p);
@@ -417,24 +436,101 @@ describe('a card that replies, caught by a trap, found by settling', () => {
   });
 });
 
-describe('a page reloaded mid-press', () => {
-  async function midPress(went: boolean, age: number) {
+describe('a card that replies, changed after a play a trap caught', () => {
+  const CAUGHT = 'Caught by a trap. It did nothing. Your reply was not posted.';
+  const reply = (form: Form) => form.getByRole('textbox', { name: 'Your reply' });
+  const kept = (p: Page) => readLeft(key(p, p.pipe, 'cutter'))?.reply ?? null;
+  const ask = async (p: Page, form: Form, by: string) => { if (by === 'the page asks') await online(); else await click(p, form); };
+
+  test.each(['the page asks', 'Play is pressed'])('says a trap caught it, never that it landed, and the next press plays the new reply: %s', async (by) => {
     const p = await page();
-    const form = await open(p, 'note', 'theirs');
-    await p.user.type(message(form), 'typed words');
-    const real = p.fake.playCard.bind(p.fake) as (...a: unknown[]) => Promise<Answer<Act>>;
-    p.fake.seed.loseNextAnswer(went);
-    vi.spyOn(p.fake, 'playCard').mockImplementationOnce(((...a: unknown[]) => { void real(...a); return new Promise(() => {}); }) as never);
+    const form = await caughtLost(p);
     await click(p, form);
-    for (const k of entries()) {
-      const entry = JSON.parse(localStorage.getItem(k)!);
-      localStorage.setItem(k, JSON.stringify({ ...entry, press: { ...entry.press, at: entry.press.at - age } }));
-    }
-    expect(draft(p)).toBeNull();
+    await p.user.type(reply(form), ' Again.');
+    const sent = vi.spyOn(p.fake, 'playCard');
+    await ask(p, form, by);
+    expect(dialog()).toHaveTextContent(CAUGHT);
+    expect(dialog()).not.toHaveTextContent('landed');
+    expect(sent).not.toHaveBeenCalled();
+    expect(kept(p)).toBe('Excuse me. Again.');
+    await click(p, form);
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(['the page asks', 'Play is pressed'])('the reply it did not post is kept beside other words in a form opened since: %s', async (by) => {
+    const p = await page();
+    const first = await caughtLost(p);
+    const give = hold(p);
+    await click(p, first);
+    await shut(p);
+    const form = await open(p, 'cutter', 'theirs');
+    await p.user.clear(reply(form));
+    await p.user.type(reply(form), 'Other words.');
+    await give();
+    await ask(p, form, by);
+    expect(dialog()).toHaveTextContent(CAUGHT);
+    expect(dialog()).not.toHaveTextContent('landed');
+    expect(kept(p)).toBe('Other words.');
+    /* Once those are gone, the reply that waits under them is the draft. */
+    const k = key(p, p.pipe, 'cutter');
+    clearLeft(k, saysOf(readLeft(k)!));
+    expect(kept(p)).toBe('Excuse me.');
+  });
+});
+
+describe('a session read with no account for a moment, as an answer comes', () => {
+  /** What the page hears of the session from here on, by hand: `away` signed in with no account, `back` as it was. */
+  async function sessions(p: Page) {
+    const heard = new Set<(s: Session) => void>();
+    p.fake.onSession = (fn) => { heard.add(fn); return () => { heard.delete(fn); }; };
+    const was = await p.fake.session();
+    const say = async (s: Session) => { await act(async () => { for (const fn of [...heard]) fn(s); }); await settle(); };
+    return { away: () => say({ signedIn: true, account: null, bar: null, conductAccepted: true }), back: () => say(was) };
+  }
+
+  test('to the asking after a page reloaded mid-press: the words are kept, and the notice comes once the account is back', async () => {
+    const p = await page();
+    const now = await sessions(p);
+    const give = holdSettling(p);
+    await reloaded(p, false, 60_000);
+    await now.away();
+    await give();
+    expect(entries()).toHaveLength(1);
+    await now.back();
+    await waitFor(() => expect(notices()).toEqual([`Your Note didn't go through|${KEPT}`]), { timeout: 8_000 });
+    expect(draft(p)).toBe('typed words');
+  });
+
+  test.each([['refused', false], ['landed', true]] as const)('to the press itself, %s: it is asked after once the account is back', async (_how, went) => {
+    const p = await page();
+    const now = await sessions(p);
     await p.reload();
     await settle();
-    return p;
-  }
+    const form = await open(p, 'note', 'theirs');
+    await p.user.type(message(form), 'typed words');
+    let give!: () => void;
+    const gate = new Promise<void>((r) => { give = r; });
+    const api = p.now.api;
+    const real = api.playCard.bind(api) as (...a: unknown[]) => Promise<Answer<Act>>;
+    vi.spyOn(api, 'playCard').mockImplementationOnce((async (...a: unknown[]) => {
+      if (!went) p.fake.seed.loseNextAnswer(false);
+      const made = await real(...a);
+      await gate;
+      return went ? made : { ok: false, error: 'the server says no' };
+    }) as never);
+    await click(p, form);
+    await now.away();
+    await act(async () => { give(); });
+    await settle();
+    await now.back();
+    await waitFor(() => expect(notices()).toEqual([went ? 'Your Note went through|' : `Your Note didn't go through|${KEPT}`]), { timeout: 8_000 });
+    expect(draft(p)).toBe(went ? null : 'typed words');
+    expect(entries()).toEqual([]);
+  });
+});
+
+describe('a page reloaded mid-press', () => {
+  const midPress = async (went: boolean, age: number) => reloaded(await page(), went, age);
 
   test.each([['had landed', true], ['had not landed', false]] as const)('a form opened at once has the words back, and says playing again is safe (%s)', async (_how, went) => {
     const p = await midPress(went, 0);
