@@ -4,7 +4,7 @@
  * account and the mask that played, with no time limit; the account's sign-out clears it with the reply drafts (`clearDrafts`).
  *
  * A form keeps them when its play is refused, gets no answer or is caught. Their ways out: an answer says that a play saying the same landed, the player clears them (the form's Clear, or by
- * emptying what came back), or the sign-out.
+ * emptying what came back), or the sign-out. Two plays of one card on one target can each leave words: the ones typed last come back first, and the others after them.
  */
 import { castOnPost, cuttable, giftChoices, giftHand, withheld, type CardEffect, type CardRules, type CardTarget, type Gift } from '../../rules/cards.ts';
 import type { Settings } from '../../rules/types.ts';
@@ -31,6 +31,8 @@ export interface LeftForm {
   readonly unheard: readonly string[];
   /** An earlier play from this form, saying something else, was found to have landed: said again until these words are played. */
   readonly second?: true;
+  /** When the player last changed it, on the page's own clock: of two under one key, the later is the draft. */
+  readonly at?: number;
 }
 
 /** One card on one target, by one mask of one account. `draftKey`'s prefix is what the sign-out clears. */
@@ -68,59 +70,90 @@ function whenOf(v: unknown): ConditionsDraft {
   return { says: text(v.says), passage: text(v.passage), mode: v.mode === 'only' || v.mode === 'except' ? v.mode : 'anyone', who };
 }
 
-/** Every access is guarded, as the reply draft's is: a private window or a full disk keeps nothing. Anything not shaped as it was written is dropped. */
-export function readLeft(key: string): LeftForm | null {
-  try {
-    const v: unknown = JSON.parse(globalThis.localStorage?.getItem(key) ?? 'null');
-    if (!isObject(v)) return null;
-    const thread = isObject(v.thread) && typeof v.thread.id === 'string' && typeof v.thread.title === 'string' ? { id: v.thread.id, title: v.thread.title } : null;
-    const form: LeftForm = {
-      message: text(v.message), reply: text(v.reply), ...(isObject(v.config) ? { config: v.config } : {}), ...(isObject(v.configAtOpen) ? { configAtOpen: v.configAtOpen } : {}), gift: giftOf(v.gift), when: whenOf(v.when), thread,
-      faceDown: v.faceDown === true, unheard: Array.isArray(v.unheard) ? v.unheard.filter((p) => typeof p === 'string') : [],
-      ...(v.second === true ? { second: true as const } : {}),
-    };
-    return holds(form) ? form : null;
-  } catch { return null; }
+/** Anything not shaped as it was written is dropped. */
+function formOf(v: unknown): LeftForm | null {
+  if (!isObject(v)) return null;
+  const thread = isObject(v.thread) && typeof v.thread.id === 'string' && typeof v.thread.title === 'string' ? { id: v.thread.id, title: v.thread.title } : null;
+  const form: LeftForm = {
+    message: text(v.message), reply: text(v.reply), ...(isObject(v.config) ? { config: v.config } : {}), ...(isObject(v.configAtOpen) ? { configAtOpen: v.configAtOpen } : {}), gift: giftOf(v.gift), when: whenOf(v.when), thread,
+    faceDown: v.faceDown === true, unheard: Array.isArray(v.unheard) ? v.unheard.filter((p) => typeof p === 'string') : [],
+    ...(v.second === true ? { second: true as const } : {}), ...(typeof v.at === 'number' ? { at: v.at } : {}),
+  };
+  return holds(form) ? form : null;
 }
 
-/** Keeps it, or clears what was kept where it holds nothing. Answers whether it is kept, so nothing is said to be that is not. */
-export function writeLeft(key: string, form: LeftForm): boolean {
-  if (!holds(form)) { clearLeft(key); return false; }
+/* Every access is guarded, as the reply draft's is: a private window or a full disk keeps nothing. */
+function readAt(at: string): unknown {
+  try { return JSON.parse(globalThis.localStorage?.getItem(at) ?? 'null'); } catch { return null; }
+}
+/** Null removes it. Answers whether it was done. */
+function writeAt(at: string, value: unknown): boolean {
   try {
-    globalThis.localStorage.setItem(key, JSON.stringify(form));
+    if (value === null) globalThis.localStorage?.removeItem(at);
+    else globalThis.localStorage.setItem(at, JSON.stringify(value));
     return true;
   } catch { return false; }
 }
 
+export const readLeft = (key: string): LeftForm | null => formOf(readAt(key));
+
+/** Writes the draft as its form changes it, or clears it where it holds nothing. Answers whether it is kept, so nothing is said to be that is not. */
+export function writeLeft(key: string, form: LeftForm): boolean {
+  if (!holds(form)) { clearLeft(key); return false; }
+  return writeAt(key, form);
+}
+
+/* Other words that were filled in on the same card and target wait under the draft, the latest first: each is the draft again once the one over it is played or cleared. */
+const underKey = (key: string) => `${key}:under`;
+function readUnder(key: string): readonly LeftForm[] {
+  const v = readAt(underKey(key));
+  return Array.isArray(v) ? v.flatMap((f) => formOf(f) ?? []) : [];
+}
+
+/** The draft goes, and what waited under it is the draft. */
 export function clearLeft(key: string): void {
-  try { globalThis.localStorage?.removeItem(key); } catch { /* nothing kept, nothing to clear */ }
+  const [next, ...rest] = readUnder(key);
+  writeAt(key, next ?? null);
+  writeAt(underKey(key), rest.length > 0 ? rest : null);
 }
 
-/** Keeps `form` under `key`, carrying what an older build marked on the same words; `replaced` where other words stood there and these took their place. */
-export function keepLeft(key: string, form: LeftForm): { readonly kept: boolean; readonly replaced: boolean } {
+/** Whether words that say `says` are kept under `key`, as the draft or under it. */
+export const isKept = (key: string, says: string): boolean => [readLeft(key), ...readUnder(key)].some((f) => f !== null && saysOf(f) === says);
+
+/** Keeps `form` under `key`, carrying what an older build marked on the same words. The words typed last are the draft (`draft`: these are), and any others wait under it. */
+export function keepLeft(key: string, form: LeftForm): { readonly kept: boolean; readonly draft: boolean } {
+  if (!holds(form)) return { kept: false, draft: false };
   const there = readLeft(key);
-  const same = there !== null && saysOf(there) === saysOf(form);
-  const kept = holds(form) && writeLeft(key, { ...form, unheard: [...new Set([...(same ? there.unheard : []), ...form.unheard])] });
-  return { kept, replaced: kept && !same };
+  const says = saysOf(form);
+  if (there === null || saysOf(there) === says) {
+    const kept = writeAt(key, { ...form, at: Math.max(there?.at ?? 0, form.at ?? 0), unheard: [...new Set([...(there?.unheard ?? []), ...form.unheard])] });
+    return { kept, draft: kept };
+  }
+  const draft = (there.at ?? 0) <= (form.at ?? 0);
+  const under = [draft ? there : form, ...readUnder(key).filter((f) => saysOf(f) !== says)].sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+  const waits = writeAt(underKey(key), under);
+  return draft ? { kept: writeAt(key, form), draft: true } : { kept: waits, draft: false };
 }
 
-/** The owner's own data on a play's press (data/unanswered.ts): the card, the target as the screen names it, what was filled in (`saysOf`), and the words while no draft holds them; `over` is what the draft then said, where one stood. */
-export interface PlayNote { readonly card: string; readonly where: string; readonly says: string; readonly held?: LeftForm; readonly over?: string }
+/** The owner's own data on a play's press (data/unanswered.ts): the card, the target as the screen names it, what was filled in (`saysOf`), and the words while no draft holds them. */
+export interface PlayNote { readonly card: string; readonly where: string; readonly says: string; readonly held?: LeftForm }
 
-/** A play saying `says` landed: the draft under `key` that says the same is cleared, unless an unanswered press still carries those words. True where it was. */
+/** A play saying `says` landed: what is kept under `key` that says the same is cleared, unless an unanswered press still carries those words. True where it was the draft. */
 export function clearLanded(key: string, says: string, unanswered: readonly { readonly note: unknown }[]): boolean {
+  if (unanswered.some((k) => (k.note as PlayNote).says === says)) return false;
+  const under = readUnder(key);
+  const rest = under.filter((f) => saysOf(f) !== says);
+  if (rest.length < under.length) writeAt(underKey(key), rest.length > 0 ? rest : null);
   const draft = readLeft(key);
-  if (draft === null || saysOf(draft) !== says || unanswered.some((k) => (k.note as PlayNote).says === says)) return false;
+  if (draft === null || saysOf(draft) !== says) return false;
   clearLeft(key);
   return true;
 }
 
-/** The words a press still holds, made the draft where none stands, or, where its page closed mid-press (`out`), in place of the one that stood at the press. Any other was tried after it, and stays. */
-export function adoptHeld(key: string, press: { readonly note: unknown; readonly out: boolean }): boolean {
-  const { held, over } = press.note as PlayNote;
-  if (held === undefined) return false;
-  const draft = readLeft(key);
-  return (draft === null || (press.out && saysOf(draft) === over)) && writeLeft(key, held);
+/** The words a press still holds are kept as any others. */
+export function adoptHeld(key: string, press: { readonly note: unknown }): boolean {
+  const { held } = press.note as PlayNote;
+  return held !== undefined && keepLeft(key, held).kept;
 }
 
 /** What a choice is measured against: the target and the hand as they are now. */

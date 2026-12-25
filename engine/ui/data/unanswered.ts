@@ -53,7 +53,7 @@ const OLD_MS = 6 * 86_400_000;
 const SENDING_MS = 45_000;
 const AGAIN_MS = 5_000;
 
-const clock = () => Date.now();
+export const clock = () => Date.now();
 const lost = (): Refusal => ({ ok: false, error: LOST_ANSWER, uncertain: true });
 const prefix = (account: Id) => draftKey(account, 'press:');
 

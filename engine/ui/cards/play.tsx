@@ -42,7 +42,7 @@ import { useWindow } from '../frame/window.tsx';
 import { useBoard } from '../glass/useBoard.ts';
 import type { Act, Answer, Id } from '../data/api.ts';
 import { PlayForm, type Asks, type OpenForm } from './PlayForm.tsx';
-import { adoptHeld, clearLanded, readLeft, saysOf, type PlayNote } from './left-form.ts';
+import { adoptHeld, clearLanded, isKept, readLeft, type PlayNote } from './left-form.ts';
 import { presses, type Outcome } from '../data/unanswered.ts';
 import { draftKey } from '../composer/draft.ts';
 import { leftWords, whereOf, type PlayFailure } from './left-words.ts';
@@ -229,6 +229,11 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     id: u.id, ...leftWords(u.failure, nameOf(u.card), player.cards.some((c) => c.card === u.card && c.held > 0), u.kept !== null),
   }))), [untoldHeld, account, nameOf, player.cards]);
   const dismissNotice = useCallback((id: string) => setUntoldHeld((was) => (was.some((u) => u.id === id) ? was.filter((u) => u.id !== id) : was)), []);
+  /* The draft under `key` is gone: where nothing else is kept there, its notices stop saying that something is. */
+  const unkept = useCallback((key: string) => {
+    if (readLeft(key) !== null) return;
+    setUntoldHeld((was) => (was.some((u) => u.kept === key) ? was.map((u) => (u.kept === key ? { ...u, kept: null } : u)) : was));
+  }, []);
   /* Words cleared or played in another tab are kept no more, and a notice stops saying they are. */
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -263,7 +268,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
       if (was.some((u) => u.id === id)) return was.map((u) => (u.id === id ? next : u));
       return standing ? was : [...was, next];
     });
-    const holdsThem = () => { const draft = readLeft(kept.about); return draft !== null && saysOf(draft) === note.says; };
+    const holdsThem = () => isKept(kept.about, note.says);
     const failure: PlayFailure | null = came === 'old' ? null : caught ? { how: 'caught' } : { how: came };
     /* The form asking after it by its own Play does the rest itself. */
     const saying = asking.current.get(kept.press.request);
@@ -278,7 +283,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     if (came !== 'landed' || caught) adoptHeld(kept.about, kept);
     if (came === 'landed' && !caught) {
       if (first && clearLanded(kept.about, note.says, presses(api).unanswered(owner, 'play', kept.about, { any: true }))) {
-        setUntoldHeld((was) => was.map((u) => (u.kept === kept.about ? { ...u, kept: null } : u)));
+        unkept(kept.about);
       }
       const target = targets.current.get(kept.about);
       if (target) {
@@ -535,13 +540,9 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
             /* A press that got no answer names its notice, so what comes of it takes that place; else a form is left once, so its opening does. */
             const id = press === undefined ? `play-${form.opening}` : `press-${press}`;
             const next = { id, for: owner, card: form.card, failure, kept: held.kept ? key : null };
-            /* Words of its own took the place of another's, whose notice then no longer says they are kept. */
-            setUntoldHeld((was) => {
-              const others = held.replaced ? was.map((u) => (u.kept === key ? { ...u, kept: null } : u)) : was;
-              return others.some((u) => u.id === id) ? others.map((u) => (u.id === id ? next : u)) : [...others, next];
-            });
+            setUntoldHeld((was) => (was.some((u) => u.id === id) ? was.map((u) => (u.id === id ? next : u)) : [...was, next]));
           }}
-          onForgot={(key) => setUntoldHeld((was) => (was.some((u) => u.kept === key) ? was.map((u) => (u.kept === key ? { ...u, kept: null } : u)) : was))}
+          onForgot={unkept}
           onPlayed={() => {
             if (accountNow.current !== form.for) return;
             if (playOver(form)) setFormHeld(null);

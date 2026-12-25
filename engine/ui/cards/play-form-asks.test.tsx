@@ -225,6 +225,7 @@ describe('the form that got no answer', () => {
   });
 });
 
+const reopened = async (p: Page) => { await shut(p); return open(p, 'note', 'theirs'); };
 async function lostAgain(p: Page) {
   const form = await open(p, 'note', 'theirs');
   await p.user.type(message(form), 'more words');
@@ -454,6 +455,33 @@ describe('a page reloaded mid-press', () => {
     });
 });
 
+describe('an older play refused after a newer one', () => {
+  test('does not take the place of the newer words, and its own come back once those are played', async () => {
+    const p = await page();
+    let first!: (a: Answer<Act>) => void;
+    vi.spyOn(p.fake, 'playCard')
+      .mockImplementationOnce((() => new Promise((r) => { first = r as typeof first; })) as never)
+      .mockResolvedValueOnce({ ok: false, error: 'the server says no' });
+    const older = await open(p, 'note', 'theirs');
+    await p.user.type(message(older), 'first words');
+    await click(p, older);
+    await shut(p);
+    const newer = await open(p, 'note', 'theirs');
+    await p.user.type(message(newer), 'second words');
+    await click(p, newer);
+    await shut(p);
+    await act(async () => { first({ ok: false, error: 'the server says no' }); });
+    await settle();
+    expect(draft(p)).toBe('second words');
+    expect(notices()).toEqual([`${DIDNT.slice(0, -1)}|You still have the card. The server says no. ${KEPT}`]);
+    const form = await open(p, 'note', 'theirs');
+    expect(message(form)).toHaveValue('second words');
+    await click(p, form);
+    await closed();
+    expect(message(await open(p, 'note', 'theirs'))).toHaveValue('first words');
+  });
+});
+
 describe('words kept by the build before', () => {
   test('still say to look first, and go when a play of them lands', async () => {
     const p = await page();
@@ -554,6 +582,37 @@ describe('words typed after a press that carried none', () => {
     expect(message(await open(p, 'note', 'theirs'))).toHaveValue('new words');
   });
 
+  test('do not take the place of an older press\'s, kept meanwhile: those come back once these are played', async () => {
+    const p = await page();
+    const older = await open(p, 'note', 'theirs');
+    await p.user.type(message(older), 'older words');
+    p.fake.seed.loseNextAnswer(false);
+    const give = hold(p);
+    await click(p, older);
+    await shut(p);
+    const form = await open(p, 'note', 'theirs');
+    p.fake.seed.loseNextAnswer(false);
+    await click(p, form);
+    await waitFor(() => expect(dialog()).toHaveTextContent(NOANSWER));
+    await give();
+    expect(draft(p)).toBe('older words');
+    await p.user.type(message(form), 'new words');
+    expect(draft(p)).toBe('new words');
+    await click(p, form);
+    await closed();
+    expect(await plays(p)).toBe(1);
+    expect(message(await open(p, 'note', 'theirs'))).toHaveValue('older words');
+  });
+
+  test('do not lose what another tab kept meanwhile', async () => {
+    const { p, form } = await lost(false, '');
+    writeLeft(key(p), { message: 'other tab words', reply: '', gift: null, when: { says: '', passage: '', mode: 'anyone', who: [] }, thread: null, faceDown: false, unheard: [] });
+    await p.user.type(message(form), 'x');
+    expect(draft(p)).toBe('x');
+    await p.user.click((await reopened(p)).getByRole('button', { name: 'Clear' }));
+    expect(message(await reopened(p))).toHaveValue('other tab words');
+  });
+
   test('are kept when the first play is found to have landed, and so are those typed after that', async () => {
     const { p, form } = await lost(true, '');
     await p.user.type(message(form), 'new words');
@@ -584,6 +643,32 @@ describe('a page closed mid-press, with other words kept since that press', () =
     await p.reload();
     await settle();
     expect(message(await open(p, 'note', 'theirs'))).toHaveValue('newer words');
+  });
+
+  /** Two plays are out, the older one's form left first; `first` answers the older one, and the newer is never answered. */
+  async function bothOut() {
+    const p = await page();
+    const real = p.fake.playCard.bind(p.fake) as (...a: unknown[]) => Promise<Answer<Act>>;
+    let first!: (a: Answer<Act>) => void;
+    vi.spyOn(p.fake, 'playCard')
+      .mockImplementationOnce((() => new Promise((r) => { first = r as typeof first; })) as never)
+      .mockImplementationOnce(((...a: unknown[]) => { p.fake.seed.loseNextAnswer(false); void real(...a).catch(() => {}); return new Promise(() => {}); }) as never);
+    const older = await open(p, 'note', 'theirs');
+    await p.user.type(message(older), 'first words');
+    await click(p, older);
+    await shut(p);
+    const newer = await open(p, 'note', 'theirs');
+    await p.user.type(message(newer), 'second words');
+    await click(p, newer);
+    return { p, refuse: async () => { await act(async () => { first({ ok: false, error: 'the server says no' }); }); await settle(); } };
+  }
+
+  test('an older play refused after them does not take their place', async () => {
+    const { p, refuse } = await bothOut();
+    await refuse();
+    await p.reload();
+    await settle();
+    expect(message(await open(p, 'note', 'theirs'))).toHaveValue('second words');
   });
 
   test('words kept before the press give way to those it carried', async () => {

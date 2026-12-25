@@ -454,7 +454,7 @@ describe('its ways out', () => {
     expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('a long message');
   });
 
-  test('a later form\'s own words take their place, and the first notice no longer says they are kept', async () => {
+  test('a later form\'s own words are put back first, and theirs once those are cleared: both notices say they are kept', async () => {
     const p = await page();
     const first = await open(p, 'ink', 'theirs');
     await p.user.type(message(first), 'first words');
@@ -462,8 +462,18 @@ describe('its ways out', () => {
     await playAndLeave(p, first, 'refused', async () => { second = await open(p, 'ink', 'theirs'); });
     await p.user.type(message(second), 'second words');
     await playAndLeave(p, second, 'refused');
-    expect(detail()).toEqual(['You still have the card. The server says no.', 'You still have the card. The server says no. What you filled in is kept.']);
-    expect(message(await open(p, 'ink', 'theirs'))).toHaveValue('second words');
+    const kept = 'You still have the card. The server says no. What you filled in is kept.';
+    expect(detail()).toEqual([kept, kept]);
+    const next = await open(p, 'ink', 'theirs');
+    expect(message(next)).toHaveValue('second words');
+    await p.user.click(next.getByRole('button', { name: 'Clear' }));
+    expect(detail()).toEqual([kept, kept]);
+    await shut(p);
+    const last = await open(p, 'ink', 'theirs');
+    expect(message(last)).toHaveValue('first words');
+    await p.user.click(last.getByRole('button', { name: 'Clear' }));
+    await shut(p);
+    expect(detail()).toEqual(['You still have the card. The server says no.', 'You still have the card. The server says no.']);
   });
 
   /** A play held at the server: `land` makes it there, `answer` gives its answer, `lose` loses it. */
