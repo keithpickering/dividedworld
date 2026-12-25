@@ -482,6 +482,44 @@ describe('an older play refused after a newer one', () => {
   });
 });
 
+describe('what the page finds, where the open form is not the one to say it', () => {
+  test('a form open on another post says nothing of it: a notice does, and the play lands on its own post', async () => {
+    const { p } = await lost(true);
+    await shut(p);
+    const add = vi.spyOn(p.plays, 'add');
+    const form = await open(p, 'note', 'mine');
+    await online();
+    expect(dialog()).not.toHaveTextContent('went through');
+    expect(dialog()).not.toHaveTextContent(SECOND);
+    expect(message(form)).toHaveValue('');
+    await shut(p);
+    expect(notices()).toEqual(['Your Note went through|']);
+    /* Told as one that arrived live, so it lands as a play just made does. */
+    expect(add.mock.calls).toEqual([[[expect.objectContaining({ kind: 'card' })], { arrived: true }]]);
+  });
+
+  test('a form in the middle of its own press says nothing of an older one: a notice does', async () => {
+    const p = await page();
+    const form = await open(p, 'note', 'theirs');
+    await p.user.type(message(form), 'words here');
+    const give = hold(p);
+    await click(p, form);
+    const k = entries()[0]!;
+    const entry = JSON.parse(localStorage.getItem(k)!);
+    const says = JSON.stringify({ message: 'words there' });
+    await act(async () => {
+      localStorage.setItem(`${k}-tab`, JSON.stringify({ ...entry, said: says, note: { card: 'note', says }, press: { ...entry.press, request: `${entry.press.request}-tab` }, out: false }));
+      window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    });
+    await online();
+    expect(dialog()).not.toHaveTextContent(DIDNT);
+    await give();
+    await closed();
+    expect(notices()).toEqual([`${DIDNT.slice(0, -1)}|`]);
+    expect(await plays(p)).toBe(1);
+  });
+});
+
 describe('a press another tab was closed on, with a form of the same open here', () => {
   test.each([['the page asks by itself', false], ['the form asks by its own Play', true]] as const)('its words are kept when it did not land: %s', async (_how, pressed) => {
     const { p, form } = await lost(false, 'words here');
