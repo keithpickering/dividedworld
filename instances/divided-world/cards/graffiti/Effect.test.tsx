@@ -1976,3 +1976,10 @@ describe('a drawing that arrives', () => {
     expect(sprays()).toBe(1);
   });
 });
+
+test('the Draw tile\'s draw mode shows what the engine says of a drawing with no answer on this wall', () => {
+  stubViewport();
+  mount({ surface: surfaceOf(MIDDLE, { line: 'No answer came back. Trying again is safe: it won\'t go through twice.' }) });
+  act(() => { fireEvent.click(screen.getByRole('button', { name: 'Draw' })); });
+  expect(screen.getByText(/Trying again is safe/)).toBeInTheDocument();
+});

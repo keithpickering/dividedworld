@@ -9,6 +9,9 @@
  * a time. Its ways out are Esc, its own Cancel, the armed card pressed again and arming another; each first asks, in the card's words, when the card
  * says it holds work (`hold`), and the browser asks the same before the page is left. Nothing of what is held is the engine's to know.
  *
+ * A compose's play that got no answer is kept as a form's is (data/unanswered.ts): the next press asks after it before another goes (useOnce.ts), the
+ * compose says so (`composeLine`), and what the page finds by asking finishes the compose, is said on it, or is a notice once it is gone.
+ *
  * One way leads to the form (the owner: a game act is glass, so no post's row offers "Play card"):
  * from the hand, picking a card arms it, every post it can land on shows a dashed + mark, "Play Whoops! on post N", and
  * pressing one opens the form on that post. An armed card is a state like any other and names its
@@ -42,10 +45,13 @@ import { useWindow } from '../frame/window.tsx';
 import { useBoard } from '../glass/useBoard.ts';
 import type { Act, Answer, Id } from '../data/api.ts';
 import { PlayForm, type Asks, type OpenForm } from './PlayForm.tsx';
-import { adoptHeld, clearLanded, isKept, isLeftKey, type PlayNote } from './left-form.ts';
-import { presses, type Outcome } from '../data/unanswered.ts';
+import { adoptHeld, clearLanded, isKept, isLeftKey, leftKey, type PlayNote } from './left-form.ts';
+import { presses, useUnanswered, type Outcome } from '../data/unanswered.ts';
+import { pressOnce } from '../useOnce.ts';
+import { targetOf } from './land.ts';
+import { livePlays, stackPlays } from './plays.ts';
 import { draftKey } from '../composer/draft.ts';
-import { leftWords, whereOf, type PlayFailure } from './left-words.ts';
+import { didNot, full, KEPT, leftWords, noAnswer, SAFE, SECOND, sentences, went, whereOf, type PlayFailure } from './left-words.ts';
 import { NO_NOTICES, type Notice } from '../alerts/Toasts.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
@@ -124,8 +130,10 @@ export interface PlayControls {
   readonly cancelCompose: () => void;
   /** A compose's play is out: the screen says so where a press of Esc or Cancel, which then do nothing, can be seen. */
   readonly sending: boolean;
-  /** The card says whether it holds work leaving would lose: its question, or null. */
-  readonly holdCompose: (ask: string | null) => void;
+  /** The card says whether it holds work leaving would lose: its question, or null, and what was made (`ComposeProps.hold`). */
+  readonly holdCompose: (ask: string | null, says?: unknown) => void;
+  /** What became of an earlier play of the open compose that got no answer (`ComposeProps.line`). */
+  readonly composeLine: string | null;
   /** The compose's slot is gone (its post left the screen): the compose ends with it, with no ask the page could not wait for. */
   readonly dropCompose: (composing: Composing) => void;
   /** The compose's screen is on the page (`ComposeProps.ready`): the post being played on is brought clear of what the screen covers, a frame later. */
@@ -173,6 +181,9 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   const [handOpen, setHandOpenState] = useState(false);
   const { api } = useKayfa();
   const names = useRefusalNames();
+  /* Read as a press is answered: a new list must not make the controls new. */
+  const namesNow = useRef(names);
+  namesNow.current = names;
   const player = usePlayer();
   /* The compose is the account's like the form: kept with it, and read as nothing under another. `ask` is the card's question while it holds work. */
   const [composeHeld, setComposeHeld] = useState<(Composing & { readonly for: Id | null }) | null>(null);
@@ -187,6 +198,9 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   playerNow.current = player;
   const sending = useRef<Promise<Answer<unknown>> | null>(null);
   const [out, setOut] = useState(false);
+  /* What the open compose holds, as `said` compares it, and what the engine has told it of an earlier play. */
+  const made = useRef<string | null>(null);
+  const [toldHeld, setTold] = useState<{ readonly words: string; readonly of: Composing } | null>(null);
   const askId = useId();
   /* The post is read before the form opens, so the form's first render holds the post as it stands. A target without a post (a thread's head, a board's banner) reads nothing. */
   const prepared = usePrepared<readonly Act[], Ask>(
@@ -274,6 +288,20 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     /* The form asking after it by its own Play does the rest itself. */
     const saying = asking.current.get(kept.press.request);
     if (saying !== undefined) { say(saying === kept.said ? null : failure, holdsThem(), true); return; }
+    /* A compose open on it is told there, or finished, unless its own press is out. */
+    const open = composeNow.current;
+    const mask = playerNow.current.hudCharacter?.id;
+    if (came !== 'old' && open?.target.post && mask && !sending.current && leftKey(owner, mask, open.card, open.target.post.id) === kept.about) {
+      if (came === 'landed' && made.current === kept.said) {
+        say({ how: 'landed' }, false);
+        oneAtATime(composed(open, act, owner).then(() => ({ ok: true as const, value: act })));
+        return;
+      }
+      say(null, false);
+      if (came === 'nothing') setTold({ words: sentences(full(didNot(nameOf(open.card))), SAFE), of: open });
+      else void readPost(open).then(() => { if (composeNow.current === open) setTold({ words: secondWords(open), of: open }); }, () => {});
+      return;
+    }
     const form = [...forms.current].find((f) => f.about() === kept.about);
     if (form && !form.busy()) {
       const how = form.hear({ kept, came, value, first });
@@ -317,6 +345,8 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     const was = composeNow.current;
     setComposeHeld(null);
     setAskHeld(null);
+    setTold(null);
+    made.current = null;
     askNow.current = null;
     composeNow.current = null;
     if (refocus && was?.target.post) focusPost(was.target.post.seq);
@@ -377,7 +407,13 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     if (same) leave(open); else open();
   }, [setHandOpen, endCompose, leave, nameOf, setSaid]);
   const cancelCompose = useCallback(() => leave(() => endCompose(true)), [leave, endCompose]);
-  const holdCompose = useCallback((ask: string | null) => { askNow.current = ask; setAskHeld(ask); }, []);
+  const holdCompose = useCallback((ask: string | null, says?: unknown) => {
+    askNow.current = ask;
+    setAskHeld(ask);
+    const now = says === undefined || says === null ? null : JSON.stringify(says);
+    /* What was told was of the work as it stood. */
+    if (now !== made.current) { made.current = now; setTold(null); }
+  }, []);
   const dropCompose = useCallback((gone: Composing) => {
     const now = composeNow.current;
     if (now && now.card === gone.card && now.target.post?.id === gone.target.post?.id) endCompose(false);
@@ -390,53 +426,114 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   }, []);
   useEffect(() => { if (compose === null) letGo(); }, [compose, letGo]);
   useEffect(() => letGo, [letGo]);
-  const submitCompose = useCallback((config: unknown, first: unknown): Promise<Answer<unknown>> => {
-    /* One play at a time: a press while one is out is the same press. */
-    if (sending.current) return sending.current;
-    const c = composeNow.current;
-    const p = playerNow.current;
-    if (!c || !c.target.post) return Promise.resolve({ ok: false, error: 'there is nothing open to play' });
-    const post = c.target.post;
-    const who = p.hudCharacter;
-    if (!who) return Promise.resolve({ ok: false, error: 'choose a character to play as' });
-    const owner = accountNow.current;
-    const what = (config ?? {}) as Readonly<Record<string, unknown>>;
-    const run = (async (): Promise<Answer<unknown>> => {
-      let answer: Answer<Act>;
-      try {
-        answer = await api.playCard(c.card, who.id, post.id, what, '', undefined, undefined, first);
-      } catch {
-        return { ok: false, error: 'no answer came back, so the play may or may not have gone through', uncertain: true };
-      }
-      if (accountNow.current !== owner) return answer;
-      if (!answer.ok) { setSaid(sentence(answer.error, names)); return answer; }
-      const act = answer.value;
-      try {
-        await c.target.know([act.character]);
-        /* The caster's own play, as the form's is (PlayForm.tsx): the post is brought into view where it is not framed, and the landing starts on it at once. */
-        bringFramed(contentAreaOfPost(post.seq));
-        /* The post is held until the compose is off the page (`landHeld`, released once the compose ends), so the landing does not start over a compose that is still drawn. */
-        /* Only while this compose still stands: one dropped while its play was out has no ending left to release a hold taken now. */
-        if (composeNow.current === c) {
-          const landings = landingsOf(c.target.plays);
-          landings.hold(post.id, 'compose', true);
-          landHeld.current.set(post.id, { landings, post: post.id });
-        }
-        c.target.plays.add([act], { arrived: true, own: post.id });
-        await playerNow.current.refresh();
-      } catch { /* the play has landed; the page catches up from its channel */ }
-      if (accountNow.current !== owner) return answer;
-      endCompose(true);
-      setArmed(null);
-      setSaid(`Played ${nameOf(c.card)} on ${c.target.author}'s post #${post.seq ?? ''}.`);
-      return answer;
-    })();
+  /* One play or ending at a time: a press while it runs is the same press. */
+  const oneAtATime = useCallback((run: Promise<Answer<unknown>>): Promise<Answer<unknown>> => {
     sending.current = run;
     setOut(true);
     const done = () => { sending.current = null; setOut(false); };
     void run.then(done, done);
     return run;
-  }, [api, endCompose, nameOf, setArmed, setSaid]);
+  }, []);
+  /* A compose's play that landed, whether it answered just now or was found to have. */
+  const composed = useCallback(async (c: Composing, act: Act, owner: Id) => {
+    const post = c.target.post!;
+    try {
+      await c.target.know([act.character]);
+      /* The caster's own play, as the form's is (PlayForm.tsx): the post is brought into view where it is not framed, and the landing starts on it at once. */
+      bringFramed(contentAreaOfPost(post.seq));
+      /* The post is held until the compose is off the page (`landHeld`, released once the compose ends), so the landing does not start over a compose that is still drawn. */
+      /* Only while this compose still stands: one dropped while its play was out has no ending left to release a hold taken now. */
+      if (composeNow.current === c) {
+        const landings = landingsOf(c.target.plays);
+        landings.hold(post.id, 'compose', true);
+        landHeld.current.set(post.id, { landings, post: post.id });
+      }
+      c.target.plays.add([act], { arrived: true, own: post.id });
+      await playerNow.current.refresh();
+    } catch { /* the play has landed; the page catches up from its channel */ }
+    if (accountNow.current !== owner) return;
+    /* A compose opened since is left alone. */
+    if (composeNow.current === c || composeNow.current === null) {
+      endCompose(true);
+      setArmed(null);
+    }
+    setSaid(`Played ${nameOf(c.card)} on ${c.target.author}'s post #${post.seq ?? ''}.`);
+  }, [endCompose, nameOf, setArmed, setSaid]);
+  /* The post's plays read again, so one found to have landed is on it and whether it takes another is known. */
+  const readPost = useCallback(async (c: Composing) => {
+    const got = await api.postPlays([c.target.post!.id]);
+    await c.target.know(got.plays.filter((a) => a.kind !== 'card_end').map((a) => a.character));
+    c.target.plays.add(got.plays);
+    c.target.plays.setCounts(got.counts);
+    await playerNow.current.refresh();
+  }, [api]);
+  /* Where the post takes no second one, playing does not make one. */
+  const secondWords = useCallback((c: Composing): string => {
+    const post = c.target.post!;
+    const rules = instance.cards.find((r) => r.key === c.card);
+    const to = targetOf(post);
+    const now = api.now();
+    const effects = livePlays(stackPlays(c.target.plays.get(post.id).plays, now), now).filter((p) => !p.caught).map((p) => ({ card: p.card, act: p.id, ...(p.reach ? { reach: p.reach } : {}), ...(p.ends ? { ends: p.ends } : {}) }));
+    const fits = rules !== undefined && to !== null && rules.canApply(to, effects, {}, new Date(now)).ok;
+    return fits ? SECOND : sentences(full(went(nameOf(c.card))), made.current !== null && KEPT);
+  }, [api, instance, nameOf]);
+  const submitCompose = useCallback((config: unknown, first: unknown): Promise<Answer<unknown>> => {
+    /* One play at a time: a press while one is out is the same press. */
+    if (sending.current) return sending.current;
+    const c = composeNow.current;
+    const p = playerNow.current;
+    const owner = accountNow.current;
+    if (!c || !c.target.post || owner === null) return Promise.resolve({ ok: false, error: 'there is nothing open to play' });
+    const post = c.target.post;
+    const who = p.hudCharacter;
+    if (!who) return Promise.resolve({ ok: false, error: 'choose a character to play as' });
+    const what = (config ?? {}) as Readonly<Record<string, unknown>>;
+    const about = leftKey(owner, who.id, c.card, post.id);
+    const said = made.current ?? JSON.stringify([what, first]);
+    made.current = said;
+    setTold(null);
+    asks.target(about, c.target);
+    const store = presses(api);
+    const left = store.leaving(owner);
+    return oneAtATime((async (): Promise<Answer<unknown>> => {
+      /* The page's notices leave to this press what it asks after itself. */
+      const older = store.unanswered(owner, 'play', about, { any: true }).map((k) => k.press.request);
+      for (const request of older) asks.settling(request, said);
+      const note: PlayNote = { card: c.card, says: '' };
+      const once = await pressOnce(api, owner, () => accountNow.current === owner, { kind: 'play', about, said, note, changed: 'stop', send: () => api.playCard(c.card, who.id, post.id, what, '', undefined, undefined, first) })
+        .finally(() => { for (const request of older) asks.settling(request, null); });
+      if (once.how === 'gone' || left()) return { ok: false, error: '' };
+      const say = (error: string, uncertain?: true): Answer<unknown> => { setSaid(sentence(error, namesNow.current)); return { ok: false, error, ...(uncertain ? { uncertain } : {}) }; };
+      const lost = () => say(sentences(full(noAnswer(nameOf(c.card))), SAFE), true);
+      if (once.how === 'landed') {
+        await composed(c, once.value as Act, owner);
+        return { ok: true, value: once.value };
+      }
+      if (once.how === 'second') {
+        try { await readPost(c); } catch { /* judged on what the page holds */ }
+        return say(secondWords(c));
+      }
+      /* Never: nothing here is blocked. */
+      if (once.how === 'nothing') return say(sentences(full(didNot(nameOf(c.card))), SAFE));
+      if (once.how === 'stopped') return once.answer.uncertain ? lost() : say(once.answer.error);
+      const { answer, kept } = once;
+      if (answer.ok) {
+        await composed(c, answer.value as Act, owner);
+        return answer;
+      }
+      if (kept === null) return say(answer.error, answer.uncertain ? true : undefined);
+      /* Gone with its post while the play was out: the page says it instead. */
+      if (composeNow.current !== c) {
+        const id = `press-${kept.press.request}`;
+        setUntoldHeld((was) => [...was.filter((u) => u.id !== id), { id, for: owner, card: c.card, failure: { how: 'unanswered' }, kept: null, says: '' }]);
+      }
+      return lost();
+    })());
+  }, [api, asks, composed, nameOf, oneAtATime, readPost, secondWords, setSaid]);
+  /* A compose opened while a play of its own has no answer says so, closed and opened again or after a reload alike. */
+  const mask = player.hudCharacter?.id;
+  const waiting = useUnanswered(api, account, 'play', account !== null && mask !== undefined && compose?.target.post ? leftKey(account, mask, compose.card, compose.target.post.id) : '');
+  const composeLine = compose === null || out ? null : toldHeld?.of === compose ? toldHeld.words : waiting.length > 0 ? sentences(full(noAnswer(nameOf(compose.card))), SAFE) : null;
   /*
    * The post's body is brought clear of what covers the window's edges (the sticky bar, the HUD and the dock a card's screen sets at the foot) when a compose
    * opens, so the drawing has room. It is measured here, after the commit that mounted the card's `Compose` and after its layout effects set the root's scroll
@@ -501,8 +598,8 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   const playingCard = compose?.card ?? null;
   const playing = useMemo(() => (playingCard !== null && playingSeq !== null ? { card: playingCard, seq: playingSeq } : null), [playingCard, playingSeq]);
   const controls = useMemo<PlayControls>(
-    () => ({ armed, handOpen, setHandOpen, arm, faceDown, choose, openForm, readyForm, opening, compose, playing, openCompose, submitCompose, cancelCompose, sending: out, holdCompose, dropCompose, composeReady: bringComposeClear, notices, dismissNotice }),
-    [armed, handOpen, setHandOpen, arm, faceDown, choose, openForm, readyForm, opening, compose, playing, openCompose, submitCompose, cancelCompose, out, holdCompose, dropCompose, bringComposeClear, notices, dismissNotice],
+    () => ({ armed, handOpen, setHandOpen, arm, faceDown, choose, openForm, readyForm, opening, compose, playing, openCompose, submitCompose, cancelCompose, sending: out, holdCompose, composeLine, dropCompose, composeReady: bringComposeClear, notices, dismissNotice }),
+    [armed, handOpen, setHandOpen, arm, faceDown, choose, openForm, readyForm, opening, compose, playing, openCompose, submitCompose, cancelCompose, out, holdCompose, composeLine, dropCompose, bringComposeClear, notices, dismissNotice],
   );
 
   return (

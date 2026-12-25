@@ -987,7 +987,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
         )}
         {drawing && drawable && surface && plays[0] && hudCharacter && (
           <DrawMode
-            box={box} post={post} wall={acts} covered={surface.covered} most={surface.most} asks
+            box={box} post={post} wall={acts} covered={surface.covered} most={surface.most} asks line={surface.line ?? null}
             dockHost={dockHostOf(frameRef.current) ?? rootRef.current}
             submit={async (input) => {
               const answer = await surface.draw(plays[0]!.id, hudCharacter.id, input);

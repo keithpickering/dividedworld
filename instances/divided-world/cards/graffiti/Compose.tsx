@@ -148,8 +148,10 @@ export interface DrawModeProps {
   readonly cancel: () => void;
   /** The drawing landed. */
   readonly done?: () => void;
-  /** Say whether work is held (the question to ask before leaving), or null. */
-  readonly hold?: (ask: string | null) => void;
+  /** Say whether work is held (the question to ask before leaving), or null, and what was made (`ComposeProps.hold`). */
+  readonly hold?: (ask: string | null, says?: unknown) => void;
+  /** What the engine says of an earlier press that got no answer (`ComposeProps.line`, `EffectProps.surface.line`): shown where a refusal is. */
+  readonly line?: string | null;
   /** The drawing, as the painter takes a draw, for the host to paint into its layer; null when there is none. */
   readonly onDraft?: (act: WallAct | null) => void;
   /** Where the lifted surface sits over the post body (the host's box). */
@@ -214,7 +216,11 @@ export function DrawMode(p: DrawModeProps) {
 
   const hold = useRef(p.hold);
   hold.current = p.hold;
-  useEffect(() => { hold.current?.(held ? LEAVE_ASK : null); }, [held]);
+  /* What was made is the drawing in strokes or the stencil, never what Tag it measures off the screen; it is said once the pointer lifts. */
+  useEffect(() => { hold.current?.(held ? LEAVE_ASK : null, inking ? undefined : draft); }, [held, inking, version, tab, stencil, can, spot]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (p.line) setRefusal(null); }, [p.line]);
+  /* A wall that has filled since an unanswered press, perhaps with that drawing, does not stop the press that asks after it. */
+  const shownMeter = p.line ? { ...meter, over: false } : meter;
 
   const onDraft = useRef(p.onDraft);
   onDraft.current = p.onDraft;
@@ -253,14 +259,14 @@ export function DrawMode(p: DrawModeProps) {
   }, [p.asks]);
 
   const send = async () => {
-    if (!draft || meter.over || busy) return;
+    if (!draft || shownMeter.over || busy) return;
     setBusy(true);
     setRefusal(null);
     let answer: Answer<unknown>;
     try { answer = await p.submit(inputOf(draft, measureTagging(surfaceEl, p.box ?? frame.box, p.post ?? null, postVersion))); } catch { answer = { ok: false, error: LOST_ANSWER, uncertain: true }; }
     if (!alive.current) return;
     setBusy(false);
-    if (!answer.ok) { setRefusal(answer.error); return; }
+    if (!answer.ok) { setRefusal(answer.error || null); return; }
     rememberCan(account, can);
     p.done?.();
   };
@@ -412,8 +418,8 @@ export function DrawMode(p: DrawModeProps) {
     <Toolbar
       can={can} onCan={(c) => { setCan(c); rememberCan(account, c); }} cap={cap} onCap={setCap} tab={tab} onTab={(t) => { setTab(t); setRefusal(null); }}
       stencil={stencil} onStencil={(s) => { setStencil(s); setRefusal(null); }} spot={spot} onSpot={(s) => { setSpot(s); setRefusal(null); }}
-      meter={meter} hasDraft={draft !== null} canUndo={strokes.current.length > 0 && !busy} onUndo={takeBack} onCancel={cancel} onSubmit={() => { void send(); }}
-      busy={busy} refusal={refusal} notice={notice} asking={asking} onLeave={() => { setAsking(null); p.cancel(); }} onStay={() => setAsking(null)} focusOnMount
+      meter={shownMeter} hasDraft={draft !== null} canUndo={strokes.current.length > 0 && !busy} onUndo={takeBack} onCancel={cancel} onSubmit={() => { void send(); }}
+      busy={busy} refusal={refusal ?? p.line ?? null} notice={notice} asking={asking} onLeave={() => { setAsking(null); p.cancel(); }} onStay={() => setAsking(null)} focusOnMount
     />
   );
   const surface = (
@@ -431,7 +437,7 @@ export function DrawMode(p: DrawModeProps) {
 }
 
 /** The card's `CardUi.Compose`: the drawing beneath every layer of the post, and the toolbar under the post. */
-export function Compose({ post, box, under, submit, cancel, hold, ready, children }: ComposeProps) {
+export function Compose({ post, box, under, submit, cancel, hold, line, ready, children }: ComposeProps) {
   const { settings } = useKayfa();
   const most = (settings.cardSettings['graffiti.limit'] ?? DEFAULT_LIMIT) * 100;
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -495,7 +501,7 @@ export function Compose({ post, box, under, submit, cancel, hold, ready, childre
       {slot && size && createPortal(<canvas ref={canvasRef} className="kb-graffiti-ink" data-kb-effect-ink aria-hidden="true" style={{ left: 0, top: 0, width: size.w, height: size.h }} />, slot)}
       <DrawMode
         box={size} post={post} covered={0 /* a play makes its own wall: a post holds one live wall at a time (stack 1), so a new wall covers nothing; a Draw on a wall that is there is DrawMode with its `covered` */} most={most} dockHost={dockHost} dockPending={dockHost === null} asks={false}
-        submit={(first) => submit({}, first)} cancel={cancel} hold={hold} onDraft={setDraft} overlayStyle={onBox} overlayHost={under}
+        submit={(first) => submit({}, first)} cancel={cancel} hold={hold} {...(line === undefined ? {} : { line })} onDraft={setDraft} overlayStyle={onBox} overlayHost={under}
       />
       <div ref={setFallback} className="kb-graffiti-dockhost" />
     </>

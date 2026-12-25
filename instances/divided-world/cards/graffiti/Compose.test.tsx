@@ -188,16 +188,16 @@ describe('Compose, on the post a card is played on', () => {
   test('says it holds work once there are strokes, and that it holds none when Undo has taken them all', async () => {
     const user = userEvent.setup();
     const { surface, props } = mountCompose();
-    expect(props.hold).not.toHaveBeenCalledWith(ASK);
+    expect(vi.mocked(props.hold!).mock.calls.map(([ask]) => ask)).not.toContain(ASK);
     drag(surface, LINE);
-    expect(props.hold).toHaveBeenLastCalledWith(ASK);
+    expect(vi.mocked(props.hold!).mock.lastCall![0]).toBe(ASK);
     drag(surface, [[0.2, 0.6], [0.5, 0.6]]);
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(strokes(surface)).toBe(1);
-    expect(props.hold).toHaveBeenLastCalledWith(ASK);
+    expect(vi.mocked(props.hold!).mock.lastCall![0]).toBe(ASK);
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(strokes(surface)).toBe(0);
-    expect(props.hold).toHaveBeenLastCalledWith(null);
+    expect(vi.mocked(props.hold!).mock.lastCall![0]).toBe(null);
   });
 
   test('Cancel goes to the engine, which asks first when work is held; Compose asks nothing itself', async () => {
@@ -250,7 +250,7 @@ describe('a stencil', () => {
     expect(group.strokes).toHaveLength(STENCILS.crown.strokes.length);
     expect(group.strokes.every((s) => s.can === 'pink')).toBe(true);
     expect(group.at).toEqual([0.1667, 0.1667]);
-    expect(props.hold).toHaveBeenLastCalledWith(ASK);
+    expect(vi.mocked(props.hold!).mock.lastCall![0]).toBe(ASK);
     await user.click(tag());
     expect(props.submit).toHaveBeenCalledWith({}, { stencil: 'crown', can: 'pink', spot: 0 });
   });
@@ -353,7 +353,7 @@ describe('review fixes', () => {
     await user.click(screen.getByRole('tab', { name: 'Stencils' }));
     drag(surface, LINE);
     expect(strokes(surface)).toBe(0);
-    expect(props.hold).not.toHaveBeenCalledWith(ASK);
+    expect(vi.mocked(props.hold!).mock.calls.map(([ask]) => ask)).not.toContain(ASK);
     await user.click(screen.getByRole('tab', { name: 'Spray' }));
     expect(strokes(surface)).toBe(0);
     expect(screen.getByText('Draw something first')).toBeInTheDocument();
@@ -718,5 +718,37 @@ describe('a finger', () => {
     touch(dock, 'touchstart', [{ id: 1, at: [x, y] }], [{ id: 1, at: [x, y] }]);
     touch(dock, 'touchmove', [{ id: 1, at: [x + 60, y] }], [{ id: 1, at: [x + 60, y] }]);
     expect(strokes(surface)).toBe(0);
+  });
+});
+
+describe('what the engine says of a drawing with no answer (ComposeProps.line)', () => {
+  const LINE_SAID = 'No answer came back. Trying again is safe: it won\'t go through twice.';
+
+  test('Compose says what was made as it changes, and shows the engine\'s line where a refusal is', async () => {
+    const { surface, props } = mountCompose();
+    drag(surface, LINE);
+    const [ask, says] = vi.mocked(props.hold).mock.calls.at(-1)!;
+    expect(ask).toBe(ASK);
+    expect(says).toMatchObject({ kind: 'freehand' });
+    const under = document.createElement('div');
+    renderInWorld(<Compose post={POST} box={BOX} under={under} submit={ok} cancel={() => {}} hold={() => {}} ready={() => {}} line="Your Graffiti went through."><p>Words.</p></Compose>);
+    expect(await screen.findByText('Your Graffiti went through.')).toBeInTheDocument();
+  });
+
+  test('draw mode shows the line, and a wall that has filled since does not stop the press that asks', async () => {
+    const user = userEvent.setup();
+    const { surface, props } = mountDraw({ covered: 4000, most: 4000, line: LINE_SAID });
+    drag(surface, LINE);
+    expect(screen.getByText(LINE_SAID)).toBeInTheDocument();
+    await user.click(tag());
+    expect(props.submit).toHaveBeenCalledTimes(1);
+  });
+
+  test('an answer that says nothing shows nothing', async () => {
+    const user = userEvent.setup();
+    const { surface, container } = mountDraw({ submit: vi.fn(async (): Promise<Answer<unknown>> => ({ ok: false, error: '' })) });
+    drag(surface, LINE);
+    await user.click(tag());
+    expect(container.ownerDocument.querySelector('.kb-graffiti-refusal')).toBeNull();
   });
 });
