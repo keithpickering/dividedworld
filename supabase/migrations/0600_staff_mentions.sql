@@ -80,7 +80,13 @@ begin
       from ats a cross join lateral generate_series(1, least(length(substring(a.after from '^[^\n\r]*')), 40)) k
       where substr(a.after, k + 1, 1) !~ '[[:alnum:]]' and substr(a.after, k, 1) !~ '[[:space:]]'
     ),
-    folded as materialized (select d.prefix, name_skeleton(d.prefix) as key from (select distinct c.prefix from cands c) d),
+    -- name_skeleton costs far more a call than a character, so the distinct prefixes are folded in one call, a line break between them: no prefix holds one, and the folds leave it as it is and carry nothing across it.
+    listed as materialized (select d.prefix, row_number() over () as i from (select distinct c.prefix from cands c) d),
+    folded as materialized (
+      select l.prefix, k.key
+      from unnest(string_to_array((select name_skeleton(string_agg(x.prefix, E'\n' order by x.i)) from listed x), E'\n')) with ordinality k(key, i)
+      join listed l on l.i = k.i
+    ),
     found as materialized (
       select f.prefix, h.id from folded f
       cross join lateral (select c.id from characters c where c.name_key = f.key and c.debuted_at is not null offset 0) h

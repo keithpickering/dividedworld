@@ -151,6 +151,15 @@ begin
   perform pg_temp.expect(pg_temp.tagged('@Sm Old Name') = '@Sm Old Name', 'the old name resolved');
 end $$;
 
+-- The prefixes are folded together in one call: each key is the one the name folds to alone, whatever stands beside it (a loose accent first or last, a Hangul syllable, a full-width letter, a ligature).
+do $$
+declare
+  odd text[] := array['a' || chr(769), chr(769) || 'b' || chr(803), chr(44033), chr(65313) || chr(65314), chr(64257) || 'x', chr(803) || chr(769), 'Zork II', '.', chr(776)];
+begin
+  perform pg_temp.expect(string_to_array(name_skeleton(array_to_string(odd, E'\n')), E'\n') = (select array_agg(name_skeleton(o) order by n) from unnest(odd) with ordinality x(o, n)),
+    'names folded together differ from names folded alone: ' || name_skeleton(array_to_string(odd, E'\n')));
+end $$;
+
 -- A body of nothing but `@`, and one made to fold as much as it may, stay within the bound.
 do $$
 declare
