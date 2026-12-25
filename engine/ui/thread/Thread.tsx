@@ -1292,13 +1292,6 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const quote = useCallback((a: Act) => composer.current?.quote(a.id, text((rewoundOf(plays.get(a.id), api.now(), keeps, landingsOf(plays).state(a.id).withheld)?.rewind.version ?? a).currentPayload.body)), [plays, api, keeps]);
   /* Highlight-to-quote: a selection's words go in as typed, and the post is found by the number its article carries. */
   const quoteSelected = useCallback((a: Act, words: string) => composer.current?.quote(a.id, words, true), []);
-  /* The page holding a post, read again and taken in as any read is (`absorb` nests what a play in force drew under its posts): the play form's, after a play found landed on a lost answer. */
-  const reread = useCallback(async (post: Id) => {
-    const f = feedRef.current;
-    const at = f.shown.get(post) ?? f.held.get(post);
-    if (!at || at.seq === null) return;
-    await readPage({ page: pageOf(at.seq, P) });
-  }, [P, readPage]);
   const changed = useCallback((a: Act) => {
     const under = nestedBy(a.id);
     if (under) putNested(under.parent, under.under.play, a);
@@ -1337,8 +1330,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   }, [api, holdsNomination, staffTry]);
   const veiled = useMemo<ReadonlyMap<Id, Veiled>>(() => new Map(veiledHeld.current), [veilTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const context = useMemo<ThreadContext | null>(
-    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, know: ensurePeople, knowAgain, reread, catchUp, observer, quote: canReply ? quote : null, changed } : null),
-    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, ensurePeople, knowAgain, reread, catchUp, observer, canReply, quote, changed],
+    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, know: ensurePeople, knowAgain, catchUp, observer, quote: canReply ? quote : null, changed } : null),
+    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, ensurePeople, knowAgain, catchUp, observer, canReply, quote, changed],
   );
   const shown = useMemo(() => ordered(feed.shown), [feed.shown]);
   /* Each board card goes under the newest shown Act written before it (the first, for one older than every Act shown). */

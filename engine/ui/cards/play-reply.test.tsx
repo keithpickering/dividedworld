@@ -153,13 +153,15 @@ describe('the play form of a card that replies', () => {
     expect(within(post(3)).getByRole('button', { name: 'Set Whoops! face down on post 3' })).toBeInTheDocument();
   });
 
-  test('an answer lost after the play went through: the look finds the play, the form closes, and the thread draws the reply under its post though no broadcast came', async () => {
+  test('an answer lost after the play went through: the next press finds the play, the form closes, and the thread draws the reply under its post though no broadcast came', async () => {
     const user = userEvent.setup();
     const w = await setup();
     const form = await armCutter(user, 2);
     await user.type(within(form).getByRole('textbox', { name: 'Your reply' }), REPLY);
     w.fake.seed.loseNextAnswer(true);
     w.fake.broadcast.hold();
+    await user.click(play(form));
+    await waitFor(() => expect(form).toHaveTextContent('No answer came back for your Cutter.'));
     await user.click(play(form));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cutter' })).toBeNull());
     const reply = await screen.findByRole('article', { name: /^Post 5 by Pipewrench, cut in under post 2$/u });

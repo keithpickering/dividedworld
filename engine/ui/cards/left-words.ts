@@ -1,43 +1,42 @@
 /**
- * What the page says of a play that did not land after its form was left (issue #2573): what the form would have said, standing alone, since the form
- * is gone. It says no more than the open form would have: a caught cast says a trap caught it and never whose or which, and a play whose answer never
- * came says only what was read of its target, as what was read then, since the notice stands while the play may still land. Out of character, plain and true.
+ * What the page says of a play after its form was left (issue #2573), and the sentences the form and its notices share: a press with no answer is
+ * safe to make again, and what came of it is said once the page has asked (docs/plans/2026-12-24-one-press-design.md, D5). It says no more than the
+ * open form would: a caught cast says a trap caught it and never whose or which. Out of character, plain and true.
  */
 
-import { upperFirst } from '../copy-words.ts';
 import type { PlayTarget } from './play.tsx';
 
 /** The target as the screen names it: "Gloomba's post #41", or what a play beyond a post went on. */
 export const whereOf = (target: PlayTarget): string => (target.reach ? target.reach.name : `${target.author}'s post #${target.post?.seq ?? ''}`);
 
-/** How a play ended without landing, as PlayForm knows it. */
+/** How a play ended, as a notice tells it once its form is gone. */
 export type PlayFailure =
   /** The server refused it: why, in the form's sentence. */
   | { readonly how: 'refused'; readonly why: string }
   /** A trap caught a card that replies. */
   | { readonly how: 'caught' }
-  /** Whether it landed is not known, and it was not found on its target (`looked`), or the target could not be read; `looked` is null where a play was found there that may be this one or another of the player's. `why` is the server's sentence where one came (a failure that may have done it), null where no answer did. */
-  | { readonly how: 'unanswered'; readonly looked: boolean | null; readonly why: string | null };
+  /** No answer came back, then what the page was told when it asked. `why` is the server's sentence where the press has no id to ask after it by. */
+  | { readonly how: 'unanswered'; readonly why?: string } | { readonly how: 'landed' } | { readonly how: 'nothing' };
 
-/** What is said where a play of the player's may have landed. */
-const lookFirst = (where: string): string => `Look on ${where} first: that play may have landed.`;
+export const KEPT = 'What you filled in is kept.';
+export const SAFE = "Playing it again is safe: it won't go through twice.";
+export const SECOND = 'That play landed, so playing this makes a second one.';
+export const noAnswer = (card: string): string => `No answer came back for your ${card}`;
+export const didNot = (card: string): string => `Your ${card} didn't go through`;
+/** The sentences that are there, one after the other. */
+export const sentences = (...all: readonly (string | false)[]): string => all.filter((s) => s !== false && s !== '').join(' ');
 
-/** `where` is the target as "Played … on …" names it (`whereOf`); `held` is whether the player holds the card now, since one refused may have been spent elsewhere; `kept` is whether what the form held is kept (left-form.ts). */
-export function leftWords(failure: PlayFailure, card: string, where: string, held: boolean, kept: boolean): { readonly line: string; readonly detail: string } {
-  const filled = 'What you filled in is kept';
+/** `held` is whether the player holds the card now, since one refused may have been spent elsewhere; `kept` is whether what the form held is kept (left-form.ts). */
+export function leftWords(failure: PlayFailure, card: string, held: boolean, kept: boolean): { readonly line: string; readonly detail: string } {
   switch (failure.how) {
-    case 'refused': return { line: `Your ${card} didn't go through`, detail: `${held ? 'You still have the card. ' : ''}${failure.why}${kept ? ` ${filled}.` : ''}` };
+    case 'refused': return { line: didNot(card), detail: sentences(held && 'You still have the card.', failure.why, kept && KEPT) };
     /* "Cost you the card" and not "spent": some traps take the card for their setter, which the form does not say. */
     case 'caught': return { line: `Your ${card} was caught by a trap`, detail: `It did nothing, and it cost you the card. Your reply was not posted${kept ? ', but what you filled in is kept' : ''}.` };
-    /* That the words are kept comes before the advice, which stands last: they are no reason to play again unlooked. */
-    case 'unanswered': {
-      const why = failure.why === null ? '' : `${failure.why} `;
-      const advice = failure.looked === null ? `${kept ? `${filled}. ` : ''}${lookFirst(where)}`
-        : `${failure.looked ? `Your play was not on ${where} when it was checked.` : `${upperFirst(where)} could not be checked for it.`} ${kept ? `${filled}, but look` : 'Look'} there before you play it again.`;
-      return { line: failure.why === null ? `No answer came back for your ${card}` : `Your ${card} may not have gone through`, detail: `${why}${advice}` };
-    }
+    case 'unanswered': return { line: noAnswer(card), detail: failure.why === undefined ? sentences(kept && KEPT, SAFE) : sentences(failure.why, kept && KEPT) };
+    case 'landed': return { line: `Your ${card} went through`, detail: '' };
+    case 'nothing': return { line: didNot(card), detail: kept ? KEPT : '' };
   }
 }
 
-/** What the form says when it opens with what was kept: a play of it with no answer (`unheard`) may have landed. */
-export const backWords = (where: string, unheard: boolean): string => `What you filled in last time is back.${unheard ? ` ${lookFirst(where)}` : ''}`;
+/** What the form says when it opens with what was kept: the build before kept presses it cannot ask after (`unheard`), and says to look first. */
+export const backWords = (where: string, unheard: boolean): string => `What you filled in last time is back.${unheard ? ` Look on ${where} first: that play may have landed.` : ''}`;

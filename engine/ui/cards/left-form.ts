@@ -3,8 +3,8 @@
  * draft, kept as the thread's reply draft is (composer/draft.ts) and under the same prefix: on this device alone and never sent, past a reload, for one
  * account and the mask that played, with no time limit; the account's sign-out clears it with the reply drafts (`clearDrafts`).
  *
- * Its ways out: an answer says that a play of it landed, the player clears it (the form's Clear, or by emptying what came back), or the sign-out. A play whose answer never came may have landed too. A play
- * on the target does not show which press it came of, so none that turns up there takes these words with it: the draft remembers that a play of it went unanswered (`unheard`), and the form says to look first.
+ * A form keeps them when its play is refused, gets no answer or is caught. Their ways out: an answer says that a play saying the same landed, the player clears them (the form's Clear, or by
+ * emptying what came back), or the sign-out.
  */
 import { castOnPost, cuttable, giftChoices, giftHand, withheld, type CardEffect, type CardRules, type CardTarget, type Gift } from '../../rules/cards.ts';
 import type { Settings } from '../../rules/types.ts';
@@ -27,7 +27,7 @@ export interface LeftForm {
   /** The thread a board card is written in, where the player picked it. */
   readonly thread: ChosenThread | null;
   readonly faceDown: boolean;
-  /** The presses of it that no answer has come for: any may have landed. */
+  /** Written only by the build before presses were kept (data/unanswered.ts): ids nothing knows, so words that have any say to look first. Read and carried, never added to. */
   readonly unheard: readonly string[];
 }
 
@@ -91,6 +91,31 @@ export function writeLeft(key: string, form: LeftForm): boolean {
 
 export function clearLeft(key: string): void {
   try { globalThis.localStorage?.removeItem(key); } catch { /* nothing kept, nothing to clear */ }
+}
+
+/** Keeps `form` under `key`, carrying what an older build marked on the same words; `replaced` where other words stood there and these took their place. */
+export function keepLeft(key: string, form: LeftForm): { readonly kept: boolean; readonly replaced: boolean } {
+  const there = readLeft(key);
+  const same = there !== null && saysOf(there) === saysOf(form);
+  const kept = holds(form) && writeLeft(key, { ...form, unheard: [...new Set([...(same ? there.unheard : []), ...form.unheard])] });
+  return { kept, replaced: kept && !same };
+}
+
+/** The owner's own data on a play's press (data/unanswered.ts): the card, the target as the screen names it, what was filled in (`saysOf`), and the words while no draft holds them. */
+export interface PlayNote { readonly card: string; readonly where: string; readonly says: string; readonly held?: LeftForm }
+
+/** A play saying `says` landed: the draft under `key` that says the same is cleared, unless an unanswered press still carries those words. True where it was. */
+export function clearLanded(key: string, says: string, unanswered: readonly { readonly note: unknown }[]): boolean {
+  const draft = readLeft(key);
+  if (draft === null || saysOf(draft) !== says || unanswered.some((k) => (k.note as PlayNote).says === says)) return false;
+  clearLeft(key);
+  return true;
+}
+
+/** The words a press still holds, made the draft: always where its page closed mid-press (`out`), else only where no draft stands, since what stands was tried after it. */
+export function adoptHeld(key: string, press: { readonly note: unknown; readonly out: boolean }): boolean {
+  const { held } = press.note as PlayNote;
+  return held !== undefined && (press.out || readLeft(key) === null) && writeLeft(key, held);
 }
 
 /** What a choice is measured against: the target and the hand as they are now. */

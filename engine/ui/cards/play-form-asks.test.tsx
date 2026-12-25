@@ -1,0 +1,526 @@
+/**
+ * A card's form whose play got no answer (docs/plans/2026-12-24-one-press-plan.md, Task 4): what it keeps, what the next press does, and what the page
+ * says once it has asked what came of it. The words must never be lost, and a press must never be played twice unwarned.
+ */
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { Act, Answer } from '../data/api.ts';
+import { leftKey, readLeft, writeLeft } from './left-form.ts';
+import { open, page, resetKept, restoreKept, settle, shut, type Form, type Page } from './test-kept.tsx';
+
+vi.setConfig({ testTimeout: 30_000 });
+beforeEach(resetKept);
+afterEach(restoreKept);
+
+const SAFE = "Playing it again is safe: it won't go through twice.";
+const NOANSWER = 'No answer came back for your Note.';
+const KEPT = 'What you filled in is kept.';
+const SECOND = 'That play landed, so playing this makes a second one.';
+const DIDNT = "Your Note didn't go through.";
+const BACK = 'What you filled in last time is back.';
+
+const message = (form: Form) => form.getByRole('textbox', { name: 'Your message' });
+const button = (form: Form) => form.getByRole('button', { name: /^(?:Play as|Set face down)/u });
+const click = async (p: Page, form: Form) => { await waitFor(() => expect(button(form)).toBeEnabled()); await p.user.click(button(form)); await settle(); };
+const dialog = () => screen.getByRole('dialog');
+const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+const notices = () => screen.queryAllByRole('article').map((n) => `${n.querySelector('.kb-toast-line')!.textContent}|${n.querySelector('.kb-toast-detail')?.textContent ?? ''}`);
+const online = async () => { await act(async () => { window.dispatchEvent(new Event('online')); }); await settle(); };
+const plays = async (p: Page, post = p.theirs) => (await p.fake.postPlays([post])).plays.length;
+const key = (p: Page, mask = p.pipe, card = 'note', target = p.theirs) => leftKey(p.me, mask, card, target);
+const draft = (p: Page, k = key(p)) => readLeft(k)?.message ?? null;
+const entries = () => Object.keys(localStorage).filter((k) => k.includes(':press:'));
+
+/** A Note on the other's post with `words`, whose answer is lost; its form stays open. */
+async function lost(went: boolean, words = 'typed words', before?: (p: Page) => Promise<void> | void) {
+  const p = await page();
+  await before?.(p);
+  const form = await open(p, 'note', 'theirs');
+  if (words !== '') await p.user.type(message(form), words);
+  p.fake.seed.loseNextAnswer(went);
+  await click(p, form);
+  await waitFor(() => expect(dialog()).toHaveTextContent(NOANSWER));
+  return { p, form };
+}
+
+/** The next playCard is made at once and its answer held: `give` hands it over. */
+function hold(p: Page) {
+  const real = p.fake.playCard.bind(p.fake) as (...a: unknown[]) => Promise<Answer<Act>>;
+  let give!: () => void;
+  const gate = new Promise<void>((r) => { give = r; });
+  vi.spyOn(p.fake, 'playCard').mockImplementationOnce(((...a: unknown[]) => { const made = real(...a); return gate.then(() => made); }) as never);
+  return async () => { await act(async () => { give(); }); await settle(); };
+}
+
+/** A Note whose form is left while its answer is out, then lost. */
+async function left(went: boolean, words = 'typed words') {
+  const p = await page();
+  const form = await open(p, 'note', 'theirs');
+  if (words !== '') await p.user.type(message(form), words);
+  p.fake.seed.loseNextAnswer(went);
+  const give = hold(p);
+  await click(p, form);
+  await shut(p);
+  await give();
+  return p;
+}
+
+describe('the form that got no answer', () => {
+  test('says so, keeps its words as the draft, follows them, and they are back after it is closed', async () => {
+    const { p, form } = await lost(false);
+    expect(dialog()).toHaveTextContent(`${NOANSWER} ${KEPT} ${SAFE}`);
+    expect(draft(p)).toBe('typed words');
+    await p.user.type(message(form), '!');
+    expect(draft(p)).toBe('typed words!');
+    await shut(p);
+    const next = await open(p, 'note', 'theirs');
+    expect(message(next)).toHaveValue('typed words!');
+    expect(dialog()).toHaveTextContent(`${BACK} ${SAFE}`);
+    expect(dialog()).not.toHaveTextContent(NOANSWER);
+  });
+
+  test('with nothing filled in, a form opened again says there was no answer, without saying anything is kept', async () => {
+    const { p } = await lost(false, '');
+    await shut(p);
+    await open(p, 'note', 'theirs');
+    expect(dialog()).toHaveTextContent(`${NOANSWER} ${SAFE}`);
+    expect(dialog()).not.toHaveTextContent(KEPT);
+  });
+
+  test('the line never stands for another mask', async () => {
+    const { p } = await lost(false);
+    await act(async () => { p.now.player.setHudCharacter(p.lug); });
+    expect(dialog()).not.toHaveTextContent(NOANSWER);
+    expect(dialog()).not.toHaveTextContent(SAFE);
+    await act(async () => { p.now.player.setHudCharacter(p.pipe); });
+    expect(dialog()).toHaveTextContent(NOANSWER);
+  });
+
+  test.each([['the last of the wallet', (p: Page) => { p.fake.seed.wallet(p.me, 25); }], ['the last copy', (p: Page) => { p.fake.seed.cards(p.me, { note: 1 }); }]] as const)(
+    'a play that took %s and landed is settled by pressing again, and plays once', async (_what, seed) => {
+      const { p, form } = await lost(true, 'typed words', async (p) => { seed(p); await act(async () => { await p.now.player.refresh(); }); });
+      await act(async () => { await p.now.player.refresh(); });
+      await click(p, form);
+      await closed();
+      expect(await plays(p)).toBe(1);
+      expect(entries()).toEqual([]);
+      expect(draft(p)).toBeNull();
+    });
+
+  test('a play the wallet no longer covers, and that did not land, says it did not go through and sends nothing', async () => {
+    const { p, form } = await lost(false);
+    p.fake.seed.wallet(p.me, 0);
+    await act(async () => { await p.now.player.refresh(); });
+    const sent = vi.spyOn(p.fake, 'playCard');
+    await click(p, form);
+    expect(dialog()).toHaveTextContent(`${DIDNT} ${KEPT}`);
+    expect(sent).not.toHaveBeenCalled();
+    expect(message(form)).toHaveValue('typed words');
+    expect(draft(p)).toBe('typed words');
+  });
+
+  test('two unanswered presses with the same words, one of which landed: the words stay for the other', async () => {
+    const { p } = await lost(true);
+    await shut(p);
+    const k = entries()[0]!;
+    const entry = JSON.parse(localStorage.getItem(k)!);
+    localStorage.setItem(`${k}-twin`, JSON.stringify({ ...entry, press: { ...entry.press, request: `${entry.press.request}-twin`, at: entry.press.at + 1 }, out: true }));
+    await online();
+    expect(draft(p)).toBe('typed words');
+  });
+
+  test('words changed in another tab are not cleared when the press lands', async () => {
+    const { p } = await lost(true);
+    await shut(p);
+    writeLeft(key(p), { ...readLeft(key(p))!, message: 'other tab words' });
+    await online();
+    expect(draft(p)).toBe('other tab words');
+    expect(notices()).toContain('Your Note went through|');
+  });
+
+  test('switching to set face down after a loss is a change: nothing is set, and it says the play landed', async () => {
+    const p = await page();
+    const form = await open(p, 'note', 'mine');
+    await p.user.type(message(form), 'typed words');
+    p.fake.seed.loseNextAnswer(true);
+    await click(p, form);
+    await p.user.click(form.getByRole('radio', { name: 'Set face down' }).closest('label')!);
+    const set = vi.spyOn(p.fake, 'setCard');
+    await click(p, form);
+    expect(dialog()).toHaveTextContent(SECOND);
+    expect(set).not.toHaveBeenCalled();
+    await click(p, form);
+    expect(set).toHaveBeenCalledTimes(1);
+  });
+
+  test('words typed while the older press is being settled are not taken by the play: it carries what was there at the press, and they stay', async () => {
+    const { p, form } = await lost(false);
+    let give!: () => void;
+    const gate = new Promise<void>((r) => { give = r; });
+    const real = p.fake.settle.bind(p.fake);
+    vi.spyOn(p.fake, 'settle').mockImplementationOnce(async (press) => { await gate; return real(press); });
+    const sent = vi.spyOn(p.fake, 'playCard');
+    await click(p, form);
+    await p.user.type(message(form), ' and more');
+    await act(async () => { give(); });
+    await settle();
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(sent.mock.calls[0]![4]).toBe('typed words');
+    expect(await plays(p)).toBe(1);
+    expect(draft(p)).toBe('typed words and more');
+  });
+
+  test('two older presses, the first found to have come to nothing and the second not answered, the form left meanwhile: the notice is the second\'s, and goes when that one is answered', async () => {
+    const { p, form } = await lost(true);
+    const k = entries()[0]!;
+    const entry = JSON.parse(localStorage.getItem(k)!);
+    await act(async () => {
+      localStorage.setItem(`${k}-twin`, JSON.stringify({ ...entry, press: { ...entry.press, request: `${entry.press.request}-twin`, at: entry.press.at - 1 } }));
+      window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    });
+    let give!: () => void;
+    const gate = new Promise<void>((r) => { give = r; });
+    const real = p.fake.settle.bind(p.fake);
+    const asked = vi.spyOn(p.fake, 'settle')
+      .mockImplementationOnce((press) => real(press))
+      .mockImplementationOnce(async () => { await gate; throw new Error('lost'); });
+    await click(p, form);
+    expect(asked.mock.calls.map(([press]) => press.request)).toEqual([`${entry.press.request}-twin`, entry.press.request]);
+    await shut(p);
+    await act(async () => { give(); });
+    await settle();
+    expect(notices()).toEqual([`No answer came back for your Note|${KEPT} ${SAFE}`]);
+    await online();
+    await waitFor(() => expect(notices()).toEqual(['Your Note went through|']));
+  });
+
+  test('offline, nothing is sent, the refusal says so, and the unanswered words stand', async () => {
+    const { p, form } = await lost(false);
+    vi.spyOn(p.fake, 'settle').mockResolvedValue({ ok: false, error: "You're offline, so this was not sent.", notSent: true });
+    const sent = vi.spyOn(p.fake, 'playCard');
+    await click(p, form);
+    expect(within(dialog()).getByRole('alert')).toHaveTextContent("You're offline, so this was not sent.");
+    expect(dialog()).toHaveTextContent(NOANSWER);
+    expect(sent).not.toHaveBeenCalled();
+    expect(draft(p)).toBe('typed words');
+  });
+
+  test('no answer to the settling either: nothing is sent', async () => {
+    const { p, form } = await lost(false);
+    vi.spyOn(p.fake, 'settle').mockRejectedValue(new Error('lost'));
+    const sent = vi.spyOn(p.fake, 'playCard');
+    await click(p, form);
+    expect(sent).not.toHaveBeenCalled();
+    expect(dialog()).toHaveTextContent(NOANSWER);
+    expect(message(form)).toHaveValue('typed words');
+  });
+
+  test('playing the kept words clears them, and so does Clear', async () => {
+    const { p } = await lost(false);
+    await shut(p);
+    const next = await open(p, 'note', 'theirs');
+    await p.user.click(next.getByRole('button', { name: 'Clear' }));
+    expect(draft(p)).toBeNull();
+    await shut(p);
+    const again = await lostAgain(p);
+    await click(p, again);
+    await closed();
+    expect(draft(p)).toBeNull();
+  });
+});
+
+async function lostAgain(p: Page) {
+  const form = await open(p, 'note', 'theirs');
+  await p.user.type(message(form), 'more words');
+  p.fake.seed.loseNextAnswer(false);
+  await click(p, form);
+  return form;
+}
+
+describe('a refused play', () => {
+  test('keeps its words when the form is closed, and playing them clears them', async () => {
+    const p = await page();
+    const form = await open(p, 'note', 'theirs');
+    await p.user.type(message(form), 'typed words');
+    vi.spyOn(p.fake, 'playCard').mockResolvedValueOnce({ ok: false, error: 'the server says no' });
+    await click(p, form);
+    expect(draft(p)).toBe('typed words');
+    await shut(p);
+    const next = await open(p, 'note', 'theirs');
+    expect(message(next)).toHaveValue('typed words');
+    await click(p, next);
+    await closed();
+    expect(draft(p)).toBeNull();
+  });
+});
+
+describe('when the page asks by itself, with a form open on the press', () => {
+  test('one that landed, unchanged: the form closes as for a play, and the notice says it went through', async () => {
+    const { p } = await lost(true);
+    await online();
+    await closed();
+    await waitFor(() => expect(notices()).toEqual(['Your Note went through|']));
+    expect(screen.getByRole('status', { name: 'Playing a card', hidden: true }).textContent).toMatch(/^Played Note/u);
+    expect(draft(p)).toBeNull();
+    expect(await plays(p)).toBe(1);
+  });
+
+  test('one that landed, the words changed since: it says so, gives no notice, and the next press plays them', async () => {
+    const { p, form } = await lost(true);
+    await p.user.type(message(form), ' and more');
+    await online();
+    expect(dialog()).toHaveTextContent(SECOND);
+    expect(draft(p)).toBe('typed words and more');
+    await click(p, form);
+    await closed();
+    expect(await plays(p)).toBe(2);
+    expect(notices()).toEqual([]);
+  });
+
+  test('one that did not land: it says so, and that the words are kept', async () => {
+    const { p, form } = await lost(false);
+    await online();
+    expect(dialog()).toHaveTextContent(`${DIDNT} ${KEPT}`);
+    expect(dialog()).not.toHaveTextContent(SAFE);
+    expect(message(form)).toHaveValue('typed words');
+    expect(draft(p)).toBe('typed words');
+    await shut(p);
+    expect(notices()).toEqual([]);
+  });
+
+  test('a form left before, opened again: the landed notice takes the unanswered one\'s place', async () => {
+    const p = await left(true);
+    expect(notices()).toEqual([`No answer came back for your Note|${KEPT} ${SAFE}`]);
+    await open(p, 'note', 'theirs');
+    await online();
+    await closed();
+    await waitFor(() => expect(notices()).toEqual(['Your Note went through|']));
+  });
+});
+
+describe('a press another tab settled', () => {
+  const otherTabSettles = async () => { await act(async () => { for (const k of entries()) localStorage.removeItem(k); window.dispatchEvent(new StorageEvent('storage', { key: null })); }); };
+
+  test('is still asked after by the form that showed it, and is not played twice', async () => {
+    const { p, form } = await lost(true);
+    await otherTabSettles();
+    await click(p, form);
+    await closed();
+    expect(await plays(p)).toBe(1);
+  });
+
+  test('with words changed since, says it landed first', async () => {
+    const { p, form } = await lost(true);
+    await otherTabSettles();
+    await p.user.type(message(form), ' and more');
+    await click(p, form);
+    expect(dialog()).toHaveTextContent(SECOND);
+    expect(await plays(p)).toBe(1);
+  });
+});
+
+describe('two forms of one card on one target, the older still being sent when the newer is played', () => {
+  test.each([['had landed', true], ['had not landed', false]] as const)('the older is settled in its own time, when it %s', async (_how, went) => {
+    const p = await page();
+    const first = await open(p, 'note', 'theirs');
+    await p.user.type(message(first), 'older words');
+    p.fake.seed.loseNextAnswer(went);
+    const give = hold(p);
+    await click(p, first);
+    await shut(p);
+    const second = await open(p, 'note', 'theirs');
+    await p.user.type(message(second), 'newer words');
+    const asked = vi.spyOn(p.fake, 'settle');
+    await click(p, second);
+    await closed();
+    expect(asked).not.toHaveBeenCalled();
+    await give();
+    expect(notices()).toEqual([`No answer came back for your Note|${KEPT} ${SAFE}`]);
+    await online();
+    expect(notices()).toEqual([went ? 'Your Note went through|' : `${DIDNT.slice(0, -1)}|${KEPT}`]);
+    expect(await plays(p)).toBe(went ? 2 : 1);
+    expect(draft(p)).toBe(went ? null : 'older words');
+  });
+});
+
+describe('two presses with other words, the newer given up on first', () => {
+  test.each([['had landed', true], ['had not landed', false]] as const)('the older one, which %s, takes nothing of the newer words', async (_how, went) => {
+    const p = await page();
+    const first = await open(p, 'note', 'theirs');
+    await p.user.type(message(first), 'older words');
+    p.fake.seed.loseNextAnswer(went);
+    const give = hold(p);
+    await click(p, first);
+    await shut(p);
+    const second = await open(p, 'note', 'theirs');
+    await p.user.type(message(second), 'newer words');
+    p.fake.seed.loseNextAnswer(false);
+    await click(p, second);
+    await shut(p);
+    await give();
+    expect(draft(p)).toBe('newer words');
+    await online();
+    await online();
+    expect(draft(p)).toBe('newer words');
+  });
+
+  test('the older words come back where nothing newer stands in their place', async () => {
+    const p = await page();
+    const first = await open(p, 'note', 'theirs');
+    await p.user.type(message(first), 'older words');
+    p.fake.seed.loseNextAnswer(false);
+    const give = hold(p);
+    await click(p, first);
+    await shut(p);
+    const second = await open(p, 'note', 'theirs');
+    await p.user.type(message(second), 'newer words');
+    await click(p, second);
+    await closed();
+    await give();
+    await online();
+    expect(draft(p)).toBe('older words');
+  });
+});
+
+describe('a card that replies, caught by a trap, found by settling', () => {
+  async function caughtLost(p: Page) {
+    const real = p.fake.settle.bind(p.fake);
+    vi.spyOn(p.fake, 'settle').mockImplementation(async (press) => {
+      const a = await real(press);
+      if (!a.ok || a.value.did !== 'landed') return a;
+      const act = a.value.value as Act;
+      return { ok: true, value: { did: 'landed', value: { ...act, payload: { ...act.payload, caught: 'a-set' } } } };
+    });
+    const form = await open(p, 'cutter', 'theirs');
+    await p.user.type(form.getByRole('textbox', { name: 'Your reply' }), 'Excuse me.');
+    p.fake.seed.loseNextAnswer(true);
+    return form;
+  }
+
+  test('with the form open, says a trap caught it and keeps the reply', async () => {
+    const p = await page();
+    const form = await caughtLost(p);
+    await p.user.click(form.getByRole('button', { name: 'Play as Pipewrench' }));
+    await settle();
+    await online();
+    expect(dialog()).toHaveTextContent('Your reply was not posted.');
+    expect(readLeft(key(p, p.pipe, 'cutter'))?.reply).toBe('Excuse me.');
+  });
+
+  test('with the form left, the notice says a trap caught it, and the reply is kept', async () => {
+    const p = await page();
+    const form = await caughtLost(p);
+    const give = hold(p);
+    await p.user.click(form.getByRole('button', { name: 'Play as Pipewrench' }));
+    await shut(p);
+    await give();
+    await online();
+    expect(notices()).toEqual(['Your Cutter was caught by a trap|It did nothing, and it cost you the card. Your reply was not posted, but what you filled in is kept.']);
+    expect(readLeft(key(p, p.pipe, 'cutter'))?.reply).toBe('Excuse me.');
+  });
+});
+
+describe('a page reloaded mid-press', () => {
+  async function midPress(went: boolean, age: number) {
+    const p = await page();
+    const form = await open(p, 'note', 'theirs');
+    await p.user.type(message(form), 'typed words');
+    const real = p.fake.playCard.bind(p.fake) as (...a: unknown[]) => Promise<Answer<Act>>;
+    p.fake.seed.loseNextAnswer(went);
+    vi.spyOn(p.fake, 'playCard').mockImplementationOnce(((...a: unknown[]) => { void real(...a); return new Promise(() => {}); }) as never);
+    await click(p, form);
+    for (const k of entries()) {
+      const entry = JSON.parse(localStorage.getItem(k)!);
+      localStorage.setItem(k, JSON.stringify({ ...entry, press: { ...entry.press, at: entry.press.at - age } }));
+    }
+    expect(draft(p)).toBeNull();
+    await p.reload();
+    await settle();
+    return p;
+  }
+
+  test.each([['had landed', true], ['had not landed', false]] as const)('a form opened at once has the words back, and says playing again is safe (%s)', async (_how, went) => {
+    const p = await midPress(went, 0);
+    const form = await open(p, 'note', 'theirs');
+    expect(message(form)).toHaveValue('typed words');
+    expect(dialog()).toHaveTextContent(`${BACK} ${SAFE}`);
+    await click(p, form);
+    await closed();
+    expect(await plays(p)).toBe(1);
+    expect(draft(p)).toBeNull();
+  });
+
+  test.each([['had landed', true, 'Your Note went through|'], ['had not landed', false, `Your Note didn't go through|${KEPT}`]] as const)(
+    'the page asks and a notice says what came of it (%s)', async (_how, went, said) => {
+      const p = await midPress(went, 60_000);
+      await waitFor(() => expect(notices()).toEqual([said]));
+      expect(draft(p)).toBe(went ? null : 'typed words');
+    });
+});
+
+describe('words kept by the build before', () => {
+  test('still say to look first, and go when a play of them lands', async () => {
+    const p = await page();
+    writeLeft(key(p), { message: 'old words', reply: '', gift: null, when: { says: '', passage: '', mode: 'anyone', who: [] }, thread: null, faceDown: false, unheard: ['0.5'] });
+    const form = await open(p, 'note', 'theirs');
+    expect(dialog()).toHaveTextContent(`${BACK} Look on Gloomba's post #1 first: that play may have landed.`);
+    await click(p, form);
+    await closed();
+    expect(draft(p)).toBeNull();
+  });
+});
+
+describe('a notice that says the words are kept', () => {
+  test('stops saying it when they are cleared or played in another tab', async () => {
+    const p = await left(false);
+    expect(notices()).toEqual([`No answer came back for your Note|${KEPT} ${SAFE}`]);
+    await act(async () => { localStorage.removeItem(key(p)); window.dispatchEvent(new StorageEvent('storage', { key: key(p), newValue: null })); });
+    expect(notices()).toEqual([`No answer came back for your Note|${SAFE}`]);
+  });
+});
+
+describe('the account changes while the page waits', () => {
+  test.each([true, false])('for the press itself, gone through %s: nothing is told or written for either account', async (went) => {
+    const p = await page();
+    const form = await open(p, 'note', 'theirs');
+    await p.user.type(message(form), 'typed words');
+    p.fake.seed.loseNextAnswer(went);
+    const give = hold(p);
+    await click(p, form);
+    await act(async () => { p.fake.signInAs(p.fake.seed.account('third')); });
+    await give();
+    expect(notices()).toEqual([]);
+    /* The change of account dropped the old one's drafts and presses; the late answer brings none back. */
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('kb-draft:'))).toEqual([]);
+  });
+
+  test('for a settling a press asked for: nothing is sent, told or kept', async () => {
+    const { p, form } = await lost(true);
+    let give!: () => void;
+    const gate = new Promise<void>((r) => { give = r; });
+    const real = p.fake.settle.bind(p.fake);
+    vi.spyOn(p.fake, 'settle').mockImplementationOnce(async (press) => { await gate; return real(press); });
+    const sent = vi.spyOn(p.fake, 'playCard');
+    await click(p, form);
+    await act(async () => { p.fake.signInAs(p.fake.seed.account('third')); });
+    await act(async () => { give(); });
+    await settle();
+    expect(sent).not.toHaveBeenCalled();
+    expect(notices()).toEqual([]);
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('kb-draft:'))).toEqual([]);
+  });
+
+  test('for a settling the page asked for: nothing is told or kept', async () => {
+    const p = await left(false);
+    let give!: () => void;
+    const gate = new Promise<void>((r) => { give = r; });
+    const real = p.fake.settle.bind(p.fake);
+    vi.spyOn(p.fake, 'settle').mockImplementationOnce(async (press) => { await gate; return real(press); });
+    await online();
+    await act(async () => { p.fake.signInAs(p.fake.seed.account('third')); });
+    await act(async () => { give(); });
+    await settle();
+    expect(notices()).toEqual([]);
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('kb-draft:'))).toEqual([]);
+  });
+});

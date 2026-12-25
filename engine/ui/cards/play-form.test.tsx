@@ -300,60 +300,40 @@ describe('the play form', () => {
     expect(played).not.toHaveBeenCalled();
   });
 
-  test('a lost answer that did not go through is looked for, then offered again', async () => {
+  const SAFE = "Playing it again is safe: it won't go through twice.";
+  test('a lost answer that did not go through: nothing is sent until the player presses, and that press plays once', async () => {
     const user = userEvent.setup();
     const w = world();
     await open(w);
-    const lost = vi.spyOn(w.fake, 'playCard').mockResolvedValueOnce({ ok: false, error: LOST_ANSWER, uncertain: true });
-    const rows = vi.spyOn(w.fake, 'myCards');
+    w.fake.seed.loseNextAnswer(false);
+    const sent = vi.spyOn(w.fake, 'playCard');
     const form = await playHere(user, 2);
-    const before = rows.mock.calls.length;
     await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
-    const words = await within(form).findByRole('alert');
-    expect(words).toHaveTextContent(sentence(LOST_ANSWER, []));
-    expect(words).toHaveTextContent('Your play is not on the post yet.');
-    expect(rows.mock.calls.length).toBeGreaterThan(before);
-    /* Never a blind resend: it waits for the player, who presses what the button now says. */
-    expect(lost).toHaveBeenCalledTimes(1);
-    await user.click(within(form).getByRole('button', { name: 'Play again anyway' }));
+    await waitFor(() => expect(form).toHaveTextContent(SAFE));
+    /* Never a blind resend: it waits for the player. */
+    expect(sent).toHaveBeenCalledTimes(1);
+    await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(lost).toHaveBeenCalledTimes(2);
+    expect(sent).toHaveBeenCalledTimes(2);
     expect((await w.fake.postPlays([w.ids[1]!])).plays).toHaveLength(1);
   });
 
-  test('a lost answer whose look fails too says the post could not be checked, not that the play is absent', async () => {
+  test('a lost answer for a play that did go through: pressing again draws it on the post, closes and says it was played', async () => {
     const user = userEvent.setup();
     const w = world();
     await open(w);
-    vi.spyOn(w.fake, 'playCard').mockResolvedValueOnce({ ok: false, error: LOST_ANSWER, uncertain: true });
+    w.fake.seed.loseNextAnswer(true);
+    const sent = vi.spyOn(w.fake, 'playCard');
     const form = await playHere(user, 2);
-    vi.spyOn(w.fake, 'postPlays').mockRejectedValue(new Error('offline'));
     await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
-    const words = await within(form).findByRole('alert');
-    expect(words).toHaveTextContent('The post could not be checked for it.');
-    expect(words).not.toHaveTextContent('is not on the post yet');
-    expect(within(form).getByRole('button', { name: 'Play again anyway' })).toBeInTheDocument();
-  });
-
-  test('a lost answer for a play that did go through: it is drawn on the post, and the form closes on the notice that says to look there', async () => {
-    const user = userEvent.setup();
-    const w = world();
-    await open(w);
-    const real = w.fake.playCard.bind(w.fake);
-    const lost = vi.spyOn(w.fake, 'playCard').mockImplementationOnce(async (...args) => {
-      await real(...args);
-      return { ok: false, error: LOST_ANSWER, uncertain: true };
-    });
-    const form = await playHere(user, 2);
+    await waitFor(() => expect(form).toHaveTextContent(SAFE));
     await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(lost).toHaveBeenCalledTimes(1);
+    expect(sent).toHaveBeenCalledTimes(1);
     expect((await w.fake.postPlays([w.ids[1]!])).plays).toHaveLength(1);
     expect(await within(post(2)).findByRole('button', { name: /^Whoops!, 1 play, .* Opens the cards on this post\.$/u })).toBeInTheDocument();
     await waitFor(() => expect(handButton()).toHaveAccessibleName('Hand, 2 postcards'));
-    /* The play found may be another press's (#2584), so it is not said to be this one. */
-    expect(screen.getByRole('article', { name: /No answer came back for your Whoops!/u })).toHaveTextContent('first: that play may have landed.');
-    expect(screen.getByRole('status', { name: 'Playing a card', hidden: true })).not.toHaveTextContent(/^Played/u);
+    expect(screen.getByRole('status', { name: 'Playing a card', hidden: true })).toHaveTextContent(/^Played Whoops!/u);
     await act(async () => {});
   });
 });

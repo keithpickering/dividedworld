@@ -100,11 +100,14 @@ async function open(w: World, key: string, on: Id, more: Partial<PlayTarget> = {
   const Host = () => {
     const [here, setHere] = useState(true);
     /* What was kept is the mask's, read as the form opens: like the page, it opens once the mask is known. */
-    const known = usePlayer().hudCharacter !== null;
+    const [known, setKnown] = useState(false);
+    const hud = usePlayer().hudCharacter !== null;
+    /* Once: a test that signs in as another to edit the post does not take the form down. */
+    if (hud && !known) setKnown(true);
     leave = () => act(() => setHere(false));
     return (
       <PresenceContext.Provider value={here ? null : { id: 'form', isPresent: false, register: () => () => {}, onExitComplete: () => {} }}>
-        {known && <PlayForm card={key} target={target} faceDown={faceDown} onClose={onClose} onPlayed={onPlayed} onUntold={(_failure, _key, held) => keep(held)} />}
+        {known && <PlayForm card={key} target={target} faceDown={faceDown} onClose={onClose} onPlayed={onPlayed} onUntold={(_failure, key) => keep(readLeft(key))} />}
       </PresenceContext.Provider>
     );
   };
@@ -200,19 +203,17 @@ describe('a play that goes through: the form shows to its last frame what it sho
     expect(points).not.toHaveBeenCalled();
   });
 
-  test('a play whose answer was lost, found on the post by the read after it', async () => {
+  test('a play whose answer was lost after it landed: the form stays, reads nothing, and says playing again is safe', async () => {
     const w = world();
     const { dialog, button, onPlayed, onClose, user } = await open(w, 'tap', w.theirs);
-    const real = w.fake.playCard.bind(w.fake);
-    vi.spyOn(w.fake, 'playCard').mockImplementationOnce(async (...args) => { await real(...args); throw new Error('lost'); });
-    const pressed = drawn(dialog);
-    const stop = watch(dialog);
+    const read = vi.spyOn(w.fake, 'postPlays');
+    w.fake.seed.loseNextAnswer(true);
     await user.click(button);
-    /* It closes as one that may not have landed (#2584). */
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(dialog).toHaveTextContent("Playing it again is safe: it won't go through twice."));
+    expect(read).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
     expect(onPlayed).not.toHaveBeenCalled();
-    await act(async () => {});
-    expectStill(stop(), pressed);
+    expect(button).toBeEnabled();
   });
 
   test('the same, for a form already left: it is still as it goes, and asks for no second close', async () => {
@@ -220,7 +221,7 @@ describe('a play that goes through: the form shows to its last frame what it sho
     const { dialog, button, onPlayed, onClose, leave, user } = await open(w, 'tap', w.theirs);
     const real = w.fake.playCard.bind(w.fake);
     let lose!: () => void;
-    vi.spyOn(w.fake, 'playCard').mockImplementationOnce(async (...args) => { await new Promise<void>((go) => { lose = go; }); await real(...args); throw new Error('lost'); });
+    vi.spyOn(w.fake, 'playCard').mockImplementationOnce((...args) => { w.fake.seed.loseNextAnswer(true); const made = real(...args); return new Promise<void>((go) => { lose = go; }).then(() => made); });
     const pressed = drawn(dialog);
     const stop = watch(dialog);
     await user.click(button);
@@ -253,7 +254,7 @@ describe('a play that goes through: the form shows to its last frame what it sho
     /* A present that can no longer be given, and nothing else. */
     expect(writeLeft(key, { message: '', reply: '', gift: { kind: 'card', card: 'gone', config: {}, how: 'spring' }, when: noConditions, thread: null, faceDown: false, unheard: [] })).toBe(true);
     const kept: string[] = [];
-    const { dialog, button, leave, user } = await open(w, 'note', w.theirs, {}, false, createPlays(), (left) => { if (left) { writeLeft(key, left); kept.push(left.message); } });
+    const { dialog, button, leave, user } = await open(w, 'note', w.theirs, {}, false, createPlays(), (left) => { if (left) kept.push(left.message); });
     expect(readLeft(key)).toBeNull();
     await user.type(within(dialog).getByRole('textbox', { name: 'Your message' }), 'brand new words');
     let lose!: () => void;
@@ -355,19 +356,14 @@ describe('while the play\'s answer is out the form holds still, and a refusal ha
     expect(await within(dialog).findByRole('radio', { name: /^Edit of /u })).toBeInTheDocument();
   });
 
-  test('an answer that never came, for a play that is not on the post: the form reads the post and can be played again', async () => {
+  test('an answer that never came, for a play that is not on the post: the form lets go and can be played again', async () => {
     const w = world();
     const { dialog, button, user } = await open(w, 'tap', w.theirs);
-    const { give, sent } = hold(w);
+    w.fake.seed.loseNextAnswer(false);
     await user.click(button);
-    await waitFor(() => expect(sent).toHaveBeenCalled());
-    w.fake.seed.card(w.gloomba, w.theirs, 'note', { message: '' });
-    await act(async () => { give(new Error('lost')); });
-    const again = await within(dialog).findByRole('button', { name: 'Play again anyway' });
-    /* The note that landed meanwhile is in the price: 0.25 and 0.10 for it. */
-    await waitFor(() => expect(dialog).toHaveTextContent('To pay now0.35'));
-    expect(again).toBeEnabled();
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Your play is not on the post yet.');
+    await waitFor(() => expect(dialog).toHaveTextContent('No answer came back for your Tap.'));
+    expect(button).toBeEnabled();
+    expect(button).toHaveAccessibleName('Play as Pipewrench');
   });
 
   test('a caught cast, whose form stays: it reads the wallet and the post again, and can be left', async () => {
