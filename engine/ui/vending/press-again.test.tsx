@@ -256,6 +256,32 @@ describe('pressed again after what it cost or held changed', () => {
     expect(await balance(m)).toBe(462);
   });
 
+  test('a purchase pressed again in another tab, where this one could not ask after the first: what is said last is that it went through', async () => {
+    const { m, tab } = await besideAnother(false);
+    const whoops = (await m.fake.machine()).find((s) => 'card' in s.item && s.item.card === 'whoops')!;
+    vi.spyOn(tab.page, 'settle').mockResolvedValueOnce({ ok: false, error: 'lost', uncertain: true });
+    await tab.learns();
+    await tab.pressesAgain(() => m.fake.buyCard(whoops));
+    await act(async () => { await new Promise((r) => { setTimeout(r, 5_500); }); });
+    expect(document.body).toHaveTextContent(wentThrough('Whoops! purchase'));
+    expect(document.body).not.toHaveTextContent(didNotGo('Whoops! purchase'));
+  }, 15_000);
+
+  test('a purchase that came to nothing, pressed again in another tab with no answer: this one says trying again is safe, and pressing charges once', async () => {
+    const { m, tab, buys } = await besideAnother(false);
+    const whoops = (await m.fake.machine()).find((s) => 'card' in s.item && s.item.card === 'whoops')!;
+    await tab.learns();
+    await has(didNotGo('Whoops! purchase'));
+    m.fake.seed.loseNextAnswer(true);
+    await tab.pressesAgain(() => m.fake.buyCard(whoops));
+    await has(SAFE_AGAIN);
+    expect(document.body).not.toHaveTextContent(didNotGo('Whoops! purchase'));
+    await press(m, 'Whoops!');
+    await has('Whoops! is in your hand.');
+    expect(buys).not.toHaveBeenCalled();
+    expect(await balance(m)).toBe(462);
+  });
+
   test('a purchase made here that another tab learned of first is said here at once', async () => {
     const m = await lost(true);
     const [key] = Object.entries(localStorage).find(([k]) => k.includes(':press:'))!;

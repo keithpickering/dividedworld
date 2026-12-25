@@ -15,7 +15,7 @@ import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject } fr
 import { fillOffer, matches, picksProblem, type Holdings, type Pick, type WantLine } from '../../rules/trades.ts';
 import { useKayfa } from '../context.tsx';
 import type { Answer, OfferTaken, TradeOffer } from '../data/api.ts';
-import { didNotGo, SAFE_AGAIN } from '../once-words.ts';
+import { didNotGo, SAFE_AGAIN, standing } from '../once-words.ts';
 import { endOf, useOnce, useWaiting, type Earlier } from '../useOnce.ts';
 import { GlassButton } from '../glass/Button.tsx';
 import { FormFoot } from '../glass/FormFoot.tsx';
@@ -168,7 +168,7 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, heard, returnFocusT
     heard.current = (came) => told.current(came);
     return () => { heard.current = null; };
   }, [heard]);
-  const line = refusal ?? (waiting && !busy ? SAFE_AGAIN : null);
+  const line = standing(refusal, waiting, 'trade') ?? (waiting && !busy ? SAFE_AGAIN : null);
 
   const asked = wantLines(offer.want, names);
   const gets = shownLines(offer.give, names);

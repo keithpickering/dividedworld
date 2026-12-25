@@ -14,3 +14,5 @@ export const didNotGo = (what: string): string => `Your ${what} didn't go throug
 export const SECOND_OFFER = 'That offer was posted, so posting this makes a second one.';
 export const SECOND_DRAWING = 'That drawing was posted, so posting this makes a second one.';
 export const SECOND_GIFT = 'That gift went through, so giving this makes a second one.';
+/** What stands of a line: "didn't go through" is of an older press while a newer one of the same thing has no answer, so the line about that one shows instead. */
+export const standing = (said: string | null, waiting: boolean, what: string): string | null => (waiting && said === didNotGo(what) ? null : said);

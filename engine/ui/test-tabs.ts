@@ -27,14 +27,14 @@ export function secondTab(first: Fake, me: Id) {
     loses: async () => { await act(settled); localStorage.setItem(key, raw); await written(key, raw); },
     /** The first tab learns what came of it and takes it off the device. */
     learns: async () => { await store.settle(me, kept); await written(key); },
-    /** The first tab makes the same press again, and is answered: the second hears of it only once it is over, as a tab in the background may. */
+    /** The first tab makes the same press again, and is answered or not: the second hears of it only once it is over, as a tab in the background may. */
     pressesAgain: async (send: () => Promise<Answer<unknown>>) => {
       const made = store.make(me, { kind: kept.kind, about: kept.about, said: kept.said, note: kept.note }, send);
       const [now, value] = Object.entries(localStorage).find(([k]) => ofPress(k)) as [string, string];
-      const { answer } = await made;
-      if (!answer.ok) throw new Error(answer.error);
+      await made;
+      const left = localStorage.getItem(now);
       await written(now, value);
-      await written(now);
+      await written(now, left);
     },
   };
 }

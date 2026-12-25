@@ -199,6 +199,15 @@ describe('a gift with no answer', () => {
     expect(await balance(w)).toBe(175);
   });
 
+  test('given again in another tab with no answer once the first came to nothing: this one says trying again is safe', async () => {
+    const { w, tab } = await besideAnother(false);
+    await tab.learns();
+    await says(didNotGo('gift'));
+    w.fake.seed.loseNextAnswer(true);
+    await tab.pressesAgain(() => w.fake.donate(w.giver, w.drive, 25));
+    await says(SAFE_AGAIN);
+  });
+
   test('another tab learned had landed, while this one cannot ask: the line stays, and pressing here gives nothing more', async () => {
     const { w, tab, donate } = await besideAnother(true);
     vi.spyOn(tab.page, 'settle').mockResolvedValueOnce({ ok: false, error: 'lost', uncertain: true });

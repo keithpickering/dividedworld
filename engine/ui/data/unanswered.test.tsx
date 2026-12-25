@@ -348,6 +348,26 @@ describe('two tabs', () => {
     }
   });
 
+  it('two of one thing are asked after oldest first, though the older one was just asked after; another thing does not wait', async () => {
+    const w = world();
+    const { got, hear } = heard();
+    const { settle } = spy(w.fake);
+    presses(w.fake).on(w.me);
+    presses(w.fake).listen('reply', hear);
+    await lose(w, false, 'first');
+    settle.mockResolvedValueOnce(lost);
+    presses(w.fake).ask(w.me);
+    await tick();
+    expect(settle).toHaveBeenCalledTimes(1);
+    await lose(w, true, 'second');
+    await lose(w, true, 'elsewhere', w.fake, 'other');
+    presses(w.fake).ask(w.me);
+    await tick(1_000);
+    expect(got.map((o) => o.kept.said)).toEqual(['elsewhere']);
+    await tick(5_000);
+    expect(got.map((o) => [o.kept.said, o.came])).toEqual([['elsewhere', 'landed'], ['first', 'nothing'], ['second', 'landed']]);
+  });
+
   it('one that is held here goes with the account at a sign-out', async () => {
     const w = world();
     const kept = await lose(w, false);

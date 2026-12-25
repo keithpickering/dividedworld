@@ -283,6 +283,16 @@ describe('an offer another tab posted with no answer, with the same one made up 
     expect(await open(p)).toBe(1);
   });
 
+  test('posted again there with no answer once the first came to nothing: this one says trying again is safe', async () => {
+    const { p, tab } = await besideAnother(false);
+    await tab.learns();
+    await has(didNotGo('offer'));
+    p.fake.seed.loseNextAnswer(true);
+    await tab.pressesAgain(() => p.fake.postOffer([card1('whoops')], [wantCard('stick', 1)]));
+    await has(SAFE_AGAIN);
+    expect(document.body).not.toHaveTextContent(didNotGo('offer'));
+  });
+
   test('learned there to have landed while this one cannot ask: the line stays, and pressing here posts no second one', async () => {
     const { p, d, tab, posts } = await besideAnother(true);
     vi.spyOn(tab.page, 'settle').mockResolvedValueOnce({ ok: false, error: 'lost', uncertain: true });
@@ -340,6 +350,21 @@ describe('an offer taken with no answer', () => {
     await takeIt(again);
     await has(TOOK);
     expect(await held(p)).toEqual({ whoops: 2 });
+  });
+
+  test('taken again in another tab with no answer once the first came to nothing: this one says trying again is safe', async () => {
+    const { p, id } = await lostTake(false);
+    const tab = secondTab(p.fake, p.ana);
+    show(p, tab.page);
+    await openTake();
+    await tab.loses();
+    await has(SAFE_AGAIN);
+    await tab.learns();
+    await has(didNotGo('trade'));
+    p.fake.seed.loseNextAnswer(true);
+    await tab.pressesAgain(() => p.fake.takeOffer(id, [[{ item: 'card', card: 'stick', n: 1 }]]));
+    await has(SAFE_AGAIN);
+    expect(document.body).not.toHaveTextContent(didNotGo('trade'));
   });
 
   test('a take that answers after its dialog closed leaves a newer dialog open', async () => {

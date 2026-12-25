@@ -6,7 +6,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Donated, Id } from '../data/api.ts';
-import { didNotGo, SAFE_AGAIN, SECOND_GIFT, wentThrough } from '../once-words.ts';
+import { didNotGo, SAFE_AGAIN, SECOND_GIFT, standing, wentThrough } from '../once-words.ts';
 import { usePlayer } from '../player.tsx';
 import { useHeard, useOnce, useWaitingOn, type Earlier } from '../useOnce.ts';
 import { driveStore, giftOf, type PlayedDrive } from './drives.ts';
@@ -85,7 +85,7 @@ export function useGifts(drives: readonly PlayedDrive[], staged: boolean): { rea
   const lines: GiftLines | undefined = staged ? undefined : {
     account, clear, draws,
     waiting: (drive) => waits.includes(drive),
-    news: (drive) => { const n = news.get(drive); return n !== undefined && n.account === account ? n.text : null; },
+    news: (drive) => { const n = news.get(drive); return n !== undefined && n.account === account ? standing(n.text, waits.includes(drive), 'gift') : null; },
   };
   const hearing = staged ? null : drives.filter((d) => (drawn.get(d.id) ?? 0) > 0).map((d) => <HearGift key={d.id} drive={d.id} heard={heard} />);
   return { give, lines, hearing };

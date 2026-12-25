@@ -58,7 +58,7 @@ import { signInHref } from '../account/next.ts';
 import { useKayfa } from '../context.tsx';
 import type { InstanceUi } from '../types.ts';
 import type { Answer, BoardName, Bought, Id, Opened, Slot, SlotMove } from '../data/api.ts';
-import { didNotGo, SAFE_AGAIN, wentThrough } from '../once-words.ts';
+import { didNotGo, SAFE_AGAIN, standing, wentThrough } from '../once-words.ts';
 import { useHeard, useOnce, useWaitingOn, type Earlier } from '../useOnce.ts';
 import { backHref, boardPlace } from '../glass/back.ts';
 import { GlassButton } from '../glass/Button.tsx';
@@ -204,7 +204,7 @@ interface Opening {
 }
 
 /** An earlier purchase as its outcome names it: what was bought is kept with the press, since its slot may be gone or not read yet. */
-const purchaseOf = (e: Earlier): string => (typeof e.note === 'string' ? `${e.note} purchase` : 'purchase');
+const purchaseOf = (e: Pick<Earlier, 'note'>): string => (typeof e.note === 'string' ? `${e.note} purchase` : 'purchase');
 
 /** What the screen holds, with the account it was held for. */
 interface Kept {
@@ -580,7 +580,8 @@ export function Vending() {
   });
 
   /* A press with no answer is said as long as it is kept, so the line is there again after the screen is left and opened. */
-  const line: Outcome | null = outcome ?? (waiting && !busy ? { tone: 'refusal', text: SAFE_AGAIN } : null);
+  const older = outcome !== null && unanswered.some((k) => standing(outcome.text, true, purchaseOf(k)) === null);
+  const line: Outcome | null = (older ? null : outcome) ?? (waiting && !busy ? { tone: 'refusal', text: SAFE_AGAIN } : null);
 
   if (!player.sessionKnown || (player.session.signedIn && !player.loaded)) return <div className="kb-vending" aria-busy="true" />;
   if (!player.session.signedIn) {

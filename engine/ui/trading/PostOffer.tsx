@@ -18,7 +18,7 @@ import { ALIGNMENTS } from '../../rules/types.ts';
 import { alignmentTag, playWord, rarityName } from '../cards/faces.ts';
 import { useKayfa } from '../context.tsx';
 import type { Answer, OfferPosted } from '../data/api.ts';
-import { didNotGo, SAFE_AGAIN, SECOND_OFFER } from '../once-words.ts';
+import { didNotGo, SAFE_AGAIN, SECOND_OFFER, standing } from '../once-words.ts';
 import { endOf, useOnce, useWaiting, type Earlier } from '../useOnce.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { FormFoot } from '../glass/FormFoot.tsx';
@@ -247,7 +247,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, onMoved, heard, r
     heard.current = (came) => told.current(came);
     return () => { heard.current = null; };
   }, [heard]);
-  const line = refusal ?? (waiting && !busy ? SAFE_AGAIN : null);
+  const line = standing(refusal, waiting, 'offer') ?? (waiting && !busy ? SAFE_AGAIN : null);
 
   const cardOptions = instance.cards.filter((c) => names.catalog.cards.includes(c.key));
   const artOf = (d: Draft): Art | null => (d.mode === 'group'

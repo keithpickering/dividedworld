@@ -277,7 +277,12 @@ function createPresses(api: KayfaApi): Presses {
       const request = next.press.request;
       asking.wanted.delete(request);
       const free = (last.get(`${account} ${request}`) ?? -Infinity) + AGAIN_MS;
-      if (clock() < free) { asking.later.set(request, free); continue; }
+      if (clock() < free) {
+        /* The newer ones of the same thing wait with it: what is told last is what came of the last press. */
+        asking.later.set(request, free);
+        for (const k of listened(account)) if (thingOf(k) === thingOf(next) && asking.wanted.delete(k.press.request)) asking.later.set(k.press.request, free);
+        continue;
+      }
       const events = asking.events;
       const answer = await settle(account, next, true);
       if (!answer.ok && (answer.uncertain || answer.notSent) && events === asking.events) asking.wanted.clear();
