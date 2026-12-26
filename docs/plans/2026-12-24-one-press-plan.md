@@ -205,6 +205,9 @@ Spec:
 - (Settled by the design session on 2026-12-25.) Words typed while a press is out are kept when it lands. An edit, a spun thread and a started thread keep their form open and say their line after a change; a reply keeps them in the box and says nothing.
 - (Settled by the design session on 2026-12-25.) An apology says `No answer came back. Your apology is kept. Sending it again is safe: it won't post twice.` and `Your apology didn't go through. It is kept.` After a change, where the first landed:
   `That apology was posted. What you filled in is kept.`, with the button off, since a move takes no second apology while one waits.
+- (Approved by the owner on 2026-12-26, with the apology's three above.) The start form with another character in the HUD says `now posting as Zed. This was started as Pipewrench. Press the button to confirm, then start, or switch back in the HUD.`,
+  or `This was started as another character.` where the player no longer has the first, and its button says `Confirm posting as Zed`. A press with no answer whose box was emptied says `No answer came back.` alone.
+  The notice's link says `Go to the post`, `Go to the thread`, `Open My log`, or `Go to` and the page's name.
 
 Acceptance: engine/ui/composer/once-reply.acceptance.test.tsx
 
