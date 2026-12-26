@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle } from './handler.ts';
 import { AT_ONCE, CALLS_END_MS } from './core.ts';
-import { workerAge } from '../_shared/worker.ts';
 import { afterTheAnswer } from '../_shared/after.ts';
 import { KEY, TIERS, fakeDeps, post } from '../_shared/handler-test-kit.ts';
 
@@ -40,14 +39,13 @@ test('write: the answer comes at once, however long the run takes: pg_net sends 
 
 test('write: a good request claims on deps.db and builds its models from deps with the database\'s tiers', async () => {
   // A worker that has been up a while: its calls end by its own age, not by the request's.
-  await new Promise((done) => setTimeout(done, 50));
+  const age = 50_000;
   const begun = Date.now();
-  const before = workerAge();
   const e = edge();
   const d = fakeDeps((fn) => {
     if (fn === 'claim_card_writes') return [];
     throw new Error(`the fake database has no ${fn}`);
-  }, { after: e.after });
+  }, { after: e.after, workerAge: () => age });
   await handle(post({}), d.deps);
   await e.done();
   assert.equal(d.dbs.length, 2, "the run's client, then the heartbeat's");
@@ -59,8 +57,7 @@ test('write: a good request claims on deps.db and builds its models from deps wi
   assert.deepEqual(d.built[0]!.options.tiers, TIERS);
   assert.equal(d.built[0]!.options.fetch, d.deps.fetch, 'the adapters call through deps.fetch');
   const { deadline } = d.built[0]!.options;
-  assert.ok(deadline <= Date.now() + CALLS_END_MS - before && deadline >= begun + CALLS_END_MS - workerAge() - 1, 'every call ends inside the worker\'s life, counted from its start');
-  assert.ok(deadline < begun + CALLS_END_MS, 'and not from the request\'s');
+  assert.ok(deadline >= begun + CALLS_END_MS - age && deadline <= Date.now() + CALLS_END_MS - age, 'every call ends inside the worker\'s life, counted from its start and not from the request\'s');
   assert.ok(d.calls.some((c) => c.fn === 'claim_card_writes' && c.args.most === AT_ONCE && c.args.at_once === AT_ONCE), 'no more is claimed than are worked at once');
 });
 

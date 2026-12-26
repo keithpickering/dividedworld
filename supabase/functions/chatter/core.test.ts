@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cronMinutes, decideOptions, POOL_DEADLINE_MS, runChatter } from './core.ts';
-import { handle } from './handler.ts';
+import { handle as deployed } from './handler.ts';
 import { CHATTER_TOKENS, CHATTER_WORDS_MOST } from '../../../engine/system/chatter.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent, OUT_OF_TIME, PromptTooLong, SchemaRefused, models as realModels } from '../_shared/models/index.ts';
 import { ProviderRefusal } from '../_shared/models/transport.ts';
-import { VARS, fakeDeps, hangingProvider, post } from '../_shared/handler-test-kit.ts';
+import { VARS, fakeDeps, hangingProvider, post, ran } from '../_shared/handler-test-kit.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
@@ -19,6 +19,9 @@ import { staffOffers } from '../../../engine/rules/cards.ts';
 import { instanceProblems } from '../../../engine/rules/instance.ts';
 import { laughTrack as laughTrackRules } from '../../../instances/divided-world/cards/laugh-track.ts';
 import { whoops as whoopsRules } from '../../../instances/divided-world/cards/whoops.ts';
+
+/** The handler with the run it leaves for after its answer (answers-first.test.ts holds the answer itself). */
+const handle = ran(deployed);
 
 const dividedWorld: Instance = placeholderWorld(realInstance);
 

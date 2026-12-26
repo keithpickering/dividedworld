@@ -28,7 +28,8 @@ export function fakeDeps(answer: (fn: string, args: Record<string, any>) => unkn
   const db: Db = {
     async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
       calls.push({ fn, args });
-      if (fn === 'record_job_run') return null as T;
+      if (fn === 'record_job_run' || fn === 'release_job_run') return null as T;
+      if (fn === 'claim_job_run') return true as T;
       if (fn === 'instance_settings') return { economy: dividedWorld.settings.economy, systemEnabled: true, modelTiers: TIERS } as T;
       return answer(fn, args) as T;
     },
@@ -46,6 +47,7 @@ export function fakeDeps(answer: (fn: string, args: Record<string, any>) => unkn
     mailer: () => { throw new Error('no mailer in this test'); },
     authAdmin: () => { throw new Error('no Auth admin in this test'); },
     after: () => { throw new Error('nothing runs after the answer in this test'); },
+    workerAge: () => 0,
     ...extra,
   };
   return { deps, calls, dbs, built };
@@ -53,6 +55,16 @@ export function fakeDeps(answer: (fn: string, args: Record<string, any>) => unkn
 
 export const post = (body: unknown, key: string | null = KEY, url = 'http://fn.test/') =>
   new Request(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key === null ? {} : { apikey: key }) }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+
+/** A handler as the rehearsal's dispatcher runs it: what it leaves for after its answer is run too, and the run's own result is what comes back. */
+export function ran<R extends unknown[]>(handle: (request: Request, deps: JobDeps, ...rest: R) => Promise<Response>): (request: Request, deps: JobDeps, ...rest: R) => Promise<Response> {
+  return async (request, deps, ...rest) => {
+    const later: (() => Promise<unknown>)[] = [];
+    let result = await handle(request, { ...deps, after: (work) => { later.push(work); } }, ...rest);
+    for (const work of later) { const out = await work(); if (out instanceof Response) result = out; }
+    return result;
+  };
+}
 
 export async function refusals(handle: (request: Request, deps: JobDeps) => Promise<Response>, field: 'slot' | 'until', what: string) {
   const d = fakeDeps(() => null);

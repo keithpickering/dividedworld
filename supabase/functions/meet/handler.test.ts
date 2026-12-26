@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handle } from './handler.ts';
+import { handle as deployed } from './handler.ts';
 import { MEETING_DEADLINE_MS } from './core.ts';
 import { RECAP_DEADLINE_MS } from './recaps.ts';
 import { DIGEST_PARTS } from '../../../engine/system/digest.ts';
 import { instance as dividedWorld } from '../_shared/instance.ts';
-import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, post, refusals } from '../_shared/handler-test-kit.ts';
+import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, post, ran, refusals } from '../_shared/handler-test-kit.ts';
+
+/** The handler with the run it leaves for after its answer (answers-first.test.ts holds the answer itself). */
+const handle = ran(deployed);
 
 test('meet: the refusals', () => refusals(handle, 'slot', 'the meeting is run by the service'));
 
@@ -36,7 +39,7 @@ test('meet: a good request runs the meeting on the database deps.db made, with m
         if (DIGEST_PARTS.some((p) => p.fn === fn)) return { list: [], named: [] };
         throw new Error(`the fake database has no ${fn}`);
     }
-  }, { fetch: (async (url: unknown) => { fetched.push(String(url)); throw new Error('feed down'); }) as typeof fetch });
+  }, { workerAge: () => 3_000, fetch: (async (url: unknown) => { fetched.push(String(url)); throw new Error('feed down'); }) as typeof fetch });
   const res = await handle(post({ slot: SLOT }), d.deps);
   assert.equal(res.status, 200);
   // The fake models fail the chat: the meeting closes failed, answered 200 with the outcome, as the deployed function does.
@@ -45,7 +48,7 @@ test('meet: a good request runs the meeting on the database deps.db made, with m
   assert.equal(d.dbs[0]!.env.url, 'http://db.test');
   assert.equal(d.dbs[0]!.env.secret, KEY);
   assert.equal(d.dbs[0]!.safeToRepeat, undefined, 'the meeting asks for the default client');
-  assert.deepEqual(d.built.map((b) => b.options.deadline), [MEETING_DEADLINE_MS, RECAP_DEADLINE_MS].map((ms) => Date.parse(SLOT) + ms), 'the meeting\'s models, then the recaps\', each with its own deadline');
+  assert.deepEqual(d.built.map((b) => b.options.deadline), [MEETING_DEADLINE_MS, RECAP_DEADLINE_MS].map((ms) => Date.parse(SLOT) - 3_000 + ms), 'the meeting\'s models, then the recaps\', each with its own deadline, counted from the worker\'s start');
   assert.equal(d.built[0]!.read('SUPABASE_URL'), 'http://db.test', 'the models read their keys through deps.env');
   assert.deepEqual(d.built.map((b) => b.options.tiers), [TIERS, TIERS]);
   assert.equal(d.built[0]!.options.fetch, d.deps.fetch);

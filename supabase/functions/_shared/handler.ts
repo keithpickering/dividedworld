@@ -12,6 +12,7 @@ import type { TimedModels } from './models/until.ts';
 import { broadcaster } from './broadcast.ts';
 import { authAdmin } from './mail/auth-admin.ts';
 import { resendMailer } from './mail/resend.ts';
+import { workerAge } from './worker.ts';
 import type { Mailer } from '../../../engine/system/mail.ts';
 import type { AuthAdmin } from '../mail/core.ts';
 
@@ -28,6 +29,8 @@ export interface JobDeps {
   readonly authAdmin: (o: { url: string; key: string }) => AuthAdmin & { address(account: string): Promise<string | null> };
   /** Runs work once the answer has gone (after.ts): what a handler that must answer the database at once does the rest of its run through. */
   readonly after: (work: () => Promise<unknown>) => void;
+  /** Milliseconds this worker has been up (worker.ts): what a run's deadlines are counted from. The rehearsal, whose process is no worker, says 0. */
+  readonly workerAge: () => number;
 }
 
 /** The deployed set, from an environment accessor (`Deno.env.get`, in each `index.ts`). */
@@ -41,5 +44,6 @@ export function deployedDeps(get: (name: string) => string | undefined): JobDeps
     mailer: (env) => resendMailer({ env }),
     authAdmin: (o) => authAdmin(o),
     after: afterInTheEdge,
+    workerAge,
   };
 }

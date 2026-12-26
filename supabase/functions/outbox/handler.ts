@@ -6,12 +6,11 @@
 import { environment, fromTheService, json, notTheService } from '../_shared/serve.ts';
 import { sendWaiting } from '../_shared/outbox.ts';
 import type { JobDeps } from '../_shared/handler.ts';
-import { asJob } from '../_shared/job.ts';
+import { answerSoon, asJob } from '../_shared/job.ts';
 
-export const handle = asJob('kayfabb-outbox', async (request: Request, deps: JobDeps): Promise<Response> => {
-  const env = environment(deps.env);
-  if (!fromTheService(request, env.jobs)) return notTheService(env.jobs, 'the outbox is drained by the service');
+const run = asJob('kayfabb-outbox', async (_request: Request, deps: JobDeps): Promise<Response> => {
   try {
+    const env = environment(deps.env);
     await sendWaiting(deps.db(env), deps.broadcaster({ url: env.url, key: env.secret, fetch: deps.fetch }).deliver);
     return json(200, { ok: true });
   } catch (e) {
@@ -20,3 +19,10 @@ export const handle = asJob('kayfabb-outbox', async (request: Request, deps: Job
     return json(500, { error: 'the outbox drain failed; what waits stays for the next' });
   }
 });
+
+/** The service's call is answered with the drain's end, or at the latest a second on, while the drain goes on; any other caller is refused. */
+export const handle = async (request: Request, deps: JobDeps): Promise<Response> => {
+  const env = environment(deps.env);
+  if (!fromTheService(request, env.jobs)) return notTheService(env.jobs, 'the outbox is drained by the service');
+  return answerSoon(deps, () => run(request, deps));
+};

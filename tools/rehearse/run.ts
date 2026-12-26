@@ -225,6 +225,8 @@ export async function rehearse(o: RehearseOptions): Promise<RawRun> {
         },
       })) as unknown as JobDeps["broadcaster"],
       mailer: mail.mailer,
+      // The rehearsal's process is no Edge worker, and outlives any.
+      workerAge: () => 0,
       authAdmin: mail.authAdmin,
     };
     const sched: ScheduleCtx = {

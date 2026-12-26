@@ -1,10 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handle } from './handler.ts';
+import { handle as deployed } from './handler.ts';
 import { ROSTER_DEADLINE_MS } from './core.ts';
 import { DEFAULT_ROSTER_COPY } from '../../../engine/system/roster.ts';
 import { instance as dividedWorld } from '../_shared/instance.ts';
-import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, post, refusals } from '../_shared/handler-test-kit.ts';
+import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, post, ran, refusals } from '../_shared/handler-test-kit.ts';
+
+/** The handler with the run it leaves for after its answer (answers-first.test.ts holds the answer itself). */
+const handle = ran(deployed);
 
 test('settle: the refusals', () => refusals(handle, 'until', 'the settlement is run by the service'));
 
@@ -32,7 +35,8 @@ test('settle: a throw is a 500 naming the window and nothing else', async () => 
   assert.deepEqual(await res.json(), { error: 'the settlement failed; the window stays unsettled for the next run', until: SLOT });
 });
 
-test('settle: the Roster Report\'s models are built from the tiers the database holds, through deps.models, only when an entry has something to report; a failing roster is no 500', async () => {
+test('settle: the Roster Report\'s models are built from the tiers the database holds, through deps.models, only when an entry has something to report; a failing roster is no 500', async (t) => {
+  t.mock.method(Date, 'now', () => Date.parse(SLOT));
   const end = '2026-11-02T08:17:00.000Z';
   const d = fakeDeps((fn) => {
     switch (fn) {
@@ -43,7 +47,7 @@ test('settle: the Roster Report\'s models are built from the tiers the database 
       case 'write_roster_entry': return { written: true, posts: 1 };
       default: throw new Error(`the fake database has no ${fn}`);
     }
-  });
+  }, { workerAge: () => 3_000 });
   const res = await handle(post({ until: SLOT }), d.deps);
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { status: 'nothing to settle', until: SLOT }, 'the answer says nothing of the roster');
@@ -51,6 +55,7 @@ test('settle: the Roster Report\'s models are built from the tiers the database 
   assert.equal(d.built.length, 1);
   assert.deepEqual(d.built[0]!.options.tiers, TIERS);
   assert.equal(d.built[0]!.options.fetch, d.deps.fetch);
+  assert.equal(d.built[0]!.options.deadline, Date.parse(SLOT) - 3_000 + ROSTER_DEADLINE_MS, 'counted from the worker\'s start');
   const written = d.calls.find((c) => c.fn === 'write_roster_entry')!;
   assert.equal(written.args.window_end, end);
   assert.match((written.args.record as { commentaryFailed: string }).commentaryFailed, /fake models/);

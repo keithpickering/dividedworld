@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handle } from './handler.ts';
-import { KEY, fakeDeps, post } from '../_shared/handler-test-kit.ts';
+import { handle as deployed } from './handler.ts';
+import { KEY, fakeDeps, post, ran } from '../_shared/handler-test-kit.ts';
+
+/** The handler with the run it leaves for after its answer (answers-first.test.ts holds the answer itself). */
+const handle = ran(deployed);
 
 test('conceal: a caller that is not the service is refused and nothing is read', async () => {
   const d = fakeDeps(() => null);

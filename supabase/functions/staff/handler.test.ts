@@ -1,12 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handle } from './handler.ts';
+import { handle as deployed } from './handler.ts';
 import { instance as dividedWorld } from '../_shared/instance.ts';
 import { RUN_BUDGET_MS } from './core.ts';
 import type { JobDeps } from '../_shared/handler.ts';
 import { CALL_ROOM_MS, NotSent } from '../_shared/models/index.ts';
 import { DOOR_DEADLINE_MS } from './door.ts';
-import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, post, refusals } from '../_shared/handler-test-kit.ts';
+import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, post, ran, refusals } from '../_shared/handler-test-kit.ts';
+
+/** The handler with the run it leaves for after its answer (answers-first.test.ts holds the answer itself). */
+const handle = ran(deployed);
 
 test('staff: a request without the jobs key and without a session goes to the report door and is answered 401', async () => {
   const d = fakeDeps(() => null);
@@ -52,8 +55,8 @@ test('staff: a good request runs the quizzes, then the concessions, then the fil
   assert.equal(body.patrols.status, 'ok');
   assert.equal(body.apologies.status, 'ok');
   assert.equal(body.owed.status, 'ok');
-  const order = d.calls.map((c) => c.fn).filter((fn) => fn !== 'instance_settings' && fn !== 'record_job_run');
-  assert.deepEqual(order, ['pending_quizzes', 'pending_concessions', 'refund_stale_reports', 'refund_stale_appeals', 'filings_due', 'pending_ban_entries', 'refund_stale_files', 'files_due', 'judgment_load_today', 'pending_apologies', 'owed_lines_due']);
+  const order = d.calls.map((c) => c.fn).filter((fn) => fn !== 'instance_settings');
+  assert.deepEqual(order, ['claim_job_run', 'pending_quizzes', 'pending_concessions', 'refund_stale_reports', 'refund_stale_appeals', 'filings_due', 'pending_ban_entries', 'refund_stale_files', 'files_due', 'judgment_load_today', 'pending_apologies', 'owed_lines_due', 'release_job_run', 'record_job_run'], 'the job is claimed before anything is read, and let go before the heartbeat');
   assert.equal(d.dbs.length, 2, "the run's client, then the heartbeat's");
   assert.equal(d.dbs[0]!.env.secret, KEY);
   const safe = d.dbs[0]!.safeToRepeat!;
@@ -231,7 +234,8 @@ async function atTheDoor(path: string, body: unknown, d: ReturnType<typeof fakeD
     return new Response(JSON.stringify(opened), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }) as typeof fetch;
   try {
-    const res = await handle(new Request(`http://fn.test${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer the-session' }, body: JSON.stringify(body) }), d.deps);
+    // The deployed handler, whose `after` throws here: a player is answered with the judgment, and nothing is left for later.
+    const res = await deployed(new Request(`http://fn.test${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer the-session' }, body: JSON.stringify(body) }), d.deps);
     return { res, asked };
   } finally { globalThis.fetch = real; }
 }
@@ -308,4 +312,21 @@ test('staff: a judgment there was no time to ask for is refunded with no call re
     assert.ok(d.calls.some((c) => c.fn === refund), path);
     assert.ok(!d.calls.some((c) => c.fn === 'record_staff_call'), path);
   }
+});
+
+test('staff: a run that finds another has the job reads nothing, asks no model and is no heartbeat (#2682)', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const d = fakeDeps(() => { throw new Error('nothing is read'); });
+  const inner = d.deps.db;
+  const held = ((env, options) => { const db = inner(env, options); return { rpc: async (fn: string, args: Record<string, unknown>) => (await db.rpc(fn, args), fn === 'claim_job_run' ? false : null) }; }) as typeof d.deps.db;
+  assert.equal((await handle(post({ slot: SLOT }), { ...d.deps, db: held })).status, 409);
+  assert.deepEqual(d.calls.map((c) => c.fn), ['claim_job_run']);
+  assert.equal(d.built.length, 0);
+});
+
+test('staff: a run in a worker that has served others counts its time from the worker\'s start, so its calls end before the worker does (#2610, #2682)', async (t) => {
+  t.mock.method(Date, 'now', () => Date.parse(SLOT));
+  const d = fakeDeps((fn) => (/^refund_|_today$/.test(fn) ? 0 : []), { workerAge: () => 40_000 });
+  await handle(post({ slot: SLOT }), d.deps);
+  assert.equal(d.built[0]!.options.deadline, Date.parse(SLOT) - 40_000 + RUN_BUDGET_MS);
 });
