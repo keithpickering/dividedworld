@@ -402,6 +402,28 @@ describe('two tabs', () => {
     expect(got.map((o) => [o.kept.said, o.came])).toEqual([['first', 'nothing'], ['second', 'landed']]);
   });
 
+  it('a press another tab made since is not asked after while an older one of the same thing is still being sent here, and both are once it is over', async () => {
+    const w = world();
+    const b = another(w.fake);
+    const { got, hear } = heard();
+    presses(w.fake).on(w.me);
+    presses(w.fake).listen('reply', hear);
+    w.fake.seed.loseNextAnswer(false);
+    const here = midPress(w, w.fake, 'here');
+    await tick(1);
+    const older = presses(b).unanswered(w.me, 'reply', 't', { any: true });
+    await presses(b).settle(w.me, older[0]!);
+    await lose(w, true, 'there', b);
+    await lose(w, true, 'elsewhere', b, 'other');
+    presses(w.fake).ask(w.me);
+    await tick(12_000);
+    expect(got.map((o) => o.kept.said)).toEqual(['elsewhere']);
+    here.free(lost);
+    await here.made;
+    await tick(5_000);
+    expect(got.map((o) => [o.kept.said, o.came])).toEqual([['elsewhere', 'landed'], ['here', 'nothing'], ['there', 'landed']]);
+  });
+
   it('an ask that is refused is not made again by itself, though a newer press of the same thing waits on it', async () => {
     const w = world();
     const { got, hear } = heard();
