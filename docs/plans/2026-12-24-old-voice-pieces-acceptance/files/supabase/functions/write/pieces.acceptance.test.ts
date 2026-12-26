@@ -14,7 +14,7 @@ import { runWrites as run } from './core.ts';
 import { workerAge } from '../_shared/worker.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as base } from '../_shared/instance.ts';
-import { AnswerLost, LedgerWriteFailed } from '../_shared/models/index.ts';
+import { AnswerLost, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.ts';
 import { AnswerRejected, type CompletionRequest, type Models } from '../../../engine/system/model.ts';
 import { tokenCounter, tokenId } from '../../../engine/system/tokens.ts';
@@ -639,6 +639,22 @@ test('a scrubber\'s second try that no call can start gives the job back at once
     assert.equal(r.requests.length, script.length, 'the second try is not made');
     assert.deepEqual(board.releases, [{ play: row.play, version: row.version, attempts: 1, wait: 0 }]);
     assert.deepEqual([row.sofar, board.finishes], [sofar, []]);
+    assert.equal(board.passes, 1);
+    assert.equal(board.calls.at(-1)!.fn, 'pass_card_writes');
+    assert.deepEqual(r.counts, { claimed: 1, written: 0, failed: 0, errored: 0 });
+  }
+});
+
+test('a call the model layer had no time to send gives the job back at once, as one that cannot start does', async () => {
+  // The first is a call straight on from the words; the second is the scrubber's second try.
+  for (const script of [[RED, new NotSent()], [RED, ` badword${piece('blue', 72)}`, new NotSent()]] as const) {
+    const board = new Board();
+    const row = board.add();
+    const r = await good(board, script, { scrub: ['badword'] });
+    assert.equal(r.requests.length, script.length, 'nothing is asked after it');
+    assert.deepEqual(board.releases, [{ play: row.play, version: row.version, attempts: 1, wait: 0 }]);
+    assert.deepEqual([row.sofar, board.finishes], [RED, []]);
+    assert.equal(board.of('claim_card_writes').length, 1, 'the run claims no more');
     assert.equal(board.passes, 1);
     assert.equal(board.calls.at(-1)!.fn, 'pass_card_writes');
     assert.deepEqual(r.counts, { claimed: 1, written: 0, failed: 0, errored: 0 });

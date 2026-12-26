@@ -1,4 +1,4 @@
--- You Were Saying? in pieces, Task 1 (docs/plans/2026-12-24-old-voice-pieces-plan.md; boundary supabase/migrations/0561_card_write_pieces.sql): the queue holds the words so
+-- You Were Saying? in pieces, Task 1 (docs/plans/2026-12-24-old-voice-pieces-plan.md; boundary supabase/migrations/0640_card_write_pieces.sql): the queue holds the words so
 -- far. Under the harness: net.http_post inserts into net.http_request_queue and vault.decrypted_secrets is a plain table. "The secrets" are kayfabb_functions_url =
 -- 'https://fn.test' and kayfabb_jobs_key = 'jobs-key'. A file runs as one transaction, so a new one is stood for by clearing kayfabb.writer_kicked and
 -- kayfabb.outbox_kicked.
@@ -20,7 +20,7 @@ begin
   insert into admins (account) values (adm);
   insert into settings (key, value) values ('oldVoice', 'true'), ('cardWriteSettleSeconds', '0') on conflict (key) do update set value = excluded.value;
   insert into card_kinds (key, name, alignment, rarity, play, reaches, stack, writes) values ('cp-scribe', 'Cp Scribe', 'salty', 'common', 'cast', '{post}', 8, true);
-  insert into cp_fix values ('ann', ann), ('cat', cat), ('admin', adm), ('a', tests.character(ann, 'Cp Author')), ('b', tests.character(bob, 'Cp Caster')), ('t', tests.thread('Cp thread'));
+  insert into cp_fix values ('ann', ann), ('bob', bob), ('cat', cat), ('admin', adm), ('a', tests.character(ann, 'Cp Author')), ('b', tests.character(bob, 'Cp Caster')), ('t', tests.thread('Cp thread'));
 end $$;
 
 create function pg_temp.new_transaction() returns void language plpgsql as $$
@@ -149,6 +149,27 @@ begin
   one := pg_temp.play(pg_temp.post('A post without secrets.'));
   perform pg_temp.expect((pg_temp.w(one)).play = one, 'without the secrets the job is queued');
   perform pg_temp.expect((select count(*) from net.http_request_queue) = 0, 'without the secrets no request is made');
+end $$;
+
+-- ---- A press that is claimed (act_once_for, 0570) starts the writer once, however often it is sent ----
+do $$
+declare
+  p uuid := pg_temp.post('A post a press is made on.'); bob uuid := pg_temp.fix('bob'); press uuid := gen_random_uuid(); args jsonb; one jsonb; two jsonb;
+begin
+  perform pg_temp.fresh();
+  insert into card_ledger (account, card, kind, price) values (bob, 'cp-scribe', 'bought', 0);
+  args := jsonb_build_object('who', bob, 'card', 'cp-scribe', 'through', pg_temp.fix('b'), 'target', p, 'config', '{}'::jsonb, 'price', 0, 'message', '', 'tokens', 40);
+  perform tests.become_service();
+  one := act_once_for(bob, press, 'd', 'play_card', args);
+  perform tests.unbecome();
+  perform pg_temp.expect(one -> 'again' = 'false' and (pg_temp.w((one -> 'answer' ->> 'id')::uuid)).post = p, format('the press is played and its job queued: %s', one));
+  perform pg_temp.expect(pg_temp.kicks('write') = 1, format('a claimed press makes one request to the writer, made %s', pg_temp.kicks('write')));
+  perform pg_temp.new_transaction();
+  perform tests.become_service();
+  two := act_once_for(bob, press, 'd', 'play_card', args);
+  perform tests.unbecome();
+  perform pg_temp.expect(two -> 'again' = 'true' and two -> 'answer' = one -> 'answer', format('the press sent again answers as the first did: %s', two));
+  perform pg_temp.expect(pg_temp.kicks('write') = 1 and (select count(*) from card_writes c where c.post = p) = 1, format('the press sent again queues no job and makes no request, made %s', pg_temp.kicks('write')));
 end $$;
 
 -- ---- A claim ----

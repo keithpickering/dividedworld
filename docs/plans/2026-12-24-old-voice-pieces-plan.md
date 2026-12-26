@@ -1,4 +1,4 @@
-Record, written 2026-12-24.
+Record, written 2026-12-24. Brought up to main of 2026-12-26 (c51bc7df9) before its build; the design is unchanged.
 
 # You Were Saying?: the words land in pieces (plan)
 
@@ -18,7 +18,15 @@ go-ahead.
 `act` still writes a cast itself and the old `write` answers the kick, and both call the new SQL with the arguments they know. An old
 worker's claim is two minutes, so a slow old call can be made twice. The first finish is kept, as ever.
 
-**Numbers.** `0561_card_write_pieces.sql` and `0562_card_write_piece_settings.sql`, above main's newest (0560). If main moves past them, renumber them and their SQL tests (`tools/check-migration-order.mjs`).
+**An amendment, for the owner.** One laid test of One press happens once holds the kick this plan removes: `supabase/functions/act/once.acceptance.test.ts` hands `handleAction` a
+`write` and expects it to be called. Task 4 lays `docs/plans/2026-12-24-one-press-acceptance/amendments/01-once.acceptance.test.ts`, which changes only what Task 4 lists. So the build's
+PR waits on the owner. No other laid test on main changes.
+
+**Inside a claimed press.** Since One press happens once, `act` makes a play, an edit and an opened present through `act_once` or `act_once_for` (0570), which run the write by `run_call` (0605) in one
+transaction. The kick is made by the trigger on the Act, inside that transaction, so it needs nothing of the claim: `pg_net` sends it only if the press commits, and a press sent again finds its
+kept answer and runs no write, so no trigger fires. `run_call`'s list of the claim's own functions does not change.
+
+**Numbers.** `0640_card_write_pieces.sql` and `0645_card_write_piece_settings.sql`, above main's newest (0615). If main moves past them, renumber them and their SQL tests (`tools/check-migration-order.mjs`).
 
 **Words used here.** The *words so far* are `card_writes.sofar`. A *piece* is what one model call adds to them. The *share* is
 `cardWriteFullShare` (0.9). The *length* is the tokens the play bought, cut to `writeTokensMost`.
@@ -28,27 +36,27 @@ worker's claim is two minutes, so a slow old call can be made twice. The first f
 Model: sonnet
 
 **Files:**
-- `supabase/migrations/0561_card_write_pieces.sql`. Its header says what it does and why, and names the definition each copied function comes from.
+- `supabase/migrations/0640_card_write_pieces.sql`. Its header says what it does and why, and names the definition each copied function comes from.
   - `card_writes` gains `sofar text` (null, or 1 to 4000 characters), `progress_at timestamptz` (null until the first claim), `tries integer not
     null default 0`, `stops integer not null default 0` and `opens boolean not null default false`.
   - `kick_writer()`: `kick_outbox` (0490) for `/functions/v1/write`, with `timeout_milliseconds := 150000`. It sends once a transaction, held by the
     transaction-local setting `kayfabb.writer_kicked`. A missing secret sends nothing, and what it throws is a warning.
-  - `card_writes_enqueue()` (0149): a cast's insert calls `kick_writer()`. An edit's upsert also sets `sofar`, `progress_at` to null, `tries`, `stops` to 0
+  - `card_writes_enqueue()` (0149, its only definition): a cast's insert calls `kick_writer()`. An edit's upsert also sets `sofar`, `progress_at` to null, `tries`, `stops` to 0
     and `opens` to false, and does not kick (its settle wait has not passed).
-  - `claim_card_writes(most integer, only_post uuid default null, at_once integer default null)` (0532): the two-argument function is dropped and this one
+  - `claim_card_writes(most integer, only_post uuid default null, at_once integer default null)` (0532, still its latest): the two-argument function is dropped and this one
     made with the same grants. It takes a transaction advisory lock where `at_once` is given, and takes at most `at_once` less the jobs held now
     (`claimed_until` in the future). A claim is for two minutes, adds one to `tries` as to `attempts`, and sets `progress_at` to now where it is null. It takes a job's
     `sofar`, `stops` and `opens` as they are; where the version moved on, an edit has already reset them.
-  - `renew_card_write` (0354): two minutes.
+  - `renew_card_write` (0354, its only definition): two minutes.
   - `save_card_piece`, `release_card_write`, `pass_card_writes`: new, below. Security definer, granted to service_role alone.
-  - `finish_card_write` (0149): its event goes through `broadcast_later`.
-  - `post_tails` (0532): the waiting row's text.
+  - `finish_card_write` (0149, its only definition): its event goes through `broadcast_later`.
+  - `post_tails` (0532, still its latest): the waiting row's text.
 - `supabase/tests/0146-card-writes.sql`, `0301-card-write-claim-renewal.sql`, `0164-conduct-leaks.sql` (it names `claim_card_writes` by its signature) and any other test that holds a five-minute claim or counts requests,
   brought to the new lease and the kick. `0532-hidden-version-texts.sql` keeps its list of the functions that read `card_texts`.
-- The builder's own `supabase/tests/0561-card-write-pieces.sql`, with a race in the manner of `0146-race-card-writes.sql`: two claims with `at_once` 1 at
+- The builder's own `supabase/tests/0640-card-write-pieces.sql`, with a race in the manner of `0146-race-card-writes.sql`: two claims with `at_once` 1 at
   the same moment hand out one job between them.
 
-Boundary: supabase/migrations/0561_card_write_pieces.sql
+Boundary: supabase/migrations/0640_card_write_pieces.sql
 
 Spec: under the harness of `supabase/tests/setup/` (`net.http_post` inserts into `net.http_request_queue`; `vault.decrypted_secrets` is a plain table).
 "The secrets" are rows `kayfabb_functions_url = 'https://fn.test'` and `kayfabb_jobs_key = 'jobs-key'`. "A new transaction" is stood for by
@@ -66,6 +74,8 @@ counts the jobs held on the whole board, whatever `only_post` says.
 |---|---|---|
 | the secrets | a play of a writing card lands on a post | one request to `https://fn.test/functions/v1/write`, headers holding `apikey = jobs-key`, body `{}` |
 | the secrets | an edit of a post with a live writing play | the job is queued again; no request to `/functions/v1/write` |
+| the secrets | a play of a writing card through `act_once_for` | one request to `/functions/v1/write` |
+| the same press, sent again in a new transaction | `act_once_for` with the same id and digest | `again` true and the same answer; no second job; no request |
 | no secrets | a play of a writing card | the job is queued; no request; no error |
 | a job waiting | it is claimed | held for between 115 and 125 seconds from now; `attempts` and `tries` 1; `sofar` null; `stops` 0; `opens` false; `cleared` false |
 | three jobs on three posts | `claim_card_writes(10, null, 2)`, then the same again | two jobs, then none |
@@ -94,23 +104,23 @@ counts the jobs held on the whole board, whatever `only_post` says.
 anon and authenticated can execute none of `claim_card_writes`, `renew_card_write`, `save_card_piece`, `release_card_write`, `pass_card_writes` and `kick_writer`.
 service_role can execute all but `kick_writer`.
 
-Acceptance: `supabase/tests/0561-card-write-pieces.acceptance.sql`
+Acceptance: `supabase/tests/0640-card-write-pieces.acceptance.sql`
 
 ## Task 2. Two settings
 
 Model: sonnet
 
 **Files:**
-- `engine/rules/types.ts`: `cardWritePieceTokens?` and `cardWriteQuietSeconds?`, documented. They are optional, as `door` and `linkSignals` are: six laid acceptance tests hold
+- `engine/rules/types.ts`: `cardWritePieceTokens?` and `cardWriteQuietSeconds?`, documented. They are optional, as `door`, `linkSignals` and `poundWaits` are: six laid acceptance tests hold
   whole settings of their own, and a new required one would break them. The comments of `cardWriteFullShare` and `cardWriteTopUps` say
   what they mean now (design, section 3.6).
-- `engine/rules/instance.ts`: their rules, and `writePiecesOf(settings)`, beside `linkSignalsOf`, the one place the defaults 75 and 300 live. `instances/divided-world/settings.ts`: 75 and 300.
-- `supabase/migrations/0562_card_write_piece_settings.sql`: `settings_held`, copied whole from its latest (0550) with the two branches beside
+- `engine/rules/instance.ts`: their rules, their names in `OPTIONAL_SETTINGS`, and `writePiecesOf(settings)`, beside `linkSignalsOf`, the one place the defaults 75 and 300 live. `instances/divided-world/settings.ts`: 75 and 300.
+- `supabase/migrations/0645_card_write_piece_settings.sql`: `settings_held`, copied whole from its latest (0570) with the two branches beside
   `cardWriteTopUps`'s, in the same words.
 - `README.md`, the old voice's settings: the two, and what the older two now mean. "Five instance settings" becomes seven.
 - The builder's tests: `engine/rules/instance.test.ts`, `instances/divided-world/settings.test.ts`, `supabase/tests/0079-settings-held.sql`.
 
-Boundary: engine/rules/instance.ts, engine/rules/test-instance.ts, instances/divided-world/index.ts, supabase/migrations/0562_card_write_piece_settings.sql
+Boundary: engine/rules/instance.ts, engine/rules/test-instance.ts, instances/divided-world/index.ts, supabase/migrations/0645_card_write_piece_settings.sql
 
 Spec:
 - `cardWritePieceTokens` is a whole number from 16 to 256, and `cardWriteQuietSeconds` a whole number from 60 to 3600. `instanceProblems` names the setting
@@ -120,7 +130,7 @@ Spec:
 - In SQL, an insert or an update of either key in `settings` outside its range, or of a value that is not a whole number, raises SQLSTATE 23514 and
   names the key. Both ends of each range are taken.
 
-Acceptance: `engine/rules/card-write-pieces.acceptance.test.ts`, `instances/divided-world/card-write-pieces-instance.acceptance.test.ts`, `supabase/tests/0562-card-write-piece-settings.acceptance.sql`
+Acceptance: `engine/rules/card-write-pieces.acceptance.test.ts`, `instances/divided-world/card-write-pieces-instance.acceptance.test.ts`, `supabase/tests/0645-card-write-piece-settings.acceptance.sql`
 
 ## Task 3. A completion that carries on, and a frame that lets it
 
@@ -129,8 +139,10 @@ Model: sonnet
 **Files:**
 - `engine/system/validate.ts`, `cutCompletion`: a third value of `lines`, `'onward'`: `'many'`, but the leading white space is kept as it joins on.
 - `engine/system/model.ts`, `CompletionRequest`: `lines` takes `'onward'`; `mostMs?: number`, the longest the whole call may take, its retries with it.
-- `supabase/functions/_shared/models/index.ts`, `complete`: holds to `mostMs`. Each attempt's timeout is the smaller of `timeoutMs` and what is left, and no
-  retry starts whose wait would pass the end.
+- `supabase/functions/_shared/models/index.ts`: `mostMs` is no second clock. The layer already ends every call by `ModelOptions.deadline` (#2602, #2610); a call that carries `mostMs` ends by the
+  nearer of that and its own start plus `mostMs`, and the layer's one `left()` reads that time. So the rules in place hold it too: an attempt has at most the time left, none starts with under
+  `LEAST_ATTEMPT_MS` (20 seconds) left, and a call with no room for one is `NotSent`, with no ledger row. The run's deadline alone is not enough for a writer that makes several calls: one
+  begun early in a run could last two minutes, which is as long as the claim it runs on.
 - `engine/system/scrub.ts`, `scrubbedComplete`: a last argument, `whole?: (value: string) => string`, the text the check reads in place of the value.
 - `engine/rules/cards.ts`, `WriteFrameInput`: `onward?: boolean`, documented: the next words go straight on from `sofar`, with no break.
 - `instances/divided-world/cards/you-were-saying/frame.ts`: with `onward` true the prompt ends where `sofar` ends.
@@ -144,9 +156,10 @@ Spec:
   as one space, and none as none. `' and'` stays `' and'`; `'\n\nThen'` stays `'\n\nThen'`; `'  \n Then'` is `'\nThen'`; `'s of it'` stays. The white space kept counts toward the cap, as `'many'`'s one space does. `'many'` and `'one'` are unchanged `[holds]`.
 - `scrubbedComplete(models, request, words, beforeAgain, whole)`: with `whole`, the check reads `whole(value)` and the result's value is the model's own. With words
   so far `call 555-123` and a value `-4567 now`, `whole` joining the two is a hit, though neither alone is. Without `whole` nothing changes `[holds]`.
-- `models(...).complete({ ..., mostMs })`: with a `fetch` that fails at once, a `sleep` that moves the test's `now` on and `mostMs` 1000, it fails with
-  `TransportFailure` no later than 1000 ms on by that clock, after at least one retry. With `mostMs` unset there are three retries, as now `[holds]`.
-  With `mostMs` 200 and a `fetch` that never answers until it is aborted, it fails with `TransportFailure` in under 2 seconds of real time.
+- `models(...).complete({ ..., mostMs })`, on the test's clock: with a `fetch` that refuses 15 seconds after each request and `mostMs` 60,000, it fails with `TransportFailure` no later than 60,000 ms
+  on, after at least one retry. With `mostMs` unset there are three retries, as now `[holds]`. With `mostMs` 30,000 and a `fetch` that never answers until it is aborted, it fails with
+  `TransportFailure` at 30,000 ms and has its one ledger row, with the run's `deadline` further off as with none. With the `deadline` nearer than `mostMs`, the `deadline` holds it `[holds]`. With `mostMs` under
+  `LEAST_ATTEMPT_MS` it fails with `NotSent` and `fetch` is never called.
 - `youWereSayingFrame({ ..., sofar, onward: true })`: the prompt ends with `sofar` (its line breaks as spaces) and nothing after it. With `onward` false or absent and
   words so far, it ends with a paragraph break `[holds]`. With `sofar` empty, `onward` changes nothing. Over budget, the end of `sofar` is kept.
 
@@ -158,13 +171,26 @@ Model: sonnet
 
 **Files:**
 - `supabase/functions/_shared/worker.ts`: `workerAge()`, milliseconds since the module loaded, and `WORKER_LIFE_MS = 150_000`, with the reason (design, 3.3).
-- `supabase/functions/write/core.ts`: rewritten to the spec below, its header with it. `BUDGET_MS`, `TOP_UP_DEADLINE_MS` and the false comment go. `AT_ONCE = 3` takes `CONCURRENCY`'s
-  place. `PIECE_MOST_MS = 60_000`; a call starts while `age() + PIECE_MOST_MS + 10_000 <= WORKER_LIFE_MS`. `WriteOptions` is `{ now?, age? }`.
-- `supabase/functions/write/handler.ts`: the call to `runWrites` as it now is. Its header says the kick comes from the database.
-- `supabase/functions/act/core.ts`, `act/index.ts`: `handleAction`'s `write`, `postThatMayWrite` and the `runWrites` wiring go, and the comments that name the kick.
-- The builder's tests: `write/core.test.ts`, `write/handler.test.ts`, `act/core.test.ts` (its kick tests go with the kick), and
-  `supabase/tests/e2e/0020-you-were-saying.ts`: `handleAction` with no `write`, the worker run after each action, a cast of several pieces whose words are read from
-  `post_tails` between two of them, and a cast that a worker too old to finish hands to a second.
+- `supabase/functions/write/core.ts`: rewritten to the spec below, its header with it. `MOST_ATTEMPTS`, `BUDGET_MS`, `WRITE_DEADLINE_MS` and the options `concurrency` and `budgetMs` go. `AT_ONCE = 3`
+  takes `CONCURRENCY`'s place. `CALLS_END_MS = WORKER_LIFE_MS - 10_000` is the worker's age by which every call has ended, and `PIECE_MOST_MS = 60_000` the most one call takes; a call starts while
+  `age() + PIECE_MOST_MS <= CALLS_END_MS`, which is until 80 seconds. `WriteOptions` is `{ now?, age? }`.
+- `supabase/functions/write/handler.ts`: the call to `runWrites` as it now is, with its models built, first thing, by `modelsUntil(<now> + CALLS_END_MS - workerAge(), ...)`: #2610's deadline, counted from the
+  worker's start and not the request's, since a request may reach a worker that is already old. Its header says the kick comes from the database.
+- `supabase/functions/write/kick.ts` and `kick.test.ts`: deleted. The database's kick runs the handler, so nothing else calls the writer.
+- `supabase/functions/act/core.ts`, `act/index.ts`: `handleAction`'s `write`, `postThatMayWrite` and the `kickWrites` wiring go, with the import of `models` that only it used and the comments that name the kick.
+- `docs/plans/2026-12-24-one-press-acceptance/amendments/01-once.acceptance.test.ts`, its line in that folder's `README.md`, and the laid test to match it. The change: the `write` handed to `handleAction`, the
+  `wrote` list and each line that reads it go; the case "an edit written once still kicks the card texts its post waits for" goes; "a present opened once still sends its Acts and kicks the gift's write"
+  becomes "a present opened once still sends its Acts" and keeps its count of 2; the header no longer names the text kick. The README's line:
+  `01 supabase/functions/act/once.acceptance.test.ts (Task 2): the database starts the writer when a cast lands (docs/plans/2026-12-24-old-voice-pieces-plan.md, Task 4), so the act function kicks nothing and takes no write. Nothing else changes.`
+- The builder's tests:
+  - `act/core.test.ts`. These go with the kick: "the kick: a play of a card that writes kicks the writer for its post, after the answer", "the kick: a play of another card makes no claim at all", "the kick: an edit
+    kicks, since any post may have a tail waiting", "the kick: a refused play or edit kicks nothing, ..." and their helper `kickedBy`. "The work after a play runs in one order" keeps the live updates and no call
+    after them. The present's test (#1274) keeps the tokens and the refusal and loses its two `kickedBy` cases. The two cases on `tokens` stay, with the instance they share.
+  - `write/kick.test.ts` goes whole. It is #2624's test that the kick's models carry the deadline; `write/handler.test.ts` holds that for the one path left, with a deadline counted from the worker's age.
+  - `write/core.test.ts`, with its five tests of the run's time (#2610) in the new terms: a provider that never answers ends each call at 60 seconds and gives its job back; no call outlives `CALLS_END_MS`; and
+    `NotSent` gives the job back where it left it claimed or finished the tail.
+  - `supabase/tests/e2e/0020-you-were-saying.ts`: `handleAction` with no `write`, the worker run after each action, a cast of several pieces whose words are read from
+    `post_tails` between two of them, and a cast that a worker too old to finish hands to a second.
 
 Boundary: supabase/functions/write/core.ts, supabase/functions/_shared/worker.ts, supabase/functions/_shared/rpc.ts, supabase/functions/_shared/instance.ts, supabase/functions/_shared/models/index.ts, supabase/functions/_shared/models/transport.ts, supabase/functions/act/core.ts, engine/system/model.ts, engine/system/tokens.ts, engine/rules/cards.ts, engine/rules/types.ts
 
@@ -193,7 +219,8 @@ between and the value's leading white space off.
 
 *Before a call.* The job's first call in this claim runs on the claim. Before the scrubber's second call `renew_card_write` is asked, and false leaves the job as `'lost'` does. Where no call can start, the scrubber's
 second among them, the job is released with `wait` 0. A run that claimed a job and stopped because no call could start calls `pass_card_writes` once, when all its jobs are given back or done. A run that stopped at an
-empty claim does not.
+empty claim does not. A call that the model layer answers with `NotSent` (the time ran out between the check and the call) could not start either: the job is released with `wait` 0, the run claims no more, and it
+passes on.
 
 *Failures.* "Ends" means `finish_card_write` with the words so far where there are any, and with the predicate as `failed` where there are none.
 

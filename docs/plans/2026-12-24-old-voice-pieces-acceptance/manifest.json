@@ -2,13 +2,13 @@
   "plan": "docs/plans/2026-12-24-old-voice-pieces-plan.md",
   "boundary": {
     "1": [
-      "supabase/migrations/0561_card_write_pieces.sql"
+      "supabase/migrations/0640_card_write_pieces.sql"
     ],
     "2": [
       "engine/rules/instance.ts",
       "engine/rules/test-instance.ts",
       "instances/divided-world/index.ts",
-      "supabase/migrations/0562_card_write_piece_settings.sql"
+      "supabase/migrations/0645_card_write_piece_settings.sql"
     ],
     "3": [
       "engine/system/validate.ts",
@@ -53,20 +53,20 @@
   },
   "files": [
     {
-      "source": "files/supabase/migrations/0561_card_write_pieces.sql",
-      "target": "supabase/migrations/0561_card_write_pieces.sql",
+      "source": "files/supabase/migrations/0640_card_write_pieces.sql",
+      "target": "supabase/migrations/0640_card_write_pieces.sql",
       "task": "1",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0561-card-write-pieces.acceptance.sql",
-      "target": "supabase/tests/0561-card-write-pieces.acceptance.sql",
+      "source": "files/supabase/tests/0640-card-write-pieces.acceptance.sql",
+      "target": "supabase/tests/0640-card-write-pieces.acceptance.sql",
       "task": "1",
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0562_card_write_piece_settings.sql",
-      "target": "supabase/migrations/0562_card_write_piece_settings.sql",
+      "source": "files/supabase/migrations/0645_card_write_piece_settings.sql",
+      "target": "supabase/migrations/0645_card_write_piece_settings.sql",
       "task": "2",
       "kind": "stub"
     },
@@ -89,8 +89,8 @@
       "kind": "test"
     },
     {
-      "source": "files/supabase/tests/0562-card-write-piece-settings.acceptance.sql",
-      "target": "supabase/tests/0562-card-write-piece-settings.acceptance.sql",
+      "source": "files/supabase/tests/0645-card-write-piece-settings.acceptance.sql",
+      "target": "supabase/tests/0645-card-write-piece-settings.acceptance.sql",
       "task": "2",
       "kind": "test"
     },
