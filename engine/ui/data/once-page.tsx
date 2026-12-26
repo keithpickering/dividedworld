@@ -227,7 +227,8 @@ export function useWordNotices(api: KayfaApi, account: Id | null): { readonly no
     line: ONCE_WORDS[u.note.words].didNot,
     detail: [u.why === null ? '' : sentence(u.why, names), u.kept ? KEPT_IT : ''].filter((s) => s !== '').join(' '),
     way: u.note.way ?? undefined,
-    kind: 'quote' as const,
+    /* One stands only where nothing came of the press. */
+    outcome: 'didNot' as const,
   })) : NO_NOTICES;
   return { notices, dismiss: (id) => hub?.dismiss(id) };
 }

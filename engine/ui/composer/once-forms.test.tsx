@@ -532,6 +532,7 @@ describe.each([EDIT, SPIN, START])('$name', (k) => {
     renderIn(w.fake, <Frame><p>elsewhere</p></Frame>, { path: '/' });
     const card = (await screen.findByText(k.didNot.replace(' It is kept.', ''))).closest('[data-kb-kind]') as HTMLElement;
     expect(card).toHaveTextContent('It is kept.');
+    expect(card).toHaveAttribute('data-kb-kind', 'didNot');
     expect(within(card).getByRole('link', { name: k.way }).getAttribute('href')).toBe(k.href(w));
   });
 });

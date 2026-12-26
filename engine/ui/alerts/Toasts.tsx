@@ -19,7 +19,8 @@
  * The page's own notices (`notices`: a play that failed after its form was left, cards/play.tsx) stand in the same column, under the alerts, in the
  * same toast. A notice is said nowhere else, so it has no clock: it stays until it is dismissed, and "+N more" neither counts nor clears it. While a
  * dialog or a card's own screen is open (`useModalOpen`, `composing`) it waits, undrawn, since it would cover the one and go unread behind the other,
- * and it is drawn and announced once that closes.
+ * and it is drawn and announced once that closes. It is about the player's own press, never what another did, so it wears no alert's look: its icon and
+ * ink say what became of the press (`outcome`): it worked, it did not, or no answer came back (issue #2657).
  *
  * What a toast says is read for the alert alone: the Act it names and the Act that names, the thread's title and the character's public name, all public
  * reads, and a read that fails leaves the plain words ("your post was quoted") and a toast all the same.
@@ -34,7 +35,7 @@ import { GlassButton } from '../glass/Button.tsx';
 import { useModalOpen } from '../modal.tsx';
 import { useCue } from '../glass/useCue.ts';
 import { Pane } from '../glass/Pane.tsx';
-import { AlertIcon } from './AlertIcon.tsx';
+import { AlertIcon, type NoticeOutcome } from './AlertIcon.tsx';
 import { useToastKinds } from './toast-kinds.ts';
 import { toastsNow } from './toast-fresh.ts';
 import { remember, type Arrival } from './useAlertFeed.ts';
@@ -51,7 +52,8 @@ export const SAID_MS = 2500;
 interface Toast {
   readonly id: string;
   readonly order: number;
-  readonly kind: Arrival['kind'];
+  /** Whose icon and ink it wears: an alert's kind, or what became of a notice's press. */
+  readonly kind: Arrival['kind'] | NoticeOutcome;
   readonly line: string;
   readonly detail: string;
   readonly way: Way | null;
@@ -66,13 +68,13 @@ export interface Notice {
   readonly detail: string;
   /** A link to where the thing is; following it dismisses the notice. */
   readonly way?: Way;
-  /** Whose icon it wears: a crossed card where unsaid, which is a card's notice. */
-  readonly kind?: Arrival['kind'];
+  /** What became of the press it is about, which its icon and ink show. */
+  readonly outcome: NoticeOutcome;
 }
 /** None: one array, so having none is never a change. */
 export const NO_NOTICES: readonly Notice[] = [];
 /** A notice as a toast. */
-const noticeToast = (n: Notice): Toast => ({ id: n.id, order: 0, kind: n.kind ?? 'cardOnYours', line: n.line, detail: n.detail, way: n.way ?? null, at: null });
+const noticeToast = (n: Notice): Toast => ({ id: n.id, order: 0, kind: n.outcome, line: n.line, detail: n.detail, way: n.way ?? null, at: null });
 
 /** How long ago, in the toast's own short words. */
 export function ago(at: string, now: number): string {
