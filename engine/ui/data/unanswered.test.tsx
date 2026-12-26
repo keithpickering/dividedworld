@@ -214,6 +214,224 @@ describe('two tabs', () => {
     expect(listed(b, w.me)).toEqual([]);
   });
 
+  it('one whose later note the device refused is still told it was not first, once another settled it', async () => {
+    const w = world();
+    const kept = await lose(w, true);
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    presses(w.fake).renote(w.me, kept, { words: 'changed' });
+    full.mockRestore();
+    await presses(another(w.fake)).settle(w.me, kept);
+    const { got, hear } = heard();
+    presses(w.fake).listen('reply', hear);
+    await presses(w.fake).settle(w.me, kept);
+    expect(got).toMatchObject([{ came: 'landed', first: false, kept: { note: { words: 'changed' } } }]);
+  });
+
+  it('one that this page holds is asked after though another settled it', async () => {
+    const w = world();
+    const kept = await lose(w, true);
+    const b = another(w.fake);
+    presses(b).hold(w.me, kept);
+    await presses(w.fake).settle(w.me, kept);
+    expect(stored()).toEqual([]);
+    expect(listed(b, w.me)).toEqual(['hello']);
+    const { got, hear } = heard();
+    presses(b).listen('reply', hear);
+    await presses(b).settle(w.me, kept);
+    expect(got).toMatchObject([{ came: 'landed', first: false }]);
+    expect(listed(b, w.me)).toEqual([]);
+  });
+
+  it('one that this page holds is left to the page still sending it, as before', async () => {
+    const w = world();
+    midPress(w);
+    const b = another(w.fake);
+    const { settle } = spy(b);
+    presses(b).on(w.me);
+    presses(b).listen('reply', () => {});
+    presses(b).hold(w.me, presses(b).unanswered(w.me, 'reply', 't', { any: true })[0]!);
+    expect(listed(b, w.me)).toEqual([]);
+    presses(b).ask(w.me);
+    await tick(1_000);
+    expect(settle).not.toHaveBeenCalled();
+    await tick(45_000);
+    expect(settle).toHaveBeenCalledTimes(1);
+  });
+
+  it('one that this page holds is over there once it leaves the device, though the other page was still sending it', async () => {
+    const w = world();
+    midPress(w);
+    const b = another(w.fake);
+    const kept = presses(b).unanswered(w.me, 'reply', 't', { any: true })[0]!;
+    presses(b).hold(w.me, kept);
+    expect(listed(b, w.me)).toEqual([]);
+    await presses(another(w.fake)).settle(w.me, kept);
+    expect(listed(b, w.me)).toEqual(['hello']);
+  });
+
+  it.each([['held here', true], ['made here', false]] as const)('one %s that another tab takes off the device is asked after at once, and any other write asks nothing', async (_w, theirs) => {
+    const w = world();
+    const [here, there] = theirs ? [another(w.fake), w.fake] : [w.fake, another(w.fake)];
+    const { got, hear } = heard();
+    presses(here).on(w.me);
+    presses(here).subscribe(() => {});
+    const kept = await lose(w, true);
+    presses(here).hold(w.me, kept);
+    presses(here).listen('reply', hear);
+    const { settle } = spy(here);
+    settle.mockResolvedValueOnce(lost);
+    await tick(6_000);
+    settle.mockClear();
+    const write = async () => { window.dispatchEvent(new StorageEvent('storage', { key: stored()[0] ?? `kb-draft:${w.me}:press:x` })); await tick(); };
+    await write();
+    expect(settle).not.toHaveBeenCalled();
+    await presses(there).settle(w.me, kept);
+    await write();
+    expect(got).toMatchObject([{ came: 'landed', first: false }]);
+    expect(settle).toHaveBeenCalledTimes(1);
+  });
+
+  it('another tab\'s next press of a thing is held here once a line was shown for it, until one landed', async () => {
+    const w = world();
+    const b = another(w.fake);
+    presses(b).on(w.me);
+    presses(b).subscribe(() => {});
+    const { got, hear } = heard();
+    presses(b).listen('reply', hear);
+    /** The other tab presses, and is answered before this page hears of it. */
+    const pressThere = async (about = 't') => {
+      const made = presses(w.fake).make(w.me, what('hello', about), send(w));
+      const key = stored()[0]!;
+      const newValue = localStorage.getItem(key);
+      await made;
+      for (const v of [newValue, null]) { window.dispatchEvent(new StorageEvent('storage', { key, newValue: v })); await tick(); }
+    };
+    await pressThere();
+    expect(got).toEqual([]);
+    const kept = await lose(w, false);
+    presses(b).hold(w.me, kept);
+    await presses(w.fake).settle(w.me, kept);
+    window.dispatchEvent(new StorageEvent('storage', { key: `kb-draft:${w.me}:press:${kept.press.request}` }));
+    await tick();
+    expect(got.map((o) => o.came)).toEqual(['nothing']);
+    await pressThere('elsewhere');
+    expect(got).toHaveLength(1);
+    await pressThere();
+    expect(got.map((o) => o.came)).toEqual(['nothing', 'landed']);
+    await pressThere();
+    expect(got).toHaveLength(2);
+  });
+
+  it('a press made and answered here ends the following of that thing, and so does a sign-out', async () => {
+    const w = world();
+    const b = another(w.fake);
+    presses(b).subscribe(() => {});
+    const { got, hear } = heard();
+    presses(b).listen('reply', hear);
+    const later = async () => {
+      const made = presses(w.fake).make(w.me, what(), send(w));
+      const key = stored()[0]!;
+      const newValue = localStorage.getItem(key);
+      await made;
+      for (const v of [newValue, null]) { window.dispatchEvent(new StorageEvent('storage', { key, newValue: v })); await tick(); }
+    };
+    for (const end of [async () => { await presses(b).make(w.me, what(), send(w, b)); }, async () => { presses(b).forget(w.me); presses(b).on(w.me); }]) {
+      presses(b).on(w.me);
+      const kept = await lose(w, false);
+      presses(b).hold(w.me, kept);
+      await presses(w.fake).settle(w.me, kept);
+      await presses(b).settle(w.me, kept);
+      got.length = 0;
+      await end();
+      await later();
+      expect(got).toEqual([]);
+    }
+  });
+
+  it('two of one thing are asked after oldest first, though the older one was just asked after; another thing does not wait', async () => {
+    const w = world();
+    const { got, hear } = heard();
+    const { settle } = spy(w.fake);
+    presses(w.fake).on(w.me);
+    presses(w.fake).listen('reply', hear);
+    await lose(w, false, 'first');
+    settle.mockResolvedValueOnce(lost);
+    presses(w.fake).ask(w.me);
+    await tick();
+    expect(settle).toHaveBeenCalledTimes(1);
+    await lose(w, true, 'second');
+    await lose(w, true, 'elsewhere', w.fake, 'other');
+    presses(w.fake).ask(w.me);
+    await tick(1_000);
+    expect(got.map((o) => o.kept.said)).toEqual(['elsewhere']);
+    await tick(5_000);
+    expect(got.map((o) => [o.kept.said, o.came])).toEqual([['elsewhere', 'landed'], ['first', 'nothing'], ['second', 'landed']]);
+  });
+
+  it('another tab\'s next press is never asked after before the older one, though the older one\'s asks failed until the newer one was over', async () => {
+    const w = world();
+    const b = another(w.fake);
+    const { got, hear } = heard();
+    const { settle } = spy(b);
+    presses(b).on(w.me);
+    presses(b).subscribe(() => {});
+    presses(b).listen('reply', hear);
+    const written = async (key: string, newValue: string | null) => { window.dispatchEvent(new StorageEvent('storage', { key, newValue })); await tick(); };
+    const first = await lose(w, false, 'first');
+    presses(b).hold(w.me, first);
+    settle.mockResolvedValue(lost);
+    /* The other tab learns the first came to nothing and presses again; every ask here fails meanwhile. */
+    const firstKey = stored()[0]!;
+    await presses(w.fake).settle(w.me, first);
+    await written(firstKey, null);
+    await tick(1);
+    const second = midPress(w, w.fake, 'second');
+    const key = stored()[0]!;
+    await written(key, localStorage.getItem(key));
+    await tick(12_000);
+    second.free(lost);
+    await second.made;
+    await written(key, localStorage.getItem(key));
+    await tick(6_000);
+    expect(settle.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(got).toEqual([]);
+    settle.mockRestore();
+    await tick(45_000);
+    presses(b).ask(w.me);
+    await tick(6_000);
+    expect(got.map((o) => [o.kept.said, o.came])).toEqual([['first', 'nothing'], ['second', 'landed']]);
+  });
+
+  it('an ask that is refused is not made again by itself, though a newer press of the same thing waits on it', async () => {
+    const w = world();
+    const { got, hear } = heard();
+    const { settle } = spy(w.fake);
+    presses(w.fake).on(w.me);
+    presses(w.fake).listen('reply', hear);
+    await lose(w, false, 'first');
+    await tick(1);
+    await lose(w, true, 'second');
+    settle.mockResolvedValue({ ok: false, error: 'refused' });
+    presses(w.fake).ask(w.me);
+    await tick(60_000);
+    expect(settle).toHaveBeenCalledTimes(1);
+    settle.mockRestore();
+    presses(w.fake).ask(w.me);
+    await tick();
+    expect(got.map((o) => [o.kept.said, o.came])).toEqual([['first', 'nothing'], ['second', 'landed']]);
+  });
+
+  it('one that is held here goes with the account at a sign-out', async () => {
+    const w = world();
+    const kept = await lose(w, false);
+    const b = another(w.fake);
+    presses(b).forget(w.me);
+    presses(b).hold(w.me, kept);
+    localStorage.clear();
+    presses(b).on(w.me);
+    expect(listed(b, w.me)).toEqual([]);
+  });
+
   it('a press settled elsewhere while it was out is not written to the device again', async () => {
     const w = world();
     const m = midPress(w);
@@ -232,9 +450,12 @@ describe('two tabs', () => {
     window.dispatchEvent(new StorageEvent('storage', { key: `kb-draft:${w.me}:press:x` }));
     window.dispatchEvent(new StorageEvent('storage', { key: 'kb-hud:x' }));
     expect(fn).toHaveBeenCalledTimes(1);
+    /* The whole device cleared. */
+    window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    expect(fn).toHaveBeenCalledTimes(2);
     stop();
     window.dispatchEvent(new StorageEvent('storage', { key: null }));
-    expect(fn).toHaveBeenCalledTimes(1);
+    expect(fn).toHaveBeenCalledTimes(2);
   });
 });
 

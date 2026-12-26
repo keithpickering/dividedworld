@@ -153,6 +153,9 @@ function Queue({ page, now }: { readonly page: QueuePageDoc; readonly now?: numb
   const [failed, setFailed] = useState(false);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [ending, setEnding] = useState<StaffCardPlay | null>(null);
+  /* The dialog open now, for an answer that comes after it was closed: it closes no other card's, and takes no focus from it. */
+  const endingNow = useRef(ending);
+  endingNow.current = ending;
   const clock = now ?? api.now();
   /* The boards (with the descriptions they have now) are the document's, read beside the queue; a save reads them again. */
   const [summaries, setSummaries] = useState<readonly BoardSummary[]>(page.boards);
@@ -196,8 +199,13 @@ function Queue({ page, now }: { readonly page: QueuePageDoc; readonly now?: numb
       <Layers>
       {ending && (
         <EndCardDialog
-          key="end" play={ending.play} card={ending.cardName} caster={ending.persona} onClose={() => setEnding(null)}
-          onEnded={async () => { await load(); setEnding(null); document.getElementById('queue-staff-cards')?.focus(); }}
+          key={`end-${ending.play}`} play={ending.play} card={ending.cardName} caster={ending.persona} onClose={() => setEnding(null)}
+          onEnded={async () => {
+            await load();
+            if (endingNow.current?.play !== ending.play) return;
+            setEnding(null);
+            document.getElementById('queue-staff-cards')?.focus();
+          }}
           returnFocusTo={heading('queue-staff-cards')}
         />
       )}

@@ -89,7 +89,7 @@ export function Carousel({ plays, nameOf, still = false }: CarouselProps) {
   );
 }
 
-export function JimmyWailsEffect({ post, drives, place, still, moment, nameOf, give, moreGifts, wallet, children }: EffectProps) {
+export function JimmyWailsEffect({ post, drives, place, still, moment, nameOf, give, giftLines, moreGifts, wallet, children }: EffectProps) {
   const { instance, settings } = useKayfa();
   const list = drives ?? [];
   const latest = list.at(-1);
@@ -98,7 +98,7 @@ export function JimmyWailsEffect({ post, drives, place, still, moment, nameOf, g
   const amounts = GIFT_KEYS.map((key) => economyOf(priced, key));
   const overhead = economyOf(priced, 'jimmyWails.overhead');
   const author = nameOf(post.character);
-  const common = { author, amounts, overhead, buttons: place === 'thread' && !still && moment === null, then: moment !== null, wallet, give, moreGifts, nameOf } as const;
+  const common = { author, amounts, overhead, buttons: place === 'thread' && !still && moment === null, then: moment !== null, wallet, give, moreGifts, nameOf, ...(giftLines ? { giftLines } : {}) } as const;
   const driveOf = (d: DriveOf) => <Drive key={d.id} drive={d} {...common} />;
 
   return (
