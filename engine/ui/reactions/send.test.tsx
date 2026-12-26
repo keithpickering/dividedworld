@@ -309,6 +309,24 @@ describe('useReactionSend', () => {
     expect(a.mine.get(w.theirs)).toHaveLength(1);
   });
 
+  test('a kind refused and pressed again is undoable from another row, as at its first press', async () => {
+    const w = world();
+    const react = vi.spyOn(w.fake, 'react').mockResolvedValue({ ok: false, error: 'not now' });
+    const a = mount(w);
+    const second: { current: ReturnType<typeof useReactionSend> | null } = { current: null };
+    const Other = () => { second.current = useReactionSend({ act: w.theirs, as: w.as, tallies: createTallies(), mine: a.mine, onAnswer: () => {} }); return null; };
+    renderIn(w.fake, <Other />);
+    act(() => { a.out.current!.press('fire'); });
+    await grace();
+    expect(a.answers).toHaveLength(1);
+    act(() => { a.out.current!.press('fire'); });
+    let undone: boolean | undefined;
+    act(() => { undone = second.current!.undo('fire'); });
+    expect(undone).toBe(true);
+    await grace();
+    expect(react).toHaveBeenCalledTimes(1);
+  });
+
   test('two rows of one Act wait on nothing of each other\'s: the second row\'s is sent when its grace ends, and each row hears its own answer', async () => {
     const w = world();
     const real = w.fake.react.bind(w.fake);
