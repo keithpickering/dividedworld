@@ -797,9 +797,10 @@ export interface EffectState {
 
 /**
  * One row of a post's tails (`post_tails`, supabase/migrations/0149_card_writes.sql): what a writing card's play made for one version of its post.
- * Every row of every writing play on the post, in version order then play order, and the same for every reader: `text` is the generated words
- * (null where `failed`, where `waiting`, and where an admin has hidden the version, whose words the text may repeat: 0532); `failed` is a flag
- * and never the predicate; `waiting` is a job queued for a version that has no row yet (`createdAt` null). The version is the post's own Act or
+ * Every row of every writing play on the post, in version order then play order, and the same for every reader: `text` is the generated words,
+ * and on a `waiting` row the words so far, which only grow (null where `failed`, where a waiting job has no words yet, and where an admin has
+ * hidden the version, whose words the text may repeat: 0532); `failed` is a flag and never the predicate; `waiting` is a job queued for a
+ * version that has no finished row yet (`createdAt` null), so a row with `text` is finished only where `waiting` is false. The version is the post's own Act or
  * an edit of it.
  */
 export interface Tail {
@@ -2646,7 +2647,7 @@ export interface ThreadListener {
   readonly onEffect?: (play: Id, savedAt: string) => void;
   /** A draw or a wash landed on a surface: the play and the cells it now covers (the `surface` event). Read the play's live Acts again if they are drawn. */
   readonly onSurface?: (play: Id, covered: number) => void;
-  /** A writing play made a tail (`card_text`): the play and the version of its post and nothing else. Read the post's tails again. */
+  /** A writing play made a tail, or a piece of one (`card_text`): the play and the version of its post and nothing else. Read the post's tails again. */
   readonly onText?: (play: Id, version: Id) => void;
   /**
    * A play of a card that replies landed its reply under `parent`: the card's play and the reply as an Act (the `under` event). The reply is never heard as an

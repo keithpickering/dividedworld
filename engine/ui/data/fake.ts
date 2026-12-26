@@ -401,7 +401,12 @@ export interface Seed {
    * 0149); a failure of a regeneration of a play that made a text before refunds nothing, and a play already over takes no text.
    */
   text(play: Id, version: Id, result: { readonly text: string } | { readonly failed: true }, options?: { readonly quiet?: boolean }): void;
-  /** STUB (the old voice in pieces, Task 5): the words so far of a play's waiting job, and the `card_text` event. It does nothing yet. */
+  /**
+   * A piece of a writing play's tail (`save_card_piece`): `sofar` is all the words so far of its waiting job at `version`, not the new ones
+   * alone. `tails` gives them on the waiting row (none while the version is hidden), and the `card_text` event goes to the post's thread
+   * unless `quiet`. Throws for a play with no waiting job at that version, and for words that do not begin with the ones before.
+   * `text` ends the job with the finished tail.
+   */
   piece(play: Id, version: Id, sofar: string, options?: { readonly quiet?: boolean }): void;
   /**
    * The next press of an action of ONCE (engine/rules/actions.ts), or the next of the other writes that can lose one (an admin's close of an offer, a report,
@@ -2573,8 +2578,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /* --------------------------------------------------------------- a card that writes ---- */
   /** card_texts (0149): one row per play and version, the generation or its failure. */
   const texts: { play: Id; version: Id; text: string | null; at: number; order: number }[] = [];
-  /** card_writes (0149): a play's waiting job, at the version it will continue; one per play, a newer version replacing it. */
-  const jobs = new Map<Id, { post: Id; version: Id }>();
+  /** card_writes (0149): a play's waiting job, at the version it will continue, with the words so far (`sofar`, none until a piece lands); one per play, a newer version replacing it. */
+  const jobs = new Map<Id, { post: Id; version: Id; sofar?: string }>();
   const writes = (card: unknown): boolean => instance.cards.some((c) => c.key === card && c.writes !== undefined);
   /** A card Act that is a live writing play on a post (live_writing_plays): a card of the post's own reach that writes, no caught play, no ended one. */
   const writingPlay = (a: ActRec): boolean => a.kind === 'card' && a.target !== null && (a.payload.reach ?? 'post') === 'post' && a.payload.caught === undefined && writes(a.payload.card);
@@ -2586,7 +2591,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       for (const k of acts.values()) if (writingPlay(k) && k.target === rec.target && !over(k.id)) jobs.set(k.id, { post: rec.target, version: rec.id });
     }
   }
-  /** post_tails (0149, 0532): every row of every writing play on the posts, oldest version first, then each waiting job whose version has no row yet. A text whose version is hidden is held back (null). */
+  /** post_tails (0149, 0532): every row of every writing play on the posts, oldest version first, then each waiting job whose version has no row yet, with its words so far. A text whose version is hidden is held back (null). */
   function tails(posts: readonly Id[]): Tail[] {
     if (new Set(posts).size > 200) throw new Error('tails are read for at most 200 posts at a time');
     const out: { row: Tail; vat: number; pat: number; order: number }[] = [];
@@ -2598,7 +2603,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         }
         const job = jobs.get(k.id);
         if (job && !texts.some((t) => t.play === k.id && t.version === job.version) && !over(k.id)) {
-          out.push({ row: { post, play: k.id, version: job.version, text: null, failed: false, waiting: true, createdAt: null }, vat: acts.get(job.version)!.at, pat: k.at, order: k.order });
+          out.push({ row: { post, play: k.id, version: job.version, text: hiddenVersions.has(job.version) ? null : job.sofar ?? null, failed: false, waiting: true, createdAt: null }, vat: acts.get(job.version)!.at, pat: k.at, order: k.order });
         }
       }
     }
@@ -8105,7 +8110,15 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (o?.quiet) return;
       send(`thread:${k.thread}`, 'card_text', () => { for (const l of [...(threadListeners.get(k.thread) ?? [])]) l.onText?.(play, version); });
     },
-    piece() { /* STUB: the build saves the words so far and sends the event. */ },
+    piece(play, version, sofar, o) {
+      const k = acts.get(play);
+      const job = jobs.get(play);
+      if (!k || !job || job.version !== version || over(play)) throw new Error(`no waiting job for play ${play} at version ${version}`);
+      if (!sofar.startsWith(job.sofar ?? '')) throw new Error(`the words so far of play ${play} only grow`);
+      job.sofar = sofar;
+      if (o?.quiet) return;
+      send(`thread:${k.thread}`, 'card_text', () => { for (const l of [...(threadListeners.get(k.thread) ?? [])]) l.onText?.(play, version); });
+    },
     effect(thread, play) {
       const savedAt = iso(now());
       send(`thread:${thread}`, 'effect', () => { for (const l of [...(threadListeners.get(thread) ?? [])]) l.onEffect?.(play, savedAt); });

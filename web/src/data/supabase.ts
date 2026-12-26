@@ -570,7 +570,7 @@ function toVisit(v: Row): Visit {
 }
 /** effect_state rows, as effectStates() answers them. */
 const toStates = (list: Row[]): Record<Id, EffectState> => Object.fromEntries(list.map((r) => [r['play'], { state: r['state'], savedAt: r['saved_at'] }]));
-/** post_tails rows (0149), as tails() answers them: `failed` is the flag and never the predicate, and a waiting job has no text or time. */
+/** post_tails rows (0149), as tails() answers them: `failed` is the flag and never the predicate, and a waiting job has the words so far (0640) or none, and no time. */
 const toTails = (list: Row[]): Tail[] => list.map((r) => ({
   post: r['post'], play: r['play'], version: r['version'], text: str(r['text']), failed: r['failed'] === true, waiting: r['waiting'] === true, createdAt: str(r['created_at']),
 }));
