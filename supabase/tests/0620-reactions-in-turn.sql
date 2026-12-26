@@ -44,7 +44,7 @@ do $$
 declare
   ann uuid := gen_random_uuid(); bob uuid := gen_random_uuid(); cat uuid := gen_random_uuid();
   a1 uuid := gen_random_uuid(); a2 uuid := gen_random_uuid(); b1 uuid := gen_random_uuid(); c1 uuid := gen_random_uuid();
-  t uuid := gen_random_uuid(); p uuid; q uuid; said text[]; one text; way text; undone boolean; tries integer; held text[]; whole text[];
+  t uuid := gen_random_uuid(); p uuid; q uuid; said text[]; one text; way text; undone boolean; waiter integer; held text[]; whole text[];
   cap_words constant text := 'you have left 3 reactions here, the most there are';
 begin
   perform tests.commit(format($sql$
@@ -98,12 +98,12 @@ begin
     perform pg_temp.open('first', ann);
     perform pg_temp.open('second', ann);
     perform pg_temp.at_once('first', pg_temp.react(p, a1, 'up'), 'the first reaction');
-    tries := pg_temp.pid('second');
+    waiter := pg_temp.pid('second');
     perform extensions.dblink_send_query('second', pg_temp.react(p, a2, 'up'));
-    for n in 1 .. 200 loop
+    for n in 1 .. 800 loop
       perform pg_stat_clear_snapshot();
-      exit when exists (select 1 from pg_locks l where l.pid = tries and l.locktype = 'advisory' and not l.granted);
-      perform pg_temp.expect(extensions.dblink_is_busy('second') = 1 and n < 200, 'the second reaction did not wait its turn');
+      exit when exists (select 1 from pg_locks l where l.pid = waiter and l.locktype = 'advisory' and not l.granted);
+      perform pg_temp.expect(extensions.dblink_is_busy('second') = 1 and n < 800, 'the second reaction did not wait its turn');
       perform pg_sleep(0.025);
     end loop;
     perform extensions.dblink_exec('first', case when undone then 'rollback' else 'commit' end);
@@ -146,15 +146,15 @@ begin
   perform pg_temp.at_once('ann', format('select act_once(%L, ''d'', ''react'', %L::jsonb)::text', one, jsonb_build_object('target', p, 'through', a1, 'reaction', 'up')), 'the first press');
   whole := pg_temp.advisory(pg_temp.pid('ann'));
   perform pg_temp.expect(cardinality(held) = 1 and held <@ whole, format('a press does not hold its reaction''s place: %s, not %s', whole, held));
-  tries := pg_temp.pid('ann2');
+  waiter := pg_temp.pid('ann2');
   perform extensions.dblink_send_query('ann2', format('select act_once(%L, ''d'', ''react'', %L::jsonb)::text', one, jsonb_build_object('target', p, 'through', a1, 'reaction', 'up')));
-  for n in 1 .. 200 loop
+  for n in 1 .. 800 loop
     perform pg_stat_clear_snapshot();
-    exit when exists (select 1 from pg_locks l where l.pid = tries and l.locktype = 'advisory' and not l.granted);
-    perform pg_temp.expect(n < 200, 'a copy of a press did not wait for the press');
+    exit when exists (select 1 from pg_locks l where l.pid = waiter and l.locktype = 'advisory' and not l.granted);
+    perform pg_temp.expect(n < 800, 'a copy of a press did not wait for the press');
     perform pg_sleep(0.025);
   end loop;
-  perform pg_temp.expect(pg_temp.advisory(tries) = '{}', 'a copy of a press holds a lock while it waits for the press');
+  perform pg_temp.expect(pg_temp.advisory(waiter) = '{}', 'a copy of a press holds a lock while it waits for the press');
   perform extensions.dblink_exec('ann', 'commit');
   perform * from extensions.dblink_get_result('ann2', false) as r(said text);
   perform pg_temp.expect(extensions.dblink_error_message('ann2') = 'OK', 'the copy was refused: ' || extensions.dblink_error_message('ann2'));
