@@ -785,6 +785,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       const there = readLeft(key);
       /* The press holds the words only while no draft does, so a page closed before the answer loses nothing. */
       const note: PlayNote = { card, says, ...(holds(words) && !(there && saysOf(there) === says) ? { held: words } : {}) };
+      /* What is typed from here on is a draft as it is typed: this press does not carry it. */
+      following.current ??= { key, mask: by, says: null };
       const { answer, kept: press } = await pressStore.make(account, { kind: 'play', about: key, said: saidNow, note }, async () => (beyond
         ? how === 'use' ? await api.useCard(card, hud.id, beyond.target, config ?? {}, message, beyond.reach, post?.id)
           : await api.playCard(card, hud.id, beyond.target, config ?? {}, message, beyond.reach, post?.id, undefined, undefined, boardThread?.id)

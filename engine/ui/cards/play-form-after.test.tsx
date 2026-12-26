@@ -190,6 +190,25 @@ describe('words typed after Play, when that play lands', () => {
     expect(came()).toHaveTextContent(SECOND);
   });
 
+  test('kept as they are typed, so a page closed before the answer loses none of them', async () => {
+    const p = await page();
+    const form = await open(p, 'note', 'theirs');
+    await p.user.type(message(form), 'one');
+    p.fake.seed.loseNextAnswer(true);
+    hold(p);
+    await click(p, form);
+    const [at, entry] = Object.entries(localStorage).find(([k]) => k.includes(':press:')) as [string, string];
+    await p.user.type(message(form), ' two');
+    /* Old enough that the next page takes it to be sent no more, and asks. */
+    const old = JSON.parse(entry);
+    localStorage.setItem(at, JSON.stringify({ ...old, press: { ...old.press, at: old.press.at - 60_000 } }));
+    await p.reload();
+    await settle();
+    expect(await plays(p)).toBe(1);
+    expect(message(await open(p, 'note', 'theirs'))).toHaveValue('one two');
+    expect(came()).toHaveTextContent(SECOND);
+  });
+
   test('but not of words kept before it, which it did not carry', async () => {
     const p = await page();
     const form = await open(p, 'note', 'theirs');
