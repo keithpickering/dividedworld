@@ -1,10 +1,10 @@
 /**
- * A scheduled function's heartbeat (docs/plans/2026-11-20-job-health-design.md, section 1). `asJob` wraps a job's `handle`: when the
+ * A scheduled function's heartbeat (docs/plans/2026-11-20-job-health-design.md, section 1). `asJob` wraps a job's run: when the
  * run answers 200 it records the run with SQL's `record_job_run(job)`, so the Jobs page can tell a job that runs from one that
  * stopped. Any other answer (a refusal, a bad request, a failed run) is returned untouched and records nothing: a run that did
  * not finish is not a heartbeat. A heartbeat that cannot be written turns the 200 into a 500, so a run whose record is lost
  * never reads as healthy; the work it did stays done. Only a call carrying the jobs
- * key (the schedule's) is recorded; a 200 to a player at staff's report or appeal door is no heartbeat.
+ * key (the schedule's) is recorded.
  *
  * The database's request never waits for the run (#2682): pg_net sends its requests in batches and starts no other until every one in the batch has been answered,
  * so a request held open holds up every live update, alert and job of the instance. A handler checks the key and reads the body, answers through `answerFirst`
@@ -16,13 +16,13 @@ import { environment, fromTheService, json } from './serve.ts';
 import type { JobDeps } from './handler.ts';
 import { WORKER_LIFE_MS } from './worker.ts';
 
-/** `rest` is what a handler takes past the two every one takes (settle's test seam for the instance), handed on unchanged. */
+/** `rest` is what a run takes past the two every one takes (the scheduled time, and a test's seam for the instance), handed on unchanged. */
 export function asJob<R extends unknown[] = []>(job: JobName, handle: (request: Request, deps: JobDeps, ...rest: R) => Promise<Response>): (request: Request, deps: JobDeps, ...rest: R) => Promise<Response> {
   return async (request, deps, ...rest) => {
     const response = await handle(request, deps, ...rest);
     if (response.status !== 200) return response;
-    // Only the schedule's own call is a heartbeat: staff also answers players at its report and appeal doors, and a player's
-    // report that lands proves nothing about pg_cron, the Vault or the jobs key, so it must never make a stopped job read running.
+    // Only the schedule's own call is a heartbeat. Each handler refuses any other caller, or answers it elsewhere (staff's doors), before its run; one that let a
+    // player's call through would prove nothing about pg_cron, the Vault or the jobs key, so it must never make a stopped job read running.
     const env = environment(deps.env);
     if (!fromTheService(request, env.jobs)) return response;
     try {
