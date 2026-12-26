@@ -350,11 +350,23 @@ describe('when the page asks by itself, with a form open on the press', () => {
 });
 
 describe('a press another tab settled', () => {
-  const otherTabSettles = async () => { await act(async () => { for (const k of entries()) localStorage.removeItem(k); window.dispatchEvent(new StorageEvent('storage', { key: null })); }); };
+  const otherTabSettles = async () => { await act(async () => { for (const k of entries()) localStorage.removeItem(k); window.dispatchEvent(new StorageEvent('storage', { key: null })); }); await settle(); };
+  /* This page asks as it hears of that, and gets no answer: the next press is what asks. */
+  const unheardHere = (p: Page) => vi.spyOn(p.fake, 'settle').mockResolvedValueOnce({ ok: false, error: 'No answer came back.', uncertain: true });
+
+  test('is asked after here at once: one that landed, unchanged, closes the form as for a play', async () => {
+    const { p } = await lost(true);
+    await otherTabSettles();
+    await closed();
+    expect(notices()).toEqual(['Your Note went through|']);
+    expect(await plays(p)).toBe(1);
+  });
 
   test('is still asked after by the form that showed it, and is not played twice', async () => {
     const { p, form } = await lost(true);
+    const asked = unheardHere(p);
     await otherTabSettles();
+    expect(asked).toHaveBeenCalledTimes(1);
     await click(p, form);
     await closed();
     expect(await plays(p)).toBe(1);
@@ -362,6 +374,7 @@ describe('a press another tab settled', () => {
 
   test('with words changed since, says it landed first', async () => {
     const { p, form } = await lost(true);
+    unheardHere(p);
     await otherTabSettles();
     await p.user.type(message(form), ' and more');
     await click(p, form);

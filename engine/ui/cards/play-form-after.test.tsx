@@ -4,6 +4,7 @@
  */
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { draftKey } from '../composer/draft.ts';
 import type { Act, Answer } from '../data/api.ts';
 import { secondTab } from '../test-tabs.ts';
 import { leftKey, readLeft, writeLeft } from './left-form.ts';
@@ -143,6 +144,16 @@ describe('words typed after Play, when that play lands', () => {
     expect(came()).toHaveTextContent(SECOND);
   });
 
+  test('and are kept from the landing on, so a page closed as it reads loses none of them', async () => {
+    const { p, form, give } = await pressed();
+    await p.user.type(message(form), ' two');
+    closing(p);
+    await give();
+    expect(readLeft(key(p))).toMatchObject({ message: 'one two', second: true });
+    await p.user.type(message(form), '!');
+    expect(readLeft(key(p))).toMatchObject({ message: 'one two!', second: true });
+  });
+
   test('put back meanwhile to what was played, nothing is kept', async () => {
     const { p, form, give } = await pressed();
     await p.user.type(message(form), '!');
@@ -196,6 +207,9 @@ describe('words typed after Play, when that play lands', () => {
 });
 
 describe('a form that says playing again is safe, of a press another tab made', () => {
+  /** Another tab takes every press off the device. */
+  const takenOff = async () => { await act(async () => { for (const k of Object.keys(localStorage)) if (k.includes(':press:')) localStorage.removeItem(k); window.dispatchEvent(new StorageEvent('storage', { key: null })); }); await settle(); };
+
   /** Another tab's Note got no answer, and a form of it is open here on that. */
   async function promised(went: boolean) {
     const p = await page();
@@ -224,6 +238,46 @@ describe('a form that says playing again is safe, of a press another tab made', 
     expect(came()).toHaveTextContent(SECOND);
     expect(within(screen.getByRole('dialog')).queryByText(new RegExp(SAFE, 'u'))).toBeNull();
     expect(message(here)).toBeInTheDocument();
+    expect(await plays(p)).toBe(1);
+  });
+
+  test('so too of what is back in a form opened after a reload', async () => {
+    const p = await page();
+    const form = await open(p, 'note', 'theirs');
+    await p.user.type(message(form), 'one');
+    p.fake.seed.loseNextAnswer(false);
+    await click(p, form);
+    let on = false;
+    const real = p.fake.settle.bind(p.fake);
+    vi.spyOn(p.fake, 'settle').mockImplementation(async (press) => (on ? real(press) : { ok: false, error: 'No answer came back.', uncertain: true }));
+    await p.reload();
+    await open(p, 'note', 'theirs');
+    expect(screen.getByRole('dialog')).toHaveTextContent(`${BACK} ${SAFE}`);
+    on = true;
+    await takenOff();
+    /* Asked once as the page loaded, and not again for five seconds. */
+    await waitFor(() => expect(came()).toHaveTextContent("Your Note didn't go through. What you filled in is kept."), { timeout: 8_000 });
+  });
+
+  test('so too of one that was off the device by the time Play asked after it, and got no answer', async () => {
+    const p = await page();
+    const made = await p.fake.playCard('note', p.pipe, p.theirs, {}, 'theirs');
+    if (!made.ok) throw new Error(made.error);
+    const press = { request: 'the-other-tabs', action: 'play', at: Date.now() };
+    const at = draftKey(p.me, `press:${press.request}`);
+    localStorage.setItem(at, JSON.stringify({ press, kind: 'play', about: key(p), said: 'theirs', note: { card: 'note', says: 'theirs' }, out: true }));
+    let on = false;
+    vi.spyOn(p.fake, 'settle').mockImplementation(async () => (on ? { ok: true, value: { did: 'landed', value: made.value } } : { ok: false, error: 'No answer came back.', uncertain: true }));
+    const form = await open(p, 'note', 'theirs');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(SAFE);
+    await takenOff();
+    await p.user.type(message(form), 'mine');
+    await click(p, form);
+    expect(screen.getByRole('dialog')).toHaveTextContent(SAFE);
+    on = true;
+    await new Promise((r) => setTimeout(r, 5_100));
+    await online();
+    expect(came()).toHaveTextContent(SECOND);
     expect(await plays(p)).toBe(1);
   });
 
