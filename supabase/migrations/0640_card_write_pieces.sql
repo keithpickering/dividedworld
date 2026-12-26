@@ -13,7 +13,7 @@
 -- starts the outbox's drain; post_tails (0532).
 --
 -- Jobs waiting when this lands: every new column has a default, `progress_at` is set by the next claim, and a claim an old worker holds runs out as
--- it was made and finishes as before.
+-- it was made, or two minutes after the worker next renews it; its finish is taken as before.
 -- Ways out: a tail being written ends at its length or when its quiet time runs out (the writer), by an edit (which starts it over, here), by the
 -- author's clear (save_card_piece answers 'over') or by an admin's end (a save is 'lost' and the next claim drops the job). A claim whose worker
 -- died runs out by itself, and the minute job takes the job up.

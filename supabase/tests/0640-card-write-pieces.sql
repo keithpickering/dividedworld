@@ -56,6 +56,51 @@ begin
   perform tests.commit(format('delete from card_writes where play in (%L, %L)', play1, play2));
 end $$;
 
+-- ---- A save that lands on an edit not yet committed ----
+-- One connection edits the post and keeps its transaction open; a second saves a piece of the old version. The save must wait on the job's row and then
+-- read it as the edit left it. Read without the row's lock, it sees the old version and its update lands on the new one.
+do $$
+declare
+  ann uuid := gen_random_uuid(); a uuid := gen_random_uuid(); t uuid := gen_random_uuid(); p uuid := gen_random_uuid(); play_id uuid := gen_random_uuid();
+  url text := current_setting('kayfabb.scratch_url');
+  tries integer := 0; max_tries constant integer := 1200; waiting integer; said text;
+begin
+  perform tests.commit(format($sql$
+    insert into auth.users (id, email) values (%1$L, 'cwp-edit@test.invalid');
+    insert into accounts (id) values (%1$L);
+    insert into characters (id, owner, name, debuted_at) values (%2$L, %1$L, 'Cwp Editor', now());
+    insert into class_history (character, class_key) values (%2$L, 'alpha');
+    insert into card_kinds (key, name, alignment, rarity, play, stack, writes) values ('cwp-edit', 'Cwp Edit', 'salty', 'uncommon', 'cast', 3, true);
+    insert into threads (id, board, title) select %3$L, b.id, 'Pieces edit' from boards b where b.slug = 'general';
+    insert into acts (id, character, kind, thread, payload) values (%4$L, %2$L, 'post', %3$L, '{"body": "a"}');
+    insert into acts (id, character, kind, thread, payload, target_act_id) values
+      (%5$L, %2$L, 'card', %3$L, '{"card": "cwp-edit", "message": "", "config": {}, "layer": 1, "tokens": 40}', %4$L);
+    update card_writes set attempts = 1, claimed_until = clock_timestamp() + interval '2 minutes', progress_at = clock_timestamp() where play = %5$L;
+  $sql$, ann, a, t, p, play_id));
+
+  perform extensions.dblink_connect('editor', url);
+  perform extensions.dblink_exec('editor', 'begin');
+  perform extensions.dblink_exec('editor', format('insert into acts (character, kind, thread, payload, target_act_id) values (%L, ''edit'', %L, ''{"body": "a, edited"}'', %L)', a, t, p));
+  perform extensions.dblink_connect('writer', url);
+  perform extensions.dblink_send_query('writer', format('select save_card_piece(%L, %L, 1, ''old words'', 0, false)', play_id, p));
+  loop
+    perform pg_stat_clear_snapshot();
+    select count(*) into waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like 'select save_card_piece(%';
+    exit when waiting >= 1 or extensions.dblink_is_busy('writer') = 0;
+    tries := tries + 1;
+    exit when tries > max_tries;
+    perform pg_sleep(0.025);
+  end loop;
+  perform extensions.dblink_exec('editor', 'commit');
+  select r.said into said from extensions.dblink_get_result('writer') as r(said text);
+  perform * from extensions.dblink_get_result('writer') as r(said text);
+  perform extensions.dblink_disconnect('editor');
+  perform extensions.dblink_disconnect('writer');
+  perform pg_temp.expect(said = 'lost' and (select w.sofar is null and w.version is distinct from p from card_writes w where w.play = play_id),
+    format('a save against an edit not yet committed answered %s and left %s', said, (select to_jsonb(w) from card_writes w where w.play = play_id)));
+  perform tests.commit(format('delete from card_writes where play = %L', play_id));
+end $$;
+
 do $$
 declare
   ann uuid := tests.account('cwp-bea'); a uuid; t uuid := tests.thread('Pieces thread');
@@ -128,4 +173,46 @@ begin
   got := claim_card_writes(10, null, 1);
   perform tests.unbecome();
   perform pg_temp.expect(got = '[]'::jsonb, format('one held under a bound of 1, and another was taken: %s', got));
+
+  -- A release naming the version before an edit is not the claim's, though the attempts match: the edit set them to 0 and the next claim made them 1.
+  delete from card_writes c where c.play is distinct from one;
+  update card_writes c set claimed_until = null, attempts = 0 where c.play = one;
+  perform tests.become_service();
+  perform claim_card_writes(10, p);
+  perform tests.unbecome();
+  perform tests.act(a, 'edit', t, '{"body": "Words, mended."}', p, now() + interval '1 second');
+  update card_writes c set not_before = clock_timestamp() where c.play = one;
+  perform tests.become_service();
+  perform claim_card_writes(10, p);
+  ok := release_card_write(one, p, 1);
+  perform tests.unbecome();
+  select * into r from card_writes c where c.play = one;
+  perform pg_temp.expect(r.attempts = 1 and r.version is distinct from p, format('the edited job was not claimed afresh: %s', to_jsonb(r)));
+  perform pg_temp.expect(not ok and r.claimed_until > clock_timestamp(), format('a release of the version before the edit answered %s and left %s', ok, to_jsonb(r)));
+end $$;
+
+-- ---- The kick: its timeout, and a kick that cannot be made ----
+do $$
+declare
+  ann uuid := tests.account('cwp-cy'); a uuid; t uuid := tests.thread('Pieces kick thread'); p uuid; play uuid; waited integer[];
+begin
+  a := tests.character(ann, 'Cwp Kicker');
+  delete from vault.decrypted_secrets where true;
+  insert into vault.decrypted_secrets (name, decrypted_secret) values ('kayfabb_functions_url', 'https://fn.test'), ('kayfabb_jobs_key', 'jobs-key');
+  p := tests.post(a, t, 'Words to write on.');
+  delete from net.http_request_queue where true;
+  perform set_config('kayfabb.writer_kicked', '', true);
+  perform tests.act(a, 'card', t, '{"card": "cwp-scribe", "reach": "post", "message": "", "config": {}, "tokens": 40}', p, now());
+  select array_agg(q.timeout_milliseconds) into waited from net.http_request_queue q where q.url = 'https://fn.test/functions/v1/write';
+  perform pg_temp.expect(waited = array[150000], format('the kick waits for the writer''s whole life, not %s', waited));
+
+  -- pg_net failing is a warning, and the cast lands all the same. The stand-in is put back by the file's rollback.
+  create or replace function net.http_post(url text, body jsonb default '{}'::jsonb, params jsonb default '{}'::jsonb, headers jsonb default '{}'::jsonb, timeout_milliseconds integer default 2000) returns bigint language plpgsql as $f$
+  begin
+    raise exception 'pg_net is down';
+  end $f$;
+  p := tests.post(a, t, 'Words written with the net down.');
+  perform set_config('kayfabb.writer_kicked', '', true);
+  play := tests.act(a, 'card', t, '{"card": "cwp-scribe", "reach": "post", "message": "", "config": {}, "tokens": 40}', p, now());
+  perform pg_temp.expect(exists (select 1 from card_writes c where c.play = (select k.id from acts k where k.target_act_id = p and k.kind = 'card')), 'a cast whose kick failed queued no job');
 end $$;
