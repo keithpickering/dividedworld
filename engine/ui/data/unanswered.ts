@@ -44,6 +44,8 @@ export interface Presses {
   /** The presses nobody is still sending, oldest first. `any` counts another page's `out` press at any age. */
   unanswered(account: Id, kind: string, about?: string, opts?: { readonly any?: boolean }): readonly Kept[];
   settle(account: Id, kept: Kept): Promise<Answer<Settled>>;
+  /** This page tells its player that a press can be made again safely: it asks after it from now on, and at once when another tab learns of it first and takes it off the device. */
+  hold(account: Id, kept: Kept): void;
   /** Change a held press's note; nothing where it is no longer held. */
   renote(account: Id, kept: Kept, note: Json): void;
   listen(kind: string, fn: (outcome: Outcome) => void): () => void;
@@ -107,8 +109,8 @@ function erase(account: Id, request: string): void {
   try { globalThis.localStorage.removeItem(prefix(account) + request); } catch { /* nothing kept */ }
 }
 
-/** A press this page life made. `saved`: the device took its latest write; `everSaved`: it took one at all. */
-interface Own { readonly kept: Kept; readonly saved: boolean; readonly everSaved: boolean }
+/** A press this page life made, or holds (`theirs`: another page made it, and may still be sending it). `saved`: the device took its latest write; `everSaved`: it took one at all. `shown`: a line says trying it again is safe. */
+interface Own { readonly kept: Kept; readonly saved: boolean; readonly everSaved: boolean; readonly theirs?: boolean; readonly shown?: boolean }
 /** An account's asking: what an event asked for, what is to be asked later, and the one timer for that. */
 interface Asking { readonly wanted: Set<string>; readonly later: Map<string, number>; events: number; running: boolean; timer: ReturnType<typeof setTimeout> | null }
 
@@ -128,6 +130,9 @@ function createPresses(api: KayfaApi): Presses {
   const askings = new Map<Id, Asking>();
   /* The last place held for each thing: whoever holds it waits for those before. */
   const places = new Map<string, Promise<Went | null>>();
+  /* The things a line was shown for, until one of them is known to have landed: another tab's next press of the same is held here too, so this page says that one's end and not only the first's. */
+  const followed = new Map<Id, Set<string>>();
+  const thingOf = (kept: What) => JSON.stringify([kept.kind, kept.about]);
   const placeOf = (account: Id, kind: string, about: string) => `${account} ${kind} ${about}`;
   const listeners = new Map<string, Set<(o: Outcome) => void>>();
   const subscribers = new Set<() => void>();
@@ -147,12 +152,16 @@ function createPresses(api: KayfaApi): Presses {
   const tell = (outcome: Outcome) => { for (const fn of [...(listeners.get(outcome.kept.kind) ?? [])]) try { fn(outcome); } catch (e) { globalThis.reportError(e); } };
   const heardBy = (kind: string) => (listeners.get(kind)?.size ?? 0) > 0;
 
+  /* Whether this page made it, so that it knows whether it is still being sent. */
+  const made = (account: Id, request: string): boolean => { const mine = own.get(account)?.get(request); return mine !== undefined && !mine.theirs; };
+
   /* The device's entry wins, since another tab may have changed its note; this page's own stays where the device has none or refused it. */
   function held(account: Id): Map<string, Kept> {
     const all = onDevice(account);
     for (const [request, mine] of own.get(account) ?? []) {
-      if (!mine.saved || !all.has(request)) all.set(request, mine.kept);
-      all.set(request, { ...all.get(request)!, out: sending.has(request) });
+      /* Off the device, another page's press is over there: nobody is still sending it. */
+      if (!mine.saved || !all.has(request)) all.set(request, mine.theirs ? { ...mine.kept, out: false } : mine.kept);
+      if (!mine.theirs) all.set(request, { ...all.get(request)!, out: sending.has(request) });
     }
     return all;
   }
@@ -161,14 +170,14 @@ function createPresses(api: KayfaApi): Presses {
     const before = own.get(account)?.get(kept.press.request);
     const saved = write(account, kept);
     const all = own.get(account) ?? new Map<string, Own>();
-    own.set(account, all.set(kept.press.request, { kept, saved, everSaved: saved || before?.everSaved === true }));
+    own.set(account, all.set(kept.press.request, { ...before, kept, saved, everSaved: saved || before?.everSaved === true }));
   }
 
   /* What this page now holds of a press. Gone from the device since it was written, another tab settled it: it is not written back, and this page still asks. */
   function change(account: Id, kept: Kept): void {
     const { request } = kept.press;
     const mine = own.get(account)?.get(request);
-    if (mine?.everSaved && !onDevice(account).has(request)) own.get(account)!.set(request, { kept, saved: false, everSaved: true });
+    if (mine?.everSaved && !onDevice(account).has(request)) own.get(account)!.set(request, { ...mine, kept, saved: false, everSaved: true });
     else if (mine) keep(account, kept);
     else write(account, kept);
   }
@@ -199,7 +208,7 @@ function createPresses(api: KayfaApi): Presses {
         continue;
       }
       if ((kind !== null && kept.kind !== kind) || (about !== undefined && kept.about !== about) || sending.has(request)) continue;
-      if (kept.out && !opts?.any && !own.get(account)?.has(request) && now - kept.press.at < SENDING_MS) continue;
+      if (kept.out && !opts?.any && !made(account, request) && now - kept.press.at < SENDING_MS) continue;
       found.push(kept);
     }
     return found.sort((a, b) => a.press.at - b.press.at);
@@ -228,6 +237,7 @@ function createPresses(api: KayfaApi): Presses {
       if (!told.has(id)) {
         told.add(id);
         const { value } = answer;
+        if (value.did === 'landed') followed.get(account)?.delete(thingOf(kept));
         tell({ kept: now ?? kept, came: value.did, value: value.did === 'landed' ? value.value : undefined, first });
       }
       changed();
@@ -256,21 +266,32 @@ function createPresses(api: KayfaApi): Presses {
     }, Math.max(0, Math.min(...asking.later.values()) - clock()));
   }
 
-  /* One at a time, oldest first. After no answer nothing more is asked until an event asks again. */
+  /* One at a time, oldest first, and never a press while an older one of its thing is held: what is told last is what came of the last press. After no answer nothing more is asked until an event asks again. */
   async function pump(account: Id, asking: Asking): Promise<void> {
     if (asking.running) return;
     asking.running = true;
     const gen = genOf(account);
     while (gen === genOf(account)) {
-      const next = listened(account).find((k) => asking.wanted.has(k.press.request));
-      if (!next) { asking.wanted.clear(); break; }
+      const all = listened(account);
+      const first = all.find((k) => asking.wanted.has(k.press.request));
+      if (!first) { asking.wanted.clear(); break; }
+      const same = all.filter((k) => thingOf(k) === thingOf(first));
+      const next = same[0]!;
       const request = next.press.request;
       asking.wanted.delete(request);
       const free = (last.get(`${account} ${request}`) ?? -Infinity) + AGAIN_MS;
-      if (clock() < free) { asking.later.set(request, free); continue; }
+      if (clock() < free) {
+        /* The newer ones of the same thing wait with it. */
+        asking.later.set(request, free);
+        for (const k of same) if (asking.wanted.delete(k.press.request)) asking.later.set(k.press.request, free);
+        continue;
+      }
       const events = asking.events;
       const answer = await settle(account, next, true);
-      if (!answer.ok && (answer.uncertain || answer.notSent) && events === asking.events) asking.wanted.clear();
+      if (answer.ok || events !== asking.events) continue;
+      if (answer.uncertain || answer.notSent) asking.wanted.clear();
+      /* An ask that was refused is not made again until an event, so the newer ones wait for one too. */
+      else for (const k of same) asking.wanted.delete(k.press.request);
     }
     asking.running = false;
     if (gen === genOf(account)) arm(account, asking);
@@ -284,15 +305,38 @@ function createPresses(api: KayfaApi): Presses {
     for (const k of listened(account, { any: true })) {
       if (only !== undefined && k.kind !== only) continue;
       const askableAt = k.press.at + SENDING_MS;
-      if (k.out && !own.get(account)?.has(k.press.request) && clock() < askableAt) asking.later.set(k.press.request, askableAt);
+      if (k.out && !made(account, k.press.request) && clock() < askableAt) asking.later.set(k.press.request, askableAt);
       else asking.wanted.add(k.press.request);
     }
     arm(account, asking);
     void pump(account, asking);
   }
 
+  function hold(account: Id, kept: Kept): void {
+    const { request } = kept.press;
+    if (gone.has(account) || told.has(`${account} ${request}`)) return;
+    followed.set(account, (followed.get(account) ?? new Set()).add(thingOf(kept)));
+    const all = own.get(account) ?? new Map<string, Own>();
+    const mine = all.get(request);
+    if (mine) { all.set(request, { ...mine, shown: true }); return; }
+    own.set(account, all.set(request, { kept, saved: true, everSaved: true, theirs: true, shown: true }));
+    changed();
+  }
+
   /* Another tab's write or removal of a press. */
-  const heard = (e: StorageEvent) => { if (e.key === null || /^kb-draft:[^:]*:press:/.test(e.key)) changed(); };
+  const heard = (e: StorageEvent) => {
+    if (e.key !== null && !/^kb-draft:[^:]*:press:/.test(e.key)) return;
+    /* Read off the event: the press may have ended, and left the device, by now. */
+    const start = page === null ? null : prefix(page);
+    const next = start !== null && e.key?.startsWith(start) ? parse(e.newValue, e.key.slice(start.length)) : null;
+    if (page !== null && next !== null && followed.get(page)?.has(thingOf(next))) hold(page, next);
+    changed();
+    if (page === null) return;
+    const there = onDevice(page);
+    /* Learned over there: of those it has a line about, this page asks too, so the line does not stand, or go, without a word. */
+    const over = [...(own.get(page) ?? [])].filter(([request, mine]) => mine.shown && mine.everSaved && !there.has(request));
+    for (const kind of new Set(over.map(([, mine]) => mine.kept.kind))) ask(page, kind);
+  };
 
   return {
     wait(account, kind, about) {
@@ -328,6 +372,7 @@ function createPresses(api: KayfaApi): Presses {
       if (gen !== genOf(account) || gone.has(account)) return { answer, kept: null };
       if (stays) answer = { ...lost(), unanswered: heardPress! };
       const press = !answer.ok && answer.uncertain ? answer.unanswered ?? heardPress : undefined;
+      if (answer.ok) followed.get(account)?.delete(thingOf(what));
       if (heardPress && heardPress.request !== press?.request) drop(account, heardPress.request);
       let kept: Kept | null = null;
       if (press) {
@@ -342,6 +387,7 @@ function createPresses(api: KayfaApi): Presses {
     },
     unanswered,
     settle: (account, kept) => settle(account, kept),
+    hold,
     renote(account, kept, note) {
       const request = kept.press.request;
       const now = gone.has(account) ? undefined : held(account).get(request);
@@ -375,6 +421,7 @@ function createPresses(api: KayfaApi): Presses {
       if (asking && asking.timer !== null) clearTimeout(asking.timer);
       askings.delete(account);
       own.delete(account);
+      followed.delete(account);
       for (const id of places.keys()) if (id.startsWith(`${account} `)) places.delete(id);
       for (const id of inflight.keys()) if (id.startsWith(`${account} `)) inflight.delete(id);
       changed();

@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { SAFE_AGAIN } from '../once-words.ts';
 import { shortDate } from '../postbit/dates.ts';
 import { renderIn } from '../test-world.tsx';
 import { FACES, PACKS, players, type Players } from './test-trading.tsx';
@@ -370,15 +371,16 @@ describe('Post offer', () => {
     expect(done).not.toHaveBeenCalled();
   });
 
-  test('a lost answer says the offer may be posted, and to look at Mine before trying again', async () => {
+  test('a lost answer says that trying again is safe, and keeps what was chosen', async () => {
     const p = players();
-    vi.spyOn(p.fake, 'postOffer').mockResolvedValueOnce({ ok: false, error: 'no answer came back', uncertain: true });
+    p.fake.seed.loseNextAnswer(false);
     compose(p);
     const d = await hand(await dialog());
     await typeCount(d, 'Whoops!', '2');
     await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
     await userEvent.click(post(d));
-    expect(await within(d).findByRole('alert')).toHaveTextContent('No answer came back, so the offer may have been posted. Look at the Mine tab before you try again.');
+    expect(await within(d).findByRole('alert')).toHaveTextContent(SAFE_AGAIN);
+    expect(within(d).getByRole('textbox', { name: 'Whoops!' })).toHaveValue('2');
   });
 
   test('a ninth line is refused for what the settings hold: both Add buttons are off, with the reason', async () => {

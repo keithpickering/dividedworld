@@ -35,7 +35,7 @@ import {
 import { ENGINE_DEFAULT_PRONOUNS, type PronounSet } from '../../rules/pronouns.ts';
 import { useKayfa } from '../context.tsx';
 import { useWindow } from '../frame/window.tsx';
-import type { Act, Character, Id, PlayMoment, SurfaceActs, SurfaceThen, Visit, VisitEnd, VisitStory } from '../data/api.ts';
+import { NOT_RUN, type Act, type Character, type Id, type PlayMoment, type SurfaceActs, type SurfaceThen, type Visit, type VisitEnd, type VisitStory } from '../data/api.ts';
 import { Avatar } from '../glass/Avatar.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Float, type FloatPlace } from '../glass/Float.tsx';
@@ -46,6 +46,8 @@ import { plainClick } from '../glass/keys.ts';
 import { useCue, useWarmCues } from '../glass/useCue.ts';
 import { tabbables } from '../modal.tsx';
 import { usePlayer } from '../player.tsx';
+import { SAFE_AGAIN } from '../once-words.ts';
+import { useHeard, useOnce, useWaiting } from '../useOnce.ts';
 import { Reactions, useReactionChips } from '../reactions/Reactions.tsx';
 import type { Mine } from '../reactions/mine.ts';
 import { Link } from '../router.tsx';
@@ -613,6 +615,10 @@ function MomentThen({ play, nameOf }: { readonly play: Id; readonly nameOf: (cha
   );
 }
 
+/* The presses of each, for one play (`about`). */
+const END_KIND = 'reverseCard';
+const TAKE_BACK_KIND = 'takeBack';
+
 /**
  * The confirm of an admin's "End this card" (api.reverseCard), shared by the Lens and the admin queue: it says what it does in plain
  * words, then makes the call. A refusal's words are shown in the dialog, which stays open. The card's own name and its caster's public
@@ -623,33 +629,48 @@ export function EndCardDialog({ play, card, caster, onClose, onEnded, returnFocu
   readonly onClose: () => void; readonly onEnded: (end: Id) => void | Promise<void>; readonly returnFocusTo: () => HTMLElement | null;
 }) {
   const { api } = useKayfa();
+  const once = useOnce();
+  const waiting = useWaiting(END_KIND, play);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const once = useRef(false);
+  const pressing = useRef(false);
+  /* What the screen does next (a reload) never reads as a failed send: the card has ended. */
+  const done = async (end: Id) => { await Promise.resolve(onEnded(end)).catch(() => undefined); };
+  useHeard(END_KIND, (came) => {
+    if (came.about !== play) return false;
+    if (came.landed) void done((came.value as { readonly act: Id }).act);
+    else setRefusal(NOT_RUN);
+    return true;
+  });
   const submit = async () => {
-    if (once.current) return;
-    once.current = true;
+    if (pressing.current) return;
+    pressing.current = true;
     setBusy(true);
     setRefusal(null);
     let ended: Id | null = null;
     try {
-      const answer = await api.reverseCard(play);
-      if (!answer.ok) { setRefusal(answer.error); return; }
-      ended = answer.value.act;
+      /* A card ends once and the press carries nothing else, so any earlier one that landed is this one. */
+      const r = await once({ kind: END_KIND, about: play, said: END_KIND, changed: 'stop', send: () => api.reverseCard(play) });
+      if (r.how === 'landed') ended = r.value.act;
+      else if (r.how === 'stopped') setRefusal(SAFE_AGAIN);
+      else if (r.how === 'answered') {
+        if (r.answer.ok) ended = r.answer.value.act;
+        else setRefusal(r.kept !== null ? SAFE_AGAIN : r.answer.error);
+      }
     } catch {
       setRefusal('That could not be sent. Check your connection and look at the card before you try again.');
     } finally {
-      once.current = false;
+      pressing.current = false;
       setBusy(false);
     }
-    /* Outside the try: the card has ended, so what the screen does next (a reload) never reads as a failed send. */
-    if (ended !== null) await Promise.resolve(onEnded(ended)).catch(() => undefined);
+    if (ended !== null) await done(ended);
   };
+  const line = refusal ?? (waiting && !busy ? SAFE_AGAIN : null);
   return (
     <Overlay title="End this card?" surface="settings" className="kb-lens-end" onClose={onClose} returnFocusTo={returnFocusTo}>
       <div className="kb-lens-end-body">
         <p>End this {card} by {caster}? Its layer comes off for everyone, and nothing is refunded.</p>
-        {refusal && <RefusalLine className="kb-lens-end-refusal">{refusal}</RefusalLine>}
+        {line && <RefusalLine className="kb-lens-end-refusal">{line}</RefusalLine>}
         <ButtonRow align="end">
           <GlassButton onClick={onClose}>Cancel</GlassButton>
           <GlassButton kind="primary" busy={busy} onClick={() => void submit()}>End it</GlassButton>
@@ -696,45 +717,70 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
   const lens = useLensStore();
   const lensCue = useLensCue();
   const cue = useCue();
+  const once = useOnce();
+  const waiting = useWaiting(TAKE_BACK_KIND, play.id);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const said = useId();
-  const once = useRef(false);
+  const pressing = useRef(false);
+  /* The card leaves the post. Its mark goes with it, so focus goes to the post it was on (the mark is read before it goes): never to the page's body. */
+  const off = (taken: Act): (() => void) => {
+    const mark = document.querySelector<HTMLElement>('.kb-mark[aria-expanded="true"]');
+    const post = mark?.closest<HTMLElement>('article') ?? null;
+    store.add([taken]);
+    return () => { setTimeout(() => { (mark?.isConnected ? mark : post)?.focus(); }, 0); };
+  };
+  /* The page asked by itself: a landed one is read into the post as an answered one is. */
+  useHeard(TAKE_BACK_KIND, (came) => {
+    if (came.about !== play.id) return false;
+    if (came.landed) {
+      /* Nobody pressed just now: the Lens closes with no sound, and focus moves only if it would be lost with it. */
+      const inLens = document.activeElement?.closest('.kb-lens') !== null;
+      const focusPost = off(came.value as Act);
+      lens.close();
+      if (inLens) focusPost();
+    } else setRefusal(NOT_RUN);
+    return true;
+  });
   const press = async () => {
-    if (once.current || play.caster === null) return;
+    const { caster } = play;
+    if (pressing.current || caster === null) return;
     cue('btn.secondary');
-    once.current = true;
+    pressing.current = true;
     setBusy(true);
     setRefusal(null);
     /* The Lens this press was made in: the call takes a while, and the player may close it (or leave the page) meanwhile. */
     const pressedIn = lens.get()?.owner;
     try {
-      const answer = await api.takeBack(play.caster, play.id);
-      if (!answer.ok) { setRefusal(answer.error); return; }
-      /* The back's mark goes with it, so focus goes to the post it was on (the mark is read before it goes): never to the page's body. */
-      const mark = document.querySelector<HTMLElement>('.kb-mark[aria-expanded="true"]');
-      const post = mark?.closest<HTMLElement>('article') ?? null;
-      store.add([answer.value]);
+      const r = await once({ kind: TAKE_BACK_KIND, about: play.id, said: TAKE_BACK_KIND, changed: 'stop', send: () => api.takeBack(caster, play.id) });
+      let taken: Act;
+      if (r.how === 'landed') taken = r.value;
+      else if (r.how === 'stopped') { setRefusal(SAFE_AGAIN); return; }
+      else if (r.how !== 'answered') return;
+      else if (r.answer.ok) taken = r.answer.value;
+      else { setRefusal(r.kept !== null ? SAFE_AGAIN : r.answer.error); return; }
+      const focusPost = off(taken);
       /* The card is gone and the Lens with it, by the player's own press: the close sounds as any deliberate close does, if the Lens is still open. A Lens already closed (the ×, Esc, leaving the page) sounded its own close or none, and another post's Lens is not this press's to close. */
       if (pressedIn !== undefined && lens.get()?.owner === pressedIn) {
         lensCue('close');
         lens.close();
       }
-      setTimeout(() => { (mark?.isConnected ? mark : post)?.focus(); }, 0);
+      focusPost();
     } catch {
       setRefusal('That could not be sent. Check your connection and look at the card before you try again.');
     } finally {
-      once.current = false;
+      pressing.current = false;
       setBusy(false);
     }
   };
+  const line = refusal ?? (waiting && !busy ? SAFE_AGAIN : null);
   return (
     <>
       <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-describedby={said} aria-busy={busy ? 'true' : undefined} onClick={() => void press()}>
         <span className="kb-kit-tile-label">Take back</span><Spinner />
       </button>
       <p id={said} className="kb-lens-note">Take this card back into your hand. The card back leaves the post.</p>
-      {refusal && <RefusalLine className="kb-lens-note">{refusal}</RefusalLine>}
+      {line && <RefusalLine className="kb-lens-note">{line}</RefusalLine>}
     </>
   );
 }

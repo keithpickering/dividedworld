@@ -223,6 +223,9 @@ Spec:
 - The same slot pressed again: if the first had landed, the wallet is charged once, the player holds one more card, and the screen shows the purchase as made. If it had not, it is bought now, once.
 - Another slot pressed: the first is settled first, and the second is its own purchase.
 - An offer posted, taken or withdrawn says the same words and goes the same way. The dialog stays open with what was chosen, and a take that had landed is shown as taken when it is pressed again.
+- (Settled by the design session on 2026-12-25.) The other presses this PR covers are a drive's gift, a card played by drawing (Graffiti, #2646), a drawing on a wall already there, a card taken back and an admin's reversal of a card. Creating a character, a Turn announced, made or withdrawn, an unmasking, giving a character up, reclaiming one, a letter to The System, a ballot and a poll closed go to a new task and PR 6. Reactions wait on #2629.
+- (Settled by the design session on 2026-12-25, the words provisional until the owner has seen them.) A press that says something else than one that had landed sends nothing until it is pressed again, and says so: `That offer was posted, so posting this makes a second one.`, `That drawing was posted, so posting this makes a second one.`, and for a drive's gift of another amount `That gift went through, so giving this makes a second one.` A first drawing plays the card, so it says the card form's `That play landed, so playing this makes a second one.`
+- (Settled by the design session on 2026-12-25, the words provisional.) What the page finds by asking on its own is said as `Your purchase went through.` or `Your purchase didn't go through.`, and the same of `Your offer`, `Your trade` (a take), `Your withdrawal` and `Your gift`. Another slot pressed after a purchase with no answer says first what came of the earlier one in those words, then its own.
 
 Acceptance: engine/ui/vending/once-buy.acceptance.test.tsx
 

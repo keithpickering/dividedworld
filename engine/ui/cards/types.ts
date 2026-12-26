@@ -162,6 +162,23 @@ export interface Drive {
   readonly more: boolean;
 }
 
+/** A gift's answer (`EffectProps.give`): `balance` is null where the gift had landed before, and the whole answer null where the account left. */
+export type Given = Answer<{ readonly act: Donated['act']; readonly balance: number | null }> | null;
+
+/** What a drive's screen says of gifts that got no answer (engine/ui/cards/gifts.tsx). */
+export interface GiftLines {
+  /** Whose lines these are: a result the screen keeps goes with it. */
+  readonly account: Id | null;
+  /** A gift to the drive got no answer and nobody has learned what came of it: it can be pressed whatever the wallet or the close say. */
+  readonly waiting: (drive: Id) => boolean;
+  /** What the page found by asking on its own, until the next press. */
+  readonly news: (drive: Id) => string | null;
+  /** A new press: the news is over. */
+  readonly clear: (drive: Id) => void;
+  /** Say that a screen for the drive is drawn, and so can be told; returns how to say it went. */
+  readonly draws: (drive: Id) => () => void;
+}
+
 /** Who the reader is to a post an effect wraps, on their own screen only (it is computed from the player's own characters, never sent). */
 export interface EffectReader {
   /** One of the reader's characters wrote the post: an author is never held, and is the only one whose saved state is kept. */
@@ -443,9 +460,13 @@ export interface EffectProps {
   /**
    * Give `amount` (hundredths) to a drive, as the reader's character at the HUD: the gift's Act and the giver's own balance, or the
    * refusal in the database's words (a closed drive, an amount not offered, a short wallet). A gift the answer carries is shown at once and
-   * counted once, however it also arrives on the thread's channel. Refuses without asking in a moment and on a sample page.
+   * counted once, however it also arrives on the thread's channel. Refuses without asking in a moment and on a sample page. A press with no
+   * answer is asked after before anything more is sent (useOnce), so one that had landed answers as given, with no balance, since the one it
+   * answered with is old; null where the account left, and then nothing is said.
    */
-  readonly give: (drive: Id, amount: number) => Promise<Answer<Donated>>;
+  readonly give: (drive: Id, amount: number) => Promise<Given>;
+  /** What came of gifts that got no answer, for the screen that draws a drive; none in a moment or on a sample page. */
+  readonly giftLines?: GiftLines;
   /** Read the next page of a drive's wall, after the oldest gift shown, and append it. A failed read leaves the wall as it was. */
   readonly moreGifts: (drive: Id) => Promise<void>;
   /** The reader's own settled wallet, from the header's store (null before it is known): a give button short of Aura is the reader's own fact. */
@@ -463,7 +484,13 @@ export interface EffectProps {
     readonly acts: readonly SurfaceAct[] | null;
     /** Ask for `acts`: read once, and again each time the surface changes after. A page of many walls reads only the walls that ask. */
     near(): void;
-    draw(play: Id, as: Id, input: unknown): Promise<Answer<SurfaceAct>>;
+    /**
+     * `says` is what the player made, as plain data, with nothing measured off the screen (as `ComposeProps.hold`'s): after a drawing got no answer it tells the same one pressed again from
+     * another, so a turned phone does not make it a second one. Without it `input` is compared.
+     */
+    draw(play: Id, as: Id, input: unknown, says?: unknown): Promise<Answer<SurfaceAct>>;
+    /** What draw mode shows while a drawing on this wall got no answer and nothing is known of it yet; null or absent otherwise. */
+    readonly line?: string | null;
     /** As the post's character; refused for anyone else. */
     wash(play: Id, input: unknown): Promise<Answer<SurfaceAct>>;
   };
@@ -591,8 +618,15 @@ export interface ComposeProps {
   /**
    * Say whether the card holds work that leaving would lose. `ask` is the question put before any way out, in the card's own words
    * ("Leave without tagging? Your drawing isn't saved."), or null when nothing is held. While one is held the browser asks too before the page is left.
+   * `says` is what the player made, as plain data: after a play got no answer, the engine compares it to what that play carried, to tell the same work
+   * pressed again from work changed since. All the player chose, the configuration too, and nothing measured from the screen. Without it `submit`'s
+   * `config` and `first` are compared.
    */
-  hold(ask: string | null): void;
+  hold(ask: string | null, says?: unknown): void;
+  /** What the engine has to say of an earlier play that got no answer: shown where a refusal is, until it is null again. */
+  readonly line?: string | null;
+  /** Why the post takes no more of this card, once an earlier play is known to have landed: the button that plays is off and says it, and Cancel stays. Null while it can be played. */
+  readonly shut?: string | null;
   /**
    * Say the card's screen is on the page: whatever it sets over the window's edges (a dock) is mounted and has set the root's scroll padding. The engine then brings the
    * post's body clear of it (clear.ts). A card whose screen is mounted in the commit that opens it need not call this, the engine measures once after that commit; one
