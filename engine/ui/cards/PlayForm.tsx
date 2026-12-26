@@ -440,11 +440,11 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   useLayoutEffect(() => { if (others) empty(); }, [others, empty]);
   /* The mask that would play now. */
   const maskNow = (setting ? setter : hud)?.id;
-  /* What was kept is a draft while it stands in the form: a change is kept as it is made. Emptied by hand, or let go in another tab, it is over. A press that carried nothing leaves no draft, and the first words after it start one. */
+  /* What was kept is a draft while it stands in the form: a change is kept as it is made. Emptied by hand, or let go in another tab, it is over; emptied while a press is out, what is typed next starts another. A press that carried nothing leaves no draft, and the first words after it start one. */
   useEffect(() => {
     const to = following.current;
     if (to === null || to.mask !== maskNow) return;
-    if (!holds(holding)) { if (to.says !== null) { forget(); setRestored(false); } return; }
+    if (!holds(holding)) { if (to.says !== null) { forget(); setRestored(false); if (busyNow.current) following.current = { ...to, says: null }; } return; }
     if (to.says !== null && readLeft(to.key) === null) { following.current = null; return; }
     following.current = { ...to, says: saysOf(holding) };
     if (!keepLeft(to.key, holdingNow.current, to.says ?? undefined)) forgotten.current?.(to.key);
@@ -786,7 +786,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       /* The press holds the words only while no draft does, so a page closed before the answer loses nothing. */
       const note: PlayNote = { card, says, ...(holds(words) && !(there && saysOf(there) === says) ? { held: words } : {}) };
       /* What is typed from here on is a draft as it is typed: this press does not carry it. */
-      following.current ??= { key, mask: by, says: null };
+      if (following.current?.mask !== by) following.current = { key, mask: by, says: null };
       const { answer, kept: press } = await pressStore.make(account, { kind: 'play', about: key, said: saidNow, note }, async () => (beyond
         ? how === 'use' ? await api.useCard(card, hud.id, beyond.target, config ?? {}, message, beyond.reach, post?.id)
           : await api.playCard(card, hud.id, beyond.target, config ?? {}, message, beyond.reach, post?.id, undefined, undefined, boardThread?.id)

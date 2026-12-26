@@ -209,6 +209,29 @@ describe('words typed after Play, when that play lands', () => {
     expect(came()).toHaveTextContent(SECOND);
   });
 
+  test('so too once emptied and typed anew, and what was emptied is gone', async () => {
+    const { p, form } = await pressed();
+    await p.user.type(message(form), ' two');
+    await p.user.clear(message(form));
+    expect(draft(p)).toBeNull();
+    await p.user.type(message(form), 'three');
+    expect(draft(p)).toBe('three');
+  });
+
+  test('so too under the mask that pressed, where the form still kept a draft for another', async () => {
+    const p = await page();
+    const form = await open(p, 'note', 'theirs');
+    await p.user.type(message(form), 'one');
+    vi.spyOn(p.fake, 'playCard').mockResolvedValueOnce({ ok: false, error: 'the server says no' });
+    await click(p, form);
+    await act(async () => { p.now.player.setHudCharacter(p.lug); });
+    hold(p);
+    await click(p, form);
+    await p.user.type(message(form), ' two');
+    expect(draft(p)).toBe('one');
+    expect(readLeft(leftKey(p.me, p.lug, 'note', p.theirs))?.message).toBe('one two');
+  });
+
   test('but not of words kept before it, which it did not carry', async () => {
     const p = await page();
     const form = await open(p, 'note', 'theirs');
