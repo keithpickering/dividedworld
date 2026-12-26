@@ -15,8 +15,6 @@ import { actDbs, afterTheAnswer, handleAction } from './core.ts';
 import { chooseInstance } from '../_shared/instance.ts';
 import { CORS, boundedJson, environment } from '../_shared/serve.ts';
 import { broadcaster } from '../_shared/broadcast.ts';
-import { models } from '../_shared/models/index.ts';
-import { kickWrites } from '../write/kick.ts';
 
 /** A post at its longest is 20,000 characters of up to four bytes; a Whoops! save is bounded at 256 KB. */
 const MOST_BYTES = 512 * 1024;
@@ -41,8 +39,6 @@ Deno.serve(async (request) => {
   const instance = chooseInstance(Deno.env.get('KAYFABB_PROFILE'));
   const out = await handleAction({
     dbs, instance, body,
-    // The kick for a post's card texts (core.ts, postThatMayWrite): the same work as the write function's sweep, for one post.
-    write: (post) => kickWrites(instance, dbs.service, { models, env: (name) => Deno.env.get(name) }, post),
     send: live.send,
     after: (work) => afterTheAnswer(work, { waitUntil: typeof EdgeRuntime !== 'undefined' && EdgeRuntime ? (p) => EdgeRuntime.waitUntil(p) : undefined }),
   });

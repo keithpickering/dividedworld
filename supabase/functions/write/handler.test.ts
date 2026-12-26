@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle } from './handler.ts';
-import { WRITE_DEADLINE_MS } from './core.ts';
+import { AT_ONCE, CALLS_END_MS } from './core.ts';
+import { workerAge } from '../_shared/worker.ts';
 import { KEY, TIERS, fakeDeps, post } from '../_shared/handler-test-kit.ts';
 
 test('write: a caller that is not the service is refused, and nothing is built or read', async () => {
@@ -14,7 +15,10 @@ test('write: a caller that is not the service is refused, and nothing is built o
 });
 
 test('write: a good request claims on deps.db, builds its models from deps with the database\'s tiers, and answers counts alone', async () => {
+  // A worker that has been up a while: its calls end by its own age, not by the request's.
+  await new Promise((done) => setTimeout(done, 50));
   const begun = Date.now();
+  const before = workerAge();
   const d = fakeDeps((fn) => {
     if (fn === 'claim_card_writes') return [];
     throw new Error(`the fake database has no ${fn}`);
@@ -30,8 +34,10 @@ test('write: a good request claims on deps.db, builds its models from deps with 
   assert.equal(d.built[0]!.read, d.deps.env, 'the adapters read the environment they were handed');
   assert.deepEqual(d.built[0]!.options.tiers, TIERS);
   assert.equal(d.built[0]!.options.fetch, d.deps.fetch, 'the adapters call through deps.fetch');
-  assert.ok(d.built[0]!.options.deadline <= Date.now() + WRITE_DEADLINE_MS && d.built[0]!.options.deadline >= begun + WRITE_DEADLINE_MS, 'every call ends inside the run');
-  assert.ok(d.calls.some((c) => c.fn === 'claim_card_writes' && c.args.most >= 1 && c.args.most <= 16), 'no more is claimed than a round holds');
+  const { deadline } = d.built[0]!.options;
+  assert.ok(deadline <= Date.now() + CALLS_END_MS - before && deadline >= begun + CALLS_END_MS - workerAge() - 1, 'every call ends inside the worker\'s life, counted from its start');
+  assert.ok(deadline < begun + CALLS_END_MS, 'and not from the request\'s');
+  assert.ok(d.calls.some((c) => c.fn === 'claim_card_writes' && c.args.most === AT_ONCE && c.args.at_once === AT_ONCE), 'no more is claimed than are worked at once');
 });
 
 test('write: a throw is a 500 that says what happens next and nothing else', async () => {

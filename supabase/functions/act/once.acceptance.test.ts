@@ -2,8 +2,7 @@
 // function's own (`actDbs`) over a hand-made fetch that writes down each call and answers it as PostgREST would, so a refusal and a lost
 // answer arrive as they do at the edge.
 //
-// Not decided by the Spec, so not asserted: whether the text kick runs where request_answer or settle_request gives the answer; what a
-// request_answer that fails with a 5xx is answered with.
+// Not decided by the Spec, so not asserted: what a request_answer that fails with a 5xx is answered with.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { REFUSAL_HINT, SAFE_TO_REPEAT, actDbs, handleAction } from './core.ts';
@@ -46,16 +45,14 @@ async function run(body: unknown, says: Record<string, Said> = {}) {
   }) as unknown as typeof globalThis.fetch;
   const dbs = actDbs({ url: 'http://db.test', key: 'service-key', publishable: 'public-key', session: 'a-session', fetch, sleep: async () => {} });
   const sent: unknown[] = [];
-  const wrote: string[] = [];
   let later: (() => Promise<void>) | undefined;
   const out = await handleAction({
     dbs, instance, body,
     send: async (messages) => { sent.push(...messages); },
     after: (work) => { later = work; },
-    write: async (post) => { wrote.push(post); },
   });
   await later?.();
-  return { status: out.status, body: out.body, broadcasts: out.broadcasts ?? [], calls, sent, wrote };
+  return { status: out.status, body: out.body, broadcasts: out.broadcasts ?? [], calls, sent };
 }
 
 const names = (calls: readonly Call[]) => calls.map((c) => `${c.who}:${c.fn}`);
@@ -108,7 +105,6 @@ async function writtenOnce(body: Record<string, unknown>, asService: boolean, sa
   assert.deepEqual(shape(now), shape(today), String(body.action));
   assert.deepEqual(now.broadcasts, today.broadcasts, String(body.action));
   assert.deepEqual(now.sent, today.sent, String(body.action));
-  assert.deepEqual(now.wrote, today.wrote, String(body.action));
   return now;
 }
 
@@ -125,16 +121,10 @@ test('a post written once sends its broadcasts by the inner function\'s name and
   assert.ok(now.sent.length > 0, 'a post is sent live');
 });
 
-test('an edit written once still kicks the card texts its post waits for', async () => {
-  const now = await writtenOnce({ action: 'edit', post: id, character, body: 'New words.' }, false);
-  assert.deepEqual(now.wrote, [id]);
-});
-
-test('a present opened once still sends its Acts and kicks the gift\'s write', async () => {
+test('a present opened once still sends its Acts', async () => {
   const gift = { open: { id: other, thread }, gift: { id, thread, target_act_id: id, payload: { card: 'writer' } } };
   const now = await writtenOnce({ action: 'openGift', box: id }, true, { open_gift: value(gift) });
   assert.equal(now.sent.length, 2);
-  assert.deepEqual(now.wrote, [id]);
 });
 
 test('a request that is not a UUID is refused on the field request, and nothing is called', async () => {
