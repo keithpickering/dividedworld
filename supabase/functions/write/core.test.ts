@@ -430,6 +430,7 @@ test('a card that gives only temperature and top-p sends no other sampling numbe
   const r = requests[0]!;
   for (const k of ['topK', 'minP', 'repeatPenalty', 'repeatLastN', 'ban', 'stopPattern']) assert.ok(!(k in r) || (r as unknown as Record<string, unknown>)[k] === undefined, k);
   assert.equal(r.ignoreEos, true);
+  assert.ok(!('stopPattern' in requests[0]!), 'nor a stop pattern the frame did not give');
 });
 
 test('a share of 0.07 of a 100-token play is 7 tokens, not 8: a 7-token answer is full, one call', async () => {
