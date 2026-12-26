@@ -20,9 +20,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* The ground lies under the words showing and the cursor's place at the end, never under the words still to come. */
+/* The ground lies under the words showing, the dots and the cursor's place at the end, never under the words still to come. */
 .dw-ywst > [data-play],
-.dw-ywst-place {
+.dw-ywst-place:not([data-kb-wide]),
+.dw-ywst-dot-ground {
   background: var(--dw-ywst-ground);
 }
 @media (prefers-color-scheme: dark) {
@@ -63,6 +64,44 @@
   width: calc(0.55em + 1px);
   height: 1.05em;
   vertical-align: -0.15em;
+}
+
+/*
+ * The dots of a tail still being written (Effect.tsx, dots.ts): one box, which does not wrap, as wide as a space, five dots and the cursor whatever
+ * it holds, so nothing moves as they come and go. The width is its own face's, measured by a hidden copy of the longest run, and the dots lie over it.
+ * The place kept at the run's end while more is coming is the same box, empty, so a line breaks there just where it will for the dots.
+ */
+.dw-ywst-dots,
+.dw-ywst-place[data-kb-wide] {
+  display: inline-block;
+  position: relative;
+  width: auto;
+  height: auto;
+  vertical-align: baseline;
+  white-space: pre;
+  padding-right: calc(0.55em + 1px);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dw-ywst-dots::before,
+.dw-ywst-place[data-kb-wide]::before {
+  content: ' .....';
+  visibility: hidden;
+}
+.dw-ywst-dot-run {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+/* The ground goes on under the cursor, which is drawn out past the last dot. */
+.dw-ywst-dot-ground {
+  padding-right: calc(0.55em + 1px);
+}
+/* The cursor types and eats the dots, so it stands after the last of them and does not blink. */
+.dw-ywst-dots .dw-ywst-cursor::before {
+  right: auto;
+  left: 1px;
+  animation: none;
 }
 
 /*

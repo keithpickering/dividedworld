@@ -78,6 +78,9 @@ const blocks = () => [...document.querySelectorAll<HTMLElement>('[data-kb-tail]'
 const spans = () => [...document.querySelectorAll<HTMLElement>('[data-kb-tail] [data-play]')];
 const shownText = () => spans().map((s) => s.textContent).join('');
 const cursor = () => document.querySelector<HTMLElement>('[data-kb-cursor]');
+const dots = () => document.querySelector<HTMLElement>('[data-kb-dots]');
+const count = () => (dots()?.textContent ?? '').split('.').length - 1;
+const growing = (t: string): Written => ({ text: t, waiting: true });
 /** The words not yet typed (or erased), hidden in their place after the cursor; and the place kept for the cursor at the run's end. */
 const rest = () => document.querySelector<HTMLElement>('[data-kb-tail] [data-kb-rest]');
 const place = () => document.querySelector<HTMLElement>('[data-kb-tail] [data-kb-cursor-place]');
@@ -232,11 +235,13 @@ describe('the tail', () => {
     expect(shownText()).toBe(SIXTY);
   });
 
-  test('a chain draws the texts that exist, then the waiting cursor at the end', async () => {
+  test('a chain draws the texts that exist, then the dots with the waiting cursor in them at the end', async () => {
     mount({ plays: [playOf(1), playOf(2)], written: { y1: text('First words.'), y2: { waiting: true } } });
     await seenAndTyped();
     expect(shownText()).toBe('First words.');
-    expect(block()!.lastElementChild).toBe(cursor());
+    expect(block()!.lastElementChild).toBe(dots());
+    expect(dots()!.contains(cursor())).toBe(true);
+    expect(place()).toBeNull();
   });
 
   test('a play that failed is over: it draws nothing, and the others chain without it', async () => {
@@ -985,7 +990,7 @@ describe('focus and the waiting state', () => {
     expect(status()).toBe('You Were Saying? is still writing.');
     const heard: string[] = [];
     const watch = new MutationObserver(() => heard.push(status()));
-    watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+    watch.observe(noteEl(), { subtree: true, childList: true, characterData: true });
     await tick(5000);
     expect(heard).toEqual([]);
     watch.disconnect();
@@ -1050,5 +1055,157 @@ describe('redrawn: the appendix', () => {
     mount();
     expect(block()).not.toBeNull();
     expect(laid).toHaveLength(0);
+  });
+});
+
+/* A tail still being written (docs/plans/2026-12-24-old-voice-pieces-plan.md, Task 6): the dots, and what a piece landing does to a hold, an erase and an edit. */
+describe('a tail that grows', () => {
+  const MORE = 'abcdefghij'.repeat(2);
+
+  test('a piece that lands during a hold types back after it is let go, behind the words that were there', async () => {
+    const m = mount({ written: { y1: growing(SIXTY) } });
+    await seenAndTyped();
+    pointer.down(block()!);
+    await tick(1000);
+    m.redraw({ y1: growing(SIXTY + MORE) });
+    await tick(1000);
+    expect(shownText()).toBe(SIXTY.slice(0, 48));
+    pointer.up(block()!);
+    await tick(2250);
+    expect(shownText()).toBe(SIXTY.slice(0, 58));
+    expect(dots()).toBeNull();
+    await tick(1000);
+    expect(shownText()).toBe(SIXTY + MORE);
+    expect(dots()).not.toBeNull();
+  });
+
+  test('a piece that lands as the erase reaches the end does not bring the tail back', async () => {
+    const m = mount({ author: true, written: { y1: growing(SIXTY) } });
+    await seenAndTyped();
+    pointer.down(block()!);
+    await tick(9990);
+    m.redraw({ y1: growing(SIXTY + MORE) });
+    await tick(100);
+    expect(block()).toBeNull();
+    expect(m.save.mock.calls).toEqual([['y1', { cleared: 'v1' }]]);
+  });
+
+  test('a reader who erased it on their own screen sees no more of it while it grows, and is told nothing of it', async () => {
+    const m = mount({ written: { y1: growing(SIXTY) } });
+    await seenAndTyped();
+    expect(status()).toBe('You Were Saying? is still writing.');
+    pointer.down(block()!);
+    await tick(11_000);
+    expect(block()).toBeNull();
+    m.redraw({ y1: growing(SIXTY + MORE) });
+    await tick(3000);
+    expect(block()).toBeNull();
+    expect(dots()).toBeNull();
+    m.redraw({ y1: text(SIXTY + MORE) });
+    expect(block()).toBeNull();
+    expect(status()).toBe('Erased on your screen. It comes back when the page reloads.');
+  });
+
+  test('a save that fails on a growing tail is what the status keeps saying', async () => {
+    mount({ author: true, version: null, written: { y1: growing(SIXTY) } });
+    await seenAndTyped();
+    pointer.down(block()!);
+    await tick(11_000);
+    expect(block()).not.toBeNull();
+    expect(status()).toBe(UNSAVED);
+  });
+
+  /* The version is known and the save refused, so the clear lands a turn after it: the waiting ends and begins again in renders of their own. */
+  test('a save that is refused stays what the status says, over still writing', async () => {
+    mount({ author: true, save: (async () => ({ ok: false, error: 'no' })) as unknown as EffectProps['save'], written: { y1: growing(SIXTY) } });
+    await seenAndTyped();
+    pointer.down(block()!);
+    await tick(11_000);
+    await tick(100);
+    expect(block()).not.toBeNull();
+    expect(status()).toBe(UNSAVED);
+  });
+
+  test('a redrawn post keeps no timer for a tail that is still growing', async () => {
+    const m = mount({ written: { y1: growing(SIXTY) } });
+    await seenAndTyped();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    await m.change({ redrawn: true });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('a growing tail that was erased keeps no timer', async () => {
+    mount({ written: { y1: growing(SIXTY) } });
+    await seenAndTyped();
+    pointer.down(block()!);
+    await tick(11_000);
+    expect(block()).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('after a reader erased it, an edit whose new version is being written is said to be still writing', async () => {
+    const m = mount({ written: { y1: growing(SIXTY) } });
+    await seenAndTyped();
+    pointer.down(block()!);
+    await tick(11_000);
+    expect(status()).toBe('Erased on your screen. It comes back when the page reloads.');
+    await m.change({ version: 'v2', written: { y1: { waiting: true } } });
+    expect(status()).toBe('You Were Saying? is still writing.');
+  });
+
+  test('an edit in the middle of a hold ends it: the new version waits with its dots, from none', async () => {
+    const m = mount({ written: { y1: growing(SIXTY) } });
+    await seenAndTyped();
+    pointer.down(block()!);
+    await tick(1000);
+    await m.change({ version: 'v2', written: { y1: { waiting: true } } });
+    expect(shownText()).toBe('');
+    expect(count()).toBe(0);
+    await tick(500);
+    expect(count()).toBe(1);
+    await m.redraw({ y1: growing(MORE) });
+    await tick(1000);
+    expect(shownText()).toBe(MORE);
+  });
+
+  test('out of view the dots hold no timer, and switching reduced motion stands three still and lets them go on again', async () => {
+    mount({ written: { y1: { waiting: true } } });
+    await see(true);
+    await tick(900);
+    expect(count()).toBe(2);
+    await see(false);
+    expect(vi.getTimerCount()).toBe(0);
+    await see(true);
+    await act(async () => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); });
+    expect(count()).toBe(3);
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => { document.documentElement.setAttribute('data-kb-motion', 'full'); });
+    expect(count()).toBe(0);
+    await tick(450);
+    expect(count()).toBe(1);
+  });
+
+  test('the place kept at the end is the dots\' width while more is coming, so the last line breaks alike as it types, waits and erases', async () => {
+    const m = mount({ written: { y1: growing(SIXTY) } });
+    await see(true);
+    expect(place()!.hasAttribute('data-kb-wide')).toBe(true);
+    await tick(3000);
+    pointer.down(block()!);
+    expect(place()!.hasAttribute('data-kb-wide')).toBe(true);
+    /* With nothing erased yet, the cursor stands before the wide place and is drawn forward, at the words' end. */
+    expect(cursor()!.nextElementSibling).toBe(place());
+    expect(cursor()!.hasAttribute('data-kb-mid')).toBe(true);
+    pointer.up(block()!);
+    m.redraw({ y1: text(SIXTY) });
+    expect(place()!.hasAttribute('data-kb-wide')).toBe(false);
+  });
+
+  test('the stylesheet gives the dots and the kept place one width, on the tail\'s ground, with a cursor that does not blink', () => {
+    const css = read('./tail.css');
+    expect(css).toMatch(/\.dw-ywst-dots,\n\.dw-ywst-place\[data-kb-wide\] \{[^}]*display: inline-block;[^}]*white-space: pre;[^}]*padding-right:/u);
+    expect(css).toMatch(/\.dw-ywst-dots::before,\n\.dw-ywst-place\[data-kb-wide\]::before \{[^}]*content: ' \.{5}';[^}]*visibility: hidden;/u);
+    /* The ground lies under what is drawn, as under words, and not under the room the box keeps. */
+    expect(css).toMatch(/\.dw-ywst > \[data-play\],\n\.dw-ywst-place:not\(\[data-kb-wide\]\),\n\.dw-ywst-dot-ground \{\s*background: var\(--dw-ywst-ground\);/u);
+    expect(css).toMatch(/\.dw-ywst-dots \.dw-ywst-cursor::before \{[^}]*animation: none;/u);
   });
 });
