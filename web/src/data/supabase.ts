@@ -23,7 +23,8 @@
  * runs once (docs/plans/2026-12-24-one-press-design.md). With no answer, or a 5xx, it is posted again with that id after
  * each of RESEND_WAITS, and only as the account that pressed; with none after that, the refusal carries the press
  * (`unanswered`) for `settle` to ask after. The posting stops once a newer press about the same thing was made on the
- * page. A keepalive press, sent as a page closes, is posted once. Every other write
+ * page. A keepalive press, sent as a page closes, is posted once; a reaction with no answer as the page closes goes
+ * once more then, by keepalive. Every other write
  * (an `act` action outside ONCE, a direct rpc, another function) is never resent: a repeat is the player's decision
  * after looking.
  *
@@ -1057,19 +1058,22 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     }
     return res;
   };
-  /* The last access token this client has seen; undefined until one is known. A keepalive request (a page closing) uses it without
+  /** A session's token and whose it is: both null signed out, and `''` for a session that names no user. */
+  type Known = { readonly token: string | null; readonly who: string | null };
+  const knownIn = (s: { readonly access_token?: string; readonly user?: { readonly id?: string } | null } | null | undefined): Known => ({ token: s?.access_token ?? null, who: s ? s.user?.id ?? '' : null });
+  /* The last session this client has seen; undefined until one is known. A keepalive request (a page closing) uses it without
    * awaiting getSession: a closing page may not live to finish a token refresh, and a token near expiry is still valid. */
-  let knownToken: string | null | undefined = undefined;
+  let known: Known | undefined = undefined;
   const client: SupabaseClient =
     options.client ??
     createClient(url, publishableKey, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
       global: { fetch: clientFetch },
     });
-  /* Keeps knownToken current without an await: the callback only copies the token. */
+  /* Keeps `known` current without an await: the callback only copies the session. */
   try {
     client.auth.onAuthStateChange((_event, s) => {
-      knownToken = s?.access_token ?? null;
+      known = knownIn(s);
     });
   } catch {
     /* A client without auth events: the token is learned from bearer() alone. */
@@ -1181,9 +1185,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   /** The bearer: the session's access token, or null signed out, when the publishable key in apikey is the whole of the call's credentials. */
   async function bearer(): Promise<string | null> {
     try {
-      const token = (await client.auth.getSession()).data.session?.access_token ?? null;
-      knownToken = token;
-      return token;
+      return (known = knownIn((await client.auth.getSession()).data.session)).token;
     } catch {
       return null;
     }
@@ -1248,12 +1250,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     return answered(got, lost, resend);
   }
 
-  /** The session's token and whose it is: null signed out, and `''` for a session that names no user. */
-  async function sessionNow(): Promise<{ readonly token: string | null; readonly who: string | null }> {
+  /** The session as it is now. */
+  async function sessionNow(): Promise<Known> {
     try {
-      const s = (await client.auth.getSession()).data.session;
-      knownToken = s?.access_token ?? null;
-      return { token: knownToken, who: s ? s.user?.id ?? '' : null };
+      return (known = knownIn((await client.auth.getSession()).data.session));
     } catch {
       return { token: null, who: null };
     }
@@ -1271,13 +1271,17 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   /** Who hears each press of ONCE as it is made (`onPress`). */
   const pressListeners = new Set<(press: Unanswered) => void>();
 
+  /** What becomes of a press as the page closes: `keepalive` where it is made by the closing itself, `leaves` where it goes once more if it has no answer by then. */
+  type Leaving = { readonly keepalive?: boolean; readonly leaves?: boolean };
+
   /**
    * One press of an action in ONCE: the body with an id of its own, and, with no answer or a 5xx, the same body marked `again` after each
    * wait. The first answer below 500 is the press's answer. A later try reads the session afresh and is posted only as the account of the
    * first; where that account is gone, the try has no answer. After a try that may have landed, a copy's refused session (401) is no
    * answer either, nor is one that is not the function's own (`fromAct`). Once `superseded`, or RESEND_WITHIN_MS after the press, no further copy is posted, and the press ends as it does after the last.
+   * A press that `leaves` and has no answer when the page closes goes once more at once, by keepalive, as the account that made it: the page takes the try that is out, and the wait for the next, with it.
    */
-  async function pressOnce(action: string, body: Row, keepalive: boolean, superseded: () => boolean): Promise<Answer<Row>> {
+  async function pressOnce(action: string, body: Row, { keepalive = false, leaves = false }: Leaving, superseded: () => boolean): Promise<Answer<Row>> {
     if (offline()) return notSent();
     const at = Date.now();
     const late = () => Date.now() - at >= RESEND_WITHIN_MS;
@@ -1286,28 +1290,42 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     const first = { ...body, request };
     /* A page closing may not live through a wait, so a keepalive press is sent once. With a known token it takes no await before its fetch, so the request starts within the caller's task. */
     const waits = keepalive ? [] : RESEND_WAITS;
-    const session = keepalive && knownToken !== undefined ? { token: knownToken, who: null } : await sessionNow();
-    let got = await send('act', first, session.token, keepalive);
-    /* Whether every try so far was answered with "the write never ran". */
+    /* Whose press it is, once its session is read. */
+    let who: string | null | undefined;
+    /* Whether every try so far was answered with "the write never ran". A copy sent as the page closes is one whose answer nobody reads. */
     let neverRan = true;
-    for (let tries = 0; ; tries++) {
-      /* Neither a refused session nor a gateway's answer says anything of an earlier try that may have landed. */
-      if (!neverRan && got !== null && got.status < 500 && (got.status === 401 || !fromAct(got))) got = null;
-      if (got !== null && got.status < 500) return answered(got, LOST, false);
-      neverRan &&= got !== null && objectIn(got.text)?.['sent'] === false;
-      const ms = waits[tries];
-      if (ms === undefined || late()) break;
-      await wait(ms);
-      const now = await sessionNow();
-      /* Asked after the session is read, right before the copy would be posted. */
-      if (superseded() || late()) break;
-      got = now.who === session.who ? await send('act', { ...first, again: true }, now.token, false) : null;
+    const onHide = (): void => {
+      if (!known || (who !== undefined && who !== known.who) || superseded()) return;
+      neverRan = false;
+      void send('act', { ...first, again: true }, known.token, true);
+    };
+    const page = leaves && !keepalive && typeof window !== 'undefined' ? window : null;
+    page?.addEventListener('pagehide', onHide);
+    try {
+      const session = keepalive && known !== undefined ? known : await sessionNow();
+      who = session.who;
+      let got = await send('act', first, session.token, keepalive);
+      for (let tries = 0; ; tries++) {
+        /* Neither a refused session nor a gateway's answer says anything of an earlier try that may have landed. */
+        if (!neverRan && got !== null && got.status < 500 && (got.status === 401 || !fromAct(got))) got = null;
+        if (got !== null && got.status < 500) return answered(got, LOST, false);
+        neverRan &&= got !== null && objectIn(got.text)?.['sent'] === false;
+        const ms = waits[tries];
+        if (ms === undefined || late()) break;
+        await wait(ms);
+        const now = await sessionNow();
+        /* Asked after the session is read, right before the copy would be posted. */
+        if (superseded() || late()) break;
+        got = now.who === session.who ? await send('act', { ...first, again: true }, now.token, false) : null;
+      }
+      const parsed = got === null ? null : objectIn(got.text);
+      const words = parsed ? str(parsed['error']) : null;
+      if (neverRan) return notSent(words ?? NOT_SENT);
+      /* "It did not go through" is not known to be true where an earlier try may have. */
+      return { ok: false, error: parsed?.['sent'] === false ? LOST : words ?? LOST, uncertain: true, unanswered: { request, action, at } };
+    } finally {
+      page?.removeEventListener('pagehide', onHide);
     }
-    const parsed = got === null ? null : objectIn(got.text);
-    const words = parsed ? str(parsed['error']) : null;
-    if (neverRan) return notSent(words ?? NOT_SENT);
-    /* "It did not go through" is not known to be true where an earlier try may have. */
-    return { ok: false, error: parsed?.['sent'] === false ? LOST : words ?? LOST, uncertain: true, unanswered: { request, action, at } };
   }
 
   /** A direct rpc that writes: its refusals are the server's words, a lost answer is never resent. */
@@ -1742,7 +1760,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   /** The presses under way: the things whose newer press stops each one's copies, and whether one has. */
   const pending = new Set<{ readonly stoppedBy: readonly string[]; stopped: boolean }>();
   /** A press of an action in ONCE, answered by its row. */
-  const press = async <K extends PressAction>(action: K, fields: Row, keepalive = false): Promise<Answer<Answered<K>>> => {
+  const press = async <K extends PressAction>(action: K, fields: Row, leaving: Leaving = {}): Promise<Answer<Answered<K>>> => {
     const body = { action, ...fields };
     const { value, thing, also } = PRESSES[action];
     const key = thing === null ? null : JSON.stringify(thing(body));
@@ -1751,7 +1769,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     const mine = { stoppedBy: [...(key === null ? [] : [key]), ...(also === null ? [] : [JSON.stringify(also(body))])], stopped: false };
     pending.add(mine);
     try {
-      const a = await pressOnce(action, body, keepalive, () => mine.stopped);
+      const a = await pressOnce(action, body, leaving, () => mine.stopped);
       return a.ok ? { ok: true, value: (value as (r: Row) => Answered<K>)(a.value) } : a;
     } finally {
       pending.delete(mine);
@@ -3040,7 +3058,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         boards: boards.map((b) => ({ slug: String(b['slug']), name: String(b['name']), barred: b['barred'] === true, until: isText(b['until']) ? b['until'] : null })),
       };
     },
-    react: (target, character, kind, opts) => press('react', { act: target, character, kind }, opts?.keepalive === true),
+    react: (target, character, kind, opts) => press('react', { act: target, character, kind }, { keepalive: opts?.keepalive === true, leaves: true }),
     turn: (character, to, loudness, showFrom, showTo, thread) =>
       press('turn', { character, class: to, loudness, showFrom, showTo, ...(thread === undefined ? {} : { thread }) }),
     announceTurn: (character, thread, showFrom, showTo) => press('announceTurn', { character, thread, showFrom, showTo }),

@@ -3,18 +3,17 @@
  * the re-read of the player's own reactions and the estimate request are the same wherever a reaction is
  * pressed. A press does not send: `press` holds the kind in `mine` as the HUD character, and sends it only
  * when REACTION_GRACE_MS has passed; `undo` within that time sends nothing, ever. Each held kind has its own
- * timer; a due kind joins a queue that sends one at a time through `api.react`, as the character it was
- * pressed as (a mask change in the meantime does not change it), and nothing waiting is dropped. Each answer
- * goes to `onAnswer`: 'sent' (after the same `mine`, tally and estimate effects as ever) or the refusal to
- * show (the held kind released first).
+ * timer and is sent through `api.react` the moment it is due, whatever else is on its way (the server takes one
+ * player's reactions to an Act in turn, 0620), as the character it was pressed as (a mask change in the meantime
+ * does not change it). Each answer goes to `onAnswer`: 'sent' (after the same `mine`, tally and estimate effects
+ * as ever) or the refusal to show (the held kind released first).
  *
  * Leaving ends the grace early and does not end the reaction: unmounting sends what this hook holds at once,
- * and so does `pagehide`, with a keepalive request so it can outlive the page. On `pagehide` only the first
- * send per Act reliably leaves: sends on an Act go one at a time (the server refuses two at once), and the
- * page may be gone before the first is answered. Only the kinds this hook
+ * and so does `pagehide`, each with a keepalive request so it can outlive the page. One already sent and not
+ * yet answered as the page closes is the adapter's to send once more (`api.react`). Only the kinds this hook
  * pressed are flushed, so another row of the same Act closing does not send what this one holds.
  *
- * Call it once per Act: its queue is one per call, so a row of tiles and its picker share one hook.
+ * Call it once per row: a row of tiles and its picker share one hook, and so one `busy`.
  * `press` and `undo` are new functions each render; do not hold them in a dependency list.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -24,7 +23,7 @@ import { usePlayer } from '../player.tsx';
 import type { Tallies } from '../thread/tallies.ts';
 import { REACTION_GRACE_MS, type Mine, type Pending } from './mine.ts';
 
-/* Kinds taken onto a queue and not yet answered, per `mine`: any row's undo reads it, so a kind on its way is never undone from another row. */
+/* Kinds sent and not yet answered, per `mine`: any row's undo reads it, so a kind on its way is never undone from another row. */
 const taken = new WeakMap<Mine, Set<string>>();
 const takenKey = (act: Id, kind: string): string => `${act}\u0000${kind}`;
 
@@ -38,7 +37,7 @@ interface Args {
   readonly onAnswer: (a: Answered) => void;
 }
 
-/** A kind on a lane: everything its send needs, held by the entry itself, so it is sent as and where it was pressed. */
+/** A kind being sent: everything its send needs, so it is sent as and where it was pressed. */
 interface Item {
   readonly pending: Pending;
   readonly keepalive: boolean;
@@ -52,23 +51,10 @@ interface Item {
   readonly settled: () => void;
 }
 
-/* The Act's one lock: a lane per (mine, act), shared by every row that shows the Act, so two rows never send at once. */
-interface Lane { readonly queue: Item[]; draining: boolean }
-const lanes = new WeakMap<Mine, Map<Id, Lane>>();
-function laneOf(mine: Mine, act: Id): Lane {
-  const byAct = lanes.get(mine) ?? new Map<Id, Lane>();
-  lanes.set(mine, byAct);
-  const lane = byAct.get(act) ?? { queue: [], draining: false };
-  byAct.set(act, lane);
-  return lane;
-}
-
 const REFUSED = 'The reaction could not be sent. Try again.';
 
 async function send({ pending, keepalive, api, player, tallies, mine }: Item): Promise<'sent' | { refusal: string }> {
   const act = pending.act;
-  /* Another tab's reaction, merged by a re-read while this one waited its turn: it has landed, so it is not sent again. */
-  if (mine.get(act).some((r) => r.kind === pending.kind)) return 'sent';
   try {
     const r = keepalive ? await api.react(act, pending.character, pending.kind, { keepalive: true }) : await api.react(act, pending.character, pending.kind);
     if (r.ok) {
@@ -91,24 +77,13 @@ async function send({ pending, keepalive, api, player, tallies, mine }: Item): P
   }
 }
 
-/* One send at a time; whatever one entry does, the rest of the lane is still sent. */
-async function drain(lane: Lane, mine: Mine, act: Id): Promise<void> {
-  if (lane.draining) return;
-  lane.draining = true;
-  try {
-    for (let it = lane.queue.shift(); it; it = lane.queue.shift()) {
-      let answer: 'sent' | { refusal: string };
-      try { answer = await send(it); } catch { answer = { refusal: REFUSED }; }
-      taken.get(it.mine)?.delete(takenKey(it.pending.act, it.pending.kind));
-      try { it.answer({ kind: it.pending.kind, character: it.pending.character, answer }); } catch { /* a screen's callback failing leaves the lane alone */ }
-      try { it.settled(); } catch { /* likewise */ }
-    }
-  } finally {
-    lane.draining = false;
-    /* An empty lane is forgotten; a later press makes a new one. */
-    const byAct = lanes.get(mine);
-    if (lane.queue.length === 0 && byAct?.get(act) === lane) byAct.delete(act);
-  }
+/** Sends a kind and hands on its answer. Called in the task that found it due: nothing is awaited before the request is made. */
+async function dispatch(it: Item): Promise<void> {
+  const { act, kind, character } = it.pending;
+  const answer = await send(it);
+  taken.get(it.mine)?.delete(takenKey(act, kind));
+  try { it.answer({ kind, character, answer }); } catch { /* a screen's callback failing leaves the row free */ }
+  it.settled();
 }
 
 export function useReactionSend({ act, as, tallies, mine, onAnswer }: Args): { press(kind: string): 'held' | 'busy'; undo(kind: string): boolean; busy: boolean } {
@@ -121,29 +96,28 @@ export function useReactionSend({ act, as, tallies, mine, onAnswer }: Args): { p
   const live = useRef({ api, player, tallies, mine, act, as, onAnswer });
   live.current = { api, player, tallies, mine, act, as, onAnswer };
   const own = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; pending: Pending; mine: Mine }>());
-  /* `busy` is per hook: true while this hook's own kinds are on the lane, queued or in flight. */
-  const queued = useRef(0);
+  /* `busy` is per hook: true while any of this hook's own kinds is on its way. */
+  const sending = useRef(0);
   const hiding = useRef(false);
 
-  /* A kind leaves this hook's map exactly once, by its timer, an undo or a flush, so it is never sent twice. True when it joined the lane. */
-  const take = (kind: string, keepalive: boolean): boolean => {
+  /* A kind leaves this hook's map exactly once, by its timer, an undo or a flush, so it is never sent twice. */
+  const take = (kind: string, keepalive: boolean): void => {
     const entry = own.current.get(kind);
-    if (!entry) return false;
+    if (!entry) return;
     clearTimeout(entry.timer);
     own.current.delete(kind);
     /* Another row's undo may have released it from `mine` since: what `mine` no longer holds is never sent. */
     const { mine, pending } = entry;
-    if (!mine.pending(pending.act).includes(pending)) return false;
+    if (!mine.pending(pending.act).includes(pending)) return;
     taken.set(mine, (taken.get(mine) ?? new Set()).add(takenKey(pending.act, kind)));
     const { api, player, tallies } = live.current;
-    queued.current += 1;
+    sending.current += 1;
     if (alive.current) setBusy(true);
-    laneOf(mine, pending.act).queue.push({
+    void dispatch({
       pending, keepalive, api, player, tallies, mine,
       answer: (a) => { if (alive.current) live.current.onAnswer(a); },
-      settled: () => { queued.current -= 1; if (queued.current === 0 && alive.current) setBusy(false); },
+      settled: () => { sending.current -= 1; if (sending.current === 0 && alive.current) setBusy(false); },
     });
-    return true;
   };
 
   /* A kind released from `mine` by another row leaves this hook's map with its timer. */
@@ -160,10 +134,8 @@ export function useReactionSend({ act, as, tallies, mine, onAnswer }: Args): { p
   useEffect(() => mine.subscribe(act, () => pruneRef.current()), [mine, act]);
 
   const flush = (keepalive: boolean): void => {
-    const lanesUsed = new Map<Lane, { mine: Mine; act: Id }>();
-    for (const [kind, entry] of [...own.current]) if (take(kind, keepalive)) lanesUsed.set(laneOf(entry.mine, entry.pending.act), { mine: entry.mine, act: entry.pending.act });
+    for (const kind of [...own.current.keys()]) take(kind, keepalive);
     sync();
-    for (const [lane, at] of lanesUsed) void drain(lane, at.mine, at.act);
   };
   const flushRef = useRef(flush);
   flushRef.current = flush;
@@ -183,7 +155,7 @@ export function useReactionSend({ act, as, tallies, mine, onAnswer }: Args): { p
     const pending: Pending = { act, kind, character: as.id, due: Date.now() + REACTION_GRACE_MS };
     if (!mine.hold(pending)) return 'busy';
     const timer = setTimeout(() => {
-      if (take(kind, false)) void drain(laneOf(mine, act), mine, act);
+      take(kind, false);
       sync();
     }, REACTION_GRACE_MS);
     own.current.set(kind, { timer, pending, mine });

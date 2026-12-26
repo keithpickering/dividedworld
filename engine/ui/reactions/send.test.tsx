@@ -112,28 +112,33 @@ describe('useReactionSend', () => {
     expect(v.mine.pending(w.theirs)).toEqual([]);
   });
 
-  test('two kinds pressed a second apart send in order; the second, due while the first is in flight, is not dropped', async () => {
+  test('two kinds pressed a second apart are each sent when their own grace ends, though the first has no answer yet', async () => {
     const w = world();
     const real = w.fake.react.bind(w.fake);
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => { release = r; });
-    let first = true;
-    w.fake.react = async (...args: Parameters<typeof real>) => { if (first) { first = false; await gate; } return real(...args); };
+    w.fake.react = async (...args: Parameters<typeof real>) => { if (args[2] === 'fire') await gate; return real(...args); };
     const react = vi.spyOn(w.fake, 'react');
     const v = mount(w);
     act(() => { v.out.current!.press('fire'); });
     await grace(1000);
     act(() => { v.out.current!.press('tea'); });
     await grace(REACTION_GRACE_MS - 1000);
+    expect(react.mock.calls.map((c) => c[2])).toEqual(['fire']);
+    await grace(999);
     expect(react).toHaveBeenCalledTimes(1);
-    expect(v.out.current!.busy).toBe(true);
-    await grace(1000);
-    expect(react).toHaveBeenCalledTimes(1);
-    await act(async () => { release(); await vi.advanceTimersByTimeAsync(0); });
+    await grace(1);
     expect(react.mock.calls.map((c) => c[2])).toEqual(['fire', 'tea']);
-    expect(v.mine.get(w.theirs).map((r) => r.kind)).toEqual(['fire', 'tea']);
-    expect(v.answers.map((a) => a.kind)).toEqual(['fire', 'tea']);
+    expect(v.answers).toEqual([{ kind: 'tea', character: w.hooligan, answer: 'sent' }]);
+    expect(v.mine.pending(w.theirs).map((p) => p.kind)).toEqual(['fire']);
+    /* One of the two is still out. */
+    expect(v.out.current!.busy).toBe(true);
+    await act(async () => { release(); await vi.advanceTimersByTimeAsync(0); });
+    expect(v.mine.get(w.theirs).map((r) => r.kind)).toEqual(['tea', 'fire']);
+    expect(v.tallies.get(w.theirs)).toEqual({ fire: 1, tea: 1 });
+    expect(v.answers.map((a) => a.kind)).toEqual(['tea', 'fire']);
     expect(v.out.current!.busy).toBe(false);
+    expect(react).toHaveBeenCalledTimes(2);
   });
 
   test('a mask change after the press still sends as the first character', async () => {
@@ -179,6 +184,19 @@ describe('useReactionSend', () => {
     expect(react).toHaveBeenCalledTimes(2);
     await act(async () => { window.dispatchEvent(new Event('pagehide')); await vi.advanceTimersByTimeAsync(0); });
     expect(react).toHaveBeenCalledTimes(2);
+  });
+
+  test('pagehide sends every kind still held as the event is heard, waiting on no answer', async () => {
+    const w = world();
+    const react = vi.spyOn(w.fake, 'react').mockImplementation(() => new Promise(() => {}));
+    const v = mount(w);
+    act(() => { v.out.current!.press('fire'); });
+    await grace(1000);
+    act(() => { v.out.current!.press('tea'); v.out.current!.press('up'); });
+    await grace(REACTION_GRACE_MS - 1000);
+    expect(react.mock.calls).toEqual([[w.theirs, w.hooligan, 'fire']]);
+    /* Nothing is awaited between the event and the look: a page that closes gives no later turn. */
+    act(() => { window.dispatchEvent(new Event('pagehide')); expect(react.mock.calls.slice(1)).toEqual([[w.theirs, w.hooligan, 'tea', { keepalive: true }], [w.theirs, w.hooligan, 'up', { keepalive: true }]]); });
   });
 
   test('removes its pagehide listener when nothing is pending', () => {
@@ -272,7 +290,7 @@ describe('useReactionSend', () => {
     expect(second.current!.undo('fire')).toBe(false);
   });
 
-  test('a kind already taken onto the queue answers false to another row\'s undo, and is sent once', async () => {
+  test('a kind already sent and not yet answered answers false to another row\'s undo, and is sent once', async () => {
     const w = world();
     const real = w.fake.react.bind(w.fake);
     let release: () => void = () => {};
@@ -291,13 +309,12 @@ describe('useReactionSend', () => {
     expect(a.mine.get(w.theirs)).toHaveLength(1);
   });
 
-  test('two rows of one Act send one at a time: the second row\'s due send waits for the first\'s answer', async () => {
+  test('two rows of one Act wait on nothing of each other\'s: the second row\'s is sent when its grace ends, and each row hears its own answer', async () => {
     const w = world();
     const real = w.fake.react.bind(w.fake);
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => { release = r; });
-    let first = true;
-    w.fake.react = async (...args: Parameters<typeof real>) => { if (first) { first = false; await gate; } return real(...args); };
+    w.fake.react = async (...args: Parameters<typeof real>) => { if (args[2] === 'fire') await gate; return real(...args); };
     const react = vi.spyOn(w.fake, 'react');
     const a = mount(w);
     const answersB: string[] = [];
@@ -308,16 +325,15 @@ describe('useReactionSend', () => {
     await grace(1000);
     act(() => { second.current!.press('tea'); });
     await grace(REACTION_GRACE_MS);
-    expect(react).toHaveBeenCalledTimes(1);
-    await grace(1000);
-    expect(react).toHaveBeenCalledTimes(1);
-    await act(async () => { release(); await vi.advanceTimersByTimeAsync(0); });
     expect(react.mock.calls.map((c) => c[2])).toEqual(['fire', 'tea']);
+    expect(answersB).toEqual(['tea']);
+    expect(a.answers).toEqual([]);
+    await act(async () => { release(); await vi.advanceTimersByTimeAsync(0); });
     expect(a.answers.map((x) => x.kind)).toEqual(['fire']);
     expect(answersB).toEqual(['tea']);
   });
 
-  test('a refusal of the first queued kind still sends the second, and each answer reaches onAnswer', async () => {
+  test('a refusal of one kind leaves the other sent, and each answer reaches onAnswer', async () => {
     const w = world();
     const real = w.fake.react.bind(w.fake);
     w.fake.react = async (...args: Parameters<typeof real>) => (args[2] === 'fire' ? { ok: false as const, error: 'no fire' } : real(...args));
@@ -329,7 +345,7 @@ describe('useReactionSend', () => {
     expect(v.mine.get(w.theirs).map((r) => r.kind)).toEqual(['tea']);
   });
 
-  test('an onAnswer that throws strands nothing: the rest of the lane is sent and the kind can be pressed again', async () => {
+  test('an onAnswer that throws strands nothing: the other kind is sent, and the row is not left busy', async () => {
     const w = world();
     const react = vi.spyOn(w.fake, 'react');
     const mine = createMine();
@@ -353,23 +369,33 @@ describe('useReactionSend', () => {
     expect(v.mine.get(w.theirs)).toEqual([{ act: w.theirs, kind: 'fire', character: w.hooligan }]);
   });
 
-  test('a queued kind that mine already holds when its turn comes is not sent again: answered sent, no estimate', async () => {
+  test('a held kind another tab has left by the time it is due is not sent', async () => {
+    const w = world();
+    const react = vi.spyOn(w.fake, 'react');
+    const v = mount(w);
+    act(() => { v.out.current!.press('fire'); });
+    await grace(1000);
+    act(() => { v.mine.merge(w.theirs, [{ act: w.theirs, kind: 'fire', character: w.hooligan }]); });
+    await grace(REACTION_GRACE_MS);
+    expect(react).not.toHaveBeenCalled();
+    expect(v.mine.get(w.theirs)).toHaveLength(1);
+  });
+
+  test('a kind the re-read after another\'s refusal finds already there is still answered sent, and is held once', async () => {
     const w = world();
     const real = w.fake.react.bind(w.fake);
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => { release = r; });
-    let first = true;
-    w.fake.react = async (...args: Parameters<typeof real>) => { if (first) { first = false; await gate; } return real(...args); };
-    const react = vi.spyOn(w.fake, 'react');
+    /* Tea has landed and its answer is on the way; Fire is refused, and the re-read finds Tea. */
+    w.fake.react = async (...args: Parameters<typeof real>) => { if (args[2] === 'fire') return { ok: false as const, error: 'no fire' }; const a = await real(...args); await gate; return a; };
     const v = mount(w);
     act(() => { v.out.current!.press('tea'); v.out.current!.press('fire'); });
     await grace();
-    expect(react).toHaveBeenCalledTimes(1);
-    /* Another tab's reaction arrives by a re-read while 'fire' waits its turn. */
-    act(() => { v.mine.merge(w.theirs, [{ act: w.theirs, kind: 'fire', character: w.hooligan }]); });
+    expect(v.answers).toEqual([{ kind: 'fire', character: w.hooligan, answer: { refusal: 'no fire' } }]);
+    expect(v.mine.get(w.theirs).map((r) => r.kind)).toEqual(['tea']);
     await act(async () => { release(); await vi.advanceTimersByTimeAsync(0); });
-    expect(react).toHaveBeenCalledTimes(1);
-    expect(v.answers.map((a) => [a.kind, a.answer])).toEqual([['tea', 'sent'], ['fire', 'sent']]);
-    expect(landed).toHaveBeenCalledTimes(1);
+    expect(v.answers.at(-1)).toEqual({ kind: 'tea', character: w.hooligan, answer: 'sent' });
+    expect(v.mine.get(w.theirs)).toHaveLength(1);
+    expect(v.mine.pending(w.theirs)).toEqual([]);
   });
 });

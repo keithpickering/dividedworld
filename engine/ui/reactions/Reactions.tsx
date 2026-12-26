@@ -2,7 +2,7 @@
  * The reactions under a post, drawn as meta tiles (engine/ui/glass/meta-tile.css; the meta acts design, sections 1, 5 and 6): one
  * tile for each kind with a count (the player's own ringed, on their screen only) and a React tile that opens the picker, unless
  * the post is by one of the player's own characters, where the tiles are plain and there is no React. A tile that is a button
- * holds a reaction with its kind as the HUD character (send.ts: one `useReactionSend` call for the row, whose queue the picker shares).
+ * holds a reaction with its kind as the HUD character (send.ts: one `useReactionSend` call, which the row and its picker share).
  * A press does not send: it is pending on this screen for REACTION_GRACE_MS (reaction-grace design, sections 2 to 5), drawn as a chip
  * whose count is one more, with a ring that drains; a press on the pending tile is an undo, which sends nothing, ever. The send is
  * the grace's end. A refusal then is shown in a note under the row, and opens nothing. The row's buttons are one tab stop,
@@ -191,7 +191,7 @@ interface PickerAt { readonly anchor: RefObject<HTMLElement | null>; readonly on
   readonly forAs: string | undefined }
 
 /**
- * What a post's reactions row does: the chips, the reader's own and pending kinds, the grace and its undo, the cap and the one-of-a-kind rule, the send queue (one for the row and its picker), the
+ * What a post's reactions row does: the chips, the reader's own and pending kinds, the grace and its undo, the cap and the one-of-a-kind rule, the sending (one for the row and its picker), the
  * refusal under the row, the stamp's landed kind and the picker's open state. `Reactions` draws it as tiles; a card that draws the reactions is given it as `EffectProps.reactions` (design, section 1.3).
  */
 export function useReactionRow({ act, author, authorName = 'this character', tallies, mine, subject, plays = NO_PLAYS }: RowArgs): ReactionRow {
@@ -232,7 +232,7 @@ export function useReactionRow({ act, author, authorName = 'this character', tal
   const theirs = author !== null && player.characters.some((c) => c.id === author);
   const as = staged ? null : player.hudCharacter;
   const canReact = !theirs && (staged || as !== null);
-  /* One send for the row and its picker: one queue for the Act (send.ts). A staged page's is its own, below, and sends nothing. */
+  /* One send for the row and its picker: one call for both (send.ts). A staged page's is its own, below, and sends nothing. */
   const [landed, setLanded] = useState<Landed | null>(null);
   const stamped = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(stamped.current), []);
@@ -393,8 +393,8 @@ const deckOf = ({ chips, own, pending, canReact, press, undo, refusal, landed, p
   ({ chips, own, pending, canReact, press, undo, refusal, landed, picker: { isOpen: picker.isOpen, open: picker.open, close: picker.close } });
 
 /**
- * One reaction row for a post, held above the post's words and its row so that both the row's tiles and a card's effect draw from the same one (a second would be a second send queue
- * for the Act). `loose` is whether a card that draws the reactions is live on the post: the row then draws its bar with one line, and the picker is drawn here, where no tile opens it.
+ * One reaction row for a post, held above the post's words and its row so that both the row's tiles and a card's effect draw from the same one (a second would send
+ * for itself). `loose` is whether a card that draws the reactions is live on the post: the row then draws its bar with one line, and the picker is drawn here, where no tile opens it.
  * The children stand in one place in the tree whether `on` or not: the row's hook runs in a sibling that draws nothing and reports the row up, so a scope turning on or off never remounts the words.
  */
 export function ReactionRowScope({ on, loose, children, ...args }: RowArgs & { readonly on: boolean; readonly loose: boolean; readonly children: ReactNode }) {

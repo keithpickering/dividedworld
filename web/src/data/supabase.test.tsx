@@ -4999,14 +4999,15 @@ describe('one press is sent again, quietly', () => {
   const ME: Who = { id: 'u-1', token: 'token-1' };
 
   /** A session that is `held.who` whenever it is asked, as another tab's sign-in would change it between tries. */
-  function pressing(replies: readonly (Response | Error)[], onWait: (n: number, held: { who: Who }) => void = () => {}) {
+  function pressing(replies: readonly (Response | Error)[], onWait: (n: number, held: { who: Who }) => void = () => {}, answering?: () => Promise<Response>) {
     const held: { who: Who } = { who: ME };
+    let stalled = false;
     const sent: { readonly body: Record<string, unknown>; readonly bearer: string | null; readonly keepalive: boolean }[] = [];
     const waits: number[] = [];
     const heard = new Map<string, (m: { payload: unknown }) => void>();
     const client = {
       auth: {
-        getSession: async () => ({ data: { session: held.who ? { access_token: held.who.token, user: { id: held.who.id } } : null } }),
+        getSession: async () => { if (stalled) await new Promise(() => {}); return { data: { session: held.who ? { access_token: held.who.token, user: { id: held.who.id } } : null } }; },
         onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
       },
       channel: () => ({ on: (_t: string, f: { event: string }, cb: (m: { payload: unknown }) => void) => { heard.set(f.event, cb); }, subscribe() {} }),
@@ -5015,6 +5016,7 @@ describe('one press is sent again, quietly', () => {
     };
     const fetchFake = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       sent.push({ body: JSON.parse(String(init?.body)) as Record<string, unknown>, bearer: new Headers(init?.headers).get('authorization'), keepalive: init?.keepalive === true });
+      if (answering) return answering();
       const reply = replies[Math.min(sent.length, replies.length) - 1]!;
       if (reply instanceof Error) throw reply;
       return reply.clone();
@@ -5023,7 +5025,7 @@ describe('one press is sent again, quietly', () => {
       url: URL_, publishableKey: PUBLISHABLE, settingsFallback: FALLBACK, client: client as never, fetch: fetchFake,
       wait: async (ms) => { waits.push(ms); onWait(waits.length, held); },
     });
-    return { api, sent, waits, held };
+    return { api, sent, waits, held, stall: () => { stalled = true; } };
   }
   const gone = new TypeError('network');
   const press = (api: KayfaApi) => api.post(T, B, 'hi', null);
@@ -5097,6 +5099,83 @@ describe('one press is sent again, quietly', () => {
     expect(h.sent[0]!.keepalive).toBe(true);
     expect(h.waits).toEqual([]);
     expect(answer).toMatchObject({ ok: false, uncertain: true, unanswered: { request: h.sent[0]!.body['request'], action: 'react' } });
+  });
+
+  /** The page closes, or is put away with a way back. */
+  const hide = () => window.dispatchEvent(new Event('pagehide'));
+
+  it.each([['between two tries', 1], ['between two later tries', 3]] as const)('a reaction %s goes once more as the page closes: at once, by keepalive, under its own id, as a copy', async (_what, when) => {
+    let after = -1;
+    const h = pressing([gone], (n) => { if (n === when) { hide(); after = h.sent.length; } });
+    const answer = await h.api.react(A, B, 'fire');
+    /* Counted as the event returns: a page that closes gives no later turn. */
+    expect(after).toBe(when + 1);
+    expect(h.sent[when]).toEqual({ body: { ...h.sent[0]!.body, again: true }, bearer: 'Bearer token-1', keepalive: true });
+    expect(h.sent.filter((s) => s.keepalive)).toHaveLength(1);
+    expect(answer).toMatchObject({ unanswered: { request: h.sent[0]!.body['request'] } });
+  });
+
+  it('a reaction whose first try has no answer yet goes once more as the page closes', async () => {
+    let answer: (r: Response) => void = () => {};
+    const h = pressing([], undefined, () => new Promise<Response>((r) => { answer = r; }));
+    const pressed = h.api.react(A, B, 'fire');
+    await vi.waitFor(() => expect(h.sent).toHaveLength(1));
+    hide();
+    expect(h.sent).toHaveLength(2);
+    expect(h.sent[1]).toEqual({ body: { ...h.sent[0]!.body, again: true }, bearer: 'Bearer token-1', keepalive: true });
+    answer(json({ act: A, tally: { fire: 1 } }));
+    void pressed;
+  });
+
+  it('a reaction whose session is still being read goes as the page closes, as the session last seen', async () => {
+    const h = pressing([json({ act: A, tally: { fire: 1 } })]);
+    await h.api.react(A, B, 'fire');
+    h.stall();
+    void h.api.react(A, B, 'up');
+    hide();
+    expect(h.sent).toHaveLength(2);
+    expect(h.sent[1]).toMatchObject({ body: { kind: 'up', again: true }, bearer: 'Bearer token-1', keepalive: true });
+  });
+
+  it('a reaction whose every try never ran is not told so where a copy went as the page was put away and came back', async () => {
+    const h = pressing([json({ error: NOT_RUN, sent: false }, 500)], (n) => { if (n === 1) hide(); });
+    expect(await h.api.react(A, B, 'fire')).toMatchObject({ ok: false, error: LOST_ANSWER, uncertain: true, unanswered: { action: 'react' } });
+  });
+
+  it('a reaction that has its answer does not go again as the page closes', async () => {
+    const h = pressing([gone, json({ act: A, tally: { fire: 1 } })]);
+    expect((await h.api.react(A, B, 'fire')).ok).toBe(true);
+    hide();
+    expect(h.sent).toHaveLength(2);
+  });
+
+  it('a reaction that has given up does not go again as the page closes', async () => {
+    const h = pressing([gone]);
+    expect((await h.api.react(A, B, 'fire')).ok).toBe(false);
+    hide();
+    expect(h.sent).toHaveLength(5);
+  });
+
+  it.each([['another account signed in', { id: 'u-2', token: 'theirs' }], ['the account signed out', null]] as const)('a reaction does not go as the page closes once %s', async (_what, then) => {
+    const h = pressing([gone], (n, held) => { if (n === 1) held.who = then; if (n === 2) hide(); });
+    await h.api.react(A, B, 'fire');
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it('a reaction already sent by keepalive, and a press that is no reaction, do not go again as the page closes', async () => {
+    const h = pressing([gone], (n) => { if (n === 1) hide(); });
+    const closing = h.api.react(A, B, 'fire', { keepalive: true });
+    hide();
+    await closing;
+    expect(h.sent).toHaveLength(1);
+    await press(h.api);
+    expect(h.sent.slice(1).some((s) => s.keepalive)).toBe(false);
+  });
+
+  it('a reaction pressed again since does not go as the page closes for the older press', async () => {
+    const h = pressing([gone], (n) => { if (n === 1) { void h.api.react(A, B, 'fire', { keepalive: true }); hide(); } });
+    await h.api.react(A, B, 'fire');
+    expect(h.sent.filter((s) => s.body['request'] === h.sent[0]!.body['request'])).toHaveLength(1);
   });
 
   it('a keepalive press the server says it never ran is not sent', async () => {
