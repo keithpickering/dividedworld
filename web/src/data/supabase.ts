@@ -1295,7 +1295,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     /* Whether every try so far was answered with "the write never ran". A copy sent as the page closes is one whose answer nobody reads. */
     let neverRan = true;
     const onHide = (): void => {
-      if (!known || (who !== undefined && who !== known.who) || superseded()) return;
+      if (!known || (who !== undefined && who !== known.who) || superseded() || late()) return;
       neverRan = false;
       void send('act', { ...first, again: true }, known.token, true);
     };

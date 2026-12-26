@@ -5142,6 +5142,16 @@ describe('one press is sent again, quietly', () => {
     expect(await h.api.react(A, B, 'fire')).toMatchObject({ ok: false, error: LOST_ANSWER, uncertain: true, unanswered: { action: 'react' } });
   });
 
+  it.each([['half a minute goes no more', 30_000, 1], ['less goes once more', 25_000, 2]] as const)('a reaction whose try has been out for %s as the page closes', async (_what, passed, sends) => {
+    const h = pressing([], undefined, () => new Promise<Response>(() => {}));
+    void h.api.react(A, B, 'fire');
+    await vi.waitFor(() => expect(h.sent).toHaveLength(1));
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + passed);
+    try { hide(); } finally { clock.mockRestore(); }
+    expect(h.sent).toHaveLength(sends);
+  });
+
   it('a reaction that has its answer does not go again as the page closes', async () => {
     const h = pressing([gone, json({ act: A, tally: { fire: 1 } })]);
     expect((await h.api.react(A, B, 'fire')).ok).toBe(true);
