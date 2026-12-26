@@ -424,6 +424,37 @@ describe('two tabs', () => {
     expect(got.map((o) => [o.kept.said, o.came])).toEqual([['elsewhere', 'landed'], ['here', 'nothing'], ['there', 'landed']]);
   });
 
+  it.each([
+    ['a newer one', async (w: World) => { await lose(w, true, 'asked'); await tick(1); midPress(w); }],
+    ['an older one of another kind', async (w: World) => { const { p } = hold(); void presses(w.fake).make(w.me, { ...what(), kind: 'edit' }, () => { void send(w)(); return p; }); await tick(1); await lose(w, true, 'asked'); }],
+    ['an older one that another page is sending', async (w: World) => { midPress(w, another(w.fake)); await tick(1); await lose(w, true, 'asked'); }],
+  ])('a press does not wait for %s', async (_what, set) => {
+    const w = world();
+    const { got, hear } = heard();
+    presses(w.fake).on(w.me);
+    presses(w.fake).listen('reply', hear);
+    await tick();
+    await set(w);
+    presses(w.fake).ask(w.me);
+    await tick();
+    expect(got.map((o) => [o.kept.said, o.came])).toEqual([['asked', 'landed']]);
+  });
+
+  it('a press that waits for one being sent here is looked at again every 5 s, not sooner', async () => {
+    const w = world();
+    presses(w.fake).on(w.me);
+    presses(w.fake).listen('reply', () => {});
+    midPress(w);
+    await tick(1);
+    await lose(w, true, 'newer', another(w.fake));
+    presses(w.fake).ask(w.me);
+    await tick();
+    const looked = vi.fn();
+    presses(w.fake).subscribe(looked);
+    await tick(14_000);
+    expect(looked).toHaveBeenCalledTimes(2);
+  });
+
   it('an ask that is refused is not made again by itself, though a newer press of the same thing waits on it', async () => {
     const w = world();
     const { got, hear } = heard();
