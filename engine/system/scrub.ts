@@ -94,6 +94,8 @@ export async function scrubbedComplete(
   models: Models, request: CompletionRequest, words: readonly string[],
   /** Called once, only after a hit and before the second call; false makes no second call and throws `ClaimLost`. Unset, the second call is made at once. */
   beforeAgain?: () => Promise<boolean>,
+  /** STUB (the old voice in pieces, Task 3): the text the check reads in place of the value. Nothing reads it yet. */
+  _whole?: (value: string) => string,
 ): Promise<ModelResult<string>> {
   let hit: string | null = null;
   for (let attempt = 0; attempt < 2; attempt++) {

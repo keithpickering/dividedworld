@@ -298,6 +298,8 @@ export interface WriteFrameInput {
    * continues after it, and where it is not empty, after a paragraph break the frame writes.
    */
   readonly sofar: string;
+  /** STUB (the old voice in pieces, Task 3): the next words go straight on from `sofar`, with no break. No frame reads it yet. */
+  readonly onward?: boolean;
 }
 
 /**

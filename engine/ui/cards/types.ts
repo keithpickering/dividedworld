@@ -233,7 +233,7 @@ export interface CardView {
  * for the version (`waiting`: the cursor typing nothing), or none (`failed`: the generation failed and there is no earlier text to keep).
  * A play with no entry has nothing known yet, or nothing for the version drawn (History), and draws nothing. `resolveWritten` (written.ts).
  */
-export type Written = { readonly text: string } | { readonly waiting: true } | { readonly failed: true };
+export type Written = { readonly text: string; readonly waiting?: true } | { readonly waiting: true } | { readonly failed: true };
 
 /**
  * What a card that covers part of a post's words says of where it covers them ("An obstacle blocks only what it sits on"; docs/plans/2026-11-29-obstacles-block-what-they-cover-design.md,

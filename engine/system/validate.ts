@@ -147,7 +147,7 @@ export type Cut =
  * newlines collapse to two; the end is trimmed; and of the leading whitespace one space is kept when the answer
  * began with a space (the continuation of "i think" needs it), never a newline.
  */
-export function cutCompletion(text: string, stop: readonly string[], most: number, lines: 'one' | 'many' = 'one', pattern?: RegExp): Cut {
+export function cutCompletion(text: string, stop: readonly string[], most: number, lines: 'one' | 'many' | 'onward' = 'one', pattern?: RegExp): Cut {
   const many = lines === 'many';
   // A raw completion often begins with a newline; leading whitespace is dropped before looking for the cut.
   const body = many ? text : text.trimStart();

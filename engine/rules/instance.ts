@@ -711,6 +711,10 @@ export function doorOf(settings: Settings): NonNullable<Settings['door']> {
 export function linkSignalsOf(settings: Settings): NonNullable<Settings['linkSignals']> {
   return settings.linkSignals ?? DEFAULT_LINK_SIGNALS;
 }
+/** STUB (the old voice in pieces, Task 2): the tokens a piece asks for and the seconds without new words before a tail is given up on. */
+export function writePiecesOf(_settings: Settings): { readonly tokens: number; readonly quietSeconds: number } {
+  return { tokens: 0, quietSeconds: 0 };
+}
 
 function duplicates<T>(items: readonly T[], key: (t: T) => string): string[] {
   const seen = new Set<string>();
