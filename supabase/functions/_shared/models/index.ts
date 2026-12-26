@@ -11,7 +11,8 @@
  *
  * Under a caller's `deadline` (#2602) an attempt is given at most the time left, and neither an
  * attempt nor the wait before one starts that could not fit in it. A call there is no time to
- * make at all is thrown back as `NotSent`.
+ * make at all is thrown back as `NotSent`. A request's `mostMs` is a deadline of that one call,
+ * counted from its start: the nearer of the two holds it, by the same rules.
  *
  * Every call made, whatever its end, writes one ledger row (ledger.ts) in a `finally`: used
  * (`ok`), an answer that could not be used (`rejected`, with the predicate and the trims made
@@ -94,7 +95,7 @@ export class AnswerLost extends AnswerRejected {
   constructor() { super('the answer broke off before it had arrived', 'answerArrived'); }
 }
 
-/** A call that was never made: too little time was left before the caller's deadline. Nothing was asked or paid for, so it has no ledger row and is no failure of the item it was for, which waits. */
+/** A call that was never made: too little time was left before the caller's deadline, or in its own `mostMs`. Nothing was asked or paid for, so it has no ledger row and is no failure of the item it was for, which waits. */
 export class NotSent extends Error {
   constructor() { super('not sent: too little time was left for an answer'); }
 }
@@ -104,6 +105,8 @@ export class LedgerWriteFailed extends Error {}
 
 /** What a call has learned so far, which is what its row says if it ends there. */
 interface Call {
+  /** When the call must have ended, by `now`. */
+  readonly until: number;
   provider: string;
   model: string;
   usage: Usage;
@@ -119,21 +122,24 @@ export function models(env: Env, record: RecordModelCall, options: ModelOptions)
   const wire: Wire = { fetch: options.fetch ?? globalThis.fetch, timeoutMs: options.timeoutMs ?? 60_000, now: options.now ?? Date.now };
   const tables = (provider: string): PriceTable | undefined => options.prices?.[provider] ?? (PRICES as Record<string, PriceTable>)[provider];
 
-  /** The time left before the caller's deadline; without end where there is none. */
-  const left = (): number => (options.deadline === undefined ? Infinity : options.deadline - wire.now());
+  /** When a call starting now must have ended: the nearer of the caller's deadline and its own `mostMs`; without end where there is neither. */
+  const endOf = (mostMs: number | undefined): number => Math.min(options.deadline ?? Infinity, mostMs === undefined ? Infinity : wire.now() + mostMs);
 
-  /** One request, retried on a transport failure while the deadline leaves room; the retries spent are on the call even if it fails. */
+  /** The time a call has left before it must have ended. */
+  const left = (call: { readonly until: number }): number => call.until - wire.now();
+
+  /** One request, retried on a transport failure while the call's time leaves room; the retries spent are on the call even if it fails. */
   async function withRetries<T>(call: Call, attempt: (wire: Wire) => Promise<T>): Promise<T> {
     for (;;) {
       try {
-        return await attempt({ ...wire, timeoutMs: Math.min(wire.timeoutMs, left()) });
+        return await attempt({ ...wire, timeoutMs: Math.min(wire.timeoutMs, left(call)) });
       } catch (e) {
         // A 2xx that broke off or is not JSON was answered (and may be billed): a rejection, never a second attempt.
         if (e instanceof BodyLost) throw new AnswerLost();
         if (e instanceof NotJson) throw new AnswerRejected(e.message, 'validJson');
         if (!(e instanceof TransportFailure) || call.retries >= MAX_RETRIES) throw e;
         const wait = 250 * 2 ** call.retries;
-        if (left() - wait < LEAST_ATTEMPT_MS) throw e;
+        if (left(call) - wait < LEAST_ATTEMPT_MS) throw e;
         await sleep(wait);
         call.retries++;
       }
@@ -141,9 +147,10 @@ export function models(env: Env, record: RecordModelCall, options: ModelOptions)
   }
 
   /** Runs one call and writes its row, whatever its end; one there is no time to make is no call, and has none. */
-  async function ledgered<T>(request: CallContext & { duty: string }, first: { provider: string; model: string }, run: (call: Call) => Promise<T>): Promise<T> {
-    if (left() < LEAST_ATTEMPT_MS) throw new NotSent();
-    const call: Call = { ...first, usage: {}, retries: 0, costMicrodollars: 0, trims: [], outcome: 'failed', predicate: null };
+  async function ledgered<T>(request: CallContext & { duty: string; mostMs?: number }, first: { provider: string; model: string }, run: (call: Call) => Promise<T>): Promise<T> {
+    const until = endOf(request.mostMs);
+    if (left({ until }) < LEAST_ATTEMPT_MS) throw new NotSent();
+    const call: Call = { ...first, until, usage: {}, retries: 0, costMicrodollars: 0, trims: [], outcome: 'failed', predicate: null };
     let failure: unknown;
     let threw = false;
     try {

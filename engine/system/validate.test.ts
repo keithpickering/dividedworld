@@ -174,3 +174,10 @@ test('cutCompletion cuts at a pattern\'s first match as well as at the stops, wh
   const none = cutCompletion('a b -- Posted by X: c', [], 200, 'many');
   assert.ok(none.ok && none.text === 'a b -- Posted by X: c');
 });
+
+test('onward joins as the answer began: a tab or CRLF counts as white space, and the cap counts the break kept', () => {
+  assert.deepEqual(cutCompletion('\tand on\n\n', [], 100, 'onward'), { ok: true, text: ' and on', trims: [] });
+  assert.deepEqual(cutCompletion('\r\n\r\nThen', [], 100, 'onward'), { ok: true, text: '\n\nThen', trims: [] });
+  const capped = cutCompletion('\nabcdef', [], 4, 'onward');
+  assert.deepEqual(capped, { ok: true, text: '\nabc', trims: [{ path: '', predicate: 'maxLength(4)', before: 7, after: 4 }] });
+});

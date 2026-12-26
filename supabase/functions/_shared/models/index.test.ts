@@ -558,3 +558,31 @@ test('no wait starts whose attempt could not fit after it; the call ends at once
     t.mock.timers.reset();
   }
 });
+
+/* ------------------------------------------------------------------ one call's own `mostMs` ---- */
+
+const carried = { duty: 'cardText', prompt: 'Hi', temperature: 1, topP: 1, stop: [], maxTokens: 10, mostMs: 30_000 } as const;
+
+test('mostMs counts from the call\'s own start, not the models\' building', async (t) => {
+  const c = timed(t, 0);
+  const api = models(env, noRecord, { fetch: c.fetch, sleep: c.sleep, deadline: 500_000 });
+  t.mock.timers.tick(100_000);
+  const out = await c.ends(api.complete(carried));
+  assert.equal(out.at, 130_000);
+  assert.deepEqual(c.given, [30_000]);
+});
+
+test('one call\'s mostMs does not hold the next one', async (t) => {
+  const c = timed(t, 0);
+  const api = models(env, noRecord, { fetch: c.fetch, sleep: c.sleep });
+  await c.ends(api.complete(carried));
+  c.given.length = 0;
+  await c.ends(api.complete({ ...carried, mostMs: undefined }));
+  assert.deepEqual(c.given, [60_000, 60_000, 60_000, 60_000]);
+});
+
+test('mostMs stays here: the server is not sent it', async () => {
+  const f = fake([json({ model: 'm', choices: [{ text: 'ok' }] })]);
+  await models(env, noRecord, { fetch: f.fetch }).complete(carried);
+  assert.equal('mostMs' in JSON.parse(String(f.calls[0]?.init.body)), false);
+});

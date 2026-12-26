@@ -174,3 +174,8 @@ test('scrubbedComplete: an error from the hook passes through, with no second ca
 test('phone: a trunk prefix before the three groups still hits', () => {
   for (const t of ['call 1-800-555-1234', '1.800.555.1234', '1 800 555 1234']) assert.equal(scrubHit(t, []), 'phone', t);
 });
+
+test('scrubbedComplete: with a whole, a hit in what it joins rejects and names the predicate', async () => {
+  const f = fake(['orp', 'orp']);
+  await assert.rejects(scrubbedComplete(f.models, REQUEST, WORDS, undefined, (v) => `fl${v}`), (e: unknown) => e instanceof AnswerRejected && e.predicate === 'scrub:word');
+});

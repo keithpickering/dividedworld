@@ -16,7 +16,9 @@
  * `scrubbedComplete` asks again once on a hit (each call keeps its own ledger row, inside `models.complete`), and a
  * second hit is a rejected answer ("A validator tighter than the schema…": a rejection costs a refund, so the one retry
  * comes first). An error or rejection from `models.complete` itself passes through untouched. A caller may pass `beforeAgain`, called before that second call
- * (the write job renews its claim there, issue #584); false stops with `ClaimLost` and no second call.
+ * (the write job renews its claim there, issue #584); false stops with `ClaimLost` and no second call. A caller whose value is one piece of a
+ * longer text passes `whole`, which makes the text the check reads (the words before, then the value), so that a listed word, an address or a
+ * number split over two pieces is still caught; the result's value stays the model's own.
  */
 import type { CompletionRequest, ModelResult, Models } from './model.ts';
 import { AnswerRejected } from './model.ts';
@@ -94,14 +96,14 @@ export async function scrubbedComplete(
   models: Models, request: CompletionRequest, words: readonly string[],
   /** Called once, only after a hit and before the second call; false makes no second call and throws `ClaimLost`. Unset, the second call is made at once. */
   beforeAgain?: () => Promise<boolean>,
-  /** STUB (the old voice in pieces, Task 3): the text the check reads in place of the value. Nothing reads it yet. */
-  _whole?: (value: string) => string,
+  /** The text the check reads in place of the value; unset, the value itself. */
+  whole?: (value: string) => string,
 ): Promise<ModelResult<string>> {
   let hit: string | null = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt > 0 && beforeAgain && !(await beforeAgain())) throw new ClaimLost();
     const out = await models.complete(request);
-    hit = scrubHit(out.value, words);
+    hit = scrubHit(whole ? whole(out.value) : out.value, words);
     if (hit === null) return out;
   }
   throw new AnswerRejected('the completion failed the scrubber', `scrub:${hit}`);
