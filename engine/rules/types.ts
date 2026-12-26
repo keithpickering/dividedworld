@@ -382,12 +382,23 @@ export interface Settings {
    */
   readonly oldVoicePromptFloor: number;
   /**
-   * A tail under this share of the tokens the play bought is topped up: the next call continues it (docs/plans/2026-11-13-you-were-saying-voice-design.md §3).
-   * A number from 0 to 1; 0 never tops up. A starting point.
+   * A call that comes back under this share of the tokens it asked for was ended by the voice: it had begun a new post, so the next call opens a new
+   * paragraph (docs/plans/2026-12-24-old-voice-pieces-design.md §3.6). A call that used its length is carried straight on from. A number from 0 to 1;
+   * 0 never reads a call as ended. A starting point.
    */
   readonly cardWriteFullShare: number;
-  /** The most calls after the first, each continuing a tail that came back short: a whole number from 0 to 5, and 0 makes one call. A starting point. */
+  /** The most times a tail goes on in a new paragraph after the voice ended a call: a whole number from 0 to 5, and 0 ends the tail there. A starting point. */
   readonly cardWriteTopUps: number;
+  /**
+   * The tokens one call of a card that writes asks for, so its words land in pieces: a whole number from 16 to 256. Optional; read through
+   * writePiecesOf, which gives the default where it is left out. A starting point.
+   */
+  readonly cardWritePieceTokens?: number;
+  /**
+   * The seconds a tail may go with no new words before it ends, counted from when the writer first takes the cast up and again from each piece:
+   * one with words keeps them, one with none is refunded. A whole number from 60 to 3600. Optional; read through writePiecesOf. A starting point.
+   */
+  readonly cardWriteQuietSeconds?: number;
   /** The pronouns a staff character has when its persona file names none, and the ones a new character starts with. */
   readonly pronouns: PronounSet;
   /** When the Boss's meeting runs, as a five-field cron expression in UTC: daily by default, an hour after the settlement so the digest holds the newest standings. */
