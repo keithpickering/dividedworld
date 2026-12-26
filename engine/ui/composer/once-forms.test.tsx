@@ -816,6 +816,13 @@ describe('a thread started as one mask and opened as another', () => {
     act(() => { window.dispatchEvent(new StorageEvent('storage', { key: k.draft(s) })); });
     expect(now()).toHaveTextContent('now posting as Pipewrench. This was started as Zed.');
   });
+
+  test('words started as a character the player no longer has name no one', async () => {
+    const s = await setup(k);
+    localStorage.setItem(k.draft(s), JSON.stringify({ title: 'theirs', text: 'their words', as: s.spritey }));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: k.draft(s) })); });
+    expect(now()).toHaveTextContent('now posting as Pipewrench. This was started as another character.');
+  });
 });
 
 describe('an apology written where a thread would be started', () => {
