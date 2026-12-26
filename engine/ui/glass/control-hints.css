@@ -1,0 +1,166 @@
+/*
+ * The control hints (ControlHints.tsx): keys drawn as outlines, each beside the word for what it does. The root's font size is the label
+ * role's, and every length is in em of it (a key's own word is smaller, so its size is set on the word alone), so the keys grow with the
+ * player's text size. A lit key is the glass's lit thing: neon and dark ink, with the one bloom
+ * that base.css draws, where the glass's light is. Nothing moves, so reduced motion changes nothing.
+ */
+/* world: glass */
+
+.kb-control-hints {
+  position: relative;
+  font-size: var(--kb-glass-type-label-size);
+}
+
+.kb-control-hints-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 1.8em;
+  row-gap: var(--kb-glass-space-s);
+}
+
+.kb-control-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  min-width: 0;
+}
+
+.kb-control-hint-keys {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.15em;
+}
+
+.kb-control-hint-label {
+  font: var(--kb-glass-type-label);
+  letter-spacing: var(--kb-glass-type-label-tracking);
+  text-transform: uppercase;
+  color: var(--kb-glass-text);
+}
+
+.kb-key {
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--kb-glass-pale);
+  forced-color-adjust: none;
+  user-select: none;
+}
+
+/* The inverted T: up alone over left, down and right. */
+.kb-key-arrows {
+  display: grid;
+  grid-template-columns: repeat(3, 1.3em);
+  grid-template-rows: repeat(2, 1.3em);
+  gap: 0.15em;
+}
+
+.kb-key-arrows > .kb-key-arrow {
+  grid-row: 2;
+}
+
+.kb-key-arrows > .kb-key-arrow[data-kb-key='ArrowUp'] {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+/* Every key's line, and its fill when lit: a shape under the glyph or word. */
+.kb-key-outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--kb-glass-pale);
+  stroke-width: 1.5px;
+}
+
+/* A square key's line is inset by half of itself. */
+.kb-key-outline > rect {
+  width: calc(100% - 1.5px);
+  height: calc(100% - 1.5px);
+}
+
+.kb-key-glyph {
+  position: relative;
+  width: 0.7em;
+  height: 0.7em;
+  fill: currentColor;
+}
+
+.kb-key-cap {
+  min-width: 1.3em;
+  height: 1.3em;
+  padding: 0 0.35em;
+}
+
+.kb-key-word {
+  font-family: var(--kb-glass-font-body);
+  font-size: 0.85em;
+  position: relative;
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-open);
+  line-height: var(--kb-glass-leading-solid);
+  white-space: nowrap;
+}
+
+/* As tall as the T. The notch is cut from the lower left, so the word and the return arrow stand in the wide part, right of it. */
+.kb-key-enter {
+  flex: none;
+  flex-direction: column;
+  justify-content: flex-start;
+  width: 3.2em;
+  height: 2.75em;
+  padding: 0.65em 0 0 0.3em;
+  gap: 0.1em;
+}
+
+.kb-key-enter-word,
+.kb-key-return {
+  position: relative;
+}
+
+/* A block as tall as its word, so the root's line adds nothing around it. */
+.kb-key-enter-word {
+  display: flex;
+}
+
+.kb-key-return {
+  width: 1.5em;
+  height: 0.6em;
+  fill: currentColor;
+}
+
+/* Lit: the key's shape fills, Enter's notch too (its bloom is in base.css). */
+.kb-key[data-kb-down] {
+  color: var(--kb-glass-ink-neon);
+}
+
+.kb-key[data-kb-down] > .kb-key-outline {
+  fill: var(--kb-glass-neon);
+  stroke: var(--kb-glass-neon);
+}
+
+@media (forced-colors: active) {
+  .kb-key {
+    color: CanvasText;
+  }
+
+  .kb-key-outline {
+    stroke: CanvasText;
+  }
+
+  .kb-key[data-kb-down] {
+    color: HighlightText;
+  }
+
+  .kb-key[data-kb-down] > .kb-key-outline {
+    fill: Highlight;
+    stroke: Highlight;
+  }
+}
