@@ -13,12 +13,12 @@ function edge() {
 }
 
 test('write: a caller that is not the service is refused, and nothing is built or read', async () => {
-  const d = fakeDeps(() => null);
   const e = edge();
-  const res = await handle(post({}, 'not-the-key'), d.deps, e.after);
+  const d = fakeDeps(() => null, { after: e.after });
+  const res = await handle(post({}, 'not-the-key'), d.deps);
   assert.equal(res.status, 401);
   assert.deepEqual(await res.json(), { error: 'card texts are written by the service' });
-  assert.equal((await handle(post({}, null), d.deps, e.after)).status, 401, 'no key at all is refused the same');
+  assert.equal((await handle(post({}, null), d.deps)).status, 401, 'no key at all is refused the same');
   assert.equal(e.works.length, 0, 'no work is left for after the answer');
   assert.equal(d.dbs.length + d.calls.length, 0);
 });
@@ -26,9 +26,9 @@ test('write: a caller that is not the service is refused, and nothing is built o
 test('write: the answer comes at once, however long the run takes: pg_net sends nothing else while a request of its batch is open', async () => {
   let release!: () => void;
   const held = new Promise<unknown[]>((resolve) => { release = () => resolve([]); });
-  const d = fakeDeps((fn) => { if (fn === 'claim_card_writes') return held; throw new Error(`the fake database has no ${fn}`); });
   const e = edge();
-  const res = await Promise.race([handle(post({}), d.deps, e.after), new Promise<null>((late) => { setTimeout(() => late(null), 500); })]);
+  const d = fakeDeps((fn) => { if (fn === 'claim_card_writes') return held; throw new Error(`the fake database has no ${fn}`); }, { after: e.after });
+  const res = await Promise.race([handle(post({}), d.deps), new Promise<null>((late) => { setTimeout(() => late(null), 500); })]);
   assert.ok(res, 'the request was held open for the run');
   assert.equal(res.status, 202);
   assert.deepEqual(await res.json(), { started: true });
@@ -43,12 +43,12 @@ test('write: a good request claims on deps.db and builds its models from deps wi
   await new Promise((done) => setTimeout(done, 50));
   const begun = Date.now();
   const before = workerAge();
+  const e = edge();
   const d = fakeDeps((fn) => {
     if (fn === 'claim_card_writes') return [];
     throw new Error(`the fake database has no ${fn}`);
-  });
-  const e = edge();
-  await handle(post({}), d.deps, e.after);
+  }, { after: e.after });
+  await handle(post({}), d.deps);
   await e.done();
   assert.equal(d.dbs.length, 2, "the run's client, then the heartbeat's");
   assert.equal(d.dbs[0]!.env.secret, KEY);
@@ -65,13 +65,13 @@ test('write: a good request claims on deps.db and builds its models from deps wi
 });
 
 test('write: a run that fails is logged, records no heartbeat, and throws at nobody', async () => {
-  const d = fakeDeps((fn) => { if (fn === 'claim_card_writes') throw new Error('the database is away'); return null; });
   const e = edge();
+  const d = fakeDeps((fn) => { if (fn === 'claim_card_writes') throw new Error('the database is away'); return null; }, { after: e.after });
   const logged: unknown[][] = [];
   const was = console.error;
   console.error = (...a: unknown[]) => { logged.push(a); };
   try {
-    assert.equal((await handle(post({}), d.deps, e.after)).status, 202);
+    assert.equal((await handle(post({}), d.deps)).status, 202);
     await e.done();
   } finally { console.error = was; }
   assert.deepEqual(logged, [['write failed', 'the database is away']]);

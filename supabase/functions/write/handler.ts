@@ -36,9 +36,9 @@ const run = asJob('kayfabb-write', async (request: Request, deps: JobDeps): Prom
   }
 });
 
-/** `after` runs the work once the answer has gone (afterInTheEdge, when deployed). A caller that is not the service is refused first, by `run` itself. */
-export const handle = async (request: Request, deps: JobDeps, after: (work: () => Promise<unknown>) => void): Promise<Response> => {
+/** The run goes through `deps.after`, once the answer has gone. A caller that is not the service is refused first, by `run` itself. */
+export const handle = async (request: Request, deps: JobDeps): Promise<Response> => {
   if (!fromTheService(request, environment(deps.env).jobs)) return run(request, deps);
-  after(() => run(request, deps));
+  deps.after(() => run(request, deps));
   return json(202, { started: true });
 };

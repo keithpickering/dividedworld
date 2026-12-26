@@ -5,7 +5,6 @@
  * only `Deno.env` and hands it over, so the same handler runs in the rehearsal. No secret is ever logged or returned.
  */
 import { handle } from './handler.ts';
-import { afterInTheEdge } from '../_shared/after.ts';
 import { deployedDeps } from '../_shared/handler.ts';
 
-Deno.serve((request) => handle(request, deployedDeps((name) => Deno.env.get(name)), afterInTheEdge));
+Deno.serve((request) => handle(request, deployedDeps((name) => Deno.env.get(name))));

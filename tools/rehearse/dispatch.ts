@@ -1,7 +1,8 @@
 // The dispatcher stands in for the Edge runtime. A job that calls a function leaves its request in the shim's
 // net.http_request_queue; after each minute's jobs, `drain` takes every new request in id order and hands it, as a
 // Request, to the same `handle` the deployed function runs (supabase/functions/<name>/handler.ts), with the
-// rehearsal's JobDeps. A path with no handler stops the run and names the path, so a new function is never skipped.
+// rehearsal's JobDeps. What a handler leaves for after its answer is run here, before the next request: simulated time
+// must not move on while a run is still going. Its answer, where it gives one, is what is recorded. A path with no handler stops the run and names the path, so a new function is never skipped.
 import type { JobDeps } from "../../supabase/functions/_shared/handler.ts";
 
 export type Handler = (request: Request, deps: JobDeps) => Promise<Response>;
@@ -25,7 +26,8 @@ export interface Dispatched {
 }
 export interface DispatchCtx {
   connection: { sql(text: string, params?: unknown[]): Promise<Record<string, unknown>[]> };
-  deps: JobDeps;
+  /** All a handler takes but `after`, which `drain` gives each request its own of. */
+  deps: Omit<JobDeps, "after">;
   cap: CostCap;
   /** Replaces the real handlers (tests). */
   handlers?: Record<string, Handler>;
@@ -97,7 +99,13 @@ export async function drain(ctx: DispatchCtx): Promise<void> {
       continue;
     }
     const request = new Request(row.url, { method: row.method, headers: row.headers ?? {}, body: JSON.stringify(row.body) });
-    const response = await within(`the ${name} function (request ${row.id})`, handler(request, ctx.deps), ctx.stallMs);
+    const step = `the ${name} function (request ${row.id})`;
+    const later: (() => Promise<unknown>)[] = [];
+    let response = await within(step, handler(request, { ...ctx.deps, after: (work) => { later.push(work); } }), ctx.stallMs);
+    for (const work of later) {
+      const result = await within(step, work(), ctx.stallMs);
+      if (result instanceof Response) response = result;
+    }
     const text = await response.text();
     let body: unknown = text;
     try {
