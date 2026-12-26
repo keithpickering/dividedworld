@@ -5007,7 +5007,7 @@ describe('one press is sent again, quietly', () => {
     const heard = new Map<string, (m: { payload: unknown }) => void>();
     const client = {
       auth: {
-        getSession: async () => { if (stalled) await new Promise(() => {}); return { data: { session: held.who ? { access_token: held.who.token, user: { id: held.who.id } } : null } }; },
+        getSession: async () => { if (stalled) await new Promise(() => {}); return { data: { session: held.who ? { access_token: held.who.token, user: held.who.id === '' ? null : { id: held.who.id } } : null } }; },
         onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
       },
       channel: () => ({ on: (_t: string, f: { event: string }, cb: (m: { payload: unknown }) => void) => { heard.set(f.event, cb); }, subscribe() {} }),
@@ -5090,6 +5090,13 @@ describe('one press is sent again, quietly', () => {
     expect(await press(h.api)).toEqual({ ok: true, value: ACT });
     expect(h.sent.map((s) => s.bearer)).toEqual(['Bearer token-1', 'Bearer token-1']);
     expect(h.waits).toEqual([1000, 2000]);
+  });
+
+  it('a session that names no user still presses, and sends again, with its token', async () => {
+    const h = pressing([gone, json(ACT_ROW)]);
+    h.held.who = { id: '', token: 'token-1' };
+    expect(await press(h.api)).toEqual({ ok: true, value: ACT });
+    expect(h.sent.map((s) => s.bearer)).toEqual(['Bearer token-1', 'Bearer token-1']);
   });
 
   it.each([['lost', gone], ['a 503', json({ error: 'busy' }, 503)]] as const)('a keepalive press is sent once when %s, and is unanswered', async (_what, reply) => {

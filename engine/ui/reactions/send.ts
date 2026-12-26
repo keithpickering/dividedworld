@@ -81,7 +81,7 @@ async function send({ pending, keepalive, api, player, tallies, mine }: Item): P
 async function dispatch(it: Item): Promise<void> {
   const { act, kind, character } = it.pending;
   const answer = await send(it);
-  taken.get(it.mine)?.delete(takenKey(act, kind));
+  taken.get(it.mine)!.delete(takenKey(act, kind));
   try { it.answer({ kind, character, answer }); } catch { /* a screen's callback failing leaves the row free */ }
   it.settled();
 }
