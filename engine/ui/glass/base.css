@@ -584,6 +584,17 @@
   transition-duration: 0s;
 }
 
+/*
+ * A drawn key lit while the real one is held (the control hints, ControlHints.tsx; docs/plans/2026-12-26-control-hints-design.md) carries the
+ * bloom. It is a filter on the key's shape, so it follows Enter's notch. Under the high key the bloom token is transparent.
+ */
+.kb-key[data-kb-down] > .kb-key-outline {
+  filter: drop-shadow(0 0 0.5em var(--kb-glass-bloom));
+}
+@media (forced-colors: active) {
+  .kb-key[data-kb-down] > .kb-key-outline { filter: none; }
+}
+
 /* ---- earned, keyline, scrim (the glass screens plan, Task 1) ---- */
 
 /*
