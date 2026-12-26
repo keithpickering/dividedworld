@@ -368,6 +368,59 @@ describe('two tabs', () => {
     expect(got.map((o) => [o.kept.said, o.came])).toEqual([['elsewhere', 'landed'], ['first', 'nothing'], ['second', 'landed']]);
   });
 
+  it('another tab\'s next press is never asked after before the older one, though the older one\'s asks failed until the newer one was over', async () => {
+    const w = world();
+    const b = another(w.fake);
+    const { got, hear } = heard();
+    const { settle } = spy(b);
+    presses(b).on(w.me);
+    presses(b).subscribe(() => {});
+    presses(b).listen('reply', hear);
+    const written = async (key: string, newValue: string | null) => { window.dispatchEvent(new StorageEvent('storage', { key, newValue })); await tick(); };
+    const first = await lose(w, false, 'first');
+    presses(b).hold(w.me, first);
+    settle.mockResolvedValue(lost);
+    /* The other tab learns the first came to nothing and presses again; every ask here fails meanwhile. */
+    const firstKey = stored()[0]!;
+    await presses(w.fake).settle(w.me, first);
+    await written(firstKey, null);
+    await tick(1);
+    const second = midPress(w, w.fake, 'second');
+    const key = stored()[0]!;
+    await written(key, localStorage.getItem(key));
+    await tick(12_000);
+    second.free(lost);
+    await second.made;
+    await written(key, localStorage.getItem(key));
+    await tick(6_000);
+    expect(settle.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(got).toEqual([]);
+    settle.mockRestore();
+    await tick(45_000);
+    presses(b).ask(w.me);
+    await tick(6_000);
+    expect(got.map((o) => [o.kept.said, o.came])).toEqual([['first', 'nothing'], ['second', 'landed']]);
+  });
+
+  it('an ask that is refused is not made again by itself, though a newer press of the same thing waits on it', async () => {
+    const w = world();
+    const { got, hear } = heard();
+    const { settle } = spy(w.fake);
+    presses(w.fake).on(w.me);
+    presses(w.fake).listen('reply', hear);
+    await lose(w, false, 'first');
+    await tick(1);
+    await lose(w, true, 'second');
+    settle.mockResolvedValue({ ok: false, error: 'refused' });
+    presses(w.fake).ask(w.me);
+    await tick(60_000);
+    expect(settle).toHaveBeenCalledTimes(1);
+    settle.mockRestore();
+    presses(w.fake).ask(w.me);
+    await tick();
+    expect(got.map((o) => [o.kept.said, o.came])).toEqual([['first', 'nothing'], ['second', 'landed']]);
+  });
+
   it('one that is held here goes with the account at a sign-out', async () => {
     const w = world();
     const kept = await lose(w, false);

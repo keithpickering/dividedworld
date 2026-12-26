@@ -266,26 +266,32 @@ function createPresses(api: KayfaApi): Presses {
     }, Math.max(0, Math.min(...asking.later.values()) - clock()));
   }
 
-  /* One at a time, oldest first. After no answer nothing more is asked until an event asks again. */
+  /* One at a time, oldest first, and never a press while an older one of its thing is held: what is told last is what came of the last press. After no answer nothing more is asked until an event asks again. */
   async function pump(account: Id, asking: Asking): Promise<void> {
     if (asking.running) return;
     asking.running = true;
     const gen = genOf(account);
     while (gen === genOf(account)) {
-      const next = listened(account).find((k) => asking.wanted.has(k.press.request));
-      if (!next) { asking.wanted.clear(); break; }
+      const all = listened(account);
+      const first = all.find((k) => asking.wanted.has(k.press.request));
+      if (!first) { asking.wanted.clear(); break; }
+      const same = all.filter((k) => thingOf(k) === thingOf(first));
+      const next = same[0]!;
       const request = next.press.request;
       asking.wanted.delete(request);
       const free = (last.get(`${account} ${request}`) ?? -Infinity) + AGAIN_MS;
       if (clock() < free) {
-        /* The newer ones of the same thing wait with it: what is told last is what came of the last press. */
+        /* The newer ones of the same thing wait with it. */
         asking.later.set(request, free);
-        for (const k of listened(account)) if (thingOf(k) === thingOf(next) && asking.wanted.delete(k.press.request)) asking.later.set(k.press.request, free);
+        for (const k of same) if (asking.wanted.delete(k.press.request)) asking.later.set(k.press.request, free);
         continue;
       }
       const events = asking.events;
       const answer = await settle(account, next, true);
-      if (!answer.ok && (answer.uncertain || answer.notSent) && events === asking.events) asking.wanted.clear();
+      if (answer.ok || events !== asking.events) continue;
+      if (answer.uncertain || answer.notSent) asking.wanted.clear();
+      /* An ask that was refused is not made again until an event, so the newer ones wait for one too. */
+      else for (const k of same) asking.wanted.delete(k.press.request);
     }
     asking.running = false;
     if (gen === genOf(account)) arm(account, asking);
