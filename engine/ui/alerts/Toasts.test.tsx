@@ -8,8 +8,8 @@ import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { RouterProvider } from '../router.tsx';
 import { testGlass } from '../test-world.tsx';
 import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
-import { AlertIcon } from './AlertIcon.tsx';
-import { Toasts } from './Toasts.tsx';
+import { AlertIcon, SHAPES } from './AlertIcon.tsx';
+import { Toasts, type Notice } from './Toasts.tsx';
 import { TOAST_DEFAULTS, toastsOn } from './toast-kinds.ts';
 import { announceToastChoice } from './toast-choice.ts';
 import { announceAlertsSeen, toastsNow, TOAST_FRESH_MS } from './toast-fresh.ts';
@@ -839,10 +839,10 @@ describe('a duel\'s ban, toasted', () => {
 });
 
 describe('the page\'s own notices', () => {
-  const two = [{ id: 'n1', line: 'One', detail: 'First.' }, { id: 'n2', line: 'Two', detail: 'Second.' }];
-  const ended = [{ id: 'n3', line: "Your reply didn't go through.", detail: 'It is kept.' }];
+  const two: readonly Notice[] = [{ id: 'n1', outcome: 'worked', line: 'One', detail: 'First.' }, { id: 'n2', outcome: 'didNot', line: 'Two', detail: 'Second.' }];
+  const ended: readonly Notice[] = [{ id: 'n3', outcome: 'didNot', line: "Your reply didn't go through.", detail: 'It is kept.' }];
   const kayfa = (b: ReturnType<typeof backend>) => ({ api: b.api, instance: { cards: [] }, ui: { glass: testGlass, copy: {} }, chance, settings: { postsPerPage: 20, walletCap: 600 } }) as unknown as Kayfa;
-  function Page({ api, hold = false, composing = false, notices = two, gone }: { readonly api: KayfaApi; readonly hold?: boolean; readonly composing?: boolean; readonly notices?: typeof two; readonly gone: (id: string) => void }) {
+  function Page({ api, hold = false, composing = false, notices = two, gone }: { readonly api: KayfaApi; readonly hold?: boolean; readonly composing?: boolean; readonly notices?: readonly Notice[]; readonly gone: (id: string) => void }) {
     const feed = useAlertFeed(api, ACCOUNT, '/');
     return <Toasts arrivals={feed.arrivals} hold={hold} notices={notices} composing={composing} onDismissNotice={gone} returnFocus={focusBack} />;
   }
@@ -874,12 +874,33 @@ describe('the page\'s own notices', () => {
     expect(screen.getByRole('status', { name: 'New alerts' }).textContent).toBe("Your reply didn't go through. It is kept.");
   });
 
-  test('are drawn with the icon and the ink a card\'s own alert has', () => {
-    const { container } = render(<AlertIcon kind="cardOnYours" className="kb-toast-ico" />);
-    const icon = container.querySelector('.kb-toast-ico')!.outerHTML;
-    show(backend());
-    expect(toasts().map((t) => t.querySelector('.kb-toast-ico')!.outerHTML)).toEqual([icon, icon]);
-    expect(toasts().map((t) => t.getAttribute('data-kb-kind'))).toEqual(['cardOnYours', 'cardOnYours']);
+  test('each wears the icon of what became of the press, one of its own that no other outcome and no alert has, and says its words alone', async () => {
+    const outcomes = ['worked', 'didNot', 'unknown'] as const;
+    const b = backend();
+    render(<RouterProvider><KayfaProvider value={kayfa(b)}><Page api={b.api} gone={vi.fn()} notices={outcomes.map((outcome) => ({ id: outcome, outcome, line: `${outcome}.`, detail: '' }))} /></KayfaProvider></RouterProvider>);
+    await send(b, quote('1'));
+    expect(toasts().map((t) => t.getAttribute('data-kb-kind'))).toEqual(['quote', ...outcomes]);
+    const icons = toasts().map((t) => t.querySelector('.kb-toast-ico')!);
+    expect(icons.every((i) => i.getAttribute('aria-hidden') === 'true' && i.getAttribute('stroke') === 'currentColor')).toBe(true);
+    const drawn = (of: Element) => of.innerHTML;
+    const alerts = Object.keys(SHAPES).map((kind) => drawn(render(<AlertIcon kind={kind as Alert['kind']} />).container.querySelector('svg')!));
+    const own = icons.slice(1).map(drawn);
+    expect(alerts).toContain(drawn(icons[0]!));
+    expect(own.filter((o) => o === '' || alerts.includes(o))).toEqual([]);
+    expect(new Set(own).size).toBe(3);
+    expect(screen.getByRole('status', { name: 'New alerts' }).textContent).toBe('worked.didNot.unknown.your post was quoted');
+  });
+
+  test('one that learns what came of its press changes its icon where it stands', () => {
+    const b = backend();
+    const at = (outcome: 'unknown' | 'worked', line: string) => <RouterProvider><KayfaProvider value={kayfa(b)}><Toasts arrivals={[]} hold={false} notices={[{ id: 'press-1', outcome, line, detail: '' }]} /></KayfaProvider></RouterProvider>;
+    const view = render(at('unknown', 'No answer'));
+    const card = toasts()[0]!;
+    const before = card.querySelector('.kb-toast-ico')!.innerHTML;
+    view.rerender(at('worked', 'It went through'));
+    expect(toasts()).toEqual([card]);
+    expect(card).toHaveAttribute('data-kb-kind', 'worked');
+    expect(card.querySelector('.kb-toast-ico')!.innerHTML).not.toBe(before);
   });
 
   test('dismissing one tells the page which, and hands focus to the next', async () => {
@@ -910,16 +931,16 @@ describe('the page\'s own notices', () => {
     vi.useFakeTimers();
     const b = backend();
     const world = kayfa(b);
-    const at = (notices: readonly { id: string; line: string; detail: string }[]) => <RouterProvider><KayfaProvider value={world}><Toasts arrivals={[]} hold={false} notices={notices} /></KayfaProvider></RouterProvider>;
-    const view = render(at([{ id: 'press-1', line: 'No answer', detail: '' }]));
+    const at = (notices: readonly Notice[]) => <RouterProvider><KayfaProvider value={world}><Toasts arrivals={[]} hold={false} notices={notices} /></KayfaProvider></RouterProvider>;
+    const view = render(at([{ id: 'press-1', outcome: 'unknown', line: 'No answer', detail: '' }]));
     const status = screen.getByRole('status', { name: 'New alerts' });
     expect(status).toHaveTextContent('No answer');
     /* Changed while the first is still in the region, and again once the region is empty. */
-    view.rerender(at([{ id: 'press-1', line: 'It went through', detail: '' }]));
+    view.rerender(at([{ id: 'press-1', outcome: 'worked', line: 'It went through', detail: '' }]));
     expect(within(status).getByText('It went through')).toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(status.textContent).toBe('');
-    view.rerender(at([{ id: 'press-1', line: 'No answer', detail: '' }]));
+    view.rerender(at([{ id: 'press-1', outcome: 'unknown', line: 'No answer', detail: '' }]));
     expect(status.textContent).toBe('No answer');
   });
 });

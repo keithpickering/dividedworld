@@ -4,6 +4,7 @@
  * open form would: a caught cast says a trap caught it and never whose or which. Out of character, plain and true.
  */
 
+import type { Notice } from '../alerts/Toasts.tsx';
 import type { PlayTarget } from './play.tsx';
 
 /** The target as the screen names it: "Gloomba's post #41", or what a play beyond a post went on. */
@@ -29,16 +30,16 @@ export const full = (line: string): string => (/[.!?]$/u.test(line) ? line : `${
 /** The sentences that are there, one after the other. */
 export const sentences = (...all: readonly (string | false)[]): string => all.filter((s) => s !== false && s !== '').join(' ');
 
-/** `held` is whether the player holds the card now, since one refused may have been spent elsewhere; `kept` is whether what the form held is kept (left-form.ts). */
-export function leftWords(failure: PlayFailure, card: string, held: boolean, kept: boolean): { readonly line: string; readonly detail: string } {
+/** `held` is whether the player holds the card now, since one refused may have been spent elsewhere; `kept` is whether what the form held is kept (left-form.ts). A caught play did not work: the card did nothing. */
+export function leftWords(failure: PlayFailure, card: string, held: boolean, kept: boolean): Pick<Notice, 'outcome' | 'line' | 'detail'> {
   switch (failure.how) {
-    case 'refused': return { line: didNot(card), detail: sentences(held && 'You still have the card.', failure.why, kept && KEPT) };
+    case 'refused': return { outcome: 'didNot', line: didNot(card), detail: sentences(held && 'You still have the card.', failure.why, kept && KEPT) };
     /* "Cost you the card" and not "spent": some traps take the card for their setter, which the form does not say. */
-    case 'caught': return { line: `Your ${card} was caught by a trap`, detail: `It did nothing, and it cost you the card. Your reply was not posted${kept ? ', but what you filled in is kept' : ''}.` };
-    case 'unanswered': return { line: noAnswer(card), detail: failure.why === undefined ? sentences(kept && KEPT, SAFE) : sentences(failure.why, kept && KEPT) };
+    case 'caught': return { outcome: 'didNot', line: `Your ${card} was caught by a trap`, detail: `It did nothing, and it cost you the card. Your reply was not posted${kept ? ', but what you filled in is kept' : ''}.` };
+    case 'unanswered': return { outcome: 'unknown', line: noAnswer(card), detail: failure.why === undefined ? sentences(kept && KEPT, SAFE) : sentences(failure.why, kept && KEPT) };
     /* Kept there: the form was left with other words in it than the play that landed. */
-    case 'landed': return { line: went(card), detail: kept ? KEPT : '' };
-    case 'nothing': return { line: didNot(card), detail: kept ? KEPT : '' };
+    case 'landed': return { outcome: 'worked', line: went(card), detail: kept ? KEPT : '' };
+    case 'nothing': return { outcome: 'didNot', line: didNot(card), detail: kept ? KEPT : '' };
   }
 }
 
