@@ -105,6 +105,24 @@ describe('the quick reply', () => {
     expect(posted).toHaveBeenCalledWith(w.thread, w.zed, 'Wrong mask?', null);
   });
 
+  test('a poll begun as one character is not posted as another unasked, though its words were typed after the swap', async () => {
+    const w = threadWorld();
+    const posted = vi.spyOn(w.fake, 'post');
+    openThread(w);
+    await screen.findByRole('textbox', { name: 'Your reply' });
+    await userEvent.click(screen.getByRole('button', { name: 'Add a poll' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Question' }), 'Best?');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Option 1' }), 'Yes');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Option 2' }), 'No');
+    await userEvent.click(await screen.findByRole('button', { name: 'Switch to Zed' }));
+    await say('Vote');
+    await userEvent.click(screen.getByRole('button', { name: /^(Send|Confirm)/u }));
+    expect(posted).not.toHaveBeenCalled();
+    await userEvent.click(send());
+    await waitFor(() => expect(posted).toHaveBeenCalledTimes(1));
+    expect(posted.mock.calls[0]![1]).toBe(w.zed);
+  });
+
   test('swapping back is the other way out of "now posting as"', async () => {
     const w = threadWorld();
     const posted = vi.spyOn(w.fake, 'post');

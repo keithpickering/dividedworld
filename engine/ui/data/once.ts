@@ -180,7 +180,8 @@ export function useOnce<T>({ api, account, about, said, empty: blank, whole = fa
       if (busyNow.current) { if (!sentNow.current) shown.current.set(kept.press.request, kept); return; }
       shown.current.delete(kept.press.request);
       if (came === 'landed') take(kept.said, kept.note as OnceNote, value as T);
-      else if (came === 'nothing') setTold(emptyNow.current ? null : 'nothing');
+      /* One that landed is still said: the press that came to nothing may be another tab's. */
+      else if (came === 'nothing') setTold((was) => (emptyNow.current ? null : was === 'second' ? was : 'nothing'));
       else setTold((was) => (was === 'second' ? was : 'old'));
     },
     refused: (why) => {

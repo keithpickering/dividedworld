@@ -92,7 +92,7 @@ function ComposerBody({ thread, board, latest, onPosted, ref, account }: Compose
      of the page's, and a flake over it would fall on through (docs/plans/2026-11-21-glitter-hands-plan.md). */
   const landing = useCallback((form: HTMLFormElement | null) => (form ? landBox(form) : undefined), []);
   const hud = hudCharacter?.id ?? null;
-  const who = useWhoPosts(hud, text.trim() !== '', kept?.as ?? null);
+  const who = useWhoPosts(hud, text.trim() !== '' || poll !== null, kept?.as ?? null);
   const bannedUntil = useBannedUntil(hudCharacter);
   /* A lockout holds this thread alone; a ban's note says its own first where both hold. */
   const lockedUntil = useLockedOutUntil(hudCharacter, thread);

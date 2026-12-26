@@ -42,8 +42,8 @@ export const CARD_NOT_ON_POST = 'that card is not on that post';
 /** What a spin form says in its place: out of character, and what to press. */
 const NO_LONGER_ON_POST = 'That card is no longer on that post. Spin thread again to spin from the card without the post.';
 
-/** What was typed in a spin form: the title and the opening post, and the slug of the board the player picked (none until one is picked). */
-export interface SpinDraft { readonly title: string; readonly body: string; readonly board?: string }
+/** What was typed in a spin form: the title and the opening post, the slug of the board the player picked (none until one is picked), and the character it was begun as. */
+export interface SpinDraft { readonly title: string; readonly body: string; readonly board?: string; readonly as?: Id | null }
 
 /**
  * A post's spin drafts, one per origin (the post itself, or a play on it): the form is keyed by its origin and remounts
@@ -95,7 +95,8 @@ function SpinBody({ origin, label: named, at, onClose, draft, onDraft, apology, 
   const navigate = useNavigate();
   const location = useLocation();
   const draftAt = account === null ? null : draftKey(account, `${apology ? 'apology' : 'spin'}:${origin}`);
-  const opened = useOpenedDraft(draftAt);
+  /* Words typed here and never pressed are this tab's own, so they come before any the device keeps, which may be another tab's. */
+  const opened = useOpenedDraft(draft?.title || draft?.body ? null : draftAt);
   const [title, setTitle] = useState(opened ? opened.title ?? '' : draft?.title ?? '');
   const [body, setBody] = useState(opened ? opened.text : draft?.body ?? '');
   const [picked, setPicked] = useState<string | undefined>(opened ? opened.board : draft?.board);
@@ -109,7 +110,7 @@ function SpinBody({ origin, label: named, at, onClose, draft, onDraft, apology, 
   const first = useRef<HTMLInputElement>(null);
   const hud = hudCharacter?.id ?? null;
   const empty = title.trim() === '' && body.trim() === '';
-  const who = useWhoPosts(hud, !empty, opened?.as ?? null);
+  const who = useWhoPosts(hud, !empty, (opened ?? draft)?.as ?? null);
 
   useEffect(() => { first.current?.focus(); }, []);
   useEffect(() => {
@@ -182,7 +183,7 @@ function SpinBody({ origin, label: named, at, onClose, draft, onDraft, apology, 
   remember.current = onDraft;
   const heldNow = useRef(kept.held);
   heldNow.current = kept.held;
-  useEffect(() => { remember.current?.(heldNow.current() ? null : { title, body, ...(picked === undefined ? {} : { board: picked }) }); }, [title, body, picked]);
+  useEffect(() => { remember.current?.(heldNow.current() ? null : { title, body, as: who.as, ...(picked === undefined ? {} : { board: picked }) }); }, [title, body, picked, who.as]);
   const blocked = once.busy || reading || (list !== null && board === '' && !once.older) || title.trim() === '' || (apology !== undefined && body.trim() === '')
     || [...body].length > settings.postMaxLength || (apology?.closed === true && once.say === 'second');
   const line = onceLine(which, once.say, !empty);

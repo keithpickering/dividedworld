@@ -5,13 +5,16 @@
  */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LOST_ANSWER, type Answer, type Id } from '../data/api.ts';
 import type { Fake } from '../data/fake.ts';
+import { presses } from '../data/unanswered.ts';
 import { Frame } from '../frame/Frame.tsx';
 import { LoadedBoard, LoadedThread } from '../loaded.tsx';
 import { renderIn } from '../test-world.tsx';
-import { draftKey, readDraft } from './draft.ts';
+import { SpinForm, useSpinDrafts } from '../spin/SpinForm.tsx';
+import { draftKey, readDraft, writeDraft } from './draft.ts';
 import { openThread, Swapper, threadWorld } from './support.tsx';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -497,6 +500,23 @@ describe.each([EDIT, SPIN, START])('$name', (k) => {
     await says(k, k.second);
   });
 
+  test('changed, where the older press had landed, still says so once another tab\'s press came to nothing', async () => {
+    const s = await setup(k);
+    await lose(k, s, true);
+    await s.user.type(box(k), ' still');
+    await online();
+    await says(k, k.second);
+    const elsewhere = { ...s.fake };
+    s.fake.seed.loseNextAnswer(false);
+    await presses(elsewhere).make(s.me, { kind: 'words', about: k.about(s), said: 'theirs', note: { draft: `${k.draft(s)}~theirs`, text: 'theirs', poll: null, words: k.name, way: null } }, () => elsewhere.post(s.thread, s.pipe, 'theirs', null));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: pressKeys()[0]! })); });
+    await online();
+    await waitFor(() => expect(pressKeys()).toEqual([]));
+    await idle();
+    expect(line(k)).toHaveTextContent(k.second);
+    expect(readDraft(k.draft(s))?.second).toBe(true);
+  });
+
   test('left for good, a press that comes to nothing is told with the way back', async () => {
     vi.stubGlobal('IntersectionObserver', Observer);
     const w = await world();
@@ -646,6 +666,61 @@ describe('a spun thread', () => {
   });
 });
 
+describe('spin words never pressed, with the form moved to another Act and back', () => {
+  /** A post's own form, moved between two Acts as a post moves it to a card played on it. */
+  function Moving({ w }: { w: World }) {
+    const drafts = useSpinDrafts();
+    const [origin, setOrigin] = useState(w.ids[1]!);
+    return (
+      <>
+        <button type="button" onClick={() => setOrigin(origin === w.ids[1]! ? w.ids[0]! : w.ids[1]!)}>move</button>
+        <Swapper />
+        <SpinForm key={origin} origin={origin} label="post 2" onClose={() => {}} draft={drafts.get(origin)} onDraft={(d) => drafts.set(origin, d)} />
+      </>
+    );
+  }
+  const move = (user: User) => user.click(screen.getByRole('button', { name: 'move' }));
+  async function moving() {
+    const w = await world();
+    const user = userEvent.setup();
+    renderIn(w.fake, <Moving w={w} />, { path: '/' });
+    await waitFor(() => expect(SPIN.form()).not.toBeNull());
+    return { ...w, user };
+  }
+
+  test('are not lost to those another tab kept, which stay on the device', async () => {
+    const s = await moving();
+    await write(SPIN, s, 'mine');
+    const theirs = { title: 'theirs', text: '', as: s.pipe };
+    writeDraft(SPIN.draft(s), theirs);
+    await move(s.user);
+    await waitFor(() => expect(box(SPIN)).toHaveValue(''));
+    await move(s.user);
+    expect(box(SPIN)).toHaveValue('mine');
+    s.fake.seed.loseNextAnswer(false);
+    await press(SPIN, s);
+    await says(SPIN, SPIN.unanswered);
+    expect(readDraft(SPIN.draft(s))).toEqual(theirs);
+    await move(s.user);
+    await move(s.user);
+    expect(box(SPIN)).toHaveValue('mine');
+  });
+
+  test('ask before they are posted as another mask', async () => {
+    const s = await moving();
+    await write(SPIN, s, 'mine');
+    await move(s.user);
+    await s.user.click(await screen.findByRole('button', { name: 'Switch to Zed' }));
+    await move(s.user);
+    expect(SPIN.form()!.querySelector('.kb-spin-now-region')).toHaveTextContent('now posting as Zed. This was started as Pipewrench.');
+    const sent = vi.spyOn(s.fake, 'spin');
+    await press(SPIN, s);
+    await idle();
+    expect(sent).not.toHaveBeenCalled();
+    expect(within(SPIN.form()!).getByRole('button', { name: 'Spin thread' })).toBeEnabled();
+  });
+});
+
 describe('a started thread', () => {
   const k = START;
 
@@ -779,7 +854,7 @@ describe('a thread started as one mask and opened as another', () => {
     });
   });
 
-  test('a banned mask, which can post nothing, asks after the first mask\'s press with no confirm', async () => {
+  test('a banned mask confirms too, so a ban that ends meanwhile posts nothing as it unasked', async () => {
     const s = await setup(k);
     await lose(k, s, false);
     const clerk = s.fake.seed.staff('clerk', 'The Clerk', 'mod');
@@ -791,8 +866,12 @@ describe('a thread started as one mask and opened as another', () => {
     await reload(k, s, s.fake);
     await screen.findByText(/is banned until/u);
     await idle();
+    asked.mockClear();
     asked.mockImplementation(settle);
-    expect(confirm()).toBeNull();
+    expect(now()).toHaveTextContent('now posting as Zed. This was started as Pipewrench.');
+    await s.user.click(confirm()!);
+    await idle();
+    expect(asked).not.toHaveBeenCalled();
     expect(now()).toBeEmptyDOMElement();
     await press(k, s);
     await says(k, k.didNot);

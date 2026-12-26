@@ -80,8 +80,6 @@ function NewThreadBody({ board, boardId, account }: NewThreadProps & { readonly 
   const banned = bannedUntil !== null;
   const hud = hudCharacter?.id ?? null;
   const who = useWhoPosts(hud, !empty, opened?.as ?? null);
-  /* A banned mask posts nothing here, so there is nothing to confirm: its press only asks after an older one. */
-  const swapped = who.changed && !banned;
   const landed = ({ thread }: { readonly thread: ThreadSummary }, how: Landing) => {
     if (how.left) return;
     setRefusal(null);
@@ -122,7 +120,8 @@ function NewThreadBody({ board, boardId, account }: NewThreadProps & { readonly 
     /* A submit event is a press of Start thread (Enter in the title presses it too); Ctrl or Command with Enter calls with none. */
     const pressed = e !== undefined;
     if (!hudCharacter || blocked) return;
-    if (swapped) { who.confirm(); return; }
+    /* Before anything is asked or sent, a banned mask's press too: its ban may end while the page asks. */
+    if (who.changed) { who.confirm(); return; }
     const problem = poll ? problemOf(poll, settings) : null;
     if (problem !== null) { setPollProblem(problem); return; }
     const character = hudCharacter.id;
@@ -171,7 +170,7 @@ function NewThreadBody({ board, boardId, account }: NewThreadProps & { readonly 
           <>
             <p className="kb-new-thread-as kb-small">Posting as <strong>{hudCharacter.name}</strong></p>
             {bannedUntil !== null && <BannedNote character={hudCharacter} until={bannedUntil} />}
-            <div className="kb-composer-now-region" role="status"><NowPosting name={hudCharacter.name} who={{ as: who.as, changed: swapped }} then="start" /></div>
+            <div className="kb-composer-now-region" role="status"><NowPosting name={hudCharacter.name} who={who} then="start" /></div>
             <div className="kb-field">
               <label htmlFor={`${id}-title`}>Title</label>
               <input ref={titleBox} id={`${id}-title`} className="kb-input kb-new-thread-title" value={title} maxLength={settings.titleMaxLength} autoComplete="off" onChange={(e) => setTitle(e.target.value)} />
@@ -179,7 +178,7 @@ function NewThreadBody({ board, boardId, account }: NewThreadProps & { readonly 
             <div className="kb-field">
               <label htmlFor={`${id}-body`}>First post</label>
               <Editor id={`${id}-body`} label="First post" value={body} onChange={setBody} max={settings.postMaxLength} onSubmit={() => void submit()} submitVerb="starts it">
-                <BoardButton glyph="send" type="submit" primary disabled={blocked}>{pressWords(swapped, hudCharacter.name, 'Start thread')}</BoardButton>
+                <BoardButton glyph="send" type="submit" primary disabled={blocked}>{pressWords(who.changed, hudCharacter.name, 'Start thread')}</BoardButton>
               </Editor>
             </div>
             <PollEditor value={poll} onChange={(next) => { setPoll(next); setPollProblem(null); }} settings={settings} problem={pollProblem} />
