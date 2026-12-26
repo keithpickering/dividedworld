@@ -81,7 +81,7 @@ export async function page() {
     character: await on(theirs, { reach: { reach: 'character', target: gloomba, name: 'Gloomba' } }),
     board: { ...(await on(theirs)), post: null, reach: { reach: 'board', target: board, name: 'General' } } as PlayTarget,
   };
-  const p = { fake, me, pipe, lug, gloomba, now, plays, targets, thread, theirs, mine, user: userEvent.setup(), reload: async () => {
+  const p = { fake, me, pipe, lug, gloomba, now, plays, targets, thread, theirs, mine, user: userEvent.setup(), draw, reload: async () => {
     cleanup();
     /* The page's own memory is gone with it: the store of plays, and what was sent from it. */
     p.plays = createPlays();

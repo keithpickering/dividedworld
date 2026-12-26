@@ -29,7 +29,7 @@
  * that goes on (a refusal, a caught cast, an answer that never came) lets go and reads them as they are now.
  *
  * What a form held when its play was refused, got no answer or was caught is kept (left-form.ts), and the next form of that card on that target, for the same account and mask, opens with it
- * and says so in one line with a Clear beside it. While it stands in a form it is a draft: what the player changes is kept, as in the reply box, until a play saying the same lands or they clear it.
+ * and says so in one line with a Clear beside it. So is what was typed after Play, when that play lands: the next form says that one landed (issue #2658). While it stands in a form it is a draft: what the player changes is kept, as in the reply box, until a play saying the same lands or they clear it.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useIsPresent } from 'motion/react';
@@ -398,7 +398,9 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   /* When the words in it were last changed. */
   const typed = useRef({ says: saysOf(holding), at: back?.at ?? 0 });
   if (typed.current.says !== saysOf(holding)) typed.current = { says: saysOf(holding), at: clock() };
-  holdingNow.current = { ...holding, at: typed.current.at };
+  /* This form's play is on the target: what it holds from then on would make a second one. */
+  const onIt = useRef(false);
+  holdingNow.current = { ...holding, at: typed.current.at, ...(onIt.current ? { second: true as const } : {}) };
   /* The kept words that follow the form's: what was put back, or what was kept when a press failed. `says` is what they say as last written; null while the form, empty when its press failed, has none yet. */
   const following = useRef<{ readonly key: string; readonly mask: Id; readonly says: string | null } | null>(kept?.form ? kept : null);
   const forgotten = useRef(onForgot);
@@ -619,10 +621,20 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     setCaught(true); setWasCaught(true);
     await draw(act);
   };
+  /* What the player put in after the Play that landed is kept for the next form; put back to what was played, it is not. */
+  const keepAfter = (by: Id, says: string) => {
+    if (following.current?.says === says) wentThrough(leftKey(account ?? '', by, card, home), says);
+    onIt.current = true;
+    holdingNow.current = { ...holdingNow.current, second: true };
+    if (saysOf(holdingNow.current) !== says) keep(by);
+  };
   const landed = async (act: Act, by: Id, says: string) => {
     const gone = accountGone();
     const unposted = caughtReply(act);
-    if (!unposted) wentThrough(leftKey(account ?? '', by, card, home), says);
+    if (!unposted) {
+      wentThrough(leftKey(account ?? '', by, card, home), says);
+      keepAfter(by, says);
+    }
     await target.know([act.character]);
     if (gone()) return;
     /* The caster's own play lands at once on the post they pressed it on, though that post is not framed; the page is first brought to it, only where it is not already framed, so the landing is seen (issue #1833). */
@@ -634,6 +646,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     await player.refresh();
     if (gone()) return;
     if (unposted) { trapped(by); return; }
+    /* The form stood while the page read what the play changed, and could be typed in. */
+    keepAfter(by, says);
     closing.current = true;
     onPlayed();
   };
@@ -708,6 +722,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     }
     if (stopped !== null) {
       still.current = false;
+      for (const k of toAsk()) pressStore.hold(account!, k);
       /* Where nothing on the screen lists the press any more, the refusal says it. */
       const unlisted = pressStore.unanswered(account!, 'play', mine, { any: true }).length === 0;
       setRefusal(!stopped.why.uncertain ? sentence(stopped.why.error, names) : unlisted ? sentences(full(noAnswer(face.name)), SAFE) : null);
@@ -861,9 +876,16 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const keptHere = following.current !== null && following.current.says !== null && holds(holding);
   /* Where the post, the hand, the wallet or a lockout takes no second one, playing does not make one. */
   const noSecond = out || short || !lands.ok || lockedUntil !== null;
+  const promised = told === null && noneCame && (lossHere || !isBack);
+  /* While a line says playing again is safe, its presses are held: what another tab learns of them first is asked after here too, and said. */
+  const backSafe = isBack && unanswered && !lossHere && !legacy;
+  const safeOf = promised || backSafe ? listed.map((k) => k.press.request).join(' ') : '';
+  useEffect(() => {
+    if (safeOf !== '') for (const k of pressStore.unanswered(account!, 'play', about!, { any: true })) pressStore.hold(account!, k);
+  }, [pressStore, account, about, safeOf]);
   const status = told === 'second' ? (noSecond ? sentences(full(went(face.name)), keptHere && KEPT) : SECOND)
     : told === 'nothing' ? sentences(full(didNot(face.name)), keptHere && KEPT)
-    : noneCame && (lossHere || !isBack) ? sentences(full(noAnswer(face.name)), keptHere && KEPT, SAFE) : '';
+    : promised ? sentences(full(noAnswer(face.name)), keptHere && KEPT, SAFE) : '';
 
   return (
     <Overlay
@@ -887,7 +909,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
           </p>
           {isBack && (
             <div className="kb-play-back">
-              <p className="kb-play-sets" id={`${id}-back`} role="status" aria-label="What is back">{sentences(backWords(whereOf(target), legacy), unanswered && !lossHere && !legacy && SAFE)}</p>
+              <p className="kb-play-sets" id={`${id}-back`} role="status" aria-label="What is back">{sentences(backWords(whereOf(target), legacy), backSafe && SAFE)}</p>
               <GlassButton size="s" disabled={busy} onClick={clear}>Clear</GlassButton>
             </div>
           )}
