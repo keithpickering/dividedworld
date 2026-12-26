@@ -393,8 +393,8 @@ const deckOf = ({ chips, own, pending, canReact, press, undo, refusal, landed, p
   ({ chips, own, pending, canReact, press, undo, refusal, landed, picker: { isOpen: picker.isOpen, open: picker.open, close: picker.close } });
 
 /**
- * One reaction row for a post, held above the post's words and its row so that both the row's tiles and a card's effect draw from the same one (a second would send
- * for itself). `loose` is whether a card that draws the reactions is live on the post: the row then draws its bar with one line, and the picker is drawn here, where no tile opens it.
+ * One reaction row for a post, held above the post's words and its row so that both the row's tiles and a card's effect draw from the same one (a second would have
+ * a `busy` and refusals of its own). `loose` is whether a card that draws the reactions is live on the post: the row then draws its bar with one line, and the picker is drawn here, where no tile opens it.
  * The children stand in one place in the tree whether `on` or not: the row's hook runs in a sibling that draws nothing and reports the row up, so a scope turning on or off never remounts the words.
  */
 export function ReactionRowScope({ on, loose, children, ...args }: RowArgs & { readonly on: boolean; readonly loose: boolean; readonly children: ReactNode }) {

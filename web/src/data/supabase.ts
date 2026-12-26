@@ -1272,7 +1272,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   const pressListeners = new Set<(press: Unanswered) => void>();
 
   /** What becomes of a press as the page closes: `keepalive` where it is made by the closing itself, `leaves` where it goes once more if it has no answer by then. */
-  type Leaving = { readonly keepalive?: boolean; readonly leaves?: boolean };
+  type AtClose = { readonly keepalive?: boolean; readonly leaves?: boolean };
 
   /**
    * One press of an action in ONCE: the body with an id of its own, and, with no answer or a 5xx, the same body marked `again` after each
@@ -1281,7 +1281,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
    * answer either, nor is one that is not the function's own (`fromAct`). Once `superseded`, or RESEND_WITHIN_MS after the press, no further copy is posted, and the press ends as it does after the last.
    * A press that `leaves` and has no answer when the page closes goes once more at once, by keepalive, as the account that made it: the page takes the try that is out, and the wait for the next, with it.
    */
-  async function pressOnce(action: string, body: Row, { keepalive = false, leaves = false }: Leaving, superseded: () => boolean): Promise<Answer<Row>> {
+  async function pressOnce(action: string, body: Row, { keepalive = false, leaves = false }: AtClose, superseded: () => boolean): Promise<Answer<Row>> {
     if (offline()) return notSent();
     const at = Date.now();
     const late = () => Date.now() - at >= RESEND_WITHIN_MS;
@@ -1760,7 +1760,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   /** The presses under way: the things whose newer press stops each one's copies, and whether one has. */
   const pending = new Set<{ readonly stoppedBy: readonly string[]; stopped: boolean }>();
   /** A press of an action in ONCE, answered by its row. */
-  const press = async <K extends PressAction>(action: K, fields: Row, leaving: Leaving = {}): Promise<Answer<Answered<K>>> => {
+  const press = async <K extends PressAction>(action: K, fields: Row, atClose: AtClose = {}): Promise<Answer<Answered<K>>> => {
     const body = { action, ...fields };
     const { value, thing, also } = PRESSES[action];
     const key = thing === null ? null : JSON.stringify(thing(body));
@@ -1769,7 +1769,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     const mine = { stoppedBy: [...(key === null ? [] : [key]), ...(also === null ? [] : [JSON.stringify(also(body))])], stopped: false };
     pending.add(mine);
     try {
-      const a = await pressOnce(action, body, leaving, () => mine.stopped);
+      const a = await pressOnce(action, body, atClose, () => mine.stopped);
       return a.ok ? { ok: true, value: (value as (r: Row) => Answered<K>)(a.value) } : a;
     } finally {
       pending.delete(mine);
