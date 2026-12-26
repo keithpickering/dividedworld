@@ -1,0 +1,13 @@
+diff --git a/engine/rules/cards.ts b/engine/rules/cards.ts
+index 3b9bde61b..a961cd120 100644
+--- a/engine/rules/cards.ts
++++ b/engine/rules/cards.ts
+@@ -298,6 +298,8 @@ export interface WriteFrameInput {
+    * continues after it, and where it is not empty, after a paragraph break the frame writes.
+    */
+   readonly sofar: string;
++  /** STUB (the old voice in pieces, Task 3): the next words go straight on from `sofar`, with no break. No frame reads it yet. */
++  readonly onward?: boolean;
+ }
+ 
+ /**
