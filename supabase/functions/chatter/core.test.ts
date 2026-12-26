@@ -3188,3 +3188,13 @@ test('the round\'s time is counted from the request, so a slow first read leaves
     now = Date.parse(SLOT);
   }
 });
+
+test('the handler\'s log names no pick and no turn of a round in which each did its work', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  t.mock.method(Date, 'now', () => Date.parse(SLOT));
+  const w = oneOfEach();
+  const d = fakeDeps(() => null, { models: () => writesPitch().models, db: () => ({ rpc: async (fn: string, args: Record<string, any>) => (fn === 'record_job_run' || fn === 'release_job_run' ? null : fn === 'claim_job_run' ? true : w.db.rpc(fn, args)) }) as unknown as Db });
+  const out = await (await handle(post({ slot: SLOT }), d.deps, () => dividedWorld)).json();
+  assert.deepEqual(statuses(out), [['posted', 'posted'], ['written'], ['taken']]);
+  assert.deepEqual(warned.mock.calls.map((c) => c.arguments[0]).filter((m) => String(m).startsWith('chatter ')), []);
+});

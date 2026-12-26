@@ -83,7 +83,7 @@ export async function refusals(handle: (request: Request, deps: JobDeps) => Prom
     const e = fakeDeps(() => null);
     const r = await handle(post(bad), e.deps);
     assert.equal(r.status, 400);
-    assert.match(((await r.json()) as { error: string }).error, new RegExp(`^${field}: `));
+    assert.deepEqual(await r.json(), { error: field === 'slot' ? 'slot: the scheduled minute, as a time' : "until: the window's end, as a time" });
     assert.equal(e.dbs.length + e.calls.length, 0);
   }
 }

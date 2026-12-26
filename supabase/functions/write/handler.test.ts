@@ -74,3 +74,11 @@ test('write: a run that fails is logged, records no heartbeat, and throws at nob
   assert.deepEqual(logged, [['write failed', 'the database is away']]);
   assert.ok(!d.calls.some((c) => c.fn === 'record_job_run'), 'so the Jobs page sees the schedule stop');
 });
+
+test('write: a run in a worker with no time left for a piece claims nothing, by the age its deps say', async () => {
+  const e = edge();
+  const d = fakeDeps(() => [], { after: e.after, workerAge: () => CALLS_END_MS });
+  await handle(post({}), d.deps);
+  await e.done();
+  assert.ok(!d.calls.some((c) => c.fn === 'claim_card_writes'));
+});

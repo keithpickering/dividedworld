@@ -92,8 +92,10 @@ test('answerSoon: a run that ends in time is answered with its own answer and le
   const later: (() => Promise<unknown>)[] = [];
   const deps = { after: (work: () => Promise<unknown>) => { later.push(work); } };
   const quick = new Response(null, { status: 200 });
+  const cleared = t.mock.method(globalThis, 'clearTimeout');
   assert.equal(await answerSoon(deps, async () => quick), quick);
   assert.equal(later.length, 0);
+  assert.equal(cleared.mock.callCount(), 1, 'and no timer, which would keep the worker up');
 
   let runs = 0;
   let end!: (r: Response) => void;

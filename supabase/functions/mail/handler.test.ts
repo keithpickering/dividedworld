@@ -34,7 +34,9 @@ function world(adminAddress: string | null) {
 
 test('mail: a caller that is not the service is refused and nothing is built', async () => {
   const w = world('admin@example.test');
-  assert.equal((await handle(post({}, 'not-the-key'), w.deps)).status, 401);
+  const refused = await handle(post({}, 'not-the-key'), w.deps);
+  assert.equal(refused.status, 401);
+  assert.deepEqual(await refused.json(), { error: 'the mail is sent by the service' });
   assert.equal((await handle(post({}, null), w.deps)).status, 401);
   assert.equal(w.built.length + w.mailers.length + w.calls.length, 0);
 });

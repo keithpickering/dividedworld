@@ -328,3 +328,37 @@ test('staff: a run in a worker that has served others counts its time from the w
   await handle(post({ slot: SLOT }), d.deps);
   assert.equal(d.built[0]!.options.deadline, Date.parse(SLOT) - 40_000 + RUN_BUDGET_MS);
 });
+
+test('staff: the log names a ban entry posted from stock', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  const d = fakeDeps((fn) => {
+    switch (fn) {
+      case 'pending_ban_entries': return [{ ban_act: 'b-1', staff: 'nobody-on-the-roster' }];
+      case 'post_ban_entry': return { posted: true };
+      case 'judgment_load_today': return 1_000_000;
+      default: return /^refund_|_today$/.test(fn) ? 0 : [];
+    }
+  });
+  const said = (await (await handle(post({ slot: SLOT }), d.deps)).json()) as any;
+  assert.deepEqual(said.banEntries.entries.map((b: any) => [b.source, b.status, b.trims]), [['stock', 'posted', []]]);
+  assert.deepEqual(warned.mock.calls.map((c) => c.arguments), [['ban entries from stock, left, or trimmed', SLOT, JSON.stringify(said.banEntries.entries)]]);
+});
+
+test('staff: the log names a filing whose line was cut to fit, though it was filed', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  const d = fakeDeps((fn) => {
+    switch (fn) {
+      case 'filings_due': return [{ visit: 'v-1', post: POST, thread: 't-1', staff: MOD, ends_at: SLOT, board: { id: BOARD, name: 'B', premise: '' }, charges: [] }];
+      case 'file_visit': return { filed: true };
+      case 'judgment_load_today': return 1_000_000;
+      case 'record_staff_call': return null;
+      default: return /^refund_|_today$/.test(fn) ? 0 : /^(pending_|files_due|owed_lines_due)/.test(fn) ? [] : doorDb(fn);
+    }
+  });
+  const long = { chat: async () => ({ value: { words: 'This post broke a rule. '.repeat(400) }, trims: [] }) };
+  const said = (await (await handle(post({ slot: SLOT }), { ...d.deps, models: (() => long) as unknown as JobDeps['models'] })).json()) as any;
+  const [filing] = said.filings;
+  assert.deepEqual([filing.status, filing.why, filing.dropped, filing.trims.map((x: any) => x.path)], ['filed', undefined, [], ['words']], JSON.stringify(said));
+  const line = warned.mock.calls.map((c) => c.arguments as string[]).find((a) => a[0]!.startsWith('filings with a trim'))!;
+  assert.deepEqual(JSON.parse(line[2]!).map((f: any) => f.visit), ['v-1']);
+});
