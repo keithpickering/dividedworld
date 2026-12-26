@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cronMinutes, decideOptions, POOL_DEADLINE_MS, runChatter } from './core.ts';
-import { handle } from './handler.ts';
+import { handle as deployed } from './handler.ts';
 import { CHATTER_TOKENS, CHATTER_WORDS_MOST } from '../../../engine/system/chatter.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent, OUT_OF_TIME, PromptTooLong, SchemaRefused, models as realModels } from '../_shared/models/index.ts';
 import { ProviderRefusal } from '../_shared/models/transport.ts';
-import { VARS, fakeDeps, hangingProvider, post } from '../_shared/handler-test-kit.ts';
+import { VARS, fakeDeps, hangingProvider, post, ran } from '../_shared/handler-test-kit.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
@@ -19,6 +19,9 @@ import { staffOffers } from '../../../engine/rules/cards.ts';
 import { instanceProblems } from '../../../engine/rules/instance.ts';
 import { laughTrack as laughTrackRules } from '../../../instances/divided-world/cards/laugh-track.ts';
 import { whoops as whoopsRules } from '../../../instances/divided-world/cards/whoops.ts';
+
+/** The handler with the run it leaves for after its answer (answers-first.test.ts holds the answer itself). */
+const handle = ran(deployed);
 
 const dividedWorld: Instance = placeholderWorld(realInstance);
 
@@ -3113,7 +3116,8 @@ test('a provider that never answers is cut off inside the round: its row is writ
   const rows: [string, string, number][] = [];
   const profiles: (string | undefined)[] = [];
   const d = fakeDeps(() => null, { env: (name) => name === 'KAYFABB_PROFILE' ? 'its-profile' : VARS[name], fetch: h.fetch, models: h.models, db: () => ({ rpc: async (fn: string, args: Record<string, any>) => {
-    if (fn === 'record_job_run') return null;
+    if (fn === 'record_job_run' || fn === 'release_job_run') return null;
+    if (fn === 'claim_job_run') return true;
     if (fn === 'record_model_call') { rows.push([args.payload.duty, args.payload.predicate, h.since()]); return null; }
     return w.db.rpc(fn, args);
   } }) as unknown as Db });
@@ -3171,7 +3175,8 @@ test('the round\'s time is counted from the request, so a slow first read leaves
     const w = oneOfEach();
     const m = fakeModels(() => { throw new AnswerRejected('the model refused', 'refusal'); });
     const d = fakeDeps(() => null, { models: () => m.models, db: () => ({ rpc: async (fn: string, args: Record<string, any>) => {
-      if (fn === 'record_job_run') return null;
+      if (fn === 'record_job_run' || fn === 'release_job_run') return null;
+      if (fn === 'claim_job_run') return true;
       // The handler's own read of the settings, before the round begins.
       if (fn === 'instance_settings' && slow && now === Date.parse(SLOT)) now += POOL_DEADLINE_MS - CALL_ROOM_MS + 1;
       return w.db.rpc(fn, args);
@@ -3182,4 +3187,14 @@ test('the round\'s time is counted from the request, so a slow first read leaves
     assert.equal(JSON.parse(picks[2]!).length, 2);
     now = Date.parse(SLOT);
   }
+});
+
+test('the handler\'s log names no pick and no turn of a round in which each did its work', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  t.mock.method(Date, 'now', () => Date.parse(SLOT));
+  const w = oneOfEach();
+  const d = fakeDeps(() => null, { models: () => writesPitch().models, db: () => ({ rpc: async (fn: string, args: Record<string, any>) => (fn === 'record_job_run' || fn === 'release_job_run' ? null : fn === 'claim_job_run' ? true : w.db.rpc(fn, args)) }) as unknown as Db });
+  const out = await (await handle(post({ slot: SLOT }), d.deps, () => dividedWorld)).json();
+  assert.deepEqual(statuses(out), [['posted', 'posted'], ['written'], ['taken']]);
+  assert.deepEqual(warned.mock.calls.map((c) => c.arguments[0]).filter((m) => String(m).startsWith('chatter ')), []);
 });

@@ -66,6 +66,7 @@ test('a deployed handler\'s work after the answer goes to the runtime and runs: 
   try {
     deployedDeps(() => undefined).after(async () => { ran += 1; });
     assert.equal(handed.length, 1, 'the work after the answer was dropped');
+    assert.ok(deployedDeps(() => undefined).workerAge() > 0, 'and its deadlines are counted from the worker\'s real age');
     await handed[0];
   } finally { delete g.EdgeRuntime; }
   assert.equal(ran, 1);

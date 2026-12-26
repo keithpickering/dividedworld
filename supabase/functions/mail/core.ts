@@ -66,7 +66,15 @@ export interface MailDeps {
   readonly replyTo: string | null;
   readonly most: number;
   readonly now?: () => number;
+  /** When the run stops beginning rows (a time, as `now` gives it); the rows it leaves are due at the next run. Without it, every row is begun. */
+  readonly until?: number;
 }
+
+/**
+ * How long a run goes on beginning mails. The slowest one takes about 95 seconds (two calls to Auth and four sends of 15 each, with the waits between), so a run has ended by the time its claim on the job lapses
+ * (CLAIM_SECONDS, _shared/job.ts), and no other run has sent the same mail beside it.
+ */
+export const MOST_RUN_MS = 45_000;
 
 export type MailOutcome =
   | { readonly status: 'waiting for the admin address'; readonly reason: string }
@@ -82,6 +90,7 @@ export async function runMail(deps: MailDeps): Promise<MailOutcome> {
   let refused = 0;
   let failed = 0;
   for (const row of rows) {
+    if (deps.until !== undefined && now() >= deps.until) break;
     const fail = async (kind: 'refused' | 'failed', error: string) => {
       if (kind === 'refused') refused++; else failed++;
       await deps.db.attempt({ outbox: row.id, kind, providerId: null, error });
