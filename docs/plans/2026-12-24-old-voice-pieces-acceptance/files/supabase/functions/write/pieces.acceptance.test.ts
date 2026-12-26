@@ -464,6 +464,37 @@ test('the last piece keeps its end, and is not saved before the finish', async (
   assert.deepEqual(board.finishes, [text(row, RED + words('blue', 75))]);
 });
 
+test('an answer that finishes the tail keeps its last word, though less was asked than was owed', async () => {
+  // The first piece loses its last word, so 76 are owed when the last call asks for 75.
+  const board = new Board();
+  const row = board.add();
+  const { requests } = await good(board, [words('red', 75, false), BLUE, GREEN, words('gold', 75)]);
+  const before = words('red', 74, false) + BLUE + GREEN;
+  assert.equal(requests[3]?.maxTokens, 75);
+  assert.equal(board.saves.at(-1)?.sofar, before);
+  assert.deepEqual(board.finishes, [text(row, before + words('gold', 75))]);
+
+  // The answer is counted whole: its last word is what reaches the share, 144 of 160.
+  const reaches = new Board();
+  const row2 = reaches.add({ tokens: 160 });
+  await good(reaches, [RED, words('blue', 69)]);
+  assert.deepEqual(reaches.finishes, [text(row2, RED + words('blue', 69))]);
+  // One word fewer does not reach it, and the last word goes.
+  const under = new Board();
+  const row3 = under.add({ tokens: 160 });
+  await good(under, [RED, words('blue', 68), piece('green', 18)]);
+  assert.equal(under.saves.at(-1)?.sofar, RED + words('blue', 67));
+  assert.deepEqual(under.finishes, [text(row3, RED + words('blue', 67) + piece('green', 18))]);
+
+  // The last word takes the last of the 4,000 characters.
+  const full = new Board();
+  const row4 = full.add({ tokens: 768, sofar: long(3967) });
+  const said = `${' a'.repeat(15)} ab`;
+  assert.deepEqual([count(said), said.length], [16, 33]);
+  await good(full, [said], { settings: tuned({ cardWritePieceTokens: 16 }) });
+  assert.deepEqual([full.finishes, full.saves], [[text(row4, long(3967) + said)], []]);
+});
+
 test('a tail is done when its count reaches the share of the length', async () => {
   const board = new Board();
   const row = board.add();
@@ -606,6 +637,13 @@ test('a listed word that is dropped as unfinished is no hit; a first piece that 
   const r = await good(board, [`${words('red', 73, false)} badword`, BLUE, piece('green', 8)], { scrub: ['badword'] });
   assert.equal(board.saves[0]?.sofar, words('red', 73, false), 'the word was dropped, and nothing was asked again');
   assert.equal(r.requests.length, 2);
+
+  // The same word at the end of an answer that finishes the tail would be shown, so it is a hit.
+  const last = new Board();
+  const row1 = last.add({ tokens: 160 });
+  const again = await good(last, [RED, `${words('blue', 72)} badword`, words('green', 75)], { scrub: ['badword'] });
+  assert.equal(again.requests.length, 3);
+  assert.deepEqual(last.finishes, [text(row1, RED + words('green', 75))]);
 
   const twice = new Board();
   const row = twice.add();

@@ -208,7 +208,8 @@ are words so far and `opens` is false. `lines` is `'onward'` where `onward` is t
 between and the value's leading white space off.
 
 *After an answer.* It ended early where its token count is under the share of what was asked.
-- Not early, and not the last (less was asked than was owed): a last word with no white space or `. , ! ? ; : ) " ' …` after it is dropped with the white space before it, unless it is all there is of
+- Whether it finishes the tail is judged first, on the answer whole (the "done" line below). An answer that finishes the tail keeps its end: nothing of it is dropped, whatever was asked (design, 3.6).
+- Not early, and the tail not finished by it: a last word with no white space or `. , ! ? ; : ) " ' …` after it is dropped with the white space before it, unless it is all there is of
   the answer.
 - Early: `stops` goes up by one and `opens` is true for the next call. Otherwise `opens` is false.
 - The tail is done when its count reaches the share of the length, or it ended early with `stops` already at `cardWriteTopUps`, or the words have no room left under 4,000 characters (a call's `maxChars` is
@@ -217,7 +218,8 @@ between and the value's leading white space off.
 - Otherwise `save_card_piece { play, version, attempts, sofar, stops, opens }`. `'on'` goes on to the next call. `'over'` finishes with the words as saved. `'lost'` leaves the job: no
   finish, no release, no count.
 
-*The scrubber* reads each answer as the words would be saved with it: the words so far, the join, and the value with any unfinished last word dropped.
+*The scrubber* reads each answer as the words would be saved with it: the words so far, the join, and the value, whole where it finishes the tail and with any unfinished last word dropped where
+it does not.
 
 *Before a call.* The job's first call in this claim runs on the claim. Before the scrubber's second call `renew_card_write` is asked, and false leaves the job as `'lost'` does. Where no call can start, the scrubber's
 second among them, the job is released with `wait` 0. A run that claimed a job and stopped because no call could start calls `pass_card_writes` once, when all its jobs are given back or done. A run that stopped at an
@@ -243,7 +245,7 @@ passes on.
 
 Cases the tests hold: a 300-token job of 75-token answers makes one finish whose text is the pieces joined with nothing between them, and each `save_card_piece`
 begins with the one before; a run whose `age` passes 80,000 after the second piece releases with the words saved and passes on once, and a second run given that job
-finishes with the same beginning; a listed word split over two pieces is never in a save or a finish; an outage from the start releases, and past the limit refunds.
+finishes with the same beginning; an answer that finishes the tail keeps its last word though less was asked than was owed; a listed word split over two pieces is never in a save or a finish; an outage from the start releases, and past the limit refunds.
 
 Acceptance: `supabase/functions/write/pieces.acceptance.test.ts`, `supabase/functions/act/no-writer.acceptance.test.ts`
 
