@@ -242,7 +242,7 @@ describe('the chips', () => {
       expect(rowStatus().textContent).not.toMatch(/Reacted with/u);
     });
 
-    test('a second kind pressed while the first is in flight is held, not dropped: it is sent after it, and the row is busy meanwhile', async () => {
+    test('two kinds pressed together are both sent when their grace ends, neither waiting for the other, and the row is busy until both have answered', async () => {
       const w = world();
       const v = show(w, w.theirs, w.spritey);
       const fan = w.fake.seed.account('fan');
@@ -258,7 +258,7 @@ describe('the chips', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Tea, 1. React as Mrs. Hooligan' }));
       expect(react).not.toHaveBeenCalled();
       await afterGrace();
-      expect(react).toHaveBeenCalledTimes(1);
+      expect(react).toHaveBeenCalledTimes(2);
       expect(screen.getByRole('list', { name: 'Reactions' }).closest('.kb-reactions')).toHaveAttribute('aria-busy', 'true');
       release();
       await waitFor(() => expect(screen.getByRole('button', { name: 'Fire, 2, including yours, can\'t be taken back' })).toBeInTheDocument());
@@ -795,9 +795,9 @@ describe('from the Task 6 quality review', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  test('sends one reaction at a time: a kind chosen while another is in flight waits for it, and is not dropped', async () => {
+  test('a kind chosen while another is in flight is sent when its own grace ends, and both land', async () => {
     const w = world();
-    showAround(w);
+    const v = showAround(w);
     const gate = held(w);
     const p = await open();
     await userEvent.click(p.getByRole('button', { name: 'Fire, Hype' }));
@@ -806,10 +806,10 @@ describe('from the Task 6 quality review', () => {
     const again = await open();
     await userEvent.click(again.getByRole('button', { name: 'Tea, Calm' }));
     await afterGrace();
-    /* Fire is still in flight: Tea is on the queue behind it. */
-    expect(gate.react).toHaveBeenCalledTimes(1);
+    /* Fire is still in flight, and Tea does not wait for it. */
+    expect(gate.react).toHaveBeenCalledTimes(2);
     gate.release();
-    await waitFor(() => expect(gate.react).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(v.mine.get(w.theirs).map((r) => r.kind).sort()).toEqual(['fire', 'tea']));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
