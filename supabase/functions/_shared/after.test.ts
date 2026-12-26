@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { afterInTheEdge, afterTheAnswer } from './after.ts';
+import { deployedDeps } from './handler.ts';
 
 const wait = (ms = 0) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
@@ -55,4 +56,17 @@ test('in the edge, the work is handed to the runtime that keeps it alive, and st
   afterInTheEdge(async () => { ran += 1; });
   await wait(5);
   assert.equal(ran, 4);
+});
+
+test('a deployed handler\'s work after the answer goes to the runtime and runs: without it, a function answers "started" and does nothing', async () => {
+  const g = globalThis as { EdgeRuntime?: unknown };
+  const handed: Promise<unknown>[] = [];
+  let ran = 0;
+  g.EdgeRuntime = { waitUntil: (p: Promise<unknown>) => { handed.push(p); } };
+  try {
+    deployedDeps(() => undefined).after(async () => { ran += 1; });
+    assert.equal(handed.length, 1, 'the work after the answer was dropped');
+    await handed[0];
+  } finally { delete g.EdgeRuntime; }
+  assert.equal(ran, 1);
 });
