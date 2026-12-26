@@ -14,7 +14,7 @@ import { environment, fromTheService, json, notTheService } from '../_shared/ser
 import { modelsUntil } from '../_shared/models/until.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import type { JobDeps } from '../_shared/handler.ts';
-import { answerFirst, asJob, runBegan, scheduledTime } from '../_shared/job.ts';
+import { answerFirst, asJob, onlyRun, runBegan, scheduledTime } from '../_shared/job.ts';
 
 /** The calls that write: not sent again after an answer that may have been lost on the way back. The ledger's own writer is one. */
 const WRITES = new Set(['write_staff_act', 'write_staff_thread', 'staff_play_card', 'staff_set_card', 'write_staff_note', 'record_pool_spend', 'claim_pool_run', 'claim_pool_round', 'write_staff_turn', 'write_sessions', 'keep_pick', 'record_model_call']);
@@ -23,17 +23,19 @@ const run = asJob('kayfabb-chatter', async (_request: Request, deps: JobDeps, sl
   const begun = runBegan(deps);
   try {
     const db = deps.db(environment(deps.env), { safeToRepeat: (fn) => !WRITES.has(fn) });
-    const instance = choose(deps.env('KAYFABB_PROFILE'));
-    // The tiers are the instance's `modelTiers` setting as the database holds it now; the model adapter names no model of its own.
-    const { settings } = await withDatabaseSettings(instance, db);
-    const outcome = await runChatter(db, modelsUntil(begun + POOL_DEADLINE_MS, deps, db, settings), instance, slot, Date.now, begun);
-    if (outcome.status === 'ok') {
-      const unspent = outcome.picks.filter((p) => p.status === 'rejected' || p.status === 'failed' || p.why === OUT_OF_TIME);
-      if (unspent.length) console.warn('chatter picks that spent nothing', slot, JSON.stringify(unspent.map((p) => ({ staff: p.staff, status: p.status, why: p.why }))));
-      const unanswered = outcome.turns.filter((t) => t.status !== 'taken');
-      if (unanswered.length) console.warn('chatter turns that wrote nothing', slot, JSON.stringify(unanswered.map((t) => ({ staff: t.staff, thread: t.thread, status: t.status, why: t.why }))));
-    }
-    return json(200, outcome);
+    return await onlyRun('kayfabb-chatter', db, async () => {
+      const instance = choose(deps.env('KAYFABB_PROFILE'));
+      // The tiers are the instance's `modelTiers` setting as the database holds it now; the model adapter names no model of its own.
+      const { settings } = await withDatabaseSettings(instance, db);
+      const outcome = await runChatter(db, modelsUntil(begun + POOL_DEADLINE_MS, deps, db, settings), instance, slot, Date.now, begun);
+      if (outcome.status === 'ok') {
+        const unspent = outcome.picks.filter((p) => p.status === 'rejected' || p.status === 'failed' || p.why === OUT_OF_TIME);
+        if (unspent.length) console.warn('chatter picks that spent nothing', slot, JSON.stringify(unspent.map((p) => ({ staff: p.staff, status: p.status, why: p.why }))));
+        const unanswered = outcome.turns.filter((t) => t.status !== 'taken');
+        if (unanswered.length) console.warn('chatter turns that wrote nothing', slot, JSON.stringify(unanswered.map((t) => ({ staff: t.staff, thread: t.thread, status: t.status, why: t.why }))));
+      }
+      return json(200, outcome);
+    });
   } catch (e) {
     // The details go to the function's log; the run's result says only that it failed, and for which slot.
     console.error('chatter failed', slot, e instanceof Error ? e.message : 'unknown');

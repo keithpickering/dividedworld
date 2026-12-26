@@ -3116,7 +3116,8 @@ test('a provider that never answers is cut off inside the round: its row is writ
   const rows: [string, string, number][] = [];
   const profiles: (string | undefined)[] = [];
   const d = fakeDeps(() => null, { env: (name) => name === 'KAYFABB_PROFILE' ? 'its-profile' : VARS[name], fetch: h.fetch, models: h.models, db: () => ({ rpc: async (fn: string, args: Record<string, any>) => {
-    if (fn === 'record_job_run') return null;
+    if (fn === 'record_job_run' || fn === 'release_job_run') return null;
+    if (fn === 'claim_job_run') return true;
     if (fn === 'record_model_call') { rows.push([args.payload.duty, args.payload.predicate, h.since()]); return null; }
     return w.db.rpc(fn, args);
   } }) as unknown as Db });
@@ -3174,7 +3175,8 @@ test('the round\'s time is counted from the request, so a slow first read leaves
     const w = oneOfEach();
     const m = fakeModels(() => { throw new AnswerRejected('the model refused', 'refusal'); });
     const d = fakeDeps(() => null, { models: () => m.models, db: () => ({ rpc: async (fn: string, args: Record<string, any>) => {
-      if (fn === 'record_job_run') return null;
+      if (fn === 'record_job_run' || fn === 'release_job_run') return null;
+      if (fn === 'claim_job_run') return true;
       // The handler's own read of the settings, before the round begins.
       if (fn === 'instance_settings' && slow && now === Date.parse(SLOT)) now += POOL_DEADLINE_MS - CALL_ROOM_MS + 1;
       return w.db.rpc(fn, args);

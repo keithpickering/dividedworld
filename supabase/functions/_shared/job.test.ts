@@ -121,3 +121,13 @@ test('scheduledTime: the time as the schedule sent it, or a 400 naming the field
     assert.deepEqual(await refused.json(), { error: 'slot: a time' });
   }
 });
+
+test('onlyRun: where a part is safe beside another run, a run that finds one does that part and lets go of nothing', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const held = claims({ free: false });
+  const only = async () => new Response(null, { status: 201 });
+  const beside = async () => new Response(null, { status: 200 });
+  assert.equal((await onlyRun('kayfabb-settle', held.db, only, beside)).status, 200);
+  assert.deepEqual(held.calls.map((x) => x.fn), ['claim_job_run']);
+  assert.equal((await onlyRun('kayfabb-settle', claims({ free: true }).db, only, beside)).status, 201);
+});

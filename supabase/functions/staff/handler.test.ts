@@ -6,7 +6,7 @@ import { RUN_BUDGET_MS } from './core.ts';
 import type { JobDeps } from '../_shared/handler.ts';
 import { CALL_ROOM_MS, NotSent } from '../_shared/models/index.ts';
 import { DOOR_DEADLINE_MS } from './door.ts';
-import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, post, ran, refusals } from '../_shared/handler-test-kit.ts';
+import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, heldByAnother, post, ran, refusals } from '../_shared/handler-test-kit.ts';
 
 /** The handler with the run it leaves for after its answer (answers-first.test.ts holds the answer itself). */
 const handle = ran(deployed);
@@ -317,9 +317,7 @@ test('staff: a judgment there was no time to ask for is refunded with no call re
 test('staff: a run that finds another has the job reads nothing, asks no model and is no heartbeat (#2682)', async (t) => {
   t.mock.method(console, 'warn', () => {});
   const d = fakeDeps(() => { throw new Error('nothing is read'); });
-  const inner = d.deps.db;
-  const held = ((env, options) => { const db = inner(env, options); return { rpc: async (fn: string, args: Record<string, unknown>) => (await db.rpc(fn, args), fn === 'claim_job_run' ? false : null) }; }) as typeof d.deps.db;
-  assert.equal((await handle(post({ slot: SLOT }), { ...d.deps, db: held })).status, 409);
+  assert.equal((await handle(post({ slot: SLOT }), heldByAnother(d.deps))).status, 409);
   assert.deepEqual(d.calls.map((c) => c.fn), ['claim_job_run']);
   assert.equal(d.built.length, 0);
 });

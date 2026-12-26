@@ -5,7 +5,7 @@ import { MEETING_DEADLINE_MS } from './core.ts';
 import { RECAP_DEADLINE_MS } from './recaps.ts';
 import { DIGEST_PARTS } from '../../../engine/system/digest.ts';
 import { instance as dividedWorld } from '../_shared/instance.ts';
-import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, post, ran, refusals } from '../_shared/handler-test-kit.ts';
+import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, heldByAnother, post, ran, refusals } from '../_shared/handler-test-kit.ts';
 
 /** The handler with the run it leaves for after its answer (answers-first.test.ts holds the answer itself). */
 const handle = ran(deployed);
@@ -126,4 +126,11 @@ test('meet: a provider that never answers is cut off inside the run: the recaps 
   const record = d.calls.find((c) => c.fn === 'fail_meeting')!.args.record;
   assert.deepEqual(record.recaps.map((r: { outcome: string }) => r.outcome), ['failed', 'deferred']);
   assert.ok(record.parts.every((p: { outcome: string }) => p.outcome === 'failed' || p.outcome === 'skipped'), JSON.stringify(record.parts));
+});
+
+test('meet: a run that finds another has the job reads nothing and is no heartbeat, so the meeting it would have closed is left alone (#2682)', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const d = fakeDeps(() => { throw new Error('nothing is read'); });
+  assert.equal((await handle(post({ slot: SLOT }), heldByAnother(d.deps))).status, 409);
+  assert.deepEqual(d.calls.map((c) => c.fn === 'claim_job_run' ? c.args.job : c.fn), ['kayfabb-meet']);
 });

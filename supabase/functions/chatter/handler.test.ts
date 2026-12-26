@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle as deployed } from './handler.ts';
 import { POOL_DEADLINE_MS } from './core.ts';
-import { KEY, SLOT, TIERS, fakeDeps, post, ran, refusals } from '../_shared/handler-test-kit.ts';
+import { KEY, SLOT, TIERS, fakeDeps, heldByAnother, post, ran, refusals } from '../_shared/handler-test-kit.ts';
 
 /** The handler with the run it leaves for after its answer (answers-first.test.ts holds the answer itself). */
 const handle = ran(deployed);
@@ -33,4 +33,11 @@ test('chatter: a throw is a 500 naming the slot and nothing else', async () => {
   const res = await handle(post({ slot: SLOT }), d.deps);
   assert.equal(res.status, 500);
   assert.deepEqual(await res.json(), { error: 'the chatter failed', slot: SLOT });
+});
+
+test('chatter: a run that finds another has the job reads nothing and is no heartbeat, so no pick or reply is worked twice (#2682)', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const d = fakeDeps(() => { throw new Error('nothing is read'); });
+  assert.equal((await handle(post({ slot: SLOT }), heldByAnother(d.deps))).status, 409);
+  assert.deepEqual(d.calls.map((c) => c.fn === 'claim_job_run' ? c.args.job : c.fn), ['kayfabb-chatter']);
 });

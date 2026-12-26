@@ -66,6 +66,11 @@ export function ran<R extends unknown[]>(handle: (request: Request, deps: JobDep
   };
 }
 
+/** `deps` with a database on which another run has the job. */
+export function heldByAnother(deps: JobDeps): JobDeps {
+  return { ...deps, db: (env, o) => { const db = deps.db(env, o); return { rpc: async <T>(fn: string, args: Record<string, unknown>): Promise<T> => { const out = await db.rpc<T>(fn, args); return fn === 'claim_job_run' ? false as T : out; } }; } };
+}
+
 export async function refusals(handle: (request: Request, deps: JobDeps) => Promise<Response>, field: 'slot' | 'until', what: string) {
   const d = fakeDeps(() => null);
   const good = { [field]: SLOT };

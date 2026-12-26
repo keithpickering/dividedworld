@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle as deployed } from './handler.ts';
 import { instance as dividedWorld } from '../_shared/instance.ts';
-import { KEY, fakeDeps, post, ran } from '../_shared/handler-test-kit.ts';
+import { KEY, fakeDeps, heldByAnother, post, ran } from '../_shared/handler-test-kit.ts';
 import type { JobDeps } from '../_shared/handler.ts';
 import type { MailMessage } from '../../../engine/system/mail.ts';
 
@@ -83,9 +83,7 @@ test('mail: the run claims its job before it reads what is due and lets it go be
   assert.equal(w.calls[0]!.args.job, 'kayfabb-mail');
 
   const busy = world('admin@example.test');
-  const inner = busy.deps.db;
-  busy.deps.db = (env, o) => { const db = inner(env, o); return { rpc: async <T>(fn: string, args: Record<string, unknown>): Promise<T> => { const out = await db.rpc<T>(fn, args); return fn === 'claim_job_run' ? false as T : out; } }; };
-  assert.equal((await handle(post({}), busy.deps)).status, 409);
+  assert.equal((await handle(post({}), heldByAnother(busy.deps))).status, 409);
   assert.deepEqual(busy.calls.map((c) => c.fn), ['claim_job_run']);
   assert.equal(busy.sent.length, 0);
 });

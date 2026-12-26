@@ -73,13 +73,14 @@ export const runBegan = (deps: Pick<JobDeps, 'workerAge'>): number => Date.now()
 export const CLAIM_SECONDS = WORKER_LIFE_MS / 1000;
 
 /**
- * Runs `run` as the job's only run (claim_job_run, supabase/migrations/0650_job_claims.sql), for a job whose work is claimed no other way: a schedule may start a run while another is going. A run that finds another does nothing and is no
- * heartbeat; what is due waits for the next. A claim that cannot be let go lapses.
+ * Runs `run` as the job's only run (claim_job_run, supabase/migrations/0650_job_claims.sql), for a job whose work is not all claimed piece by piece: a schedule may start a run while another is going. A run that finds another does nothing and is no
+ * heartbeat, and what is due waits for the next; or it does `beside`, the part that is safe beside another run and must not wait. A claim that cannot be let go lapses.
  */
-export async function onlyRun(job: JobName, db: Db, run: () => Promise<Response>): Promise<Response> {
+export async function onlyRun(job: JobName, db: Db, run: () => Promise<Response>, beside?: () => Promise<Response>): Promise<Response> {
   const claim = crypto.randomUUID();
   if (!(await db.rpc<boolean>('claim_job_run', { job, claim, seconds: CLAIM_SECONDS }))) {
     console.warn('another run has the job', job);
+    if (beside) return beside();
     return json(409, { error: 'another run has the job; what is due waits for the next' });
   }
   try {

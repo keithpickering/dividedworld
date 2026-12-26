@@ -4,7 +4,7 @@ import { handle as deployed } from './handler.ts';
 import { ROSTER_DEADLINE_MS } from './core.ts';
 import { DEFAULT_ROSTER_COPY } from '../../../engine/system/roster.ts';
 import { instance as dividedWorld } from '../_shared/instance.ts';
-import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, post, ran, refusals } from '../_shared/handler-test-kit.ts';
+import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, heldByAnother, post, ran, refusals } from '../_shared/handler-test-kit.ts';
 
 /** The handler with the run it leaves for after its answer (answers-first.test.ts holds the answer itself). */
 const handle = ran(deployed);
@@ -112,4 +112,12 @@ test('settle: a provider that never answers costs the first due entry its commen
   assert.equal(at.record_model_call, ROSTER_DEADLINE_MS);
   assert.deepEqual(d.calls.filter((c) => c.fn === 'write_roster_entry').map((c) => c.args.window_end), [ends[0]]);
   assert.ok((d.calls.find((c) => c.fn === 'write_roster_entry')!.args.record as { commentaryFailed?: string }).commentaryFailed);
+});
+
+test('settle: a run beside another still settles, and leaves the Roster Report\'s paid call to the other (#2682)', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const d = fakeDeps((fn) => { if (fn === 'next_settlement_window') return null; throw new Error(`the fake database has no ${fn}`); });
+  assert.equal((await handle(post({ until: SLOT }), heldByAnother(d.deps))).status, 200);
+  assert.deepEqual(d.calls.map((c) => c.fn), ['claim_job_run', 'next_settlement_window', 'record_job_run']);
+  assert.equal(d.calls[0]!.args.job, 'kayfabb-settle');
 });

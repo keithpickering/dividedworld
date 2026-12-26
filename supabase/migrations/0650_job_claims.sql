@@ -1,6 +1,7 @@
--- One run of a job at a time (#2682). The functions the database calls answer it at once and work afterwards, so a schedule may now start a run while the one before it is still going. Most jobs hold what they
--- work already: the settlement its windows, the meeting its slot, the chatter its round, the card writes and the outbox each row, and a quote's layer is written once under its lock. The Mod Bots' run and the
--- mail read what is due and claim nothing, so two runs would ask a model for the same line twice, or send one mail's request beside itself. Each now claims its job first.
+-- One run of a job at a time (#2682). The functions the database calls answer it at once and work afterwards, so a schedule may now start a run while the one before it is still going. The card writes and the
+-- outbox claim each row, and a quote's layer is written once under its lock, so their runs may work side by side. The others hold less than a whole run: a meeting its own slot, a chatter round its own slot, a
+-- settlement each window it applies but not the Roster Report's paid call, and the Mod Bots' run and the mail nothing. So each of those five claims its job first, and two runs never ask a model for the same
+-- line, answer one post twice, or send one mail beside itself.
 --
 -- A claim is a run's clock on the job's own row, never an Act: it is let go when the run ends, and lapses by itself, so a run that died holds the job up for its lease and no longer.
 -- Its columns travel in an export with the row; a claim imported standing lapses the same way.
