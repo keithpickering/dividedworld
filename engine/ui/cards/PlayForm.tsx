@@ -39,6 +39,7 @@ import { casterMessage, castOnPost, cuttable, decideSet, gearNotFreeWords, giftH
 import { rewindConfig } from '../../rules/rewind.ts';
 import { useKayfa } from '../context.tsx';
 import { type Act, type Id, type PostPlaysRead, type Refusal } from '../data/api.ts';
+import { askAfter } from '../data/once.ts';
 import { clock, presses, useUnanswered, type Kept, type Outcome, type Went } from '../data/unanswered.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Choice } from '../glass/Choice.tsx';
@@ -664,7 +665,6 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const askFirst = async (went: readonly Went[], by: Id, over: (went: Went | null) => void, gone: () => boolean): Promise<boolean> => {
     const mine = leftKey(account!, by, card, home);
     const found: { went?: Went; same?: { readonly act: Act; readonly says: string }; second?: { readonly act: Act; readonly press: string }; trap?: { readonly act: Act; readonly press: string } } = {};
-    let stopped: { readonly why: Refusal; readonly press: string } | null = null;
     const landedOne = (one: Went) => {
       const { about: key, said, note } = one;
       const { says } = note as PlayNote;
@@ -680,18 +680,13 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
         if (key !== mine || says !== saysOf(holdingNow.current)) wentThrough(key, says);
       }
     };
-    for (const one of went) landedOne(one);
-    /* One that landed while this one waited is answer enough: nothing is sent, so nothing older need be asked after now. */
-    const earlier = went.length > 0 ? [] : toAsk();
-    for (const k of earlier) {
-      asks?.settling(k.press.request, saidNow);
-      const answer = await pressStore.settle(account!, k);
-      asks?.settling(k.press.request, null);
-      if (gone()) return false;
-      if (!answer.ok) { stopped = { why: answer, press: k.press.request }; break; }
-      shownPresses.current.delete(k.press.request);
-      if (answer.value.did === 'landed') landedOne({ about: k.about, said: k.said, note: k.note, value: answer.value.value, request: k.press.request });
-    }
+    const answered = await askAfter(pressStore, account!, went, toAsk, gone, {
+      landed: landedOne,
+      answered: (request) => { shownPresses.current.delete(request); },
+      settling: (request, asking) => { asks?.settling(request, asking ? saidNow : null); },
+    });
+    if (answered === null) return false;
+    const { asked: earlier, stopped } = answered;
     const { same, second, trap } = found;
     /* This one is not sent then, so whoever waits behind it hears of the one that landed. */
     if (found.went) over(found.went);

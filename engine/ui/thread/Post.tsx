@@ -85,7 +85,7 @@ const nameOf = (act: Act, person: PostbitPerson | undefined, staff: string) => (
 
 function Body({ act, name, spoken, person, editing, own, onEdit, onDone, marks, visit }: {
   /** What the post's own player may read of it while hidden: undefined while it is read, null for nothing more than the note. */
-  readonly own: MyHiddenVersion | null | undefined; readonly marks: ReactNode; readonly visit: Visit | undefined; readonly act: Act; readonly name: string; readonly spoken: string; readonly person: PostbitPerson | undefined; readonly editing: boolean; readonly onEdit: () => void; readonly onDone: () => void }) {
+  readonly own: MyHiddenVersion | null | undefined; readonly marks: ReactNode; readonly visit: Visit | undefined; readonly act: Act; readonly name: string; readonly spoken: string; readonly person: PostbitPerson | undefined; readonly editing: boolean; readonly onEdit: () => void; readonly onDone: (stay?: boolean) => void }) {
   const { thread, perPage, summary, tallies, mine, changed, plays, faceOf, moves, nameOf: casterName } = useThread();
   const { api, ui, instance } = useKayfa();
   const narrow = useNarrow();
@@ -461,10 +461,13 @@ const PostArticle = memo(function PostArticle({ act, person, own: author, layout
   const own = useMyHidden(act.id, act.character !== null && acting.some((c) => c.id === act.character), act.hidden === true);
   const canEdit = act.hidden !== true || own != null;
   const editButton = useRef<HTMLButtonElement>(null);
+  /* Set as the editor closes by itself with the focus elsewhere, which then stays there. */
+  const leaveFocus = useRef(false);
   /* After an edit is saved or cancelled, focus goes back to the Edit button. */
   const wasEditing = useRef(false);
   useEffect(() => {
-    if (wasEditing.current && !editing) editButton.current?.focus();
+    if (wasEditing.current && !editing && !leaveFocus.current) editButton.current?.focus();
+    leaveFocus.current = false;
     wasEditing.current = editing;
   }, [editing]);
   /* A band is drawn by `Body` and holds its own date and permalink: no postbit, no date row. */
@@ -588,7 +591,7 @@ const PostArticle = memo(function PostArticle({ act, person, own: author, layout
           </header>
         )}
         <div className="kb-act-main" data-kb-cell="words" data-kb-content-area>
-          <Body act={act} name={name} spoken={spoken} person={person} editing={editing} own={own} onEdit={() => setEditing(true)} onDone={() => setEditing(false)} marks={marks} visit={visit} />
+          <Body act={act} name={name} spoken={spoken} person={person} editing={editing} own={own} onEdit={() => setEditing(true)} onDone={(stay) => { leaveFocus.current = stay === true; setEditing(false); }} marks={marks} visit={visit} />
         </div>
         <Actions act={act} about={{ seq, name: reported }} canEdit={canEdit} editing={editing} onEdit={() => setEditing(true)} editButton={editButton} spinOrigin={spinOrigin} setSpinOrigin={setSpinOrigin} onReport={reportable ? askReport : null} unavailable={momentHere} />
     </FoldedRow>

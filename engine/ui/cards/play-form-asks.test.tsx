@@ -161,6 +161,18 @@ describe('the form that got no answer', () => {
     expect(draft(p)).toBe('typed words');
   });
 
+  test('one found not to have landed is asked after once, though the play sent then is refused', async () => {
+    const { p, form } = await lost(false);
+    const asked = vi.spyOn(p.fake, 'settle');
+    vi.spyOn(p.fake, 'playCard').mockResolvedValueOnce({ ok: false, error: 'Not just now.' });
+    await click(p, form);
+    await waitFor(() => expect(dialog()).toHaveTextContent('Not just now.'));
+    await click(p, form);
+    await closed();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(await plays(p)).toBe(1);
+  });
+
   test('two unanswered presses with the same words, one of which landed: the words stay for the other', async () => {
     const { p } = await lost(true);
     await shut(p);

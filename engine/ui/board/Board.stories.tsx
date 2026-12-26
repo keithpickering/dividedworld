@@ -2,8 +2,10 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { Fake } from '../data/fake.ts';
 import type { Instance } from '../../rules/types.ts';
 import type { World } from '../story.tsx';
+import { useEffect } from 'react';
 import { userEvent, within } from 'storybook/test';
 import { LoadedBoard } from '../loaded.tsx';
+import { usePlayer } from '../player.tsx';
 
 const meta: Meta<typeof LoadedBoard> = { title: 'Board/Thread list', component: LoadedBoard, args: { slug: 'general' } };
 export default meta;
@@ -19,7 +21,7 @@ const players = (fake: Fake, instance: Instance, withCharacter = true) => {
   const spritey = fake.seed.character(fake.seed.account('story-other'), 'Spritey', instance.classes[0]!.key, { at: T0 });
   const general = instance.boards.find((b) => !b.system)!.slug;
   fake.signInAs(me);
-  return { mine, spritey, general, system: instance.boards.find((b) => b.system)!.slug };
+  return { me, mine, spritey, general, system: instance.boards.find((b) => b.system)!.slug };
 };
 
 const threads: World = (fake, instance) => {
@@ -119,4 +121,54 @@ export const StaffStickies: Story = {
     }) satisfies World,
     path: '/b/announcements',
   },
+};
+
+/*
+ * A thread started with no answer (docs/plans/2026-12-24-one-press-plan.md, Task 5): the fake loses the next answer, `went` saying whether the thread was made first.
+ * "Did not go through" is the page asking again, as it does when the browser is online again.
+ */
+const losing = (went: boolean): World => (fake, instance) => { threads(fake, instance); fake.seed.loseNextAnswer(went); };
+const said = (canvas: ReturnType<typeof within>, words: RegExp) => canvas.findByText(words, {}, { timeout: 5000 });
+const startLost = async (canvas: ReturnType<typeof within>) => {
+  await userEvent.click(await canvas.findByRole('button', { name: 'Start a thread' }));
+  await userEvent.type(await canvas.findByRole('textbox', { name: 'Title' }), 'A new one');
+  await userEvent.type(canvas.getByRole('textbox', { name: 'First post' }), 'Its first words.');
+  await userEvent.click(canvas.getByRole('button', { name: 'Start thread' }));
+  await said(canvas, /^No answer came back/u);
+};
+export const StartNoAnswer: Story = { parameters: { world: losing(false), path: '/b/general' }, play: async ({ canvasElement }) => { await startLost(within(canvasElement)); } };
+export const StartDidNotGoThrough: Story = {
+  parameters: { world: losing(false), path: '/b/general' },
+  play: async ({ canvasElement }) => { const c = within(canvasElement); await startLost(c); window.dispatchEvent(new Event('online')); await said(c, /^Your thread didn't go through/u); },
+};
+export const StartMakesASecond: Story = {
+  parameters: { world: losing(true), path: '/b/general' },
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement);
+    await startLost(c);
+    await userEvent.type(c.getByRole('textbox', { name: 'Title' }), ', again');
+    await userEvent.click(c.getByRole('button', { name: 'Start thread' }));
+    await said(c, /^That thread was posted/u);
+  },
+};
+
+/** The HUD's swap to the player's other character, when the story says so. */
+const SWAP = 'story-swap';
+function OnSwap() {
+  const { actingCharacters, hudCharacter, setHudCharacter } = usePlayer();
+  useEffect(() => {
+    const swap = () => { const other = actingCharacters.find((c) => c.id !== hudCharacter?.id); if (other) setHudCharacter(other.id); };
+    window.addEventListener(SWAP, swap);
+    return () => window.removeEventListener(SWAP, swap);
+  }, [actingCharacters, hudCharacter?.id, setHudCharacter]);
+  return null;
+}
+/** Words started as one character, with another in the HUD: the first press only confirms. */
+export const StartAsAnotherCharacter: Story = {
+  parameters: {
+    world: ((fake, instance) => { const w = players(fake, instance); fake.seed.thread(w.general, w.spritey, 'post your desk', 'Go.', { at: T0 }); fake.seed.character(w.me, 'Zed', instance.classes[0]!.key, { at: T0 }); fake.seed.loseNextAnswer(false); }) satisfies World,
+    path: '/b/general',
+  },
+  render: (args) => <><LoadedBoard {...args} /><OnSwap /></>,
+  play: async ({ canvasElement }) => { const c = within(canvasElement); await startLost(c); window.dispatchEvent(new Event(SWAP)); await said(c, /^now posting as/u); },
 };
