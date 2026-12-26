@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NOT_THOSE_WORDS, REFUSAL_HINT, SAFE_TO_REPEAT, actDbs, afterTheAnswer, forgetHintSettings, handleAction, runAction } from './core.ts';
+import { NOT_THOSE_WORDS, REFUSAL_HINT, SAFE_TO_REPEAT, actDbs, forgetHintSettings, handleAction, runAction } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance } from '../_shared/instance.ts';
 import { landsOn, type CardEffect, type CardTarget } from '../../../engine/rules/cards.ts';
@@ -676,7 +676,6 @@ test('a target card_target_reach does not find is refused in its reach\'s words'
 // alert (which exists only when the quoted or targeted character has an owner), so the answer is made before the work after it starts,
 // the work is never awaited by the answer, and it sends no outbox at all.
 const quoting = { action: 'post', thread: id, character: id, body: 'Hello.', quote: target };
-const wait = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 test('the answer to a quoting post is made before the work after it starts, and that work only sends the live updates', async () => {
   const log: string[] = [];
@@ -696,38 +695,6 @@ test('a write that is refused schedules its work after too, so that no answer di
   const answer = await handleAction({ dbs: { player: db, service: db }, instance, body: quoting, send: async () => {}, after: () => { later++; } });
   assert.equal(answer.status, 403);
   assert.equal(later, 1);
-});
-
-test('after the answer, the work starts on a later turn, and without EdgeRuntime the answer does not wait for it', async () => {
-  // The local runtime has no waitUntil: the answer must not be held by work that is slow any more than by
-  // work that is quick.
-  for (const takes of [0, 50]) {
-    const log: string[] = [];
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    afterTheAnswer(async () => { log.push('started'); if (takes) await gate; log.push('finished'); });
-    assert.deepEqual(log, [], 'not started in the same turn as the answer');
-    await Promise.resolve();
-    assert.deepEqual(log, [], 'nor in a microtask after it');
-    await wait(5);
-    assert.deepEqual(log, takes ? ['started'] : ['started', 'finished'], 'it runs on, with nothing awaiting it');
-    release();
-    await wait();
-  }
-});
-
-test('with a runtime that lets work outlive the answer, the work is handed to it whole, and nothing it throws reaches anyone', async () => {
-  const handed: Promise<unknown>[] = [];
-  const logged: unknown[][] = [];
-  const was = console.error;
-  console.error = (...a: unknown[]) => { logged.push(a); };
-  try {
-    afterTheAnswer(async () => { throw new Error('realtime is down'); }, { waitUntil: (p) => { handed.push(p); } });
-    assert.equal(handed.length, 1);
-    await handed[0]; // settles, and does not reject
-  } finally { console.error = was; }
-  assert.equal(logged.length, 1);
-  assert.match(String(logged[0]![0]), /after the answer/);
 });
 
 test('a play beyond a post is also sent on reach, as the public Act and nothing more; a play on a post is not', async () => {

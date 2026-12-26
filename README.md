@@ -248,7 +248,8 @@ and `docs/plans/2026-12-24-old-voice-pieces-design.md`):
 - `oldVoicePromptFloor` (256): the least prompt a play leaves room for, so the most a card that writes may buy is the
   window less this floor. A floor at or above the window leaves plays one token long, so keep it below.
 - `cardWriteFullShare` (0.9) and `cardWriteTopUps` (3): a call that returns less than this share of the tokens it asked
-  for was ended by the model itself, and the tail goes on in a new paragraph, at most this many times.
+  for was ended by the model itself, and the tail goes on in a new paragraph, at most this many times. The tail is finished once it
+  holds this share of the length bought, so a lower share also makes shorter tails, and 0 ends one at its first piece.
 - `cardWritePieceTokens` (75): how many tokens one call asks for, from 16 to 256. A tail is written and shown in pieces
   of this size. May be left out, for 75.
 - `cardWriteQuietSeconds` (300): how long a tail may go with no new words before it ends, from 60 to 3600. One with

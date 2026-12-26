@@ -31,7 +31,8 @@ alter table card_writes
   add column opens boolean not null default false;
 
 -- kick_outbox (0490) for the writer: once a transaction, sent only if it commits, and never failing the write it rides on. The function's own limit is
--- 150 seconds, and so is the request's.
+-- 150 seconds, and so is the request's; the function answers at once and writes afterwards (supabase/functions/write/handler.ts), since pg_net sends
+-- nothing else while a request of its batch is open.
 create function kick_writer() returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare

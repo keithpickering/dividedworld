@@ -383,8 +383,9 @@ export interface Settings {
   readonly oldVoicePromptFloor: number;
   /**
    * A call that comes back under this share of the tokens it asked for was ended by the voice: it had begun a new post, so the next call opens a new
-   * paragraph (docs/plans/2026-12-24-old-voice-pieces-design.md §3.6). A call that used its length is carried straight on from. A number from 0 to 1;
-   * 0 never reads a call as ended. A starting point.
+   * paragraph (docs/plans/2026-12-24-old-voice-pieces-design.md §3.6). A call that used its length is carried straight on from. A tail
+   * that holds this share of the length bought is finished, so a lower share also makes shorter tails. A number from 0 to 1; 0 never reads a call as
+   * ended, and finishes a tail at its first piece. A starting point.
    */
   readonly cardWriteFullShare: number;
   /** The most times a tail goes on in a new paragraph after the voice ended a call: a whole number from 0 to 5, and 0 ends the tail there. A starting point. */

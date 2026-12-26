@@ -574,27 +574,6 @@ async function carryOut(dbs: { player: Db; service: Db }, instance: Instance, de
   }
 }
 
-/**
- * Work that runs once the answer has gone: the live updates the write sent. What the write queued in the outbox (an alert, queued by
- * the write that made it) is sent by the `outbox` function the write's own commit kicked (supabase/functions/outbox), never from
- * here. It runs on a later turn than the one that built the answer, so the answer is never shaped by it, and it is never awaited by
- * the answer, with or without a runtime that lets work outlive it (`waitUntil`, Supabase's EdgeRuntime; the local runtime has
- * none). So neither the answer nor its timing tells whether the write queued an alert, which exists only where the target has an
- * owner (a private fact). Nothing it throws escapes.
- */
-export interface Afterwards {
-  readonly waitUntil?: (work: Promise<unknown>) => void;
-  /** Runs a function on a later turn; a timer by default. */
-  readonly defer?: (run: () => void) => void;
-}
-export function afterTheAnswer(work: () => Promise<unknown>, o: Afterwards = {}): void {
-  const defer = o.defer ?? ((run: () => void) => { setTimeout(run, 0); });
-  const running = new Promise<void>((resolve) => {
-    defer(() => { work().catch((e) => console.error('work after the answer threw', e)).finally(resolve); });
-  });
-  o.waitUntil?.(running);
-}
-
 /** What act_window_counts answers (0065): an Act's public reaction counts in the window, and the post it is on where it is a card on one. */
 interface WindowCounts { readonly counts: QuadrantCounts; readonly cardOn: string | null }
 const totalOf = (c: QuadrantCounts): number => c.excitedPositive + c.excitedNegative + c.calmPositive + c.boredNegative;
@@ -647,7 +626,7 @@ async function hintSettings(instance: Instance, service: Db, now: Date): Promise
 }
 
 /**
- * An action, answered; then, after the answer, the write's live updates, handed to `after` (afterTheAnswer in the edge). It sends no
+ * An action, answered; then, after the answer, the write's live updates, handed to `after` (afterTheAnswer, _shared/after.ts, in the edge). It sends no
  * outbox: what the write queued (and the hint's alert, which fire_hint queues) is sent by the `outbox` function that the commit
  * which queued it kicked, so a write that queued nothing does nothing here either, and no answer differs by it. A written reaction
  * is also checked for a hint (fireHints) in that same later work, after the live updates. It calls no model and no card-text writer:
