@@ -144,6 +144,23 @@ describe('a press', () => {
     expect(say(w.one)).toHaveTextContent('none');
   });
 
+  test('with nothing written sends nothing, and a second one while the first is out is not one', async () => {
+    const w = world();
+    const post = vi.spyOn(w.fake, 'post');
+    const { got } = open(w);
+    await found(w.one);
+    fireEvent.submit(form(w.one)!);
+    await idle();
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.change(box(w.one), { target: { value: 'hello' } });
+    fireEvent.submit(form(w.one)!);
+    fireEvent.submit(form(w.one)!);
+    await waitFor(() => expect(got).toHaveLength(1));
+    await idle();
+    expect(got).toHaveLength(1);
+    expect(await posts(w)).toEqual(['hello']);
+  });
+
   test('refused, gives the refusal back', async () => {
     const w = world();
     const p = open(w);

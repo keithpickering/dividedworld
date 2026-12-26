@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { readDraft, writeDraft, type Draft } from '../composer/draft.ts';
-import { useKeptDraft } from './once-draft.ts';
+import { useKeptDraft, useOpenedDraft } from './once-draft.ts';
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
 afterEach(cleanup);
@@ -45,4 +45,22 @@ test('words thrown away leave what another tab kept, and the form keeps none', (
   expect(result.current.at()).toBe(KEY);
   expect(Object.keys(localStorage)).toEqual([KEY]);
   expect(readDraft(KEY)).toEqual(draft('theirs'));
+});
+
+test('a form opened on the words beside the key writes on there, and leaves the first ones', () => {
+  writeDraft(KEY, draft('theirs'));
+  writeDraft(`${KEY}~1`, draft('mine'));
+  sessionStorage.setItem(KEY, `${KEY}~1`);
+  const { result, rerender } = renderHook(({ text }) => useKeptDraft(KEY, useOpenedDraft(KEY), draft(text), true, () => {}), { initialProps: { text: 'mine' } });
+  expect(result.current.mine()).toBe(`${KEY}~1`);
+  rerender({ text: 'mine too' });
+  expect(readDraft(`${KEY}~1`)).toEqual(draft('mine too'));
+  expect(readDraft(KEY)).toEqual(draft('theirs'));
+});
+
+test('a kept title is read back, and one that is not words is left out', () => {
+  localStorage.setItem(KEY, JSON.stringify({ title: 'T', text: 'words', as: null }));
+  expect(readDraft(KEY)).toStrictEqual({ title: 'T', text: 'words', as: null });
+  localStorage.setItem(KEY, JSON.stringify({ title: 5, text: 'words', as: null }));
+  expect(readDraft(KEY)).toStrictEqual({ text: 'words', as: null });
 });
