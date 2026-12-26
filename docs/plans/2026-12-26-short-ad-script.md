@@ -71,7 +71,7 @@ Each card lands on a crash and holds for one bar, and the footage gets the other
 | 0:31.5 | | Chadluminum: "Big talk from a guy whose girlfriend went to 7 hotels in one night." | Close |
 | 0:34.5 | | Pull back to the whole post. The chair comes in as the song thins. | Wide |
 | 0:36 | | **The chair hits on the crash.** The dent; the chair clatters down. | Punch in to tight |
-| 0:37.5 | | Autocorrect: the author peels the tape, and the words under it come up. | Tight, following the hand |
+| 0:37.5 | | Autocorrect: the author peels the tape, and the words under it come up. The whole peel is about 5 s, since the tape tears if it is pulled faster, so this is its last third, or the peel sped up. | Tight, following the hand |
 | 0:39 | | Whoops! hits the post. | Tight |
 | 0:39.75 | | Graffiti sprays on. | Tight |
 | 0:40.5 | | AdFlock: ads all over a post, one dodging the pointer. | Close |
@@ -121,6 +121,9 @@ The camera moves in on the live page, and the page is drawn again at that size, 
 whole page larger instead took 370 ms a frame at 3×, and at 4× was too slow to finish a test. Today's camera
 (`tools/hype/camera.mjs`) does not offer the move: the test drove the browser's own setting around it, so a small addition
 to the camera, with its test, comes first.
+
+The test was the tape: from the whole screen in to 3× on the strip, then along with the hand as it peels. The words, the
+tape's grain and the roll all stayed sharp.
 
 ## What it says about the game, checked on 2026-12-26
 
