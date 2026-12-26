@@ -584,6 +584,8 @@
   transition-duration: 0s;
 }
 
+/* ---- a drawn key's bloom, while the real key is held ---- */
+
 /*
  * A drawn key lit while the real one is held (the control hints, ControlHints.tsx; docs/plans/2026-12-26-control-hints-design.md) carries the
  * bloom. It is a filter on the key's shape, so it follows Enter's notch. Under the high key the bloom token is transparent.
@@ -598,7 +600,7 @@
 /* ---- earned, keyline, scrim (the glass screens plan, Task 1) ---- */
 
 /*
- * What a player was just given (a rank, a pip, a Turn) carries one bloom behind it: the third bloom, drawn behind what was just earned or just named (the event band's
+ * What a player was just given (a rank, a pip, a Turn) carries one bloom behind it, drawn behind what was just earned or just named (the event band's
  * class). A blurred pseudo-element in the ready bloom, or in the color a caller gives it with `--kb-glass-earned-bloom` (a class's fill), the same size and blur
  * as the lit control's (parts.css), drawn at rest. Nothing else may be drawn at rest: a glow at rest says "this is new", and it says so only while it is
  * the one thing on the page that does. Under the high key the bloom token is transparent, and forced colors draw none.

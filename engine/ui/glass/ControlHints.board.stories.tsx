@@ -1,6 +1,6 @@
 /**
  * The control hints (ControlHints.tsx) with a screen's arrows and Enter and the caps other screens may use, so the a11y sweep reads
- * the drawing's hidden line.
+ * the line read out for the drawing.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { playerWorld } from '../story.tsx';

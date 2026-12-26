@@ -91,7 +91,8 @@ describe('the page', () => {
     const ours = added.mock.calls.filter(([type]) => ['keydown', 'keyup', 'blur'].includes(type));
     expect(ours.map(([type]) => type).sort()).toEqual(['blur', 'keydown', 'keyup']);
     unmount();
-    for (const [type, listener] of ours) expect(removed.mock.calls.some(([t, l]) => t === type && l === listener), type).toBe(true);
+    /* The capture flag too: a listener is removed only by the flag it was added with. */
+    for (const [type, listener, capture] of ours) expect(removed.mock.calls.some(([t, l, c]) => t === type && l === listener && Boolean(c) === Boolean(capture)), type).toBe(true);
   });
 
   test('a key pressed stays unprevented and reaches the page\'s own handler', () => {
