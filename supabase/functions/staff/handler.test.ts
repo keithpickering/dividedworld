@@ -2,7 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle } from './handler.ts';
 import { instance as dividedWorld } from '../_shared/instance.ts';
-import { KEY, SLOT, TIERS, fakeDeps, post, refusals } from '../_shared/handler-test-kit.ts';
+import { RUN_BUDGET_MS } from './core.ts';
+import type { JobDeps } from '../_shared/handler.ts';
+import { CALL_ROOM_MS, NotSent } from '../_shared/models/index.ts';
+import { DOOR_DEADLINE_MS } from './door.ts';
+import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, post, refusals } from '../_shared/handler-test-kit.ts';
 
 test('staff: a request without the jobs key and without a session goes to the report door and is answered 401', async () => {
   const d = fakeDeps(() => null);
@@ -59,6 +63,8 @@ test('staff: a good request runs the quizzes, then the concessions, then the fil
   for (const w of ['close_file', 'refund_stale_files']) assert.equal(safe(w), true, w);
   assert.deepEqual(d.built.map((b) => b.options.tiers), [TIERS]);
   assert.equal(d.built[0]!.options.fetch, d.deps.fetch);
+  assert.equal(d.built[0]!.options.oldVoice.window, dividedWorld.settings.oldVoiceWindow);
+  assert.ok(d.built[0]!.options.oldVoice.count('a few words') > 0);
 });
 
 test('staff: the log names an adoption file that failed or waits, and says nothing where none did', async (t) => {
@@ -109,6 +115,96 @@ test('staff: the adoptions count the run\'s time from its start, so filings that
   const said = ((await (await handle(post({ slot: SLOT }), d.deps)).json()) as any).adoptions;
   assert.deepEqual(said.files, [{ file: 'f0000000-0000-4000-8000-000000000001', verdict: 'waits', calls: 0, why: 'the run\'s time was spent' }]);
   assert.ok(!d.calls.some((c) => c.fn === 'file_letters' || c.fn === 'close_file'));
+});
+
+test('staff: a provider that takes the request and never answers is cut off inside the run, its row is written, and the jobs after it still run (#2602)', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const h = hangingProvider(t);
+  const at: Record<string, number> = {};
+  const FILE = 'f0000000-0000-4000-8000-000000000001';
+  const d = fakeDeps((fn) => {
+    at[fn] ??= h.since();
+    switch (fn) {
+      case 'refund_stale_files': case 'adoption_calls_today': case 'judgment_load_today': case 'standing_order_line_calls_today': return 0;
+      case 'files_due': return [{ file: FILE, character: 'c0000000-0000-4000-8000-000000000001', act: 'a0000000-0000-4000-8000-000000000001', closes_at: SLOT }];
+      case 'adoption_judge': return dividedWorld.system.agency!.key;
+      case 'file_letters': return [{ letter: 'e0000000-0000-4000-8000-000000000001', body: 'Please.' }];
+      case 'adoption_character': return { name: 'Bob', pronouns: { subject: 'they', object: 'them', determiner: 'their', possessive: 'theirs', reflexive: 'themself', plural: true }, tagline: '', signature: '', standing: 1234, revealed: [], posts: [] };
+      case 'record_model_call': case 'record_staff_call': return null;
+      case 'pending_apologies': return [{ apology: 7, apology_act: 'a-7', staff: MOD, line: 'Ann was made Pariah on Games.', body: 'I am sorry.' }];
+      case 'owed_lines_due': return [{ id: 9, staff: MOD, line_key: 'moveMet', thread: 't-9', office: 'mod', cause_act: 'a-9', facts: {} }];
+      default: return /^refund_/.test(fn) ? 0 : [];
+    }
+  });
+  const res = await h.ends(handle(post({ slot: SLOT }), { ...d.deps, fetch: h.fetch, models: h.models }));
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as any;
+  assert.deepEqual(body.adoptions.files.map((f: any) => [f.verdict, f.calls]), [['waits', 1]]);
+  assert.equal(h.asked(), 2, 'the most attempts a run makes while the provider hangs');
+  assert.deepEqual(d.calls.filter((c) => c.fn === 'record_model_call').map((c) => [c.args.payload.duty, c.args.payload.outcome, c.args.payload.predicate, c.args.payload.retries]), [['adoption', 'failed', 'noAnswer', 1]]);
+  assert.equal(at.record_model_call, RUN_BUDGET_MS);
+  // The later jobs still ran, and with no room for a call left their items due.
+  assert.deepEqual(body.patrols, { status: 'ok', patrols: [] });
+  assert.deepEqual(body.apologies.apologies.map((a: any) => a.status), ['waits']);
+  assert.deepEqual(body.owed.lines.map((l: any) => l.status), ['waits']);
+  assert.ok(!d.calls.some((c) => ['claim_patrol', 'rule_apology', 'pay_owed_line', 'close_file'].includes(c.fn)));
+});
+
+test('staff: every job counts the run\'s time from the handler\'s start, so none begins an item with no room for a call (#2602)', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  let now = Date.parse(SLOT);
+  t.mock.method(Date, 'now', () => now);
+  const d = fakeDeps((fn) => {
+    const visit = { visit_act: 'v-1', visit: 'v-1', post: 'p-1', post_act: 'p-1', thread: 't-1', staff: MOD, ends_at: SLOT, board: { id: BOARD, name: 'B', premise: '' }, charges: [] };
+    switch (fn) {
+      case 'pending_quizzes': case 'pending_concessions': case 'filings_due': return [visit];
+      case 'pending_ban_entries': return [{ ban_act: 'b-1', staff: MOD }];
+      case 'files_due': return [];
+      case 'pending_apologies': return [{ apology: 7, apology_act: 'a-7', staff: MOD, line: '', body: '' }];
+      case 'owed_lines_due': return [{ id: 9, staff: MOD, line_key: 'moveMet', facts: {} }];
+      // Enough for a job that wrongly began its item to finish it, so that its status is what fails (#2617).
+      case 'file_visit': return { filed: true };
+      case 'post_ban_entry': return { posted: true };
+      case 'rule_apology': return { ruled: true };
+      default: return /^refund_|_today$/.test(fn) ? 0 : doorDb(fn);
+    }
+  });
+  // The handler's own read of the settings spends the run's time, before any job has begun.
+  const inner = d.deps.db;
+  const slow = ((env, options) => { const db = inner(env, options); return { rpc: async (fn: string, args: Record<string, unknown>) => { if (fn === 'instance_settings' && now === Date.parse(SLOT)) now += RUN_BUDGET_MS - CALL_ROOM_MS + 1; return db.rpc(fn, args); } }; }) as JobDeps['db'];
+  const res = await handle(post({ slot: SLOT }), { ...d.deps, db: slow });
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as any;
+  assert.deepEqual([body.quizzes.quizzes, body.concessions.concessions, body.filings, body.banEntries.entries, body.apologies.apologies, body.owed.lines].map((l: any[]) => l.map((x) => x.status)), [['left'], ['left'], ['late'], ['waits'], ['waits'], ['waits']]);
+  assert.ok(!d.calls.some((c) => ['mod_standing', 'claim_patrol', 'bank_quiz_for', 'post_ban_entry', 'rule_apology', 'pay_owed_line', 'file_visit'].includes(c.fn)), 'nothing is asked, paid, ruled or claimed');
+  assert.equal(d.built[0]!.options.deadline, Date.parse(SLOT) + RUN_BUDGET_MS);
+});
+
+test('staff: the log names the apologies and the owed lines the run left, and not the ones it answered (#2602)', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  let now = Date.parse(SLOT);
+  t.mock.method(Date, 'now', () => now);
+  for (const spends of [0, RUN_BUDGET_MS]) {
+    warned.mock.resetCalls();
+    const d = fakeDeps((fn) => {
+      switch (fn) {
+        case 'pending_apologies': return [7, 8].map((n) => ({ apology: n, apology_act: `a-${n}`, staff: MOD, line: 'Ann was made Pariah on Games.', body: 'I am sorry.' }));
+        case 'owed_lines_due': return [{ id: 9, staff: MOD, line_key: 'moveMet', thread: 't-9', office: 'mod', cause_act: 'a-9', facts: {} }];
+        case 'mod_standing': return { office: 'mod', allowance: 0, order: null, beat: [] };
+        case 'judgment_load_today': return 1_000_000;
+        default: return /^refund_|_today$/.test(fn) ? 0 : [];
+      }
+    });
+    // The first apology's call spends the run's time, or none of it.
+    const answers = { chat: async (r: { duty: string }) => { if (r.duty === 'apologyJudge') now += spends; return { value: r.duty === 'apologyJudge' ? { verdict: 'accepted', ruling: 'Fine.' } : { line: 'Done.' }, trims: [] }; } };
+    const res = await handle(post({ slot: SLOT }), { ...d.deps, models: (() => answers) as unknown as typeof d.deps.models });
+    const said = (await res.json()) as any;
+    assert.deepEqual(said.apologies.apologies.map((a: any) => a.status), spends ? ['accepted', 'waits'] : ['accepted', 'accepted']);
+    assert.deepEqual(warned.mock.calls.map((c) => c.arguments), spends ? [
+      ['apologies returned, left or trimmed', SLOT, JSON.stringify([said.apologies.apologies[1]])],
+      ['owed lines paid from stock, left, failed or trimmed', SLOT, JSON.stringify(said.owed.lines)],
+    ] : []);
+  }
 });
 
 test('staff: a throw is a 500 naming the slot and nothing else', async () => {
@@ -176,5 +272,40 @@ test('staff: the door\'s service client never repeats a write, and its models ge
     assert.equal(d.dbs[0]!.safeToRepeat!('refund_report'), true);
     assert.deepEqual(d.built.map((b) => b.options.tiers), [TIERS], path);
     assert.equal(d.built[0]!.options.fetch, d.deps.fetch, path);
+  }
+});
+
+test('staff: a report or an appeal whose provider never answers is refunded while the player waits, and its row is written (#2610)', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const h = hangingProvider(t);
+  for (const [path, body, refund, said] of [
+    ['/staff', { through: THROUGH, post: POST, reason: 'rude' }, 'refund_report', 'The Mod could not hear this report. Your Aura has been refunded, and you can make it again.'],
+    ['/staff/appeal', { through: THROUGH, punishment: POST, plea: 'sorry' }, 'refund_appeal', 'No one could hear this appeal. Your Aura has been refunded, and you can appeal again.'],
+  ] as const) {
+    const asked = h.asked();
+    const begun = h.since();
+    const d = fakeDeps(doorDb);
+    const out = await h.ends(atTheDoor(path, body, { ...d, deps: { ...d.deps, fetch: h.fetch, models: h.models } }));
+    assert.ok(out, `${path}: the player was still waiting when the function was stopped`);
+    assert.equal(h.since() - begun, DOOR_DEADLINE_MS, path);
+    assert.equal(h.asked() - asked, 1, 'one attempt while the provider hangs');
+    assert.equal(out.res.status, 502);
+    assert.equal(((await out.res.json()) as { error: string }).error, said);
+    const after = d.calls.map((c) => c.fn).slice(d.calls.findIndex((c) => c.fn === 'record_model_call'));
+    assert.deepEqual(after, ['record_model_call', 'record_staff_call', refund], 'the row, the call\'s record, then the refund');
+    const row = d.calls.find((c) => c.fn === 'record_model_call')!.args.payload;
+    assert.deepEqual([row.outcome, row.predicate], ['failed', 'noAnswer']);
+  }
+});
+
+test('staff: a judgment there was no time to ask for is refunded with no call recorded (#2610)', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const unsent = (() => ({ chat: async () => { throw new NotSent(); } })) as unknown as JobDeps['models'];
+  for (const [path, body, refund] of [['/staff', { through: THROUGH, post: POST, reason: 'rude' }, 'refund_report'], ['/staff/appeal', { through: THROUGH, punishment: POST, plea: 'sorry' }, 'refund_appeal']] as const) {
+    const d = fakeDeps(doorDb, { models: unsent });
+    const { res } = await atTheDoor(path, body, d);
+    assert.equal(res.status, 502, path);
+    assert.ok(d.calls.some((c) => c.fn === refund), path);
+    assert.ok(!d.calls.some((c) => c.fn === 'record_staff_call'), path);
   }
 });

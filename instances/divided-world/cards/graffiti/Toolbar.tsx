@@ -34,6 +34,8 @@ export interface ToolbarProps {
   readonly spot: number;
   readonly onSpot: (spot: number) => void;
   readonly meter: Meter;
+  /** Why no drawing can be tagged here now, or null. */
+  readonly shut?: string | null;
   /** The drawing the visible tab makes is not empty: strokes on Spray, a stencil on Stencils. */
   readonly hasDraft: boolean;
   /** There is a stroke to take back. */
@@ -200,8 +202,8 @@ export function Toolbar(p: ToolbarProps) {
     };
   }, []);
 
-  const ready = p.hasDraft && !p.meter.over && !p.busy;
-  const reason = p.busy ? null : !p.hasDraft ? (p.tab === 'stencils' ? 'Choose a stencil first' : 'Draw something first') : p.meter.over ? overWords(p.meter) : null;
+  const ready = !p.shut && p.hasDraft && !p.meter.over && !p.busy;
+  const reason = p.busy ? null : p.shut ? p.shut : !p.hasDraft ? (p.tab === 'stencils' ? 'Choose a stencil first' : 'Draw something first') : p.meter.over ? overWords(p.meter) : null;
   const reasonId = `${id}-reason`;
   const fill = p.meter.most > 0 ? Math.min(100, (p.meter.wall / p.meter.most) * 100) : 0;
   const reach = p.meter.most > 0 ? Math.min(100, (p.meter.after / p.meter.most) * 100) : 0;

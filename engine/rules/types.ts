@@ -79,10 +79,10 @@ export interface PoolSettings {
   /** How many of a thread's newest public posts a pool persona is shown when it writes in it (`chatter`), each cut to `digestExcerptChars`. */
   readonly chatterThreadPosts: number;
   /**
-   * Each trigger's strength: a candidate's score is its trigger's strength times its persona's priority. A whole number, at least 1. `chain` alone may be left
-   * out (the staff loop's design, section 3): the engine's `CHAIN_STRENGTH` stands for it.
+   * Each trigger's strength: a candidate's score is its trigger's strength times its persona's priority. A whole number, at least 1. `mentioned` and `chain` may be left
+   * out (the staff mentions design, section 5; the staff loop's design, section 3): the engine's `MENTIONED_STRENGTH` and `CHAIN_STRENGTH` stand for them.
    */
-  readonly strengths: Readonly<Record<SettingTrigger, number>> & { readonly chain?: number };
+  readonly strengths: Readonly<Record<SettingTrigger, number>> & { readonly mentioned?: number; readonly chain?: number };
   /**
    * The back-off (the staff loop's design, section 1): a persona's reason to quote a post that sits on `d` staff posts in a row is kept with odds `keep` to the
    * power `d` (`keepOdds`). `keep` is above 0 and at most 1; 1 backs nothing off.
@@ -188,6 +188,8 @@ export interface ApologySettings {
   readonly apologyJudgeBatch: number;
   /** The most words of a ruling on an apology; a longer one is trimmed, and the trim recorded. A whole number, at least 1. */
   readonly apologyRulingMaxWords: number;
+  /** The hours an apology waits for a ruling before the tick hands it back. A whole number, 1 to 720; 48 when left out. */
+  readonly apologyStaleHours?: number;
 }
 
 /**
@@ -992,7 +994,7 @@ export interface ClassRules {
 export interface Copy {
   /** The title of a season's Roster Report thread, with `{season}` where the season's number goes (the season's thread, `seasons.turns_thread`). */
   readonly rosterThreadTitle: string;
-  /** The title of a season's Pound thread, with `{season}` (`seasons.pound_thread`); the season's first give-up opens it (0540). Needed before the Pound is lit. */
+  /** The title of a season's Pound thread, with `{season}` (`seasons.pound_thread`); the season's first give-up opens it (0540). Needed once the Pound is open. */
   readonly poundThreadTitle?: string;
   /** The title of a season's Staff Meetings thread, with `{season}` (`seasons.meetings_thread`). Where it is left out, the minutes are not posted (0439). */
   readonly meetingsThreadTitle?: string;

@@ -5,25 +5,31 @@
  * the pickers the selects the form has always had. In the foot, in plain words, what happens to what is given and the date the offer expires; then Cancel and Post offer.
  *
  * Post offer is off, with its reason beside it, while the rules (`offerProblem`) find the offer wrong or the reader already holds the most offers open, and a press on it then asks the database nothing. It is `aria-disabled`, never
- * `disabled`, so focus stays on it and the reason is read with it. A refusal from the database is said under the halves and keeps what was typed; a lost answer says the offer may have been posted.
+ * `disabled`, so focus stays on it and the reason is read with it. A refusal from the database is said under the halves and keeps what was typed.
+ *
+ * A post with no answer is kept (useOnce.ts, the one press plan's Task 6): the dialog says trying again is safe, and the next press asks what came of it first. While it is unanswered the hand stands as it was at the press,
+ * so what was chosen stays on the screen and Post offer stays on, though the cards have left the hand or the book is full. A choice that has changed since a press that landed sends nothing until it is pressed again. What the page
+ * finds by asking on its own is handed to the dialog (`heard`), which finishes as a success does, or says it under the halves.
  */
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from 'react';
 import { RARITIES } from '../../rules/cards.ts';
 import { offerProblem, type GiveLine, type Group, type WantLine } from '../../rules/trades.ts';
 import { ALIGNMENTS } from '../../rules/types.ts';
 import { alignmentTag, playWord, rarityName } from '../cards/faces.ts';
 import { useKayfa } from '../context.tsx';
-import type { OfferPosted } from '../data/api.ts';
+import type { Answer, OfferPosted } from '../data/api.ts';
+import { didNotGo, SAFE_AGAIN, SECOND_OFFER, standing } from '../once-words.ts';
+import { endOf, useOnce, useWaiting, type Earlier } from '../useOnce.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { FormFoot } from '../glass/FormFoot.tsx';
 import { Stepper, notWholeSentence, typedCount } from '../glass/Stepper.tsx';
 import { GlassLink } from '../glass/Link.tsx';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { Overlay } from '../glass/Overlay.tsx';
-import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import { shortDate, shortTime } from '../postbit/dates.ts';
 import { usePlayer } from '../player.tsx';
-import { useHand } from './hand.ts';
+import { useHand, type Hand } from './hand.ts';
 import { ART_WIDTH, ItemArt, packLabels, useTradeNames, type Art } from './names.tsx';
 
 export interface PostOfferProps {
@@ -31,7 +37,12 @@ export interface PostOfferProps {
   readonly open: number;
   readonly openMost: number | null;
   readonly onClose: () => void;
-  readonly onPosted: (posted: OfferPosted) => void;
+  /** The offer is posted. `open` is false where this dialog was closed before the answer came: the page then closes nothing. */
+  readonly onPosted: (posted: OfferPosted, open: boolean) => void;
+  /** An earlier press was found to have landed while nothing was posted: the lists are read again. */
+  readonly onMoved?: () => void;
+  /** Where the page hands what it found of a post by asking on its own; the answer is whether the dialog said it. */
+  readonly heard?: MutableRefObject<((came: Earlier) => boolean) | null>;
   readonly returnFocusTo?: () => HTMLElement | null;
 }
 
@@ -75,10 +86,11 @@ function expiry(endsAt: number, now: number): string {
   return new Date(endsAt).toDateString() === new Date(now).toDateString() ? `at ${shortTime(iso, now)}` : `on ${shortDate(iso)}`;
 }
 
-export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: PostOfferProps) {
+export function PostOffer({ open, openMost, onClose, onPosted, onMoved, heard, returnFocusTo }: PostOfferProps) {
   const { api, instance, ui } = useKayfa();
   const names = useTradeNames();
-  const hand = useHand();
+  const live = useHand();
+  const refusalNames = useRefusalNames();
   const player = usePlayer();
   const id = useId();
   const trading = instance.settings.trading;
@@ -90,6 +102,31 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const once = useRef(false);
+  const press = useOnce();
+  const waiting = useWaiting('offer', 'post');
+  /* The hand as it was at the press, which stands while the press is unanswered. */
+  const [atPress, setAtPress] = useState<Hand | null>(null);
+  /*
+   * What was chosen and is not held anymore, as after an older post that landed: it stays in the tray with none in hand while the dialog is open, so an offer never goes out with
+   * less than what was chosen, and it can be taken off.
+   */
+  const withChosen = (h: Hand): Hand => {
+    if (atPress === null || !h.loaded || h.failed) return h;
+    const had = atPress.holdings;
+    const cards = had.cards.filter((c) => give[`card:${c.card}`] !== undefined && !h.holdings.cards.some((x) => x.card === c.card));
+    const gear = had.gear.filter((g) => give[`gear:${g.gear}`] !== undefined && !h.holdings.gear.some((x) => x.gear === g.gear));
+    const sealed = had.packs.filter((p) => !h.holdings.packs.some((x) => x.id === p.id));
+    if (cards.length + gear.length + sealed.length === 0) return h;
+    return {
+      ...h,
+      holdings: { cards: [...h.holdings.cards, ...cards.map((c) => ({ ...c, count: 0 }))], gear: [...h.holdings.gear, ...gear.map((g) => ({ ...g, count: 0 }))], packs: [...h.holdings.packs, ...sealed] },
+      gearHeld: [...h.gearHeld, ...gear.filter((g) => !h.gearHeld.some((x) => x.gear === g.gear)).map((g) => ({ gear: g.gear, held: 0, free: 0, worn: 0 }))],
+      packs: [...h.packs, ...atPress.packs.filter((p) => sealed.some((x) => x.id === p.pack))],
+    };
+  };
+  const hand = waiting || busy ? atPress ?? live : withChosen(live);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const wantList = useRef<HTMLOListElement>(null);
   const addLine = useRef<HTMLButtonElement>(null);
   /* Where focus goes after a line is removed: the next line's first field, or Add a line where it was the last. */
@@ -128,30 +165,45 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
   /* An arrow key on a picker changes its value a step at a time, so a pick made by the keys is shut with Enter, and one made with the pointer at once. */
   const keyed = useRef(false);
 
-  const giveLines = useMemo<GiveLine[]>(() => [
-    ...hand.holdings.cards.flatMap((c): GiveLine[] => { const n = Math.min(c.count, whole(give[`card:${c.card}`] ?? '')); return n > 0 ? [{ item: 'card', card: c.card, n }] : []; }),
-    ...hand.holdings.gear.flatMap((g): GiveLine[] => { const n = Math.min(g.count, whole(give[`gear:${g.gear}`] ?? '')); return n > 0 ? [{ item: 'gear', gear: g.gear, n }] : []; }),
-    ...hand.holdings.packs.flatMap((p): GiveLine[] => (packs.has(p.id) ? [{ item: 'pack', pack: p.id }] : [])),
-  ], [hand.holdings, give, packs]);
+  /** What a hand makes of what is chosen: the lines to give, and why a count typed cannot go. */
+  const judged = (h: Hand) => {
+    const lines: GiveLine[] = [
+      ...h.holdings.cards.flatMap((c): GiveLine[] => { const n = Math.min(c.count, whole(give[`card:${c.card}`] ?? '')); return n > 0 ? [{ item: 'card', card: c.card, n }] : []; }),
+      ...h.holdings.gear.flatMap((g): GiveLine[] => { const n = Math.min(g.count, whole(give[`gear:${g.gear}`] ?? '')); return n > 0 ? [{ item: 'gear', gear: g.gear, n }] : []; }),
+      ...h.holdings.packs.flatMap((p): GiveLine[] => (packs.has(p.id) ? [{ item: 'pack', pack: p.id }] : [])),
+    ];
+    /* A count above what is held is never changed under the player's hands: it is said, and Post stays off until they change it. A count to give is a whole number from 0: one below it is said, not dropped from the offer without a word. */
+    const over = (): string | null => {
+      const notWhole = (t: string): boolean => typedCount(t) === null;
+      for (const c of h.holdings.cards) { const t = give[`card:${c.card}`] ?? ''; if (notWhole(t)) return notWholeSentence(names.card(c.card), t); }
+      for (const g of h.holdings.gear) { const t = give[`gear:${g.gear}`] ?? ''; if (notWhole(t)) return notWholeSentence(names.gear(g.gear), t); }
+      for (const [i, d] of wants.entries()) if (d.n !== '' && typedCount(d.n) === null) return `For line ${i + 1}, counts are whole numbers from 1; you typed ${d.n}.`;
+      for (const c of h.holdings.cards) if (whole(give[`card:${c.card}`] ?? '') > c.count) return `You typed ${whole(give[`card:${c.card}`] ?? '')} ${names.card(c.card)}, but you hold ${c.count}.`;
+      for (const g of h.holdings.gear) if (whole(give[`gear:${g.gear}`] ?? '') > g.count) return `You typed ${whole(give[`gear:${g.gear}`] ?? '')} ${names.gear(g.gear)}, but only ${g.count} ${g.count === 1 ? 'is' : 'are'} free.`;
+      /* Only one the hand had at the last press: it is still in the tray (`withChosen`), to be taken off. */
+      if (h.loaded && h !== atPress) for (const pack of packs) if (atPress?.holdings.packs.some((p) => p.id === pack) && !live.holdings.packs.some((p) => p.id === pack)) return 'You do not hold that pack.';
+      return null;
+    };
+    return { lines, over: over() };
+  };
+  const { lines: giveLines, over: overProblem } = judged(hand);
   const labels = useMemo(() => packLabels(hand.packs, names.pack), [hand.packs, names]);
-  /* A count above what is held is never changed under the player's hands: it is said, and Post stays off until they change it. */
-  const overProblem = useMemo(() => {
-    /* A count to give is a whole number from 0: one below it is said, not dropped from the offer without a word. */
-    const notWhole = (t: string): boolean => typedCount(t) === null;
-    for (const c of hand.holdings.cards) { const t = give[`card:${c.card}`] ?? ''; if (notWhole(t)) return notWholeSentence(names.card(c.card), t); }
-    for (const g of hand.holdings.gear) { const t = give[`gear:${g.gear}`] ?? ''; if (notWhole(t)) return notWholeSentence(names.gear(g.gear), t); }
-    for (const [i, d] of wants.entries()) if (d.n !== '' && typedCount(d.n) === null) return `For line ${i + 1}, counts are whole numbers from 1; you typed ${d.n}.`;
-    for (const c of hand.holdings.cards) if (whole(give[`card:${c.card}`] ?? '') > c.count) return `You typed ${whole(give[`card:${c.card}`] ?? '')} ${names.card(c.card)}, but you hold ${c.count}.`;
-    for (const g of hand.holdings.gear) if (whole(give[`gear:${g.gear}`] ?? '') > g.count) return `You typed ${whole(give[`gear:${g.gear}`] ?? '')} ${names.gear(g.gear)}, but only ${g.count} ${g.count === 1 ? 'is' : 'are'} free.`;
-    return null;
-  }, [hand.holdings, give, wants, names]);
   const wantLines = useMemo(() => wants.flatMap((d) => { const l = wantOf(d); return l === null ? [] : [l]; }), [wants]);
 
   const atCap = openMost !== null && open >= openMost;
   const capped = atCap ? `You have ${open} of ${openMost} offers open. Withdraw one on the Mine tab, or wait for one to end.` : null;
-  const handReason = hand.failed ? 'What you hold could not be read. Close this and open the composer again.' : !hand.loaded ? 'Looking at what you hold.' : null;
-  const problem = handReason ?? capped ?? overProblem ?? offerProblem(giveLines, wantLines, trading, names.catalog);
+  const unread = (h: Hand): string | null => (h.failed ? 'What you hold could not be read. Close this and open the composer again.' : !h.loaded ? 'Looking at what you hold.' : null);
+  /* A full book does not keep a press that may be there to learn the offer was posted. */
+  const problem = unread(hand) ?? (waiting ? null : capped) ?? overProblem ?? offerProblem(giveLines, wantLines, trading, names.catalog);
   const blocked = problem !== null;
+  /* Why the offer cannot be posted as things stand now, asked after the older presses are; a hand still being read is left to the server. */
+  const nowProblem = () => { const j = judged(withChosen(live)); return live.loaded ? unread(live) ?? capped ?? j.over ?? offerProblem(j.lines, wantLines, trading, names.catalog) : null; };
+  const stands = useRef(nowProblem);
+  stands.current = nowProblem;
+  /* What the player chose, never what the hand holds of it: a post that landed took those cards out of the hand. */
+  const chosenCounts = Object.entries(give).flatMap(([key, typed]) => (whole(typed) > 0 ? [[key, whole(typed)] as const] : [])).sort(([a], [b]) => a.localeCompare(b));
+  const said = JSON.stringify([chosenCounts, [...packs].sort(), wantLines]);
+  const nothingChosen = chosenCounts.length === 0 && packs.size === 0;
 
   const ends = expiry(api.now() + trading.offerHours * 3_600_000, api.now());
   const edit = (i: number, patch: Partial<Draft>) => setWants((was) => was.map((d, j) => (j === i ? { ...d, ...patch } : d)));
@@ -165,18 +217,37 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
     once.current = true;
     setBusy(true);
     setRefusal(null);
-    try {
-      const answer = await player.postOffer(giveLines, wantLines);
-      if (answer.ok) { onPosted(answer.value); return; }
-      setRefusal(answer.uncertain === true ? 'No answer came back, so the offer may have been posted. Look at the Mine tab before you try again.' : answer.error);
-      once.current = false;
-    } catch {
-      setRefusal('That could not be sent. Check your connection and look at the Mine tab before you try again.');
-      once.current = false;
-    } finally {
-      setBusy(false);
-    }
+    setAtPress(hand);
+    const send = (): Promise<Answer<OfferPosted>> => {
+      const why = stands.current();
+      return why === null ? player.postOffer(giveLines, wantLines) : Promise.resolve({ ok: false, error: why });
+    };
+    const end = endOf(await press({ kind: 'offer', about: 'post', said, changed: 'stop', send }));
+    /* Once posted, a press on a dialog still on its way out posts no second one. */
+    once.current = end.how === 'done';
+    setBusy(false);
+    if (end.how === 'done') { onPosted(end.value, mounted.current); return; }
+    if (end.how === 'second') { onMoved?.(); setRefusal(SECOND_OFFER); return; }
+    if (end.how === 'stopped') { setRefusal(SAFE_AGAIN); return; }
+    /* One that waits has its line from `waiting`. */
+    if (end.how !== 'refused') return;
+    setRefusal(end.after ? `${didNotGo('offer')} ${sentence(end.error, refusalNames)}` : end.error);
   };
+
+  /* What the page found with nobody pressing. */
+  const told = useRef<(came: Earlier) => boolean>(() => false);
+  told.current = (came) => {
+    if (came.landed && came.said === said) { once.current = true; onPosted(came.value as OfferPosted, true); return true; }
+    if (nothingChosen) return false;
+    setRefusal(came.landed ? SECOND_OFFER : didNotGo('offer'));
+    return true;
+  };
+  useEffect(() => {
+    if (!heard) return undefined;
+    heard.current = (came) => told.current(came);
+    return () => { heard.current = null; };
+  }, [heard]);
+  const line = standing(refusal, waiting, 'offer') ?? (waiting && !busy ? SAFE_AGAIN : null);
 
   const cardOptions = instance.cards.filter((c) => names.catalog.cards.includes(c.key));
   const artOf = (d: Draft): Art | null => (d.mode === 'group'
@@ -237,10 +308,10 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
                     const key = `gear:${g.gear}`;
                     const name = names.gear(g.gear);
                     return (
-                      <li key={key} className="kb-trade-tile" data-kb-lit={lit(g.free > 0 ? whole(give[key] ?? '') : 0)}>
+                      <li key={key} className="kb-trade-tile" data-kb-lit={lit(whole(give[key] ?? ''))}>
                         <ItemArt of={{ kind: 'gear', key: g.gear }} width={ART_WIDTH.tile} />
                         <span className="kb-trade-tile-name">{name}</span>
-                        {g.free > 0 && <Stepper value={tileCount(key)} onChange={(v) => setGive((x) => ({ ...x, [key]: v }))} min={0} max={g.free} label={name} fewer={`One fewer ${name}`} more={`One more ${name}`} describedBy={`${id}-${key}-held`} />}
+                        {(g.free > 0 || give[key] !== undefined) && <Stepper value={tileCount(key)} onChange={(v) => setGive((x) => ({ ...x, [key]: v }))} min={0} max={g.free} label={name} fewer={`One fewer ${name}`} more={`One more ${name}`} describedBy={`${id}-${key}-held`} />}
                         <span id={`${id}-${key}-held`} className="kb-trade-held">{`${g.free} free`}</span>
                         {g.worn > 0 && <span className="kb-trade-held">{`${g.worn} worn`}</span>}
                         {g.worn > 0 && <GlassLink to={GLASS_NAV.wardrobe} className="kb-trade-dress">Dress-up page</GlassLink>}
@@ -367,7 +438,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
         </div>
 
         {problem !== null && <p id={`${id}-reason`} className="kb-trade-hint">{problem}</p>}
-        {refusal !== null && <RefusalLine className="kb-trade-failure">{refusal}</RefusalLine>}
+        {line !== null && <RefusalLine className="kb-trade-failure">{line}</RefusalLine>}
         <FormFoot line={`What you give leaves your hand now. It comes back if you withdraw the offer, or when it expires ${ends}.`}>
           <GlassButton onClick={onClose}>Cancel</GlassButton>
           <GlassButton kind="primary" busy={busy} aria-disabled={blocked || undefined} aria-describedby={problem !== null ? `${id}-reason` : undefined} onClick={() => void submit()}>Post offer</GlassButton>

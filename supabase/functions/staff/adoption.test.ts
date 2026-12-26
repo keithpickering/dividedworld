@@ -9,7 +9,7 @@ import { instance } from '../_shared/instance.ts';
 import { RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.ts';
-import { AnswerLost, AnswerRejected, LedgerWriteFailed, MAX_RETRIES, models as realModels } from '../_shared/models/index.ts';
+import { AnswerLost, AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, MAX_RETRIES, models as realModels, NotSent } from '../_shared/models/index.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
 import type { ChatRequest, Models } from '../../../engine/system/model.ts';
@@ -95,17 +95,16 @@ function setup(w: World = {}, answer: (n: number) => unknown = () => ({ placemen
     calls,
     chats,
     files,
-    run: (asked: Models = models) => runAdoptions(db, asked, tuned, SLOT, 'dev'),
+    run: (asked: Models = models) => runAdoptions(db, asked, tuned, SLOT),
     /** The run on a clock of the test's, begun at 0. */
-    timed: (clock: () => number) => runAdoptions(db, models, tuned, SLOT, 'dev', clock, 0),
-    after: () => runAdoptionsAfterFilings(db, models, tuned, SLOT, 'dev'),
+    timed: (clock: () => number) => runAdoptions(db, models, tuned, SLOT, clock, 0),
+    after: () => runAdoptionsAfterFilings(db, models, tuned, SLOT),
     fns: () => calls.map((c) => c.fn),
     of: (fn: string) => calls.filter((c) => c.fn === fn).map((c) => c.args),
   };
 }
 const filesOf = (out: Awaited<ReturnType<typeof runAdoptions>>) => {
-  assert.notEqual(out.status, 'dark');
-  return (out as Exclude<typeof out, { status: 'dark' }>).files;
+  return out.files;
 };
 const brief = (out: Awaited<ReturnType<typeof runAdoptions>>) => filesOf(out).map((f) => [f.verdict, f.calls]);
 
@@ -285,7 +284,7 @@ test('a record that fails leaves the file waiting with its call counted, and the
 });
 
 test('the files after the run\'s time is spent wait, with nothing of them read and no call', async () => {
-  let now = RUN_BUDGET_MS;
+  let now = RUN_BUDGET_MS - CALL_ROOM_MS;
   const d = setup({ files: 3 }, () => { now++; return { placement: '2', line: 'Stamped.' }; });
   const out = await d.timed(() => now);
   assert.deepEqual(brief(out), [['placed', 1], ['waits', 0], ['waits', 0]]);
@@ -320,7 +319,7 @@ test('no due file reads nothing more; a run asks for FILES_PER_RUN', async () =>
 
 test('a slot that is not a time is refused', async () => {
   const d = setup();
-  await assert.rejects(runAdoptions({ rpc: async () => { throw new Error('read'); } }, {} as Models, instance, 'soon', 'dev'), /slot is not a time/);
+  await assert.rejects(runAdoptions({ rpc: async () => { throw new Error('read'); } }, {} as Models, instance, 'soon'), /slot is not a time/);
   assert.equal(d.calls.length, 0);
 });
 
@@ -328,4 +327,11 @@ test('after the filings, a failure is answered failed, unless it stops the run',
   assert.deepEqual(await setup({ fails: { files_due: new DatabaseError('files_due: busy', '55P03', 500) } }).after(), { status: 'failed' });
   await assert.rejects(setup({ fails: { files_due: new TransportError('no answer') } }).after(), TransportError);
   assert.equal((await setup().after()).status, 'ok');
+});
+
+test('a call the model layer did not send leaves the file waiting, with no call counted or recorded (#2602)', async () => {
+  const d = setup({ files: 2 }, () => new NotSent());
+  const out = await d.run();
+  assert.deepEqual(filesOf(out).map((f) => [f.verdict, f.calls, f.why]), [['waits', 0, 'the run\'s time was spent'], ['waits', 0, 'the run\'s time was spent']]);
+  assert.deepEqual([...d.of('record_staff_call'), ...d.of('close_file')], []);
 });

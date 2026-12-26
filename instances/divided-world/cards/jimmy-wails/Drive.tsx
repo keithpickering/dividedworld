@@ -8,14 +8,16 @@
  *   their own post sees the buttons too (giving to oneself is allowed, and the overhead makes it cost).
  * - **What arrives.** "0.18 reaches {author} after 25% overhead", for the amount last pointed at or focused (the first until then),
  *   computed with `giftSplit`, the split the database makes. The author's character name is public.
- * - **The result** of a gift goes to a polite live region, and a refusal shows the database's own words there.
+ * - **The result** of a gift goes to a polite live region, and a refusal shows the database's own words there. A gift with no answer says trying again is
+ *   safe, and stays pressable on a short wallet or a closed drive, since the press asks after it first; what the page finds by itself is said there too.
  * - **Closed, in the ORIGIN box, or in a moment:** no buttons. A closed drive says "This drive has ended. It raised 4.20 in 11 gifts." and keeps its wall.
  *   A moment's drive (`then`) is handed closed to take no gift, and may well be open today, so it says only "Raised 4.20 in 11 gifts".
  */
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { giftSplit } from '../../../../engine/rules/cards.ts';
 import type { Drive as DriveOf, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { figure } from '../../../../engine/ui/characters/format.ts';
+import { SAFE_AGAIN } from '../../../../engine/ui/once-words.ts';
 
 export interface DriveProps {
   readonly drive: DriveOf;
@@ -31,6 +33,7 @@ export interface DriveProps {
   readonly then?: boolean;
   readonly wallet: EffectProps['wallet'];
   readonly give: EffectProps['give'];
+  readonly giftLines?: EffectProps['giftLines'];
   readonly moreGifts: EffectProps['moreGifts'];
   readonly nameOf: EffectProps['nameOf'];
 }
@@ -40,22 +43,36 @@ export const raisedWords = (total: number, count: number): string => `${figure(t
 
 type Result = { readonly refused: boolean; readonly text: string };
 
-export function Drive({ drive, author, amounts, overhead, buttons, then = false, wallet, give, moreGifts, nameOf }: DriveProps) {
+export function Drive({ drive, author, amounts, overhead, buttons, then = false, wallet, give, giftLines, moreGifts, nameOf }: DriveProps) {
   const id = useId();
   const [pointed, setPointed] = useState(0);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [paging, setPaging] = useState(false);
+  /* A result is one account's: it goes when the account does. */
+  const account = giftLines?.account;
+  const [saidFor, setSaidFor] = useState(account);
+  if (saidFor !== account) {
+    setSaidFor(account);
+    setResult(null);
+    setBusy(false);
+  }
+  const draws = giftLines?.draws;
+  useEffect(() => draws?.(drive.id), [draws, drive.id]);
+  const waiting = giftLines?.waiting(drive.id) ?? false;
 
   const press = async (amount: number) => {
     if (busy) return;
     setBusy(true);
     setResult(null);
+    giftLines?.clear(drive.id);
     const answer = await give(drive.id, amount);
     setBusy(false);
-    setResult(answer.ok
-      ? { refused: false, text: `You gave ${figure(amount)} Aura. ${figure(giftSplit(amount, overhead).arrives)} reached ${author}. You have ${figure(answer.value.balance)} Aura left.` }
-      : { refused: true, text: answer.error });
+    if (answer === null) return;
+    if (!answer.ok) { setResult({ refused: true, text: answer.error }); return; }
+    const { balance } = answer.value;
+    const left = balance === null ? '' : ` You have ${figure(balance)} Aura left.`;
+    setResult({ refused: false, text: `You gave ${figure(amount)} Aura. ${figure(giftSplit(amount, overhead).arrives)} reached ${author}.${left}` });
   };
 
   const more = async () => {
@@ -64,7 +81,10 @@ export function Drive({ drive, author, amounts, overhead, buttons, then = false,
     setPaging(false);
   };
 
-  const showing = drive.open && buttons;
+  const showing = buttons && (drive.open || waiting);
+  const news = giftLines?.news(drive.id) ?? null;
+  /* What the page found outdates the press's own words; a gift still unanswered says so after this screen was closed, or the page reloaded. */
+  const line: Result | null = news !== null ? { refused: false, text: news } : result ?? (waiting && !busy ? { refused: true, text: SAFE_AGAIN } : null);
   const shown = amounts[pointed] ?? amounts[0] ?? 0;
   const unseen = Math.max(0, drive.count - drive.gifts.length);
 
@@ -78,7 +98,7 @@ export function Drive({ drive, author, amounts, overhead, buttons, then = false,
           <div className="dw-jw-give" role="group" aria-label="Give to this drive">
             {amounts.map((amount, i) => {
               const short = wallet !== null && amount > wallet.balance;
-              const why = wallet === null ? 'Giving is unavailable until your Aura balance shows.' : short ? `You have ${figure(wallet.balance)} Aura, which is not enough for this.` : null;
+              const why = waiting ? null : wallet === null ? 'Giving is unavailable until your Aura balance shows.' : short ? `You have ${figure(wallet.balance)} Aura, which is not enough for this.` : null;
               const note = `${id}-why-${i}`;
               return (
                 <span key={amount} className="dw-jw-amount">
@@ -96,7 +116,7 @@ export function Drive({ drive, author, amounts, overhead, buttons, then = false,
           <p className="dw-jw-split">{figure(giftSplit(shown, overhead).arrives)} reaches {author} after {overhead}% overhead</p>
         </>
       ) : null}
-      <div className="dw-jw-result" role="status" aria-live="polite" data-refused={result?.refused ? 'true' : undefined}>{result?.text ?? ''}</div>
+      <div className="dw-jw-result" role="status" aria-live="polite" data-refused={line?.refused ? 'true' : undefined}>{line?.text ?? ''}</div>
       {drive.gifts.length > 0 ? (
         <ul className="dw-jw-wall" aria-label="Donors, latest first">
           {drive.gifts.map((g) => (

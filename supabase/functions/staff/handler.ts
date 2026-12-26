@@ -11,7 +11,7 @@
  * The database client does not repeat a write after a failure that may have followed its commit (`safeToRepeat`). Of this run's writes the ledger's row and the call's
  * record are not idempotent (`record_staff_call` and `record_patrol_call` number each call they are sent, and `claim_patrol` hands out the next patrol each time it is asked): `file_visit` finds a visit already ended and `apply_mod_move` finds the move of its cause, so a repeat of either writes nothing a second time and is sent again.
  */
-import { runFilings } from './core.ts';
+import { RUN_BUDGET_MS, runFilings } from './core.ts';
 import { runQuizzes } from './quiz.ts';
 import { runConcessions } from './concession.ts';
 import { runPatrolsAfterFilings } from './patrol.ts';
@@ -19,15 +19,14 @@ import { runApologiesAfterFilings } from './apology.ts';
 import { runOwedLinesAfterFilings } from './owed.ts';
 import { runBanEntriesAfterFilings } from './banlist.ts';
 import { runAdoptionsAfterFilings } from './adoption.ts';
-import { WHERE } from '../_shared/where.ts';
 import { appealDoor } from './appeal.ts';
+import { DOOR_DEADLINE_MS } from './door.ts';
 import { reportDoor } from './report.ts';
 import { chooseInstance } from '../_shared/instance.ts';
 import { postgrest } from '../_shared/rpc.ts';
 import { environment, fromTheService, json, notTheService } from '../_shared/serve.ts';
-import { ledgerWriter } from '../_shared/models/ledger.ts';
+import { modelsUntil } from '../_shared/models/until.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { JobDeps } from '../_shared/handler.ts';
 import { asJob } from '../_shared/job.ts';
 
@@ -36,6 +35,8 @@ const WRITES = new Set(['record_model_call', 'record_staff_call', 'record_patrol
 
 export const handle = asJob('kayfabb-staff', async (request: Request, deps: JobDeps): Promise<Response> => {
   const env = environment(deps.env);
+  // One clock for the whole invocation: a door's judgment and every job of the run share its time.
+  const begun = Date.now();
   if (!fromTheService(request, env.jobs)) {
     // Not the service: a player's report or appeal, with the player's session, by the path (`/staff/appeal`; anything else is a report). Nothing is read as the service until
     // open_report or open_appeal, as the player, has taken it (report.ts, appeal.ts, both through door.ts).
@@ -49,7 +50,7 @@ export const handle = asJob('kayfabb-staff', async (request: Request, deps: JobD
       }),
       models: async (service) => {
         const { settings } = await withDatabaseSettings(chooseInstance(deps.env('KAYFABB_PROFILE')), service);
-        return deps.models(deps.env, ledgerWriter(service), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, fetch: deps.fetch });
+        return modelsUntil(begun + DOOR_DEADLINE_MS, deps, service, settings);
       },
     });
   }
@@ -57,29 +58,28 @@ export const handle = asJob('kayfabb-staff', async (request: Request, deps: JobD
   // The schedule sends the minute it fired; a call without one is refused rather than guessed.
   if (typeof body.slot !== 'string' || Number.isNaN(Date.parse(body.slot))) return json(400, { error: 'slot: the scheduled minute, as a time' });
   const slot = body.slot;
-  // One clock for the whole invocation: the filings and the patrols share the run's time.
-  const begun = Date.now();
   try {
     const db = deps.db(env, { safeToRepeat: (fn) => !WRITES.has(fn) });
     const instance = chooseInstance(deps.env('KAYFABB_PROFILE'));
     // The tiers are the instance's `modelTiers` setting as the database holds it now; the model adapter names no model of its own.
     const { settings } = await withDatabaseSettings(instance, db);
-    const modelsNow = deps.models(deps.env, ledgerWriter(db), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, fetch: deps.fetch });
+    // One deadline for every duty's calls, so a provider that never answers costs the run its model time and no more: the ledger row and the later jobs come after it (#2602).
+    const modelsNow = modelsUntil(begun + RUN_BUDGET_MS, deps, db, settings);
     // The questions waited on by characters at a visit, before the filings and on their own terms: a question is wanted sooner than a filing line (quiz.ts).
-    const quizzes = await runQuizzes(db, modelsNow, instance, slot);
+    const quizzes = await runQuizzes(db, modelsNow, instance, slot, Date.now, begun);
     if (quizzes.quizzes.some((q) => q.status === 'left' || q.why !== undefined || q.trims.length > 0)) console.warn('quizzes from the bank, left, or trimmed', slot, JSON.stringify(quizzes.quizzes.filter((q) => q.status === 'left' || q.why !== undefined || q.trims.length > 0)));
     // The concessions of the talk-downs (a quiz answered, a bribe, a distraction), after the questions and before the filings, on their own terms (concession.ts).
-    const concessions = await runConcessions(db, modelsNow, instance, slot);
+    const concessions = await runConcessions(db, modelsNow, instance, slot, Date.now, begun);
     if (concessions.concessions.some((c) => c.status !== 'posted' || c.trims.length > 0)) console.warn('concessions not posted, or trimmed', slot, JSON.stringify(concessions.concessions.filter((c) => c.status !== 'posted' || c.trims.length > 0)));
-    const outcome = await runFilings(db, modelsNow, instance, slot);
+    const outcome = await runFilings(db, modelsNow, instance, slot, Date.now, begun);
     // The bans' entries in the Banlist, after the filings (a filing that bans in this run owes its entry by now) and on their own: an entry's failure costs the filings nothing, and the tick's grace posts the stock (banlist.ts).
-    const banEntries = await runBanEntriesAfterFilings(db, modelsNow, instance, slot);
+    const banEntries = await runBanEntriesAfterFilings(db, modelsNow, instance, slot, Date.now, begun);
     if (banEntries.status === 'ok') {
       const odd = banEntries.entries.filter((b) => b.source !== 'model' || b.status !== 'posted' || b.trims.length > 0);
       if (odd.length) console.warn('ban entries from stock, left, or trimmed', slot, JSON.stringify(odd));
     }
-    // The Pound's due files, after the ban entries and on their own: a ruling's failure costs the filings nothing (a ledger failure is rethrown, as theirs is). Dark until the Pound opens (adoption.ts).
-    const adoptions = await runAdoptionsAfterFilings(db, modelsNow, instance, slot, WHERE, Date.now, begun);
+    // The Pound's due files, after the ban entries and on their own: a ruling's failure costs the filings nothing (a ledger failure is rethrown, as theirs is).
+    const adoptions = await runAdoptionsAfterFilings(db, modelsNow, instance, slot, Date.now, begun);
     if (adoptions.status === 'ok' || adoptions.status === 'off') {
       const odd = adoptions.files.filter((f) => f.verdict === 'failed' || f.verdict === 'waits');
       if (odd.length) console.warn('adoption files failed or left waiting', slot, JSON.stringify(odd));
@@ -87,16 +87,16 @@ export const handle = asJob('kayfabb-staff', async (request: Request, deps: JobD
     // The patrols due, after the filings and on their own: a patrol's failure costs the filings nothing, and a filing run's failure is thrown before any patrol is claimed.
     const patrols = await runPatrolsAfterFilings(db, modelsNow, instance, Date.now, begun, slot);
     // The apologies waiting for their judge, after the patrols and on their own: an apology's failure costs the filings nothing (a ledger failure is rethrown, as theirs is).
-    const apologies = await runApologiesAfterFilings(db, modelsNow, instance, slot);
+    const apologies = await runApologiesAfterFilings(db, modelsNow, instance, slot, Date.now, begun);
     if (apologies.status === 'ok') {
-      const odd = apologies.apologies.filter((a) => a.status === 'returned' || a.trims.length > 0);
-      if (odd.length) console.warn('apologies returned or trimmed', slot, JSON.stringify(odd));
+      const odd = apologies.apologies.filter((a) => a.status === 'returned' || a.status === 'waits' || a.trims.length > 0);
+      if (odd.length) console.warn('apologies returned, left or trimmed', slot, JSON.stringify(odd));
     }
     // The lines owed for acts that have happened, after the apologies and on their own: a line's failure costs the filings nothing (a ledger failure is rethrown, as theirs is).
-    const owed = await runOwedLinesAfterFilings(db, modelsNow, instance, slot);
+    const owed = await runOwedLinesAfterFilings(db, modelsNow, instance, slot, Date.now, begun);
     if (owed.status === 'ok') {
       const odd = owed.lines.filter((l) => l.status !== 'voiced' || l.trims.length > 0);
-      if (odd.length) console.warn('owed lines paid from stock, failed or trimmed', slot, JSON.stringify(odd));
+      if (odd.length) console.warn('owed lines paid from stock, left, failed or trimmed', slot, JSON.stringify(odd));
     }
     if (patrols.status === 'ok') {
       const odd = patrols.patrols.filter((p) => p.status !== 'judged' || p.trims.length > 0 || p.dropped.length > 0 || p.capped > 0);

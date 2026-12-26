@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { STORY_FACES } from '../engine/ui/story-faces.ts';
 import type { Fake } from '../engine/ui/data/fake.ts';
 import type { Demo } from '../web/src/demo.ts';
 import { loadFaces } from './fonts.ts';
@@ -38,6 +39,34 @@ export interface Screen extends Probe {
 }
 
 /**
+ * The demo world has nobody in the Pound: another player gives up three characters (a file open, one with no file, one with a long name and tagline), and the reader, out and back in, reads the page
+ * again with them on it.
+ */
+async function waitingInThePound(page: Page) {
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  await page.evaluate(async (face) => {
+    const w = globalThis as E2eWindow;
+    /* The page reads its own clock, so the fake's is brought up to it: the file below is open, not closed months ago. */
+    w.__kbFake.clock.advance(Math.max(0, Date.now() - w.__kbFake.clock.now()));
+    const giver = w.__kbFake.seed.account('pound-giver');
+    const writer = w.__kbFake.seed.account('pound-writer');
+    w.__kbFake.seed.wallet(writer, 500);
+    const ids = ['Spritey', 'Gloomba', 'Wigglerwigglerwigglerwiggler'].map((name) => w.__kbFake.seed.character(giver, name, 'face'));
+    w.__kbFake.signInAs(giver);
+    await w.__kbFake.setProfile(ids[2]!, 'Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '', 'default');
+    for (const id of ids) await w.__kbFake.giveUp(id);
+    /* One with a picture, the others with their first letters. */
+    w.__kbFake.seed.avatar(ids[0]!, { square: face });
+    w.__kbFake.signInAs(writer);
+    await w.__kbFake.writeLetter(ids[0]!, 'heel', 'I would look after it.');
+    w.__kbFake.signInAs(null);
+  }, STORY_FACES.green);
+  await expect(page.getByRole('main').getByRole('link', { name: 'Sign in' })).toBeVisible();
+  await page.evaluate(() => { const w = globalThis as E2eWindow; w.__kbFake.signInAs(w.__kbDemo.me); });
+  await expect(page.getByRole('link', { name: 'Spritey' })).toBeVisible();
+}
+
+/**
  * Every glass page: the routes web/src/App.tsx's GLASS map draws on the glass, each read in full
  * (Invites is Settings › Account, where /invites now opens). The HUD is glass on every board page:
  * it is read on the Main board's moment, where it holds the most, signed out, and with a wallet
@@ -59,6 +88,8 @@ export const PAGES: readonly Screen[] = [
   { name: 'The wardrobe', board: '2026-11-04-cosmetics/02-dressup', path: '/wardrobe' },
   { name: 'The Vending Machine', board: '07-vending', path: '/vending' },
   { name: 'The Trading Post', board: { none: 'plain glass on the page recipe: no board draws it, and the plan has the owner check it by eye' }, path: '/trading' },
+  /* The Pound, with characters waiting (the Pound plan, Task 14): a file open, and names long enough to wrap. */
+  { name: 'The Pound', board: { none: 'plain glass on the page recipe: no board draws it, and the plan has the owner check it by eye' }, path: '/pound', then: waitingInThePound },
   { name: 'The hand, open', board: '05-cards', path: '/b/general', then: async (page) => { await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click(); } },
   /* The armed card, with its floating tag where the layout keeps the hand open to show it. */
   {
@@ -154,6 +185,17 @@ export const OVERLAYS: readonly Screen[] = [
       await expect(page.getByRole('dialog', { name: 'Whoops!' })).toBeVisible();
     },
   },
+  /* Kept at the end: e2e/light.spec.ts opens the first overlay as the React picker. */
+  {
+    name: 'The letter form, from the Pound',
+    board: { none: 'plain glass on the dialog\'s recipe: no board draws it, and the plan has the owner check it by eye' },
+    path: '/pound',
+    then: async (page) => {
+      await waitingInThePound(page);
+      await page.getByRole('button', { name: 'Write a letter for Spritey' }).click();
+      await expect(page.getByRole('dialog', { name: 'A letter for Spritey' })).toBeVisible();
+    },
+  },
 ];
 
 /**
@@ -206,6 +248,8 @@ export const BAND_STORIES: readonly Screen[] = [
   bandStory('The debut band, before a reply, under high contrast, in its story', 'debut-reply-high-contrast'),
   bandStory('The debut band, before a thread\'s opening post, in its story', 'debut-opening'),
   bandStory('The debut band, with a reveal and a Turn, in its story', 'debut-mixed'),
+  /* A first debut and an adopted character's re-debut on one page (docs/plans/2026-12-21-the-pound-re-debut-plan.md, Task 2). */
+  bandStory('The debut band and a re-debut, in its story', 'redebut-mixed'),
 ];
 /** The move band's stories (engine/ui/thread/MoveBand.board.stories.tsx): a move's thread in force, after each ending and a keep, and a bundle of three; it has no design board but the plan's pictures. */
 const moveStory = (name: string, story: string): Screen => ({ name, board: { none: 'the move band has no design board; the plan\'s pictures, and the glass text, layout and accessibility checks, hold it' }, path: `/?fixture=boards&story=boards-31-move-band--${story}` });

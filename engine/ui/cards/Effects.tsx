@@ -38,7 +38,10 @@
 import { createPortal } from 'react-dom';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
-import type { Act, DriveGifts, EffectState, Id, KayfaApi, PlayAbove, PlayMoment, SurfaceAct, SurfaceThen } from '../data/api.ts';
+import { useGifts } from './gifts.tsx';
+import type { Act, DriveGifts, EffectState, Id, KayfaApi, PlayAbove, PlayMoment, SurfaceAct, SurfaceThen, SurfaceWritten } from '../data/api.ts';
+import { useHeard, useOnce, useWaitingOn } from '../useOnce.ts';
+import { didNotGo, SAFE_AGAIN, SECOND_DRAWING, wentThrough } from '../once-words.ts';
 import { usePlayer } from '../player.tsx';
 import { useWarmSounds } from '../audio/sound.ts';
 import { usePlay, type Composing, type PlayControls } from './play.tsx';
@@ -50,7 +53,7 @@ import { SAMPLE, useReleaseEffect, useRewoundRelease } from './release.ts';
 import { PRESENT_BACK, PRESENT_LABEL } from './lens-words.ts';
 import { MomentFrame, MomentView, useShownMoment, useShownPresent } from './Moment.tsx';
 import { backoff, REPEAT_TRIES, tailStore, useTails } from './tails.ts';
-import { driveStore, drivesOfPlays, giftOf, useDriveGifts, type Gifts, type PlayedDrive } from './drives.ts';
+import { driveStore, drivesOfPlays, useDriveGifts, type Gifts, type PlayedDrive } from './drives.ts';
 import { currentVersion, resolveWritten, versionAt, versionsOf } from './written.ts';
 import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playedBy, playOf, playsFallingOn, readSurface, rewindStandIn, shownPlays, TIMER_MOST, useAt, useNearWalls, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
 import { useBrought, useBroughtPiece, useBroughtStore, type BroughtStore } from './brought.ts';
@@ -241,12 +244,35 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     if (!near) { near = () => { if (!staged && plays.wantSurface(play)) void readSurface(api, plays, play); }; nears.current.set(play, near); }
     return near;
   };
-  const draw = useCallback<NonNullable<EffectProps['surface']>['draw']>(async (play, as, input) => {
+  /* A drawing that got no answer is asked after before another goes (useOnce.ts): the wall is read again wherever one is found to have landed. */
+  const once = useOnce();
+  /* What the page found came of a drawing, until the next one is pressed: one account's, and another never reads it. */
+  const [drawNews, setDrawNews] = useState<ReadonlyMap<Id, { readonly account: Id | null; readonly text: string }>>(new Map());
+  const draw = useCallback<NonNullable<EffectProps['surface']>['draw']>(async (play, as, input, says) => {
     if (staged) return { ok: false, error: SAMPLE };
-    const drawn = await api.draw(play, as, input);
+    /* A wall that takes nothing now is only asked about. */
+    const full = () => {
+      const on = plays.get(post.id);
+      const of = on.plays.find((p) => p.id === play);
+      const rules = instance.cards.find((c) => c.key === of?.card)?.surface;
+      if (of?.reversed) return 'An admin ended that card.';
+      return rules && (on.surfaces[play]?.covered ?? 0) >= surfaceMost(of!.card, rules.limitKey, instance.settings) ? 'The wall is full.' : null;
+    };
+    const why = full();
+    setDrawNews((was) => (was.has(play) ? new Map([...was].filter(([id]) => id !== play)) : was));
+    const pressed = await once({ kind: drawingOn(play), about: play, said: JSON.stringify([as, says ?? input]), changed: 'stop', blocked: why !== null, send: () => api.draw(play, as, input) });
+    if (pressed.how === 'gone') return { ok: false, error: '' };
+    if (pressed.how === 'second') {
+      void readSurface(api, plays, play);
+      return { ok: false, error: SECOND_DRAWING };
+    }
+    if (pressed.how === 'nothing') return { ok: false, error: `${didNotGo('drawing')} ${why}` };
+    if (pressed.how === 'stopped') return pressed.answer.uncertain ? { ok: false, error: SAFE_AGAIN, uncertain: true } : pressed.answer;
+    const drawn = pressed.how === 'landed' ? { ok: true as const, value: pressed.value } : pressed.answer;
     if (drawn.ok) afterSurface(plays, api, play, drawn.value.covered, drawn.value.live);
+    else if (pressed.how === 'answered' && pressed.kept !== null) return { ok: false, error: SAFE_AGAIN, uncertain: true };
     return drawn;
-  }, [api, plays, staged]);
+  }, [api, instance, once, plays, post.id, staged]);
   const wash = useCallback<NonNullable<EffectProps['surface']>['wash']>(async (play, input) => {
     if (staged) return { ok: false, error: SAMPLE };
     if (!author) return { ok: false, error: NOT_AUTHOR };
@@ -254,6 +280,10 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     if (washed.ok) afterSurface(plays, api, play, washed.value.covered, washed.value.live);
     return washed;
   }, [api, author, plays, staged]);
+  /* The walls here with a drawing nobody knows the end of: what draw mode says of it outlasts the screen, and a reload. */
+  const walls = here.plays.filter((p) => instance.cards.find((c) => c.key === p.card)?.surface !== undefined);
+  const tellDrawing = (play: Id, text: string) => setDrawNews((was) => new Map(was).set(play, { account: session.account, text }));
+  const drawingsWaiting = useWaitingOn(walls.map((p) => ({ kind: drawingOn(p.id), about: p.id }))).map((k) => k.about);
   const surfaceOf = (key: string, mine: readonly CardPlay[], of: PostPlays): EffectProps['surface'] => {
     const rules = instance.cards.find((c) => c.key === key);
     /* A surface card has a stack of 1 (engine/rules/instance.ts refuses otherwise), so one play per post: the first is the only. */
@@ -263,10 +293,12 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     const acts: readonly SurfaceAct[] | null = held?.acts ?? null;
     const covered = held?.covered ?? 0;
     const most = surfaceMost(key, rules.surface.limitKey, instance.settings);
-    const stamp = `${covered}|${most}|${acts === null ? 'unread' : `read:${acts.map((a) => `${a.id}:${a.share ?? ''}`).join(',')}`}`;
+    const news = drawNews.get(play.id);
+    const line = drawingsWaiting.includes(play.id) ? SAFE_AGAIN : news !== undefined && news.account === session.account ? news.text : null;
+    const stamp = `${line}|${covered}|${most}|${acts === null ? 'unread' : `read:${acts.map((a) => `${a.id}:${a.share ?? ''}`).join(',')}`}`;
     const was = faces.current.get(play.id);
     if (was && was.key === stamp && was.face.draw === draw && was.face.wash === wash) return was.face;
-    const face = { covered, most, acts, near: nearOf(play.id), draw, wash };
+    const face = { covered, most, acts, near: nearOf(play.id), draw, wash, line };
     faces.current.set(play.id, { key: stamp, face });
     return face;
   };
@@ -278,18 +310,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     return saved;
   }, [api, author, plays, staged]);
   const release = useReleaseEffect(plays);
-  const give = useCallback<EffectProps['give']>(async (drive, amount) => {
-    if (staged) return { ok: false, error: SAMPLE };
-    if (!hudCharacter) return { ok: false, error: 'choose a character to give as' };
-    const given = await api.donate(hudCharacter.id, drive, amount);
-    if (given.ok) {
-      /* The answer shows the gift at once; the same gift heard on the channel is the same gift (drives.ts keeps each by its id). */
-      const gift = giftOf(given.value.act);
-      if (gift) driveStore(api).add(gift.drive, gift.gift);
-      void refresh();
-    }
-    return given;
-  }, [api, hudCharacter, refresh, staged]);
+  const { give, lines: giftLines, hearing } = useGifts(played, staged);
   const moreGifts = useCallback<EffectProps['moreGifts']>((drive) => driveStore(api).more(drive), [api]);
   /* The layers above the post, each its own reach's plays still live, redrawn at the soonest end (useUntil). */
   const above = [
@@ -346,7 +367,8 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const plain = (inner: ReactNode) => (composing && Compose && bodyEl ? <CoversCtx.Provider value={covering}><WordsIn el={bodyEl} covers={covering} settles={settles} seat={seat}>{inner}</WordsIn></CoversCtx.Provider> : <CoversCtx.Provider value={covering}><WordsBox covers={covering} settles={settles} seat={seat}>{inner}</WordsBox></CoversCtx.Provider>);
   /* The post's landing host (Landing.tsx) is the last sibling on every path, in the same place, so a path changing (a first play arriving) moves neither it nor the words: a fragment's children are placed by position, and `filled` is an array that is empty where a path draws no fills. */
   const landing = <Landing key="landing" plays={plays} post={post} board={board} seat={seat} settles={settles} />;
-  if (layers.every((l) => l.acting.length === 0) && pastPlays.length === 0 && !momentAct && !presenting) return <>{slot(plain(words))}{NO_FILLS}{landing}</>;
+  const wallPress = walls.map((p) => <WallPress key={p.id} play={p.id} plays={plays} tell={tellDrawing} />);
+  if (layers.every((l) => l.acting.length === 0) && pastPlays.length === 0 && !momentAct && !presenting) return <>{slot(plain(words))}{NO_FILLS}{landing}{wallPress}</>;
   /* Each layer's cards in the order each was first played there; `nestOrder` says the order they nest in. */
   const firsts = layers.flatMap((l) => [...new Set(l.acting.map((p) => p.card))].map((key): Wrap => ({ reach: l.reach, key, mine: l.acting.filter((p) => p.card === key), of: l.of })));
   /* The picture's wraps go inside the live post's and outside every layer above it, so a card played since lies over what stood then. */
@@ -405,7 +427,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
           {...(redrawn && card.redraws !== true ? { redrawn: true as const } : {})}
           {...(kept ? { kept: true as const } : {})} written={writtenOf(written, mine, writing)} {...(drawn !== null && reach === 'post' ? { version: drawn } : {})}
           save={reach === 'post' ? save : beyondSave} release={release} nameOf={nameOf}
-          give={give} moreGifts={moreGifts} wallet={wallet}
+          give={give} {...(giftLines ? { giftLines } : {})} moreGifts={moreGifts} wallet={wallet}
           {...(reach === 'post' && driving.has(key) ? { drives: drivesOf(played, key, gifts, at) } : {})}
           reader={readerOf(mine)}
           {...row.props(card, reach)}
@@ -433,7 +455,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     const shown = (
       <MomentFrame play={rewindPlay} read="read" label={PRESENT_LABEL} backLabel={PRESENT_BACK} back={() => lens.showPresent(null)} bare named={[]} unrecorded={false}>{inner}</MomentFrame>
     );
-    return <>{slot(wrapIn(wrapIn(shown, takeovers, 0), covers, takeovers.length))}{NO_FILLS}{landing}</>;
+    return <>{slot(wrapIn(wrapIn(shown, takeovers, 0), covers, takeovers.length))}{NO_FILLS}{landing}{wallPress}{hearing}</>;
   }
   if (momentAct && bodyOf) {
     const shown = (
@@ -445,12 +467,12 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     /* A card that fills the row is drawn by the moment's own row (`MomentEffects`, in the row's layer), so the live post's is not drawn around the moment as well. A takeover of a rewind's picture stays around it, as a live one does, and holds whoever it held. */
     const unfilled = (list: readonly Wrap[]) => list.filter((w) => { const c = ui.cards.find((x) => x.key === w.key); if (w.past) return c?.takeover === true; return c === undefined || !row.fills(c, w.reach); });
     const [over, under] = [unfilled(takeovers), unfilled(covers)];
-    return <>{slot(wrapIn(wrapIn(shown, over, 0), under, over.length))}{NO_FILLS}{landing}</>;
+    return <>{slot(wrapIn(wrapIn(shown, over, 0), under, over.length))}{NO_FILLS}{landing}{wallPress}</>;
   }
   /* The effects of the cards that write wrap the words first, so a tail is their next sibling under every other card; a compose's body holds both. */
   const inner = redraws.length + within.length;
   const wrapped = wrapIn(wrapIn(wrapIn(plain(wrapIn(wrapIn(words, redraws, 0), within, redraws.length)), rest, inner), takeovers, inner + rest.length), covers, inner + rest.length + takeovers.length, true);
-  return <>{slot(wrapped)}{filled}{landing}</>;
+  return <>{slot(wrapped)}{filled}{landing}{wallPress}{hearing}</>;
 }
 
 /**
@@ -541,7 +563,7 @@ function ComposeSlot({ composing, Compose, post, play, body, children }: {
   }, [play, composing]);
   return (
     <div className="kb-compose-slot">
-      <Compose post={post} box={box} under={body} submit={play.submitCompose} cancel={play.cancelCompose} hold={play.holdCompose} ready={play.composeReady}>{children}</Compose>
+      <Compose post={post} box={box} under={body} submit={play.submitCompose} cancel={play.cancelCompose} hold={play.holdCompose} line={play.composeLine} shut={play.composeShut} ready={play.composeReady}>{children}</Compose>
       {/* Esc and Cancel do nothing while the play is out; this is where a sighted player sees why (the status says it aloud). */}
       {play.sending && <p className="kb-notice">Your play is on its way.</p>}
     </div>
@@ -575,6 +597,20 @@ function WordsIn({ el, covers, settles, seat, children }: { readonly el: HTMLDiv
   /* After the layout effect that puts the element in the page, so its content area is found. */
   useSettlingMark(el, settles);
   return <><div ref={host} className="kb-compose-body" />{createPortal(<CoverPieces on={judged.on} covered={judged.covered} unread={judged.unread} cuts={judged.cuts}>{children}</CoverPieces>, el)}</>;
+}
+
+const drawingOn = (play: Id): string => `draw:${play}`;
+
+/** The page asks after a drawing on this wall that got no answer while the wall is up, and reads the wall again where it had landed. Draw mode says what came of it; the same drawing pressed again is still that one, so it counts as untold. */
+function WallPress({ play, plays, tell }: { readonly play: Id; readonly plays: Plays; readonly tell: (play: Id, text: string) => void }) {
+  const { api } = useKayfa();
+  useHeard(drawingOn(play), (came) => {
+    const drawn = came.value as SurfaceWritten | undefined;
+    if (came.landed && drawn) afterSurface(plays, api, play, drawn.covered, drawn.live);
+    tell(play, came.landed ? wentThrough('drawing') : didNotGo('drawing'));
+    return false;
+  });
+  return null;
 }
 
 /** What the store takes from a draw or a wash that landed: the cells now covered and the live ids, and the live Acts read again where they are wanted. */

@@ -320,13 +320,13 @@ describe('My characters', () => {
     expect(within(r).queryByText(/^Available /u)).toBeNull();
   });
 
-  test('a full roster says an admin can retire a character on request, and offers no New character', async () => {
+  test('a full roster says giving one up frees a slot, and offers no New character', async () => {
     const w = world({ per: 3 });
     open(w);
     await ready();
     expect(screen.queryByRole('link', { name: 'New character' })).toBeNull();
     expect(screen.getByText(/most there are/u)).toBeInTheDocument();
-    expect(screen.getByText(/an admin can retire a character on request/iu)).toBeInTheDocument();
+    expect(screen.getByText(/Giving up a character frees a slot at once, so you can make another/iu)).toBeInTheDocument();
   });
 
   test('with room, offers New character and counts the slots', async () => {

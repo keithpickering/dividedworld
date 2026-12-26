@@ -19,20 +19,20 @@ import type { PoolSettings, Persona, Settings } from '../rules/types.ts';
 import type { Memory } from './memory.ts';
 import { phaseAt, type SeasonSpan } from './phases.ts';
 
-/** The design's eight triggers (section 6) and the staff loop's `chain` (its design, section 3), a fixed list: adding one is engine work in a plan. */
-export const TRIGGERS = ['named', 'quoted', 'legacy', 'successorStumbles', 'oldFlame', 'homeTurf', 'seasonTurn', 'hotOnBeat', 'chain'] as const;
+/** `mentioned` (the staff mentions design, section 1), the design's eight triggers (section 6) and the staff loop's `chain` (its design, section 3), a fixed list: adding one is engine work in a plan. */
+export const TRIGGERS = ['mentioned', 'named', 'quoted', 'legacy', 'successorStumbles', 'oldFlame', 'homeTurf', 'seasonTurn', 'hotOnBeat', 'chain'] as const;
 export type PoolTrigger = (typeof TRIGGERS)[number];
-/** The triggers an instance's settings must give a strength. `chain` is the one they need not: without it the engine's `CHAIN_STRENGTH` scores it. */
-export type SettingTrigger = Exclude<PoolTrigger, 'chain'>;
+/** The triggers an instance's settings must give a strength. `mentioned` and `chain` are the two they need not: without one, `strengthOf` gives the engine's own. */
+export type SettingTrigger = Exclude<PoolTrigger, 'mentioned' | 'chain'>;
 
-/** The engine's default strengths: the first five outrank the last three. An instance's settings may carry any whole number from 1. */
+/** The engine's default strengths: the first five outrank the last three, and `mentioned` outranks them all. An instance's settings may carry any whole number from 1. */
 export const DEFAULT_STRENGTHS: Readonly<Record<SettingTrigger, number>> = Object.freeze({
   named: 5, quoted: 5, legacy: 5, successorStumbles: 5, oldFlame: 5, homeTurf: 2, seasonTurn: 2, hotOnBeat: 2,
 });
 
 /* ----------------------------------------------------------------------------------------------------- the signals ---- */
 
-/** A post in the window that names, or replies to a post of, a persona (`named`, `quoted`); `n` is the persona's total before the cap of five newest. */
+/** A post in the window that tags, names, or replies to a post of, a persona (`mentioned`, `named`, `quoted`); `n` is the persona's total before the cap of five newest. */
 export interface PostSignal { readonly staff: string; readonly act: string; readonly thread: string; readonly n: number }
 
 /** A move ended or kept that is not the current Boss's own making (`legacy`): `staff` its owner at the Act, `maker` the writer. */
@@ -83,6 +83,8 @@ export interface TallySignal { readonly staff: string; readonly posts: number; r
 
 /** What `pool_signals(since, until)` returns, as its migration documents it. */
 export interface PoolSignals {
+  /** Posts that tag a persona. Absent where the database does not list them yet: none. */
+  readonly mentioned?: readonly PostSignal[];
   readonly named: readonly PostSignal[];
   readonly quoted: readonly PostSignal[];
   readonly legacy: readonly LegacySignal[];
@@ -179,6 +181,7 @@ export function candidates(
     out.push({ staff, office, trigger, thread, quoting, act, subject, mustSpin });
   };
 
+  for (const s of signals.mentioned ?? []) add(s.staff, 'mentioned', s.thread, s.act, s.act);
   for (const s of signals.named) add(s.staff, 'named', s.thread, s.act, s.act);
   for (const s of signals.quoted) add(s.staff, 'quoted', s.thread, s.act, s.act);
   // Legacy is the maker's: the persona that wrote the move in an earlier reign, whoever owns it now.
@@ -387,6 +390,14 @@ export function backOff(
 /** A `chain` candidate's strength where the settings give it none (the staff loop's design, section 3): the engine's default for a strong reason. */
 export const CHAIN_STRENGTH = 5;
 
+/** A `mentioned` candidate's strength where the settings give it none (the staff mentions design, section 1): above every other default. */
+export const MENTIONED_STRENGTH = 8;
+
+/** A trigger's strength: the settings' own, else the engine's for the two they may leave out. Every reader of the pool's strengths reads them here. */
+export function strengthOf(settings: Pick<PoolSettings, 'strengths'>, trigger: PoolTrigger): number {
+  return settings.strengths[trigger] ?? (trigger === 'mentioned' ? MENTIONED_STRENGTH : trigger === 'chain' ? CHAIN_STRENGTH : 0);
+}
+
 /**
  * The odds a chain of depth `depth` pulls a persona outside it: one less the odds that the run would have gone on a post sooner (`keepOdds(depth - 1, keep)`),
  * so they rise as the chain deepens, and are 0 below depth 2 and with a `keep` of 1.
@@ -482,7 +493,7 @@ export function pick(
     || byUnit(key(a.subject), key(b.subject)));
   const scored = ordered.map((c) => {
     const p = priorityOf[c.staff];
-    return { c, tie: rng(), isNew: p === undefined ? true : p.isNew, score: (c.trigger === 'chain' ? pool.strengths.chain ?? CHAIN_STRENGTH : pool.strengths[c.trigger] ?? 0) * Math.max(p?.value ?? 0, PRIORITY_FLOOR) };
+    return { c, tie: rng(), isNew: p === undefined ? true : p.isNew, score: strengthOf(pool, c.trigger) * Math.max(p?.value ?? 0, PRIORITY_FLOOR) };
   });
   const better = (a: (typeof scored)[number], b: (typeof scored)[number]) => b.score - a.score || b.tie - a.tie;
   // The picks of the candidates still in the running, each with the tie drawn for it above.

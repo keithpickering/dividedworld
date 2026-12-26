@@ -23,8 +23,8 @@
  *  - A card's seeded settings are not drawn (a play carries no `seed`); a saved effect is kept as the post's author sent it, unchecked by the card's rules; and there is no check that a Turn's settlement is now due.
  */
 import { isPost, type Instance, type Quadrant, type Settings, type Span } from '../../rules/types.ts';
-import { pollHeard, type LogBallot, type LogPlace, type LogPollClose } from './api.ts';
-import { decide } from '../../rules/actions.ts';
+import { pollHeard, type LogBallot, type LogPlace, type LogPollClose, type Settled, type Unanswered } from './api.ts';
+import { decide, ONCE } from '../../rules/actions.ts';
 import { countedBallots, lastsHours, pickRefusal, pollCounts, pollDraftProblems, type PollDraft } from '../../rules/polls.ts';
 import { isFixed, rollPack } from '../../rules/packs.ts';
 import { beltHolder, eventRarity as lineRarity, GEAR_VIEWS, outfitProblems, PIECE_TURN_MOST, PIECE_WIDTH, type Piece } from '../../rules/cosmetics.ts';
@@ -402,8 +402,10 @@ export interface Seed {
    */
   text(play: Id, version: Id, result: { readonly text: string } | { readonly failed: true }, options?: { readonly quiet?: boolean }): void;
   /**
-   * The next post, edit or spin gets no answer, as when the network drops: it answers with an
-   * uncertain refusal. `went` says whether the server did it before the answer was lost.
+   * The next press of an action of ONCE (engine/rules/actions.ts), or the next of the other writes that can lose one (an admin's close of an offer, a report,
+   * an outfit, the trophies shown), gets no answer, as when the network drops all the while the adapter tries: it answers with an uncertain refusal. `went` says
+   * whether the server did it before the answer was lost. A press of ONCE carries `unanswered`, which `settle` answers: `landed` with its value where it went and
+   * was not refused, `nothing` otherwise.
    */
   loseNextAnswer(went: boolean): void;
   /** The next read of any kind rejects with a `ReadFailure` of this kind, once. */
@@ -630,10 +632,10 @@ const WRITES: ReadonlySet<string> = new Set(Object.keys({
   react: true, turn: true, withdrawTurn: true, unmask: true, createCharacter: true, announceTurn: true, setProfile: true, setAvatar: true,
   acceptConduct: true, reportPost: true, decideReport: true, decide: true,
   wardrobe: true, setOutfit: true, beltLineage: true, showTrophies: true, randomEvent: true, grantGear: true, awardTrophy: true, reverseAward: true, makeTrophy: true,
-  trophyAwardFailures: true, giveFailedAward: true, adminAwards: true, adminCharacterNamed: true,
+  trophyAwardFailures: true, giveFailedAward: true, adminAwards: true, adminCharacterNamed: true, settle: true,
 } satisfies Record<WriteName, true>));
 /** The methods that are not a promise of something: everything else is made one. */
-const NOT_PROMISED = new Set(['now', 'onSession', 'subscribeThread', 'subscribeBoard', 'subscribeIndex', 'subscribeAccount', 'subscribeReach']);
+const NOT_PROMISED = new Set(['now', 'onPress', 'onSession', 'subscribeThread', 'subscribeBoard', 'subscribeIndex', 'subscribeAccount', 'subscribeReach']);
 type Sync<T> = { [K in keyof T]: T[K] extends (...a: infer A) => Promise<infer R> ? (...a: A) => R : T[K] };
 
 /**
@@ -1054,22 +1056,40 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
    * character_entrances (0491; docs/plans/2026-12-15-debut-band-design.md, sections 3-4): one entry for each distinct id of a character the directory shows (a debuted one), none for another. A staff character has entered with no entrance;
    * a player's has entered by its first Act of kind post, spin, unmask or announce by creation time, then id, as `shownAuthor` shows the Act's character (a post under a live author veil is the stand-in's, so it is not its author's
    * entrance until the veil is over); the entrance is that Act's id when it is a post or a spin, else null.
+   *
+   * The re-debut (docs/plans/2026-12-21-the-pound-re-debut-plan.md, Task 1): the character's return after each adoption (a `placed` placement on a give-up of its own) is its first such Act later than
+   * the adoption and not later than the next, by creation time and then id. `returns` holds each return that is a post or a spin and not the entrance, oldest first; `returning` says it has entered,
+   * been adopted and has no return after the latest adoption. A staff character has none.
    */
   function entrancesOf(ids: readonly Id[]): Entrance[] {
-    const first = new Map<Id, ActRec>();
+    const made = new Map<Id, ActRec[]>();
+    const adoptions = new Map<Id, number[]>();
     for (const a of acts.values()) {
+      if (a.kind === 'placement' && a.payload.verdict === 'placed' && a.target !== null) {
+        const adopted = acts.get(a.target)?.character;
+        if (adopted) adoptions.set(adopted, [...(adoptions.get(adopted) ?? []), a.at]);
+        continue;
+      }
       if (a.kind !== 'post' && a.kind !== 'spin' && a.kind !== 'unmask' && a.kind !== 'announce') continue;
       const who = shownAuthor(a);
       if (who === null) continue;
-      const held = first.get(who);
-      if (held === undefined || a.at < held.at || (a.at === held.at && a.id < held.id)) first.set(who, a);
+      const held = made.get(who);
+      if (held === undefined) made.set(who, [a]); else held.push(a);
     }
+    const isPosted = (a: ActRec) => a.kind === 'post' || a.kind === 'spin';
     return [...new Set(ids)].flatMap((id): Entrance[] => {
       const c = charOf(id);
       if (c === undefined || c.debutedAt === null) return [];
-      if (c.staff !== undefined) return [{ character: id, entrance: null, entered: true }];
-      const a = first.get(id);
-      return [a === undefined ? { character: id, entrance: null, entered: false } : { character: id, entrance: a.kind === 'post' || a.kind === 'spin' ? a.id : null, entered: true }];
+      if (c.staff !== undefined) return [{ character: id, entrance: null, entered: true, returns: [], returning: false }];
+      const mine = [...(made.get(id) ?? [])].sort((x, y) => x.at - y.at || (x.id < y.id ? -1 : 1));
+      const first = mine[0];
+      const placed = [...(adoptions.get(id) ?? [])].sort((x, y) => x - y);
+      const back = placed.map((at, i) => mine.find((a) => a.at > at && a.at <= (placed[i + 1] ?? Infinity)));
+      return [{
+        character: id, entrance: first !== undefined && isPosted(first) ? first.id : null, entered: first !== undefined,
+        returns: back.flatMap((a) => (a !== undefined && a !== first && isPosted(a) ? [a.id] : [])),
+        returning: first !== undefined && placed.length > 0 && back.at(-1) === undefined,
+      }];
     });
   }
   /** my_veiled_posts (0357): the caller's own live author veils among these posts, by post, for the player of the post's own character alone. */
@@ -1650,7 +1670,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const FAILED_PAGE = 200;
   /** `job_status`'s rows and pg_cron's last run of each, which a story or test sets (`Seed.job`, `Seed.jobRun`). */
   const jobDefaults: Readonly<Record<string, string>> = {
-    'kayfabb-chatter': '*/15 * * * *', 'kayfabb-meet': '0 11 * * *', 'kayfabb-outbox': '* * * * *', 'kayfabb-settle': '0 10 * * *', 'kayfabb-staff': '*/5 * * * *', 'kayfabb-trade-expiry': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *',
+    'kayfabb-chatter': '*/15 * * * *', 'kayfabb-requests': '37 4 * * *', 'kayfabb-meet': '0 11 * * *', 'kayfabb-outbox': '* * * * *', 'kayfabb-settle': '0 10 * * *', 'kayfabb-staff': '*/5 * * * *', 'kayfabb-trade-expiry': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *',
   };
   const jobOverrides = new Map<string, Partial<JobRow>>();
   const jobGone = new Set<string>();
@@ -2047,16 +2067,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const poundRows = (account: Id | undefined): { ms: number; order: number; row: PoundRow }[] => [...stays.values()].flat().filter((s) => s.owner === account).flatMap((s) => {
     const of = (kind: PoundRow['kind'], act: Id | null, when: { readonly at: number; readonly order: number }, why: PoundRow['why'] = null) =>
       ({ ms: when.at, order: when.order, row: { act, kind, character: s.character, name: characters.get(s.character)!.name, at: iso(when.at), why } });
-    const chosen = s.files.some((f) => f.letters.some((l) => l.id === f.ruling?.letter && l.account === s.owner));
+    /* Whether a file's ruling chose the account's own letter: asked of each file for its dropped reclaim, and of them all for `adopted`. */
+    const choseOwner = (f: (typeof s.files)[number]) => f.letters.some((l) => l.id === f.ruling?.letter && l.account === s.owner);
     return [
       of('gaveUp', s.act, s),
       ...(s.leave?.how === 'reclaim' ? [of('tookBack', s.leave.act, s.leave)] : []),
       ...s.files.flatMap((f) => [
         ...(f.reclaim ? [of('reclaimWaits', null, f.reclaim)] : []),
-        ...(f.reclaimEnd?.how === 'dropped' && !chosen ? [of('reclaimDropped', f.ruling!.act, f.reclaimEnd, f.reclaimEnd.why)] : []),
+        ...(f.reclaimEnd?.how === 'dropped' && !choseOwner(f) ? [of('reclaimDropped', f.ruling!.act, f.reclaimEnd, f.reclaimEnd.why)] : []),
       ]),
       /* A dropped reclaim of a character somebody else was chosen for says it was adopted. */
-      ...(s.leave?.how === 'adoption' && !chosen && !s.files.some((f) => f.reclaimEnd?.why === 'chosen') ? [of('adopted', s.leave.act, s.leave)] : []),
+      ...(s.leave?.how === 'adoption' && !s.files.some((f) => choseOwner(f) || f.reclaimEnd?.why === 'chosen') ? [of('adopted', s.leave.act, s.leave)] : []),
     ];
   });
 
@@ -2084,12 +2105,30 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   let answeredUnder: (() => void) | null = null;
   let echoing = true;
   let losing: { readonly went: boolean } | null = null;
-  const lossy = <A extends unknown[], R>(run: (...a: A) => Answer<R>) => (...a: A): Answer<R> => {
+  /** The presses of ONCE that landed, by account and request: the value `settle` answers, and the reply a play carried, which it hands on. */
+  const landed = new Map<string, { readonly value: unknown; readonly hear: (() => void) | null }>();
+  const pressListeners = new Set<(press: Unanswered) => void>();
+  /** `run`, whose next answer may be lost. With `action` (one of ONCE), each call is a press: it has an id, is handed to `onPress` first and can be settled, and a lost answer carries it. */
+  const lossy = <A extends unknown[], R>(run: (...a: A) => Answer<R>, action?: string) => (...a: A): Answer<R> => {
     const lose = losing;
-    if (!lose) return run(...a);
     losing = null;
-    if (lose.went) run(...a);
-    return { ok: false, error: LOST_ANSWER, uncertain: true };
+    /* Read before the run: the account that pressed. */
+    const account = me()?.id;
+    const press = action === undefined ? undefined : { request: crypto.randomUUID(), action, at: Date.now() };
+    if (press) for (const l of [...pressListeners]) l(press);
+    const lostAnswer: Refusal = { ok: false, error: LOST_ANSWER, uncertain: true, ...(press ? { unanswered: press } : {}) };
+    if (lose && !lose.went) return lostAnswer;
+    answeredUnder = null;
+    const done = run(...a);
+    if (done.ok && press && account !== undefined) landed.set(`${account} ${press.request}`, { value: done.value, hear: answeredUnder });
+    return lose ? lostAnswer : done;
+  };
+  const settle = ({ request }: Unanswered): Answer<Settled> => {
+    const account = me()?.id;
+    if (account === undefined) return refuse('sign in to act');
+    const press = landed.get(`${account} ${request}`);
+    if (press?.hear && echoing) queueMicrotask(press.hear);
+    return ok(press ? { did: 'landed', value: press.value } : { did: 'nothing' });
   };
   /* The next read fails (see `Seed.failNextRead`). */
   let failing: FailureKind | null = null;
@@ -6078,9 +6117,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     draw: (play, character, input) => writeSurface('draw', play, character, input),
     wash: (play, character, input) => writeSurface('wash', play, character, input),
     surfaceActs,
-    buyCard: lossy(buyCard),
-    buyPack: lossy(buyPack),
-    postOffer: lossy(postOffer), takeOffer: lossy(takeOffer), withdrawOffer: lossy(withdrawOffer), closeOfferAsAdmin: lossy(closeOfferAsAdmin),
+    buyCard,
+    buyPack,
+    postOffer, takeOffer, withdrawOffer, closeOfferAsAdmin: lossy(closeOfferAsAdmin),
     tradingPage, tradesRecent,
     sealedPacks: () => { sweepOffers(); const account = me(); return account ? packLedger.filter((e) => sealed.get(e.event.pack)?.account === account.id).sort((a, b) => b.order - a.order).map((e): SealedPack => (e.account === account.id ? { pack: e.event.pack, kind: e.event.kind, at: e.event.at } : { pack: e.event.pack, kind: e.event.kind, at: iso(monthStart(e.ms)), traded: true })) : []; },
     openPack,
@@ -6147,17 +6186,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       [grid[at]!.position, other.position] = [other.position, grid[at]!.position];
       return ok({ slot, moved: true });
     },
-    openGift: lossy(openGift),
-    playCard: (...a: Parameters<KayfaApi['playCard']>) => {
-      answeredUnder = null;
-      const answer = lossy(playCard)(...a);
-      const hear = answeredUnder as (() => void) | null;
-      answeredUnder = null;
-      /* Only an answer that came back hands the reply on: a lost one leaves it to the broadcast and the form's own look. */
-      if (answer.ok && hear && echoing) queueMicrotask(hear);
-      return answer;
+    openGift,
+    settle,
+    onPress(listener) {
+      pressListeners.add(listener);
+      return () => { pressListeners.delete(listener); };
     },
-    donate: lossy(donate),
+    playCard,
+    donate,
     driveGifts: (drives) => drives.slice(0, 100).map((id): DriveGifts => {
       const all = giftsOf(id);
       return { id, total: all.reduce((n, a) => n + Number(a.payload.amount), 0), count: all.length, gifts: all.slice(0, GIFTS_SHOWN).map(giftOf) };
@@ -6167,10 +6203,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const after = giftsOf(drive).filter((a) => a.at < at || (a.at === at && a.id < before.id));
       return { gifts: after.slice(0, GIFTS_SHOWN).map(giftOf), more: after.length > GIFTS_SHOWN };
     },
-    setCard: lossy(setCard),
-    takeBack: lossy(takeBack),
-    giveUp: lossy(giveUp), reclaim: lossy(reclaim), writeLetter: lossy(writeLetter), poundPage,
-    useCard: lossy(useCard),
+    setCard,
+    takeBack,
+    giveUp, reclaim, writeLetter, poundPage,
+    useCard,
     myFaceDown: (sets) => {
       const account = me()?.id;
       return Object.fromEntries(sets.filter((s) => faceDown.get(s)?.account === account).map((s) => [s, faceDown.get(s)!.card]));
@@ -6507,6 +6543,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           character: ((until) => (until === null ? character : { ...character, lockedUntil: iso(until) }))(lockedOutUntil(character.id, thread)), posts: stats[character.id]?.posts ?? 0, standing: standings[character.id] ?? 0,
           reveals: reveals.filter((r) => r.character === character.id), turns: turns.filter((t) => t.character === character.id), placements: placementsOf([character.id]),
           entrance: entered.get(character.id)?.entrance ?? null, entered: entered.get(character.id)?.entered ?? false,
+          returns: entered.get(character.id)?.returns ?? [], returning: entered.get(character.id)?.returning ?? false,
         })),
         moves: movesNowOf(moveIds),
         plays, counts: read.counts, surfaces: surfacesOn(plays), above, under, cut, kept, faces: core.myFaceDown(played.filter((a) => a.kind === 'set').map((a) => a.id)), veiled: myVeiled(posts.map((a) => a.id)),
@@ -6991,7 +7028,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     createInvite, reissueInvite,
 
-    startThread, post: lossy(post), edit: lossy(edit), castBallot: lossy(castBallot), closePoll: lossy(closePoll), closePollAsAdmin: lossy(closePollAsAdmin), pollBallots, spin: lossy(spin), react, turn, announceTurn, withdrawTurn, unmask, createCharacter,
+    startThread, post, edit, castBallot, closePoll, closePollAsAdmin, pollBallots, spin, react, turn, announceTurn, withdrawTurn, unmask, createCharacter,
     setProfile(character, title, signature, pipStyle, pronouns) {
       const c = acting(character);
       if (isRefusal(c)) return c;
@@ -7159,7 +7196,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         const kind = failing;
         if (kind) { failing = null; throw new ReadFailure(kind); }
       }
-      return (f as (...a: unknown[]) => unknown)(...args);
+      const call = f as (...a: unknown[]) => unknown;
+      /* Every action of ONCE can lose its answer, decided here from the set itself. */
+      const run = ONCE.has(name) ? lossy(call as (...a: unknown[]) => Answer<unknown>, name) : call;
+      if (name !== 'playCard') return run(...args);
+      answeredUnder = null;
+      const answer = run(...args) as Answer<unknown>;
+      const hear = answeredUnder as (() => void) | null;
+      answeredUnder = null;
+      /* Only an answer that came back hands the reply on: a lost one leaves it to the broadcast, or to `settle`. */
+      if (answer.ok && hear && echoing) queueMicrotask(hear);
+      return answer;
     }]),
   ) as unknown as KayfaApi;
 

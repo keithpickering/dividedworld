@@ -27,7 +27,7 @@ function mount(o: Options = {}) {
     const [drives, setDrives] = useState(o.drives ?? [drive()]);
     const gives: EffectProps['give'] = async (id, amount) => {
       const answer = await give(id, amount);
-      if (answer.ok) setDrives((all) => all.map((d) => (d.id === id ? { ...d, total: d.total + amount, count: d.count + 1, gifts: [{ id: 'new', character: 'c2', name: null, amount, at: '2026-11-09T10:00:00.000Z' }, ...d.gifts] } : d)));
+      if (answer?.ok) setDrives((all) => all.map((d) => (d.id === id ? { ...d, total: d.total + amount, count: d.count + 1, gifts: [{ id: 'new', character: 'c2', name: null, amount, at: '2026-11-09T10:00:00.000Z' }, ...d.gifts] } : d)));
       return answer;
     };
     return (

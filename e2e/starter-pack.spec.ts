@@ -67,7 +67,7 @@ test('a first character is given a sealed Starter Pack; opening it holds six car
   const wallet = () => page.evaluate(async () => (await (globalThis as unknown as { __kbFake: { wallet(): Promise<{ balance: number }> } }).__kbFake.wallet()).balance);
   expect(await wallet()).toBe(0);
   await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'My characters' }).click();
+  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Characters', exact: true }).click();
   await makeCharacter(page, 'Second Mask', page.locator('.kb-roster-new-link'));
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Back to the board' }).click();
   await expect(hudButton(page)).not.toHaveAccessibleName(/sealed/u);

@@ -1,6 +1,6 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { AnswerLost, AnswerRejected, PromptTooLong, SchemaRefused, models as modelsFor } from './index.ts';
+import { AnswerLost, AnswerRejected, LEAST_ATTEMPT_MS, NotSent, PromptTooLong, SchemaRefused, models as modelsFor } from './index.ts';
 import type { ModelOptions } from './index.ts';
 import { PRICES } from './prices.ts';
 import { ProviderRefusal, TransportFailure } from './transport.ts';
@@ -475,4 +475,86 @@ test('a completion sends the sampling fields it sets, a ban as llama.cpp\'s logi
   const plain = fake([json({ choices: [{ text: 'ok' }] })]);
   await models(env, noRecord, { fetch: plain.fetch, sleep: async () => {}, now: () => 0 }).complete({ duty: 'standingOrderLine', prompt: 'x', temperature: 1, topP: 1, stop: [], maxTokens: 4, ban: [] });
   assert.deepEqual(Object.keys(JSON.parse(String(plain.calls[0]?.init.body))), ['model', 'prompt', 'temperature', 'top_p', 'stop', 'max_tokens']);
+});
+
+/* ------------------------------------------------------------------ the deadline (#2602) ---- */
+
+/** A clock the waits and the attempts move: each attempt takes what `takes` says, or the time it was given where that is less, and fails; `given` is the time each was given. */
+function timed(t: TestContext, takes: number, status: number | null = null) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  const given: number[] = [];
+  const slept: number[] = [];
+  const fetch = (async (_url: unknown, init: RequestInit) => {
+    const from = Date.now();
+    return await new Promise<Response>((resolve, reject) => {
+      init.signal!.addEventListener('abort', () => { given.push(Date.now() - from); reject(new DOMException('aborted', 'AbortError')); });
+      if (status !== null) setTimeout(() => { given.push(-1); resolve(json({}, status)); }, takes);
+    });
+  }) as typeof globalThis.fetch;
+  const sleep = async (ms: number) => { slept.push(ms); await new Promise<void>((resolve) => setTimeout(resolve, ms)); };
+  /** Moves the clock on in steps until the call settles, and says when that was and how it failed. */
+  const ends = async (call: Promise<unknown>): Promise<{ at: number; error: unknown }> => {
+    let done: { at: number; error: unknown } | undefined;
+    call.then(() => { done = { at: Date.now(), error: null }; }, (error: unknown) => { done = { at: Date.now(), error }; });
+    for (let n = 0; !done && n < 5_000; n++) { await new Promise((r) => setImmediate(r)); if (!done) t.mock.timers.tick(50); }
+    assert.ok(done, 'the call never settled');
+    return done;
+  };
+  return { given, slept, fetch, sleep, ends };
+}
+
+const bothModes = [
+  ['chat', (m: ReturnType<typeof models>) => m.chat(chat)],
+  ['complete', (m: ReturnType<typeof models>) => m.complete({ duty: 'filing', prompt: 'Hi', temperature: 1, topP: 1, stop: [], maxTokens: 10 })],
+] as const;
+
+for (const [mode, call] of bothModes) {
+  test(`${mode}: a provider that never answers is cut off at the deadline, retries and all, and the row is written then (#2602)`, async (t) => {
+    const c = timed(t, 0);
+    const l = ledger();
+    const out = await c.ends(call(models(env, l.record, { fetch: c.fetch, sleep: c.sleep, deadline: 100_000 })));
+    assert.equal(out.at, 100_000);
+    assert.deepEqual(c.given, [60_000, 39_750], 'the last attempt is given what is left');
+    assert.ok(out.error instanceof TransportFailure);
+    assert.deepEqual(l.rows.map((r) => [r.outcome, r.predicate, r.retries]), [['failed', 'noAnswer', 1]]);
+  });
+}
+
+test('with no deadline a call that never answers keeps its four attempts of a minute', async (t) => {
+  const c = timed(t, 0);
+  await c.ends(models(env, noRecord, { fetch: c.fetch, sleep: c.sleep }).chat(chat));
+  assert.deepEqual(c.given, [60_000, 60_000, 60_000, 60_000]);
+});
+
+for (const [mode, call] of bothModes) {
+  test(`${mode}: a call with less than the shortest attempt left is not sent, is no failed call, and has no row`, async (t) => {
+    const c = timed(t, 0);
+    const l = ledger();
+    const out = await c.ends(call(models(env, l.record, { fetch: c.fetch, sleep: c.sleep, deadline: LEAST_ATTEMPT_MS - 1 })));
+    assert.equal(out.at, 0);
+    assert.deepEqual([c.given, c.slept, l.rows], [[], [], []]);
+    assert.ok(out.error instanceof NotSent && !(out.error instanceof TransportFailure));
+    assert.match(out.error.message, /^not sent: /);
+  });
+}
+
+test('a call with exactly the shortest attempt left is sent, and given that', async (t) => {
+  const c = timed(t, 0);
+  await c.ends(models(env, noRecord, { fetch: c.fetch, sleep: c.sleep, deadline: LEAST_ATTEMPT_MS }).chat(chat));
+  assert.deepEqual(c.given, [LEAST_ATTEMPT_MS]);
+});
+
+test('no wait starts whose attempt could not fit after it; the call ends at once with the failure it had', async (t) => {
+  // A 503 after 1 s, then a wait of 250 ms: the second attempt has exactly the shortest attempt left, or a millisecond less.
+  for (const [over, attempts] of [[0, 2], [-1, 1]] as const) {
+    const c = timed(t, 1_000, 503);
+    const l = ledger();
+    const out = await c.ends(models(env, l.record, { fetch: c.fetch, sleep: c.sleep, deadline: 1_250 + LEAST_ATTEMPT_MS + over }).chat(chat));
+    assert.equal(c.given.length, attempts);
+    assert.deepEqual(c.slept, attempts === 2 ? [250] : []);
+    assert.ok(out.error instanceof TransportFailure);
+    assert.equal(out.error.message, 'HTTP 503');
+    assert.equal(l.rows[0]!.retries, attempts - 1);
+    t.mock.timers.reset();
+  }
 });

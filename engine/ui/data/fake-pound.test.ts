@@ -406,6 +406,25 @@ describe('an old Act answers to the player who made it', () => {
 });
 
 describe('closeFile, as the server closes one', () => {
+  test('a take-back dropped for a full roster stays in the log when that player is chosen in a later file', async () => {
+    const w = world({ charactersPerPlayer: 1 });
+    await give(w);
+    assert.equal(error(await write(w, w.writer)), null);
+    w.fake.signInAs(w.giver);
+    const spare = w.fake.seed.character(w.giver, 'Replacement', 'a');
+    assert.equal(error(await w.fake.reclaim(w.mask)), null);
+    tick(w);
+    w.fake.closeFile(w.mask, 'nobody');
+    tick(w);
+    w.fake.seed.retire(spare);
+    assert.equal(error(await write(w, w.giver)), null);
+    tick(w);
+    w.fake.closeFile(w.mask, 'placed', w.giver);
+    w.fake.signInAs(w.giver);
+    /* Its own file's ruling decides, as `my_pound` (0555) asks; the later choice says itself in the letter's row, with no `adopted` here. */
+    assert.deepEqual((await w.fake.log(null)).pound!.map((r) => [r.kind, r.why]), [['reclaimDropped', 'full'], ['reclaimWaits', null], ['gaveUp', null]]);
+  });
+
   test('a waiting reclaim that lands is heard after the ruling, and only a placement names a writer', async () => {
     const w = world();
     await give(w);
@@ -694,4 +713,111 @@ test('a quote by the character before the move is still told to the player it qu
   await move(w);
   w.fake.signInAs(w.writer);
   assert.deepEqual((await w.fake.alerts()).filter((a) => a.kind === 'quote').map((a) => a.act), [quote]);
+});
+
+/* The re-debut (docs/plans/2026-12-21-the-pound-re-debut-plan.md, Task 1's rules, which the fake follows). */
+describe('where an adopted character returns', () => {
+  const board = (w: World) => w.fake.seed.thread('general', w.theirs, 'Talk', 'Say it.').thread;
+  const said = (w: World, thread: string, who = w.mask) => { tick(w); return w.fake.seed.post(thread, who, 'here'); };
+  const at = async (w: World, id = w.mask) => (await w.fake.entrances([id]))[0]!;
+  /** The mask, adopted a second time: given up by its new player and placed with the first. */
+  async function back(w: World) {
+    await give(w, w.writer);
+    assert.equal(error(await write(w, w.giver)), null);
+    tick(w);
+    w.fake.closeFile(w.mask, 'placed', w.giver, 'Off you go.');
+    tick(w);
+  }
+
+  test('the first post after each adoption, oldest first, and never the entrance or a later post', async () => {
+    const w = world({ poundWaits: {} });
+    const thread = board(w);
+    const debut = said(w, thread);
+    await move(w);
+    assert.deepEqual(await at(w), { character: w.mask, entrance: debut, entered: true, returns: [], returning: true });
+    const first = said(w, thread);
+    said(w, thread);
+    assert.deepEqual(await at(w), { character: w.mask, entrance: debut, entered: true, returns: [first], returning: false });
+    await back(w);
+    assert.equal((await at(w)).returning, true);
+    const second = said(w, thread);
+    assert.deepEqual((await at(w)).returns, [first, second]);
+  });
+
+  test('an adoption with no post before the next one has no return of its own', async () => {
+    const w = world({ poundWaits: {} });
+    const thread = board(w);
+    said(w, thread);
+    await move(w);
+    await back(w);
+    const only = said(w, thread);
+    assert.deepEqual((await at(w)).returns, [only]);
+  });
+
+  test('a character adopted before it ever posted: its first post is its entrance, in no returns', async () => {
+    const w = world();
+    const thread = board(w);
+    await move(w);
+    assert.deepEqual(await at(w), { character: w.mask, entrance: null, entered: false, returns: [], returning: false });
+    const debut = said(w, thread);
+    assert.deepEqual(await at(w), { character: w.mask, entrance: debut, entered: true, returns: [], returning: false });
+  });
+
+  test('a placement that chose nobody, and a reclaim, change neither', async () => {
+    const w = world({ poundWaits: {} });
+    const thread = board(w);
+    const debut = said(w, thread);
+    await give(w);
+    assert.equal(error(await write(w, w.writer)), null);
+    tick(w);
+    w.fake.closeFile(w.mask, 'nobody', undefined, 'No.');
+    w.fake.signInAs(w.giver);
+    assert.equal(error(await w.fake.reclaim(w.mask)), null);
+    said(w, thread);
+    assert.deepEqual(await at(w), { character: w.mask, entrance: debut, entered: true, returns: [], returning: false });
+  });
+
+  test('a reveal or an announced Turn that returns is in no returns, and ends returning', async () => {
+    for (const how of ['unmask', 'announce'] as const) {
+      const w = world();
+      const thread = board(w);
+      said(w, thread);
+      await move(w);
+      if (how === 'unmask') w.fake.seed.reveal(w.mask, thread); else w.fake.seed.announceTurn(w.mask, thread, { class: 'b' });
+      said(w, thread);
+      const got = await at(w);
+      assert.deepEqual([got.returns, got.returning], [[], false], how);
+    }
+  });
+
+  test('a post under a live author veil is no return; the next post is', async () => {
+    const w = world();
+    const thread = board(w);
+    said(w, thread);
+    await move(w);
+    const veiled = said(w, thread);
+    w.fake.seed.cards(w.writer, { whodunnit: 1 });
+    w.fake.signInAs(w.writer);
+    assert.equal(error(await w.fake.playCard('whodunnit', w.mask, veiled, {}, '')), null);
+    assert.equal((await at(w)).returning, true);
+    const next = said(w, thread);
+    assert.deepEqual((await at(w)).returns, [next]);
+  });
+
+  test('a staff character has none, and a thread page\'s people carry what entrances gives', async () => {
+    const w = world();
+    const thread = board(w);
+    const boss = w.fake.seed.staff('boss', 'The Boss', 'boss');
+    w.fake.seed.staffPost(boss, thread, 'A word.');
+    said(w, thread);
+    await move(w);
+    said(w, thread);
+    assert.deepEqual(await at(w, boss), { character: boss, entrance: null, entered: true, returns: [], returning: false });
+    const page = (await w.fake.threadPage(thread, { page: 1 }, 20, []))!;
+    for (const p of page.people) {
+      const e = await at(w, p.character.id);
+      assert.deepEqual([p.returns, p.returning], [e.returns, e.returning]);
+    }
+    assert.equal(page.people.find((p) => p.character.id === w.mask)?.returns.length, 1);
+  });
 });

@@ -1,7 +1,7 @@
 /**
  * The one map of the glass pages: the app routes from it (App.tsx), and the build hands its keys to the first-load splash (vite.config.ts
  * names them to splashPlugin, which writes them into the splash script), so the splash tells a board path from a glass one by the same
- * list. CLAUDE.md, "Two lists that must agree are one list". It imports nothing but a type, so the build config can read it.
+ * list. CLAUDE.md, "Two lists that must agree are one list". It imports no screen, so the build config can read it.
  */
 import type { GlassSurface } from '../../engine/ui/glass/index.ts';
 
@@ -25,6 +25,8 @@ export const GLASS: Readonly<Record<string, GlassSurface>> = {
   '/vending': 'vending',
   /* The Trading Post has its own surface name, so an instance may give it its own smoke; Divided World's is the page smoke. */
   '/trading': 'trading',
+  /* The Pound stands on the page smoke of Settings, for the same reason as Updates: no surface of its own. */
+  '/pound': 'settings',
   /* Updates stands on the page smoke of Settings, Log and Rankings: no surface of its own, so no instance must name another recipe. */
   '/updates': 'settings',
   /* The Strategy Guide stands on the same page smoke, for the same reason. */

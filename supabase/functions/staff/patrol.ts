@@ -8,7 +8,8 @@
  *      judged, so a retry or two runs at once never judge one patrol twice. A run that dies after its claim loses that patrol's sampling and judges nothing a second time.
  *   3. The day's judgment budget (`modBots.judgmentsPerDay`, the same instance-wide count a report is held to: `judgment_load_today`) is read before every claim; a spent day claims
  *      nothing, so the patrol waits for the next one rather than being skipped.
- *   4. A patrol whose Mod has left the staff, or has no beat, or whose beat has no post to look at, is skipped: recorded on the patrol's row, with no call.
+ *   4. A patrol whose Mod has left the staff, or has no beat, or whose beat has no post to look at, is skipped: recorded on the patrol's row, with no call. So is one whose
+ *      reads left the run too little time to send its call (`NotSent`), since its claim is spent by then.
  *   5. The sample (`patrol_sample`, owned by the digest role: public play only) is `patrolSample` posts drawn from the newest `patrolPool` posts by players on the Mod's beat, not under a visit: a weighted draw (a Tattle-Tale on a character multiplies its weight), seeded by the patrol's id so a patrol that runs again draws the same posts. Each drawn post comes with its extras (poll, plays, reactions, a rewind, a spun opener's origin), and the Mod reads them whole, newest
  *      first: the newest always, each other while the posts stay within `pool.readMost` (patrolShown); a post that does not fit is neither shown, judged nor recorded as sampled. One light-tier call
  *      (duty `patrolJudge`, with `staff` set so it is a ledger row) in the Mod's voice judges them against each board's premise and the rules in force there, and answers findings
@@ -41,9 +42,9 @@ import type { Trim } from '../../../engine/system/validate.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected } from '../_shared/models/index.ts';
+import { AnswerRejected, NotSent, OUT_OF_TIME } from '../_shared/models/index.ts';
 import { pronounsOr, type PronounSet } from '../../../engine/rules/pronouns.ts';
-import { RUN_BUDGET_MS, instanceSet, learnMod, said, stopsTheRun } from './core.ts';
+import { instanceSet, learnMod, roomForACall, said, stopsTheRun } from './core.ts';
 import { readModGroups } from '../_shared/mod-groups.ts';
 import { readContext, readingOf } from '../_shared/pool-read.ts';
 
@@ -128,7 +129,7 @@ export async function runPatrols(db: Db, models: Models, instance: Instance, clo
   };
 
   for (let n = 0; n < PATROLS_PER_RUN; n++) {
-    if (clock() - started > RUN_BUDGET_MS) break;
+    if (!roomForACall(clock, started)) break;
     // The day's budget, read before each claim: a spent day claims nothing, so the patrol waits and is judged tomorrow.
     if ((await db.rpc<number>('judgment_load_today', {})) >= settings.modBots.judgmentsPerDay) { budgetSpent = true; break; }
     const claimed = await db.rpc<Claimed | null>('claim_patrol', {});
@@ -205,6 +206,8 @@ export async function runPatrols(db: Db, models: Models, instance: Instance, clo
       repaired = repairPatrol(out.value, context);
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      // The claim is spent, so it cannot wait: `CALL_ROOM_MS` leaves its reads the time that keeps this rare.
+      if (e instanceof NotSent) return skipped(OUT_OF_TIME, ids);
       failed = (e instanceof AnswerRejected ? 'the answer was rejected: ' : 'the call failed: ') + said(e);
     }
     const trims = repaired?.trims ?? [];

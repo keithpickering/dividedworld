@@ -508,7 +508,7 @@ export interface ChatterInput extends DiaryRead {
   readonly title: string | null;
   /** What it reads of the thread (`readThread`): every post whole, the posts it answers marked. Null when there is nothing to read. */
   readonly read: ThreadReadResult | null;
-  /** Why it is writing: one of the pool's eight triggers, or `answered` for a turn (people have answered it in this thread). */
+  /** Why it is writing: one of the pool's ten triggers, or `answered` for a turn (people have answered it in this thread). */
   readonly trigger: PoolTrigger | 'answered';
   /** The character the trigger is about (the flame, for `oldFlame`), named in the reason through `names`; null or absent for the rest. */
   readonly subject?: string | null;
@@ -538,6 +538,7 @@ export interface ChatterInput extends DiaryRead {
 
 const REASONS: Readonly<Record<PoolTrigger | 'answered', string>> = {
   answered: 'people have answered you in this thread',
+  mentioned: 'a post tagged you',
   named: 'a post named you',
   quoted: 'a post replied to or quoted one of yours',
   legacy: 'a move you made in an earlier reign has been ended or kept',
@@ -706,6 +707,7 @@ export function chatterPrompt(i: ChatterInput): { readonly system: string; reado
       ...(i.pitch ? [] : [`Why you are posting: ${reasonOf(i, names)}.`]),
       wordsLine(i),
       ...roomLine(i),
+      'To tag a character, write @ and their exact name; they are told.',
       'You cannot know who is playing any character; do not guess aloud at who plays one.',
       ...(i.pitch ? [] : i.startThread
         ? [`You are ${i.spinning ? 'spinning a new thread off the post shown below' : 'starting a thread'}. Give it a title, one line of at most ${l.titleMaxLength} characters.`]

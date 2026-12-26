@@ -27,7 +27,8 @@ const bar = () => screen.getByRole('navigation', { name: 'Menu' });
 /* The tabs' words, in the menu's own order (menu.ts), in the test world's copy; no spec keeps a list of its own. */
 const entries = (admin: boolean) => menuEntries({ market: 'Market', vending: 'Shop', trading: 'Trading Post' }, admin);
 const BACK = 'Back to the board';
-const tabs = () => within(bar()).getAllByRole('link').map((a) => a.textContent?.trim());
+/* The bar's own links: a group's strip, inside the bar too, is no tab. */
+const tabs = () => within(bar()).getAllByRole('link').filter((a) => !a.closest('.kb-glass-menu-strip')).map((a) => a.textContent?.trim());
 
 beforeEach(() => { sessionStorage.clear(); forgetBoard(); });
 afterEach(() => {
@@ -68,14 +69,14 @@ describe('the menu bar', () => {
     expect(order.slice(at, at + 3)).toEqual(['log', 'guide', 'updates']);
     expect(tabs().slice(at + 1, at + 4)).toEqual(entries(false).slice(at, at + 3).map((e) => e.label));
   });
-  test('the current page carries aria-current, the character pages under My characters and invites under Settings', async () => {
+  test('the current page carries aria-current, the character pages under Characters and invites under Settings', async () => {
     const { unmount } = renderInWorld(<MenuBar />, { path: '/characters/new', seed: signedIn });
-    expect(await within(bar()).findByRole('link', { name: 'My characters' })).toHaveAttribute('aria-current', 'page');
+    expect(await within(bar()).findByRole('link', { name: 'Characters' })).toHaveAttribute('aria-current', 'page');
     expect(within(bar()).getByRole('link', { name: 'Settings' })).not.toHaveAttribute('aria-current');
     unmount();
     renderInWorld(<MenuBar />, { path: '/invites', seed: signedIn });
     expect(await within(bar()).findByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
-    expect(within(bar()).getByRole('link', { name: 'My characters' })).not.toHaveAttribute('aria-current');
+    expect(within(bar()).getByRole('link', { name: 'Characters' })).not.toHaveAttribute('aria-current');
   });
   test('the Market tab goes to the Vending Machine, and is current on both of its pages', async () => {
     const { unmount } = renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
@@ -85,7 +86,7 @@ describe('the menu bar', () => {
     unmount();
     const vending = renderInWorld(<MenuBar />, { path: '/vending', seed: signedIn });
     expect(await within(bar()).findByRole('link', { name: 'Market' })).toHaveAttribute('aria-current', 'page');
-    expect(within(bar()).getByRole('link', { name: 'My characters' })).not.toHaveAttribute('aria-current');
+    expect(within(bar()).getByRole('link', { name: 'Characters' })).not.toHaveAttribute('aria-current');
     vending.unmount();
     renderInWorld(<MenuBar />, { path: '/trading', seed: signedIn });
     expect(await within(bar()).findByRole('link', { name: 'Market' })).toHaveAttribute('aria-current', 'page');
@@ -283,7 +284,7 @@ describe('from the Task 1.4 reviews', () => {
     unmount();
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
     renderInWorld(<MenuBar />, { path: '/characters/new', seed: signedIn });
-    const mine = await within(bar()).findByRole('link', { name: 'My characters' });
+    const mine = await within(bar()).findByRole('link', { name: 'Characters' });
     await waitFor(() => expect(seen.at(-1)).toEqual({ el: mine, opts: { inline: 'nearest', block: 'nearest', behavior: 'auto' } }));
   });
 });
@@ -614,12 +615,12 @@ describe('the menu bar\'s sounds', () => {
   test('a tab\'s step is its index in the bar\'s entries, by click and by Enter', async () => {
     renderInWorld(<MenuBar />, { path: '/alerts', seed: signedIn, ...CUE_WORLD });
     const at = (label: string) => entries(false).findIndex((e) => e.label === label);
-    await userEvent.click(await within(bar()).findByRole('link', { name: 'My characters' }));
-    await waitFor(() => expect(heard()).toEqual([`tab.major:${at('My characters')}`]));
+    await userEvent.click(await within(bar()).findByRole('link', { name: 'Characters' }));
+    await waitFor(() => expect(heard()).toEqual([`tab.major:${at('Characters')}`]));
     within(bar()).getByRole('link', { name: 'Settings' }).focus();
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(heard()).toEqual([`tab.major:${at('Settings')}`]));
-    expect(at('Settings')).toBeGreaterThan(at('My characters'));
+    expect(at('Settings')).toBeGreaterThan(at('Characters'));
   });
   test('a strip link sounds tab.minor with its index in the strip, and Back sounds nothing of its own', async () => {
     renderInWorld(<MenuBar />, { path: '/vending', seed: signedIn, ...CUE_WORLD });

@@ -26,7 +26,7 @@ import { settled } from './settled.ts';
 test.use({ bypassCSP: true });
 
 /* A glass page is ready when its menu bar is; a board page when its Game HUD is. */
-const GLASS = new Set(['/characters', '/characters/new', '/characters/edit', '/settings', '/settings?section=board', '/invites', '/sign-in', '/register', '/season?tab=rankings&season=1', '/season?tab=news', '/alerts', '/updates', '/guide', '/contact', '/vending', '/trading', '/admin/queue']);
+const GLASS = new Set(['/characters', '/characters/new', '/characters/edit', '/settings', '/settings?section=board', '/invites', '/sign-in', '/register', '/season?tab=rankings&season=1', '/season?tab=news', '/alerts', '/updates', '/guide', '/contact', '/vending', '/trading', '/pound', '/admin/queue']);
 const ready = (page: import('@playwright/test').Page, path: string) => (GLASS.has(path)
   ? page.getByRole('navigation', { name: 'Menu' })
   : page.getByRole('region', { name: 'Game HUD' }));
@@ -86,7 +86,7 @@ const ABOVE_SWITCH = SWITCH + 8;
 const BELOW_SWITCH = SWITCH - 8;
 
 const PAGES: readonly [string, string][] = [
-  ['index', '/'], ['board', '/b/general'], ['characters', '/characters'], ['season rankings', '/season?tab=rankings&season=1'], ['season news', '/season?tab=news'], ['alerts', '/alerts'], ['updates', '/updates'], ['guide', '/guide'], ['contact', '/contact'], ['vending', '/vending'], ['trading post', '/trading'], ['settings', '/settings'], ['settings board', '/settings?section=board'], ['invites', '/invites'], ['admin queue', '/admin/queue'],
+  ['index', '/'], ['board', '/b/general'], ['characters', '/characters'], ['season rankings', '/season?tab=rankings&season=1'], ['season news', '/season?tab=news'], ['alerts', '/alerts'], ['updates', '/updates'], ['guide', '/guide'], ['contact', '/contact'], ['vending', '/vending'], ['trading post', '/trading'], ['pound', '/pound'], ['settings', '/settings'], ['settings board', '/settings?section=board'], ['invites', '/invites'], ['admin queue', '/admin/queue'],
 ];
 
 /** Opens a page; the admin queue is the demo player made an admin in the app (a load starts the demo over), then moved to. */
@@ -551,8 +551,9 @@ test.describe('between the boards\' widths', () => {
    */
   test('at 1440px a glass page\'s menu bar is drawn as the boards draw it', async ({ page }) => {
     await page.setViewportSize({ width: MAIN_BOARD_WIDTH, height: 900 });
-    await page.goto('/characters');
-    await expect(ready(page, '/characters')).toBeVisible();
+    /* A page with no strip under its tabs (My characters and the Market's pages have one, which makes the bar taller). */
+    await page.goto('/settings');
+    await expect(ready(page, '/settings')).toBeVisible();
     const got = await page.evaluate(async () => {
       await document.fonts.ready;
       const nav = document.querySelector('nav.kb-glass-menu')!;
@@ -653,7 +654,7 @@ test.describe('between the boards\' widths', () => {
    * Rankings story, a restyled page with calms to the column's edge, and on the restyled pages of
    * the app, at the Phone board's width.
    */
-  for (const [label, path] of [['Rankings', '/?fixture=boards&story=boards-13-rankings--season'], ['Alerts', '/?fixture=boards&story=boards-02-alerts--open'], ['Updates', '/?fixture=boards&story=boards-03-updates--newest'], ['Season news', '/?fixture=boards&story=boards-04-season-news--news'], ['My characters', '/characters'], ['New character', '/characters/new'], ['Settings', '/settings'], ['Settings › Account', '/settings?section=account']] as const) {
+  for (const [label, path] of [['Rankings', '/?fixture=boards&story=boards-13-rankings--season'], ['Alerts', '/?fixture=boards&story=boards-02-alerts--open'], ['Updates', '/?fixture=boards&story=boards-03-updates--newest'], ['Season news', '/?fixture=boards&story=boards-04-season-news--news'], ['My characters', '/characters'], ['New character', '/characters/new'], ['the Pound', '/pound'], ['Settings', '/settings'], ['Settings › Account', '/settings?section=account']] as const) {
     test(`on a phone 390 wide, the restyled ${label.replace(' › ', ' > ')} page does not scroll sideways`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(path);

@@ -7,6 +7,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../../../../engine/ui/a11y.ts';
+import { SAFE_AGAIN, wentThrough } from '../../../../engine/ui/once-words.ts';
 import type { Drive as DriveOf, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { Drive, type DriveProps } from './Drive.tsx';
 
@@ -143,5 +144,41 @@ describe('the drive and accessibility', () => {
       expect(found, describeViolations(found)).toEqual([]);
       unmount();
     }
+  });
+});
+
+describe('a gift with no answer', () => {
+  const lines = (over: Partial<NonNullable<DriveProps['giftLines']>> = {}): NonNullable<DriveProps['giftLines']> => ({ account: 'a1', waiting: () => false, news: () => null, clear: () => {}, draws: () => () => {}, ...over });
+  const status = () => screen.getByRole('status').textContent;
+
+  test('keeps the buttons pressable on a short wallet and a closed drive, and says it is safe to try again', () => {
+    mount({ drive: drive({ open: false }), wallet: { balance: 0, cap: 1000 }, giftLines: lines({ waiting: () => true }) });
+    expect((buttons() as HTMLButtonElement[]).map((b) => b.disabled)).toEqual([false, false, false, false]);
+    expect(status()).toBe(SAFE_AGAIN);
+  });
+
+  test('says what the page found, in the place of that', () => {
+    mount({ giftLines: lines({ waiting: () => true, news: () => wentThrough('gift') }) });
+    expect(status()).toBe(wentThrough('gift'));
+  });
+
+  test('says no balance for a gift that had gone through before, and nothing where the account left', async () => {
+    const give = vi.fn<EffectProps['give']>().mockResolvedValueOnce({ ok: true, value: { act: {} as never, balance: null } }).mockResolvedValueOnce(null);
+    mount({ give, giftLines: lines() });
+    fireEvent.click(screen.getByRole('button', { name: 'Give 0.25 Aura to this drive' }));
+    await waitFor(() => expect(status()).toBe('You gave 0.25 Aura. 0.18 reached Pipewrench.'));
+    fireEvent.click(screen.getByRole('button', { name: 'Give 0.25 Aura to this drive' }));
+    await act(async () => {});
+    expect(status()).toBe('');
+  });
+
+  test('keeps no result for another account', async () => {
+    const { props, rerender } = mount({ giftLines: lines() });
+    fireEvent.click(screen.getByRole('button', { name: 'Give 0.25 Aura to this drive' }));
+    await waitFor(() => expect(status()).toContain('You gave'));
+    rerender(<Drive {...props} giftLines={lines({ account: null })} />);
+    expect(status()).toBe('');
+    rerender(<Drive {...props} giftLines={lines()} />);
+    expect(status()).toBe('');
   });
 });

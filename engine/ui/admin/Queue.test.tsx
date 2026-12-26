@@ -841,6 +841,25 @@ describe('How players reach you, on the admin screen', () => {
       expect(ended).toHaveTextContent('Ended by an admin on');
     });
 
+    test('a card whose end answers late leaves the dialog of another card open', async () => {
+      const { fake } = open({ build: (f, w) => { f.seed.card(w.bot, withBotCard(f, w), 'stick'); } });
+      const real = fake.reverseCard.bind(fake);
+      let release!: () => void;
+      vi.spyOn(fake, 'reverseCard').mockImplementationOnce((play) => new Promise((resolve) => { release = () => resolve(real(play)); }));
+      const g = await group(/^Mod Bots' cards/u);
+      const [first, second] = within(g).getAllByRole('button', { name: /^End:/u });
+      await userEvent.click(first!);
+      await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'End it' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await userEvent.click(second!);
+      const words = (await screen.findByRole('dialog')).textContent;
+      release();
+      await waitFor(() => expect(within(screen.getByRole('region', { name: /^Mod Bots' cards/u })).getAllByRole('button', { name: /^End:/u })).toHaveLength(1));
+      expect(screen.getByRole('dialog')).toHaveTextContent(words!);
+      expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+    });
+
     test('a refusal shows in the dialog in the server\'s words, and the dialog stays open', async () => {
       const { fake } = open({ build: withBotCard });
       vi.spyOn(fake, 'reverseCard').mockResolvedValue({ ok: false, error: 'that card has already worn off' });

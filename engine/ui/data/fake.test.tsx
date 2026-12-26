@@ -14,7 +14,8 @@ import { contentOf } from '../../rules/anchor.ts';
 import { JOBS, jobHealth } from '../../rules/jobs.ts';
 import { momentParts } from '../cards/Effects.tsx';
 import type { CardUi } from '../cards/types.ts';
-import { failureKind, NOT_SENT, ReadFailure } from './api.ts';
+import { failureKind, LOST_ANSWER, NOT_SENT, ReadFailure } from './api.ts';
+import { ONCE } from '../../rules/actions.ts';
 import type { Act, Refusal, Slot, Tally, SurfaceActs } from './api.ts';
 import { TIP_KEYS } from '../tips/keys.ts';
 import { buildWorld } from '../test-world.tsx';
@@ -1861,7 +1862,7 @@ describe('what a list row shows', () => {
     const { fake, anaFace, thread } = world();
     fake.seed.loseNextAnswer(true);
     const lost = await fake.post(thread, anaFace, 'did go', null);
-    expect(lost).toEqual({ ok: false, error: expect.stringContaining('may have gone through'), uncertain: true });
+    expect(lost).toEqual({ ok: false, error: expect.stringContaining('may have gone through'), uncertain: true, unanswered: { request: expect.any(String), action: 'post', at: expect.any(Number) } });
     fake.seed.loseNextAnswer(false);
     expect((await fake.post(thread, anaFace, 'did not go', null)).ok).toBe(false);
     expect((await fake.post(thread, anaFace, 'plain', null)).ok).toBe(true);
@@ -1869,6 +1870,48 @@ describe('what a list row shows', () => {
     expect(bodies).toContain('did go');
     expect(bodies).not.toContain('did not go');
     expect(bodies).toContain('plain');
+  });
+
+  test('loseNextAnswer covers every action of the once set, each with the press to settle', async () => {
+    const { fake } = world();
+    const ids = new Set<string>();
+    for (const action of ONCE) {
+      fake.seed.loseNextAnswer(false);
+      const answer = await (fake as unknown as Record<string, () => Promise<Refusal>>)[action]!();
+      expect(answer, action).toMatchObject({ ok: false, uncertain: true, unanswered: { action } });
+      ids.add(answer.unanswered!.request);
+    }
+    expect(ids.size).toBe(ONCE.size);
+  });
+
+  test('a write outside the once set loses its answer as before, with nothing to settle', async () => {
+    const { fake, anaFace } = world();
+    for (const press of [() => fake.reportPost('x', 'y', ''), () => fake.setOutfit(anaFace, []), () => fake.showTrophies(anaFace, []), () => fake.closeOfferAsAdmin('x')]) {
+      fake.seed.loseNextAnswer(false);
+      expect(await press()).toEqual({ ok: false, error: LOST_ANSWER, uncertain: true });
+    }
+  });
+
+  test('settle answers its own landed press again and again, and nothing to anyone else', async () => {
+    const { fake, ana, bo, anaFace, thread } = world();
+    fake.seed.loseNextAnswer(true);
+    const press = (await fake.post(thread, anaFace, 'did go', null) as Refusal).unanswered!;
+    const first = await fake.settle(press);
+    expect(first).toMatchObject({ ok: true, value: { did: 'landed', value: { payload: { body: 'did go' } } } });
+    expect(await fake.settle(press)).toEqual(first);
+    fake.signInAs(bo);
+    expect(await fake.settle(press)).toEqual({ ok: true, value: { did: 'nothing' } });
+    fake.signInAs(null);
+    expect(await fake.settle(press)).toEqual(refused('sign in to act'));
+    fake.signInAs(ana);
+    expect(await fake.settle(press)).toEqual(first);
+  });
+
+  test('a press that was refused, and lost, settles as nothing', async () => {
+    const { fake, anaFace } = world();
+    fake.seed.loseNextAnswer(true);
+    const press = (await fake.post('no-such-thread', anaFace, 'nowhere', null) as Refusal).unanswered!;
+    expect(await fake.settle(press)).toEqual({ ok: true, value: { did: 'nothing' } });
   });
 
   test('failNextRead: the next read rejects with that kind, once', async () => {
@@ -6609,29 +6652,29 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
     const { fake } = w;
     fake.signInAs(w.ana);
     const mine = fake.seed.thread('general', w.anaFace, 'Mine', 'My first post').act;
-    expect(await fake.entrances([w.anaFace])).toEqual([{ character: w.anaFace, entrance: mine, entered: true }]);
+    expect(await fake.entrances([w.anaFace])).toEqual([{ character: w.anaFace, entrance: mine, entered: true, returns: [], returning: false }]);
     const second = fake.seed.thread('general', w.cyFace, 'Cy', 'Cy first').act;
     const stand = await (async () => { must(await fake.playCard('whodunnit', w.anaFace, second, {}, '')); return (await fake.act(second))!.character!; })();
-    expect((await fake.entrances([w.cyFace]))[0]).toEqual({ character: w.cyFace, entrance: null, entered: false });
-    expect((await fake.entrances([stand]))[0]).toEqual({ character: stand, entrance: null, entered: true });
+    expect((await fake.entrances([w.cyFace]))[0]).toEqual({ character: w.cyFace, entrance: null, entered: false, returns: [], returning: false });
+    expect((await fake.entrances([stand]))[0]).toEqual({ character: stand, entrance: null, entered: true, returns: [], returning: false });
     const during = (await fake.threadPage((await fake.act(second))!.thread, { page: 1 }, 5, []))!.people.find((p) => p.character.id === stand);
-    expect(during).toMatchObject({ entrance: null, entered: true });
+    expect(during).toMatchObject({ entrance: null, entered: true, returns: [], returning: false });
     fake.clock.advance(4 * 86_400_000);
-    expect(await fake.entrances([w.cyFace])).toEqual([{ character: w.cyFace, entrance: second, entered: true }]);
+    expect(await fake.entrances([w.cyFace])).toEqual([{ character: w.cyFace, entrance: second, entered: true, returns: [], returning: false }]);
     const after = (await fake.threadPage((await fake.act(second))!.thread, { page: 1 }, 5, []))!.people.find((p) => p.character.id === w.cyFace);
-    expect(after).toMatchObject({ entrance: second, entered: true });
+    expect(after).toMatchObject({ entrance: second, entered: true, returns: [], returning: false });
   });
 
   test('entrances: a staff character has entered with no entrance, and a page\'s people carry what entrances gives', async () => {
     const w = veilWorld();
     const mod = w.fake.seed.staff('mod', 'Mod Bot', 'mod');
     const modPost = w.fake.seed.staffPost(mod, w.thread, 'A word.');
-    expect(await w.fake.entrances([mod, mod])).toEqual([{ character: mod, entrance: null, entered: true }]);
+    expect(await w.fake.entrances([mod, mod])).toEqual([{ character: mod, entrance: null, entered: true, returns: [], returning: false }]);
     const page = (await w.fake.threadPage(w.thread, { page: 1 }, 5, []))!;
     const staffPerson = page.people.find((p) => p.character.id === mod);
     expect(page.acts.some((a) => a.id === modPost && a.character === mod)).toBe(true);
-    expect(staffPerson).toMatchObject({ entrance: null, entered: true });
-    for (const p of page.people) expect({ character: p.character.id, entrance: p.entrance, entered: p.entered }).toEqual((await w.fake.entrances([p.character.id]))[0]);
+    expect(staffPerson).toMatchObject({ entrance: null, entered: true, returns: [], returning: false });
+    for (const p of page.people) expect({ character: p.character.id, entrance: p.entrance, entered: p.entered, returns: p.returns, returning: p.returning }).toEqual((await w.fake.entrances([p.character.id]))[0]);
   });
 
   test('a report under a veil names the stand-in as its asker, as acts_public shows it', async () => {
@@ -7405,6 +7448,10 @@ describe('a card that replies, and a play that keeps (0348_post_under.sql and th
     expect(lost.ok).toBe(false);
     await flush();
     expect(heard).toEqual([]);
+    /* Settled, the play hands its reply on as its answer would have. */
+    const settled = must(await w.fake.settle((lost as Refusal).unanswered!));
+    await flush();
+    expect(heard).toEqual([`false ${(settled as { value: { id: string } }).value.id}`]);
   });
 
   describe('a play that keeps its level', () => {
@@ -9513,7 +9560,7 @@ describe('a Mod\'s outcome post quotes what it answers', () => {
 });
 
 describe('the jobs', () => {
-  test('a new world has all twelve jobs healthy, last good at their latest due time, and it follows the clock', async () => {
+  test('a new world has all thirteen jobs healthy, last good at their latest due time, and it follows the clock', async () => {
     const fake = createFake({ instance });
     fake.signInAs(fake.seed.account('jobs-admin', { admin: true }));
     const rows = await fake.jobStatus();
@@ -9815,7 +9862,7 @@ describe('entrances: whom the fake answers for', () => {
     const waiting = fake.seed.character(ana, 'Waiting', 'face', { debuted: false });
     expect(await fake.entrances(['00000000-0000-4000-8000-ffffffffffff'])).toEqual([]);
     expect(await fake.entrances([waiting])).toEqual([]);
-    expect(await fake.entrances([waiting, anaFace])).toEqual([{ character: anaFace, entrance: null, entered: false }]);
+    expect(await fake.entrances([waiting, anaFace])).toEqual([{ character: anaFace, entrance: null, entered: false, returns: [], returning: false }]);
   });
 });
 

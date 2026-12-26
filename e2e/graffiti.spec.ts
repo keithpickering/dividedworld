@@ -893,6 +893,8 @@ test.describe('a drawing that arrives', () => {
     await expect(post(page).locator('.kb-graffiti')).not.toHaveAttribute('data-kb-spraying');
     await expect(page.locator('[data-kb-spray-can]')).toHaveCount(0);
     const whole = await inked(page, SOLID);
+    const width = () => wallInk(page).evaluate((c) => (c as HTMLCanvasElement).width);
+    const wide = await width();
     const frames = await recorded();
     const going = frames.filter((f) => f.on);
     const partWay = going.filter((f) => f.solid > before * 1.05 && f.solid < whole * 0.9);
@@ -903,10 +905,47 @@ test.describe('a drawing that arrives', () => {
     expect(all.filter((s, i) => i > 0 && s < all[i - 1]! - 20)).toEqual([]);
     /* A scrub of it holds: the paint stays thinned. */
     await hold(page, 'Hold to scrub', 6000);
+    /* The Lens narrows the post while it is open, and a narrower wall has fewer px of the same paint. The wall is drawn at its full width again only once the page has reported the
+       change of size, a frame or more after the Lens has gone, so the paint is counted from then on, at the width `whole` was counted at (issue #2639). */
+    await expect.poll(width, { message: 'the wall is as wide as before the Lens opened' }).toBe(wide);
     await expect.poll(() => inked(page, SOLID)).toBeLessThan(whole * 0.9);
     const scrubbed = await inked(page, SOLID);
     await page.waitForTimeout(2000);
     expect(await inked(page, SOLID)).toBeLessThanOrEqual(scrubbed);
+  });
+});
+
+/*
+ * A tag wider than the post is shrunk to fit it, and the sponge with it, so a wash takes the same paint on every screen and by the server's count (issue #2639): before, a tag washed clean
+ * on a phone was still there for a wide screen, and still counted.
+ */
+test.describe('a tag washed clean on a phone', () => {
+  test.use({ viewport: { width: 390, height: 1000 }, reducedMotion: 'reduce' });
+
+  test('is clean on a desktop, and no longer counts', async ({ page }) => {
+    test.setTimeout(60_000);
+    const counted = () => page.evaluate(async () => { const w = globalThis as E2eWindow; return (await w.__kbFake.surfaceActs(await w.__kbWall!))!.covered; });
+    await world(page, SMALL);
+    await openThread(page);
+    await wallInk(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await expect.poll(() => inked(page)).toBeGreaterThan(1000);
+    const before = await inked(page), cells = await counted();
+    expect(cells).toBeGreaterThan(500);
+    await post(page).locator('.kb-mark[data-kb-card="graffiti"]:not(.kb-ghost-mark)').click();
+    const lens = page.getByRole('dialog', { name: 'Cards on this post' });
+    await lens.getByRole('button', { name: 'Wash', exact: true }).focus();
+    await page.keyboard.down('Space');
+    await expect.poll(() => inked(page), { timeout: 30_000, message: 'the phone\'s wall is clean' }).toBeLessThan(before * 0.02);
+    /* What is left past here is under a cell of the phone's paint: the sweep is given time to take it, and stops by itself. */
+    await page.waitForTimeout(2000);
+    await page.keyboard.up('Space');
+    await page.keyboard.press('Escape');
+    await expect(lens).toBeHidden();
+    await expect.poll(counted, { message: 'the cells counted once the wash is saved' }).toBeLessThan(cells * 0.01);
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    /* Counted once the wall is drawn at the wide post's width, not on the phone's canvas (a wall with no paint may have none). */
+    await expect.poll(() => wallInk(page).evaluateAll((all) => all.every((el) => (el as HTMLCanvasElement).width > 900)), { message: 'the wall is drawn at the wide post\'s width' }).toBe(true);
+    expect(await inked(page), 'the paint a desktop shows').toBeLessThan(before * 0.05);
   });
 });
 

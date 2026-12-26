@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Persona } from '../rules/types.ts';
 import type { Memory } from './memory.ts';
 import {
-  CHAIN_STRENGTH, DEFAULT_STRENGTHS, NEW_POSTS_BELOW, TRIGGERS, allowance, backOff, candidates, dayRng, joinOdds, joiners, keepOdds, pick, placePick, priorities, priority, seededRng,
+  CHAIN_STRENGTH, DEFAULT_STRENGTHS, MENTIONED_STRENGTH, NEW_POSTS_BELOW, TRIGGERS, strengthOf, allowance, backOff, candidates, dayRng, joinOdds, joiners, keepOdds, pick, placePick, priorities, priority, seededRng,
   type Candidate, type Chain, type PoolContext, type PoolPhase, type PoolSignals, type PoolPickSettings,
 } from './pool.ts';
 
@@ -31,9 +31,10 @@ const POOL: PoolPickSettings = { strengths: DEFAULT_STRENGTHS, holdback: 0.2 };
 
 /* -------------------------------------------------------------------------------------------------- the triggers ---- */
 
-test('the triggers are the design\'s eight and the chain, and the defaults put the first five above the last three; the chain has no default in the settings', () => {
-  assert.deepEqual([...TRIGGERS], ['named', 'quoted', 'legacy', 'successorStumbles', 'oldFlame', 'homeTurf', 'seasonTurn', 'hotOnBeat', 'chain']);
+test('the triggers are `mentioned`, the design\'s eight and the chain, and the defaults put the first five above the last three; `mentioned` and the chain have no default in the settings', () => {
+  assert.deepEqual([...TRIGGERS], ['mentioned', 'named', 'quoted', 'legacy', 'successorStumbles', 'oldFlame', 'homeTurf', 'seasonTurn', 'hotOnBeat', 'chain']);
   assert.equal('chain' in DEFAULT_STRENGTHS, false);
+  assert.equal('mentioned' in DEFAULT_STRENGTHS, false);
   for (const t of ['named', 'quoted', 'legacy', 'successorStumbles', 'oldFlame'] as const) assert.equal(DEFAULT_STRENGTHS[t], 5, t);
   for (const t of ['homeTurf', 'seasonTurn', 'hotOnBeat'] as const) assert.equal(DEFAULT_STRENGTHS[t], 2, t);
 });
@@ -41,6 +42,32 @@ test('the triggers are the design\'s eight and the chain, and the defaults put t
 test('named: a post that names a persona is a candidate, in that thread, quoting that post', () => {
   const c = run({ named: [{ staff: 'mod1', act: 'a1', thread: 't1', n: 1 }] });
   assert.deepEqual(c, [{ staff: 'mod1', office: 'mod', trigger: 'named', thread: 't1', quoting: 'a1', act: 'a1', subject: null, mustSpin: false }]);
+});
+
+test('mentioned: a post that tags a persona is a candidate, in that thread, quoting that post, ahead of the named ones; signals with no `mentioned` key are read as none', () => {
+  assert.equal('mentioned' in none, false);
+  assert.deepEqual(run({}), []);
+  assert.deepEqual(run({ mentioned: [{ staff: 'mod1', act: 'a1', thread: 't1', n: 1 }] }), [{ staff: 'mod1', office: 'mod', trigger: 'mentioned', thread: 't1', quoting: 'a1', act: 'a1', subject: null, mustSpin: false }]);
+  const both = run({ named: [{ staff: 'mem1', act: 'a2', thread: 't2', n: 1 }], mentioned: [{ staff: 'mod1', act: 'a1', thread: 't1', n: 1 }] });
+  assert.deepEqual(both.map((c) => [c.staff, c.trigger]), [['mod1', 'mentioned'], ['mem1', 'named']]);
+  assert.deepEqual(run({ mentioned: [{ staff: 'wait', act: 'a', thread: 't', n: 1 }, { staff: 'bench', act: 'b', thread: 't', n: 1 }] }), [], 'a waiting or benched persona is never a candidate');
+});
+
+test('strengthOf: the settings\' own, else 8 for `mentioned` and the engine\'s default for `chain`', () => {
+  assert.equal(MENTIONED_STRENGTH, 8);
+  const given = { strengths: DEFAULT_STRENGTHS };
+  assert.deepEqual(TRIGGERS.map((t) => [t, strengthOf(given, t)]), [['mentioned', 8], ['named', 5], ['quoted', 5], ['legacy', 5], ['successorStumbles', 5], ['oldFlame', 5], ['homeTurf', 2], ['seasonTurn', 2], ['hotOnBeat', 2], ['chain', 5]]);
+  const own = { strengths: { ...DEFAULT_STRENGTHS, mentioned: 1, chain: 9, named: 3 } };
+  assert.deepEqual([strengthOf(own, 'mentioned'), strengthOf(own, 'chain'), strengthOf(own, 'named')], [1, 9, 3]);
+});
+
+test('pick: with one slot a `mentioned` reason takes it over a `quoted` one, unless the settings make it weaker', () => {
+  const cands = run({ quoted: [{ staff: 'mem1', act: 'a2', thread: 't2', n: 1 }], mentioned: [{ staff: 'mod1', act: 'a1', thread: 't1', n: 1 }] });
+  for (const day of ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8']) {
+    assert.deepEqual(pick(cands, {}, 1, 0, dayRng(day), POOL).picks.map((p) => [p.staff, p.trigger]), [['mod1', 'mentioned']], day);
+    const weak = pick(cands, {}, 1, 0, dayRng(day), { strengths: { ...DEFAULT_STRENGTHS, mentioned: 1 }, holdback: 0.2 });
+    assert.deepEqual(weak.picks.map((p) => [p.staff, p.trigger]), [['mem1', 'quoted']], day);
+  }
 });
 
 test('quoted: a post that quotes or replies to a persona\'s post is a candidate in that thread', () => {

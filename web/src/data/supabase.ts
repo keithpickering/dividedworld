@@ -17,9 +17,15 @@
  * - Anything else is a plain refusal in words written here that quote nothing from inside: no
  *   PostgREST detail, no table or constraint name.
  * - A read that fails in transport (the fetch threw, or a 5xx) is retried once on the request
- *   itself; a second failure throws. A write is never resent: the `act` function says a lost
- *   answer "may have gone through: look before you try again", and a repeat is the player's
- *   decision after looking. ("Three unrelated timeouts are not a poison pill".)
+ *   itself; a second failure throws. ("Three unrelated timeouts are not a poison pill".)
+ *
+ * A write through `act` of an action in ONCE (engine/rules/actions.ts) carries an id of its own, which the database
+ * runs once (docs/plans/2026-12-24-one-press-design.md). With no answer, or a 5xx, it is posted again with that id after
+ * each of RESEND_WAITS, and only as the account that pressed; with none after that, the refusal carries the press
+ * (`unanswered`) for `settle` to ask after. The posting stops once a newer press about the same thing was made on the
+ * page. A keepalive press, sent as a page closes, is posted once. Every other write
+ * (an `act` action outside ONCE, a direct rpc, another function) is never resent: a repeat is the player's decision
+ * after looking.
  *
  * No read counts rows. A count over a table that grows with the game (a board's threads, a character's
  * Acts, the season's characters) is work per view that grows with the instance, so every total a screen
@@ -30,8 +36,6 @@
  * never in a URL, a header or a channel name.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { engineFlags, type Where } from '../../../engine/flags.ts';
-import { WHERE } from '../../../engine/ui/where.ts';
 import type { SignedIn } from '../../../engine/ui/data/api.ts';
 import { forgedList } from '../../../engine/bbcode/quoted.ts';
 import { DEFAULT_PREFERENCES, LOST_ANSWER, pollHeard, NOT_SENT, PLAY_FROM, ReadFailure, REPORT_LIMIT, REPORT_REFUNDS, SPUN_FROM_MAX } from '../../../engine/ui/data/api.ts';
@@ -55,7 +59,7 @@ import type {
   Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, RewindMoment, Refusal, ScreenSettings, Season, Session, Standing,
   Tally, StandingPlace, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Entrance, TurnAsked, Wallet, WalletEvent, CrowdPaid,
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn,
-  Boot, BoardPage, BoardRef, BoardStub, StaffPin, IndexPage, Opened, AdminSlot, Slot, SlotMove, Presence, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, ReportsPage, MyHiddenVersion, AdminReport, AdminReview, FailedMail, PastDecision, ConductLogRow, LogPage,
+  Boot, BoardPage, BoardRef, BoardStub, Settled, Unanswered, StaffPin, IndexPage, Opened, AdminSlot, Slot, SlotMove, Presence, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, ReportsPage, MyHiddenVersion, AdminReport, AdminReview, FailedMail, PastDecision, ConductLogRow, LogPage,
   BarState, LetterRow, Placement, PoundMask, PoundPage, PoundRow,
   AppealResult, AppealVerdict, InterceptResult, MyBan, LogAppeal, LogBan, LogDuel, LogCosmetic, LogBallot, LogPollClose, LogThreadMoved, LogGive, LogPlace, LogFall, LogGroupMove, GroupMoveEndWhy, LogInfraction, LogReport, ReportResult, ReportVerdict, Visit, VisitBand, VisitChallenge, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
 } from '../../../engine/ui/data/api.ts';
@@ -67,8 +71,8 @@ export interface SupabaseApiOptions {
   readonly settingsFallback: ScreenSettings;
   /** For tests; the platform's `fetch` otherwise. */
   readonly fetch?: typeof fetch;
-  /** Which build this is (engine/ui/where.ts): the Pound's reads nobody is granted yet are asked for only where its flag is lit. The build's own where left out. */
-  readonly where?: Where;
+  /** Waits; the browser's timer by default. */
+  readonly wait?: (ms: number) => Promise<void>;
   /** For tests of the live channels: a client made elsewhere. */
   readonly client?: SupabaseClient;
   /** Applied to every character the adapter reads, once, where it is made: the instance's pictures for its staff (engine/ui/data/staff-faces.ts). */
@@ -118,6 +122,18 @@ const merged = <R extends Record<string, unknown>>(rows: readonly R[], column: k
   return limit === undefined ? out : out.slice(0, limit);
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** How long after each try of a press with no answer the next one is posted: about ten seconds in all. */
+const RESEND_WAITS = [1000, 2000, 3000, 4000];
+/** No copy of a press is posted from this long after it, however slowly its tries failed, or if the device slept between them. */
+const RESEND_WITHIN_MS = 30_000;
+/** A version 4 UUID for a press. Built from `getRandomValues`, since `randomUUID` is missing outside a secure context. */
+function newRequest(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 /* ------------------------------------------------------------------- row mappers ---- */
 
@@ -498,6 +514,8 @@ const toUnread = (v: unknown): number => Math.min(ALERTS_UNREAD_BOUND, Math.max(
 /** character_post_counts' row, or none: a character that has done nothing counts zero. */
 const toCounts = (v: unknown): CharacterCounts => ({ posts: num(isObject(v) ? v['posts'] : 0), spins: num(isObject(v) ? v['spins'] : 0), cards: num(isObject(v) ? v['cards'] : 0) });
 const rowsOf = (v: unknown): Row[] => (Array.isArray(v) ? (v as Row[]) : []);
+/** A list of ids, or [] where the field is absent (a server older than the column). */
+const toIds = (v: unknown): Id[] => (Array.isArray(v) ? v.filter((x): x is Id => typeof x === 'string') : []);
 /** A `job_status` row (snake case) as the engine reads it: `grace` is the `jobGraceMinutes` setting's object, or null. */
 function toJobRow(x: Row): JobRow {
   const g = x['grace'];
@@ -1020,8 +1038,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   const signedOutSession = (): Session => ({ signedIn: false, account: null, bar: bannedByRefresh ? { until: null, unknown: true } : null, conductAccepted: true });
   const { url, publishableKey, settingsFallback } = options;
   const face = options.face ?? ((c: Character) => c);
-  /* The Pound's reads of its own (0555) are granted to no player before its lift, so a dark build asks for none of them. */
-  const poundLit = engineFlags.lit('the-pound', options.where ?? WHERE);
+  const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
   const doFetch: typeof fetch = options.fetch ?? ((...a) => globalThis.fetch(...a));
   // supabase-js sends its key as the bearer where there is no session; a publishable key goes in apikey alone (Supabase's
   // migration guide, docs/plans/2026-11-02-api-keys-design.md), so a bearer that is the key itself is taken off. A session's
@@ -1179,35 +1196,37 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   const notSent = (error: string = NOT_SENT): Refusal => ({ ok: false, error, notSent: true });
   const offline = (): boolean => typeof navigator !== 'undefined' && navigator.onLine === false;
 
-  /** One POST to an edge function. `resend` is true only for a read (the estimate), never for a write. */
-  async function edge(fn: string, body: unknown, lost: string, resend = false, keepalive = false): Promise<Answer<Row>> {
-    if (!resend && offline()) return notSent();
-    /* A keepalive call with a known token takes no await before fetch, so the request starts within the caller's task. */
-    const token = keepalive && knownToken !== undefined ? knownToken : await bearer();
-    const send = async (): Promise<{ status: number; text: string } | null> => {
-      try {
-        const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
-        const res = await doFetch(`${url}/functions/v1/${fn}`, {
-          method: 'POST',
-          headers: { apikey: publishableKey, ...(token ? { authorization: `Bearer ${token}` } : {}), ...(isForm ? {} : { 'content-type': 'application/json' }) },
-          body: isForm ? (body as FormData) : JSON.stringify(body),
-          ...(keepalive ? { keepalive: true } : {}),
-        });
-        return { status: res.status, text: await res.text() };
-      } catch {
-        return null;
-      }
-    };
-    let got = await send();
-    if (resend && (got === null || got.status >= 500)) got = await send();
-    if (got === null) return resend || lost !== LOST ? refusal(lost) : uncertain();
-    let parsed: Row | null = null;
+  /** What came back from one POST; null where nothing did. */
+  type Got = { readonly status: number; readonly text: string } | null;
+
+  async function send(fn: string, body: unknown, token: string | null, keepalive: boolean): Promise<Got> {
     try {
-      const p: unknown = JSON.parse(got.text);
-      parsed = p && typeof p === 'object' && !Array.isArray(p) ? (p as Row) : null;
+      const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+      const res = await doFetch(`${url}/functions/v1/${fn}`, {
+        method: 'POST',
+        headers: { apikey: publishableKey, ...(token ? { authorization: `Bearer ${token}` } : {}), ...(isForm ? {} : { 'content-type': 'application/json' }) },
+        body: isForm ? (body as FormData) : JSON.stringify(body),
+        ...(keepalive ? { keepalive: true } : {}),
+      });
+      return { status: res.status, text: await res.text() };
     } catch {
-      parsed = null;
+      return null;
     }
+  }
+
+  /** The JSON object an answer's body holds, or null. */
+  const objectIn = (text: string): Row | null => {
+    try {
+      const p: unknown = JSON.parse(text);
+      return isObject(p) ? p : null;
+    } catch {
+      return null;
+    }
+  };
+
+  /** What an answer comes to. `lost` is the words for a 5xx with none of its own; `resend` is true only for a read. */
+  function answered(got: NonNullable<Got>, lost: string, resend: boolean): Answer<Row> {
+    const parsed = objectIn(got.text);
     if (got.status >= 200 && got.status < 300 && parsed) return { ok: true, value: parsed };
     /* A refusal for a bar, from a function that answers for the player: the session is read again, as the rpc path does. */
     if (parsed?.['hint'] === BARRED_HINT) void reloadSession();
@@ -1217,6 +1236,78 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     if (got.status >= 500 && !resend && lost === LOST) return { ok: false, error: words ?? LOST, uncertain: true };
     if (words) return { ...refusal(words, str(parsed?.['field']) ?? undefined), ...(parsed?.['hint'] === BARRED_HINT ? { barred: true as const } : {}) };
     return refusal(got.status >= 500 ? lost : NOT_DONE);
+  }
+
+  /** One POST to an edge function. `resend` is true only for a read (the estimate): a write is resent only by `pressOnce`, under its id. */
+  async function edge(fn: string, body: unknown, lost: string, resend = false): Promise<Answer<Row>> {
+    if (!resend && offline()) return notSent();
+    const token = await bearer();
+    let got = await send(fn, body, token, false);
+    if (resend && (got === null || got.status >= 500)) got = await send(fn, body, token, false);
+    if (got === null) return resend || lost !== LOST ? refusal(lost) : uncertain();
+    return answered(got, lost, resend);
+  }
+
+  /** The session's token and whose it is: null signed out, and `''` for a session that names no user. */
+  async function sessionNow(): Promise<{ readonly token: string | null; readonly who: string | null }> {
+    try {
+      const s = (await client.auth.getSession()).data.session;
+      knownToken = s?.access_token ?? null;
+      return { token: knownToken, who: s ? s.user?.id ?? '' : null };
+    } catch {
+      return { token: null, who: null };
+    }
+  }
+
+  /**
+   * Whether an answer below 500 is the `act` function's own: a success is a JSON object, and a refusal says why as `error` (act/core.ts). What stands
+   * in front of the function answers in other shapes: a page, or a JSON body with a `message`.
+   */
+  const fromAct = ({ status, text }: NonNullable<Got>): boolean => {
+    const said = objectIn(text);
+    return said !== null && ((status >= 200 && status < 300) || typeof said['error'] === 'string');
+  };
+
+  /** Who hears each press of ONCE as it is made (`onPress`). */
+  const pressListeners = new Set<(press: Unanswered) => void>();
+
+  /**
+   * One press of an action in ONCE: the body with an id of its own, and, with no answer or a 5xx, the same body marked `again` after each
+   * wait. The first answer below 500 is the press's answer. A later try reads the session afresh and is posted only as the account of the
+   * first; where that account is gone, the try has no answer. After a try that may have landed, a copy's refused session (401) is no
+   * answer either, nor is one that is not the function's own (`fromAct`). Once `superseded`, or RESEND_WITHIN_MS after the press, no further copy is posted, and the press ends as it does after the last.
+   */
+  async function pressOnce(action: string, body: Row, keepalive: boolean, superseded: () => boolean): Promise<Answer<Row>> {
+    if (offline()) return notSent();
+    const at = Date.now();
+    const late = () => Date.now() - at >= RESEND_WITHIN_MS;
+    const request = newRequest();
+    for (const l of [...pressListeners]) l({ request, action, at });
+    const first = { ...body, request };
+    /* A page closing may not live through a wait, so a keepalive press is sent once. With a known token it takes no await before its fetch, so the request starts within the caller's task. */
+    const waits = keepalive ? [] : RESEND_WAITS;
+    const session = keepalive && knownToken !== undefined ? { token: knownToken, who: null } : await sessionNow();
+    let got = await send('act', first, session.token, keepalive);
+    /* Whether every try so far was answered with "the write never ran". */
+    let neverRan = true;
+    for (let tries = 0; ; tries++) {
+      /* Neither a refused session nor a gateway's answer says anything of an earlier try that may have landed. */
+      if (!neverRan && got !== null && got.status < 500 && (got.status === 401 || !fromAct(got))) got = null;
+      if (got !== null && got.status < 500) return answered(got, LOST, false);
+      neverRan &&= got !== null && objectIn(got.text)?.['sent'] === false;
+      const ms = waits[tries];
+      if (ms === undefined || late()) break;
+      await wait(ms);
+      const now = await sessionNow();
+      /* Asked after the session is read, right before the copy would be posted. */
+      if (superseded() || late()) break;
+      got = now.who === session.who ? await send('act', { ...first, again: true }, now.token, false) : null;
+    }
+    const parsed = got === null ? null : objectIn(got.text);
+    const words = parsed ? str(parsed['error']) : null;
+    if (neverRan) return notSent(words ?? NOT_SENT);
+    /* "It did not go through" is not known to be true where an earlier try may have. */
+    return { ok: false, error: parsed?.['sent'] === false ? LOST : words ?? LOST, uncertain: true, unanswered: { request, action, at } };
   }
 
   /** A direct rpc that writes: its refusals are the server's words, a lost answer is never resent. */
@@ -1469,8 +1560,9 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     const rows = await byChunks(ids, (part) => list(() => client.from('acts_public').select('*').in('kind', ['card_end', 'open_gift']).in('target_act_id', part).order('created_at', { ascending: true }).limit(ID_CHUNK)));
     return merged(rows, 'created_at', 'id');
   };
-  const act = async <T,>(body: Row, map: (r: Row) => T | Promise<T>, keepalive = false): Promise<Answer<T>> => {
-    const a = await edge('act', body, LOST, false, keepalive);
+  /** A write of an action outside ONCE: posted once. One in ONCE goes by `press`. */
+  const act = async <T,>(body: Row, map: (r: Row) => T | Promise<T>): Promise<Answer<T>> => {
+    const a = await edge('act', body, LOST);
     return a.ok ? { ok: true, value: await map(a.value) } : a;
   };
   /**
@@ -1564,11 +1656,11 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       /* What happened to the player's characters beside Aura (0213): a find, an admin's gear, a trophy given or taken back, a belt lost; the caller's own rows alone. */
       rows(() => client.from('my_cosmetic_log').select('kind,id,at,character,outcome,item,text,copies,trophy,name,by,by_name,season,place,line,to_name'), 'at', (q) => q, ['kind', 'id']),
       /* The caller's letters to the Pound and what became of the characters they gave up (0555), in log_page's order; a letter's words are never asked for. */
-      poundLit ? rows(() => client.from('my_letters').select('letter,character,name,class,price,at,closes_at,ruled_at,outcome,refunded'), 'at', (q) => q.order('letter', { ascending: true }), ['letter']) : Promise.resolve([]),
-      poundLit ? rows(() => client.from('my_pound').select('act,kind,character,name,at,why'), 'at',
-        (q) => q.order('act', { ascending: true }).order('kind', { ascending: true }).order('character', { ascending: true }), ['act', 'kind', 'character']) : Promise.resolve([]),
+      rows(() => client.from('my_letters').select('letter,character,name,class,price,at,closes_at,ruled_at,outcome,refunded'), 'at', (q) => q.order('letter', { ascending: true }), ['letter']),
+      rows(() => client.from('my_pound').select('act,kind,character,name,at,why'), 'at',
+        (q) => q.order('act', { ascending: true }).order('kind', { ascending: true }).order('character', { ascending: true }), ['act', 'kind', 'character']),
     ]);
-    const pound = !poundLit ? {} : { letters: letterRows, pound: poundViewRows };
+    const pound = { letters: letterRows, pound: poundViewRows };
     const ids = [...new Set(ledgerRows.map((r) => num(r['settlement'])))];
     /* Paged within each chunk of settlements, then merged in the read's own order. A settlement's rows all come from
        one chunk, already in the server's order (its collation for the text keys), so the merge is a stable sort
@@ -1587,8 +1679,91 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     return toLogRead({ crowd: crowdRows, ledger: ledgerRows, wallet: walletRows, cards: cardRows, packs: packRows, playsOnMine: playRows, writes: writeRows, draws: drawRows, wallsDrawn: wallRows, saves: saveRows, setEnds: endRows, caught: caughtRows, ended: endedRows, infractions: infractionRows, bans: banRows, duels: duelRows, falls: fallRows, groupMoves: groupMoveRows, reports: reportRows, appeals: appealRows, cosmetics: cosmeticRows, ...pound }, shareRows, await readBacks(cardRows));
   };
 
+  /*
+   * A row of the table below: what the action answers with, from the `act` function's answer (the one map its method and `settle` both read), and what a press of it
+   * is about, from the body posted. A newer press about the same thing stops the copies of an older one; null where nothing does. `also` is another thing whose newer
+   * press stops them.
+   */
+  type Thing = (b: Row) => readonly unknown[];
+  const pressRow = <V,>(value: (r: Row) => V, thing: Thing | null, also: Thing | null = null) => ({ value, thing, also });
+  const closing = (b: Row) => ['close', b['poll']];
+  const turning = (b: Row) => ['turn', b['character']];
+  const leaving = (b: Row) => ['leave', b['character']];
+  const buying = (b: Row) => ['buy', b['slot']];
+  /* A post's play carries no `reach` (`beyond`). */
+  const playing = (b: Row) => ['card', b['reach'] ?? 'post', b['target']];
+  /* The actions of ONCE (engine/rules/actions.ts), each with a row: supabase.test.tsx holds it. */
+  const PRESSES = {
+    startThread: pressRow((r: Row) => ({ thread: toNewThread(r['thread'], toAct(r['act'])), act: toAct(r['act']) }), (b) => ['startThread', b['board'], b['character']]),
+    post: pressRow(toAct, (b) => ['post', b['thread'], b['character']]),
+    edit: pressRow(toAct, (b) => ['edit', b['post']]),
+    spin: pressRow(withThread, (b) => ['spin', b['origin'], b['character']]),
+    apologize: pressRow(withThread, (b) => ['apologize', b['move'], b['character']]),
+    react: pressRow((r: Row) => ({ act: r['act'] as Id, tally: isObject(r['tally']) ? r['tally'] as Tally : null }), (b) => ['react', b['act'], b['character'], b['kind']]),
+    /* A ballot or a close answers the Act's projection (a secret poll's names no one) and the poll's counts, the shape the `poll` event carries (0395 cast_ballot). */
+    castBallot: pressRow(toPollWritten, (b) => ['ballot', b['poll'], b['character']], closing),
+    closePoll: pressRow(toPollWritten, closing),
+    closePollAsAdmin: pressRow(toPollWritten, closing),
+    turn: pressRow(toTurnAsked, turning),
+    announceTurn: pressRow(toTurnAsked, turning),
+    withdrawTurn: pressRow((_r: Row) => ({ withdrawn: true as const }), turning),
+    unmask: pressRow(toAct, (b) => ['unmask', b['character']]),
+    buyCard: pressRow((r: Row): Bought => ({ card: r['card'], balance: num(r['balance']), held: num(r['held']) }), buying),
+    buyPack: pressRow((r: Row): Opened => ({ pack: r['pack'], contents: Array.isArray(r['contents']) ? r['contents'].filter((c): c is string => typeof c === 'string') : [], balance: num(r['balance']) }), buying),
+    /* A gift: the Edge Function's answer is the gift's projection and the giver's own balance after. */
+    donate: pressRow((r: Row): Donated => ({ act: toAct(r['gift'] as Row), balance: num(r['balance']) }), (b) => ['donate', b['drive'], b['character']]),
+    postOffer: pressRow((r: Row): OfferPosted => { if (typeof r['offer'] !== 'string' || typeof r['ends_at'] !== 'string') throw new ReadFailure('server'); return { offer: r['offer'], endsAt: r['ends_at'] }; }, () => ['postOffer']),
+    takeOffer: pressRow((r: Row): OfferTaken => ({ offer: tradeId(r['offer']), got: toGiveLines(r['got']), gave: toTakenPicks(r['gave']) }), (b) => ['takeOffer', b['offer']]),
+    withdrawOffer: pressRow((r: Row): OfferWithdrawn => ({ offer: tradeId(r['offer']), returned: toGiveLines(r['returned']) }), (b) => ['withdrawOffer', b['offer']]),
+    /* The answer of a play that carried a reply names it too (`under`, as the broadcast does): it is handed to the thread's listeners here, as the broadcast would, so the caster's own screen nests it
+       even where the broadcast is slow or lost; a screen that hears both ignores the second. */
+    playCard: pressRow((row: Row) => {
+      const { under, ...card } = row;
+      if (isObject(under) && typeof card['thread'] === 'string') for (const l of [...(topics.get(`thread:${card['thread']}`)?.listeners ?? [])]) l('under', under);
+      return toAct(card);
+    }, playing),
+    useCard: pressRow(toAct, playing),
+    setCard: pressRow(toAct, playing),
+    takeBack: pressRow(toAct, (b) => ['takeBack', b['set']]),
+    /* The act function answers `thread` only when it was just made, so the thread is read from the give-up's Act. */
+    giveUp: pressRow((r: Row) => ({ thread: r['act']['thread'] as Id }), leaving),
+    reclaim: pressRow((r: Row) => ({ waits: r['waits'] === true }), leaving),
+    writeLetter: pressRow((r: Row) => ({ closesAt: r['closes_at'] as string, balance: num(r['balance']) }), (b) => ['writeLetter', b['character']]),
+    /* A draw and a wash are written by the act function's `draw` and `wash` (draw_on_surface, wash_surface, 0154); the answer is the Act with the cells covered and the live ids. */
+    /* A drawing is sent from a form that waits for its answer, so a second one while the first is out is most likely the same one again; washes come in quick succession, and each must land. */
+    draw: pressRow(toSurfaceWritten, (b) => ['draw', b['play'], b['character']]),
+    wash: pressRow(toSurfaceWritten, null),
+    createCharacter: pressRow((r: Row): CreatedCharacter => ({ id: r['id'], name: r['name'], class: r['class'] }), () => ['createCharacter']),
+    reverseCard: pressRow((r: Row) => ({ act: r['id'] as Id, play: r['play'] as Id }), (b) => ['reverseCard', b['play']]),
+    openGift: pressRow((r: Row) => ({ box: String(r['box']), did: r['did'] === 'landed' ? 'landed' as const : r['did'] === 'given' ? 'given' as const : 'returned' as const, gift: isObject(r['gift']) ? toAct(r['gift']) : null, why: typeof r['why'] === 'string' ? r['why'] : null, inside: insideOf(r['open']) }), (b) => ['openGift', b['box']]),
+  };
+  type PressAction = keyof typeof PRESSES;
+  type Answered<K extends PressAction> = ReturnType<(typeof PRESSES)[K]['value']>;
+  /** The presses under way: the things whose newer press stops each one's copies, and whether one has. */
+  const pending = new Set<{ readonly stoppedBy: readonly string[]; stopped: boolean }>();
+  /** A press of an action in ONCE, answered by its row. */
+  const press = async <K extends PressAction>(action: K, fields: Row, keepalive = false): Promise<Answer<Answered<K>>> => {
+    const body = { action, ...fields };
+    const { value, thing, also } = PRESSES[action];
+    const key = thing === null ? null : JSON.stringify(thing(body));
+    /* Counted from the moment it is made: before the press is found to be offline, or anything is awaited. */
+    if (key !== null) for (const older of pending) if (older.stoppedBy.includes(key)) older.stopped = true;
+    const mine = { stoppedBy: [...(key === null ? [] : [key]), ...(also === null ? [] : [JSON.stringify(also(body))])], stopped: false };
+    pending.add(mine);
+    try {
+      const a = await pressOnce(action, body, keepalive, () => mine.stopped);
+      return a.ok ? { ok: true, value: (value as (r: Row) => Answered<K>)(a.value) } : a;
+    } finally {
+      pending.delete(mine);
+    }
+  };
+
   const api: KayfaApi = {
     now: () => Date.now(),
+    onPress(listener) {
+      pressListeners.add(listener);
+      return () => { pressListeners.delete(listener); };
+    },
     session: currentSession,
     onSession(listener) {
       sessionListeners.add(listener);
@@ -1695,13 +1870,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     },
     async barState(character, move): Promise<BarState> {
       if (!idOk(character)) return { apologies: [], appealed: false };
-      /* The caller's own apologies (0133): with the Pound open, only for those whose judgment failed, which punishments_now leaves to their writer. */
+      /* The caller's own apologies (0133): only for those whose judgment failed, which punishments_now leaves to their writer. */
       const own = async () => (await list(() => client.rpc('my_apologies', { in_character: character }))).filter((r) => r['move_act'] === move).map((r) => toApology(move, r, 'created_at'));
-      if (!poundLit) {
-        /* my_appeals (0111) is the caller's own characters' appeals; one refunded for a failed or stale judgment leaves the move appealable again (appeal_blocks). */
-        const [apologies, appeals] = await Promise.all([own(), list(() => client.from('my_appeals').select('punishment,refund').eq('character', character).eq('punishment_kind', 'move'))]);
-        return { apologies, appealed: appeals.some((r) => r['punishment'] === move && r['refund'] !== 'failed' && r['refund'] !== 'stale') };
-      }
       const [now, mine] = await Promise.all([punishmentsNow(character), own()]);
       const bar = rowsOf(now['bars']).find((b) => b['move'] === move);
       const made = rowsOf(bar?.['apologies']).map((r) => toApology(move, r, 'at'));
@@ -1841,9 +2011,9 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return a.ok ? { ok: true, value: { act: a.value['act'], endedBy: a.value['endedBy'], alsoEnded: Array.isArray(a.value['alsoEnded']) ? a.value['alsoEnded'] : [], heldAlso: numberList(a.value['heldAlso']) } } : a;
     },
     /* An admin's end of a card goes through the act function, which owns the broadcasts (a layer comes off for everyone reading). */
-    reverseCard: (play) => act({ action: 'reverseCard', play }, (r) => ({ act: r['id'], play: r['play'] })),
+    reverseCard: (play) => press('reverseCard', { play }),
     /* The post's author opens a present (open_gift, 0457), through the act function as every write is: the open Act and the gift's own play, if it landed, are heard on the thread; the answer names which. */
-    openGift: (box) => act({ action: 'openGift', box }, (r) => ({ box: String(r['box']), did: r['did'] === 'landed' ? 'landed' as const : r['did'] === 'given' ? 'given' as const : 'returned' as const, gift: isObject(r['gift']) ? toAct(r['gift']) : null, why: typeof r['why'] === 'string' ? r['why'] : null, inside: insideOf(r['open']) })),
+    openGift: (box) => press('openGift', { box }),
     async threads(board, page) {
       /* The page is the list's rows; the total is the board's counter (a trigger keeps it), so a page turn counts nothing. */
       const total = async () => num((await list(() => client.from('board_counts').select('threads').eq('board', board).limit(1)))[0]?.['threads']);
@@ -2004,8 +2174,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return a.ok ? { ok: true, value: { play: a.value['play'], releasedAt: a.value['released_at'] } } : a;
     },
     /* A purchase names its slot and the price the screen showed; the database holds the slot and refuses a price that has since changed. */
-    buyCard: (slot) => act({ action: 'buyCard', slot: slot.id, price: slot.price }, (r): Bought => ({ card: r['card'], balance: num(r['balance']), held: num(r['held']) })),
-    buyPack: (slot) => act({ action: 'buyPack', slot: slot.id, price: slot.price }, (r): Opened => ({ pack: r['pack'], contents: Array.isArray(r['contents']) ? r['contents'].filter((c): c is string => typeof c === 'string') : [], balance: num(r['balance']) })),
+    buyCard: (slot) => press('buyCard', { slot: slot.id, price: slot.price }),
+    buyPack: (slot) => press('buyPack', { slot: slot.id, price: slot.price }),
     /* The packs given and not yet opened: the view answers a sealed pack's kind and date and no cards. */
     /* A pack received by trade reads only the month it was bought (0486), and is marked so a screen never calls it the player's purchase. */
     sealedPacks: async () => (await list(() => client.from('my_packs').select('id,pack,bought_at,source').is('opened_at', null).is('held', true).order('bought_at', { ascending: false }))).map((r): SealedPack => ({ pack: r['id'], kind: r['pack'], at: r['bought_at'], ...(r['source'] === 'traded' ? { traded: true as const } : {}) })),
@@ -2021,15 +2191,14 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     async tradesRecent(before) {
       return toTradesRecent((await read(() => client.rpc('trades_recent', { before }))).data);
     },
-    postOffer: (give, want) => tradeMove(() => act({ action: 'postOffer', give, want }, (r): OfferPosted => { if (typeof r['offer'] !== 'string' || typeof r['ends_at'] !== 'string') throw new ReadFailure('server'); return { offer: r['offer'], endsAt: r['ends_at'] }; })),
-    takeOffer: (offer, picks) => tradeMove(() => act({ action: 'takeOffer', offer, picks }, (r): OfferTaken => ({ offer: tradeId(r['offer']), got: toGiveLines(r['got']), gave: toTakenPicks(r['gave']) }))),
-    withdrawOffer: (offer) => tradeMove(() => act({ action: 'withdrawOffer', offer }, (r): OfferWithdrawn => ({ offer: tradeId(r['offer']), returned: toGiveLines(r['returned']) }))),
+    postOffer: (give, want) => tradeMove(() => press('postOffer', { give, want })),
+    takeOffer: (offer, picks) => tradeMove(() => press('takeOffer', { offer, picks })),
+    withdrawOffer: (offer) => tradeMove(() => press('withdrawOffer', { offer })),
     closeOfferAsAdmin: (offer) => tradeMove(async () => {
       const a = await rpcWrite(() => client.rpc('close_offer_as_admin', { offer }));
       return a.ok ? { ok: true, value: { offer: tradeId(a.value['offer']) } } : a;
     }),
-    /* A gift: the Edge Function's answer is the gift's projection and the giver's own balance after. */
-    donate: (character, drive, amount) => act({ action: 'donate', character, drive, amount }, (r): Donated => ({ act: toAct(r['gift'] as Row), balance: num(r['balance']) })),
+    donate: (character, drive, amount) => press('donate', { character, drive, amount }),
     async driveGifts(drives) {
       /* drive_gifts holds a call to 100 drives and answers each in the order asked; a page's drives are one call. */
       const wanted = [...new Set(drives)].filter(idOk).slice(0, 100);
@@ -2044,36 +2213,27 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return { gifts: toDriveGifts(d['gifts']), more: d['more'] === true };
     },
     /* A card that replies sends its reply as `body` and `framing`, as a post does; the function names them for the play. */
-    /* The answer of a play that carried a reply names it too (`under`, as the broadcast does): it is handed to the thread's listeners here, as the broadcast would, so the caster's own screen nests it
-       even where the broadcast is slow or lost; a screen that hears both ignores the second. */
-    playCard: (card, character, target, config, message, reach, fromPost, first, reply, boardThread, gift) => act({ action: 'playCard', card, character, target, config, message, ...beyond(reach, fromPost), ...(boardThread === undefined ? {} : { boardThread }), ...(first === undefined ? {} : { first }), ...(reply === undefined ? {} : { body: reply.body, ...framed(reply.framing) }), ...(gift === undefined ? {} : { gift }) }, (row) => {
-      const { under, ...card } = row;
-      if (isObject(under) && typeof card['thread'] === 'string') for (const l of [...(topics.get(`thread:${card['thread']}`)?.listeners ?? [])]) l('under', under);
-      return toAct(card);
-    }),
-    setCard: (card, character, target, config, when) => act({ action: 'setCard', card, character, target, config, ...(when ? { when } : {}) }, toAct),
-    takeBack: (character, set) => act({ action: 'takeBack', character, set }, toAct),
-    /* The act function answers `thread` only when it was just made, so the thread is read from the give-up's Act. */
-    giveUp: (character) => act({ action: 'giveUp', character }, (r) => ({ thread: r['act']['thread'] })),
-    reclaim: (character) => act({ action: 'reclaim', character }, (r) => ({ waits: r['waits'] === true })),
-    writeLetter: (character, cls, body) => act({ action: 'writeLetter', character, class: cls, text: body }, (r) => ({ closesAt: r['closes_at'], balance: num(r['balance']) })),
+    playCard: (card, character, target, config, message, reach, fromPost, first, reply, boardThread, gift) => press('playCard', { card, character, target, config, message, ...beyond(reach, fromPost), ...(boardThread === undefined ? {} : { boardThread }), ...(first === undefined ? {} : { first }), ...(reply === undefined ? {} : { body: reply.body, ...framed(reply.framing) }), ...(gift === undefined ? {} : { gift }) }),
+    setCard: (card, character, target, config, when) => press('setCard', { card, character, target, config, ...(when ? { when } : {}) }),
+    takeBack: (character, set) => press('takeBack', { character, set }),
+    giveUp: (character) => press('giveUp', { character }),
+    reclaim: (character) => press('reclaim', { character }),
+    writeLetter: (character, cls, body) => press('writeLetter', { character, class: cls, text: body }),
     async poundPage(before): Promise<PoundPage> {
-      if (!poundLit) return { masks: [], next: null };
       const d = (await read(() => client.rpc('pound_page', { before_at: before?.at ?? null, before_id: before?.id ?? null }))).data as Row | null;
       if (!isObject(d)) throw new ReadFailure('server');
       const next = d['next'] as Row | null;
       return { masks: rowsOf(d['masks']).map(toPoundMask), next: next ? { at: next['at'], id: next['id'] } : null };
     },
-    useCard: (card, character, target, config, message, reach, fromPost) => act({ action: 'useCard', card, character, target, config, message, ...beyond(reach, fromPost) }, toAct),
+    useCard: (card, character, target, config, message, reach, fromPost) => press('useCard', { card, character, target, config, message, ...beyond(reach, fromPost) }),
     async myFaceDown(sets) {
       if (sets.length === 0) return {};
       const rows = await byChunks([...new Set(sets)], (part) => list(() => client.from('my_face_down').select('play,card').in('play', part)));
       return Object.fromEntries(rows.map((r) => [r['play'], r['card']]));
     },
     saveEffect: (play, character, state) => act({ action: 'saveEffect', character, play, state }, (r) => ({ play: r['play'], savedAt: r['saved_at'] })),
-    /* A draw and a wash are written by the act function's `draw` and `wash` (draw_on_surface, wash_surface, 0154); the answer is the Act with the cells covered and the live ids. */
-    draw: (play, character, input) => act({ action: 'draw', character, play, input }, toSurfaceWritten),
-    wash: (play, character, input) => act({ action: 'wash', character, play, input }, toSurfaceWritten),
+    draw: (play, character, input) => press('draw', { character, play, input }),
+    wash: (play, character, input) => press('wash', { character, play, input }),
     async surfaceActs(play) {
       if (!idOk(play)) return null;
       const r = await read(() => client.rpc('surface_acts', { play }));
@@ -2161,7 +2321,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     async entrances(chars) {
       if (chars.length === 0) return [];
       const rows = await byChunks(chars, async (part) => rowsOf((await read(() => client.rpc('character_entrances', { chars: part }))).data));
-      return rows.map((r): Entrance => ({ character: r['character'] as Id, entrance: typeof r['entrance'] === 'string' ? r['entrance'] : null, entered: r['entered'] === true }));
+      return rows.map((r): Entrance => ({ character: r['character'] as Id, entrance: typeof r['entrance'] === 'string' ? r['entrance'] : null, entered: r['entered'] === true, returns: toIds(r['returns']), returning: r['returning'] === true }));
     },
     async classReveals(chars) {
       if (chars.length === 0) return [];
@@ -2174,8 +2334,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return merged(rows, 'at', 'act').map(toTurn);
     },
     async placements(chars) {
-      /* The view is granted to no player before the Pound's lift. */
-      if (!poundLit || chars.length === 0) return [];
+      if (chars.length === 0) return [];
       const rows = await byChunks(chars, (part) => list(() => client.from('placements_public').select('act,character,at').in('character', part).order('at', { ascending: true })));
       return merged(rows, 'at', 'act').map(toPlacement);
     },
@@ -2356,7 +2515,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         people: rowsOf(d['people']).map((p): ThreadPerson => ({
           character: toCharacter(p['character'], isObject(p['profile']) ? p['profile'] : undefined), posts: num(p['posts']), standing: num(p['standing']),
           reveals: rowsOf(p['reveals']).map(toClassReveal), turns: rowsOf(p['turns']).map(toTurn), placements: rowsOf(p['placements']).map(toPlacement),
-          entrance: typeof p['entrance'] === 'string' ? p['entrance'] : null, entered: p['entered'] === true,
+          entrance: typeof p['entrance'] === 'string' ? p['entrance'] : null, entered: p['entered'] === true, returns: toIds(p['returns']), returning: p['returning'] === true,
         })),
         visits: rowsOf(d['visits']).map(toVisit),
         plays, counts: rowsOf(d['counts']).map(toCount), surfaces: toSurfaces(d['surfaces']), above, under, cut, kept, faces: Object.fromEntries(rowsOf(d['faces']).map((f) => [f['play'], f['card']])),
@@ -2480,16 +2639,13 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     },
     async myHiddenVersion(post): Promise<MyHiddenVersion | null> {
       if (!idOk(post)) return null;
-      try {
-        const d = (await read(() => client.rpc('my_hidden_version', { act: post }))).data;
-        if (!isObject(d) || typeof d['version'] !== 'string') return null;
-        /* The version's own verdict rides with its words (`my_hidden_version`'s `forged`), so they are drawn as the version was judged. */
-        const forged = forgedList(d);
-        if (d['status'] === 'hiddenUntilEdited' && typeof d['words'] === 'string') return { status: 'hiddenUntilEdited', version: d['version'], words: d['words'], ...(forged ? { forged } : {}) };
-        return d['status'] === 'waiting' && typeof d['words'] === 'string' ? { status: 'waiting', version: d['version'], words: d['words'], ...(forged ? { forged } : {}) } : null;
-      } catch {
-        return null;
-      }
+      /* A failed read rejects: null is the answer that there is nothing to edit, and a screen says so. */
+      const d = (await read(() => client.rpc('my_hidden_version', { act: post }))).data;
+      if (!isObject(d) || typeof d['version'] !== 'string') return null;
+      /* The version's own verdict rides with its words (`my_hidden_version`'s `forged`), so they are drawn as the version was judged. */
+      const forged = forgedList(d);
+      if (d['status'] === 'hiddenUntilEdited' && typeof d['words'] === 'string') return { status: 'hiddenUntilEdited', version: d['version'], words: d['words'], ...(forged ? { forged } : {}) };
+      return d['status'] === 'waiting' && typeof d['words'] === 'string' ? { status: 'waiting', version: d['version'], words: d['words'], ...(forged ? { forged } : {}) } : null;
     },
     async beatMod(board): Promise<{ readonly mod: string; readonly pronouns: PronounSet; readonly board: string } | null> {
       if (!idOk(board)) return null;
@@ -2502,13 +2658,9 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     },
     async myBan(character): Promise<MyBan | null> {
       if (!idOk(character)) return null;
-      if (poundLit) {
-        /* The bans in force for whoever holds the character now (0555, #2467), the one that ends last first. */
-        const b = rowsOf((await punishmentsNow(character))['bans'])[0];
-        return b ? { ban: b['ban'], character, until: b['until'], days: num(b['days']), rule: str(b['rule']), appealed: b['appealed'] === true } : null;
-      }
-      const r = (await list(() => client.from('my_bans').select('ban,character,until,days,rule').eq('character', character).gt('until', new Date().toISOString()).order('until', { ascending: false }).limit(1)))[0];
-      return r ? { ban: r['ban'], character: r['character'], until: r['until'], days: num(r['days']), rule: str(r['rule']) } : null;
+      /* The bans in force for whoever holds the character now (0555, #2467), the one that ends last first. */
+      const b = rowsOf((await punishmentsNow(character))['bans'])[0];
+      return b ? { ban: b['ban'], character, until: b['until'], days: num(b['days']), rule: str(b['rule']), appealed: b['appealed'] === true } : null;
     },
     async profilePage(character): Promise<ProfilePage | null> {
       if (!idOk(character)) return null;
@@ -2853,19 +3005,32 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     createInvite: () => act({ action: 'createInvite' }, (r) => ({ invite: r['invite'], code: r['code'] })),
     reissueInvite: (invite) => act({ action: 'reissueInvite', invite }, (r) => ({ invite: r['invite'], code: r['code'] })),
 
-    startThread: (board, character, title, body, framing, poll) => act({ action: 'startThread', board, character, title, body, ...framed(framing), ...(poll ? { poll } : {}) }, (r) => ({ thread: toNewThread(r['thread'], toAct(r['act'])), act: toAct(r['act']) })),
-    post: (thread, character, body, quote, framing, poll) => act({ action: 'post', thread, character, body, ...(quote ? { quote } : {}), ...framed(framing), ...(poll ? { poll } : {}) }, toAct),
-    edit: (post, character, body, poll) => act({ action: 'edit', post, character, body, ...(poll ? { poll } : {}) }, toAct),
-    /* A ballot or a close answers the Act's projection (a secret poll's names no one) and the poll's counts, the shape the `poll` event carries (0395 cast_ballot). */
-    castBallot: (poll, character, picks) => act({ action: 'castBallot', poll, character, picks: [...picks] }, toPollWritten),
-    closePoll: (poll, character) => act({ action: 'closePoll', poll, character }, toPollWritten),
-    closePollAsAdmin: (poll) => act({ action: 'closePollAsAdmin', poll }, toPollWritten),
+    async settle({ request, action }: Unanswered): Promise<Answer<Settled>> {
+      if (offline()) return notSent();
+      const got = await send('act', { action: 'settle', request }, await bearer(), false);
+      /* Only the function's own answer is the last word on a press (as `pressOnce` has it): a refused session or a gateway's answer says nothing of it. */
+      if (got === null || (got.status < 500 && (got.status === 401 || !fromAct(got)))) return uncertain();
+      const a = answered(got, LOST, false);
+      if (!a.ok) return a;
+      if (a.value['did'] === 'nothing') return { ok: true, value: { did: 'nothing' } };
+      if (a.value['did'] !== 'landed') return uncertain();
+      const answer = a.value['answer'] as Row;
+      /* A press kept by another build of the page may name an action this one does not know: its answer is handed on as it came. */
+      const map: (r: Row) => unknown = Object.hasOwn(PRESSES, action) ? PRESSES[action as PressAction].value : (r) => r;
+      return tradeMove(async () => ({ ok: true, value: { did: 'landed', value: map(answer) } }));
+    },
+    startThread: (board, character, title, body, framing, poll) => press('startThread', { board, character, title, body, ...framed(framing), ...(poll ? { poll } : {}) }),
+    post: (thread, character, body, quote, framing, poll) => press('post', { thread, character, body, ...(quote ? { quote } : {}), ...framed(framing), ...(poll ? { poll } : {}) }),
+    edit: (post, character, body, poll) => press('edit', { post, character, body, ...(poll ? { poll } : {}) }),
+    castBallot: (poll, character, picks) => press('castBallot', { poll, character, picks: [...picks] }),
+    closePoll: (poll, character) => press('closePoll', { poll, character }),
+    closePollAsAdmin: (poll) => press('closePollAsAdmin', { poll }),
     async pollBallots(poll, after) {
       const a = await rpcWrite(() => client.rpc('poll_ballots', { poll, before: after?.at ?? null, before_id: after?.act ?? null }));
       return a.ok ? { ok: true, value: { ballots: rowsOf(a.value['ballots']).map((b) => ({ act: b['act'] as Id, character: toCharacter(isObject(b['character']) ? b['character'] : {}, isObject(b['character']) ? b['character'] : undefined), picks: toPicks(b['picks']), at: String(b['at']) })), more: a.value['more'] === true } } : a;
     },
-    spin: (origin, character, title, body, framing, at, board) => act({ action: 'spin', origin, character, title, body, ...framed(framing), ...(at ? { at } : {}), ...(board ? { board } : {}) }, withThread),
-    apologize: (move, character, title, body, framing, board) => act({ action: 'apologize', move, character, title, body, ...framed(framing), ...(board ? { board } : {}) }, withThread),
+    spin: (origin, character, title, body, framing, at, board) => press('spin', { origin, character, title, body, ...framed(framing), ...(at ? { at } : {}), ...(board ? { board } : {}) }),
+    apologize: (move, character, title, body, framing, board) => press('apologize', { move, character, title, body, ...framed(framing), ...(board ? { board } : {}) }),
     async spinPlaces(origin, character) {
       /* One read (spin_places, 0428): a failed read throws as the others do. */
       const d = (await read(() => client.rpc('spin_places', { origin, through: character }))).data;
@@ -2875,14 +3040,13 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         boards: boards.map((b) => ({ slug: String(b['slug']), name: String(b['name']), barred: b['barred'] === true, until: isText(b['until']) ? b['until'] : null })),
       };
     },
-    react: (target, character, kind, opts) => act({ action: 'react', act: target, character, kind }, (r) => ({ act: r['act'], tally: isObject(r['tally']) ? r['tally'] as Tally : null }), opts?.keepalive === true),
+    react: (target, character, kind, opts) => press('react', { act: target, character, kind }, opts?.keepalive === true),
     turn: (character, to, loudness, showFrom, showTo, thread) =>
-      act({ action: 'turn', character, class: to, loudness, showFrom, showTo, ...(thread === undefined ? {} : { thread }) }, toTurnAsked),
-    announceTurn: (character, thread, showFrom, showTo) => act({ action: 'announceTurn', character, thread, showFrom, showTo }, toTurnAsked),
-    withdrawTurn: (character) => act({ action: 'withdrawTurn', character }, () => ({ withdrawn: true as const })),
-    unmask: (character, thread, message) => act({ action: 'unmask', character, thread, message }, toAct),
-    createCharacter: (name, cls, pronouns) =>
-      act({ action: 'createCharacter', name, class: cls, ...(pronouns === undefined ? {} : { pronouns }) }, (r): CreatedCharacter => ({ id: r['id'], name: r['name'], class: r['class'] })),
+      press('turn', { character, class: to, loudness, showFrom, showTo, ...(thread === undefined ? {} : { thread }) }),
+    announceTurn: (character, thread, showFrom, showTo) => press('announceTurn', { character, thread, showFrom, showTo }),
+    withdrawTurn: (character) => press('withdrawTurn', { character }),
+    unmask: (character, thread, message) => press('unmask', { character, thread, message }),
+    createCharacter: (name, cls, pronouns) => press('createCharacter', { name, class: cls, ...(pronouns === undefined ? {} : { pronouns }) }),
     async setProfile(character, title, signature, pipStyle, pronouns) {
       /* A null set keeps the stored one (set_profile, 0124). A set goes out normalized: the picker and the fake judge it trimmed and lowercased, as the act
          function sends createCharacter's, and set_profile lowers a set but refuses a space, in words that name no form. */

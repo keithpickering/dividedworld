@@ -1,12 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cronMinutes, decideOptions, runChatter } from './core.ts';
+import { cronMinutes, decideOptions, POOL_DEADLINE_MS, runChatter } from './core.ts';
+import { handle } from './handler.ts';
 import { CHATTER_TOKENS, CHATTER_WORDS_MOST } from '../../../engine/system/chatter.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
-import { AnswerRejected, LedgerWriteFailed, PromptTooLong, SchemaRefused, models as realModels } from '../_shared/models/index.ts';
+import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent, OUT_OF_TIME, PromptTooLong, SchemaRefused, models as realModels } from '../_shared/models/index.ts';
 import { ProviderRefusal } from '../_shared/models/transport.ts';
+import { VARS, fakeDeps, hangingProvider, post } from '../_shared/handler-test-kit.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
@@ -95,6 +97,8 @@ interface World {
   crashSessionCall?: number;
   /** From this `until` on, `pool_signals` names these personas instead (the signal window has shifted). */
   namedFrom?: { until: string; named: string[] };
+  /** The personas `pool_signals` lists as tagged (`mentioned`), by the same posts and threads as `named`; unset, the signals carry no such key. */
+  mentioned?: string[];
   /** What post_effects_up reports for the quoted post: the effects it draws in force. Unset reads 0. */
   effectsUp?: number;
   /** `pool_read` does not report the pick's Act among the thread's posts (the Act is a move's end, keep or arrival, not a post). */
@@ -263,7 +267,8 @@ function fakeDb(w: World = {}) {
         }
         case 'pool_signals': {
           const named = w.namedFrom && Date.parse(String(args.until)) >= Date.parse(w.namedFrom.until) ? w.namedFrom.named : (w.named ?? [SIGH, CLERK, MON]);
-          return { named: named.map((s, i) => ({ staff: s, act: (w.noThread ?? []).includes(s) ? null : quotes[i], thread: (w.noThread ?? []).includes(s) ? null : threads[i], n: 1 })), quoted: [], legacy: [], reversals: [], handovers: [], hot: [], tallies: [] } as T;
+          const mentioned = w.mentioned?.map((s, i) => ({ staff: s, act: quotes[i], thread: threads[i], n: 1 }));
+          return { ...(mentioned ? { mentioned } : {}), named: named.map((s, i) => ({ staff: s, act: (w.noThread ?? []).includes(s) ? null : quotes[i], thread: (w.noThread ?? []).includes(s) ? null : threads[i], n: 1 })), quoted: [], legacy: [], reversals: [], handovers: [], hot: [], tallies: [] } as T;
         }
         case 'pool_chains':
           if (w.chainsFail) throw new DatabaseError('pool_chains: failed', '22000', 400);
@@ -2827,6 +2832,24 @@ test('a pick whose signal is in a thread on The System\'s board is the day\'s st
   assert.equal(d.count('write_staff_thread'), 0);
 });
 
+test('a tag in a thread on The System\'s board is asked about with the other signals, and spins off it', async () => {
+  const d = fakeDb({ systemThreads: [T1], named: [], mentioned: [SIGH, CLERK] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual([...(d.of('on_system_board')[0]!.ids as string[])].sort(), [T1, T2]);
+  assert.equal(d.count('write_staff_spin'), 1);
+  assert.equal(d.count('write_staff_thread'), 0);
+});
+
+test('a tagged persona\'s pick is written and spent with trigger mentioned', async () => {
+  const d = fakeDb({ pool: { threadsWeekly: 0 }, named: [], mentioned: [SIGH] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.picks.map((p) => [p.staff, p.trigger, p.status]), [[SIGH, 'mentioned', 'posted']]);
+  assert.equal(d.count('write_staff_act'), 1);
+  assert.deepEqual(d.state.spends.map((s) => [s.staff, s.trigger]), [[SIGH, 'mentioned']]);
+});
+
 test('a pick kept before spins were required, in a thread on The System\'s board and not a start, is skipped with the reason and writes nothing', async () => {
   const d = fakeDb({ systemThreads: [T1], sessions: [SIGH_NOW], kept: [keptPick(SIGH, T1, Q1)] });
   const out = await run(d, fakeModels(normal));
@@ -3075,3 +3098,88 @@ for (const [office, staff, session] of [['Mod', SIGH, SIGH_NOW], ['Boss', HYPE, 
     }
   });
 }
+
+/* ----------------------------------------------------------- the round's time (#2610) ---- */
+
+/** A round with one of each: two kept picks due, a pitch in its session and a reply waiting on a persona in session. */
+const oneOfEach = () => fakeDb({ sessions: [SIGH_NOW, PITCH_SESSION], kept: [keptPick(SIGH), keptPick(MON, T3, Q3)], pitches: [aPitch(1)], waiting: [{ staff: SIGH, thread: T2, replies: [reply(R1)] }] });
+const statuses = (out: any) => [out.picks.map((p: any) => p.status), out.pitches.map((p: any) => p.status), out.turns.map((x: any) => x.status)];
+const WROTE = ['write_staff_act', 'write_staff_thread', 'write_staff_spin', 'write_staff_turn', 'write_pitch_thread', 'pass_pitch', 'drop_pitch', 'record_turn_attempt', 'record_pool_spend'];
+
+test('a provider that never answers is cut off inside the round: its row is written, and the round\'s other work waits for the next round (#2610)', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  const h = hangingProvider(t);
+  const w = oneOfEach();
+  const rows: [string, string, number][] = [];
+  const profiles: (string | undefined)[] = [];
+  const d = fakeDeps(() => null, { env: (name) => name === 'KAYFABB_PROFILE' ? 'its-profile' : VARS[name], fetch: h.fetch, models: h.models, db: () => ({ rpc: async (fn: string, args: Record<string, any>) => {
+    if (fn === 'record_job_run') return null;
+    if (fn === 'record_model_call') { rows.push([args.payload.duty, args.payload.predicate, h.since()]); return null; }
+    return w.db.rpc(fn, args);
+  } }) as unknown as Db });
+  const res = await h.ends(handle(post({ slot: SLOT }), d.deps, (profile) => { profiles.push(profile); return dividedWorld; }));
+  assert.equal(res.status, 200);
+  const out = (await res.json()) as any;
+  assert.deepEqual(statuses(out), [['failed', 'skipped'], ['waiting'], ['skipped']]);
+  assert.deepEqual(profiles, ['its-profile']);
+  assert.deepEqual(rows, [['chatter', 'noAnswer', POOL_DEADLINE_MS]]);
+  assert.equal(h.asked(), 2, 'the most attempts a round makes while the provider hangs');
+  assert.ok(!w.calls.some((c) => WROTE.includes(c.fn)), 'nothing is posted, spent or marked, so all of it is due again');
+  const picks = warned.mock.calls.map((c) => c.arguments as string[]).find((a) => a[0] === 'chatter picks that spent nothing')!;
+  assert.deepEqual(JSON.parse(picks[2]!).map((p: any) => [p.staff, p.status]), [[SIGH, 'failed'], [MON, 'skipped']], 'the log names the pick left for want of time');
+});
+
+test('a round begins no pick, pitch or turn without room for a call, and reads nothing for it (#2610)', async () => {
+  const limit = POOL_DEADLINE_MS - CALL_ROOM_MS;
+  for (const [spent, begins] of [[limit, true], [limit + 1, false]] as const) {
+    const d = oneOfEach();
+    const m = writesPitch();
+    const out = (await runChatter(d.db, m.models, dividedWorld, SLOT, () => 1_000 + spent, 1_000)) as any;
+    if (begins) { assert.equal(m.chats.length, 4); continue; }
+    assert.equal(m.chats.length, 0);
+    assert.deepEqual(statuses(out), [['skipped', 'skipped'], ['waiting'], ['skipped']]);
+    for (const x of [...out.picks, ...out.pitches, ...out.turns]) assert.equal(x.why, OUT_OF_TIME);
+    assert.ok(!d.calls.some((c) => [...WROTE, 'pool_read'].includes(c.fn)));
+  }
+});
+
+test('a call the model layer would not send leaves its pick, pitch and turn as they were, and counts no attempt (#2610)', async () => {
+  const d = oneOfEach();
+  const out = await run(d, fakeModels(() => { throw new NotSent(); })) as any;
+  assert.deepEqual(statuses(out), [['skipped', 'skipped'], ['waiting'], ['skipped']]);
+  for (const x of [...out.picks, ...out.pitches, ...out.turns]) assert.equal(x.why, OUT_OF_TIME);
+  assert.ok(!d.calls.some((c) => WROTE.includes(c.fn)));
+});
+
+test('an old voice\'s turn whose first answer was scrubbed and whose second was not sent is still charged the first (#2610)', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }] });
+  const world: Instance = { ...dividedWorld, system: { ...dividedWorld.system, scrubWords: ['badword'], roster: dividedWorld.system.roster.map((p) => (p.key === SIGH ? { ...p, voice: 'oldVoice' as const } : p)) } };
+  let asked = 0;
+  let size = 0;
+  const models = { chat: async () => { throw new Error('no chat'); }, complete: async (r: CompletionRequest) => { if (++asked > 1) throw new NotSent(); size = r.prompt.length; return { value: 'a badword', usage: {}, provider: 'p', model: 'm', trims: [], retries: 0, costMicrodollars: 0 }; } } as unknown as Models;
+  const out = await runChatter(d.db, models, world, SLOT) as any;
+  assert.deepEqual(out.turns.map((x: any) => [x.status, x.chars]), [['failed', size]]);
+  assert.deepEqual(d.state.attempts.map((a) => [a.outcome, a.paid, a.chars]), [['failed', true, size]]);
+});
+
+test('the round\'s time is counted from the request, so a slow first read leaves its work for the next round; the log names a rejected pick (#2610)', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  let now = Date.parse(SLOT);
+  t.mock.method(Date, 'now', () => now);
+  for (const slow of [true, false]) {
+    warned.mock.resetCalls();
+    const w = oneOfEach();
+    const m = fakeModels(() => { throw new AnswerRejected('the model refused', 'refusal'); });
+    const d = fakeDeps(() => null, { models: () => m.models, db: () => ({ rpc: async (fn: string, args: Record<string, any>) => {
+      if (fn === 'record_job_run') return null;
+      // The handler's own read of the settings, before the round begins.
+      if (fn === 'instance_settings' && slow && now === Date.parse(SLOT)) now += POOL_DEADLINE_MS - CALL_ROOM_MS + 1;
+      return w.db.rpc(fn, args);
+    } }) as unknown as Db });
+    const out = await (await handle(post({ slot: SLOT }), d.deps, () => dividedWorld)).json();
+    assert.deepEqual(statuses(out), slow ? [['skipped', 'skipped'], ['waiting'], ['skipped']] : [['rejected', 'rejected'], ['rejected'], ['rejected']]);
+    const picks = warned.mock.calls.map((c) => c.arguments as string[]).find((a) => a[0] === 'chatter picks that spent nothing')!;
+    assert.equal(JSON.parse(picks[2]!).length, 2);
+    now = Date.parse(SLOT);
+  }
+});

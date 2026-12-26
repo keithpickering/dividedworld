@@ -164,6 +164,18 @@
   color: var(--kb-glass-text);
 }
 
+/* What was filled in last time is back, and Clear beside it (left-form.ts): the words take the room, and Clear goes under them where there is none. */
+.kb-play-back {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-glass-space-xs);
+}
+
+.kb-play-back > .kb-play-sets {
+  flex: 1 1 60%;
+}
+
 /* ---- Only when (a Move set face down; SetConditions.tsx) ---- */
 
 .kb-play-when {

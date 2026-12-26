@@ -25,8 +25,8 @@
  * layout (and again on a resize, an image's load and a change of text size), and `placeGroups` puts each group there (spray.ts).
  *
  * The author's presses are also collected, by draw and group in the group's own units, and sent with `surface.wash` as `{ cuts }` once 1.5 seconds pass without a stroke, or as the post is left (a wash
- * Act is one batch, within the card's bounds). A refusal is shown and not retried; an answer that never came is sent again, as Whoops!'s
- * saves are, even after the post is left (the retries outlive the effect, for at most about two minutes). "Hold to scrub" is the reader's keyboard path at Whoops!'s pace and stays on this screen for everyone; the author's "Wash" is the
+ * Act is one batch, within the card's bounds). A refusal is shown and not retried. The page sends a wash with no answer again
+ * by itself; where it gives up, the card asks what became of that press a little later, and sends the wash again only once it is told nothing did, even after the post is left (the retries outlive the effect, for a few minutes at most where each try fails at once). "Hold to scrub" is the reader's keyboard path at Whoops!'s pace and stays on this screen for everyone; the author's "Wash" is the
  * same sweep, saved for everyone.
  *
  * The words under the paint. The body is never made `inert` and no copy of it is read out: the wall's canvas takes no pointer, so links, buttons and text
@@ -49,7 +49,7 @@ import { bodyBox, bodyOf, unturned, wordsBoxOf } from '../../../../engine/ui/car
 import type { Measured } from '../../../../engine/ui/cards/place.ts';
 import { bringClear } from '../../../../engine/ui/cards/clear.ts';
 import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
-import { LOST_ANSWER, type Answer, type SurfaceAct } from '../../../../engine/ui/data/api.ts';
+import { LOST_ANSWER, type Answer, type Settled, type SurfaceAct, type Unanswered } from '../../../../engine/ui/data/api.ts';
 import { usePlayer } from '../../../../engine/ui/player.tsx';
 import type { CardView, EffectProps, KitControl } from '../../../../engine/ui/cards/types.ts';
 import { BOUNDS, CANS, type Can } from '../graffiti.ts';
@@ -101,7 +101,7 @@ const interactive = (target: unknown): boolean => {
 };
 
 export function Effect({ post, plays, reader, surface, ink: registry, place, show, followed, still, moment, covered, landing, holdLandings, children }: EffectProps) {
-  const { chance } = useKayfa();
+  const { api, chance } = useKayfa();
   const { session, hudCharacter, actingCharacters } = usePlayer();
   const account = session.signedIn ? session.account : null;
   /*
@@ -442,18 +442,52 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
 
   /* ------------------------------------------------------------------- the wash ---- */
 
+  const apiNow = useRef(api);
+  apiNow.current = api;
   const sending = useRef(false);
   const failures = useRef(0);
   const washTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The last wash where the page gave up on its answer: its press, what it held, and the washes the wall held as it was sent. Nothing more is sent until it is known what became of it. */
+  const unheard = useRef<{ readonly press: Unanswered; readonly batch: readonly MChunk[]; readonly washIds: ReadonlySet<string> } | null>(null);
   /** The author's presses still to send: closed, kept for everyone, and not yet saved. */
   const toSend = () => chunks.current.filter((c) => c.save && !c.open && c.sent === undefined && c.presses.length > 0);
+
+  /** A wash that landed, by its own answer or by asking after it: its presses are the wall's now. */
+  const washed = (value: unknown, batch: readonly MChunk[], washIds: ReadonlySet<string>): void => {
+    const id = (value as { id?: unknown } | null)?.id;
+    for (const c of batch) { c.sent = typeof id === 'string' ? id : true; c.sentWashIds = washIds; }
+    /* The wash may have landed in the acts while the request was out, and the wall been built with its presses twice: build it again, which drops what the wash holds. */
+    chunkRev.current += 1;
+    schedulePaint();
+    failures.current = 0;
+    say('');
+  };
+  /** Tries again a little later each time, and gives up after a few: the presses stay, and the author's next stroke sends them. */
+  const washLater = (): void => {
+    failures.current += 1;
+    if (failures.current <= MAX_SAVE_RETRIES) queueWash(RETRY_AFTER_MS * 2 ** (failures.current - 1));
+  };
 
   const flush = useCallback(async (): Promise<void> => {
     if (washTimer.current) clearTimeout(washTimer.current);
     washTimer.current = null;
+    if (sending.current) return;
+    if (unheard.current) {
+      const { press, batch, washIds } = unheard.current;
+      sending.current = true;
+      let settled: Answer<Settled> | null = null;
+      try {
+        settled = await apiNow.current.settle(press);
+      } catch { /* no answer */ }
+      sending.current = false;
+      /* Still not known, whatever the reason: sending now could write the wash twice. */
+      if (!settled?.ok) { washLater(); return; }
+      unheard.current = null;
+      if (settled.value.did === 'landed') washed(settled.value.value, batch, washIds);
+    }
     const { surface: s, plays: ps } = now.current;
     const play = ps[0];
-    if (sending.current || !s || !play) return;
+    if (!s || !play) return;
     /* One wash on its way at a time; what is made meanwhile goes after it answers. A chunk too long for one wash is cut where the wash ends. */
     const batch: MChunk[] = [];
     let total = 0;
@@ -482,20 +516,15 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     sending.current = false;
     if (!answer.ok) {
       say(answer.error);
-      /* A refusal is the card's answer and would be the same again. A wash that got no answer is sent again, a little later each time, and given up on after a few: the presses stay, and the author's next stroke sends them. */
-      if (answer.uncertain) {
-        failures.current += 1;
-        if (failures.current <= MAX_SAVE_RETRIES) queueWash(RETRY_AFTER_MS * 2 ** (failures.current - 1));
-      } else for (const c of batch) c.save = false;
-      return;
-    }
-    const id = (answer.value as { id?: unknown } | null)?.id;
-    for (const c of batch) { c.sent = typeof id === 'string' ? id : true; c.sentWashIds = washIds; }
-    /* The wash may have landed in the acts while the request was out, and the wall been built with its presses twice: build it again, which drops what the wash holds. */
-    chunkRev.current += 1;
-    schedulePaint();
-    failures.current = 0;
-    say('');
+      /* A refusal is the card's answer and would be the same again. A wash that got no answer is asked after before it is sent again, and one that never left the device is only sent again. */
+      if (answer.uncertain || answer.notSent) {
+        if (answer.unanswered) unheard.current = { press: answer.unanswered, batch, washIds };
+        washLater();
+        return;
+      }
+      for (const c of batch) c.save = false;
+    } else washed(answer.value, batch, washIds);
+    /* What was made while the wash was out. */
     if (toSend().length > 0) queueWash(gone.current ? 0 : WASH_AFTER_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [say]);
@@ -525,9 +554,9 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     const rect = el.getBoundingClientRect();
     return [clientX - rect.left - el.clientLeft, clientY - rect.top - el.clientTop];
   };
-  /** Presses to the sponge's walk to a px point: they thin the wall's top group with paint, and are kept in the stroke's chunks. */
-  const pressTo = (s: Live, p: Pt) => {
-    for (const press of wall().walk(s.walker, p)) {
+  /** Presses to the sponge's walk to a px point (`travel`: how far a sweep went to it, px): they thin the wall's top group with paint, and are kept in the stroke's chunks. */
+  const pressTo = (s: Live, p: Pt, travel?: number) => {
+    for (const press of wall().walk(s.walker, p, travel)) {
       if (press.draw === '') continue;
       const key = `${press.draw}/${press.group}`;
       let c = s.chunks.get(key);
@@ -873,7 +902,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
       const cur = sweepStroke.current;
       if (cur) {
         const last = cur.walker.last!;
-        pressTo(cur, px);
+        pressTo(cur, px, dt * SWEEP_PX_S);
         throwSuds([last[0] / b.w, last[1] / b.h], p);
       } else {
         const stroke = newLive(null, save);
@@ -958,10 +987,10 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
         )}
         {drawing && drawable && surface && plays[0] && hudCharacter && (
           <DrawMode
-            box={box} post={post} wall={acts} covered={surface.covered} most={surface.most} asks
+            box={box} post={post} wall={acts} covered={surface.covered} most={surface.most} asks line={surface.line ?? null}
             dockHost={dockHostOf(frameRef.current) ?? rootRef.current}
-            submit={async (input) => {
-              const answer = await surface.draw(plays[0]!.id, hudCharacter.id, input);
+            submit={async (input, says) => {
+              const answer = await surface.draw(plays[0]!.id, hudCharacter.id, input, says);
               if (answer.ok) follow();
               if (answer.ok && draftAct.current) { holding.current = { id: (answer.value as { id?: string } | null)?.id, acts: now.current.acts }; settleHold(); }
               return answer;

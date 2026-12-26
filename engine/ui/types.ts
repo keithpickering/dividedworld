@@ -760,7 +760,7 @@ export interface InstanceUi {
   /** The instance's pictures for its personas, by the key its rules name (`DeveloperPersona.avatar`) as a URL; a persona with none is drawn as an initial. */
   readonly avatars?: Readonly<Record<string, string>>;
   /**
-   * The instance's pictures for its staff personas, by the roster key (`Persona.key`): a square, and a portrait where it has one (engine/ui/data/staff-faces.ts
+   * The instance's pictures for its staff personas, by the roster key (`Persona.key`, or `Agency.key`): a square, and a portrait where it has one (engine/ui/data/staff-faces.ts
    * gives them to the persona's character); a persona with none is drawn as an initial.
    */
   readonly staffAvatars?: Readonly<Record<string, { readonly square: string; readonly portrait?: string }>>;

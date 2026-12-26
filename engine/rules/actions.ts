@@ -457,6 +457,8 @@ const ACTIONS: Record<string, (r: Fields, instance: Instance) => Decided> = {
   reverseCard: (r) => ({ rpc: 'reverse_card', args: { play: id(r, 'play') } }),
   // The post's author opens a present (supabase/migrations/0457_gift_boxes.sql, open_gift): the service's call for the account, as a play is; whose post it is and whether the gift lands are the database's to say.
   openGift: (r) => ({ rpc: 'open_gift', args: { box: id(r, 'box') }, asService: true }),
+  // Asks what came of a press that was never answered, closing its id if it never landed: the player's own call, since the id is their account's.
+  settle: (r) => ({ rpc: 'settle_request', args: { request: id(r, 'request') } }),
   saveEffect: (r) => {
     if (typeof r.state !== 'object' || r.state === null) throw new Refused('state', 'is the effect\'s state, an object');
     return { rpc: 'save_effect_state', args: { through: id(r, 'character'), on_play: id(r, 'play'), state: r.state }, asService: true, needsCardOfPlay: true };
@@ -465,6 +467,12 @@ const ACTIONS: Record<string, (r: Fields, instance: Instance) => Decided> = {
 
 /** The names of the actions decide() knows. */
 export const ACTION_NAMES: readonly string[] = Object.keys(ACTIONS);
+
+/**
+ * The actions whose press carries an id, so that sending it again writes once: every one but a saved effect (an old save sent again would undo a
+ * newer one), opening an account (it finds its own effect), the two invites (their answer holds a code the database keeps nowhere) and `settle`.
+ */
+export const ONCE: ReadonlySet<string> = new Set(ACTION_NAMES.filter((name) => !['saveEffect', 'openAccount', 'createInvite', 'reissueInvite', 'settle'].includes(name)));
 
 export function decide(request: unknown, instance: Instance): Decision {
   if (typeof request !== 'object' || request === null) return { ok: false, field: 'action', why: 'a request is an object naming its action' };

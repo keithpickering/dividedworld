@@ -64,15 +64,23 @@ export interface Refusal {
   readonly error: string;
   readonly field?: string;
   /**
-   * Set when no answer came back from a write, so it may have gone through: the caller looks
-   * before it tries again (Acts are append-only, so a blind resend is a duplicate).
+   * Set when no answer came back from a write, so it may have gone through. A press of an action in ONCE is
+   * sent again under its id where it can be, and carries `unanswered`, for `settle` to ask after. After any other
+   * write the caller looks before it tries again (Acts are append-only, so a blind resend is a duplicate).
    */
   readonly uncertain?: true;
   /** Set when nothing left the device, or the server never ran the write: sending again cannot duplicate. */
   readonly notSent?: true;
   /** Set when the refusal is because the account is barred (a sign-in Auth refused as banned): the screen shows the bar's words, not this error. */
   readonly barred?: true;
+  /** For an action of ONCE whose answer never came: the press to settle. */
+  readonly unanswered?: Unanswered;
 }
+
+/** A press whose answer never came, and the id that asks after it. */
+export interface Unanswered { readonly request: string; readonly action: string; readonly at: number }
+/** What came of it. `value` is what the action itself answers with. */
+export type Settled = { readonly did: 'landed'; readonly value: unknown } | { readonly did: 'nothing' };
 
 /** The words of a write that never left the device. */
 export const NOT_SENT = "You're offline, so this was not sent.";
@@ -1188,7 +1196,7 @@ export interface Bar {
   readonly expiresAt: string | null;
 }
 
-/** One apology a character wrote to a move (`my_apologies`): `pending` until the move's staff member rules, then `accepted` or `rejected`; `returned` when the judgment failed and the next may be written at once. */
+/** One apology a character wrote to a move (`my_apologies`): `pending` until the move's staff member rules, then `accepted` or `rejected`; `returned` when the judgment failed or none came in time, and the next may be written at once. */
 export interface Apology {
   readonly move: Id;
   readonly state: 'pending' | 'accepted' | 'rejected' | 'returned';
@@ -2412,7 +2420,7 @@ export interface MyBan {
   readonly until: string;
   readonly days: number;
   readonly rule: string | null;
-  /** An appeal on it is open or used: each ban is appealed once. Absent while the read cannot say (the deployed client, until the Pound opens), and the server then says it. */
+  /** An appeal on it is open or used: each ban is appealed once. Absent where a read does not say, and the server then says it. */
   readonly appealed?: boolean;
 }
 
@@ -2934,14 +2942,23 @@ export interface ThreadPerson {
   readonly entrance: Id | null;
   /** `entrances([id])`'s `entered`: whether the character has entered. */
   readonly entered: boolean;
+  /** `entrances([id])`'s `returns` (the re-debut, docs/plans/2026-12-21-the-pound-re-debut-plan.md). */
+  readonly returns: readonly Id[];
+  /** `entrances([id])`'s `returning`. */
+  readonly returning: boolean;
 }
 
 /**
  * Where a character entered (`character_entrances`, 0491; docs/plans/2026-12-15-debut-band-design.md, sections 3-4): its first Act of kind post, spin, unmask or announce by creation time, as every reader reads the Act's character
  * (a post under a live author veil is the stand-in's). `entrance` is that Act's id when it is a post or a spin, else null; `entered` is whether there is such an Act, and is always true for a staff character.
  * The same for every caller, and computed from nothing private.
+ *
+ * The re-debut (docs/plans/2026-12-21-the-pound-re-debut-plan.md): an adoption is a `placement` that placed the character, and the character's return after one is its first such Act later than the
+ * adoption and not later than the next, by creation time and then id (so a post under a live author veil is no return). `returns` holds each return that is a post or a spin, oldest first, never the
+ * `entrance`; a return that is an unmask or an announced Turn is in no list. `returning` is true when the character has entered, has been adopted and has no return yet after its latest adoption. A
+ * staff character has `[]` and false.
  */
-export interface Entrance { readonly character: Id; readonly entrance: Id | null; readonly entered: boolean }
+export interface Entrance { readonly character: Id; readonly entrance: Id | null; readonly entered: boolean; readonly returns: readonly Id[]; readonly returning: boolean }
 
 /**
  * What the ORIGIN box draws of a spun thread, carried by the page that holds the thread's first Act (`origin` in thread_page, 0372; docs/plans/2026-11-14-origin-in-page-design.md, section 4):
@@ -3263,6 +3280,14 @@ export interface LogPage {
 
 export interface KayfaApi {
   /**
+   * Each press of an action in ONCE, handed over synchronously as it is made, before the method's first await, so it can be kept while
+   * it is out. None for a press found offline. The listener is told the press's id, action and time only, and never of another account's
+   * press. Returns a stop.
+   */
+  onPress(listener: (press: Unanswered) => void): () => void;
+  /** What came of a press with no answer. An answer that is lost again is an `uncertain` refusal. */
+  settle(press: Unanswered): Promise<Answer<Settled>>;
+  /**
    * The time, in milliseconds, that the times this backend hands out are read against: every screen that sets a time from the data (an Act's date, a
    * play's end, a ban's or an expiry's) beside "now" reads it here and never the page's own clock (`Date.now()`), so no test's result depends on the
    * date it runs on (issue #244, tools/check-one-clock.mjs). The real backend answers the real clock; the fake answers its own, which a test sets.
@@ -3362,7 +3387,7 @@ export interface KayfaApi {
   moveSlots(items: readonly { readonly act: Id | null; readonly slot: Id }[]): Promise<Readonly<Record<Id, MoveSlot>>>;
   /**
    * What was done about a bar on a character the caller plays now, whichever player did it: the apologies made on its move and whether it was appealed (`punishments_now`, 0555, #2467), so a character
-   * adopted out of the Pound reads like any other. An apology whose judgment failed (`returned`) is the caller's own alone (`my_apologies`). Another player's character, or an id that is no one's,
+   * adopted out of the Pound reads like any other. An apology nobody ruled on (`returned`) is the caller's own alone (`my_apologies`). Another player's character, or an id that is no one's,
    * reads none. Rejects when it cannot be read.
    */
   barState(character: Id, move: Id): Promise<BarState>;
@@ -3576,7 +3601,7 @@ export interface KayfaApi {
   reportPost(version: Id, section: string, note: string): Promise<Answer<null>>;
   /** How many reports to admins the signed-in account holds open and the most it may (`my_open_reports`): the caller's own count, shown only to them; null where it could not be read. */
   myOpenReports(): Promise<{ readonly open: number; readonly most: number } | null>;
-  /** The author's own words of a post hidden until they edit it, or where it waits for an admin (`my_hidden_version`); null for anyone else's post or a post that is not so hidden. */
+  /** The author's own words of a post hidden until they edit it, or where it waits for an admin (`my_hidden_version`); null for anyone else's post or a post that is not so hidden. It rejects where it could not be read. */
   myHiddenVersion(post: Id): Promise<MyHiddenVersion | null>;
   /** The public name of the Mod on a board's beat, who judges its reports, and the board's name; null where no Mod is on staff. */
   beatMod(board: Id): Promise<{ readonly mod: string; readonly pronouns: PronounSet; readonly board: string } | null>;

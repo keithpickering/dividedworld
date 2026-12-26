@@ -326,6 +326,24 @@ function banDetail(act: Act | undefined, ctx: WordsContext): string {
   return duel.own === duel.theirs ? `It tied with ${other} in ${card}, which bans both. ${ends}` : `It settled lower than ${other} in ${card}. ${ends}`;
 }
 
+const MY_CHARACTERS: Way[] = [{ text: 'Open My characters', to: GLASS_NAV.characters }];
+
+/** The Pound's rulings (the Pound's plan, Task 13), or null for any other sub. `ruling` is the way to the ruling's post. */
+function poundWords(row: Alert, ruling: readonly Way[]): Said | null {
+  const name = row.name ?? 'a character';
+  const said = (line: string, detail: readonly Part[], ways: readonly Way[]): Said => ({ line: [upperFirst(line)], detail, ways, who: row.name ?? 'Yours' });
+  const logged = ['The log says why.'];
+  switch (row.sub) {
+    case 'letterChosen': return said(`Your letter for ${name} was chosen`, [upperFirst(`${name} is yours now.`)], MY_CHARACTERS);
+    case 'letterNotChosen': return said(`Your letter for ${name} wasn't chosen`, inTitle(row), ruling);
+    case 'letterRefunded': return said(`Your letter for ${name} was refunded`, logged, LOG);
+    case 'reclaimLanded': return said(`${name} is back`, ['Nobody was chosen when the file closed.'], MY_CHARACTERS);
+    case 'reclaimDropped': return said(`${name} didn't come back`, logged, LOG);
+    case 'adopted': return said(`${name} was adopted`, inTitle(row), ruling);
+    default: return null;
+  }
+}
+
 /** A ruling, one line per sub (the rulings design, section 7): plain, naming the character, its detail read from the Act where there is one. An unknown or null sub keeps the generic words. */
 function rulingWords(row: Alert, act: Act | undefined, ctx: WordsContext): Said {
   const who = row.name ?? 'Yours';
@@ -335,6 +353,8 @@ function rulingWords(row: Alert, act: Act | undefined, ctx: WordsContext): Said 
   const about = act?.kind === 'infraction' && typeof act.payload.about_act === 'string' ? ctx.acts.get(act.payload.about_act) : aboutPost(act, ctx);
   const post = postWay(about, row, ctx);
   const p = act?.payload ?? {};
+  const pound = poundWords(row, post);
+  if (pound) return pound;
   switch (row.sub) {
     case 'warning': {
       /* The Mod is named by its staff key (a Mod's, not a character's id), resolved from the page's staff names. */
@@ -359,6 +379,7 @@ function rulingWords(row: Alert, act: Act | undefined, ctx: WordsContext): Said 
     case 'reportRefunded': return mine(`${possessive(row.name, 'Your')} report could not be heard`, ['Its cost was refunded.'], post);
     case 'appealAnswered': return mine(`${possessive(row.name, 'Your')} appeal was ${typeof p.verdict === 'string' ? p.verdict : 'answered'}`, [], LOG);
     case 'appealRefunded': return mine(`${possessive(row.name, 'Your')} appeal was not heard`, ['Its cost was refunded. You can appeal again.'], LOG);
+    case 'apologyReturned': return mine(`${possessive(row.name, 'Your')} apology was not heard`, ['You can write another.'], post);
     case 'grouped': {
       const params = (typeof p.params === 'object' && p.params !== null ? p.params : {}) as { group?: unknown };
       const groups = [...(ctx.instance.groups?.ladder ?? []), ...(ctx.instance.groups?.conferred ?? [])];

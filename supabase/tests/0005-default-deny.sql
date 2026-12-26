@@ -45,8 +45,12 @@ declare
                            -- The poll reads (0396): the caller's own ballots' sibling, an admin's closes of the caller's own polls, read by the log alone.
                            'my_poll_closes',
                            -- My log's moved threads (0423): the moves of threads the caller's own characters started, read by the log alone.
-                           'my_threads_moved'];
+                           'my_threads_moved',
+                           -- The Pound (0575): the adoptions, a character and a time, both public on the Act; and the caller's own letters and give-ups (auth.uid()).
+                           'placements_public', 'my_letters', 'my_pound'];
   callable text[] := array['react(uuid,uuid,text)', 'start_thread(text,uuid,text,text,uuid[],jsonb)', 'post(uuid,uuid,text,uuid,uuid[],jsonb)',
+                           -- A press run once (0570): run as the player, run_call reaches only what the caller may call already; the answers are the caller's own account's; request_keep_mine writes nothing outside act_once.
+                           'act_once(uuid,text,text,jsonb)', 'run_call(text,jsonb)', 'request_answer(uuid,text)', 'settle_request(uuid)', 'request_keep_mine(uuid,text,jsonb)',
                            'edit_post(uuid,uuid,text,jsonb,jsonb)',
                            -- A ballot and a poll's two closes (0395): the player's doors, which verify the caller plays the character; an admin's close checks the caller inside. The poll's draft is written inside post, start_thread and edit_post.
                            'cast_ballot(uuid,uuid,integer[])', 'close_poll(uuid,uuid)', 'close_poll_as_admin(uuid)', 'close_offer_as_admin(uuid)',
@@ -203,6 +207,8 @@ declare
                            'spin_board(uuid)', 'spin_places(uuid,uuid)',
                            -- Who has entered, and where (0491): thread_page is a security invoker and asks it as the signed-in player; it reads characters_public and acts_public alone, so it answers what both already show every reader.
                            'character_entrances(uuid[])',
+                           -- One character's returns after its adoptions (0590): character_entrances, a security invoker, asks it as the signed-in player; a definer for the give_ups it reads from acts, it answers the ids of public Acts, the same for every caller.
+                           'character_returns(uuid,uuid)',
                            -- What a move is now (0493): thread_page, a security invoker, asks it as the signed-in player; a definer for open_moves' stored count alone, it answers public Acts of staff characters and a public count, the same for every caller.
                            'moves_now(uuid[])',
                            -- The jobs' health (0450): job_status() is the schedule, the active flag, the first and last good run and the grace of each kayfabb- job, the same for every caller and readable by a visitor; admin_jobs() adds pg_cron's last run and whether two Vault secrets exist (never a value) and refuses anyone who is not an admin.
@@ -230,7 +236,9 @@ declare
                            -- Which way a card row moves a copy (0463): pure, reading no table; card_held, a security invoker the signed-in player calls, counts through it.
                            'card_row_sign(text,uuid,uuid)',
                            -- A kind's older plays on a post, a page at a time (0410): an invoker for a signed-in player, writing nothing; the page is the same for every caller but for the caller's own reactions (`mine`), read through my_reactions.
-                           'kind_plays(uuid,text,timestampwithtimezone,uuid,integer)'];
+                           'kind_plays(uuid,text,timestampwithtimezone,uuid,integer)',
+                           -- The Pound (0575): the caller's own give-up, take-back and letter; the page of who waits, the same for every caller; and the punishments on a character, for whoever holds it now.
+                           'give_up(uuid)', 'reclaim(uuid)', 'write_letter(uuid,text,text)', 'pound_page(timestampwithtimezone,uuid)', 'punishments_now(uuid)'];
   -- What a visitor (anon) may execute, on purpose; each is also in the list above.
   visitor_callable text[] := array['move_progress(uuid)', 'staff_career(text)', 'staff_days_crowd(text)',
                            -- Which kind of ban a payload is (0508): moves_log calls it for an appeal's post, and a visitor reads moves_log. Pure, reading no table.

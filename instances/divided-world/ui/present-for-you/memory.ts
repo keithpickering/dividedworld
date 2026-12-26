@@ -19,6 +19,7 @@ export interface Geo {
   readonly spout: { readonly x: number; readonly y: number };
 }
 /**
+ * `problem` is the line under a box still shut, kept here so a remount while the open is asked after does not lose it; `focus` says the box's button is still owed the focus, after a press here.
  * `unwrapping` is the request: the box shakes for as long as it is out and not a moment longer. Once the answer is in, the open is told in beats (timing.ts): `opening` is 'hush' while the box sits
  * still and shut, 'open' while it plays its opening frames (the lid is thrown), 'held' while it stays open as the burst plays out, 'fade' while it fades under the gift, then null. Each beat is moved on
  * by a timer that writes here, and only from the beat before it, so a remount (the gift's landing causes one) neither repeats a beat nor loses one. The burst's flags are set once, at the burst's beat,
@@ -26,7 +27,9 @@ export interface Geo {
  * still owed, cleared by the pass that throws it before it throws, so a remount throws nothing again. `geo` (where the parts start from) is measured once the box pops, and is null until then.
  */
 export interface Entry {
-  readonly post: Id; readonly gone: boolean; readonly unwrapping: boolean; readonly said: string | null; readonly inside: Inside | null; readonly moved: boolean;
+  readonly post: Id; readonly problem: { readonly words: string; readonly focus: boolean } | null; readonly gone: boolean; readonly unwrapping: boolean; readonly said: string | null; readonly inside: Inside | null; readonly moved: boolean;
+  /** Opened by the page's own asking, with no press waiting. */
+  readonly unasked: boolean;
   readonly opening: 'hush' | 'open' | 'held' | 'fade' | null; readonly geo: Geo | null; readonly confetti: boolean; readonly lid: boolean; readonly smoke: boolean; readonly fizzle: boolean;
 }
 export interface Memory { boxes: ReadonlyMap<Id, Entry>; readonly listeners: Set<() => void> }
@@ -39,7 +42,7 @@ export const memoryOf = (api: object, account: Id | null): Memory => {
   if (!m) { m = { boxes: new Map(), listeners: new Set() }; byAccount.set(key, m); }
   return m;
 };
-export const fresh = (post: Id): Entry => ({ post, gone: false, unwrapping: false, said: null, inside: null, moved: false, opening: null, geo: null, confetti: false, lid: false, smoke: false, fizzle: false });
+export const fresh = (post: Id): Entry => ({ post, problem: null, gone: false, unwrapping: false, said: null, inside: null, moved: false, unasked: false, opening: null, geo: null, confetti: false, lid: false, smoke: false, fizzle: false });
 /** Changes one box's entry (made when there is none), or drops it when the change says null. */
 export const remember = (m: Memory, box: Id, post: Id, change: (was: Entry) => Entry | null): void => {
   const next = new Map(m.boxes);

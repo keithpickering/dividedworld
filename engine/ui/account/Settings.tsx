@@ -80,7 +80,7 @@ const NOTIFICATIONS: readonly { readonly kind: AlertKind; readonly title: string
   { kind: 'trophy', title: 'Trophies', sentence: 'One of your characters is given a trophy.' },
   { kind: 'beltLost', title: 'Belts lost', sentence: 'One of your characters loses a belt to another.' },
   { kind: 'beltBack', title: 'Belts back', sentence: 'One of your characters holds a belt again after an admin took a taker\'s award back.' },
-  { kind: 'ruling', title: 'Rulings', sentence: 'A Mod Bot, the Boss or an admin rules on one of your characters.' },
+  { kind: 'ruling', title: 'Rulings', sentence: 'A Mod Bot, the Boss or an admin rules on one of your characters, or on a letter you wrote.' },
   { kind: 'gift', title: 'Gifts', sentence: 'A gift is given to a drive on one of your characters\' posts.' },
   { kind: 'tradeTaken', title: 'Trade offers taken', sentence: 'One of your trade offers was taken.' },
   { kind: 'tradeExpired', title: 'Trade offers expired', sentence: 'One of your trade offers ran out its time, and its items are back in your hand.' },

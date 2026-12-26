@@ -21,7 +21,7 @@
  * `already` when the tick got there first. A crash between the move and the filing leaves the visit open: the next run asks again, and `apply_mod_move` finds the move by
  * its cause (the visit) and queues nothing a second time, so the allowance is spent once. That is why the move goes first: a crash after the filing could lose the
  * move, and a crash after the move can only repeat a call. Two runs overlapping cost a second model call, never a second effect; the run stops starting visits when
- * `RUN_BUDGET_MS` is spent, well inside the function's time, so a run does not outlive the next one.
+ * `RUN_BUDGET_MS` has no room for another call, well inside the function's time, so a run does not outlive the next one.
  *
  * **Failures** ("Three unrelated timeouts are not a poison pill"). A model's transport failure is retried on the request itself, inside models(); this file never
  * retries a call. A call that failed or was rejected files the stock line. A database error on one visit is recorded and the run goes on to the next (the visit stays
@@ -68,7 +68,7 @@ import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { readContext, readOf, type PoolRead, type ReadContext } from '../_shared/pool-read.ts';
 import { readModGroups, type ModGroups, type Standing } from '../_shared/mod-groups.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent, OUT_OF_TIME, roomForACallIn } from '../_shared/models/index.ts';
 
 /** The most visits one run files. A busy instance's rest is the next run's (every five minutes), or the tick's. */
 export const FILINGS_PER_RUN = 20;
@@ -85,8 +85,14 @@ export const OLD_VOICE_POST_TOKENS = 400;
 export const STALE_APPEAL_MINUTES = 10;
 export const STALE_APPEALS_PER_RUN = 100;
 
-/** How long a run keeps starting visits: well inside the function's 150 seconds, so one run is over before the next is due. */
+/**
+ * The run's time for model calls, counted from the handler's start: every call, retries and waits included, has ended by then (`ModelOptions.deadline`, set in handler.ts). The rest of the function's 150 seconds is kept
+ * for what must follow a call cut off there: its ledger row and its item's own writes, then the later jobs' database work.
+ */
 export const RUN_BUDGET_MS = 100_000;
+
+/** Whether the run has room to begin another item that asks a model. With none the item is left as it is, due again at the next run. */
+export const roomForACall = (clock: () => number, started: number): boolean => roomForACallIn(RUN_BUDGET_MS, clock, started);
 
 interface Charge { readonly rule?: string; readonly rule_number?: number | null; readonly board?: string; readonly band: string; readonly cause: string; readonly about_act?: string }
 
@@ -150,6 +156,9 @@ export const said = (e: unknown): string => clip(e instanceof Error ? e.message 
 /** Errors that are facts about the ledger or the transport to the database, not about one visit: thrown, stopping the run. */
 export const stopsTheRun = (e: unknown): boolean => e instanceof LedgerWriteFailed || e instanceof TransportError;
 
+/** Errors a call's own catch hands on, since they are no failed call: one that stops the run, and a call never sent for want of time (`NotSent`), whose item is left as it is. */
+export const notTheCalls = (e: unknown): boolean => stopsTheRun(e) || e instanceof NotSent;
+
 /** What a Mod is read for once in a run: its standing, career, memory, diary, notes and the names its memory and diary mention. */
 export interface Known {
   readonly persona: Persona | undefined;
@@ -191,7 +200,8 @@ export async function learnMod(db: Db, roster: readonly Persona[], settings: Pic
   return { persona, standing, career, memory, notes, read: { diary: reads.diary, looseEnds: reads.looseEnds, takesACard: persona.takesACard, see }, names, pronouns: own };
 }
 
-export async function runFilings(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now): Promise<StaffOutcome> {
+/** `started` is when the whole invocation began, so every job counts the same time. */
+export async function runFilings(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, started: number = clock()): Promise<StaffOutcome> {
   if (Number.isNaN(Date.parse(slot))) throw new Error(`staff: slot is not a time: ${JSON.stringify(slot)}`);
   const tuned = await withDatabaseSettings(instance, db);
   const settings = tuned.settings;
@@ -211,7 +221,6 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
     console.warn('the stale appeals were not refunded this run', said(e));
   }
   if (!settings.systemEnabled) return { status: 'off' };
-  const started = clock();
 
   const visits = await db.rpc<DueVisit[]>('filings_due', { most: FILINGS_PER_RUN });
   const records: FilingRecord[] = [];
@@ -235,12 +244,13 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
   };
 
   for (const v of visits) {
-    if (clock() - started > RUN_BUDGET_MS) { records.push(left(v, 'late', 'the run\'s time was spent; this visit is the next run\'s, or the tick\'s')); continue; }
+    if (!roomForACall(clock, started)) { records.push(late(v)); continue; }
     if (Date.parse(v.ends_at) > clock()) { records.push(left(v, 'early', 'its end has not come')); continue; }
     try {
       records.push(await oneFiling(v));
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      if (e instanceof NotSent) { records.push(late(v)); continue; }
       if (e instanceof DatabaseError) { records.push(left(v, 'failed', said(e))); continue; }
       throw e;
     }
@@ -315,7 +325,7 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
           dropped.push(...repaired.dropped);
         }
       } catch (e) {
-        if (stopsTheRun(e)) throw e;
+        if (notTheCalls(e)) throw e;
         why = (e instanceof AnswerRejected ? 'the answer was rejected: ' : 'the call failed: ') + said(e);
       }
 
@@ -334,7 +344,9 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
           if (repaired.dropped) dropped.push(repaired.dropped);
         } catch (e) {
           if (stopsTheRun(e)) throw e;
-          dropped.push({ path: 'move', predicate: `callFailed: ${said(e)}` });
+          // With no time left to ask, the visit is filed with its line and no move, as where the day has no room for the second call.
+          if (e instanceof NotSent) calls--;
+          dropped.push({ path: 'move', predicate: e instanceof NotSent ? 'notSent' : `callFailed: ${said(e)}` });
         }
       }
     }
@@ -358,6 +370,9 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
     };
   }
 }
+
+/** A visit this run had no time for. */
+const late = (v: DueVisit): FilingRecord => left(v, 'late', `${OUT_OF_TIME}; this visit is the next run's, or the tick's`);
 
 /** A visit this run left open. */
 function left(v: DueVisit, status: FilingStatus, why: string): FilingRecord {

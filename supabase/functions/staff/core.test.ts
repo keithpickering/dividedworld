@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FILINGS_PER_RUN, learnMod, runFilings } from './core.ts';
+import { FILINGS_PER_RUN, RUN_BUDGET_MS, learnMod, runFilings } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
@@ -8,7 +8,7 @@ import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 import { modPrompt } from '../../../engine/system/judgment.ts';
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
-import { AnswerRejected, LedgerWriteFailed, PromptTooLong, models as realModels } from '../_shared/models/index.ts';
+import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, models as realModels, NotSent, PromptTooLong } from '../_shared/models/index.ts';
 import { ProviderRefusal } from '../_shared/models/transport.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
@@ -508,9 +508,10 @@ test('a Mod\'s standing, memory and career are read once for all its visits, and
 
 test('the run stops starting visits when its time is up; what is left is the next run\'s, or the tick\'s', async () => {
   const d = fakeDb({ visits: [due(V1, P1), due(V3, P3)] });
+  // The time counts from the run's start, which is before the filings' (#2602): the first visit has just the room it needs.
   let t = NOW;
-  const m = fakeModels(() => { t += 200_000; return { words: 'Slow line.' }; });
-  const out = await run(d, m, dividedWorld, () => t);
+  const m = fakeModels(() => { t++; return { words: 'Slow line.' }; });
+  const out = await runFilings(d.db, m.models, dividedWorld, SLOT, () => t, NOW - (RUN_BUDGET_MS - CALL_ROOM_MS));
   assert.ok(out.status === 'ok');
   assert.equal(d.of('file_visit').length, 1);
   assert.deepEqual(out.filings.map((f) => f.status), ['filed', 'late']);
@@ -766,4 +767,27 @@ test('a filing with a move to spend sends the Mod\'s announcing voice from its r
   const m = fakeModels(() => ({ words: 'Enough.' }));
   await run(d, m, world);
   assert.ok(m.chats[0]!.system.includes('Announcing your own acts. Shout it from the roof. This is only'), m.chats[0]!.system);
+});
+
+test('a call the model layer did not send leaves the visit due: no stock line, no record (#2602)', async () => {
+  const d = fakeDb({ visits: [due(V1, P1)] });
+  const out = await run(d, fakeModels(() => new NotSent()));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.filings.map((f) => [f.status, f.why, f.calls]), [['late', 'the run\'s time was spent; this visit is the next run\'s, or the tick\'s', 0]]);
+  assert.deepEqual([d.count('file_visit'), d.count('record_staff_call')], [0, 0]);
+});
+
+test('an old voice\'s line is filed without its move where no time is left to ask for one, as where the day has no room (#2602)', async () => {
+  const d = fakeDb({ visits: [due(V1, P1)] });
+  const out = await run(d, fakeModels(() => new NotSent(), 'An old-voice line.'), withVoice(MON, 'oldVoice'));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.filings.map((f) => [f.status, f.line, f.calls, f.dropped]), [['filed', 'model', 1, [{ path: 'move', predicate: 'notSent' }]]]);
+  assert.equal(d.of('record_staff_call')[0]!.record.calls, 1);
+});
+
+test('an old voice\'s move call that fails costs the visit its move alone, and says why', async () => {
+  const d = fakeDb({ visits: [due(V1, P1)] });
+  const out = await run(d, fakeModels(() => new ProviderRefusal('provider said no', 401), 'An old-voice line.'), withVoice(MON, 'oldVoice'));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.filings.map((f) => [f.status, f.line, f.calls, f.dropped]), [['filed', 'model', 2, [{ path: 'move', predicate: 'callFailed: provider said no' }]]]);
 });

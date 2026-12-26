@@ -1475,3 +1475,27 @@ test('the ruling words end with the announcing voice on a line of its own', () =
   assert.equal(rulingWords({ ...f, announcing: 'Shout it.' }), `${rulingWords(f)}\n${announcingText({ announcing: 'Shout it.' })[0]}`);
   assert.ok(rulingWords(f).includes(`The move carries a "line". ${MOVE_LINE_WORDS} Leave it out and your stock line stands.`));
 });
+
+const TAG_LINE = 'To tag a character, write @ and their exact name; they are told.';
+
+test('every prompt says once how to tag a character, among the rules for the words: a pool post, a thread start, a spin, a turn and a pitch', () => {
+  const prompts = {
+    post: chatterPrompt(base),
+    start: chatterPrompt({ ...base, startThread: true, title: null, read: null }),
+    spin: chatterPrompt({ ...base, startThread: true, spinning: true, offeredCards: [] }),
+    turn: chatterPrompt({ ...base, trigger: 'answered', offeredCards: [], read: turnRead }),
+    pitch: chatterPrompt(pitchBase),
+  };
+  for (const [kind, p] of Object.entries(prompts)) {
+    const lines = p.system.split('\n');
+    assert.equal(lines.filter((l) => l === TAG_LINE).length, 1, kind);
+    const at = lines.indexOf(TAG_LINE);
+    assert.match(lines[at - 1]!, /^(Your words are a post on the board|The newest post you are answering)/, kind);
+    assert.match(lines[at + 1]!, /^You cannot know who is playing/, kind);
+  }
+});
+
+test('a tagged persona is told a post tagged it', () => {
+  const system = chatterPrompt({ ...base, trigger: 'mentioned' }).system;
+  assert.ok(system.includes('Why you are posting: a post tagged you.'), system);
+});

@@ -1,8 +1,8 @@
 {
   "01-whoops": [
-    { "from": 782, "to": 1045, "why": "the first strokes, seen; the hand is at the right of the words on both sides" },
-    { "from": 1091, "to": 1353, "why": "the top line coming through; the hand goes on from the same place" },
-    { "from": 1580, "to": 1704, "why": "the foam popping after the scrub, a still hold" }
+    { "from": 782, "to": 1284, "why": "the first strokes, seen; the hand is at the right of the words on both sides" },
+    { "from": 1337, "to": 1435, "why": "the right of the words coming through; the hand goes on from the same place" },
+    { "from": 1655, "to": 1779, "why": "the foam popping after the scrub, a still hold" }
   ],
   "02-kick-me": { "drop": "a paper sign and boot prints on a still post: little to see" },
   "03-autocorrect": [
@@ -34,7 +34,7 @@
   "12-blind-study": { "drop": "one still line of text and no motion: the least to see of any scene" },
   "13-glitter-bomb": [
     { "from": 222, "to": 338, "why": "a settled hold between the two bursts" },
-    { "from": 545, "to": 613, "why": "a settled hold after the second burst" }
+    { "from": 545, "to": 614, "why": "a settled hold after the second burst" }
   ],
   "14-this": [
     { "from": 12, "to": 260, "why": "the hand and the play form, seen in other scenes; it opens on the card landing" },
@@ -46,16 +46,16 @@
   ],
   "16-time-machine": [
     { "from": 15, "to": 66, "why": "a still hold before the scrub" },
-    { "from": 210, "to": 592, "why": "the first strokes, seen; the hand is at the right on both sides, and the words are through" },
-    { "from": 650, "to": 870, "why": "the right side, scrubbed; the hand goes on to the middle" },
-    { "from": 1004, "to": 1263, "why": "the left of the splat, rubbed down to its last scraps" },
-    { "from": 1734, "to": 1824, "why": "a still hold on the clean post" },
-    { "from": 1862, "to": 2064, "why": "the hand, seen in other scenes; it goes straight to the form that picks the moment" },
-    { "from": 2078, "to": 2140, "why": "the form at rest before the moment is picked" },
-    { "from": 2388, "to": 2464, "why": "a still hold on the rewound post" },
-    { "from": 2570, "to": 2676, "why": "a still hold on the author's screen" },
-    { "from": 2819, "to": 2881, "why": "the second scrub's middle, seen in the first" },
-    { "from": 3090, "to": 3225, "why": "a still hold after the joke is uncovered" }
+    { "from": 210, "to": 565, "why": "the first strokes, seen; the hand is at the right on both sides, and the words are through" },
+    { "from": 624, "to": 776, "why": "the right side, scrubbed; the hand goes on to the middle" },
+    { "from": 910, "to": 1127, "why": "the left of the splat, rubbed down to its last scraps" },
+    { "from": 1598, "to": 1688, "why": "a still hold on the clean post" },
+    { "from": 1726, "to": 1928, "why": "the hand, seen in other scenes; it goes straight to the form that picks the moment" },
+    { "from": 1942, "to": 2004, "why": "the form at rest before the moment is picked" },
+    { "from": 2252, "to": 2328, "why": "a still hold on the rewound post" },
+    { "from": 2434, "to": 2540, "why": "a still hold on the author's screen" },
+    { "from": 2683, "to": 2745, "why": "the second scrub's middle, seen in the first" },
+    { "from": 2954, "to": 3089, "why": "a still hold after the joke is uncovered" }
   ],
   "17-console-slog": { "drop": "mostly typing, letter by letter" },
   "18-present-for-you": [
@@ -65,7 +65,9 @@
   "19-you-were-saying": [
     { "from": 270, "to": 390, "why": "the first card typing its answer, a middle" },
     { "from": 678, "to": 794, "why": "the second card typing its answer, a middle" },
-    { "from": 1207, "to": 1293, "why": "the author's hold wiping the answers, a middle" }
+    { "from": 1085, "to": 1195, "why": "the third card typing its answer, a middle" },
+    { "from": 1600, "to": 3180, "why": "the rant typing, its long middle: back in the third time its last paragraph comes round" },
+    { "from": 3493, "to": 4203, "why": "the rest: the scene ends on the full rant, where the text stops, so the erasing is not shown" }
   ],
   "21-jimmy-wails": [
     { "from": 456, "to": 540, "why": "a still hold on the three banners" }
@@ -85,7 +87,7 @@
   "24-stick-around": [
     { "from": 12, "to": 258, "why": "the hand and the play form, seen in other scenes; it opens on the card landing" },
     { "from": 345, "to": 448, "why": "a still hold before the reader scrolls" },
-    { "from": 1055, "to": 1122, "why": "a still hold on the thread, the reader free" }
+    { "from": 1079, "to": 1146, "why": "a still hold on the thread, the reader free" }
   ],
   "pile-up": [
     { "from": 245, "to": 326, "why": "a still hold on the taped post" },
@@ -97,5 +99,6 @@
     { "from": 2541, "to": 2829, "why": "Whoops!: the first strokes, seen; the hand is at the middle on both sides" },
     { "from": 2885, "to": 3149, "why": "Whoops!: the middle of the work, seen; the hand goes on from the right" },
     { "from": 3468, "to": 3720, "why": "Graffiti: from the blue scribble, scrubbed, to the red letter's last strokes" }
-  ]
+  ],
+  "end": { "hold": 60, "why": "one second more of the finished card, so the track's last note rings out" }
 }

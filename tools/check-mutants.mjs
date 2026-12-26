@@ -43,7 +43,7 @@
  * that tests nothing. Stryker is given the files (`testFiles` for the vitest run, the command's argv for the node run),
  * so it runs only those. The tests split by runner:
  *
- *   vitest   `.test.tsx`, and `.test.ts` under web/ and e2e/ (what vitest.config.ts includes):
+ *   vitest   `.test.tsx`, and `.test.ts` under web/ and e2e/ but web/'s acceptance ones (what vitest.config.ts includes):
  *            @stryker-mutator/vitest-runner, coverageAnalysis perTest, in groups (`vitestGroups`): the vitest test files
  *            split over `workers` runs (at most one for each file), balanced by each file's run time: one vitest run
  *            of the chosen files, before the groups, times each (`fileTimes`, `timeWeights`), within the minutes left
@@ -234,7 +234,7 @@ export function standsIn(src, from) {
 
 /** Whether vitest, and not `node --test`, owns a test file (vitest.config.ts's includes). */
 export function ownedByVitest(file) {
-  return /\.test\.tsx$/.test(file) || (/\.test\.ts$/.test(file) && /^(?:web|e2e)\//.test(file));
+  return /\.test\.tsx$/.test(file) || (/\.test\.ts$/.test(file) && /^(?:web|e2e)\//.test(file) && !/^web\/.*\.acceptance\.test\.ts$/.test(file));
 }
 
 /**

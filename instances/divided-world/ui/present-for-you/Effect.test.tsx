@@ -1,8 +1,8 @@
 /**
  * Present For You's box on a post (docs/plans/2026-11-27-season-two-cards-plan.md, Task 12; design sections 1.4, 6 and 9; docs/plans/2026-12-13-paper-confetti-plan.md, Task 5): a wrapped box under the post's words, one
  * button named "A present" for every reader. The post's author who presses it is asked first (the glass's dialog) and nothing is sent until "Open it"; every other reader's press is denied (a shake, a tooltip, no request);
- * in a moment the box is a picture and no button; an open the database refuses says why under the box; an answer that never came back is read
- * from the box's open Act (`cardEnds`, #1269); a box that has been opened draws nothing; and in a moment nothing here acts.
+ * in a moment the box is a picture and no button; an open the database refuses says why under the box; an open with no answer is asked after
+ * (`settle`, the one-press design), at once, on the next Open and when the page asks; a box that has been opened draws nothing; and in a moment nothing here acts.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,12 +15,14 @@ import type { Act } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
-import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
+import { buildWorld, renderIn, renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { ThreadCtx } from '../../../../engine/ui/thread/context.ts';
 import { instance } from '../../index.ts';
 import { cardsUi } from '../cards.ts';
 import { PresentEffect } from './Effect.tsx';
 import { memoryOf } from './memory.ts';
+import { presses } from '../../../../engine/ui/data/unanswered.ts';
+import { LOST_SHUT, LOST_UNREAD } from './Effect.tsx';
 import { ASK, BOX_NAME, DENY_MS, onlyWords } from './press.ts';
 import { BURST_AFTER_MS, FADE_MS, HOLD_MS, HUSH_MS, OPEN_FPS, UNWRAP_MS } from './timing.ts';
 import manifest from './art/manifest.json';
@@ -58,7 +60,6 @@ const post = { id: 'post-1', character: 'author', kind: 'post', thread: 't', pay
 const box = (over: Partial<CardPlay> = {}): CardPlay => ({ id: 'box1', card: 'present-for-you', layer: 1, caster: 'giver', message: '', config: {}, playedAt: '2026-11-27T11:00:00.000Z', post: post.id, ...over });
 const names: Record<string, string> = { author: 'Spritey', giver: 'Wario' };
 const opening = { ok: true as const, value: { box: 'box1', did: 'landed' as const, gift: null, why: null } };
-const openAct = (over: Record<string, unknown> = {}): Act => ({ id: 'open1', kind: 'open_gift', character: 'author', thread: 't', targetActId: 'box1', seq: null, createdAt: '2026-11-27T12:00:00.000Z', payload: { box: 'box1', did: 'landed', gift: 'gift1', why: null, ...over }, currentPayload: {}, editedAt: null, shownEditedAt: null } as unknown as Act);
 
 interface Setup { readonly hold?: (held: boolean) => void; readonly plays?: CardPlay[]; readonly author?: boolean; readonly moment?: { at: number } | null; readonly views?: (CardView | null)[]; readonly followed?: () => void; readonly still?: boolean; /** The effect is drawn in a post that carries the engine's marks (Marks.tsx): the present's mark and another card's. */ readonly marked?: boolean; /** The effect is drawn in a content area (a post's body), as in a thread, where the bands' layers are the area's children. */ readonly area?: boolean }
 const propsOf = (o: Setup = {}): EffectProps => ({
@@ -68,16 +69,23 @@ const propsOf = (o: Setup = {}): EffectProps => ({
 }) as unknown as EffectProps;
 
 type Fake = Parameters<NonNullable<Parameters<typeof renderInWorld>[1]>['seed'] & {}>[0];
-/** The effect in a world whose backend is the test's: `open` and `ends` answer as each test says. */
-function draw(o: Setup = {}, fakes: { open?: () => Promise<unknown>; ends?: () => Promise<readonly Act[]> } = {}) {
+/** An open with no answer, carrying its press as the adapter's does. */
+const lostOpen = async () => ({ ok: false as const, error: 'no answer', uncertain: true as const, unanswered: { request: 'r1', action: 'openGift', at: Date.now() } });
+/** What the asking answers: the open landed with `value`, or nothing did. */
+const came = (value?: Record<string, unknown>) => async () => ({ ok: true as const, value: value === undefined ? { did: 'nothing' as const } : { did: 'landed' as const, value: { box: 'box1', did: 'landed', gift: null, why: null, inside: null, ...value } } });
+const unasked = async () => ({ ok: false as const, error: 'no answer', uncertain: true as const });
+
+/** The effect in a world whose backend is the test's: `open` and `settle` answer as each test says. */
+function draw(o: Setup = {}, fakes: { open?: () => Promise<unknown>; settle?: () => Promise<unknown> } = {}) {
   let held: Fake | undefined;
   const bare = <PresentEffect {...propsOf(o)} />;
   const effect = o.area ? <div data-kb-content-area="" data-testid="area">{bare}</div> : bare;
   const view = renderInWorld(o.marked ? <article className="kb-act"><button type="button" className="kb-mark" data-kb-card="whoops">Whoops!</button><button type="button" className="kb-mark" data-kb-card="present-for-you">Present For You</button>{effect}</article> : effect, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
   const fake = held!;
   const openGift = vi.spyOn(fake, 'openGift').mockImplementation((fakes.open ?? (async () => opening)) as never);
-  const cardEnds = vi.spyOn(fake, 'cardEnds').mockImplementation(fakes.ends ?? (async () => []));
-  return { ...view, openGift, cardEnds, fake };
+  const cardEnds = vi.spyOn(fake, 'cardEnds');
+  const settle = vi.spyOn(fake, 'settle').mockImplementation((fakes.settle ?? came()) as never);
+  return { ...view, openGift, cardEnds, settle, fake };
 }
 /** The sheet the box's sprite draws now, as its background (the mocked `tintedSheet` answers `blob:<sheet>`). */
 const spriteOf = (c: HTMLElement): string => c.querySelector<HTMLElement>('.dw-present-sprite')?.style.backgroundImage ?? '';
@@ -85,7 +93,7 @@ const spriteOf = (c: HTMLElement): string => c.querySelector<HTMLElement>('.dw-p
 const openButton = () => screen.queryByRole('button', { name: BOX_NAME });
 const busyNow = (el: HTMLElement | null) => el?.getAttribute('aria-disabled') === 'true';
 
-beforeEach(() => { hub.play.mockClear(); hub.handle.setGain.mockClear(); hub.handle.stop.mockClear(); hub.loop.mockReset().mockImplementation(() => hub.handle); vi.useFakeTimers(); mounted.lids.length = 0; mounted.puffs.length = 0; vi.mocked(throwConfetti).mockClear(); document.documentElement.removeAttribute('data-kb-motion'); });
+beforeEach(() => { localStorage.clear(); account.id = 'acct-1'; hub.play.mockClear(); hub.handle.setGain.mockClear(); hub.handle.stop.mockClear(); hub.loop.mockReset().mockImplementation(() => hub.handle); vi.useFakeTimers(); mounted.lids.length = 0; mounted.puffs.length = 0; vi.mocked(throwConfetti).mockClear(); document.documentElement.removeAttribute('data-kb-motion'); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); document.documentElement.removeAttribute('data-kb-motion'); });
 /** The keys of the sounds played, in order. */
 const playedKeys = (): unknown[] => hub.play.mock.calls.map((c) => c[0]);
@@ -143,7 +151,6 @@ describe('the box, for the post\'s author', () => {
     let held: Fake | undefined;
     const { container } = renderInWorld(<Host />, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
     vi.spyOn(held!, 'openGift').mockImplementation((async () => opening) as never);
-    vi.spyOn(held!, 'cardEnds').mockImplementation(async () => []);
     await press();
     await later(100);
     act(() => { remount(); });
@@ -165,7 +172,6 @@ describe('the box, for the post\'s author', () => {
       const Host = () => { const [, set] = useState(0); again = () => set((n) => n + 1); return (<><section data-testid="one"><PresentEffect {...propsOf({ author: true })} /></section><section data-testid="two"><PresentEffect {...propsOf({ author: true, plays: [second] })} post={post2} /></section></>); };
       const view = renderInWorld(<Host />, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
       vi.spyOn(held!, 'openGift').mockImplementation(((id: string) => (fakes.open ?? (async () => opening))(id)) as never);
-      vi.spyOn(held!, 'cardEnds').mockImplementation(async () => []);
       return { ...view, again };
     };
     const one = () => within(screen.getByTestId('one'));
@@ -324,34 +330,38 @@ describe('the box, for the post\'s author', () => {
     expect(busyNow(openButton())).toBe(false);
   });
 
-  test('an answer that never came back is read from the box\'s open Act: opened, and the box goes', async () => {
+  test('an open with no answer is asked after at once: it had landed, and the box goes, with no read of the open Act', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
-    const { container, cardEnds } = draw({ author: true }, { open: async () => { throw new Error('offline'); }, ends: async () => [openAct()] });
+    const { container, cardEnds, settle } = draw({ author: true }, { open: lostOpen, settle: came({}) });
     await press();
-    expect(cardEnds).toHaveBeenCalledWith(['box1']);
+    expect(settle).toHaveBeenCalledTimes(1);
+    expect(cardEnds).not.toHaveBeenCalled();
     expect(container.querySelector('.dw-present')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  test('a lost answer for a gift that went back says so from the open Act', async () => {
+  test('a lost answer for a gift that went back says so from what the asking answers', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
-    draw({ author: true }, { open: async () => ({ ok: false, error: 'no answer', uncertain: true }), ends: async () => [openAct({ did: 'returned', gift: null, why: 'this post is full' })] });
+    draw({ author: true }, { open: lostOpen, settle: came({ did: 'returned', why: 'this post is full' }) });
     await press();
     expect(screen.getByRole('status')).toHaveTextContent("It could not land: this post is full. It went back to Wario's hand.");
   });
 
-  test('a lost answer with no open Act yet says the box is still shut and to press Open again', async () => {
-    const { container } = draw({ author: true }, { open: async () => { throw new Error('offline'); }, ends: async () => [] });
+  test('a lost answer where nothing landed says the box is still shut and to press Open again, with focus back on the box', async () => {
+    const { container } = draw({ author: true }, { open: lostOpen });
     await press();
-    expect(screen.getByRole('alert')).toHaveTextContent('No answer came back, and the box is still shut. Press Open to try again.');
+    await later(0);
+    expect(screen.getByRole('alert')).toHaveTextContent(LOST_SHUT);
     expect(container.querySelector('.dw-present')).not.toBeNull();
     expect(busyNow(openButton())).toBe(false);
+    expect(openButton()).toHaveFocus();
   });
 
-  test('a lost answer that cannot be checked says so', async () => {
-    draw({ author: true }, { open: async () => { throw new Error('offline'); }, ends: async () => { throw new Error('offline'); } });
+  test('a lost answer that cannot be asked after says so', async () => {
+    draw({ author: true }, { open: lostOpen, settle: unasked });
     await press();
-    expect(screen.getByRole('alert')).toHaveTextContent('No answer came back, and the box could not be checked. Press Open to check again.');
+    expect(screen.getByRole('alert')).toHaveTextContent(LOST_UNREAD);
+    expect(openButton()).toBeInTheDocument();
   });
 
   test('says its state to the Lens in a few words, with a way out, and the Lens\'s Open control asks the same question', async () => {
@@ -694,7 +704,7 @@ describe('in a moment', () => {
   test('the box is drawn as it was, with no button that acts and no view controls, even when told the reader is the author', async () => {
     const views: (CardView | null)[] = [];
     const followed = vi.fn();
-    const { openGift, cardEnds } = draw({ author: true, moment: { at: Date.parse('2026-11-27T11:30:00.000Z') }, views, followed });
+    const { openGift, cardEnds, settle } = draw({ author: true, moment: { at: Date.parse('2026-11-27T11:30:00.000Z') }, views, followed });
     expect(screen.queryByText(/A present for/u)).toBeNull();
     expect(screen.getByRole('img', { name: BOX_NAME })).toBeInTheDocument();
     expect(openButton()).toBeNull();
@@ -702,6 +712,7 @@ describe('in a moment', () => {
     await later(2_000);
     expect(openGift).not.toHaveBeenCalled();
     expect(cardEnds).not.toHaveBeenCalled();
+    expect(settle).not.toHaveBeenCalled();
     expect(followed).not.toHaveBeenCalled();
     expect(views.at(-1)?.controls ?? []).toEqual([]);
   });
@@ -715,7 +726,6 @@ describe('in a moment', () => {
 
 describe('a box that gives', () => {
   const given = (what: { card: string; became?: string } | { gear: string } | null) => async () => ({ ok: true as const, value: { box: 'box1', did: 'given' as const, gift: null, why: null, inside: what } });
-  const inside = (what: Record<string, string>) => async () => [openAct({ did: 'given', gift: null, inside: what })];
 
   test('the author is asked, in the question\'s words, that everyone can see what was inside once it is opened', async () => {
     draw({ author: true });
@@ -775,8 +785,8 @@ describe('a box that gives', () => {
     expect(screen.getByText("You got Card Collector. It's in your hand. It was Trap Card when it was wrapped.")).toBeInTheDocument();
   });
 
-  test('a renamed card read back from the open Act (the answer was lost) says the same', async () => {
-    draw({ author: true }, { open: async () => ({ ok: false as const, uncertain: true, error: 'no answer' }), ends: inside({ card: 'trap-card', became: 'card-collector' }) });
+  test('a renamed card the asking answers (the open\'s own answer was lost) says the same', async () => {
+    draw({ author: true }, { open: lostOpen, settle: came({ did: 'given', inside: { card: 'trap-card', became: 'card-collector' } }) });
     await press();
     await later(PLAYED);
     expect(screen.getByText("You got Card Collector. It's in your hand. It was Trap Card when it was wrapped.")).toBeInTheDocument();
@@ -804,8 +814,8 @@ describe('a box that gives', () => {
     expect(container.querySelector('.dw-present-reveal')).toBeNull();
   });
 
-  test('a lost answer is read from the open Act, which says what was inside', async () => {
-    const { container } = draw({ author: true }, { open: async () => ({ ok: false, error: 'x', uncertain: true }), ends: inside({ gear: 'band' }) });
+  test('a lost answer that landed lifts what was inside, as an answer does', async () => {
+    const { container } = draw({ author: true }, { open: lostOpen, settle: came({ did: 'given', inside: { gear: 'band' } }) });
     await press();
     await later(PLAYED);
     expect(container.querySelector('.dw-present-reveal img')).not.toBeNull();
@@ -882,14 +892,15 @@ describe('the unwrap', () => {
       expect(mounted.lids).toEqual([]);
     });
 
-    test('an answer that never came ends the shake at the read-back: still shut returns to rest, an open Act goes on as an answer would, with the inside it names', async () => {
-      const { container } = draw({ author: true }, { open: async () => { throw new Error('offline'); }, ends: async () => [] });
+    test('an open with no answer shakes until the asking answers: nothing landed returns to rest, a landed one goes on as an answer would, with the inside it names', async () => {
+      const { container } = draw({ author: true }, { open: lostOpen });
       await press();
       expect(screen.getByRole('alert')).toHaveTextContent(/still shut/u);
       expect(spriteOf(container)).toContain('blob:rest');
       expect(mounted.lids).toEqual([]);
       cleanup();
-      const read = draw({ author: true }, { open: async () => { throw new Error('offline'); }, ends: async () => [openAct({ did: 'given', gift: null, inside: { card: 'good-vibes' } })] });
+      localStorage.clear();
+      const read = draw({ author: true }, { open: lostOpen, settle: came({ did: 'given', inside: { card: 'good-vibes' } }) });
       await press();
       await later(HUSH_MS + BURST_AFTER_MS);
       expect(read.container.querySelectorAll('[data-testid="lid"]')).toHaveLength(1);
@@ -1484,14 +1495,14 @@ describe('the sounds', () => {
     expect(hub.loop).toHaveBeenCalledTimes(1);
   });
 
-  test('the rattle stops on a refusal, on a lost answer that is read back shut, on one that cannot be read, and on unmount', async () => {
+  test('the rattle stops on a refusal, on a lost answer that did not land, on one that cannot be asked after, and on unmount', async () => {
     const cases: [string, Parameters<typeof draw>[1]][] = [
       ['a refusal', { open: async () => ({ ok: false as const, error: 'No.' }) }],
-      ['a lost answer read back shut', { open: async () => { throw new Error('gone'); }, ends: async () => [] }],
-      ['a lost answer that cannot be read', { open: async () => { throw new Error('gone'); }, ends: async () => { throw new Error('gone'); } }],
+      ['a lost answer that did not land', { open: lostOpen }],
+      ['a lost answer that cannot be asked after', { open: lostOpen, settle: unasked }],
     ];
     for (const [, fakes] of cases) {
-      cleanup(); hub.loop.mockClear(); hub.handle.stop.mockClear();
+      cleanup(); localStorage.clear(); hub.loop.mockClear(); hub.handle.stop.mockClear();
       draw({ author: true }, fakes);
       await press();
       await later(0);
@@ -1692,7 +1703,7 @@ describe('holding the post\'s landings while the box unwraps', () => {
     expect(w.held()).toBe(false);
   });
 
-  test('a lost answer that is not read back leaves nothing held', async () => {
+  test('a lost answer with no press to ask after leaves nothing held', async () => {
     const w = watch(async () => { throw new Error('offline'); });
     await press();
     expect(w.held()).toBe(false);
@@ -1777,5 +1788,279 @@ describe('a Present opened on a salty gift, on a post that wears that gift\'s Wh
     const surface = layers.find((l) => l.getAttribute('data-kb-band') === 'surface')!, air = layers.find((l) => l.getAttribute('data-kb-band') === 'air')!;
     expect(layers.indexOf(air)).toBeGreaterThan(layers.indexOf(surface));
     expect(Number(air.style.zIndex)).toBeGreaterThan(Number(surface.style.zIndex));
+  });
+});
+
+/*
+ * The box's open with no answer (one-press plan, Task 4), on the fake's own gift: its `openGift` hands over a press, `loseNextAnswer` loses the answer
+ * having opened or not, and `settle` says which.
+ */
+describe('an open with no answer', () => {
+  type How = 'give' | 'spring';
+  /** A world with `n` wrapped posts of the signed-in author's, a Whoops! in each box. */
+  async function gifts(how: How, n: number) {
+    const fake = buildWorld(undefined, instance);
+    const author = fake.seed.account('ana'), giver = fake.seed.account('bo');
+    const mine = fake.seed.character(author, 'Spritey', 'face'), theirs = fake.seed.character(giver, 'Wario', 'face');
+    fake.seed.cards(giver, { 'present-for-you': n, whoops: n });
+    fake.seed.wallet(giver, 1000);
+    const posts = Array.from({ length: n }, (_, i) => fake.seed.thread('general', mine, `Hello ${i}`, 'x'.repeat(30)).act);
+    fake.signInAs(giver);
+    const boxes: { id: string; post: string }[] = [];
+    for (const at of posts) {
+      const played = await fake.playCard('present-for-you', theirs, at, {}, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: 'whoops', config: { color: '#ff2bd6', seed: 1 }, how });
+      if (!played.ok) throw new Error(played.error);
+      boxes.push({ id: played.value.id, post: at });
+    }
+    fake.signInAs(author);
+    return { fake, made: { author, boxes } };
+  }
+  const add = vi.fn();
+  type Drawn = { readonly box: number; readonly over?: Partial<CardPlay> };
+  type World = Awaited<ReturnType<typeof gifts>>;
+  /** Draw effects on a gift world, a new one or one already made (`again`: the same server, under an api a page loaded anew would hold). */
+  async function page(o: { how?: How; boxes?: number; drawn?: Drawn[]; again?: World } = {}) {
+    const world = o.again ?? await gifts(o.how ?? 'give', o.boxes ?? 1);
+    const { fake, made } = world;
+    let remount: () => void = () => {};
+    let hide: (h: boolean | readonly number[]) => void = () => {};
+    const Host = () => {
+      const [k, setK] = useState(0); remount = () => setK((x) => x + 1);
+      const [hidden, setHidden] = useState<boolean | readonly number[]>(false); hide = setHidden;
+      return <ThreadCtx.Provider value={{ plays: { add } } as never}>{hidden === true ? null : (o.drawn ?? [{ box: 0 }]).map((d, i) => {
+        if (hidden !== false && hidden.includes(i)) return null;
+        const b = made.boxes[d.box]!;
+        return <section key={`${i}-${k}`} data-testid={`s${i}`}><PresentEffect {...propsOf({ author: true, plays: [box({ id: b.id, post: b.post, ...d.over })] })} post={{ ...post, id: b.post } as Act} /></section>;
+      })}</ThreadCtx.Provider>;
+    };
+    account.id = made.author;
+    const view = renderIn(fake, <Host />, { instance, cards: cardsUi });
+    return { ...view, world, fake, made, remount: () => act(() => { remount(); }), hide: (h: boolean | readonly number[]) => act(() => { hide(h); }) };
+  }
+  const online = async () => { await act(async () => { window.dispatchEvent(new Event('online')); }); await later(6_000); };
+  const hand = async (fake: Fake) => (await fake.myCards()).find((c) => c.card === 'whoops')?.held ?? 0;
+  const got = "You got Whoops! It's in your hand.";
+  const pops = () => playedKeys().filter((k) => k === 'present-for-you.pop').length;
+  const unreachable = (fake: Fake) => vi.spyOn(fake, 'settle').mockResolvedValueOnce({ ok: false, error: 'no answer', uncertain: true });
+  /** The settle held until the test lets it through to the fake. */
+  const heldSettle = (fake: Fake) => {
+    const real = fake.settle.bind(fake);
+    let go: () => void = () => {};
+    const spy = vi.spyOn(fake, 'settle').mockImplementationOnce((press) => new Promise((r) => { go = () => { void real(press).then(r); }; }));
+    return { spy, go: async () => { await act(async () => { go(); }); await later(0); } };
+  };
+  /** Load the page (the account and its asks), then lose the next open's answer. */
+  const lose = async (w: Awaited<ReturnType<typeof page>>, went: boolean) => { await later(0); w.fake.seed.loseNextAnswer(went); await press(); };
+  beforeEach(() => { add.mockClear(); });
+
+  test('landed: opens as an answer would, with what was inside, once', async () => {
+    const w = await page();
+    const opens = vi.spyOn(w.fake, 'openGift'), ends = vi.spyOn(w.fake, 'cardEnds');
+    await lose(w, true);
+    await later(PLAYED);
+    expect(screen.getByText(got)).toBeInTheDocument();
+    expect(w.container.querySelector('.dw-present-reveal')).not.toBeNull();
+    expect(pops()).toBe(1);
+    expect(opens).toHaveBeenCalledTimes(1);
+    expect(ends).not.toHaveBeenCalled();
+    expect(await hand(w.fake)).toBe(1);
+  });
+
+  test('landed with a gift for the post: it is added once', async () => {
+    const w = await page({ how: 'spring' });
+    await lose(w, true);
+    await later(PLAYED);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(w.container.querySelector('.dw-present')).toBeNull();
+  });
+
+  test('not landed: still shut, and Open opens it, one open in all', async () => {
+    const w = await page();
+    await lose(w, false);
+    expect(screen.getByRole('alert')).toHaveTextContent(LOST_SHUT);
+    expect(await hand(w.fake)).toBe(0);
+    await press();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await later(PLAYED);
+    expect(screen.getByText(got)).toBeInTheDocument();
+    expect(await hand(w.fake)).toBe(1);
+  });
+
+  test.each([['landed', true, 1], ['not landed', false, 2]] as const)('the asking lost too, then Open (%s): the first open is asked after first, and it opens once', async (_name, went, calls) => {
+    const w = await page();
+    const opens = vi.spyOn(w.fake, 'openGift');
+    unreachable(w.fake);
+    await lose(w, went);
+    expect(screen.getByRole('alert')).toHaveTextContent(LOST_UNREAD);
+    await press();
+    await later(PLAYED);
+    expect(screen.getByText(got)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(opens).toHaveBeenCalledTimes(calls);
+    expect(await hand(w.fake)).toBe(1);
+  });
+
+  test('the asking lost, then Open with no answer to the asking again: nothing new is sent', async () => {
+    const w = await page();
+    const opens = vi.spyOn(w.fake, 'openGift');
+    unreachable(w.fake);
+    await lose(w, false);
+    unreachable(w.fake);
+    await press();
+    expect(screen.getByRole('alert')).toHaveTextContent(LOST_UNREAD);
+    expect(opens).toHaveBeenCalledTimes(1);
+  });
+
+  test('back online with no press, landed: it opens, and focus elsewhere is left where it is', async () => {
+    const w = await page();
+    unreachable(w.fake);
+    await lose(w, true);
+    const elsewhere = document.body.appendChild(document.createElement('input'));
+    elsewhere.focus();
+    await online();
+    await later(PLAYED);
+    expect(screen.getByText(got)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(elsewhere).toHaveFocus();
+    elsewhere.remove();
+    expect(pops()).toBe(1);
+  });
+
+  test('a box the reader pressed takes the focus to what it says, though the focus moved on while it opened', async () => {
+    const w = await page();
+    await press();
+    const elsewhere = document.body.appendChild(document.createElement('input'));
+    elsewhere.focus();
+    await later(PLAYED);
+    expect(screen.getByText(got)).toBeInTheDocument();
+    expect(elsewhere).not.toHaveFocus();
+    elsewhere.remove();
+    expect(await hand(w.fake)).toBe(1);
+  });
+
+  test('back online with no press, not landed: the still-shut words take the place of the unchecked ones, and focus stays', async () => {
+    const w = await page();
+    const opens = vi.spyOn(w.fake, 'openGift');
+    unreachable(w.fake);
+    await lose(w, false);
+    await later(0);
+    const elsewhere = document.body.appendChild(document.createElement('input'));
+    elsewhere.focus();
+    await online();
+    expect(screen.getByRole('alert')).toHaveTextContent(LOST_SHUT);
+    expect(elsewhere).toHaveFocus();
+    elsewhere.remove();
+    expect(opens).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([['landed', true], ['not landed', false]] as const)('the page loaded again with an open unanswered (%s) asks with no press', async (_name, went) => {
+    const first = await page();
+    unreachable(first.fake);
+    await lose(first, went);
+    cleanup(); vi.mocked(first.fake.settle).mockRestore();
+    await page({ again: { fake: { ...first.fake }, made: first.made } });
+    await later(0);
+    await later(PLAYED);
+    if (went) expect(screen.getByText(got)).toBeInTheDocument();
+    else expect(screen.getByRole('alert')).toHaveTextContent(LOST_SHUT);
+  });
+
+  test('a box the page already draws as opened is dropped silently: nothing is replayed', async () => {
+    const first = await page();
+    unreachable(first.fake);
+    await lose(first, true);
+    cleanup(); vi.mocked(first.fake.settle).mockRestore(); hub.play.mockClear(); add.mockClear();
+    const again = { ...first.fake };
+    const w = await page({ again: { fake: again, made: first.made }, drawn: [{ box: 0, over: { opened: true } }] });
+    await later(PLAYED);
+    expect(w.container.querySelector('.dw-present, .dw-present-outcome')).toBeNull();
+    expect(add).not.toHaveBeenCalled();
+    expect(pops()).toBe(0);
+    expect(presses(again).unanswered(first.made.author, `openGift:${first.made.boxes[0]!.id}`)).toEqual([]);
+    expect(memoryOf(again, first.made.author).boxes.size).toBe(0);
+  });
+
+  test.each([['landed', true], ['not landed', false]] as const)('mounted afresh while the asking is out (%s): the new mount shows what came, once', async (_name, went) => {
+    const w = await page({ how: 'spring' });
+    const asked = heldSettle(w.fake);
+    await lose(w, went);
+    await w.remount();
+    expect(busyNow(openButton())).toBe(true);
+    await asked.go();
+    await later(PLAYED);
+    if (went) {
+      expect(w.container.querySelector('.dw-present')).toBeNull();
+      expect(add).toHaveBeenCalledTimes(1);
+      expect(pops()).toBe(1);
+    } else {
+      expect(screen.getByRole('alert')).toHaveTextContent(LOST_SHUT);
+      expect(busyNow(openButton())).toBe(false);
+    }
+  });
+
+  test('unmounted while the asking is out, a later mount shows what came of it', async () => {
+    const w = await page();
+    const asked = heldSettle(w.fake);
+    await lose(w, true);
+    await w.hide(true);
+    await asked.go();
+    await later(PLAYED);
+    await w.hide(false);
+    await later(PLAYED);
+    expect(screen.getByText(got)).toBeInTheDocument();
+    expect(pops()).toBe(1);
+  });
+
+  test('two posts\' effects each hear their own box alone', async () => {
+    const w = await page({ how: 'spring', boxes: 2, drawn: [{ box: 0 }, { box: 1 }] });
+    await later(0);
+    for (const i of [0, 1]) { unreachable(w.fake); w.fake.seed.loseNextAnswer(i === 0); await pressIn(within(screen.getByTestId(`s${i}`))); }
+    await online();
+    await later(PLAYED);
+    expect(screen.getByTestId('s0').querySelector('.dw-present')).toBeNull();
+    expect(within(screen.getByTestId('s0')).queryByRole('alert')).toBeNull();
+    expect(within(screen.getByTestId('s1')).getByRole('alert')).toHaveTextContent(LOST_SHUT);
+    expect(add).toHaveBeenCalledTimes(1);
+  });
+
+  test('a press is asked after only while its own box\'s effect is there to say what came of it: another post\'s does not swallow it', async () => {
+    const w = await page({ boxes: 2, drawn: [{ box: 0 }, { box: 1 }] });
+    await later(0);
+    unreachable(w.fake);
+    w.fake.seed.loseNextAnswer(true);
+    await pressIn(within(screen.getByTestId('s0')));
+    await w.hide([0]);
+    await online();
+    await w.hide([]);
+    await later(0);
+    await later(PLAYED);
+    expect(within(screen.getByTestId('s0')).getByText(got)).toBeInTheDocument();
+  });
+
+  test('one box drawn twice (a thread and an ORIGIN box) is finished once', async () => {
+    const w = await page({ how: 'spring', drawn: [{ box: 0 }, { box: 0 }] });
+    await later(0);
+    unreachable(w.fake);
+    w.fake.seed.loseNextAnswer(true);
+    await pressIn(within(screen.getByTestId('s0')));
+    await online();
+    await later(PLAYED);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(pops()).toBe(1);
+  });
+
+  test('another account on the device is told nothing and asks nothing of it', async () => {
+    const w = await page();
+    unreachable(w.fake);
+    await lose(w, false);
+    const other = w.fake.seed.account('cy');
+    const settle = vi.spyOn(w.fake, 'settle');
+    settle.mockClear();
+    account.id = other;
+    await act(async () => { w.fake.signInAs(other); });
+    await w.remount();
+    await online();
+    expect(settle).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

@@ -57,6 +57,9 @@
  * returned result (and in the function's console.warn, index.ts), which is all there is of them. A ledger row that could not be written stops
  * the run: an unrecorded call is not trusted.
  *
+ * **Time.** Every call has ended by `POOL_DEADLINE_MS`, and no pick, pitch or turn begins without room for one (#2610). One left that way, or whose call there was
+ * no time to send, writes nothing and counts no attempt: the pick stays kept, the pitch open and the replies waiting, and the next round takes them.
+ *
  * **Cost does not grow with the instance.** One light-tier call per pick, at most the day's allowance (a week's pool over its days), and
  * reads bounded by the roster, the signals' own caps and `pool_read`'s constants (and the reader's `readMost`). Nothing here reads a row per player, character or Act.
  *
@@ -134,7 +137,7 @@ import { readContext, readOf, type PoolRead } from '../_shared/pool-read.ts';
 import { readModGroups, type Standing } from '../_shared/mod-groups.ts';
 import { diaryCharacters, readDiary, readNotes, seeOf } from '../_shared/diary-reads.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected, LedgerWriteFailed, PromptTooLong, requestRefused, SchemaRefused } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent, OUT_OF_TIME, PromptTooLong, requestRefused, roomForACallIn, SchemaRefused } from '../_shared/models/index.ts';
 
 const DAY = 86_400_000;
 
@@ -312,7 +315,15 @@ export function cronMinutes(cron: string): number {
 
 const isPosting = (office: string | undefined): boolean => office !== undefined && (POSTING_OFFICES as readonly string[]).includes(office);
 
-export async function runChatter(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now): Promise<ChatterOutcome> {
+/**
+ * When the round's calls must have ended, counted from its start (handler.ts sets it on the models). The function has 150 seconds; the 30 after this are for what follows a call: its ledger row, then the post, its
+ * card, note and spend, each a write of its own.
+ */
+export const POOL_DEADLINE_MS = 120_000;
+
+export async function runChatter(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, begun: number = clock()): Promise<ChatterOutcome> {
+  /** Whether the round has room to begin another item that asks a model (#2610). With none, a pick stays kept, a pitch open and a reply waiting, all due again at the next round. */
+  const room = () => roomForACallIn(POOL_DEADLINE_MS, clock, begun);
   const slotAt = Date.parse(slot);
   if (Number.isNaN(slotAt)) throw new Error(`chatter: slot is not a time: ${JSON.stringify(slot)}`);
   const tuned = await withDatabaseSettings(instance, db);
@@ -400,6 +411,7 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
     if (k.own && used + 1 > todays) continue;
     if (!k.own && eveUsed + 1 > eveAllowance) { records.push({ ...base, status: 'skipped', why: `past the allowance of its own day, ${k.on}` }); continue; }
 
+    if (!room()) { records.push({ ...base, status: 'skipped', why: OUT_OF_TIME }); continue; }
     const record = await onePick({
       db, models, tuned, persona, office: p.office, p, day: k.on, slugs, cardsOnOffer, boss: bossName(tuned, context.boss),
       threadsLeft, cardRoom: k.own && p.cardSlot && used + 2 <= todays, clock,
@@ -417,8 +429,8 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
   }
 
   // The staff meeting's pitches come after the picks and before the turns: a pitch is a persona's choice in its own session, and takes nothing from the week, the day or the characters.
-  const pitches = await writePitches({ db, models, tuned, context, sessions, slotAt, day, clock });
-  const turns = await takeTurns({ db, models, tuned, context, slotAt, day, clock });
+  const pitches = await writePitches({ db, models, tuned, context, sessions, slotAt, day, clock, room });
+  const turns = await takeTurns({ db, models, tuned, context, slotAt, day, clock, room });
   return { status: 'ok', day, allowance: todays, picks: records, adopted, kept, backedOff, turns, pitches };
 }
 
@@ -455,7 +467,7 @@ async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: 
     predecessor: context.predecessor,
   };
   // Which of the signals' threads are on The System's board, which takes no reply: asked once for all of them.
-  const signalThreads = [...new Set([...signals.named, ...signals.quoted, ...signals.legacy, ...signals.reversals, ...signals.handovers, ...signals.hot].map((x) => x.thread).filter((t): t is string => t !== null))];
+  const signalThreads = [...new Set([...(signals.mentioned ?? []), ...signals.named, ...signals.quoted, ...signals.legacy, ...signals.reversals, ...signals.handovers, ...signals.hot].map((x) => x.thread).filter((t): t is string => t !== null))];
   const systemThreads = new Set(signalThreads.length ? await db.rpc<string[]>('on_system_board', { ids: signalThreads }) : []);
   const ctx = { offices: context.offices, boards: context.boards, characters: context.characters, lockouts: context.lockouts ?? [], systemThreads };
   const cands = candidates(signals, roster, memories, phase, ctx);
@@ -704,6 +716,8 @@ async function plotRead(db: Db, staff: string, thread: string): Promise<PlotRead
 interface TurnsRun {
   /** The run's own clock (`runChatter`'s): the time a talking point's age is counted to. */
   readonly clock: () => number;
+  /** Whether the round has room for another call. */
+  readonly room: () => boolean;
   readonly db: Db;
   readonly models: Models;
   readonly tuned: Instance;
@@ -737,6 +751,7 @@ async function takeTurns(r: TurnsRun): Promise<TurnRecord[]> {
     const base = { staff: planned.staff, thread: planned.thread, session: planned.session, answers: planned.answers, trims: [] as Trim[] };
     if (!persona) { records.push({ ...base, status: 'skipped', why: 'the persona is not in the roster' }); continue; }
     if (!isPosting(office)) { records.push({ ...base, status: 'skipped', why: 'the persona holds no posting office' }); continue; }
+    if (!r.room()) { records.push({ ...base, status: 'skipped', why: OUT_OF_TIME }); continue; }
     const turn = await oneTurn({ ...r, persona, office: office as PostingOffice, planned, readings });
     records.push(turn);
     pace.charge(turn.chars ?? 0);
@@ -827,6 +842,8 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
       }
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      // Nothing was asked: no attempt to count. (A scrub's second ask not sent follows a paid first, which the failure below charges.)
+      if (e instanceof NotSent && sender.answered() === 0) return skip(OUT_OF_TIME);
       // A refusal is the provider's answer and is paid; a schema it would refuse or a prompt too long was never sent, and a request the provider turned away (`refused:<status>`) was never answered; any
       // other AnswerRejected (not JSON, cut off) got an answer and is paid; a transport failure that outlived its retries got none. There is no fallback to the old voice for a refusal.
       if (e instanceof AnswerRejected) {
@@ -980,6 +997,8 @@ async function onePick(r: PickRun): Promise<PickRecord> {
       }
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      // Nothing is spent, whichever ask was not sent (a scrub's second may follow a paid first): the pick stays kept.
+      if (e instanceof NotSent) return skip(OUT_OF_TIME);
       return fail(e instanceof AnswerRejected ? 'rejected' : 'failed', said(e), []);
     }
 
@@ -1133,6 +1152,8 @@ interface PitchesRun {
   readonly slotAt: number;
   readonly day: string;
   readonly clock: () => number;
+  /** Whether the round has room for another call. */
+  readonly room: () => boolean;
 }
 
 /**
@@ -1174,6 +1195,7 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
   const fallback = beatsBoard(persona, new Set(Object.values(context.boards)), `${r.day}:${pitch.staff}:${pitch.id}`);
   const slug = pitch.board.trim() === '' ? fallback : pitch.board;
   if (slug === null) return drop('no board would take the thread');
+  if (!r.room()) return { ...base, status: 'waiting', why: OUT_OF_TIME };
 
   try {
     const now = r.clock();
@@ -1208,6 +1230,7 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
       raw = out.value;
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      if (e instanceof NotSent) return { ...base, status: 'waiting', why: OUT_OF_TIME };
       return { ...base, status: e instanceof AnswerRejected ? 'rejected' : 'failed', why: said(e) };
     }
     const repaired = repairPitch(raw, { titleMaxLength: settings.titleMaxLength, postMaxLength: settings.postMaxLength, reserve });

@@ -57,7 +57,8 @@ const manifest: BoardManifest = {
   board: '06-turn',
   /* The preview is a post in the House theme, which is sky and slate now: its black is the theme's text (e2e/house-masthead.ts). */
   inks: houseInks,
-  size: { width: 1440, height: 1420 },
+  /* 68px taller than the board is drawn: My characters' bar holds the strip of its two pages (the Pound plan, Task 14), and the dialog, which stands under the bar, keeps the room it had. */
+  size: { width: 1440, height: 1488 },
   build: { moment: '06-turn' },
   press: [
     { role: 'button', name: 'Turn Pipewrench' },
@@ -228,4 +229,35 @@ const CHOSEN: Moves = {
   announced: { color: NEON_TEXT },
 };
 
-export default withMoves(withMoves(withMoves(manifest, SCALES), STATS), CHOSEN);
+/**
+ * The strip under the bar (the Pound plan, Task 14): My characters is one of two pages under the menu's Characters, so the bar is 68px taller, and the dialog, which stands under the bar, and what is
+ * in it stand that much lower. The board was drawn before there was a Pound and is not edited.
+ */
+const STRIP: Moves = {
+  dialog: { y: 68 },
+  kicker: { y: 68 },
+  title: { y: 68 },
+  close: { y: 68 },
+  who: { y: 68 },
+  'who-name': { y: 68 },
+  'who-rank': { y: 68 },
+  'who-standing': { y: 68 },
+  'who-class-label': { y: 68 },
+  'who-class': { y: 68 },
+  'who-sees': { y: 68 },
+  'who-only': { y: 68 },
+  classes: { y: 68 },
+  face: { y: 68 },
+  heel: { y: 68 },
+  'heel-now': { y: 68 },
+  jabroni: { y: 68 },
+  technician: { y: 68 },
+  'peeking-card': { y: 68 },
+  count: { y: 68 },
+  earlier: { y: 68 },
+  more: { y: 68 },
+  'face-marks': { y: 68 },
+  'heel-marks': { y: 68 },
+};
+
+export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), STATS), CHOSEN), STRIP);
