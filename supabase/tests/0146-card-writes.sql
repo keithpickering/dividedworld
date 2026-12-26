@@ -123,8 +123,8 @@ begin
   if jobs -> 0 -> 'before' is distinct from jsonb_build_array(jsonb_build_object('name', 'Cw Reader', 'body', 'An earlier post, before the one that carries the card.')) then
     raise exception 'the claim carries the public posts before this one: %', jobs -> 0 -> 'before';
   end if;
-  -- A claim lasts five minutes: a model call may take four, and the worker runs no more jobs at once than it claims.
-  if (select w.claimed_until from card_writes w where w.play = play1) < clock_timestamp() + interval '290 seconds' then raise exception 'a claim holds a job for less than five minutes'; end if;
+  -- A claim lasts two minutes (0640): each piece of the words renews it.
+  if (select w.claimed_until from card_writes w where w.play = play1) < clock_timestamp() + interval '110 seconds' then raise exception 'a claim holds a job for less than two minutes'; end if;
   -- A claimed job is not claimed again until its claim runs out.
   if jsonb_array_length(pg_temp.of_post(pg_temp.claim(10), p)) is distinct from 0 then raise exception 'a claimed job was claimed again before its claim ran out'; end if;
 

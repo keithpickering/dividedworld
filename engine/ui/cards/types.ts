@@ -229,11 +229,13 @@ export interface CardView {
 }
 
 /**
- * What a writing card's play has made for one version of its post, as its effect draws it: its text (`text`), a generation still waiting
- * for the version (`waiting`: the cursor typing nothing), or none (`failed`: the generation failed and there is no earlier text to keep).
+ * What a writing card's play has made for one version of its post, as its effect draws it: its finished text (`text`), a generation still
+ * waiting for the version (`waiting`: the cursor typing nothing), one whose words are still landing (`text` with `waiting`: the words so
+ * far, which only grow and are not the finished tail, so a reader of `text` checks `waiting` where that matters), or none (`failed`: the
+ * generation failed and there is no earlier text to keep).
  * A play with no entry has nothing known yet, or nothing for the version drawn (History), and draws nothing. `resolveWritten` (written.ts).
  */
-export type Written = { readonly text: string } | { readonly waiting: true } | { readonly failed: true };
+export type Written = { readonly text: string; readonly waiting?: true } | { readonly waiting: true } | { readonly failed: true };
 
 /**
  * What a card that covers part of a post's words says of where it covers them ("An obstacle blocks only what it sits on"; docs/plans/2026-11-29-obstacles-block-what-they-cover-design.md,

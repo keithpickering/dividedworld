@@ -45,6 +45,7 @@ export function fakeDeps(answer: (fn: string, args: Record<string, any>) => unkn
     broadcaster: (() => { throw new Error('no broadcaster in this test'); }) as unknown as JobDeps['broadcaster'],
     mailer: () => { throw new Error('no mailer in this test'); },
     authAdmin: () => { throw new Error('no Auth admin in this test'); },
+    after: () => { throw new Error('nothing runs after the answer in this test'); },
     ...extra,
   };
   return { deps, calls, dbs, built };

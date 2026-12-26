@@ -11,12 +11,11 @@
  * What comes before it is the caller's own request, read within its bound, and nothing else; and a request that
  * names no account schedules nothing after its answer (ActionAnswer.nobodyNamed, core.ts).
  */
-import { actDbs, afterTheAnswer, handleAction } from './core.ts';
+import { actDbs, handleAction } from './core.ts';
+import { afterInTheEdge } from '../_shared/after.ts';
 import { chooseInstance } from '../_shared/instance.ts';
 import { CORS, boundedJson, environment } from '../_shared/serve.ts';
 import { broadcaster } from '../_shared/broadcast.ts';
-import { models } from '../_shared/models/index.ts';
-import { kickWrites } from '../write/kick.ts';
 
 /** A post at its longest is 20,000 characters of up to four bytes; a Whoops! save is bounded at 256 KB. */
 const MOST_BYTES = 512 * 1024;
@@ -37,14 +36,12 @@ Deno.serve(async (request) => {
   // After the write committed, and after the answer where the runtime lets work outlive it: the write's live updates. What the
   // write queued in the outbox (an alert) is sent by the `outbox` function its commit kicked, not from here. A reader who misses
   // a send sees the change on their next load, and neither a slow Realtime nor what was queued ever holds up, or shows in, a
-  // player's answer (afterTheAnswer says why). Without EdgeRuntime, the local runtime, nothing awaits the work either.
+  // player's answer (_shared/after.ts says why). Without EdgeRuntime, the local runtime, nothing awaits the work either.
   const instance = chooseInstance(Deno.env.get('KAYFABB_PROFILE'));
   const out = await handleAction({
     dbs, instance, body,
-    // The kick for a post's card texts (core.ts, postThatMayWrite): the same work as the write function's sweep, for one post.
-    write: (post) => kickWrites(instance, dbs.service, { models, env: (name) => Deno.env.get(name) }, post),
     send: live.send,
-    after: (work) => afterTheAnswer(work, { waitUntil: typeof EdgeRuntime !== 'undefined' && EdgeRuntime ? (p) => EdgeRuntime.waitUntil(p) : undefined }),
+    after: afterInTheEdge,
   });
   return answer(out.status, out.body);
 });

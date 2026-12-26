@@ -237,8 +237,9 @@ You Were Saying? sends llama.cpp's own sampling fields (`top_k`, `min_p`, `repea
 `ignore_eos`, and `logit_bias` by token id), so its server is `llama-server`; another server would need the request
 shaped for it (`docs/plans/2026-11-13-you-were-saying-voice-design.md`, sections 5 and 7).
 
-Five instance settings beside `oldVoice` say what the server's model can take, with Divided World's defaults in
-`instances/divided-world/settings.ts` (`docs/plans/2026-11-12-old-voice-window-design.md`):
+Seven instance settings beside `oldVoice` say what the server's model can take and how a card writes with it, with
+Divided World's defaults in `instances/divided-world/settings.ts` (`docs/plans/2026-11-12-old-voice-window-design.md`
+and `docs/plans/2026-12-24-old-voice-pieces-design.md`):
 
 - `oldVoiceWindow` (1024): the model's context window in tokens, prompt and output together. Every old-voice prompt
   is fitted to it, and one that still cannot fit is refused before it is sent.
@@ -246,8 +247,13 @@ Five instance settings beside `oldVoice` say what the server's model can take, w
   for GPT-2, GPT-Neo and GPT-J; `bytes` counts one token for each byte, a safe bound for any other model.
 - `oldVoicePromptFloor` (256): the least prompt a play leaves room for, so the most a card that writes may buy is the
   window less this floor. A floor at or above the window leaves plays one token long, so keep it below.
-- `cardWriteFullShare` (0.9) and `cardWriteTopUps` (3): a tail shorter than this share of the length it bought is
-  continued from where it stopped, up to this many more calls, and what it wrote is kept.
+- `cardWriteFullShare` (0.9) and `cardWriteTopUps` (3): a call that returns less than this share of the tokens it asked
+  for was ended by the model itself, and the tail goes on in a new paragraph, at most this many times. The tail is finished once it
+  holds this share of the length bought, so a lower share also makes shorter tails, and 0 ends one at its first piece.
+- `cardWritePieceTokens` (75): how many tokens one call asks for, from 16 to 256. A tail is written and shown in pieces
+  of this size. May be left out, for 75.
+- `cardWriteQuietSeconds` (300): how long a tail may go with no new words before it ends, from 60 to 3600. One with
+  words keeps them; one with none is refunded. May be left out, for 300.
 
 The window and the tokenizer change with the model: an instance that swaps GPT-2 XL for another model sets both, and
 the server's own context (`-c` above) to match.

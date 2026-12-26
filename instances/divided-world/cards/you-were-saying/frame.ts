@@ -5,6 +5,7 @@
  * the last post being the one the model continues, with the tails already chained on it. Nothing follows: no newline and no space is
  * added at the end, except where the play has written text already (`sofar`, the voice's words so far in this play): it is flattened like a tail,
  * follows the tails, and the prompt then ends with a paragraph break (`\n\n`) that only this file writes, so the model starts a new paragraph.
+ * With `onward` the voice had not stopped there, so no break is written and the prompt ends where `sofar` ends.
  * The answer carries `stopPattern` (`HEADER_IN_LINE`) beside the stops, for a header the model begins mid-line.
  *
  * The frame's own caps, whatever the caller sends: the post's text is clipped from its START to its last 2,000 characters (the prompt
@@ -75,7 +76,7 @@ const safeStart = (s: string): string => (s.startsWith(RULE) || s.startsWith(POS
  * Under budget nothing changes. Over it, the frame gives up material in this order, each step only when the one before did not fit: the
  * earlier posts, oldest first, one at a time; the thread's title, clipped to 40 characters and then to none (`Thread:` and nothing after
  * it); the post's own text, clipped from its start; last, the text of the tails chained on it together with `sofar`, clipped from their start, since their end is
- * where the model continues; the break after `sofar` is never clipped. A clip finds the most characters that fit by bisection (about a dozen counts for 2,000 characters), at a
+ * where the model continues; the break after `sofar`, where there is one, is never clipped. A clip finds the most characters that fit by bisection (about a dozen counts for 2,000 characters), at a
  * code-point boundary. The page header, the post's author line and the end of the post's text with its tails (at least a character of
  * each that has any) are never removed; a budget even those cannot meet gets that smallest prompt, and the frame never throws (the
  * interface's `promptTooLong` refuses it before anything is sent).
@@ -89,7 +90,7 @@ export function youWereSayingFrame(input: WriteFrameInput): { readonly prompt: s
   const postChars = [...lastChars(oneLine(input.post.text), POST_MOST)];
   const sofarFlat = flat(input.sofar);
   const tailChars = [...[...input.tails.map(flat), sofarFlat].join('')];
-  const gap = sofarFlat === '' ? '' : '\n\n';
+  const gap = sofarFlat === '' || input.onward ? '' : '\n\n';
   const build = (dropped: number, titleText: string | null, postKept: number, tailKept: number): string => {
     const lines = [HEADER, titleText === null ? 'Thread:' : `Thread: ${titleText}`, ''];
     const post = (name: string, text: string): void => void lines.push(RULE, `${POSTED_BY}${clip(name, NAME_MOST)}:`, safeStart(text));

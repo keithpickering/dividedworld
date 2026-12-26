@@ -195,7 +195,7 @@ declare
     'search_reindex_past_cap()',
     -- Read a post's body through acts_public (card_target) or public_payload with version_hidden (claim_card_writes, which the check no longer sees in that form); the
     -- other reads of `acts` in them are card plays and sets, whose payloads hold a card key and no words.
-    'card_target(uuid)', 'claim_card_writes(integer,uuid)',
+    'card_target(uuid)', 'claim_card_writes(integer,uuid,integer)',
     -- The words of an apology, which is a spin; a decision names a post or an edit and refuses any other kind (conduct_decisions_well_formed), so an apology cannot be
     -- hidden. The service role hands them to the judge.
     'pending_apologies()',

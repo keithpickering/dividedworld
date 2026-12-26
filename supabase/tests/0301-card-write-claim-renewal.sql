@@ -52,15 +52,15 @@ begin
   -- A job that was never claimed has no claim to renew.
   if pg_temp.renew(wp, p, 0) is distinct from false then raise exception 'an unclaimed job was renewed'; end if;
 
-  -- Claimed: attempts 1, held until about five minutes from now. Moved back to two minutes from now so a renewal's move is seen.
+  -- Claimed: attempts 1, held until about two minutes from now. Moved back to one minute from now so a renewal's move is seen.
   got := pg_temp.claim(10, p);
   if jsonb_array_length(got) <> 1 or (got -> 0 ->> 'attempts')::integer <> 1 then raise exception 'the claim did not hand out the job once: %', got; end if;
-  update card_writes w set claimed_until = clock_timestamp() + interval '2 minutes' where w.play = wp;
+  update card_writes w set claimed_until = clock_timestamp() + interval '1 minute' where w.play = wp;
 
   if pg_temp.renew(wp, p, 1) is distinct from true then raise exception 'the holder of the claim was not renewed'; end if;
   select * into rw from card_writes w where w.play = wp;
-  if rw.claimed_until < clock_timestamp() + interval '4 minutes 50 seconds' or rw.claimed_until > clock_timestamp() + interval '5 minutes 5 seconds' then
-    raise exception 'a renewal did not hold the job for five minutes from now: %', rw.claimed_until;
+  if rw.claimed_until < clock_timestamp() + interval '1 minute 50 seconds' or rw.claimed_until > clock_timestamp() + interval '2 minutes 5 seconds' then
+    raise exception 'a renewal did not hold the job for two minutes from now: %', rw.claimed_until;
   end if;
   if rw.attempts is distinct from 1 then raise exception 'a renewal changed attempts to %', rw.attempts; end if;
   -- And while it is held no claim takes it.

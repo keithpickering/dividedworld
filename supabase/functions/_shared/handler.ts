@@ -4,6 +4,7 @@
  * from `Deno.env.get` by the one line each `index.ts` holds; the rehearsal (tools/rehearse/) hands the same handlers its own set
  * and runs them in Node. A handler reads no global of Deno's: everything it reaches comes through here.
  */
+import { afterInTheEdge } from './after.ts';
 import { postgrest, type Db } from './rpc.ts';
 import type { Environment } from './serve.ts';
 import { models } from './models/index.ts';
@@ -25,6 +26,8 @@ export interface JobDeps {
   readonly mailer: (env: (name: string) => string | undefined) => Mailer;
   /** Supabase Auth's admin API with the service's key: bar and unbar a login, and read an account's address (null where there is none). */
   readonly authAdmin: (o: { url: string; key: string }) => AuthAdmin & { address(account: string): Promise<string | null> };
+  /** Runs work once the answer has gone (after.ts): what a handler that must answer the database at once does the rest of its run through. */
+  readonly after: (work: () => Promise<unknown>) => void;
 }
 
 /** The deployed set, from an environment accessor (`Deno.env.get`, in each `index.ts`). */
@@ -37,5 +40,6 @@ export function deployedDeps(get: (name: string) => string | undefined): JobDeps
     broadcaster,
     mailer: (env) => resendMailer({ env }),
     authAdmin: (o) => authAdmin(o),
+    after: afterInTheEdge,
   };
 }

@@ -1,19 +1,27 @@
 /**
  * You Were Saying?'s effect on a post (docs/plans/2026-11-07-you-were-saying-design.md, sections 5, 6, 8 and 14; plan Task 8): the old voice's
  * words as terminal output bleeding in after the author's, in Verdana on a green ground (tail.css), typed in with a block cursor each time
- * the post comes into view, and erased by a hold.
+ * the post comes into view, and erased by a hold. While more words are still to come, dots follow them (dots.ts, the pieces design).
  *
  * The post keeps its height while the tail types or erases. The whole text is laid out from the first frame: the characters showing, the
  * cursor, then the rest hidden in its place (`data-kb-rest`), ending in the place the cursor will stand on (`data-kb-cursor-place`). So the lines
  * break where they will when it has typed, no word hops to the next line as it grows, and nothing under the post moves. The cursor in the
- * middle of the run is drawn out of the flow from an empty inline (tail.css), which takes no room and opens no place to break a word. The
- * post's height changes only when words arrive, and when a tail is erased entirely and goes.
+ * middle of the run is drawn out of the flow from an empty inline (tail.css), which takes no room and opens no place to break a word. While
+ * more is to come, the place kept at the end is as wide as the dots' box (`data-kb-wide`), so the lines break alike as the words type, as the
+ * dots stand and as a hold erases. The post's height changes only when words arrive, when a tail is erased entirely and goes, and where the waiting ends with no new words and
+ * the dots' room goes with it.
  *
  * One block for every play. The engine gives a card's Effect all of its plays on the post at once (`EffectProps.plays`, and `written` for
  * each), so this is one instance: the block is one run of terminal text after the post's words (`data-kb-tail`, right after `children`), each
  * play's text a span of its own in play order, one cursor at the end, one focusable control. A play whose first generation failed was
  * refunded and is over: it is no part of the chain, and a post whose every play failed (or was cleared) draws nothing, not even a cursor.
- * A play's text still being written (`waiting`) is the cursor typing nothing: the texts that exist, then the cursor at the end.
+ * A play still being written (`waiting`) may have words so far, which are a text like any other: typed, named, erased and, when a longer text
+ * with the same beginning arrives, typed on from where it was. Once every word there is has typed, the block ends in one `data-kb-dots` element,
+ * in place of the cursor and its place: a space, the dots, then the cursor, which does not blink there. It is hidden from a screen reader and is
+ * an inline box as wide as five dots and the cursor, so nothing moves as they come and go. There are no dots while the tail is held, nor until it
+ * has typed back after a hold; a piece that lands during a hold shows only then. The dots count up and down (dots.ts) on a timer of their own, which
+ * runs only while the post is in view and they stand, and they begin from none each time they come to stand. Out of view or on a covered post they
+ * stand as they were. Under reduced motion three stand still.
  *
  * The clock. What shows is one number of characters across the chained texts, from erase.ts's pure clock: typing in (on the post's coming
  * into view; a screen at rest has no timer), erasing from the end under a hold, and typing back in after a release. A timer runs only while
@@ -29,17 +37,20 @@
  * the cursor holds still, the hold erases at the same rate and the wait to come back is the same, but it comes back at once.
  *
  * Screen readers. The block is a button named "Continued by You Were Saying?: <the text>. Hold to erase. It comes back if you stop.", from the
- * whole text and never from what has typed so far. A polite status after it says the start of an erase and its end, and nothing between;
- * when a held key clears the tail, focus moves to that status so the reader is not dropped.
+ * whole text and never from what has typed so far (of a tail still being written, the words so far). A polite status after it says the start of an
+ * erase and its end, and nothing between; when a held key clears the tail, focus moves to that status so the reader is not dropped. The same
+ * status says once that You Were Saying? is still writing, from when the waiting begins (or the page opens on a tail still being written) until
+ * the last text comes; a piece landing says nothing, and neither does a dot.
  *
  * Redrawn (`EffectProps.redrawn`: a card that redraws the post's words holds the reader): no tail is drawn and no clock runs. One mark of a
  * `TextLayer`, at the text's end, carries the chained texts as an appendix named continued.txt (`TextRun.plain`), joined with nothing between
- * them as the block draws them; a cleared play is not in it and a play still being written has no text yet, and none is laid when nothing would show.
+ * them as the block draws them; a cleared play is not in it, a play still being written gives the words it has so far, and none is laid when nothing
+ * would show. No dots are drawn there.
  *
  * In a version of the post (`still`: History's version rows) the text is drawn whole from `written`, minus each play whose snapshot says this
- * version was cleared, with no typing, no input, no focus and a cursor that does not blink. In a play's moment (`moment` not null, `still`
+ * version was cleared, with no typing, no input, no focus, no dots and a cursor that does not blink. In a play's moment (`moment` not null, `still`
  * false) it is the live effect for a reader who is nobody: it types in on view, the erase works and is the screen's own (nothing is saved),
- * and a tail still being written is not drawn.
+ * and a tail still being written with no words is not drawn; a moment has no dots.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
@@ -47,6 +58,7 @@ import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { watchInView } from '../../../../engine/ui/shine/inView.ts';
+import { DOT_MS, STILL_DOTS, dotsAt } from './dots.ts';
 import { FULL, lapse, look, press, release, typeIn, type Erase, type EraseSettings } from './erase.ts';
 import './tail.css';
 
@@ -90,8 +102,9 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
   const whole = texts.map((t) => t.chars.join('')).join('');
   /* The name's own: the words trimmed, and with no stop of theirs doubled by the sentence's ("mostly.. Hold to erase"). */
   const spoken = whole.trim().replace(/\.$/u, '');
-  /* A tail still being written is not drawn in a moment: the moment's clock does not advance, so it would wait forever. */
-  const drawn = texts.length > 0 || (!still && moment === null && waiting);
+  /* More words are to come on the live post. History and a moment are a past time, whose clock does not advance: they would wait forever. */
+  const growing = !still && moment === null && waiting;
+  const drawn = texts.length > 0 || growing;
 
   /* Redrawn: the chain as one appendix, at the end of the visible text (offsets clamp to it). */
   const runs = useMemo<readonly TextRun[]>(() => (redrawn && whole !== '' ? [{
@@ -116,6 +129,10 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
   const l = look(cfg, total, lapse(cfg, total, clock.current, lastRead.current, Date.now()), Date.now());
   const gone = !still && (cleared || l.cleared);
   const showing = drawn && !gone;
+  /* The dots stand once every word there is has typed, and not while a hold is on the tail or its words are on their way back; a cleared tail's clock never reads full. */
+  const standing = growing && !redrawn && l.phase === 'full';
+  const ticking = standing && inView.current && !reduced;
+  const [dots, setDots] = useState(0);
   const box = useRef<HTMLSpanElement>(null);
   const unsaved = said.trim() === UNSAVED;
   /* The tail going while it has focus, by any means (a clear saved elsewhere, a new version): focus goes to the status and not to the page. */
@@ -258,9 +275,18 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
   useLayoutEffect(() => { if (lostFocus.current) { lostFocus.current = false; note.current?.focus(); } });
   useEffect(() => () => { stop(); }, [stop]);
 
-  /* A tail still being written is not hidden from a screen reader: it is said once, and the line goes when the words come. */
-  const writing = !still && moment === null && texts.length === 0 && waiting && !gone;
-  useEffect(() => { say((was) => (writing ? STILL_WRITING : was === STILL_WRITING ? '' : was)); }, [writing]);
+  /* The dots' own clock, counted in steps so a late tick skips none: from none each time they come to stand in view, and left as it was when they do not move. */
+  useLayoutEffect(() => {
+    if (!ticking) return;
+    let step = 0;
+    setDots(0);
+    const ticker = setInterval(() => { step += 1; setDots(dotsAt(step * DOT_MS)); }, DOT_MS);
+    return () => clearInterval(ticker);
+  }, [ticking]);
+
+  /* A tail still being written is not hidden from a screen reader: it is said once, and the line goes when the last words come. A save that just failed is what matters more. */
+  const writing = growing && !gone;
+  useEffect(() => { say((was) => (writing ? (was.trim() === UNSAVED ? was : STILL_WRITING) : was === STILL_WRITING ? '' : was)); }, [writing]);
 
   /* The characters shown, taken from the first play's text on, so an erase takes the last play's first. */
   let left = still ? total : l.shown;
@@ -272,8 +298,16 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
   /* The words not showing (not yet typed, or erased) keep their place: hidden after the cursor, with the place the cursor ends on. */
   const hidden = still ? '' : texts.flatMap((t) => t.chars).slice(Math.max(0, l.shown)).join('');
   const mid = hidden !== '';
-  const cursor = <span key="cursor" className="dw-ywst-cursor" data-kb-cursor aria-hidden="true" {...(still || reduced ? { 'data-kb-still': '' } : {})} {...(mid ? { 'data-kb-mid': '' } : {})} />;
-  const place = <span key="place" className="dw-ywst-place" data-kb-cursor-place aria-hidden="true" />;
+  /* The cursor is drawn back over its place, or forward where the place (or the hidden rest) comes after it: the wide place kept while more is coming is after it. */
+  const forward = mid || growing;
+  const cursor = <span key="cursor" className="dw-ywst-cursor" data-kb-cursor aria-hidden="true" {...(still || reduced ? { 'data-kb-still': '' } : {})} {...(forward ? { 'data-kb-mid': '' } : {})} />;
+  const place = <span key="place" className="dw-ywst-place" data-kb-cursor-place aria-hidden="true" {...(growing ? { 'data-kb-wide': '' } : {})} />;
+  const end = standing ? (
+    <span key="dots" className="dw-ywst-dots" data-kb-dots aria-hidden="true">
+      {/* Two spans: the outer lies over the box, and the inner is an inline, so the ground is under what is drawn and as tall as under words. */}
+      <span className="dw-ywst-dot-run"><span className="dw-ywst-dot-ground">{` ${'.'.repeat(reduced ? STILL_DOTS : dots)}`}<span className="dw-ywst-cursor" data-kb-cursor data-kb-still="" /></span></span>
+    </span>
+  ) : mid ? [cursor, <span key="rest" className="dw-ywst-rest" data-kb-rest aria-hidden="true">{hidden}{place}</span>] : forward ? [cursor, place] : [place, cursor];
 
   const onPointerDown = (e: PointerEvent<HTMLSpanElement>) => {
     if (e.button > 0) return;
@@ -311,7 +345,7 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
       {showing && (
         <span ref={box} className="dw-ywst" data-kb-tail="" {...handlers}>
           {spans}
-          {mid ? [cursor, <span key="rest" className="dw-ywst-rest" data-kb-rest aria-hidden="true">{hidden}{place}</span>] : [place, cursor]}
+          {end}
         </span>
       )}
       {!still && <span ref={note} className={unsaved ? 'dw-ywst-note' : 'kb-visually-hidden'} role="status" aria-live="polite" tabIndex={-1} data-kb-report>{said}</span>}

@@ -208,7 +208,7 @@ export async function rehearse(o: RehearseOptions): Promise<RawRun> {
     };
     const sent: { topic: string; event: string }[] = [];
     const mail = recordingMail();
-    const deps: JobDeps = {
+    const deps: Omit<JobDeps, "after"> = {
       env: (name) => env[name],
       db: () => service,
       models,
