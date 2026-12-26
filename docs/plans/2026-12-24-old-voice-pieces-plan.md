@@ -53,8 +53,10 @@ Model: sonnet
   - `post_tails` (0532, still its latest): the waiting row's text.
 - `supabase/tests/0146-card-writes.sql`, `0301-card-write-claim-renewal.sql`, `0164-conduct-leaks.sql` (it names `claim_card_writes` by its signature) and any other test that holds a five-minute claim or counts requests,
   brought to the new lease and the kick. `0532-hidden-version-texts.sql` keeps its list of the functions that read `card_texts`.
+  `e2e/0028-cold-read-budget.ts` measures `thread_page`, which calls `post_tails`: it runs on Postgres 17 only, so read its figures in the workflow's run.
 - The builder's own `supabase/tests/0640-card-write-pieces.sql`, with a race in the manner of `0146-race-card-writes.sql`: two claims with `at_once` 1 at
-  the same moment hand out one job between them.
+  the same moment hand out one job between them. `supabase/tests/0146-card-writes-at-scale.sql`, which holds only `my_posts_written_on` today, gains a bounded claim timed at a
+  busy queue's length.
 
 Boundary: supabase/migrations/0640_card_write_pieces.sql
 
@@ -175,7 +177,7 @@ Model: sonnet
   takes `CONCURRENCY`'s place. `CALLS_END_MS = WORKER_LIFE_MS - 10_000` is the worker's age by which every call has ended, and `PIECE_MOST_MS = 60_000` the most one call takes; a call starts while
   `age() + PIECE_MOST_MS <= CALLS_END_MS`, which is until 80 seconds. `WriteOptions` is `{ now?, age? }`.
 - `supabase/functions/write/handler.ts`: the call to `runWrites` as it now is, with its models built, first thing, by `modelsUntil(<now> + CALLS_END_MS - workerAge(), ...)`: #2610's deadline, counted from the
-  worker's start and not the request's, since a request may reach a worker that is already old. Its header says the kick comes from the database.
+  worker's start and not the request's, since a request may reach a worker that is already old. Its header, and `write/index.ts`'s, say the kick comes from the database.
 - `supabase/functions/write/kick.ts` and `kick.test.ts`: deleted. The database's kick runs the handler, so nothing else calls the writer.
 - `supabase/functions/act/core.ts`, `act/index.ts`: `handleAction`'s `write`, `postThatMayWrite` and the `kickWrites` wiring go, with the import of `models` that only it used and the comments that name the kick.
 - `docs/plans/2026-12-24-one-press-acceptance/amendments/01-once.acceptance.test.ts`, its line in that folder's `README.md`, and the laid test to match it. The change: the `write` handed to `handleAction`, the
@@ -278,7 +280,7 @@ Model: sonnet
   height as they cycle. Its own timer runs only while the post is in view and the dots stand. A tail with words and more to come is the control it is with
   words alone. The header's paragraphs on waiting, on the screen reader and on moments are brought to this.
 - `.../tail.css`: the dots' box, on the tail's ground, the cursor in it not blinking.
-- The builder's tests: `Effect.test.tsx` (two of its cases change with the dots: where a chain's cursor stands, and the one that hears the page, which must not hear a dot), `tail.test.ts`, a board story of the three states (waiting with nothing, waiting with words, done) in the light and dark
+- The builder's tests: `Effect.test.tsx` (two of its cases change with the dots: where a chain's cursor stands, and the one that hears the page, which must not hear a dot; it holds the stylesheet's checks too), a board story of the three states (waiting with nothing, waiting with words, done) in the light and dark
   themes, and `e2e/you-were-saying.spec.ts` for a tail that grows.
 
 Boundary: instances/divided-world/cards/you-were-saying/Effect.tsx, instances/divided-world/cards/you-were-saying/dots.ts, engine/ui/cards/types.ts, engine/ui/cards/claims.ts, engine/ui/data/api.ts, engine/ui/test-world.tsx
@@ -310,7 +312,8 @@ Acceptance: by eye: the owner checks that the dots read as the voice thinking an
 - A worker the platform ends in the middle of a call: the words so far stay, the job is taken again within about three minutes (the lease, then the minute job), and nobody is charged twice.
 - Two workers on one job after a lease runs out: whether a save by the first can land over the second's, given that `attempts` tells them apart.
 - A kick for every hand-on: that no path can start a new worker forever while nothing is written (a worker too old to claim passes nothing on, and a failed call waits for the minute job).
-- The advisory lock in a claim: one short transaction at a time on the whole queue, measured in `supabase/tests/0146-card-writes-at-scale.sql` at a busy queue's length.
+- The advisory lock in a claim: one short transaction at a time on the whole queue, measured at a busy queue's length by the case Task 1 adds to
+  `supabase/tests/0146-card-writes-at-scale.sql`.
 - The claim's `at_once` counts held jobs whose worker died until their lease ends: up to two minutes with fewer than three at work.
 - Jobs already waiting on an instance when the migration lands (every new column has a default, and a job claimed by an old worker finishes as before).
 - A hidden version: the words so far of a hidden post reach no reader and no model.
