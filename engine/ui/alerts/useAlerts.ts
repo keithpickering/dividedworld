@@ -30,7 +30,7 @@ export interface AlertsRead {
   /** The player's own characters; empty where they could not be read (no filters). */
   readonly mine: readonly MyCharacter[];
   readonly acts: ReadonlyMap<Id, Act>;
-  /** Public names of the authors of the posts a card an admin ended was played on. */
+  /** Public names of the characters the rows' lines name: the author of a post an ended card was played on, a drawing's drawer, a duel's other side, a plain reply's writer. */
   readonly names: ReadonlyMap<Id, string>;
   /** The staff characters among them: a staff catching set card takes nothing, and its alert says the card is spent. */
   readonly staff: ReadonlySet<Id>;
@@ -183,8 +183,8 @@ export function useAlerts(api: KayfaApi, doc: AlertsPage, mine: readonly MyChara
 
   /* The page's first rows: the document names no plain reply's writer, so each is read beside it in one call. Until then, or where it fails, the line says the post got a reply. */
   useEffect(() => {
-    const held = heldFrom(doc);
-    const want = [...new Set(repliers(held.rows, held.acts))].filter((c) => !held.names.has(c));
+    const first = heldFrom(doc);
+    const want = [...new Set(repliers(first.rows, first.acts))].filter((c) => !first.names.has(c));
     if (want.length === 0) return;
     let live = true;
     void orElse(api.characters(want), []).then((got) => {

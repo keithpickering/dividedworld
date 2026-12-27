@@ -2,7 +2,7 @@
  * The words of an Alerts row (the alerts plan, Task 9; the alerts design, sections 2, 4, 9 and 12): each kind's line, its detail and its ways
  * (a link, or the way out the row offers), from the row (`Alert`) and the public Acts it names. Plain and true ("The fiction may lie; the log
  * never does"): no line names a caster or a reactor, and none depends on anything private; every name here is the player's own character's, a
- * thread's title or the target's public name.
+ * thread's title or a character's public name (a target's, or that of a staff reply's writer).
  */
 import type { Act, Alert, Id } from '../data/api.ts';
 import type { Instance } from '../../rules/types.ts';
