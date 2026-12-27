@@ -139,6 +139,16 @@ describe('the jobs page', () => {
     expect(note).toHaveTextContent("pg_cron's last run of it has not finished: check pg_cron in Supabase.");
   });
 
+  /* The read stops at the newest 20,000 runs of all jobs (0655), so no run in it is not a job that never ran: the words say only what the read can know. */
+  test('a job with no run in the part of the history read says no recent run, never that it has none', async () => {
+    const fake = healthy();
+    stopConceal(fake, null);
+    open(fake);
+    const note = (await rowOf('conceal')).nextElementSibling as HTMLElement;
+    expect(note).toHaveTextContent('pg_cron has no recent run of it on record');
+    expect(note).toHaveTextContent('pg_cron has not run it lately: check pg_cron is running in Supabase.');
+  });
+
   test('a run pg_cron failed shows its message and says the message is why', async () => {
     const fake = healthy();
     stopConceal(fake, { status: 'failed', message: 'permission denied for table job_runs' });

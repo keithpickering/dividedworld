@@ -320,7 +320,7 @@ a module is not found, stop there and file what it printed.
    `select * from job_status();` is the same read the page and the workflow make, and
    `select jobname, schedule, active from cron.job order by jobname;` lists what is scheduled, with the times in
    `instances/divided-world/settings.ts` (`settlementCron` and the rest).
-   `select * from cron.job_run_details order by start_time desc limit 10;` shows pg_cron's own record of what it
+   `select * from cron.job_run_details order by runid desc limit 10;` shows pg_cron's own record of what it
    started.
 
 ### 7. Netlify: the site
