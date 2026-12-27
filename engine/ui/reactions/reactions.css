@@ -591,7 +591,6 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   border: var(--kb-glass-line-frame) solid var(--kb-glass-text-hi);
 }
 
-.kb-picker-hint,
 .kb-picker-none,
 .kb-picker-refusal {
   margin: var(--kb-glass-space-xs) 0 0;

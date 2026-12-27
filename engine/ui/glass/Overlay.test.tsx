@@ -6,7 +6,7 @@
  */
 import { act, cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode, useRef, useState } from 'react';
+import { StrictMode, useRef, useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
 import { Modal } from '../modal.tsx';
@@ -289,6 +289,8 @@ describe('placing a popover overlay', () => {
     ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
   const geo: { anchor: DOMRect; hud: DOMRect | null; height: number; entering: number } = { anchor: rect(0, 0, 0, 0), hud: null, height: 452, entering: 1 };
   const observers: { cb: ResizeObserverCallback }[] = [];
+  /* What each observer watches. */
+  const observed: Element[][] = [];
   let anchorReads = 0;
 
   function Placed() {
@@ -313,10 +315,12 @@ describe('placing a popover overlay', () => {
     geo.entering = 1;
     anchorReads = 0;
     observers.length = 0;
+    observed.length = 0;
     windowOf(900, 700);
     vi.stubGlobal('ResizeObserver', class {
-      constructor(cb: ResizeObserverCallback) { observers.push({ cb }); }
-      observe() {}
+      readonly mine: Element[] = [];
+      constructor(cb: ResizeObserverCallback) { observers.push({ cb }); observed.push(this.mine); }
+      observe(el: Element) { this.mine.push(el); }
       unobserve() {}
       disconnect() {}
     });
@@ -341,6 +345,90 @@ describe('placing a popover overlay', () => {
   const openIt = async () => { renderInWorld(<Placed />, { path: '/t/1', seed: signedIn }); await userEvent.click(screen.getByRole('button', { name: 'React' })); return dialog(); };
   const frame = () => act(() => new Promise<void>((r) => { requestAnimationFrame(() => r()); }));
   const px = (v: string) => parseFloat(v);
+
+  describe('with a foot', () => {
+    /* The part that scrolls is `room` px tall; the stylesheet (not jsdom's to apply) keeps 80 of them for the title row and 24 for the fade. */
+    let room = 400;
+    let tall = 500;
+    const scrolls = vi.fn();
+    const Footed = ({ keys }: { readonly keys: boolean }) => {
+      const row = useRef<HTMLDivElement>(null);
+      return (
+        <>
+          <div ref={row} data-testid="row" />
+          <Overlay title="React" label="React to Alex's post" surface="react" anchor={row} onClose={() => {}} foot={keys ? <p>The keys</p> : null}><button type="button">Fire</button></Overlay>
+        </>
+      );
+    };
+    beforeEach(() => {
+      room = 400;
+      tall = 500;
+      scrolls.mockClear();
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+        if (this.classList.contains('kb-glass-dialog-scroll')) return room;
+        return this.getAttribute('role') === 'dialog' ? tall : 0;
+      });
+      Element.prototype.scrollIntoView = scrolls;
+      const computed = window.getComputedStyle.bind(window);
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => (el.classList.contains('kb-glass-dialog-scroll')
+        ? { scrollPaddingTop: '80px', scrollPaddingBottom: '24px', paddingTop: '0px', getPropertyValue: () => '' } as unknown as CSSStyleDeclaration
+        : computed(el, pseudo)));
+    });
+    afterEach(() => { delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; });
+    const shown = (keys = true) => { renderInWorld(<Footed keys={keys} />, { path: '/t/1', seed: signedIn }); return dialog(); };
+    const replace = async () => { window.dispatchEvent(new Event('resize')); await frame(); };
+
+    test('keeps it where there is a row left to scroll, and lets it give way where there is less', async () => {
+      room = 80 + 24 + 64;
+      const d = shown();
+      expect(d).not.toHaveAttribute('data-kb-foot');
+      room -= 1;
+      await replace();
+      expect(d).toHaveAttribute('data-kb-foot', 'yield');
+      room += 100;
+      await replace();
+      expect(d).not.toHaveAttribute('data-kb-foot');
+    });
+    test('is left as it is in a box of no height, which is one nothing has laid out', () => {
+      tall = 0;
+      room = 0;
+      expect(shown()).not.toHaveAttribute('data-kb-foot');
+    });
+    test('says how wide a scrollbar that takes room of its own is, so the fade at the foot leaves it whole', async () => {
+      let bar = 15;
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(540);
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => 540 - bar);
+      const d = shown();
+      expect(d.style.getPropertyValue('--kb-dialog-scrollbar')).toBe('15px');
+      bar = 0;
+      await replace();
+      expect(d.style.getPropertyValue('--kb-dialog-scrollbar')).toBe('0px');
+    });
+    test('is watched for by the size of the part that scrolls, since a capped box keeps its own as a foot comes into it', () => {
+      const d = shown();
+      /* The placing's own observer, the one that watches the box (the smoke's calm watches its regions' ancestors, the box not among them alone). */
+      const part = d.querySelector(':scope > .kb-glass-dialog-scroll')!;
+      expect(observed.some((mine) => mine.length === 2 && mine.includes(d) && mine.includes(part))).toBe(true);
+    });
+    test('has nothing to give way where the foot draws nothing', () => {
+      room = 100;
+      expect(shown(false)).not.toHaveAttribute('data-kb-foot');
+    });
+    test('brings what has focus in the part that scrolls into view as it opens and when that part loses room, and only then', async () => {
+      shown();
+      /* As it opens: focus was given before it was placed, when nothing was cut short. */
+      expect(scrolls).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+      expect(scrolls.mock.contexts).toEqual([screen.getByRole('button', { name: 'Fire' })]);
+      scrolls.mockClear();
+      await replace();
+      room = 500;
+      await replace();
+      expect(scrolls).not.toHaveBeenCalled();
+      room = 300;
+      await replace();
+      expect(scrolls).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+    });
+  });
 
   test('tells the windows that it has placed itself, so its smoke reads where the box now stands (the field\'s windows)', async () => {
     const told = vi.fn();
@@ -613,5 +701,33 @@ describe('the overlay\'s sounds', () => {
     function Probe() { return <output>{useInDialog() ? 'in' : 'out'}</output>; }
     renderInWorld(<><Probe /><Overlay title="T" surface="turn" onClose={() => {}}><Probe /></Overlay></>, { path: '/characters', seed: signedIn });
     expect(screen.getAllByRole('status').map((o) => o.textContent)).toEqual(['out', 'in']);
+  });
+});
+
+/*
+ * A dialog's foot (Overlay's `foot`): what stands at the foot of the frame, outside what scrolls. That an empty one takes no room is the
+ * stylesheet's (`:empty`), and how much room it has in a browser is e2e/reactions.spec.ts's.
+ */
+describe('the foot', () => {
+  const withFoot = (foot?: ReactNode) => (
+    <Overlay title="React" surface="react" onClose={() => {}} foot={foot}><button type="button">A kind</button></Overlay>
+  );
+  const scroller = () => screen.getByRole('dialog').querySelector(':scope > .kb-glass-dialog-scroll')!;
+
+  test('stands in the frame after the part that scrolls, never in it', () => {
+    renderInWorld(withFoot(<p>The keys</p>), { path: '/characters', seed: signedIn });
+    const foot = screen.getByText('The keys').parentElement!;
+    expect(foot).toHaveClass('kb-glass-dialog-foot');
+    expect(foot.parentElement).toBe(screen.getByRole('dialog'));
+    expect(scroller().nextElementSibling).toBe(foot);
+  });
+  test('holding nothing that is drawn, is an empty element', () => {
+    function Hidden() { return null; }
+    renderInWorld(withFoot(<Hidden />), { path: '/characters', seed: signedIn });
+    expect(screen.getByRole('dialog').querySelector(':scope > .kb-glass-dialog-foot')!.matches(':empty')).toBe(true);
+  });
+  test('is not there when none is given', () => {
+    renderInWorld(withFoot(), { path: '/characters', seed: signedIn });
+    expect(screen.getByRole('dialog').querySelector('.kb-glass-dialog-foot')).toBeNull();
   });
 });

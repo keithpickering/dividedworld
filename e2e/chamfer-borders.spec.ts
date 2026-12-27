@@ -172,10 +172,10 @@ test.describe('forced colors', () => {
           const box = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
           const filler = document.createElement('div');
           filler.style.cssText = 'height:3000px;position:relative;z-index:1';
-          box.lastElementChild!.append(filler);
+          (box.querySelector(':scope > .kb-glass-dialog-scroll') ?? box.lastElementChild!).append(filler);
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           /* What scrolls: the frame's inner part where the frame is placed and capped (the phone sheet), else the overlay it stands in. */
-          const inner = box.lastElementChild as HTMLElement;
+          const inner = (box.querySelector(':scope > .kb-glass-dialog-scroll') ?? box.lastElementChild) as HTMLElement;
           const own = inner.scrollHeight > inner.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(inner).overflowY);
           const scroller = own ? inner : box.parentElement!;
 

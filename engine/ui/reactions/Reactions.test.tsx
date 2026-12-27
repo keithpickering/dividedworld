@@ -989,7 +989,7 @@ describe('in the glass', () => {
     expect(screen.getByRole('button', { name: 'React' })).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('says the board\'s words: its heading, the count in its bar, the two axes and the hint', async () => {
+  test('says the board\'s words: its heading, the count in its bar, the two axes and the line the control hints read out', async () => {
     const w = world();
     show(w, w.theirs, w.spritey);
     const p = await open();
@@ -998,7 +998,7 @@ describe('in the glass', () => {
     expect(leftStatus(p)).toHaveTextContent(/^3 of 3 left$/u);
     expect(p.getByText('Excited')).toBeInTheDocument();
     expect(p.getByText('Low-key')).toBeInTheDocument();
-    expect(p.getByText('Arrow keys move, Enter reacts. Outlined: yours.')).toBeInTheDocument();
+    expect(p.getByText('Arrow keys: Move. Enter: React.')).toBeInTheDocument();
   });
 
   test('names each group by its visible label, and the player\'s own kind as theirs', async () => {

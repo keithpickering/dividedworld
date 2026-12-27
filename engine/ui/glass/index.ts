@@ -6,5 +6,6 @@ export { GlassButton, ButtonRow, type GlassButtonKind, type GlassButtonSize, typ
 export { PageHead } from './PageHead.tsx';
 export { Pane, type PaneCut } from './Pane.tsx';
 export { Tooltip, TOOLTIP_MS, type TooltipProps } from './Tooltip.tsx';
+export { ControlHints, type ControlHint, type HintKey } from './ControlHints.tsx';
 export { BanStamp } from './BanStamp.tsx';
 export { RefusalLine, sentence, useRefusalNames } from './RefusalLine.tsx';
