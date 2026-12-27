@@ -10,7 +10,8 @@
 -- What it deletes: a finished run (succeeded or failed) of a kayfabb- job, over 7 days old, for which this same run of the prune has read a later run of the same job, later by runid and by start both. A run is never
 -- deleted for want of finding one, so whatever the search below misses is kept, and the latest by either order always stays. The later run is looked for in the window itself, then in the newest 500 runs (over an
 -- hour of them: every job that runs often), then, for a job in neither, around its last good run's time in job_runs, found by halving the runids. That time is only where to look: the run itself must be there.
--- A job that has run neither lately nor well keeps its old runs until it does.
+-- A job not among the newest runs, whose last good run is none or is itself over a week back (the runids around it may be pruned, and the halving then loses its way), can keep some old runs until it runs well again:
+-- a set amount that no longer grows, since a job that still runs often is among the newest.
 --
 -- How old a run is: the later of its start and its end, so a long run is dated by when it finished. One with neither (it never started) is dated by the window: a run with a higher runid that began over 7 days ago was
 -- recorded after it. Otherwise it stays. A run still going has another status and is never taken, whatever its times.
@@ -18,6 +19,7 @@
 -- Another program's jobs are left alone, and so are runs of a job cron.job no longer lists: the history is shared, how long theirs is kept is not this engine's to say, and a run's own row does not name its job.
 --
 -- A failure (a pg_cron that refuses the delete, no such table, a lock held over a second) is a warning in the database's log and a null answer, never an error: the job that calls this does its own work all the same.
+-- Only a cancel (a statement's time limit) passes through, as it must, and the bounds above keep a run far from one.
 create function prune_job_history(run bigint default floor(extract(epoch from now()) / 300)::bigint) returns integer
 language plpgsql security definer set search_path = public, pg_temp set enable_seqscan = off set lock_timeout = '1s' as $$
 declare

@@ -3,7 +3,7 @@
 -- prune_job_history(run) reads the hundred pages of cron.job_run_details that fall to that run, and deletes of them only a finished run of a kayfabb- job that is older than 7 days and has a later run.
 --
 -- 1. On a small table, one run deletes exactly the rows it should. Kept: a run exactly 7 days old, a job's only run however old, the latest of a job last run weeks ago, a run still going, a long run that ended inside
---    the week, another program's job, a job pg_cron no longer lists, a run with no times that nothing dates, and the latest by either order (start_time, runid) where the two disagree. Gone: a run a second past the
+--    the week, another program's job, a job pg_cron no longer lists, a run with no times that nothing dates, and the latest by either order (start_time, runid) where the two disagree. A job that never ran is no trouble. Gone: a run a second past the
 --    week, a failed one, and one with no times that a later run dates.
 -- 2. The kayfabb-trade-expiry job runs it, before its own work, and still records its run.
 -- 3. A failure (no permission, no such table, a lock held) is a warning and a null, and the job that runs it goes on.
@@ -34,6 +34,7 @@ declare
   j text; week constant timestamptz := now() - interval '7 days'; got text; want text; gone integer;
 begin
   delete from cron.job where true;
+  -- kayfabb-outbox and kayfabb-requests never run.
   truncate cron.job_run_details restart identity;
   foreach j in array array['kayfabb-mail', 'kayfabb-meet', 'kayfabb-settle', 'kayfabb-staff', 'kayfabb-write', 'kayfabb-conceal', 'kayfabb-chatter', 'kayfabb-outbox', 'kayfabb-requests', 'other-job'] loop
     perform cron.schedule(j, '* * * * *', 'select 1');
@@ -73,7 +74,11 @@ begin
 
   gone := prune_job_history(0);
   select string_agg(return_message, '; ' order by runid) into got from cron.job_run_details;
-  if got is distinct from want then raise exception 'one run left: %; not: %', got, want; end if;
+  if got is distinct from want then
+    raise exception 'wrongly deleted: [%]; wrongly kept: [%]',
+      (select string_agg(x, '; ') from unnest(string_to_array(want, '; ')) x where x <> all (string_to_array(coalesce(got, ''), '; '))),
+      (select string_agg(x, '; ') from unnest(string_to_array(got, '; ')) x where x <> all (string_to_array(want, '; ')));
+  end if;
   if gone is distinct from 6 then raise exception 'the run says it deleted %, not 6', gone; end if;
   if prune_job_history(1) is distinct from 0 then raise exception 'a second run found more to delete'; end if;
   if (select string_agg(return_message, '; ' order by runid) from cron.job_run_details) is distinct from want then raise exception 'a second run deleted a row'; end if;
