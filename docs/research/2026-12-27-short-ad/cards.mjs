@@ -16,4 +16,7 @@ export const CARDS = [
   { at: 67.5, to: 69, surface: 'settlement', lines: [[67.5, 'Be the Champion?'], [68.25, 'Or get Banned?']] },
   { at: 73.5, to: 75, surface: 'characters', lines: [[73.5, 'The choice is yours']] },
   { at: 76.5, to: 78, surface: 'hud', lines: [[76.5, 'Divided we stand']] },
+  /* The 40-second cut's own (cuts.mjs, which says when they come): two lines on one bar, where the long cut gives each a bar. */
+  { id: 'cardSix', short: true, at: 0, to: 1.5, surface: 'characters', lines: [[0, 'Play a character...'], [0.75, '...or six']] },
+  { id: 'cardBoth', short: true, at: 0, to: 1.5, surface: 'hand', lines: [[0, 'Boost posts...'], [0.75, '...or bury them']] },
 ];

@@ -209,3 +209,24 @@ from stay out of the repository.
 
 **The wallpaper is flat until the burst.** The hill slides and grows exactly as the icons and the cursor do, as one desktop, with
 no parallax (the owner, 2026-12-27). Real depth starts with the supernova.
+
+## The 40-second cut
+
+Asked for once the long cut was settled. It is the same film with less in it: `cuts.mjs` lists both lengths, and `cut.mjs --short` lays this one.
+
+- **The opening is 9 s.** It starts with the cursor already between the two icons, so the whole hesitation is kept.
+- **The song's first 12 s, then its last 12 s, then its beginning again under the name.** The two stretches meet on a crash, in the same harmony, and
+  the ending is the long cut's own build.
+- **It leaves out** the settlement, booster packs, the drama and the Champion. What is left answers three questions: what it is, what you do, who
+  is in charge.
+
+| Film | Card | Footage |
+| --- | --- | --- |
+| 0:00 | | The desktop, the hesitation, the supernova. |
+| 0:09 | Remember forums? | Spritey: "Did you ever kill a zombie?" |
+| 0:12 | Play a character... / ...or six | The mask list opens. |
+| 0:15 | Perform for Aura | Hotel Mario's insult, whole in the frame; the tomatoes; the ghost fills. |
+| 0:19.5 | Boost posts... / ...or bury them | The rainbow on the crash, a chair, Below the Fold. |
+| 0:24.75 | The mods, / Inhuman | A full warn bar; BANNED on the crash. |
+| 0:28.5 | Divided we stand | Three seconds of posts, faster and faster. |
+| 0:33 | DIVIDED WORLD / dw.gripe | The name, 7 s, the song fading. |

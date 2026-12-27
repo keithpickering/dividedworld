@@ -184,6 +184,21 @@ export const SHOTS = {
     },
   },
 
+  /* The same in half the time, for the 40-second cut: the whole line in the frame at once, so there is no pan, then out to the crowd and the ghost. */
+  insultShort: {
+    short: true, at: 0, length: 3, stage: { view: 'thread', as: 'Hotel Mario', look: 'midnight' },
+    async run({ cam, words, scrollTo, roll, pathOf }) {
+      await cam.move(1400, 790);
+      await scrollTo(3, 212);
+      const start = await words(said(3), 'OF COURSE'), end = await words(said(3), 'FINGERS');
+      const near = 1440 / (end.right - start.left + 44), line = { x: (start.left + end.right) / 2, y: start.y + 14 };
+      const at = (zoom, x) => ({ x, y: 810 - 405 / zoom, zoom });
+      const thrown = [1.02, 1.14, 1.25, 1.35, 1.44, 1.52, 1.6, 1.67, 1.74, 1.81, 1.88, 1.96, 2.05, 2.15, 2.26, 2.38].map((t) => Math.round(t * 60));
+      await roll(pathOf([[0, { ...line, zoom: near * 0.95 }], [1.15, { ...line, zoom: near }, 'drift'], [1.85, at(1.45, 30 + 720 / 1.45), 'glide'], [3, at(1.56, 44 + 720 / 1.56), 'drift']]),
+        async (_t, i) => { const n = thrown.indexOf(i); if (n >= 0) await cam.evaluate(`void window.__adStage.react('crowd:${n + 1}', 3, 'tomato')`); });
+    },
+  },
+
   /* A crowd's hearts and fire, landing on one post in time with the song. */
   cheers: {
     at: 22.5, length: BAR, stage: { view: 'thread', as: 'Snuckles', look: 'midnight', bare: 1 },
@@ -504,8 +519,8 @@ export const SHOTS = {
 };
 /** The text cards, filmed as shots of their own: `card0` on. */
 for (const [n, card] of CARDS.entries()) {
-  SHOTS[`card${n}`] = {
-    at: card.at, length: card.to - card.at, card, stage: { view: `card:${n}`, as: 'Hotel Mario' },
+  SHOTS[card.id ?? `card${n}`] = {
+    short: card.short, at: card.at, length: card.to - card.at, card, stage: { view: `card:${n}`, as: 'Hotel Mario' },
     async run({ cam, roll, tick }) {
       await cam.move(1439, 809); await tick(30);
       await cam.evaluate(`window.__adStage.show('card:${n}')`);
