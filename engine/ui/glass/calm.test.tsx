@@ -395,7 +395,7 @@ describe('what stands under a line is never the frame\'s neon', () => {
     /* What scrolls ends at a straight edge one cut above the frame's foot, so no control of it is ever drawn under the bottom left cut, at any scroll position. */
     const scroll = declsOf(css, '.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll');
     expect(scroll['margin-bottom']).toBe('var(--kb-cut)');
-    expect(scroll['clip-path']).toBe('polygon(0 0, calc(100% - var(--kb-cut-in)) 0, 100% var(--kb-cut-in), 100% 100%, 0 100%)');
+    expect(scroll['clip-path']).toBe('polygon(var(--kb-border) calc(var(--kb-border) + 1px), calc(100% - var(--kb-border) - var(--kb-cut-in) + 1px) calc(var(--kb-border) + 1px), calc(100% - var(--kb-border)) calc(var(--kb-border) + var(--kb-cut-in)), calc(100% - var(--kb-border)) 100%, var(--kb-border) 100%)');
     expect(band.background).toMatch(/^linear-gradient\(to bottom, transparent, var\(--kb-glass-ground\)/u);
     /* Shown only while more lies below, where the browser can say so; an unscrolled dialog's foot is its smoke, as before. */
     expect(css).toMatch(/@container scroll-state\(scrollable: bottom\)\s*\{\s*\.kb-glass-dialog\[data-kb-place\] > \.kb-glass-dialog-scroll > \.kb-glass-dialog-body::after\s*\{\s*opacity: 1;/u);

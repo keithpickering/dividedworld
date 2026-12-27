@@ -626,9 +626,9 @@
   container-type: scroll-state;
   padding-bottom: 0;
   scroll-padding-bottom: var(--kb-dialog-fade);
-  /* It ends where the frame's bottom left cut ends, a straight edge above it: what scrolls clips there and never runs under the cut, at any scroll position. Its own clip keeps the top right cut and drops the bottom left one, which now lies below it, in the frame's foot. */
+  /* It ends where the frame's bottom left cut ends, a straight edge above it: what scrolls clips there and never runs under the cut, at any scroll position. Its own clip keeps the top right cut and drops the bottom left one, which now lies below it, in the frame's foot. It starts along the edge's inner line (base.css draws the edge on the same points), and at the top a pixel under where the stuck bar's ground starts, since the border ends mid-pixel: what has scrolled up under the bar never shows over it, on the edge. */
   margin-bottom: var(--kb-cut);
-  clip-path: polygon(0 0, calc(100% - var(--kb-cut-in)) 0, 100% var(--kb-cut-in), 100% 100%, 0 100%);
+  clip-path: polygon(var(--kb-border) calc(var(--kb-border) + 1px), calc(100% - var(--kb-border) - var(--kb-cut-in) + 1px) calc(var(--kb-border) + 1px), calc(100% - var(--kb-border)) calc(var(--kb-border) + var(--kb-cut-in)), calc(100% - var(--kb-border)) 100%, var(--kb-border) 100%);
 }
 
 .kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll > .kb-glass-dialog-body::after {
@@ -666,7 +666,7 @@
   position: relative;
   z-index: 1;
   flex: none;
-  padding: 0 calc(var(--kb-cut) + var(--kb-dialog-chamfer-clear) - var(--kb-glass-space-xs)) var(--kb-glass-space-xs);
+  padding: 0 calc(var(--kb-cut) + var(--kb-dialog-chamfer-clear) - var(--kb-glass-space-s)) var(--kb-glass-space-s);
 }
 
 .kb-glass-dialog-foot:empty {

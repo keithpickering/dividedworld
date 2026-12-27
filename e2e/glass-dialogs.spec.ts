@@ -453,6 +453,35 @@ for (const [label, options] of [
         }
         expect(bad).toEqual([]);
       });
+
+      /* The title row's ground starts one border down, on the edge's inner line: what has scrolled up under it is cut there too, and never shows on the frame's edge. */
+      test(`${s.name}: nothing shows over its title row`, async ({ page }) => {
+        await setTextSize(page, 100);
+        await open(page, s);
+        await page.getByRole('button', { name: 'Got it' }).click({ timeout: 1000 }).catch(() => {});
+        const at = await page.evaluate(async () => {
+          const box = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
+          const scroller = box.querySelector<HTMLElement>(':scope > .kb-glass-dialog-scroll, :scope > .kb-lens-body')!;
+          const sheet = document.createElement('div');
+          sheet.style.cssText = 'height:3000px;position:relative;z-index:1;background:#f00;margin:0 -200px';
+          (scroller.querySelector<HTMLElement>(':scope > .kb-glass-dialog-body') ?? scroller).append(sheet);
+          await new Promise((r) => setTimeout(r, 300));
+          scroller.scrollTop = 1500;
+          await new Promise((r) => setTimeout(r, 300));
+          const r = box.getBoundingClientRect();
+          return { left: r.left, width: r.width, top: r.top, right: r.right, cut: parseFloat(getComputedStyle(box).getPropertyValue('--kb-cut')) };
+        });
+        const shot = await page.screenshot();
+        const points = [0, 1, 2].map((down) => [Math.round(at.left + at.width / 2), Math.ceil(at.top) + down] as const);
+        /* And down the top right cut, on its edge. */
+        for (const along of [0.25, 0.5, 0.75]) points.push([Math.floor(at.right - at.cut * (1 - along)) - 2, Math.ceil(at.top + at.cut * along)]);
+        const bad: string[] = [];
+        for (const [x, y] of points) {
+          const [r, g, b] = await pixelAt(page, shot, x, y);
+          if (r > g + 60 && r > b + 60) bad.push(`(${x}, ${y}) is rgb ${r} ${g} ${b}`);
+        }
+        expect(bad).toEqual([]);
+      });
     }
   });
 }
