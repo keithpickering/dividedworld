@@ -76,6 +76,28 @@ test("write is a function the dispatcher knows, and one that calls a model: hand
   assert.ok(REAL.includes("write"), "the real set holds it, so a rehearsal's sweep is served");
 });
 
+test("work a handler leaves for after its answer is run before the next request, and its result is what is recorded", async () => {
+  const { ctx, seen } = setup([row(1, "write", {}), row(2, "settle")]);
+  ctx.handlers!.write = async (_request, deps) => {
+    deps.after(async () => {
+      await new Promise((later) => { setTimeout(later, 20); });
+      seen.push({ name: "write's run", body: null, auth: null, method: "" });
+      return new Response(JSON.stringify({ error: "down" }), { status: 500 });
+    });
+    return new Response(JSON.stringify({ started: true }), { status: 202 });
+  };
+  await drain(ctx);
+  assert.deepEqual(seen.map((s) => s.name), ["write's run", "settle"], "simulated time never moves on while a run is still going");
+  assert.deepEqual(ctx.dispatched.map((d) => [d.function, d.status, d.body]), [["write", 500, { error: "down" }], ["settle", 200, { ran: "settle" }]]);
+});
+
+test("work after the answer that never ends stops the run with Stalled naming the function and the request", async () => {
+  const { ctx } = setup([row(7, "write")]);
+  ctx.handlers!.write = async (_request, deps) => { deps.after(() => new Promise(() => {})); return new Response("{}", { status: 202 }); };
+  ctx.stallMs = 30;
+  await assert.rejects(() => drain(ctx), (e: unknown) => e instanceof Stalled && /the write function \(request 7\) has not answered/.test((e as Error).message));
+});
+
 test("a handler that never answers stops the run with Stalled naming the function and the request", async () => {
   const { ctx } = setup([row(7, "settle")]);
   ctx.handlers!.settle = () => new Promise<Response>(() => {});

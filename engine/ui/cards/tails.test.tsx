@@ -19,6 +19,7 @@ import { MomentEffects, PostEffects, WriteLateNote } from './Effects.tsx';
 import { createPlays } from './plays.ts';
 import { HELD_POSTS, POLL_FIRST, POLL_LAST, tailStore, TAILS_PER_READ } from './tails.ts';
 import type { CardUi, EffectProps, Written } from './types.ts';
+import { resolveWritten } from './written.ts';
 
 const base = { alignment: 'salty' as const, rarity: 'common' as const, playPrice: () => 0, validateConfig: (c: unknown) => ok(c) };
 const rule = (key: string, extra: Partial<CardRules> = {}): CardRules => ({ ...base, key, name: key, canApply: (t, e, _config, now) => landsOn({ key }, t, e, now), ...extra });
@@ -26,6 +27,7 @@ const wrote = rule('wrote', { stack: 3, validateState: (s) => ok(s), writes: { s
 const plain = rule('plain');
 const instance: Instance = { ...testInstance, cards: [wrote, plain] };
 
+const LATE_WORDS = /^This card's words are late/u;
 const words = (w: Written | undefined) => (w === undefined ? 'none' : 'text' in w ? w.text : 'waiting' in w ? '...' : 'failed');
 /* A writing effect: the words, then each play's tail after them (`data-kb-tail`), saying whether it was drawn still. */
 const tailing: CardUi = {
@@ -577,6 +579,30 @@ describe('History reads only where the post has a writing play', () => {
     expect(await screen.findByText('first tail')).toHaveAttribute('data-still', 'true');
     expect(tails).toHaveBeenCalledTimes(1);
     expect(on).not.toHaveBeenCalled();
+  });
+});
+
+describe('a tail that is still growing', () => {
+  test('each piece reads the post again and is drawn, and History reads it as no tail', async () => {
+    const w = seeded();
+    const a = w.fake.seed.card(w.mask, w.p1, 'wrote');
+    await page(w, [w.p1]);
+    expect(await screen.findByText('...')).toHaveAttribute('data-play', a);
+    act(() => { w.fake.seed.piece(a, w.p1, 'one two'); });
+    expect(await screen.findByText('one two')).toHaveAttribute('data-play', a);
+    act(() => { w.fake.seed.piece(a, w.p1, 'one two three'); });
+    expect(await screen.findByText('one two three')).toHaveAttribute('data-play', a);
+    expect(resolveWritten(await w.fake.tails([w.p1]), [w.p1], w.p1, 'version').size).toBe(0);
+  });
+
+  test('with the write job stopped, it is still late: the words so far are not the finished ones', async () => {
+    const w = seeded();
+    const play = w.fake.seed.card(w.mask, w.p1, 'wrote');
+    w.fake.seed.piece(play, w.p1, 'half of', { quiet: true });
+    w.fake.seed.job('kayfabb-write', { lastOkAt: new Date(w.fake.clock.now() - 3 * 3_600_000).toISOString() });
+    await page(w, [w.p1]);
+    expect(await screen.findByText('half of')).toBeInTheDocument();
+    expect(await screen.findByRole('note')).toHaveTextContent(LATE_WORDS);
   });
 });
 

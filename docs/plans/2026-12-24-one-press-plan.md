@@ -195,6 +195,19 @@ Spec:
 - An edit and a spun thread go the same way, with `Your edit` and `Your thread` for `Your reply`. An edit's button says `Save`, its last sentence is `Saving it again is safe: it won't save twice.`, and its line after a change is `That edit was saved, so
   saving this makes a second one.` A spun thread's button is as today, its last sentence is `Spinning it again is safe: it won't make two threads.`, and its line after a change is `That thread was posted, so spinning this makes a second one.`
 - A thread started from a board goes as a spun thread does, with `Starting it again` and `starting this`. Its button stays `Start thread`.
+- (Settled by the design session on 2026-12-25.) An edit's, a spun thread's and a started thread's words are kept on the device from their first press on, until they land or the player throws them away. Words never pressed
+  are kept no longer than before.
+- (Settled by the design session on 2026-12-25.) Cancel or Esc in an edit or a spin form with a press out or unanswered closes the form and keeps the words and the press; the form opened again shows them with the same sentences.
+  With none, a refusal included, it throws the words away as before.
+- (Settled by the design session on 2026-12-25.) A press that did not go through, its form not on the screen, is told in one notice in the plan's words (`Your reply didn't go through. It is kept.`), which leads to where the words are.
+  One that landed, or is still unanswered, gets none, and so does one whose form is open.
+- (Settled by the design session on 2026-12-25.) Found landed by the page's own asking, the form open and nothing changed: a spun or started thread takes the player to it, and an edit's form closes. With the form left or the words changed, nobody is moved.
+- (Settled by the design session on 2026-12-25.) Words typed while a press is out are kept when it lands. An edit, a spun thread and a started thread keep their form open and say their line after a change; a reply keeps them in the box and says nothing.
+- (Settled by the design session on 2026-12-25.) An apology says `No answer came back. Your apology is kept. Sending it again is safe: it won't post twice.` and `Your apology didn't go through. It is kept.` After a change, where the first landed:
+  `That apology was posted. What you filled in is kept.`, with the button off, since a move takes no second apology while one waits.
+- (Approved by the owner on 2026-12-26, with the apology's three above.) The start form with another character in the HUD says `now posting as Zed. This was started as Pipewrench. Press the button to confirm, then start, or switch back in the HUD.`,
+  or `This was started as another character.` where the player no longer has the first, and its button says `Confirm posting as Zed`. A press with no answer whose box was emptied says `No answer came back.` alone.
+  The notice's link says `Go to the post`, `Go to the thread`, `Open My log`, or `Go to` and the page's name.
 
 Acceptance: engine/ui/composer/once-reply.acceptance.test.tsx
 

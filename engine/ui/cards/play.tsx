@@ -45,7 +45,7 @@ import { useWindow } from '../frame/window.tsx';
 import { useBoard } from '../glass/useBoard.ts';
 import type { Act, Answer, Id } from '../data/api.ts';
 import { PlayForm, type Asks, type OpenForm } from './PlayForm.tsx';
-import { adoptHeld, clearLanded, isKept, isLeftKey, leftKey, type PlayNote } from './left-form.ts';
+import { adoptHeld, clearLanded, isKept, isLeftKey, leftKey, secondAfter, type PlayNote } from './left-form.ts';
 import { presses, type Outcome } from '../data/unanswered.ts';
 import { pressOnce, useWaitingOn } from '../useOnce.ts';
 import { targetOf } from './land.ts';
@@ -321,6 +321,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
       if (first && clearLanded(kept.about, note.says, presses(api).unanswered(owner, 'play', kept.about, { any: true }))) {
         unkept(kept.about);
       }
+      secondAfter(kept.about, kept.press.at);
       const target = targets.current.get(kept.about);
       if (target) {
         void (async () => {

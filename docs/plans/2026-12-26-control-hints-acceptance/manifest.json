@@ -1,0 +1,19 @@
+{
+  "plan": "docs/plans/2026-12-26-control-hints-plan.md",
+  "boundary": {
+    "1": [
+      "engine/ui/glass/ControlHints.tsx"
+    ],
+    "2": [
+      "engine/ui/reactions/Picker.tsx",
+      "engine/ui/reactions/Reactions.tsx",
+      "engine/ui/context.tsx",
+      "engine/ui/data/fake.ts"
+    ]
+  },
+  "files": [
+    { "source": "files/engine/ui/glass/ControlHints.tsx", "target": "engine/ui/glass/ControlHints.tsx", "task": "1", "kind": "stub" },
+    { "source": "files/engine/ui/glass/control-hints.acceptance.test.tsx", "target": "engine/ui/glass/control-hints.acceptance.test.tsx", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/reactions/picker-hints.acceptance.test.tsx", "target": "engine/ui/reactions/picker-hints.acceptance.test.tsx", "task": "2", "kind": "test" }
+  ]
+}

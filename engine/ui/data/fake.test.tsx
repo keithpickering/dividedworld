@@ -4810,6 +4810,21 @@ describe('a card that writes: its tails, as post_tails and the worker leave them
     expect(await fake.saveEffect(lost, face, {})).toEqual({ ok: false, error: plain });
   });
 
+  test('a piece is the words so far on the waiting row, told as card_text; a play an admin has ended takes none', async () => {
+    const { fake, face, thread, post } = world();
+    const play = fake.seed.card(face, post, 'typewriter');
+    const heard = vi.fn();
+    fake.subscribeThread(thread, { onText: heard });
+    fake.seed.piece(play, post, 'and');
+    expect(() => fake.seed.piece(play, post, 'or')).toThrow('only grow');
+    await Promise.resolve();
+    expect((await fake.tails([post])).map((r) => [r.text, r.waiting, r.createdAt])).toEqual([['and', true, null]]);
+    expect(heard).toHaveBeenCalledWith(play, post);
+    expect(fake.broadcast.log.at(-1)).toEqual({ topic: `thread:${thread}`, event: 'card_text' });
+    fake.seed.cardEnd(play);
+    expect(() => fake.seed.piece(play, post, 'and on')).toThrow('no waiting job');
+  });
+
   test('card_text carries the play and the version and nothing else, to the thread that holds the play', async () => {
     const { fake, face, thread, post } = world();
     const play = fake.seed.card(face, post, 'typewriter');

@@ -2521,7 +2521,7 @@ test('an instance no longer carries a calendar in its system content', () => {
 });
 
 // The one-account settings (plan Task 3): `door` and `linkSignals` are optional; given, every field is required and a stray key is a problem.
-import { DEFAULT_DOOR, DEFAULT_LINK_SIGNALS, OPTIONAL_SETTINGS, SETTING_KEYS, doorOf, linkSignalsOf } from './instance.ts';
+import { DEFAULT_DOOR, DEFAULT_LINK_SIGNALS, OPTIONAL_SETTINGS, SETTING_KEYS, doorOf, linkSignalsOf, writePiecesOf } from './instance.ts';
 
 test('SETTING_KEYS is every setting, the optional ones among them; only the optional ones go unreported when absent', () => {
   assert.ok(SETTING_KEYS.includes('door') && SETTING_KEYS.includes('linkSignals'));
@@ -2604,6 +2604,17 @@ test('doorOf and linkSignalsOf: the default where absent, the setting where give
   assert.deepEqual(doorOf({ ...bareSettings, door: tuned } as Settings), tuned);
   const tunedSignals = { ...goodSignals, votes: 3 };
   assert.deepEqual(linkSignalsOf({ ...bareSettings, linkSignals: tunedSignals } as Settings), tunedSignals);
+});
+
+test('a piece\'s size and the quiet time are optional, held to their ranges, and read through writePiecesOf', () => {
+  for (const [key, least, most] of [['cardWritePieceTokens', 16, 256], ['cardWriteQuietSeconds', 60, 3600]] as const) {
+    const problems = (v: unknown) => settingsProblems({ ...settings, [key]: v } as unknown as Settings);
+    assert.ok(OPTIONAL_SETTINGS.includes(key), key);
+    for (const v of [least - 1, most + 1, least + 0.5, String(least), null]) assert.match(problems(v).join(), new RegExp(`^setting "${key}" is `), `${key} = ${v}`);
+    for (const v of [least, most, undefined]) assert.deepEqual(problems(v), [], `${key} = ${v}`);
+  }
+  assert.deepEqual(writePiecesOf({ ...bareSettings } as Settings), { tokens: 75, quietSeconds: 300 });
+  assert.deepEqual(writePiecesOf({ ...bareSettings, cardWritePieceTokens: 16, cardWriteQuietSeconds: 60 } as Settings), { tokens: 16, quietSeconds: 60 });
 });
 
 test('system.pitchSourceLine: left out is no problem; one line of at most 80 characters with {url} once and no other token is', () => {

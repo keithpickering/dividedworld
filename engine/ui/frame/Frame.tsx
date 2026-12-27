@@ -27,6 +27,7 @@ import { Icon, type IconName } from '../board/Icons.tsx';
 import { Link, searchOf, useLocation, useNavigate, useNavigation } from '../router.tsx';
 import { Wobble } from '../bbcode/Wobble.tsx';
 import { PlayProvider } from '../cards/play.tsx';
+import { WordsPage } from '../data/once-page.tsx';
 import { BannerSearch } from '../search/BannerSearch.tsx';
 import { TipsProvider, useTipsStore } from '../tips/Tips.tsx';
 import { restoringOn } from '../glass/back.ts';
@@ -244,6 +245,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
       {/* The open thread is read by the play form (a board card is played in a thread on its board, defaulting to this one), which PlayProvider draws: so the thread is provided outside it. */}
       <OpenThreadProvider>
         <PlayProvider>
+        <WordsPage />
         <GlassHostCtx.Provider value={host}>
         {/* The glass's haze behind the board's window, drawn only while windowed (Desktop.tsx). A sibling before the frame, so it is under the frame's own ground by tree order (frame.css). */}
         <Desktop />

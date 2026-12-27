@@ -22,10 +22,11 @@ export const currentVersion = (rows: readonly Tail[]): Id | null => versionsOf(r
  * What each play of a writing card shows at `drawn`, one entry per play that has something to show, from the post's tail rows and its
  * `versions` oldest first.
  *
- * - `current` (the post as it reads now): a generation still waiting for the version is `{ waiting: true }`; the version's own text is
- *   `{ text }`; a failed row, or none, keeps the tail the play had, the text of its latest earlier version ("a failure keeps the tail it
+ * - `current` (the post as it reads now): a generation still waiting for the version is `{ waiting: true }`, with the words so far as its
+ *   `text` once a piece has landed (`{ text, waiting: true }`, a tail still growing); the version's own finished text is `{ text }`; a failed row, or none, keeps the tail the play had, the text of its latest earlier version ("a failure keeps the tail it
  *   had", design section 3), and is `{ failed: true }` only where the row failed and there is no earlier text.
- * - `version` (History, a moment): the version's own text and nothing else. A failed row, a waiting job and no row all draw none.
+ * - `version` (History, a moment): the version's own finished text and nothing else. A failed row, a waiting job (whatever words it has so far)
+ *   and no row all draw none.
  *
  * A row whose text is null and that neither failed nor waits is one the server holds back while its version is hidden (post_tails, 0532): it
  * draws what no row draws, and still counts as a version of the post.
@@ -45,9 +46,13 @@ export function resolveWritten(rows: readonly Tail[], versions: readonly Id[], d
   const earlier = at < 0 ? [] : versions.slice(0, at).reverse();
   for (const [play, own] of byPlay) {
     const row = own.get(drawn);
+    /* A waiting row's words are not the finished ones, so it is judged before any row's text. */
+    if (row?.waiting) {
+      if (mode === 'current') out.set(play, row.text === null ? { waiting: true } : { text: row.text, waiting: true });
+      continue;
+    }
     if (row && row.text !== null) { out.set(play, { text: row.text }); continue; }
     if (mode === 'version') continue;
-    if (row?.waiting) { out.set(play, { waiting: true }); continue; }
     const kept = earlier.map((v) => own.get(v)).find((r) => r?.text != null);
     if (kept) out.set(play, { text: kept.text! });
     else if (row?.failed) out.set(play, { failed: true });

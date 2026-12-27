@@ -3,7 +3,7 @@
  * draft, kept as the thread's reply draft is (composer/draft.ts) and under the same prefix: on this device alone and never sent, past a reload, for one
  * account and the mask that played, with no time limit; the account's sign-out clears it with the reply drafts (`clearDrafts`).
  *
- * A form keeps them when its play is refused, gets no answer or is caught. Their ways out: an answer says that a play saying the same landed, the player clears them (the form's Clear, or by
+ * A form keeps them when its play is refused, gets no answer or is caught, and what was typed after a Play that landed. Their ways out: an answer says that a play saying the same landed, the player clears them (the form's Clear, or by
  * emptying what came back), or the sign-out. Two plays of one card on one target can each leave words: the ones typed last come back first, and the others after them.
  */
 import { castOnPost, cuttable, giftChoices, giftHand, withheld, type CardEffect, type CardRules, type CardTarget, type Gift } from '../../rules/cards.ts';
@@ -150,6 +150,13 @@ export const letGo = (note: unknown): PlayNote => { const { held: _, ...rest } =
 /** A play saying `says` landed: what is kept that says the same is cleared, unless an unanswered press still carries those words. True where there was any. */
 export const clearLanded = (key: string, says: string, unanswered: readonly { readonly note: unknown }[]): boolean =>
   !unanswered.some((k) => (k.note as PlayNote).says === says) && clearLeft(key, says);
+
+/** A play pressed at `pressed` landed: what was typed after it, still kept under `key`, says from now on that it makes a second one. */
+export function secondAfter(key: string, pressed: number): void {
+  const all = readAll(key);
+  const later = (f: LeftForm) => f.second !== true && (f.at ?? 0) > pressed;
+  if (all.some(later)) writeAll(key, all.map((f) => (later(f) ? { ...f, second: true as const } : f)));
+}
 
 /** The words a press still holds are kept as any others. */
 export function adoptHeld(key: string, press: { readonly note: unknown }): boolean {

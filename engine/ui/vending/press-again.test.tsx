@@ -282,6 +282,28 @@ describe('pressed again after what it cost or held changed', () => {
     expect(await balance(m)).toBe(462);
   });
 
+  test('a purchase still being sent here, bought in another tab meanwhile with no answer: what is said last is that it went through', async () => {
+    const m = await machine();
+    await choose(m, 'Whoops!');
+    const whoops = (await m.fake.machine()).find((s) => 'card' in s.item && s.item.card === 'whoops')!;
+    const buy = m.fake.buyCard;
+    let end!: () => void;
+    const sending = new Promise<void>((r) => { end = r; });
+    vi.spyOn(m.fake, 'buyCard').mockImplementationOnce(async (...at) => { const made = buy(...at); await sending; return made; });
+    m.fake.seed.loseNextAnswer(false);
+    await press(m, 'Whoops!');
+    const there = { ...m.fake, buyCard: buy } as Fake;
+    const [older] = presses(there).unanswered(m.me, 'buy', undefined, { any: true });
+    await presses(there).settle(m.me, older!);
+    m.fake.seed.loseNextAnswer(true);
+    await presses(there).make(m.me, { kind: older!.kind, about: older!.about, said: older!.said, note: older!.note }, () => there.buyCard(whoops));
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await new Promise((r) => { setTimeout(r, 50); }); });
+    await act(async () => { end(); await new Promise((r) => { setTimeout(r, 5_500); }); });
+    expect(document.body).toHaveTextContent(wentThrough('Whoops! purchase'));
+    expect(document.body).not.toHaveTextContent(didNotGo('Whoops! purchase'));
+    expect(await balance(m)).toBe(462);
+  }, 15_000);
+
   test('a purchase made here that another tab learned of first is said here at once', async () => {
     const m = await lost(true);
     const [key] = Object.entries(localStorage).find(([k]) => k.includes(':press:'))!;

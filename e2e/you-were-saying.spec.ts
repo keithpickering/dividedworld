@@ -167,3 +167,65 @@ for (const [story, ink] of [['under-fab-light', 'rgb(10, 107, 42)'], ['under-fab
     if (story === 'under-fab-taped') expect(seen.marker).toEqual(['rgba(23, 21, 15, 0.45) 0px 0px 0.6px']);
   });
 }
+
+/*
+ * A tail that grows (docs/plans/2026-12-24-old-voice-pieces-plan.md, Task 6), on the story `Growing`: one post waiting with nothing, to which
+ * the test lands pieces (`window.dwPiece`). The words are made longer a little at a time until the dots no longer fit after them on their line
+ * and go to the next one, and at every length the post is as high, and what is under it as low, once the dots stand as while the words typed.
+ * Then a whole round of the dots is read frame by frame there, at the line's end: the box is one size and in one place, and nothing moves.
+ */
+for (const [width, height] of [[1440, 1120], [390, 844]] as const) {
+  test(`the post holds its height while the dots come and go, at a line's end too, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(STORY('growing'));
+    await page.waitForSelector('[data-kb-dots]');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await page.locator('[data-kb-tail]').scrollIntoViewIfNeeded();
+    const seen = await page.evaluate(async () => {
+      const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+      const tail = () => document.querySelector<HTMLElement>('[data-kb-tail]')!;
+      const dots = () => document.querySelector<HTMLElement>('[data-kb-dots]');
+      const article = tail().closest('article')!;
+      /* The post's height, and where the thing after it starts: the next thing after the article, or after the nearest box that holds it. */
+      let holder: Element = article;
+      while (!holder.nextElementSibling) holder = holder.parentElement!;
+      const below = holder.nextElementSibling!;
+      const measure = () => `${article.getBoundingClientRect().height},${below.getBoundingClientRect().top + scrollY}`;
+      const boxTop = () => Math.round(dots()!.getBoundingClientRect().top);
+      const moved: string[] = [];
+      let words = ' and';
+      let first: number | null = null;
+      let wrapped = false;
+      for (let i = 0; i < 80 && !wrapped; i++) {
+        window.dwPiece!(words);
+        while (dots()) await frame();
+        const typing = measure();
+        while (!dots()) await frame();
+        if (measure() !== typing) moved.push(`${words.length}: ${typing} to ${measure()}`);
+        const words0 = tail().querySelector('[data-play]')!;
+        const rects = words0.getClientRects();
+        /* The box has gone under the last line of the words. */
+        wrapped = boxTop() >= Math.round(rects[rects.length - 1]!.bottom) - 2;
+        first ??= boxTop();
+        words += ' a';
+      }
+      const sizes = new Set<string>();
+      const counts = new Set<number>();
+      const posts = new Set<string>();
+      const from = performance.now();
+      while (performance.now() - from < 5000) {
+        const b = dots()!.getBoundingClientRect();
+        sizes.add(`${b.left},${b.top},${b.width},${b.height}`);
+        counts.add(dots()!.textContent!.split('.').length - 1);
+        posts.add(measure());
+        await frame();
+      }
+      return { moved, wrapped, sizes: sizes.size, counts: [...counts].sort(), posts: posts.size };
+    });
+    expect(seen.wrapped).toBe(true);
+    expect(seen.moved).toEqual([]);
+    expect(seen.counts).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(seen.sizes).toBe(1);
+    expect(seen.posts).toBe(1);
+  });
+}

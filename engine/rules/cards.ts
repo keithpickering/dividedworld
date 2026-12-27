@@ -295,9 +295,14 @@ export interface WriteFrameInput {
   readonly count: (text: string) => number;
   /**
    * The text this play has written so far (`docs/plans/2026-11-13-you-were-saying-voice-design.md`, section 3): `''` on a play's first call. A frame
-   * continues after it, and where it is not empty, after a paragraph break the frame writes.
+   * continues after it, and where it is not empty, after a paragraph break the frame writes, unless `onward`.
    */
   readonly sofar: string;
+  /**
+   * The next words go straight on from `sofar`, with no break (`docs/plans/2026-12-24-old-voice-pieces-design.md`, section 3.6): the call before
+   * used its whole length, so the voice had not stopped. Unset or false, a frame breaks as `sofar` says. With `sofar` empty it changes nothing.
+   */
+  readonly onward?: boolean;
 }
 
 /**

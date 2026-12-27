@@ -51,8 +51,16 @@ export interface CompletionRequest extends CallContext {
   readonly maxTokens: number;
   /** The most characters kept; a completion's length is capped after the fact (cutCompletion). Six a token when unset. */
   readonly maxChars?: number;
-  /** `'many'` keeps the answer's newlines (a text continued over several lines); `'one'`, cut at the first, when unset. */
-  readonly lines?: 'one' | 'many';
+  /**
+   * `'many'` keeps the answer's newlines (a text continued over several lines); `'one'`, cut at the first, when unset. `'onward'` is `'many'` for
+   * a piece that goes straight on from the words before it, so it also keeps the white space the answer joins on with (`cutCompletion`).
+   */
+  readonly lines?: 'one' | 'many' | 'onward';
+  /**
+   * The longest the whole call may take from its start, in milliseconds, its retries with it; unset, the call has only its attempts' own limits.
+   * Where the caller's models have a deadline too, the nearer of the two holds it. Never sent to the provider.
+   */
+  readonly mostMs?: number;
   /** Sample only from the `topK` likeliest tokens (llama.cpp `top_k`); not sent when unset. */
   readonly topK?: number;
   /** Drop tokens less likely than `minP` times the likeliest one's (llama.cpp `min_p`); not sent when unset. */

@@ -583,6 +583,8 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   oldVoicePromptFloor: whole(1, 'tokens'),
   cardWriteFullShare: (v) => (typeof v === 'number' && v >= 0 && v <= 1 ? null : 'a number from 0 to 1'),
   cardWriteTopUps: (v) => (isWhole(v, 0) && v <= 5 ? null : 'a whole number from 0 to 5'),
+  cardWritePieceTokens: (v) => (isWhole(v, 16) && v <= 256 ? null : 'a whole number of tokens from 16 to 256'),
+  cardWriteQuietSeconds: (v) => (isWhole(v, 60) && v <= 3600 ? null : 'a whole number of seconds from 60 to 3600'),
   pronouns: (v) => { const p = pronounProblems(v); return p.length ? p.join('; ') : null; },
   meetingCron: (v) => (isCron(v) ? null : 'a five-field cron expression, each field inside its range'),
   phases: phasesRule,
@@ -694,7 +696,7 @@ export function settingsProblems(settings: Settings): string[] {
 }
 
 /** The settings an instance may leave out: their readers give the default, and a missing one is no problem. */
-export const OPTIONAL_SETTINGS: readonly string[] = Object.freeze(['door', 'linkSignals', 'poundWaits']);
+export const OPTIONAL_SETTINGS: readonly string[] = Object.freeze(['door', 'linkSignals', 'poundWaits', 'cardWritePieceTokens', 'cardWriteQuietSeconds']);
 
 /** Every setting's key, the optional ones included: the one list the checks and settings_held's tests read. */
 export const SETTING_KEYS: readonly string[] = Object.freeze(Object.keys(SETTINGS));
@@ -710,6 +712,10 @@ export function doorOf(settings: Settings): NonNullable<Settings['door']> {
 /** The link signals' numbers: the setting where it is given, the default where it is not. */
 export function linkSignalsOf(settings: Settings): NonNullable<Settings['linkSignals']> {
   return settings.linkSignals ?? DEFAULT_LINK_SIGNALS;
+}
+/** The tokens a piece asks for and the seconds a tail may go with no new words: each setting where it is given, its default where it is not. */
+export function writePiecesOf(settings: Settings): { readonly tokens: number; readonly quietSeconds: number } {
+  return { tokens: settings.cardWritePieceTokens ?? 75, quietSeconds: settings.cardWriteQuietSeconds ?? 300 };
 }
 
 function duplicates<T>(items: readonly T[], key: (t: T) => string): string[] {

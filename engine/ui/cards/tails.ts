@@ -6,15 +6,16 @@
  * instance"). A post none of whose plays writes is never watched, so a page with no writing play costs no request.
  *
  * Every row of every version is kept, so the live post (`resolveWritten`, mode `current`), its History and a moment all read the one answer.
- * The thread's `card_text` event names a play and a version and nothing else: the play is mapped to the post that holds it among those
+ * The thread's `card_text` event comes with each piece of a tail as it lands and with the finished text (and a failure); a waiting row's `text`
+ * is the words so far. It names a play and a version and nothing else: the play is mapped to the post that holds it among those
  * watched, and that one post is read again; a play the page does not hold is ignored. A post edited since it was read, or given a new
- * play, is read again by its next watch, since an edit queues a new generation that no event announces until it is made.
+ * play, is read again by its next watch, since an edit queues a new generation that no event announces until its first words land.
  *
  * An event can be missed (a post watched, left and come back to after the text came; a channel that dropped; a read that failed), so the first
- * watch of a post nobody is watching always reads, and while a watched post holds a waiting row, or its last read failed, the page reads those
+ * watch of a post nobody is watching always reads, and as the fallback, while a watched post holds a waiting row, or its last read failed, the page reads those
  * posts again on one slow timer: one batched call for all of them, `POLL_FIRST` after the last read and backing off to `POLL_LAST`, stopped as
  * soon as none is left to ask about or nothing is watched, and held while the document is hidden. Its cost is bounded by the pages that are
- * showing a waiting cursor, and a regeneration waits for edits to settle by design, so a waiting row can last a minute or two.
+ * showing a waiting cursor or a growing tail, and a regeneration waits for edits to settle by design, so a waiting row can last a minute or two.
  * The rows of posts nobody watches are kept for a remount in the same navigation, and dropped oldest first beyond `HELD_POSTS`.
  *
  * Nothing here depends on who is reading: the rows are the same for every reader (post_tails), so no request, event or timing proves a private fact.
@@ -40,7 +41,7 @@ export interface TailStore {
   /**
    * Watch a post for the plays on it that write: read its tails now if nobody was watching it, or it has not been read for this edit
    * (`stamp`, the post's `editedAt`; a stamp no newer than the one held is the same edit, so a moment naming an older version never
-   * invalidates the live post's read) and these plays, and again whenever the thread announces one of the plays' texts. Returns the way to stop. No plays, no watch.
+   * invalidates the live post's read) and these plays, and again whenever the thread announces one of the plays' texts, a piece or the whole. Returns the way to stop. No plays, no watch.
    */
   watch(post: Pick<Act, 'id' | 'thread'>, plays: readonly Id[], stamp: string | null): () => void;
   /** Every row the post has, oldest version first; empty until the first read lands (and where no play has one). */

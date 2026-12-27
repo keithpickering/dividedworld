@@ -1,3 +1,6 @@
+-- kayfabb-sql: alone
+-- This file holds wall-clock budgets, so it runs with nothing beside it (#1099).
+--
 -- What my_posts_written_on (supabase/migrations/0149_card_writes.sql, rewritten by 0344_writes_start_from_the_caller.sql and
 -- 0517_reads_by_stretch.sql) reads at a busy instance's
 -- scale, with the statistics of an instance that has no plays yet. This is a file of its own because that state cannot be built inside
@@ -100,4 +103,27 @@ begin
   perform tests.become(me);
   perform pg_temp.check_scale_plan('analyzed', (select count(*) from my_posts_written_on), own);
   perform tests.unbecome();
+end $$;
+
+-- The bounded claim (0640) at a busy queue's length: 2,000 casts waiting. One claim at a time holds the claim's lock, so its time is how long every
+-- other claim on the board waits. Timed both where it takes its three and where three are held already and it takes none.
+do $$
+declare
+  started timestamptz; took numeric; full_ numeric; got jsonb;
+begin
+  insert into card_writes (play, post, version, queued_at)
+  select k.id, k.target_act_id, k.target_act_id, k.created_at from acts k where k.kind = 'card' order by k.created_at limit 2000;
+  analyze card_writes;
+  if (select count(*) from card_writes) is distinct from 2000 then raise exception 'the queue holds % jobs', (select count(*) from card_writes); end if;
+  perform tests.become_service();
+  started := clock_timestamp();
+  got := claim_card_writes(3, null, 3);
+  took := extract(epoch from clock_timestamp() - started) * 1000;
+  if jsonb_array_length(got) is distinct from 3 then raise exception 'a bounded claim of a full queue took %', jsonb_array_length(got); end if;
+  started := clock_timestamp();
+  got := claim_card_writes(3, null, 3);
+  full_ := extract(epoch from clock_timestamp() - started) * 1000;
+  perform tests.unbecome();
+  if got is distinct from '[]'::jsonb then raise exception 'a fourth job was taken under a bound of 3: %', got; end if;
+  if took > 500 or full_ > 500 then raise exception 'a bounded claim at 2,000 waiting took % ms, and % ms with three held', round(took), round(full_); end if;
 end $$;

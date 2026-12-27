@@ -96,6 +96,7 @@ import { cascade, CASCADE_BEAT_MS, orbFills, pastTheCap, WAY_OUT } from '../orbs
 import { motionReduced, useTextSize } from '../appearance.ts';
 import { ALERTS_UNREAD_BOUND } from '../data/api.ts';
 import { Toasts } from '../alerts/Toasts.tsx';
+import { useWordNotices } from '../data/once-page.tsx';
 import { useAlertFeed } from '../alerts/useAlertFeed.ts';
 import { HUD_CLASS } from '../glass/place.ts';
 import { Seam } from '../glass/Seam.tsx';
@@ -226,6 +227,8 @@ export function Hud() {
   const play = usePlay();
   if (!play) throw new Error('the HUD is drawn inside the Frame');
   const { handOpen, setHandOpen, armed, playing } = play;
+  /* What the page says of replies and other words whose forms are gone (data/once-page.tsx), beside the cards' notices. */
+  const untold = useWordNotices(api, player.session.account);
   const signedIn = player.session.signedIn;
   const boot = useBoot();
   /* The count comes from the shown page's document when its route loads one, else from boot, then from a read on each move (useAlertFeed). */
@@ -962,8 +965,8 @@ export function Hud() {
           arrivals={feed.arrivals}
           hold={handOpen}
           mark={feed.mark}
-          notices={play.notices}
-          onDismissNotice={play.dismissNotice}
+          notices={untold.notices.length === 0 ? play.notices : [...play.notices, ...untold.notices]}
+          onDismissNotice={(id) => { play.dismissNotice(id); untold.dismiss(id); }}
           composing={play.compose !== null}
           returnFocus={() => section.current?.querySelector<HTMLElement>('.kb-hud-alerts')?.focus()}
         />

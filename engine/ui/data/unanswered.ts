@@ -279,7 +279,9 @@ function createPresses(api: KayfaApi): Presses {
       const next = same[0]!;
       const request = next.press.request;
       asking.wanted.delete(request);
-      const free = (last.get(`${account} ${request}`) ?? -Infinity) + AGAIN_MS;
+      /* One this page is still sending is not among those listed: the newer ones wait for it too. */
+      const older = [...held(account).values()].some((k) => sending.has(k.press.request) && thingOf(k) === thingOf(next) && k.press.at < next.press.at);
+      const free = (older ? clock() : last.get(`${account} ${request}`) ?? -Infinity) + AGAIN_MS;
       if (clock() < free) {
         /* The newer ones of the same thing wait with it. */
         asking.later.set(request, free);
@@ -347,6 +349,8 @@ function createPresses(api: KayfaApi): Presses {
       return (went) => {
         if (places.get(id) === place) places.delete(id);
         end(went);
+        /* A form that offers to ask after it draws again. */
+        changed();
       };
     },
     waiting: (account, kind, abouts) => abouts.flatMap((about) => places.get(placeOf(account, kind, about)) ?? []),

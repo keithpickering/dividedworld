@@ -44,8 +44,7 @@ export interface ActionAnswer {
   readonly nobodyNamed?: true;
   /**
    * The answer kept for a press that had landed. What follows an action is that copy's own to do, so nothing follows this. Where the copy was a try of this same request whose answer
-   * was lost, nothing followed it either: no broadcast is sent, a reaction's hint is not checked and the card's text is not asked for. Other screens show the Act at their next read, and the
-   * schedule finds the text.
+   * was lost, nothing followed it either: no broadcast is sent and a reaction's hint is not checked. Other screens show the Act at their next read.
    */
   readonly landed?: true;
 }
@@ -575,27 +574,6 @@ async function carryOut(dbs: { player: Db; service: Db }, instance: Instance, de
   }
 }
 
-/**
- * Work that runs once the answer has gone: the live updates the write sent. What the write queued in the outbox (an alert, queued by
- * the write that made it) is sent by the `outbox` function the write's own commit kicked (supabase/functions/outbox), never from
- * here. It runs on a later turn than the one that built the answer, so the answer is never shaped by it, and it is never awaited by
- * the answer, with or without a runtime that lets work outlive it (`waitUntil`, Supabase's EdgeRuntime; the local runtime has
- * none). So neither the answer nor its timing tells whether the write queued an alert, which exists only where the target has an
- * owner (a private fact). Nothing it throws escapes.
- */
-export interface Afterwards {
-  readonly waitUntil?: (work: Promise<unknown>) => void;
-  /** Runs a function on a later turn; a timer by default. */
-  readonly defer?: (run: () => void) => void;
-}
-export function afterTheAnswer(work: () => Promise<unknown>, o: Afterwards = {}): void {
-  const defer = o.defer ?? ((run: () => void) => { setTimeout(run, 0); });
-  const running = new Promise<void>((resolve) => {
-    defer(() => { work().catch((e) => console.error('work after the answer threw', e)).finally(resolve); });
-  });
-  o.waitUntil?.(running);
-}
-
 /** What act_window_counts answers (0065): an Act's public reaction counts in the window, and the post it is on where it is a card on one. */
 interface WindowCounts { readonly counts: QuadrantCounts; readonly cardOn: string | null }
 const totalOf = (c: QuadrantCounts): number => c.excitedPositive + c.excitedNegative + c.calmPositive + c.boredNegative;
@@ -648,11 +626,11 @@ async function hintSettings(instance: Instance, service: Db, now: Date): Promise
 }
 
 /**
- * An action, answered; then, after the answer, the write's live updates, handed to `after` (afterTheAnswer in the edge). It sends no
+ * An action, answered; then, after the answer, the write's live updates, handed to `after` (afterTheAnswer, _shared/after.ts, in the edge). It sends no
  * outbox: what the write queued (and the hint's alert, which fire_hint queues) is sent by the `outbox` function that the commit
  * which queued it kicked, so a write that queued nothing does nothing here either, and no answer differs by it. A written reaction
- * is also checked for a hint (fireHints) in that same later work, after the live updates, and a card that may have texts waiting is
- * kicked last.
+ * is also checked for a hint (fireHints) in that same later work, after the live updates. It calls no model and no card-text writer:
+ * the commit of a write that queued a card's text starts the writer itself (kick_writer, supabase/migrations/0640_card_write_pieces.sql).
  */
 export async function handleAction(o: {
   readonly dbs: { player: Db; service: Db };
@@ -660,8 +638,6 @@ export async function handleAction(o: {
   readonly body: unknown;
   readonly send: (messages: readonly Broadcast[]) => Promise<unknown>;
   readonly after: (work: () => Promise<void>) => void;
-  /** Writes the waiting card texts of one post (the write function's runWrites, with the connection and models the edge holds); absent where none is wired. */
-  readonly write?: (post: string) => Promise<unknown>;
 }): Promise<ActionAnswer> {
   const out = await runAction(o.dbs, o.instance, o.body);
   // A request that named no account schedules nothing, nor does a press that had landed already (ActionAnswer says why of each).
@@ -669,31 +645,10 @@ export async function handleAction(o: {
   // A reaction that was written may have earned its Act's player a hint; read from the answer's own Act, after the answer.
   const decision = decide(o.body, o.instance);
   const reacted = out.status === 200 && decision.ok && decision.rpc === 'react' && typeof (out.body as Row | null)?.act === 'string' ? (out.body as Row).act as string : null;
-  const kicked = out.status === 200 && decision.ok ? postThatMayWrite(decision, o.instance, out.body) : null;
   o.after(async () => {
     if (out.broadcasts?.length) await o.send(out.broadcasts).catch((e) => console.error('broadcast threw', e));
     // The reaction's own broadcasts first, never held by the hint's reads; then the hint. What the hint work throws is logged.
     if (reacted) await fireHints(o.dbs.service, o.instance, reacted).catch((e) => console.error('hint check threw', e));
-    // The kick: a tail types in seconds after the play. The claim itself answers nothing for a post with no jobs, and the cron's sweep
-    // finds what a kick misses; nothing it throws escapes.
-    if (kicked && o.write) await o.write(kicked).catch((e) => console.error('card text kick threw', e));
   });
   return out;
 }
-/**
- * The post a successful action may have queued card texts on, from the request alone (public: the card's rules and the post named): a play
- * on a post of a card that writes, or an edit, which any post may have a tail waiting for. Null for everything else, which then makes no claim.
- */
-function postThatMayWrite(decision: { readonly rpc: string; readonly args: Record<string, unknown> }, instance: Instance, answer?: unknown): string | null {
-  /* An open that landed a gift that writes queued its write on the box's post (#1274): the gift's Act, which the answer carries, names the post and the card. */
-  if (decision.rpc === 'open_gift') {
-    const gift = (answer as { readonly gift?: { readonly target_act_id?: unknown; readonly payload?: { readonly card?: unknown } } | null } | null)?.gift;
-    return typeof gift?.target_act_id === 'string' && instance.cards.find((c) => c.key === gift.payload?.card)?.writes ? gift.target_act_id : null;
-  }
-  const post = decision.args.target;
-  if (typeof post !== 'string') return null;
-  if (decision.rpc === 'edit_post') return post;
-  if (decision.rpc !== 'play_card' || (decision.args.reach ?? 'post') !== 'post') return null;
-  return instance.cards.find((c) => c.key === decision.args.card)?.writes ? post : null;
-}
-

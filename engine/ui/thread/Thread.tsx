@@ -1374,18 +1374,19 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   );
 
   /* A reply the player just made: it lands at the foot (use-stamp.ts), or, when the foot is not loaded, its page is opened. Focus goes to it once it shows, and the polite region says so at once.
-     `pressed`: a button sent it, and that press has sounded the click for the move. */
-  const posted = async (a: Act, pressed: boolean) => {
+     `pressed`: a button sent it, and that press has sounded the click for the move. `quiet`: a reply found later, so it takes its place and nothing moves to it, neither focus nor the page. */
+  const posted = async (a: Act, pressed: boolean, quiet: boolean) => {
+    const heardOf = announcedIds.current.has(a.id);
     announcedIds.current.add(a.id);
-    setLines((l) => [...l, { key: ++lineKey.current, text: 'Reply posted' }].slice(-ANNOUNCED));
+    if (!quiet || !heardOf) setLines((l) => [...l, { key: ++lineKey.current, text: 'Reply posted' }].slice(-ANNOUNCED));
     try { await ensurePeople([a.character]); } catch { /* shown as "A character"; the post is not lost */ }
     enter(a);
     hearReturn(a);
     dispatch({ type: 'live', act: a });
-    if (a.seq !== null) scrollTo.current = { seq: a.seq, scroll: false, focus: true };
+    if (a.seq !== null && !quiet) scrollTo.current = { seq: a.seq, scroll: false, focus: true };
     /* The feed does not hold this Act yet: the release is judged against the one that will. */
     if (feedRef.current.tailLoaded) stamp.release(feedReducer(feedRef.current, { type: 'live', act: a }), true);
-    else if (a.seq !== null) {
+    else if (a.seq !== null && !quiet) {
       awaited.current = a.seq;
       postLandings.expect(thread, performance.now());
       navigate(threadHref(thread, pageOf(a.seq, P), a.seq), { clicked: pressed });
@@ -1500,7 +1501,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       {systemBoard !== null && (
         <ActIndex.Provider value={index}>
           <ThreadCtx.Provider value={context}>
-            {systemBoard ? <SystemBoardNote /> : <Composer ref={composer} thread={thread} board={summary.board} latest={latest} since={() => feedRef.current.knownLast} onPosted={(a, pressed) => void posted(a, pressed)} />}
+            {systemBoard ? <SystemBoardNote /> : <Composer ref={composer} thread={thread} board={summary.board} latest={latest} onPosted={(a, pressed, quiet) => void posted(a, pressed, quiet)} />}
           </ThreadCtx.Provider>
         </ActIndex.Provider>
       )}

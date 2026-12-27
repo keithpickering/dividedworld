@@ -173,6 +173,11 @@
   margin: 0.5em 0;
 }
 
+/* The buttons are next under the line of a press with no answer. */
+.kb-spin-form .kb-composer-once .kb-notice {
+  margin-block-end: 0.6em;
+}
+
 .kb-spin-actions {
   display: flex;
   flex-wrap: wrap;

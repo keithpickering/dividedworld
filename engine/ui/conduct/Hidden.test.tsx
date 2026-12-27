@@ -444,15 +444,17 @@ describe('Edit on a hidden post of the reader\'s own', () => {
     expect(await within(art).findByRole('textbox')).toHaveValue(`${WORDS}, from me`);
   });
 
-  test('an edit whose answer was lost, and which an admin\'s second hide then holds, is still found in History and not offered again', async () => {
+  test('an edit whose answer was lost, and which an admin\'s second hide then holds, is still found by the next Save and not saved again', async () => {
     const w = world();
     w.fake.seed.hide(w.mine, 'hideUntilEdited');
     const real = w.fake.edit.bind(w.fake);
-    vi.spyOn(w.fake, 'edit').mockImplementation(async (...a) => {
-      await real(...a);
+    const edit = vi.spyOn(w.fake, 'edit').mockImplementation(async (...a) => {
+      w.fake.seed.loseNextAnswer(true);
+      const answer = real(...a);
+      await answer;
       const latest = (await w.fake.history(w.mine)).at(-1)!;
       w.fake.seed.hide(latest.id, 'waiting');
-      return { ok: false, error: 'No answer came back.', uncertain: true };
+      return answer;
     });
     open(w);
     const art = await article(3);
@@ -461,9 +463,12 @@ describe('Edit on a hidden post of the reader\'s own', () => {
     await userEvent.clear(box);
     await userEvent.type(box, 'softer words');
     await userEvent.click(within(art).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(art.querySelector('.kb-composer-once')).toHaveTextContent('Saving it again is safe'));
+    await userEvent.click(within(art).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(art).queryByRole('textbox')).toBeNull());
-    expect(within(art).queryByRole('button', { name: 'Save again anyway' })).toBeNull();
+    expect(edit).toHaveBeenCalledTimes(1);
   });
+
 });
 
 /*

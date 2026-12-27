@@ -840,10 +840,11 @@ describe('a duel\'s ban, toasted', () => {
 
 describe('the page\'s own notices', () => {
   const two = [{ id: 'n1', line: 'One', detail: 'First.' }, { id: 'n2', line: 'Two', detail: 'Second.' }];
+  const ended = [{ id: 'n3', line: "Your reply didn't go through.", detail: 'It is kept.' }];
   const kayfa = (b: ReturnType<typeof backend>) => ({ api: b.api, instance: { cards: [] }, ui: { glass: testGlass, copy: {} }, chance, settings: { postsPerPage: 20, walletCap: 600 } }) as unknown as Kayfa;
-  function Page({ api, hold = false, composing = false, gone }: { readonly api: KayfaApi; readonly hold?: boolean; readonly composing?: boolean; readonly gone: (id: string) => void }) {
+  function Page({ api, hold = false, composing = false, notices = two, gone }: { readonly api: KayfaApi; readonly hold?: boolean; readonly composing?: boolean; readonly notices?: typeof two; readonly gone: (id: string) => void }) {
     const feed = useAlertFeed(api, ACCOUNT, '/');
-    return <Toasts arrivals={feed.arrivals} hold={hold} notices={two} composing={composing} onDismissNotice={gone} returnFocus={focusBack} />;
+    return <Toasts arrivals={feed.arrivals} hold={hold} notices={notices} composing={composing} onDismissNotice={gone} returnFocus={focusBack} />;
   }
   const show = (b: ReturnType<typeof backend>) => {
     const gone = vi.fn();
@@ -865,6 +866,12 @@ describe('the page\'s own notices', () => {
     expect(text()).toEqual(['One', 'Two']);
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(text()).toEqual(['One', 'Two']);
+  });
+
+  test('one whose line ends in a period is said with that period alone', () => {
+    const b = backend();
+    render(<RouterProvider><KayfaProvider value={kayfa(b)}><Page api={b.api} notices={ended} gone={vi.fn()} /></KayfaProvider></RouterProvider>);
+    expect(screen.getByRole('status', { name: 'New alerts' }).textContent).toBe("Your reply didn't go through. It is kept.");
   });
 
   test('are drawn with the icon and the ink a card\'s own alert has', () => {

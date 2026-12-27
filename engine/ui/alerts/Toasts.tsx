@@ -64,11 +64,15 @@ export interface Notice {
   readonly id: string;
   readonly line: string;
   readonly detail: string;
+  /** A link to where the thing is; following it dismisses the notice. */
+  readonly way?: Way;
+  /** Whose icon it wears: a crossed card where unsaid, which is a card's notice. */
+  readonly kind?: Arrival['kind'];
 }
 /** None: one array, so having none is never a change. */
 export const NO_NOTICES: readonly Notice[] = [];
-/** A notice as a toast, with a crossed card for its icon: every notice today is of a card. */
-const noticeToast = (n: Notice): Toast => ({ id: n.id, order: 0, kind: 'cardOnYours', line: n.line, detail: n.detail, way: null, at: null });
+/** A notice as a toast. */
+const noticeToast = (n: Notice): Toast => ({ id: n.id, order: 0, kind: n.kind ?? 'cardOnYours', line: n.line, detail: n.detail, way: n.way ?? null, at: null });
 
 /** How long ago, in the toast's own short words. */
 export function ago(at: string, now: number): string {
@@ -224,7 +228,7 @@ export function Toasts({ arrivals, hold, mark, returnFocus, notices = NO_NOTICES
       remember(told.current, JSON.stringify([t.id, t.line]));
       cue('toast');
     }
-    const entries = fresh.map((t) => ({ key: ++nth.current, text: t.detail === '' ? t.line : `${t.line}. ${t.detail}` }));
+    const entries = fresh.map((t) => ({ key: ++nth.current, text: t.detail === '' ? t.line : `${t.line}${t.line.endsWith('.') ? '' : '.'} ${t.detail}` }));
     setSaid((now) => [...now, ...entries]);
     const timer = setTimeout(() => {
       clears.current.delete(timer);
