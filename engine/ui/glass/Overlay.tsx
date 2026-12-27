@@ -18,6 +18,10 @@
  * out anew for that). It tells its opener which it took (`onPlace`), so what it holds can be laid
  * out for it. Each placement is measured from the box's unplaced state, never from the last one's.
  *
+ * An overlay may have a foot (`foot`): what stays in view under the part that scrolls (the picker's control hints). One that draws nothing
+ * takes no room. It counts toward the box's size, so it is placed for it, again when it comes; and where the room left to scroll beside it
+ * is under FOOT_ROOM, the foot gives way (`data-kb-foot`): the box is laid as with none, and the foot is left to a screen reader alone.
+ *
  * Over a glass page it leaves the menu bar in view (the web plan's 2026-10-30 amendment to Task 9;
  * the Turn board draws it so): the overlay starts under the bar's foot, and the bar is dimmed
  * (`data-kb-dimmed`, shell.css) and inert with the rest of the page, so the player sees where
@@ -32,7 +36,7 @@ import { useModalLayer } from '../modal.tsx';
 import type { GlassSurface } from '../types.ts';
 import { onHudInset } from '../frame/hud-inset.ts';
 import { hudTopOf, placePopover } from './place.ts';
-import { CloseCross, DialogBar, FRAME, FRAME_SCROLL, FRAME_SCROLLS, toFrameScroll } from './Frame.tsx';
+import { CloseCross, DialogBar, FRAME, FRAME_FOOT, FRAME_SCROLL, FRAME_SCROLLS, toFrameScroll } from './Frame.tsx';
 import { Pane } from './Pane.tsx';
 import { CalmRegion } from './Calm.tsx';
 import { FIELD_PLACED } from './field.ts';
@@ -53,6 +57,8 @@ export interface OverlayProps {
   readonly label?: string;
   /** The id of what describes the dialog (the picker's count of what is left). */
   readonly describedBy?: string | undefined;
+  /** Stands at the frame's foot, under what scrolls and outside it: in view wherever the body is scrolled. One that renders nothing takes no room. */
+  readonly foot?: ReactNode;
   /** Set in the bar after the title. */
   readonly aside?: ReactNode;
   /**
@@ -114,11 +120,23 @@ export type Placed = 'below' | 'above' | 'sheet';
 /** The room kept between the anchor and the overlay, and between the overlay and the window's edges. */
 const GAP = 30;
 const MARGIN = 4;
+/** The least a foot leaves to scroll, between the stuck title row and the fade: about a row of the picker's tiles (58px and their gap). */
+const FOOT_ROOM = 64;
+
+/** Takes the foot's room back where `box`, as placed, leaves too little to scroll (the module comment). jsdom lays nothing out, so a box of no height is left alone. */
+function yieldFoot(box: HTMLElement): void {
+  const part = box.querySelector<HTMLElement>(`:scope > .${FRAME_SCROLL}`);
+  const foot = box.querySelector(`:scope > .${FRAME_FOOT}`);
+  if (!part || !foot?.hasChildNodes() || box.clientHeight === 0) return;
+  const s = getComputedStyle(part);
+  if (part.clientHeight - (parseFloat(s.scrollPaddingTop) || 0) - (parseFloat(s.scrollPaddingBottom) || 0) < FOOT_ROOM) box.setAttribute('data-kb-foot', 'yield');
+}
 
 /** Places `box` by `anchor`, as the module comment says, measured from its unplaced state; returns the side it took. */
 function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Placed {
   for (const k of ['top', 'left', 'bottom', 'maxHeight', 'maxWidth'] as const) box.style[k] = '';
   box.removeAttribute('data-kb-place');
+  box.removeAttribute('data-kb-foot');
   const viewport = { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight };
   const hudTop = hudTopOf(viewport.height);
   if (viewport.width < sheetBelow) {
@@ -142,7 +160,7 @@ function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Place
   return p.side;
 }
 
-export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, aside, closeAt = 'bar', smoke, focusFirst, onBeside, onOver, anchor, sheetBelow = 0, onPlace, className, kicker, style, data, sounds }: OverlayProps) {
+export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, foot, aside, closeAt = 'bar', smoke, focusFirst, onBeside, onOver, anchor, sheetBelow = 0, onPlace, className, kicker, style, data, sounds }: OverlayProps) {
   const id = useId();
   const { overlay, box, closeButton, beside } = useModalLayer({ onClose, returnFocusTo, smoke, focusFirst });
   /* Whether the layer is open: false from the render in which its caller closed it, while its exit plays (layer.tsx). */
@@ -179,6 +197,8 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
     if (!anchor || !el || !present) return;
     let last: Placed | null = null;
     let frame: number | null = null;
+    /* The height of the part that scrolls, as last placed. */
+    let room = 0;
     const now = () => {
       frame = null;
       const target = anchor.current;
@@ -188,7 +208,14 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
       const scrolled = part?.scrollTop ?? 0;
       const at = place(el, target, sheetBelow);
       el.setAttribute('data-kb-place', at);
-      if (part) part.scrollTop = scrolled;
+      yieldFoot(el);
+      if (part) {
+        part.scrollTop = scrolled;
+        /* Less room than before (a foot come under it): what has focus in it is brought back into view. */
+        const focused = document.activeElement;
+        if (part.clientHeight < room && focused instanceof HTMLElement && focused !== part && part.contains(focused)) focused.scrollIntoView?.({ block: 'nearest' });
+        room = part.clientHeight;
+      }
       /* The overlay's smoke is a window onto the field and reads where the box stands (Smoke.tsx), which was only just decided. */
       window.dispatchEvent(new Event(FIELD_PLACED));
       told.current?.(at);
@@ -206,6 +233,8 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
     /* Its own content changing size (a refusal shown, a count changed) can move it to the other side or past the HUD. */
     const grown = typeof ResizeObserver === 'function' ? new ResizeObserver(soon) : null;
     grown?.observe(el);
+    /* A capped box keeps its size while a foot comes into it, and the part that scrolls is what gives. */
+    if (scroller.current) grown?.observe(scroller.current);
     /* The HUD can grow or shrink by itself (a settlement becomes late, frame/Hud.tsx), which moves the foot this stands on. */
     const unwatchHud = onHudInset(soon);
     return () => {
@@ -247,6 +276,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
             </DialogBar>
             <CalmRegion className="kb-glass-dialog-body">{children}</CalmRegion>
           </div>
+          {foot !== undefined && <CalmRegion className={FRAME_FOOT}>{foot}</CalmRegion>}
         </Smoke>
         </InDialog.Provider>
         {onOver && <div ref={onOver} className="kb-glass-overlay-over" />}

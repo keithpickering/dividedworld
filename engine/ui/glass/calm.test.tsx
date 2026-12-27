@@ -383,12 +383,13 @@ describe('what stands under a line is never the frame\'s neon', () => {
   });
   test('a dialog that scrolls inside its box keeps its bottom left corner clear while scrolled short: its scroll edge is straight, above the corner, and its foot is a band at that edge', () => {
     const css = sheet('shell.css');
-    /* The foot is the band's, not the scrolling part's: that part keeps one border, so what scrolls never stands on the bottom edge. */
-    expect(declsOf(css, '.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll')['padding-bottom']).toBe('var(--kb-border)');
+    /* The foot is the band's, not the scrolling part's: that part keeps no padding under it, or lines scrolled past the band would show in it. */
+    expect(declsOf(css, '.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll')['padding-bottom']).toBe('0');
     const band = declsOf(css, '.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll > .kb-glass-dialog-body::after');
     expect(band.position).toBe('sticky');
-    expect(band.bottom).toBe('var(--kb-border)');
-    expect(band.height).toBe('calc(var(--kb-dialog-foot) - var(--kb-border))');
+    expect(band.bottom).toBe('0');
+    expect(band.height).toBe('var(--kb-dialog-fade)');
+    expect(declsOf(css, '.kb-glass-dialog')['--kb-dialog-fade']).toBe('var(--kb-dialog-foot)');
     expect(band['pointer-events']).toBe('none');
     expect(band['clip-path']).toBeUndefined();
     /* What scrolls ends at a straight edge one cut above the frame's foot, so no control of it is ever drawn under the bottom left cut, at any scroll position. */

@@ -531,6 +531,8 @@
   box-sizing: border-box;
   /* The foot: a line or a control in the bottom left corner stands its pad-x from the side, and this from the edge. A dialog that draws at its body's foot (the Lens's fade) stands on it. */
   --kb-dialog-foot: max(var(--kb-dialog-pad-bottom), calc(var(--kb-cut) + var(--kb-dialog-chamfer-clear) - var(--kb-dialog-pad-x)));
+  /* The room under the last line of a part that scrolls in its own box, which its fade takes (below). */
+  --kb-dialog-fade: var(--kb-dialog-foot);
   padding: 0 var(--kb-dialog-pad-x) var(--kb-dialog-foot);
   /*
    * The frame's air (the glass look plan, Task 3): the opaque ground, then its own window of the field (`> .kb-smoke`, below), then the
@@ -605,9 +607,10 @@
 /*
  * Its foot, likewise: a dialog that scrolls inside its box and is scrolled short (a popover capped to the room above its post) would show its
  * last lines in the bottom left cut, on the cut's border. So its foot is not the scrolling part's padding but a band at the end of its body,
- * stuck to the scroll edge one border up: while more lies below, the band stands over the lines at the edge, fading them to the ground, cut
- * along the corner as the edge is so it never covers it; scrolled to the end, it is the foot's room under the last line. It shows only while
- * more lies below, where the browser can say so; elsewhere it is always there, which is the safe side.
+ * stuck to the scroll edge: while more lies below, the band stands over the lines at the edge, fading them to the ground; scrolled to the end,
+ * it is the foot's room under the last line. It shows only while more lies below, where the browser can say so; elsewhere it is always there,
+ * which is the safe side. The scrolling part keeps no padding under it: a sticky box stops at its scroller's padding, and lines scrolled past
+ * the band would show again in that strip. A control scrolled into view keeps the band's height clear (`scroll-padding-bottom`).
  *
  * The box is capped (Overlay.tsx places it) and never scrolls: it is a column, and its inner part takes the room left and scrolls.
  */
@@ -621,7 +624,8 @@
   min-height: 0;
   overflow-y: auto;
   container-type: scroll-state;
-  padding-bottom: var(--kb-border);
+  padding-bottom: 0;
+  scroll-padding-bottom: var(--kb-dialog-fade);
   /* It ends where the frame's bottom left cut ends, a straight edge above it: what scrolls clips there and never runs under the cut, at any scroll position. Its own clip keeps the top right cut and drops the bottom left one, which now lies below it, in the frame's foot. */
   margin-bottom: var(--kb-cut);
   clip-path: polygon(0 0, calc(100% - var(--kb-cut-in)) 0, 100% var(--kb-cut-in), 100% 100%, 0 100%);
@@ -631,9 +635,9 @@
   content: '';
   display: block;
   position: sticky;
-  bottom: var(--kb-border);
+  bottom: 0;
   z-index: 1;
-  height: calc(var(--kb-dialog-foot) - var(--kb-border));
+  height: var(--kb-dialog-fade);
   margin: 0 calc(var(--kb-border) - var(--kb-dialog-pad-x));
   pointer-events: none;
   background: linear-gradient(to bottom, transparent, var(--kb-glass-ground) 60%);
@@ -649,6 +653,43 @@
       opacity: 1;
     }
   }
+}
+
+/*
+ * A dialog's foot (Overlay's `foot`): under the part that scrolls, in the band the frame's bottom left cut leaves empty, so what scrolls gives
+ * up little to it. It stands a small step off the frame's foot, and its words start as far in from either side as the cut's rule then asks
+ * (from the side plus from the foot is the cut and its clearance), so their corners are off the cut. An
+ * empty foot takes no room. With one drawn, what scrolls runs down to it, and the room under its last line is less. Where the foot has given
+ * way (`data-kb-foot`, Overlay.tsx) the box is laid as with none, and the foot is left to a screen reader.
+ */
+.kb-glass-dialog-foot {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  padding: 0 calc(var(--kb-cut) + var(--kb-dialog-chamfer-clear) - var(--kb-glass-space-xs)) var(--kb-glass-space-xs);
+}
+
+.kb-glass-dialog-foot:empty {
+  display: none;
+}
+
+.kb-glass-dialog:not([data-kb-foot]) > .kb-glass-dialog-scroll:has(+ .kb-glass-dialog-foot:not(:empty)) {
+  --kb-dialog-fade: var(--kb-glass-space-l);
+  margin-bottom: 0;
+}
+
+/* Before it is placed it is measured: as tall here as it will be placed. */
+.kb-glass-dialog:not([data-kb-place]) > .kb-glass-dialog-scroll:has(+ .kb-glass-dialog-foot:not(:empty)) {
+  padding-bottom: var(--kb-dialog-fade);
+}
+
+.kb-glass-dialog[data-kb-foot='yield'] > .kb-glass-dialog-foot {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 /*

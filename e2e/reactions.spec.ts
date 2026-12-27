@@ -1,4 +1,109 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+/* The picker on post #42 of the boards fixture, in the whole app: the post stands near the window's middle, so its room is short and the picker scrolls. */
+async function openOnBoards(page: Page) {
+  await page.goto('/?fixture=boards&moment=03-react');
+  await page.locator('#post-42').getByRole('button', { name: 'React', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: /^React to / });
+  await expect(picker).toHaveAttribute('data-kb-place', /./u);
+  const tip = page.getByRole('button', { name: 'Got it' });
+  if (await tip.count()) await tip.click();
+  await expect(tip).toHaveCount(0);
+  return picker;
+}
+
+/*
+ * What stands wrong with the focused kind, or nothing: it must lie whole under the stuck title row and, while more lies below, over the fade at
+ * the scroller's foot (engine/ui/glass/shell.css, the body's `::after`, whose height is read here).
+ */
+const covered = (kind: Element) => {
+  const scroller = kind.closest<HTMLElement>('.kb-glass-dialog-scroll')!;
+  const [k, s, bar] = [kind.getBoundingClientRect(), scroller.getBoundingClientRect(), scroller.querySelector('.kb-glass-dialog-bar')!.getBoundingClientRect()];
+  const fade = scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1 ? parseFloat(getComputedStyle(scroller.querySelector('.kb-glass-dialog-body')!, '::after').height) : 0;
+  const name = kind.getAttribute('data-kb-reaction');
+  if (k.top < Math.max(bar.bottom, s.top) - 0.5) return `${name} under the title row by ${Math.max(bar.bottom, s.top) - k.top}px`;
+  if (k.bottom > s.bottom - fade + 0.5) return `${name} under the fade by ${k.bottom - (s.bottom - fade)}px`;
+  return null;
+};
+
+/* What each drawn key and word of the hints keeps from the dialog's bottom left cut, past the cut and its clearance (glass/shell.css's rule: from the side plus from the foot). */
+const fromCut = (dialog: Element) => {
+  const box = dialog.getBoundingClientRect();
+  const cs = getComputedStyle(dialog);
+  const need = parseFloat(cs.getPropertyValue('--kb-cut')) + parseFloat(cs.getPropertyValue('--kb-dialog-chamfer-clear'));
+  return Math.min(...[...dialog.querySelectorAll('.kb-key, .kb-control-hint-label')].map((e) => {
+    const r = e.getBoundingClientRect();
+    return (r.left - box.left) + (box.bottom - r.bottom) - need;
+  }));
+};
+
+for (const viewport of [{ width: 900, height: 1200 }, { width: 1440, height: 900 }]) {
+  test.describe(`the control hints at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ viewport });
+
+    test('stand at the foot, outside what scrolls, whole in view at the top and mid-scroll, clear of the cut', async ({ page }) => {
+      const picker = await openOnBoards(page);
+      const hints = picker.locator('.kb-control-hints');
+      await expect(hints).toHaveCount(1);
+      const scroller = picker.locator('.kb-glass-dialog-scroll');
+      for (const share of [0, 0.5]) {
+        await scroller.evaluate((el, at) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * at; }, share);
+        const at = await hints.evaluate((el) => {
+          const dialog = el.closest('.kb-glass-dialog')!;
+          const [h, d, s] = [el.getBoundingClientRect(), dialog.getBoundingClientRect(), dialog.querySelector('.kb-glass-dialog-scroll')!.getBoundingClientRect()];
+          const hit = [...el.querySelectorAll('.kb-key')].every((k) => {
+            const r = k.getBoundingClientRect();
+            return k.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+          });
+          return { underScroll: h.top >= s.bottom - 0.5, inBox: h.bottom <= d.bottom && h.bottom <= window.innerHeight, hit };
+        });
+        expect(at, `scrolled ${share}`).toEqual({ underScroll: true, inBox: true, hit: true });
+        expect(await picker.evaluate(fromCut), `scrolled ${share}`).toBeGreaterThanOrEqual(-0.5);
+      }
+    });
+
+    test('every kind reached by the arrows stands whole between the title row and the fade', async ({ page }) => {
+      const picker = await openOnBoards(page);
+      const found: string[] = [];
+      const reached = new Set<string>();
+      const look = async () => {
+        const kind = picker.locator('.kb-picker-kind:focus');
+        reached.add((await kind.getAttribute('data-kb-reaction'))!);
+        const wrong = await kind.evaluate(covered);
+        if (wrong) found.push(wrong);
+      };
+      await picker.locator('.kb-picker-kind').first().focus();
+      /* A serpentine over the grid, down and up every column. */
+      for (let column = 0; column < 4; column++) {
+        for (let i = 0; i < 4; i++) {
+          await look();
+          if (i < 3) await page.keyboard.press(column % 2 === 0 ? 'ArrowDown' : 'ArrowUp');
+        }
+        await page.keyboard.press('ArrowRight');
+      }
+      expect(reached.size).toBe(await picker.locator('.kb-picker-kind').count());
+      expect(found).toEqual([]);
+    });
+  });
+}
+
+/* A phone held sideways has room for barely a title and a row: there the hints give their room back to the reactions (#2689 is the room itself). */
+test.describe('a very short room', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  test('the control hints take no room from the reactions', async ({ page }) => {
+    const picker = await openOnBoards(page);
+    const scroller = picker.locator('.kb-glass-dialog-scroll');
+    const height = () => scroller.evaluate((el) => el.clientHeight);
+    const before = await height();
+    await page.keyboard.press('ArrowRight');
+    await expect(picker.locator('.kb-control-hints')).toHaveCount(1);
+    await expect(picker).toHaveAttribute('data-kb-foot', 'yield');
+    expect(await height()).toBe(before);
+    /* Its plain line is still there to be read. */
+    await expect(picker).toContainText('Arrow keys: Move. Enter: React.');
+  });
+});
 
 /* Whether an element of the picker lies whole in the part of the picker that scrolls (the frame's scroller), as it is scrolled now. */
 const wholeInScroll = (el: Element) => {
@@ -126,12 +231,19 @@ test.describe('a wide window', () => {
     else expect(p.y + p.height).toBeLessThan(row.y);
     expect(p.y + p.height).toBeLessThanOrEqual(h.y + 1);
     expect(p.x + p.width).toBeLessThanOrEqual(1441);
-    /* The control hints stand at its foot, once, and whole inside what the picker scrolls. */
+    /* The control hints stand at its foot, once, under what the picker scrolls. */
     const hints = picker.locator('.kb-control-hints');
     await expect(hints).toHaveCount(1);
     await expect(hints).toContainText('Arrow keys: Move. Enter: React.');
-    await hints.scrollIntoViewIfNeeded();
-    expect(await hints.evaluate(wholeInScroll)).toBe(true);
+    await expect(hints).toBeInViewport({ ratio: 1 });
+    /* The word on the Enter key has even room at both sides of the wide part, right of the notch (the key's left fifth). The word's box ends in one letter space. */
+    const room = await picker.locator('.kb-key-enter').evaluate((key) => {
+      const word = key.querySelector('.kb-key-word')!;
+      const [k, w] = [key.getBoundingClientRect(), word.getBoundingClientRect()];
+      return { left: w.left - (k.left + 0.2 * k.width), right: k.right - (w.right - parseFloat(getComputedStyle(word).letterSpacing)) };
+    });
+    expect(Math.abs(room.left - room.right), JSON.stringify(room)).toBeLessThanOrEqual(1);
+    expect(room.right, JSON.stringify(room)).toBeGreaterThanOrEqual(5);
   });
 });
 
@@ -152,7 +264,13 @@ test.describe('a touch device with a keyboard', () => {
     await page.keyboard.press('ArrowLeft');
     await expect(picker.locator('.kb-control-hints')).toHaveCount(1);
     await expect(picker.locator('.kb-picker-kind').last()).not.toBeFocused();
+    /* The picker is taller for them, and is placed for its new height: still inside the window and over the HUD. */
+    await expect.poll(async () => {
+      const [p, h] = [await picker.boundingBox(), await page.getByRole('region', { name: 'Game HUD' }).boundingBox()];
+      return p !== null && h !== null && p.y >= -1 && p.y + p.height <= h.y + 1;
+    }).toBe(true);
     await expect.poll(() => picker.locator('.kb-picker-kind:focus').evaluate(wholeInScroll)).toBe(true);
+    await expect.poll(() => picker.locator('.kb-picker-kind:focus').evaluate(covered)).toBeNull();
   });
 });
 

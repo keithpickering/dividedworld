@@ -6,7 +6,8 @@
  * plan's section 7 lists what is compared, all in full: the dialog by its name, its heading and its
  * count, the four quadrants' groups and each emoji's button by its name; the two axes' words and
  * Groan's label are compared too. The board's hint, a line of prose at the picker's foot, is not
- * compared: the build draws the controls there as keys
+ * compared: the build draws the controls there as keys, at
+ * the frame's foot under what scrolls
  * (docs/plans/2026-12-26-control-hints-design.md), shown unless the device's main pointer is a
  * finger, and the picker's own size is held by the room above the board's foot, so the keys do not
  * move it.

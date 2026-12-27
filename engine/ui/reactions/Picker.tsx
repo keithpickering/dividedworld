@@ -3,8 +3,8 @@
  * left), each quadrant a group of its emoji, as the React board draws it
  * (docs/research/2026-10-29-two-worlds/03-react.html): a glass overlay (engine/ui/glass/Overlay.tsx)
  * on the `react` smoke, named for the post it reacts to, with the count in its bar and, while a
- * reaction is left, the control hints at its foot: the arrows Move and Enter React, drawn as keys (engine/ui/glass/ControlHints.tsx says when they
- * show). Each quadrant wears the class the instance gives it (`InstanceUi.quadrantClasses`): its
+ * reaction is left, the control hints at its foot, under the reactions and staying while those scroll (the overlay's `foot`): the arrows Move
+ * and Enter React, drawn as keys (engine/ui/glass/ControlHints.tsx says when they show). Each quadrant wears the class the instance gives it (`InstanceUi.quadrantClasses`): its
  * tint, and its label in the class's large text.
  *
  * Each quadrant is laid by `layQuadrant` (./layout.ts) from its instance kinds and its live card kinds: `columns`,
@@ -196,6 +196,7 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
       title={<span>React</span>} label={`React to ${subject}`} surface="react" className="kb-picker" sounds="pane"
       describedBy={describedId} anchor={anchor} sheetBelow={POPOVER_ROOM} onPlace={setPlaced} onClose={() => onClose(true)}
       aside={<span id={countId} className="kb-picker-left" role="status">{left} of {cap} left</span>}
+      foot={left > 0 ? <ControlHints hints={HINTS} /> : undefined}
     >
       {/* What the dialog is described by: the count, and the mask the reaction goes out under (the HUD's, which the overlay dims). */}
       <span id={describedId} hidden>{left} of {cap} left{as ? `, reacting as ${as.name}` : ''}</span>
@@ -248,7 +249,6 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
           </div>
         )}
         {refusal && <RefusalLine className="kb-notice kb-picker-refusal" data-kb-tone="refusal">{refusal}</RefusalLine>}
-        {left > 0 && <ControlHints hints={HINTS} />}
       </div>
       {/* Mounted from the first press on, so its exit plays when it closes, and keyed by the last kind pressed (see Reactions.tsx). */}
       {tipKind !== null && <Tooltip key={tipKind} anchor={tipAt} open={tipOpen} onClose={() => setTipOpen(false)} restart={tipRestart}>{CANT_TAKE_BACK}</Tooltip>}
