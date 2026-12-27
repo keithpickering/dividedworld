@@ -342,7 +342,6 @@ test.describe('a held Enter in the picker', () => {
   const repeat = async (page: Page, times: number) => { for (let i = 0; i < times; i++) await page.keyboard.down('Enter'); };
 
   test('the Enter that opens the picker leaves no reaction while it is held, and does not toggle a pending one', async ({ page }) => {
-    await page.clock.install();
     const picker = await openOnBoards(page);
     await page.keyboard.press('Escape');
     await expect(picker).toHaveCount(0);
