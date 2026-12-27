@@ -15,9 +15,10 @@
  * that pays nothing is not in the chain. Class balance design, section 6.
  *
  * And the debate outvotes the nods. For a spark that has paid to a Tweener (its `tweener.litTheFuse` tally is above 0, or this stretch's own
- * crossing pays it), the refund standing is `(1 - cushioned)` times the smaller of what the votes standing on the spark cost in shrugs (half a
- * vote's worth for each calm or bored vote, at its weight) and half a vote's worth for each other player with a post in the debate within
- * `debateDays` of the spark. A stretch that the debate is placed in pays, under `tweener.outvoted`, the refund standing at its end less the sum of
+ * crossing pays it), the refund standing is `(1 - cushioned)` times half a vote's worth of the shrugs cancelled: each other player with a post
+ * in the debate within `debateDays` of the spark cancels one vote's worth of the calm and bored votes standing on it, at their weights, those
+ * with the highest multiplier first, and each at its own multiplier, so at one price it is the smaller of the two counts. It is worked in the
+ * hundredths really paid, as the tally is, and handed back over the window's multiplier, which the settlement applies. A stretch that the debate is placed in pays, under `tweener.outvoted`, the refund standing at its end less the sum of
  * what earlier windows paid under that reason (`SparkedDebate.paid`); both reasons are tallied. So the running total is never below 0, and a
  * spark that crossed while another class held the character, or never paid, has no refund to give or take. Once the debate is no longer followed
  * (`input.from` at or past `debateDays` after the spark) the target is held to what was paid, so a nod then is charged as any other and a nod
@@ -75,18 +76,35 @@ function paysAt(debate: SparkedDebate, settings: Settings): number | null {
   return debate.posts.some((p) => p.voice === 0 && p.at <= at) ? null : at;
 }
 
-/** What a vote standing costs in shrugs: half a vote's worth for each calm or bored vote, at its weight. */
-const shrugLoss = (standing: readonly Standing[], settings: Settings) =>
-  standing.reduce((t, v) => t + HALF * settings.vote * (v.calmPositive + v.boredNegative), 0);
+/**
+ * What `voices` votes' worth of the shrugs standing cost, the dearest first: half a vote for each calm or bored vote, at its weight and at its
+ * own multiplier (its ratio times the window's). So the refund never falls because the multiplier did, and a new shrug never lowers it.
+ */
+function shrugsCancelled(standing: readonly Standing[], voices: number, settings: Settings, multiplier: number): number {
+  const shrugs = standing
+    .map((v) => ({ price: (v.ratio ?? 1) * multiplier, size: (v.calmPositive + v.boredNegative) / (v.ratio ?? 1) }))
+    .sort((a, b) => b.price - a.price);
+  let left = voices;
+  let cost = 0;
+  for (const s of shrugs) {
+    const taken = Math.min(left, s.size);
+    left -= taken;
+    cost += taken * s.price;
+  }
+  return HALF * settings.vote * cost;
+}
 
-/** The refund standing at `upTo`, if the spark has paid: whether it has is for the tally and the stretch's own crossing to say, not this. */
-export function refundAt(debate: SparkedDebate, upTo: number, standing: readonly Standing[], settings: Settings): number {
+/**
+ * The refund standing at `upTo`, in hundredths really paid, if the spark has paid: whether it has is for the tally and the stretch's own
+ * crossing to say, not this. `multiplier` is the window's.
+ */
+export function refundAt(debate: SparkedDebate, upTo: number, standing: readonly Standing[], settings: Settings, multiplier = 1): number {
   const voices = new Set(debate.posts.filter((p) => p.voice !== 0 && p.at <= upTo && p.at - debate.at < settings.debateDays * DAY).map((p) => p.voice)).size;
   /* Floored to a whole ledger unit (`settle` rounds each line to a whole unit): a cushion's line rounds up by at most a half, and the floor here
      gives that back, so within one window the cushion, refund and shrugs never sum past the loss. Across windows a cushion rounds up in each,
      and one played after the refund paid recuts the start's standing, so the sum can drift up by a unit a window: #860 asks the owner.
      Tidied first, so 10.499999 of float noise is not 10. */
-  const standingNow = (1 - debate.cushioned) * Math.min(shrugLoss(standing, settings), voices * HALF * settings.vote);
+  const standingNow = (1 - debate.cushioned) * shrugsCancelled(standing, voices, settings, multiplier);
   return Math.floor(Math.round(standingNow * 1e6) / 1e6);
 }
 
@@ -117,6 +135,7 @@ function fuse(input: ClassInput, settings: Settings): Earning[] {
     .filter((x): x is { debate: SparkedDebate; at: number } => x.at !== null && x.at >= input.from && x.at < input.to)
     .sort((x, y) => x.at - y.at || (x.debate.act < y.debate.act ? -1 : x.debate.act > y.debate.act ? 1 : 0));
   const litNow = new Set(lit.map((x) => x.debate.act));
+  const multiplier = input.multiplier ?? 1;
   const outvoted = input.debates
     .filter((d) => d.placed)
     .map((d): Earning => {
@@ -124,12 +143,12 @@ function fuse(input: ClassInput, settings: Settings): Earning[] {
       /* Paid in an earlier window (the tally), or by this stretch's own fuse. A crossing paid by an earlier stretch of this same window is in
          neither, so its refund waits a window and target − paid then catches it up whole. */
       const spent = (d.paid['tweener.litTheFuse'] ?? 0) > 0 || litNow.has(d.act);
-      const standing = spent ? refundAt(d, input.to, d.standing.now, settings) : 0;
+      const standing = spent ? refundAt(d, input.to, d.standing.now, settings, multiplier) : 0;
       // The clamp: a stretch that starts once the debate is no longer followed only takes back. The stretch holding that moment is still followed.
       const target = input.from >= d.at + settings.debateDays * DAY ? Math.min(standing, paid) : standing;
       const inside = d.posts.filter((p) => p.at <= input.to);
       const latest = inside[inside.length - 1]?.at ?? input.to;
-      return { reason: 'tweener.outvoted', amount: target - paid, act: d.act, at: latest >= input.from ? latest : input.to, tally: true };
+      return { reason: 'tweener.outvoted', amount: (target - paid) / multiplier, act: d.act, at: latest >= input.from ? latest : input.to, tally: true };
     })
     .filter((e) => !nothing(e.amount));
   return [
