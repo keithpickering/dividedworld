@@ -394,6 +394,16 @@ describe('placing a popover overlay', () => {
       room = 0;
       expect(shown()).not.toHaveAttribute('data-kb-foot');
     });
+    test('says how wide a scrollbar that takes room of its own is, so the fade at the foot leaves it whole', async () => {
+      let bar = 15;
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(540);
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => 540 - bar);
+      const d = shown();
+      expect(d.style.getPropertyValue('--kb-dialog-scrollbar')).toBe('15px');
+      bar = 0;
+      await replace();
+      expect(d.style.getPropertyValue('--kb-dialog-scrollbar')).toBe('0px');
+    });
     test('is watched for by the size of the part that scrolls, since a capped box keeps its own as a foot comes into it', () => {
       const d = shown();
       /* The placing's own observer, the one that watches the box (the smoke's calm watches its regions' ancestors, the box not among them alone). */
@@ -404,9 +414,12 @@ describe('placing a popover overlay', () => {
       room = 100;
       expect(shown(false)).not.toHaveAttribute('data-kb-foot');
     });
-    test('brings what has focus in the part that scrolls back into view when that part loses room, and only then', async () => {
+    test('brings what has focus in the part that scrolls into view as it opens and when that part loses room, and only then', async () => {
       shown();
-      screen.getByRole('button', { name: 'Fire' }).focus();
+      /* As it opens: focus was given before it was placed, when nothing was cut short. */
+      expect(scrolls).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+      expect(scrolls.mock.contexts).toEqual([screen.getByRole('button', { name: 'Fire' })]);
+      scrolls.mockClear();
       await replace();
       room = 500;
       await replace();

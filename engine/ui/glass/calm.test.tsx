@@ -381,24 +381,22 @@ describe('what stands under a line is never the frame\'s neon', () => {
     expect(declsOf(css, '.kb-glass-dialog-scroll')['clip-path']).toBe('polygon(0 0, calc(100% - var(--kb-cut-in)) 0, 100% var(--kb-cut-in), 100% 100%, var(--kb-cut-in) 100%, 0 calc(100% - var(--kb-cut-in)))');
     expect(declsOf(css, '.kb-float-box > .kb-glass-dialog-bar')['clip-path']).toMatch(/^polygon\(0 0, calc\(100% - var\(--kb-cut-in\)\) 0, 100% var\(--kb-cut-in\),/u);
   });
-  test('a dialog that scrolls inside its box keeps its bottom left corner clear while scrolled short: its scroll edge is straight, above the corner, and its foot is a band at that edge', () => {
+  test('a dialog that scrolls inside its box keeps its bottom left corner clear while scrolled short: its scroll edge is straight, above the corner, and it fades out at that edge', () => {
     const css = sheet('shell.css');
-    /* The foot is the band's, not the scrolling part's: that part keeps no padding under it, or lines scrolled past the band would show in it. */
-    expect(declsOf(css, '.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll')['padding-bottom']).toBe('0');
-    const band = declsOf(css, '.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll > .kb-glass-dialog-body::after');
-    expect(band.position).toBe('sticky');
-    expect(band.bottom).toBe('0');
-    expect(band.height).toBe('var(--kb-dialog-fade)');
+    const part = '.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll';
+    /* The room under the last line is as tall as the fade, so at the scroll's end the fade lies over nothing. */
+    expect(declsOf(css, part)['padding-bottom']).toBe('var(--kb-dialog-fade)');
+    expect(declsOf(css, part)['scroll-padding-bottom']).toBe('var(--kb-dialog-fade)');
     expect(declsOf(css, '.kb-glass-dialog')['--kb-dialog-fade']).toBe('var(--kb-dialog-foot)');
-    expect(band['pointer-events']).toBe('none');
-    expect(band['clip-path']).toBeUndefined();
     /* What scrolls ends at a straight edge one cut above the frame's foot, so no control of it is ever drawn under the bottom left cut, at any scroll position. */
     const scroll = declsOf(css, '.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll');
     expect(scroll['margin-bottom']).toBe('var(--kb-cut)');
     expect(scroll['clip-path']).toBe('polygon(var(--kb-border) calc(var(--kb-border) + 1px), calc(100% - var(--kb-border) - var(--kb-cut-in) + 1px) calc(var(--kb-border) + 1px), calc(100% - var(--kb-border)) calc(var(--kb-border) + var(--kb-cut-in)), calc(100% - var(--kb-border)) 100%, var(--kb-border) 100%)');
-    expect(band.background).toMatch(/^linear-gradient\(to bottom, transparent, var\(--kb-glass-ground\)/u);
-    /* Shown only while more lies below, where the browser can say so; an unscrolled dialog's foot is its smoke, as before. */
-    expect(css).toMatch(/@container scroll-state\(scrollable: bottom\)\s*\{\s*\.kb-glass-dialog\[data-kb-place\] > \.kb-glass-dialog-scroll > \.kb-glass-dialog-body::after\s*\{\s*opacity: 1;/u);
+    /* It fades by a mask, which paints nothing over the frame's glass, and starts below the stuck title row in any box. */
+    expect(scroll['--kb-dialog-fade-from']).toBe('max(var(--kb-dialog-bar-stuck, var(--kb-dialog-bar-stuck-min)), calc(100% - var(--kb-dialog-fade)))');
+    expect(scroll.mask).toMatch(/^linear-gradient\(to bottom, var\(--kb-glass-ground\) var\(--kb-dialog-fade-from\), transparent /u);
+    /* A scrollbar that takes room of its own does not fade with the lines. */
+    expect(scroll.mask).toContain('right / var(--kb-dialog-scrollbar, 0px) 100% no-repeat border-box');
   });
   test('the Vending Machine\'s wallet words stand clear of the panel\'s border on the phone', () => {
     expect(declsOf(read('../vending/vending.css'), ":where(:root[data-kb-layout='phone']) .kb-vending-wallet-in")['padding-inline']).toBe('var(--kb-glass-space-m)');

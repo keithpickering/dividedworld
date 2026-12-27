@@ -531,7 +531,7 @@
   box-sizing: border-box;
   /* The foot: a line or a control in the bottom left corner stands its pad-x from the side, and this from the edge. A dialog that draws at its body's foot (the Lens's fade) stands on it. */
   --kb-dialog-foot: max(var(--kb-dialog-pad-bottom), calc(var(--kb-cut) + var(--kb-dialog-chamfer-clear) - var(--kb-dialog-pad-x)));
-  /* The room under the last line of a part that scrolls in its own box, which its fade takes (below). */
+  /* The room under the last line of a dialog that scrolls inside its box, and the height of the fade there while more lies below (below). */
   --kb-dialog-fade: var(--kb-dialog-foot);
   padding: 0 var(--kb-dialog-pad-x) var(--kb-dialog-foot);
   /*
@@ -606,11 +606,12 @@
 
 /*
  * Its foot, likewise: a dialog that scrolls inside its box and is scrolled short (a popover capped to the room above its post) would show its
- * last lines in the bottom left cut, on the cut's border. So its foot is not the scrolling part's padding but a band at the end of its body,
- * stuck to the scroll edge: while more lies below, the band stands over the lines at the edge, fading them to the ground; scrolled to the end,
- * it is the foot's room under the last line. It shows only while more lies below, where the browser can say so; elsewhere it is always there,
- * which is the safe side. The scrolling part keeps no padding under it: a sticky box stops at its scroller's padding, and lines scrolled past
- * the band would show again in that strip. A control scrolled into view keeps the band's height clear (`scroll-padding-bottom`).
+ * last lines in the bottom left cut, on the cut's border. So what scrolls fades out over its last `--kb-dialog-fade`, by a mask: the frame's own
+ * glass shows through as the lines go, so the fade has no ground of its own to end in an edge, over the frame's foot or the keys that stand
+ * there. The mask is always there. Scrolled to the end, or with nothing to scroll, it lies over the room kept under the last line, which is as
+ * tall and empty. A control scrolled into view keeps the fade's height clear (`scroll-padding-bottom`).
+ * The mask never reaches the stuck title row, however short the box; and a scrollbar that takes room of its own is left whole (the second layer,
+ * as wide as Overlay.tsx says the bar is).
  *
  * The box is capped (Overlay.tsx places it) and never scrolls: it is a column, and its inner part takes the room left and scrolls.
  */
@@ -620,39 +621,18 @@
 }
 
 .kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll {
+  --kb-dialog-fade-from: max(var(--kb-dialog-bar-stuck, var(--kb-dialog-bar-stuck-min)), calc(100% - var(--kb-dialog-fade)));
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  container-type: scroll-state;
-  padding-bottom: 0;
+  padding-bottom: var(--kb-dialog-fade);
   scroll-padding-bottom: var(--kb-dialog-fade);
+  mask:
+    linear-gradient(to bottom, var(--kb-glass-ground) var(--kb-dialog-fade-from), transparent max(var(--kb-dialog-fade-from), calc(100% - 0.4 * var(--kb-dialog-fade)))) border-box,
+    linear-gradient(var(--kb-glass-ground) 0 0) right / var(--kb-dialog-scrollbar, 0px) 100% no-repeat border-box;
   /* It ends where the frame's bottom left cut ends, a straight edge above it: what scrolls clips there and never runs under the cut, at any scroll position. Its own clip keeps the top right cut and drops the bottom left one, which now lies below it, in the frame's foot. It starts along the edge's inner line (base.css draws the edge on the same points), and at the top a pixel under where the stuck bar's ground starts, since the border ends mid-pixel: what has scrolled up under the bar never shows over it, on the edge. */
   margin-bottom: var(--kb-cut);
   clip-path: polygon(var(--kb-border) calc(var(--kb-border) + 1px), calc(100% - var(--kb-border) - var(--kb-cut-in) + 1px) calc(var(--kb-border) + 1px), calc(100% - var(--kb-border)) calc(var(--kb-border) + var(--kb-cut-in)), calc(100% - var(--kb-border)) 100%, var(--kb-border) 100%);
-}
-
-.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll > .kb-glass-dialog-body::after {
-  content: '';
-  display: block;
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  height: var(--kb-dialog-fade);
-  margin: 0 calc(var(--kb-border) - var(--kb-dialog-pad-x));
-  pointer-events: none;
-  background: linear-gradient(to bottom, transparent, var(--kb-glass-ground) 60%);
-}
-
-@supports (container-type: scroll-state) {
-  .kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll > .kb-glass-dialog-body::after {
-    opacity: 0;
-  }
-
-  @container scroll-state(scrollable: bottom) {
-    .kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll > .kb-glass-dialog-body::after {
-      opacity: 1;
-    }
-  }
 }
 
 /*
@@ -660,7 +640,8 @@
  * up little to it. It stands a small step off the frame's foot, and its words start as far in from either side as the cut's rule then asks
  * (from the side plus from the foot is the cut and its clearance), so their corners are off the cut. An
  * empty foot takes no room. With one drawn, what scrolls runs down to it, and the room under its last line is less. Where the foot has given
- * way (`data-kb-foot`, Overlay.tsx) the box is laid as with none, and the foot is left to a screen reader.
+ * way (`data-kb-foot`, Overlay.tsx) the box is laid as with none, and the foot is left to a screen reader; the room is short there, so the fade
+ * is too, and a whole row of the picker's tiles stands clear of it wherever the box has the height for one.
  */
 .kb-glass-dialog-foot {
   position: relative;
@@ -681,6 +662,10 @@
 /* Before it is placed it is measured: as tall here as it will be placed. */
 .kb-glass-dialog:not([data-kb-place]) > .kb-glass-dialog-scroll:has(+ .kb-glass-dialog-foot:not(:empty)) {
   padding-bottom: var(--kb-dialog-fade);
+}
+
+.kb-glass-dialog[data-kb-foot='yield'] > .kb-glass-dialog-scroll {
+  --kb-dialog-fade: var(--kb-glass-space-m);
 }
 
 .kb-glass-dialog[data-kb-foot='yield'] > .kb-glass-dialog-foot {

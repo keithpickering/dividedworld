@@ -324,6 +324,26 @@ async function pixelAt(page: Page, shot: Buffer, x: number, y: number): Promise<
   }, [shot.toString('base64'), x, y] as const);
 }
 
+/** The mean of the three channels over each of `count` rows of pixels, `width` wide, down from (`x`, `y`). */
+async function rowMeans(page: Page, shot: Buffer, x: number, width: number, y: number, count: number): Promise<number[]> {
+  return page.evaluate(async ([b64, left, w, top, n]) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    return Array.from({ length: n }, (_, i) => {
+      const d = g.getImageData(left, top + i, w, 1).data;
+      let sum = 0;
+      for (let p = 0; p < d.length; p += 4) sum += d[p]! + d[p + 1]! + d[p + 2]!;
+      return sum / (w * 3);
+    });
+  }, [shot.toString('base64'), x, width, y, count] as const);
+}
+
 /*
  * The sticky menu bar is opaque while a dialog dims it: the page scrolls under it, and what scrolls there must never read through.
  * A white sheet is laid under the bar (below its layer), the page scrolled so that it lies there, and a pixel of the bar that carries
@@ -412,7 +432,7 @@ for (const [label, viewport] of VIEWPORTS) {
 }
 
 /*
- * A dialog that scrolls in its own box fades what lies below at its foot (shell.css, the body's `::after`; the Lens's own fade). The fade ends
+ * A dialog that scrolls in its own box fades what lies below at its foot (shell.css's mask on what scrolls; the Lens's own fade). The fade ends
  * where what scrolls is cut: short of it, the lines scrolled past show again under it. A red sheet runs through the body and the rows of pixels
  * just over the edge are read across the middle of it: none is the sheet. The picker is read with its control hints' foot and, on a touch
  * device, without.
@@ -453,6 +473,31 @@ for (const [label, options] of [
         }
         expect(bad).toEqual([]);
       });
+
+      /* With nothing in what scrolls, the fade has nothing to fade: the glass runs on through it and past the scroll edge, with no band or line. */
+      if (s !== LENS) {
+        test(`${s.name}: it leaves no edge of its own`, async ({ page }) => {
+          await setTextSize(page, 100);
+          await open(page, s);
+          await page.getByRole('button', { name: 'Got it' }).click({ timeout: 1000 }).catch(() => {});
+          const at = await page.evaluate(async () => {
+            const box = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
+            const scroller = box.querySelector<HTMLElement>(':scope > .kb-glass-dialog-scroll')!;
+            const body = scroller.querySelector<HTMLElement>(':scope > .kb-glass-dialog-body')!;
+            for (const el of [...body.children, ...box.querySelectorAll(':scope > .kb-glass-dialog-foot > *')]) (el as HTMLElement).style.visibility = 'hidden';
+            const tall = document.createElement('div');
+            tall.style.cssText = 'height:3000px';
+            body.append(tall);
+            await new Promise((r) => setTimeout(r, 500));
+            const r = scroller.getBoundingClientRect();
+            return { left: r.left, width: r.width, bottom: r.bottom, fade: parseFloat(getComputedStyle(scroller).scrollPaddingBottom) };
+          });
+          const from = Math.floor(at.bottom - at.fade) - 4;
+          const rows = await rowMeans(page, await page.screenshot(), Math.round(at.left + at.width * 0.2), Math.round(at.width * 0.6), from, Math.ceil(at.bottom) + 4 - from);
+          const steps = rows.map((v, i) => Math.abs(v - rows[Math.max(0, i - 3)]!));
+          expect(Math.max(...steps), `rows ${rows.map((v) => v.toFixed(1)).join(' ')}`).toBeLessThan(1.5);
+        });
+      }
 
       /* The title row's ground starts one border down, on the edge's inner line: what has scrolled up under it is cut there too, and never shows on the frame's edge. */
       test(`${s.name}: nothing shows over its title row`, async ({ page }) => {

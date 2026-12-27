@@ -197,8 +197,8 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
     if (!anchor || !el || !present) return;
     let last: Placed | null = null;
     let frame: number | null = null;
-    /* The height of the part that scrolls, as last placed. */
-    let room = 0;
+    /* The height of the part that scrolls, as last placed; before the first placement nothing has cut it short. */
+    let room = Infinity;
     const now = () => {
       frame = null;
       const target = anchor.current;
@@ -210,8 +210,10 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
       el.setAttribute('data-kb-place', at);
       yieldFoot(el);
       if (part) {
+        /* What a scrollbar takes of the box's width, which the fade at its foot leaves whole (shell.css). */
+        el.style.setProperty('--kb-dialog-scrollbar', `${part.offsetWidth - part.clientWidth}px`);
         part.scrollTop = scrolled;
-        /* Less room than before (a foot come under it, a smaller window): what has focus in it is brought back into view. */
+        /* Less room than before (as it opens, focus having come before the placing; a foot come under it; a smaller window): what has focus in it is brought into view. */
         const focused = document.activeElement;
         if (part.clientHeight < room && focused instanceof HTMLElement && focused !== part && part.contains(focused)) focused.scrollIntoView?.({ block: 'nearest' });
         room = part.clientHeight;

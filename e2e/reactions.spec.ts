@@ -1,8 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /* The picker on post #42 of the boards fixture, in the whole app: the post stands near the window's middle, so its room is short and the picker scrolls. */
-async function openOnBoards(page: Page) {
+async function openOnBoards(page: Page, textSize = 100) {
   await page.goto('/?fixture=boards&moment=03-react');
+  await page.locator('#post-42').waitFor();
+  /* The fixture has no account to set it on, so the text's size is set where the setting puts it (engine/ui/appearance.ts). */
+  await page.evaluate((t) => { document.documentElement.setAttribute('data-kb-text-size', String(t)); }, textSize);
   await page.locator('#post-42').getByRole('button', { name: 'React', exact: true }).click();
   const picker = page.getByRole('dialog', { name: /^React to / });
   await expect(picker).toHaveAttribute('data-kb-place', /./u);
@@ -14,12 +17,12 @@ async function openOnBoards(page: Page) {
 
 /*
  * What stands wrong with the focused kind, or nothing: it must lie whole under the stuck title row and, while more lies below, over the fade at
- * the scroller's foot (engine/ui/glass/shell.css, the body's `::after`, whose height is read here).
+ * the scroller's foot (engine/ui/glass/shell.css, whose height is the scroller's `scroll-padding-bottom`).
  */
 const covered = (kind: Element) => {
   const scroller = kind.closest<HTMLElement>('.kb-glass-dialog-scroll')!;
   const [k, s, bar] = [kind.getBoundingClientRect(), scroller.getBoundingClientRect(), scroller.querySelector('.kb-glass-dialog-bar')!.getBoundingClientRect()];
-  const fade = scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1 ? parseFloat(getComputedStyle(scroller.querySelector('.kb-glass-dialog-body')!, '::after').height) : 0;
+  const fade = scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1 ? parseFloat(getComputedStyle(scroller).scrollPaddingBottom) : 0;
   const name = kind.getAttribute('data-kb-reaction');
   if (k.top < Math.max(bar.bottom, s.top) - 0.5) return `${name} under the title row by ${Math.max(bar.bottom, s.top) - k.top}px`;
   if (k.bottom > s.bottom - fade + 0.5) return `${name} under the fade by ${k.bottom - (s.bottom - fade)}px`;
@@ -86,6 +89,19 @@ for (const viewport of [{ width: 900, height: 1200 }, { width: 1440, height: 900
     });
   });
 }
+
+/* The menu opens with its first reaction focused: larger text and a short window put it far down the menu, and it is brought into view (#2692). */
+test.describe('the focused reaction as the menu opens', () => {
+  for (const [width, height, textSize] of [[1280, 720, 150], [1440, 700, 150], [1920, 1080, 200], [390, 664, 200], [1440, 600, 100], [1440, 600, 150], [768, 600, 150]] as const) {
+    test(`${width}×${height}, text ${textSize}%: it stands whole between the title row and the fade`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const picker = await openOnBoards(page, textSize);
+      const kind = picker.locator('.kb-picker-kind:focus');
+      await expect(kind).toHaveCount(1);
+      await expect.poll(() => kind.evaluate(covered)).toBeNull();
+    });
+  }
+});
 
 /* A phone held sideways has room for barely a title and a row: there the hints give their room back to the reactions (#2689 is the room itself). */
 test.describe('a very short room', () => {
