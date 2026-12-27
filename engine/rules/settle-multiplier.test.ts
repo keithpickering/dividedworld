@@ -181,6 +181,16 @@ test('an author back from the Pound twice moves a vote at the first multiplier i
   assert.deepEqual(rs.map((r) => amounts(r, 's2')), [{ 'card.skim': 10 }, {}, { 'card.skim': -3 }, { 'card.skim': -2 }]);
 });
 
+test('a card whose first counted reaction no window settled moves the vote at the multiplier of the window that first paid the card', () => {
+  /* w played the skim and x then held its mask through the first window, so what x left then is no vote its card was paid. x's next reaction fell in a day no
+     window settled, and the third day's window is the first to pay the card, at 3. */
+  const k = mask('k', 's', 'mute', { before: [{ player: 'w', until: W1.from + 2 * H }, { player: 'x', until: W2.from }] });
+  const skim = post('sk', 'k', W1.from, { kind: 'card', card: 'halfskim', target: 'p', quadrant: 'excitedPositive', ends: W4.to });
+  const rs = chain([[W1, 2], [W3, 3], [W4, 0.5]], { characters: [...cast('mute'), k], acts: [P, skim], unsettled: [{ from: null, to: W1.from }, { from: W2.from, to: W2.to }],
+    reactions: [by('x', 'p', W1.from + 3 * H), by('x', 'p', W2.from + H, 'heart'), by('x', 'p', W3.from + H), by('x', 'p', W4.from + H, 'zzz')] });
+  assert.deepEqual(rs.map((r) => amounts(r, 'k')), [{}, { 'card.skim': 15 }, { 'card.skim': -5 }]);
+});
+
 /** A repeatable sequence of numbers in [0, 1). */
 function rng(seed: number) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const KINDS = ['fire', 'tomato', 'tea', 'zzz'];
@@ -233,6 +243,19 @@ test('the rows\' order changes nothing at any multiplier', () => {
   }
 });
 
+test('a class is handed two votes that come to the same amount at different multipliers in one order, whatever order the rows came in', () => {
+  const seen: unknown[] = [];
+  const spy: ClassRules = { key: 'spy', name: 'Spy', earn: (i) => { seen.push(i.standings); return []; } };
+  const world = { ...instance, classes: [...instance.classes, spy] } as Instance;
+  /* A whole vote first paid at 1 and half a vote first paid at 2 are both 1 in a window at 1. */
+  const hype = { excitedPositive: 1, excitedNegative: 0, calmPositive: 0, boredNegative: 0 };
+  const paid = [{ player: 'x', act: 'p', weight: 1, shares: hype }, { player: 'y', act: 'p', weight: 0.5, shares: hype }];
+  const reactions = [by('x', 'p', W1.from + H), by('y', 'p', W2.from + H), by('z', 'p', W3.from + H)];
+  for (const rows of [paid, [...paid].reverse()]) settle({ window: W3, characters: cast('spy'), acts: [P], reactions, paid: rows, multipliers: [{ from: W2.from, to: W2.to, multiplier: 2 }] }, world);
+  assert.deepEqual((seen[0] as { before: unknown }[])[0]!.before, [{ ...hype }, { ...hype, ratio: 2 }]);
+  assert.deepEqual(seen[1], seen[0]);
+});
+
 test('a multiplier that is no number above 0 is refused', () => {
   const input = { window: W2, characters: cast('fan'), acts: [P], reactions: [by('x', 'p', W2.from + H)] };
   for (const bad of [0, -1, NaN, Infinity]) {
@@ -258,13 +281,13 @@ test('the estimate and the shares are the same whether the open window\'s reacti
 
 /* ---- a busy post ---- */
 
-test('a post 20,000 players move their votes on, over 2,000 earlier multipliers, settles in the time the plain one takes', () => {
-  const players = 20_000, spans = 2_000;
+test('a post 20,000 players move their votes on, over 60,000 earlier multipliers, settles in the time the plain one takes', () => {
+  const players = 20_000, spans = 60_000;
   const characters = [mask('author', 'pa', 'each'), ...Array.from({ length: players }, (_, i) => mask(`c${i}`, `p${i}`))];
   const multipliers = Array.from({ length: spans }, (_, i) => ({ from: i * H, to: (i + 1) * H, multiplier: 2 }));
   const from = spans * H;
   const reactions: InputReaction[] = Array.from({ length: players }, (_, i) => [
-    { act: 'hot', player: `p${i}`, character: `c${i}`, kind: 'fire', at: (i % spans) * H + 1 },
+    { act: 'hot', player: `p${i}`, character: `c${i}`, kind: 'fire', at: i * (spans / players) * H + 1 },
     { act: 'hot', player: `p${i}`, character: `c${i}`, kind: 'zzz', at: from + i },
   ]).flat();
   const paid = Array.from({ length: players }, (_, i) => ({ player: `p${i}`, act: 'hot', weight: 1, shares: { excitedPositive: 1, excitedNegative: 0, calmPositive: 0, boredNegative: 0 } }));
