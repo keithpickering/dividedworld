@@ -57,7 +57,7 @@ export interface OverlayProps {
   readonly label?: string;
   /** The id of what describes the dialog (the picker's count of what is left). */
   readonly describedBy?: string | undefined;
-  /** Stands at the frame's foot, under what scrolls and outside it: in view wherever the body is scrolled. One that renders nothing takes no room. */
+  /** Stands at the frame's foot, under what scrolls and outside it: in view wherever the body of an anchored overlay is scrolled (one with no anchor scrolls whole, its foot with it). One that renders nothing takes no room. */
   readonly foot?: ReactNode;
   /** Set in the bar after the title. */
   readonly aside?: ReactNode;
@@ -211,7 +211,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
       yieldFoot(el);
       if (part) {
         part.scrollTop = scrolled;
-        /* Less room than before (a foot come under it): what has focus in it is brought back into view. */
+        /* Less room than before (a foot come under it, a smaller window): what has focus in it is brought back into view. */
         const focused = document.activeElement;
         if (part.clientHeight < room && focused instanceof HTMLElement && focused !== part && part.contains(focused)) focused.scrollIntoView?.({ block: 'nearest' });
         room = part.clientHeight;
