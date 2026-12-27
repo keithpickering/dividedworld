@@ -9,9 +9,9 @@
 --
 -- What it deletes: a finished run (succeeded or failed) of a kayfabb- job, over 7 days old, for which this same run of the prune has read a later run of the same job, later by runid and by start both. A run is never
 -- deleted for want of finding one, so whatever the search below misses is kept, and the latest by either order always stays. The later run is looked for in the window itself, then in the newest 500 runs (over an
--- hour of them: every job that runs often), then, for a job in neither, around its last good run's time in job_runs, found by halving the runids. That time is only where to look: the run itself must be there.
--- A job not among the newest runs, whose last good run is none or is itself over a week back (the runids around it may be pruned, and the halving then loses its way), can keep some old runs until it runs well again:
--- a set amount that no longer grows, since a job that still runs often is among the newest.
+-- hour of them: every job that runs often), then, for a job in neither, at two times, each found by halving the runids: from a quarter hour before its last good run in job_runs (a function records at its end), and
+-- from a quarter hour before the old run's own time of day and week, brought into the last 7 days, which nothing prunes (a daily or weekly job that keeps failing). Those times are only where to look: the run itself
+-- must be there. What is left kept is a few old runs of a job that is not among the newest, has no good run this week, and changed its hour or stopped; it goes once the job runs well, or a week at the new hour.
 --
 -- How old a run is: the later of its start and its end, so a long run is dated by when it finished. One with neither (it never started) is dated by the window: a run with a higher runid that began over 7 days ago was
 -- recorded after it. Otherwise it stays. A run still going has another status and is never taken, whatever its times.
@@ -32,6 +32,7 @@ declare
   end_tid tid;
   old record;
   ok_at timestamptz;
+  seek timestamptz;
   lo bigint;
   hi bigint;
   mid bigint;
@@ -67,24 +68,24 @@ begin
     where j.jobname like 'kayfabb-%'
     group by j.jobid, j.jobname, l.runid, l.start_time
   loop
-    -- Nothing read so far is later than every old run here: look where the job last ran well.
-    if old.later_run is null or old.later_run <= old.top_run or old.later_start <= old.top_start then
-      select r.last_ok_at into ok_at from job_runs r where r.job = old.jobname;
-      if ok_at is not null then
-        -- The first runid that began no earlier than 15 minutes before it (a function records at its end). A probe reads at most 64 runids, so a stretch already pruned costs no more than any other.
-        lo := 0; hi := old.newest_run + 1;
-        while hi - lo > 1 loop
-          mid := (lo + hi) / 2;
-          select d.start_time into began from cron.job_run_details d where d.runid >= mid and d.runid < mid + 64 and d.start_time is not null order by d.runid limit 1;
-          if began >= ok_at - interval '15 minutes' then hi := mid; else lo := mid; end if;
-        end loop;
-        select d.runid, d.start_time into later from cron.job_run_details d
-          where d.runid >= lo and d.runid < lo + 500 and d.jobid = old.jobid and d.start_time is not null order by d.start_time desc, d.runid desc limit 1;
-        if later.runid is not null and (old.later_start is null or later.start_time > old.later_start) then
-          old.later_run := later.runid; old.later_start := later.start_time;
-        end if;
+    -- Nothing read so far is later than every old run here: look where the job last ran well, then where it would have run this week.
+    select r.last_ok_at into ok_at from job_runs r where r.job = old.jobname;
+    foreach seek in array array[ok_at - interval '15 minutes', old.top_start + interval '7 days' * floor(extract(epoch from now() - old.top_start) / 604800) - interval '15 minutes'] loop
+      exit when old.later_run > old.top_run and old.later_start > old.top_start;
+      continue when seek is null;
+      -- The first runid that began no earlier than that. A probe reads at most 64 runids, so a stretch already pruned costs no more than any other.
+      lo := 0; hi := old.newest_run + 1;
+      while hi - lo > 1 loop
+        mid := (lo + hi) / 2;
+        select d.start_time into began from cron.job_run_details d where d.runid >= mid and d.runid < mid + 64 and d.start_time is not null order by d.runid limit 1;
+        if began >= seek then hi := mid; else lo := mid; end if;
+      end loop;
+      select d.runid, d.start_time into later from cron.job_run_details d
+        where d.runid >= lo and d.runid < lo + 500 and d.jobid = old.jobid and d.start_time is not null order by d.start_time desc, d.runid desc limit 1;
+      if later.runid is not null and (old.later_start is null or later.start_time > old.later_start) then
+        old.later_run := later.runid; old.later_start := later.start_time;
       end if;
-    end if;
+    end loop;
     delete from cron.job_run_details d
       where d.ctid = any (old.places) and d.runid = any (old.runs) and d.jobid = old.jobid
         and d.runid < old.later_run and (d.start_time is null or d.start_time < old.later_start);

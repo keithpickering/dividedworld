@@ -10,6 +10,18 @@
 -- 4. On about 400,000 rows, as on a small table, one run touches a bounded number of pages and never scans the table in sequence.
 -- 5. The backlog drains: the runs of under two days leave no old run but the latest of each job, with every row of the week, every other program's row and every job's latest kept.
 
+-- ---- 3, a lock held: first, while this transaction holds nothing on the table itself ----
+do $$
+declare began timestamptz := clock_timestamp();
+begin
+  perform extensions.dblink_connect('holder', current_setting('kayfabb.scratch_url'));
+  perform extensions.dblink_exec('holder', 'begin; lock table cron.job_run_details in access exclusive mode');
+  if prune_job_history(0) is not null then raise exception 'a held lock did not answer null'; end if;
+  if clock_timestamp() - began > interval '10 seconds' then raise exception 'the prune waited % on a lock', clock_timestamp() - began; end if;
+  perform extensions.dblink_exec('holder', 'rollback');
+  perform extensions.dblink_disconnect('holder');
+end $$;
+
 create function pg_temp.job(name text) returns bigint language sql as $$ select jobid from cron.job where jobname = name $$;
 
 create function pg_temp.ran(job bigint, note text, began timestamptz, ended timestamptz, status text default 'succeeded') returns void language sql as $$
@@ -128,7 +140,7 @@ begin
 end $$;
 
 -- ---- 4 and 5. The bound at both sizes, and the drain ----
--- A deployed history: a run every nine seconds or so for 42 days, about eight rows to a page, by minute jobs, an hourly one, three daily ones (one last run 20 days ago), a weekly one and another program's.
+-- A deployed history: a run every nine seconds or so for 42 days, about eight rows to a page, by minute jobs, an hourly one, three daily ones (one last run 20 days ago, two that keep failing), a weekly one and another program's.
 create function pg_temp.history(total integer) returns void language plpgsql as $$
 declare id bigint[]; mark timestamptz := now();
 begin
@@ -145,6 +157,9 @@ begin
   -- Each job's last good run is recorded a little after pg_cron started it, as a function's is.
   delete from job_runs where true;
   insert into job_runs (job, last_ok_at) select j.jobname, max(d.start_time) + interval '3 minutes' from cron.job_run_details d join cron.job j on j.jobid = d.jobid where j.jobname like 'kayfabb-%' group by 1;
+  -- Two daily jobs that no longer run well: one has never recorded a good run, and one's was a month ago. pg_cron starts them still.
+  delete from job_runs where job = 'kayfabb-requests';
+  update job_runs set last_ok_at = now() - interval '30 days' where job = 'kayfabb-settle';
 end $$;
 
 do $$
