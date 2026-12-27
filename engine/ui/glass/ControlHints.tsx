@@ -105,8 +105,8 @@ function Key({ drawn, held }: { readonly drawn: HintKey; readonly held: Held }) 
     return (
       <span className="kb-key kb-key-enter" data-kb-key="Enter" data-kb-down={held.has('Enter') || undefined}>
         {/* The notched shape, inset by half its line; the line keeps its width however large the key is drawn. */}
-        <svg className="kb-key-outline" viewBox="0 0 64 55">
-          <path d="M.75.75H63.25V54.25H13.55V24.55H.75Z" vectorEffect="non-scaling-stroke" />
+        <svg className="kb-key-outline" viewBox="0 0 74 55">
+          <path d="M.75.75H73.25V54.25H15.55V24.55H.75Z" vectorEffect="non-scaling-stroke" />
         </svg>
         <span className="kb-key-enter-word"><span className="kb-key-word">Enter</span></span>
         <svg className="kb-key-return" viewBox="0 0 30 12">
