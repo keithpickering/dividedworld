@@ -328,5 +328,5 @@ begin
     execute 'explain (format json) ' || read.q into plan;
     perform pg_temp.expect(plan like '%"' || read.idx || '"%', format('%s is not used: %s', read.idx, plan));
   end loop;
-  perform pg_temp.expect(to_regclass('public.acts_fall_for') is null, 'acts_fall_for is still there');
+  perform pg_temp.expect(to_regclass('public.acts_fall_for') is null, 'acts_fall_for is still there (0686 drops it)');
 end $$;

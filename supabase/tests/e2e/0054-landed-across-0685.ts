@@ -2,7 +2,8 @@
  * 0685_landed.sql fills `landed` from an instance that already holds rows of every kind, and catches up what is written while it runs (docs/plans/2026-12-27-log-page-reads-plan.md, Task 1).
  * On a database built from the migrations before 0685, the test instance's fixtures and rows of all 14 kinds are written. Then the migration is applied as a deploy applies it, but held before it asks for
  * its write locks: one play is written and committed during the first fill, and another is in flight when the locks are asked for (the migration waits for it). After the commit: every kind has a row,
- * both plays have theirs, and landed_drift() answers nothing.
+ * both plays have theirs, and landed_drift() answers nothing. Then 0686 drops the index 0685 replaced: it tries again behind a long read, letting others through between tries,
+ * and gives up in the end. A second test: a settlement or a seed in flight when 0685 asks for its locks, and both it and the migration finish.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -128,8 +129,81 @@ test('0685 fills landed from the rows an instance holds, and catches up what is 
     assert.equal(psqlOn(old.url, 'select coalesce(jsonb_agg(to_jsonb(d)), \'[]\') from landed_drift() d'), '[]');
     assert.deepEqual(JSON.parse(psqlOn(old.url, 'select jsonb_agg(distinct what order by what) from landed')), KINDS.slice().sort());
     assert.equal(psqlOn(old.url, `select count(*) from landed l join acts k on k.id::text = l.ref join threads t on t.id = k.thread where l.what = 'play' and t.title in ('lx-during', 'lx-flight')`), '2');
-    assert.equal(psqlOn(old.url, "select to_regclass('public.acts_fall_for') is null"), 't');
+
+    // 0685 leaves the index it replaces, for 0686.
+    const there = "select to_regclass('public.acts_fall_for') is not null";
+    assert.equal(psqlOn(old.url, there), 't');
+    const drop = old.remaining[1]!;
+    assert.match(drop, /acts_fall_for/);
+
+    // A statement_timeout of the role's, shorter than the wait below: the loop is not cut by it.
+    psqlOn(old.url, "do $d$ begin execute format('alter database %I set statement_timeout = %L', current_database(), '3s'); end $d$;");
+
+    // A read that outlasts several tries.
+    const reader = held(old.url);
+    reader.send('begin;\nselect count(*) from acts;');
+    await reader.settled();
+    const dropping = held(old.url);
+    dropping.send(drop);
+    try {
+      await new Promise((r) => setTimeout(r, 3500));
+      // Between tries the drop is out of the queue, so another reader gets through while the first still holds its lock.
+      for (let i = 0; i < 3; i++) psqlOn(old.url, "set statement_timeout = '8s';\nselect count(*) from acts;");
+      await new Promise((r) => setTimeout(r, 3500));
+      assert.equal(psqlOn(old.url, there), 't');
+    } finally {
+      // Ended whatever happened, or the reader's lock would outlive a failure.
+      reader.send('commit;');
+      await reader.close();
+    }
+    await dropping.close();
+    assert.equal(psqlOn(old.url, there), 'f');
+    // Safe to run again, and neither setting is left changed for the next file on the connection.
+    const settings = 'show statement_timeout;\nshow lock_timeout;';
+    assert.equal(psqlOn(old.url, `${drop}\n${settings}`), psqlOn(old.url, settings));
+
+    // A read that never ends: the file gives up and says why. Its two minutes are cut to five seconds in this copy of the text, so the migration holds no knob for a test.
+    const brief = drop.replace("interval '2 minutes'", "interval '5 seconds'");
+    assert.notEqual(brief, drop, 'the file bounds its tries at two minutes');
+    psqlOn(old.url, 'create index acts_fall_for on public.acts (id);');
+    const stuck = held(old.url);
+    stuck.send('begin;\nselect count(*) from acts;');
+    await stuck.settled();
+    try {
+      assert.throws(() => psqlOn(old.url, brief), /lock timeout/);
+      assert.equal(psqlOn(old.url, there), 't');
+    } finally {
+      stuck.send('commit;');
+      await stuck.close();
+    }
   } finally {
     old.drop();
   }
 });
+
+// The two writers that write a locked table before acts, each as far as the lock order goes: its own advisory lock, a write of that table, and, once the migration is waiting, a write of acts.
+for (const [writer, table] of [['apply_settlement', 'scored_as'], ['seed_instance', 'trophy_kinds']] as const) {
+  test(`0685 and a ${writer} in flight both finish`, async () => {
+    const old = databaseBefore('0685', writer);
+    try {
+      const other = held(old.url);
+      other.send(`begin;\nselect pg_advisory_xact_lock(hashtext('kayfabb.${writer}'));\ndelete from ${table} where false;`);
+      await other.settled();
+      const m = held(old.url);
+      m.send(old.remaining[0]!);
+      for (let i = 0; psqlOn(old.url, "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'") === '0'; i++) {
+        assert.ok(i < 2400, 'the migration never waited for the writer in flight');
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      // Past deadlock_timeout, so that a cycle would abort the writer, the worse of the two.
+      await new Promise((r) => setTimeout(r, 1500));
+      other.send('delete from acts where false;\ncommit;');
+      // Both ended before either is judged: a session left open would hold the test past a failure.
+      const ended = await Promise.allSettled([other.close(), m.close()]);
+      assert.deepEqual(ended.map((e) => (e.status === 'rejected' ? String(e.reason.message).match(/ERROR:.*/)?.[0] : 'finished')), ['finished', 'finished']);
+      assert.equal(psqlOn(old.url, "select to_regclass('public.landed') is not null"), 't');
+    } finally {
+      old.drop();
+    }
+  });
+}

@@ -21,9 +21,13 @@
 -- Cost at a busy instance's scale: a write of one of these kinds refreshes at most a few names, each a handful of index probes; a post, a reaction or a ballot runs no trigger of this file (a WHEN clause). A belt's award or
 -- reversal refreshes the awards of that belt at or after it, normally itself.
 --
--- The migration on a live, slow server, in one transaction: the table and functions; the first fill (reads only, so players write on; it takes the cold reads); then `share row exclusive` on the trigger tables, acts first (the
--- writers take it first), so reads go on and writes wait; the triggers; a catch-up of what was written during the fill (READ COMMITTED: each statement sees every commit up to the lock); the indexes; and last the old
--- acts_fall_for's drop, in a transaction of its own after the commit (see there).
+-- The migration on a live, slow server, in one transaction: the table and functions; the first fill (reads only, so players write on; it takes the cold reads); then `share row exclusive` on the trigger tables, acts first, so
+-- reads go on and writes wait; the triggers; a catch-up of what was written during the fill (READ COMMITTED: each statement sees every commit up to the lock); and last the indexes. acts_fall_for, which one of them replaces, is
+-- dropped by 0686, in a file of its own.
+--
+-- The lock order. Almost every writer writes acts before any other table locked here, so this waits at acts holding nothing such a writer wants. Two do not: apply_settlement (scored_as, then duel_results, and only then any
+-- Act) and seed_instance (card_ledger and trophy_kinds, then an Act where it benches the seated Boss), and either would deadlock with the table locks in any order that serves the rest. Each takes an advisory lock before it
+-- writes, so this takes both of those first: one in flight is waited for while this holds nothing it wants, and one that starts later waits for the commit.
 
 begin;
 set local statement_timeout = 0;
@@ -266,7 +270,10 @@ analyze public.landed;
 
 -- ---- 6. the triggers ----
 
--- No write until the triggers are in and caught up: reads go on. acts first, as the writers take it first.
+-- The seed's and the settlement's own locks first, neither of which takes the other's (the header's lock order).
+select pg_advisory_xact_lock(hashtext('kayfabb.seed_instance'));
+select pg_advisory_xact_lock(hashtext('kayfabb.apply_settlement'));
+-- No write until the triggers are in and caught up: reads go on. acts first.
 lock table public.acts, public.play_reach, public.card_texts, public.effect_state, public.card_ledger, public.thread_departures, public.duel_results, public.scored_as, public.trophy_awards,
   public.trophy_reversals, public.trophy_kinds in share row exclusive mode;
 
@@ -482,13 +489,7 @@ create index card_ledger_line on public.card_ledger (account, at desc, id desc) 
 create index face_down_line on public.face_down (account, ends_at desc);
 create index acts_ballot_line on public.acts ("character", created_at desc, id desc) where kind = 'ballot';
 create index acts_appeal_line on public.acts ("character", created_at desc, id desc) where kind = 'appeal';
--- In place of acts_fall_for (0361), with its predicate and the falls of one character in time order.
+-- In place of acts_fall_for (0361, dropped by 0686), with its predicate and the falls of one character in time order.
 create index acts_fall_for_at on public.acts ((payload ->> 'fall_for'), created_at desc) where kind = 'infraction' and payload ? 'fall_for';
 
-commit;
-
--- acts_fall_for goes in a transaction of its own. Dropping it takes access exclusive on acts, and asking for that while holding the locks above would deadlock with any writer that had read acts and was waiting to write it,
--- failing the migration. Asked alone, it only waits its turn behind the reads in flight.
-begin;
-drop index public.acts_fall_for;
 commit;
