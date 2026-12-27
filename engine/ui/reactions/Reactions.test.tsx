@@ -586,6 +586,13 @@ describe('the picker', () => {
       expect(await press('ArrowLeft', 'ArrowLeft')).toBe('e2');
     });
 
+    test('a held arrow moves once for each repeat', async () => {
+      await openBig();
+      await waitFor(() => expect(on()).toBe('e1'));
+      expect(await press('ArrowRight>3/')).toBe('p2');
+      expect(await press('ArrowDown>3/')).toBe('c4');
+    });
+
     test('Up and Down go along a column of the whole grid, across into the quadrant below and above', async () => {
       await openBig();
       await waitFor(() => expect(on()).toBe('e1'));
@@ -2162,11 +2169,10 @@ describe('a held Enter in the picker', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
-  test('Space, a click with no key and a held arrow are as they were', async () => {
+  test('Space and a click with no key are as they were', async () => {
     const { pending } = await row();
     await userEvent.keyboard('{Enter}');
-    await userEvent.keyboard('{End}{ArrowUp}{ArrowLeft>3/}');
-    expect(within(picker()).getByRole('button', { name: 'Tomato, Heat' })).toHaveFocus();
+    await waitFor(() => expect(within(picker()).getByRole('button', { name: 'Tomato, Heat' })).toHaveFocus());
     fireEvent.click(within(picker()).getByRole('button', { name: /^Tea, Calm/u }));
     expect(pending()).toEqual([]);
     await userEvent.keyboard('[Space]');
