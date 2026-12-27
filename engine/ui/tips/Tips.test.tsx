@@ -255,7 +255,7 @@ describe('the spotlight', () => {
     spy.mockRestore();
   });
 
-  /* A sheet that grows moves its target without the target changing size or the page scrolling (the React picker when the control hints appear
+  /* An overlay that grows moves its target without the target changing size or the page scrolling (the React picker when the control hints appear
      under a tablet's first arrow press): the overlay says it has placed itself again (FIELD_PLACED), and the ring follows. */
   test('follows the target when the overlay holding it places itself again', async () => {
     const fake = signedIn();

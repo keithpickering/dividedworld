@@ -151,6 +151,7 @@ test.describe('a touch device with a keyboard', () => {
     await expect(picker.locator('.kb-control-hints')).toHaveCount(0);
     await page.keyboard.press('ArrowLeft');
     await expect(picker.locator('.kb-control-hints')).toHaveCount(1);
+    await expect(picker.locator('.kb-picker-kind').last()).not.toBeFocused();
     await expect.poll(() => picker.locator('.kb-picker-kind:focus').evaluate(wholeInScroll)).toBe(true);
   });
 });
