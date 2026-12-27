@@ -49,4 +49,5 @@ to a character for a while; patrols, changing rules and the warn bar; talking a 
 
 - **Join now:** registration is by invite, and an invite opens one account. A stranger who presses it cannot get in until an
   admin opens registration.
-- **Strategy Guide and Card Guide:** both show a signed-out reader only "The board is for players. Sign in to read it."
+- **Strategy Guide and Card Guide:** both showed a signed-out reader only "The board is for players. Sign in to read it." The
+  owner had them opened the same day (issue #2731), on the same branch as this post.

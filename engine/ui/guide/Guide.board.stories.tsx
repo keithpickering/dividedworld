@@ -12,7 +12,7 @@ import { Page } from '../glass/Page.tsx';
 import type { World } from '../story.tsx';
 import { Guide } from './Guide.tsx';
 
-/** A signed-in player: the guide is the board's, and a signed-out visitor sees the sign-in prompt in its place. */
+/** A signed-in player, as the board is: the menu bar has its tabs. A signed-out visitor reads the same guide under a bar with Back alone. */
 const player: World = (fake) => { fake.signInAs(fake.seed.account('player')); };
 
 /** `systemEnabled` lays the instance's switch over the live settings, so the guide's conditional passages show as they do with the staff on or off. */
