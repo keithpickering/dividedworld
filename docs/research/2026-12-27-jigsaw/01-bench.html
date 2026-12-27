@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<!--
+  Record, written 2026-12-27. The jigsaw bench: the first mockup of a design session with the owner for a card that cuts a post, its other
+  effects included, into a jigsaw each reader puts back together. It tries two ways to move the pieces: swapping them in a full grid, and
+  dragging loose ones that click in near their place. Every piece is a live copy of the whole post seen through its own hole, as Tune It
+  Out's screen is a live copy of the row, and each of the post's canvases is drawn into each piece's copy, cropped to it.
+  A bench is a reference for feel, never code to copy. A standalone page: open it in a browser.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jigsaw card bench</title>
+<meta name="claude:search" content="A playable bench for a forum-game card that cuts a message-board post into a jigsaw puzzle. Swap pieces in a grid or drag loose ones, change the piece count, the post and its width, and compare your times. Styled as a 2003 message board in Verdana.">
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#fff, #000); --ink: light-dark(#000, #f2f2f2); --muted: light-dark(#555, #b4b4b4); --head: light-dark(#d3ebf8, #16303f); --cell: light-dark(#eef6fb, #101c24); --rule: light-dark(#000, #f2f2f2); --blue: light-dark(#0b6fa8, #6cc8f5); --table: light-dark(#8a6a45, #4a3622); --font: Verdana, Geneva, sans-serif; --mono: "Courier New", Courier, monospace; }
+:root[data-theme=light] { color-scheme: light; } :root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; padding: 16px 16px 48px; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font); overflow-x: clip; }
+main { max-width: 988px; margin: 0 auto; }
+h1 { font-size: 24px; line-height: 1.1; margin: 0 0 6px; }
+h2 { font-size: 16px; margin: 28px 0 6px; }
+p { margin: 0 0 10px; max-width: 74ch; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+form { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 12px 0; padding: 10px 12px; border: 1px solid var(--rule); background: var(--cell); font-size: 13px; }
+fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+legend { float: left; font-weight: bold; margin-right: 6px; padding: 0; }
+.seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.seg span, button.b { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink); font: 13px var(--font); cursor: pointer; }
+.seg input:checked + span { background: var(--ink); color: var(--bg); }
+.seg input:focus-visible + span { outline: 3px solid var(--blue); outline-offset: 2px; }
+.chk { display: inline-flex; gap: 6px; align-items: center; min-height: 40px; } .chk input { width: 18px; height: 18px; }
+.bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-bottom: 8px; font-size: 13px; }
+.bar output { font: bold 14px var(--mono); }
+#stage { margin: 0 auto; max-width: 100%; }
+#row { position: relative; }
+.post { border: 1px solid var(--rule); display: grid; grid-template-columns: 150px 1fr; background: var(--bg); font: 13px/1.5 var(--font); min-height: 240px; }
+.bit { border-right: 1px solid var(--rule); padding: 8px; font-size: 11px; background: var(--head); }
+.bit b { display: block; font-size: 12px; color: var(--blue); }
+.bit i { display: block; width: 80px; height: 80px; margin: 6px 0; border: 1px solid var(--rule); background: conic-gradient(from 45deg, #ff3d7f, #ffd23d, #35d07f, #3aa7ff, #ff3d7f); }
+.body { position: relative; padding: 10px 12px; }
+.body p { margin: 0 0 1em; max-width: none; } .body a { color: var(--blue); }
+.body blockquote { margin: 0 0 1em; border: 1px solid var(--rule); background: var(--cell); padding: 6px 10px; }
+.body svg { display: block; width: 100%; max-width: 420px; height: auto; margin-bottom: 1em; border: 1px solid var(--rule); }
+.body canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.narrow .post { grid-template-columns: 1fr; } .narrow .bit { border-right: 0; border-bottom: 1px solid var(--rule); } .narrow .bit i { width: 48px; height: 48px; }
+#cover { position: absolute; inset: 0; overflow: hidden; background: var(--table); box-shadow: inset 0 0 0 1px var(--rule), inset 0 2px 14px rgba(0,0,0,.5); user-select: none; -webkit-user-select: none; }
+.pc { position: absolute; padding: 0; border: 0; background: none; appearance: none; pointer-events: none; transition: left .22s, top .22s, transform .18s; outline: none; }
+.pc.held { transform: scale(1.06); filter: drop-shadow(0 8px 8px rgba(0,0,0,.55)); transition: transform .18s; }
+.pc .hole { position: absolute; inset: 0; overflow: hidden; contain: strict; }
+.pc .hole > .post { position: absolute; }
+.pc svg.edge { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.pc .hit { pointer-events: auto; cursor: grab; fill: transparent; }
+.edge .lo { fill: none; stroke: rgba(0,0,0,.62); stroke-width: 1.6; } .edge .hi { fill: none; stroke: rgba(255,255,255,.6); stroke-width: 1; transform: translate(1px,1px); }
+.pc.held .lo, .pc:focus-visible .lo { stroke: #ff3d7f; stroke-width: 4; }
+.pc.in .hi { stroke-opacity: 0; } .pc.in .lo { stroke-opacity: .5; stroke-width: 1; } .pc.in .hit { cursor: default; }
+.pc.pop { animation: pop .3s; } @keyframes pop { 40% { filter: brightness(1.35); } }
+#cover[data-mode=swap] .hit { touch-action: manipulation; cursor: pointer; } #cover[data-mode=loose] .pc:not(.in) .hit { touch-action: none; }
+#cover.done { background: none; box-shadow: none; } #cover.done .edge { opacity: 0; transition: opacity .7s; }
+#cover.done::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.75) 50%, transparent 60%) -100% 0 / 220% 100% no-repeat; animation: sweep .8s .15s both; }
+@keyframes sweep { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+.wrap { overflow-x: auto; } table { border-collapse: collapse; font-size: 13px; width: 100%; } td, th { border: 1px solid var(--rule); padding: 4px 8px; text-align: left; } th { background: var(--head); }
+#cost { font: 13px var(--mono); color: var(--muted); }
+@media (max-width: 600px) { body { padding-inline: 10px; } }
+@media (prefers-reduced-motion: reduce) { .pc, .pc.held { transition: none; } .pc.pop, #cover.done::after { animation: none; } #cover.done::after { display: none; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Put this post back together</h1>
+<p id="how"></p>
+<form onsubmit="return false">
+  <fieldset class="seg"><legend>Pieces move</legend><label><input type="radio" name="mode" value="swap" checked><span>Swap</span></label><label><input type="radio" name="mode" value="loose"><span>Loose</span></label></fieldset>
+  <fieldset class="seg"><legend>Pieces</legend><label><input type="radio" name="n" value="12"><span>12</span></label><label><input type="radio" name="n" value="24" checked><span>24</span></label><label><input type="radio" name="n" value="48"><span>48</span></label></fieldset>
+  <fieldset class="seg"><legend>Post</legend><label><input type="radio" name="post" value="short"><span>Short</span></label><label><input type="radio" name="post" value="pic" checked><span>Picture</span></label><label><input type="radio" name="post" value="long"><span>Long</span></label></fieldset>
+  <fieldset class="seg"><legend>Width</legend><label><input type="radio" name="w" value="full" checked><span>Full</span></label><label><input type="radio" name="w" value="phone"><span>Phone</span></label></fieldset>
+  <label class="chk"><input type="checkbox" id="fx" checked>Ink and glitter on the post</label>
+  <label class="chk"><input type="checkbox" id="lock" checked>Right pieces click in</label>
+  <label class="chk"><input type="checkbox" id="snd">Sound</label>
+</form>
+<div class="bar"><button class="b" id="again" type="button">New shuffle</button><span>Time <output id="time">0:00</output></span><span>Moves <output id="moves">0</output></span><span>In place <output id="placed">0</output></span></div>
+<div id="stage"><div id="row"></div></div>
+<p id="say" role="status" style="margin-top:10px"></p>
+<h2>Your runs</h2>
+<div class="wrap"><table><thead><tr><th>Way</th><th>Pieces</th><th>Post</th><th>Width</th><th>Time</th><th>Moves</th></tr></thead><tbody id="runs"></tbody></table></div>
+<p style="margin-top:8px"><button class="b" id="copy" type="button">Copy runs</button> <button class="b" id="clear" type="button">Clear</button></p>
+<h2>What it costs to draw</h2>
+<p id="cost"></p>
+<p style="font-size:13px;color:var(--muted)">The posts are samples made up for this bench.</p>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id), row = $('row'), stage = $('stage');
+const PIC = `<svg viewBox="0 0 420 200" role="img" aria-label="A castle at sunset"><rect width="420" height="200" fill="#ff9a5a"/><rect width="420" height="70" fill="#6a4fc7"/><rect y="70" width="420" height="40" fill="#d8609a"/><circle cx="310" cy="112" r="34" fill="#ffe36b"/><path d="M0 140L70 96l60 40 70-52 90 60 70-30 60 34v52H0z" fill="#3a3f8f"/><path d="M0 164q100-30 210-6t210-8v50H0z" fill="#1f7a4d"/><path d="M90 160V92h14v12h12V92h14v12h12V92h14v68zM112 160v-24a11 11 0 0 1 22 0v24z" fill="#efe2c4" fill-rule="evenodd"/><path d="M123 92V62l26 9-26 9" fill="#e62e4d" stroke="#111"/></svg>`;
+const POSTS = {
+  short: `<p>i've played this level about forty times and i still think the second key is in the wrong room. fight me.</p><p>also whoever locked my last thread: <a href="#row">i know it was you</a></p>`,
+  pic: `<p>OK here is the castle from my hack. It took three weeks and the palette is <b>not</b> stolen no matter what anyone in this thread says.</p>${PIC}<p>Download link when I fix the door that leads to the credits. <i>Do not</i> ask me about the door.</p>`,
+  long: `<blockquote><b>Vandal Sam wrote:</b><br>nobody reads your posts all the way through anyway</blockquote><p>Fine. Let's do this properly, in order, with everything you have been wrong about since the summer.</p><p>One. The water level is good. You are bad at the water level. These are two different facts and you keep posting them as one.</p>${PIC}<p>Two. I did not vote for myself in the sprite contest. I voted for myself in the <b>music</b> contest, which is allowed, and I have the thread where a moderator says it is allowed.</p><p>Three. When you said you could beat the whole game with one hand I believed you, and I told my cousin, and my cousin believed you, and then we watched the video.</p><p>Four. There is no four. I just wanted you to scroll down here and feel something.</p><p>Five. You still have my copy of the strategy guide. The page with the map had better be in it. I will know if it was folded.</p><p>Six. I would like it noted that I have been very polite this entire time.</p>`,
+};
+const HOW = {
+  swap: 'The post is cut up and every piece is in the wrong hole. Press one piece, then the one it should trade with (or drag it there). By keyboard: arrows move, Enter picks up and puts down.',
+  loose: 'The pieces are in a heap on top of the post. Drag each to where it belongs and it clicks in when it is close. By keyboard: Tab to a piece, then arrows push it.',
+};
+let S = null, tick = 0;
+const val = (n) => document.querySelector(`input[name=${n}]:checked`).value;
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+/* A piece's outline: four edges, each with a tab out (+1), a hole in (-1) or flat (0), its middle nudged along the edge so no two cuts match. */
+function outline(w, h, e, t, pad) {
+  let d = `M${pad} ${pad}`;
+  const side = (ox, oy, ux, uy, len, sign, off) => {
+    const at = (u, v) => `${(ox + ux * u + uy * v).toFixed(1)} ${(oy + uy * u - ux * v).toFixed(1)}`;
+    if (!sign) return ` L${at(len, 0)}`;
+    const m = len * (0.5 + off), k = (u, v) => at(m + u * t, v * t * sign);
+    return ` L${k(-.5, 0)} C${k(-.25, 0)} ${k(-.2, .2)} ${k(-.35, .45)} C${k(-.8, 1.2)} ${k(.8, 1.2)} ${k(.35, .45)} C${k(.2, .2)} ${k(.25, 0)} ${k(.5, 0)} L${at(len, 0)}`;
+  };
+  d += side(pad, pad, 1, 0, w, e.top[0], e.top[1]) + side(pad + w, pad, 0, 1, h, e.right[0], e.right[1]) + side(pad + w, pad + h, -1, 0, w, e.bottom[0], -e.bottom[1]) + side(pad, pad + h, 0, -1, h, e.left[0], -e.left[1]);
+  return d + 'Z';
+}
+
+function paintFx(c, t) {
+  const g = c.getContext('2d'), W = c.width, H = c.height; g.clearRect(0, 0, W, H);
+  g.fillStyle = 'rgba(20,150,150,.9)';
+  for (const [x, y, r] of [[.72, .34, .13], [.8, .5, .08], [.62, .55, .06], [.88, .28, .04], [.7, .72, .03]]) { g.beginPath(); for (let a = 0; a < 6.3; a += .22) { const q = r * W * (1 + .22 * Math.sin(a * 5 + x * 40)); g.lineTo(x * W + Math.cos(a) * q, y * H + Math.sin(a) * q); } g.fill(); }
+  for (let i = 0; i < 70; i++) { const x = (i * 0.618) % 1 * W, y = (i * 0.377 + t / 24000) % 1 * H, s = 1 + 3 * Math.abs(Math.sin(t / 400 + i)); g.fillStyle = `hsl(${i * 47 % 360} 95% 60%)`; g.fillRect(x - s / 2, y - s / 2, s, s); }
+}
+
+function build() {
+  cancelAnimationFrame(tick);
+  const mode = val('mode'), N = +val('n'), kind = val('post'), phone = val('w') === 'phone';
+  stage.style.width = phone ? '390px' : '';
+  row.classList.toggle('narrow', phone || stage.clientWidth < 600);
+  $('how').textContent = HOW[mode]; $('say').textContent = '';
+  row.innerHTML = `<div class="post"><div class="bit"><b>Professor Doom</b>Level Designer<i></i>Posts: 1,204<br>Joined: Mar 2003</div><div class="body">${POSTS[kind]}</div></div>`;
+  const post = row.firstChild, body = post.querySelector('.body');
+  let fx = null;
+  if ($('fx').checked) { fx = document.createElement('canvas'); body.append(fx); fx.width = body.clientWidth; fx.height = body.clientHeight; paintFx(fx, 0); }
+  const W = row.clientWidth, H = row.clientHeight;
+  /* The grid: about N pieces, as near to square as the post's shape allows. */
+  let best = null;
+  for (let c = 2; c <= N; c++) for (const r of [Math.floor(N / c), Math.ceil(N / c)]) { if (r < 2) continue; const w = W / c, h = H / r, sc = Math.abs(Math.log(w / h / 1.15)) + Math.abs(c * r - N) / N * 4 + (Math.min(w, h) < 40 ? 3 : 0); if (!best || sc < best.sc) best = { c, r, w, h, sc }; }
+  const { c: C, r: R, w, h } = best, t = Math.min(w, h) * .24, pad = Math.ceil(t * 1.1) + 2;
+  const rnd = () => [Math.random() < .5 ? 1 : -1, (Math.random() - .5) * .16], flip = ([s, o]) => [-s, o];
+  const V = Array.from({ length: R }, () => Array.from({ length: C - 1 }, rnd)), Z = Array.from({ length: R - 1 }, () => Array.from({ length: C }, rnd));
+  const t0 = performance.now();
+  const cover = document.createElement('div'); cover.id = 'cover'; cover.dataset.mode = mode;
+  const p = [], fxAt = fx ? (() => { const a = fx.getBoundingClientRect(), b = row.getBoundingClientRect(); return [a.left - b.left, a.top - b.top]; })() : null;
+  for (let i = 0; i < C * R; i++) {
+    const x = i % C, y = Math.floor(i / C), e = { top: y ? flip(Z[y - 1][x]) : [0, 0], bottom: y < R - 1 ? Z[y][x] : [0, 0], left: x ? flip(V[y][x - 1]) : [0, 0], right: x < C - 1 ? V[y][x] : [0, 0] };
+    const d = outline(w, h, e, t, pad), el = document.createElement('button');
+    el.type = 'button'; el.className = 'pc'; el.dataset.i = i; el.style.width = w + 2 * pad + 'px'; el.style.height = h + 2 * pad + 'px';
+    const hole = document.createElement('div'); hole.className = 'hole'; hole.style.clipPath = `path('${d}')`; hole.inert = true; hole.setAttribute('aria-hidden', 'true');
+    const copy = post.cloneNode(true); copy.style.cssText = `left:${pad - x * w}px;top:${pad - y * h}px;width:${W}px;height:${H}px`;
+    let twin = null;
+    if (fx) { twin = copy.querySelector('canvas'); const ox = x * w - pad - fxAt[0], oy = y * h - pad - fxAt[1]; twin.width = w + 2 * pad; twin.height = h + 2 * pad; twin.style.cssText = `inset:auto;left:${ox}px;top:${oy}px;width:${twin.width}px;height:${twin.height}px`; twin = { g: twin.getContext('2d'), ox, oy, w: twin.width, h: twin.height }; }
+    hole.append(copy);
+    el.append(hole); el.insertAdjacentHTML('beforeend', `<svg class="edge"><path class="hi" d="${d}"/><path class="lo" d="${d}"/><path class="hit" d="${d}"/></svg>`);
+    cover.append(el); p.push({ i, el, x, y, twin, slot: i, left: 0, top: 0, in: false });
+  }
+  row.append(cover);
+  S = { mode, N: C * R, C, R, w, h, pad, W, H, p, cover, fx, held: null, t0: 0, moves: 0, done: false, kind, phone: phone || stage.clientWidth < 600 };
+  /* No piece starts more than about a screen from home, so a tall post never sends a reader hunting off the screen. */
+  const band = Math.max(1, Math.min(R, Math.floor(560 / h)));
+  if (mode === 'swap') {
+    for (let y = 0; y < R; y += band) {
+      const slots = []; for (let i = y * C; i < Math.min(R, y + band) * C; i++) slots.push(i);
+      let mix; do mix = shuffle([...slots]); while (slots.length > 3 && slots.filter((s, k) => mix[k] === s).length > 0);
+      slots.forEach((s, k) => { p[s].slot = mix[k]; });
+    }
+    p.forEach((q) => { place(q); if ($('lock').checked && q.slot === q.i) settle(q, true); });
+  } else {
+    p.forEach((q) => { q.left = Math.random() * (W - w); q.top = Math.max(0, Math.min(H - h, q.y * h + (Math.random() - .5) * Math.min(560, H * 1.6))); put(q); });
+    shuffle([...p]).forEach((q, z) => { q.el.style.zIndex = z + 2; }); S.z = p.length + 2;
+  }
+  const ms = performance.now() - t0; cover.offsetHeight; const laid = performance.now() - t0;
+  $('cost').textContent = `${C} × ${R} = ${C * R} live copies of the post, ${cover.querySelectorAll('*').length.toLocaleString('en-US')} elements. Made in ${ms.toFixed(0)} ms, laid out by ${laid.toFixed(0)} ms.`;
+  label(); count();
+  if (fx && !matchMedia('(prefers-reduced-motion: reduce)').matches) { let last = 0; const run = (now) => { tick = requestAnimationFrame(run); if (now - last < 33) return; last = now; paintFx(fx, now); draw(); }; tick = requestAnimationFrame(run); } else if (fx) draw();
+}
+/* Only the part of the effect a piece shows is drawn into it, so the cost is one post's worth of pixels however many pieces there are. */
+function draw() { for (const { twin: k } of S.p) if (k) { k.g.clearRect(0, 0, k.w, k.h); k.g.drawImage(S.fx, k.ox, k.oy, k.w, k.h, 0, 0, k.w, k.h); } }
+function put(q) { q.el.style.left = q.left - S.pad + 'px'; q.el.style.top = q.top - S.pad + 'px'; }
+function place(q) { q.left = q.slot % S.C * S.w; q.top = Math.floor(q.slot / S.C) * S.h; put(q); }
+function label() { for (const q of S.p) q.el.setAttribute('aria-label', q.in ? `In place, row ${q.y + 1}, column ${q.x + 1}` : S.mode === 'swap' ? `Piece in row ${Math.floor(q.slot / S.C) + 1}, column ${q.slot % S.C + 1}` : `Loose piece ${q.i + 1}`); }
+function count() { $('moves').textContent = S.moves; $('placed').textContent = `${S.p.filter((q) => S.mode === 'swap' ? q.slot === q.i : q.in).length} of ${S.N}`; }
+function moved() { if (!S.t0) S.t0 = performance.now(); S.moves++; }
+function settle(q, quiet) { q.in = true; q.el.classList.add('in'); q.el.style.zIndex = 1; if (!quiet) { q.el.classList.add('pop'); click(); } }
+let ac = null;
+function click(big) { if (!$('snd').checked) return; ac ??= new AudioContext(); const n = ac.currentTime; for (const [f, at] of big ? [[523, 0], [659, .09], [784, .18], [1047, .27]] : [[1400, 0], [500, .025]]) { const o = ac.createOscillator(), g = ac.createGain(); o.type = big ? 'square' : 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(big ? .06 : .16, n + at); g.gain.exponentialRampToValueAtTime(.001, n + at + (big ? .2 : .04)); o.connect(g).connect(ac.destination); o.start(n + at); o.stop(n + at + .25); } }
+function hold(q) { if (S.held) S.held.el.classList.remove('held'); S.held = q; if (q) { q.el.classList.add('held'); q.el.style.zIndex = 999; } }
+function drop(q) { q.el.classList.remove('held'); q.el.style.zIndex = q.in ? 1 : ''; if (S.held === q) S.held = null; }
+function swap(a, b) {
+  if (a === b || b.in || a.in) { drop(a); place(a); return; }
+  moved(); [a.slot, b.slot] = [b.slot, a.slot]; drop(a);
+  for (const q of [a, b]) { place(q); if (q.slot === q.i && $('lock').checked) settle(q); }
+  label(); count(); finish();
+}
+function press(q) { if (S.done || q.in) return; if (S.held) swap(S.held, q); else hold(q); }
+function near(q) { if (Math.hypot(q.left - q.x * S.w, q.top - q.y * S.h) > Math.min(S.w, S.h) * .22) return false; q.left = q.x * S.w; q.top = q.y * S.h; put(q); settle(q); label(); count(); finish(); return true; }
+const clock = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function finish() {
+  if (S.done || !S.p.every((q) => S.mode === 'swap' ? q.slot === q.i : q.in)) return;
+  S.done = true; const time = clock(performance.now() - S.t0); $('time').textContent = time;
+  runs.push([S.mode === 'swap' ? 'Swap' : 'Loose', S.N, { short: 'Short', pic: 'Picture', long: 'Long' }[S.kind], S.phone ? 'Phone' : 'Full', time, S.moves]); save();
+  $('say').textContent = `Done in ${time}. The post is yours to read, press and copy from now on.`;
+  const c = S.cover; setTimeout(() => { click(true); c.classList.add('done'); setTimeout(() => { c.remove(); if (S.cover === c) for (const q of S.p) q.twin = null; }, 1050); }, 260);
+}
+/* Pointer: a drag carries a piece either way; in Swap a press alone picks up, so a phone can still scroll. */
+let drag = null;
+row.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest?.('.pc'); if (!el || !S || S.done) return; const q = S.p[+el.dataset.i]; if (q.in) return;
+  if (S.mode === 'swap' && e.pointerType === 'touch') return;
+  drag = { q, x: e.clientX, y: e.clientY, l: q.left, t: q.top, far: false }; el.setPointerCapture(e.pointerId);
+  if (S.mode === 'loose') { q.el.classList.add('held'); q.el.style.zIndex = ++S.z; }
+});
+row.addEventListener('pointermove', (e) => {
+  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y, q = drag.q; if (!drag.far && Math.hypot(dx, dy) < 5) return;
+  if (!drag.far && S.mode === 'swap') hold(q); drag.far = true;
+  q.left = Math.max(-S.w * .3, Math.min(S.W - S.w * .7, drag.l + dx)); q.top = Math.max(-S.h * .3, Math.min(S.H - S.h * .7, drag.t + dy)); put(q);
+});
+let skip = false;
+const up = () => {
+  if (!drag) return; const { q, far } = drag; drag = null;
+  if (S.mode === 'loose') { q.el.classList.remove('held'); if (far) { moved(); if (!near(q)) count(); } return; }
+  if (far) { skip = true; setTimeout(() => { skip = false; }, 0); const x = Math.floor((q.left + S.w / 2) / S.w), y = Math.floor((q.top + S.h / 2) / S.h), s = Math.max(0, Math.min(S.R - 1, y)) * S.C + Math.max(0, Math.min(S.C - 1, x)); swap(q, S.p.find((o) => o.slot === s)); }
+};
+row.addEventListener('pointerup', up); row.addEventListener('pointercancel', up);
+row.addEventListener('click', (e) => { const el = e.target.closest?.('.pc'); if (el && !skip && S.mode === 'swap') press(S.p[+el.dataset.i]); });
+row.addEventListener('keydown', (e) => {
+  const el = e.target.closest?.('.pc'), a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!el || !a || S.done) return; e.preventDefault(); const q = S.p[+el.dataset.i];
+  if (S.mode === 'swap') { const x = q.slot % S.C + a[0], y = Math.floor(q.slot / S.C) + a[1]; if (x >= 0 && y >= 0 && x < S.C && y < S.R) S.p.find((o) => o.slot === y * S.C + x).el.focus(); return; }
+  if (q.in) return; if (!e.repeat) moved(); q.el.style.zIndex = ++S.z; q.left = Math.max(0, Math.min(S.W - S.w, q.left + a[0] * 14)); q.top = Math.max(0, Math.min(S.H - S.h, q.top + a[1] * 14)); put(q); if (!near(q)) count();
+});
+setInterval(() => { if (S?.t0 && !S.done) $('time').textContent = clock(performance.now() - S.t0); }, 250);
+let runs = []; try { runs = JSON.parse(localStorage.getItem('jigsaw-runs')) ?? []; } catch { /* no storage: this page's runs only */ }
+function save() { try { localStorage.setItem('jigsaw-runs', JSON.stringify(runs)); } catch { /* kept on this page only */ } list(); }
+function list() { const b = $('runs'); b.replaceChildren(...(runs.length ? runs : [['None yet', '', '', '', '', '']]).map((r) => { const tr = document.createElement('tr'); for (const v of r) { const td = document.createElement('td'); td.textContent = v; tr.append(td); } return tr; })); }
+const restart = () => { $('time').textContent = '0:00'; build(); };
+document.querySelectorAll('input[type=radio], #fx, #lock').forEach((i) => i.addEventListener('change', restart));
+$('again').onclick = restart; $('clear').onclick = () => { runs = []; save(); };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(runs.map((r) => r.join(', ')).join('\n')); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Could not copy'; } setTimeout(() => { $('copy').textContent = 'Copy runs'; }, 1500); };
+let was = innerWidth; addEventListener('resize', () => { if (innerWidth !== was) { was = innerWidth; restart(); } });
+list(); restart();
+window.bench = { get S() { return S; } };
+}
+</script>
+</body>
+</html>
