@@ -2,9 +2,10 @@
  * Cuts the short ad together (docs/plans/2026-12-26-short-ad-script.md): the opening, then the cards and the close-ups on the song's own bars, then the
  * name while the song comes round again and fades.
  *
- *   node docs/research/2026-12-27-short-ad/cut.mjs --opening <mp4> --opening-sound <wav> --takes <folder> --song <wav> --work <folder> --out <mp4> [--short]
+ *   node docs/research/2026-12-27-short-ad/cut.mjs --opening <mp4> --opening-sound <wav> --takes <folder> --song <wav> --work <folder> --out <mp4> [--short] [--tall]
  *
- * The long cut, or with `--short` the 40-second one: both are lists in `cuts.mjs`.
+ * The long cut, or with `--short` the 40-second one: both are lists in `cuts.mjs`. `--tall` cuts the portrait film, from an opening and takes filmed with
+ * `--tall`.
  *
  * `--takes` is what `close.mjs` wrote. The song is the owner's and is not licensed for this repository: it is read from outside it, and neither it nor any
  * film is ever committed. Refuses where the cards and shots leave a hole or sit on each other, since a hole is a black flash on a beat.
@@ -21,6 +22,7 @@ import { CUTS } from './cuts.mjs';
 
 const flag = (name) => { const i = process.argv.indexOf(`--${name}`); if (i < 0) throw new Error(`say --${name}`); return process.argv[i + 1]; };
 const CUT = CUTS[process.argv.includes('--short') ? 'short' : 'whole'];
+const [W, H] = process.argv.includes('--tall') ? [1080, 1920] : [1920, 1080];
 const FPS = 60, OPEN = 12 - CUT.opening, FADE = CUT.fade;
 /** Whether the song's stretch `i` ends anywhere but where the next begins (its own end runs on into its beginning): there its last 4 ms are let down, so the jump cannot click. */
 const LOOP = 84, jumps = (i) => i + 1 < CUT.song.length && CUT.song[i][1] % LOOP !== CUT.song[i + 1][0];
@@ -41,15 +43,15 @@ const ff = (args) => { const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error'
 
 /** Drawn in the page: `over` across `under` at `u`, on (`in`) or off, its edge leaning as the glass does and lit. */
 const PAGE = `
-const x = c.getContext('2d'), LEAN = Math.tan(10 * Math.PI / 180) * 1080;
+const x = c.getContext('2d'), LEAN = Math.tan(10 * Math.PI / 180) * ${H};
 const load = async (s) => { const i = new Image(); i.src = 'data:image/jpeg;base64,' + s; await i.decode(); return i; };
 window.cross = async (under, over, u, on, dark) => {
   const [a, b] = [under && await load(under), await load(over)];
-  const e = on ? 1 - (1 - u) ** 3 : u * u * (3 - 2 * u), at = -60 + (1920 + LEAN + 120) * e;
-  const side = (from, to) => { x.beginPath(); x.moveTo(from, 0); x.lineTo(to, 0); x.lineTo(to - LEAN, 1080); x.lineTo(from - LEAN, 1080); x.closePath(); };
-  x.globalAlpha = 1; x.fillStyle = '#000'; x.fillRect(0, 0, 1920, 1080);
-  if (a) x.drawImage(a, 0, 0, 1920, 1080);
-  x.save(); if (on) side(-9000, at); else side(at, 9000); x.clip(); x.drawImage(b, 0, 0, 1920, 1080); x.restore();
+  const e = on ? 1 - (1 - u) ** 3 : u * u * (3 - 2 * u), at = -60 + (${W} + LEAN + 120) * e;
+  const side = (from, to) => { x.beginPath(); x.moveTo(from, 0); x.lineTo(to, 0); x.lineTo(to - LEAN, ${H}); x.lineTo(from - LEAN, ${H}); x.closePath(); };
+  x.globalAlpha = 1; x.fillStyle = '#000'; x.fillRect(0, 0, ${W}, ${H});
+  if (a) x.drawImage(a, 0, 0, ${W}, ${H});
+  x.save(); if (on) side(-9000, at); else side(at, 9000); x.clip(); x.drawImage(b, 0, 0, ${W}, ${H}); x.restore();
   /* The edge's light: a wide bloom each side of it and a hard bright line. */
   x.save(); x.globalCompositeOperation = 'lighter';
   for (const [w, color] of [[190, 'rgba(106,60,255,.16)'], [90, 'rgba(25,227,255,.22)'], [26, 'rgba(25,227,255,.5)'], [7, 'rgba(225,250,255,1)']]) { x.fillStyle = color; side(at - w / 2, at + w / 2); x.fill(); }
@@ -76,10 +78,10 @@ async function crossings() {
     await Promise.all(pieces.map(async (p, n) => {
       if (!p.glass && !p.name) return;
       const page = await browser.newPage();
-      await page.setContent(`<canvas id="c" width="1920" height="1080"></canvas><script>${PAGE}</script>`);
+      await page.setContent(`<canvas id="c" width="${W}" height="${H}"></canvas><script>${PAGE}</script>`);
       const before = n === 0 ? null : frames(pieces[n - 1].file, pieces[n - 1].first + pieces[n - 1].frames - 1, 1)[0], after = p.name ? null : frames(pieces[n + 1].file, pieces[n + 1].first, 1)[0];
       const all = frames(p.file, p.first, p.frames);
-      const film = openFilm({ path: `${WORK}/${p.id}.mp4`, fps: FPS, preset: 'veryfast' });
+      const film = openFilm({ path: `${WORK}/${p.id}.mp4`, fps: FPS, out: { width: W, height: H }, preset: 'veryfast' });
       for (const [i, jpeg] of all.entries()) {
         const left = p.frames - i;
         const made = i < CROSS ? await page.evaluate((a) => window.cross(...a), [before, jpeg, (i + 1) / CROSS, true]) : !p.name && left <= CROSS ? await page.evaluate((a) => window.cross(...a), [after, jpeg, 1 - (left - 1) / CROSS, false]) : jpeg;

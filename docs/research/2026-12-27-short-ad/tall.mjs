@@ -292,7 +292,7 @@ export const TALL = {
       await away(cam);
       await scrollTo(2, 200);
       const who = await box(face(2)), core = await box(`${post(2)}.querySelector('.kb-group-bar')`);
-      await roll(pathOf([[0, { x: who.x, y: who.top + who.h * 0.45, zoom: 5 }], [0.42, { x: who.x, y: who.top + who.h * 0.45, zoom: 5.4 }, 'drift'], [3 * BEAT, { x: core.left + 113, y: core.y, zoom: 1.48 }, 'glide']]));
+      await roll(pathOf([[0, { x: who.x, y: who.top + who.h * 0.45, zoom: 5 }], [0.42, { x: who.x, y: who.top + who.h * 0.45, zoom: 5.4 }, 'drift'], [3 * BEAT, { x: core.left + 121, y: core.y, zoom: 1.38 }, 'glide']]));
     },
   },
   robot: {

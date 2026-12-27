@@ -238,7 +238,8 @@ It is filmed again, not cropped: `close.mjs --tall` opens each page in a phone's
 `shoot.mjs --tall` draws the opening. What differs:
 
 - **A finger, not a cursor.** After the desktop, a pale disc shows each touch.
-- **Text cards break into rows**, a slab to each.
+- **Text cards break into rows** on bands that run off both sides, leaning 8 degrees, each row's letters as large as the width allows (the owner,
+  2026-12-27).
 - **The six banned characters are swiped through**, two at a time.
 - **The graffiti wall has three hands, not five**: a phone's post is smaller, and a wall takes only so much paint.
 - **The booster is bought with a swipe** from the pack down the machine to its button.

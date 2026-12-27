@@ -13,7 +13,7 @@
  * masks of the roster shot another's; only the banned roster (`view=characters`) gives one player everybody.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { type CSSProperties, useEffect, useLayoutEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { applyAppearance } from '../../../engine/ui/appearance.ts';
 import { stageSound } from '../../../engine/ui/audio/sound.ts';
 import { useKayfa } from '../../../engine/ui/context.tsx';
@@ -184,30 +184,49 @@ const dress = async (fake: Fake, key: string, mode: string | null) => {
 const CARD_CSS = `
 .ad-card { --t: .82; display: grid; align-content: center; justify-items: center; gap: 4.4vw; width: 100vw; margin-inline: calc(50% - 50vw); min-height: 100dvh; animation: ad-drift 4s linear both; }
 .ad-card > div { position: relative; padding: 1.5vw 4.2vw 1.9vw 3.8vw; --kb-deck-a: linear-gradient(100deg, #19e3ff, #6a3cff 55%, #ff2bd6); }
-.ad-card > div:nth-child(2) { margin-inline-start: 9vw; }
-.ad-card > div:nth-child(1):not(:last-child) { margin-inline-end: 9vw; }
+@media (orientation: landscape) {
+  .ad-card > div:nth-child(2) { margin-inline-start: 9vw; }
+  .ad-card > div:nth-child(1):not(:last-child) { margin-inline-end: 9vw; }
+}
 .ad-card > div > .kb-deck-front { background: linear-gradient(100deg, rgb(24 34 76 / .94), rgb(16 11 38 / .94) 34%, rgb(26 10 56 / .94)); }
 .ad-card b { display: block; position: relative; margin: 0; font: 400 10.4vw/1 var(--kb-glass-font-display); color: #fff; text-transform: uppercase; white-space: nowrap; transform: skewX(-10deg); }
 .ad-card b > span { display: block; animation: kb-deck-c-slide calc(460ms * var(--t)) var(--expo) calc(var(--wait) + 130ms * var(--t)) both; }
-/* A phone's picture: a line is two rows, each on a slab of its own, and the letters fill the width: smaller where a row is longer than twelve of them. */
+/* A phone's picture: a line breaks into rows on bands that run off both sides, all on one lean, and each row's letters fill the width (fitted, below). */
 @media (orientation: portrait) {
-  .ad-card { gap: 3.4vw; padding-bottom: 6vh; }
-  .ad-card > div:nth-child(n) { margin-inline: 0; padding: 2vw 5vw 2.6vw 4.6vw; }
-  .ad-card > div:nth-child(odd):not(:last-child) { margin-inline-end: 5vw; }
-  .ad-card > div:nth-child(even) { margin-inline-start: 5vw; }
-  .ad-card b { font-size: min(14.2vw, 164vw / var(--longest)); }
+  :root:has(.ad-card) { overflow: clip; }
+  .ad-card { gap: 1.6vw; padding-bottom: 5vh; overflow: visible; animation-name: ad-drift-tall; }
+  .ad-card > div { width: 150vw; margin-inline: -25vw; padding: .09em 0 .13em; font: 400 calc(var(--fit) * 1vw)/1 var(--kb-glass-font-display); }
+  .ad-card b { font-size: 1em; width: max-content; margin-inline: auto; translate: var(--mid) 0; }
 }
+@keyframes ad-drift-tall { from { transform: rotate(-8deg) scale(.95); } to { transform: rotate(-8deg) scale(1.01); } }
 @keyframes ad-drift { from { transform: scale(.985); } to { transform: scale(1.055); } }`;
+/** How far a portrait card leans, as `ad-drift-tall` turns it; the share of the width its letters fill; and the most a short row's letters may be, in hundredths of the width. */
+const LEAN = 8, FILL = 0.95, MOST = 27;
+/** Each row's letters as large as the leaning width lets them be, and moved along the lean so that a row far from the card's middle is still in the middle of the picture. */
+function fitted(card: HTMLElement) {
+  const rows = [...card.querySelectorAll<HTMLElement>(':scope > div')], rad = (LEAN * Math.PI) / 180;
+  for (const row of rows) {
+    row.style.setProperty('--fit', '10');
+    const words = row.querySelector('b')!, em = innerWidth / 10;
+    row.style.setProperty('--fit', String(Math.min(MOST, (FILL * 100) / ((words.offsetWidth / em + 0.12) * Math.cos(rad) + 0.8 * Math.sin(rad)))));
+  }
+  const middle = card.offsetHeight / 2;
+  for (const row of rows) row.style.setProperty('--mid', `${(-(row.offsetTop + row.offsetHeight / 2 - middle) * Math.tan(rad)).toFixed(1)}px`);
+}
 function Card({ n }: { readonly n: number }) {
+  const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(CARD_CSS);
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    if (innerHeight <= innerWidth) return;
+    const fit = () => { if (root.current) fitted(root.current); };
+    fit();
+    void document.fonts.ready.then(fit);
   }, []);
   const card = CARDS[n]!, tall = innerHeight > innerWidth;
-  const longest = Math.max(...(card.lines as [number, string][]).flatMap(([, said]) => said.split('|').map((row) => row.length)));
   return (
-    <div className="kb-deck-end ad-card" style={{ '--longest': longest } as CSSProperties}>
+    <div ref={root} className="kb-deck-end ad-card">
       <PageTitle page="Divided World" />
       {(card.lines as [number, string][]).flatMap(([at, said]) => (tall ? said.split('|') : [said.replace('|', ' ')]).map((words, row) => [at + row * 0.08, words] as const)).map(([at, words]) => (
         <div key={words} style={{ '--wait': `${Math.round((at - card.at) * 1000) + 60 * Number(at < card.at + 0.1)}ms` } as CSSProperties}>
