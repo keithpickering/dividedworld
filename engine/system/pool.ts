@@ -22,7 +22,8 @@ import { phaseAt, type SeasonSpan } from './phases.ts';
 /** `mentioned` (the staff mentions design, section 1), the design's eight triggers (section 6) and the staff loop's `chain` (its design, section 3), a fixed list: adding one is engine work in a plan. */
 export const TRIGGERS = ['mentioned', 'named', 'quoted', 'legacy', 'successorStumbles', 'oldFlame', 'homeTurf', 'seasonTurn', 'hotOnBeat', 'chain'] as const;
 export type PoolTrigger = (typeof TRIGGERS)[number];
-/** The triggers an instance's settings must give a strength. `mentioned` and `chain` are the two they need not: without one, `strengthOf` gives the engine's own. */
+/** The triggers an instance's settings must give a strength. `mentioned` and `chain` are the two they need not: without one, `strengthOf` gives the engine's own.
+ * Both stay optional: a stored or imported `pool` row written before the trigger existed has no such key, and requiring one would refuse that row until a seed ran. */
 export type SettingTrigger = Exclude<PoolTrigger, 'mentioned' | 'chain'>;
 
 /** The engine's default strengths: the first five outrank the last three, and `mentioned` outranks them all. An instance's settings may carry any whole number from 1. */
