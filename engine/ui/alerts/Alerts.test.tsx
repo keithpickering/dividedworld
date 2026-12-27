@@ -46,7 +46,7 @@ function world(o: { mark?: number | null; cards?: number; joinedAt?: number } = 
   const spritey = seed.character(other, 'Spritey', 'face');
   const boFace = seed.character(bo, 'Bo Face', 'heel');
   const { thread, act: opener } = seed.thread('general', pipe, 'who keeps splatting my posts', 'opening', { at: T0 + H });
-  seed.post(thread, boFace, 'quoting you', { quote: opener, at: T0 + 2 * H });
+  seed.post(thread, boFace, `[quote=${opener}]opening[/quote]quoting you`, { quote: opener, at: T0 + 2 * H });
   seed.post(thread, spritey, 'more words', { at: T0 + 3 * H });
   for (let i = 0; i < (o.cards ?? 1); i++) seed.card(boFace, opener, 'whoops', { at: T0 + 4 * H + i * MIN });
   seed.alert(me, { kind: 'hint', act: opener, character: pipe, sub: 'thunder', at: T0 + 5 * H });
@@ -146,6 +146,45 @@ describe('the page', () => {
     await screen.findByText('A settlement is in');
     expect(document.body.textContent).not.toMatch(/Bo Face|Spritey|reacted|reaction by/iu);
     expect(rows().some((r) => /reacted/iu.test(r.textContent!))).toBe(false);
+  });
+});
+
+describe('a staff reply that quotes nothing', () => {
+  /** The world with a staff character's reply to Pipewrench's post, holding no quote, at `at`. */
+  const replied = (at = T0 + 2.5 * H) => {
+    const w = world();
+    const mod = w.fake.seed.staff('qc', 'QC-1000', 'mod');
+    w.fake.seed.staffPost(mod, w.thread, 'Reviewed. Two stars.', { answers: w.opener, at });
+    /* The page's document names only a third link's author (alerts_page, 0423), so never a reply's writer; the fake's names every author. */
+    const page = w.fake.alertsPage.bind(w.fake);
+    vi.spyOn(w.fake, 'alertsPage').mockImplementation(async (before) => { const doc = await page(before); return { ...doc, people: doc.people.filter((c) => c.id !== mod) }; });
+    return { ...w, mod };
+  };
+
+  test('says who replied, while a post that holds a quote was quoted', async () => {
+    const w = replied();
+    await show(w);
+    await screen.findByText("QC-1000 replied to Pipewrench's post");
+    expect(rows().filter((r) => /was quoted/u.test(r.textContent!))).toHaveLength(1);
+    expect(within(rowWith('QC-1000') as HTMLElement).getByRole('link', { name: 'Go to the post' })).toHaveAttribute('href', `/t/${w.thread}?page=1#post-4`);
+  });
+
+  test('where its writer cannot be read, says the post got a reply and never that it was quoted', async () => {
+    const w = replied();
+    const names = w.fake.characters.bind(w.fake);
+    vi.spyOn(w.fake, 'characters').mockImplementation(async (ids) => { if (ids.includes(w.mod)) throw new Error('down'); return names(ids); });
+    await show(w);
+    expect(await screen.findByText("Pipewrench's post got a reply")).toBeInTheDocument();
+  });
+
+  test('on an older page, names its writer too', async () => {
+    const w = replied();
+    for (let i = 0; i < ALERTS_PAGE; i++) w.fake.seed.alert(w.me, { kind: 'hint', act: w.opener, character: w.pipe, sub: `h${i}`, at: T0 + 10 * H + i * MIN });
+    await show(w);
+    await screen.findByRole('button', { name: 'Older' });
+    expect(document.body.textContent).not.toContain('QC-1000');
+    await userEvent.click(screen.getByRole('button', { name: 'Older' }));
+    expect(await screen.findByText("QC-1000 replied to Pipewrench's post")).toBeInTheDocument();
   });
 });
 

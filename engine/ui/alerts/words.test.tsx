@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import type { Act, Alert } from '../data/api.ts';
-import { batchWords, plainText, targetKey, wordsFor, type WordsContext } from './words.ts';
+import { batchWords, plainText, replierOf, targetKey, wordsFor, type WordsContext } from './words.ts';
 
 const AT = '2026-11-02T09:41:00.000Z';
 const act = (id: string, o: Partial<Act> = {}): Act => ({
@@ -38,6 +38,50 @@ describe('a quote', () => {
   test('sets the title in italics, and links the thread when the post could not be read', () => {
     expect(wordsFor(r, ctx([quoting])).detail).toContainEqual({ em: 'who keeps splatting my posts' });
     expect(said(r, ctx()).ways).toEqual([{ text: 'Go to the thread', to: '/t/t1' }]);
+  });
+});
+
+describe('a quote alert whose post quotes nothing of the post it answers: a staff reply', () => {
+  const r = row({ kind: 'quote', act: 'q', character: 'c1', name: 'Pipewrench', title: 'who keeps splatting my posts' });
+  const MINE = '11111111-aaaa-4aaa-8aaa-111111111111';
+  const OTHER = '22222222-bbbb-4bbb-8bbb-222222222222';
+  const reply = (body: unknown, o: Partial<Act> = {}) => act('q', { seq: 43, character: 'cQc', targetActId: MINE, payload: { body }, ...o });
+  const names = new Map([['cQc', 'QC-1000']]);
+  const line = (a: Act, o: Partial<WordsContext> = { names }) => said(r, ctx([a], o)).line;
+  test('says who replied, with the thread, the post and its link as a quote\'s', () => {
+    expect(said(r, ctx([reply('Reviewed. Two stars.')], { names }))).toEqual({
+      line: 'QC-1000 replied to Pipewrench\'s post', detail: 'In who keeps splatting my posts, post #43.',
+      ways: [{ text: 'Go to the post', to: '/t/t1?page=3#post-43' }], who: 'Pipewrench',
+    });
+    expect(plainText(wordsFor({ ...r, name: null }, ctx([reply('Reviewed.')], { names })).line)).toBe('QC-1000 replied to your post');
+  });
+  test('where the writer could not be named, says the post got a reply', () => {
+    expect(line(reply('Reviewed.'), {})).toBe('Pipewrench\'s post got a reply');
+    expect(line(reply('Reviewed.', { character: null }))).toBe('Pipewrench\'s post got a reply');
+  });
+  test('a post that quotes the post it answers was a quote, however the id is typed and wherever the quote stands', () => {
+    expect(line(reply(`[quote=${MINE}]words[/quote]No.`))).toBe('Pipewrench\'s post was quoted');
+    expect(line(reply(`[quote=${MINE.toUpperCase()}]words[/quote]No.`))).toBe('Pipewrench\'s post was quoted');
+    expect(line(reply(`[b]See: [quote=${MINE}]words[/quote][/b]`))).toBe('Pipewrench\'s post was quoted');
+  });
+  test('a quote of another post, a quote by name and a quote shown as code are none of this post', () => {
+    expect(line(reply(`[quote=${OTHER}]words[/quote]No.`))).toBe('QC-1000 replied to Pipewrench\'s post');
+    expect(line(reply('[quote=Pipewrench]words[/quote]No.'))).toBe('QC-1000 replied to Pipewrench\'s post');
+    expect(line(reply(`[code][quote=${MINE}]words[/quote][/code]`))).toBe('QC-1000 replied to Pipewrench\'s post');
+  });
+  test('reads the post as it was written, not as it was edited since', () => {
+    expect(line(reply(`[quote=${MINE}]words[/quote]No.`, { currentPayload: { body: 'No.' } }))).toBe('Pipewrench\'s post was quoted');
+  });
+  test('where the words are withheld, or the post names none it answers, the plain words stand', () => {
+    expect(line(reply(null))).toBe('Pipewrench\'s post was quoted');
+    expect(line(reply('Reviewed.', { targetActId: null }))).toBe('Pipewrench\'s post was quoted');
+  });
+  test('only a quote alert has a replier to name', () => {
+    expect(replierOf(r, reply('Reviewed.'))).toBe('cQc');
+    expect(replierOf(r, reply(`[quote=${MINE}]words[/quote]`))).toBeUndefined();
+    expect(replierOf(r, reply('Reviewed.', { character: null }))).toBeUndefined();
+    expect(replierOf(r, undefined)).toBeUndefined();
+    expect(replierOf({ ...r, kind: 'mention' }, reply('Reviewed.'))).toBeUndefined();
   });
 });
 

@@ -683,7 +683,7 @@ describe('Settings, as board 11 draws it', () => {
 
 describe('Settings › Notifications', () => {
   const WORDS: readonly (readonly [string, string])[] = [
-    ['Quotes', 'A post quotes one of your characters.'],
+    ['Quotes', 'A post quotes one of your characters, or a staff character replies to one.'],
     ['Words put in your mouth', "A post quotes one of your characters with words that aren't in the post it points to."],
     ['Mentions', 'A post names one of your characters.'],
     ['Cards on yours', 'A card is played on one of your posts.'],

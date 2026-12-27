@@ -70,7 +70,7 @@ const POSTBIT: readonly Option<Preferences['postbit']>[] = [
  * true; the in-character words of an alert are the instance's. Kinds the instance has no use for still have a switch, as the engine has them.
  */
 const NOTIFICATIONS: readonly { readonly kind: AlertKind; readonly title: string; readonly sentence: string }[] = [
-  { kind: 'quote', title: 'Quotes', sentence: 'A post quotes one of your characters.' },
+  { kind: 'quote', title: 'Quotes', sentence: 'A post quotes one of your characters, or a staff character replies to one.' },
   { kind: 'framed', title: 'Words put in your mouth', sentence: "A post quotes one of your characters with words that aren't in the post it points to." },
   { kind: 'mention', title: 'Mentions', sentence: 'A post names one of your characters.' },
   { kind: 'cardOnYours', title: 'Cards on yours', sentence: 'A card is played on one of your posts.' },
