@@ -591,12 +591,16 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   border: var(--kb-glass-line-frame) solid var(--kb-glass-text-hi);
 }
 
-.kb-picker-hint,
 .kb-picker-none,
 .kb-picker-refusal {
   margin: var(--kb-glass-space-xs) 0 0;
   font-size: var(--kb-glass-type-body-size);
   color: var(--kb-glass-text-2);
+}
+
+/* The control hints at the foot (glass/control-hints.css draws them): the keys stand clear of the low axis word, as the approved picture has them. */
+.kb-picker .kb-control-hints {
+  margin-top: var(--kb-glass-space-s);
 }
 
 .kb-picker-refusal {

@@ -98,7 +98,7 @@ describe('the story route', () => {
     expect(within(picker).getByRole('status')).toHaveTextContent('2 of 3 left');
     expect(within(picker).getAllByRole('group').map((g) => g.querySelector('.kb-picker-label')?.textContent)).toEqual(['Heat', 'Hype', 'Groan', 'Calm']);
     expect(within(picker).getByRole('button', { name: 'Folded hands, Calm, your reaction' })).toHaveAttribute('aria-disabled', 'true');
-    expect(within(picker).getByText('Arrow keys move, Enter reacts. Outlined: yours.')).toBeInTheDocument();
+    expect(within(picker).getByText('Arrow keys: Move. Enter: React.')).toBeInTheDocument();
   });
 
   it('fails on an id it does not have, naming it and the ones it has', () => {

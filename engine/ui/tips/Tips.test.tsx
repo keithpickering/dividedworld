@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import type { CardUi } from '../cards/types.ts';
 import type { Fake } from '../data/fake.ts';
+import { FIELD_PLACED } from '../glass/field.ts';
 import { Modal } from '../modal.tsx';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
@@ -251,6 +252,24 @@ describe('the spotlight', () => {
     act(() => { fireEvent.scroll(window); });
     await frames();
     expect(ring().style.top).toBe('114px');
+    spy.mockRestore();
+  });
+
+  /* A sheet that grows moves its target without the target changing size or the page scrolling (the React picker when the control hints appear
+     under a tablet's first arrow press): the overlay says it has placed itself again (FIELD_PLACED), and the ring follows. */
+  test('follows the target when the overlay holding it places itself again', async () => {
+    const fake = signedIn();
+    let rect = { left: 100, top: 200, width: 50, height: 30 };
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const r = this.textContent === 'target grid' ? rect : { left: 0, top: 0, width: 0, height: 0 };
+      return { ...r, x: r.left, y: r.top, right: r.left + r.width, bottom: r.top + r.height, toJSON: () => r } as DOMRect;
+    });
+    open(fake, <Wants tip="grid" />);
+    await screen.findByRole('dialog');
+    rect = { left: 100, top: 144, width: 50, height: 30 };
+    act(() => { window.dispatchEvent(new Event(FIELD_PLACED)); });
+    await act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))); });
+    expect(document.querySelector<HTMLElement>('.kb-tips-ring')!.style.top).toBe('138px');
     spy.mockRestore();
   });
 

@@ -1,8 +1,15 @@
 import { expect, test } from '@playwright/test';
 
-/* The reaction picker on a phone: a sheet above the HUD, the width of the screen, with the page not scrolling sideways. */
+/* Whether an element of the picker lies whole in the part of the picker that scrolls (the frame's scroller), as it is scrolled now. */
+const wholeInScroll = (el: Element) => {
+  const [r, s] = [el.getBoundingClientRect(), el.closest('.kb-glass-dialog-scroll')!.getBoundingClientRect()];
+  return r.width > 0 && r.top >= s.top - 1 && r.bottom <= s.bottom + 1 && r.left >= s.left - 1 && r.right <= s.right + 1;
+};
+
+/* The reaction picker on a phone: a sheet above the HUD, the width of the screen, with the page not scrolling sideways. A touch device, which has no
+ * keyboard, so it has no control hint (engine/ui/glass/ControlHints.tsx). */
 test.describe('a phone', () => {
-  test.use({ viewport: { width: 320, height: 640 } });
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
 
   test('the picker opens as a sheet above the HUD, with no horizontal scroll at 320px wide', async ({ page }) => {
     await page.goto('/b/general');
@@ -13,6 +20,8 @@ test.describe('a phone', () => {
     await post.getByRole('button', { name: 'React' }).click();
     const picker = page.getByRole('dialog', { name: /^React to / });
     await expect(picker).toBeVisible();
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    await expect(picker.locator('.kb-control-hints')).toHaveCount(0);
     const hud = page.getByRole('region', { name: 'Game HUD' });
     await expect(hud).toBeVisible();
     /* The sheet slides in; wait for it to settle before measuring. */
@@ -117,6 +126,32 @@ test.describe('a wide window', () => {
     else expect(p.y + p.height).toBeLessThan(row.y);
     expect(p.y + p.height).toBeLessThanOrEqual(h.y + 1);
     expect(p.x + p.width).toBeLessThanOrEqual(1441);
+    /* The control hints stand at its foot, once, and whole inside what the picker scrolls. */
+    const hints = picker.locator('.kb-control-hints');
+    await expect(hints).toHaveCount(1);
+    await expect(hints).toContainText('Arrow keys: Move. Enter: React.');
+    await hints.scrollIntoViewIfNeeded();
+    expect(await hints.evaluate(wholeInScroll)).toBe(true);
+  });
+});
+
+/* A tablet with a keyboard is found by its use: no hint until an arrow key, and then the taller picker still holds the focused kind in view. */
+test.describe('a touch device with a keyboard', () => {
+  test.use({ viewport: { width: 768, height: 600 }, hasTouch: true, isMobile: true });
+
+  test('the first arrow press brings the control hints, and the focused kind stays in view', async ({ page }) => {
+    await page.goto('/b/general');
+    await page.getByRole('link', { name: 'Who keeps reacting with a thumbs up?', exact: true }).click();
+    await page.locator('#post-3').getByRole('button', { name: 'React' }).click();
+    const picker = page.getByRole('dialog', { name: /^React to / });
+    await expect(picker).toBeVisible();
+    /* End takes focus to the last kind without an arrow, so the arrow that follows is the first. */
+    await picker.locator('.kb-picker-kind').first().focus();
+    await page.keyboard.press('End');
+    await expect(picker.locator('.kb-control-hints')).toHaveCount(0);
+    await page.keyboard.press('ArrowLeft');
+    await expect(picker.locator('.kb-control-hints')).toHaveCount(1);
+    await expect.poll(() => picker.locator('.kb-picker-kind:focus').evaluate(wholeInScroll)).toBe(true);
   });
 });
 

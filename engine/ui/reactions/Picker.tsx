@@ -2,8 +2,9 @@
  * The reaction picker: a 2x2 grid shaped like the circumplex (excited at the top, negative on the
  * left), each quadrant a group of its emoji, as the React board draws it
  * (docs/research/2026-10-29-two-worlds/03-react.html): a glass overlay (engine/ui/glass/Overlay.tsx)
- * on the `react` smoke, named for the post it reacts to, with the count in its bar and the hint at
- * its foot. Each quadrant wears the class the instance gives it (`InstanceUi.quadrantClasses`): its
+ * on the `react` smoke, named for the post it reacts to, with the count in its bar and, while a
+ * reaction is left, the control hints at its foot: the arrows Move and Enter React, drawn as keys (engine/ui/glass/ControlHints.tsx says when they
+ * show). Each quadrant wears the class the instance gives it (`InstanceUi.quadrantClasses`): its
  * tint, and its label in the class's large text.
  *
  * Each quadrant is laid by `layQuadrant` (./layout.ts) from its instance kinds and its live card kinds: `columns`,
@@ -29,7 +30,7 @@ import { Overlay, type Placed } from '../glass/Overlay.tsx';
 import { useTip } from '../tips/Tips.tsx';
 import { CANT_TAKE_BACK, localName, readable } from './Reactions.tsx';
 import { EmojiText, useSecrets } from '../emoji/SecretEmoji.tsx';
-import { Tooltip } from '../glass/index.ts';
+import { ControlHints, Tooltip, type ControlHint } from '../glass/index.ts';
 import type { LocalKind } from '../cards/plays.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { boxes, layQuadrant, quadrantWidth, step, type Box, type QuadrantLayout } from './layout.ts';
@@ -40,6 +41,8 @@ const GRID: readonly Quadrant[] = ['excitedNegative', 'excitedPositive', 'boredN
 export const POPOVER_WIDTH = 540;
 /** The room the popover needs: its width with the phone's 16px gutters either side. */
 export const POPOVER_ROOM = POPOVER_WIDTH + 2 * 16;
+/** What the keys do here (the grid's `move`, and a button's own Enter). */
+const HINTS: readonly ControlHint[] = [{ keys: ['arrows'], label: 'Move' }, { keys: ['enter'], label: 'React' }];
 
 /** The smallest whole number of equal tracks along one axis that every fraction in `values` lands on (a box's edge, as a share of the quadrant). The loop ends: every value is a ratio of the layout's own small counts. */
 function tracks(values: readonly number[]): number {
@@ -245,7 +248,7 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
           </div>
         )}
         {refusal && <RefusalLine className="kb-notice kb-picker-refusal" data-kb-tone="refusal">{refusal}</RefusalLine>}
-        {left > 0 && <p className="kb-picker-hint">Arrow keys move, Enter reacts. Outlined: yours.</p>}
+        {left > 0 && <ControlHints hints={HINTS} />}
       </div>
       {/* Mounted from the first press on, so its exit plays when it closes, and keyed by the last kind pressed (see Reactions.tsx). */}
       {tipKind !== null && <Tooltip key={tipKind} anchor={tipAt} open={tipOpen} onClose={() => setTipOpen(false)} restart={tipRestart}>{CANT_TAKE_BACK}</Tooltip>}
