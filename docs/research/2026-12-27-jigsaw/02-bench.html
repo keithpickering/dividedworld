@@ -9,7 +9,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jigsaw card bench</title>
+<title>Cut to Pieces bench</title>
 <meta name="claude:search" content="A playable bench for a forum-game card that cuts a message-board post into a jigsaw puzzle. Drag loose pieces, or solve it by words with the keyboard or buttons, each piece told by its shape and text. Change the piece count, the post and its width, and compare your times. Styled as a 2003 message board in Verdana.">
 <style>
 :root { color-scheme: light dark; --bg: light-dark(#fff, #000); --ink: light-dark(#000, #f2f2f2); --muted: light-dark(#555, #b4b4b4); --head: light-dark(#d3ebf8, #16303f); --cell: light-dark(#eef6fb, #101c24); --rule: light-dark(#000, #f2f2f2); --blue: light-dark(#0b6fa8, #6cc8f5); --table: light-dark(#8a6a45, #4a3622); --font: Verdana, Geneva, sans-serif; --mono: "Courier New", Courier, monospace; }
@@ -47,6 +47,12 @@ legend { float: left; font-weight: bold; margin-right: 6px; padding: 0; }
 .narrow .post { grid-template-columns: 1fr; } .narrow .bit { border-right: 0; border-bottom: 1px solid var(--rule); } .narrow .bit i { width: 48px; height: 48px; }
 #cover { position: absolute; inset: 0; overflow: hidden; background: var(--table); box-shadow: inset 0 0 0 1px var(--rule), inset 0 2px 14px rgba(0,0,0,.5); user-select: none; -webkit-user-select: none; }
 .pc { position: absolute; padding: 0; border: 0; background: none; appearance: none; pointer-events: none; left: 0; top: 0; transform: translate(var(--x), var(--y)); transition: transform .2s; outline: none; will-change: transform; }
+/* The cut: the post stands whole, a blade runs down each row of cuts, the pieces jump apart, and they fly into the heap. */
+#cover.whole { background: none; box-shadow: none; } #cover.whole .edge path, #cover.cutting .edge.sh path { opacity: 0; }
+#cover.cutting .lo { stroke-dasharray: 100; animation: slice .3s calc(var(--cut) * 1ms) both linear; } #cover.cutting .hi { animation: seen .01s calc(var(--cut) * 1ms + .3s) both; }
+@keyframes slice { from { stroke-dashoffset: 100; stroke: #ff3d7f; stroke-width: 5; } to { stroke-dashoffset: 0; stroke-width: 1.6; } } @keyframes seen { from { opacity: 0; } to { opacity: 1; } }
+#cover.burst .pc { transition: transform .5s calc(var(--cut) * .35ms) cubic-bezier(.2, 1.25, .45, 1); }
+#cover.jolt { animation: jolt .18s; } @keyframes jolt { 30% { transform: translate(5px, -3px); } 65% { transform: translate(-4px, 2px); } }
 /* The lifted piece's shadow is its own outline, filled and set back: a filter would be drawn again at every step of a drag. */
 .pc.held { transform: translate(var(--x), var(--y)) scale(1.06); transition: none; } .edge.sh { transform: translate(5px, 9px); opacity: 0; } .edge.sh path { fill: rgba(0,0,0,.45); } .pc.held .sh { opacity: 1; }
 .pc .hole { position: absolute; inset: 0; overflow: hidden; contain: strict; }
@@ -72,18 +78,20 @@ legend { float: left; font-weight: bold; margin-right: 6px; padding: 0; }
 </head>
 <body>
 <main>
-<h1>Put this post back together</h1>
+<h1>Cut to Pieces</h1>
 <p id="how"></p>
 <form onsubmit="return false">
   <fieldset class="seg"><legend>Pieces</legend><label><input type="radio" name="n" value="12"><span>12</span></label><label><input type="radio" name="n" value="24" checked><span>24</span></label><label><input type="radio" name="n" value="48"><span>48</span></label></fieldset>
   <fieldset class="seg"><legend>Post</legend><label><input type="radio" name="post" value="short"><span>Short</span></label><label><input type="radio" name="post" value="pic" checked><span>Picture</span></label><label><input type="radio" name="post" value="long"><span>Long</span></label></fieldset>
   <fieldset class="seg"><legend>Width</legend><label><input type="radio" name="w" value="full" checked><span>Full</span></label><label><input type="radio" name="w" value="phone"><span>Phone</span></label></fieldset>
   <label class="chk"><input type="checkbox" id="fx" checked>Ink and glitter on the post</label>
+  <label class="chk"><input type="checkbox" id="cutting" checked>Show the cut</label>
+  <label class="chk">Whole for <input type="range" id="look" min="0" max="2" step="0.1" value="0.8" style="width:110px"> <output id="lookv">0.8</output> s</label>
   <label class="chk"><input type="checkbox" id="snd">Sound</label>
   <label class="chk"><input type="checkbox" id="blind">Hide the picture</label>
   <label class="chk"><input type="checkbox" id="aloud">Read it aloud</label>
 </form>
-<div class="bar"><button class="b" id="again" type="button">New shuffle</button><span>Time <output id="time">0:00</output></span><span>Moves <output id="moves">0</output></span><span>In place <output id="placed">0</output></span><span>Frames a second <output id="fps">–</output></span></div>
+<div class="bar"><button class="b" id="again" type="button">Cut it again</button><span>Time <output id="time">0:00</output></span><span>Moves <output id="moves">0</output></span><span>In place <output id="placed">0</output></span><span>Frames a second <output id="fps">–</output></span></div>
 <div id="stage"><div id="row"></div></div>
 <p id="hear" role="status"></p>
 <div id="pad" role="group" aria-label="Solve by words"><button class="b" data-k="ArrowLeft" aria-label="Left">&#9664;</button><button class="b" data-k="ArrowUp" aria-label="Up">&#9650;</button><button class="b" data-k="ArrowDown" aria-label="Down">&#9660;</button><button class="b" data-k="ArrowRight" aria-label="Right">&#9654;</button><button class="b" data-k="Enter" id="go">Pick up</button><button class="b" data-k="Escape">Put back</button><button class="b" data-k="r">Say it again</button></div>
@@ -156,7 +164,7 @@ function build() {
     let twin = null;
     if (fx) { twin = copy.querySelector('canvas'); const ox = x * w - pad - fxAt[0], oy = y * h - pad - fxAt[1]; twin.width = w + 2 * pad; twin.height = h + 2 * pad; twin.style.cssText = `inset:auto;left:${ox}px;top:${oy}px;width:${twin.width}px;height:${twin.height}px`; twin = { g: twin.getContext('2d'), ox, oy, w: twin.width, h: twin.height }; }
     hole.append(copy);
-    el.insertAdjacentHTML('beforeend', `<svg class="edge sh"><path d="${d}"/></svg>`); el.append(hole); el.insertAdjacentHTML('beforeend', `<svg class="edge"><path class="hi" d="${d}"/><path class="lo" d="${d}"/><path class="hit" d="${d}"/></svg>`);
+    el.insertAdjacentHTML('beforeend', `<svg class="edge sh"><path d="${d}"/></svg>`); el.append(hole); el.insertAdjacentHTML('beforeend', `<svg class="edge"><path class="hi" d="${d}"/><path class="lo" pathLength="100" d="${d}"/><path class="hit" d="${d}"/></svg>`);
     cover.append(el); p.push({ i, el, x, y, e, twin, left: 0, top: 0, in: false });
   }
   row.append(cover);
@@ -165,12 +173,25 @@ function build() {
   p.forEach((q) => { q.left = Math.random() * (W - w); q.top = Math.max(0, Math.min(H - h, q.y * h + (Math.random() - .5) * Math.min(560, H * 1.6))); put(q); });
   shuffle([...p]).forEach((q, z) => { q.el.style.zIndex = z + 2; }); S.z = p.length + 2;
   read(post);
+  if ($('cutting').checked && !matchMedia('(prefers-reduced-motion: reduce)').matches) cut(p, cover);
   const ms = performance.now() - t0; cover.offsetHeight; const laid = performance.now() - t0;
   $('cost').textContent = `${C} × ${R} = ${C * R} live copies of the post, ${cover.querySelectorAll('*').length.toLocaleString('en-US')} elements. Made in ${ms.toFixed(0)} ms, laid out by ${laid.toFixed(0)} ms.`;
   count(); start();
   if (fx) draw();
   if (fx && !matchMedia('(prefers-reduced-motion: reduce)').matches) { let last = 0; const run = (now) => { tick = requestAnimationFrame(run); if (now - last < 33) return; if (!S.done) return; last = now; paintFx(fx, now); }; tick = requestAnimationFrame(run); }
 }
+const timers = new Set(), later = (ms, f) => { const t = setTimeout(() => { timers.delete(t); f(); }, ms); timers.add(t); };
+function cut(p, cover) {
+  const heap = p.map((q) => [q.left, q.top]); S.busy = true;
+  p.forEach((q) => { q.left = q.x * S.w; q.top = q.y * S.h; put(q); q.el.style.setProperty('--cut', Math.round((q.x + q.y * .6) / (S.C + S.R * .6) * 450)); });
+  cover.classList.add('whole');
+  later(+$('look').value * 1000, () => { cover.classList.replace('whole', 'cutting'); blade(); });
+  later(+$('look').value * 1000 + 800, () => { cover.classList.replace('cutting', 'burst'); cover.classList.add('jolt'); thud(); p.forEach((q, i) => { [q.left, q.top] = heap[i]; put(q); }); });
+  later(+$('look').value * 1000 + 1600, () => { cover.classList.remove('burst', 'jolt'); S.busy = false; });
+}
+function noise(at, len, freq, vol) { ac ??= new AudioContext(); const b = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2; const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = b; f.type = 'bandpass'; f.frequency.value = freq; g.gain.value = vol; n.connect(f).connect(g).connect(ac.destination); n.start(ac.currentTime + at); }
+function blade() { if ($('snd').checked) for (let i = 0; i < 6; i++) noise(i * .1, .12, 5200 + i * 300, .5); }
+function thud() { if ($('snd').checked) { noise(0, .25, 160, 2.2); for (let i = 0; i < 10; i++) noise(.25 + Math.random() * .4, .05, 900 + Math.random() * 900, .7); } }
 /* Only the part of the effect a piece shows is drawn into it, so the cost is one post's worth of pixels however many pieces there are. */
 function draw() { for (const { twin: k } of S.p) if (k) { k.g.clearRect(0, 0, k.w, k.h); k.g.drawImage(S.fx, k.ox, k.oy, k.w, k.h, 0, 0, k.w, k.h); } }
 function put(q) { q.el.style.setProperty('--x', q.left - S.pad + 'px'); q.el.style.setProperty('--y', q.top - S.pad + 'px'); }
@@ -199,7 +220,7 @@ const follow = (now) => {
 };
 const carry = () => { const { q } = drag; q.left = Math.max(-S.w * .3, Math.min(S.W - S.w * .7, drag.l + drag.cx - drag.x)); q.top = Math.max(-S.h * .3, Math.min(S.H - S.h * .7, drag.t + drag.cy + scrollY - drag.y)); put(q); };
 row.addEventListener('pointerdown', (e) => {
-  const el = e.target.closest?.('.pc'); if (!el || !S || S.done) return; const q = S.p[+el.dataset.i]; if (q.in) return;
+  const el = e.target.closest?.('.pc'); if (!el || !S || S.done || S.busy) return; const q = S.p[+el.dataset.i]; if (q.in) return;
   if (drag) return; drag = { q, x: e.clientX, y: e.clientY + scrollY, cx: e.clientX, cy: e.clientY, l: q.left, t: q.top, far: false, id: e.pointerId }; requestAnimationFrame(follow); el.setPointerCapture(e.pointerId);
   if (S.hand) back(); q.el.classList.add('held'); q.el.style.zIndex = ++S.z;
 });
@@ -259,7 +280,7 @@ function carryTo(x, y, lead = '') { const q = S.hand; S.sx = x; S.sy = y; q.left
 /* A piece that is not dropped home goes back where it lay, so trying it in every spot is no quicker than reading it. */
 function back() { const q = S.hand; S.hand = null; q.el.classList.remove('held'); q.left = S.lay[0]; q.top = S.lay[1]; put(q); $('go').textContent = 'Pick up'; }
 function key(k) {
-  if (!S || S.done || drag) return false;
+  if (!S || S.done || S.busy || drag) return false;
   if (k === 'r') { say(last); return true; }
   const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
   if (S.hand) {
@@ -294,9 +315,9 @@ setInterval(() => { if (S?.t0 && !S.done) $('time').textContent = clock(performa
 let runs = []; try { runs = JSON.parse(localStorage.getItem('jigsaw-runs-3')) ?? []; } catch { /* no storage: this page's runs only */ }
 function save() { try { localStorage.setItem('jigsaw-runs-3', JSON.stringify(runs)); } catch { /* kept on this page only */ } list(); }
 function list() { const b = $('runs'); b.replaceChildren(...(runs.length ? runs : [['None yet', '', '', '', '', '', '']]).map((r) => { const tr = document.createElement('tr'); for (const v of r) { const td = document.createElement('td'); td.textContent = v; tr.append(td); } return tr; })); }
-const restart = () => { drag = null; $('time').textContent = '0:00'; $('fps').textContent = '–'; build(); };
+const restart = () => { drag = null; timers.forEach(clearTimeout); timers.clear(); $('time').textContent = '0:00'; $('fps').textContent = '–'; build(); };
 document.querySelectorAll('input[type=radio], #fx').forEach((i) => i.addEventListener('change', restart));
-$('again').onclick = restart; $('clear').onclick = () => { runs = []; save(); };
+$('again').onclick = restart; $('cutting').onchange = restart; $('look').oninput = () => { $('lookv').textContent = (+$('look').value).toFixed(1); }; $('look').onchange = restart; $('clear').onclick = () => { runs = []; save(); };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(runs.map((r) => r.join(', ')).join('\n')); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Could not copy'; } setTimeout(() => { $('copy').textContent = 'Copy runs'; }, 1500); };
 let was = innerWidth; addEventListener('resize', () => { if (innerWidth !== was) { was = innerWidth; restart(); } });
 list(); restart();
