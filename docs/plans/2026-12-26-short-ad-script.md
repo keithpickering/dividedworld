@@ -2,8 +2,8 @@
 
 Record, written 2026-12-26, redrafted 2026-12-27. For a short ad that tells anybody who misses forums what Divided World is.
 The cold open and every word on the cards are the owner's; the footage, timing and sound are proposed around them for the
-owner to mark up. Drafts 1 (two wrestling commentators) and 2 (explaining cards) are in this file's git history. Only
-part 1 and two tests of the zoom are filmed.
+owner to mark up. Drafts 1 (two wrestling commentators) and 2 (explaining cards) are in this file's git history. Part 1 is
+filmed and the owner has passed it; part 2 is filmed and in a first cut, which waits on the owner.
 
 ## What the owner settled
 
@@ -41,8 +41,8 @@ the moment everything bursts into full detail.
 
 **Its sound** is made, not found: a rubber squash and a stretch that rises; a burst; a run of chiming notes for the stars,
 climbing faster as they spread; one low whoosh and one bright chord for each theme; and a rising note under all of it that
-arrives on the song's first crash. The song measures as G major, so the chimes and the rise are tuned to lead into G. The
-key is a program's estimate, for the owner to confirm.
+arrives on the song's first crash. The song is in G major (measured, and confirmed by the owner on 2026-12-27), so the
+chimes and the rise are tuned to lead into G.
 
 **The end card's coin and themes are already built** (`instances/divided-world/ui/deck/EndCard.tsx`): a solid coin that spins,
 and the six themes opening over one another. The supernova is that, let off its leash, and the ad begins and ends on the same
@@ -128,6 +128,14 @@ to the camera, with its test, comes first.
 Both tests were the tape. The first went from the whole screen to 3×, then along with the hand as it peels, and the words,
 the tape's grain and the roll all stayed sharp. The second pushed to 4×
 as the hand arrived and crept to 6× while following the roll, and was as sharp.
+
+**What was built** (2026-12-27). The camera has the move, `look`, with its tests. Everything else is in
+`docs/research/2026-12-27-short-ad/`: the ad's own page (`stage.tsx`, linked into the e2e build only by `build.mjs`), the list
+of shots with their times (`shots.mjs`), the filming (`close.mjs`), and the cards and the cut (`cut.mjs`). Each file's header
+gives its command. The song, the takes and the films stay out of the repository.
+
+A character's first post draws a debut band, and in a page made for a film almost every post is somebody's first. The ad's
+page gives everyone an earlier post in a thread the film never opens.
 
 ## What it says about the game, checked on 2026-12-27
 
