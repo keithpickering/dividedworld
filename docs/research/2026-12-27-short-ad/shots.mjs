@@ -8,6 +8,7 @@
 import { glide } from '../../../tools/hype/pointer.mjs';
 import { wallOf } from '../../../tools/deck/segments/22-graffiti.mjs';
 import { thrownObject } from '../../../tools/deck/thrown.mjs';
+import { CARDS } from './cards.mjs';
 
 const BAR = 1.5, BEAT = 0.375;
 const post = (seq) => `document.getElementById('post-${seq}')`;
@@ -40,6 +41,49 @@ const line = (at, length, open, seq, { near = 0.74, ease = 'late' } = {}) => ({
     await roll(pathOf([[0, a], [length, b, near === 0 ? 'drift' : ease]]));
   },
 });
+/**
+ * The board at a run: a bar of the song cut into `count` posts (a thread of the deck's world by its number, or one of the ad's own by its name), each on another of the board's looks, faces and words by turns. The picture starts to shake a third of
+ * the way through the four bars and is quaking by the last. The looks that come fastest are the dark ones, so the cutting is never a flashing.
+ */
+const RUN = [
+  [7, 2, 'hot-rod'], [5, 4, 'fan-site'], [10, 2, 'blue-steel', 'light'], [12, 2, 'midnight'],
+  [1, 1, 'house', 'light'], [2, 2, 'fan-site'], [14, 1, 'midnight'], [4, 2, 'hot-rod'], [0, 2, 'midnight'], [13, 2, 'fan-site'], [11, 2, 'hot-rod'], [8, 1, 'midnight'],
+  ['thread', 2, 'hot-rod'], ['staff', 3, 'midnight'], ['thread', 7, 'fan-site'], ['thread', 5, 'midnight'], ['staff', 2, 'hot-rod'], ['thread', 6, 'midnight'], ['thread', 9, 'fan-site'], ['thread', 3, 'hot-rod'], ['thread', 10, 'midnight'], ['staff', 1, 'fan-site'], ['thread', 4, 'hot-rod'], ['thread', 8, 'midnight'],
+  [4, 1, 'hot-rod'], [7, 1, 'midnight'], [5, 2, 'fan-site'], [11, 1, 'midnight'], [1, 2, 'hot-rod'], [10, 1, 'midnight'], [1, 3, 'fan-site'], [13, 1, 'midnight'], [6, 1, 'hot-rod'], [14, 1, 'midnight'], [6, 3, 'midnight'], [7, 2, 'fan-site'],
+];
+let ran = 0;
+const storm = (at, count) => {
+  const posts = RUN.slice(ran, ran += count);
+  return {
+    at, length: BAR, ...(typeof posts[0][0] === 'string' ? { stage: { view: posts[0][0], as: 'Hotel Mario', look: posts[0][2] } } : { deck: { look: posts[0][2], mode: posts[0][3], view: `thread:${posts[0][0]}`, world: 'snapshot' } }),
+    async run({ cam, box, scrollTo, roll, tick, wait }) {
+      await cam.move(1439, 809);
+      const each = BAR / count;
+      let from = null, n = -1;
+      await roll((t) => {
+        const song = at + t, u = (t - n * each) / each, force = Math.max(0, (song - 80) / 4) ** 1.6 * 15;
+        const shake = (a, b) => force * (Math.sin(song * a) + 0.6 * Math.sin(song * b + 1.3));
+        const zoom = from.zoom * (1 + 0.1 * u);
+        return { x: from.x + shake(97, 151) / zoom, y: from.y + shake(113, 173) / zoom, zoom };
+      }, async (t) => {
+        const now = Math.min(count - 1, Math.floor((t + 1e-6) / each));
+        if (now === n) return;
+        n = now;
+        const [thread, seq, look, mode] = posts[n];
+        if (n > 0) {
+          await cam.evaluate(`(async () => { const page = window.__kbDeck ?? window.__adStage; await page.look(${Q(look)}${mode ? `, ${Q(mode)}` : ''}); page.show('${typeof thread === 'string' ? thread : `thread:${thread}`}'); })()`);
+          await tick(4);
+          await wait(`${post(seq)}?.querySelector('.kb-bb') != null`, `post ${seq} of thread ${thread}`); await tick(24);
+        }
+        await scrollTo(seq, 230);
+        const face = await box(`${post(seq)}.querySelector('.kb-postbit-avatar')`), main = await cam.evaluate(`(() => { const g = document.createRange(); g.selectNodeContents(${said(seq)}); const r = [...g.getClientRects()], left = Math.min(...r.map((b) => b.left)), right = Math.max(...r.map((b) => b.right)); return { left, right, y: r[0].top + r[0].height / 2 }; })()`);
+        /* Every third is a face alone, and the rest a face beside its words. */
+        if (count > 4 && n % 3 === 2) from = { x: face.x + 40, y: face.y, zoom: 5.2 };
+        else { const w = Math.min(620, main.right - face.left + 60), zoom = Math.min(3.6, 1440 / w); from = { x: face.left - 24 + 720 / zoom, y: main.y + 52, zoom }; }
+      });
+    },
+  };
+};
 const zombie = () => ({ deck: { look: 'house', mode: 'light', view: 'thread:6', world: 'snapshot' } });
 
 const MACHINE = 'boards-booster-packs--machine', SLOT = 'Buy Booster, 3.00 orbs, a pack of 5 postcards', BUY = 'Buy Booster · 3.00', TURN = 'Turn the next card';
@@ -47,7 +91,43 @@ const button = (name) => `[...document.querySelectorAll('button')].find((e) => (
 const press = async ({ cam, box }, tick, name) => { const b = await box(button(name)); await cam.move(b.x, b.y); await tick(4); await cam.press(); await tick(4); await cam.release(); };
 const bought = async (page, tick) => { await press(page, tick, SLOT); await tick(40); await press(page, tick, BUY); await page.cam.move(1400, 790); };
 
+/** One card of the pack turning over. Each is a shot of its own, brought up to its turn before its film starts: a page held in mid-shot goes on making its sounds late. */
+const flip = (n) => ({
+  at: 31.5 + n * BEAT, length: BEAT, story: MACHINE,
+  async run({ cam, roll, tick, box }) {
+    await bought({ cam, box }, tick); await tick(165);
+    for (let k = 0; k < n; k++) { await press({ cam, box }, tick, TURN); await tick(65); }
+    await press({ cam, box }, tick, TURN); await cam.move(1400, 790); await tick(n > 0 ? 25 : 3);
+    await roll((t) => ({ x: 720 + [-14, 16, -10, 8][n], y: 196, zoom: [1.95, 2.1, 2.25, 2.4][n] * (1 + 0.09 * t / BEAT) }));
+  },
+});
+
+/** Chadluminum's answer under two foils, and the chairs into it: three, thrown by three people, each a shot of its own that starts as its chair comes in. */
+const BURIED = { view: 'thread', as: 'Snuckles', look: 'midnight', seed: 'short-ad-4' };
+const foiled = async ({ cam, scrollTo, wait, tick }) => {
+  await cam.move(1400, 790);
+  await scrollTo(6, 170);
+  for (const by of ['Reply Guy', 'Snuckles']) { await play(cam, by, 6, 'feelin-fab'); await wait(HIT(6), 'a foil landed'); await wait(GONE(6), 'its landing over'); }
+  await tick(20);
+};
+/** Ids whose throw is a chair, since a throw's object is drawn from its Act's id. */
+const CHAIRS = [];
+for (let n = 0; CHAIRS.length < 3; n++) { const id = `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`; if (thrownObject(id) === 'chair') CHAIRS.push(id); }
+const thrown = async ({ cam, wait, tick }, n) => { await play(cam, ['Hotel Mario', 'Serious Deer', 'Reply Guy'][n], 6, 'steel-chair', { id: CHAIRS[n] }); await wait(HIT(6), 'the chair played'); await wait(GONE(6), 'its landing over'); await tick(CHAIR_FLIES); };
+const chair = (n) => ({
+  at: 42 + n * 2 * BEAT, length: 2 * BEAT, stage: BURIED,
+  async run(page) {
+    await foiled(page);
+    for (let k = 0; k < n; k++) { await thrown(page, k); await page.tick(45); }
+    await thrown(page, n);
+    const first = await page.words(said(6), 'Big talk'), last = await page.words(said(6), 'one night.'), main = await page.box(`${post(6)}.querySelector('.kb-act-main')`);
+    const v = [{ x: first.left + 172, y: main.top + 104, zoom: 3.4, to: 3.9 }, { x: (first.left + last.right) / 2 + 330, y: main.top + 118, zoom: 2.3, to: 2.6 }, { x: first.left - 30 + 720 / 1.75, y: main.top + 150, zoom: 1.6, to: 1.75 }][n];
+    await page.roll((t) => ({ x: v.x, y: v.y, zoom: v.zoom + (v.to - v.zoom) * (1 - (1 - t / (2 * BEAT)) ** 2) }));
+  },
+});
+
 export const SHOTS = {
+
   zombie1: line(1.5, BAR, zombie(), 1),
   zombie2: line(3, BAR, zombie(), 2, { near: 0.42 }),
   zombie3: line(4.5, BAR, zombie(), 3),
@@ -78,26 +158,27 @@ export const SHOTS = {
     },
   },
 
-  /* The insult, run along as it is read, then straight down through the tomatoes it earns to the orbs they fill. */
+  /* The insult, run along as it is read; then back, until the tomatoes it earns and the orbs they fill are in one picture. */
   insult: {
-    at: 13.5, length: 4.5, stage: { view: 'thread', as: 'Hotel Mario', look: 'midnight' },
+    at: 13.5, length: 6, stage: { view: 'thread', as: 'Hotel Mario', look: 'midnight' },
     async run({ cam, box, words, scrollTo, roll, pathOf }) {
       await cam.move(1400, 790);
-      await scrollTo(3, 186);
+      await scrollTo(3, 212);
       const start = await words(said(3), 'OF COURSE'), end = await words(said(3), 'FINGERS'), row = await box(`${post(3)}.querySelector('.kb-reaction-list')`), orbs = await box(`document.querySelector('.kb-orbs-row')`);
-      const near = 4.3, half = 720 / near;
+      const near = 3.9, half = 720 / near, wide = 1.45;
+      const at = (zoom, x) => ({ x, y: 810 - 405 / zoom, zoom }), both = at(wide, 30 + 720 / wide);
       const view = pathOf([
-        [0, { x: start.left + half - 90, y: start.y + 10, zoom: 3.6 }], [0.45, { x: start.left + half - 30, y: start.y + 4, zoom: near }, 'push'],
-        [2.75, { x: end.right - half + 40, y: end.y + 4, zoom: near }, 'drift'], [3.35, { x: row.x + 60, y: row.y, zoom: 4 }, 'glide'], [4.5, { x: orbs.x - 8, y: 810, zoom: 4.8 }, 'glide'],
+        [0, { x: start.left + half - 40, y: start.y + 6, zoom: near }], [0.3, { x: start.left + half - 40, y: start.y + 6, zoom: near }, 'drift'],
+        [2.75, { x: end.right - half + 24, y: end.y + 6, zoom: near }, 'over'], [3.05, { x: end.right - half + 24, y: end.y + 6, zoom: near }, 'drift'], [4.05, both, 'glide'], [6, at(1.56, 44 + 720 / 1.56), 'drift'],
       ]);
-      const thrown = Array.from({ length: 8 }, (_, n) => Math.round((2.5 + n * 0.17) * 60));
+      const thrown = [3.75, 4, 4.2, 4.36, 4.5, 4.56, 4.62, 4.68, 4.74, 4.8, 4.88, 4.96, 5.05, 5.15, 5.26, 5.38].map((t) => Math.round(t * 60));
       await roll(view, async (_t, i) => { const n = thrown.indexOf(i); if (n >= 0) await cam.evaluate(`void window.__adStage.react('crowd:${n + 1}', 3, 'tomato')`); });
     },
   },
 
   /* A crowd's hearts and fire, landing on one post in time with the song. */
   cheers: {
-    at: 21, length: BAR, stage: { view: 'thread', as: 'Snuckles', look: 'midnight', bare: 1 },
+    at: 22.5, length: BAR, stage: { view: 'thread', as: 'Snuckles', look: 'midnight', bare: 1 },
     async run({ cam, box, scrollTo, roll, pathOf, tick }) {
       await cam.move(1400, 790);
       await scrollTo(6, 150);
@@ -111,28 +192,26 @@ export const SHOTS = {
     },
   },
 
-  /* Somebody with a name, a class and a HUD of their own holds a tomato over Hotel Mario's post, and lets go. */
-  tomato: {
-    at: 22.5, length: BAR, stage: { view: 'thread', as: 'Snuckles', look: 'midnight' },
-    async run({ cam, box, scrollTo, roll, pathOf, tick, wait }) {
-      await scrollTo(3, 150);
-      const react = await box(`${post(3)}.querySelector('.kb-react-button')`), name = await box(`document.querySelector('.kb-hud-name')`), row = await box(`${post(3)}.querySelector('.kb-reaction-list')`);
-      const TOMATO = `[...document.querySelectorAll('.kb-picker-kind')].find((b) => b.getAttribute('aria-label')?.startsWith('Tomato'))`;
-      const press = async () => { await cam.press(); await tick(4); await cam.release(); };
-      /* Where the picker will hang the tomato, found by opening it once with the film held. */
-      await cam.move(react.x, react.y); await tick(4); await press();
-      await wait(`Boolean(${TOMATO})`, 'the picker open'); await tick(40);
-      const tomato = await box(TOMATO);
-      await press(); await wait(`!${TOMATO}`, 'the picker shut'); await tick(40);
-      const path = glide({ x: react.x, y: react.y }, { x: tomato.x + 6, y: tomato.y + 8 }, 0.4, { seed: 9 });
-      await roll(pathOf([[0, { x: name.left + 80, y: name.y + 14, zoom: 5 }], [0.4, { x: name.left + 84, y: name.y + 14, zoom: 5.4 }, 'drift'], [0.8, { x: tomato.x + 16, y: tomato.y + 6, zoom: 4.8 }, 'glide'], [1.02, { x: tomato.x + 12, y: tomato.y + 4, zoom: 5.4 }, 'drift'], [BAR, { x: row.x + 10, y: row.y, zoom: 6 }, 'push']]),
-        async (t, i) => { await along(cam, path, Math.min(t, 0.86), 0.46); await pressAt(cam, i, 22); await pressAt(cam, i, 58); });
+  /* The other way about: a Jabroni's own post, groaned at, and his orbs filling for it. */
+  groans: {
+    at: 24, length: 3, stage: { view: 'thread', as: 'Snuckles', look: 'midnight', bare: 1 },
+    async run({ cam, box, words, scrollTo, roll, pathOf, tick }) {
+      await cam.move(1400, 790);
+      await scrollTo(4, 212);
+      await cam.evaluate(`window.__adStage.react('crowd:1', 4, 'facepalm')`); await tick(50);
+      const face = await box(`${post(4)}.querySelector('.kb-postbit-avatar')`), line1 = await words(said(4), 'I don'), row = await box(`${post(4)}.querySelector('.kb-reactions')`), orbs = await box(`document.querySelector('.kb-orbs-row')`);
+      const at = (zoom, x) => ({ x, y: 810 - 405 / zoom, zoom }), both = at(1.45, 30 + 720 / 1.45);
+      const kinds = ['yawn', 'facepalm', 'thumbs-down', 'eye-roll', 'yawn', 'facepalm', 'thumbs-down', 'yawn', 'eye-roll', 'facepalm', 'thumbs-down', 'yawn', 'facepalm', 'eye-roll'];
+      await roll(pathOf([[0, { x: face.left - 24 + 720 / 2.2, y: line1.y + 70, zoom: 2.2 }], [0.8, { x: face.left - 22 + 720 / 2.26, y: line1.y + 70, zoom: 2.26 }, 'drift'], [1.4, both, 'glide'], [3, at(1.54, 44 + 720 / 1.54), 'drift']]), async (_t, i) => {
+        const n = (i - 72) / 6;
+        if (Number.isInteger(n) && kinds[n]) await cam.evaluate(`void window.__adStage.react('crowd:${n + 2}', 4, ${Q(kinds[n])})`);
+      });
     },
   },
 
   /* A Booster bought, torn open, and its last card turned over gold: one purchase, filmed in three. */
   buy: {
-    at: 25.5, length: BAR, story: MACHINE,
+    at: 28.5, length: BAR, story: MACHINE,
     async run({ cam, roll, box, pathOf, tick }) {
       const slot = await box(button(SLOT));
       await cam.move(slot.x, slot.y); await tick(4); await cam.press(); await tick(4); await cam.release(); await tick(40);
@@ -143,61 +222,83 @@ export const SHOTS = {
     },
   },
   tear: {
-    at: 27, length: BAR, story: MACHINE,
+    at: 30, length: BAR, story: MACHINE,
     async run({ roll, pathOf, tick, ...page }) {
       await bought(page, tick); await tick(16);
       await roll(pathOf([[0, { x: 720, y: 300, zoom: 3.6 }], [0.55, { x: 720, y: 306, zoom: 3 }, 'drift'], [BAR, { x: 720, y: 330, zoom: 1.55 }, 'glide']]));
     },
   },
+  /* The pack's first four, a beat each, and then the gold one. */
+  flip0: flip(0), flip1: flip(1), flip2: flip(2), flip3: flip(3),
   hit: {
-    at: 28.5, length: BAR, story: MACHINE,
+    at: 33, length: BAR, story: MACHINE,
     async run({ cam, roll, pathOf, tick, box }) {
       await bought({ cam, box }, tick); await tick(165);
-      for (let n = 0; n < 5; n++) { await press({ cam, box }, tick, TURN); await tick(n < 4 ? 50 : 14); }
+      for (let n = 0; n < 5; n++) { await press({ cam, box }, tick, TURN); await tick(n < 4 ? 50 : 12); }
       await roll(pathOf([[0, { x: 720, y: 205, zoom: 1.9 }], [BAR, { x: 720, y: 185, zoom: 2.9 }, 'push']]));
     },
   },
 
-  /* Chadluminum's answer, as the foil lands on it. */
+  /* Chadluminum's answer, whole in the frame, as the foil lands on it. */
   burn: {
-    at: 31.5, length: 3, stage: { view: 'thread', as: 'Snuckles', look: 'midnight' },
+    at: 36, length: 3, stage: { view: 'thread', as: 'Snuckles', look: 'midnight' },
     async run({ cam, words, scrollTo, roll, pathOf, wait, box, tick }) {
       await cam.move(1300, 420);
       await scrollTo(6, 170);
       await play(cam, 'Reply Guy', 6, 'feelin-fab');
       await wait(HIT(6), 'the first foil landed'); await wait(GONE(6), 'its landing over');
       await play(cam, 'Snuckles', 6, 'feelin-fab');
-      await wait(HIT(6), 'the second foil landed'); await wait(GONE(6), 'its landing over'); await tick(10);
+      await wait(HIT(6), 'the second foil landed'); await tick(6);
       const said1 = await words(said(6), 'Big talk'), end = await words(said(6), 'one night.'), main = await box(`${post(6)}.querySelector('.kb-act-main')`);
-      const near = 4.4, half = 720 / near, middle = (said1.left + end.right) / 2, y = said1.y;
+      const middle = (said1.left + end.right) / 2, y = said1.y, whole = 1440 / (end.right - said1.left + 70);
       const sweep = glide({ x: main.left + 30, y: y + 60 }, { x: main.right - 60, y: y + 50 }, 2.9, { seed: 21 });
-      await roll(pathOf([[0, { x: said1.left + half - 44, y: y + 26, zoom: near * 0.94 }], [0.35, { x: said1.left + half - 30, y: y + 24, zoom: near }, 'drift'], [2, { x: end.right - half + 40, y: y + 24, zoom: near }, 'drift'], [3, { x: middle, y: y + 70, zoom: Math.min(3, 1440 / (end.right - said1.left + 70)) }, 'glide']]), async (t) => along(cam, sweep, t, 0));
+      await roll(pathOf([[0, { x: middle, y: y + 74, zoom: whole * 0.82 }], [3, { x: middle, y: y + 40, zoom: whole }, 'push']]), async (t) => along(cam, sweep, t, 0));
+    },
+  },
+  /* A whole thread of it, down the page. */
+  glam: {
+    at: 39, length: BAR, deck: { look: 'hot-rod', view: 'thread:1', world: 'snapshot', as: 'accountant' },
+    async run({ cam, scrollTo, roll, pathOf, wait, tick, box }) {
+      await cam.move(1300, 500);
+      await scrollTo(1, 120);
+      await cam.evaluate(`window.__deckTake.play({ seat: 'tweener', card: 'feelin-glam', seq: 1, thread: 1, reach: 'thread' })`);
+      await wait(HIT(1), 'the glitter landed'); await wait(GONE(1), 'its landing over'); await tick(20);
+      const main = await box(`${post(1)}.querySelector('.kb-act-main')`), sweep = glide({ x: main.left + 40, y: 250 }, { x: main.left + 700, y: 420 }, 1.5, { seed: 22 });
+      const top = await cam.evaluate(`document.scrollingElement.scrollTop`);
+      await roll(pathOf([[0, { x: 560, y: 330, zoom: 2 }], [BAR, { x: 580, y: 350, zoom: 1.85 }, 'drift']]), async (t) => {
+        const u = Math.min(1, t / BAR), e = u * u * (3 - 2 * u);
+        await cam.evaluate(`document.scrollingElement.scrollTop = ${top + 620 * e}`);
+        await along(cam, sweep, t, 0);
+      });
     },
   },
 
-  /* The song comes back on the chair, in that same post. The seed is one whose chair hits under the words, 125 px along them; its hit is then on the same frame every take. */
-  chair: {
-    at: 36, length: BAR, stage: { view: 'thread', as: 'Snuckles', look: 'midnight', seed: 'short-ad-4' },
-    async run({ cam, words, scrollTo, roll, pathOf, wait, tick, box }) {
-      await cam.move(1400, 790);
-      await scrollTo(6, 170);
-      for (const by of ['Reply Guy', 'Snuckles']) { await play(cam, by, 6, 'feelin-fab'); await wait(HIT(6), 'a foil landed'); await wait(GONE(6), 'its landing over'); }
-      await tick(20);
-      const id = '00000000-0000-4000-9000-000000000000';
-      if (thrownObject(id) !== 'chair') throw new Error('the play that threw a chair throws something else now: choose another id');
-      await play(cam, 'Hotel Mario', 6, 'steel-chair', { id });
-      await wait(HIT(6), 'the chair played'); await wait(GONE(6), 'its landing over'); await tick(CHAIR_FLIES);
-      const said1 = await words(said(6), 'Big talk'), main = await box(`${post(6)}.querySelector('.kb-act-main')`);
-      let hit = null;
-      await roll(pathOf([[0, { x: said1.left + 172, y: main.top + 104, zoom: 3.4 }], [BAR, { x: said1.left + 150, y: main.top + 100, zoom: 4.2 }, 'push']]), async (_t, i) => {
-        if (hit === null && await cam.evaluate(`document.querySelector('.dw-chair-dent[data-play="${id}"]') !== null`)) { hit = i; console.log(`chair: it hits on frame ${i}`); }
+  /* The song comes back on a chair, in that same post: three of them, and then the post itself is folded away under them. Four pictures in one take. */
+  chair0: chair(0), chair1: chair(1), chair2: chair(2),
+  fold: {
+    at: 44.25, length: 6 * BEAT, stage: BURIED,
+    async run(page) {
+      const { cam, roll, wait, tick, box } = page;
+      await foiled(page);
+      for (let n = 0; n < 3; n++) { await thrown(page, n); await tick(45); }
+      const main = await box(`${post(6)}.querySelector('.kb-act-main')`), wide = { x: main.left + 330, y: main.top + 130, zoom: 1.6 };
+      await play(cam, 'Mrs. Hooligan', 6, 'below-the-fold'); await wait(HIT(6), 'the fold played'); await tick(FLOOD);
+      const FOLDED = `${post(6)}.querySelector('.kb-fold-toggle')?.getAttribute('aria-expanded') === 'false'`;
+      let shut = null, bar = null;
+      await roll((t) => {
+        if (!bar) return wide;
+        const since = Math.round(t * 60) - shut, u = Math.min(1, since / 34), e = u * u * (3 - 2 * u), rest = Math.max(0, since - 34) / 60;
+        return { x: wide.x + (bar.x - wide.x) * e, y: wide.y + (bar.y - wide.y) * e, zoom: wide.zoom + (1.17 - wide.zoom) * e + rest * 0.05 };
+      }, async (_t, i) => {
+        if (shut === null && await cam.evaluate(FOLDED)) { shut = i; console.log(`fold: it shuts on frame ${i}`); }
+        if (shut !== null && i === shut + 1) { const b = await box(`${post(6)}.querySelector('.kb-fold-toggle')`); bar = { x: b.right + 24 - 720 / 1.17, y: b.y + 40 }; }
       });
     },
   },
 
   /* The author peels a correction off his own words: the tightest shot in the ad. */
   peel: {
-    at: 37.5, length: BAR, stage: { view: 'thread', as: 'Hotel Mario', look: 'midnight' },
+    at: 46.5, length: BAR, stage: { view: 'thread', as: 'Hotel Mario', look: 'midnight' },
     async run({ cam, scrollTo, roll, wait, tick, box }) {
       await scrollTo(5, 250);
       /* A day old by the backend's clock, since tape is stuck on for the author until then. */
@@ -216,7 +317,7 @@ export const SHOTS = {
   },
 
   whoops: {
-    at: 39, length: 2 * BEAT, stage: { view: 'thread', as: 'Snuckles', look: 'house', mode: 'light' },
+    at: 48, length: 2 * BEAT, stage: { view: 'thread', as: 'Snuckles', look: 'house', mode: 'light' },
     async run({ cam, words, scrollTo, roll, pathOf, wait, tick }) {
       await cam.move(1400, 790);
       await scrollTo(3, 170);
@@ -228,7 +329,7 @@ export const SHOTS = {
   },
 
   graffiti: {
-    at: 39.75, length: 2 * BEAT, deck: { look: 'hot-rod', view: 'thread:8', world: 'snapshot', as: 'roboto' },
+    at: 48.75, length: 2 * BEAT, deck: { look: 'hot-rod', view: 'thread:8', world: 'snapshot', as: 'roboto' },
     async run({ cam, scrollTo, roll, pathOf, wait, tick, box }) {
       await cam.move(1400, 790);
       await scrollTo(1, 120);
@@ -246,7 +347,7 @@ export const SHOTS = {
   },
 
   adflock: {
-    at: 40.5, length: 2 * BEAT, deck: { look: 'midnight', view: 'thread:2', world: 'snapshot', as: 'accountant', chance: 'adflock-517419', seed: '15-adflock' },
+    at: 49.5, length: 2 * BEAT, deck: { look: 'midnight', view: 'thread:2', world: 'snapshot', as: 'accountant', chance: 'adflock-517419', seed: '15-adflock' },
     async run({ cam, scrollTo, roll, pathOf, wait, box }) {
       await cam.move(1400, 790);
       await scrollTo(1, 60);
@@ -257,21 +358,25 @@ export const SHOTS = {
     },
   },
 
+  /* A reader opens it: the drumroll's lights, the halves away in confetti, and what was under it. */
   curtains: {
-    at: 41.25, length: 2 * BEAT, stage: { view: 'thread', as: 'Snuckles', look: 'fan-site' },
-    async run({ cam, scrollTo, roll, pathOf, wait, box, tick }) {
+    at: 50.25, length: 6 * BEAT, stage: { view: 'thread', as: 'Snuckles', look: 'fan-site' },
+    async run({ cam, words, scrollTo, roll, pathOf, wait, box, tick }) {
       await cam.move(1400, 790);
-      await scrollTo(9, 120);
+      await scrollTo(9, 150);
       await play(cam, 'Reply Guy', 9, 'its-curtains', { config: { fabric: 'red' } });
-      await wait(HIT(9), 'the curtain played'); await tick(FLOOD);
-      const main = await box(`${post(9)}.querySelector('.kb-act-main')`);
-      await roll(pathOf([[0, { x: main.x, y: main.y, zoom: 1.45 }], [2 * BEAT, { x: main.x, y: main.y, zoom: 2.1 }]]));
+      await wait(HIT(9), 'the curtain played'); await wait(GONE(9), 'its landing over'); await tick(20);
+      const main = await box(`${post(9)}.querySelector('[data-dw-curtain]')`), under = await words(said(9), 'After analyzing');
+      const at = { x: main.x + 20, y: main.y + 30 }, path = glide({ x: main.x + 260, y: main.bottom - 20 }, at, 0.3, { seed: 23 });
+      await cam.move(main.x + 260, main.bottom - 20); await tick(24);
+      await roll(pathOf([[0, { x: main.x, y: main.y, zoom: 1.55 }], [0.55, { x: main.x, y: main.y, zoom: 1.7 }, 'glide'], [1.15, { x: main.x, y: main.y, zoom: 1.62 }, 'drift'], [6 * BEAT, { x: under.left - 24 + 720 / 1.34, y: under.y + 220, zoom: 1.34 }, 'glide']]),
+        async (t, i) => { await along(cam, path, Math.min(t, 0.3), 0); await pressAt(cam, i, 33); });
     },
   },
 
   /* FanGaME's face, down to what he is. */
   boss: {
-    at: 43.5, length: 3 * BEAT, stage: { view: 'staff', as: 'Snuckles', look: 'midnight' },
+    at: 54, length: 3 * BEAT, stage: { view: 'staff', as: 'Snuckles', look: 'midnight' },
     async run({ cam, scrollTo, roll, pathOf, box }) {
       await cam.move(1400, 790);
       await scrollTo(2, 130);
@@ -280,7 +385,7 @@ export const SHOTS = {
     },
   },
   robot: {
-    at: 44.625, length: 6 * BEAT, stage: { view: 'staff', as: 'Snuckles', look: 'midnight' },
+    at: 55.125, length: 6 * BEAT, stage: { view: 'staff', as: 'Snuckles', look: 'midnight' },
     async run({ cam, scrollTo, roll, pathOf, box, words, tick }) {
       await cam.move(1400, 790);
       await scrollTo(3, 90);
@@ -292,44 +397,42 @@ export const SHOTS = {
       await roll(pathOf([[0, { x: face.x + 6, y: face.top + 60, zoom: 5.4 }], [0.4, { x: face.x + 6, y: face.top + 62, zoom: 5.7 }, 'drift'], [0.8, { x, y: start.y, zoom }, 'glide'], [6 * BEAT, { x: x + 6, y: start.y, zoom: zoom * 1.08 }, 'drift']]));
     },
   },
-  renamed: {
-    at: 46.875, length: 3 * BEAT, stage: { view: 'board', as: 'Snuckles', look: 'house', mode: 'light' },
-    async run({ cam, roll, pathOf, box }) {
+  /* The Boss's move, as the thread's band tells it. */
+  move: {
+    at: 57.375, length: 11 * BEAT, stage: { view: 'move', as: 'Snuckles', look: 'house', mode: 'light' },
+    async run({ cam, roll, pathOf, tick }) {
       await cam.move(1400, 790);
-      const tag = await box(`document.querySelector('.kb-move-label')`), title = await box(`document.querySelector('.kb-board-title')`);
-      await roll(pathOf([[0, { x: title.x + 60, y: title.y + 14, zoom: 5 }], [0.3, { x: title.x + 64, y: title.y + 14, zoom: 5.2 }, 'drift'], [3 * BEAT, { x: tag.x, y: tag.y + 6, zoom: 4.6 }, 'push']]));
+      /* The thread's title over its band; the band's entrance starts once it has been in the window for a moment. */
+      await cam.evaluate(`document.scrollingElement.scrollTop += document.querySelector('.kb-event-window').getBoundingClientRect().top - 150`);
+      await tick(17);
+      await roll(pathOf([[0, { x: 690, y: 376, zoom: 1.2 }], [11 * BEAT, { x: 598, y: 400, zoom: 1.4 }, 'drift']]));
     },
   },
 
-  exit: line(49.5, BAR, { stage: { view: 'thread', as: 'Hotel Mario', look: 'midnight' } }, 10, { ease: 'glide' }),
+  exit: line(63, BAR, { stage: { view: 'thread', as: 'Hotel Mario', look: 'midnight' } }, 10, { ease: 'glide' }),
 
-  /* Each filing fills the bar a little more. */
+  /* His warn bar fills, filing by filing; then his own HUD says what a full one means, on the song's crash. */
   warnings: {
-    at: 51, length: 2 * BEAT, stage: { view: 'thread', as: 'Hotel Mario', look: 'midnight', warned: 3 },
+    at: 64.5, length: 3, stage: { view: 'thread', as: 'Snuckles', look: 'midnight', warned: 2 },
     async run({ cam, scrollTo, roll, pathOf, box, wait }) {
-      await cam.move(1400, 790);
-      await scrollTo(10, 160);
-      const bar = await box(`${post(10)}.querySelector('.kb-postbit-warn')`);
-      await roll(pathOf([[0, { x: bar.x + 20, y: bar.y, zoom: 7 }], [2 * BEAT, { x: bar.x + 6, y: bar.y, zoom: 8.4 }]]), async (_t, i) => {
-        if (i !== 11 && i !== 28) return;
+      await cam.move(1400, 700);
+      const TOP = 226;
+      await scrollTo(10, TOP);
+      const bar = await box(`${post(10)}.querySelector('.kb-postbit-warn')`), face = await box(`document.querySelector('.kb-hud-avatar')`);
+      const filed = { 9: 4, 20: 6, 31: 8, 43: 10 }, BAN = 81;
+      await roll(pathOf([[0, { x: bar.x + 24, y: bar.y - 4, zoom: 5.4 }], [0.72, { x: bar.x + 8, y: bar.y, zoom: 7.4 }, 'drift'], [1, { x: bar.x + 8, y: bar.y, zoom: 7.7 }, 'drift'], [1.42, { x: face.x + 90, y: face.y - 6, zoom: 4.2 }, 'glide'], [3, { x: face.x + 46, y: face.y - 6, zoom: 5.8 }, 'push']]), async (_t, i) => {
+        if (i === BAN) await cam.evaluate(`window.__adStage.ban('Snuckles')`);
+        if (!filed[i]) return;
         /* The thread is drawn afresh with the filing in it, between two frames of the film. */
-        await cam.evaluate(`(() => { window.__adStage.warn('Snuckles', 3); window.__adStage.show('thread'); })()`);
-        await wait(`(() => { const e = ${post(10)}?.querySelector('.kb-postbit-warn'); return e !== null && e !== undefined && e.getAttribute('aria-label') === 'Warnings: ${i === 11 ? 6 : 9}/10'; })()`, 'the bar fuller');
-        await scrollTo(10, 160);
+        await cam.evaluate(`(() => { window.__adStage.warn('Snuckles', 2); window.__adStage.show('thread'); })()`);
+        await wait(`(() => { const e = ${post(10)}?.querySelector('.kb-postbit-warn'); return e !== null && e !== undefined && e.getAttribute('aria-label') === 'Warnings: ${filed[i]}/10'; })()`, 'the bar fuller');
+        await scrollTo(10, TOP);
       });
-    },
-  },
-  pound: {
-    at: 51.75, length: 2 * BEAT, stage: { view: 'pound', as: 'Snuckles' },
-    async run({ cam, roll, pathOf, box }) {
-      await cam.move(1400, 790);
-      const name = await box(`document.querySelector('.kb-pound-name')`), facts = await box(`document.querySelector('.kb-pound-facts')`);
-      await roll(pathOf([[0, { x: name.left + 170, y: name.y - 60, zoom: 2.9 }], [2 * BEAT, { x: name.left + 150, y: facts.y - 12, zoom: 4.5 }]]));
     },
   },
 
   rankings: {
-    at: 54, length: 2 * BEAT, stage: { view: 'season', as: 'Snuckles' },
+    at: 69, length: 2 * BEAT, stage: { view: 'season', as: 'Snuckles' },
     async run({ cam, roll, pathOf, box, tick }) {
       await cam.move(1400, 790);
       await cam.evaluate(`document.scrollingElement.scrollTop += 220`); await tick(20);
@@ -338,7 +441,7 @@ export const SHOTS = {
     },
   },
   trophy: {
-    at: 54.75, length: 2 * BEAT, stage: { view: 'profile:Hotel Mario', as: 'Hotel Mario', look: 'house', mode: 'light' },
+    at: 69.75, length: 2 * BEAT, stage: { view: 'profile:Hotel Mario', as: 'Hotel Mario', look: 'house', mode: 'light' },
     async run({ cam, roll, pathOf, box, tick }) {
       await cam.move(1400, 790);
       await cam.evaluate(`document.scrollingElement.scrollTop += 420`); await tick(20);
@@ -346,18 +449,21 @@ export const SHOTS = {
       await roll(pathOf([[0, { x: cup.x + 40, y: cup.y, zoom: 9 }], [2 * BEAT, { x: (cup.left + name.right) / 2, y: cup.y, zoom: 5.6 }]]));
     },
   },
+  /* Everybody the film has shown arguing turns out to be one player's, and every one of them is banned: down the page, mask by mask. */
   banned: {
-    at: 55.5, length: BAR, stage: { view: 'thread', as: 'Snuckles', look: 'midnight', banned: 'Snuckles' },
+    at: 70.5, length: 3, stage: { view: 'characters', as: 'Hotel Mario', banned: 'Hotel Mario,Snuckles,Chadluminum,Serious Deer,Reply Guy,D-Guy' },
     async run({ cam, roll, pathOf, box }) {
-      await cam.move(1400, 700);
-      const face = await box(`document.querySelector('.kb-hud-avatar')`);
-      await roll(pathOf([[0, { x: face.x + 70, y: face.y, zoom: 4.6 }], [BAR, { x: face.x + 10, y: face.y, zoom: 7.6 }, 'snap']]));
+      await cam.move(1400, 790);
+      const CARD = (n) => `document.querySelectorAll('.kb-roster-card')[${n}]`, one = await box(CARD(0)), two = await box(CARD(3));
+      /* Two flicks of the page: to the first three, and to the rest. */
+      const flick = (t, from) => { const u = Math.max(0, Math.min(1, (t - from) / 0.5)); return 1 - (1 - u) ** 3; };
+      const a = one.y - 420, b = two.y - 420, top = await cam.evaluate('document.scrollingElement.scrollTop');
+      await roll(pathOf([[0, { x: 560, y: 470, zoom: 1.3 }], [3, { x: 540, y: 462, zoom: 1.42 }, 'drift']]), async (t) => { await cam.evaluate(`document.scrollingElement.scrollTop = ${top} + ${a * flick(t, 0.5) + (b - a) * flick(t, 1.4)}`); });
     },
   },
-
   /* The desktop's joke again: a hand that cannot choose. */
   choice: {
-    at: 58.5, length: BAR, stage: { view: 'thread', as: 'Snuckles', look: 'midnight' },
+    at: 75, length: BAR, stage: { view: 'thread', as: 'Snuckles', look: 'midnight' },
     async run({ cam, box, scrollTo, roll, pathOf, tick, wait }) {
       await scrollTo(6, 150);
       const react = await box(`${post(6)}.querySelector('.kb-react-button')`);
@@ -376,30 +482,26 @@ export const SHOTS = {
     },
   },
 
-  ours1: line(61.5, BEAT, { deck: { look: 'hot-rod', view: 'thread:7', world: 'snapshot' } }, 2, { near: 0 }),
-  ours2: line(61.875, BEAT, { deck: { look: 'fan-site', view: 'thread:5', world: 'snapshot' } }, 4, { near: 0 }),
-  ours3: line(62.25, BEAT, { deck: { look: 'blue-steel', view: 'thread:11', world: 'snapshot' } }, 2, { near: 0 }),
-  ours4: line(62.625, BEAT, { deck: { look: 'midnight', view: 'thread:13', world: 'snapshot' } }, 2, { near: 0 }),
-
-  /* One player, two masks. */
-  masks: {
-    at: 64.5, length: BAR, stage: { view: 'thread', as: 'Hotel Mario', look: 'midnight' },
-    async run({ cam, box, roll, pathOf, wait, tick }) {
-      const select = await box(`document.querySelector('.kb-hud-select')`), name = await box(`document.querySelector('.kb-hud-name')`), face = await box(`document.querySelector('.kb-hud-avatar')`);
-      /* Where the second name will hang, found by opening the list once with the film held. */
-      const press = async () => { await cam.press(); await tick(4); await cam.release(); await tick(12); };
-      await cam.move(select.x, select.y); await tick(4); await press();
-      const second = await box(`[...document.querySelector('.kb-hud-select').options].find((o) => o.textContent.includes('Chadluminum'))`);
-      await press(); await tick(20);
-      const from = { x: select.right + 30, y: select.bottom + 10 };
-      const a = glide(from, { x: select.x + 10, y: select.y + 2 }, 0.24, { seed: 3 }), b = glide({ x: select.x + 10, y: select.y + 2 }, { x: second.x - 10, y: second.y + 2 }, 0.22, { seed: 4 });
-      await cam.move(from.x, from.y); await tick(4);
-      const all = { x: (face.left + select.right) / 2 + 4, y: (name.top + select.bottom) / 2 - 4 };
-      await roll(pathOf([[0, { ...all, zoom: 4.4 }], [BAR, { ...all, zoom: 4.8 }, 'drift']]), async (t, i) => {
-        if (t < 0.45) await along(cam, a, Math.min(t, 0.24), 0); else await along(cam, b, Math.min(t, 0.67), 0.45);
-        await pressAt(cam, i, 17); await pressAt(cam, i, 44);
-      });
-      void wait;
+  storm1: storm(78, 4), storm2: storm(79.5, 8), storm3: storm(81, 12), storm4: storm(82.5, 12),
+  /* The name, as the Effects Deck ends on it. */
+  end: {
+    at: 84, length: 8, deck: { view: 'end' },
+    async run({ cam, roll, wait }) {
+      await cam.move(1439, 809);
+      await cam.evaluate(`window.__kbDeck.show('end')`);
+      await wait(`document.querySelector('.kb-deck-end') !== null`, 'the name drawn');
+      await roll(() => null);
     },
   },
 };
+/** The text cards, filmed as shots of their own: `card0` on. */
+for (const [n, card] of CARDS.entries()) {
+  SHOTS[`card${n}`] = {
+    at: card.at, length: card.to - card.at, card, stage: { view: `card:${n}`, as: 'Hotel Mario' },
+    async run({ cam, roll, tick }) {
+      await cam.move(1439, 809); await tick(30);
+      await cam.evaluate(`window.__adStage.show('card:${n}')`);
+      await roll(() => null);
+    },
+  };
+}

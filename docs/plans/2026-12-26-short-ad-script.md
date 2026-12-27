@@ -1,9 +1,9 @@
-# The short ad: script, draft 3
+# The short ad: script, draft 4
 
 Record, written 2026-12-26, redrafted 2026-12-27. For a short ad that tells anybody who misses forums what Divided World is.
 The cold open and every word on the cards are the owner's; the footage, timing and sound are proposed around them for the
 owner to mark up. Drafts 1 (two wrestling commentators) and 2 (explaining cards) are in this file's git history. Part 1 is
-filmed and the owner has passed it; part 2 is filmed and in a first cut, which waits on the owner.
+filmed and the owner has passed it; part 2 is filmed again to the owner's notes on its first cut (below).
 
 ## What the owner settled
 
@@ -56,8 +56,7 @@ coin.
 The song starts at 0:12 of the film. It is 160 beats a minute: a beat is 0.375 s, a bar is 1.5 s, and every 6 s it opens on a
 crash. It thins out by itself at 35.5 s and comes back full at 36.0 s. Every time below is the song's.
 
-The breaks for footage shorten from 4.5 s to 1.5 s as it goes, down to a cut on every beat at 1:01.5. Then the last one holds a
-single shot.
+The breaks for footage shorten as it goes, and the last one is a run of posts that ends at eight cuts a second.
 
 | Song | Card | Footage after it |
 |---|---|---|
@@ -66,39 +65,51 @@ single shot.
 | **0:06** | **Play a character...** then, a bar later, **...or six** | |
 | 0:09 | | New Character: along the classes, very close (Face, Heel, Jabroni, Technician). Then the Swap Mask list dropping open: six names. |
 | **0:12** | **Perform for Aura** | |
-| 0:13.5 | | Hotel Mario: "OF COURSE YOUR SPRITES LOOK LIKE THIS WITH THOSE STEAMBOAT WILLIE ASS FINGERS". The camera runs along the line. |
-| 0:16.5 | | Straight down to his orbs, filling. |
-| **0:18** | **Earn from Cheers...** then, a bar later, **...or Boos** | |
-| 0:21 | | Hearts and fire landing on one post. Then a tomato, held over Hotel Mario's post by somebody whose own HUD is in the shot: SNUCKLES, JABRONI. Splat. |
-| **0:24** | **Get booster packs** | |
-| 0:25.5 | | The Vending Machine, BUY; the pack tears; the gold HIT turns over. A bar each. |
-| **0:30** | **Boost posts...** | |
-| 0:31.5 | | Chadluminum: "Big talk from a guy whose girlfriend went to 7 hotels in one night." Feelin' Fab's foil sweeps across it, and it holds long enough to read. |
-| **0:34.5** | **...or bury them** | *The song thins out under this card.* |
-| 0:36 | | **The song comes back on a steel chair**, into that same post. |
-| 0:37.5 | | The tape peeling, tightest shot in the ad. |
-| 0:39 | | Whoops!, Graffiti, AdFlock, and It's Curtains slamming shut. Two beats each. |
-| **0:42** | **The mods,** then, two beats later, **Inhuman** | |
-| 0:43.5 | | FanGaME's portrait, down to PERSONALITY CORE. QC-1000, for half the break: "Replay Value: high. Nobody has ever finished this thread." THE BOSS RENAMED THIS BOARD. |
-| **0:48** | **The drama,** then, two beats later, **Consequential** | |
-| 0:49.5 | | Snuckles: "That does it! I'll kindly take my Wigglers elsewhere!!!", for half the break. A warn bar filling. A character waiting in the Pound. |
-| **0:52.5** | **Be the Champion?** then, two beats later, **Or get Banned?** | |
-| 0:54 | | On a crash: the season's rankings and the Champion's trophy; the BANNED plate. A cut each bar. |
-| **0:57** | **The choice is yours** | |
-| 0:58.5 | | The cursor over the reactions, going to the heart, then the tomato, then the heart. **It quivers.** |
-| **1:00** | **The forum is ours** | |
-| 1:01.5 | | Four posts, a beat each, in four themes. |
-| **1:03** | **Divided we stand** | |
-| 1:04.5 | | One held shot. The HUD: HOTEL MARIO. Swap Mask. **CHADLUMINUM.** |
-| **1:06** | **DIVIDED WORLD** / dw.gripe | On a crash. The coin, turning. The song fades out over 6 to 8 s. |
+| 0:13.5 | | Hotel Mario: "OF COURSE YOUR SPRITES LOOK LIKE THIS WITH THOSE STEAMBOAT WILLIE ASS FINGERS". The camera eases along the line, a little past its end, and rests. Then it draws back until the tomatoes landing and the ghost filling his orbs are in one picture. |
+| **0:19.5** | **Earn from Cheers...** then, a bar later, **...or Boos** | |
+| 0:22.5 | | Hearts and fire landing on one post. |
+| 0:24 | | Snuckles, a Jabroni, on his own post: "I don't understand. Is that good or bad? Steamboat Willie is a classic." Groans land on it and his orbs fill for them, framed as Hotel Mario's were. |
+| **0:27** | **Get booster packs** | |
+| 0:28.5 | | The Vending Machine, BUY; the pack tears; four different cards turned over, a beat each; the gold one. |
+| **0:34.5** | **Boost posts...** | *The song thins out under this card.* |
+| 0:36 | | **The song comes back on Feelin' Fab's foil**, onto Chadluminum's "Big talk from a guy whose girlfriend went to 7 hotels in one night." Then Feelin' Glam, down a whole thread. |
+| **0:40.5** | **...or bury them** | |
+| 0:42 | | Three steel chairs into that same post, the first on the crash, and then Below the Fold: the post is buried. |
+| 0:46.5 | | The tape peeling, tightest shot in the ad. Whoops!, Graffiti, AdFlock, two beats each. |
+| 0:50.25 | | It's Curtains, opened: the drumroll's lights, the halves away in confetti, and the post that was under it. |
+| **0:52.5** | **The mods,** then, two beats later, **Inhuman** | |
+| 0:54 | | FanGaME's portrait, down to PERSONALITY CORE. QC-1000: "Replay Value: high. Nobody has ever finished this thread." Then the band of FanGaME's own move, playing in full: BOARD RENAMED, "Renamed General to World -1." |
+| **1:01.5** | **The drama,** then, two beats later, **Consequential** | |
+| 1:03 | | Snuckles: "That does it! I'll kindly take my Wigglers elsewhere!!!" His warn bar fills to 10/10, and on the crash at 1:06 his own HUD is stamped BANNED. |
+| **1:07.5** | **Be the Champion?** then, two beats later, **Or get Banned?** | |
+| 1:09 | | The season's rankings; the Champion's trophy; then somebody scrolling down all six of their characters, every one of them banned. |
+| **1:13.5** | **The choice is yours** | |
+| 1:15 | | The cursor over the reactions, going to the heart, then the tomato, then the heart. **It quivers.** |
+| **1:16.5** | **Divided we stand** | |
+| 1:18 | | Posts, in every theme: a beat each, then two a beat, then three. From 1:20 the picture starts to shake, and by the end it is quaking. |
+| **1:24** | **DIVIDED WORLD** / dw.gripe | On a crash, straight out of the quake. The Deck's own end card. The song has come round to its start, and fades out over 6 s. |
 
-The film is about 1:25.
+The film is 1:44.
+
+**The owner's notes on the first cut (2026-12-27), and what each became:**
+
+- *The song louder, to match the opening.* It is lifted 2.5 dB, and the opening let down 1.
+- *More than white text on black; the pause menu's haze and transition, and the same for the end card.* Every card is on the
+  Deck's two slabs over the glass's moving haze, in that part of the ad's own colors. A lit, leaning edge carries it on and
+  off, as one glass screen crosses another. The end card is the Deck's, which the owner chose in December.
+- *A Jabroni wants a groan.* Snuckles is groaned at, on his own post.
+- *Different cards turning; three chairs and a fold; the curtain opened; a move band; the ban after the bar; all six banned.*
+  All as asked, in the table. The six are everybody the film has shown arguing.
+- *"The forum is ours" cut; the run of posts longer, quaking, and straight into the end card.* As asked. The held shot of one
+  HUD changing from Hotel Mario to Chadluminum has lost its place with it: the six banned characters now tell that joke.
+- *Longer is fine.* It is 18 s longer than the first cut.
 
 **Three things the cards leave to the picture:**
 
-- *The crowd is the other players.* Whoever throws the tomato at 0:21 has a name, a class and a HUD of their own.
+- *The crowd is the other players.* Snuckles, who is groaned at at 0:24, has a name, a class and a HUD of his own.
 - *"The choice is yours"* is the desktop's joke again, with the same quiver.
-- *"Divided we stand"* is one player with two masks: the two who have been fighting since 0:13. Nothing points at it.
+- *"Divided we stand"* comes after a roster on which everyone who has been fighting since 0:13 is one player. Nothing points
+  at it.
 
 The quote marks, dots and capitals above are evened out a little from the owner's text ("...or six", "...or bury them").
 
@@ -108,13 +119,13 @@ The quote marks, dots and capitals above are evened out a little from the owner'
    speed, for as long as its words take.
 2. **Every shot has one subject, and the frame is on it.** Post words at about 2.5×, objects at 4× to 6×.
 3. **The camera is always going somewhere,** a push, a run along a line or a follow, and the cards are where it stops.
-4. **No strobing.** The fastest cut is one a beat (2.7 a second), and the supernova's themes sweep across instead of
-   flashing. More than three full-screen flashes a second can set off a seizure.
+4. **No strobing.** The fastest cuts, eight a second at the end, are between dark themes alone, so the picture's brightness
+   hardly moves, and the supernova's themes sweep across instead of flashing. More than three full-screen flashes a second can set off a seizure.
 
 ## The 40-second cut
 
-The desktop, tightened to 10 s; "Remember forums?" (song 0:00 to 0:06); "Boost posts" and "...or bury them" (0:30 to 0:42);
-"The forum is ours" and "Divided we stand" (1:00 to 1:06); the logo. Every join is on a crash.
+The desktop, tightened to 10 s; "Remember forums?" (song 0:00 to 0:06); "Boost posts" and "...or bury them" (0:34.5 to 0:46.5);
+"Divided we stand" and the run of posts (1:16.5 to 1:24); the logo.
 
 ## Filming close
 
@@ -134,7 +145,7 @@ as the hand arrived and crept to 6× while following the roll, and was as sharp.
 
 **What was built** (2026-12-27). The camera has the move, `look`, with its tests. Everything else is in
 `docs/research/2026-12-27-short-ad/`: the ad's own page (`stage.tsx`, linked into the e2e build only by `build.mjs`), the list
-of shots with their times (`shots.mjs`), the filming (`close.mjs`), and the cards and the cut (`cut.mjs`). Each file's header
+of shots with their times (`shots.mjs`) and of cards (`cards.mjs`), the filming (`close.mjs`), and the cut (`cut.mjs`). Each file's header
 gives its command. The song, the takes and the films stay out of the repository.
 
 A character's first post draws a debut band, and in a page made for a film almost every post is somebody's first. The ad's
@@ -150,7 +161,7 @@ page gives everyone an earlier post in a thread the film never opens.
 | Boost, or bury | The cards. A cover is a layer: the words under it survive, and the tape shows them coming back. |
 | The mods, inhuman | The Boss and the Mod Bots, badged Personality Core. Every line of theirs here is from the season rehearsal's logs, with the characters' names changed. |
 | Champion, Banned | The Season Champion's trophy is for first place at a season's end. A full warn bar bans a character for a limited time. |
-| Hotel Mario and Chadluminum are one player | A player's own characters cannot react to each other, so every tomato is somebody else's. They can play Moves on each other, so the chair is legal. |
+| Six characters, all banned | A player may have six, and each ban holds one character for its stated time, so all six can be out at once. |
 
 ## What has to be made
 
@@ -163,9 +174,9 @@ page gives everyone an earlier post in a thread the film never opens.
 | Vending Machine, pack | `tools/hype/shot-pack.mjs` | The same, filmed close |
 | FanGaME, QC-1000 | `tools/hype/shot-staff.mjs` and its stage | New framing. QC-1000's stage picture is a letter Q, and he has a portrait to use. |
 | Zombies | The Deck's stage | New, short |
-| The insult, the orbs, the tomato, the chair, the exit, Swap Mask | The front door's thread, on the film's stage | New: one player seated as both Hotel Mario and Chadluminum |
-| New Character, the Pound, the rankings, the trophy, the BANNED plate, the renamed board | Their own stories | New framing. The renamed board's Boss is a stand-in there, and should be FanGaME. |
-| The cards and the logo | The Deck's end card | New cards; the logo as it is |
+| The insult, the groans, the orbs, the chairs, the exit, Swap Mask | The front door's thread, on the film's stage | New: the ad's own page |
+| New Character, the rankings, the trophy, the BANNED plates, the move band | The ad's own page | New framing |
+| The cards and the logo | The Deck's card titles and its end card, on the glass's haze | New cards; the end card as it is |
 | The zooms and pans | The camera | New: a move the camera can make while it films, and a path for each shot |
 
 - **Left out on purpose:** Tune It Out, whose clips are from somebody else's cartoon, and every shot of Johnny or Grok, whose

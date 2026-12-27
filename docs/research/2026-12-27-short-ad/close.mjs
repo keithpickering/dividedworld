@@ -31,7 +31,7 @@ async function openAd(id, { view = 'thread', as, look, mode, banned, bare, warne
   const q = new URLSearchParams({ fixture: 'boards', story: 'boards-short-ad--stage', view });
   for (const [k, v] of Object.entries({ as, look, mode, banned, bare, warned, seed })) if (v !== undefined) q.set(k, String(v));
   const cam = await openCamera({ url: `http://localhost:${PORT}/?${q}`, css: CSS, scale: SCALE, serve: SERVE, init: [seededScript(id)], score: true, pointer: 'mouse', videos: 'film' });
-  await cam.until(`Boolean(window.__adStage) && document.querySelector('article.kb-act, main h1, main table, .kb-glass h1') !== null`, { label: `the ad's stage drawn for ${id}` });
+  await cam.until(`Boolean(window.__adStage) && document.querySelector('article.kb-act, main h1, main table, .kb-glass h1, .ad-card') !== null`, { label: `the ad's stage drawn for ${id}` });
   return cam;
 }
 /** A story of the site's own. */
@@ -42,8 +42,15 @@ async function openStory(id, story) {
 }
 
 const smooth = (u) => u * u * u * (u * (u * 6 - 15) + 10), out = (u) => 1 - (1 - u) ** 2.4;
-/** The eases a move may have: `drift` is even, `push` starts fast and never quite stops, `glide` starts and ends at rest. */
-const EASE = { drift: (u) => u, push: (u) => 0.82 * out(u) + 0.18 * u, glide: smooth, snap: (u) => 0.94 * (1 - (1 - u) ** 5) + 0.06 * u, late: (u) => 0.12 * u + 0.88 * u ** 3 };
+/** The eases a move may have: `drift` is even, `push` starts fast and never quite stops, `glide` starts and ends at rest, `over` is for reading a line. */
+const EASE = { drift: (u) => u, push: (u) => 0.82 * out(u) + 0.18 * u, glide: smooth, snap: (u) => 0.94 * (1 - (1 - u) ** 5) + 0.06 * u, late: (u) => 0.12 * u + 0.88 * u ** 3, over: (u) => overshoot(u) };
+/** Along a line as it is read: up to an even speed, held there, then a little past the end and back to rest on it. */
+function overshoot(u) {
+  const PAST = 0.045, TURN = 0.84, RISE = 0.2;
+  if (u >= TURN) return 1 + PAST * (1 - smooth((u - TURN) / (1 - TURN)));
+  const v = u / TURN, whole = 1 - RISE;
+  return (1 + PAST) * (v < RISE ? v * v / (2 * RISE) : v > 1 - RISE ? whole - (1 - v) ** 2 / (2 * RISE) : v - RISE / 2) / whole;
+}
 
 /** A camera path through `[t, { x, y, zoom }, ease]` keys: the zoom moves by ratio, so a push looks even, and the ease named is that of the move into its key. */
 export function pathOf(keys) {

@@ -5,15 +5,15 @@
  * a renamed board and a ban.
  *
  * It is a story, but no part of the app: `build.mjs` links it beside the instance's own stories for the length of one end-to-end build in the
- * scratch folder, and takes the link away. The address dresses it: `view=thread | staff | board | new | season | pound | profile:<name>`,
- * `as=<a character's name>` (whose player is signed in, and the mask the HUD plays), `look=` and `mode=` as the deck's, `banned=<name>`.
+ * scratch folder, and takes the link away. The address dresses it: `view=thread | staff | move | characters | new | season | profile:<name> | card:<n>`,
+ * `as=<a character's name>` (whose player is signed in, and the mask the HUD plays), `look=` and `mode=` as the deck's, `banned=<name>[,<name>]`.
  *
  * Every name here is invented for the site's own pages. The thread, its words and its cast are the front door's. What the Staff say is their own, from
- * the rehearsal's logs (../../../instances/divided-world/ui/hype/staff-lines.json). Hotel Mario and Chadluminum are one player's, which is the ad's
- * last shot; the six masks of the roster shot are another's, so nothing before that shot gives it away.
+ * the rehearsal's logs (../../../instances/divided-world/ui/hype/staff-lines.json). Hotel Mario and Chadluminum are one player's, and the six
+ * masks of the roster shot another's; only the banned roster (`view=characters`) gives one player everybody.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useLayoutEffect, useState } from 'react';
 import { applyAppearance } from '../../../engine/ui/appearance.ts';
 import { stageSound } from '../../../engine/ui/audio/sound.ts';
 import { useKayfa } from '../../../engine/ui/context.tsx';
@@ -22,8 +22,10 @@ import { Frame } from '../../../engine/ui/frame/Frame.tsx';
 import { allowSoftwareMotion } from '../../../engine/ui/glass/haze-motion.ts';
 import { HazeLoop } from '../../../engine/ui/glass/haze-motion-react.tsx';
 import { Page } from '../../../engine/ui/glass/Page.tsx';
-import { LoadedBoard, LoadedCharacters, LoadedPound, LoadedProfile, LoadedSeason, LoadedThread } from '../../../engine/ui/loaded.tsx';
+import { PageTitle } from '../../../engine/ui/title.ts';
+import { LoadedCharacters, LoadedProfile, LoadedSeason, LoadedThread } from '../../../engine/ui/loaded.tsx';
 import { hudKey } from '../../../engine/ui/player.tsx';
+import type { GlassSurface } from '../../../engine/ui/types.ts';
 import type { World } from '../../../engine/ui/story.tsx';
 import { storyWork } from '../../../engine/ui/story-moves.ts';
 import { takeHouseOff } from '../../../instances/divided-world/ui/deck/house-off.ts';
@@ -35,12 +37,15 @@ import qcSquare from '../../../instances/divided-world/ui/avatars/quality-contro
 import fangamePortrait from '../../../instances/divided-world/ui/avatars/fangame-portrait.webp?url';
 import fangameSquare from '../../../instances/divided-world/ui/avatars/fangame-square.webp?url';
 import { FILM_CAST } from '../../../instances/divided-world/ui/hype/stage-world.ts';
+import '../../../instances/divided-world/ui/deck/label.css';
+import '../../../instances/divided-world/ui/deck/end.css';
 import { allowSoftware } from '../../../instances/divided-world/ui/steel-chair/solid.ts';
+import { CARDS } from './cards.mjs';
 
-const HOUR = 3_600_000, DAY = 24 * HOUR, CROWD = 8;
+const HOUR = 3_600_000, DAY = 24 * HOUR, CROWD = 24;
 const ASKED = new URLSearchParams(globalThis.location?.search ?? '');
 const VIEW = ASKED.get('view') ?? 'thread', AS = ASKED.get('as') ?? 'Hotel Mario', LOOK = ASKED.get('look') ?? 'house', MODE = ASKED.get('mode'), BANNED = ASKED.get('banned');
-const PATHS: Readonly<Record<string, string>> = { board: '/b/general', new: '/characters/new', season: '/season?tab=rankings', pound: '/pound' };
+const PATHS: Readonly<Record<string, string>> = { characters: '/characters', new: '/characters/new', season: '/season?tab=rankings' };
 
 interface Ad {
   readonly fake: Fake;
@@ -58,14 +63,17 @@ interface Ad {
   readonly react: (name: string, seq: number, key: string) => Promise<void>;
   /** Files `points` more against a character, as a Mod Bot's visit to its last post does. */
   readonly warn: (name: string, points: number) => void;
+  /** Bans a character for three days, as a full warn bar does: its player's screens hear of it at once. */
+  readonly ban: (name: string) => void;
   /** A card landed live on a post of the thread by a character of the cast, as the server would write it; returns its id. */
   readonly play: (name: string, seq: number, card: string, options?: { id?: string; config?: Readonly<Record<string, unknown>>; message?: string; drawn?: string }) => Promise<string>;
 }
 declare global { interface Window { __adStage?: Ad } }
 
-let made: Omit<Ad, 'fake' | 'show' | 'look' | 'react' | 'play' | 'warn'> | null = null;
+let made: Omit<Ad, 'fake' | 'show' | 'look' | 'react' | 'play' | 'warn' | 'ban'> | null = null;
 let rested: Promise<void> | null = null;
 let file: Ad['warn'] = () => { throw new Error('the stage is not set yet'); };
+let bar: Ad['ban'] = () => { throw new Error('the stage is not set yet'); };
 
 const world: World = (fake, instance) => {
   const { seed } = fake;
@@ -85,10 +93,16 @@ const world: World = (fake, instance) => {
     masks.forEach(([name, cls], i) => { join(account, name, cls, Object.keys(cast).length + i); });
     seed.wallet(account, 400);
   };
-  player('one', [['Hotel Mario', 'heel'], ['Chadluminum', 'face']]);
-  player('other', [['Snuckles', 'jabroni']]);
-  player('six', [['Serious Deer', 'technician'], ['Reply Guy', 'tweener'], ['Human Josh', 'heel'], ['Pipewrench', 'face'], ['Mrs. Hooligan', 'jabroni'], ['Thwompson', 'lurker']]);
-  player('gone', [['D-Guy', 'tweener']]);
+  if (VIEW === 'characters') {
+    /* The gag of its shot: everyone the film has shown arguing is one player's. */
+    player('all', [['Hotel Mario', 'heel'], ['Snuckles', 'jabroni'], ['Chadluminum', 'face'], ['Serious Deer', 'technician'], ['Reply Guy', 'tweener'], ['D-Guy', 'tweener']]);
+    player('rest', [['Human Josh', 'heel'], ['Pipewrench', 'face'], ['Mrs. Hooligan', 'jabroni'], ['Thwompson', 'lurker']]);
+  } else {
+    player('one', [['Hotel Mario', 'heel'], ['Chadluminum', 'face']]);
+    player('other', [['Snuckles', 'jabroni']]);
+    player('six', [['Serious Deer', 'technician'], ['Reply Guy', 'tweener'], ['Human Josh', 'heel'], ['Pipewrench', 'face'], ['Mrs. Hooligan', 'jabroni'], ['Thwompson', 'lurker']]);
+    player('gone', [['D-Guy', 'tweener']]);
+  }
   /* The crowd: whoever reacts and is never seen, since a reaction shows no name. */
   for (let n = 1; n <= CROWD; n++) {
     const account = seed.account(`ad-crowd-${n}`, { seasoned: true });
@@ -120,8 +134,9 @@ const world: World = (fake, instance) => {
   const staff = seed.thread('general', cast['Serious Deer']!.character, 'is a fangame a video game', 'I say it is a mod. A mod is not a game. I have a list.', { at: now - 30 * HOUR });
   seed.staffPost(fangame, staff.thread, LINES.memo.text, { at: now - 28 * HOUR });
   seed.staffPost(qc, staff.thread, LINES.declined.text, { at: now - 27 * HOUR });
-  if (VIEW === 'board') {
-    seed.move('fangame', { board: 'general', name: 'World -1', premise: 'Everything that is not a Mario fangame.', description: 'Everything that is not a Mario fangame.', body: LINES.created.text, at: now - DAY,
+  /* FanGaME's move, landed as the film opens on its band. */
+  if (VIEW === 'move') {
+    seed.move('fangame', { board: 'general', name: 'World -1', premise: 'Everything that is not a Mario fangame.', description: 'Everything that is not a Mario fangame.', body: LINES.created.text, at: now - 2 * HOUR,
       demand: { kind: 'distinctCharactersOnBoard', params: { board: 'general', count: 12 } }, expiresAt: now + 5 * DAY });
   }
 
@@ -135,15 +150,12 @@ const world: World = (fake, instance) => {
     seed.infraction(seed.visit(qc, last, { at: fake.clock.now() - 60_000, endsInMs: 30_000 }), { points });
   };
   if (ASKED.has('warned')) file('Snuckles', Number(ASKED.get('warned')));
-  if (BANNED !== null) {
-    const visit = seed.visit(qc, posts[9]!, { at: now - HOUR, endsInMs: 60_000 });
-    const infraction = seed.infraction(visit, { points: 10, band: 'severe' });
-    seed.ban(c(BANNED), now + 3 * DAY, { days: 3, infraction });
-  }
-  if (VIEW === 'pound') {
-    fake.signInAs(cast['D-Guy']!.account);
-    void storyWork(fake.giveUp(c('D-Guy')));
-  }
+  bar = (name) => {
+    const post = frontDoor.posts.findLastIndex((p) => by[p.by] === c(name));
+    const visit = seed.visit(qc, post < 0 ? staff.act : posts[post]!, { at: fake.clock.now() - 60_000, endsInMs: 30_000 });
+    seed.ban(c(name), fake.clock.now() + 3 * DAY, { days: 3, infraction: seed.infraction(visit, { points: 1, band: 'severe' }) });
+  };
+  for (const name of BANNED?.split(',') ?? []) bar(name);
   const seat = cast[AS];
   if (!seat) throw new Error(`the ad's stage has no character named "${AS}": it has ${Object.keys(cast).join(', ')}`);
   made = { cast, threads: { thread, staff: staff.thread }, posts, as: AS };
@@ -158,6 +170,46 @@ const dress = async (fake: Fake, key: string, mode: string | null) => {
   await fake.setPreferences({ theme: key, ...(mode === 'light' || mode === 'dark' ? { mode } : {}), motion: 'full', smoke: 'full', effects: 'bright', gameSound: 'on', captions: 'off' });
   await fake.skipTips();
 };
+
+/**
+ * A text card: its lines on the Effects Deck's two slabs (../../../instances/divided-world/ui/deck/label.css), over the page's own haze. A second line's slabs
+ * wait for its beat. Everything moves by the page's clock from the moment the card is drawn, so the film draws it on its first frame.
+ */
+const CARD_CSS = `
+.ad-card { --t: .82; display: grid; align-content: center; justify-items: center; gap: 4.4vw; width: 100vw; margin-inline: calc(50% - 50vw); min-height: 100dvh; animation: ad-drift 4s linear both; }
+.ad-card > div { position: relative; padding: 1.5vw 4.2vw 1.9vw 3.8vw; --kb-deck-a: linear-gradient(100deg, #19e3ff, #6a3cff 55%, #ff2bd6); }
+.ad-card > div:nth-child(2) { margin-inline-start: 9vw; }
+.ad-card > div:nth-child(1):not(:last-child) { margin-inline-end: 9vw; }
+.ad-card > div > .kb-deck-front { background: linear-gradient(100deg, rgb(24 34 76 / .94), rgb(16 11 38 / .94) 34%, rgb(26 10 56 / .94)); }
+.ad-card b { display: block; position: relative; margin: 0; font: 400 10.4vw/1 var(--kb-glass-font-display); color: #fff; text-transform: uppercase; white-space: nowrap; transform: skewX(-10deg); }
+.ad-card b > span { display: block; animation: kb-deck-c-slide calc(460ms * var(--t)) var(--expo) calc(var(--wait) + 130ms * var(--t)) both; }
+@keyframes ad-drift { from { transform: scale(.985); } to { transform: scale(1.055); } }`;
+function Card({ n }: { readonly n: number }) {
+  useLayoutEffect(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(CARD_CSS);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }, []);
+  const card = CARDS[n]!;
+  return (
+    <div className="kb-deck-end ad-card">
+      <PageTitle page="Divided World" />
+      {(card.lines as [number, string][]).map(([at, words]) => (
+        <div key={words} style={{ '--wait': `${Math.round((at - card.at) * 1000) + (at === card.at ? 60 : 0)}ms` } as CSSProperties}>
+          <i className="kb-deck-slab kb-deck-back" /><i className="kb-deck-slab kb-deck-front" /><b><span>{words}</span></b>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The thread of FanGaME's move: the one on Staff Announcements, where every move's thread is made. */
+function MoveThread() {
+  const { api } = useKayfa();
+  const [id, setId] = useState<string | null>(null);
+  useEffect(() => { void storyWork((async () => { const board = (await api.boards()).find((b) => b.isSystem)!; setId((await api.threads(board.id, { offset: 0, limit: 5 })).threads[0]!.id); })()); }, [api]);
+  return id ? <LoadedThread thread={id} /> : <div aria-busy="true" />;
+}
 
 function Staged() {
   const { api, ui, instance } = useKayfa();
@@ -200,6 +252,7 @@ function Staged() {
         if (!done.ok) throw new Error(`${name}'s ${key} on post ${seq} was refused: ${done.error}`);
       },
       warn: (name, points) => { file(name, points); },
+      ban: (name) => { bar(name); },
       play: async (name, seq, card, { id = crypto.randomUUID(), config = {}, message = '', drawn } = {}) => {
         const act = stage.posts[seq - 1]!;
         const layer = 1 + (await fake.postPlays([act])).plays.filter((a) => a.kind === 'card' && a.payload.card === card).length;
@@ -211,13 +264,14 @@ function Staged() {
   }, [api, ui, ready, dressed]);
   if (!made || !ready) return <Frame><div aria-busy="true" /></Frame>;
   const [view = '', of = ''] = shown.view.split(':');
-  const glass = view === 'new' ? <LoadedCharacters /> : view === 'season' ? <LoadedSeason /> : view === 'pound' ? <LoadedPound /> : null;
+  if (view === 'card') return <><HazeLoop /><Page surface={(CARDS[Number(of)]?.surface ?? 'rankings') as GlassSurface} menu={false}><Card key={shown.epoch} n={Number(of)} /></Page></>;
+  const glass = view === 'new' || view === 'characters' ? <LoadedCharacters /> : view === 'season' ? <LoadedSeason /> : null;
   return (
     <div style={{ display: 'contents' }}>
       <HazeLoop />
       {glass ? <Page key={shown.epoch} surface={view === 'season' ? 'rankings' : 'characters'}>{glass}</Page> : (
         <Frame key={shown.epoch}>
-          {view === 'board' ? <LoadedBoard slug="general" /> : view === 'profile' ? <LoadedProfile id={made.cast[of]?.character ?? ''} /> : <LoadedThread thread={made.threads[view] ?? made.threads['thread']!} />}
+          {view === 'move' ? <MoveThread /> : view === 'profile' ? <LoadedProfile id={made.cast[of]?.character ?? ''} /> : <LoadedThread thread={made.threads[view] ?? made.threads['thread']!} />}
         </Frame>
       )}
     </div>
