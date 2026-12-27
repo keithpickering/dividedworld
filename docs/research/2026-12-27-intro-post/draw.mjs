@@ -108,7 +108,7 @@ const ART = {
     html: `<div style="position:absolute;left:24px;top:22px;width:310px"><div class="dw-polaroid"><div class="dw-polaroid-lift"></div><div class="dw-polaroid-paper"><div class="dw-polaroid-face"></div><div class="dw-polaroid-window"><img style="display:block;width:100%;height:100%" src="${data('polaroid/gabe-beach@3x.png', 'image/png')}"></div></div><span class="dw-polaroid-pin"></span></div></div>`,
   },
   fangame: { w: 320, h: 320, cls: 'frame', html: `<canvas style="width:320px;height:320px"></canvas><img src="${data('avatars/fangame-square.webp', 'image/webp')}">`, draw: DRAW_FRAME },
-  /* The video's still: the teaser's own thumbnail, with a play button at its middle, where a video has one. */
+  /* The video's still: a frame of the teaser the owner chose, with a play button at its middle, where a video has one. */
   video: {
     w: 640, h: 360, cls: 'video',
     html: `<img src="data:image/jpeg;base64,${readFileSync(new URL('./teaser-frame.jpg', import.meta.url)).toString('base64')}"><div class="play"><div class="slab back"></div><div class="slab front"></div>${PLAY}</div>`,

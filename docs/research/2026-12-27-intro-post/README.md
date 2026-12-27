@@ -19,8 +19,8 @@ on main and deployed. Their names must not change after the post is up, because 
 
 `gif-whoops` and `gif-adflock` are cut from the Effects Deck's previews of 2026-12-21
 (`docs/research/2026-12-21-effects-deck/`), which show the whole play with the card's name on it: the ad's own shots of those
-cards last under a second. `video.png` is the teaser's own thumbnail on YouTube
-(`teaser-frame.jpg`) with a play button on it.
+cards last under a second. `video.png` is a frame of the teaser that the owner chose
+(`teaser-frame.jpg`), with a play button on it.
 
 The rest were filmed on 2026-12-27 from the short ad's branch (PR #2724) with its `close.mjs`: `insult`, `curtains` and
 `warnings` as they stand there, and `rosterSix`. `rosterSix` is the ad's `roster` held 2 s in place of 1.5 and ended wider, at
