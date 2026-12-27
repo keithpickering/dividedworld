@@ -289,6 +289,8 @@ describe('placing a popover overlay', () => {
     ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
   const geo: { anchor: DOMRect; hud: DOMRect | null; height: number; entering: number } = { anchor: rect(0, 0, 0, 0), hud: null, height: 452, entering: 1 };
   const observers: { cb: ResizeObserverCallback }[] = [];
+  /* What each observer watches. */
+  const observed: Element[][] = [];
   let anchorReads = 0;
 
   function Placed() {
@@ -313,10 +315,12 @@ describe('placing a popover overlay', () => {
     geo.entering = 1;
     anchorReads = 0;
     observers.length = 0;
+    observed.length = 0;
     windowOf(900, 700);
     vi.stubGlobal('ResizeObserver', class {
-      constructor(cb: ResizeObserverCallback) { observers.push({ cb }); }
-      observe() {}
+      readonly mine: Element[] = [];
+      constructor(cb: ResizeObserverCallback) { observers.push({ cb }); observed.push(this.mine); }
+      observe(el: Element) { this.mine.push(el); }
       unobserve() {}
       disconnect() {}
     });
@@ -345,6 +349,7 @@ describe('placing a popover overlay', () => {
   describe('with a foot', () => {
     /* The part that scrolls is `room` px tall; the stylesheet (not jsdom's to apply) keeps 80 of them for the title row and 24 for the fade. */
     let room = 400;
+    let tall = 500;
     const scrolls = vi.fn();
     const Footed = ({ keys }: { readonly keys: boolean }) => {
       const row = useRef<HTMLDivElement>(null);
@@ -357,10 +362,11 @@ describe('placing a popover overlay', () => {
     };
     beforeEach(() => {
       room = 400;
+      tall = 500;
       scrolls.mockClear();
       vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
         if (this.classList.contains('kb-glass-dialog-scroll')) return room;
-        return this.getAttribute('role') === 'dialog' ? 500 : 0;
+        return this.getAttribute('role') === 'dialog' ? tall : 0;
       });
       Element.prototype.scrollIntoView = scrolls;
       const computed = window.getComputedStyle.bind(window);
@@ -382,6 +388,17 @@ describe('placing a popover overlay', () => {
       room += 100;
       await replace();
       expect(d).not.toHaveAttribute('data-kb-foot');
+    });
+    test('is left as it is in a box of no height, which is one nothing has laid out', () => {
+      tall = 0;
+      room = 0;
+      expect(shown()).not.toHaveAttribute('data-kb-foot');
+    });
+    test('is watched for by the size of the part that scrolls, since a capped box keeps its own as a foot comes into it', () => {
+      const d = shown();
+      /* The placing's own observer, the one that watches the box (the smoke's calm watches its regions' ancestors, the box not among them alone). */
+      const part = d.querySelector(':scope > .kb-glass-dialog-scroll')!;
+      expect(observed.some((mine) => mine.length === 2 && mine.includes(d) && mine.includes(part))).toBe(true);
     });
     test('has nothing to give way where the foot draws nothing', () => {
       room = 100;
