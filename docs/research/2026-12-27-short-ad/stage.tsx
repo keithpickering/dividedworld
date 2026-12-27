@@ -5,7 +5,7 @@
  * a renamed board and a ban.
  *
  * It is a story, but no part of the app: `build.mjs` links it beside the instance's own stories for the length of one end-to-end build in the
- * scratch folder, and takes the link away. The address dresses it: `view=thread | staff | move | characters | new | season | profile:<name> | card:<n>`,
+ * scratch folder, and takes the link away. The address dresses it: `view=thread | staff | move | characters | new | season | settled | profile:<name> | card:<n>`,
  * `as=<a character's name>` (whose player is signed in, and the mask the HUD plays), `look=` and `mode=` as the deck's, `banned=<name>[,<name>]`.
  *
  * Every name here is invented for the site's own pages. The thread, its words and its cast are the front door's. What the Staff say is their own, from
@@ -23,7 +23,7 @@ import { allowSoftwareMotion } from '../../../engine/ui/glass/haze-motion.ts';
 import { HazeLoop } from '../../../engine/ui/glass/haze-motion-react.tsx';
 import { Page } from '../../../engine/ui/glass/Page.tsx';
 import { PageTitle } from '../../../engine/ui/title.ts';
-import { LoadedCharacters, LoadedProfile, LoadedSeason, LoadedThread } from '../../../engine/ui/loaded.tsx';
+import { LoadedCharacters, LoadedLog, LoadedProfile, LoadedSeason, LoadedThread } from '../../../engine/ui/loaded.tsx';
 import { hudKey } from '../../../engine/ui/player.tsx';
 import type { GlassSurface } from '../../../engine/ui/types.ts';
 import type { World } from '../../../engine/ui/story.tsx';
@@ -36,7 +36,8 @@ import qcPortrait from '../../../instances/divided-world/ui/avatars/quality-cont
 import qcSquare from '../../../instances/divided-world/ui/avatars/quality-control-square.webp?url';
 import fangamePortrait from '../../../instances/divided-world/ui/avatars/fangame-portrait.webp?url';
 import fangameSquare from '../../../instances/divided-world/ui/avatars/fangame-square.webp?url';
-import { FILM_CAST } from '../../../instances/divided-world/ui/hype/stage-world.ts';
+import spriteyPortrait from '../../../instances/divided-world/ui/avatars/spritey-portrait.webp?url';
+import spriteySquare from '../../../instances/divided-world/ui/avatars/spritey-square.webp?url';
 import '../../../instances/divided-world/ui/deck/label.css';
 import '../../../instances/divided-world/ui/deck/end.css';
 import { allowSoftware } from '../../../instances/divided-world/ui/steel-chair/solid.ts';
@@ -45,7 +46,7 @@ import { CARDS } from './cards.mjs';
 const HOUR = 3_600_000, DAY = 24 * HOUR, CROWD = 24;
 const ASKED = new URLSearchParams(globalThis.location?.search ?? '');
 const VIEW = ASKED.get('view') ?? 'thread', AS = ASKED.get('as') ?? 'Hotel Mario', LOOK = ASKED.get('look') ?? 'house', MODE = ASKED.get('mode'), BANNED = ASKED.get('banned');
-const PATHS: Readonly<Record<string, string>> = { characters: '/characters', new: '/characters/new', season: '/season?tab=rankings' };
+const PATHS: Readonly<Record<string, string>> = { characters: '/characters', new: '/characters/new', season: '/season?tab=rankings', settled: '/log/settlement' };
 
 interface Ad {
   readonly fake: Fake;
@@ -81,7 +82,7 @@ const world: World = (fake, instance) => {
   fake.clock.advance(now - fake.clock.now());
   seed.season({ number: 1, startsAt: new Date(now - 30 * DAY).toISOString() });
   const cast: Record<string, { account: string; character: string }> = {};
-  const faces = [...frontDoor.cast, ...FILM_CAST];
+  const faces = [...frontDoor.cast, { name: 'Spritey', avatarSquare: spriteySquare, avatarPortrait: spriteyPortrait }];
   const join = (account: string, name: string, cls: string, n: number) => {
     const character = seed.character(account, name, cls, { at: now - 29 * DAY + n * HOUR });
     const face = faces.find((c) => c.name === name);
@@ -95,13 +96,14 @@ const world: World = (fake, instance) => {
   };
   if (VIEW === 'characters') {
     /* The gag of its shot: everyone the film has shown arguing is one player's. */
-    player('all', [['Hotel Mario', 'heel'], ['Snuckles', 'jabroni'], ['Chadluminum', 'face'], ['Serious Deer', 'technician'], ['Reply Guy', 'tweener'], ['D-Guy', 'tweener']]);
+    player('all', [['Hotel Mario', 'heel'], ['Snuckles', 'jabroni'], ['Chadluminum', 'face'], ['Serious Deer', 'technician'], ['Reply Guy', 'tweener'], ['Spritey', 'face']]);
     player('rest', [['Human Josh', 'heel'], ['Pipewrench', 'face'], ['Mrs. Hooligan', 'jabroni'], ['Thwompson', 'lurker']]);
   } else {
-    player('one', [['Hotel Mario', 'heel'], ['Chadluminum', 'face']]);
+    /* The settlement's screen names every mask of its player, so there Hotel Mario stands alone. */
+    if (VIEW === 'settled') { player('one', [['Hotel Mario', 'heel']]); player('two', [['Chadluminum', 'face']]); } else player('one', [['Hotel Mario', 'heel'], ['Chadluminum', 'face']]);
     player('other', [['Snuckles', 'jabroni']]);
     player('six', [['Serious Deer', 'technician'], ['Reply Guy', 'tweener'], ['Human Josh', 'heel'], ['Pipewrench', 'face'], ['Mrs. Hooligan', 'jabroni'], ['Thwompson', 'lurker']]);
-    player('gone', [['D-Guy', 'tweener']]);
+    player('sprites', [['Spritey', 'face']]);
   }
   /* The crowd: whoever reacts and is never seen, since a reaction shows no name. */
   for (let n = 1; n <= CROWD; n++) {
@@ -132,7 +134,7 @@ const world: World = (fake, instance) => {
   seed.avatar(fangame, { square: fangameSquare, portrait: fangamePortrait });
   seed.avatar(qc, { square: qcSquare, portrait: qcPortrait });
   const staff = seed.thread('general', cast['Serious Deer']!.character, 'is a fangame a video game', 'I say it is a mod. A mod is not a game. I have a list.', { at: now - 30 * HOUR });
-  seed.staffPost(fangame, staff.thread, LINES.memo.text, { at: now - 28 * HOUR });
+  seed.staffPost(fangame, staff.thread, LINES.memo.text.replaceAll('D-Guy', 'Reply Guy'), { at: now - 28 * HOUR });
   seed.staffPost(qc, staff.thread, LINES.declined.text, { at: now - 27 * HOUR });
   /* FanGaME's move, landed as the film opens on its band. */
   if (VIEW === 'move') {
@@ -144,6 +146,8 @@ const world: World = (fake, instance) => {
   const c = (name: string) => cast[name]!.character;
   seed.settle({ at: now - 6 * HOUR, turns: false, standings: { [c('Hotel Mario')]: 985, [c('Chadluminum')]: 840, [c('Serious Deer')]: 795, [c('Snuckles')]: 610, [c('Reply Guy')]: 410, [c('Human Josh')]: 220, [c('Pipewrench')]: 120, [c('Mrs. Hooligan')]: 60 } });
   for (const [name, balance] of [['Hotel Mario', 210], ['Snuckles', 240], ['Serious Deer', 330]] as const) seed.wallet(cast[name]!.account, balance);
+  /* The settlement after the insult: what the ghost in its shot stood at, paid. */
+  if (VIEW === 'settled') seed.settle({ at: now - 60_000, turns: false, ledger: [{ character: c('Hotel Mario'), reason: 'heel.drewHeat', amount: 320, shares: [{ act: posts[2]!, quadrant: 'heat', amount: 320 }] }] });
   if (VIEW.startsWith('profile')) seed.award(c('Hotel Mario'), 'season-champion', { at: now - DAY, by: 'season' });
   file = (name, points) => {
     const last = posts[frontDoor.posts.findLastIndex((p) => by[p.by] === c(name))]!;
@@ -265,11 +269,11 @@ function Staged() {
   if (!made || !ready) return <Frame><div aria-busy="true" /></Frame>;
   const [view = '', of = ''] = shown.view.split(':');
   if (view === 'card') return <><HazeLoop /><Page surface={(CARDS[Number(of)]?.surface ?? 'rankings') as GlassSurface} menu={false}><Card key={shown.epoch} n={Number(of)} /></Page></>;
-  const glass = view === 'new' || view === 'characters' ? <LoadedCharacters /> : view === 'season' ? <LoadedSeason /> : null;
+  const glass = view === 'new' || view === 'characters' ? <LoadedCharacters /> : view === 'season' ? <LoadedSeason /> : view === 'settled' ? <LoadedLog /> : null;
   return (
     <div style={{ display: 'contents' }}>
       <HazeLoop />
-      {glass ? <Page key={shown.epoch} surface={view === 'season' ? 'rankings' : 'characters'}>{glass}</Page> : (
+      {glass ? <Page key={shown.epoch} surface={view === 'season' ? 'rankings' : view === 'settled' ? 'settlement' : 'characters'} menu={view !== 'settled'}>{glass}</Page> : (
         <Frame key={shown.epoch}>
           {view === 'move' ? <MoveThread /> : view === 'profile' ? <LoadedProfile id={made.cast[of]?.character ?? ''} /> : <LoadedThread thread={made.threads[view] ?? made.threads['thread']!} />}
         </Frame>

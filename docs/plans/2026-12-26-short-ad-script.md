@@ -1,4 +1,4 @@
-# The short ad: script, draft 4
+# The short ad: script, draft 5
 
 Record, written 2026-12-26, redrafted 2026-12-27. For a short ad that tells anybody who misses forums what Divided World is.
 The cold open and every word on the cards are the owner's; the footage, timing and sound are proposed around them for the
@@ -68,9 +68,9 @@ The breaks for footage shorten as it goes, and the last one is a run of posts th
 | 0:13.5 | | Hotel Mario: "OF COURSE YOUR SPRITES LOOK LIKE THIS WITH THOSE STEAMBOAT WILLIE ASS FINGERS". The camera eases along the line, a little past its end, and rests. Then it draws back until the tomatoes landing and the ghost filling his orbs are in one picture. |
 | **0:19.5** | **Earn from Cheers...** then, a bar later, **...or Boos** | |
 | 0:22.5 | | Hearts and fire landing on one post. |
-| 0:24 | | Snuckles, a Jabroni, on his own post: "I don't understand. Is that good or bad? Steamboat Willie is a classic." Groans land on it and his orbs fill for them, framed as Hotel Mario's were. |
+| 0:24 | | The boos, paid. The settlement's own screen, "While you were away": Hotel Mario's orbs fill for real, one a second, from 2.10 to 5.30. The +3.20 is exactly what the ghost stood at in the insult's shot, and the screen says why: "Drew heat", scored as a Heel, and a new rank. |
 | **0:27** | **Get booster packs** | |
-| 0:28.5 | | The Vending Machine, BUY; the pack tears; four different cards turned over, a beat each; the gold one. |
+| 0:28.5 | | The Vending Machine, BUY; the pack tears; four different cards turned over, a beat each; the gold one. Each card is whole in the frame. |
 | **0:34.5** | **Boost posts...** | *The song thins out under this card.* |
 | 0:36 | | **The song comes back on Feelin' Fab's foil**, onto Chadluminum's "Big talk from a guy whose girlfriend went to 7 hotels in one night." Then Feelin' Glam, down a whole thread. |
 | **0:40.5** | **...or bury them** | |
@@ -97,16 +97,26 @@ The film is 1:44.
 - *More than white text on black; the pause menu's haze and transition, and the same for the end card.* Every card is on the
   Deck's two slabs over the glass's moving haze, in that part of the ad's own colors. A lit, leaning edge carries it on and
   off, as one glass screen crosses another. The end card is the Deck's, which the owner chose in December.
-- *A Jabroni wants a groan.* Snuckles is groaned at, on his own post.
+- *A Jabroni wants a groan.* Snuckles was groaned at on his own post, until the next round of notes replaced the shot (below).
 - *Different cards turning; three chairs and a fold; the curtain opened; a move band; the ban after the bar; all six banned.*
   All as asked, in the table. The six are everybody the film has shown arguing.
 - *"The forum is ours" cut; the run of posts longer, quaking, and straight into the end card.* As asked. The held shot of one
   HUD changing from Hotel Mario to Chadluminum has lost its place with it: the six banned characters now tell that joke.
 - *Longer is fine.* It is 18 s longer than the first cut.
 
+**The owner's notes on the next cut (2026-12-27), and what each became:**
+
+- *Two scenes in a row were one scene twice: a post, its reactions, the orbs filling.* The first keeps the ghost filling. The second is
+  now the settlement that makes that ghost real, after a bar of cheers, so the footage follows the card: cheers, then boos.
+- *The turned cards too tight.* The pack's page had scrolled the top of each card out of the window; it is scrolled back, and every
+  card is whole.
+- *The landing cards of the boost and the burial off center.* Both shots open centered on the card as it lands.
+- *Reply Guy took D-Guy's place in the test data, so the two do not belong together.* D-Guy is out of the film. The sixth character is Spritey, who
+  asks the ad's first question.
+
 **Three things the cards leave to the picture:**
 
-- *The crowd is the other players.* Snuckles, who is groaned at at 0:24, has a name, a class and a HUD of his own.
+- *The crowd is the other players.* Whoever reacts is somebody else playing a character of their own.
 - *"The choice is yours"* is the desktop's joke again, with the same quiver.
 - *"Divided we stand"* comes after a roster on which everyone who has been fighting since 0:13 is one player. Nothing points
   at it.
@@ -156,7 +166,7 @@ page gives everyone an earlier post in a thread the film never opens.
 | The ad says | The game |
 |---|---|
 | ...or six | Up to six characters belong to one player, by the default setting. |
-| Perform for Aura; Cheers or Boos | Each class earns from different reactions, and a Heel's are the excited, negative ones. The HUD shows an estimate until the daily settlement, so the orbs' shot is the ghost fill, never a payout. |
+| Perform for Aura; Cheers or Boos | Each class earns from different reactions, and a Heel's are the excited, negative ones. The HUD shows an estimate until the daily settlement, so the insult's shot is the ghost fill, and the settlement's screen is where it is paid. |
 | Booster packs | A Booster is five cards. |
 | Boost, or bury | The cards. A cover is a layer: the words under it survive, and the tape shows them coming back. |
 | The mods, inhuman | The Boss and the Mod Bots, badged Personality Core. Every line of theirs here is from the season rehearsal's logs, with the characters' names changed. |
@@ -174,7 +184,7 @@ page gives everyone an earlier post in a thread the film never opens.
 | Vending Machine, pack | `tools/hype/shot-pack.mjs` | The same, filmed close |
 | FanGaME, QC-1000 | `tools/hype/shot-staff.mjs` and its stage | New framing. QC-1000's stage picture is a letter Q, and he has a portrait to use. |
 | Zombies | The Deck's stage | New, short |
-| The insult, the groans, the orbs, the chairs, the exit, Swap Mask | The front door's thread, on the film's stage | New: the ad's own page |
+| The insult, the settlement, the orbs, the chairs, the exit, Swap Mask | The front door's thread, on the film's stage | New: the ad's own page |
 | New Character, the rankings, the trophy, the BANNED plates, the move band | The ad's own page | New framing |
 | The cards and the logo | The Deck's card titles and its end card, on the glass's haze | New cards; the end card as it is |
 | The zooms and pans | The camera | New: a move the camera can make while it films, and a path for each shot |

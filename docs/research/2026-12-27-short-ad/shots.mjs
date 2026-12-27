@@ -17,6 +17,8 @@ const Q = JSON.stringify;
 
 /** The landing card on a post has hit: its throw has run to its end (tools/deck/take.mjs reads it the same way). */
 const HIT = (seq) => `(() => { const a = ${post(seq)}?.querySelector('.kb-landing-card')?.getAnimations()[0]; if (!a) return false; const { delay, duration } = a.effect.getComputedTiming(); return a.currentTime >= delay + duration - 1; })()`;
+/** The landing card itself, as an element. */
+const LANDING = (seq) => `${post(seq)}.querySelector('.kb-landing-card')`;
 const GONE = (seq) => `${post(seq)}.querySelector('.kb-landing-card') === null`;
 /** Frames from a card's hit until its color starts off the post and what it did shows. */
 const FLOOD = 25;
@@ -91,14 +93,20 @@ const button = (name) => `[...document.querySelectorAll('button')].find((e) => (
 const press = async ({ cam, box }, tick, name) => { const b = await box(button(name)); await cam.move(b.x, b.y); await tick(4); await cam.press(); await tick(4); await cam.release(); };
 const bought = async (page, tick) => { await press(page, tick, SLOT); await tick(40); await press(page, tick, BUY); await page.cam.move(1400, 790); };
 
+/**
+ * The next card turned with the whole of it in the window. A press on the button leaves the page scrolled down to it, the card's top cut off, so the page is
+ * scrolled back up first and the button pressed from the page, out of the window as it then is.
+ */
+const TURNED = { x: 720, y: 285 };
+const turnWhole = async (cam, tick) => { await cam.move(1400, 790); await cam.evaluate(`document.querySelector('.kb-opening').scrollTop -= 108`); await tick(6); await cam.evaluate(`${button(TURN)}.click()`); };
 /** One card of the pack turning over. Each is a shot of its own, brought up to its turn before its film starts: a page held in mid-shot goes on making its sounds late. */
 const flip = (n) => ({
   at: 31.5 + n * BEAT, length: BEAT, story: MACHINE,
   async run({ cam, roll, tick, box }) {
     await bought({ cam, box }, tick); await tick(165);
     for (let k = 0; k < n; k++) { await press({ cam, box }, tick, TURN); await tick(65); }
-    await press({ cam, box }, tick, TURN); await cam.move(1400, 790); await tick(n > 0 ? 25 : 3);
-    await roll((t) => ({ x: 720 + [-14, 16, -10, 8][n], y: 196, zoom: [1.95, 2.1, 2.25, 2.4][n] * (1 + 0.09 * t / BEAT) }));
+    await turnWhole(cam, tick); await tick(n > 0 ? 25 : 3);
+    await roll((t) => ({ x: TURNED.x + [-8, 8, -6, 6][n], y: TURNED.y, zoom: [1.5, 1.55, 1.6, 1.65][n] * (1 + 0.05 * t / BEAT) }));
   },
 });
 
@@ -192,20 +200,17 @@ export const SHOTS = {
     },
   },
 
-  /* The other way about: a Jabroni's own post, groaned at, and his orbs filling for it. */
-  groans: {
-    at: 24, length: 3, stage: { view: 'thread', as: 'Snuckles', look: 'midnight', bare: 1 },
-    async run({ cam, box, words, scrollTo, roll, pathOf, tick }) {
-      await cam.move(1400, 790);
-      await scrollTo(4, 212);
-      await cam.evaluate(`window.__adStage.react('crowd:1', 4, 'facepalm')`); await tick(50);
-      const face = await box(`${post(4)}.querySelector('.kb-postbit-avatar')`), line1 = await words(said(4), 'I don'), row = await box(`${post(4)}.querySelector('.kb-reactions')`), orbs = await box(`document.querySelector('.kb-orbs-row')`);
-      const at = (zoom, x) => ({ x, y: 810 - 405 / zoom, zoom }), both = at(1.45, 30 + 720 / 1.45);
-      const kinds = ['yawn', 'facepalm', 'thumbs-down', 'eye-roll', 'yawn', 'facepalm', 'thumbs-down', 'yawn', 'eye-roll', 'facepalm', 'thumbs-down', 'yawn', 'facepalm', 'eye-roll'];
-      await roll(pathOf([[0, { x: face.left - 24 + 720 / 2.2, y: line1.y + 70, zoom: 2.2 }], [0.8, { x: face.left - 22 + 720 / 2.26, y: line1.y + 70, zoom: 2.26 }, 'drift'], [1.4, both, 'glide'], [3, at(1.54, 44 + 720 / 1.54), 'drift']]), async (_t, i) => {
-        const n = (i - 72) / 6;
-        if (Number.isInteger(n) && kinds[n]) await cam.evaluate(`void window.__adStage.react('crowd:${n + 2}', 4, ${Q(kinds[n])})`);
-      });
+  /* And the boos: the settlement, which pays the ghost of the insult's shot for real, orb by orb, then says why. */
+  paid: {
+    at: 24, length: 3, stage: { view: 'settled', as: 'Hotel Mario' },
+    async run({ cam, box, roll, pathOf, wait, tick }) {
+      await cam.move(1439, 809);
+      /* The screen drawn afresh, so its orbs begin again: one fills each second, and the second of them on the song's bar. */
+      await cam.evaluate(`window.__adStage.show('settled')`);
+      await wait(`document.querySelector('.kb-settled-orbs') !== null`, 'the settlement drawn'); await tick(30);
+      const orbs = await box(`document.querySelector('.kb-settled-orbs')`), move = await box(`document.querySelector('.kb-settled-move')`), rank = await box(`document.querySelector('.kb-settled-rank')`);
+      const near = { x: orbs.left + 285, y: (orbs.top + move.bottom) / 2, zoom: 2.25 };
+      await roll(pathOf([[0, near], [1.35, { ...near, zoom: 2.4 }, 'drift'], [2.05, { x: (orbs.left + rank.right) / 2, y: rank.y + 30, zoom: 1.06 }, 'glide'], [3, { x: (orbs.left + rank.right) / 2, y: rank.y + 30, zoom: 1.1 }, 'drift']]));
     },
   },
 
@@ -234,8 +239,10 @@ export const SHOTS = {
     at: 33, length: BAR, story: MACHINE,
     async run({ cam, roll, pathOf, tick, box }) {
       await bought({ cam, box }, tick); await tick(165);
-      for (let n = 0; n < 5; n++) { await press({ cam, box }, tick, TURN); await tick(n < 4 ? 50 : 12); }
-      await roll(pathOf([[0, { x: 720, y: 205, zoom: 1.9 }], [BAR, { x: 720, y: 185, zoom: 2.9 }, 'push']]));
+      for (let n = 0; n < 4; n++) { await press({ cam, box }, tick, TURN); await tick(50); }
+      await turnWhole(cam, tick); await tick(28);
+      /* A little higher than the rest, for the gold tag over it. */
+      await roll(pathOf([[0, { ...TURNED, y: 268, zoom: 1.3 }], [BAR, { ...TURNED, y: 268, zoom: 1.54 }, 'push']]));
     },
   },
 
@@ -248,11 +255,12 @@ export const SHOTS = {
       await play(cam, 'Reply Guy', 6, 'feelin-fab');
       await wait(HIT(6), 'the first foil landed'); await wait(GONE(6), 'its landing over');
       await play(cam, 'Snuckles', 6, 'feelin-fab');
-      await wait(HIT(6), 'the second foil landed'); await tick(6);
+      await wait(HIT(6), 'the second foil landed'); await tick(3);
+      const card = await box(LANDING(6));
       const said1 = await words(said(6), 'Big talk'), end = await words(said(6), 'one night.'), main = await box(`${post(6)}.querySelector('.kb-act-main')`);
       const middle = (said1.left + end.right) / 2, y = said1.y, whole = 1440 / (end.right - said1.left + 70);
       const sweep = glide({ x: main.left + 30, y: y + 60 }, { x: main.right - 60, y: y + 50 }, 2.9, { seed: 21 });
-      await roll(pathOf([[0, { x: middle, y: y + 74, zoom: whole * 0.82 }], [3, { x: middle, y: y + 40, zoom: whole }, 'push']]), async (t) => along(cam, sweep, t, 0));
+      await roll(pathOf([[0, { x: card.x, y: card.y, zoom: 1.75 }], [0.5, { x: card.x, y: card.y, zoom: 1.85 }, 'drift'], [1.15, { x: middle, y: y + 66, zoom: whole * 0.9 }, 'glide'], [3, { x: middle, y: y + 44, zoom: whole }, 'drift']]), async (t) => along(cam, sweep, t, 0));
     },
   },
   /* A whole thread of it, down the page. */
@@ -281,8 +289,8 @@ export const SHOTS = {
       const { cam, roll, wait, tick, box } = page;
       await foiled(page);
       for (let n = 0; n < 3; n++) { await thrown(page, n); await tick(45); }
-      const main = await box(`${post(6)}.querySelector('.kb-act-main')`), wide = { x: main.left + 330, y: main.top + 130, zoom: 1.6 };
-      await play(cam, 'Mrs. Hooligan', 6, 'below-the-fold'); await wait(HIT(6), 'the fold played'); await tick(FLOOD);
+      await play(cam, 'Mrs. Hooligan', 6, 'below-the-fold'); await wait(HIT(6), 'the fold played'); await tick(6);
+      const card = await box(LANDING(6)), wide = { x: card.x, y: card.y, zoom: 1.75 };
       const FOLDED = `${post(6)}.querySelector('.kb-fold-toggle')?.getAttribute('aria-expanded') === 'false'`;
       let shut = null, bar = null;
       await roll((t) => {
@@ -451,7 +459,7 @@ export const SHOTS = {
   },
   /* Everybody the film has shown arguing turns out to be one player's, and every one of them is banned: down the page, mask by mask. */
   banned: {
-    at: 70.5, length: 3, stage: { view: 'characters', as: 'Hotel Mario', banned: 'Hotel Mario,Snuckles,Chadluminum,Serious Deer,Reply Guy,D-Guy' },
+    at: 70.5, length: 3, stage: { view: 'characters', as: 'Hotel Mario', banned: 'Hotel Mario,Snuckles,Chadluminum,Serious Deer,Reply Guy,Spritey' },
     async run({ cam, roll, pathOf, box }) {
       await cam.move(1400, 790);
       const CARD = (n) => `document.querySelectorAll('.kb-roster-card')[${n}]`, one = await box(CARD(0)), two = await box(CARD(3));
