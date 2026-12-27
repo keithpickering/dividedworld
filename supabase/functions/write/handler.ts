@@ -2,7 +2,8 @@
  * The card-text writer's handler (index.ts serves it): the database calls it at the commit that queues a cast, and when a worker hands on
  * (kick_writer, supabase/migrations/0640_card_write_pieces.sql), and pg_cron calls it in any minute that finds something left: a job given back
  * once its wait is over, an edit's after its settle wait, the jobs whose claim ran out, and the row of a play that is over. The minute's own check
- * (card_writes_waiting, 0670) says what counts, so a kind of work added to a run is added there. The work is core.ts; this is the edge: the jobs key it accepts (kayfabb_jobs, in apikey), the environment and the model adapters (supabase/functions/_shared/models/).
+ * (card_writes_waiting, 0670) says what counts, so a kind of work added to a run is added there. The work is core.ts; this is the
+ * edge: the jobs key it accepts (kayfabb_jobs, in apikey), the environment and the model adapters (supabase/functions/_shared/models/).
  *
  * It answers at once and writes afterwards (_shared/after.ts says why), so the answer says only that a run began. A run that fails is in this
  * function's log and records no heartbeat, which is what the Jobs page reads. No secret is ever logged or returned.
