@@ -55,7 +55,8 @@ legend { float: left; font-weight: bold; margin-right: 6px; padding: 0; }
 .pc.held .lo, .pc:focus-visible .lo { stroke: #ff3d7f; stroke-width: 4; }
 .pc.in .hi { stroke-opacity: 0; } .pc.in .lo { stroke-opacity: .5; stroke-width: 1; } .pc.in .hit { cursor: default; }
 .pc.pop { animation: pop .3s; } @keyframes pop { 40% { filter: brightness(1.35); } }
-#cover[data-mode=swap] .hit { touch-action: manipulation; cursor: pointer; } #cover[data-mode=loose] .pc:not(.in) .hit { touch-action: none; }
+/* On the piece, never on its drawn outline: a browser ignores touch-action on a path inside an SVG, and scrolls the page out from under the drag. */
+.pc { -webkit-touch-callout: none; } #cover[data-mode=swap] .pc { touch-action: manipulation; } #cover[data-mode=swap] .hit { cursor: pointer; } #cover[data-mode=loose] .pc:not(.in) { touch-action: none; }
 #cover.done { background: none; box-shadow: none; } #cover.done .edge { opacity: 0; transition: opacity .7s; }
 #cover.done::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.75) 50%, transparent 60%) -100% 0 / 220% 100% no-repeat; animation: sweep .8s .15s both; }
 @keyframes sweep { from { background-position: 160% 0; } to { background-position: -60% 0; } }
@@ -207,20 +208,29 @@ function finish() {
 }
 /* Pointer: a drag carries a piece either way; in Swap a press alone picks up, so a phone can still scroll. */
 let drag = null;
+/* A finger on a loose piece never scrolls the page, whatever the browser makes of touch-action. */
+row.addEventListener('touchstart', (e) => { const el = e.target.closest?.('.pc'); if (el && S.mode === 'loose' && !S.done && !S.p[+el.dataset.i].in && e.cancelable) e.preventDefault(); }, { passive: false });
+/* A piece held near the screen's top or bottom takes the page with it, so a tall post can be crossed in one drag. */
+const follow = () => {
+  if (!drag) return; requestAnimationFrame(follow); if (!drag.far) return;
+  const v = drag.cy < 70 ? drag.cy - 70 : drag.cy > innerHeight - 70 ? drag.cy - innerHeight + 70 : 0; if (!v) return;
+  const was = scrollY; scrollBy(0, Math.max(-12, Math.min(12, v / 5))); if (scrollY !== was) carry();
+};
+const carry = () => { const { q } = drag; q.left = Math.max(-S.w * .3, Math.min(S.W - S.w * .7, drag.l + drag.cx - drag.x)); q.top = Math.max(-S.h * .3, Math.min(S.H - S.h * .7, drag.t + drag.cy + scrollY - drag.y)); put(q); };
 row.addEventListener('pointerdown', (e) => {
   const el = e.target.closest?.('.pc'); if (!el || !S || S.done) return; const q = S.p[+el.dataset.i]; if (q.in) return;
   if (S.mode === 'swap' && e.pointerType === 'touch') return;
-  drag = { q, x: e.clientX, y: e.clientY, l: q.left, t: q.top, far: false }; el.setPointerCapture(e.pointerId);
+  if (drag) return; drag = { q, x: e.clientX, y: e.clientY + scrollY, cx: e.clientX, cy: e.clientY, l: q.left, t: q.top, far: false, id: e.pointerId }; requestAnimationFrame(follow); el.setPointerCapture(e.pointerId);
   if (S.mode === 'loose') { q.el.classList.add('held'); q.el.style.zIndex = ++S.z; }
 });
 row.addEventListener('pointermove', (e) => {
-  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y, q = drag.q; if (!drag.far && Math.hypot(dx, dy) < 5) return;
+  if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY + scrollY - drag.y, q = drag.q; drag.cx = e.clientX; drag.cy = e.clientY; if (!drag.far && Math.hypot(dx, dy) < 5) return;
   if (!drag.far && S.mode === 'swap') hold(q); drag.far = true;
-  q.left = Math.max(-S.w * .3, Math.min(S.W - S.w * .7, drag.l + dx)); q.top = Math.max(-S.h * .3, Math.min(S.H - S.h * .7, drag.t + dy)); put(q);
+  carry();
 });
 let skip = false;
-const up = () => {
-  if (!drag) return; const { q, far } = drag; drag = null;
+const up = (e) => {
+  if (!drag || e.pointerId !== drag.id) return; const { q, far } = drag; drag = null;
   if (S.mode === 'loose') { q.el.classList.remove('held'); if (far) { moved(); if (!near(q)) count(); } return; }
   if (far) { skip = true; setTimeout(() => { skip = false; }, 0); const x = Math.floor((q.left + S.w / 2) / S.w), y = Math.floor((q.top + S.h / 2) / S.h), s = Math.max(0, Math.min(S.R - 1, y)) * S.C + Math.max(0, Math.min(S.C - 1, x)); swap(q, S.p.find((o) => o.slot === s)); }
 };
@@ -235,7 +245,7 @@ setInterval(() => { if (S?.t0 && !S.done) $('time').textContent = clock(performa
 let runs = []; try { runs = JSON.parse(localStorage.getItem('jigsaw-runs')) ?? []; } catch { /* no storage: this page's runs only */ }
 function save() { try { localStorage.setItem('jigsaw-runs', JSON.stringify(runs)); } catch { /* kept on this page only */ } list(); }
 function list() { const b = $('runs'); b.replaceChildren(...(runs.length ? runs : [['None yet', '', '', '', '', '']]).map((r) => { const tr = document.createElement('tr'); for (const v of r) { const td = document.createElement('td'); td.textContent = v; tr.append(td); } return tr; })); }
-const restart = () => { $('time').textContent = '0:00'; build(); };
+const restart = () => { drag = null; $('time').textContent = '0:00'; build(); };
 document.querySelectorAll('input[type=radio], #fx, #lock').forEach((i) => i.addEventListener('change', restart));
 $('again').onclick = restart; $('clear').onclick = () => { runs = []; save(); };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(runs.map((r) => r.join(', ')).join('\n')); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Could not copy'; } setTimeout(() => { $('copy').textContent = 'Copy runs'; }, 1500); };
