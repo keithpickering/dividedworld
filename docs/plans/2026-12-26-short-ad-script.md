@@ -174,3 +174,6 @@ as the hand arrived and crept to 6× while following the roll, and was as sharp.
 The desktop and the supernova are drawn and scored by code in `docs/research/2026-12-27-short-ad/`: `timeline.mjs` is the motion,
 which `scene.js` draws and `sound.mjs` plays, and `shoot.mjs` films it. The film, the song and the board pictures it is made
 from stay out of the repository.
+
+**The wallpaper is flat until the burst.** The hill slides and grows exactly as the icons and the cursor do, as one desktop, with
+no parallax (the owner, 2026-12-27). Real depth starts with the supernova.

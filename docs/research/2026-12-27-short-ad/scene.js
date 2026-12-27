@@ -37,17 +37,22 @@ const half = (w, h) => tex(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT);
 const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
 const bind = (u, unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u, unit); };
 
+/* The wallpaper lies flat on the desktop: it slides and grows exactly as the icons do. One desktop pixel covers PAPER.per of its units (its first
+   screen was 640 by 360 of them), pinned so the icon sits where the supernova's framing wants it; GROUND is as much land as the camera ever sees. */
+const PAPER = { per: 3.992, x: 302.1, y: 175.3, at: { x: COIN.x, y: COIN.y + 6 } };
+const GROUND = { x0: -60, x1: 1210, y0: -90, y1: 505, fine: 4.5 };
 /* ---- our own hill --------------------------------------------------------------------------------------------------------------------------- */
 const HILL = prog(VS, `#version 300 es
-precision highp float; in vec2 v; out vec4 o; ${NOISE}
-float crest(float x){ return .335+.115*sin(x*2.15-.35)+.028*sin(x*5.1+1.2); }
+precision highp float; in vec2 v; out vec4 o; uniform vec4 ground; ${NOISE}
+/* The hill behind the icons, and a second one to the right of it, where the cursor starts. */
+float crest(float x){ return .335+.115*sin(x*2.15-.35)+.028*sin(x*5.1+1.2)+.165*exp(-pow((x-2.86)/.56,2.)); }
 float back(float x){ return .30+.085*sin(x*1.9+2.75)+.02*sin(x*4.+.4); }
-void main(){ vec2 p=vec2(v.x*1.7778,v.y);
+void main(){ vec2 p=vec2(mix(ground.x,ground.y,v.x)/360.,1.-mix(ground.w,ground.z,v.y)/360.);
   vec3 sky=mix(vec3(.70,.85,.985),vec3(.10,.33,.80),pow(clamp((p.y-.28)/.72,0.,1.),.62));
   /* cloud: long wisps, and two banks */
   vec2 q=p*vec2(1.5,3.4)+vec2(.4,0); q.x+=.55*fbm(q*1.1+7.);
   float c=fbm(q*1.45+vec2(2.3,8.4)); float bank=exp(-pow((p.y-.66-.10*sin(p.x*2.2+.6))/.15,2.))*.21+exp(-pow((p.y-.44)/.06,2.))*.12;
-  float d=smoothstep(.50,.80,c+bank); float lit=fbm(q*1.45+vec2(2.3,8.4)+vec2(.10,.24));
+  float clear=smoothstep(1.65,2.25,p.x); bank*=1.-.55*clear; float d=smoothstep(.50,.80,c+bank-.085*clear); float lit=fbm(q*1.45+vec2(2.3,8.4)+vec2(.10,.24));
   vec3 cl=mix(vec3(1.),vec3(.76,.85,.95),smoothstep(.40,.74,lit)*.75);
   sky=mix(sky,cl,d*.93);
   float px=1./1440.; float cb=back(p.x), cf=crest(p.x);
@@ -61,9 +66,9 @@ void main(){ vec2 p=vec2(v.x*1.7778,v.y);
     for(int k=0;k<2;k++){ float cell=k==0?190.:85.; vec2 fp=vec2(p.x,dd*1.7)*cell, id=floor(fp); float hh=h1(id+float(k)*17.); vec2 off=vec2(h1(id+3.3),h1(id+8.1))*.5+.25; float f=smoothstep(.17,.05,length((fract(fp)-off)*vec2(1.,.75)))*step(k==0?.86:.95,hh)*(k==0?smoothstep(.03,.10,dd)*smoothstep(.34,.16,dd):smoothstep(.16,.30,dd)); g=mix(g,mix(vec3(.99,.93,.45),vec3(1.),step(.985,hh)),f*.75); }
     col=mix(col,g,smoothstep(-px*1.5,px*1.5,dd+ (blades-.5)*.004)); }
   o=vec4(col,1); }`);
-const HW = 2560, HH = 1440;
+const HW = Math.round((GROUND.x1 - GROUND.x0) * GROUND.fine), HH = Math.round((GROUND.y1 - GROUND.y0) * GROUND.fine);
 const hill = tex(HW, HH, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE);
-{ const f = target(hill); gl.viewport(0, 0, HW, HH); gl.useProgram(HILL.p); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindTexture(gl.TEXTURE_2D, hill); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.deleteFramebuffer(f); }
+{ const f = target(hill); gl.viewport(0, 0, HW, HH); gl.useProgram(HILL.p); gl.uniform4f(HILL.u.ground, GROUND.x0, GROUND.x1, GROUND.y0, GROUND.y1); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindTexture(gl.TEXTURE_2D, hill); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.deleteFramebuffer(f); }
 
 /* ---- the desktop's pixels -------------------------------------------------------------------------------------------------------------------- */
 const pix = (w, h, paint) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; paint(x, c); return { w, h, c }; };
@@ -219,16 +224,17 @@ function one(t, into) {
   const jx = Math.sin(t * 97) * shakeAmt, jy = Math.sin(t * 121 + 1) * shakeAmt;
   const sx = (x) => 960 + (x - cam.x) * cam.z + jx, sy = (y) => 540 + (y - cam.y) * cam.z + jy;
   gl.bindFramebuffer(gl.FRAMEBUFFER, scene); gl.viewport(0, 0, W, H); gl.disable(gl.BLEND);
-  /* The hill sits far behind the icons, so it moves and grows less than they do. */
-  const hz = 3.05 * Math.pow(cam.z / 9.6, 0.30), hx = 320 + (cam.x - 330) * 0.52 + 6, hy = 180 + (cam.y - 165) * 0.52;
+  /* Flat with the icons, all the way: no parallax. Depth begins with the burst. */
+  const hz = cam.z / PAPER.per, hx = PAPER.x + (cam.x - PAPER.at.x) * PAPER.per, hy = PAPER.y + (cam.y - PAPER.at.y) * PAPER.per;
   const blast = smooth(span(tau, n.burst - 0.02, n.burst + 0.3));
   gl.useProgram(BACK.p); bind(BACK.u.hill, 0, hill); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, boards); gl.uniform1i(BACK.u.th, 1);
   /* The last ring that already covers the whole picture: nothing under it is worth drawing. */
   gl.uniform1i(BACK.u.first, n.rings.reduce((k, r, i) => (tau - r > n.ring ? i : k), -1));
-  const vw = 1920 / hz / DESK.width, vh = 1080 / hz / DESK.height;
-  gl.uniform4f(BACK.u.view, Math.min(1 - vw / 2, Math.max(vw / 2, hx / DESK.width)), Math.min(1 - vh / 2, Math.max(vh / 2, 1 - hy / DESK.height)), vw, vh);
+  const gw = GROUND.x1 - GROUND.x0, gh = GROUND.y1 - GROUND.y0, vw = 1920 / hz / gw, vh = 1080 / hz / gh, vx = (hx - GROUND.x0) / gw, vy = 1 - (hy - GROUND.y0) / gh;
+  if (vx < vw / 2 || vx > 1 - vw / 2 || vy < vh / 2 || vy > 1 - vh / 2) throw new Error(`the camera leaves the wallpaper at ${t}`);
+  gl.uniform4f(BACK.u.view, vx, vy, vw, vh);
   const age = n.rings.map((r) => Math.max(0, tau - r)); gl.uniform1fv(BACK.u.age, age); gl.uniform1fv(BACK.u.R, age.map((a) => (a > 0 ? 1.45 * Math.pow(Math.min(1.25, a / n.ring), 1.55) + 0.02 : 0)));
-  gl.uniform1f(BACK.u.tau, tau); gl.uniform1f(BACK.u.suck, blast * 0.55); gl.uniform1f(BACK.u.soft, mix(0.4, 1.6, smooth(span(t, 0.8, 2.4))));
+  gl.uniform1f(BACK.u.tau, tau); gl.uniform1f(BACK.u.suck, blast * 0.55); gl.uniform1f(BACK.u.soft, mix(Math.max(0, Math.log2(GROUND.fine / hz)), 1.75, smooth(span(t, 8.9, BOOM + n.burst))));
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

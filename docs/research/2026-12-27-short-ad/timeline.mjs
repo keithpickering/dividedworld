@@ -33,9 +33,9 @@ const bez = (p, u) => {
 const drift = (t, k) => (Math.sin(t * 1.7 + k * 2.1) + Math.sin(t * 2.9 + k * 5.3) * 0.6 + Math.sin(t * 4.3 + k * 1.3) * 0.3) / 1.9;
 
 /* The moves: each from where the last one left off. `via` bends the path. */
-const START = { x: 446, y: 226 }, NEAR = { x: 330, y: 203 }, ALMOST = { x: 349, y: 158 };
+const START = { x: 448, y: 157 }, NEAR = { x: 330, y: 195 }, ALMOST = { x: 349, y: 158 };
 const MOVES = [
-  { a: 0.45, b: 2.05, p: [START, { x: 440, y: 190 }, { x: 352, y: 176 }, NEAR] },
+  { a: 0.45, b: 2.05, p: [START, { x: 428, y: 166 }, { x: 372, y: 178 }, NEAR] },
   { a: 3.35, b: 4.05, p: [NEAR, { x: 338, y: 172 }, { x: 362, y: 146 }, ON_FOLDER] },
   { a: 5.15, b: 5.80, p: [ON_FOLDER, { x: 356, y: 132 }, { x: 306, y: 130 }, ON_COIN] },
   { a: 6.50, b: 8.00, p: [ON_COIN, { x: 306, y: 160 }, { x: 330, y: 163 }, ALMOST], slow: true },
@@ -69,9 +69,9 @@ export function cursorAt(t) {
 /** What the camera would like: its place and its zoom, before the ease that makes it late. */
 function wish(t, cur) {
   const mid = { x: (COIN.x + FOLDER.x) / 2, y: 157 };
-  const w = 0.70 * smooth(span(t, 1.1, 2.3)) * (1 - 0.3 * smooth(span(t, 7, 8)));
+  const w = 0.70 * smooth(span(t, 0.6, 2.1)) * (1 - 0.3 * smooth(span(t, 7, 8)));
   let x = mix(cur.x + 5, mid.x, w), y = mix(cur.y + 8, mid.y, w);
-  let z = mix(21, 9.6, smooth(span(t, 0.9, 2.3)));
+  let z = mix(18, 9.6, smooth(span(t, 0.7, 2.1)));
   z = mix(z, 10.2, smooth(span(t, 3.4, 4.8)));
   z = mix(z, 14, smooth(span(t, 6.6, 8.1)));
   z = mix(z, 10, smooth(span(t, 8.2, 8.6)));
