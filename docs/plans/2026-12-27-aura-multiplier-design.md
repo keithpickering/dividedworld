@@ -32,6 +32,9 @@ posts drew.
 Crowd pay and every price stay as they are. Crowd pay is for reacting, which is what a quiet board is short of, and a price
 that moved would undo the point.
 
+**Noted 2026-12-27, the owner's answer (#2728).** The rank thresholds and the 6.00 wallet cap stay fixed too. A run of
+windows at 3 climbs the ranks three times as fast and fills the wallet sooner, and that is meant.
+
 The numbers are one setting, `auraMultiplier`, so the season review can change them with a row. An instance that leaves it
 out has no multiplier. Both limits at 1 also hold it at 1.
 
@@ -86,6 +89,12 @@ No other class's rule needs a change, since each is paid once for a thing that h
 The multiplier is one number for everybody, from posts and reaction totals anyone could count. It uses no player, owner or
 class. The log's other addition is that number on each settlement's line. What a window's sum could tell before, it tells
 now and no more: dividing by a public number adds nothing.
+
+**Noted 2026-12-27, after the final review of PR 2 (#2727).** That is not so where windows counted at different
+multipliers. A moved vote's take-back is at its first multiplier, so its size can say which earlier window the vote came
+from: with one hype vote paid at 3 and another at 1, taking back half of one is -15 or -5. It never says who left it.
+The owner accepted this, as part of the exception for a settled sum in "A response never proves a private fact", and the
+take-back stays as section 3 has it.
 
 The rule of section 3 is the one place a private fact came near a screen, and it is said to everyone alike.
 
