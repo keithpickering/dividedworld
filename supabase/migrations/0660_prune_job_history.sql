@@ -6,6 +6,7 @@
 -- What one run reads. The table is taken a hundred pages at a time by their place in the file (a range of ctid, which needs no index), and the clock says whose turn it is, so there is no cursor to keep: with the
 -- page count rounded up to a power of two of windows, each five minutes' run takes the next window, and a run whose window is past the end reads none. Every page's turn comes once in that many runs
 -- (under two days for 49,000 pages), the count holds still while the table grows, and rows that must stay never stand in the way of the ones behind them. A window missed waits for its next turn. Pages emptied are filled again by new runs.
+-- None of this waits on a vacuum: a page range costs the same whatever is dead in it, where a walk up the key from the oldest run would pay for every entry already deleted. A vacuum only lets the pages be used again.
 --
 -- What it deletes: a finished run (succeeded or failed) of a kayfabb- job, over 7 days old, for which this same run of the prune has read a later run of the same job, later by runid and by start both. A run is never
 -- deleted for want of finding one, so whatever the search below misses is kept, and the latest by either order always stays. The later run is looked for in the window itself, then in the newest 500 runs (over an
