@@ -244,6 +244,17 @@ begin
   mv := pg_temp.asks(jsonb_build_object('kind', 'quadrantOnBoard', 'params', jsonb_build_object('board', pg_temp.board('dc-home'), 'quadrant', 'excitedPositive', 'count', 5000)));
   perform pg_temp.expect(demand_progress(mv) = '{"done": 28, "of": 5000, "met": false}', 'quadrantOnBoard is ' || demand_progress(mv)::text);
 
+  -- What the role that owns both functions reads of a thread: these three columns. It could see when an unlisted thread was last active, so the count must not: one more post there, the newest on the board, changes nothing.
+  perform pg_temp.expect((select array_agg(a.attname::text order by a.attname) from pg_attribute a where a.attrelid = 'threads'::regclass and a.attnum > 0 and not a.attisdropped
+    and has_column_privilege('kayfabb_digest', 'threads', a.attname, 'select')) = array['board', 'id', 'last_at'], 'kayfabb_digest reads other columns of threads');
+  p := tests.post(gus, unlisted, 'Unlisted, just now.', now()); insert into reaction_tallies (act, kind, count) values (p, 'up', 3200);
+  perform pg_temp.expect((select t.id from threads t where t.board = pg_temp.board('dc-home') order by t.last_at desc limit 1) = unlisted, 'the unlisted thread is not the board''s newest');
+  foreach k in array array['postsOnBoard', 'distinctCharactersOnBoard', 'quadrantOnBoard'] loop
+    mv := pg_temp.asks(jsonb_build_object('kind', k, 'params', jsonb_strip_nulls(jsonb_build_object('board', pg_temp.board('dc-home'), 'count', 5000, 'quadrant', case when k = 'quadrantOnBoard' then 'excitedPositive' end))));
+    perform pg_temp.expect((demand_progress(mv) ->> 'done')::integer = case k when 'postsOnBoard' then 11 when 'distinctCharactersOnBoard' then 5 else 28 end, format('%s counts an unlisted thread: %s', k, demand_progress(mv)));
+    perform pg_temp.expect(gus <> all (demand_contributors(mv)), k || ' credits a post in an unlisted thread');
+  end loop;
+
   -- Every board, kind and quadrant, with counts under, at and over what is there, from three landings: the answer the old functions give.
   foreach b in array array['dc-home', 'dc-away', 'dc-folded', 'dc-empty'] loop
     foreach k in array array['postsOnBoard', 'distinctCharactersOnBoard', 'quadrantOnBoard'] loop
@@ -321,7 +332,7 @@ create function pg_temp.fill(from_n integer, to_n integer, skip_board integer) r
   insert into reaction_tallies (act, kind, count) select p.id, k, 1 from p cross join unnest(array['up', 'boo']) k
 $$;
 do $$
-declare k text; one uuid; alone uuid; n bigint; was bigint; mv uuid;
+declare k text; one uuid; alone uuid; n bigint; was bigint; mv uuid; q record;
 begin
   -- The fixture writes thousands of Acts in one transaction; 0455's trigger would add two projections to each, and this measures another cost (the file is rolled back).
   alter table acts disable trigger acts_live_lists;
@@ -379,4 +390,16 @@ begin
   raise notice 'with five times the posts on the instance: % pages, and it was %', n, was;
   perform pg_temp.expect(n < was * 1.2, format('the other boards'' posts are read: %s pages with five times as many on the instance, and it was %s', n, was));
   perform pg_temp.measured('true');
+
+  -- Nor are the board's own quiet threads: with 5,000 more, silent since the landing, each count and each credit costs what it did.
+  create temp table dc_quiet as select d.kind, d.move_act, f, pg_temp.pages(format('select demand_%s(%L)', f, d.move_act)) as before from dc_moves d cross join unnest(array['progress', 'contributors']) f where d.kind <> 'few';
+  perform pg_temp.mk('Dc quiet ' || i, 'dc-b3') from generate_series(1, 5000) i;
+  update threads set created_at = now() - interval '30 days', last_at = now() - interval '30 days' where title like 'Dc quiet %';
+  analyze threads;
+  discard plans;
+  for q in select * from dc_quiet order by kind, f loop
+    n := pg_temp.pages(format('select demand_%s(%L)', q.f, q.move_act));
+    raise notice 'with 5,000 quiet threads on the board, demand_% of %: % pages, and it was %', q.f, q.kind, n, q.before;
+    perform pg_temp.expect(n < q.before * 1.2, format('the board''s quiet threads are read by demand_%s of %s: %s pages with 5,000 of them, and it was %s', q.f, q.kind, n, q.before));
+  end loop;
 end $$;
