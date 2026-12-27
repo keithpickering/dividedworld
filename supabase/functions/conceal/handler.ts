@@ -1,5 +1,5 @@
 /**
- * The concealer's handler (index.ts serves it): pg_cron calls the Edge Function every minute (the job `kayfabb-conceal`) with the jobs key (the secret key named kayfabb_jobs, in apikey). The work is core.ts;
+ * The concealer's handler (index.ts serves it): pg_cron calls the Edge Function in any minute that finds a request open (the job `kayfabb-conceal`) with the jobs key (the secret key named kayfabb_jobs, in apikey). The work is core.ts;
  * this is the edge: the environment, the service's database, and an answer, at once, that the run began (_shared/job.ts). The database side is `conceal_due(most)` and `record_layer(act, hidden, body)`.
  * It reads nothing of Deno's: what it needs comes in as `deps` (_shared/handler.ts), so the same handler runs in the rehearsal.
  */

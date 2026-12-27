@@ -129,6 +129,28 @@ describe('the jobs page', () => {
     expect(note).toHaveTextContent("The job's command sent nothing: check both Vault entries have values.");
   });
 
+  test('an idle run that recorded itself, with no run since, points at pg_cron and never at the Vault', async () => {
+    const fake = healthy();
+    const at = fake.clock.now() - 30 * MINUTE;
+    fake.seed.job('kayfabb-conceal', { lastOkAt: new Date(at + 40).toISOString() });
+    fake.seed.jobRun('kayfabb-conceal', { status: 'succeeded', message: '0 rows', at });
+    open(fake);
+    const why = (await rowOf('conceal')).nextElementSibling!;
+    expect(why).toHaveTextContent('no request was sent');
+    expect(why).toHaveTextContent('pg_cron has not run it lately: check pg_cron is running in Supabase.');
+    expect(why).not.toHaveTextContent('sent nothing');
+  });
+
+  test('an idle run of a job whose schedule cannot be read points at the schedule', async () => {
+    const fake = healthy();
+    fake.seed.job('kayfabb-conceal', { schedule: '30 seconds', lastOkAt: isoAgo(fake, 1) });
+    fake.seed.jobRun('kayfabb-conceal', { status: 'succeeded', message: '0 rows', at: fake.clock.now() - MINUTE });
+    open(fake);
+    const why = (await rowOf('conceal')).nextElementSibling!;
+    expect(why).toHaveTextContent('Change its schedule in Supabase to one with five fields');
+    expect(why).not.toHaveTextContent('sent nothing');
+  });
+
   test('a run pg_cron has not finished is named as it stands, with nothing said about a request', async () => {
     const fake = healthy();
     stopConceal(fake, { status: 'running', message: null });
