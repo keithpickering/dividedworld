@@ -5,12 +5,12 @@
 -- all of acts, and the live server has taken 39 seconds to read about 33,000 pages cold: a plain build would stop every post for as long as that. So this is a file of its own, outside any transaction (`concurrently` cannot
 -- run in one; `supabase db push` sends such a file's statements one by one).
 --
--- What it takes, and what a player waits for. Each statement takes `share update exclusive` on its table, which reads and writes both go past: a player waits for nothing. It holds off vacuum, analyze and other schema changes
+-- What it takes, and what a player waits for. Each statement takes `share update exclusive` on its table, which reads and writes both go past: a player waits for nothing. (Only what locks a whole table against writes, as search_reindex and card_leaves do, waits for a build; no player's act does, and the release seeds after its migrations.) It holds off vacuum, analyze and other schema changes
 -- of that table meanwhile. The statement itself waits for the transactions already writing the table, and at its end for older snapshots of the database, so a long transaction delays the release and nothing else. Both
 -- timeouts are off for that: a wait here stops no player, and either one firing would fail the release.
 --
--- Run again after any failure. A failed concurrent build leaves an invalid index of the name, so each is dropped first; `create index concurrently if not exists` would keep the invalid one. acts_fall_for goes last, so a
--- fall is never without an index. `set`, not `set local` (there is no transaction), and `reset` gives the next file the session's own.
+-- Run again after any failure. A failed concurrent build leaves an invalid index of the name, so each is dropped first; `create index concurrently if not exists` would keep the invalid one. acts_fall_for goes last, so on
+-- a first run a fall is never without an index (a run again after that last drop rebuilds the new one with no old one beside it: slower reads for as long as the build). `set`, not `set local` (there is no transaction), and `reset` gives the next file the session's own.
 
 set statement_timeout = 0;
 set lock_timeout = 0;
