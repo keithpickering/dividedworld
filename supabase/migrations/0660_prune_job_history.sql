@@ -11,7 +11,8 @@
 -- deleted for want of finding one, so whatever the search below misses is kept, and the latest by either order always stays. The later run is looked for in the window itself, then in the newest 500 runs (over an
 -- hour of them: every job that runs often), then, for a job in neither, at two times, each found by halving the runids: from a quarter hour before its last good run in job_runs (a function records at its end), and
 -- from a quarter hour before the old run's own time of day and week, brought into the last 7 days, which nothing prunes (a daily or weekly job that keeps failing). Those times are only where to look: the run itself
--- must be there. What is left kept is a few old runs of a job that is not among the newest, has no good run this week, and changed its hour or stopped; it goes once the job runs well, or a week at the new hour.
+-- must be there. What is left kept: old runs of a job that is not among the newest, has no good run this week, and did not run at that
+-- hour this week (it moved, it stopped, or it is due less evenly than daily or weekly). They go once it runs well.
 --
 -- How old a run is: the later of its start and its end, so a long run is dated by when it finished. One with neither (it never started) is dated by the window: a run with a higher runid that began over 7 days ago was
 -- recorded after it. Otherwise it stays. A run still going has another status and is never taken, whatever its times.
