@@ -3,11 +3,12 @@
  * every player gets, newest first, with a divider at the account's mark, filters by character, cards on one target batched among the new, Older to
  * page, Unfollow on a followed row, and plain words that name no caster and no reactor. Opening the page moves the mark, forward only.
  */
+import { useState } from 'react';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
-import { ALERTS_PAGE, type Alert } from '../data/api.ts';
+import { ALERTS_PAGE, type Alert, type AlertsPage } from '../data/api.ts';
 import { buildWorld, holdReads, renderIn } from '../test-world.tsx';
 import { onAlertsSeen } from './toast-fresh.ts';
 
@@ -175,6 +176,22 @@ describe('a staff reply that quotes nothing', () => {
     vi.spyOn(w.fake, 'characters').mockImplementation(async (ids) => { if (ids.includes(w.mod)) throw new Error('down'); return names(ids); });
     await show(w);
     expect(await screen.findByText("Pipewrench's post got a reply")).toBeInTheDocument();
+  });
+
+  test('that comes with the document read again, names its writer', async () => {
+    const w = replied();
+    const env = { api: w.fake, signedIn: () => true };
+    const doc = await loadAlerts(env, () => Promise.resolve()) as AlertsPage;
+    const earlier = { ...doc, alerts: doc.alerts.filter((a) => a.kind !== 'quote') };
+    function Again() {
+      const [page, setPage] = useState<AlertsPage>(earlier);
+      return <><button type="button" onClick={() => setPage(doc)}>Read again</button><AlertsScreen doc={page} /></>;
+    }
+    renderIn(w.fake, <Again />, { path: '/alerts', boot: await w.fake.boot() });
+    await screen.findByText('A settlement is in');
+    expect(document.body.textContent).not.toMatch(/was quoted|QC-1000/u);
+    await userEvent.click(screen.getByRole('button', { name: 'Read again' }));
+    expect(await screen.findByText("QC-1000 replied to Pipewrench's post")).toBeInTheDocument();
   });
 
   test('on an older page, names its writer too', async () => {

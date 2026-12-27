@@ -186,11 +186,11 @@ export function useAlerts(api: KayfaApi, doc: AlertsPage, mine: readonly MyChara
     const first = heldFrom(doc);
     const want = [...new Set(repliers(first.rows, first.acts))].filter((c) => !first.names.has(c));
     if (want.length === 0) return;
-    let live = true;
-    void orElse(api.characters(want), []).then((got) => {
-      if (live && got.length > 0) setHeld((now) => (now.doc === doc ? { ...now, names: new Map([...now.names, ...got.map((c) => [c.id, c.name] as const)]) } : now));
-    });
-    return () => { live = false; };
+    /* A read that lands after the document was replaced is dropped by the document it was for. */
+    void api.characters(want).then(
+      (got) => setHeld((now) => (now.doc === doc ? { ...now, names: new Map([...now.names, ...got.map((c) => [c.id, c.name] as const)]) } : now)),
+      () => { /* the line says the post got a reply */ },
+    );
   }, [api, doc]);
 
   const older = useCallback(() => {
