@@ -78,10 +78,10 @@ function diagnose(spec: JobSpec, h: JobHealth, job: AdminJob | undefined, vault:
   if (!inCron) next = 'The job is not in cron.job: run the migrations (README, the release steps).';
   else if (!job.active) next = 'The job is in cron.job but switched off: switch it on in Supabase.';
   else if (functionJob && (!vault.functionsUrl || !vault.jobsKey)) next = 'Add the missing Vault entry (README, Give the jobs their address and key).';
+  else if (run !== null && run.status === 'failed') next = 'pg_cron could not run it: the message above is why.';
   else if (h.unreadable) next = 'Change its schedule in Supabase to one with five fields, such as * * * * *.';
   else if (run === null || idle) next = 'pg_cron has not run it lately: check pg_cron is running in Supabase.';
   else if (nothingSent) next = "The job's command sent nothing: check both Vault entries have values.";
-  else if (run.status === 'failed') next = 'pg_cron could not run it: the message above is why.';
   else if (run.status !== 'succeeded') next = "pg_cron's last run of it has not finished: check pg_cron in Supabase.";
   else if (functionJob) next = `The request is sent and the function never answers well. Look at ${short(spec.name)}'s log in Supabase.`;
   else next = 'The command runs and fails or never finishes: the message above is why.';
