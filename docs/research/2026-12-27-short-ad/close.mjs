@@ -103,6 +103,8 @@ async function shoot(id) {
       sheet.insertRule('.kb-hud-select, .kb-hud-select::picker(select) { appearance: base-select; }');
       sheet.insertRule('.kb-hud-select { align-items: center; }');
       sheet.insertRule('.kb-hud-select::picker(select) { background: #0b0b14; color: #fff; border: 1px solid #3fc9ff; font: inherit; }');
+      sheet.insertRule('.kb-hud-select option { outline: none !important; padding-block: 5px; }');
+      sheet.insertRule('.kb-hud-select option:is(:checked, :focus, :hover) { background: #1b3a66; }');
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
       for (const img of document.querySelectorAll('img.kb-bb-img')) img.loading = 'eager';
     })()`);

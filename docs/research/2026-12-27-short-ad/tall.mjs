@@ -86,7 +86,18 @@ const END = `
   }`;
 
 export const TALL = {
-  zombie1: line(1), zombie2: line(2, 'drift'), zombie3: line(3),
+  zombie1: line(1), zombie2: line(2, 'drift'),
+  /* The brag, held for a moment; then over to what it leaves out. */
+  zombie3: {
+    async run({ cam, words, scrollTo, roll, pathOf }) {
+      await away(cam);
+      await scrollTo(3, 170);
+      const brag = await words(said(3), 'I killed 99 zombies'), but = await words(said(3), "but a witch ain't one"), zoom = 344 / (brag.w + 16);
+      /* The brag ends at the picture's edge, so nothing of what follows shows before the camera goes to it. */
+      const at = (b) => ({ x: b === brag ? b.right + 2 - 180 / zoom : b.x, y: b.y - 6, zoom });
+      await roll(pathOf([[0, at(brag)], [0.62, { ...at(brag), y: at(brag).y + 5 }, 'drift'], [1.12, by(at(but), 1.03), 'over'], [BAR, by(at(but), 1.06), 'drift']]));
+    },
+  },
 
   /* The classes go by under a thumb, one to a beat. */
   classes: {
@@ -115,28 +126,36 @@ export const TALL = {
     },
   },
 
-  /* The insult, read whole; then down, until the tomatoes it earns and the orbs they fill are in one picture. */
+  /* The insult, read as the eye goes along its lines and lands on the last word; then down to the tomatoes it earns, and out until all they are worth is in the picture. */
   insult: {
-    async run({ cam, box, scrollTo, roll, pathOf }) {
+    async run({ cam, box, words, scrollTo, roll, pathOf }) {
       await away(cam);
-      await scrollTo(3, 128);
-      const who = await box(face(3)), what = await lines(cam, 3);
-      const a = fit([who, what], { max: 1.6 }), b = fit([what], { pad: 9, max: 1.6, up: 0.08 }), both = { x: 180, y: 640, zoom: 1 };
+      /* The words, the reactions and the orbs, all in the window at once: the reactions clear of the HUD. */
+      await scrollTo(3, 34);
+      const [one, two, three] = [await words(said(3), 'OF COURSE YOUR SPRITES LOOK LIKE THIS'), await words(said(3), 'WITH THOSE STEAMBOAT WILLIE ASS'), await words(said(3), 'FINGERS')];
+      const row = await box(`${post(3)}.querySelector('.kb-reactions')`), near = 2.3, half = 180 / near;
+      const from = (b) => ({ x: b.left + half - 8, y: b.y + 8, zoom: near }), to = (b) => ({ x: b.right - half + 8, y: b.y + 8, zoom: near }), last = { x: three.x + 14, y: three.y, zoom: 3.4 };
+      const fill = { x: row.left + 75, y: row.y + 34, zoom: 2.05 }, all = { x: 180, y: 640, zoom: 1 };
       const crowd = [3.75, 4, 4.2, 4.36, 4.5, 4.56, 4.62, 4.68, 4.74, 4.8, 4.88, 4.96, 5.05, 5.15, 5.26, 5.38].map((t) => Math.round(t * 60));
-      await roll(pathOf([[0, a], [0.5, a, 'drift'], [2.9, b, 'glide'], [3.1, b, 'drift'], [3.95, both, 'glide'], [6, by(both, 1.035), 'drift']]),
+      await roll(pathOf([[0, from(one)], [0.2, from(one), 'drift'], [1.1, to(one), 'over'], [1.42, from(two), 'over'], [2.15, to(two), 'over'], [2.5, last, 'over'], [3.05, by(last, 1.05), 'drift'],
+        [3.7, fill, 'glide'], [4.6, by(fill, 1.05), 'drift'], [5.35, by(all, 1.02), 'glide'], [6, all, 'drift']]),
         async (_t, i) => { const n = crowd.indexOf(i); if (n >= 0) await cam.evaluate(`void window.__adStage.react('crowd:${n + 1}', 3, 'tomato')`); });
     },
   },
 
+  /* Off the words and down to what they earn. */
   cheers: {
     async run({ cam, box, scrollTo, roll, pathOf, tick }) {
       await away(cam);
       await scrollTo(6, 34);
       await cam.evaluate(`window.__adStage.react('crowd:1', 6, 'heart')`);
       await tick(50);
-      const row = await box(`${post(6)}.querySelector('.kb-reactions')`), kinds = ['fire', 'heart', 'fire', 'hundred-points', 'heart', 'fire', 'heart'];
-      await roll(pathOf([[0, { x: 180, y: row.y - 150, zoom: 1.04 }], [BAR, { x: row.left + 128, y: row.y - 40, zoom: 1.36 }, 'push']]), async (_t, i) => {
-        if (i % 11 === 1 && kinds[(i - 1) / 11]) await cam.evaluate(`void window.__adStage.react('crowd:${2 + (i - 1) / 11}', 6, ${Q(kinds[(i - 1) / 11])})`);
+      const row = await box(`${post(6)}.querySelector('.kb-reactions')`), what = await lines(cam, 6), kinds = ['fire', 'heart', 'fire', 'hundred-points', 'heart', 'fire', 'heart'];
+      const read = { x: what.left + 92, y: what.top + 24, zoom: 1.9 }, earn = { x: row.left + 91, y: row.y + 14, zoom: 1.75 };
+      await roll(pathOf([[0, read], [0.4, { ...read, x: read.x + 34 }, 'drift'], [0.95, earn, 'glide'], [BAR, by(earn, 1.07), 'drift']]), async (_t, i) => {
+        /* They come as the camera does. */
+        const n = (i - 36) / 7;
+        if (kinds[n]) await cam.evaluate(`void window.__adStage.react('crowd:${2 + n}', 6, ${Q(kinds[n])})`);
       });
     },
   },
@@ -158,6 +177,7 @@ export const TALL = {
   },
 
   buy: {
+    css: WIDE_PHONE,
     async run({ cam, roll, box, pathOf, tick, finger }) {
       /* `void`: the scroll's promise is never kept while the page's clock is stopped. */
       await cam.evaluate(`void ${button(SLOT)}.scrollIntoView({ block: 'center' })`); await tick(20);
@@ -168,7 +188,7 @@ export const TALL = {
       const end = { x: away1.x + 40, y: away1.y - down + 6 };
       await finger(true); await cam.move(slot.x + 10, slot.y + 20);
       const path = glide({ x: slot.x + 10, y: slot.y + 20 }, end, 0.7, { seed: 12 });
-      await roll(pathOf([[0, { x: 180, y: slot.y + 40, zoom: 1.25 }], [0.85, { x: 180, y: end.y - 40, zoom: 1.35 }, 'glide'], [BAR, { x: away1.x, y: end.y - 14, zoom: 1.8 }, 'push']]), async (t, i) => {
+      await roll(pathOf([[0, { x: 216, y: 384, zoom: 1 }], [0.85, { x: 216, y: 384, zoom: 1 }, 'glide'], [BAR, { x: away1.x, y: end.y - 14, zoom: 1.22 }, 'push']]), async (t, i) => {
         const u = Math.min(1, t / 0.8), e = u * u * (3 - 2 * u);
         await cam.evaluate(`document.scrollingElement.scrollTop = ${top + down * e}`);
         await along(cam, path, Math.min(t, 0.75), 0.05); await pressAt(cam, i, 78);
@@ -199,8 +219,8 @@ export const TALL = {
       await play(cam, 'Reply Guy', 6, 'feelin-fab'); await wait(HIT(6), 'the first foil landed'); await wait(GONE(6), 'its landing over');
       await play(cam, 'Snuckles', 6, 'feelin-fab'); await wait(HIT(6), 'the second foil landed'); await tick(3);
       const card = await box(LANDING(6)), all = await box(main(6)), what = await lines(cam, 6), [, near] = on(6, all, 1, 1.04);
-      const close = { x: card.x, y: card.y, zoom: 1.45 }, sweep = glide({ x: all.left + 20, y: what.bottom + 30 }, { x: all.right - 20, y: what.bottom + 60 }, 2.9, { seed: 21 });
-      await roll(pathOf([[0, close], [0.5, by(close, 1.06), 'drift'], [1.15, { ...near, zoom: 1 }, 'glide'], [3, by(near, 1.02), 'drift']]), async (t) => along(cam, sweep, t, 0));
+      const close = { x: card.x, y: card.y, zoom: 1.45 }, read = (x) => ({ x, y: what.top + 50, zoom: 1.9 }), sweep = glide({ x: all.left + 20, y: what.bottom + 30 }, { x: all.right - 20, y: what.bottom + 60 }, 2.9, { seed: 21 });
+      await roll(pathOf([[0, close], [0.5, by(close, 1.06), 'drift'], [1.1, read(what.left + 90), 'glide'], [2.05, read(what.right - 90), 'over'], [3, { ...near, zoom: 1 }, 'glide']]), async (t) => along(cam, sweep, t, 0));
     },
   },
   glam: {
