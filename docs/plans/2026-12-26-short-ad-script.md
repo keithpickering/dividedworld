@@ -2,8 +2,8 @@
 
 Record, written 2026-12-26, redrafted 2026-12-27. For a short ad that tells anybody who misses forums what Divided World is.
 The cold open and every word on the cards are the owner's; the footage, timing and sound are proposed around them for the
-owner to mark up. Drafts 1 (two wrestling commentators) and 2 (explaining cards) are in this file's git history. Nothing
-here is filmed, except two tests of the zoom.
+owner to mark up. Drafts 1 (two wrestling commentators) and 2 (explaining cards) are in this file's git history. Only
+part 1 and two tests of the zoom are filmed.
 
 ## What the owner settled
 
@@ -35,8 +35,9 @@ sky it opened on.
 
 **The supernova, 2.8 seconds.** The icon squashes flat, stretches tall, and bursts. Stars pour out of it in a turning spiral,
 near ones huge and out of focus. The board's six themes go off behind them as rings, each one taking the whole screen from
-the last. The icon has become a solid coin; it spins, comes at the camera, and its dark half fills the frame. That is the cut
-to black, and the first card.
+the last. The icon has become a solid coin; it spins, comes at the camera, and the camera dives into the black dot on its
+white half. That is the cut to black, and the first card. The desktop is drawn in chunky 2003 pixels, and the double click is
+the moment everything bursts into full detail.
 
 **Its sound** is made, not found: a rubber squash and a stretch that rises; a burst; a run of chiming notes for the stars,
 climbing faster as they spread; one low whoosh and one bright chord for each theme; and a rising note under all of it that
@@ -161,10 +162,15 @@ as the hand arrived and crept to 6× while following the roll, and was as sharp.
   front an ad is the owner's call.
 - **The song** is the owner's. It is not licensed for this repository and is not in it, and neither is the film.
 
-## Open
+## Answered
 
-1. **Paid placement.** Posted by hand, the folder is fine nearly anywhere. A paid ad goes through a platform's review, which
-   may refuse the name. The folder is drawn, so a second take with a clean name costs almost nothing. **HOMEWORK** is the
-   same joke for anybody who had a family computer in 2003.
-2. **What a stranger does at the end.** Registration is by invitation. Either the ad waits until that opens, or the logo card
-   says so.
+1. **Where it runs.** It is not a paid ad (the owner, 2026-12-27). It is posted by hand, so no ad review reads the folder's name
+   and GOON CAVE stays.
+2. **What a stranger does at the end.** It is posted once anybody can sign up (the owner, 2026-12-27), so the logo card needs no
+   line about invitations.
+
+## Part 1 is built
+
+The desktop and the supernova are drawn and scored by code in `docs/research/2026-12-27-short-ad/`: `timeline.mjs` is the motion,
+which `scene.js` draws and `sound.mjs` plays, and `shoot.mjs` films it. The film, the song and the board pictures it is made
+from stay out of the repository.
