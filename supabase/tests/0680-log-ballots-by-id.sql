@@ -1,5 +1,5 @@
 -- log_page's ballots and poll closes looked up by id (supabase/migrations/0680_log_ballots_by_id.sql; #2464): the same rows as before, which the copy below of 0555's two steps gives, and a bound on the Acts the page
--- reads. The bound counts rows of `acts`, never seconds, so it does not move with the machine. What the two lists answer, case by case, is in 0396-poll-reads.sql.
+-- reads. The bound counts rows and looks, never seconds, so it does not move with the machine. What the two lists answer, case by case, is in 0396-poll-reads.sql.
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
 begin if ok is not true then raise exception '%', what; end if; end $$;
@@ -44,7 +44,7 @@ create function pg_temp.f(name text) returns uuid language sql as $$ select id f
 
 -- ---- 1. the bound ----
 create temp table crowd (n integer primary key, id uuid not null);
--- A player with 30 ballots and 20 closes, in an instance of over 4,000 Acts that are mostly other people's: the page reads theirs and what they point at, whatever the statistics say. (Measured from 1,150 Acts to 60,150: 430 to 900 rows, and flat.)
+-- A player with 30 ballots and 20 closes, in an instance of over 4,000 Acts that are mostly other people's: the page looks up what their rows point at and nothing more, whatever the statistics say.
 do $$
 declare
   old constant timestamptz := now() - interval '60 days'; xd uuid := tests.account('lb-dee'); d uuid := tests.character(xd, 'Lb Dee', 'alpha', old);
@@ -77,28 +77,34 @@ begin
   end if;
   discard plans;
 end $$;
--- The Acts Dee's page reads, and the Acts the old two steps read.
-create function pg_temp.reads(out page bigint, out old_steps bigint) language plpgsql as $$
-declare c bigint; got jsonb;
+-- What Dee's page reads, and what the old two steps read: rows of `acts`, and Acts looked up through acts_public, which calls conceal_layer for each one it gives (once for the Act, once for its edit).
+create function pg_temp.looked() returns bigint language sql volatile as $$ select pg_stat_get_xact_function_calls('conceal_layer(uuid)'::regprocedure) $$;
+create function pg_temp.reads(out page bigint, out page_looks bigint, out old_steps bigint, out old_looks bigint) language plpgsql as $$
+declare c bigint; l bigint; got jsonb;
 begin
   perform tests.become(pg_temp.f('dee'));
-  c := pg_temp.acts_read(); got := pg_temp.lists_now(null); page := pg_temp.acts_read() - c;
-  c := pg_temp.acts_read(); perform pg_temp.lists_before(null); old_steps := pg_temp.acts_read() - c;
+  c := pg_temp.acts_read(); l := coalesce(pg_temp.looked(), 0); got := pg_temp.lists_now(null); page := pg_temp.acts_read() - c; page_looks := pg_temp.looked() - l;
+  c := pg_temp.acts_read(); l := pg_temp.looked(); perform pg_temp.lists_before(null); old_steps := pg_temp.acts_read() - c; old_looks := pg_temp.looked() - l;
   perform tests.unbecome();
   perform pg_temp.expect(jsonb_array_length(got -> 'ballots') = 30 and jsonb_array_length(got -> 'pollCloses') = 20, 'Dee''s page lost its rows');
 end $$;
 
 select pg_temp.grow(4000);
+set local track_functions = 'all';
 do $$
 declare state text; r record; held bigint := (select count(*) from acts);
 begin
   foreach state in array array['missing', 'true'] loop
     perform pg_temp.statistics(state);
     select * into r from pg_temp.reads();
-    raise notice '[% statistics] rows of acts, of the % there are: the page %, the old steps %', state, held, r.page, r.old_steps;
-    -- The bound is under half of one pass over the Acts, and the old steps make many: this size tells the two apart.
-    perform pg_temp.expect(held > 4000 and r.old_steps > 10 * held, format('[%s statistics] the old steps read %s Acts of %s: this size cannot tell them from the new', state, r.old_steps, held));
-    perform pg_temp.expect(r.page <= 2000, format('[%s statistics] the page read %s Acts for 30 ballots and 20 closes, of the %s there are', state, r.page, held));
+    raise notice '[% statistics] of % Acts: the page read % rows and made % looks, the old steps % rows and % looks', state, held, r.page, r.page_looks, r.old_steps, r.old_looks;
+    -- The guard on the bounds: this size tells the old steps from the new.
+    perform pg_temp.expect(held > 4000 and r.old_looks > 10 * held and r.old_steps > 20 * held, format('[%s statistics] the old steps made %s looks and read %s rows of %s Acts: this size cannot tell them from the new',
+      state, r.old_looks, r.old_steps, held));
+    -- A poll and a post for each of the 50 rows, two calls a look: 200, whatever the planner knows.
+    perform pg_temp.expect(r.page_looks between 1 and 400, format('[%s statistics] the page made %s looks through acts_public for 30 ballots and 20 closes', state, r.page_looks));
+    -- At this size the planner may read the whole small table once for a step (a few of the page's others, and my_poll_closes, do), and never once a row.
+    perform pg_temp.expect(r.page <= 10 * held, format('[%s statistics] the page read %s rows of acts, of the %s there are, for 30 ballots and 20 closes', state, r.page, held));
   end loop;
 end $$;
 
