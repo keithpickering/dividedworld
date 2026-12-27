@@ -2,11 +2,11 @@
 --
 -- 1. The same answers as before: both are held to copies of their old definitions (0464's and 0600's, below), over a day, a week and an empty window, on a world that holds every kind of Act whose row in the public views is not
 --    its own: posts under a live author veil (one that quotes, one that is quoted, a thread's opener), under a totals veil and under an ended veil, hidden posts and one shown again, edited posts, a busy unlisted thread,
---    and characters retired, given up to the Pound and adopted. The fixture is checked to hold each one where the functions read it.
+--    and characters retired, given up to the Pound and adopted. The fixture is checked to hold each one, and the characters, the edits and the reactions to reach the answers.
 -- 2. The cost, in 8 kB pages touched and in rows of `threads` read (never in seconds). Each function stays under a ceiling stated for each post of the window, and touches no more when the instance holds twice the history;
 --    and `hot` reads no more threads than the window has. Held in four regimes: true statistics and none at all, each with plans made for the window's own times and with generic ones. The regime sets the plans' kind because
 --    PL/pgSQL turns to generic plans by itself after five calls, and a reading would hang on how many calls came before it.
--- 3. The poison: on the same meters the old definitions go over, so the ceilings can fail.
+-- 3. The poison: on the same meters the old definitions go over, so the ceilings can fail: pool_signals in every regime, digest_quotes with true statistics and plans made for the window, the one place its plan turned.
 --
 -- With no statistics `hot` finds each author's posts through the window instead of through the thread, so pool_signals has a higher ceiling there; what it reads still grows with the window alone.
 
@@ -168,7 +168,7 @@ begin
   from posts_of p join cast_of c on c.n = p.ch join threads_of t on t.n = p.th left join posts_of q on q.g = p.q where p.g between first and last;
   insert into acts ("character", kind, thread, target_act_id, payload, created_at)
   select a."character", 'edit', a.thread, a.id, '{"body": "Edited, says Qp Mod 4"}', a.created_at + interval '1 minute' from acts a join posts_of p on p.id = a.id where p.g between first and last and p.g % 20 = 0;
-  insert into reaction_tallies (act, kind, count) select p.id, 'up', 1 + p.g % 4 from posts_of p where p.g between first and last and p.g % 3 > 0;
+  insert into reaction_tallies (act, kind, count) select p.id, 'up', 1 + p.g % 4 from posts_of p where p.g between first and last and (p.g % 3 > 0 or p.g % 30 = 0);
   update threads x set next_seq = s.most + 1, replies = s.most - 1, last_at = s.at from (select a.thread, max(a.seq) as most, max(a.created_at) as at from acts a group by a.thread) s where s.thread = x.id and x.title like 'Qp %';
   set local session_replication_role = origin;
 end $$;
@@ -203,20 +203,21 @@ create temp table odd (k text primary key, id uuid not null);
 do $$
 declare
   caster uuid := (select id from cast_of where n = 300); admin uuid := tests.account('qp-admin'); mod3 uuid := (select id from cast_of where n = 3);
-  busy uuid; ghost uuid; g uuid; giver uuid; taker uuid; quits uuid; leaves uuid; moves_on uuid; staff_post uuid; p uuid; play uuid; stay uuid; got jsonb; i integer;
+  busy uuid; ghost uuid; g uuid; giver uuid; taker uuid; quits uuid; leaves uuid; moves_on uuid; staff_post uuid; plain_post uuid; p uuid; play uuid; stay uuid; got jsonb; i integer;
 begin
   insert into admins (account) values (admin);
   if not exists (select 1 from characters where staff_kind = 'anonymous') then insert into characters (name, staff, staff_kind, debuted_at) values ('Qp Anonymous', 'qp-anonymous', 'anonymous', '2001-01-01'); end if;
   insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, veil, stack) values ('qpveil', 'Qp Veil', 'salty', 'rare', 'cast', '{post}', '3 days', 'author', 1);
   staff_post := (select p2.id from posts_of p2 where p2.ch = 3 order by p2.g desc limit 1);
+  plain_post := (select p2.id from posts_of p2 where p2.ch = 5 order by p2.g desc limit 1);
   busy := tests.thread('Qp busy');
 
-  -- Characters retired, given up, and adopted by another player: each quotes the staff's post and a player's, and is quoted.
+  -- Characters retired, given up, and adopted by another player: each quotes a staff post, and is quoted.
   giver := tests.account('qp-giver'); taker := tests.account('qp-taker');
   quits := tests.character(giver, 'Qp Quits', 'alpha', '2001-01-01'); leaves := tests.character(giver, 'Qp Leaves', 'alpha', '2001-01-01'); moves_on := tests.character(giver, 'Qp Moves On', 'alpha', '2001-01-01');
   foreach g in array array[quits, leaves, moves_on] loop
-    p := tests.act(g, 'post', busy, '{"body": "Quoting Qp Mod 3."}', staff_post, now() - interval '30 minutes');
-    for i in 1..3 loop perform tests.act((select id from cast_of where n = 100 + i), 'post', busy, '{"body": "Quoting that."}', p, now() - interval '20 minutes'); end loop;
+    p := tests.act(g, 'post', busy, '{"body": "Quoting Qp Mod 5."}', plain_post, now() - interval '30 minutes');
+    for i in 1..3 loop perform tests.act((select id from cast_of where n = 100), 'post', busy, '{"body": "Quoting that."}', p, now() - interval '20 minutes'); end loop;
   end loop;
   perform tests.become(giver); perform give_up(leaves); perform give_up(moves_on); perform tests.unbecome();
   select s.id, s.act into stay, p from pound_stays s where s."character" = moves_on;
@@ -225,9 +226,10 @@ begin
   update characters set retired_at = now() where id = quits;
   insert into odd values ('retired', quits), ('given up', leaves), ('adopted', moves_on);
 
-  -- Veils on posts of the window: author veils on the staff's quoted post, on posts that quote (two of them the busy thread's), and one that an admin ended; a totals veil on the busy thread's most reacted post.
+  -- Veils on posts of the window: author veils on the staff's quoted post, on posts that quote (one of them the given-up character's), on a thread's opener, and one that an admin ended; a totals veil on another staff post that drew reactions.
   for i in 1..6 loop
-    p := case i when 1 then staff_post when 2 then (select a.id from acts a where a."character" = leaves and a.kind = 'post') when 6 then (select a.id from acts a where a.thread = busy and a.seq = 1)
+    p := case i when 1 then staff_post when 2 then (select a.id from acts a where a."character" = leaves and a.kind = 'post') when 6 then (select a.id from acts a join posts_of p2 on p2.id = a.id where a.seq = 1 and p2.g > 11700 order by p2.g limit 1)
+                when 4 then (select p2.id from posts_of p2 where p2.ch = 4 order by p2.g desc limit 1)
                 else (select p2.id from posts_of p2 where p2.q is not null and p2.g > 11700 + 40 * i order by p2.g limit 1) end;
     play := tests.act(caster, 'card', (select a.thread from acts a where a.id = p), '{"card": "qpveil", "message": "", "config": {}, "layer": 1}', p, now() - interval '5 minutes');
     insert into post_veils (play, post, veil, author, ends_at) values (play, p, case when i = 4 then 'totals' else 'author' end, (select a."character" from acts a where a.id = p), now() + interval '1 day');
@@ -271,7 +273,8 @@ end $$;
 select pg_temp.regime('true');
 
 do $$
-declare anonymous uuid := (select id from characters where staff_kind = 'anonymous'); d jsonb := pool_signals(pg_temp.until_at() - interval '1 day', pg_temp.until_at()); k text;
+declare anonymous uuid := (select id from characters where staff_kind = 'anonymous'); d jsonb := pool_signals(pg_temp.until_at() - interval '1 day', pg_temp.until_at());
+  q jsonb := digest_quotes(pg_temp.until_at() - interval '1 day', pg_temp.until_at()); k text;
 begin
   -- The fixture holds what it says, as the views show it.
   if (select count(*) from odd o join acts_public a on a.id = o.id where o.k in ('veil 1', 'veil 2', 'veil 3', 'veil 6') and a."character" = anonymous) is distinct from 4 then raise exception 'the author veils do not cover their posts'; end if;
@@ -280,6 +283,15 @@ begin
   if exists (select 1 from thread_list l join odd o on o.id = l.id and o.k = 'unlisted') then raise exception 'the unlisted thread is listed'; end if;
   if (select h.thread from (select a.thread, count(*) as n from acts a where a.kind = 'post' and a.created_at >= pg_temp.until_at() - interval '1 day' group by a.thread order by n desc limit 1) h) is distinct from (select id from odd where odd.k = 'unlisted') then raise exception 'the unlisted thread is not the busiest'; end if;
   if (select c.owner from characters c join odd o on o.id = c.id and o.k = 'adopted') is not distinct from (select c.owner from characters c join odd o on o.id = c.id and o.k = 'given up') then raise exception 'the adopted character has its old player'; end if;
+  if not exists (select 1 from characters c join odd o on o.id = c.id and o.k = 'retired' where c.retired_at is not null) or not waiting((select id from odd where odd.k = 'given up')) then raise exception 'no character is retired, or none is in the Pound'; end if;
+  if not exists (select 1 from reaction_tallies t join odd o on o.id = t.act and o.k = 'veil 4') or exists (select 1 from reaction_tallies_open t join odd o on o.id = t.act and o.k = 'veil 4') then raise exception 'the totals veil hides no reactions'; end if;
+  -- And they reach the answers: the retired and the adopted character by name in the digest's quotes, the given-up one's veiled post as the stand-in's; all three posts as quotes of the staff; and an edit's words as a naming.
+  foreach k in array array[(select id from odd where odd.k = 'retired'), (select id from odd where odd.k = 'adopted'), anonymous]::text[] loop
+    if not q -> 'named' ? k then raise exception 'the digest''s quotes do not name %: %', k, q -> 'named'; end if;
+  end loop;
+  if (select count(*) from acts a join odd o on o.id = a."character" and o.k in ('retired', 'given up', 'adopted') join jsonb_array_elements(d -> 'quoted') x on x ->> 'act' = a.id::text) is distinct from 3 then raise exception 'pool_signals'' quoted lacks one of the three: %', d -> 'quoted'; end if;
+  if not d -> 'named' @> '[{"staff": "qp-mod-4"}]' then raise exception 'no edited post names anyone'; end if;
+  if not exists (select 1 from jsonb_array_elements(d -> 'tallies') x where (x ->> 'reactions')::integer > 0) then raise exception 'no staff post drew a reaction'; end if;
   -- And every part answers something, so that no comparison below is of two empty lists.
   foreach k in array array['named', 'quoted', 'legacy', 'reversals', 'handovers', 'hot', 'tallies'] loop
     if jsonb_array_length(d -> k) = 0 then raise exception 'pool_signals'' % is empty on this world', k; end if;
