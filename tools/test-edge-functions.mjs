@@ -185,6 +185,8 @@ red('conceal\'s handler records as mail', change(CONCEAL, (t) => t.replace("asJo
 red('conceal names asJob only in a comment', change(CONCEAL, (t) => `${t.replace('asJob(', 'unwrapped(')}\n// asJob('kayfabb-conceal', handle)\n`), /E6.*kayfabb-conceal/);
 red('conceal names asJob only in a string', change(CONCEAL, (t) => `${t.replace('asJob(', 'unwrapped(')}\nconst a = "asJob('kayfabb-conceal'";\n`), /E6.*kayfabb-conceal/);
 const SQL_JOBS = 'supabase/migrations/0450_job_health.sql';
+/* The migration that last schedules the mail job. */
+const MAIL_JOB = 'supabase/migrations/0670_idle_jobs.sql';
 const TICK = "'select public.system_tick(); select public.record_job_run(''kayfabb-system-tick'');'";
 red('system-tick records as another job', change(SQL_JOBS, (t) => t.replace("record_job_run(''kayfabb-system-tick'')", "record_job_run(''kayfabb-view-counts'')")), /E6.*kayfabb-system-tick.*another job/);
 red('system-tick records before its work', change(SQL_JOBS, (t) => t.replace(TICK, "'select public.record_job_run(''kayfabb-system-tick''); select public.system_tick();'")), /E6.*kayfabb-system-tick.*after/);
@@ -205,8 +207,8 @@ red('system-tick never records', change(SQL_JOBS, (t) => t.replace(TICK, "'selec
 red('a scheduled job the engine does not list', { ...BASE, [LATER]: sqlJob('kayfabb-ghost') }, /E7.*kayfabb-ghost.*JOBS/);
 red('a scheduled job with no grace', { ...BASE, [LATER]: sqlJob('kayfabb-ghost') }, /E7.*kayfabb-ghost.*jobGraceMinutes/, { jobs: [...REAL_CONTEXT.jobs, 'kayfabb-ghost'], grace: REAL_CONTEXT.grace });
 red('a job whose schedule does not note its row', { ...BASE, [LATER]: sqlJob('kayfabb-ghost', undefined, false) }, /E7.*kayfabb-ghost.*note_job_scheduled/, withJob('kayfabb-ghost'));
-red('mail\'s schedule function stops noting its row', change(SQL_JOBS, (t) => t.replaceAll("perform note_job_scheduled('kayfabb-mail');", '')), /E7.*kayfabb-mail.*note_job_scheduled/);
-quiet('a job named by an insert into job_runs needs no note', { ...change(SQL_JOBS, (t) => t.replaceAll("perform note_job_scheduled('kayfabb-mail');", '')), [LATER]: `insert into job_runs (job) values ('kayfabb-mail');\n` });
+red('mail\'s schedule function stops noting its row', change(MAIL_JOB, (t) => t.replaceAll("perform note_job_scheduled('kayfabb-mail');", '')), /E7.*kayfabb-mail.*note_job_scheduled/);
+quiet('a job named by an insert into job_runs needs no note', { ...change(MAIL_JOB, (t) => t.replaceAll("perform note_job_scheduled('kayfabb-mail');", '')), [LATER]: `insert into job_runs (job) values ('kayfabb-mail');\n` });
 red('an engine job that no migration schedules', BASE, /E7.*kayfabb-phantom.*schedule/, withJob('kayfabb-phantom'));
 red('an engine job whose schedule was removed', { ...BASE, [LATER]: `select cron.unschedule('kayfabb-conceal');\n` }, /E7.*kayfabb-conceal.*schedule/);
 

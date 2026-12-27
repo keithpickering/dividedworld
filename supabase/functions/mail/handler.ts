@@ -1,5 +1,5 @@
 /**
- * The mail sender's handler (index.ts serves it): pg_cron calls the Edge Function every minute (the job `kayfabb-mail`) with the
+ * The mail sender's handler (index.ts serves it): pg_cron calls the Edge Function in any minute that finds mail due (the job `kayfabb-mail`) with the
  * jobs key (the secret key named kayfabb_jobs, in apikey). The work is core.ts; this is the edge:
  * the environment, the Resend mailer (RESEND_API_KEY and MAIL_FROM, read through `deps.mailer(deps.env)`
  * and never logged), Supabase Auth's admin API, and an answer, at once, that the run began (_shared/job.ts). It reads nothing of Deno's: what it needs comes in as `deps` (_shared/handler.ts).

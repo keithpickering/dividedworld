@@ -286,8 +286,8 @@ export interface Seed {
   staffProfile(key: string, profile: { interests?: readonly string[]; favorites?: readonly Id[]; mood?: string; signature?: string; at?: number }): void;
   /** A staff thread pinned as a sticky (what an announcement writes, 0448), at `at` (default now): the staff board's page 1 lists it first, and the admin's Machine screen lists it with an Unpin. */
   stickyPin(thread: Id, options?: { at?: number }): void;
-  /** A staff character's post in a thread (The System's board for the Boss; any board for a persona's pool post, which presence lists it for). */
-  staffPost(staff: Id, thread: Id, body: string, options?: { at?: number; ruling?: { readonly verdict: 'accepted' | 'rejected'; readonly apology: Id } }): Id;
+  /** A staff character's post in a thread (The System's board for the Boss; any board for a persona's pool post, which presence lists it for). `answers` is the post a staff reply targets, whether or not its body quotes it. */
+  staffPost(staff: Id, thread: Id, body: string, options?: { at?: number; answers?: Id; ruling?: { readonly verdict: 'accepted' | 'rejected'; readonly apology: Id } }): Id;
   /**
    * A conferGroup move that has landed (what `apply_mod_move`/`apply_meeting` write): `staff` moved `character` into `group` (a key of the instance's groups), barring it from `board` (a
    * slug; absent: no bar). It asks for an accepted apology (`apologyAccepted`) and runs to `expiresAt` (default three days on; null: it has no end date). Returns the move's Act.
@@ -7758,7 +7758,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     staffPost(staff, thread, body, o) {
       if (!threads.has(thread)) throw new Error(`no such thread ${thread}`);
       if (!characters.get(staff)?.staff) throw new Error('only a staff character posts as staff');
-      return write({ character: staff, kind: 'post', thread, payload: { body, ...(o?.ruling ? { ruling: o.ruling.verdict, apology: o.ruling.apology } : {}) }, at: o?.at }).id;
+      return write({ character: staff, kind: 'post', thread, ...(o?.answers === undefined ? {} : { target: o.answers }), payload: { body, ...(o?.ruling ? { ruling: o.ruling.verdict, apology: o.ruling.apology } : {}) }, at: o?.at }).id;
     },
     setOffice(staff, office) {
       const c = characters.get(staffId(staff));

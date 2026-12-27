@@ -2,7 +2,7 @@
  * The words of an Alerts row (the alerts plan, Task 9; the alerts design, sections 2, 4, 9 and 12): each kind's line, its detail and its ways
  * (a link, or the way out the row offers), from the row (`Alert`) and the public Acts it names. Plain and true ("The fiction may lie; the log
  * never does"): no line names a caster or a reactor, and none depends on anything private; every name here is the player's own character's, a
- * thread's title or the target's public name.
+ * thread's title or a character's public name (such as a target's or a staff reply's writer's).
  */
 import type { Act, Alert, Id } from '../data/api.ts';
 import type { Instance } from '../../rules/types.ts';
@@ -10,6 +10,8 @@ import type { InstanceUi } from '../types.ts';
 import { FOLLOWED_COUNT_CAP } from '../data/api.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { shortQuote, springConditions } from '../cards/lens-words.ts';
+import { parse } from '../../bbcode/parse.ts';
+import { quotedActs } from '../../bbcode/visible.ts';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { upperFirst } from '../copy-words.ts';
 import { inSentence, lockoutEnd, plain, utcDay } from '../log/lines.ts';
@@ -423,16 +425,30 @@ function conductWords(row: Alert, ctx: WordsContext, act: Act | undefined): Said
   }
 }
 
+/**
+ * Whether a `quote` alert's post is a plain reply: it names the post it answers (its target) and its words hold no real quote of it, as a staff reply is written. Read from the words as they were
+ * written, not as edited since. Words that are withheld (a hidden post's are null) cannot say, so they are no plain reply.
+ */
+const plainReply = (row: Alert, act: Act | undefined): boolean =>
+  row.kind === 'quote' && act !== undefined && act.targetActId !== null && typeof act.payload.body === 'string'
+  && !quotedActs(parse(act.payload.body)).includes(act.targetActId.toLowerCase());
+
+/** The character that wrote a plain reply (the post's public author, so a veiled one is its stand-in), whose name its alert says: what a reader of the page's names asks for. */
+export const replierOf = (row: Alert, act: Act | undefined): Id | undefined => (plainReply(row, act) ? act?.character ?? undefined : undefined);
+
 export function wordsFor(row: Alert, ctx: WordsContext): Said {
   const who = row.name ?? 'Yours';
   const act = row.act === null ? undefined : ctx.acts.get(row.act);
   switch (row.kind) {
-    case 'quote':
+    case 'quote': {
+      const replier = replierOf(row, act);
+      const name = replier === undefined ? undefined : ctx.names?.get(replier);
       return {
-        line: [`${ownPost(row.name)} was quoted`],
+        line: [!plainReply(row, act) ? `${ownPost(row.name)} was quoted` : name === undefined ? `${ownPost(row.name)} got a reply` : `${name} replied to ${ownPost(row.name)}`],
         detail: row.title ? ['In ', { em: row.title }, act && act.seq !== null ? `, post #${act.seq}.` : '.'] : [],
         ways: postWay(act, row, ctx), who,
       };
+    }
     case 'framed':
       /* Out of character and true: a post holds words put in this character's mouth. It never says who wrote them, or whether the character said them. */
       return {

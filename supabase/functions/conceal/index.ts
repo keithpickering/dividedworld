@@ -1,5 +1,5 @@
 /**
- * The conceal job's Edge Function: pg_cron calls it every minute. The work is core.ts and the wiring is handler.ts; this file
+ * The conceal job's Edge Function: pg_cron calls it in any minute that finds a request open. The work is core.ts and the wiring is handler.ts; this file
  * reads only `Deno.env` and hands it over, so the same handler runs in the rehearsal.
  */
 import { handle } from './handler.ts';

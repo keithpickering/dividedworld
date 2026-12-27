@@ -923,3 +923,35 @@ describe('the page\'s own notices', () => {
     expect(status.textContent).toBe('No answer');
   });
 });
+
+describe('a staff reply that quotes nothing', () => {
+  const MINE = '11111111-aaaa-4aaa-8aaa-111111111111';
+  const world = (body: string) => {
+    const b = backend();
+    vi.mocked(b.api.actsById).mockImplementation(async (ids) => [{ id: 'reply1', kind: 'post', character: 'cQc', thread: 't1', targetActId: MINE, seq: 4, payload: { body } }].filter((a) => ids.includes(a.id)) as never);
+    vi.mocked(b.api.characters).mockImplementation(async (ids) => [{ id: 'cPipe', name: 'Pipewrench' }, { id: 'cQc', name: 'QC-1000' }].filter((c) => ids.includes(c.id)) as never);
+    vi.mocked(b.api.thread).mockResolvedValue({ title: 'who keeps splatting my posts' } as never);
+    return b;
+  };
+  const arrive = async (b: ReturnType<typeof backend>) => { mount(b); await send(b, { ...quote('r1', { act: 'reply1' }), character: 'cPipe' } as never); };
+
+  test('toasts who replied, and the thread it is in', async () => {
+    await arrive(world('Reviewed. Two stars.'));
+    await waitFor(() => expect(toasts()[0]).toHaveTextContent("QC-1000 replied to Pipewrench's post"));
+    expect(toasts()[0]).toHaveTextContent('In who keeps splatting my posts, post #4.');
+  });
+  test('a quote toasts as one, and its writer is not read', async () => {
+    const b = world(`[quote=${MINE}]words[/quote]No.`);
+    await arrive(b);
+    await waitFor(() => expect(toasts()[0]).toHaveTextContent("Pipewrench's post was quoted"));
+    expect(vi.mocked(b.api.characters).mock.calls.flatMap(([ids]) => ids)).not.toContain('cQc');
+  });
+  test('a failed read of the writer costs the toast that name alone', async () => {
+    const b = world('Reviewed.');
+    const names = vi.mocked(b.api.characters).getMockImplementation()!;
+    vi.mocked(b.api.characters).mockImplementation(async (ids) => { if (ids.includes('cQc')) throw new Error('down'); return names(ids); });
+    await arrive(b);
+    await waitFor(() => expect(toasts()[0]).toHaveTextContent("Pipewrench's post got a reply"));
+    expect(toasts()[0]).toHaveTextContent('In who keeps splatting my posts, post #4.');
+  });
+});
