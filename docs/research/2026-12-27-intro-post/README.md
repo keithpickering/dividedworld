@@ -7,7 +7,8 @@ are the owner's, with the changes below proposed to them.
 
 - `post.bbcode`: the post, ready to paste. It uses `[center]`, `[img]`, `[url]` and `[i]` alone, so any old board reads it.
   `VIDEO_URL` and `DECK_URL` are to be filled in.
-- `draw.mjs`: draws the logo, headings, divider, buttons, portraits and the video's still.
+- `logo.mjs`: films the logo, the Effects Deck's end card with its six themes opening one over another, slowly and in a loop.
+- `draw.mjs`: draws the headings, divider, buttons, portraits and the video's still.
 - `gifs.mjs`: cuts the GIFs from takes of the site.
 - `preview.mjs`: draws the post as a forum would, light and dark, as one file.
 

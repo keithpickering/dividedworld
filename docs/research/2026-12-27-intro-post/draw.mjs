@@ -1,19 +1,14 @@
 /**
- * Draws the forum intro post's still pictures: the logo, the section headings, the dividers, the buttons and the two portraits.
+ * Draws the forum intro post's still pictures: the section headings, the dividers, the buttons and the two portraits.
  *
  *   node docs/research/2026-12-27-intro-post/draw.mjs [--only <name>[,<name>]]
  *
  * They are written to `instances/divided-world/ui/public/intro/`, which the site serves at https://dw.gripe/intro/. A forum shows an [img] at its own size,
- * so each is drawn at the size it is read at: 640 wide for a heading. Each is drawn at twice that and brought down, so its slants are smooth. Everything
- * but the logo's sky has a transparent ground, and every word stands on a dark plate of its own, so a light forum and a dark one both hold them.
+ * so each is drawn at the size it is read at: 640 wide for a heading. Each is drawn at twice that and brought down, so its slants are smooth. Each
+ * but the video's still has a transparent ground, and every word stands on a dark plate of its own, so a light forum and a dark one both hold them.
  *
  * The look is the Effects Deck's: two slanted slabs, Anton, the coin and its middle line (instances/divided-world/ui/deck/end.css and label.css).
  * It uses the Chromium the environment provides, and ImageMagick's `convert`.
- *
- *   node docs/research/2026-12-27-intro-post/draw.mjs --logo http://localhost:4319
- *
- * draws the logo instead: the Effects Deck's own end card, from a preview of the end-to-end build (`npx vite build web --mode e2e --outDir <folder>`, then
- * `npx vite preview web --port 4319 --strictPort --outDir <folder>`), stopped as the coin comes round to face the reader.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -57,8 +52,8 @@ body { background: transparent; --cyan: #19e3ff; --pale: #c9f8ff; --violet: #8c2
 .play .front { inset: 0; background: var(--ground); }
 .play svg { position: absolute; left: 52px; top: 27px; height: 54px; fill: #fff; }
 
-/* FanGaME's picture in a frame of its own: courses of brick with a bolt at each corner, drawn here pixel by pixel. */
-.frame canvas { position: absolute; inset: 0; image-rendering: pixelated; }
+/* FanGaME's picture in a frame of its own: courses of brick with a bolt at each corner, drawn here pixel by pixel. It is over the picture, whose corners are under the plates. */
+.frame canvas { position: absolute; z-index: 1; inset: 0; image-rendering: pixelated; }
 .frame img { position: absolute; left: 32px; top: 32px; width: 256px; height: 256px; }
 `;
 
@@ -84,6 +79,7 @@ const DRAW_FRAME = () => {
   px(B - 2, B - 2, N - 2 * B + 4, N - 2 * B + 4, '#1a0a0a');
   px(B - 1, B - 1, N - 2 * B + 2, N - 2 * B + 2, '#ffd23f');
   px(B, N - B, N - 2 * B + 1, 1, '#b07a10'); px(N - B, B, 1, N - 2 * B + 1, '#b07a10');
+  g.clearRect(B, B, N - 2 * B, N - 2 * B);
   /* A bolted gold plate at each corner. */
   for (const [x, y] of [[0, 0], [N - 10, 0], [0, N - 10], [N - 10, N - 10]]) {
     px(x, y, 10, 10, '#1a0a0a'); px(x + 1, y + 1, 8, 8, '#ffd23f'); px(x + 1, y + 1, 8, 1, '#fff3b0'); px(x + 1, y + 1, 1, 8, '#fff3b0');
@@ -119,22 +115,6 @@ const ART = {
   },
 };
 
-const logo = process.argv.indexOf('--logo');
-if (logo > 0) {
-  const browser = await chromium.launch(), page = await browser.newPage({ deviceScaleFactor: 2, viewport: { width: 640, height: 360 } });
-  await page.goto(`${process.argv[logo + 1]}/?fixture=boards&story=boards-deck--stage&view=end`);
-  await page.waitForSelector('.kb-deck-end-card');
-  await page.waitForTimeout(4000);
-  /* The film's clock, 3.35 s in: the coin has settled and is face on. */
-  await page.evaluate(() => { for (const a of document.querySelector('.kb-deck-end').getAnimations({ subtree: true })) { a.pause(); a.currentTime = 3350; } });
-  await page.waitForTimeout(300);
-  mkdirSync(OUT, { recursive: true });
-  await page.screenshot({ path: `${OUT}/logo@2x.png`, clip: { x: 0, y: 24, width: 640, height: 312 } });
-  await browser.close();
-  execFileSync('convert', [`${OUT}/logo@2x.png`, '-filter', 'Lanczos', '-resize', '50%', '-strip', '-define', 'png:compression-level=9', `${OUT}/logo.png`]);
-  rmSync(`${OUT}/logo@2x.png`);
-  process.exit();
-}
 const at = process.argv.indexOf('--only'), names = at < 0 ? Object.keys(ART) : process.argv[at + 1].split(',');
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
