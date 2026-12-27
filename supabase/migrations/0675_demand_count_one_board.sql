@@ -6,13 +6,14 @@
 --
 -- Now each board kind reads in one order, whatever the statistics say:
 --   1. the board's listed threads with an Act since the landing (threads.last_at is never earlier than any of the thread's posts: acts_take_seq, 0457);
---   2. those threads' posts since the landing, through acts_public, in one scan;
+--   2. those threads' posts since the landing, through acts_public, in one pass over them all;
 --   3. for each post its author, then its tallies, by key.
 -- `offset 0` keeps the planner from joining them in another order. The threads are one array and not a join on purpose: joined, a planner that believes every Act is in one thread reads the whole
 -- window once for each thread, where the array's worst is the window once. The plan is the generic one, so a count does not plan its query again (about 1,700 pages of catalog each time), and jit
 -- is off, since compiling costs more than any of these reads.
 --
--- demand_contributors() reads the same way, and gets the same change. What either answers does not change, and the other kinds are as they were. Owners and grants are kept.
+-- demand_contributors() reads the same way, and gets the same change. What either answers does not change. The other kinds' queries are as they were,
+-- though the two settings are the whole function's and so apply to them too. Owners and grants are kept.
 -- Latest definitions copied: demand_progress and demand_contributors (0359).
 create or replace function demand_progress(move_act uuid) returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$

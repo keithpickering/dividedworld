@@ -353,6 +353,7 @@ begin
 
   -- None at all, as after a restore.
   delete from pg_statistic where starelid in ('acts'::regclass, 'characters'::regclass, 'threads'::regclass, 'reaction_tallies'::regclass);
+  update pg_class set relpages = 0, reltuples = -1, relallvisible = 0 where oid in ('acts'::regclass, 'characters'::regclass, 'threads'::regclass, 'reaction_tallies'::regclass);
   perform pg_temp.measured('missing');
 
   analyze acts; analyze characters; analyze threads; analyze reaction_tallies;
