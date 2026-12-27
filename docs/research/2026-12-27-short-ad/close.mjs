@@ -3,10 +3,12 @@
  * uses, with the sound the page made beside it.
  *
  *   node docs/research/2026-12-27-short-ad/build.mjs <folder> && npx vite preview web --port 4319 --strictPort --outDir <folder>
- *   node docs/research/2026-12-27-short-ad/close.mjs --out <folder> [--only <id>[,<id>]] [--sheet [--stills 5]] [--jobs 3]
+ *   node docs/research/2026-12-27-short-ad/close.mjs --out <folder> [--only <id>[,<id>]] [--sheet [--stills 5]] [--jobs 3] [--tall]
  *
  * `--sheet` takes a few pictures along each shot in place of the film, for its framing. A shot that fails says so by name and the rest are still filmed; the
  * run then leaves with an error.
+ *
+ * `--tall` films the portrait film's shots: a phone's window, and what `tall.mjs` says differs there.
  *
  * The camera is `tools/hype/camera.mjs`: the page's time moves a frame at a time, and `look` draws the part of the page a shot is on at the picture's own
  * size, so a tape 20 px tall is as sharp filling the frame as it is on the page.
@@ -19,24 +21,26 @@ import { openDeck, SERVE } from '../../../tools/deck/stage.mjs';
 import { seededScript } from '../../../tools/deck/seeded.mjs';
 import { renderScore } from '../../../tools/deck/render-score.mjs';
 import { SHOTS } from './shots.mjs';
+import { PHONE, TALL } from './tall.mjs';
 
 const flag = (name, otherwise) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? otherwise : process.argv[i + 1]; };
 const sheet = process.argv.includes('--sheet'), PORT = Number(flag('port', 4319)), OUT = flag('out');
 if (!OUT) throw new Error('say where the films go: --out <folder>');
 const STILLS = Number(flag('stills', 5));
-const FPS = 60, CSS = { width: 1440, height: 810 }, SCALE = 4 / 3;
+const tall = process.argv.includes('--tall');
+const FPS = 60, SIZE = tall ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 };
 
 /** The ad's own stage (stage.tsx), dressed as the shot asks. */
-async function openAd(id, { view = 'thread', as, look, mode, banned, bare, warned, seed } = {}) {
+async function openAd(id, lens, { view = 'thread', as, look, mode, banned, bare, warned, seed } = {}) {
   const q = new URLSearchParams({ fixture: 'boards', story: 'boards-short-ad--stage', view });
   for (const [k, v] of Object.entries({ as, look, mode, banned, bare, warned, seed })) if (v !== undefined) q.set(k, String(v));
-  const cam = await openCamera({ url: `http://localhost:${PORT}/?${q}`, css: CSS, scale: SCALE, serve: SERVE, init: [seededScript(id)], score: true, pointer: 'mouse', videos: 'film' });
+  const cam = await openCamera({ url: `http://localhost:${PORT}/?${q}`, ...lens, serve: SERVE, init: [seededScript(id)], score: true, pointer: 'mouse', videos: 'film' });
   await cam.until(`Boolean(window.__adStage) && document.querySelector('article.kb-act, main h1, main table, .kb-glass h1, .ad-card') !== null`, { label: `the ad's stage drawn for ${id}` });
   return cam;
 }
 /** A story of the site's own. */
-async function openStory(id, story) {
-  const cam = await openCamera({ url: `http://localhost:${PORT}/?fixture=boards&story=${story}`, css: CSS, scale: SCALE, serve: SERVE, init: [seededScript(id)], score: true, pointer: 'mouse', videos: 'film' });
+async function openStory(id, lens, story) {
+  const cam = await openCamera({ url: `http://localhost:${PORT}/?fixture=boards&story=${story}`, ...lens, serve: SERVE, init: [seededScript(id)], score: true, pointer: 'mouse', videos: 'film' });
   await cam.until(`document.querySelectorAll('button').length > 3`, { label: `the story ${story} drawn` });
   return cam;
 }
@@ -66,9 +70,22 @@ export function pathOf(keys) {
   };
 }
 
+/** A phone has no arrow: a pale disc stands for the finger, whiter and smaller while it presses. It is drawn only while a shot asks for it. */
+const FINGER = `(() => {
+  const d = document.createElement('div');
+  Object.assign(d.style, { position: 'fixed', left: '-22px', top: '-22px', width: '44px', height: '44px', borderRadius: '50%', zIndex: '2147483647', pointerEvents: 'none', opacity: '0', background: 'rgb(255 255 255 / .34)', border: '2px solid rgb(255 255 255 / .85)', boxShadow: '0 2px 10px rgb(0 0 0 / .5)', boxSizing: 'border-box' });
+  document.documentElement.append(d);
+  let x = -100, y = -100, down = false;
+  const draw = () => { d.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + (down ? 0.8 : 1) + ')'; d.style.background = down ? 'rgb(255 255 255 / .62)' : 'rgb(255 255 255 / .34)'; };
+  for (const type of ['mousemove', 'pointermove']) addEventListener(type, (e) => { x = e.clientX; y = e.clientY; draw(); }, { capture: true, passive: true });
+  addEventListener('pointerdown', () => { down = true; draw(); }, { capture: true, passive: true });
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { down = false; draw(); }, { capture: true, passive: true });
+  window.__adFinger = (on) => { d.style.opacity = on ? '1' : '0'; };
+})()`;
+
 async function shoot(id) {
-  const shot = SHOTS[id], began = Date.now();
-  const cam = shot.deck ? await openDeck({ ...shot.deck, seed: shot.deck.seed ?? id, css: CSS, scale: SCALE, port: PORT }) : shot.story ? await openStory(id, shot.story) : await openAd(id, shot.stage);
+  const shot = { ...SHOTS[id], ...(tall ? TALL[id] : {}) }, css = tall ? shot.css ?? PHONE : { width: 1440, height: 810 }, lens = { css, scale: SIZE.width / css.width }, began = Date.now();
+  const cam = shot.deck ? await openDeck({ ...shot.deck, seed: shot.deck.seed ?? id, ...lens, port: PORT }) : shot.story ? await openStory(id, lens, shot.story) : await openAd(id, lens, shot.stage);
   let film = null, frames = 0;
   const pictures = [], total = Math.round(shot.length * FPS);
   try {
@@ -84,7 +101,7 @@ async function shoot(id) {
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
       for (const img of document.querySelectorAll('img.kb-bb-img')) img.loading = 'eager';
     })()`);
-    await cam.drawPointer();
+    if (tall) await cam.evaluate(FINGER); else await cam.drawPointer();
     await settle(cam, 40);
     await cam.freeze();
     /** The page's time moved on with nothing filmed. */
@@ -120,9 +137,11 @@ async function shoot(id) {
       await cam.evaluate(`(() => { document.scrollingElement.scrollTop += document.getElementById('post-${seq}').getBoundingClientRect().top - ${top}; })()`);
       await tick(20);
     };
+    /** On a phone, whether the touch is in the picture. */
+    const finger = (on) => (tall ? cam.evaluate(`window.__adFinger(${on})`) : null);
     /** Films the shot: `view(t)` is where the camera looks, `each(t, frame)` what happens on the way, and `marks` nothing else. Called once. */
     const roll = async (view, each) => {
-      film = sheet ? null : openFilm({ path: `${OUT}/${id}.mp4`, fps: FPS, preset: 'veryfast' });
+      film = sheet ? null : openFilm({ path: `${OUT}/${id}.mp4`, fps: FPS, out: SIZE, preset: 'veryfast' });
       await cam.markScore();
       const at = new Set(Array.from({ length: STILLS }, (_, i) => Math.round((i * (total - 1)) / (STILLS - 1))));
       for (let i = 0; i < total; i++) {
@@ -136,11 +155,11 @@ async function shoot(id) {
       await film?.end();
       film = null;
     };
-    await shot.run({ cam, tick, wait, box, words, scrollTo, roll, pathOf, length: shot.length, id });
+    await shot.run({ cam, tick, wait, box, words, scrollTo, roll, pathOf, finger, length: shot.length, id, grip: shot.grip, picker: shot.picker });
     if (frames !== total) throw new Error(`${frames} frames were filmed of ${total}`);
     if (sheet) {
       pictures.forEach((p, i) => writeFileSync(`${OUT}/${id}-${i}.jpg`, p));
-      spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${OUT}/${id}-%d.jpg`, '-vf', `scale=640:-1,tile=5x${Math.ceil(STILLS / 5)}`, '-frames:v', '1', `${OUT}/${id}.jpg`], { stdio: 'inherit' });
+      spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${OUT}/${id}-%d.jpg`, '-vf', `scale=${tall ? 270 : 640}:-1,tile=5x${Math.ceil(STILLS / 5)}`, '-frames:v', '1', `${OUT}/${id}.jpg`], { stdio: 'inherit' });
     } else {
       await cam.look(null);
       await renderScore(await cam.score(), { length: shot.length, out: `${OUT}/${id}.wav`, serve: SERVE });

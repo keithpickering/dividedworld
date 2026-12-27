@@ -66,10 +66,10 @@ export function cursorAt(t) {
   return { x, y };
 }
 
-/** What the camera would like: its place and its zoom, before the ease that makes it late. */
-function wish(t, cur) {
-  const mid = { x: (COIN.x + FOLDER.x) / 2, y: 157 };
-  const w = 0.70 * smooth(span(t, 0.6, 2.1)) * (1 - 0.3 * smooth(span(t, 7, 8)));
+/** What the camera would like: its place and its zoom, before the ease that makes it late. A tall picture is narrower, so its camera stands back, and pulls back less. */
+function wish(t, cur, tall) {
+  const mid = { x: (COIN.x + FOLDER.x) / 2 - (tall ? 4 : 0), y: 157 };
+  const w = (tall ? 0.96 : 0.70) * smooth(span(t, 0.6, 2.1)) * (1 - (tall ? 0.12 : 0.3) * smooth(span(t, 7, 8)));
   let x = mix(cur.x + 5, mid.x, w), y = mix(cur.y + 8, mid.y, w);
   let z = mix(18, 9.6, smooth(span(t, 0.7, 2.1)));
   z = mix(z, 10.2, smooth(span(t, 3.4, 4.8)));
@@ -78,22 +78,24 @@ function wish(t, cur) {
   z = mix(z, 13.5, smooth(span(t, 8.85, 9.5)));
   const c = smooth(span(t, 8.6, 9.1));
   x = mix(x, COIN.x, c); y = mix(y, COIN.y + 6, c);
-  return { x, y, z };
+  return { x, y, z: tall ? 6.5 * Math.sqrt(z / 9.6) : z };
 }
 
 /** The camera's path, worked out once: two springs in a row, so it starts late and arrives soft. */
-const PATH = (() => {
+const pathOf = (tall) => {
   const n = Math.round((LENGTH + 0.5) / STEP), out = new Array(n);
-  let a = wish(0, cursorAt(0)), b = { ...a };
+  let a = wish(0, cursorAt(0), tall), b = { ...a };
   for (let i = 0; i < n; i++) {
-    const t = i * STEP, to = wish(t, cursorAt(t)), k = 1 - Math.exp(-STEP * (t > 8.2 ? 13 : 7.5));
+    const t = i * STEP, to = wish(t, cursorAt(t), tall), k = 1 - Math.exp(-STEP * (t > 8.2 ? 13 : 7.5));
     a = { x: mix(a.x, to.x, k), y: mix(a.y, to.y, k), z: mix(a.z, to.z, k) };
     b = { x: mix(b.x, a.x, k), y: mix(b.y, a.y, k), z: mix(b.z, a.z, k) };
     out[i] = b;
   }
   return out;
-})();
-export function cameraAt(t) {
+};
+const PATHS = {};
+export function cameraAt(t, tall = false) {
+  const PATH = PATHS[tall] ??= pathOf(tall);
   const f = clamp(t, 0, LENGTH) / STEP, i = Math.floor(f), u = f - i, p = PATH[i], q = PATH[i + 1];
   return { x: mix(p.x, q.x, u), y: mix(p.y, q.y, u), z: mix(p.z, q.z, u) };
 }

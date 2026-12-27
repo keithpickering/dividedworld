@@ -4,6 +4,8 @@
  *   node shoot.mjs --pictures <dir> --out <file.mp4> [--from 0] [--to 12] [--shutter 1] [--fps 60]
  *   node shoot.mjs --pictures <dir> --stills 0.5,2.6,9.9 --out <dir>
  *
+ * `--tall` films the portrait one, from pictures 9 by 16 in themes-tall/.
+ *
  * `<dir>` holds coin.svg (instances/divided-world/ui/icon/coin.svg) and themes/<key>.png, one for each of timeline.mjs's THEMES: the board in that
  * theme, 16 by 9. They are pictures of the site, made again when wanted, so they are not in the repository.
  */
@@ -22,7 +24,7 @@ const server = createServer((q, a) => { const p = normalize(new URL(q.url, 'http
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage(); page.on('pageerror', (e) => console.log('page error:', e.message)); page.on('console', (m) => { if (m.type() === 'error') console.log('page:', m.text()); });
-await page.goto(`http://127.0.0.1:${server.address().port}/open.html`); await page.waitForFunction('window.adReady', null, { timeout: 60000 }); await page.evaluate('window.adReady');
+await page.goto(`http://127.0.0.1:${server.address().port}/open.html${process.argv.includes('--tall') ? '?tall' : ''}`); await page.waitForFunction('window.adReady', null, { timeout: 60000 }); await page.evaluate('window.adReady');
 const shot = async (t, k) => Buffer.from(await page.evaluate(([a, b]) => window.adDraw(a, b), [t, k]), 'base64');
 const stills = flag('stills', null);
 if (stills) for (const s of stills.split(',')) writeFileSync(join(out, `s${s}.jpg`), await shot(Number(s), Number(flag('shutter', 1))));

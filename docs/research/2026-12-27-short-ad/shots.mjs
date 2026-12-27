@@ -10,25 +10,25 @@ import { wallOf } from '../../../tools/deck/segments/22-graffiti.mjs';
 import { thrownObject } from '../../../tools/deck/thrown.mjs';
 import { CARDS } from './cards.mjs';
 
-const BAR = 1.5, BEAT = 0.375;
-const post = (seq) => `document.getElementById('post-${seq}')`;
-const said = (seq) => `${post(seq)}.querySelector('.kb-bb')`;
-const Q = JSON.stringify;
+export const BAR = 1.5, BEAT = 0.375;
+export const post = (seq) => `document.getElementById('post-${seq}')`;
+export const said = (seq) => `${post(seq)}.querySelector('.kb-bb')`;
+export const Q = JSON.stringify;
 
 /** The landing card on a post has hit: its throw has run to its end (tools/deck/take.mjs reads it the same way). */
-const HIT = (seq) => `(() => { const a = ${post(seq)}?.querySelector('.kb-landing-card')?.getAnimations()[0]; if (!a) return false; const { delay, duration } = a.effect.getComputedTiming(); return a.currentTime >= delay + duration - 1; })()`;
+export const HIT = (seq) => `(() => { const a = ${post(seq)}?.querySelector('.kb-landing-card')?.getAnimations()[0]; if (!a) return false; const { delay, duration } = a.effect.getComputedTiming(); return a.currentTime >= delay + duration - 1; })()`;
 /** The landing card itself, as an element. */
-const LANDING = (seq) => `${post(seq)}.querySelector('.kb-landing-card')`;
-const GONE = (seq) => `${post(seq)}.querySelector('.kb-landing-card') === null`;
+export const LANDING = (seq) => `${post(seq)}.querySelector('.kb-landing-card')`;
+export const GONE = (seq) => `${post(seq)}.querySelector('.kb-landing-card') === null`;
 /** Frames from a card's hit until its color starts off the post and what it did shows. */
-const FLOOD = 25;
+export const FLOOD = 25;
 /** Frames the chair is in the air before the shot opens, so that it hits with the song's crash. */
 const CHAIR_FLIES = 31;
-const play = (cam, ...args) => cam.evaluate(`window.__adStage.play(${args.map((a) => Q(a)).join(', ')})`);
+export const play = (cam, ...args) => cam.evaluate(`window.__adStage.play(${args.map((a) => Q(a)).join(', ')})`);
 /** A press where the hand is, in a shot's `each`: down on frame `n`, up five frames on. */
-const pressAt = async (cam, i, n) => { if (i === n) await cam.press(); if (i === n + 5) await cam.release(); };
+export const pressAt = async (cam, i, n) => { if (i === n) await cam.press(); if (i === n + 5) await cam.release(); };
 /** The hand along `path` from `from` seconds on. */
-const along = async (cam, path, t, from) => { if (t >= from) { const p = path.at(t - from); await cam.move(p.x, p.y); } };
+export const along = async (cam, path, t, from) => { if (t >= from) { const p = path.at(t - from); await cam.move(p.x, p.y); } };
 
 /** A post with its author's face beside its words, then on into the words until they fill most of the frame (`near`, a share of its width; 0 stays on both). */
 const line = (at, length, open, seq, { near = 0.74, ease = 'late' } = {}) => ({
@@ -53,43 +53,53 @@ const RUN = [
   ['thread', 2, 'hot-rod'], ['staff', 3, 'midnight'], ['thread', 7, 'fan-site'], ['thread', 5, 'midnight'], ['staff', 2, 'hot-rod'], ['thread', 6, 'midnight'], ['thread', 9, 'fan-site'], ['thread', 3, 'hot-rod'], ['thread', 10, 'midnight'], ['staff', 1, 'fan-site'], ['thread', 4, 'hot-rod'], ['thread', 8, 'midnight'],
   [4, 1, 'hot-rod'], [7, 1, 'midnight'], [5, 2, 'fan-site'], [11, 1, 'midnight'], [1, 2, 'hot-rod'], [10, 1, 'midnight'], [1, 3, 'fan-site'], [13, 1, 'midnight'], [6, 1, 'hot-rod'], [14, 1, 'midnight'], [6, 3, 'midnight'], [7, 2, 'fan-site'],
 ];
+/** A post of the run in a wide picture. */
+const wideOf = async ({ cam, box }, seq, n, count) => {
+  const face = await box(`${post(seq)}.querySelector('.kb-postbit-avatar')`), main = await cam.evaluate(`(() => { const g = document.createRange(); g.selectNodeContents(${said(seq)}); const r = [...g.getClientRects()], left = Math.min(...r.map((b) => b.left)), right = Math.max(...r.map((b) => b.right)); return { left, right, y: r[0].top + r[0].height / 2 }; })()`);
+  /* Every third is a face alone, and the rest a face beside its words. */
+  if (count > 4 && n % 3 === 2) return { x: face.x + 40, y: face.y, zoom: 5.2 };
+  const w = Math.min(620, main.right - face.left + 60), zoom = Math.min(3.6, 1440 / w);
+  return { x: face.left - 24 + 720 / zoom, y: main.y + 52, zoom };
+};
 let ran = 0;
 const storm = (at, count) => {
   const posts = RUN.slice(ran, ran += count);
   return {
-    at, length: BAR, ...(typeof posts[0][0] === 'string' ? { stage: { view: posts[0][0], as: 'Hotel Mario', look: posts[0][2] } } : { deck: { look: posts[0][2], mode: posts[0][3], view: `thread:${posts[0][0]}`, world: 'snapshot' } }),
-    async run({ cam, box, scrollTo, roll, tick, wait }) {
-      await cam.move(1439, 809);
-      const each = BAR / count;
-      let from = null, n = -1;
-      await roll((t) => {
-        const song = at + t, u = (t - n * each) / each, force = Math.max(0, (song - 80) / 4) ** 1.6 * 15;
-        const shake = (a, b) => force * (Math.sin(song * a) + 0.6 * Math.sin(song * b + 1.3));
-        const zoom = from.zoom * (1 + 0.1 * u);
-        return { x: from.x + shake(97, 151) / zoom, y: from.y + shake(113, 173) / zoom, zoom };
-      }, async (t) => {
-        const now = Math.min(count - 1, Math.floor((t + 1e-6) / each));
-        if (now === n) return;
-        n = now;
-        const [thread, seq, look, mode] = posts[n];
-        if (n > 0) {
-          await cam.evaluate(`(async () => { const page = window.__kbDeck ?? window.__adStage; await page.look(${Q(look)}${mode ? `, ${Q(mode)}` : ''}); page.show('${typeof thread === 'string' ? thread : `thread:${thread}`}'); })()`);
-          await tick(4);
-          await wait(`${post(seq)}?.querySelector('.kb-bb') != null`, `post ${seq} of thread ${thread}`); await tick(24);
-        }
-        await scrollTo(seq, 230);
-        const face = await box(`${post(seq)}.querySelector('.kb-postbit-avatar')`), main = await cam.evaluate(`(() => { const g = document.createRange(); g.selectNodeContents(${said(seq)}); const r = [...g.getClientRects()], left = Math.min(...r.map((b) => b.left)), right = Math.max(...r.map((b) => b.right)); return { left, right, y: r[0].top + r[0].height / 2 }; })()`);
-        /* Every third is a face alone, and the rest a face beside its words. */
-        if (count > 4 && n % 3 === 2) from = { x: face.x + 40, y: face.y, zoom: 5.2 };
-        else { const w = Math.min(620, main.right - face.left + 60), zoom = Math.min(3.6, 1440 / w); from = { x: face.left - 24 + 720 / zoom, y: main.y + 52, zoom }; }
-      });
-    },
+    at, length: BAR, posts, ...(typeof posts[0][0] === 'string' ? { stage: { view: posts[0][0], as: 'Hotel Mario', look: posts[0][2] } } : { deck: { look: posts[0][2], mode: posts[0][3], view: `thread:${posts[0][0]}`, world: 'snapshot' } }),
+    run: (page) => running(page, { at, posts }, wideOf, 230),
   };
 };
+/** One of the runs above with each post framed by `frame` in place of the wide picture's way (tall.mjs). */
+export const runOf = (name, frame) => ({ run: (page) => running(page, SHOTS[name], frame, 170) });
+async function running(page, { at, posts }, frame, top) {
+  const { cam, scrollTo, roll, tick, wait } = page, count = posts.length;
+  await cam.move(1439, 809);
+  const each = BAR / count;
+  let from = null, n = -1;
+  await roll((t) => {
+    const song = at + t, u = (t - n * each) / each, force = Math.max(0, (song - 80) / 4) ** 1.6 * 15;
+    const shake = (a, b) => force * (Math.sin(song * a) + 0.6 * Math.sin(song * b + 1.3));
+    const zoom = from.zoom * (1 + 0.1 * u);
+    return { x: from.x + shake(97, 151) / zoom, y: from.y + shake(113, 173) / zoom, zoom };
+  }, async (t) => {
+    const now = Math.min(count - 1, Math.floor((t + 1e-6) / each));
+    if (now === n) return;
+    n = now;
+    const [thread, seq, look, mode] = posts[n];
+    if (n > 0) {
+      await cam.evaluate(`(async () => { const page = window.__kbDeck ?? window.__adStage; await page.look(${Q(look)}${mode ? `, ${Q(mode)}` : ''}); page.show('${typeof thread === 'string' ? thread : `thread:${thread}`}'); })()`);
+      await tick(4);
+      await wait(`${post(seq)}?.querySelector('.kb-bb') != null`, `post ${seq} of thread ${thread}`); await tick(24);
+    }
+    await scrollTo(seq, top);
+    from = await frame(page, seq, n, count);
+  });
+}
 const zombie = () => ({ deck: { look: 'house', mode: 'light', view: 'thread:6', world: 'snapshot' } });
 
-const MACHINE = 'boards-booster-packs--machine', SLOT = 'Buy Booster, 3.00 orbs, a pack of 5 postcards', BUY = 'Buy Booster · 3.00', TURN = 'Turn the next card';
-const button = (name) => `[...document.querySelectorAll('button')].find((e) => (e.getAttribute('aria-label') ?? e.textContent.trim()) === ${Q(name)} && e.getBoundingClientRect().width > 0)`;
+const MACHINE = 'boards-booster-packs--machine';
+export const SLOT = 'Buy Booster, 3.00 orbs, a pack of 5 postcards', BUY = 'Buy Booster · 3.00', TURN = 'Turn the next card';
+export const button = (name) => `[...document.querySelectorAll('button')].find((e) => (e.getAttribute('aria-label') ?? e.textContent.trim()) === ${Q(name)} && e.getBoundingClientRect().width > 0)`;
 const press = async ({ cam, box }, tick, name) => { const b = await box(button(name)); await cam.move(b.x, b.y); await tick(4); await cam.press(); await tick(4); await cam.release(); };
 const bought = async (page, tick) => { await press(page, tick, SLOT); await tick(40); await press(page, tick, BUY); await page.cam.move(1400, 790); };
 
@@ -112,16 +122,16 @@ const flip = (n) => ({
 
 /** Chadluminum's answer under two foils, and the chairs into it: three, thrown by three people, each a shot of its own that starts as its chair comes in. */
 const BURIED = { view: 'thread', as: 'Snuckles', look: 'midnight', seed: 'short-ad-4' };
-const foiled = async ({ cam, scrollTo, wait, tick }) => {
+export const foiled = async ({ cam, scrollTo, wait, tick, top = 170 }) => {
   await cam.move(1400, 790);
-  await scrollTo(6, 170);
+  await scrollTo(6, top);
   for (const by of ['Reply Guy', 'Snuckles']) { await play(cam, by, 6, 'feelin-fab'); await wait(HIT(6), 'a foil landed'); await wait(GONE(6), 'its landing over'); }
   await tick(20);
 };
 /** Ids whose throw is a chair, since a throw's object is drawn from its Act's id. */
 const CHAIRS = [];
 for (let n = 0; CHAIRS.length < 3; n++) { const id = `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`; if (thrownObject(id) === 'chair') CHAIRS.push(id); }
-const thrown = async ({ cam, wait, tick }, n) => { await play(cam, ['Hotel Mario', 'Serious Deer', 'Reply Guy'][n], 6, 'steel-chair', { id: CHAIRS[n] }); await wait(HIT(6), 'the chair played'); await wait(GONE(6), 'its landing over'); await tick(CHAIR_FLIES); };
+export const thrown = async ({ cam, wait, tick }, n) => { await play(cam, ['Hotel Mario', 'Serious Deer', 'Reply Guy'][n], 6, 'steel-chair', { id: CHAIRS[n] }); await wait(HIT(6), 'the chair played'); await wait(GONE(6), 'its landing over'); await tick(CHAIR_FLIES); };
 const chair = (n) => ({
   at: 42 + n * 2 * BEAT, length: 2 * BEAT, stage: BURIED,
   async run(page) {
@@ -133,6 +143,17 @@ const chair = (n) => ({
     await page.roll((t) => ({ x: v.x, y: v.y, zoom: v.zoom + (v.to - v.zoom) * (1 - (1 - t / (2 * BEAT)) ** 2) }));
   },
 });
+
+/** A wall's worth of graffiti drawn on post 1, hand after hand. */
+export async function grown({ cam, wait, tick }, draws) {
+  const id = await cam.evaluate(`window.__deckTake.play(${Q({ seat: draws[0].seat, card: 'graffiti', seq: 1, thread: 8, first: draws[0].draw })})`);
+  await wait(HIT(1), 'the wall started'); await tick(200);
+  for (const [n, d] of draws.slice(1).entries()) {
+    await cam.evaluate(`(async () => { const d = window.__kbDeck, s = d.seatOf(${Q(d.seat)}); d.fake.signInAs(s.account); const drawn = d.fake.draw(${Q(id)}, s.character, ${Q(d.draw)}); d.signBack(); const r = await drawn; if (!r.ok) throw new Error(r.error); })()`);
+    if (n < draws.length - 2) await tick(150);
+  }
+  await tick(12);
+}
 
 export const SHOTS = {
 
@@ -322,8 +343,8 @@ export const SHOTS = {
   /* The author peels a correction off his own words: the tightest shot in the ad. */
   peel: {
     at: 46.5, length: BAR, stage: { view: 'thread', as: 'Hotel Mario', look: 'midnight' },
-    async run({ cam, scrollTo, roll, wait, tick, box }) {
-      await scrollTo(5, 250);
+    async run({ cam, scrollTo, roll, wait, tick, box, grip = { zoom: 6.4, more: 0.7, top: 250 } }) {
+      await scrollTo(5, grip.top);
       /* A day old by the backend's clock, since tape is stuck on for the author until then. */
       await cam.evaluate(`window.__adStage.fake.clock.advance(-25 * 3600e3)`);
       await play(cam, 'Chadluminum', 5, 'autocorrect', { config: { phrase: 'put that thumbs up', replacement: 'do the Mario' } });
@@ -334,7 +355,7 @@ export const SHOTS = {
       await cam.move(from.x, from.y); await tick(4); await cam.press(); await tick(72);
       const at = (t) => Math.min(strip.w + 46, PULL * t);
       let hand = from.x;
-      await roll((t) => ({ x: hand + 24 - 10 * t, y: strip.y - 6, zoom: 6.4 + 0.7 * t }), async (t) => { hand = from.x + at(t); await cam.move(hand, from.y + (at(t) / strip.w) * 6 + Math.sin(t * 9)); });
+      await roll((t) => ({ x: hand + 24 - 10 * t, y: strip.y - 6, zoom: grip.zoom + grip.more * t }), async (t) => { hand = from.x + at(t); await cam.move(hand, from.y + (at(t) / strip.w) * 6 + Math.sin(t * 9)); });
       await cam.release();
     },
   },
@@ -358,13 +379,7 @@ export const SHOTS = {
       await scrollTo(1, 120);
       const wall = await box(`${post(1)}.querySelector('.kb-act-main')`), em = await cam.evaluate(`parseFloat(getComputedStyle(${said(1)}).fontSize)`);
       const draws = wallOf({ w: Math.round((wall.w / em) * 100) / 100, h: Math.round((wall.h / em) * 100) / 100 });
-      const id = await cam.evaluate(`window.__deckTake.play(${Q({ seat: draws[0].seat, card: 'graffiti', seq: 1, thread: 8, first: draws[0].draw })})`);
-      await wait(HIT(1), 'the wall started'); await tick(200);
-      for (const [n, d] of draws.slice(1).entries()) {
-        await cam.evaluate(`(async () => { const d = window.__kbDeck, s = d.seatOf(${Q(d.seat)}); d.fake.signInAs(s.account); const drawn = d.fake.draw(${Q(id)}, s.character, ${Q(d.draw)}); d.signBack(); const r = await drawn; if (!r.ok) throw new Error(r.error); })()`);
-        if (n < draws.length - 2) await tick(150);
-      }
-      await tick(12);
+      await grown({ cam, wait, tick }, draws);
       await roll(pathOf([[0, { x: wall.x + 60, y: wall.y, zoom: 2.1 }], [2 * BEAT, { x: wall.x + 160, y: wall.y, zoom: 2.75 }]]));
     },
   },
@@ -487,12 +502,12 @@ export const SHOTS = {
   /* The desktop's joke again: a hand that cannot choose. */
   choice: {
     at: 75, length: BAR, stage: { view: 'thread', as: 'Snuckles', look: 'midnight' },
-    async run({ cam, box, scrollTo, roll, pathOf, tick, wait }) {
-      await scrollTo(6, 150);
+    async run({ cam, box, scrollTo, roll, tick, wait, finger, picker = { zoom: 3.4, to: 5.2, lean: 0.65, top: 150 } }) {
+      await scrollTo(6, picker.top);
       const react = await box(`${post(6)}.querySelector('.kb-react-button')`);
       await cam.move(react.x, react.y); await tick(4); await cam.press(); await tick(4); await cam.release();
       const KIND = (name) => `[...document.querySelectorAll('.kb-picker-kind')].find((b) => b.getAttribute('aria-label')?.startsWith(${Q(name)}))`;
-      await wait(`Boolean(${KIND('Tomato')})`, 'the picker open'); await tick(40);
+      await wait(`Boolean(${KIND('Tomato')})`, 'the picker open'); await tick(40); await finger(true);
       const heart = await box(KIND('Heart')), tomato = await box(KIND('Tomato'));
       const spot = (b) => ({ x: b.x + 5, y: b.y + 7 });
       const start = { x: (heart.x + tomato.x) / 2, y: (heart.y + tomato.y) / 2 + 50 };
@@ -501,7 +516,7 @@ export const SHOTS = {
       const at = (t) => { const leg = legs.findLast((l) => t >= l.from), p = leg.path.at(Math.min(leg.s, t - leg.from)), quiver = t > 1.22 ? 1.6 : 0.35; return { x: p.x + Math.sin(t * 95) * quiver, y: p.y + Math.cos(t * 83) * quiver }; };
       await cam.move(start.x, start.y); await tick(2);
       const middle = { x: (heart.x + tomato.x) / 2, y: (heart.y + tomato.y) / 2 };
-      await roll((t) => { const u = Math.min(1, t / BAR), lean = 0.35 + 0.3 * u; return { x: middle.x + (hand.x - middle.x) * lean, y: middle.y + (hand.y - middle.y) * lean + 6, zoom: 3.4 * (5.2 / 3.4) ** u }; }, async (t) => { hand = at(t); await cam.move(hand.x, hand.y); });
+      await roll((t) => { const u = Math.min(1, t / BAR), lean = picker.lean - 0.3 * (1 - u); return { x: middle.x + (hand.x - middle.x) * lean, y: middle.y + (hand.y - middle.y) * lean + 6, zoom: picker.zoom * (picker.to / picker.zoom) ** u }; }, async (t) => { hand = at(t); await cam.move(hand.x, hand.y); });
     },
   },
 

@@ -134,8 +134,10 @@ const world: World = (fake, instance) => {
   seed.avatar(fangame, { square: fangameSquare, portrait: fangamePortrait });
   seed.avatar(qc, { square: qcSquare, portrait: qcPortrait });
   const staff = seed.thread('general', cast['Serious Deer']!.character, 'is a fangame a video game', 'I say it is a mod. A mod is not a game. I have a list.', { at: now - 30 * HOUR });
-  seed.staffPost(fangame, staff.thread, LINES.memo.text.replaceAll('D-Guy', 'Reply Guy'), { at: now - 28 * HOUR });
-  seed.staffPost(qc, staff.thread, LINES.declined.text, { at: now - 27 * HOUR });
+  /* The rehearsal was held before Reply Guy took D-Guy's place in the test data. */
+  const named = (text: string) => text.replaceAll('D-Guy', 'Reply Guy');
+  seed.staffPost(fangame, staff.thread, named(LINES.memo.text), { at: now - 28 * HOUR });
+  seed.staffPost(qc, staff.thread, named(LINES.declined.text), { at: now - 27 * HOUR });
   /* FanGaME's move, landed as the film opens on its band. */
   if (VIEW === 'move') {
     seed.move('fangame', { board: 'general', name: 'World -1', premise: 'Everything that is not a Mario fangame.', description: 'Everything that is not a Mario fangame.', body: LINES.created.text, at: now - 2 * HOUR,
@@ -187,6 +189,14 @@ const CARD_CSS = `
 .ad-card > div > .kb-deck-front { background: linear-gradient(100deg, rgb(24 34 76 / .94), rgb(16 11 38 / .94) 34%, rgb(26 10 56 / .94)); }
 .ad-card b { display: block; position: relative; margin: 0; font: 400 10.4vw/1 var(--kb-glass-font-display); color: #fff; text-transform: uppercase; white-space: nowrap; transform: skewX(-10deg); }
 .ad-card b > span { display: block; animation: kb-deck-c-slide calc(460ms * var(--t)) var(--expo) calc(var(--wait) + 130ms * var(--t)) both; }
+/* A phone's picture: a line is two rows, each on a slab of its own, and the letters fill the width: smaller where a row is longer than twelve of them. */
+@media (orientation: portrait) {
+  .ad-card { gap: 3.4vw; padding-bottom: 6vh; }
+  .ad-card > div:nth-child(n) { margin-inline: 0; padding: 2vw 5vw 2.6vw 4.6vw; }
+  .ad-card > div:nth-child(odd):not(:last-child) { margin-inline-end: 5vw; }
+  .ad-card > div:nth-child(even) { margin-inline-start: 5vw; }
+  .ad-card b { font-size: min(14.2vw, 164vw / var(--longest)); }
+}
 @keyframes ad-drift { from { transform: scale(.985); } to { transform: scale(1.055); } }`;
 function Card({ n }: { readonly n: number }) {
   useLayoutEffect(() => {
@@ -194,12 +204,13 @@ function Card({ n }: { readonly n: number }) {
     sheet.replaceSync(CARD_CSS);
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   }, []);
-  const card = CARDS[n]!;
+  const card = CARDS[n]!, tall = innerHeight > innerWidth;
+  const longest = Math.max(...(card.lines as [number, string][]).flatMap(([, said]) => said.split('|').map((row) => row.length)));
   return (
-    <div className="kb-deck-end ad-card">
+    <div className="kb-deck-end ad-card" style={{ '--longest': longest } as CSSProperties}>
       <PageTitle page="Divided World" />
-      {(card.lines as [number, string][]).map(([at, words]) => (
-        <div key={words} style={{ '--wait': `${Math.round((at - card.at) * 1000) + (at === card.at ? 60 : 0)}ms` } as CSSProperties}>
+      {(card.lines as [number, string][]).flatMap(([at, said]) => (tall ? said.split('|') : [said.replace('|', ' ')]).map((words, row) => [at + row * 0.08, words] as const)).map(([at, words]) => (
+        <div key={words} style={{ '--wait': `${Math.round((at - card.at) * 1000) + 60 * Number(at < card.at + 0.1)}ms` } as CSSProperties}>
           <i className="kb-deck-slab kb-deck-back" /><i className="kb-deck-slab kb-deck-front" /><b><span>{words}</span></b>
         </div>
       ))}

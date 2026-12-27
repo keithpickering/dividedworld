@@ -230,3 +230,15 @@ Asked for once the long cut was settled. It is the same film with less in it: `c
 | 0:24.75 | The mods, / Inhuman | A full warn bar; BANNED on the crash. |
 | 0:28.5 | Divided we stand | Three seconds of posts, faster and faster. |
 | 0:33 | DIVIDED WORLD / dw.gripe | The name, 7 s, the song fading. |
+
+## The portrait film
+
+Asked for with the pull request (the owner, 2026-12-27): the 1:44 film at 9 by 16 for a phone, with the same script, timing, song and characters.
+It is filmed again, not cropped: `close.mjs --tall` opens each page in a phone's window, and `tall.mjs` says how each shot is framed there;
+`shoot.mjs --tall` draws the opening. What differs:
+
+- **A finger, not a cursor.** After the desktop, a pale disc shows each touch.
+- **Text cards break into rows**, a slab to each.
+- **The six banned characters are swiped through**, two at a time.
+- **The graffiti wall has three hands, not five**: a phone's post is smaller, and a wall takes only so much paint.
+- **The booster is bought with a swipe** from the pack down the machine to its button.

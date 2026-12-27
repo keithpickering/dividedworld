@@ -2,11 +2,15 @@
  * The short ad's opening, drawn: `draw(t)` puts the picture of second `t` on the canvas, the same picture every time. WebGL2, no library.
  * Layers, back to front: our own hill and sky (drawn once, `HILL`), the themes' rings, the desktop's pixel sprites, far stars, the coin (a solid,
  * ray-marched), near stars, the cursor. A second target holds only what glows, and the last pass blurs that over the picture.
+ * `open.html?tall` draws the portrait film's: the same second for second, in a tall frame with a camera of its own (timeline.mjs) and tall pictures.
  * The motion is timeline.mjs's. `window.adReady` resolves when the pictures are in.
  */
 import { LENGTH, DESK, COIN, FOLDER, CLICKS, BOOM, NOVA, THEMES, cursorAt, cameraAt, smooth, mix, span } from './timeline.mjs';
 
-const W = 1920, H = 1080;
+const TALL = new URLSearchParams(location.search).has('tall');
+const W = TALL ? 1080 : 1920, H = TALL ? 1920 : 1080;
+/* How much of the supernova's space the picture shows: a tall one is narrower, so it stands further back. The shaders take the two as text. */
+const VIEW = TALL ? [1.4 * W / H, 1.4] : [1.7778, 1], SPAN = `vec2(${VIEW.map((n) => n.toFixed(4)).join(',')})`;
 const canvas = document.getElementById('c'); canvas.width = W; canvas.height = H;
 const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true, premultipliedAlpha: false });
 gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear');
@@ -40,7 +44,7 @@ const bind = (u, unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindText
 /* The wallpaper lies flat on the desktop: it slides and grows exactly as the icons do. One desktop pixel covers PAPER.per of its units (its first
    screen was 640 by 360 of them), pinned so the icon sits where the supernova's framing wants it; GROUND is as much land as the camera ever sees. */
 const PAPER = { per: 3.992, x: 302.1, y: 175.3, at: { x: COIN.x, y: COIN.y + 6 } };
-const GROUND = { x0: -60, x1: 1210, y0: -90, y1: 505, fine: 4.5 };
+const GROUND = TALL ? { x0: -60, x1: 1210, y0: -500, y1: 860, fine: 3.4 } : { x0: -60, x1: 1210, y0: -90, y1: 505, fine: 4.5 };
 /* ---- our own hill --------------------------------------------------------------------------------------------------------------------------- */
 const HILL = prog(VS, `#version 300 es
 precision highp float; in vec2 v; out vec4 o; uniform vec4 ground; ${NOISE}
@@ -103,7 +107,7 @@ window.adReady = (async () => {
   S.coin = sprite(pix(34, 34, (x) => { x.imageSmoothingEnabled = true; x.drawImage(coin, 1, 0, 32, 32); }));
   S.folder = sprite(folder()); S.arrow = sprite(pix(12, 19, (x) => put(x, ARROW, { X: '#000', '.': '#fff' }))); S.shade = sprite(pix(12, 19, (x) => put(x, ARROW, { X: 'rgba(0,0,0,.38)', '.': 'rgba(0,0,0,.38)' })));
   S.dw = sprite(label('DIVIDED WORLD')); S.dwOn = sprite(label('DIVIDED WORLD', true)); S.gc = sprite(label('GOON CAVE'));
-  const pics = []; for (const k of THEMES) { pics.push(await image(`./themes/${k}.png`)); }
+  const pics = []; for (const k of THEMES) { pics.push(await image(`./themes${TALL ? '-tall' : ''}/${k}.png`)); }
   boards = stack(pics);
 })();
 
@@ -113,14 +117,14 @@ const BACK = prog(VS, `#version 300 es
 precision highp float; precision highp sampler2DArray; in vec2 v; layout(location=0) out vec4 o; layout(location=1) out vec4 g;
 uniform sampler2D hill; uniform sampler2DArray th; uniform int first; uniform vec4 view; uniform float R[6], age[6]; uniform float tau, suck, soft;
 vec3 board(int i, vec2 uv, vec2 dx, vec2 dy){ return textureGrad(th,vec3(uv,float(i)),dx,dy).rgb; }
-void main(){ vec2 p=(v-.5)*vec2(1.7778,1.); float r=length(p), a=atan(p.y,p.x);
+void main(){ vec2 p=(v-.5)*${SPAN}; float r=length(p), a=atan(p.y,p.x);
   vec2 hv=view.xy+(v-.5)*view.zw; 
   vec3 c=vec3(0); vec3 gl=vec3(0);
   if(first<0) { vec2 d=(v-.5)*suck; float n=suck>.001?12.:1.; for(float i=0.;i<n;i++) c+=textureLod(hill,hv-d*view.zw*(i/12.),soft).rgb/n; c*=1.+suck*.5; }
   for(int i=0;i<6;i++){ if(R[i]<=0.||i<first) continue;
     float w=(a-1.5708)*5.+(age[i]*2.6*(mod(float(i),2.)<.5?1.:-1.))*5.+3.14159*0.; float ph=abs(mod(w/5.+.6283,1.2566)-.6283); const float ri=.50; vec2 dv=vec2(ri*.80902-1.,ri*.58779); float sr=ri*.58779/(cos(ph)*dv.y-sin(ph)*dv.x); float star=R[i]*mix(sr*1.12,1.,smoothstep(.18,.60,age[i])); float e=star-r; 
     float k=clamp(age[i]/.62,0.,1.); float rot=(1.-k)*(1.-k)*(mod(float(i),2.)<.5?.5:-.5); float zoom=mix(.62,1.,1.-pow(1.-k,3.))+ .05*age[i];
-    vec2 q=mat2(cos(rot),-sin(rot),sin(rot),cos(rot))*p; float lens=1.-.30*exp(-max(e,0.)*9.)*(1.-k*.6); q*=lens*mix(1.5,1.,k); vec2 uv=q/vec2(1.7778,1.)/ (1.+.06*age[i]) +.5;
+    vec2 q=mat2(cos(rot),-sin(rot),sin(rot),cos(rot))*p; float lens=1.-.30*exp(-max(e,0.)*9.)*(1.-k*.6); q*=lens*mix(1.5,1.,k); vec2 uv=q/${SPAN}/ (1.+.06*age[i]) +.5;
     vec2 dx=dFdx(uv), dy=dFdy(uv); vec3 b=e>-.01?board(i,clamp(uv,.002,.998),dx,dy):vec3(0); b*=1.-.35*exp(-max(e,0.)*16.)*(1.-k*.5);
     float aa=fwidth(e)+.0008; float in_=smoothstep(-aa,aa,e);
     c*=1.-.45*exp(-max(-e,0.)*14.)*(1.-in_);
@@ -132,7 +136,7 @@ void main(){ vec2 p=(v-.5)*vec2(1.7778,1.); float r=length(p), a=atan(p.y,p.x);
 /* A flat picture of the desktop: pixels stay square, however it is stretched or turned. */
 const SPR = prog(`#version 300 es
 uniform vec2 at, size, pivot; uniform float turn; uniform vec2 squash; out vec2 uv;
-void main(){ vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1); uv=c; vec2 q=(c-pivot)*size*squash; q=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*q; vec2 s=at+q; gl_Position=vec4(s/vec2(960.,540.)*vec2(1,-1)+vec2(-1,1),0,1); uv.y=1.-c.y; }`, `#version 300 es
+void main(){ vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1); uv=c; vec2 q=(c-pivot)*size*squash; q=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*q; vec2 s=at+q; gl_Position=vec4(s/vec2(${W / 2}.,${H / 2}.)*vec2(1,-1)+vec2(-1,1),0,1); uv.y=1.-c.y; }`, `#version 300 es
 precision highp float; in vec2 uv; uniform sampler2D t; uniform vec4 tint; uniform float alpha, glow; uniform vec2 texel; layout(location=0) out vec4 o; layout(location=1) out vec4 g;
 void main(){ vec2 px=uv*texel, f=fwidth(px); vec2 s=(floor(px)+clamp(fract(px)/max(f,1e-5),0.,.5)+clamp((fract(px)-1.)/max(f,1e-5)+.5,0.,.5))/texel; vec4 c=texture(t,s); c.rgb=mix(c.rgb,tint.rgb*c.a,tint.a); o=c*alpha; g=vec4(tint.rgb*c.a*glow*alpha,c.a*alpha); }`);
 /* Stars: each a rounded, bevelled five-pointed solid seen as it tumbles; the near ones are out of focus. */
@@ -146,7 +150,7 @@ void main(){ float born=a.x, age=tau-born; vec2 c=vec2(gl_VertexID&1,gl_VertexID
   vec2 p=vec2(cos(th),sin(th)*.96)*r*1.55/z; float s=b.y/z*smoothstep(0.,.10,age);
   float sp=b.z+age*(3.+4.*fract(b.z*7.)); tilt=cos(sp*.83+b.z*3.); turn_=sp; col=hue; kind=hue.a; blur=clamp((.85-z)*1.5,0.,1.)*.55;
   float ca=cos(sp),sa=sin(sp); vec2 e=mat2(ca,sa,-sa,ca)*(q*vec2(mix(1.,abs(tilt),.72),1.)); if(kind>.5) e=q;
-  vec2 P=p+e*s+mid; gl_Position=vec4(P/vec2(1.7778,1.)*2.,0,1); }`, `#version 300 es
+  vec2 P=p+e*s+mid; gl_Position=vec4(P/${SPAN}*2.,0,1); }`, `#version 300 es
 precision highp float; in vec2 q; in vec4 col; in float blur,tilt,kind,turn_; layout(location=0) out vec4 o; layout(location=1) out vec4 g;
 float star(vec2 p,float r,float rf){ const vec2 k1=vec2(.809016994,-.587785252),k2=vec2(-k1.x,k1.y); p.x=abs(p.x); p-=2.*max(dot(k1,p),0.)*k1; p-=2.*max(dot(k2,p),0.)*k2; p.x=abs(p.x); p.y-=r; vec2 ba=rf*vec2(-k1.y,k1.x)-vec2(0,1); float h=clamp(dot(p,ba)/dot(ba,ba),0.,r); return length(p-ba*h)*sign(p.y*ba.x-p.x*ba.y); }
 void main(){ if(kind>.5){ vec2 a=abs(q); float s=exp(-a.x*13.)*exp(-a.y*1.9)+exp(-a.y*13.)*exp(-a.x*1.9); s*=smoothstep(1.35,.6,max(a.x,a.y)); float tw=.6+.4*sin(turn_*5.); vec3 c=mix(col.rgb,vec3(1),.5)*s*tw; o=vec4(c,0.); g=vec4(c*.55,0.); return; }
@@ -164,11 +168,11 @@ float sd(vec3 p){ vec2 d=abs(vec2(length(p.xy),p.z))-vec2(RR-BV,TH-BV); float c=
   float f=TH-abs(p.z); /* the dots, dished a little */ vec2 u=abs(p.xy)-vec2(0,.533); float hole=length(vec2(p.x,abs(p.y)-.533))-.20; if(f<.05) c=max(c,-(length(vec3(p.x,abs(p.y)-.533,abs(p.z)-TH-.62))-.655)); return c; }
 mat3 M; vec3 sky(vec3 d){ vec3 c=mix(vec3(.10,.07,.22),vec3(.62,.80,1.),smoothstep(-.3,.9,d.y)); 
   c+=vec3(1.5,1.45,1.35)*smoothstep(.80,.86,dot(d,normalize(vec3(-.55,.7,.45)))); c+=vec3(.9,1.0,1.2)*smoothstep(.16,.10,abs(d.x-.62))*smoothstep(-.5,.1,d.y)*.8; c+=vec3(.75,.15,1.)*smoothstep(.55,1.,dot(d,normalize(vec3(.4,-.8,.3))))*.8; c+=vec3(0.,.7,.9)*smoothstep(.75,.95,dot(d,normalize(vec3(-.9,-.1,-.2))))*.7; return c; }
-void main(){ o=vec4(0); g=vec4(0); vec2 p=(v-.5)*vec2(1.7778,1.); vec3 rd=normalize(vec3((p-pos.xy*0.)/sq,-1.)), ro=vec3(0);
+void main(){ o=vec4(0); g=vec4(0); vec2 p=(v-.5)*${SPAN}; vec3 rd=normalize(vec3((p-pos.xy*0.)/sq,-1.)), ro=vec3(0);
   float cy=cos(ry),sy=sin(ry),cx=cos(rx),sx=sin(rx),cz=cos(rz),sz=sin(rz); M=mat3(cz,sz,0,-sz,cz,0,0,0,1)*mat3(1,0,0,0,cx,sx,0,-sx,cx)*mat3(cy,0,-sy,0,1,0,sy,0,cy); mat3 I=transpose(M);
   vec3 c=vec3(pos.xy,-pos.z); vec3 lo=I*(ro-c), ld=I*rd; float bq=dot(lo,ld), cq=dot(lo,lo)-1.06, dq=bq*bq-cq; if(dq<0.&&cq>0.) return; float t=max(0.,-bq-sqrt(max(dq,0.))), tm=-bq+sqrt(max(dq,0.)), mn=1e3; bool hit=false;
   for(int i=0;i<90;i++){ float d=sd(lo+ld*t); mn=min(mn,d/max(t,.05)); if(d<.0005*max(t,.2)){hit=true;break;} t+=d*.9; if(t>tm+.01) break; }
-  float px=1./1080.; float al=hit?1.:smoothstep(px*1.1,0.,mn); if(al<=0.) return; vec3 q=lo+ld*t; vec2 e=vec2(.0012,0);
+  float px=${(VIEW[1] / H).toFixed(9)}; float al=hit?1.:smoothstep(px*1.1,0.,mn); if(al<=0.) return; vec3 q=lo+ld*t; vec2 e=vec2(.0012,0);
   vec3 n=normalize(vec3(sd(q+e.xyy)-sd(q-e.xyy),sd(q+e.yxy)-sd(q-e.yxy),sd(q+e.yyx)-sd(q-e.yyx))); vec3 wn=M*n, wr=reflect(rd,wn);
   float r=length(q.xy), face=smoothstep(.55,.9,abs(n.z)); float fw=.004*max(t,.3);
   vec3 top=vec3(.965,.975,1.), bot=mix(vec3(.55,.14,.98),vec3(.13,.05,.30),clamp(length(q.xy-vec2(0,-.95))/1.25,0.,1.)); float up=smoothstep(-fw,fw,q.y); vec3 base=mix(bot,top,up); vec3 em=vec3(0); float gloss=mix(.55,.22,up);
@@ -182,16 +186,16 @@ void main(){ o=vec4(0); g=vec4(0); vec2 p=(v-.5)*vec2(1.7778,1.); vec3 rd=normal
 /* The burst itself: a ball of light that is gone in a third of a second, its rays, and a thin ring running out from it. */
 const BALL = prog(VS, `#version 300 es
 precision highp float; in vec2 v; uniform float u; layout(location=0) out vec4 o; layout(location=1) out vec4 g; ${NOISE}
-void main(){ vec2 p=(v-.5)*vec2(1.7778,1.); float r=length(p),a=atan(p.y,p.x); float f=exp(-u*9.); float ray=pow(vn(vec2(a*7.+3.,u*3.)),3.)*exp(-r*(2.2+u*7.))*2.4; float core=exp(-r*r*(26.+u*160.)); float ring=exp(-abs(r-u*3.4)*(70.-u*60.))*exp(-u*5.);
+void main(){ vec2 p=(v-.5)*${SPAN}; float r=length(p),a=atan(p.y,p.x); float f=exp(-u*9.); float ray=pow(vn(vec2(a*7.+3.,u*3.)),3.)*exp(-r*(2.2+u*7.))*2.4; float core=exp(-r*r*(26.+u*160.)); float ring=exp(-abs(r-u*3.4)*(70.-u*60.))*exp(-u*5.);
   vec3 c=vec3(1.,.96,.86)*core*f*1.5+vec3(1.,.86,.55)*ray*f+vec3(.7,.9,1.)*ring*.8; o=vec4(c*.8,0.); g=vec4(c*.7,0.); }`);
 /* Last: the glow over the picture, the edges a little dark, the grain, and the black at the end. */
 const GLOW = prog(VS, `#version 300 es
 precision highp float; in vec2 v; out vec4 o; uniform sampler2D b;
-vec3 gw(vec2 u){ vec3 s=vec3(0); for(float l=2.;l<7.;l++){ vec2 e=exp2(l)/vec2(1920.,1080.)*.6; s+=(textureLod(b,u+e*vec2(1,1),l).rgb+textureLod(b,u+e*vec2(-1,1),l).rgb+textureLod(b,u+e*vec2(1,-1),l).rgb+textureLod(b,u+e*vec2(-1,-1),l).rgb)*.25*mix(.5,.32,(l-2.)/4.); } return s; }
+vec3 gw(vec2 u){ vec3 s=vec3(0); for(float l=2.;l<7.;l++){ vec2 e=exp2(l)/vec2(${W}.,${H}.)*.6; s+=(textureLod(b,u+e*vec2(1,1),l).rgb+textureLod(b,u+e*vec2(-1,1),l).rgb+textureLod(b,u+e*vec2(1,-1),l).rgb+textureLod(b,u+e*vec2(-1,-1),l).rgb)*.25*mix(.5,.32,(l-2.)/4.); } return s; }
 void main(){ o=vec4(gw(v),1); }`);
 const POST = prog(VS, `#version 300 es
 precision highp float; in vec2 v; out vec4 o; uniform sampler2D a,b; uniform float t,black,vig,shake; ${NOISE}
-void main(){ vec2 d=v-.5; float r2=dot(d,d); vec3 c=vec3(texture(a,.5+d*(1.+shake*r2)).r,texture(a,v).g,texture(a,.5+d*(1.-shake*r2)).b); vec3 gl=texture(b,v).rgb; c=c+gl*(1.-.45*clamp(c,0.,1.)); c*=1.-vig*smoothstep(.10,.62,r2*1.35); c+=(h1(v*vec2(1920.,1080.)+fract(t*7.13)*91.)-.5)*.018; o=vec4(mix(c,vec3(0),black),1); }`);
+void main(){ vec2 d=v-.5; float r2=dot(d,d); vec3 c=vec3(texture(a,.5+d*(1.+shake*r2)).r,texture(a,v).g,texture(a,.5+d*(1.-shake*r2)).b); vec3 gl=texture(b,v).rgb; c=c+gl*(1.-.45*clamp(c,0.,1.)); c*=1.-vig*smoothstep(.10,.62,r2*1.35); c+=(h1(v*vec2(${W}.,${H}.)+fract(t*7.13)*91.)-.5)*.018; o=vec4(mix(c,vec3(0),black),1); }`);
 
 /* ---- the stars' own numbers ------------------------------------------------------------------------------------------------------------------ */
 const rng = (() => { let a = 20031024; return () => { a = (a + 0x6d2b79f5) | 0; let x = Math.imul(a ^ (a >>> 15), a | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; })();
@@ -219,10 +223,10 @@ const back = (u) => 1 + 2.2 * Math.pow(u - 1, 3) + 1.2 * Math.pow(u - 1, 2);
 
 /** Draws second `t` into the scene's targets, and then through the last pass into `into`. */
 function one(t, into) {
-  const tau = t - BOOM, cam = cameraAt(t), cur = cursorAt(Math.min(t, BOOM + 0.3)), n = NOVA;
+  const tau = t - BOOM, cam = cameraAt(t, TALL), cur = cursorAt(Math.min(t, BOOM + 0.3)), n = NOVA;
   const shakeAmt = tau > n.burst ? Math.exp(-(tau - n.burst) * 5) * 16 : 0;
   const jx = Math.sin(t * 97) * shakeAmt, jy = Math.sin(t * 121 + 1) * shakeAmt;
-  const sx = (x) => 960 + (x - cam.x) * cam.z + jx, sy = (y) => 540 + (y - cam.y) * cam.z + jy;
+  const sx = (x) => W / 2 + (x - cam.x) * cam.z + jx, sy = (y) => H / 2 + (y - cam.y) * cam.z + jy;
   gl.bindFramebuffer(gl.FRAMEBUFFER, scene); gl.viewport(0, 0, W, H); gl.disable(gl.BLEND);
   /* Flat with the icons, all the way: no parallax. Depth begins with the burst. */
   const hz = cam.z / PAPER.per, hx = PAPER.x + (cam.x - PAPER.at.x) * PAPER.per, hy = PAPER.y + (cam.y - PAPER.at.y) * PAPER.per;
@@ -230,7 +234,7 @@ function one(t, into) {
   gl.useProgram(BACK.p); bind(BACK.u.hill, 0, hill); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, boards); gl.uniform1i(BACK.u.th, 1);
   /* The last ring that already covers the whole picture: nothing under it is worth drawing. */
   gl.uniform1i(BACK.u.first, n.rings.reduce((k, r, i) => (tau - r > n.ring ? i : k), -1));
-  const gw = GROUND.x1 - GROUND.x0, gh = GROUND.y1 - GROUND.y0, vw = 1920 / hz / gw, vh = 1080 / hz / gh, vx = (hx - GROUND.x0) / gw, vy = 1 - (hy - GROUND.y0) / gh;
+  const gw = GROUND.x1 - GROUND.x0, gh = GROUND.y1 - GROUND.y0, vw = W / hz / gw, vh = H / hz / gh, vx = (hx - GROUND.x0) / gw, vy = 1 - (hy - GROUND.y0) / gh;
   if (vx < vw / 2 || vx > 1 - vw / 2 || vy < vh / 2 || vy > 1 - vh / 2) throw new Error(`the camera leaves the wallpaper at ${t}`);
   gl.uniform4f(BACK.u.view, vx, vy, vw, vh);
   const age = n.rings.map((r) => Math.max(0, tau - r)); gl.uniform1fv(BACK.u.age, age); gl.uniform1fv(BACK.u.R, age.map((a) => (a > 0 ? 1.45 * Math.pow(Math.min(1.25, a / n.ring), 1.55) + 0.02 : 0)));
@@ -251,7 +255,7 @@ function one(t, into) {
     spr(picked ? S.dwOn : S.dw, dl.x, dl.y + nudge, { turn: dl.turn, k: dl.k });
   }
   /* The icon: pressed, flat, tall, gone. Its foot stays where it stood until it leaps. */
-  const mid = { x: mix(sx(COIN.x), 960, smooth(span(tau, 0.2, n.burst + 0.1))), y: mix(sy(COIN.y), 540, smooth(span(tau, 0.2, n.burst + 0.1))) };
+  const mid = { x: mix(sx(COIN.x), W / 2, smooth(span(tau, 0.2, n.burst + 0.1))), y: mix(sy(COIN.y), H / 2, smooth(span(tau, 0.2, n.burst + 0.1))) };
   if (tau < n.burst) {
     const sq = smooth(span(tau, 0, 0.2)), st = smooth(span(tau, n.stretch - 0.04, n.burst - 0.04)), wob = tau > 0.12 && tau < 0.32 ? Math.sin((tau - 0.12) * 62) * 0.07 : 0;
     const qy = tau < 0 ? 1 : mix(mix(1, 0.30, sq) + wob, 1.75, st), qx = tau < 0 ? 1 : mix(mix(1, 1.62, sq) - wob, 0.46, st);
@@ -260,7 +264,7 @@ function one(t, into) {
   }
   if (tau > n.burst - 0.05) {
     const u = tau - n.burst, rush = span(tau, n.rush, n.black), rr = Math.pow(rush, 2.4);
-    const stars = (near) => { gl.bindVertexArray(starVao); gl.useProgram(STAR.p); gl.uniform1f(STAR.u.tau, tau); gl.uniform1f(STAR.u.near_, near); gl.uniform2f(STAR.u.mid, jx / 1080, -jy / 1080); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, N); gl.bindVertexArray(vao); };
+    const stars = (near) => { gl.bindVertexArray(starVao); gl.useProgram(STAR.p); gl.uniform1f(STAR.u.tau, tau); gl.uniform1f(STAR.u.near_, near); gl.uniform2f(STAR.u.mid, jx * VIEW[1] / H, -jy * VIEW[1] / H); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, N); gl.bindVertexArray(vao); };
     stars(0);
     if (u < 0.5) { gl.useProgram(BALL.p); gl.blendFunc(gl.ONE, gl.ONE); gl.uniform1f(BALL.u.u, Math.max(0, u)); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
     if (u > 0) {
