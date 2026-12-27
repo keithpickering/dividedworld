@@ -4,7 +4,7 @@
 --    its own: posts under a live author veil (one that quotes, one that is quoted, a thread's opener), under a totals veil and under an ended veil, hidden posts and one shown again, edited posts, a busy unlisted thread,
 --    and characters retired, given up to the Pound and adopted. The fixture is checked to hold each one, and the characters, the edits and the reactions to reach the answers.
 -- 2. The cost, in 8 kB pages touched and in rows of `threads` read (never in seconds). Each function stays under a ceiling stated for each post of the window, and touches no more when the instance holds twice the history;
---    and `hot` reads no more threads than the window has. Held in four regimes: true statistics and none at all, each with plans made for the window's own times and with generic ones. The regime sets the plans' kind because
+--    and `hot` stops at the threads it lists: it reads at most 20 for its ten (the one unlisted thread is passed over), of a window that has more. Held in four regimes: true statistics and none at all, each with plans made for the window's own times and with generic ones. The regime sets the plans' kind because
 --    PL/pgSQL turns to generic plans by itself after five calls, and a reading would hang on how many calls came before it.
 -- 3. The poison: on the same meters the old definitions go over, so the ceilings can fail: pool_signals in every regime, digest_quotes with true statistics and plans made for the window, the one place its plan turned.
 --
@@ -345,7 +345,7 @@ select pg_temp.measure('one');
 select pg_temp.history(12001, 24000, interval '60 days');
 select pg_temp.measure('twice the');
 
--- The ceiling, in pages for each post of the window. Measured on Postgres 16: digest_quotes 11 to 21, pool_signals 50 to 73 with statistics and 150 to 176 without; the old ones 117, and 194 to 273 and 302 to 326.
+-- The ceiling, in pages for each post of the window. Measured on Postgres 16, over both histories: digest_quotes 10 to 20, pool_signals 52 to 80 with statistics and 153 to 190 without; the old ones 117 to 141, and 194 to 321 and 302 to 327.
 create function pg_temp.ceiling_of(fn text, regime text) returns bigint language sql as $$
   select (case when fn like '%digest_quotes%' then 35 when regime like 'true%' then 110 else 240 end) * (select posts from shape)
 $$;
@@ -356,10 +356,12 @@ begin
   for m in select * from measured order by fn, size, regime loop line := line || format(E'\n  %s, %s history, statistics %s: %s pages, %s threads', m.fn, m.size, m.regime, m.pages, m.threads); end loop;
   raise notice 'over a window of % posts in % threads:%', (select posts from shape), most, line;
 
+  if most < 40 then raise exception 'the window has % threads: too few to tell a read that stops at ten', most; end if;
+
   -- 2. The ceilings, and twice the history touches no more (a quarter is left for an index one level deeper and a plan that differs a little).
   for m in select * from measured where fn in ('digest_quotes', 'pool_signals') loop
     if m.pages > pg_temp.ceiling_of(m.fn, m.regime) then raise exception 'PAGES % with % history and statistics % touched % pages, over its ceiling of %', m.fn, m.size, m.regime, m.pages, pg_temp.ceiling_of(m.fn, m.regime); end if;
-    if m.threads > most then raise exception 'THREADS % with % history and statistics % read % threads, and the window has %', m.fn, m.size, m.regime, m.threads, most; end if;
+    if m.threads > 20 then raise exception 'THREADS % with % history and statistics % read % threads of a window that has %, to list ten', m.fn, m.size, m.regime, m.threads, most; end if;
   end loop;
   for m in select a.fn, a.regime, a.pages as once, b.pages as twice from measured a join measured b using (fn, regime) where a.size = 'one' and b.size = 'twice the' and a.fn in ('digest_quotes', 'pool_signals') loop
     if m.twice > m.once * 1.25 then raise exception 'PAGES % with statistics % touched % pages, and % with twice the history', m.fn, m.regime, m.once, m.twice; end if;
