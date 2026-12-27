@@ -3220,7 +3220,7 @@ export interface ReportsPage {
   readonly addressSet: boolean;
 }
 
-/** One job on the Jobs page (`admin_jobs`): its `job_status` columns and pg_cron's last run of it, null where there is none. */
+/** One job on the Jobs page (`admin_jobs`): its `job_status` columns and pg_cron's last run of it, null where the newest 20,000 runs of all jobs hold none of it. */
 export interface AdminJob extends JobRow {
   readonly lastRun: { readonly status: string; readonly message: string | null; readonly at: string } | null;
 }
