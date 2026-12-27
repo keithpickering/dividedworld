@@ -273,6 +273,20 @@ describe('the spotlight', () => {
     spy.mockRestore();
   });
 
+  test('stops hearing an overlay\'s placements once it closes', async () => {
+    const added = vi.spyOn(window, 'addEventListener');
+    const removed = vi.spyOn(window, 'removeEventListener');
+    const view = open(signedIn(), <Wants tip="grid" />);
+    await screen.findByRole('dialog');
+    const heard = (calls: readonly (readonly unknown[])[]) => new Set(calls.filter(([type]) => type === FIELD_PLACED).map(([, listener]) => listener));
+    const ours = heard(added.mock.calls);
+    expect(ours.size).toBeGreaterThan(0);
+    view.unmount();
+    expect(heard(removed.mock.calls)).toEqual(ours);
+    added.mockRestore();
+    removed.mockRestore();
+  });
+
   /** Sizes for the geometry tests: the target's rect, and a dialog of a given height; everything else is empty. */
   function sizes(target: { left: number; top: number; width: number; height: number }, panelHeight = 0) {
     return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {

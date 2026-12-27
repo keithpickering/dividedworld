@@ -83,6 +83,14 @@ describe('clearing', () => {
   });
 });
 
+describe('the drawing', () => {
+  test('each arrow points its own way', () => {
+    const { container } = render(<ControlHints hints={HINTS} />);
+    const turn = (key: string) => container.querySelector(`[data-kb-key='${key}'] .kb-key-glyph path`)!.getAttribute('transform');
+    expect(['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].map(turn)).toEqual(['rotate(0 7 7)', 'rotate(90 7 7)', 'rotate(180 7 7)', 'rotate(270 7 7)']);
+  });
+});
+
 describe('the page', () => {
   test('the listeners are gone after unmount', () => {
     const added = vi.spyOn(window, 'addEventListener');
