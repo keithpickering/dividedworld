@@ -31,3 +31,8 @@ loose ones alone, with the way through by words. What they have settled so far:
     and about the same (888 s) if it goes back.
   - What a piece reads out is only what it shows: the card must leave out words an effect covers (the engine's cover contract),
     which the bench does not do.
+- **The name is Cut to Pieces**, the owner's: "Means 'to overwhelm an opponent' and also describes the literal act."
+- **A finger's drag is easily lost to the page's scroll.** What the build should take from the bench: the piece takes its press on an
+  HTML box cut to its outline, never on an SVG path, where `touch-action` does nothing; and a piece lands where the finger left, not
+  where the last move was reported. In simulated touch all 46 drags landed on a quiet machine, and 182 of 184 with nine pages run at
+  once on four cores; the two that fell short were not traced.

@@ -58,13 +58,14 @@ legend { float: left; font-weight: bold; margin-right: 6px; padding: 0; }
 .pc .hole { position: absolute; inset: 0; overflow: hidden; contain: strict; }
 .pc .hole > .post { position: absolute; }
 .pc svg.edge { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.pc .hit { pointer-events: auto; cursor: grab; fill: transparent; }
+/* What takes the press is a plain box cut to the outline: a path inside an SVG is one the browser may scroll from. */
+.pc .hit { position: absolute; inset: 0; pointer-events: auto; cursor: grab; }
 .edge .lo { fill: none; stroke: rgba(0,0,0,.62); stroke-width: 1.6; } .edge .hi { fill: none; stroke: rgba(255,255,255,.6); stroke-width: 1; transform: translate(1px,1px); }
 .pc.held .lo, .pc.at .lo { stroke: #ff3d7f; stroke-width: 4; }
 .pc.in .hi { stroke-opacity: 0; } .pc.in .lo { stroke-opacity: .5; stroke-width: 1; } .pc.in .hit { cursor: default; }
 .pc.pop .lo { animation: pop .35s; } @keyframes pop { 40% { stroke: #fff; stroke-opacity: 1; stroke-width: 5; } }
 /* On the piece, never on its drawn outline: a browser ignores touch-action on a path inside an SVG, and scrolls the page out from under the drag. */
-.pc { -webkit-touch-callout: none; } #cover .pc:not(.in) { touch-action: none; }
+.pc { -webkit-touch-callout: none; } #cover .pc:not(.in), #cover .pc:not(.in) .hit { touch-action: none; }
 #cover:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .blind #cover::before { content: 'The picture is hidden. Use the words below.'; position: absolute; inset: 0; z-index: 5000; display: grid; place-items: center; background: var(--cell); color: var(--ink); font: 14px var(--font); text-align: center; } .blind #cover.done::before { display: none; }
 #cover.done { background: none; box-shadow: none; } #cover.done .edge { opacity: 0; transition: opacity .7s; }
@@ -164,7 +165,7 @@ function build() {
     let twin = null;
     if (fx) { twin = copy.querySelector('canvas'); const ox = x * w - pad - fxAt[0], oy = y * h - pad - fxAt[1]; twin.width = w + 2 * pad; twin.height = h + 2 * pad; twin.style.cssText = `inset:auto;left:${ox}px;top:${oy}px;width:${twin.width}px;height:${twin.height}px`; twin = { g: twin.getContext('2d'), ox, oy, w: twin.width, h: twin.height }; }
     hole.append(copy);
-    el.insertAdjacentHTML('beforeend', `<svg class="edge sh"><path d="${d}"/></svg>`); el.append(hole); el.insertAdjacentHTML('beforeend', `<svg class="edge"><path class="hi" d="${d}"/><path class="lo" pathLength="100" d="${d}"/><path class="hit" d="${d}"/></svg>`);
+    el.insertAdjacentHTML('beforeend', `<svg class="edge sh"><path d="${d}"/></svg>`); el.append(hole); el.insertAdjacentHTML('beforeend', `<svg class="edge"><path class="hi" d="${d}"/><path class="lo" pathLength="100" d="${d}"/></svg><div class="hit"></div>`); el.lastChild.style.clipPath = hole.style.clipPath;
     cover.append(el); p.push({ i, el, x, y, e, twin, left: 0, top: 0, in: false });
   }
   row.append(cover);
@@ -229,7 +230,7 @@ row.addEventListener('pointermove', (e) => {
   drag.far = true;
   carry();
 });
-const up = (e) => { if (!drag || e.pointerId !== drag.id) return; const { q, far } = drag; drag = null; q.el.classList.remove('held'); if (far) { moved(); if (!near(q)) count(); } };
+const up = (e) => { if (!drag || e.pointerId !== drag.id) return; const { q, far } = drag; /* Where the finger left, which the last move may not have reached. */ if (far && e.type === 'pointerup') { drag.cx = e.clientX; drag.cy = e.clientY; carry(); } drag = null; q.el.classList.remove('held'); if (far) { moved(); if (!near(q)) count(); } };
 row.addEventListener('pointerup', up); row.addEventListener('pointercancel', up);
 
 /* --- The way through by words. --- */
