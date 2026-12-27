@@ -1,16 +1,19 @@
 -- A move's demand is counted from its own board (#2702, #2576).
 --
--- demand_progress() found a board's posts since a move landed by reading every board's, building the whole thread list, and only then keeping the one board; a quadrant demand also read every
--- reaction tally the instance has ever had. The tick counts each open demand every few minutes, so on a busy instance twelve of them spent its whole 20 seconds. With the planner's statistics out of
--- date it could also read every post once for each character.
+-- demand_progress() left it to the planner how to find a board's posts since a move landed. Postgres 16 read every board's, built the whole thread list, and only then kept the one board; for a
+-- quadrant demand it also read every reaction tally the instance has ever had. Postgres 17 plans it well while the statistics are true. With statistics out of date, either could read every post once for
+-- each thread or character. The tick counts each open demand every few minutes, so on a busy instance twelve of them could spend its whole 20 seconds.
 --
 -- Now each board kind reads in one order, whatever the statistics say:
---   1. the board's listed threads with an Act since the landing (threads.last_at is never earlier than any of the thread's posts: acts_take_seq, 0457);
+--   1. the board's threads, and of those the listed ones with an Act since the landing, each looked up in thread_list by its id (last_at is never earlier than any of the thread's posts:
+--      acts_take_seq, 0457);
 --   2. those threads' posts since the landing, through acts_public, in one pass over them all;
 --   3. for each post its author, then its tallies, by key.
--- `offset 0` keeps the planner from joining them in another order. The threads are one array and not a join on purpose: joined, a planner that believes every Act is in one thread reads the whole
--- window once for each thread, where the array's worst is the window once. The plan is the generic one, so a count does not plan its query again (about 1,700 pages of catalog each time), and jit
--- is off, since compiling costs more than any of these reads.
+-- `offset 0` keeps the planner from joining them in another order. Two choices are about a planner whose statistics say that every Act is in one thread:
+--   - the threads are one array and not a join. Joined, it reads the whole window once for each thread; the array's worst is the window once.
+--   - thread_list is asked for one id at a time and not for the board's threads. Asked for the board's, Postgres 17 joins each thread to its opening post by reading every opening post there is.
+--     This costs about three pages for each thread the board has.
+-- The plan is the generic one, so a count does not plan its query again (about 1,700 pages each time), and jit is off, since compiling costs more than any of these reads.
 --
 -- demand_contributors() reads the same way, and gets the same change. What either answers does not change. The other kinds' queries are as they were,
 -- though the two settings are the whole function's and so apply to them too. Owners and grants are kept.
@@ -34,7 +37,9 @@ begin
       if total is null or total < 1 then raise exception 'a demand counts at least one' using errcode = '22023'; end if;
       select count(*) into have from (
         select 1 from (select x.character from acts_public x
-              where x.thread = any (array(select l.id from thread_list l where l.board = (p ->> 'board')::uuid and l.last_at > landed))
+              where x.thread = any (array(
+                  select h.id from (select w.id from threads w where w.board = (p ->> 'board')::uuid offset 0) h
+                  cross join lateral (select 1 from thread_list l where l.id = h.id and l.last_at > landed offset 0) l))
                 and x.kind = 'post' and x.created_at > landed offset 0) a
         cross join lateral (select 1 from characters_public y where y.id = a.character and y.staff is null offset 0) c
         limit total) s;
@@ -43,7 +48,9 @@ begin
       if total is null or total < 1 then raise exception 'a demand counts at least one' using errcode = '22023'; end if;
       select count(*) into have from (
         select distinct a.character from (select x.character from acts_public x
-              where x.thread = any (array(select l.id from thread_list l where l.board = (p ->> 'board')::uuid and l.last_at > landed))
+              where x.thread = any (array(
+                  select h.id from (select w.id from threads w where w.board = (p ->> 'board')::uuid offset 0) h
+                  cross join lateral (select 1 from thread_list l where l.id = h.id and l.last_at > landed offset 0) l))
                 and x.kind = 'post' and x.created_at > landed offset 0) a
         cross join lateral (select 1 from characters_public y where y.id = a.character and y.staff is null offset 0) c
         limit total) s;
@@ -52,7 +59,9 @@ begin
       if total is null or total < 1 then raise exception 'a demand counts at least one' using errcode = '22023'; end if;
       select coalesce(sum(t.count), 0)::integer into have
       from (select x.id, x.character from acts_public x
-            where x.thread = any (array(select l.id from thread_list l where l.board = (p ->> 'board')::uuid and l.last_at > landed))
+            where x.thread = any (array(
+                select h.id from (select w.id from threads w where w.board = (p ->> 'board')::uuid offset 0) h
+                cross join lateral (select 1 from thread_list l where l.id = h.id and l.last_at > landed offset 0) l))
               and x.kind = 'post' and x.created_at > landed offset 0) a
       cross join lateral (select 1 from characters_public y where y.id = a.character and y.staff is null offset 0) c
       cross join lateral (select r.kind, r.count from reaction_tallies_open r where r.act = a.id offset 0) t
@@ -102,7 +111,9 @@ begin
       total := (p ->> 'count')::integer;
       select coalesce(array_agg(distinct s.character), '{}') into who from (
         select a.character from (select x.id, x.character, x.created_at from acts_public x
-              where x.thread = any (array(select l.id from thread_list l where l.board = (p ->> 'board')::uuid and l.last_at > landed))
+              where x.thread = any (array(
+                  select h.id from (select w.id from threads w where w.board = (p ->> 'board')::uuid offset 0) h
+                  cross join lateral (select 1 from thread_list l where l.id = h.id and l.last_at > landed offset 0) l))
                 and x.kind = 'post' and x.created_at > landed offset 0) a
         cross join lateral (select 1 from characters_public y where y.id = a.character and y.staff is null offset 0) c
         order by a.created_at, a.id limit total) s;
@@ -110,14 +121,18 @@ begin
       total := (p ->> 'count')::integer;
       select coalesce(array_agg(f.character), '{}') into who from (
         select a.character, min(a.created_at) as first_at from (select x.character, x.created_at from acts_public x
-              where x.thread = any (array(select l.id from thread_list l where l.board = (p ->> 'board')::uuid and l.last_at > landed))
+              where x.thread = any (array(
+                  select h.id from (select w.id from threads w where w.board = (p ->> 'board')::uuid offset 0) h
+                  cross join lateral (select 1 from thread_list l where l.id = h.id and l.last_at > landed offset 0) l))
                 and x.kind = 'post' and x.created_at > landed offset 0) a
         cross join lateral (select 1 from characters_public y where y.id = a.character and y.staff is null offset 0) c
         group by a.character order by min(a.created_at), a.character limit total) f;
     when 'quadrantOnBoard' then
       select coalesce(array_agg(distinct a.character), '{}') into who
       from (select x.id, x.character from acts_public x
-            where x.thread = any (array(select l.id from thread_list l where l.board = (p ->> 'board')::uuid and l.last_at > landed))
+            where x.thread = any (array(
+                select h.id from (select w.id from threads w where w.board = (p ->> 'board')::uuid offset 0) h
+                cross join lateral (select 1 from thread_list l where l.id = h.id and l.last_at > landed offset 0) l))
               and x.kind = 'post' and x.created_at > landed offset 0) a
       cross join lateral (select 1 from characters_public y where y.id = a.character and y.staff is null offset 0) c
       cross join lateral (select r.kind, r.count from reaction_tallies_open r where r.act = a.id offset 0) t
