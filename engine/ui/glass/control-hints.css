@@ -1,7 +1,7 @@
 /*
  * The control hints (ControlHints.tsx): keys drawn as outlines, each beside the word for what it does. The root's font size is the label
- * role's, and every length is in em of it (a key's own word is smaller, so its size is set on the word alone), so the keys grow with the
- * player's text size. A lit key is the glass's lit thing: neon and dark ink, with the one bloom
+ * role's, a key's own word is that size too (a smaller one would be under the glass's floor for text), and every length is in em of it, so
+ * the keys grow with the player's text size. A lit key is the glass's lit thing: neon and dark ink, with the one bloom
  * that base.css draws, where the glass's light is. Nothing moves, so reduced motion changes nothing.
  */
 /* world: glass */
@@ -101,7 +101,6 @@
 
 .kb-key-word {
   font-family: var(--kb-glass-font-body);
-  font-size: 0.85em;
   position: relative;
   font-weight: var(--kb-glass-weight-strong);
   letter-spacing: var(--kb-glass-tracking-open);
@@ -116,7 +115,7 @@
   justify-content: flex-start;
   width: 3.2em;
   height: 2.75em;
-  padding: 0.65em 0 0 0.3em;
+  padding: 0.5em 0 0 0.65em;
   gap: 0.1em;
 }
 
