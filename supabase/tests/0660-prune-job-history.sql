@@ -10,17 +10,17 @@
 -- 4. On about 400,000 rows, as on a small table, one run touches a bounded number of pages and never scans the table in sequence.
 -- 5. The backlog drains: the runs of under two days leave no old run but the latest of each job, with every row of the week, every other program's row and every job's latest kept.
 
--- ---- 3, a lock held: first, while this transaction holds nothing on the table itself ----
+-- ---- 3, a lock held: first, while this transaction holds nothing on the table itself. A wait much past the prune's one second is cancelled, which is an error here ----
+set local statement_timeout = '8s';
 do $$
-declare began timestamptz := clock_timestamp();
 begin
   perform extensions.dblink_connect('holder', current_setting('kayfabb.scratch_url'));
   perform extensions.dblink_exec('holder', 'begin; lock table cron.job_run_details in access exclusive mode');
   if prune_job_history(0) is not null then raise exception 'a held lock did not answer null'; end if;
-  if clock_timestamp() - began > interval '10 seconds' then raise exception 'the prune waited % on a lock', clock_timestamp() - began; end if;
   perform extensions.dblink_exec('holder', 'rollback');
   perform extensions.dblink_disconnect('holder');
 end $$;
+reset statement_timeout;
 
 create function pg_temp.job(name text) returns bigint language sql as $$ select jobid from cron.job where jobname = name $$;
 
