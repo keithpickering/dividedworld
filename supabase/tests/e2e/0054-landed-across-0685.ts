@@ -2,8 +2,8 @@
  * 0685_landed.sql fills `landed` from an instance that already holds rows of every kind, and catches up what is written while it runs (docs/plans/2026-12-27-log-page-reads-plan.md, Task 1).
  * On a database built from the migrations before 0685, the test instance's fixtures and rows of all 14 kinds are written. Then the migration is applied as a deploy applies it, but held before it asks for
  * its write locks: one play is written and committed during the first fill, and another is in flight when the locks are asked for (the migration waits for it). After the commit: every kind has a row,
- * both plays have theirs, and landed_drift() answers nothing. Then 0686 drops the index 0685 replaced: it tries again behind a long read, letting others through between tries,
- * and gives up in the end. A second test: a settlement or a seed in flight when 0685 asks for its locks, and both it and the migration finish.
+ * both plays have theirs, and landed_drift() answers nothing. A second test: 0686 builds
+ * the indexes while writes go on, and run again after a failed build leaves all of them valid and the replaced one gone. A third: a settlement or a seed in flight when 0685 asks for its locks, and both it and the migration finish.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,6 +15,11 @@ import { databaseBefore } from './psql-db.ts';
 const root = path.resolve(import.meta.dirname, '../../..');
 const psqlOn = (url: string, text: string) =>
   execFileSync('psql', ['-v', 'ON_ERROR_STOP=1', '-qtAX', url, '-f', '-'], { input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }).trim();
+
+const INDEXES = ['acts_appeal_line', 'acts_ballot_line', 'acts_fall_for_at', 'card_ledger_line', 'face_down_line'];
+/** The five of them that are there and valid. */
+const built = `select c.relname from pg_index i join pg_class c on c.oid = i.indexrelid where i.indisvalid and c.relname in (${INDEXES.map((n) => `'${n}'`).join(', ')}) order by 1`;
+const there = "select to_regclass('public.acts_fall_for') is not null";
 
 const KINDS = ['beltBack', 'caught', 'close', 'duel', 'endCast', 'endMine', 'lost', 'moved', 'play', 'reversed', 'save', 'scoredAs', 'setEnd', 'write'];
 
@@ -63,7 +68,9 @@ const SEED = `
     insert into duel_sides (play, "character", opens, closes) values (dplay, a, t0 + interval '1 day', t0 + interval '2 days'), (dplay, b, t0 + interval '1 day', t0 + interval '2 days');
     perform apply_settlement(t0 + interval '1 day', t0 + interval '2 days', '[]');
     -- A belt lost and come back.
-    insert into trophy_kinds (key, name, belt) values ('lx-belt', 'Lx Belt', true);
+    insert into trophy_kinds (key, name, belt) values ('lx-belt', 'Lx Belt', true), ('lx-off', 'Lx Off', true);
+    insert into trophy_awards (trophy, character, by, at) values ('lx-off', a, 'admin', now() - interval '2 hours');
+    insert into trophy_awards (trophy, character, by, at) values ('lx-off', b, 'admin', now() - interval '1 hour');
     insert into trophy_awards (trophy, character, by, at) values ('lx-belt', a, 'admin', now() - interval '2 hours');
     insert into trophy_awards (trophy, character, by, at) values ('lx-belt', b, 'admin', now() - interval '1 hour') returning id into aw2;
     insert into trophy_reversals (award, by) values (aw2, boss);
@@ -111,8 +118,9 @@ test('0685 fills landed from the rows an instance holds, and catches up what is 
     m.send(migration.slice(0, at));
     await m.settled();
     psqlOn(old.url, PLAY('lx-during'));
-    // Also during the fill: the effect saved again, and a belt given at an earlier time, which changes a `lost` row the fill already wrote.
+    // Also during the fill: the effect saved again, a belt given at an earlier time, which changes a `lost` row the fill already wrote, and a belt that stops being one, which takes its rows away.
     psqlOn(old.url, `update effect_state set saved_at = saved_at + interval '1 second';
+      update trophy_kinds set belt = false where key = 'lx-off';
       insert into trophy_awards (trophy, character, by, at) select 'lx-belt', id, 'admin', now() - interval '90 minutes' from characters where name = 'lx-during';`);
     const inFlight = held(old.url);
     inFlight.send(`begin;\n${PLAY('lx-flight')}`);
@@ -130,52 +138,64 @@ test('0685 fills landed from the rows an instance holds, and catches up what is 
     assert.deepEqual(JSON.parse(psqlOn(old.url, 'select jsonb_agg(distinct what order by what) from landed')), KINDS.slice().sort());
     assert.equal(psqlOn(old.url, `select count(*) from landed l join acts k on k.id::text = l.ref join threads t on t.id = k.thread where l.what = 'play' and t.title in ('lx-during', 'lx-flight')`), '2');
 
-    // 0685 leaves the index it replaces, for 0686.
-    const there = "select to_regclass('public.acts_fall_for') is not null";
+    assert.equal(psqlOn(old.url, "select count(*) from landed l join trophy_awards w on w.id::text = l.ref where w.trophy = 'lx-off'"), '0');
+
+    // 0685 builds no index of another table: those and the drop of the old one are 0686's.
+    assert.equal(psqlOn(old.url, built), '');
     assert.equal(psqlOn(old.url, there), 't');
-    const drop = old.remaining[1]!;
-    assert.match(drop, /acts_fall_for/);
+  } finally {
+    old.drop();
+  }
+});
 
-    // A statement_timeout of the role's, shorter than the wait below: the loop is not cut by it.
+test('0686 builds the indexes while writes go on, and a run after a failed build leaves them all valid', async () => {
+  const old = databaseBefore('0685', 'indexes');
+  try {
+    psqlOn(old.url, fs.readFileSync(path.join(root, 'supabase/tests/setup/fixtures.sql'), 'utf8'));
+    psqlOn(old.url, old.remaining[0]!);
+    const file = old.remaining[1]!;
+    // A statement_timeout of the role's, shorter than the wait below: the file is not cut by it.
     psqlOn(old.url, "do $d$ begin execute format('alter database %I set statement_timeout = %L', current_database(), '3s'); end $d$;");
-
-    // A read that outlasts several tries.
-    const reader = held(old.url);
-    reader.send('begin;\nselect count(*) from acts;');
-    await reader.settled();
-    const dropping = held(old.url);
-    dropping.send(drop);
-    try {
-      await new Promise((r) => setTimeout(r, 3500));
-      // Between tries the drop is out of the queue, so another reader gets through while the first still holds its lock.
-      for (let i = 0; i < 3; i++) psqlOn(old.url, "set statement_timeout = '8s';\nselect count(*) from acts;");
-      await new Promise((r) => setTimeout(r, 3500));
-      assert.equal(psqlOn(old.url, there), 't');
-    } finally {
-      // Ended whatever happened, or the reader's lock would outlive a failure.
-      reader.send('commit;');
-      await reader.close();
-    }
-    await dropping.close();
-    assert.equal(psqlOn(old.url, there), 'f');
-    // Safe to run again, and neither setting is left changed for the next file on the connection.
     const settings = 'show statement_timeout;\nshow lock_timeout;';
-    assert.equal(psqlOn(old.url, `${drop}\n${settings}`), psqlOn(old.url, settings));
+    const before = psqlOn(old.url, settings);
 
-    // A read that never ends: the file gives up and says why. Its two minutes are cut to five seconds in this copy of the text, so the migration holds no knob for a test.
-    const brief = drop.replace("interval '2 minutes'", "interval '5 seconds'");
-    assert.notEqual(brief, drop, 'the file bounds its tries at two minutes');
-    psqlOn(old.url, 'create index acts_fall_for on public.acts (id);');
-    const stuck = held(old.url);
-    stuck.send('begin;\nselect count(*) from acts;');
-    await stuck.settled();
+    // A write of acts left open: the first build over acts waits for it, and another write goes past the waiting build.
+    const writing = held(old.url);
+    writing.send('begin;\ndelete from acts where false;');
+    await writing.settled();
+    const building = held(old.url);
+    building.send(file);
+    const waiting = "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'";
+    let waited = '0';
+    let through: unknown;
+    let ended: PromiseSettledResult<void>[];
     try {
-      assert.throws(() => psqlOn(old.url, brief), /lock timeout/);
-      assert.equal(psqlOn(old.url, there), 't');
+      for (let i = 0; i < 2400 && psqlOn(old.url, waiting) === '0'; i++) await new Promise((r) => setTimeout(r, 25));
+      await new Promise((r) => setTimeout(r, 4000));
+      waited = psqlOn(old.url, waiting);
+      try {
+        psqlOn(old.url, `set statement_timeout = '8s';\n${PLAY('lx-indexing')}`);
+      } catch (e) {
+        through = e;
+      }
+      // The build is then stopped as a failure would stop it, which leaves its index behind, invalid.
+      psqlOn(old.url, "select pg_cancel_backend(pid) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'");
     } finally {
-      stuck.send('commit;');
-      await stuck.close();
+      // Both ended whatever happened: a session left open would hold the test past a failure.
+      writing.send('commit;');
+      ended = await Promise.allSettled([building.close(), writing.close()]);
     }
+    assert.equal(waited, '1', 'the build is not waiting for the open write, past the role statement_timeout');
+    assert.equal(through, undefined, 'a write of acts was held up by the build');
+    assert.deepEqual(ended.map((e) => e.status), ['rejected', 'fulfilled']);
+    assert.equal(psqlOn(old.url, "select c.relname from pg_index i join pg_class c on c.oid = i.indexrelid where not i.indisvalid"), 'acts_ballot_line');
+
+    // Run again from the top: every index is there and valid, the old one gone, and no setting left changed for the next file on the connection.
+    assert.equal(psqlOn(old.url, `${file}\n${settings}`), before);
+    assert.equal(psqlOn(old.url, built), INDEXES.join('\n'));
+    assert.equal(psqlOn(old.url, there), 'f');
+    psqlOn(old.url, file);
+    assert.equal(psqlOn(old.url, built), INDEXES.join('\n'));
   } finally {
     old.drop();
   }

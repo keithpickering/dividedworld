@@ -68,8 +68,9 @@ export function databaseBefore(migration: string, suffix = `before${++made}`): {
   return { ...cloneOfSnapshot(migration, suffix), remaining: names.slice(at).map((f) => fs.readFileSync(f, 'utf8')), crossing: path.basename(names[at]!), before: names.slice(0, at).map((f) => path.basename(f)) };
 }
 
-/** `databaseBefore`'s `remaining`, to be applied inside a transaction of the file's own: a migration's own `begin;` and `commit;` lines are left out, so that its commit does not end the file's. */
-export const insideOne = (remaining: string[]) => remaining.join('\n').replace(/^(begin|commit);$/gm, '');
+/** `databaseBefore`'s `remaining`, to be applied inside a transaction of the file's own: a migration's own `begin;` and `commit;` lines are left out, so that its commit does not end the file's, and an index built or dropped
+ * `concurrently`, which no transaction can hold, is built or dropped plainly: the schema left is the same. */
+export const insideOne = (remaining: string[]) => remaining.join('\n').replace(/^(begin|commit);$/gm, '').replace(/^((?:create|drop)(?: unique)? index) concurrently\b/gm, '$1');
 
 /** A database with every migration and no fixtures, as a fresh instance is before an import: a clone of the runner's `migrated` snapshot. */
 export function migratedDatabase(suffix = `migrated${++made}`): { url: string; drop: () => void } {

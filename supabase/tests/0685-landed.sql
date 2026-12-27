@@ -46,7 +46,7 @@ declare
   t uuid := tests.thread('Ld thread'); t_b uuid := tests.thread('Ld opened by Bob'); t_m uuid := tests.thread('Ld moved');
   pa uuid; pa2 uuid; pa3 uuid; pa4 uuid; pb uuid; first_b uuid; poll uuid;
   k uuid; chr uuid; thr uuid; brd uuid; scribe uuid; s_trap uuid; s_taken uuid; s_lock uuid; s_one uuid; caught uuid; locked uuid; spr uuid;
-  ended uuid; ended_lock uuid; dplay uuid; sc uuid; closed jsonb; mv uuid; aw uuid; aw2 uuid; old_aw uuid; l_at timestamptz; e_at timestamptz;
+  ended uuid; ended_lock uuid; dplay uuid; sc uuid; closed jsonb; mv uuid; aw uuid; aw2 uuid; old_aw uuid; mid_aw uuid; l_at timestamptz; e_at timestamptz;
   settle bigint; applied timestamptz; t0 timestamptz := now() - interval '10 days'; w bigint; said jsonb; seasons_end timestamptz;
 begin
   insert into admins (account) values (boss);
@@ -211,6 +211,39 @@ begin
   update trophy_kinds set belt = false where key in ('ld-cup', 'ld-belt');
   perform pg_temp.expect(not exists (select 1 from landed l join trophy_awards t2 on t2.id::text = l.ref where l.what in ('lost', 'beltBack') and t2.trophy in ('ld-cup', 'ld-belt')), 'a kind no longer a belt kept its rows');
   perform pg_temp.nodrift('a belt no longer one');
+
+  -- One statement writing two awards of a belt: it refreshes from the earlier, so an award between them loses its belt to the earlier one.
+  insert into trophy_kinds (key, name, belt) values ('ld-two', 'Ld Two', true), ('ld-three', 'Ld Three', true), ('ld-four', 'Ld Four', true);
+  insert into trophy_awards (trophy, character, by, at) values ('ld-two', a, 'admin', now() - interval '10 days') returning id into mid_aw;
+  insert into trophy_awards (trophy, character, by, at) values ('ld-two', b, 'admin', now() - interval '30 days'), ('ld-two', c, 'admin', now());
+  perform pg_temp.row_is('two awards in one statement', 'lost', mid_aw::text, b, (select at from trophy_awards where id = mid_aw), (select at from trophy_awards where id = mid_aw));
+  perform pg_temp.nodrift('two awards in one statement');
+
+  -- The same for two reversals in one statement: the earlier reaches an award that the later does not.
+  insert into trophy_awards (trophy, character, by, at) values ('ld-three', a, 'admin', now() - interval '30 days') returning id into aw;
+  insert into trophy_awards (trophy, character, by, at) values ('ld-three', b, 'admin', now() - interval '20 days') returning id into aw2;
+  insert into trophy_awards (trophy, character, by, at) values ('ld-three', c, 'admin', now() - interval '10 days') returning id into mid_aw;
+  insert into trophy_reversals (award, at, by) values (aw2, now() - interval '15 days', boss), (aw, now() - interval '5 days', boss);
+  perform pg_temp.row_is('two reversals in one statement', 'lost', mid_aw::text, a, (select at from trophy_awards where id = mid_aw), (select at from trophy_awards where id = mid_aw));
+  perform pg_temp.nodrift('two reversals in one statement');
+
+  -- A reversal dated before its own award, which only a hand-dated row can be (nothing in the schema forbids it): an award between the two still changes who gets the belt back.
+  insert into trophy_awards (trophy, character, by, at) values ('ld-four', a, 'admin', now() - interval '10 days');
+  insert into trophy_awards (trophy, character, by, at) values ('ld-four', b, 'admin', now() + interval '1 day') returning id into aw2;
+  insert into trophy_reversals (award, at, by) values (aw2, now(), boss);
+  insert into trophy_awards (trophy, character, by, at) values ('ld-four', c, 'admin', now() + interval '12 hours');
+  perform pg_temp.row_is('a belt come back past a later-dated award', 'beltBack', aw2::text, c, now(), now());
+  perform pg_temp.nodrift('an award between a reversal and its own award');
+
+  -- A play_reach written after an end of its play. No writer of the game does that (place_cast writes the reach with the play, before anyone can end it), so it is written by hand; the trigger names the end's rows all the same.
+  k := tests.act(b, 'card', t, '{"card": "splat", "reach": "thread"}', pa);
+  perform set_config('kayfabb.card_end_writer', 'on', true);
+  ended := tests.act(null, 'card_end', t, '{"why": "reversed", "by": "admin"}', k);
+  perform set_config('kayfabb.card_end_writer', '', true);
+  perform pg_temp.expect(not exists (select 1 from landed where ref = ended::text), 'an end of a play with no reach yet has a row');
+  insert into play_reach (play, reach, thread, ends_at) values (k, 'thread', t, now() + interval '1 day');
+  perform pg_temp.row_is('the reach after the end, for the caster', 'endCast', ended::text, b, pg_temp.made(ended), pg_temp.made(k));
+  perform pg_temp.nodrift('a reach written after the end');
 
   -- ---- Drift: a row removed, added, moved. ----
   create temp table ld_row on commit drop as select * from landed where what = 'write' and ref = w::text;

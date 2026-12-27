@@ -9,21 +9,23 @@
 --   4. refresh_landed       makes the rows of one name what landed_rows says (refresh_landed_belt does it for the belt names one write can change).
 --   5. landed_drift         every row that differs from the definition; granted to service_role alone, so an admin can ask a deployed instance.
 --   6. the triggers         each names the rows its insert could complete, since several rows are written after the Act they belong to. They hold no rule.
---   7. the first fill, the catch-up, and the indexes of the log's other sources.
+--   7. the first fill and the catch-up. The indexes of the log's other sources are 0686's.
 --
 -- The failure policy: a trigger never stops a player's act for a reason the player cannot see. Each trigger function's body is one block that catches every error, writes `what`, `ref` and the SQLSTATE (never the character) to the server's
 -- log (`raise log` never goes to a client), and lets the act land. The row is missing until it is mended; landed_drift() names it, and `select refresh_landed(what, ref) from landed_drift()` mends it. A timeout or a cancel
--- (query_canceled) is not caught by `others` and cancels the act as it does today.
+-- (query_canceled) is not caught by `others` and cancels the act, as it does the act's own work today; an award, a reversal or a change of `belt` also waits on the trophy's lock, a wait that is new, and a timeout in it cancels the
+-- act too. One failure undoes every name the same trigger run had refreshed, though the log names only the one it failed on; landed_drift() names them all.
 --
 -- No foreign keys: every row is derived, landed_drift() holds it to the Acts, and a key check is one more way to fail a player's act.
 --
--- Ways out: nothing here is a state a player is in; the rows follow the Acts. Masks: nothing is granted. `character` and `by` are public ids of public Acts, but who held them is not read here.
+-- Ways out: nothing here is a state a player is in; the rows follow the Acts. Masks: nothing is granted, and nothing may be. The table can hold a character that played
+-- under a veil, so nothing may return `character` or `by` except through what acts_public shows of the Act.
 -- Cost at a busy instance's scale: a write of one of these kinds refreshes at most a few names, each a handful of index probes; a post, a reaction or a ballot runs no trigger of this file (a WHEN clause). A belt's award or
 -- reversal refreshes the awards of that belt at or after it, normally itself.
 --
 -- The migration on a live, slow server, in one transaction: the table and functions; the first fill (reads only, so players write on; it takes the cold reads); then `share row exclusive` on the trigger tables, acts first, so
--- reads go on and writes wait; the triggers; a catch-up of what was written during the fill (READ COMMITTED: each statement sees every commit up to the lock); and last the indexes. acts_fall_for, which one of them replaces, is
--- dropped by 0686, in a file of its own.
+-- reads go on and writes wait; the triggers; a catch-up of what was written during the fill (READ COMMITTED: each statement sees every commit up to the lock). No index of another table is built here: 0686 builds those
+-- concurrently, so the writes held are held only for the triggers and the catch-up.
 --
 -- The lock order. Almost every writer writes acts before any other table locked here, so this waits at acts holding nothing such a writer wants. Two do not: apply_settlement (scored_as, then duel_results, and only then any
 -- Act) and seed_instance (card_ledger and trophy_kinds, then an Act where it benches the seated Boss), and either would deadlock with the table locks in any order that serves the rest. Each takes an advisory lock before it
@@ -473,23 +475,14 @@ create trigger landed_on_belt after update of belt on public.trophy_kinds for ea
 -- ---- The catch-up: what was written during the first fill ----
 
 -- Writes wait here, so nothing is missed between the fill and the triggers. Only what a write during the fill can have changed is looked at, not the whole definition again (which would hold the writers as long as the fill took):
--- a name with no row (every new line has a new name, and the rows of one name are written in one transaction), a save made again or taken away, and the belt names, which a later award or a changed `belt` can alter.
+-- a name with no row (every new line has a new name, and the rows of one name are written in one transaction; a name that gives no row is computed again here, to none), a save made again or taken away, and every belt row,
+-- which a later award or a changed `belt` can alter or take away.
 with names as materialized (select n.what, n.ref from public.landed_refs() n),
 late as (
   select n.what, n.ref from names n where not exists (select 1 from public.landed l where l.what = n.what and l.ref = n.ref)
   union select l.what, l.ref from public.landed l left join public.effect_state e on e.play::text = l.ref where l.what = 'save' and l.at is distinct from e.saved_at
-  union select n.what, n.ref from names n where n.what in ('lost', 'beltBack')
   union select l.what, l.ref from public.landed l where l.what in ('lost', 'beltBack')
 )
 select public.refresh_landed(d.what, d.ref) from late d;
-
--- ---- 7. The indexes of the log's other sources (design, section 4) ----
-
-create index card_ledger_line on public.card_ledger (account, at desc, id desc) where offer is null;
-create index face_down_line on public.face_down (account, ends_at desc);
-create index acts_ballot_line on public.acts ("character", created_at desc, id desc) where kind = 'ballot';
-create index acts_appeal_line on public.acts ("character", created_at desc, id desc) where kind = 'appeal';
--- In place of acts_fall_for (0361, dropped by 0686), with its predicate and the falls of one character in time order.
-create index acts_fall_for_at on public.acts ((payload ->> 'fall_for'), created_at desc) where kind = 'infraction' and payload ? 'fall_for';
 
 commit;
