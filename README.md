@@ -320,8 +320,9 @@ a module is not found, stop there and file what it printed.
    `select * from job_status();` is the same read the page and the workflow make, and
    `select jobname, schedule, active from cron.job order by jobname;` lists what is scheduled, with the times in
    `instances/divided-world/settings.ts` (`settlementCron` and the rest).
-   `select * from cron.job_run_details order by start_time desc limit 10;` shows pg_cron's own record of what it
-   started.
+   `select * from cron.job_run_details order by runid desc limit 10;` shows pg_cron's own record of what it
+   started. The engine keeps a week of its own jobs' runs, and each job's latest: `kayfabb-trade-expiry` clears older
+   ones a few pages at a time. If it cannot, the database's log has a warning that starts `prune_job_history`.
 
 ### 7. Netlify: the site
 
@@ -465,8 +466,9 @@ and step 5 releases the site while it still points at the test project.
       `kayfabb-settle` at `0 10 * * *` among them. The seed's schedule calls begin each job's row, so the check prints
       "stopped, since <seed time>" (never "never run") for any job whose due time has passed its grace without a good
       run. The hourly **Job health** workflow, now reading the new project, goes red then. The five SQL jobs
-      (`system-tick`, `search-rebuild`, `view-counts`, `trade-expiry`, `requests`) need no Vault entries; the other eight
-      stay red until both exist.
+      (`system-tick`, `search-rebuild`, `view-counts`, `trade-expiry`, `requests`) need no Vault entries. `chatter`, `meet`,
+      `settle` and `staff` stay red until both exist. `outbox`, `write`, `mail` and `conceal` call out only when something
+      waits, so they read running until then, and their green says nothing about the Vault.
       Dispatch it once and read it green before counting the relaunch done.
 5. **Point the site at it.** In Netlify, set the **production** context's `VITE_SUPABASE_URL` and
    `VITE_SUPABASE_PUBLISHABLE_KEY` to the new project's, then redeploy production under **Deploys > Trigger deploy**

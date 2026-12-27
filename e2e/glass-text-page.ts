@@ -418,8 +418,7 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
       if (!box || box.width < 2 || box.height < 2) return;
       /*
        * A line the dialog's own scroll cuts (a dialog capped to the room an anchored popover has) is read where the dialog has scrolled it whole: it is not in view until then.
-       * A dialog that scrolls itself ends its scroll edge in a band while more lies below (engine/ui/glass/shell.css, the body's `::after`, stuck one border up from its
-       * foot, fading what stands under it to the ground): a line reaching into that band is at the edge, under the band and over the bottom left cut, and is read once
+       * A dialog that scrolls itself ends its scroll edge in a band while more lies below (engine/ui/glass/shell.css, the body's `::after`, stuck to its foot, fading what stands under it to the ground): a line reaching into that band is at the edge, under the band, and is read once
        * scrolled clear of it.
        */
       const scroller = el.closest<HTMLElement>('.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll');

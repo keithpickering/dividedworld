@@ -386,7 +386,9 @@ test.describe('the HUD keeps its geometry', () => {
       expect(await tapped('.kb-hud-menu'), 'Menu').toBe(true);
       expect(await tapped('.kb-hud-hand'), 'Hand').toBe(true);
       await open(page, OVERLAYS.find((o) => o.name.startsWith('The React picker'))!);
+      /* A picker capped to its room scrolls its kinds: each is read where it is scrolled into view. */
       const kinds = await page.locator('.kb-picker-kind').evaluateAll((els) => els.map((el) => {
+        el.scrollIntoView({ block: 'nearest' });
         const b = el.getBoundingClientRect();
         const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
         return hit !== null && el.contains(hit);

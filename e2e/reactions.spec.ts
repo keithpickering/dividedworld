@@ -1,8 +1,136 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-/* The reaction picker on a phone: a sheet above the HUD, the width of the screen, with the page not scrolling sideways. */
+/* The picker on post #42 of the boards fixture, in the whole app: the post stands near the window's middle, so its room is short and the picker scrolls. */
+async function openOnBoards(page: Page, textSize = 100) {
+  await page.goto('/?fixture=boards&moment=03-react');
+  await page.locator('#post-42').waitFor();
+  /* The fixture has no account to set it on, so the text's size is set where the setting puts it (engine/ui/appearance.ts). */
+  await page.evaluate((t) => { document.documentElement.setAttribute('data-kb-text-size', String(t)); }, textSize);
+  await page.locator('#post-42').getByRole('button', { name: 'React', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: /^React to / });
+  await expect(picker).toHaveAttribute('data-kb-place', /./u);
+  const tip = page.getByRole('button', { name: 'Got it' });
+  if (await tip.count()) await tip.click();
+  await expect(tip).toHaveCount(0);
+  return picker;
+}
+
+/*
+ * What stands wrong with the focused kind, or nothing: it must lie whole under the stuck title row and, while more lies below, over the fade at
+ * the scroller's foot (engine/ui/glass/shell.css, whose height is the scroller's `scroll-padding-bottom`).
+ */
+const covered = (kind: Element) => {
+  const scroller = kind.closest<HTMLElement>('.kb-glass-dialog-scroll')!;
+  const [k, s, bar] = [kind.getBoundingClientRect(), scroller.getBoundingClientRect(), scroller.querySelector('.kb-glass-dialog-bar')!.getBoundingClientRect()];
+  const fade = scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1 ? parseFloat(getComputedStyle(scroller).scrollPaddingBottom) : 0;
+  const name = kind.getAttribute('data-kb-reaction');
+  if (k.top < Math.max(bar.bottom, s.top) - 0.5) return `${name} under the title row by ${Math.max(bar.bottom, s.top) - k.top}px`;
+  if (k.bottom > s.bottom - fade + 0.5) return `${name} under the fade by ${k.bottom - (s.bottom - fade)}px`;
+  return null;
+};
+
+/* What each drawn key and word of the hints keeps from the dialog's bottom left cut, past the cut and its clearance (glass/shell.css's rule: from the side plus from the foot). */
+const fromCut = (dialog: Element) => {
+  const box = dialog.getBoundingClientRect();
+  const cs = getComputedStyle(dialog);
+  const need = parseFloat(cs.getPropertyValue('--kb-cut')) + parseFloat(cs.getPropertyValue('--kb-dialog-chamfer-clear'));
+  return Math.min(...[...dialog.querySelectorAll('.kb-key, .kb-control-hint-label')].map((e) => {
+    const r = e.getBoundingClientRect();
+    return (r.left - box.left) + (box.bottom - r.bottom) - need;
+  }));
+};
+
+for (const viewport of [{ width: 900, height: 1200 }, { width: 1440, height: 900 }]) {
+  test.describe(`the control hints at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ viewport });
+
+    test('stand at the foot, outside what scrolls, whole in view at the top and mid-scroll, clear of the cut', async ({ page }) => {
+      const picker = await openOnBoards(page);
+      const hints = picker.locator('.kb-control-hints');
+      await expect(hints).toHaveCount(1);
+      const scroller = picker.locator('.kb-glass-dialog-scroll');
+      for (const share of [0, 0.5]) {
+        await scroller.evaluate((el, at) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * at; }, share);
+        const at = await hints.evaluate((el) => {
+          const dialog = el.closest('.kb-glass-dialog')!;
+          const [h, d, s] = [el.getBoundingClientRect(), dialog.getBoundingClientRect(), dialog.querySelector('.kb-glass-dialog-scroll')!.getBoundingClientRect()];
+          const hit = [...el.querySelectorAll('.kb-key')].every((k) => {
+            const r = k.getBoundingClientRect();
+            return k.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+          });
+          return { underScroll: h.top >= s.bottom - 0.5, inBox: h.bottom <= d.bottom && h.bottom <= window.innerHeight, hit };
+        });
+        expect(at, `scrolled ${share}`).toEqual({ underScroll: true, inBox: true, hit: true });
+        expect(await picker.evaluate(fromCut), `scrolled ${share}`).toBeGreaterThanOrEqual(-0.5);
+      }
+    });
+
+    test('every kind reached by the arrows stands whole between the title row and the fade', async ({ page }) => {
+      const picker = await openOnBoards(page);
+      const found: string[] = [];
+      const reached = new Set<string>();
+      const look = async () => {
+        const kind = picker.locator('.kb-picker-kind:focus');
+        reached.add((await kind.getAttribute('data-kb-reaction'))!);
+        const wrong = await kind.evaluate(covered);
+        if (wrong) found.push(wrong);
+      };
+      await picker.locator('.kb-picker-kind').first().focus();
+      /* A serpentine over the grid, down and up every column. */
+      for (let column = 0; column < 4; column++) {
+        for (let i = 0; i < 4; i++) {
+          await look();
+          if (i < 3) await page.keyboard.press(column % 2 === 0 ? 'ArrowDown' : 'ArrowUp');
+        }
+        await page.keyboard.press('ArrowRight');
+      }
+      expect(reached.size).toBe(await picker.locator('.kb-picker-kind').count());
+      expect(found).toEqual([]);
+    });
+  });
+}
+
+/* The menu opens with its first reaction focused: larger text and a short window put it far down the menu, and it is brought into view (#2692). */
+test.describe('the focused reaction as the menu opens', () => {
+  for (const [width, height, textSize] of [[1280, 720, 150], [1440, 700, 150], [1920, 1080, 200], [390, 664, 200], [1440, 600, 100], [1440, 600, 150], [768, 600, 150]] as const) {
+    test(`${width}×${height}, text ${textSize}%: it stands whole between the title row and the fade`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const picker = await openOnBoards(page, textSize);
+      const kind = picker.locator('.kb-picker-kind:focus');
+      await expect(kind).toHaveCount(1);
+      await expect.poll(() => kind.evaluate(covered)).toBeNull();
+    });
+  }
+});
+
+/* A phone held sideways has room for barely a title and a row: there the hints give their room back to the reactions (#2689 is the room itself). */
+test.describe('a very short room', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  test('the control hints take no room from the reactions', async ({ page }) => {
+    const picker = await openOnBoards(page);
+    const scroller = picker.locator('.kb-glass-dialog-scroll');
+    const height = () => scroller.evaluate((el) => el.clientHeight);
+    const before = await height();
+    await page.keyboard.press('ArrowRight');
+    await expect(picker.locator('.kb-control-hints')).toHaveCount(1);
+    await expect(picker).toHaveAttribute('data-kb-foot', 'yield');
+    expect(await height()).toBe(before);
+    /* Its plain line is still there to be read. */
+    await expect(picker).toContainText('Arrow keys: Move. Enter: React.');
+  });
+});
+
+/* Whether an element of the picker lies whole in the part of the picker that scrolls (the frame's scroller), as it is scrolled now. */
+const wholeInScroll = (el: Element) => {
+  const [r, s] = [el.getBoundingClientRect(), el.closest('.kb-glass-dialog-scroll')!.getBoundingClientRect()];
+  return r.width > 0 && r.top >= s.top - 1 && r.bottom <= s.bottom + 1 && r.left >= s.left - 1 && r.right <= s.right + 1;
+};
+
+/* The reaction picker on a phone: a sheet above the HUD, the width of the screen, with the page not scrolling sideways. A touch device, which has no
+ * keyboard, so it has no control hint (engine/ui/glass/ControlHints.tsx). */
 test.describe('a phone', () => {
-  test.use({ viewport: { width: 320, height: 640 } });
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
 
   test('the picker opens as a sheet above the HUD, with no horizontal scroll at 320px wide', async ({ page }) => {
     await page.goto('/b/general');
@@ -13,6 +141,8 @@ test.describe('a phone', () => {
     await post.getByRole('button', { name: 'React' }).click();
     const picker = page.getByRole('dialog', { name: /^React to / });
     await expect(picker).toBeVisible();
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    await expect(picker.locator('.kb-control-hints')).toHaveCount(0);
     const hud = page.getByRole('region', { name: 'Game HUD' });
     await expect(hud).toBeVisible();
     /* The sheet slides in; wait for it to settle before measuring. */
@@ -117,6 +247,46 @@ test.describe('a wide window', () => {
     else expect(p.y + p.height).toBeLessThan(row.y);
     expect(p.y + p.height).toBeLessThanOrEqual(h.y + 1);
     expect(p.x + p.width).toBeLessThanOrEqual(1441);
+    /* The control hints stand at its foot, once, under what the picker scrolls. */
+    const hints = picker.locator('.kb-control-hints');
+    await expect(hints).toHaveCount(1);
+    await expect(hints).toContainText('Arrow keys: Move. Enter: React.');
+    await expect(hints).toBeInViewport({ ratio: 1 });
+    /* The word on the Enter key has even room at both sides of the wide part, right of the notch (the key's left fifth). The word's box ends in one letter space. */
+    const room = await picker.locator('.kb-key-enter').evaluate((key) => {
+      const word = key.querySelector('.kb-key-word')!;
+      const [k, w] = [key.getBoundingClientRect(), word.getBoundingClientRect()];
+      return { left: w.left - (k.left + 0.2 * k.width), right: k.right - (w.right - parseFloat(getComputedStyle(word).letterSpacing)) };
+    });
+    expect(Math.abs(room.left - room.right), JSON.stringify(room)).toBeLessThanOrEqual(1);
+    expect(room.right, JSON.stringify(room)).toBeGreaterThanOrEqual(5);
+  });
+});
+
+/* A tablet with a keyboard is found by its use: no hint until an arrow key, and then the taller picker still holds the focused kind in view. */
+test.describe('a touch device with a keyboard', () => {
+  test.use({ viewport: { width: 768, height: 600 }, hasTouch: true, isMobile: true });
+
+  test('the first arrow press brings the control hints, and the focused kind stays in view', async ({ page }) => {
+    await page.goto('/b/general');
+    await page.getByRole('link', { name: 'Who keeps reacting with a thumbs up?', exact: true }).click();
+    await page.locator('#post-3').getByRole('button', { name: 'React' }).click();
+    const picker = page.getByRole('dialog', { name: /^React to / });
+    await expect(picker).toBeVisible();
+    /* End takes focus to the last kind without an arrow, so the arrow that follows is the first. */
+    await picker.locator('.kb-picker-kind').first().focus();
+    await page.keyboard.press('End');
+    await expect(picker.locator('.kb-control-hints')).toHaveCount(0);
+    await page.keyboard.press('ArrowLeft');
+    await expect(picker.locator('.kb-control-hints')).toHaveCount(1);
+    await expect(picker.locator('.kb-picker-kind').last()).not.toBeFocused();
+    /* The picker is taller for them, and is placed for its new height: still inside the window and over the HUD. */
+    await expect.poll(async () => {
+      const [p, h] = [await picker.boundingBox(), await page.getByRole('region', { name: 'Game HUD' }).boundingBox()];
+      return p !== null && h !== null && p.y >= -1 && p.y + p.height <= h.y + 1;
+    }).toBe(true);
+    await expect.poll(() => picker.locator('.kb-picker-kind:focus').evaluate(wholeInScroll)).toBe(true);
+    await expect.poll(() => picker.locator('.kb-picker-kind:focus').evaluate(covered)).toBeNull();
   });
 });
 
@@ -163,5 +333,51 @@ test.describe('a reaction press is held before it is sent', () => {
     /* `force` only because Playwright holds an aria-disabled control not enabled; a person's click reaches it and opens the tooltip. */
     await same.click({ force: true });
     await expect(page.getByRole('tooltip')).toContainText("Reactions can't be taken back.");
+  });
+});
+
+/* A native button clicks on every repeat of a held Enter: Playwright's `down` on a key already down is that repeat, and Chromium clicks for it as it does for a person's. */
+test.describe('a held Enter in the picker', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  const repeat = async (page: Page, times: number) => { for (let i = 0; i < times; i++) await page.keyboard.down('Enter'); };
+
+  test('the Enter that opens the picker leaves no reaction while it is held, and does not toggle a pending one', async ({ page }) => {
+    const picker = await openOnBoards(page);
+    await page.keyboard.press('Escape');
+    await expect(picker).toHaveCount(0);
+    const pending = page.locator('#post-42 .kb-reaction[data-kb-pending]');
+    const react = page.locator('#post-42').getByRole('button', { name: 'React', exact: true });
+
+    /* Opened by the Enter, which stays down: the first kind has focus, and an even and an odd count of repeats leave it alone. */
+    await react.focus();
+    await page.keyboard.down('Enter');
+    const first = picker.locator('.kb-picker-kind').first();
+    await expect(first).toBeFocused();
+    for (const times of [1, 4]) {
+      await repeat(page, times);
+      await expect(picker).toBeVisible();
+      await expect(first).toBeFocused();
+      await expect(pending).toHaveCount(0);
+    }
+
+    /* Let go and pressed again, it reacts. */
+    await page.keyboard.up('Enter');
+    await page.keyboard.press('Enter');
+    await expect(picker).toHaveCount(0);
+    await expect(pending).toHaveCount(1);
+
+    /* On the pending kind, the held Enter that opened the picker undoes nothing; a fresh one undoes it once, however long it is held. */
+    await react.focus();
+    await page.keyboard.down('Enter');
+    await expect(first).toBeFocused();
+    await repeat(page, 3);
+    await expect(first).toHaveAttribute('data-kb-pending', '');
+    await page.keyboard.up('Enter');
+    await page.keyboard.down('Enter');
+    await expect(first).not.toHaveAttribute('data-kb-pending');
+    await repeat(page, 3);
+    await expect(picker).toBeVisible();
+    await expect(pending).toHaveCount(0);
+    await page.keyboard.up('Enter');
   });
 });

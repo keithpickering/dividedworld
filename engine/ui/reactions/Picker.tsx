@@ -2,8 +2,9 @@
  * The reaction picker: a 2x2 grid shaped like the circumplex (excited at the top, negative on the
  * left), each quadrant a group of its emoji, as the React board draws it
  * (docs/research/2026-10-29-two-worlds/03-react.html): a glass overlay (engine/ui/glass/Overlay.tsx)
- * on the `react` smoke, named for the post it reacts to, with the count in its bar and the hint at
- * its foot. Each quadrant wears the class the instance gives it (`InstanceUi.quadrantClasses`): its
+ * on the `react` smoke, named for the post it reacts to, with the count in its bar and, while a
+ * reaction is left, the control hints at its foot, under the reactions and staying while those scroll (the overlay's `foot`): the arrows Move
+ * and Enter React, drawn as keys (engine/ui/glass/ControlHints.tsx says when they show). Each quadrant wears the class the instance gives it (`InstanceUi.quadrantClasses`): its
  * tint, and its label in the class's large text.
  *
  * Each quadrant is laid by `layQuadrant` (./layout.ts) from its instance kinds and its live card kinds: `columns`,
@@ -12,7 +13,8 @@
  * tiles are drawn at the boxes `boxes` gives them. A retired kind is not offered (`offeredReactions`).
  *
  * One tab stop; the arrow keys call `step` over those boxes, so they move as the grid looks, into the quadrant
- * beside, above or below (the card kinds are reached like any kind), Home and End to the first and last. Where the window has the popover's room (its
+ * beside, above or below (the card kinds are reached like any kind), Home and End to the first and last. A held Enter
+ * presses a kind once at most: its repeats do nothing until the key has been let go. Where the window has the popover's room (its
  * 540px with the phone's 16px gutters) the picker opens by its post; in a narrower window (a phone)
  * it is a sheet above the HUD. The overlay holds focus and Tab, closes on Esc, Close or a
  * press on the dimmed page, and returns focus to React; a choice made closes it at once (it starts the row's grace, which sends nothing yet).
@@ -29,7 +31,7 @@ import { Overlay, type Placed } from '../glass/Overlay.tsx';
 import { useTip } from '../tips/Tips.tsx';
 import { CANT_TAKE_BACK, localName, readable } from './Reactions.tsx';
 import { EmojiText, useSecrets } from '../emoji/SecretEmoji.tsx';
-import { Tooltip } from '../glass/index.ts';
+import { ControlHints, Tooltip, type ControlHint } from '../glass/index.ts';
 import type { LocalKind } from '../cards/plays.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { boxes, layQuadrant, quadrantWidth, step, type Box, type QuadrantLayout } from './layout.ts';
@@ -40,6 +42,8 @@ const GRID: readonly Quadrant[] = ['excitedNegative', 'excitedPositive', 'boredN
 export const POPOVER_WIDTH = 540;
 /** The room the popover needs: its width with the phone's 16px gutters either side. */
 export const POPOVER_ROOM = POPOVER_WIDTH + 2 * 16;
+/** What the keys do here (the grid's `onKey`, and a button's own Enter). */
+const HINTS: readonly ControlHint[] = [{ keys: ['arrows'], label: 'Move' }, { keys: ['enter'], label: 'React' }];
 
 /** The smallest whole number of equal tracks along one axis that every fraction in `values` lands on (a box's edge, as a share of the quadrant). The loop ends: every value is a ratio of the layout's own small counts. */
 function tracks(values: readonly number[]): number {
@@ -134,10 +138,12 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
   /* The grid tip (tips/store.ts): the first time a picker opens, over it, with the grid in the cut-out; the layer is already open, and the store lets a tip about the open layer's own contents through. */
   useTip('grid', grid, { when: left > 0 });
 
-  const move = (e: KeyboardEvent) => {
+  const onKey = (e: KeyboardEvent) => {
     const all = buttons();
     const at = all.indexOf(document.activeElement as HTMLButtonElement);
     if (all.length === 0 || at < 0) return;
+    /* A native button clicks on every Enter keydown, so a held one (the Enter that opened the picker, above all) would press the kind again at each repeat. Prevented, the repeat makes no click; the next Enter after the key is let go does. */
+    if (e.key === 'Enter' && e.repeat) { e.preventDefault(); return; }
     let to: number | null = null;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'ArrowDown' || e.key === 'ArrowUp') to = step(boxes(layouts).flat(), at, e.key) ?? at;
     else if (e.key === 'Home') to = 0;
@@ -193,10 +199,11 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
       title={<span>React</span>} label={`React to ${subject}`} surface="react" className="kb-picker" sounds="pane"
       describedBy={describedId} anchor={anchor} sheetBelow={POPOVER_ROOM} onPlace={setPlaced} onClose={() => onClose(true)}
       aside={<span id={countId} className="kb-picker-left" role="status">{left} of {cap} left</span>}
+      foot={left > 0 ? <ControlHints hints={HINTS} /> : undefined}
     >
       {/* What the dialog is described by: the count, and the mask the reaction goes out under (the HUD's, which the overlay dims). */}
       <span id={describedId} hidden>{left} of {cap} left{as ? `, reacting as ${as.name}` : ''}</span>
-      <div className="kb-picker-body" onKeyDown={move}>
+      <div className="kb-picker-body" onKeyDown={onKey}>
         {left === 0 && <p className="kb-picker-none">You have left all {cap} of your reactions on this post. You cannot leave another.</p>}
         {left > 0 && (
           <div className="kb-picker-field">
@@ -245,7 +252,6 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
           </div>
         )}
         {refusal && <RefusalLine className="kb-notice kb-picker-refusal" data-kb-tone="refusal">{refusal}</RefusalLine>}
-        {left > 0 && <p className="kb-picker-hint">Arrow keys move, Enter reacts. Outlined: yours.</p>}
       </div>
       {/* Mounted from the first press on, so its exit plays when it closes, and keyed by the last kind pressed (see Reactions.tsx). */}
       {tipKind !== null && <Tooltip key={tipKind} anchor={tipAt} open={tipOpen} onClose={() => setTipOpen(false)} restart={tipRestart}>{CANT_TAKE_BACK}</Tooltip>}

@@ -242,7 +242,7 @@ describe('the chips', () => {
       expect(rowStatus().textContent).not.toMatch(/Reacted with/u);
     });
 
-    test('a second kind pressed while the first is in flight is held, not dropped: it is sent after it, and the row is busy meanwhile', async () => {
+    test('two kinds pressed together are both sent when their grace ends, neither waiting for the other, and the row is busy until both have answered', async () => {
       const w = world();
       const v = show(w, w.theirs, w.spritey);
       const fan = w.fake.seed.account('fan');
@@ -258,7 +258,7 @@ describe('the chips', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Tea, 1. React as Mrs. Hooligan' }));
       expect(react).not.toHaveBeenCalled();
       await afterGrace();
-      expect(react).toHaveBeenCalledTimes(1);
+      expect(react).toHaveBeenCalledTimes(2);
       expect(screen.getByRole('list', { name: 'Reactions' }).closest('.kb-reactions')).toHaveAttribute('aria-busy', 'true');
       release();
       await waitFor(() => expect(screen.getByRole('button', { name: 'Fire, 2, including yours, can\'t be taken back' })).toBeInTheDocument());
@@ -586,6 +586,13 @@ describe('the picker', () => {
       expect(await press('ArrowLeft', 'ArrowLeft')).toBe('e2');
     });
 
+    test('a held arrow moves once for each repeat', async () => {
+      await openBig();
+      await waitFor(() => expect(on()).toBe('e1'));
+      expect(await press('ArrowRight>3/')).toBe('p2');
+      expect(await press('ArrowDown>3/')).toBe('c4');
+    });
+
     test('Up and Down go along a column of the whole grid, across into the quadrant below and above', async () => {
       await openBig();
       await waitFor(() => expect(on()).toBe('e1'));
@@ -795,9 +802,9 @@ describe('from the Task 6 quality review', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  test('sends one reaction at a time: a kind chosen while another is in flight waits for it, and is not dropped', async () => {
+  test('a kind chosen while another is in flight is sent when its own grace ends, and both land', async () => {
     const w = world();
-    showAround(w);
+    const v = showAround(w);
     const gate = held(w);
     const p = await open();
     await userEvent.click(p.getByRole('button', { name: 'Fire, Hype' }));
@@ -806,10 +813,10 @@ describe('from the Task 6 quality review', () => {
     const again = await open();
     await userEvent.click(again.getByRole('button', { name: 'Tea, Calm' }));
     await afterGrace();
-    /* Fire is still in flight: Tea is on the queue behind it. */
-    expect(gate.react).toHaveBeenCalledTimes(1);
+    /* Fire is still in flight, and Tea does not wait for it. */
+    expect(gate.react).toHaveBeenCalledTimes(2);
     gate.release();
-    await waitFor(() => expect(gate.react).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(v.mine.get(w.theirs).map((r) => r.kind).sort()).toEqual(['fire', 'tea']));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -989,7 +996,7 @@ describe('in the glass', () => {
     expect(screen.getByRole('button', { name: 'React' })).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('says the board\'s words: its heading, the count in its bar, the two axes and the hint', async () => {
+  test('says the board\'s words: its heading, the count in its bar, the two axes and the line the control hints read out', async () => {
     const w = world();
     show(w, w.theirs, w.spritey);
     const p = await open();
@@ -998,7 +1005,7 @@ describe('in the glass', () => {
     expect(leftStatus(p)).toHaveTextContent(/^3 of 3 left$/u);
     expect(p.getByText('Excited')).toBeInTheDocument();
     expect(p.getByText('Low-key')).toBeInTheDocument();
-    expect(p.getByText('Arrow keys move, Enter reacts. Outlined: yours.')).toBeInTheDocument();
+    expect(p.getByText('Arrow keys: Move. Enter: React.')).toBeInTheDocument();
   });
 
   test('names each group by its visible label, and the player\'s own kind as theirs', async () => {
@@ -2109,6 +2116,67 @@ describe('the can\'t-be-taken-back tooltip', () => {
       await wait(REACTION_GRACE_MS * 2);
       expect(react).not.toHaveBeenCalled();
     });
+  });
+});
+
+/* A native button clicks on every Enter keydown, the repeats of a held key included (user-event's `>n` holds the key for n keydowns, the later ones marked `repeat`). */
+describe('a held Enter in the picker', () => {
+  /** The row of another player's post with fire already sent and tea pending, React focused. */
+  async function row() {
+    const w = world();
+    const v = show(w, w.theirs, w.spritey);
+    act(() => {
+      v.mine.add({ act: w.theirs, kind: 'fire', character: w.pipe });
+      v.mine.hold({ act: w.theirs, kind: 'tea', character: w.hooligan, due: Date.now() + REACTION_GRACE_MS });
+    });
+    const react = await screen.findByRole('button', { name: 'React' });
+    react.focus();
+    const pending = () => v.mine.pending(w.theirs).map((x) => x.kind);
+    return { pending };
+  }
+
+  test('the Enter that opens the picker, still held, leaves no reaction; let go and pressed again, it does', async () => {
+    const { pending } = await row();
+    await userEvent.keyboard('{Enter>6/}');
+    expect(within(picker()).getByRole('button', { name: 'Tomato, Heat' })).toHaveFocus();
+    expect(pending()).toEqual(['tea']);
+    await userEvent.keyboard('{Enter}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(pending()).toEqual(['tea', 'tomato']);
+  });
+
+  test('a pending kind is undone by the first Enter and not by its repeats, and the repeats leave nothing in its place', async () => {
+    const { pending } = await row();
+    await userEvent.keyboard('{Enter}');
+    const tea = within(picker()).getByRole('button', { name: /^Tea, Calm/u });
+    tea.focus();
+    await userEvent.keyboard('{Enter>6/}');
+    expect(pending()).toEqual([]);
+    expect(picker()).toBeInTheDocument();
+  });
+
+  test('a sent kind\'s tooltip opens at the first Enter, and its repeats do not restart its 3 seconds', async () => {
+    await row();
+    await userEvent.keyboard('{Enter}');
+    within(picker()).getByRole('button', { name: 'Fire, Hype, your reaction' }).focus();
+    await userEvent.keyboard('{Enter>}');
+    expect(screen.getByRole('tooltip')).toHaveTextContent(CANT_TAKE_BACK);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    /* The repeat as a browser gives it: the keydown, then the click unless the keydown was prevented. */
+    const own = document.activeElement!;
+    if (fireEvent.keyDown(own, { key: 'Enter', repeat: true })) fireEvent.click(own);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  test('Space and a click with no key are as they were', async () => {
+    const { pending } = await row();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(within(picker()).getByRole('button', { name: 'Tomato, Heat' })).toHaveFocus());
+    fireEvent.click(within(picker()).getByRole('button', { name: /^Tea, Calm/u }));
+    expect(pending()).toEqual([]);
+    await userEvent.keyboard('[Space]');
+    expect(pending()).toEqual(['tomato']);
   });
 });
 

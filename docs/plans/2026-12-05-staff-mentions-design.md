@@ -101,6 +101,8 @@ Everything is the engine's. Divided World spreads `DEFAULT_STRENGTHS` into its s
   engine uses `MENTIONED_STRENGTH`, 8. `DEFAULT_STRENGTHS` does not yet include it, so Divided World's seed does not
   write it. The SQL (the signal, the resolver, the alerts) ships here.
 - **Release 2.** `DEFAULT_STRENGTHS` gains `mentioned: 8`, the key becomes required, and the fallback goes.
+  **Dropped 2026-12-27, by the owner's decision; never built.** The key stays optional and the fallback stays. The
+  plan's Task 5 says why.
 
 ## 6. Open
 

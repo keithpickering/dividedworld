@@ -4,8 +4,13 @@
  * engine/ui/reactions/Picker.board.stories.tsx, on the boards fixture's `03-react` moment, opened
  * through the end-to-end build's story route and pressed open as the player opens it. The glass
  * plan's section 7 lists what is compared, all in full: the dialog by its name, its heading and its
- * count, the four quadrants' groups, each emoji's button by its name, and the hint; the two axes'
- * words and Groan's label are compared too.
+ * count, the four quadrants' groups and each emoji's button by its name; the two axes' words and
+ * Groan's label are compared too. The board's hint, a line of prose at the picker's foot, is not
+ * compared: the build draws the controls there as keys, at
+ * the frame's foot under what scrolls
+ * (docs/plans/2026-12-26-control-hints-design.md), shown unless the device's main pointer is a
+ * finger, and the picker's own size is held by the room above the board's foot, so the keys do not
+ * move it.
  *
  * The picker opens by its post's reactions row (Overlay.tsx's anchor), and the post under it is the
  * board's drawing on one side and the thread's own article on the other (the app's postbit column,
@@ -62,7 +67,7 @@ const KINDS: readonly (readonly [name: string, quadrant: string, group: string, 
 ];
 
 /**
- * The shared dialog frame's title row holds Close (engine/ui/glass/Frame.tsx), where the board's picker holds it at the foot beside the hint:
+ * The shared dialog frame's title row holds Close (engine/ui/glass/Frame.tsx), where the board's picker holds it at the foot:
  * the row is Close's 52px tall under the frame's top, so everything under it stands about 24px lower (LOWER, held within the match's
  * tolerance), the picker is 16px taller (PICKER_TALLER: it fills the room above the board's foot, so a bar's clearance does not change its height), and the count stands
  * beside Close, which the board's does not (COUNT_LEFT, from the board's right edge to Close's left). The frame's other departures from the
@@ -100,7 +105,7 @@ const GRACE_REACH_ROOM = 13.8;
 /**
  * The 4 by 4 (docs/plans/2026-12-15-reaction-grid-design.md, its tiles stretched by docs/plans/2026-12-16-picker-stretch-design.md): a quadrant holds its four kinds in two rows
  * of at least 58px, 4px apart, where the board's holds one row of four, so each quadrant is 42px taller than the board's 134px (its rows are one height, the fuller one's), and what stands under a row of quadrants stands
- * that much lower: the bottom quadrants by one quadrant's growth, GRID_Y (less 2px, which the board's own 134px row had of slack in the scale's measure), Low-key, the hint and
+ * that much lower: the bottom quadrants by one quadrant's growth, GRID_Y (less 2px, which the board's own 134px row had of slack in the scale's measure), Low-key and
  * the bottom labels (which stand at their quadrant's foot) by two of them (the same slack, and 4px for the label's own line: SCALES below holds each sum).
  */
 const GRID_Y = 42;
@@ -110,7 +115,7 @@ const GRID_Y = 42;
  * is the `subhead` role, 26px where the board draws 30 (the line is 4px shorter and 10.17px narrower, and stands 2px lower on Close's middle line), and the count's tracking is
  * the `label` step, 0.09em (1.89px at 21px) where it was 2px, so it stands 1.2px nearer its right edge. The field's top margin is the `s` step (12px where it was 10) and its room for
  * the axis words the `xl` step (32px where it was 28), so Excited stands 2px lower and the quadrants 6px; each quadrant's padding is the `s` step (12px where it was 10), which
- * puts its kinds 2px further in and, with the row gap now `xs` (8px where it was 6), the second row of quadrants 2px lower still and Low-key and the hint 12px lower in all
+ * puts its kinds 2px further in and, with the row gap now `xs` (8px where it was 6), the second row of quadrants 2px lower still and Low-key 12px lower in all
  * (6 for the field, 4 for the two quadrant paddings of a row each and 2 for the gap); the right column stands 1px further left of where its wider gap and 2px of padding would put it, since the columns share what is left.
  */
 const SCALES: Readonly<Record<string, { x?: number; y?: number; width?: number; height?: number }>> = {
@@ -123,7 +128,6 @@ const SCALES: Readonly<Record<string, { x?: number; y?: number; width?: number; 
   groan: { y: 8 + GRID_Y - 2, width: -1, height: GRID_Y },
   'groan-label': { x: 2, y: 6 + GRID_Y * 2 - 4, width: -5 },
   calm: { x: 1, y: 8 + GRID_Y - 2, width: -1, height: GRID_Y },
-  hint: { y: 12 + GRID_Y * 2 - 2 },
 };
 const scaled = (l: Landmark): Landmark => {
   const m = SCALES[l.id];
@@ -157,7 +161,6 @@ const manifest: BoardManifest = {
     { id: 'calm', role: 'group', name: 'Calm', within: 'picker', origin: 'picker', type: false, buildShift: { y: LOWER } },
     ...buttons,
     { id: 'kind-tea', role: 'button', name: 'Tea, your reaction', buildName: 'Folded hands, Calm, your reaction', within: 'calm', box: 'none', type: false },
-    { id: 'hint', role: 'text', name: 'Arrow keys move, Enter reacts. Outlined: yours.', within: 'picker', origin: 'picker', buildShift: { y: LOWER } },
   ] satisfies Landmark[]).map(scaled),
 };
 
