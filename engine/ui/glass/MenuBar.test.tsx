@@ -163,7 +163,7 @@ describe('the menu bar, continued', () => {
     renderInWorld(<MenuBar />, { path: '/log', seed: signedIn });
     expect(await within(bar()).findByRole('link', { name: 'My log' })).toHaveAttribute('aria-current', 'page');
   });
-  test('signed out, the bar holds Back to the board alone: its pages need an account', async () => {
+  test('signed out, the bar holds Back to the board alone: its tabs are a player\'s', async () => {
     renderInWorld(<MenuBar />, { path: '/sign-in' });
     await act(async () => {});
     expect(tabs()).toEqual(['Back to the board']);

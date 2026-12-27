@@ -24,15 +24,6 @@
   margin-top: var(--kb-glass-space-xl);
 }
 
-.kb-guide-empty {
-  max-width: 680px;
-  margin: var(--kb-glass-space-xl) 0 0;
-  font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-regular);
-  line-height: var(--kb-glass-leading-open);
-  color: var(--kb-glass-text);
-}
-
 /* ---- the contents ---- */
 
 /*

@@ -11,14 +11,6 @@
   padding-top: var(--kb-glass-space-xl);
 }
 
-.kb-cb-empty {
-  max-width: 680px;
-  margin: var(--kb-glass-space-xl) 0 0;
-  font-size: var(--kb-glass-type-body-size);
-  line-height: var(--kb-glass-leading-open);
-  color: var(--kb-glass-text);
-}
-
 /* ---- the finder ---- */
 
 .kb-cb-finder {

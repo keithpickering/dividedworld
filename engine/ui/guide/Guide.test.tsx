@@ -14,7 +14,7 @@ import type { Instance } from '../../rules/types.ts';
 import type { ScreenSettings } from '../data/api.ts';
 import { buildWorld, renderIn, renderInWorld, testInstance } from '../test-world.tsx';
 import type { ClassLook, GuideUi } from '../types.ts';
-import { Guide, GuideScreen } from './Guide.tsx';
+import { Guide } from './Guide.tsx';
 import { KayfaProvider, useKayfa } from '../context.tsx';
 
 beforeEach(() => { localStorage.clear(); });
@@ -380,24 +380,24 @@ describe('the cards marker', () => {
 });
 
 describe('the page at /guide', () => {
-  test('signed out, it is the board\'s sign-in prompt and no guide, as the Updates page is', async () => {
+  test('signed out, it is the guide, with its contents and no sign-in prompt', async () => {
     const fake = buildWorld(undefined, instance);
-    renderIn(fake, <GuideScreen />, { path: '/guide', instance, guide: guide('## One\n\nSecret text.') });
-    expect(await screen.findByText(/The board is for players\./u)).toBeInTheDocument();
-    expect(screen.queryByText('Secret text.')).toBeNull();
-    expect(screen.queryByRole('navigation', { name: 'Guide contents' })).toBeNull();
+    renderIn(fake, <Guide />, { path: '/guide', instance, guide: guide('## One\n\nThe words.') });
+    expect(await screen.findByText('The words.')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Guide contents' })).toBeInTheDocument();
+    expect(screen.queryByText(/The board is for players\./u)).toBeNull();
   });
   test('signed out, the title is the page\'s own, not the last page\'s', async () => {
     document.title = 'Some other page - Test';
     const fake = buildWorld(undefined, instance);
-    renderIn(fake, <GuideScreen />, { path: '/guide', instance, guide: guide('## One\n\nSecret text.') });
-    await screen.findByText(/The board is for players\./u);
+    renderIn(fake, <Guide />, { path: '/guide', instance, guide: guide('## One\n\nThe words.') });
+    await screen.findByText('The words.');
     expect(document.title).toBe('Strategy Guide - Test');
   });
   test('signed in, it is the guide', async () => {
     const fake = buildWorld(undefined, instance);
     fake.signInAs(fake.seed.account('me'));
-    renderIn(fake, <GuideScreen />, { path: '/guide', instance, guide: guide('## One\n\nSecret text.') });
+    renderIn(fake, <Guide />, { path: '/guide', instance, guide: guide('## One\n\nSecret text.') });
     expect(await screen.findByText('Secret text.')).toBeInTheDocument();
   });
 });

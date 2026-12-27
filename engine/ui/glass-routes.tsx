@@ -26,7 +26,7 @@ import type { TradingScreen } from './trading/TradingPost.tsx';
 import type { PoundScreen } from './pound/PoundPage.tsx';
 import type { AlertsScreen } from './alerts/Alerts.tsx';
 import type { UpdatesScreen } from './updates/Updates.tsx';
-import type { GuideScreen } from './guide/Guide.tsx';
+import type { Guide } from './guide/Guide.tsx';
 import type { CardBrowser } from './guide/CardBrowser.tsx';
 import type { ContactScreen } from './contact/Contact.tsx';
 import type { ConductScreen } from './conduct/Conduct.tsx';
@@ -65,7 +65,7 @@ export interface GlassScreens {
   readonly pound: GlassScreen<Props<typeof PoundScreen>>;
   readonly alerts: GlassScreen<Props<typeof AlertsScreen>>;
   readonly updates: GlassScreen<Props<typeof UpdatesScreen>>;
-  readonly guide: GlassScreen<Props<typeof GuideScreen>>;
+  readonly guide: GlassScreen<Props<typeof Guide>>;
   readonly cards: GlassScreen<Props<typeof CardBrowser>>;
   readonly contact: GlassScreen<Props<typeof ContactScreen>>;
   readonly conduct: GlassScreen<Props<typeof ConductScreen>>;
