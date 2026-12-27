@@ -62,8 +62,8 @@
  * either would otherwise be a test nobody knew never ran. A pattern that matches no file fails too.
  *
  * Drift and coverage are read after each file, before its clone is dropped (afterFileSql, one psql call), because a dropped clone
- * takes its rows and its statistics with it. The kept tables `play_post` and `post_kinds` must hold what the Acts say
- * (play_post_drift()): read on the clone of the file that wrote the rows, so a drift is named with that file, whether the file
+ * takes its rows and its statistics with it. The kept tables `play_post`, `post_kinds` and `landed` must hold what the Acts say
+ * (play_post_drift(), landed_drift()): read on the clone of the file that wrote the rows, so a drift is named with that file, whether the file
  * committed through an end-to-end run or a race test's dblink. And the function statistics, which say which client reads a
  * test called, a call in a rolled-back transaction included, are summed over every file; the comparison (uncalledReads) runs
  * once on the sum after the last file, since a read one file leaves uncalled is another's to call. A run with a pattern reads
@@ -359,13 +359,17 @@ export async function preloadMissing(url) {
 }
 
 /**
- * The drift check, read on a file's clone after the file: every row the kept tables `play_post` and `post_kinds` hold that
- * the Acts do not say, and every Act they miss (supabase/migrations/0408_play_post.sql and 0409_post_kinds.sql). A trigger that does not
- * run, a write that goes around one and an end nobody added to the table's mirror all show here, whichever file did it. The first rows
- * only: a run that drifts says so, and the full list is one `select * from play_post_drift()` away.
+ * The drift check, read on a file's clone after the file: every row the kept tables `play_post`, `post_kinds` and `landed` hold that
+ * the Acts do not say, and every Act they miss (supabase/migrations/0408_play_post.sql, 0409_post_kinds.sql and 0685_landed.sql). A trigger that does not
+ * run, a write that goes around one and an end nobody added to the table's mirror all show here, whichever file did it. A row of `landed` is named
+ * `landed <what> <ref>`, so the two are told apart. The first rows of each only: a run that drifts says so, and the full list is one
+ * `select * from play_post_drift()` or `landed_drift()` away.
  */
 export const DRIFT_ROWS = 10;
-export const driftSql = `select play, why from play_post_drift() order by play, why limit ${DRIFT_ROWS};`;
+export const driftSql = `select play, why from (
+  (select play::text as play, why from play_post_drift() order by play, why limit ${DRIFT_ROWS})
+  union all
+  (select 'landed ' || what || ' ' || ref, why from landed_drift() order by what, ref, why limit ${DRIFT_ROWS})) d;`;
 
 /**
  * The stable functions in `public` among the client reads, each with the calls the statistics hold (summed over overloads).
@@ -413,10 +417,14 @@ export function sumCalls(perFile) {
   return [...sums].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, calls]) => ({ name, calls }));
 }
 
-/** Why the drift check failed, or null: `rows` are the `{ name: play, calls: why }` pairs parseAfterFile made. Pure, so tools/test-sql-refusal.mjs drives it. */
+/** Why the drift check failed, or null: `rows` are the `{ name: play or `landed what ref`, calls: why }` pairs parseAfterFile made. Pure, so tools/test-sql-refusal.mjs drives it. */
 export function driftFailure(rows) {
-  if (!rows.length) return null;
-  return `play_post or post_kinds differs from the Acts (play_post_drift() names ${rows.length === DRIFT_ROWS ? `at least ${DRIFT_ROWS}` : rows.length} row(s)):\n${rows.map((r) => `${r.name}  ${r.calls}`).join('\n')}`;
+  const said = (what, fn, of) => (of.length ? `${what} differs from the Acts (${fn}() names ${of.length === DRIFT_ROWS ? `at least ${DRIFT_ROWS}` : of.length} row(s)):\n${of.map((r) => `${r.name}  ${r.calls}`).join('\n')}` : null);
+  const failures = [
+    said('play_post or post_kinds', 'play_post_drift', rows.filter((r) => !r.name.startsWith('landed '))),
+    said('landed', 'landed_drift', rows.filter((r) => r.name.startsWith('landed '))),
+  ].filter(Boolean);
+  return failures.length ? failures.join('\n') : null;
 }
 
 /**

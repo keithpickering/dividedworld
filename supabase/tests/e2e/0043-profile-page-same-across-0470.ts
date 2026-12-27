@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { databaseBefore } from './psql-db.ts';
+import { databaseBefore, insideOne } from './psql-db.ts';
 import { makeShapes } from './cold-shapes.ts';
 
 const root = path.resolve(import.meta.dirname, '../../..');
@@ -190,7 +190,7 @@ test('profile_page answers the same document after 0470 as before it, for plain 
     const final = `
       begin;
       ${record('b')}
-      ${old.remaining.join('\n')}
+      ${insideOne(old.remaining)}
       ${record('a')}
       ${compare}
       select 'SAME|' || count(*) filter (where pg_temp.pf_doc('b', g) = pg_temp.pf_doc('a', g)) || '|' || count(*) from generate_series(0, ${n}) g;

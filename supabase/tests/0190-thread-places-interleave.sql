@@ -482,6 +482,8 @@ begin
     alter table thread_departures disable trigger thread_departures_fixed;
     delete from thread_departures where thread in (select id from threads where title like 'Il %');
     alter table thread_departures enable trigger thread_departures_fixed;
+    -- No game write takes a departure or an Act back, so the kept list (0685) is made again by hand.
+    delete from landed l where l.what = 'moved' and not exists (select 1 from thread_departures d where d.act::text = l.ref);
     delete from character_post_counts_base where character in ('7ace0000-0190-4000-8000-0000000000b1', '7ace0000-0190-4000-8000-0000000000b2', '7ace0000-0190-4000-8000-0000000000f1');
     delete from open_moves where move_act in (select a.id from acts a where a.thread in (select id from threads where title like 'Il %') and a.kind = 'move');
     delete from move_dependencies where act in (select a.id from acts a where a.thread in (select id from threads where title like 'Il %'));

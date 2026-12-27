@@ -332,7 +332,9 @@ await prelaunch(Object.values(runs).flat());
   check('poison: a copy that names a kayfabb setting fails the check', copyProblem(sql.replace('and s.setrole = 0', "and s.setrole = 0 and c not like 'kayfabb.client_rpcs=%'")) !== null);
   const parsed = typeof runner.parseAfterFile === 'function' ? runner.parseAfterFile(['drift|p1|why one', 'calls|thread_page|3', '', 'calls|board_page|0']) : null;
   check('the after-file call\'s one result is read as drift rows and function counts', JSON.stringify(parsed) === JSON.stringify({ drift: [{ name: 'p1', calls: 'why one' }], calls: [{ name: 'thread_page', calls: '3' }, { name: 'board_page', calls: '0' }] }), JSON.stringify(parsed));
-  check('afterFileSql asks for both, in one call', /play_post_drift\(\)/.test(runner.afterFileSql ?? '') && /pg_stat_user_functions/.test(runner.afterFileSql ?? ''));
+  check('afterFileSql asks for both, in one call', /play_post_drift\(\)/.test(runner.afterFileSql ?? '') && /landed_drift\(\)/.test(runner.afterFileSql ?? '') && /pg_stat_user_functions/.test(runner.afterFileSql ?? ''));
+  const both = runner.driftFailure?.([{ name: 'p1', calls: 'why one' }, { name: 'landed play p2', calls: 'why two' }]) ?? '';
+  check('a drifted play_post and a drifted landed are told apart', /play_post or post_kinds differs from the Acts[^\n]*\np1  why one\nlanded differs from the Acts[^\n]*\nlanded play p2  why two/.test(both) && !/play_post/.test(runner.driftFailure?.([{ name: 'landed play p2', calls: 'why two' }]) ?? ''), both);
   const sum = typeof runner.sumCalls === 'function' ? runner.sumCalls([[{ name: 'a', calls: '2' }, { name: 'b', calls: '0' }], [{ name: 'a', calls: '1' }, { name: 'c', calls: '0' }]]) : null;
   check('sumCalls adds each name\'s calls over every clone and keeps names that nobody called', JSON.stringify(sum) === JSON.stringify([{ name: 'a', calls: 3 }, { name: 'b', calls: 0 }, { name: 'c', calls: 0 }]), JSON.stringify(sum));
   check('VACUUM_STATEMENT is gone', !('VACUUM_STATEMENT' in runner));
@@ -797,7 +799,7 @@ const full = boundedSuite(runs.full);
 
   /* The real files: every upgrade test is named for its point, and no file replays the migrations on its own. */
   const real = have ? (() => { try { return runner.snapshotPoints(e2eFiles, allMigrations); } catch (e) { return String(e.message); } })() : 'no snapshotPoints';
-  check('the end-to-end files\' names give their points, each of which a migration has', Array.isArray(real) && real.join(',') === '0025,0028,0029,0082,0115,0139,0356,0467,0468,0469,0470,0471,0514,0517,0519,0524,0555', String(real));
+  check('the end-to-end files\' names give their points, each of which a migration has', Array.isArray(real) && real.join(',') === '0025,0028,0029,0082,0115,0139,0356,0467,0468,0469,0470,0471,0514,0517,0519,0524,0555,0685', String(real));
   const replaying = e2eFiles.filter((f) => runner.e2eRefusal?.(fs.readFileSync(path.join('supabase/tests/e2e', f), 'utf8')) != null);
   check('and no end-to-end file replays migrations on its own: the runner refuses none of them', typeof runner.e2eRefusal === 'function' && replaying.length === 0, replaying.join(', '));
 }
