@@ -1,114 +1,116 @@
-# The short ad: script, draft 2
+# The short ad: script, draft 3
 
-Record, written 2026-12-26. A draft for the owner to mark up, for a short ad that tells anybody who misses forums what
-Divided World is. It replaces draft 1, "The ringside ad", which two wrestling commentators narrated and which is in this
-file's git history. Nothing here is filmed, except one test of the zoom.
+Record, written 2026-12-26, redrafted 2026-12-27. For a short ad that tells anybody who misses forums what Divided World is.
+The cold open and every word on the cards are the owner's; the footage, timing and sound are proposed around them for the
+owner to mark up. Drafts 1 (two wrestling commentators) and 2 (explaining cards) are in this file's git history. Nothing
+here is filmed, except two tests of the zoom.
 
-## What the owner settled on 2026-12-26
+## What the owner settled
 
-- Text cards and quick cuts of the board. No narration: it competes with the song, and nobody can listen and read a post
-  at once.
-- It works on mute.
-- It is about people playing characters for a crowd, where the crowd is the other players. Nobody has to know or care
-  about wrestling.
-- The footage carries the jokes. Few of them are in the script.
-- Wide, with zooms and pans. The Effects Deck is filmed so far back that a small screen loses things like Autocorrect.
-- It keeps what the Deck does well: no plot, a variety of real posts, not trying too hard. It adds what the Deck lacks: a
-  word on what you are looking at, the screens outside the board, and the Personality Cores.
+- Text cards and quick cuts, no narration, watchable on mute. The footage carries the jokes.
+- It is about people playing characters for a crowd, where the crowd is the other players. Nobody has to know or care about
+  wrestling.
+- Wide, with zooms and pans, and tighter ones than the first test's 3×.
+- It opens on a nostalgic image of our own, goes straight to absurd adult humor that shows nothing, then into the music.
+- A second line takes a moment to pop in under the first. A blank line in the text is a break for footage. The footage cuts
+  faster toward the end, and the music fades out under the logo.
 
-## The idea
+## Part 1: the desktop (12 seconds, no music)
 
-**Eight plain cards that explain the game, each followed by the thing it just said.** The cards never joke and never sell.
-Read alone, in order, they are the whole pitch:
+A hill, a blue sky, two icons and a huge cursor. It is our own drawing: a new hill, our own folder and our own arrow, no
+Windows logo and no copy of the photograph. Its sky is the blue sky at the top of the end card, so the ad ends under the
+sky it opened on.
 
-> Everyone here is playing a character.\
-> Some of them want to be hated.\
-> The crowd pays them for it.\
-> Everyone buys cards.\
-> And plays them on other people's posts.\
-> The moderators are robots.\
-> They have ideas.\
-> The crowd is playing characters too.\
-> **Divided World** · dw.gripe
-
-The eighth is the one that matters. "The crowd" comes up early as if it were an audience, and comes back at the end as the
-rest of the cast.
-
-## Three rules for the edit
-
-1. **One thing to read at a time.** A card fills the screen alone. Words in a post are never under a card, and a post meant
-   to be read holds still, or pans at reading speed, for as long as its words take (about four words a second).
-2. **Every shot has one subject, and the frame is on it.** The browser window and the HUD are seen whole only when the size
-   of the thing is the point.
-3. **The cards sit still.** White on black, one line, no animation. The game is the thing that moves.
-
-## The shape
-
-66 seconds: eleven parts of 6 s. The song is 160 beats a minute, so a bar is 1.5 s, and every 6 s phrase opens on a crash.
-Each card lands on a crash and holds for one bar, and the footage gets the other three. The song thins out by itself at
-35.5 s and comes back full at 36.0 s, which is where the chair lands.
-
-"Close" is about 2×, where a post's words fill the frame. "Tight" is 3× or more, on one object.
-
-| Time | Card | Picture | Frame |
-|---|---|---|---|
-| 0:00 | *none* | "Left 4 Dead", three posts, three cuts. Spritey: "Did you ever kill a zombie?" | Close |
-| 0:01.5 | | Snuckles: "Only once" | Close |
-| 0:03 | | Spritey: "I killed 99 zombies but a witch ain't one" | Close |
-| **0:06** | **Everyone here is playing a character.** | | |
-| 0:07.5 | | The glass: New Character. A name typed, then a pan along the classes: Face, Heel, Jabroni, Technician. | Wide, pushing to close |
-| 0:10.5 | | Four characters' names and avatars on the board, one a beat. | Tight |
-| **0:12** | **Some of them want to be hated.** | | |
-| 0:13.5 | | Hotel Mario: "OF COURSE YOUR SPRITES LOOK LIKE THIS WITH THOSE STEAMBOAT WILLIE ASS FINGERS" | Close, a slow pan along the line |
-| 0:16.5 | | Tomatoes land under it and the count climbs. | Tight on the count |
-| **0:18** | **The crowd pays them for it.** | | |
-| 0:19.5 | | Hotel Mario's HUD: the ghost fill climbs through the orbs with each tomato. | Tight, panning along the orbs |
-| **0:24** | **Everyone buys cards.** | | |
-| 0:25.5 | | The Vending Machine, its slots going by; BUY pressed. | Close, panning down |
-| 0:27 | | The Booster tears open. | Tight |
-| 0:28.5 | | The last card turns over: the gold HIT. | Tight, pushing in |
-| **0:30** | **And plays them on other people's posts.** | | |
-| 0:31.5 | | Chadluminum: "Big talk from a guy whose girlfriend went to 7 hotels in one night." | Close |
-| 0:34.5 | | Pull back to the whole post. The chair comes in as the song thins. | Wide |
-| 0:36 | | **The chair hits on the crash.** The dent; the chair clatters down. | Punch in to tight |
-| 0:37.5 | | Autocorrect: the author peels the tape, and the words under it come up. The whole peel is about 5 s, since the tape tears if it is pulled faster, so this is its last third, or the peel sped up. | Tight, following the hand |
-| 0:39 | | Whoops! hits the post. | Tight |
-| 0:39.75 | | Graffiti sprays on. | Tight |
-| 0:40.5 | | AdFlock: ads all over a post, one dodging the pointer. | Close |
-| 0:41.25 | | It's Curtains slams shut. | Wide |
-| **0:42** | **The moderators are robots.** | | |
-| 0:43.5 | | FanGaME: the portrait, then down to PERSONALITY CORE and ADMINISTRATOR. | Tight, panning down |
-| 0:45 | | QC-1000 reviews an argument: "Replay Value: high. Nobody has ever finished this thread." | Close |
-| **0:48** | **They have ideas.** | | |
-| 0:49.5 | | The band across a thread: THE BOSS RENAMED THIS BOARD. | Wide |
-| 0:51 | | His moderation log: "Created a board named "World -1"", "Renamed General to Demo Release Countdown Lounge II". | Close, panning down |
-| **0:54** | **The crowd is playing characters too.** | | |
-| 0:55.5 | | "Users browsing this thread", and a row of names we have met. | Tight, panning along |
-| 0:57 | | The HUD: HOTEL MARIO, HEEL, SECRET. The pointer opens Swap Mask. | Tight |
-| 0:58.5 | | It turns over: CHADLUMINUM, FACE, SECRET. | Tight, held |
-| **1:00** | The end card: the coin, **DIVIDED WORLD**, **DW.GRIPE** | "A forum and a fighting game all-in-one." | |
-| 1:06 | | Loops to 0:00. | |
-
-**The one thing it holds back.** Hotel Mario insults a kid at 0:13. Chadluminum answers him at 0:31 and gets hit with a
-chair. At 0:58 they turn out to be the same player. No card points at it. A viewer who misses it has lost nothing, and one
-who catches it has understood the game.
-
-## The song
-
-The picture uses the song's first 60 s and its last 6 s, so it ends where the song does and loops as the song loops. The
-join at 1:00 needs a crossfade of a few thousandths of a second to be free of a click. The game's own sounds (the chair,
-the tear, the tape, the curtain) sit under it and are never needed to follow it.
-
-## The 30-second cut
-
-| Time | From | Song |
+| Film | Picture | Sound |
 |---|---|---|
-| 0:00 | Zombies | 0–6 |
-| 0:06 | Some of them want to be hated | 6–12 |
-| 0:12 | And plays them on other people's posts, all 12 s (its card reworded: "People play cards on each other's posts.") | 30–42 |
-| 0:24 | The end card | 78–84 |
+| 0:00 | The hill and sky, very close. A cursor a third of the frame tall. It moves, and the camera follows a little late, with ease. | A room: a computer's fan, a bird outside. Mouse on a desk. |
+| 0:02 | It arrives by two icons: **DIVIDED WORLD** (the coin) and a folder, **GOON CAVE**. Everything stops, long enough to read both. | The mouse stops. Only the fan. |
+| 0:03.5 | It goes to the folder. It lands. It does not click. | One slide, sure of itself |
+| 0:05 | It hesitates, and moves up over DIVIDED WORLD. It hesitates again. | A short slide. A chair creaks. |
+| 0:06.5 | It drifts back toward GOON CAVE, quivering. The camera leans in. | The mouse rattling very quietly; the fan a little louder |
+| 0:08 | It makes up its mind: one big spirited arc, onto DIVIDED WORLD. | A swoosh, the first sound from a game |
+| 0:09 | Double click. | Two clicks, very close, very dry |
+| 0:09.2 | **The supernova** (below). | |
+| 0:12 | Black, on the song's first crash. | The song |
 
-It loses the robots and the twist. The robots could be a 30-second cut of their own.
+**The supernova, 2.8 seconds.** The icon squashes flat, stretches tall, and bursts. Stars pour out of it in a turning spiral,
+near ones huge and out of focus. The board's six themes go off behind them as rings, each one taking the whole screen from
+the last. The icon has become a solid coin; it spins, comes at the camera, and its dark half fills the frame. That is the cut
+to black, and the first card.
+
+**Its sound** is made, not found: a rubber squash and a stretch that rises; a burst; a run of chiming notes for the stars,
+climbing faster as they spread; one low whoosh and one bright chord for each theme; and a rising note under all of it that
+arrives on the song's first crash. The song measures as G major, so the chimes and the rise are tuned to lead into G. The
+key is a program's estimate, for the owner to confirm.
+
+**The end card's coin and themes are already built** (`instances/divided-world/ui/deck/EndCard.tsx`): a solid coin that spins,
+and the six themes opening over one another. The supernova is that, let off its leash, and the ad begins and ends on the same
+coin.
+
+## Part 2: the song
+
+The song starts at 0:12 of the film. It is 160 beats a minute: a beat is 0.375 s, a bar is 1.5 s, and every 6 s it opens on a
+crash. It thins out by itself at 35.5 s and comes back full at 36.0 s. Every time below is the song's.
+
+The breaks for footage shorten from 4.5 s to 1.5 s as it goes, down to a cut on every beat at 1:01.5. Then the last one holds a
+single shot.
+
+| Song | Card | Footage after it |
+|---|---|---|
+| **0:00** | **Remember forums?** | |
+| 0:01.5 | | Three posts, three cuts. "Did you ever kill a zombie?" / "Only once" / "I killed 99 zombies but a witch ain't one" |
+| **0:06** | **Play a character...** then, a bar later, **...or six** | |
+| 0:09 | | New Character: along the classes, very close (Face, Heel, Jabroni, Technician). Then the Swap Mask list dropping open: six names. |
+| **0:12** | **Perform for Aura** | |
+| 0:13.5 | | Hotel Mario: "OF COURSE YOUR SPRITES LOOK LIKE THIS WITH THOSE STEAMBOAT WILLIE ASS FINGERS". The camera runs along the line. |
+| 0:16.5 | | Straight down to his orbs, filling. |
+| **0:18** | **Earn from Cheers...** then, a bar later, **...or Boos** | |
+| 0:21 | | Hearts and fire landing on one post. Then a tomato, held over Hotel Mario's post by somebody whose own HUD is in the shot: SNUCKLES, JABRONI. Splat. |
+| **0:24** | **Get booster packs** | |
+| 0:25.5 | | The Vending Machine, BUY; the pack tears; the gold HIT turns over. A bar each. |
+| **0:30** | **Boost posts...** | |
+| 0:31.5 | | Chadluminum: "Big talk from a guy whose girlfriend went to 7 hotels in one night." Feelin' Fab's foil sweeps across it, and it holds long enough to read. |
+| **0:34.5** | **...or bury them** | *The song thins out under this card.* |
+| 0:36 | | **The song comes back on a steel chair**, into that same post. |
+| 0:37.5 | | The tape peeling, tightest shot in the ad. |
+| 0:39 | | Whoops!, Graffiti, AdFlock, and It's Curtains slamming shut. Two beats each. |
+| **0:42** | **The mods,** then, two beats later, **Inhuman** | |
+| 0:43.5 | | FanGaME's portrait, down to PERSONALITY CORE. QC-1000, for half the break: "Replay Value: high. Nobody has ever finished this thread." THE BOSS RENAMED THIS BOARD. |
+| **0:48** | **The drama,** then, two beats later, **Consequential** | |
+| 0:49.5 | | Snuckles: "That does it! I'll kindly take my Wigglers elsewhere!!!", for half the break. A warn bar filling. A character waiting in the Pound. |
+| **0:52.5** | **Be the Champion?** then, two beats later, **Or get Banned?** | |
+| 0:54 | | On a crash: the season's rankings and the Champion's trophy; the BANNED plate. A cut each bar. |
+| **0:57** | **The choice is yours** | |
+| 0:58.5 | | The cursor over the reactions, going to the heart, then the tomato, then the heart. **It quivers.** |
+| **1:00** | **The forum is ours** | |
+| 1:01.5 | | Four posts, a beat each, in four themes. |
+| **1:03** | **Divided we stand** | |
+| 1:04.5 | | One held shot. The HUD: HOTEL MARIO. Swap Mask. **CHADLUMINUM.** |
+| **1:06** | **DIVIDED WORLD** / dw.gripe | On a crash. The coin, turning. The song fades out over 6 to 8 s. |
+
+The film is about 1:25.
+
+**Three things the cards leave to the picture:**
+
+- *The crowd is the other players.* Whoever throws the tomato at 0:21 has a name, a class and a HUD of their own.
+- *"The choice is yours"* is the desktop's joke again, with the same quiver.
+- *"Divided we stand"* is one player with two masks: the two who have been fighting since 0:13. Nothing points at it.
+
+The quote marks, dots and capitals above are evened out a little from the owner's text ("...or six", "...or bury them").
+
+## Rules for the edit
+
+1. **One thing to read at a time.** A card is alone on the screen, and a post meant to be read holds, or pans at reading
+   speed, for as long as its words take.
+2. **Every shot has one subject, and the frame is on it.** Post words at about 2.5×, objects at 4× to 6×.
+3. **The camera is always going somewhere,** a push, a run along a line or a follow, and the cards are where it stops.
+4. **No strobing.** The fastest cut is one a beat (2.7 a second), and the supernova's themes sweep across instead of
+   flashing. More than three full-screen flashes a second can set off a seizure.
+
+## The 40-second cut
+
+The desktop, tightened to 10 s; "Remember forums?" (song 0:00 to 0:06); "Boost posts" and "...or bury them" (0:30 to 0:42);
+"The forum is ours" and "Divided we stand" (1:00 to 1:06); the logo. Every join is on a crash.
 
 ## Filming close
 
@@ -122,32 +124,36 @@ whole page larger instead took 370 ms a frame at 3×, and at 4× was too slow to
 (`tools/hype/camera.mjs`) does not offer the move: the test drove the browser's own setting around it, so a small addition
 to the camera, with its test, comes first.
 
-The test was the tape: from the whole screen in to 3× on the strip, then along with the hand as it peels. The words, the
-tape's grain and the roll all stayed sharp.
+Both tests were the tape. The first went from the whole screen to 3×, then along with the hand as it peels, and the words,
+the tape's grain and the roll all stayed sharp. The second pushed to 4×
+as the hand arrived and crept to 6× while following the roll, and was as sharp.
 
-## What it says about the game, checked on 2026-12-26
+## What it says about the game, checked on 2026-12-27
 
 | The ad says | The game |
 |---|---|
-| Everyone is playing a character | Every post is a character's. No other player is told who plays it. |
-| Some want to be hated, and the crowd pays them | A Heel earns from excited, negative reactions. The HUD shows an estimate until the daily settlement, so the shot is the ghost fill, never a payout. |
-| Everyone buys cards | The Vending Machine takes Aura. A Booster is five cards. |
-| The moderators are robots | The Boss and the Mod Bots are the staff, badged Personality Core. Every line of theirs here is from the season rehearsal's logs, with the characters' names changed. |
-| They have ideas | A Boss can create and rename boards. |
-| The crowd is playing characters too | Reactions come from characters, and up to six belong to one player. A player's own cannot react to each other, so every tomato is somebody else's. They can play Moves on each other, so the chair is legal. |
+| ...or six | Up to six characters belong to one player, by the default setting. |
+| Perform for Aura; Cheers or Boos | Each class earns from different reactions, and a Heel's are the excited, negative ones. The HUD shows an estimate until the daily settlement, so the orbs' shot is the ghost fill, never a payout. |
+| Booster packs | A Booster is five cards. |
+| Boost, or bury | The cards. A cover is a layer: the words under it survive, and the tape shows them coming back. |
+| The mods, inhuman | The Boss and the Mod Bots, badged Personality Core. Every line of theirs here is from the season rehearsal's logs, with the characters' names changed. |
+| Champion, Banned | The Season Champion's trophy is for first place at a season's end. A full warn bar bans a character for a limited time. |
+| Hotel Mario and Chadluminum are one player | A player's own characters cannot react to each other, so every tomato is somebody else's. They can play Moves on each other, so the chair is legal. |
 
 ## What has to be made
 
 | Shots | From | Work |
 |---|---|---|
-| The tape, Whoops!, Graffiti, AdFlock, the curtain | The Deck's takes 03, 01, 22, 15 and 23 | The same scripts, filmed close, only the seconds used |
+| The desktop | Nothing | New: the hill, two icons, the cursor and its path |
+| The supernova | The end card's coin and themes | New: the squash, the stars, the rings, the coin at the camera |
+| Its sound, and the desktop's | `instances/divided-world/ui/sound-synth.mjs` is a start for synthesis | New |
+| The tape, Whoops!, Graffiti, AdFlock, the curtain, the foil | The Deck's takes 03, 01, 22, 15, 23 and 04 | The same scripts, filmed close, only the seconds used |
 | Vending Machine, pack | `tools/hype/shot-pack.mjs` | The same, filmed close |
-| FanGaME, QC-1000, the moderation log | `tools/hype/shot-staff.mjs` and its stage | New framing. QC-1000's stage picture is a letter Q, and he has a portrait to use. |
+| FanGaME, QC-1000 | `tools/hype/shot-staff.mjs` and its stage | New framing. QC-1000's stage picture is a letter Q, and he has a portrait to use. |
 | Zombies | The Deck's stage | New, short |
-| The insult, the tomatoes, the orbs, the chair, Swap Mask, Users browsing | The front door's thread, on the film's stage | New: one player seated as both Hotel Mario and Chadluminum |
-| New Character | Its own story | New |
-| THE BOSS RENAMED THIS BOARD | The move band's story | New: its Boss there is a stand-in, and it should be FanGaME |
-| The cards and the end card | The Deck's end card | New cards; the end card gains its line |
+| The insult, the orbs, the tomato, the chair, the exit, Swap Mask | The front door's thread, on the film's stage | New: one player seated as both Hotel Mario and Chadluminum |
+| New Character, the Pound, the rankings, the trophy, the BANNED plate, the renamed board | Their own stories | New framing. The renamed board's Boss is a stand-in there, and should be FanGaME. |
+| The cards and the logo | The Deck's end card | New cards; the logo as it is |
 | The zooms and pans | The camera | New: a move the camera can make while it films, and a path for each shot |
 
 - **Left out on purpose:** Tune It Out, whose clips are from somebody else's cartoon, and every shot of Johnny or Grok, whose
@@ -157,13 +163,8 @@ tape's grain and the roll all stayed sharp.
 
 ## Open
 
-1. **What a stranger does at the end.** Registration is by invitation. Either the ad waits until that opens, or the end card
+1. **Paid placement.** Posted by hand, the folder is fine nearly anywhere. A paid ad goes through a platform's review, which
+   may refuse the name. The folder is drawn, so a second take with a clean name costs almost nothing. **HOMEWORK** is the
+   same joke for anybody who had a family computer in 2003.
+2. **What a stranger does at the end.** Registration is by invitation. Either the ad waits until that opens, or the logo card
    says so.
-2. **"The moderators are robots."** Some of this audience dislikes anything made with AI, and this card is where they find
-   out. The draft says it plainly and lets the robots be the joke. The softer card is "The moderators are not well."
-
-## Cards to swap
-
-- **0:18:** "Boos are money."
-- **0:48:** "Nobody asked for this." (FanGaME's own post says "as nobody asked".)
-- **0:54:** "There is no audience." or "Everyone watching is also playing."
