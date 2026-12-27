@@ -1,13 +1,14 @@
 /**
- * The short ad's opening, heard: `node sound.mjs <out.wav>` writes twelve seconds of 48 kHz stereo, every sound worked out here from arithmetic and
+ * The short ad's opening, heard: `node sound.mjs <out.wav>` writes twelve seconds of 48 kHz stereo and the four its last chord rings on for, every sound worked out here from arithmetic and
  * seeded noise. It reads the same timeline.mjs as the picture, so the mouse is heard sliding exactly as fast as the cursor moves.
- * The bells lead in G, the song's key as measured, and the last chord leans on its fifth so the song's first bar is the answer.
+ * The bells lead in G, the song's key as measured, and the last chord but one leans on its fifth. The last is G itself: it lands with the
+ * song's first beat and dies away under its first bars, so the one runs into the other with no gap between them.
  */
 import { writeFileSync } from 'node:fs';
 import { mulberry32, wavBytes } from '../../../instances/divided-world/ui/sound-synth.mjs';
 import { LENGTH, CLICKS, BOOM, NOVA, quiver, speedAt, cursorAt, span, smooth, mix } from './timeline.mjs';
 
-const SR = 48000, N = LENGTH * SR, TAU = Math.PI * 2;
+const SR = 48000, TAIL = 4, N = (LENGTH + TAIL) * SR, TAU = Math.PI * 2;
 const dry = [new Float32Array(N), new Float32Array(N)], wet = [new Float32Array(N), new Float32Array(N)];
 const rnd = mulberry32(2003); const noise = () => rnd() * 2 - 1;
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
@@ -68,14 +69,19 @@ NOVA.rings.forEach((r, k) => { const a = filter(), side = k % 2 ? 1 : -1, dur = 
   const o = osc(); add(at(r), 0.26, 0.42, 0, 0.08, (t) => Math.sin(TAU * o(46 + 100 * Math.exp(-t * 26))) * Math.exp(-t * 12)); });
 /* The coin turning: a chop that slows as the coin does, and then the rush at the camera. */
 { const a = filter(); let ph = 0; const T = NOVA.black - NOVA.burst; add(at(NOVA.burst), T, 0.27, (t) => Math.sin(ph) * 0.5, 0.2, (t) => { const u = span(t, 0, T - 0.28); ph += TAU * 10 * 0.95 * Math.pow(1 - u, 0.9) / (T - 0.28) * 1 / SR; const chop = Math.pow(0.5 + 0.5 * Math.cos(ph), 3); return a(noise(), 1300 + 900 * chop, 2.2).b * chop * (1 - u); }); }
-{ const d = NOVA.black - NOVA.rush + 0.25, a = filter(), o = [osc(), osc(), osc(), osc()], lp = filter(); add(at(NOVA.rush - 0.25), d, 0.95, 0, 0.12, (t) => { const u = t / d, e = Math.pow(u, 2.6); const n = a(noise(), 300 + 9000 * Math.pow(u, 2.2), 1.3).b * 0.75; const s = lp([50, 57, 62, 66].reduce((k, m, j) => k + (o[j](hz(m) * 2 ** (u * u) * (1 + (j - 1.5) * 0.003)) * 2 - 1), 0) * 0.3, 300 + 6500 * e, 1.6).l; return (n + s) * e; }); }
+{ const d = LENGTH - at(NOVA.rush - 0.25), out = 0.9, a = filter(), o = [osc(), osc(), osc(), osc()], lp = filter(); add(at(NOVA.rush - 0.25), d + out, 0.95, 0, 0.12, (t) => { const u = Math.min(1, t / d), e = Math.pow(u, 2.6) * Math.exp(-Math.max(0, t - d) * 13); const n = a(noise(), 300 + 9000 * Math.pow(u, 2.2), 1.3).b * 0.75; const s = lp([50, 57, 62, 66].reduce((k, m, j) => k + (o[j](hz(m) * 2 ** (u * u) * (1 + (j - 1.5) * 0.003)) * 2 - 1), 0) * 0.3, 300 + 6500 * e, 1.6).l; return (n + s) * e; }); }
 
-/* ---- the room's echo, the black, and the level ------------------------------------------------------------------------------------------------ */
+/* The song's own chord, landing on its first beat and ringing out under it: soft saws whose brightness closes as they fade, and a few bells high above. */
+{ const lp = [filter(), filter()], notes = [43, 50, 55, 59, 62, 67, 74], len = TAIL - 0.1;
+  for (const side of [0, 1]) { const os = notes.map(() => osc()); add(LENGTH - 0.03, len, 0.42, side ? 0.75 : -0.75, 0.5, (t) => { const e = Math.min(1, t / 0.05) * Math.exp(-t * 0.75) * (1 - smooth(span(t, len * 0.45, len))); return lp[side](notes.reduce((k, n, j) => k + (os[j](hz(n) * (1 + (side ? 1 : -1) * (0.0012 + j * 0.0003))) * 2 - 1), 0) * 0.16, 500 + 4200 * Math.exp(-t * 1.5), 0.8).l * e; }); }
+  for (const [n, p, wait] of [[79, -0.4, 0], [83, 0.5, 0.02], [86, -0.7, 0.05], [91, 0.7, 0.09]]) bell(LENGTH - 0.02 + wait, n, 0.10, p, 3, 0.6, 0.6); }
+
+/* ---- the room's echo, the end, and the level ------------------------------------------------------------------------------------------------ */
 { const L = [1557, 1617, 1491, 1422, 1277, 1356, 1188, 1116], A = [225, 556, 441, 341], k48 = SR / 44100;
   for (let c = 0; c < 2; c++) { const combs = L.map((n) => ({ b: new Float32Array(Math.round((n + c * 23) * k48)), i: 0, l: 0 })), alls = A.map((n) => ({ b: new Float32Array(Math.round((n + c * 23) * k48)), i: 0 })); const hp = filter();
     for (let i = 0; i < N; i++) { const x = hp(wet[c][i], 220, 0.7).h * 0.05; let s = 0; for (const q of combs) { const y = q.b[q.i]; q.l = y * 0.72 + q.l * 0.28; q.b[q.i] = x + q.l * 0.83; q.i = (q.i + 1) % q.b.length; s += y; } for (const q of alls) { const y = q.b[q.i]; q.b[q.i] = s + y * 0.5; q.i = (q.i + 1) % q.b.length; s = y - s; } dry[c][i] += s * 1.6; } } }
-/* Everything is sucked out as the picture goes black: a breath of nothing, and the song. */
-const BLACK = at(NOVA.black); let peak = 0;
-for (const ch of dry) for (let i = 0; i < N; i++) { const t = i / SR, cut = 1 - smooth(span(t, BLACK - 0.012, BLACK + 0.022)); ch[i] = Math.tanh(ch[i] * 1.1) * cut; peak = Math.max(peak, Math.abs(ch[i])); }
+/* Nothing is cut off: the echo is only let down to silence by the file's end. */
+let peak = 0;
+for (const ch of dry) for (let i = 0; i < N; i++) { const t = i / SR; ch[i] = Math.tanh(ch[i] * 1.1) * (1 - smooth(span(t, LENGTH + TAIL - 1.2, LENGTH + TAIL - 0.02))); peak = Math.max(peak, Math.abs(ch[i])); }
 const gain = 0.89 / peak; writeFileSync(process.argv[2] ?? 'open.wav', wavBytes(dry.map((ch) => Int16Array.from(ch, (v) => Math.round(v * gain * 32767))), SR));
 console.log(`peak ${peak.toFixed(2)}, gain ${gain.toFixed(2)}`);

@@ -88,7 +88,7 @@ export const SHOTS = {
       const near = 4.3, half = 720 / near;
       const view = pathOf([
         [0, { x: start.left + half - 90, y: start.y + 10, zoom: 3.6 }], [0.45, { x: start.left + half - 30, y: start.y + 4, zoom: near }, 'push'],
-        [2.75, { x: end.right - half + 40, y: end.y + 4, zoom: near }, 'drift'], [3.35, { x: row.x + 60, y: row.y, zoom: 4 }, 'glide'], [4.5, { x: orbs.x - 8, y: orbs.top - 5 + 810 / 4.2 / 2, zoom: 4.2 }, 'glide'],
+        [2.75, { x: end.right - half + 40, y: end.y + 4, zoom: near }, 'drift'], [3.35, { x: row.x + 60, y: row.y, zoom: 4 }, 'glide'], [4.5, { x: orbs.x - 8, y: 810, zoom: 4.8 }, 'glide'],
       ]);
       const thrown = Array.from({ length: 8 }, (_, n) => Math.round((2.5 + n * 0.17) * 60));
       await roll(view, async (_t, i) => { const n = thrown.indexOf(i); if (n >= 0) await cam.evaluate(`void window.__adStage.react('crowd:${n + 1}', 3, 'tomato')`); });
@@ -276,7 +276,7 @@ export const SHOTS = {
       await cam.move(1400, 790);
       await scrollTo(2, 130);
       const face = await box(`${post(2)}.querySelector('.kb-postbit-avatar')`), core = await box(`${post(2)}.querySelector('.kb-group-bar')`);
-      await roll(pathOf([[0, { x: face.x + 8, y: face.top + face.h * 0.62, zoom: 6 }], [0.42, { x: face.x + 8, y: face.top + face.h * 0.64, zoom: 6.5 }, 'drift'], [3 * BEAT, { x: core.x, y: core.y - 6, zoom: 7.6 }, 'glide']]));
+      await roll(pathOf([[0, { x: face.x + 8, y: face.top + face.h * 0.43, zoom: 6 }], [0.42, { x: face.x + 8, y: face.top + face.h * 0.45, zoom: 6.5 }, 'drift'], [3 * BEAT, { x: core.x, y: core.y - 6, zoom: 7.6 }, 'glide']]));
     },
   },
   robot: {

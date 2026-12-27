@@ -8,7 +8,7 @@
  * film is ever committed. Refuses where the cards and shots leave a hole or sit on each other, since a hole is a black flash on a beat.
  */
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { openFilm } from '../../../tools/hype/camera.mjs';
 import { SHOTS } from './shots.mjs';
@@ -59,15 +59,15 @@ const line = (s, y, size, since, drift, spacing) => {
 const turn = (cx, cy, r, a) => {
   const w = Math.cos(a), rim = Math.sin(a) * r * 0.16, side = w >= 0 ? 1 : -1;
   for (let i = 0; i <= 24; i++) { x.fillStyle = i % 24 === 0 ? '#1a0b36' : '#3a1a78'; x.beginPath(); x.ellipse(cx + side * rim * (0.5 - i / 24) * -1, cy, Math.max(0.5, Math.abs(w) * r), r, 0, 0, 7); x.fill(); }
-  x.save(); x.translate(cx + side * rim * 0.5, cy); x.scale(Math.max(0.004, Math.abs(w)), 1); x.drawImage(coin, -r * 1.0667, -r * 1.0667, r * 2.1333, r * 2.1333); x.restore();
+  x.save(); x.translate(cx + side * rim * 0.5, cy); x.scale(Math.max(0.004, Math.abs(w)), 1); /* Drawn past its own dark outline, which would leave a gap before the rim. */ x.beginPath(); x.arc(0, 0, r, 0, 7); x.clip(); x.drawImage(coin, -r * 1.123, -r * 1.123, r * 2.246, r * 2.246); x.restore();
 };
 window.draw = (card, t) => {
   x.globalAlpha = 1; x.fillStyle = '#000'; x.fillRect(0, 0, 1920, 1080);
   const on = t - card.at, drift = on * (card.name ? 0.004 : 0.018), since = (n) => t - card.lines[n][0] + 1 / 60;
   if (card.name) {
     const u = Math.min(1, on / 0.9), e = 1 - (1 - u) ** 3;
-    turn(960, 340 - 6 * Math.sin(on * 1.3), 150 * (0.6 + 0.4 * pop(Math.min(1, since(0) / 0.25))), (1 - e) * -Math.PI * 3 + on * 0.9);
-    line(card.lines[0][1], 640, 220, since(0), drift, 6); line(card.lines[1][1], 850, 92, since(1), drift, 4);
+    turn(960, 322 - 6 * Math.sin(on * 1.3), 150 * (0.6 + 0.4 * pop(Math.min(1, since(0) / 0.25))), (1 - e) * -Math.PI * 3 + on * 0.9);
+    line(card.lines[0][1], 652, 220, since(0), drift, 6); line(card.lines[1][1], 862, 92, since(1), drift, 4);
     const out = Math.max(0, (t - (card.to - 0.6)) / 0.6); x.globalAlpha = Math.min(1, out); x.fillStyle = '#000'; x.fillRect(0, 0, 1920, 1080); x.globalAlpha = 1;
   } else if (card.lines.length === 1) line(card.lines[0][1], 540, 210, since(0), drift);
   else { line(card.lines[0][1], 425, 200, since(0), drift); line(card.lines[1][1], 670, 200, since(1), drift); }
@@ -96,7 +96,6 @@ async function cards() {
 const GAME = 0.5;
 function join() {
   const ff = (args) => { const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { stdio: 'inherit' }); if (r.status !== 0) throw new Error('ffmpeg would not make the cut'); };
-  writeFileSync(`${WORK}/list.txt`, [flag('opening'), ...pieces.map((p) => p.file)].map((f) => `file '${f}'`).join('\n'));
   const heard = pieces.filter((p) => p.sound && existsSync(p.sound));
   const inputs = [flag('opening-sound'), flag('song'), ...heard.map((p) => p.sound)].flatMap((f) => ['-i', f]);
   const ms = (t) => Math.round(t * 1000);
@@ -104,10 +103,13 @@ function join() {
     '[0:a]aresample=48000,aformat=channel_layouts=stereo[open]',
     `[1:a]aresample=48000,aformat=channel_layouts=stereo,afade=t=out:st=${FADE[0]}:d=${FADE[1] - FADE[0]}:curve=qsin,atrim=0:${END},adelay=${ms(OPEN)}:all=1[song]`,
     ...heard.map((p, i) => `[${i + 2}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:${p.to - p.at},afade=t=out:st=${p.to - p.at - 0.03}:d=0.03,volume=${GAME},adelay=${ms(OPEN + p.at)}:all=1[g${i}]`),
-    `[open][song]${heard.map((_, i) => `[g${i}]`).join('')}amix=inputs=${heard.length + 2}:normalize=0:duration=longest,alimiter=limit=0.94:level=0,atrim=0:${OPEN + END}[mix]`,
+    `[open][song]${heard.map((_, i) => `[g${i}]`).join('')}amix=inputs=${heard.length + 2}:normalize=0:duration=longest,aresample=192000,alimiter=limit=0.87:level=0,aresample=48000,atrim=0:${OPEN + END}[mix]`,
   ];
   ff([...inputs, '-filter_complex', chains.join(';'), '-map', '[mix]', '-ar', '48000', `${WORK}/mix.wav`]);
-  ff(['-f', 'concat', '-safe', '0', '-i', `${WORK}/list.txt`, '-i', `${WORK}/mix.wav`, '-map', '0:v', '-map', '1:a', '-r', String(FPS), '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', '-t', String(OPEN + END), flag('out')]);
+  /* A beat is 22.5 frames, so a shot is filmed up to a frame long: each is trimmed to the frame the next begins on, or the picture slides off the song. */
+  const films = [{ file: flag('opening'), frames: OPEN * FPS }, ...pieces.map((p) => ({ file: p.file, frames: Math.round(p.to * FPS) - Math.round(p.at * FPS) }))];
+  const picture = [...films.map((f, i) => `[${i}:v]trim=end_frame=${f.frames},setpts=PTS-STARTPTS[v${i}]`), `${films.map((_, i) => `[v${i}]`).join('')}concat=n=${films.length}:v=1:a=0[v]`].join(';');
+  ff([...films.flatMap((f) => ['-i', f.file]), '-i', `${WORK}/mix.wav`, '-filter_complex', picture, '-map', '[v]', '-map', `${films.length}:a`, '-r', String(FPS), '-c:v', 'libx264', '-preset', 'fast', '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', flag('out')]);
 }
 
 mkdirSync(WORK, { recursive: true });

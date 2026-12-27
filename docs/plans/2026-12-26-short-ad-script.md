@@ -31,7 +31,7 @@ sky it opened on.
 | 0:08 | It makes up its mind: one big spirited arc, onto DIVIDED WORLD. | A swoosh, the first sound from a game |
 | 0:09 | Double click. | Two clicks, very close, very dry |
 | 0:09.2 | **The supernova** (below). | |
-| 0:12 | Black, on the song's first crash. | The song |
+| 0:12 | Black, on the song's first crash. | The song, over the last of the supernova's chord |
 
 **The supernova, 2.8 seconds.** The icon squashes flat, stretches tall, and bursts. Stars pour out of it in a turning spiral,
 near ones huge and out of focus. The board's six themes go off behind them as rings, each one taking the whole screen from
@@ -43,6 +43,9 @@ the moment everything bursts into full detail.
 climbing faster as they spread; one low whoosh and one bright chord for each theme; and a rising note under all of it that
 arrives on the song's first crash. The song is in G major (measured, and confirmed by the owner on 2026-12-27), so the
 chimes and the rise are tuned to lead into G.
+
+Its last chord is G itself. It lands with the song's first beat and rings out under the first bars: the first version stopped
+dead just before the song, and the owner heard the cut.
 
 **The end card's coin and themes are already built** (`instances/divided-world/ui/deck/EndCard.tsx`): a solid coin that spins,
 and the six themes opening over one another. The supernova is that, let off its leash, and the ad begins and ends on the same
