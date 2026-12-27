@@ -1,0 +1,27 @@
+[
+  {
+    "files": [
+      "button-cards.png", "button-deck.png", "button-github.png", "button-guide.png", "button-join.png", "button-watch.png",
+      "divider.png", "gabe-island.png", "heading-addendum.png", "heading-aura.png", "heading-cards.png", "heading-gameplay.png",
+      "heading-introduction.png", "heading-links.png", "heading-staff.png", "logo.png"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "The forum intro post's headings, buttons, logo and Gabe's holiday snap",
+    "note": "Drawn by docs/research/2026-12-27-intro-post/draw.mjs from the site's own coin, look and pixel art. The lettering is Anton."
+  },
+  {
+    "files": ["fangame.png"],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "FanGaME, in a brick frame",
+    "note": "The picture is ui/avatars/fangame-square.webp, made with Gemini in November 2026; the frame is drawn by docs/research/2026-12-27-intro-post/draw.mjs. It uses Nintendo's trademarks, which are not licensed here. A machine-made image may hold no copyright for this license to cover."
+  },
+  {
+    "files": ["gif-adflock.gif", "gif-boos.gif", "gif-curtains.gif", "gif-masks.gif", "gif-warned.gif", "gif-whoops.gif", "video.png"],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "The forum intro post's films of the game",
+    "note": "Cut from the short ad's takes and the Effects Deck's previews, both films of the site itself, by gifs.mjs and draw.mjs in docs/research/2026-12-27-intro-post. The characters' pictures in them include fan art, and Nintendo's characters and marks in it are Nintendo's and are not licensed here."
+  }
+]
