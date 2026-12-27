@@ -6,7 +6,7 @@ The owner's post introducing Divided World on other forums, its pictures, and wh
 are the owner's, with the changes below proposed to them.
 
 - `post.bbcode`: the post, ready to paste. It uses `[center]`, `[img]`, `[url]` and `[i]` alone, so any old board reads it.
-  `VIDEO_URL` and `DECK_URL` are to be filled in.
+  The video is the teaser, https://youtu.be/L_Ft7clXlAQ, and the Effects Deck is https://youtu.be/0FWXDekkbKY.
 - `logo.mjs`: films the logo, the Effects Deck's end card with its six themes opening one over another, slowly and in a loop.
 - `draw.mjs`: draws the headings, divider, buttons, portraits and the video's still.
 - `gifs.mjs`: cuts the GIFs from takes of the site.
@@ -19,7 +19,8 @@ on main and deployed. Their names must not change after the post is up, because 
 
 `gif-whoops` and `gif-adflock` are cut from the Effects Deck's previews of 2026-12-21
 (`docs/research/2026-12-21-effects-deck/`), which show the whole play with the card's name on it: the ad's own shots of those
-cards last under a second. `video.png` is a frame of the same Whoops! preview.
+cards last under a second. `video.png` is the teaser's own thumbnail on YouTube
+(`teaser-frame.jpg`) with a play button on it.
 
 The rest were filmed on 2026-12-27 from the short ad's branch (PR #2724) with its `close.mjs`: `insult`, `curtains` and
 `warnings` as they stand there, and `rosterSix`. `rosterSix` is the ad's `roster` held 2 s in place of 1.5 and ended wider, at
