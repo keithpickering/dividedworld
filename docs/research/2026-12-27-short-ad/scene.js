@@ -44,7 +44,7 @@ const bind = (u, unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindText
 /* The wallpaper lies flat on the desktop: it slides and grows exactly as the icons do. One desktop pixel covers PAPER.per of its units (its first
    screen was 640 by 360 of them), pinned so the icon sits where the supernova's framing wants it; GROUND is as much land as the camera ever sees. */
 const PAPER = { per: 3.992, x: 302.1, y: 175.3, at: { x: COIN.x, y: COIN.y + 6 } };
-const GROUND = TALL ? { x0: -60, x1: 1210, y0: -500, y1: 860, fine: 3.4 } : { x0: -60, x1: 1210, y0: -90, y1: 505, fine: 4.5 };
+const GROUND = TALL ? { x0: -60, x1: 1240, y0: -500, y1: 860, fine: 3.4 } : { x0: -60, x1: 1210, y0: -90, y1: 505, fine: 4.5 };
 /* ---- our own hill --------------------------------------------------------------------------------------------------------------------------- */
 const HILL = prog(VS, `#version 300 es
 precision highp float; in vec2 v; out vec4 o; uniform vec4 ground; ${NOISE}

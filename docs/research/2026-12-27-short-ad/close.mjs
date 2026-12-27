@@ -28,19 +28,24 @@ const sheet = process.argv.includes('--sheet'), PORT = Number(flag('port', 4319)
 if (!OUT) throw new Error('say where the films go: --out <folder>');
 const STILLS = Number(flag('stills', 5));
 const tall = process.argv.includes('--tall');
+/** A phone's page asks whether its pointer is a finger before it draws a keyboard's keys: the browser that films has a mouse, so the answer is given here. */
+const TOUCH = `(() => {
+  const asked = window.matchMedia.bind(window);
+  window.matchMedia = (q) => (q === '(pointer: coarse)' ? { matches: true, media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false } : asked(q));
+})()`;
 const FPS = 60, SIZE = tall ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 };
 
 /** The ad's own stage (stage.tsx), dressed as the shot asks. */
 async function openAd(id, lens, { view = 'thread', as, look, mode, banned, bare, warned, seed } = {}) {
   const q = new URLSearchParams({ fixture: 'boards', story: 'boards-short-ad--stage', view });
   for (const [k, v] of Object.entries({ as, look, mode, banned, bare, warned, seed })) if (v !== undefined) q.set(k, String(v));
-  const cam = await openCamera({ url: `http://localhost:${PORT}/?${q}`, ...lens, serve: SERVE, init: [seededScript(id)], score: true, pointer: 'mouse', videos: 'film' });
+  const cam = await openCamera({ url: `http://localhost:${PORT}/?${q}`, ...lens, serve: SERVE, init: [seededScript(id), ...(tall ? [TOUCH] : [])], score: true, pointer: 'mouse', videos: 'film' });
   await cam.until(`Boolean(window.__adStage) && document.querySelector('article.kb-act, main h1, main table, .kb-glass h1, .ad-card') !== null`, { label: `the ad's stage drawn for ${id}` });
   return cam;
 }
 /** A story of the site's own. */
 async function openStory(id, lens, story) {
-  const cam = await openCamera({ url: `http://localhost:${PORT}/?fixture=boards&story=${story}`, ...lens, serve: SERVE, init: [seededScript(id)], score: true, pointer: 'mouse', videos: 'film' });
+  const cam = await openCamera({ url: `http://localhost:${PORT}/?fixture=boards&story=${story}`, ...lens, serve: SERVE, init: [seededScript(id), ...(tall ? [TOUCH] : [])], score: true, pointer: 'mouse', videos: 'film' });
   await cam.until(`document.querySelectorAll('button').length > 3`, { label: `the story ${story} drawn` });
   return cam;
 }
