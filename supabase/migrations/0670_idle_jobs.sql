@@ -12,9 +12,9 @@
 -- The write check may say yes where the function then claims nothing (every place held, a row locked): the call is made as it was before. No check says no
 -- where the function would act. A check that fails fails the run, which pg_cron keeps with its message and which records nothing.
 --
--- The record is the command's first statement and the request its last, because pg_cron keeps the last statement's row count as the run's message and the
--- Jobs page reads '1 row' as a request sent. Each statement asks for itself. Work that comes between the two is sent for; work that another run
--- takes between them leaves a minute with no record, which the grace covers. `offset 0` keeps the Vault behind the check.
+-- Each command is one statement that asks once: where nothing waits the first part records the run and the second finds that it did, and sends nothing.
+-- pg_cron keeps the row count as the run's message, and the Jobs page reads '1 row' as a request sent and '0 rows' as none. `offset 0` keeps the Vault behind
+-- the check.
 --
 -- Latest definitions copied: pass_card_writes (0640), conceal_due (0340), and schedule_card_writes, schedule_mail and schedule_conceal (0450). Each keeps its grants.
 
@@ -73,7 +73,7 @@ declare
   id bigint;
 begin
   id := cron.schedule('kayfabb-write', '* * * * *', $job$
-    select public.record_job_run('kayfabb-write') where not public.card_writes_waiting();
+    with idle as materialized (select public.record_job_run('kayfabb-write') where not public.card_writes_waiting())
     select net.http_post(
       url := s.base || '/functions/v1/write',
       headers := jsonb_build_object('Content-Type', 'application/json', 'apikey', s.secret),
@@ -83,7 +83,7 @@ begin
     from (
       select (select decrypted_secret from vault.decrypted_secrets where name = 'kayfabb_functions_url') as base,
              (select decrypted_secret from vault.decrypted_secrets where name = 'kayfabb_jobs_key') as secret
-      where public.card_writes_waiting()
+      where not exists (select 1 from idle)
       offset 0
     ) s
     where s.base is not null and s.secret is not null
@@ -97,7 +97,7 @@ declare
   id bigint;
 begin
   id := cron.schedule('kayfabb-mail', '* * * * *', $job$
-    select public.record_job_run('kayfabb-mail') where not exists (select 1 from public.mail_due(1));
+    with idle as materialized (select public.record_job_run('kayfabb-mail') where not exists (select 1 from public.mail_due(1)))
     select net.http_post(
       url := s.base || '/functions/v1/mail',
       headers := jsonb_build_object('Content-Type', 'application/json', 'apikey', s.secret),
@@ -107,7 +107,7 @@ begin
     from (
       select (select decrypted_secret from vault.decrypted_secrets where name = 'kayfabb_functions_url') as base,
              (select decrypted_secret from vault.decrypted_secrets where name = 'kayfabb_jobs_key') as secret
-      where exists (select 1 from public.mail_due(1))
+      where not exists (select 1 from idle)
       offset 0
     ) s
     where s.base is not null and s.secret is not null
@@ -121,7 +121,7 @@ declare
   id bigint;
 begin
   id := cron.schedule('kayfabb-conceal', '* * * * *', $job$
-    select public.record_job_run('kayfabb-conceal') where not exists (select 1 from public.conceal_open());
+    with idle as materialized (select public.record_job_run('kayfabb-conceal') where not exists (select 1 from public.conceal_open()))
     select net.http_post(
       url := s.base || '/functions/v1/conceal',
       headers := jsonb_build_object('Content-Type', 'application/json', 'apikey', s.secret),
@@ -131,7 +131,7 @@ begin
     from (
       select (select decrypted_secret from vault.decrypted_secrets where name = 'kayfabb_functions_url') as base,
              (select decrypted_secret from vault.decrypted_secrets where name = 'kayfabb_jobs_key') as secret
-      where exists (select 1 from public.conceal_open())
+      where not exists (select 1 from idle)
       offset 0
     ) s
     where s.base is not null and s.secret is not null
