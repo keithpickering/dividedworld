@@ -335,3 +335,50 @@ test.describe('a reaction press is held before it is sent', () => {
     await expect(page.getByRole('tooltip')).toContainText("Reactions can't be taken back.");
   });
 });
+
+/* A native button clicks on every repeat of a held Enter: Playwright's `down` on a key already down is that repeat, and Chromium clicks for it as it does for a person's. */
+test.describe('a held Enter in the picker', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  const repeat = async (page: Page, times: number) => { for (let i = 0; i < times; i++) await page.keyboard.down('Enter'); };
+
+  test('the Enter that opens the picker leaves no reaction while it is held, and does not toggle a pending one', async ({ page }) => {
+    await page.clock.install();
+    const picker = await openOnBoards(page);
+    await page.keyboard.press('Escape');
+    await expect(picker).toHaveCount(0);
+    const pending = page.locator('#post-42 .kb-reaction[data-kb-pending]');
+    const react = page.locator('#post-42').getByRole('button', { name: 'React', exact: true });
+
+    /* Opened by the Enter, which stays down: the first kind has focus, and an even and an odd count of repeats leave it alone. */
+    await react.focus();
+    await page.keyboard.down('Enter');
+    const first = picker.locator('.kb-picker-kind').first();
+    await expect(first).toBeFocused();
+    for (const times of [1, 4]) {
+      await repeat(page, times);
+      await expect(picker).toBeVisible();
+      await expect(first).toBeFocused();
+      await expect(pending).toHaveCount(0);
+    }
+
+    /* Let go and pressed again, it reacts. */
+    await page.keyboard.up('Enter');
+    await page.keyboard.press('Enter');
+    await expect(picker).toHaveCount(0);
+    await expect(pending).toHaveCount(1);
+
+    /* On the pending kind, the held Enter that opened the picker undoes nothing; a fresh one undoes it once, however long it is held. */
+    await react.focus();
+    await page.keyboard.down('Enter');
+    await expect(first).toBeFocused();
+    await repeat(page, 3);
+    await expect(first).toHaveAttribute('data-kb-pending', '');
+    await page.keyboard.up('Enter');
+    await page.keyboard.down('Enter');
+    await expect(first).not.toHaveAttribute('data-kb-pending');
+    await repeat(page, 3);
+    await expect(picker).toBeVisible();
+    await expect(pending).toHaveCount(0);
+    await page.keyboard.up('Enter');
+  });
+});
