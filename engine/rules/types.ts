@@ -744,9 +744,13 @@ export interface SettlementInput {
     readonly act: string;
     readonly weight: number;
     readonly shares: Readonly<Record<Quadrant, number>>;
-    /** The net crowd floor in hundredths paid so far on the vote, by quadrant (absent: none), so a take-back is never more than was paid. */
+    /** The net crowd floor in hundredths really paid so far on the vote (each window's multiplier included), by quadrant (absent: none), so a take-back is never more than was paid. */
     readonly floored?: Readonly<Partial<Record<Quadrant, number>>>;
   }[];
+  /** What this window counts by. Absent: 1. */
+  readonly multiplier?: number;
+  /** The earlier settled windows that counted at anything but 1, oldest first and apart, in epoch milliseconds. Absent: none. */
+  readonly multipliers?: readonly { readonly from: number; readonly to: number; readonly multiplier: number }[];
   /**
    * The spans before this window that no window settled, oldest first and apart: before the first (`from` null), and between two seasons. A reaction
    * left in one was paid by no window until the next that settled its vote. Absent: read as if every
@@ -770,7 +774,9 @@ export interface ReceivedReaction {
   /**
    * What this window pays of the reacting player's one vote on the Act, in this quadrant, times
    * its halving: the difference from what earlier windows paid, so a vote that moved from this
-   * quadrant to another is negative here (engine/rules/votes.ts's payVotes).
+   * quadrant to another is negative here (engine/rules/votes.ts's payVotes). A vote an earlier
+   * window paid is also times its own multiplier over this window's, so the settlement's one
+   * multiplication pays it at its own.
    */
   readonly votes: number;
 }
@@ -811,8 +817,11 @@ export interface HeldVote {
 /**
  * One other player's vote on an Act as it stood: its weight times each quadrant's share. It names no player, and a
  * player with no vote there is not in a list of them.
+ *
+ * `ratio` is the vote's own multiplier over the window's (absent: 1). The quadrant numbers are already times it, so
+ * dividing by it gives the vote's size.
  */
-export type Standing = Readonly<Record<Quadrant, number>>;
+export type Standing = Readonly<Record<Quadrant, number>> & { readonly ratio?: number };
 
 /** One of a character's Acts a vote moved on in the window, and the votes on it at the window's start and at its end. */
 export interface ActStanding {
@@ -904,7 +913,7 @@ export interface SparkedDebate {
   readonly standing: { readonly before: readonly Standing[]; readonly now: readonly Standing[] };
   /** The largest share of a cushion play that has been up on the post or on its character at any time since the post was made; 0 with none. */
   readonly cushioned: number;
-  /** What earlier windows' tallied earnings (`Earning.tally`) summed to on this post, by reason; `{}` with none. */
+  /** What earlier windows' tallied earnings (`Earning.tally`) summed to on this post, by reason, in the hundredths really paid; `{}` with none. */
   readonly paid: Readonly<Record<string, number>>;
   /** True in the one stretch this debate is placed in: the one its latest member, or its latest moved vote, falls in. Every spark is handed to every stretch of the window. */
   readonly placed: boolean;
@@ -929,11 +938,13 @@ export interface ClassInput {
   readonly standings: readonly ActStanding[];
   /** Every one of the character's posts whose debate a post reached in the window, or on which a vote moved with a tally or a debate still followed, each with its debate, in every stretch; `placed` says which stretch it falls in. */
   readonly debates: readonly SparkedDebate[];
+  /** What the window counts by, where that is not 1. The settlement multiplies every earning by it, so a rule needs it only to work in the hundredths really paid. */
+  readonly multiplier?: number;
 }
 
 /**
- * One thing a class's rules paid or charged. `amount` is in hundredths and may be fractional;
- * the settlement sums and rounds. `reason` is the class's own key for the rule: dot-separated
+ * One thing a class's rules paid or charged. `amount` is in hundredths of a window that counts
+ * at 1 and may be fractional; the settlement sums, multiplies by the window's multiplier and rounds. `reason` is the class's own key for the rule: dot-separated
  * words, each starting lowercase (`face.cheered`), as the ledger stores it.
  */
 export interface Earning {
