@@ -2,7 +2,8 @@ Record, written 2026-12-27.
 
 # The jigsaw bench
 
-`01-bench.html` is the playable mockup for the jigsaw card's design session. What it has settled so far:
+The playable mockups for the jigsaw card's design session. `01-bench.html` tries swapped and loose pieces; `02-bench.html` has the
+loose ones alone, with the way through by words. What they have settled so far:
 
 - **Loose pieces**, not swapped ones ("Loose is a lot of fun").
 - **A still picture.** The pieces show the post's effects as they stood when it was cut; they move again once it is solved. The
@@ -21,3 +22,12 @@ Record, written 2026-12-27.
 
   So what costs is drawing a moving effect into every piece at every frame. Chromium without a GPU is not a phone, and no
   number here was taken on one.
+- **The same puzzle by words**, for a keyboard, a switch or a screen reader. The owner chose it over a timed hold, and added that each
+  piece's geometry is told: a corner, an edge or an inner piece, and which sides are flat, a tab or a hole.
+  - With the geometry told, a wordless piece takes 0.02 to 0.46 wrong tries on average in a simulated solver (24 and 48 pieces, a
+    quarter to three quarters of them wordless), so no piece needs to place itself.
+  - A piece dropped in the wrong spot goes back where it lay. In the same kind of simulation, at an assumed 0.2 s a press, trying
+    every spot blind would take about half an honest solve's time (400 s against 894 s for 48 pieces) if the piece stayed in hand,
+    and about the same (888 s) if it goes back.
+  - What a piece reads out is only what it shows: the card must leave out words an effect covers (the engine's cover contract),
+    which the bench does not do.
