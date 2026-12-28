@@ -11,7 +11,8 @@
  * **Anything else that is not the model's own answer stops the whole trial**, on every worker: an answer that came and cannot be priced, a spend line or a cassette file that
  * cannot be written, a request the provider turns away. The cap cannot see what was not priced or not written down, so asking again could spend without end.
  *
- * **The cap** counts everything ever paid from this cassette directory: the spend ledger holds each live call as its row is written, a paid answer that was lost among them.
+ * **The cap** counts everything ever paid from this cassette directory: the spend ledger holds each live call as its row is written. One that may have been billed with no
+ * price given (an answer that broke off, a request dropped while it was being answered) is counted at CALL_HOLD_MICRODOLLARS, and UNPRICED_MOST of them stop the whole trial.
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,6 +48,8 @@ export const CALL_HOLD_MICRODOLLARS = 500_000;
  * provider counts that against the cap, so the game's caps, sized to the answers, could cut off one setup's parts and not another's. Every setup has the same room.
  */
 export const ANSWER_TOKENS = 12_000;
+/** How many calls that may have been billed without a price stop the whole trial. Each is counted at CALL_HOLD_MICRODOLLARS. */
+export const UNPRICED_MOST = 6;
 export const CALL_TIMEOUT_MS = 5 * 60_000;
 const WORKERS = 4;
 const TRIES = 3;
@@ -67,6 +70,8 @@ export interface TrialInput {
   readonly log: (line: string) => void;
   readonly live?: typeof realModels;
   readonly apiKey?: string;
+  /** What a live call goes out on: the global fetch by default, a fake in a test. */
+  readonly transport?: typeof fetch;
   readonly instance?: Instance;
   readonly situations?: readonly Situation[];
   readonly facts?: BoardFacts;
@@ -226,7 +231,9 @@ export function writtenIn(payload: unknown): string[] {
 }
 
 /** A setting taken off a move that has no use for it: the move stands whole. */
-const NEEDLESS: readonly string[] = ['noExpiry', 'noDemand', 'favorBarsNoBoard', 'punishmentHasNoCheck'];
+const NEEDLESS: readonly string[] = ['noExpiry', 'noDemand', 'favorBarsNoBoard', 'punishmentHasNoCheck', 'asNone'];
+/** What the repair notes beside the reason a player's request was turned down, which is counted already. */
+const BESIDE: readonly string[] = ['fulfillToReject', 'grantLineNotPosted'];
 
 /**
  * The predicate of each thing dropped and of each list cut, to its most or to what the bank could pay. A text trimmed to its length, a setting its move had no use for and a
@@ -234,7 +241,7 @@ const NEEDLESS: readonly string[] = ['noExpiry', 'noDemand', 'favorBarsNoBoard',
  */
 export const droppedIn = (trims: readonly { readonly path: string; readonly predicate: string; readonly before: number; readonly after: number }[]): string[] =>
   trims.filter((t) => {
-    if (NEEDLESS.includes(t.predicate) || t.path.endsWith('.allowance')) return false;
+    if (NEEDLESS.includes(t.predicate) || BESIDE.includes(t.predicate) || t.path.endsWith('.allowance')) return false;
     if (t.after === 0) return true;
     return t.after < t.before && !/\.(percent|hours)$/.test(t.path) && (t.predicate.startsWith('atMost(') || t.predicate === 'withinBank');
   }).map((t) => t.predicate);
@@ -345,9 +352,15 @@ async function holdTrial(i: TrialInput): Promise<TrialReport> {
   const cap = i.capDollars * 1e6;
   let inFlight = 0;
   let halted = false;
+  let unpriced = 0;
   const factory: RehearsalModels = rehearsalModels({
     mode: i.mode, dir: i.dir, cap: { dollars: i.capDollars }, spendLedger: ledger, now,
+    unpriced: {
+      microdollars: CALL_HOLD_MICRODOLLARS,
+      seen: () => { if (++unpriced === UNPRICED_MOST) halt(new Error(`${UNPRICED_MOST} calls may have been billed with no price given`)); },
+    },
     ...(i.live ? { live: i.live } : {}),
+    ...(i.transport ? { transport: i.transport } : {}),
     ...(i.pretend ? { transport: (async () => { throw new Error('a stand-in run makes no request'); }) as typeof fetch } : {}),
     admit: () => {
       if (halted) throw new Halted();

@@ -13,7 +13,7 @@ import { AnswerLost, AnswerRejected, models as realModels } from '../../supabase
 import { ProviderRefusal, TransportFailure } from '../../supabase/functions/_shared/models/transport.ts';
 import { main, parseArgs } from './meetings.ts';
 import { rehearsalModels } from './models.ts';
-import { agreedOf, ANSWER_TOKENS, CALL_TIMEOUT_MS, droppedIn, runTrial, writtenIn, scoreTrial, spentBefore, type TrialInput, type TrialReport } from './trial-run.ts';
+import { agreedOf, ANSWER_TOKENS, CALL_HOLD_MICRODOLLARS, CALL_TIMEOUT_MS, droppedIn, runTrial, UNPRICED_MOST, writtenIn, scoreTrial, spentBefore, type TrialInput, type TrialReport } from './trial-run.ts';
 import { stubModels } from './trial-stub.ts';
 import { SETUPS, writePicks, type Pick } from './trial.ts';
 
@@ -352,8 +352,9 @@ test('a second trial on the same cassette is refused while the first is running,
 /** The real adapter over a made-up provider, and how many requests reached it. */
 function provider(answer: (n: number) => Response | Promise<Response>) {
   const sent = { count: 0 };
-  const live = ((env, record, options) => realModels(env, record, { ...options, fetch: (async () => answer(++sent.count)) as typeof fetch, sleep: async () => {} })) as typeof realModels;
-  return { live, sent };
+  const live = ((env, record, options) => realModels(env, record, { ...options, sleep: async () => {} })) as typeof realModels;
+  const transport = (async () => answer(++sent.count)) as typeof fetch;
+  return { over: { pretend: false, apiKey: 'k', live, transport }, sent };
 }
 const answered = (over: Record<string, unknown> = {}, usage: Record<string, unknown> = {}): Response =>
   new Response(JSON.stringify({ model: TIERS.light, stop_reason: 'end_turn', content: [{ type: 'text', text: '{}' }], usage: { input_tokens: 10, output_tokens: 10, service_tier: 'standard', ...usage }, ...over }), { status: 200 });
@@ -368,7 +369,7 @@ for (const [what, make] of [
     const d = dirs();
     const p = provider(make);
     const waits: number[] = [];
-    const i = input(d, { pretend: false, apiKey: 'k', live: p.live, sleep: async (ms) => { waits.push(ms); } });
+    const i = input(d, { ...p.over, sleep: async (ms) => { waits.push(ms); } });
     const report = await runTrial(i);
     assert.ok(p.sent.count >= 1 && p.sent.count <= 4, `${p.sent.count} requests`);
     assert.deepEqual([report.code, report.halted, report.held, waits.length], [1, true, 0, 0]);
@@ -384,7 +385,7 @@ test('a request the provider turns away stops the whole trial: a bad key or a na
     const d = dirs();
     const p = provider(() => new Response('no', { status }));
     const waits: number[] = [];
-    const report = await runTrial(input(d, { pretend: false, apiKey: 'k', live: p.live, sleep: async (ms) => { waits.push(ms); } }));
+    const report = await runTrial(input(d, { ...p.over, sleep: async (ms) => { waits.push(ms); } }));
     assert.ok(p.sent.count >= 1 && p.sent.count <= 4, `${p.sent.count} requests`);
     assert.deepEqual([report.code, report.halted, waits.length], [1, true, 0]);
     d.end();
@@ -399,11 +400,46 @@ test('a spend line that cannot be written stops the whole trial, and what it was
     if (n === 2) { rmSync(ledger, { force: true }); mkdirSync(ledger); }
     return answered();
   });
-  const report = await runTrial(input(d, { pretend: false, apiKey: 'k', live: p.live }));
+  const report = await runTrial(input(d, { ...p.over }));
   assert.ok(p.sent.count <= 1 + 4, `${p.sent.count} requests`);
   assert.deepEqual([report.code, report.halted], [1, true]);
   assert.ok(report.spentMicrodollars > 0);
   d.end();
+});
+
+/** A 200 whose body breaks off on the way. */
+const brokenOff = (): Response => new Response(new ReadableStream({ start: (c) => { c.enqueue(new TextEncoder().encode('{"model"')); c.error(new Error('reset')); } }), { status: 200 });
+
+for (const [what, make] of [
+  ['an answer that broke off', brokenOff],
+  ['a request dropped while it was being answered', () => { clock += 60_000; throw new Error('socket hang up'); }],
+] as const) {
+  test(`${what} may be billed, so it is counted at what a call is held at, in the ledger too, and a few of them stop the whole trial`, async () => {
+    const d = dirs();
+    const p = provider(make);
+    const report = await runTrial(input(d, { ...p.over }));
+    assert.equal(report.halted, true);
+    assert.ok(p.sent.count >= UNPRICED_MOST && p.sent.count <= UNPRICED_MOST + 3, `${p.sent.count} requests`);
+    assert.equal(report.spentMicrodollars, p.sent.count * CALL_HOLD_MICRODOLLARS);
+    assert.equal(spentBefore(d.dir), report.spentMicrodollars, 'a resumed trial knows of them');
+    d.end();
+
+    const e = dirs();
+    const few = provider(make);
+    const capped = await runTrial(input(e, { ...few.over, capDollars: 1 }));
+    assert.ok(capped.spentMicrodollars <= 1_000_000, 'the cap holds with them counted');
+    e.end();
+  });
+}
+
+test('a provider that is overloaded, or a connection refused at once, costs nothing and stops nothing: the runs are lost', async () => {
+  for (const make of [() => new Response('busy', { status: 529 }), () => new Response('slow down', { status: 429 }), () => { throw new Error('ECONNREFUSED'); }]) {
+    const d = dirs();
+    const p = provider(make);
+    const report = await runTrial(input(d, { ...p.over }));
+    assert.deepEqual([report.halted, report.lost, report.spentMicrodollars], [false, 16, 0]);
+    d.end();
+  }
 });
 
 test('once the trial has stopped, a run waiting to be held again asks nothing', async () => {
@@ -553,7 +589,14 @@ test('what is dropped leaves out a setting taken off a move that stands and a nu
     { path: 'orders[0].allowance', predicate: 'withinBank', before: 1, after: 0 },
     { path: 'orders[1].allowance', predicate: 'wholeNumberAtLeast(0)', before: -1, after: 0 },
   ];
+  whole.push({ path: 'moves[0].params.param', predicate: 'asNone', before: 0, after: 0 });
   assert.deepEqual(droppedIn(whole), []);
+  const refusedRequest = [
+    { path: 'requests[0].move.params.board', predicate: 'isBoard', before: 1, after: 0 },
+    { path: 'requests[0].ruling', predicate: 'fulfillToReject', before: 1, after: 0 },
+    { path: 'requests[0].line', predicate: 'grantLineNotPosted', before: 40, after: 0 },
+  ];
+  assert.deepEqual(droppedIn(refusedRequest), ['isBoard'], 'one request turned down is one drop');
   const lost = [
     { path: 'moves[2].params.percent', predicate: 'atMost(200)', before: 1, after: 0 },
     { path: 'moves', predicate: 'atMost(2)', before: 4, after: 2 },
