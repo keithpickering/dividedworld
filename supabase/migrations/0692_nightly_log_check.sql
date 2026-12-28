@@ -55,7 +55,7 @@ create table public.landed_check (
   key_took integer,
   -- When the last run began, however it ended.
   last_run timestamptz,
-  -- Which walk goes first, turned about each run: so runs that are always cut off, or fail in one walk, do not stop the other.
+  -- Which walk goes first, turned about each time a run comes to the walks: so runs that are always cut off, or fail in one walk, do not stop the other.
   key_first boolean not null default true,
   -- The last run that found something.
   found_at timestamptz,
@@ -194,7 +194,6 @@ begin
                     else greatest(least_acts, ceil((select t.reltuples from pg_class t where t.oid = 'public.acts'::regclass) / 25)) end,
     key_due = case when landed_nights(c.key_began, began) >= pass_nights then null
                    else greatest(least_rows, ceil((select t.reltuples from pg_class t where t.oid = 'public.landed'::regclass) / 25)) end,
-    key_first = not c.key_first,
     walk_parts = 0, key_parts = 0, run_mended = 0, left_whats = '{}', left_refs = '{}'
   where c.one;
 exception when others then
@@ -263,6 +262,7 @@ begin
   end if;
   if phase = 'new' and not again then
     c.new_at := part_to + interval '1 microsecond';
+    if c.new_at is null then c.key_first := not c.key_first; end if;
   elsif phase = 'walk' then
     c.walk_parts := c.walk_parts + 1;
     if again then null;
@@ -291,8 +291,8 @@ begin
     c.left_whats := '{}';
     c.left_refs := '{}';
   end if;
-  update landed_check t set (walk_from, after_what, after_ref, walk_began, key_began, walk_took, key_took, found_at, found, mended, run_began, new_at, walk_due, key_due, walk_parts, key_parts, run_mended, left_whats, left_refs)
-    = (c.walk_from, c.after_what, c.after_ref, c.walk_began, c.key_began, c.walk_took, c.key_took, c.found_at, c.found, c.mended, c.run_began, c.new_at, c.walk_due, c.key_due, c.walk_parts, c.key_parts, c.run_mended, c.left_whats, c.left_refs)
+  update landed_check t set (walk_from, after_what, after_ref, walk_began, key_began, walk_took, key_took, found_at, found, mended, run_began, new_at, walk_due, key_due, walk_parts, key_parts, key_first, run_mended, left_whats, left_refs)
+    = (c.walk_from, c.after_what, c.after_ref, c.walk_began, c.key_began, c.walk_took, c.key_took, c.found_at, c.found, c.mended, c.run_began, c.new_at, c.walk_due, c.key_due, c.walk_parts, c.key_parts, c.key_first, c.run_mended, c.left_whats, c.left_refs)
   where t.one;
   return phase is not null;
 exception when others then

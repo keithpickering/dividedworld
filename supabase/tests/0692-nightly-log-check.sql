@@ -237,11 +237,23 @@ begin
   update landed_check set walk_from = '-infinity', after_what = '', after_ref = '' where one;
   for n in 1..2 loop
     perform start_landed_check(1, 7, 4);
-    update landed_check set new_at = null where one;
+    perform check_landed_part();  -- what is new
     perform check_landed_part(7, 4);
   end loop;
   select * into r from landed_check;
   perform pg_temp.expect(r.walk_from > '-infinity' and r.after_what > '', 'after two runs cut off in their first walk, the walks stand at ' || to_jsonb(r)::text);
+  -- And where every second run is cut off before it has come to a walk.
+  update landed_check set run_began = null, walk_from = '-infinity', after_what = '', after_ref = '' where one;
+  update job_runs set last_ok_at = '2020-01-01Z' where job = 'kayfabb-log-check';
+  for n in 1..4 loop
+    perform start_landed_check(10, 7, 4);
+    perform check_landed_part(7, 4);
+    if n % 2 = 1 then perform pg_temp.expect((select new_at is not null from landed_check), 'what is new was one part');
+    else perform check_landed_part(7, 4); end if;
+  end loop;
+  select * into r from landed_check;
+  perform pg_temp.expect(r.walk_from > '-infinity' and r.after_what > '', 'with every second run cut off before the walks, they stand at ' || to_jsonb(r)::text);
+  update job_runs set last_ok_at = now() where job = 'kayfabb-log-check';
 end $$;
 
 -- A walk that fails every time does not stop the other: a row whose ref is no name, which landed_rows raises on, and the walk over the sources comes on all the same.
@@ -253,7 +265,7 @@ begin
   for n in 1..6 loop
     was := (select walk_from from landed_check);
     perform start_landed_check(1, 7, 1000);
-    update landed_check set new_at = null where one;
+    perform check_landed_part();  -- what is new
     -- What a run commits before it fails: its first part, or nothing where that is the one that fails.
     begin
       perform check_landed_part(7, 1000);
@@ -265,10 +277,12 @@ begin
   delete from landed where ref = 'oops';
   for n in 1..2 loop
     perform start_landed_check(1, 7, 4);
-    update landed_check set new_at = null, walk_from = '-infinity', walk_began = now(), after_what = '', after_ref = '' where one;
+    perform check_landed_part();
+    update landed_check set walk_from = '-infinity', walk_began = now(), after_what = '', after_ref = '' where one;
     perform check_landed_part(7, 4);
     perform start_landed_check(1, 7, 4);
-    update landed_check set new_at = null, walk_from = '-infinity', walk_began = now(), after_what = '', after_ref = '' where one;
+    perform check_landed_part();
+    update landed_check set walk_from = '-infinity', walk_began = now(), after_what = '', after_ref = '' where one;
     while check_landed_part(7, 4, '0') loop null; end loop;
     select * into r from landed_check;
     perform pg_temp.expect(r.walk_from > '-infinity' and r.after_what > '', 'a run past its ceiling, after one cut off, took no part of a walk: ' || to_jsonb(r)::text);
@@ -328,7 +342,7 @@ begin
   perform check_landed_part(ceiling => '0');
   select * into r from landed_check;
   perform pg_temp.expect(r.run_mended = 2 and r.new_at is not null, 'a new part past its second and the night''s ceiling left ' || to_jsonb(r)::text);
-  update landed_check set new_at = null, walk_from = '-infinity' where one;
+  update landed_check set new_at = null, walk_from = '-infinity', key_first = false where one;
   execute broken;
   perform check_landed_part(ceiling => '0');
   select * into r from landed_check;
