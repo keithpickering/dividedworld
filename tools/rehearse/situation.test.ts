@@ -23,7 +23,9 @@ const diary = (who: string, slot = '2026-12-19T09:23:00.000Z') => ({ day: [{ slo
 const persona = (key: string) => dividedWorld.system.roster.find((p) => p.key === key)!;
 
 const invented: Situation = {
-  key: 'invented', source: 'written', slot: '2026-12-20T09:23:00.000Z', since: '2026-12-19T09:23:00.000Z',
+  key: 'invented', source: 'written', slot: '2026-12-20T09:23:00.000Z',
+  // Two days back: a meeting with no last one reads a single day, so a one-day window would look the same with the last meeting's time lost.
+  since: '2026-12-18T09:23:00.000Z',
   season: { startsAt: Date.parse('2026-11-20T00:00:00Z'), endsAt: Date.parse('2027-02-20T00:00:00Z') },
   bank: 3, boss: 'fangame', offices: { fangame: 'boss', ontopic: 'mod', 'quality-control': 'member' },
   digest: {
@@ -95,6 +97,7 @@ const PLANTED: readonly [string, string][] = [
   ['a conferred group', 'Probationary Ducks'],
   ['a pitch board', 'Sprite Shed Pitches'],
   ['the bank', 'Your bank is 4.00'],
+  ['the last meeting\'s time', 'The board from 2026-12-18T09:23:00.000Z'],
 ];
 
 test('every field a saved meeting holds reaches the first call', async () => {
