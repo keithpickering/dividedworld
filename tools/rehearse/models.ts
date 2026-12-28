@@ -210,15 +210,21 @@ export function rehearsalModels(o: RehearsalModelsOptions): RehearsalModels {
         // One call was admitted, so one attempt that may be billed is all it makes: the adapter's own retries after that are refused here, and the run is held again under the cap.
         if (dropped) throw new Error('not sent again: the last attempt may have been billed');
         const sent = now();
+        const gaveUp = (): void => {
+          if (!o.unpriced || now() - sent < ANSWERING_MS) return;
+          dropped = true;
+          spendUnpriced();
+        };
+        let response: Response;
         try {
-          return await transport(input, init);
+          response = await transport(input, init);
         } catch (e) {
-          if (o.unpriced && now() - sent >= ANSWERING_MS) {
-            dropped = true;
-            spendUnpriced();
-          }
+          gaveUp();
           throw e;
         }
+        // A gateway that stopped waiting says nothing of whether the provider went on to answer.
+        if (response.status === 502 || response.status === 504) gaveUp();
+        return response;
       };
       const release = o.admit?.();
       try {

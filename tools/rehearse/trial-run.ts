@@ -461,7 +461,7 @@ async function holdTrial(i: TrialInput): Promise<TrialReport> {
 
   i.log(dir);
   i.log(`held ${held} of ${runs.length}, ${lost} lost; ${money()}`);
-  if (halted) i.log('The whole trial was stopped by the failure above, which running it again does not mend. Find its cause first: what was paid for is replayed after.');
+  if (halted) i.log('The whole trial was stopped by the failure above, so find its cause before running it again: what was paid for is replayed then.');
   else if (stopped) i.log(`Stopped at the cap. ${i.capDollars < TRIAL_CAP_DOLLARS ? `Run it again without --cap, or with a higher one (at most $${TRIAL_CAP_DOLLARS}), to resume.` : `$${TRIAL_CAP_DOLLARS} is the trial's cap in all.`}`);
   else if (!complete) i.log('Run the same command again to hold what is missing: what was paid for is replayed.');
   if (!complete) i.log('No judge.html was written: a page with pairs missing would be judged for nothing. results.json holds what was held.');

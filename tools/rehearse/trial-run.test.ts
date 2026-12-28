@@ -413,6 +413,7 @@ const brokenOff = (): Response => new Response(new ReadableStream({ start: (c) =
 for (const [what, make] of [
   ['an answer that broke off', brokenOff],
   ['a request dropped while it was being answered', () => { clock += 60_000; throw new Error('socket hang up'); }],
+  ['a request a gateway gave up on while it was being answered', () => { clock += 60_000; return new Response('gateway timeout', { status: 504 }); }],
 ] as const) {
   test(`${what} may be billed, so it is counted at what a call is held at, in the ledger too, and a few of them stop the whole trial`, async () => {
     const d = dirs();
@@ -433,7 +434,7 @@ for (const [what, make] of [
 }
 
 test('a provider that is overloaded, or a connection refused at once, costs nothing and stops nothing: the runs are lost', async () => {
-  for (const make of [() => new Response('busy', { status: 529 }), () => new Response('slow down', { status: 429 }), () => { throw new Error('ECONNREFUSED'); }]) {
+  for (const make of [() => new Response('busy', { status: 529 }), () => new Response('slow down', { status: 429 }), () => new Response('bad gateway', { status: 502 }), () => { throw new Error('ECONNREFUSED'); }]) {
     const d = dirs();
     const p = provider(make);
     const report = await runTrial(input(d, { ...p.over }));
