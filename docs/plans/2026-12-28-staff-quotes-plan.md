@@ -82,6 +82,7 @@ PR: 2
 - `quote_alerts(written uuid, acting uuid, answered uuid[] default '{}')`: the one writer. It reads `post_quotes` in order, then the Act's target if a staff character wrote it, then `answered`. Each author is told once, the first five characters, counted by character and never by account. A character
   quoted has `sub` null; one answered and not quoted has `reply`. `post` (0402), `start_thread` (0395), `spin_written` (0444) and `staff_post_alerts` (0610) call it. `staff_quote_alert` (0610) goes, and its two callers (`boss_request_reply`, `pay_owed_line`)
   call this.
+  *Added 2026-12-28, in the build:* `staff_quote_alert` stays as a call of `quote_alerts`, since a line being paid by the old body as the migration commits would be settled unsaid on a dropped function. Task 3's migration drops it.
 - `write_mentions` (0600) leaves out a character that has a `quote` alert for the same Act (`alerts_by_act`), so the quote's alert is written before the tags are read: before `write_framed` in the three player writers, and first in `staff_post_alerts`.
 - `write_staff_turn` (0600) tells every reply it answers. Its arguments stay as they are.
 - `plainReply`: `sub` is `reply`, or the post has a target and its words hold no real quote at all. `replierOf` follows it, so the page asks for the writer's name on every such row.

@@ -9,7 +9,8 @@
 --   4. spin_written (0444)     the same. A spin's target is its origin, which it does not answer: its words alone count.
 --   5. staff_post_alerts       takes `answered` too, and calls quote_alerts before write_mentions. The one-argument function (0610) is dropped; write_staff_act, write_staff_thread and write_staff_spin (0600) reach the new one by its default.
 --   6. write_staff_turn (0600) hands staff_post_alerts its `answers`, in the order given. Nothing else of it changes.
---   7. boss_request_reply and pay_owed_line (0610)  quote_alerts in place of staff_quote_alert, which is dropped.
+--   7. boss_request_reply and pay_owed_line (0610)  quote_alerts in place of staff_quote_alert, which nothing calls now. It stays as a call of quote_alerts for a line being paid as this migration commits, whose old body would
+--                                               fail on a dropped function and settle the line unsaid for good; a later migration drops it.
 --   8. write_mentions (0600)   leaves out a character that has a `quote` alert for the same Act. It still takes its place of five.
 --
 -- The failure policy (acts_post_quotes', 0689): a player's words, or a paid staff turn, are never lost because an alert could not be written. quote_alerts catches every error, writes the Act and the SQLSTATE to the server's log
@@ -356,7 +357,8 @@ begin
   return jsonb_build_object('owed', w.id, 'how', how, 'act', posted, 'reason', null, 'already', false);
 end $$;
 
-drop function staff_quote_alert(uuid);
+create or replace function staff_quote_alert(written uuid) returns void
+language sql set search_path = public, pg_temp as $$ select quote_alerts(staff_quote_alert.written, null) $$;
 
 -- ---- 5. write_mentions ----
 

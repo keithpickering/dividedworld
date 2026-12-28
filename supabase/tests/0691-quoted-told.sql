@@ -115,6 +115,34 @@ begin
   perform pg_temp.expect(pg_temp.told(said, 'mention') = 'Qx Mb:-, Qx Mc:-, Qx Md:-, Qx Me:-', 'the tags: ' || pg_temp.told(said, 'mention'));
 end $$;
 
+-- ---- Quoted and tagged in a new thread's opening post, and in a spun one's; and a character framed and tagged ----
+do $$
+declare
+  t uuid := tests.thread('Qx openings');
+  w uuid := pg_temp.mk('Qx Hw'); o uuid := pg_temp.mk('Qx Ho');
+  po uuid := tests.post(o, t, 'Qx opening words.'); words text; made jsonb; said uuid;
+begin
+  words := pg_temp.q(po) || format(' @[x](%s)', o);
+  perform tests.become(pg_temp.owner_of(w));
+  made := start_thread('general', w, 'Qx started', words);
+  perform tests.unbecome();
+  said := (made -> 'act' ->> 'id')::uuid;
+  perform pg_temp.expect(pg_temp.told(said) = 'Qx Ho:-' and pg_temp.told(said, 'mention') = '', 'a new thread quoting and tagging one character: ' || pg_temp.told(said) || ' / ' || pg_temp.told(said, 'mention'));
+  perform tests.become(pg_temp.owner_of(w));
+  made := spin(po, w, 'Qx spun off', words);
+  perform tests.unbecome();
+  said := (made -> 'act' ->> 'id')::uuid;
+  perform pg_temp.expect(pg_temp.told(said) = 'Qx Ho:-' and pg_temp.told(said, 'mention') = '', 'a spin quoting and tagging one character: ' || pg_temp.told(said) || ' / ' || pg_temp.told(said, 'mention'));
+  -- Only a quote's alert stands in for the tag's.
+  said := (pg_temp.reply(w, t, format('[quote=%s]never said[/quote] @[x](%s)', po, o)) ->> 'id')::uuid;
+  perform pg_temp.expect(pg_temp.told(said, 'framed') = 'Qx Ho:-' and pg_temp.told(said, 'mention') = 'Qx Ho:-', 'framed by a doctored quote and tagged: ' || pg_temp.told(said, 'framed') || ' / ' || pg_temp.told(said, 'mention'));
+  perform tests.become(pg_temp.owner_of(w));
+  made := post(t, w, format('[quote=x user=%s]never said[/quote] @[x](%s)', o, o), null, array[o]);
+  perform tests.unbecome();
+  said := (made ->> 'id')::uuid;
+  perform pg_temp.expect(pg_temp.told(said, 'framed') = 'Qx Ho:-' and pg_temp.told(said, 'mention') = 'Qx Ho:-', 'framed by name and tagged: ' || pg_temp.told(said, 'framed') || ' / ' || pg_temp.told(said, 'mention'));
+end $$;
+
 -- ---- A turn: duplicate answers and two replies of one character are one alert; a Boss's own line; a veiled author ----
 do $$
 declare
@@ -211,18 +239,29 @@ begin
   end loop;
 end $$;
 
--- ---- No API role runs the helpers, and the one-shot quote alert is gone ----
+-- ---- No API role runs the helpers, and staff_quote_alert, kept for a line being paid as 0691 lands, is quote_alerts ----
 do $$
 declare r text; f text;
 begin
-  foreach f in array array['quote_alerts(uuid,uuid,uuid[])', 'staff_post_alerts(uuid,uuid[])'] loop
+  foreach f in array array['quote_alerts(uuid,uuid,uuid[])', 'staff_post_alerts(uuid,uuid[])', 'staff_quote_alert(uuid)'] loop
     perform pg_temp.expect(to_regprocedure(f) is not null, 'there is no ' || f);
     foreach r in array array['anon', 'authenticated', 'service_role'] loop
       perform pg_temp.expect(not has_function_privilege(r, f, 'execute'), r || ' can run ' || f);
     end loop;
     perform pg_temp.expect(not (select prosecdef from pg_proc where oid = f::regprocedure), f || ' is security definer');
   end loop;
-  perform pg_temp.expect(to_regprocedure('staff_quote_alert(uuid)') is null and to_regprocedure('staff_post_alerts(uuid)') is null, 'a replaced helper is still there');
+  perform pg_temp.expect(to_regprocedure('staff_post_alerts(uuid)') is null, 'the one-argument staff_post_alerts is still there');
+end $$;
+do $$
+declare
+  t uuid := tests.thread('Qx old body');
+  a uuid := pg_temp.mk('Qx Oa'); b uuid := pg_temp.mk('Qx Ob');
+  pa uuid := tests.post(a, t, 'Qx old a.'); pb uuid := tests.post(b, t, 'Qx old b.'); said uuid;
+begin
+  perform pg_temp.persona('qx-old', 'Qx Old');
+  said := (write_staff_act('qx-old', 'post', t, pa, jsonb_build_object('body', pg_temp.q(pb) || ' Late.')) ->> 'id')::uuid;
+  perform staff_quote_alert(said);
+  perform pg_temp.expect(pg_temp.told(said) = 'Qx Oa:reply, Qx Ob:-', 'a line paid by the old body told: ' || pg_temp.told(said));
 end $$;
 
 -- ---- The failure policy: an alert that cannot be written loses no post and no paid turn, and the tag is still told ----
