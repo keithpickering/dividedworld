@@ -18,7 +18,7 @@ test('the paragraph is the last of "The settlement", before "Your log"', () => {
   assert.equal(paragraphs.at(-1), PARAGRAPH);
 });
 
-test('"the last week" is what Divided World averages: 7 days', () => {
+test('"the last week" is what Divided World averages: 7 days [holds]', () => {
   const settings = instance.settings as unknown as { auraMultiplier?: { days?: unknown } };
   assert.equal(settings.auraMultiplier?.days, 7);
 });
