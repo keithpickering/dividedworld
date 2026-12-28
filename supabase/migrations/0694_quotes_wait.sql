@@ -15,7 +15,8 @@
 -- On a live server, in one transaction. What is locked, in this order: nothing while the new post_quotes is filled, keyed and indexed (it only reads); pool_answered, `access exclusive`, from step 2 to the commit,
 -- which holds staff turns, pool_waiting and the presence box; then post_quotes, `access exclusive`, from the catch-up to the commit, which holds posts that quote and reads of the list. The time under lock is one
 -- update of pool_answered and one read of each post_quotes table. The order is fixed: a staff turn reads pool_answered before it writes post_quotes, so the reverse would deadlock with it.
--- A call in flight: a post waiting on post_quotes at the commit finds the new table by name and is listed; an old write_staff_turn lands its row through the trigger of step 3; a post committed during the fill is
+-- A call in flight: a post waiting on post_quotes at the commit finds the new table by name and is listed; an old write_staff_turn lands its row through the trigger of step 3 (all but one
+-- that waited on the lock for a reply quoting two posts of its persona: it counts rows, is refused, and the reply waits for the next round); a post committed during the fill is
 -- found by the catch-up (READ COMMITTED: each statement sees every commit up to the lock), and one in flight at the lock is waited for.
 -- Masks: the reads say what they said, of the same public posts: who is quoted is public, and `at` is the Act's own public time. No API role may read either table or run the trigger functions. Ways out: no state is
 -- added. A reply waiting on two personas stops waiting on each by itself, as before: answered, given up on, or past the wait.
@@ -116,9 +117,9 @@ AS $function$
     -- Every filter that makes a reply waiting is inside, before the cap, so the cap is the newest 200 waiting replies to a post. q.at is the reply's own time: post_quotes_quoted_at bounds and orders the read.
     -- One row for each (persona's post, reply) pair, not made distinct: the presence box asks `exists` of this and must stop at the first row, which a distinct would not let it do.
     select x.id, x.thread, x.character, x.created_at from post_quotes q
-    join acts x on x.id = q.act and x.thread = mine.thread
-    join characters w on w.id = x.character and w.staff is null
-    where q.quoted = mine.id and q.at >= pool_waiting_rows.since and x.kind = 'post'
+    -- Behind `offset 0` the reply and its writer are each read by key: on stale statistics a plain join started from every post of the thread, or every player's character, and probed each.
+    cross join lateral (select y.id, y.thread, y.character, y.created_at, y.kind from acts y join characters w on w.id = y.character and w.staff is null where y.id = q.act offset 0) x
+    where q.quoted = mine.id and q.at >= pool_waiting_rows.since and x.thread = mine.thread and x.kind = 'post'
       and not exists (select 1 from post_veil_cover cv join post_veils_live vl on vl.play = cv.play and vl.veil = 'author' where cv.act = x.id)
       and not exists (select 1 from pool_answered a where a.reply = x.id and a.staff = c.staff)
       -- A reply a failed turn gave up on: refused once by the provider, or rejected twice (record_turn_attempt, 0419). A failed (transport or database) attempt leaves it waiting.
@@ -154,9 +155,9 @@ AS $function$
     -- Every filter that makes a reply waiting is inside, before the cap, so the cap is the newest 200 waiting replies to a post. q.at is the reply's own time: post_quotes_quoted_at bounds and orders the read.
     -- One row for each (persona's post, reply) pair, not made distinct: the presence box asks `exists` of this and must stop at the first row, which a distinct would not let it do.
     select x.id, x.thread, x.character, x.created_at from post_quotes q
-    join acts x on x.id = q.act and x.thread = mine.thread
-    join characters w on w.id = x.character and w.staff is null
-    where q.quoted = mine.id and q.at >= pool_waiting_in_thread.since and x.kind = 'post'
+    -- Behind `offset 0` the reply and its writer are each read by key: on stale statistics a plain join started from every post of the thread, or every player's character, and probed each.
+    cross join lateral (select y.id, y.thread, y.character, y.created_at, y.kind from acts y join characters w on w.id = y.character and w.staff is null where y.id = q.act offset 0) x
+    where q.quoted = mine.id and q.at >= pool_waiting_in_thread.since and x.thread = mine.thread and x.kind = 'post'
       and not exists (select 1 from post_veil_cover cv join post_veils_live vl on vl.play = cv.play and vl.veil = 'author' where cv.act = x.id)
       and not exists (select 1 from pool_answered a where a.reply = x.id and a.staff = c.staff)
       -- A reply a failed turn gave up on: refused once by the provider, or rejected twice (record_turn_attempt, 0419). A failed (transport or database) attempt leaves it waiting.
@@ -192,9 +193,9 @@ AS $function$
     -- Every filter that makes a reply waiting is inside, before the cap, so the cap is the newest 200 waiting replies to a post. q.at is the reply's own time: post_quotes_quoted_at bounds and orders the read.
     -- One row for each (persona's post, reply) pair, not made distinct: the presence box asks `exists` of this and must stop at the first row, which a distinct would not let it do.
     select x.id, x.thread, x.character, x.created_at from post_quotes q
-    join acts x on x.id = q.act and x.thread = mine.thread
-    join characters w on w.id = x.character and w.staff is null
-    where q.quoted = mine.id and q.at >= pool_waiting_in_board.since and x.kind = 'post'
+    -- Behind `offset 0` the reply and its writer are each read by key: on stale statistics a plain join started from every post of the thread, or every player's character, and probed each.
+    cross join lateral (select y.id, y.thread, y.character, y.created_at, y.kind from acts y join characters w on w.id = y.character and w.staff is null where y.id = q.act offset 0) x
+    where q.quoted = mine.id and q.at >= pool_waiting_in_board.since and x.thread = mine.thread and x.kind = 'post'
       and not exists (select 1 from post_veil_cover cv join post_veils_live vl on vl.play = cv.play and vl.veil = 'author' where cv.act = x.id)
       and not exists (select 1 from pool_answered a where a.reply = x.id and a.staff = c.staff)
       -- A reply a failed turn gave up on: refused once by the provider, or rejected twice (record_turn_attempt, 0419). A failed (transport or database) attempt leaves it waiting.

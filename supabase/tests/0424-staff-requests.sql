@@ -609,7 +609,7 @@ end $$;
 
 do $$
 declare
-  t uuid; elsewhere uuid; m1 uuid; bo uuid; away uuid; r uuid; tn uuid; tb uuid; got jsonb; boss jsonb; seen text; words text; i integer; allowance integer; bank numeric; rows_n bigint;
+  t uuid; elsewhere uuid; spun uuid := tests.thread('Mod One spins'); opened uuid; odd uuid; m1b uuid; m1 uuid; bo uuid; away uuid; r uuid; tn uuid; tb uuid; got jsonb; boss jsonb; seen text; words text; i integer; allowance integer; bank numeric; rows_n bigint;
 begin
   perform pg_temp.meet('2031-02-15T09:00:00Z', jsonb_build_array(pg_temp.order_for('mm-m1', jsonb_build_array(pg_temp.board('mm-games'), pg_temp.board('mm-offtopic')), 3)));
   perform pg_temp.bank(12);
@@ -625,6 +625,19 @@ begin
     if seen is distinct from '22023: a request is a reply' then raise exception 'a post that does not quote this staff member in its thread was ruled on (%): %', words, seen; end if;
   end loop;
   if (select count(*) from staff_requests) is distinct from rows_n then raise exception 'a refused request was written'; end if;
+
+  -- The Mod's own spin, the opening post of its thread, is quoted as a post is. Another kind of Act of the Mod's is not a post, though post_quotes may name it.
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  opened := tests.act((select id from characters where staff = 'mm-m1'), 'spin', spun, '{"title": "T", "body": "Mod One spins."}', m1, now() - interval '1 hour');
+  odd := tests.act((select id from characters where staff = 'mm-m1'), 'spin', spun, '{"title": "T", "body": "Mod One spins again."}', m1, now() - interval '1 hour');
+  perform set_config('kayfabb.staff_writer', '', true);
+  foreach m1b in array array[opened, odd] loop
+    r := tests.act(pg_temp.poster(), 'post', spun, jsonb_build_object('body', pg_temp.quoting(m1b) || 'Move it, please.'), null);
+    if not exists (select 1 from post_quotes q where q.act = r and q.quoted = m1b) then raise exception 'the world: the post does not quote the spin'; end if;
+    tn := (write_staff_act('mm-m1', 'post', spun, r, '{"body": "No."}') ->> 'id')::uuid;
+    seen := pg_temp.refusal(format('select rule_request(%L, %L, %L, %L, null)', 'mm-m1', r, tn, 'reject'));
+    if seen is distinct from (case when m1b = odd then '22023: a request is a reply' end) then raise exception 'a request quoting the Mod''s spin (opening: %): %', m1b = opened, seen; end if;
+  end loop;
 
   -- Both quoted, and no target: the Mod grants and the Boss refuses. Each ruling is a row of its own, paid from its own purse, and each one's log says what that one did.
   -- Then both grant the same move: each pays once, the thread ends where both sent it, and no move fails.

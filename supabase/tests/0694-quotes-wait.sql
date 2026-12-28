@@ -127,6 +127,10 @@ begin
   perform set_config('kayfabb.staff_writer', '', true);
   r := pg_temp.reply(a, spun, pg_temp.q(spin_) || ' spun back');
   perform pg_temp.expect(pg_temp.waits(r, 'qz-three'), 'a quote of a persona''s spin does not wait: ' || pg_temp.seen(r, 'qz-three'));
+  -- A player's own spin is not a reply, whatever it quotes.
+  r := tests.act(a, 'spin', spun, jsonb_build_object('title', 'T', 'body', pg_temp.q(spin_) || ' spun again'), spin_, now());
+  perform pg_temp.expect(exists (select 1 from post_quotes where act = r and quoted = spin_), 'the world: the player''s spin quotes nothing');
+  perform pg_temp.expect(pg_temp.none(r, 'qz-three'), 'a player''s spin waits: ' || pg_temp.seen(r, 'qz-three'));
 
   -- A target its words do not quote is its first quote (0689).
   theirs := tests.act(a, 'post', t, '{"body": "Targeted."}', two);
@@ -280,12 +284,16 @@ end $$;
 -- long thread quoted twice inside the wait and 800 times before it. Bulk rows go in with triggers off (a restore does it), so their post_quotes rows are written by hand.
 do $$
 declare
-  boss uuid; th uuid[]; long uuid := tests.thread('Qz long'); chars uuid[]; hot uuid; quiet uuid := md5('qzquiet')::uuid; plan text; ln record; q text; got json; buffers bigint;
+  boss uuid; th uuid[]; long uuid := tests.thread('Qz long'); chars uuid[]; hot uuid; quiet uuid := md5('qzquiet')::uuid; plan text; ln record; q text; got json; buffers bigint; newest bigint; listed jsonb := '{}';
 begin
   boss := pg_temp.persona('qz-big', 'Qz Big');
   select array_agg(tests.thread('Qz big ' || i)) into th from generate_series(1, 80) i;
   select array_agg(tests.character(tests.account('qz-big-' || i), 'Qz Big ' || i)) into chars from generate_series(1, 400) i;
   set local session_replication_role = replica;
+  -- 20000 posts in small threads, and the statistics are taken here: they know short threads alone.
+  insert into acts (character, kind, thread, payload, seq, created_at)
+  select chars[1 + (i % 400)], 'post', md5('qzsmall' || i / 4)::uuid, jsonb_build_object('body', 'Small ' || i), i % 4 + 1, now() - i * interval '6 seconds' from generate_series(1, 20000) i;
+  analyze acts; analyze characters;
   insert into acts (character, kind, thread, payload, seq, created_at)
   select chars[1 + (i % 400)], 'post', th[1 + (i % 80)], jsonb_build_object('body', 'Chatter ' || i), i / 80 + 1, now() - (i % 40000) * interval '3 seconds' from generate_series(1, 40000) i;
   insert into acts (character, kind, thread, payload, seq, created_at)
@@ -302,6 +310,15 @@ begin
   select md5('qzqq' || i)::uuid, chars[1 + i % 400], 'post', long, '{"body": "Quiet quote."}', 300000 + i, now() - case when i <= 2 then interval '1 minute' else interval '3 days' end from generate_series(1, 802) i;
   insert into post_quotes (act, n, quoted, at) select x.id, 1, quiet, x.created_at from generate_series(1, 802) i join acts x on x.id = md5('qzqq' || i)::uuid;
   set local session_replication_role = origin;
+  -- The statistics know nothing yet of the long thread or its quotes, as after a burst of posts. The read must still start from the quotes, never from the thread's 20000 posts.
+  foreach q in array array[
+    format('select * from pool_waiting_in_thread(%L, array[%L], now() - interval ''2 days'')', long, 'qz-big'),
+    format('select presence_staff_in_thread(%L, %L, %L, now() + interval ''1 second'', interval ''2 days'')', long, boss, 'qz-big')] loop
+    execute 'explain (analyze, buffers, format json) ' || q into got;
+    buffers := (got -> 0 -> 'Plan' ->> 'Shared Hit Blocks')::bigint + (got -> 0 -> 'Plan' ->> 'Shared Read Blocks')::bigint;
+    -- The presence box's count includes what its first call reads of the catalogs.
+    if buffers > 2000 then raise exception 'on stale statistics a read of the long thread touched % buffers (%)', buffers, q; end if;
+  end loop;
   analyze acts;
   analyze post_quotes;
   analyze characters;
@@ -323,7 +340,13 @@ begin
   buffers := (got -> 0 -> 'Plan' ->> 'Shared Hit Blocks')::bigint + (got -> 0 -> 'Plan' ->> 'Shared Read Blocks')::bigint;
   if buffers > 150 then raise exception 'the long thread''s waiting read touched % buffers: %', buffers, got; end if;
   if (select count(*) from pool_waiting_in_thread(long, array['qz-big'], now() - interval '2 days')) is distinct from 2 then raise exception 'the long thread''s two quotes are not found'; end if;
-  if (select count(*) from pool_waiting_in_thread(th[1], array['qz-big'], now() - interval '2 days') w where w.act in (select q2.act from post_quotes q2 where q2.quoted = hot)) is distinct from 200 then
-    raise exception 'the post quoted 600 times does not list its newest 200';
-  end if;
+  -- The post quoted 600 times lists the newest 200 of them, in each read.
+  for ln in execute format('select ''rows'' as read, act from pool_waiting_rows(array[%1$L], now() - interval ''2 days'') union all select ''thread'', act from pool_waiting_in_thread(%2$L, array[%1$L], now() - interval ''2 days'')
+      union all select ''board'', act from pool_waiting_in_board(%3$L, array[%1$L], now() - interval ''2 days'')', 'qz-big', th[1], (select board from threads where id = th[1])) loop
+    listed := listed || jsonb_build_object(ln.read || ' ' || ln.act, true);
+  end loop;
+  foreach q in array array['rows', 'thread', 'board'] loop
+    select count(*) filter (where listed ? (q || ' ' || md5('qzq' || i)::uuid)), count(*) filter (where i <= 200 and listed ? (q || ' ' || md5('qzq' || i)::uuid)) into buffers, newest from generate_series(1, 600) i;
+    if buffers <> 200 or newest <> 200 then raise exception 'the post quoted 600 times does not list its newest 200 (%): % listed, % of the newest', q, buffers, newest; end if;
+  end loop;
 end $$;
