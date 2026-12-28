@@ -29,7 +29,7 @@ import { cardsUi, spanWords } from './cards.ts';
 import { webpSize } from '../../../engine/ui/profile-edit/webp.ts';
 import { gearOf, gearUi } from './cosmetics.ts';
 import { webpInfo } from '../../../tools/art-files.mjs';
-import { ADFLOCK_LEVEL, BOARD_LEVEL, LAND_LEVEL, gainOf } from './sounds.ts';
+import { ADFLOCK_LEVEL, BOARD_LEVEL, CUT_LEVEL, LAND_LEVEL, gainOf } from './sounds.ts';
 import { mooch } from '../cards/mooch.ts';
 import { objectOf } from './steel-chair/objects.ts';
 import { frontDoorId, frontDoorPlayId } from '../../../engine/ui/front-door/ids.ts';
@@ -1847,6 +1847,12 @@ describe('Divided World\'s sounds', () => {
     { key: 'adflock.whiff', file: 'adflock/adflock-whiff.wav', caption: 'Whiff', ink: 'var(--kb-salty)' },
     { key: 'adflock.fanfare', file: 'adflock/adflock-fanfare.wav', caption: 'Winner fanfare', ink: 'var(--kb-salty)' },
     { key: 'adflock.wahwah', file: 'adflock/adflock-wahwah.wav', caption: 'Wah-wah', ink: 'var(--kb-salty)' },
+    /* Cut to Pieces' (docs/plans/2026-12-28-cut-to-pieces-plan.md, Task 3). */
+    { key: 'cutToPieces.blade', file: 'cut-to-pieces/cut-to-pieces-blade.wav', caption: 'A blade slices', ink: 'var(--kb-salty)' },
+    { key: 'cutToPieces.burst', file: 'cut-to-pieces/cut-to-pieces-burst.wav', caption: 'Pieces scatter', ink: 'var(--kb-salty)' },
+    { key: 'cutToPieces.click', file: 'cut-to-pieces/cut-to-pieces-click.wav', caption: 'A piece clicks in', ink: 'var(--kb-salty)' },
+    { key: 'cutToPieces.drop', file: 'cut-to-pieces/cut-to-pieces-drop.wav', caption: 'A piece drops', ink: 'var(--kb-salty)' },
+    { key: 'cutToPieces.finish', file: 'cut-to-pieces/cut-to-pieces-finish.wav', caption: 'The last piece clicks home', ink: 'var(--kb-salty)' },
     { key: 'board.navigate', file: 'board/board-navigate.wav', caption: 'Page click', ink: '' },
     { key: 'board.land', file: 'board/board-land.wav', caption: 'Post lands', ink: '' },
     { key: 'board.land-still', file: 'board/board-land-still.wav', caption: 'Post lands', ink: '' },
@@ -1869,7 +1875,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual(['graffiti.spray', ...sponge].sort());
   });
 
-  test('there are exactly the two hundred and two slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the two hundred and seven slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1879,7 +1885,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
       expect(slot!.loopFrom, `${row.key}'s loop point`).toBe(row.loopFrom);
     }
-    expect(slots).toHaveLength(202);
+    expect(slots).toHaveLength(207);
   });
   test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
     const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);
@@ -1906,8 +1912,8 @@ describe('Divided World\'s sounds', () => {
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key)!;
       const m = manifest.find((e) => e.file === row.file)!;
-      /* The glass's gain is its level (sounds.ts's GLASS_LEVEL and GLASS_MENU_LEVEL, both 0.5), not its file's loudness; so is the board's click's (BOARD_LEVEL), and its stamp's (LAND_LEVEL); so are AdFlock's sounds' (ADFLOCK_LEVEL), whose files hold the bench's mix, but not its music, which is measured; so is a landing throw's, played as made (the air's quiet is its place under the hit's). */
-      const want = row.key.startsWith('glass.') ? 0.5 : row.key === 'board.navigate' ? BOARD_LEVEL : row.key.startsWith('board.land') ? LAND_LEVEL : row.key.startsWith('adflock.') && !row.file.startsWith('music/') ? ADFLOCK_LEVEL : row.key.startsWith('landing.throw-') ? 1 : gainOf(m) * (row.level ?? 1);
+      /* The glass's gain is its level (sounds.ts's GLASS_LEVEL and GLASS_MENU_LEVEL, both 0.5), not its file's loudness; so is the board's click's (BOARD_LEVEL), and its stamp's (LAND_LEVEL); so are AdFlock's sounds' (ADFLOCK_LEVEL), whose files hold the bench's mix, but not its music, which is measured; so are Cut to Pieces' (CUT_LEVEL); so is a landing throw's, played as made (the air's quiet is its place under the hit's). */
+      const want = row.key.startsWith('glass.') ? 0.5 : row.key === 'board.navigate' ? BOARD_LEVEL : row.key.startsWith('board.land') ? LAND_LEVEL : row.key.startsWith('adflock.') && !row.file.startsWith('music/') ? ADFLOCK_LEVEL : row.key.startsWith('cutToPieces.') ? CUT_LEVEL : row.key.startsWith('landing.throw-') ? 1 : gainOf(m) * (row.level ?? 1);
       expect(slot.gain, `${row.key}'s gain`).toBeCloseTo(want, 10);
     }
   });
