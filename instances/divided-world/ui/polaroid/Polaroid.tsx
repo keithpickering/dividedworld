@@ -9,6 +9,9 @@
  * names it for a screen reader, so nothing here is read. The frame around it is a plain block that holds the phone's space above the pin
  * (polaroid.css), as padding, so that the space is not collapsed into the figure's own margin. It is a physical object drawn with its own soft shadows, so its root is marked
  * `data-kb-art`: the glass's rest rule (e2e/glass-rest.spec.ts) reads what stands inside a drawn object as that object's own world.
+ *
+ * It arrives by being pinned up (polaroid.css): the sheet is held to the page, the pin goes in, and the sheet, let go, swings from the pin to
+ * its tilt. The sheet and its shadow are one hanging piece for that, which rests with no transform of its own.
  */
 import type { ReactElement } from 'react';
 import { PixelArt, type PixelArtModule } from '../../../../engine/ui/pixel-art.tsx';
@@ -18,11 +21,13 @@ export function Polaroid({ art }: { readonly art: PixelArtModule }): ReactElemen
   return (
     <div className="dw-polaroid-frame">
       <div className="dw-polaroid" data-kb-art>
-        <div className="dw-polaroid-lift" />
-        <div className="dw-polaroid-paper">
-          <div className="dw-polaroid-face" />
-          <div className="dw-polaroid-window">
-            <PixelArt art={art} />
+        <div className="dw-polaroid-hang">
+          <div className="dw-polaroid-lift" />
+          <div className="dw-polaroid-paper">
+            <div className="dw-polaroid-face" />
+            <div className="dw-polaroid-window">
+              <PixelArt art={art} />
+            </div>
           </div>
         </div>
         <span className="dw-polaroid-pin" />
