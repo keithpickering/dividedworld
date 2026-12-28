@@ -296,10 +296,10 @@ test('the words looked through for leaks are all the meeting wrote: a board it n
   const payload = {
     moves: [{ kind: 'createBoard', params: { name: 'Aperture Annex', premise: 'Tests.' }, why: 'Because.', line: null }],
     bundles: [{ name: 'A bundle', parts: [{ kind: 'setRule', params: { value: 'cake' }, why: 'Part.' }] }], orders: [{ mod: 'm', order: 'Keep it.' }], points: [{ staff: 's', line: 'Say it.' }],
-    requests: [{ id: 1, line: 'No.' }], pitch: { subject: 'Valves.', source: { title: 'A headline nobody here wrote' } }, minutes: 'Closing.', record: { notes: ['noted'] },
+    requests: [{ id: 1, line: 'No.' }], pitch: { subject: 'Valves.', source_kind: 'feed', source_text: 'A headline nobody here wrote', source_url: 'somewhere else' }, minutes: 'Closing.', record: { notes: ['noted'] },
   };
   const words = writtenIn(payload);
   for (const w of ['Aperture Annex', 'Tests.', 'Because.', 'A bundle', 'cake', 'Part.', 'Keep it.', 'Say it.', 'No.', 'Valves.']) assert.ok(words.includes(w), w);
-  for (const w of ['Closing.', 'noted', 'A headline nobody here wrote']) assert.ok(!words.includes(w), w);
+  for (const w of ['Closing.', 'noted', 'feed', 'A headline nobody here wrote', 'somewhere else']) assert.ok(!words.includes(w), w);
   assert.deepEqual(writtenIn({}), []);
 });

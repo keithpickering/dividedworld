@@ -173,7 +173,7 @@ function namesOf(s: Situation, facts: BoardFacts, instance: Instance): StandingN
 export function writtenIn(payload: unknown): string[] {
   if (typeof payload === 'string') return payload ? [payload] : [];
   if (payload === null || typeof payload !== 'object') return [];
-  return Object.entries(payload).flatMap(([k, v]) => (k === 'record' || k === 'minutes' || k === 'source' ? [] : writtenIn(v)));
+  return Object.entries(payload).flatMap(([k, v]) => (k === 'record' || k === 'minutes' || k.startsWith('source_') ? [] : writtenIn(v)));
 }
 
 type Move = StandingMove & { readonly demand?: { readonly kind: string; readonly params: Readonly<Record<string, unknown>> }; readonly line?: string | null };
