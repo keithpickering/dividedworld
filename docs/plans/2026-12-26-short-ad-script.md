@@ -244,5 +244,8 @@ It is filmed again, not cropped: `close.mjs --tall` opens each page in a phone's
 - **The graffiti wall has three hands, not five**: a phone's post is smaller, and a wall takes only so much paint.
 - **The booster is bought with a swipe** from the pack down the machine to its button.
 - **A post is read as the eye goes along it** (the owner, 2026-12-27, who found the first cut lingering): "I killed 99 zombies" is held before the
-  camera goes over to the witch, Hotel Mario's lines are followed to FINGERS and then down to the tomatoes and the orbs, and the seven hotels are
-  read the first time they come up, not under the rainbow: that shot has half a bar more than the wide film's, taken from the front of the payout after it.
+  camera goes over to the witch, Hotel Mario's lines are followed to FINGERS and then down to the tomatoes and the orbs.
+- **The seven hotels are shown whole, with the camera still** (the owner, 2026-12-28): the post is short, and the cheers going up are what moves. The shot
+  has half a bar more than the wide film's, taken from the front of the payout after it.
+- **The rainbow and the glitter get the same time**, each opening on its own card: a rainbow for a post, then for a whole thread. At
+  the wide film's three seconds, the rainbow lingered.

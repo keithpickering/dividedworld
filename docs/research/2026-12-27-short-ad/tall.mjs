@@ -143,19 +143,17 @@ export const TALL = {
     },
   },
 
-  /* The joke is new here, so here it is read: along its line, then out, so the words are still there as the cheers come in under them. Half a bar longer than the wide film's (`cuts.mjs`). */
+  /* The whole post, and the camera still (the owner, 2026-12-28): it is short enough to read as it stands, and the cheers going up are what moves. Half a bar longer than the wide film's (`cuts.mjs`). */
   cheers: {
     length: BAR * 1.5,
-    async run({ cam, box, scrollTo, roll, pathOf, tick }) {
+    async run({ cam, scrollTo, roll, tick }) {
       await away(cam);
       await scrollTo(6, 34);
       await cam.evaluate(`window.__adStage.react('crowd:1', 6, 'heart')`);
       await tick(50);
-      const row = await box(`${post(6)}.querySelector('.kb-reactions')`), what = await lines(cam, 6), kinds = ['fire', 'heart', 'fire', 'hundred-points', 'heart', 'fire', 'heart'];
-      const zoom = 1.3, half = 180 / zoom, y = what.top + 60, all = { x: 180, y: Math.max(320, row.y - 230), zoom: 1 };
-      await roll(pathOf([[0, { x: what.left + half - 8, y, zoom }], [0.25, { x: what.left + half - 8, y, zoom }, 'drift'], [1.15, { x: what.right - half + 8, y, zoom }, 'over'], [1.7, all, 'glide'], [2.25, by(all, 1.02), 'drift']]), async (_t, i) => {
-        /* They come as the camera does. */
-        const n = (i - 72) / 8;
+      const kinds = ['fire', 'heart', 'fire', 'hundred-points', 'heart', 'fire', 'heart', 'fire', 'heart'];
+      await roll(() => ({ x: 180, y: 320, zoom: 1 }), async (_t, i) => {
+        const n = (i - 30) / 10;
         if (kinds[n]) await cam.evaluate(`void window.__adStage.react('crowd:${2 + n}', 6, ${Q(kinds[n])})`);
       });
     },
@@ -213,31 +211,34 @@ export const TALL = {
     },
   },
 
+  /* The rainbow and the glitter get the same: a card's landing, and what it does. */
   burn: {
+    length: BAR * 1.5,
     async run({ cam, scrollTo, roll, pathOf, wait, box, tick }) {
       await away(cam);
       await scrollTo(6, 60);
       await play(cam, 'Reply Guy', 6, 'feelin-fab'); await wait(HIT(6), 'the first foil landed'); await wait(GONE(6), 'its landing over');
-      await play(cam, 'Snuckles', 6, 'feelin-fab'); await wait(HIT(6), 'the second foil landed'); await tick(3);
+      await play(cam, 'Snuckles', 6, 'feelin-fab'); await wait(HIT(6), 'the second foil landed'); await tick(9);
       const card = await box(LANDING(6)), all = await box(main(6)), what = await lines(cam, 6), [, near] = on(6, all, 1, 1.04);
       const close = { x: card.x, y: card.y, zoom: 1.45 }, sweep = glide({ x: all.left + 20, y: what.bottom + 30 }, { x: all.right - 20, y: what.bottom + 60 }, 2.9, { seed: 21 });
-      await roll(pathOf([[0, close], [0.5, by(close, 1.06), 'drift'], [1.15, { x: 180, y: what.top + 130, zoom: 1.32 }, 'glide'], [3, { ...near, zoom: 1 }, 'drift']]), async (t) => along(cam, sweep, t, 0));
+      await roll(pathOf([[0, close], [0.4, by(close, 1.05), 'drift'], [1.15, { ...near, zoom: 1.06 }, 'glide'], [2.25, { ...near, zoom: 1 }, 'drift']]), async (t) => along(cam, sweep, t, 0));
     },
   },
   glam: {
+    length: BAR * 1.5,
     async run({ cam, scrollTo, roll, pathOf, wait, tick, box }) {
       await away(cam);
       await scrollTo(1, 60);
       await cam.evaluate(`window.__deckTake.play({ seat: 'tweener', card: 'feelin-glam', seq: 1, thread: 1, reach: 'thread' })`);
-      await wait(HIT(1), 'the glitter landed'); await wait(GONE(1), 'its landing over'); await tick(20);
-      const all = await box(main(1)), sweep = glide({ x: all.left + 20, y: 220 }, { x: all.right - 20, y: 400 }, 1.5, { seed: 22 }), top = await cam.evaluate(`document.scrollingElement.scrollTop`);
-      await roll(pathOf([[0, { x: 180, y: 300, zoom: 1.12 }], [BAR, { x: 180, y: 310, zoom: 1.04 }, 'drift']]), async (t) => {
-        const u = Math.min(1, t / BAR), e = u * u * (3 - 2 * u);
-        await cam.evaluate(`document.scrollingElement.scrollTop = ${top + 620 * e}`);
-        await along(cam, sweep, t, 0);
+      await wait(HIT(1), 'the glitter landed'); await tick(9);
+      const card = await box(LANDING(1)), top = await cam.evaluate(`document.scrollingElement.scrollTop`), close = { x: card.x, y: card.y, zoom: 1.45 }, down = { x: 180, y: 320, zoom: 1 };
+      await roll(pathOf([[0, close], [0.4, by(close, 1.05), 'drift'], [1.05, by(down, 1.06), 'glide'], [2.25, down, 'drift']]), async (t) => {
+        const u = Math.max(0, Math.min(1, (t - 0.75) / 1.5)), e = u * u * (3 - 2 * u);
+        await cam.evaluate(`document.scrollingElement.scrollTop = ${top + 700 * e}`);
       });
     },
   },
+
 
   chair0: chair(0), chair1: chair(1), chair2: chair(2),
   fold: {

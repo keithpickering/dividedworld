@@ -19,8 +19,12 @@ const SHORT = [
 let clock = 0;
 const short = SHORT.map(([id, length, from = 0]) => { const piece = { id, at: clock, from, length }; clock += length; return piece; });
 
-/** The portrait film gives the seven hotels half a bar more to be read, from the front of the payout after them: its orbs still fill on the bar. */
-const HALF = 0.75, tall = whole.map((p) => (p.id === 'cheers' ? { ...p, length: p.length + HALF } : p.id === 'paid' ? { ...p, at: p.at + HALF, from: HALF, length: p.length - HALF } : p));
+/**
+ * Where the portrait film differs, by take: the seven hotels are up half a bar more, from the front of the payout after them (its orbs still fill on the
+ * bar), and the rainbow half a bar less, for the glitter after it to open on its own card.
+ */
+const TIMES = { cheers: { length: 2.25 }, paid: { at: 24.75, from: 0.75, length: 2.25 }, burn: { length: 2.25 }, glam: { at: 38.25, length: 2.25 } };
+const tall = whole.map((p) => ({ ...p, ...TIMES[p.id] }));
 const WHOLE = { opening: 0, song: [[0, 84], [0, 8]], fade: [86.2, 91.7] };
 
 export const CUTS = {
