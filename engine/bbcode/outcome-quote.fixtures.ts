@@ -85,5 +85,17 @@ export const OUTCOME_QUOTE_FIXTURES: readonly OutcomeQuoteFixture[] = [
     "body": "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghi",
     "room": 1000,
     "words": "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefgh…"
+  },
+  {
+    "name": "a mention shown as text is covered",
+    "body": "[noparse]ask @[1](0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0) now[/noparse]",
+    "room": 120,
+    "words": "[noparse]ask @[1](0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0) now[/noparse]"
+  },
+  {
+    "name": "an address before the @ is no mention, and is not covered",
+    "body": "me@[1](0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0) now",
+    "room": 120,
+    "words": "me@[1](0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0) now"
   }
 ];
