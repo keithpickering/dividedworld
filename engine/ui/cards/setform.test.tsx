@@ -4,7 +4,7 @@
  * the set does and keeps the card's own settings; a set card opens as Set with no choice and says what it does, from its rules. The cards are
  * the engine's test set; none is a Divided World card.
  */
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -442,6 +442,31 @@ describe('a card with setAs', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Play as Pipewrench' }));
     await within(dialog).findByRole('alert');
     expect(Object.keys(localStorage).filter((k) => k.startsWith('kb-draft:') && !k.includes(':press:'))).toEqual([]);
+  });
+
+  test('after Clear, focus goes to a field the player can see, or to the way it is played where there is none', async () => {
+    const Typed = (p: ConfigFormProps) => <><Size {...p} /><input aria-label="Tag" /></>;
+    for (const passage of [true, false]) {
+      const { user, w, dialog, press } = await form(sized, Typed);
+      vi.spyOn(w.fake, 'setCard').mockResolvedValueOnce({ ok: false, error: 'the server says no' });
+      await press('Size 3');
+      await press('Set face down');
+      if (passage) {
+        await user.click(within(dialog).getByRole('button', { name: /^Only when/u }));
+        await user.type(within(dialog).getByRole('textbox', { name: 'They quote…' }), 'post');
+      }
+      await user.click(within(dialog).getByRole('button', { name: 'Set face down as Pipewrench' }));
+      await within(dialog).findByRole('alert');
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await user.click(await within(post(3)).findByRole('button', { name: 'Set Sized face down on post 3' }));
+      const again = await screen.findByRole('dialog', { name: 'Sized' });
+      if (passage) await user.click(within(again).getByRole('button', { name: /^Only when/u }));
+      await user.click(within(again).getByRole('button', { name: 'Clear' }));
+      if (passage) expect(within(again).getByRole('textbox', { name: 'They quote…' })).toHaveFocus();
+      else expect(within(again).getByRole('radio', { name: 'Set face down' })).toHaveFocus();
+      cleanup();
+      localStorage.clear();
+    }
   });
 
   test('keeps its form while set where its validator takes no default, since the set needs a choice', async () => {
