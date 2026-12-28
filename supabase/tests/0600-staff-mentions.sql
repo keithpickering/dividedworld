@@ -233,7 +233,7 @@ begin
   theirs := tests.post(pw, th, 'What was said.');
   w := pg_temp.pool(th, format('[quote=%s]What was never said.[/quote]', theirs), theirs);
   perform pg_temp.expect((select target_act_id is null from acts where id = (w ->> 'id')::uuid) and pg_temp.alerts_of((w ->> 'id')::uuid, 'quote') = '', 'a doctored quote alerted its author');
-  -- A reply to a stopped post that quotes nothing keeps its target (0693), so its author is told of the reply.
+  -- A reply to a stopped post that quotes nothing keeps its target (0698), so its author is told of the reply.
   insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, gimmick) values ('smnq', 'Sm No Quote', 'salty', 'uncommon', 'use', '{post}', interval '7 days', '{"kind": "noQuote"}');
   theirs := tests.post(pw, th, 'Stopped.');
   perform tests.act(cat, 'card', th, jsonb_build_object('card', 'smnq', 'message', '', 'config', '{}'::jsonb, 'layer', 1, 'ends', now() + interval '2 days'), theirs);

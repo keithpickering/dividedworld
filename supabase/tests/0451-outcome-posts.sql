@@ -949,7 +949,7 @@ begin
 end $$;
 
 -- ---- 10. The post is refused, or sprung on, and the outcome stands ----
--- (a) The visited post carries a live No quote: the Mod's post lands quoting nothing, with its target (0693), springs nothing, and the outcome is recorded with it.
+-- (a) The visited post carries a live No quote: the Mod's post lands quoting nothing, with its target (0698), springs nothing, and the outcome is recorded with it.
 do $$
 declare
   setacc uuid := tests.account('op-nq-ann');

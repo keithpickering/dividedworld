@@ -132,7 +132,7 @@ begin
   paid := pay_owed_line(pg_temp.lapse(th, req), 'No.');
   perform pg_temp.expect(paid ->> 'how' = 'voiced' and pg_temp.told((paid ->> 'act')::uuid) = '', 'a staff author: ' || paid::text || pg_temp.told((paid ->> 'act')::uuid));
 
-  -- A line No quote left with no quote keeps its target (0693), so its author is told of the reply, as of any staff reply (0691).
+  -- A line No quote left with no quote keeps its target (0698), so its author is told of the reply, as of any staff reply (0691).
   insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, gimmick) values ('sqnq', 'Sq No Quote', 'salty', 'uncommon', 'use', '{post}', interval '7 days', '{"kind": "noQuote"}');
   req := tests.post(ann, th, 'Unquotable.');
   perform tests.act(bob, 'card', th, jsonb_build_object('card', 'sqnq', 'message', '', 'config', '{}'::jsonb, 'layer', 1, 'ends', now() + interval '2 days'), req);

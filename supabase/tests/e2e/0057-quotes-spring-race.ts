@@ -1,5 +1,5 @@
 /**
- * End to end: writers that quote several backed posts at once (supabase/migrations/0693_quotes_spring.sql; docs/plans/2026-12-28-staff-quotes-plan.md, Task 3). Two connections to the scratch database, each holding a transaction of
+ * End to end: writers that quote several backed posts at once (supabase/migrations/0698_quotes_spring.sql; docs/plans/2026-12-28-staff-quotes-plan.md, Task 3). Two connections to the scratch database, each holding a transaction of
  * its own, with a third where one is needed to hold a row until both are waiting. No two of them deadlock, and a quote springs only the backs it saw before it waited: two posts quoting the same two posts in opposite orders, a new thread against a post, a quote racing a take-back of one of
  * three backs, a back set while a quote waits, and a start (or a spin) on a board that the tick then closes, while the tick holds a row the start waits for. Rows are committed under keys of their own and left. Run by tools/test-sql.mjs.
  */

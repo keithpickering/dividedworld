@@ -6,7 +6,7 @@
 --    with markup or nested quotes or an edit (the latest eligible version), none of it forged.
 -- 3. A ban's entry quotes the post that tipped the bar (in another thread), and its target is that post; a ban's ruling quotes the entry; a move's ruling quotes the move's said line.
 -- 4. The forged-quote check counts a move with a text body as a version of itself: a player's quote of it is real, a doctored one is forged; posts, spins and edits read as they did.
--- 5. A target under a live No quote: no quote, the target kept (0693), the post lands. A quote trap springs once, on the Mod, and the post stands.
+-- 5. A target under a live No quote: no quote, the target kept (0698), the post lands. A quote trap springs once, on the Mod, and the post stands.
 -- 6. The bound: the Mod's words are whole, the quote shrinks with `postMaxLength`, then goes with the target kept, and the body always fits.
 -- 7. outcome_quote is internal: no role can call it.
 

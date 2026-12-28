@@ -610,7 +610,7 @@ test('a spring, and a strike\'s card, go out live as Acts of their own', async (
   }
 });
 
-// A write that quotes several trapped posts (0693_quotes_spring.sql) answers `sprung`, the first spring, and `sprungMore`, the rest, in the order quoted.
+// A write that quotes several trapped posts (0698_quotes_spring.sql) answers `sprung`, the first spring, and `sprungMore`, the rest, in the order quoted.
 test('every spring of a post, a new thread, a spin and an apology goes out live, each on its own thread, after the write\'s own Act', async () => {
   const thread = '44444444-4444-4444-8444-444444444444';
   const elsewhere = '55555555-5555-4555-8555-555555555555';

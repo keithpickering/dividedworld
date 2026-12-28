@@ -1,4 +1,4 @@
--- Every quoted post's card can spring (supabase/migrations/0693_quotes_spring.sql; docs/plans/2026-12-28-staff-quotes-plan.md, Task 3), beside its acceptance file: a skipped back among several, the answer and the spring
+-- Every quoted post's card can spring (supabase/migrations/0698_quotes_spring.sql; docs/plans/2026-12-28-staff-quotes-plan.md, Task 3), beside its acceptance file: a skipped back among several, the answer and the spring
 -- Acts, a forged quote's words read by Says, other reaches, the post's room, a thread's and a spin's opening post, the veil's row left alone, the staff guard, who runs the helpers, and a post of hundreds of quotes. The cards are this file's own (qo...).
 -- kayfabb-sql: alone
 

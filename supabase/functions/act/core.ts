@@ -57,7 +57,7 @@ const act = (a: unknown): Broadcast[] => (a && typeof a === 'object' && (a as Ro
 /**
  * A write that sprang a trap answers with the spring (`sprung`, 0054_card_plays.sql), and a strike's card play under it
  * (`struck`): each goes out as an Act of its own, after the write's own, so a reader sees the back revealed in place. A write that quotes
- * several posts can spring several (0693_quotes_spring.sql): the rest are in `sprungMore`, in the order quoted, and go out the same way, each
+ * several posts can spring several (0698_quotes_spring.sql): the rest are in `sprungMore`, in the order quoted, and go out the same way, each
  * on its own Act's thread. A spring is public; it carries no amount and no account.
  */
 const withSprung = (a: Row, own: Broadcast[]): Broadcast[] => {

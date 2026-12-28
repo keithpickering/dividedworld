@@ -157,7 +157,7 @@ declare
   kept int := 0;
   open_sep int := 0;
   quoted_text text := lower(quoted::text);
-  -- Every post's excerpt at once (0693, `every_quoted`): each kept quote is a '\n' and then its words, each piece beside the Act it quotes, ea[1..ec] and ew[1..ec]; a post's excerpt is its pieces joined, less the first '\n'.
+  -- Every post's excerpt at once (0698, `every_quoted`): each kept quote is a '\n' and then its words, each piece beside the Act it quotes, ea[1..ec] and ew[1..ec]; a post's excerpt is its pieces joined, less the first '\n'.
   ea text[] := array[]::text[];
   ew text[] := array[]::text[];
   ec int := 0;

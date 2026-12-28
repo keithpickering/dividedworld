@@ -14,7 +14,7 @@
       "engine/ui/data/api.ts"
     ],
     "3": [
-      "supabase/migrations/0693_quotes_spring.sql",
+      "supabase/migrations/0698_quotes_spring.sql",
       "supabase/tests/setup/fixtures.sql"
     ],
     "4": [
@@ -74,7 +74,7 @@
     },
     {
       "source": "files/supabase/tests/0730-quotes-spring.acceptance.sql",
-      "target": "supabase/tests/0693-quotes-spring.acceptance.sql",
+      "target": "supabase/tests/0698-quotes-spring.acceptance.sql",
       "task": "3",
       "kind": "test"
     },
