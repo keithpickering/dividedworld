@@ -14,6 +14,9 @@
  *
  * Its tests wait on the owner's word on this story (the plan's Task 5); the page is the screen's own
  * `Log`, read as the route's loader reads it, in the glass's page shell.
+ *
+ * The multiplier stories (docs/plans/2026-12-27-aura-multiplier-plan.md, Task 3) are the same page with the open window counting by a number
+ * and the newest settlement having counted by 1.5, as docs/research/2026-12-27-aura-multiplier/ draws them.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useMemo, useState } from 'react';
@@ -42,10 +45,39 @@ function useDoc(): LogDoc | null {
   return doc;
 }
 
+/** The document with its newest settlement counted by `multiplier`. */
+const countedBy = (doc: LogDoc, multiplier: number): LogDoc => ({
+  ...doc, page: { ...doc.page, log: { ...doc.page.log, settlements: doc.page.log.settlements.map((s, i) => (i === 0 ? { ...s, multiplier } : s)) } },
+});
+
 /** The log at the board's moment, the newest settlement's breakdown open until it is closed. */
 function LogOpen() {
   const doc = useDoc();
   return doc === null ? <div className="kb-log" aria-busy="true" /> : <LogOpenView doc={doc} />;
+}
+
+/** The log as the mocks draw it: the rows closed, the open window counting by `now`, the newest settlement counted by 1.5. */
+function LogCounted({ now }: { readonly now: number }) {
+  const doc = useDoc();
+  const shown = useMemo(() => doc && countedBy(doc, 1.5), [doc]);
+  return shown === null ? <div className="kb-log" aria-busy="true" /> : <LogCountedView doc={shown} now={now} />;
+}
+
+function LogCountedView({ doc, now }: { readonly doc: LogDoc; readonly now: number }) {
+  const { api } = useKayfa();
+  const { hudCharacter, characters } = usePlayer();
+  const { data } = useLog(api, doc, characters, null);
+  const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
+  const [tab, setTab] = useState<string | null | undefined>(undefined);
+  const toggle = (id: number) => setOpen((was) => (was.has(id) ? new Set() : new Set([id])));
+  return <Log data={data} tab={tab !== undefined ? tab : (hudCharacter?.id ?? null)} onTab={setTab} open={open} onToggle={toggle} auraMultiplier={now} />;
+}
+
+/** The summary of a settlement that counted by 1.5. */
+function SummaryCounted() {
+  const doc = useDoc();
+  const shown = useMemo(() => doc && countedBy(doc, 1.5), [doc]);
+  return shown === null ? <div className="kb-settled" aria-busy="true" /> : <SettlementScreen doc={shown} />;
 }
 
 function LogOpenView({ doc }: { readonly doc: LogDoc }) {
@@ -180,6 +212,14 @@ function BusyDayStory() {
   return <Page surface="log"><BusyDay /></Page>;
 }
 
+function LogCountedStory({ now }: { readonly now: number }) {
+  return <Page surface="log"><LogCounted now={now} /></Page>;
+}
+
+function SummaryCountedStory() {
+  return <Page surface="log"><SummaryCounted /></Page>;
+}
+
 function LogPollsStory() {
   return <Page surface="log"><LogPolls /></Page>;
 }
@@ -229,3 +269,17 @@ export const FillingPhone: StoryObj<typeof LogFillingStory> = {
 };
 /** The settlement's summary where the first page holds no settlement: it is drawn from the document's second page. */
 export const AfterABusyDay: StoryObj<typeof BusyDayStory> = { name: '12 Log, summary after a very busy day', render: () => <BusyDayStory /> };
+
+/** The readout above 1, as reactions were scarce. */
+export const Scarce: StoryObj<typeof LogCountedStory> = { name: '12 Log, Aura multiplier above 1', render: () => <LogCountedStory now={1.85} /> };
+/** The same on the Phone board's layout, at 390 by 844. */
+export const ScarcePhone: StoryObj<typeof LogCountedStory> = {
+  name: '12 Log, Aura multiplier above 1, phone 390 × 844', render: () => <LogCountedStory now={1.85} />,
+  globals: { viewport: { value: 'glassPhone390', isRotated: false } },
+};
+/** The readout below 1, as reactions were plentiful. */
+export const Plentiful: StoryObj<typeof LogCountedStory> = { name: '12 Log, Aura multiplier below 1', render: () => <LogCountedStory now={0.6} /> };
+/** The readout at exactly 1. */
+export const Normal: StoryObj<typeof LogCountedStory> = { name: '12 Log, Aura multiplier at 1', render: () => <LogCountedStory now={1} /> };
+/** The summary's heading of the reasons with what the settlement counted by. */
+export const SummaryWithMultiplier: StoryObj<typeof SummaryCountedStory> = { name: '12 Log, summary with a multiplier', render: () => <SummaryCountedStory /> };

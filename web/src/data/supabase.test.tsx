@@ -2543,6 +2543,8 @@ describe('the log', () => {
     expect(h.to('my_reports')[0]?.url.searchParams.get('select')).toBe('report,character,at,post,post_seq,thread,verdict,verdict_at,mod_name,refund,verdict_act,visit_opened');
     const [ledger] = h.to('my_ledger');
     expect(ledger?.url.searchParams.get('order')).toBe('ends_at.desc,character.asc,reason.asc');
+    /* Not `multiplier`: a web build that names a column the view lacks has its read refused (the Aura multiplier plan, Task 6 adds it with the column). */
+    expect(ledger?.url.searchParams.get('select')).toBe('settlement,starts_at,ends_at,character,reason,amount,shares_kept,params');
     expect(ledger?.url.searchParams.get('limit')).toBe('200');
     expect(ledger?.url.searchParams.get('ends_at')).toBeNull();
     const [shares] = h.to('my_ledger_shares');
@@ -3537,6 +3539,13 @@ describe('a screen in one call', () => {
     expect(on.preferences.tilt).toBe('on');
     const odd = await once('boot', { settings: {}, account: A, preferences: { theme: 'dark', tilt: 'sideways' }, characters: [], faces: [], wallet: null, cards: [], boards: [], unread: 0, nextSettlementAt: null, lastSettledAt: null, newestSettlement: null }).api.boot();
     expect(odd.preferences.tilt).toBe('off');
+  });
+
+  it('boot: answers when the figure\'s window is due to close, null where the server does not know, and leaves it out where the payload does', async () => {
+    const until = async (over: Record<string, unknown>) => once('boot', { settings: {}, account: A, ...over }).api.boot();
+    expect((await until({ auraMultiplierUntil: '2026-10-30T08:17:00+00:00' })).auraMultiplierUntil).toBe('2026-10-30T08:17:00+00:00');
+    expect((await until({ auraMultiplierUntil: null })).auraMultiplierUntil).toBeNull();
+    expect(await until({})).not.toHaveProperty('auraMultiplierUntil');
   });
 
   it('boot: a caller with no account has none, and a refused boot throws', async () => {

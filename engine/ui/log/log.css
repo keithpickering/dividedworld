@@ -49,6 +49,73 @@
   color: var(--kb-glass-text);
 }
 
+/*
+ * The row that holds the lead and the multiplier's readout. The lead's margin is the row's, so the lead stands where it stands without a readout. The readout stands at
+ * the row's right end where the lead's 680px and 24rem fit on one line, and wraps under the lead where they do not (a narrow column, large text), so the lead is never narrowed for it.
+ */
+.kb-log-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--kb-glass-space-l);
+  margin-top: var(--kb-glass-space-m);
+}
+
+.kb-log-top > .kb-log-lead {
+  flex: 0 1 680px;
+  margin: 0;
+}
+
+/* An edge line in the neon, the label over the figure in the display face, then the sentence; the sentence goes under the figure where it would be narrower than 9rem. */
+.kb-log-pays {
+  box-sizing: border-box;
+  flex: 1 1 24rem;
+  max-width: max-content;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--kb-glass-space-l);
+  row-gap: var(--kb-glass-space-s);
+  padding-left: var(--kb-glass-space-l);
+  border-left: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
+}
+
+.kb-log-pays p {
+  margin: 0;
+}
+
+.kb-log-pays-figure {
+  flex: none;
+}
+
+.kb-log-pays-label {
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-label);
+  text-transform: uppercase;
+  color: var(--kb-glass-neon-text);
+}
+
+/* 72px of the display role's 112. */
+.kb-log-pays-times {
+  font-size: calc(var(--kb-glass-type-display-size) * 9 / 14);
+  line-height: var(--kb-glass-leading-snug);
+  font-variant-numeric: tabular-nums;
+  color: var(--kb-glass-text);
+}
+
+.kb-log-pays-words {
+  flex: 1 1 9rem;
+  min-width: 0;
+  max-width: 300px;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
+  color: var(--kb-glass-text-2);
+}
+
 .kb-log-board {
   margin-top: var(--kb-glass-space-2xl);
 }
@@ -243,7 +310,8 @@
 }
 
 .kb-log-reason-none,
-.kb-log-shares-are {
+.kb-log-shares-are,
+.kb-log-moves-are {
   margin: var(--kb-glass-space-xs) 0 0;
   font-size: var(--kb-glass-type-body-size);
   font-weight: var(--kb-glass-weight-regular);
@@ -278,10 +346,25 @@
   padding-top: var(--kb-glass-space-m);
 }
 
-:where(:root[data-kb-layout='phone']) .kb-log-lead,
+:where(:root[data-kb-layout='phone']) .kb-log-top,
 :where(:root[data-kb-layout='phone']) .kb-log-empty,
 :where(:root[data-kb-layout='phone']) .kb-log-foot {
   margin-top: var(--kb-glass-space-m);
+}
+
+/* 48px of the display role's 64 on the phone. */
+:where(:root[data-kb-layout='phone']) .kb-log-pays-times {
+  font-size: calc(var(--kb-glass-type-display-size) * 3 / 4);
+}
+
+/* Under the lead on the phone's layout, however wide the page is. */
+:where(:root[data-kb-layout='phone']) .kb-log-top {
+  display: grid;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-log-pays {
+  column-gap: var(--kb-glass-space-m);
+  padding-left: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-log-board {

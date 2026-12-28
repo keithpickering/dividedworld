@@ -1332,7 +1332,8 @@ export interface MoveInForce {
 
 /**
  * What an admin did to a post of the player's own, under the code of conduct (`my_conduct_log`, 0340): the decision, its outcome, the version (an Act) and the post it was about,
- * its thread and when. Never the admin, never the note (that is in the mail), never who reported, and never another player's.
+ * its thread and when. `decision` is its place among the player's own, from the oldest (0697):
+ * a line's key, and never a number shared with other players. Never the admin, never the note (that is in the mail), never who reported, and never another player's.
  */
 export interface ConductLogRow {
   readonly decision: number;
@@ -1889,6 +1890,8 @@ export interface LogSettlement {
   readonly endsAt: string;
   /** False for a settlement made before its shares were kept, which has none and never will. */
   readonly sharesKept: boolean;
+  /** What this settlement counted by (the Aura multiplier's design, section 7); absent or null where it counted by none. */
+  readonly multiplier?: number | null;
   readonly lines: readonly LogLine[];
 }
 
@@ -2831,6 +2834,13 @@ export interface Boot {
   readonly lastSettledAt: Awaited<ReturnType<KayfaApi['lastSettledAt']>>;
   /** The end of the newest settlement the caller has ledger lines in: `log().settlements[0]?.endsAt`. */
   readonly newestSettlement: string | null;
+  /** What the open window counts by, the same for every player: a public number (the Aura multiplier's design, section 5); null or absent where there is none. */
+  readonly auraMultiplier?: number | null;
+  /**
+   * When the window that figure counts for is due to close: the first settlement due after the last settled one. Unlike `nextSettlementAt` it does not step past a
+   * settlement that is due and not yet applied, so a time already past says that the figure is an old window's. Null: the end is not known (a season's first window). Absent: not said.
+   */
+  readonly auraMultiplierUntil?: string | null;
 }
 
 /** The index (index_page, 0095): the boards, the characters who posted last on them, and who is online. */

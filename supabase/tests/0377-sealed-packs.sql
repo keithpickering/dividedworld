@@ -197,10 +197,13 @@ begin
      or (select array_agg(e.c order by e.i) from jsonb_array_elements_text(opened -> 'contents') with ordinality e(c, i)) is distinct from array['sweetie', 'splat', 'blot', 'blot', 'splat', 'sweetie'] then
     raise exception 'open_pack answered: %', opened;
   end if;
+  -- The order they were written in is the row's own number, which a player does not read (0697).
+  perform tests.unbecome();
   if (select array_agg(card order by id) from card_ledger where pack = pack_a and kind = 'pulled') is distinct from array['sweetie', 'splat', 'blot', 'blot', 'splat', 'sweetie']
      or (select count(*) from card_ledger where pack = pack_a and kind = 'pulled' and price = 0 and account = ann and act is null) is distinct from 6 then
     raise exception 'six pulled rows, in order, priced 0: %', (select jsonb_agg(l order by id) from card_ledger l where pack = pack_a);
   end if;
+  perform tests.become(ann);
   if (select held from my_cards where card = 'sweetie') is distinct from 2 or (select held from my_cards where card = 'splat') is distinct from 2 or (select held from my_cards where card = 'blot') is distinct from 2
      or card_held(ann, 'blot') is distinct from 2 then
     raise exception 'my_cards and card_held count the six cards: %', (select jsonb_agg(m) from my_cards m);

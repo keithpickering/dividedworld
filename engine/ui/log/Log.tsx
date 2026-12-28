@@ -5,6 +5,9 @@
  * after; a toggle for All and one per character (the glass's `Tabs` as toggles, in a navigation of the same name; the row that scrolls on the phone is the part's). The open window's estimate comes first, each reaction's
  * own amount at its own time, labeled as an estimate.
  *
+ * Beside the lead, or under it where they cannot stand side by side (log.css), what the open window counts by, where it counts by a multiplier
+ * (`useAuraMultiplier`). Each settlement's row says what it counted by.
+ *
  * A settlement's row carries one Show posts control (the design, section 4) that opens a breakdown
  * under the row, inside the table: each reason with its exact total, its shares beneath it with the
  * post's link, the quadrant's label and the share, then what a share is. A reason the estimate valued
@@ -39,7 +42,8 @@ import { usePlayer } from '../player.tsx';
 import { CharactersFailed } from '../characters/CharactersFailed.tsx';
 import { useLocation } from '../router.tsx';
 import { GlassLink } from '../glass/Link.tsx';
-import { actLink, inOrder, logRows, NO_SHARES, plain, reasonName, SHARES_ARE, signed, utcWhen, type LogData, type LogRow, type Segment, type Words } from './lines.ts';
+import { actLink, inOrder, logRows, MOVES_ARE, multiplierWords, NO_SHARES, plain, reasonName, SHARES_ARE, signed, timesWords, utcWhen, type LogData, type LogRow, type Segment, type Words } from './lines.ts';
+import { useAuraMultiplier } from './useAuraMultiplier.ts';
 import { useFill, useLog } from './useLog.ts';
 import { micros } from '../data/log-page.ts';
 import { ENTERING, useEnterAdded } from '../glass/enter.ts';
@@ -118,6 +122,7 @@ function Breakdown({ settlement, data, words, tab, id, open, onClose }: { readon
             </section>
           ))}
           <p className="kb-log-shares-are">{SHARES_ARE}</p>
+          {typeof settlement.multiplier === 'number' && <p className="kb-log-moves-are">{MOVES_ARE}</p>}
         </div>
       </td>
     </tr>
@@ -169,6 +174,19 @@ function Row({ row, data, words, tab, open, onToggle, entering, onSpin }: { read
   );
 }
 
+/** What the open window counts by, the same on every tab (docs/research/2026-12-27-aura-multiplier/). */
+function Readout({ multiplier }: { readonly multiplier: number }) {
+  return (
+    <CalmRegion as="section" className="kb-log-pays" aria-label="Aura multiplier">
+      <div className="kb-log-pays-figure">
+        <p className="kb-log-pays-label">Aura pays</p>
+        <p className="kb-log-pays-times kb-glass-display-face">{timesWords(multiplier)}</p>
+      </div>
+      <p className="kb-log-pays-words">{multiplierWords(multiplier)}</p>
+    </CalmRegion>
+  );
+}
+
 /**
  * What a log says while nothing has settled for it. A settlement writes a line only for a character it scored (a quiet one gets none), so the words promise
  * a line when a settlement scores it, never that the next one writes it; the next settlement's time is said where it is known and still ahead. `name` is the
@@ -210,9 +228,11 @@ export interface LogProps {
   readonly seek?: number;
   /** The document the pages were read from: a new one starts the tab's filling anew. */
   readonly of?: object;
+  /** What the open window counts by (`useAuraMultiplier`): a readout beside the lead where it is a number. */
+  readonly auraMultiplier?: number | null;
 }
 
-export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle', seek, of }: LogProps) {
+export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle', seek, of, auraMultiplier }: LogProps) {
   const { api, instance, ui, settings } = useKayfa();
   /* Some rows are made from the player's characters (rank changes, Turns), so with them unread an empty log is not known to be empty. */
   const { charactersFailed } = usePlayer();
@@ -264,10 +284,14 @@ export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle',
           </CalmRegion>
         )}
       />
-      <CalmRegion as="p" className="kb-log-lead">
-        Everything on this page is true. Each line names the Act that did it, what it changed and how much Aura moved. It never says who reacted, or
-        any character's class but your own.
-      </CalmRegion>
+      {/* The lead keeps its place and its width with a readout or without (log.css). */}
+      <div className="kb-log-top">
+        <CalmRegion as="p" className="kb-log-lead">
+          Everything on this page is true. Each line names the Act that did it, what it changed and how much Aura moved. It never says who reacted, or
+          any character's class but your own.
+        </CalmRegion>
+        {typeof auraMultiplier === 'number' && <Readout multiplier={auraMultiplier} />}
+      </div>
       {spinOrigin && (
         <SpinForm
           key={spinOrigin.id} origin={spinOrigin.id} label={spinOrigin.label}
@@ -318,6 +342,7 @@ function LogPageView({ doc }: { readonly doc: LogDoc }) {
   const { api } = useKayfa();
   const { hudCharacter, characters } = usePlayer();
   const boot = useBoot();
+  const auraMultiplier = useAuraMultiplier(doc);
   const { state: carried } = useLocation();
   const opening = openingOf(carried);
   const { data, older, olderState } = useLog(api, doc, characters, boot?.nextSettlementAt ?? null, boot?.lastSettledAt ?? null);
@@ -330,5 +355,5 @@ function LogPageView({ doc }: { readonly doc: LogDoc }) {
     if (to ?? !now.has(id)) next.add(id); else next.delete(id);
     return next;
   });
-  return <Log data={data} tab={tab} onTab={setPicked} open={open} onToggle={toggle} onOlder={older} older={olderState} seek={opening.open} of={doc} />;
+  return <Log data={data} tab={tab} onTab={setPicked} open={open} onToggle={toggle} onOlder={older} older={olderState} seek={opening.open} of={doc} auraMultiplier={auraMultiplier} />;
 }

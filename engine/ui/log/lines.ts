@@ -144,6 +144,21 @@ const MINUS = '\u2212';
 export const BEFORE_SHARES = 'This settlement was made before posts were kept with it.';
 /** What a share is (the design, section 3), under every breakdown. */
 export const SHARES_ARE = 'Each reason\'s total is exact. It is split across your posts by how the live estimate valued their reactions.';
+/** Said under it for a settlement that counted by a multiplier, whether or not a vote moved: a line that said so would tell which vote had (the multiplier's design, section 3). */
+export const MOVES_ARE = 'A vote that moves after it was paid is taken back, and paid again, at the multiplier it was first paid at.';
+
+/** A multiplier as it is said: with no trailing zero. */
+export const timesWords = (multiplier: number): string => `${multiplier}×`;
+
+/** What the readout says of the multiplier the open window counts by. */
+export function multiplierWords(multiplier: number): string {
+  const next = 'The next settlement sets a new multiplier.';
+  if (multiplier === 1) return `Aura pays its normal amount right now. ${next}`;
+  return `Reactions were ${multiplier > 1 ? 'scarce' : 'plentiful'} lately, so everything your characters earn or lose at a settlement counts ${multiplier} times. ${next}`;
+}
+
+/** A settlement's multiplier after the day it scored, ", at 1.5×"; nothing for one that counted by none. */
+const countedBy = (s: LogSettlement): string => (typeof s.multiplier === 'number' ? `, at ${timesWords(s.multiplier)}` : '');
 /** A reason the estimate valued on no post in its window. */
 export const NO_SHARES = 'Scored over the whole window, not post by post.';
 
@@ -385,9 +400,9 @@ export function logRows(data: LogData, words: Words, cap: number, tab: Id | null
       const named = (c: Id) => (data.log.scoredAs ?? []).filter((r) => r.settlement === s.id && r.character === c).map((r) => scoredAsWords(r, nameOf(c), words));
       if (tab !== null) {
         const cls = scoredAs(lines, instance);
-        said.push(`${cls ? `Scored as ${withArticle(className(instance, cls))}` : 'Scored'} for ${day}: ${scoredWords(lines, words)}.`, ...named(tab));
+        said.push(`${cls ? `Scored as ${withArticle(className(instance, cls))}` : 'Scored'} for ${day}${countedBy(s)}: ${scoredWords(lines, words)}.`, ...named(tab));
       } else {
-        said.push(`Scored for ${day}.`);
+        said.push(`Scored for ${day}${countedBy(s)}.`);
         for (const c of byCharacter) {
           const own = lines.filter((l) => l.character === c);
           const cls = scoredAs(own, instance);
