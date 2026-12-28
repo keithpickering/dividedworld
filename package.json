@@ -15,6 +15,7 @@
     "mutate": "node tools/check-mutants.mjs --base origin/main",
     "secret-emoji": "node tools/secret-emoji.mjs",
     "rehearse": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/rehearse/cli.ts",
+    "meetings": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/rehearse/meetings.ts",
     "test:release-db": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"tools/release/database/*.test.ts\"",
     "test:rehearse": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"tools/rehearse/database/*.test.ts\"",
     "test:sql": "node tools/test-sql.mjs",
