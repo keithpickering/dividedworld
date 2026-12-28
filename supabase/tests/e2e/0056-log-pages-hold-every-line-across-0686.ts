@@ -22,7 +22,7 @@ const root = path.resolve(import.meta.dirname, '../../..');
 const psqlOn = (url: string, text: string) =>
   execFileSync('psql', ['-v', 'ON_ERROR_STOP=1', '-qtAX', url, '-f', '-'], { input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }).trim();
 
-/** The kinds the shapes and own-seed.ts leave empty, over own-seed's accounts: a catch whose gift card left two `played` rows, packs bought and received in trade, the three trade events, a saved effect, a play from
+/** The kinds the shapes and own-seed.ts leave empty, over own-seed's accounts: a catch whose gift card left two `played` rows, packs bought and received in trade, the three trade events, a saved effect, every cosmetic line, a play from
  * a veiled author's post, crowd pay, and a character given up and adopted (the giver's pound lines, the writer's letter, and lines under it from both holders). Through the game's own functions where they can be. */
 const MORE_SEED = `
   do $x$
@@ -68,6 +68,12 @@ const MORE_SEED = `
     perform take_offer(xb, o, '[[{"item": "card", "card": "splat", "n": 1}]]');
     o2 := (post_offer(xa, '[{"item": "card", "card": "sweetie", "n": 1}]', '[{"exact": {"item": "card", "card": "splat"}, "n": 1}]') ->> 'offer')::uuid;
     perform withdraw_offer(xa, o2);
+    -- Cosmetics: a random event, a gear granted twice in one line and once through a character, one a present gave and one an unopened box gave back.
+    insert into random_events (account, character, at, outcome, line, line_text) values (xa, a1, now() - 5 * h, 'line', 'own-line', 'A line.');
+    insert into gear_kinds (key, rarity) values ('own-hat', 'common');
+    insert into gear_ledger (account, gear, kind, at) values (xa, 'own-hat', 'granted', now() - 6 * h), (xa, 'own-hat', 'granted', now() - 6 * h);
+    insert into gear_ledger (account, gear, kind, through, at) values (xa, 'own-hat', 'granted', a1, now() - 6 * h);
+    insert into gear_ledger (account, gear, kind, act, at) values (xa, 'own-hat', 'given', k, now() - 5 * h), (xa, 'own-hat', 'unwrapped', k, now() - 4 * h);
     -- A character that changes hands: written under before and after.
     gp := tests.post(gone, t, 'Mine for now.', now() - 3 * h);
     perform tests.act(b1, 'card', t, '{"card": "sweetie"}', gp, now() - 3 * h);
@@ -186,6 +192,8 @@ test('every account\'s pages of 1, 7 and 200 lines join to every line of its log
         'empty', (select coalesce(jsonb_agg(key order by key), '[]') from (select key from s where most = 200 group by key having sum(case when jsonb_typeof(want) = 'array' then jsonb_array_length(want) else 0 end) = 0) z),
         'trades', (select coalesce(jsonb_agg(distinct x ->> 'event'), '[]') from old_docs o, jsonb_array_elements(o.doc -> 'sources' -> 'trades') x),
         'packs', (select coalesce(jsonb_agg(distinct x ->> 'source'), '[]') from old_docs o, jsonb_array_elements(o.doc -> 'sources' -> 'packs') x),
+        'cosmetics', (select coalesce(jsonb_agg(distinct x ->> 'kind'), '[]') from old_docs o, jsonb_array_elements(o.doc -> 'sources' -> 'cosmetics') x),
+        'beside', (select jsonb_object_agg(key, n) from (select key, sum(jsonb_array_length(want)) n from sets where most = 200 group by key) z),
         'sources', (select coalesce(jsonb_object_agg(key, n), '{}') from (select key, sum(jsonb_array_length(want)) n from s where most = 200 and jsonb_typeof(want) = 'array' group by key) z),
         'pages', (select jsonb_object_agg(most, n) from (select most, count(*) n from walk group by most) z),
         'differ', (select coalesce(jsonb_agg(format('%s in_most %s %s: want %s got %s', u.email, z.most, z.key, left(z.want::text, 300), left(z.got::text, 300))), '[]')
@@ -193,12 +201,14 @@ test('every account\'s pages of 1, 7 and 200 lines join to every line of its log
         'acts', (select coalesce(jsonb_agg(format('%s in_most %s: %s not in log_page_all, %s left out', u.email, a.most, a.strange, a.left_out)), '[]')
                    from a join auth.users u on u.id = a.who where a.strange > 0 or a.left_out > 0))::text;
       rollback;`);
-    const got = JSON.parse(out.split('\n').pop()!) as { accounts: number; lines: number; sources: Record<string, number>; empty: string[]; trades: string[]; packs: string[]; pages: Record<string, number>; differ: string[]; acts: string[] };
+    const got = JSON.parse(out.split('\n').pop()!) as { accounts: number; lines: number; sources: Record<string, number>; empty: string[]; trades: string[]; packs: string[]; cosmetics: string[]; beside: Record<string, number>; pages: Record<string, number>; differ: string[]; acts: string[] };
     assert.ok(got.accounts > 5 && got.lines > 50, `the shapes were planted: ${got.accounts} accounts, ${got.lines} lines`);
     // Every source the answer has is held against at least one row, so a kind that stops being planted fails by name.
     // `setPasses` alone can hold none: my_face_down's passed_at is null by definition, and the plan keeps the key, empty.
     assert.deepEqual(got.empty, ['setPasses'], `no account has a line of: ${got.empty.join(', ')}`);
     assert.deepEqual([got.trades.sort(), got.packs.sort()], [['posted', 'taken', 'took', 'withdrawn'], ['bought', 'traded']], 'every trade event, and packs bought and received in trade');
+    assert.deepEqual(got.cosmetics.sort(), ['awarded', 'beltBack', 'found', 'given', 'granted', 'lost', 'reversed', 'unwrapped'], 'every kind of cosmetic line');
+    assert.ok(got.beside.shares > 0 && got.beside.scoredAs > 0, `no account has shares, or scored-as lines: ${JSON.stringify(got.beside)}`);
     assert.deepEqual(got.differ, [], `${got.differ.length} sources differ:\n${got.differ.slice(0, 20).join('\n')}`);
     assert.deepEqual(got.acts, [], got.acts.join('\n'));
     console.log(`0690 pages: ${got.accounts} accounts, ${got.lines} lines; pages by in_most ${JSON.stringify(got.pages)}; lines by source ${JSON.stringify(got.sources)}`);
