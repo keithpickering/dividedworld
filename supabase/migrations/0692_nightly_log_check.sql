@@ -22,7 +22,8 @@
 -- its end. Only the ceiling, or a name a player is writing, can stop it then, and the Jobs page says how many nights the pass has taken. So a row the walk has yet to come to is looked at within its pass, and one it has just gone by within the next: 60 nights at most, unless the page
 -- says it is behind.
 -- A night's cost is that of the new part, then of a twenty-fifth of the instance, and no more than about a minute of walking.
--- What waits for a walk though it is new: what lies past the newest 50,000 Acts, and a save or a writing on a card played over two days before the last good run (neither table can be asked for its newest).
+-- What waits for a walk though it is new: what lies past the newest 50,000 Acts, and a save or a writing on a card played over two days before the last good run (neither table can be asked for its newest),
+-- and the older awards of a trophy that has just become a belt or stopped being one.
 --
 -- The parts and the time limit. Each part is committed as it is done, so a run that is cut off or fails keeps what it had mended and how far each walk had come, and loses one part at most. A CALL is one statement to the server, so all the parts of a run
 -- share one statement_timeout. The next run goes on with what is new from where a run that was cut off had come to. Where the limit is shorter than the run, the run is cut off each night, what is new is mended all the same, the walks still come on, and the Jobs page and tools/check-job-health.mjs read the job stopped.
@@ -34,7 +35,7 @@
 --   * the two sources that can change under a name are held first: a save's effect_state row, and a belt's trophy by the lock its writers take (kayfabb.landed_belt). A name of any other kind only ever gains its rows.
 --   * a name a player is writing is left and the next one taken. The one wait there can be in a part, for a row being written on the very key, lasts a tenth of a second and ends the part's mending, so the job is in a ring of waits with a player's act no longer than that.
 --     A part's mending ends after a second whatever is left, and the locks go with the part's commit just after. Until then a write waits only where it writes a name just mended, or gives or takes back a belt one of whose names was: about a second at most.
--- A part that ran out of its second is gone on with at once: what is new whatever the time, a walk until the ceiling. What was left to a writer is looked at again: by the walk that found it, which stays where it was for the night, and while it is new by the next nights' new part; after that the walk comes to it.
+-- A part left unfinished that mended something is gone on with at once: what is new whatever the time, a walk until the ceiling. What was left to a writer is looked at again: by the walk that found it, which stays where it was for the night, and while it is new by the next nights' new part; after that the walk comes to it.
 --
 -- A failure (a definition that raises, a time limit) undoes the part under way and records no good run, so the Jobs page and tools/check-job-health.mjs read the job stopped. The message carries the SQLSTATE alone: the database's own could quote a reference.
 -- A row whose ref is no name at all (a word where an id belongs) is such a failure, each night until it is taken out by hand: only a hand's edit can write one, and landed_rows (0685) raises on it.
@@ -254,7 +255,7 @@ begin
 
   select m.mended, m.finished into part_mended, all_done from mend_landed(coalesce(whats, '{}'), coalesce(refs, '{}')) m;
   c.run_mended := c.run_mended + part_mended;
-  -- A part that ran out of its second is gone on with at once: what is new whatever the time, a walk until the ceiling. One whose names are being written is left: a walk stays there for the night, and what is new is looked at again the next.
+  -- A part left unfinished that mended something is gone on with at once: what is new whatever the time, a walk until the ceiling. One that mended nothing is left, since the names it has are being written: a walk stays there for the night, and what is new is looked at again the next.
   again := not all_done and part_mended > 0 and (phase = 'new' or not late);
   if not all_done and not again then
     c.left_whats := c.left_whats || whats;

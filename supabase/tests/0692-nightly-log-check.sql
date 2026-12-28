@@ -529,6 +529,11 @@ begin
   insert into admins (account) values (boss);
   select * into c from cron.job where jobname = 'kayfabb-log-check';
   perform pg_temp.expect(c.schedule = '13 9 * * *' and c.command = 'call public.check_landed()', 'the job is ' || coalesce(c.schedule || ' ' || c.command, 'not scheduled'));
+  -- The bounds the job runs with, which it takes from the defaults: the cases above give their own.
+  perform pg_temp.expect(pg_get_function_arguments('start_landed_check'::regproc) = 'newest_acts integer DEFAULT 50000, least_acts integer DEFAULT 20000, least_rows integer DEFAULT 10000, pass_nights integer DEFAULT landed_pass_nights()'
+    and pg_get_function_arguments('check_landed_part'::regproc) = 'part_acts integer DEFAULT 2000, part_rows integer DEFAULT 2000, ceiling interval DEFAULT ''00:01:00''::interval',
+    'the job''s bounds are ' || pg_get_function_arguments('start_landed_check'::regproc) || '; ' || pg_get_function_arguments('check_landed_part'::regproc));
+  perform pg_temp.expect((select 'lock_timeout=100ms' = any (proconfig) from pg_proc where oid = 'mend_landed'::regproc), 'a mend may wait for a player''s write longer than a tenth of a second');
   delete from job_runs where job = 'kayfabb-log-check';
   perform schedule_log_check();
   perform pg_temp.expect(exists (select 1 from job_runs where job = 'kayfabb-log-check' and last_ok_at is null), 'scheduling the job did not begin its row');
