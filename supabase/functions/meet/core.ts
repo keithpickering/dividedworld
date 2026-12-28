@@ -20,7 +20,10 @@
  * **The window.** The digest runs from where the previous meeting's window ended (its slot) to this slot, so no play falls
  * between two meetings: the previous meeting's finish time would skip what happened between its slot and its close.
  *
- * **Cost does not grow with the instance.** At most one strong-tier call per part of the meeting (moves, bundle, staff, self; the bundle's turn asks for the successor alone, or is skipped, where no bundle is offered or the moves leave too little to pay for one), a digest bounded by the settings' ceilings
+ * **A talk before it** (the staff meeting design, section 3; talk.ts). Given `talk`, the staff talk first, on the light tier, the decision reads what was said and leaves the
+ * minutes blank, and the Boss writes its closing post after, from the moves that stand. Only the trial's tools pass it: the deployed meeting (handler.ts) holds no talk.
+ *
+ * **Cost does not grow with the instance.** At most one strong-tier call per part of the meeting (moves, bundle, staff, self; the bundle's turn asks for the successor alone, or is skipped, where no bundle is offered or the moves leave too little to pay for one), with a talk at most `TALK_STOP` light-tier calls and one strong-tier closing call more, a digest bounded by the settings' ceilings
  * (engine/system/digest.ts), a memory bounded by its caps, and one fetch per configured feed with a short timeout. Nothing here reads a row per player, character or Act.
  *
  * Nothing private reaches the model: the digest is built by a role that reads public relations only, and the characters the
@@ -76,7 +79,9 @@ import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected, SchemaRefused } from '../_shared/models/index.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
+import { holdTalk, said, writeClosing, type TalkRecord } from './talk.ts';
 import { isInfrastructure, readDayAndMood, runRecaps, siteReader, windowStart, type RecapRun } from './recaps.ts';
+import { closingPrompt, standingLines, talkPrompt, talkSeats, talkText, type Seat, type StandingNames, type TalkPromptInput } from '../../../engine/system/talk.ts';
 import { meetingCause, type WordAnswer, type DiaryDay, type LooseEndFacts } from '../../../engine/system/recap.ts';
 
 export interface SkippedFeed {
@@ -188,8 +193,6 @@ const clip = (s: string, n: number): string => (s.length <= n ? s : s.slice(0, n
 /** One turn's result: a turn that was not kept always says why, and a bundle's turn that was skipped says how many moves the bank had left for it. */
 type PartResult = { part: string; outcome: 'ok' } | { part: string; outcome: 'rejected' | 'failed'; error: string } | { part: string; outcome: 'skipped'; left: number };
 
-const said = (e: unknown): string => clip(e instanceof Error ? e.message : String(e), 500);
-
 /** A digest part that could not be read, and what the database or the network said (a database error's code too; never its details, which can carry a row's values). */
 export interface MissingPart { readonly part: string; readonly error: string; readonly code?: string }
 
@@ -281,7 +284,7 @@ export async function runMeeting(
   server: ServerContent = {},
   /** The models the recaps ask, which end their calls sooner (`RECAP_DEADLINE_MS`); the meeting's own when unset. */
   recapModels: Models = models,
-  _options?: { readonly talk?: { readonly rng: () => number } },
+  o: { readonly talk?: { readonly rng: () => number } } = {},
 ): Promise<MeetingOutcome> {
   const slotAt = Date.parse(slot);
   if (Number.isNaN(slotAt)) throw new Error(`meet: slot is not a time: ${JSON.stringify(slot)}`);
@@ -302,13 +305,16 @@ export async function runMeeting(
   // The recaps made so far (each persona's, before the meeting), kept outside the try as the parts are: a run that dies after some still closes its row with them.
   const recaps: RecapRun[] = [];
   const recapRecord = () => (recaps.length ? { recaps } : {});
+  // The talk, once one is held: its posts were paid for, so however the row closes it keeps them.
+  let talkKept: TalkRecord | null = null;
+  const talkRecord = () => (talkKept ? { talk: talkKept } : {});
   // Why the meeting is held (set once the cause is known); on the record the meeting closes with.
   let causeWhy: string | null = null;
   // Past this point the row is open: whatever throws is written onto it (best effort) and thrown again, so the error survives the next slot's generic close.
   try {
 
     const close = async (outcome: 'failed' | 'rejected' | 'off', error: string | null, record: Record<string, unknown> = {}) => {
-      await db.rpc('fail_meeting', { meeting, outcome, error, record: { ...record, ...digestRecord(), ...recapRecord() } });
+      await db.rpc('fail_meeting', { meeting, outcome, error, record: { ...record, ...digestRecord(), ...recapRecord(), ...talkRecord() } });
     };
 
     if (!settings.systemEnabled) {
@@ -479,7 +485,48 @@ export async function runMeeting(
     // The standing nomination, named from the roster; one naming a key the roster does not hold is not told, and drops nothing.
     const nominee = context.nomination ? tuned.system.roster.find((b) => b.key === context.nomination!.boss) : undefined;
     const nomination = context.nomination && nominee ? { boss: nominee.key, name: nominee.name, since: context.nomination.at } : undefined;
+    const cardsByKey = new Map(tuned.cards.map((c) => [c.key, c]));
+    // Told at the slot the meeting is for (a retry reads as the meeting it retries), each play by the instance's own sentence for its card, else its name. Each reader brings its own memory.
+    const digestText = (own: Memory | null, notTheBoss = false): string => renderDigest(digest, own, titles, requestLimits, {
+      now: slotAt,
+      seen: (card, p) => (card === null ? null : cardsByKey.get(card)?.seen?.(p) ?? null),
+      covers: (card, p) => (card === null ? null : cardsByKey.get(card)?.covers?.(p) ?? null),
+      coveredMost: settings.postMaxLength,
+      window: { lastMeetingAt: context.lastSlot, seasonStartsAt: context.season!.startsAt },
+      cardName: (key) => cardsByKey.get(key)?.name,
+      notTheBoss,
+    }, days);
+
+    // The talk, before the Boss decides. With only the Boss to sit there is none, and the meeting goes on as without it. Nothing keeps when each last talked yet.
+    let talk: { record: TalkRecord; seats: readonly Seat[]; trims: readonly Trim[] } | null = null;
+    const keys = o.talk ? talkSeats({ boss: bossKey, roster: tuned.system.roster.map((b) => b.key), offices, lastTalked: {} }) : [];
+    if (o.talk && keys.length > 1) {
+      const seats: Seat[] = [];
+      const speakers = new Map<string, { persona: TalkPromptInput['persona']; career: Career; memory: Memory | null }>();
+      for (const key of keys) {
+        const persona = tuned.system.roster.find((b) => b.key === key)!;
+        seats.push({ key, name: persona.name, office: key === bossKey ? 'boss' : offices[key] === 'mod' ? 'mod' : 'member', pronouns: personaSet(persona.pronouns) });
+        if (!memories.has(key)) memories.set(key, await db.rpc<Memory | null>('staff_memory_latest', { staff: key }));
+        const own = key === bossKey ? career : mods.find((m) => m.key === key)?.career ?? await db.rpc<Career>('staff_career', { of_staff: key });
+        speakers.set(key, { persona, career: own, memory: memories.get(key)! });
+      }
+      const record: TalkRecord = { turns: [], failed: [] };
+      talkKept = record;
+      const { trims } = await holdTalk(models, {
+        meeting,
+        seats: keys,
+        rng: o.talk.rng,
+        ask: (next, turns) => {
+          const speaker = speakers.get(next.staff)!;
+          const prompt = talkPrompt({ system: tuned.system, persona: speaker.persona, speaker: next.staff, seats, career: speaker.career, boss: { phase, bank, heldBack }, turns, next });
+          return { system: prompt.system, message: [digestText(speaker.memory, next.staff !== bossKey), '', prompt.tail].join('\n') };
+        },
+      }, record);
+      talk = { record, seats, trims };
+    }
+    const talked = (talk?.record.turns.length ?? 0) > 0;
     const system = meetingSystemPrompt({
+      ...(talked ? { talked } : {}),
       boss,
       bossPronouns: personaSet(boss.pronouns),
       system: tuned.system,
@@ -519,17 +566,8 @@ export async function runMeeting(
     const bossList = (await db.rpc<{ key: string; name: string; belt: boolean; holder: { id: string; name: string } | null }[]>('boss_trophies', {})).map((t) => ({
       key: t.key, name: t.name, belt: t.belt, holder: t.holder ? t.holder.id.toLowerCase() : null, holderName: t.holder ? t.holder.name : null,
     }));
-    const cardsByKey = new Map(tuned.cards.map((c) => [c.key, c]));
     const message = [
-      // Told at the slot the meeting is for (a retry reads as the meeting it retries), each play by the instance's own sentence for its card, else its name.
-      renderDigest(digest, memory, titles, requestLimits, {
-        now: slotAt,
-        seen: (card, p) => (card === null ? null : cardsByKey.get(card)?.seen?.(p) ?? null),
-        covers: (card, p) => (card === null ? null : cardsByKey.get(card)?.covers?.(p) ?? null),
-        coveredMost: settings.postMaxLength,
-        window: { lastMeetingAt: context.lastSlot, seasonStartsAt: context.season.startsAt },
-        cardName: (key) => cardsByKey.get(key)?.name,
-      }, days),
+      digestText(memory),
       ...(due.length ? ['', ...inheritedText(due, settings.inheritanceGraceDays)] : []),
       ...(context.predecessor ? ['', ...predecessorText(context.predecessor)] : []),
       ...(farewell && context.handoffFacts ? ['', ...farewellFactsText(context.handoffFacts)] : []),
@@ -543,6 +581,7 @@ export async function runMeeting(
         trophies: { boss: bossList, barred: new Set(), given: new Set() },
       }, heldBack),
       '',
+      ...(talk && talked ? ['# The staff talked before this meeting', talkText(talk.record.turns, talk.seats), ''] : []),
       // The first part's ask closes the message, and names only what this meeting offers. Both facts are known before the first call and fixed for the meeting, so the message is the same in every call.
       movesAsk({ inherited: due.length > 0 }),
     ].join('\n');
@@ -567,7 +606,7 @@ export async function runMeeting(
       const asked = p.key === 'bundle' && turn === 'successor'
         ? { part: 'successor', fields: ['successor'], schema: successorSchema(), rules: SUCCESSOR_RULE, maxTokens: SUCCESSOR_TOKENS }
         : { part: p.key, fields: p.fields, schema: partSchema(p.key), rules: partRule(p.key), maxTokens: PART_TOKENS[p.key] };
-      if (i > 0) messages.push({ role: 'user', content: partAsk(p.key, { successor: successorAllowed, bundle: turn === 'bundle' }) });
+      if (i > 0) messages.push({ role: 'user', content: partAsk(p.key, { successor: successorAllowed, bundle: turn === 'bundle', talked }) });
       let shown: string;
       try {
         const answered = await models.chat({
@@ -610,6 +649,8 @@ export async function runMeeting(
       await close(first.outcome, first.error, { phase: phase.phase, feedsSkipped: skipped, parts });
       return { status: first.outcome, meeting, error: first.error };
     }
+    // Where the staff talked, the minutes are the closing post's: one the self part wrote anyway is not read.
+    if (talked) delete merged['minutes'];
     const raw: unknown = merged;
 
     // The characters the answer names are checked against who is public now, not against today's digest.
@@ -660,10 +701,38 @@ export async function runMeeting(
       return { status: 'rejected', meeting, error };
     }
 
-    const trims: Trim[] = [...repaired.trims];
+    const trims: Trim[] = [...repaired.trims, ...(talk?.trims ?? [])];
     const moves = repaired.moves.map((m, i) => withDescription(tuned, bossKey, m, `moves[${i}]`, notes));
     // A granted request's rename takes the stock description as a rename among the moves does (the request's move is asked without one).
     const requests = repaired.requests.map((r, i) => (r.move ? { ...r, move: withDescription(tuned, bossKey, r.move, `requests[${i}].move`, notes) } : r));
+
+    // The closing post, once the moves and requests are settled: it is shown only what stands, by name.
+    let minutes = repaired.minutes;
+    if (talk && talked) {
+      const byId = (rows: readonly { readonly id: string; readonly name: string }[]) => new Map(rows.map((r) => [r.id.toLowerCase(), r.name]));
+      const names: StandingNames = {
+        boards: byId(context.boards),
+        characters: byId(digest.characters),
+        threads: new Map(digest.threads.map((t) => [t.thread.toLowerCase(), { title: t.title, board: t.board }])),
+        groups: new Map((context.groups?.conferred ?? []).map((g) => [g.key, g.name])),
+        trophies: new Map(bossList.map((t) => [t.key, t.name])),
+        slots: new Map((context.machine ?? []).map((x) => [x.id.toLowerCase(), (x.card === null ? x.pack : cardsByKey.get(x.card)?.name ?? x.card) ?? 'a slot'])),
+        staff: new Map(tuned.system.roster.map((b) => [b.key, b.name])),
+      };
+      const standing = [
+        ...moves,
+        ...requests.flatMap((r) => (r.move ? [r.move] : [])),
+        ...(repaired.successor ? [{ kind: 'nameSuccessor', params: { boss: repaired.successor.boss }, why: repaired.successor.why }] : []),
+      ];
+      const prompt = closingPrompt({
+        system: tuned.system, persona: boss, pronouns: personaSet(boss.pronouns), seats: talk.seats, turns: talk.record.turns,
+        moves: standingLines(standing, repaired.bundles.map((b) => b.parts), names),
+      });
+      const closing = await writeClosing(models, { meeting, boss: bossKey, ...prompt });
+      minutes = closing.post;
+      if (closing.note) notes.push(closing.note);
+      trims.push(...closing.trims);
+    }
 
     const record = {
       phase: phase.phase,
@@ -683,6 +752,8 @@ export async function runMeeting(
       // Each persona's recap before the meeting: its weight, its outcome and, for a failed one, why.
       ...recapRecord(),
       cause: causeWhy,
+      // The talk before the meeting: its posts with each speaker's choice, the calls that gave none, and how it ended.
+      ...talkRecord(),
     };
     const applied = await db.rpc<{ status: 'applied' | 'already applied'; pitch?: string; queued?: number; beats_played?: string[]; bank_before?: number; bank_after?: number; requests?: RuledRequest[] }>('apply_meeting', {
       meeting,
@@ -728,7 +799,7 @@ export async function runMeeting(
         // The season's recap (section 8): present only from a meeting within the farewell window.
         ...(repaired.recap !== null ? { recap: repaired.recap } : {}),
         // The minutes (0439): posted by the database as the Boss, in the season's Staff Meetings thread, once with the meeting; absent where the answer gave none.
-        ...(repaired.minutes !== null ? { minutes: repaired.minutes } : {}),
+        ...(minutes !== null ? { minutes } : {}),
         // The Mods' orders: each with its beat, its line, and its allowance (out of the Boss's bank, which the database charges).
         // The talking points: one line for each persona that posts, kept by the database beside the orders, in the same transaction.
         points: repaired.points.map((p) => ({ staff: p.staff, line: p.line })),
@@ -766,7 +837,7 @@ export async function runMeeting(
     };
   } catch (e) {
     try {
-      await db.rpc('fail_meeting', { meeting, outcome: 'failed', error: said(e), record: { ...(parts.length ? { parts } : {}), ...digestRecord(), ...recapRecord() } });
+      await db.rpc('fail_meeting', { meeting, outcome: 'failed', error: said(e), record: { ...(parts.length ? { parts } : {}), ...digestRecord(), ...recapRecord(), ...talkRecord() } });
     } catch {
       // The close failed too: the original error is the one that matters.
     }
