@@ -115,7 +115,7 @@ test('a judge who holds no posting office now (benched) judges in the member fra
   const m = fakeModels(() => ({ verdict: 'accepted', ruling: 'Ok.' }));
   await runApologies(d.db, m.models, dividedWorld);
   assert.ok(m.chats[0]!.system.startsWith(dividedWorld.system.offices.member.premise));
-  assert.match(m.chats[0]!.system, /You hold no office now/);
+  assert.match(m.chats[0]!.system, /you hold no office now/);
 });
 
 test('a staff key not on the roster returns the apology without a call', async () => {

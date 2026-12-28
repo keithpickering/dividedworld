@@ -7,6 +7,7 @@ import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
+import { withoutPremise } from '../_shared/test-premise.ts';
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
@@ -330,7 +331,7 @@ test('masks: the prompt holds no owner, class or reactor, and the run reads noth
   const m = fakeModels(() => ({ findings: [] }));
   await run(d, m);
   const c = m.chats[0]!;
-  for (const text of [c.system, c.messages[0]!.content]) assert.ok(!/\bowner|\breactor|\bclass\b|\bclasses\b|\baccount\b|\bplayer behind/i.test(text), text.slice(0, 200));
+  for (const text of [withoutPremise(c.system, dividedWorld.system.offices.mod.premise), c.messages[0]!.content]) assert.ok(!/\bowner|\breactor|\bclass\b|\bclasses\b|\baccount\b|\bplayer behind/i.test(text), text.slice(0, 200));
   const allowed = new Set(['instance_settings', 'refund_stale_reports', 'refund_stale_appeals', 'judgment_load_today', 'claim_patrol', 'mod_standing', 'rules_in_force', 'board_premises', 'staff_career', 'staff_memory_latest',
     'staff_memory_at', 'staff_diary', 'staff_loose_ends', 'staff_day_last', 'staff_notes_recent', 'character_faces', 'patrol_sample', 'record_patrol_call', 'patrol_record', 'start_visit', 'apply_mod_move', 'mod_group_context']);
   assert.deepEqual([...new Set(d.calls.map((x) => x.fn))].filter((f) => !allowed.has(f)), [], 'a call outside the reviewed list');

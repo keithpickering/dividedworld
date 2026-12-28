@@ -5,6 +5,7 @@ import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
+import { withoutPremise } from '../_shared/test-premise.ts';
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 import { modPrompt } from '../../../engine/system/judgment.ts';
@@ -555,7 +556,8 @@ test('no judgment reads who owns a mask: no owner, class or reactor is read, and
   const old = fakeDb({ visits: [due(V1, P1)] });
   const m2 = fakeModels(() => ({ move: move() }), 'A line.');
   await run(old, m2, withVoice(MON, 'oldVoice'));
-  for (const text of [...m.chats.flatMap((c) => [c.system, c.messages[0]!.content]), ...m2.completions.map((c) => c.prompt), ...m2.chats.flatMap((c) => [c.system, c.messages[0]!.content])]) {
+  const bare = (prompt: string) => withoutPremise(prompt, dividedWorld.system.offices.mod.premise);
+  for (const text of [...m.chats.flatMap((c) => [bare(c.system), c.messages[0]!.content]), ...m2.completions.map((c) => c.prompt), ...m2.chats.flatMap((c) => [bare(c.system), c.messages[0]!.content])]) {
     assert.ok(!/\bowner|\breactor|\bclass\b|\bclasses\b|\baccount\b/i.test(text), text.slice(0, 160));
   }
 });

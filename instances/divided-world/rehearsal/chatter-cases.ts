@@ -3,9 +3,11 @@
  * it held at a saved meeting, on that meeting's own threads; two answer a player's post and one answers a bit. They are inputs to `chatterPrompt`, built from the instance
  * handed in, so the same six can be asked with the old prompts and the new.
  *
- * A thread is the posts the meeting saved, in the order each case names them. What was not saved is not made up: a post the database had cut to its excerpt length ends in
- * an ellipsis, and no card, reaction, note, talking point or public record is shown. When each post was made is not saved: every post carries the last meeting's slot (`since`), an
- * invented time, which the prompt does not show for a post (it reads a time only to age a card, and none is shown here), so nothing in the prompt is computed from it. No ruling is offered to a Boss or a Mod that answers. Nothing here reads an owner, a class or a reactor.
+ * A thread is the posts the meeting saved, in the order each case names them. What was not saved is not made up: a post the database had cut to its excerpt length ends in an
+ * ellipsis, and no card, reaction, note, talking point or public record is shown. When each post was made is not saved: every post carries the last meeting's slot (`since`),
+ * an invented time, which the prompt does not show for a post (it reads a time only to age a card, and none is shown here), so nothing in the prompt is computed from it. No
+ * ruling is offered to a Boss or a Mod that answers. A `chain` case tells its persona that the staff have gone back and forth in a thread it is not part of, so its thread
+ * holds two staff posts or more and none of the persona's own. Nothing here reads an owner, a class or a reactor.
  */
 import type { Instance } from '../../../engine/rules/types.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName } from '../../../engine/rules/pronouns.ts';
@@ -54,9 +56,9 @@ const SPECS: readonly Spec[] = [
     about: 'A Mod, answering a player who says fangames stink.',
   },
   {
-    key: 'mod-stairs', situation: 'silent-board', staff: 'quality-control', office: 'mod', trigger: 'chain',
-    posts: ['a1c81577-ae1b-4c10-8fb9-c5c040f9a4da', '74672ede-086f-486b-a593-ffe64470a6cc', 'ed72426f-8905-4383-ab7b-8ef8dff66e5b'],
-    about: 'A Mod, joining a thread the staff have been going back and forth in.',
+    key: 'mod-merge-motion', situation: 'belt-and-merge', staff: 'quality-control', office: 'mod', trigger: 'chain',
+    posts: ['533d3daf-64dc-47f1-8961-694647449538', '0e55093c-2c7f-48a2-95e0-edf99f23d3db', '5882c853-2185-4343-855d-0939332f9ddd'],
+    about: 'A Mod, joining the staff in a thread about a motion to merge two boards.',
   },
   {
     key: 'member-good-guy', situation: 'curtained-post', staff: 'fangame', office: 'member', trigger: 'answered',
@@ -65,13 +67,16 @@ const SPECS: readonly Spec[] = [
   },
   {
     key: 'member-own-name', situation: 'belt-and-merge', staff: 'coolguy', office: 'member', trigger: 'chain',
-    posts: ['41591464-8611-4329-b6c4-43f671be8765', '31b02e55-ea01-42a7-9fe3-0bf0dc156bf0'],
-    about: 'A member, joining a thread about what each would build first.',
+    posts: [
+      '41591464-8611-4329-b6c4-43f671be8765', '31b02e55-ea01-42a7-9fe3-0bf0dc156bf0', '34955e28-2b49-4bcd-bf8a-637b2689d16f', '2194488a-af35-433a-b6bf-954a1e4caed8',
+      '94c3f8a0-16ee-4c7f-a386-1356bbea44df',
+    ],
+    about: 'A member, joining the staff in a thread about what each would build first.',
   },
   {
-    key: 'member-administrator', situation: 'silent-board', staff: 'fangame', office: 'member', trigger: 'chain',
-    posts: ['c3472c5a-ce72-41b3-b8a5-dbcec5c4db24', '449fd641-74b8-4620-b87c-949fe63aa116'],
-    about: 'A member, joining a thread where a player asked the critic what it meant.',
+    key: 'member-buildings', situation: 'belt-and-merge', staff: 'fangame', office: 'member', trigger: 'chain',
+    posts: ['2b514c8f-9d2f-4bc8-8191-073705adda41', 'fbe98dd1-0c33-4997-a0e7-8cf7a1605957'],
+    about: 'A member, joining the staff in a thread about where buildings go.',
   },
 ];
 
@@ -109,7 +114,7 @@ export function chatterCases(instance: Instance, from: { readonly situations: re
     const days = (s.days[spec.staff] ?? {}) as Days;
     const input: ChatterInput = {
       premise: spec.answering ? TURN_PREMISE : POOL_PREMISE,
-      persona, callerKey: persona.key, office: spec.office, offices: system.offices,
+      persona, callerKey: persona.key, office: spec.office, offices: system.offices, realWorld: system.realWorld,
       pronouns: pronounsOr(persona.pronouns, instanceSet),
       career: careerAt(from.boardFacts.careers[spec.staff] as Career | undefined, now),
       memory: (s.memory[spec.staff] ?? null) as Memory | null,

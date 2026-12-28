@@ -376,10 +376,11 @@ async function telephone(who: Player): Promise<void> {
   const text = four.map((c) => `${c.system}\n${c.messages.map((x) => x.content).join('\n')}`).join('\n');
   const ALLOWED = 'Its stance, its moods and its grudges are its own; do not write them for it.';
   assert.ok(text.includes(ALLOWED));
-  // Every instruction line of every part (system and message alike) but the board's two standing paragraphs that open every system prompt (which speak of grudges for every Mod) and the Boss's own memory line and the per-persona listing lines (which show "its stance and reason" legitimately) never asks for a stance, a memory, a needle or a grudge, outside that one sentence.
-  const preamble = new Set(four[0]!.system.split('\n').filter((l) => l.startsWith('Kayfabe. ') || l.startsWith('What you cannot know.')));
+  // Every instruction line of every part (system and message alike) but the premise's two standing guardrails (which name the feuds and grudges of play, and the Boss's own memory as something it knows), the Boss's own memory line and the per-persona listing lines (which show "its stance and reason" legitimately) never asks for a stance, a memory, a needle or a grudge, outside that one sentence.
+  const guardrails = world.system.offices.boss.premise.split('\n').filter((l) => l.startsWith('- Kayfabe vs. real heat. ') || l.startsWith('- Blindness. '));
+  assert.equal(guardrails.length, 2, 'the two guardrails are still in the premise');
   const listing = world.system.roster.map((p) => `- ${p.key}: `);
-  const instruction = text.split('\n').filter((l) => !listing.some((p) => l.startsWith(p)) && !preamble.has(l) && l !== 'You are new to this board. You have no memory yet.').join('\n').split(ALLOWED).join('');
+  const instruction = text.split('\n').filter((l) => !listing.some((p) => l.startsWith(p)) && !guardrails.includes(l) && l !== 'You are new to this board. You have no memory yet.').join('\n').split(ALLOWED).join('');
   assert.deepEqual(instruction.match(/.*(?:stance|memory|needl|grudge).*/gi) ?? [], [], 'the meeting asks the Boss for no stance, memory, needling or grudge');
   const keys = (v: unknown): string[] => (v !== null && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => [k, ...keys(x)]) : []);
   for (const c of four) assert.ok(!keys(c.schema).some((k) => k === 'stance' || k === 'memory'), 'no part of the meeting has a field for a stance or a memory');
