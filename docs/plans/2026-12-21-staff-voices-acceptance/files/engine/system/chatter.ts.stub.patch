@@ -1,0 +1,20 @@
+--- a/engine/system/chatter.ts
++++ b/engine/system/chatter.ts
+@@ -211,6 +211,8 @@
+   readonly offered: readonly OfferedCard[];
+   /** The ruling a staff turn may make; absent, the block is not offered and a given one is dropped (`notAsked`). */
+   readonly ruling?: RulingFacts;
++  /** STUB: the persona's own most characters of a reply. */
++  readonly wordsMost?: number;
+ }
+ 
+ export type RepairedChatter =
+@@ -518,6 +520,8 @@
+   readonly names?: (id: string) => string;
+   /** A thread the staff meeting suggested this persona start. */
+   readonly pitch?: PitchFacts;
++  /** STUB: the persona's size. */
++  readonly length?: { readonly usual: string; readonly most: number };
+ }
+ 
+ const REASONS: Readonly<Record<PoolTrigger | 'answered', string>> = {

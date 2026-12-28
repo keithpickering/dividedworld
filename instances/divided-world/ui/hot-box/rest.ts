@@ -12,8 +12,12 @@
  * release are not the nodes they are in a moment later, while the text itself is the same. A part whose text has changed since (its length is not what it was), a line with no words on it (an
  * author's row of empty canvas), and a browser that cannot measure a range (jsdom) each keep the band where it was, in px: the rest never throws and never closes for want of words.
  *
+ * The words and the box are read with the post's row laid flat (the engine's `unturned`): a fold may be swinging it open, and a band read then would be kept as the sliver it was drawn as (#2437).
+ *
  * Pure apart from measuring: nothing here is saved, sent or counted, and nothing reads who wrote or reacted.
  */
+
+import { unturned } from '../../../../engine/ui/cards/body.ts';
 
 /** A band down the smoke's box, in its px: open across the box's whole width, as a finished line of a held sweep is. */
 export interface Band { readonly top: number; readonly bottom: number }
@@ -52,7 +56,10 @@ export interface Mark extends RestWords { readonly left: number; readonly top: n
 
 /** The words of every part whose first box reaches the rows `top` to `bottom` of the box (in its px) now, each with that box. Only a text node that reaches the rows is measured a word at a time. */
 export function marksOn(roots: readonly Element[], box: Element, top: number, bottom: number): Mark[] {
-  if (!measures()) return [];
+  return measures() ? unturned(box, () => marksDrawn(roots, box, top, bottom)) : [];
+}
+
+function marksDrawn(roots: readonly Element[], box: Element, top: number, bottom: number): Mark[] {
   const o = origin(box), t = top + o.y, b = bottom + o.y;
   const out: Mark[] = [];
   roots.forEach((root, i) => {
@@ -127,6 +134,10 @@ export function rectsOf(root: Element, w: RestWords): DOMRect[] | null {
  */
 export function bandsOf(line: RestLine, roots: readonly Element[], box: Element | null): Band[] {
   if (line.words.length === 0 || !box || !box.isConnected || !measures()) return [line.px];
+  return unturned(box, () => bandsDrawn(line, roots, box));
+}
+
+function bandsDrawn(line: RestLine, roots: readonly Element[], box: Element): Band[] {
   const o = origin(box);
   const out: Band[] = [];
   for (const w of line.words) {
@@ -159,8 +170,10 @@ export function pointOf(p: RestPoint, roots: readonly Element[], box: Element | 
   const w = p.word;
   if (!w || !box || !box.isConnected || !measures()) return { ...p.px };
   const root = roots[w.root];
-  const r = root ? rectsOf(root, w)?.[0] : undefined;
-  if (!r) return { ...p.px };
-  const o = origin(box);
-  return { x: r.left + w.dx - o.x, y: r.top + w.dy - o.y };
+  return unturned(box, () => {
+    const r = root ? rectsOf(root, w)?.[0] : undefined;
+    if (!r) return { ...p.px };
+    const o = origin(box);
+    return { x: r.left + w.dx - o.x, y: r.top + w.dy - o.y };
+  });
 }

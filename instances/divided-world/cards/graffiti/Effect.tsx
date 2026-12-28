@@ -3,6 +3,9 @@
  * spray paint over them, a reader's scrub on their own screen, the author's wash saved for everyone, the keyboard path ("Hold to scrub",
  * and for the author "Wash"), and the Draw tile that opens draw mode.
  *
+ * The Draw tile covers no word and no reaction (issue #2461): it stands at the right of the body's foot, level with the reactions row where the row leaves it room
+ * (tile.ts, measured with the box), and on a line of its own under the words where nowhere at the foot is clear. The line stays while draw mode is open, so the body a tag is drawn on is the body it lands on.
+ *
  * The wall is one canvas over the post body's box, a piece in the lowest place of the `surface` band (`useBand` with `beneath`, engine/ui/cards/effect-bands.ts; docs/plans/2026-12-18-effect-bands-design.md:
  * a slot that fills the content area's padding box, so the canvases are placed from its corner), drawn by `paintWall` from the surface's live Acts, and only while
  * the post is near the viewport: a page can hold many walls and a canvas is megabytes. The surface's strokes are asked for then
@@ -22,12 +25,15 @@
  * layout (and again on a resize, an image's load and a change of text size), and `placeGroups` puts each group there (spray.ts).
  *
  * The author's presses are also collected, by draw and group in the group's own units, and sent with `surface.wash` as `{ cuts }` once 1.5 seconds pass without a stroke, or as the post is left (a wash
- * Act is one batch, within the card's bounds). A refusal is shown and not retried; an answer that never came is sent again, as Whoops!'s
- * saves are, even after the post is left (the retries outlive the effect, for at most about two minutes). "Hold to scrub" is the reader's keyboard path at Whoops!'s pace and stays on this screen for everyone; the author's "Wash" is the
+ * Act is one batch, within the card's bounds). A refusal is shown and not retried. The page sends a wash with no answer again
+ * by itself; where it gives up, the card asks what became of that press a little later, and sends the wash again only once it is told nothing did, even after the post is left (the retries outlive the effect, for a few minutes at most where each try fails at once). "Hold to scrub" is the reader's keyboard path at Whoops!'s pace and stays on this screen for everyone; the author's "Wash" is the
  * same sweep, saved for everyone.
  *
  * The words under the paint. The body is never made `inert` and no copy of it is read out: the wall's canvas takes no pointer, so links, buttons and text
  * under it stay reachable by keyboard, pointer and screen reader (the owner's ruling). A press on an interactive element goes to it and starts no scrub.
+ *
+ * A drawing that arrives is sprayed on (useSpray.tsx; docs/plans/2026-12-23-graffiti-spray-on-design.md): the wall is built with the share of each arriving draw that is on, the frame
+ * loop paints it, and the can is a piece of its own in the `air` band, in front of the wall as the reader's own is.
  *
  * Draw mode (Compose.tsx's `DrawMode`, the same drawing the card's `Compose` makes on a post with no wall yet). The tile sets `drawing` (published
  * as `data-kb-drawing` on the root); while it is set no press scrubs, `DrawMode` lays its lifted surface over the body (a press there is the
@@ -39,16 +45,17 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom';
 import { motionReduced } from '../../../../engine/ui/appearance.ts';
 import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
-import { bodyBox, bodyOf, wordsBoxOf } from '../../../../engine/ui/cards/body.ts';
+import { bodyBox, bodyOf, unturned, wordsBoxOf } from '../../../../engine/ui/cards/body.ts';
 import type { Measured } from '../../../../engine/ui/cards/place.ts';
 import { bringClear } from '../../../../engine/ui/cards/clear.ts';
 import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
-import { LOST_ANSWER, type Answer, type SurfaceAct } from '../../../../engine/ui/data/api.ts';
+import { LOST_ANSWER, type Answer, type Settled, type SurfaceAct, type Unanswered } from '../../../../engine/ui/data/api.ts';
 import { usePlayer } from '../../../../engine/ui/player.tsx';
 import type { CardView, EffectProps, KitControl } from '../../../../engine/ui/cards/types.ts';
 import { BOUNDS, CANS, type Can } from '../graffiti.ts';
 import { DrawMode, Marked } from './Compose.tsx';
 import { CanArt, dockHostOf } from './Toolbar.tsx';
+import { useSpray, type SprayScreen } from './useSpray.tsx';
 import { lastCan } from './draft.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { canShow, cursor } from '../whoops/cursor.ts';
@@ -56,7 +63,9 @@ import { useSponge } from '../sponge/useSponge.ts';
 import { SWEEP_PX_S, sweepStep, type Sweep } from '../whoops/scrub.ts';
 import * as suds from '../whoops/suds.ts';
 import { HOLD_MS, MAX_SAVE_RETRIES, RETRY_AFTER_MS, SUPPRESS_MS, overInk, swipeKind } from '../wiping.ts';
-import { DEFAULT_EM_PX, Wall, groupsOf, hitAt, markKey, paintWall, wallDensity, type Box, type Chunk, type Walker, type WallAct } from './spray.ts';
+import { DEFAULT_EM_PX, Wall, groupsOf, hitAt, markKey, paintWall, wallDensity, type Box, type Chunk, type Walker, type WallAct, type GroupSrc } from './spray.ts';
+import { partsOf, readBody } from './lines.ts';
+import { tileSpot } from './tile.ts';
 import './graffiti.css';
 
 export { MAX_SAVE_RETRIES, RETRY_AFTER_MS };
@@ -91,18 +100,20 @@ const interactive = (target: unknown): boolean => {
   return typeof el?.closest === 'function' && el.closest(INTERACTIVE) !== null;
 };
 
-export function Effect({ post, plays, reader, surface, ink: registry, place, show, followed, still, moment, children }: EffectProps) {
-  const { chance } = useKayfa();
-  const { session, hudCharacter } = usePlayer();
+export function Effect({ post, plays, reader, surface, ink: registry, place, show, followed, still, moment, covered, landing, holdLandings, children }: EffectProps) {
+  const { api, chance } = useKayfa();
+  const { session, hudCharacter, actingCharacters } = usePlayer();
   const account = session.signedIn ? session.account : null;
   /*
-   * Every use of `still` in this file is the old still moment's, and is unreachable until issue #774: a moment draws neither this card nor any with a surface
-   * (`playsInMoment`, engine/ui/cards/Effects.tsx), since it holds no read of a wall's acts. Plan 2 of docs/plans/2026-11-16-playable-moments-design.md replaces it.
+   * In a moment (a rewind's picture draws the wall as it stood, for days, on pages that remount) nothing is drawn or washed: no Draw tile and no Wash, and a scrub, the author's too, stays on
+   * this screen. So the reader here is nobody's author. (`still`, a History version, takes no input at all.)
    */
-  const canDraw = !still && surface !== undefined && account !== null && hudCharacter !== null;
+  const canDraw = moment === null && !still && surface !== undefined && account !== null && hudCharacter !== null;
   const acts = (surface?.acts ?? null) as readonly SurfaceAct[] | null;
 
   const [size, setSize] = useState<{ box: Box; left: number; top: number }>({ box: { w: 0, h: 0 }, left: 0, top: 0 });
+  /* Where the Draw tile stands at the body's foot, its right edge and its top from the frame's corner; null where it has a line of its own, undefined until it is measured. */
+  const [spot, setSpot] = useState<{ readonly right: number; readonly top: number } | null | undefined>(undefined);
   const [surfaceEl, setSurfaceEl] = useState<HTMLElement | null>(null);
   const [cellEl, setCellEl] = useState<HTMLElement | null>(null);
   /* Where the viewport cannot be watched the post counts as near; where it can, it is far until the observer says otherwise. */
@@ -116,7 +127,12 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   /* Where draw mode ends for any reason the tile is focused again, so a keyboard is not dropped. */
   const wasDrawing = useRef(false);
   useEffect(() => {
-    if (wasDrawing.current && !drawing) tileRef.current?.focus({ preventScroll: true });
+    const tile = tileRef.current;
+    if (wasDrawing.current && !drawing && tile) {
+      tile.focus({ preventScroll: true });
+      /* The tile is at the body's foot, which a tall post has out of the window: a keyboard is shown where it is, and a pointer's page stays on what was drawn. */
+      if (tile.matches(':focus-visible')) bringClear(tile);
+    }
     wasDrawing.current = drawing;
   }, [drawing]);
 
@@ -137,6 +153,9 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   /** The content area the frame is in now, the wall's box (found afresh, as a takeover moves the frame). */
   const bodyNow = () => (frameRef.current ? bodyOf(frameRef.current) : null);
   const tileRef = useRef<HTMLButtonElement>(null);
+  const footRef = useRef<HTMLDivElement>(null);
+  /** The tile's size when it was last drawn: while draw mode is open there is no tile to measure, and its place is still kept. */
+  const tileSize = useRef({ w: 0, h: 0 });
   const layoutRef = useRef<HTMLDivElement>(null);
   const wallPlay = plays[0];
   /* The wall's slot: under every other piece in the surface band (a splat, a sign), as the wall was under them when each was stacked by a number. Null until it arrives, a render after the first. */
@@ -154,29 +173,41 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   const chunks = useRef<MChunk[]>([]);
   const strokes = useRef(0);
   const now = useRef({ acts, surface, plays, reader, size, near, surfaceEl, drawing, still, dpr });
-  now.current = { acts, surface, plays, reader, size, near, surfaceEl, drawing, still, dpr };
+  now.current = { acts, surface, plays, reader: moment === null ? reader : { author: false, caster: false }, size, near, surfaceEl, drawing, still, dpr };
   /** Where each text and image group's attachment is on this screen, in px of the box, and the text size: what placement runs against. */
   const measuredRef = useRef<ReadonlyMap<string, Measured>>(new Map());
   const emRef = useRef(DEFAULT_EM_PX);
   const [layoutRev, setLayoutRev] = useState(0);
   const revRef = useRef(0);
   const chunkRev = useRef(0);
-  /** The wall as this screen holds it, built again when its Acts, its box, the text size, where its groups are attached or the saved presses change, and not as presses are made. */
-  const built = useRef<{ acts: readonly SurfaceAct[]; w: number; h: number; em: number; rev: number; chunkRev: number; wall: Wall } | null>(null);
+  /* Declared before the paint effects, so a change of Acts is read before it is painted. */
+  const sprayScreen = useRef<SprayScreen | null>(null);
+  const mine = useMemo<ReadonlySet<string>>(() => new Set(actingCharacters.map((c) => c.id)), [actingCharacters]);
+  const spray = useSpray({ acts, landing, moment: moment !== null, covered, drawing, mine, box, frame: frameRef, holdLandings, screen: sprayScreen });
+  const { read: readArrivals, shown: sprayShown } = spray;
+  /* The can's slot, while something goes on: held in front of the wall, over its area's border where the nozzle is at its edge. */
+  const canSlot = useBand(frameRef, 'air', wallPlay && spray.going !== null ? { play: wallPlay.id, at: wallPlay.playedAt, piece: 'can' } : null);
+  /** The wall as this screen holds it, built again when its Acts, its box, the text size, where its groups are attached or the saved presses change, and not as presses are made; and on each frame of a drawing going on, which replays the presses. */
+  const built = useRef<{ acts: readonly SurfaceAct[]; w: number; h: number; em: number; rev: number; chunkRev: number; sprayRev: number; wall: Wall } | null>(null);
   const wall = useCallback((): Wall => {
+    readArrivals();
+    const { shown, rev: sprayRev } = sprayShown();
     const { acts: live, size: { box: b } } = now.current;
     const a = live ?? EMPTY;
     const had = built.current;
-    if (had && had.acts === a && had.w === b.w && had.h === b.h && had.em === emRef.current && had.rev === revRef.current && had.chunkRev === chunkRev.current) return had.wall;
+    if (had && had.acts === a && had.w === b.w && had.h === b.h && had.em === emRef.current && had.rev === revRef.current && had.chunkRev === chunkRev.current && had.sprayRev === sprayRev) return had.wall;
     /* A scrub this visit sent is dropped once the wall's Acts hold the wash that saved it, which replays the same presses. */
     const ids = new Set(a.flatMap((x) => (x.id === undefined ? [] : [x.id])));
     const newer = (c: MChunk) => a.some((x) => x.kind === 'wash' && x.id !== undefined && !(c.sentWashIds ?? NONE).has(x.id));
     const kept = chunks.current.filter((c) => !(c.sent !== undefined && (typeof c.sent === 'string' ? ids.has(c.sent) : newer(c))));
     if (kept.length !== chunks.current.length) { chunks.current = kept; chunkRev.current += 1; }
-    const next = Wall.of(a, { box: b, emPx: emRef.current, measured: (g) => measuredRef.current.get(markKey(g)) ?? null }, chunks.current as readonly Chunk[], had?.wall ?? null);
-    built.current = { acts: a, w: b.w, h: b.h, em: emRef.current, rev: revRef.current, chunkRev: chunkRev.current, wall: next };
+    /* The same layout object while the box, the text size and the attachments are: over the same Acts the wall then reads and places nothing again, as a frame of a drawing going on needs. */
+    const layout = had && had.w === b.w && had.h === b.h && had.em === emRef.current && had.rev === revRef.current
+      ? had.wall.layout : { box: b, emPx: emRef.current, measured: (g: GroupSrc) => measuredRef.current.get(markKey(g)) ?? null };
+    const next = Wall.of(a, layout, chunks.current as readonly Chunk[], had?.wall ?? null, shown);
+    built.current = { acts: a, w: b.w, h: b.h, em: emRef.current, rev: revRef.current, chunkRev: chunkRev.current, sprayRev, wall: next };
     return next;
-  }, []);
+  }, [readArrivals, sprayShown]);
 
   /* A tag drawn (landed) or the wall scrubbed is the reader following the cue: said once, never on mount, never in a moment or a still. */
   const followedNow = useRef(followed);
@@ -203,6 +234,33 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     const loaded = new WeakSet<Element>();
     let sizes: MutationObserver | null = null;
     let queued = 0;
+    /* What stands in the body with the words moves the tile with no change to the body's size (a reaction that arrives, a signature's image): its parts are watched. */
+    let parts: Element[] = [];
+    let kids: MutationObserver | null = null;
+    /** The Draw tile's place, from the body as it lies at rest (`unturned`: a fold may be swinging). */
+    const place = (cell: HTMLElement | null) => {
+      const tile = tileRef.current, foot = footRef.current;
+      if (!foot) return;
+      const next = unturned(f, () => {
+        if (tile) { const t = tile.getBoundingClientRect(); tileSize.current = { w: t.width, h: t.height }; }
+        if (!cell) return null;
+        const from = f.getBoundingClientRect(), b = bodyBox(f, cell);
+        const area = { left: from.left + b.left, top: from.top + b.top, right: from.left + b.left + b.w, bottom: from.top + b.top + b.h };
+        const at = tileSpot(tileSize.current, readBody(cell, area, foot));
+        return at && { right: at.right - from.left, top: at.top - from.top };
+      });
+      setSpot((prev) => (prev && next && prev.right === next.right && prev.top === next.top ? prev : next));
+      const { row, over, under } = cell ? partsOf(cell) : { row: null, over: [], under: [] };
+      const seen = [tile, row, ...over, ...under].filter((el) => el !== null);
+      if (seen.length === parts.length && seen.every((el, i) => el === parts[i])) return;
+      for (const el of parts) watch?.unobserve(el);
+      for (const el of seen) watch?.observe(el);
+      parts = seen;
+      kids?.disconnect();
+      if (cell) kids?.observe(cell, { childList: true });
+      /* A line that grows longer and no taller changes no size: the words of all but the post's own part are watched too. */
+      for (const el of [row, ...over, ...under]) if (el && !el.contains(f)) kids?.observe(el, { childList: true, subtree: true, characterData: true });
+    };
     const measure = () => {
       if (queued) { cancelAnimationFrame(queued); queued = 0; }
       const cell = bodyOf(f);
@@ -248,6 +306,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
       }
       setSurfaceEl((prev) => (prev === surf ? prev : surf));
       setSize((prev) => (prev.box.w === kept.box.w && prev.box.h === kept.box.h && prev.left === kept.left && prev.top === kept.top ? prev : kept));
+      place(cell);
     };
     /* What an observer reports is measured once in the frame, however often it reports. */
     const soon = () => {
@@ -259,6 +318,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
       watch.observe(f);
     }
     if (typeof MutationObserver === 'function') {
+      kids = new MutationObserver(soon);
       sizes = new MutationObserver(soon);
       sizes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-text-size'] });
     }
@@ -268,10 +328,14 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     return () => {
       remeasure.current = null; remeasureSoon.current = null;
       if (queued) cancelAnimationFrame(queued);
-      watch?.disconnect(); sizes?.disconnect();
+      watch?.disconnect(); sizes?.disconnect(); kids?.disconnect();
       for (const img of f.querySelectorAll('[data-kb-img]')) img.removeEventListener('load', soon);
     };
   }, []);
+
+  /* The tile is measured as it is drawn, before the browser paints it, so it is never seen on the line it does not take. */
+  const tiled = canDraw && fixed && !drawing;
+  useLayoutEffect(() => { if (tiled) remeasure.current?.(); }, [tiled]);
 
   /* A takeover moves the words between the cell and a view with no size change: each render checks the cell is still the surface listened on. */
   useLayoutEffect(() => {
@@ -317,6 +381,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     if (!ctx) return;
     paintWall(ctx, sz.box, density, wall(), draftAct.current);
   }, [wall]);
+  sprayScreen.current = { lay: () => { wall(); }, paint: () => { paintNow(); return built.current?.wall.rasterMs ?? 0; }, nib: (id) => wall().nibOf(id) };
   const schedulePaint = useCallback(() => {
     if (paintQueued.current) return;
     paintQueued.current = requestAnimationFrame(paintNow);
@@ -377,18 +442,52 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
 
   /* ------------------------------------------------------------------- the wash ---- */
 
+  const apiNow = useRef(api);
+  apiNow.current = api;
   const sending = useRef(false);
   const failures = useRef(0);
   const washTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The last wash where the page gave up on its answer: its press, what it held, and the washes the wall held as it was sent. Nothing more is sent until it is known what became of it. */
+  const unheard = useRef<{ readonly press: Unanswered; readonly batch: readonly MChunk[]; readonly washIds: ReadonlySet<string> } | null>(null);
   /** The author's presses still to send: closed, kept for everyone, and not yet saved. */
   const toSend = () => chunks.current.filter((c) => c.save && !c.open && c.sent === undefined && c.presses.length > 0);
+
+  /** A wash that landed, by its own answer or by asking after it: its presses are the wall's now. */
+  const washed = (value: unknown, batch: readonly MChunk[], washIds: ReadonlySet<string>): void => {
+    const id = (value as { id?: unknown } | null)?.id;
+    for (const c of batch) { c.sent = typeof id === 'string' ? id : true; c.sentWashIds = washIds; }
+    /* The wash may have landed in the acts while the request was out, and the wall been built with its presses twice: build it again, which drops what the wash holds. */
+    chunkRev.current += 1;
+    schedulePaint();
+    failures.current = 0;
+    say('');
+  };
+  /** Tries again a little later each time, and gives up after a few: the presses stay, and the author's next stroke sends them. */
+  const washLater = (): void => {
+    failures.current += 1;
+    if (failures.current <= MAX_SAVE_RETRIES) queueWash(RETRY_AFTER_MS * 2 ** (failures.current - 1));
+  };
 
   const flush = useCallback(async (): Promise<void> => {
     if (washTimer.current) clearTimeout(washTimer.current);
     washTimer.current = null;
+    if (sending.current) return;
+    if (unheard.current) {
+      const { press, batch, washIds } = unheard.current;
+      sending.current = true;
+      let settled: Answer<Settled> | null = null;
+      try {
+        settled = await apiNow.current.settle(press);
+      } catch { /* no answer */ }
+      sending.current = false;
+      /* Still not known, whatever the reason: sending now could write the wash twice. */
+      if (!settled?.ok) { washLater(); return; }
+      unheard.current = null;
+      if (settled.value.did === 'landed') washed(settled.value.value, batch, washIds);
+    }
     const { surface: s, plays: ps } = now.current;
     const play = ps[0];
-    if (sending.current || !s || !play) return;
+    if (!s || !play) return;
     /* One wash on its way at a time; what is made meanwhile goes after it answers. A chunk too long for one wash is cut where the wash ends. */
     const batch: MChunk[] = [];
     let total = 0;
@@ -417,20 +516,15 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     sending.current = false;
     if (!answer.ok) {
       say(answer.error);
-      /* A refusal is the card's answer and would be the same again. A wash that got no answer is sent again, a little later each time, and given up on after a few: the presses stay, and the author's next stroke sends them. */
-      if (answer.uncertain) {
-        failures.current += 1;
-        if (failures.current <= MAX_SAVE_RETRIES) queueWash(RETRY_AFTER_MS * 2 ** (failures.current - 1));
-      } else for (const c of batch) c.save = false;
-      return;
-    }
-    const id = (answer.value as { id?: unknown } | null)?.id;
-    for (const c of batch) { c.sent = typeof id === 'string' ? id : true; c.sentWashIds = washIds; }
-    /* The wash may have landed in the acts while the request was out, and the wall been built with its presses twice: build it again, which drops what the wash holds. */
-    chunkRev.current += 1;
-    schedulePaint();
-    failures.current = 0;
-    say('');
+      /* A refusal is the card's answer and would be the same again. A wash that got no answer is asked after before it is sent again, and one that never left the device is only sent again. */
+      if (answer.uncertain || answer.notSent) {
+        if (answer.unanswered) unheard.current = { press: answer.unanswered, batch, washIds };
+        washLater();
+        return;
+      }
+      for (const c of batch) c.save = false;
+    } else washed(answer.value, batch, washIds);
+    /* What was made while the wash was out. */
     if (toSend().length > 0) queueWash(gone.current ? 0 : WASH_AFTER_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [say]);
@@ -460,9 +554,9 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     const rect = el.getBoundingClientRect();
     return [clientX - rect.left - el.clientLeft, clientY - rect.top - el.clientTop];
   };
-  /** Presses to the sponge's walk to a px point: they thin the wall's top group with paint, and are kept in the stroke's chunks. */
-  const pressTo = (s: Live, p: Pt) => {
-    for (const press of wall().walk(s.walker, p)) {
+  /** Presses to the sponge's walk to a px point (`travel`: how far a sweep went to it, px): they thin the wall's top group with paint, and are kept in the stroke's chunks. */
+  const pressTo = (s: Live, p: Pt, travel?: number) => {
+    for (const press of wall().walk(s.walker, p, travel)) {
       if (press.draw === '') continue;
       const key = `${press.draw}/${press.group}`;
       let c = s.chunks.get(key);
@@ -808,7 +902,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
       const cur = sweepStroke.current;
       if (cur) {
         const last = cur.walker.last!;
-        pressTo(cur, px);
+        pressTo(cur, px, dt * SWEEP_PX_S);
         throwSuds([last[0] / b.w, last[1] / b.h], p);
       } else {
         const stroke = newLive(null, save);
@@ -843,7 +937,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
 
   /* ------------------------------------------------------------------ the view ---- */
 
-  const author = reader.author;
+  const author = reader.author && moment === null;
   const share = surface ? Math.floor(surface.covered / 100) : 0;
   const state = surface ? `${share}% of the wall` : 'A wall';
   const progress = surface && surface.most > 0 ? Math.min(1, surface.covered / surface.most) : null;
@@ -862,10 +956,8 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   const onBox = { left: -size.left, top: -size.top, width: box.w, height: box.h };
   /* In the slot, which is the box: placed from its own corner. */
   const inSlot = { left: 0, top: 0, width: box.w, height: box.h };
-  /* The Draw tile sits at the body's top right, lifted over the ink. */
-  const tile = { left: -size.left + box.w, top: -size.top };
   return (
-    <div ref={rootRef} className="kb-graffiti" data-kb-graffiti data-kb-place={place} data-kb-scrubbed={scrubbed} data-kb-drawing={drawing ? 'true' : undefined}>
+    <div ref={rootRef} className="kb-graffiti" data-kb-spraying={spray.going ?? undefined} data-kb-graffiti data-kb-place={place} data-kb-scrubbed={scrubbed} data-kb-drawing={drawing ? 'true' : undefined}>
       <div ref={frameRef} className="kb-graffiti-frame" style={cellEl ? { overflow: 'visible' } : undefined}>
         <div ref={layoutRef} data-kb-graffiti-layout="">
           <TextLayer runs={runs}>{drawing ? <Marked post={post}>{children}</Marked> : children}</TextLayer>
@@ -877,18 +969,28 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
           </>,
           slot,
         )}
-        {canDraw && fixed && !drawing && (
-          <button ref={tileRef} type="button" className="kb-graffiti-draw" data-kb-over-ink data-kb-can={can} style={tile} onClick={() => setDrawing(true)}>
-            <CanArt className="kb-graffiti-can" color={CANS[can]} />
-            <span>Draw</span>
-          </button>
+        {spray.going !== null && canSlot && createPortal(
+          <div ref={spray.can} className="kb-graffiti-spray" data-kb-spray-can data-kb-effect-ink aria-hidden="true">
+            <CanArt className="kb-graffiti-sprayer" color={CANS[can]} />
+          </div>,
+          canSlot,
+        )}
+        {canDraw && fixed && (
+          <div ref={footRef} className="kb-graffiti-foot" data-kb-own-line={spot === null ? '' : undefined} style={spot === null && tileSize.current.h > 0 ? { minHeight: tileSize.current.h } : undefined}>
+            {!drawing && (
+              <button ref={tileRef} type="button" className="kb-graffiti-draw" data-kb-over-ink data-kb-can={can} style={spot ? { left: spot.right, top: spot.top } : undefined} onClick={() => setDrawing(true)}>
+                <CanArt className="kb-graffiti-can" color={CANS[can]} />
+                <span>Draw</span>
+              </button>
+            )}
+          </div>
         )}
         {drawing && drawable && surface && plays[0] && hudCharacter && (
           <DrawMode
-            box={box} post={post} wall={acts} covered={surface.covered} most={surface.most} asks
+            box={box} post={post} wall={acts} covered={surface.covered} most={surface.most} asks line={surface.line ?? null}
             dockHost={dockHostOf(frameRef.current) ?? rootRef.current}
-            submit={async (input) => {
-              const answer = await surface.draw(plays[0]!.id, hudCharacter.id, input);
+            submit={async (input, says) => {
+              const answer = await surface.draw(plays[0]!.id, hudCharacter.id, input, says);
               if (answer.ok) follow();
               if (answer.ok && draftAct.current) { holding.current = { id: (answer.value as { id?: string } | null)?.id, acts: now.current.acts }; settleHold(); }
               return answer;

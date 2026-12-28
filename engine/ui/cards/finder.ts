@@ -55,12 +55,21 @@ export function finderQuery(finder: Finder): string {
 /** A text lowercased with everything but letters, digits and white space removed. */
 const stripped = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '');
 
+/** The words a search looks for; punctuation alone is no word. */
+export const wordsOf = (q: string): readonly string[] => stripped(q).match(/\S+/g) ?? [];
+
+/** Whether a card's name holds every one of `words`: what puts it first here, and which card the hand's search goes to. */
+export const nameHolds = (face: CardFace, words: readonly string[]): boolean => {
+  const name = stripped(face.name);
+  return words.every((w) => name.includes(w));
+};
+
 const collator = new Intl.Collator('en', { sensitivity: 'base' });
 const byName = (a: Findable, b: Findable): number => collator.compare(a.face.name, b.face.name);
 
 /** The cards the finder shows, in the order shown. */
 export function findCards(cards: readonly Findable[], finder: Finder): readonly Findable[] {
-  const words = stripped(finder.q).match(/\S+/g) ?? [];
+  const words = wordsOf(finder.q);
   const named: Findable[] = [];
   const rest: Findable[] = [];
   for (const c of cards) {
@@ -71,8 +80,7 @@ export function findCards(cards: readonly Findable[], finder: Finder): readonly 
     if (finder.rarities.length && !finder.rarities.includes(f.rarity)) continue;
     if (finder.onSale && !c.onSale) continue;
     if (finder.hideOutOfPrint && !c.inPrint) continue;
-    const name = stripped(f.name);
-    if (words.every((w) => name.includes(w))) { named.push(c); continue; }
+    if (nameHolds(f, words)) { named.push(c); continue; }
     const text = stripped([f.name, f.tag, f.kind, f.rarity, f.tagline, f.summary, f.facts?.effect].join(' '));
     if (words.every((w) => text.includes(w))) rest.push(c);
   }

@@ -266,6 +266,16 @@ export function setSoundPreference(p: SoundPreference): void {
   page.setSoundPreference(p);
 }
 
+/** Whether the interface bus is on now, so a part may skip what only a sound it would make calls for (engine/ui/thread/use-stamp.ts, which asks beside it whether the tab is hidden and whether the page is unlocked: a bus is on all the same). */
+export function interfaceSoundOn(): boolean {
+  return page.interfaceOn();
+}
+
+/** Whether the page's first gesture has unlocked its sound: `useSoundUnlocked`'s answer, for code that asks at a moment and draws nothing by it. */
+export function soundUnlocked(): boolean {
+  return page.unlocked();
+}
+
 /**
  * The front door's own sound, held over the account's: it stages the game bus (the first page's sound is on, whatever a visitor's
  * preference says), and the interface bus when it names `interfaceSound`, and calls the release it gets when it unmounts. It is a

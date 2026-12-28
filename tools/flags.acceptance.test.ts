@@ -71,9 +71,12 @@ test('WHERES is the frozen array deployed, dev', () => {
   assert.ok(Object.isFrozen(WHERES));
 });
 
-test('engineFlags is a frozen registry with no names', () => {
-  assert.deepEqual([...engineFlags.names], []);
+test('engineFlags is a frozen registry: each name it holds is dark when deployed and lit in dev, and a name it does not hold throws', () => {
   assert.ok(Object.isFrozen(engineFlags));
+  for (const name of engineFlags.names) {
+    assert.equal(engineFlags.lit(name, 'deployed'), false);
+    assert.equal(engineFlags.lit(name, 'dev'), true);
+  }
   assert.throws(() => any(engineFlags).lit('anything', 'dev'), Error);
 });
 

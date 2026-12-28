@@ -36,7 +36,7 @@ export type GlassButtonProps = AsButton | AsLink;
  * primary, secondary and quiet controls have always had (parts.css). The label is held upright
  * inside the skew, in one grid cell with the spinner, so the width is the label's whether or not
  * it is busy. A link with `to` is busy, too, while the load it started is out. A link that is
- * disabled is an anchor with no href: it goes nowhere and leaves the tab order.
+ * disabled is an anchor with no href: it goes nowhere and leaves the tab order. A link it draws carries `data-kb-cue`: it sounds its own cue, so the page's link tap (Page.tsx) leaves it alone.
  *
  * `tone` is a primary's, and typed on a primary alone: `ready` (gold, as the neon is for an ordinary control) is a gold border and ink at rest and the gold fill
  * lit, and `salty` (a spend) is the Salty fill at rest and lit with the light's shine. The control says it with `data-kb-tone`, which `.kb-glass-lit` reads too (parts.css).
@@ -63,14 +63,14 @@ export function GlassButton(props: GlassButtonProps) {
     const { kind: _k, size: _s, tone: _o, children: _c, className: _n, busy: _b, cue: _q, to, disabled, onClick, state, replace, early, ...anchor } = props;
     if (disabled === true || anchor['aria-disabled'] === true || anchor['aria-disabled'] === 'true') {
       const { href: _h, target: _t, rel: _r, download: _d, tabIndex: _i, ...rest } = anchor;
-      return <a {...rest} role="link" aria-disabled="true" onClick={(e) => { if (plainClick(e)) sound(); }} className={cls} data-kb-kind={kind} data-kb-size={size} {...toneAttr}><span className="kb-glass-upright"><span className="kb-glass-label">{children}</span></span></a>;
+      return <a {...rest} role="link" aria-disabled="true" data-kb-cue="" onClick={(e) => { if (plainClick(e)) sound(); }} className={cls} data-kb-kind={kind} data-kb-size={size} {...toneAttr}><span className="kb-glass-upright"><span className="kb-glass-label">{children}</span></span></a>;
     }
     const press = (e: MouseEvent<HTMLAnchorElement>) => {
       if (busy) { e.preventDefault(); return; }
       if (plainClick(e)) sound();
       onClick?.(e);
     };
-    return <Link {...anchor} {...busyAttr} to={to} source={source} state={state} replace={replace} early={early} onClick={press} className={cls} data-kb-kind={kind} data-kb-size={size} {...toneAttr}>{label}</Link>;
+    return <Link {...anchor} {...busyAttr} data-kb-cue="" to={to} source={source} state={state} replace={replace} early={early} onClick={press} className={cls} data-kb-kind={kind} data-kb-size={size} {...toneAttr}>{label}</Link>;
   }
   const { kind: _k, size: _s, tone: _o, children: _c, className: _n, busy: _b, cue: _q, to: _t, type, onClick, ...rest } = props;
   const press = (e: MouseEvent<HTMLButtonElement>) => {

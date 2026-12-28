@@ -170,6 +170,11 @@
   display: none;
 }
 
+/* Not drawn while the board's window is away (engine/ui/frame/window.tsx): it follows a post's ink, which is not laid out. Confetti and drips read their post once and fly free, and are left alone. */
+:root[data-kb-window] .kb-whoops-cursor {
+  display: none;
+}
+
 .kb-whoops-squish {
   transform-origin: 30px 40px;
   transform-box: view-box;

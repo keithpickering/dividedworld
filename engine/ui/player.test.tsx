@@ -57,6 +57,7 @@ function Probe() {
       <span data-testid="writing">{p.writingCharacters.map((c) => c.id).join(',')}</span>
       <button onClick={() => p.setHudCharacter('b')}>swap</button>
       <button onClick={() => p.reactionLanded()}>landed</button>
+      <button onClick={() => { void p.refresh(); }}>refresh</button>
       <span data-testid="wallet">{p.wallet?.balance ?? 'none'}</span>
       <span data-testid="hand">{p.cards.map((c) => `${c.card}×${c.held}`).join(',')}</span>
       <button onClick={() => void p.buyCard(WHOOPS).then((a) => { bought = a; })}>buy</button>
@@ -167,6 +168,18 @@ describe('the player behind the HUD', () => {
     const { api } = stubApi();
     render(<PlayerProvider api={api}><Probe /></PlayerProvider>);
     await waitFor(() => expect(screen.getByTestId('hud').textContent).toBe('a'));
+  });
+  test('a character waiting in the Pound can not be acted through or stay the HUD\'s, and its posts stay the player\'s', async () => {
+    localStorage.setItem('kb-hud:acc-1', 'b');
+    let waits = false;
+    const { api } = stubApi({ myCharacters: async () => [char('a'), char('b', waits ? { inPoundSince: '2026-12-01T00:00:00Z' } : {})] });
+    render(<PlayerProvider api={api}><Probe /></PlayerProvider>);
+    await waitFor(() => expect(screen.getByTestId('hud').textContent).toBe('b'));
+    waits = true;
+    act(() => screen.getByText('refresh').click());
+    await waitFor(() => expect(screen.getByTestId('hud').textContent).toBe('a'));
+    expect(screen.getByTestId('acting').textContent).toBe('a');
+    expect(screen.getByTestId('writing').textContent).toBe('a,b');
   });
 });
 

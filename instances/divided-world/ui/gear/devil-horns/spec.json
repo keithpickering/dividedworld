@@ -1,0 +1,15 @@
+{
+  "family": "party",
+  "params": {
+    "shape": "horns"
+  },
+  "views": [
+    "front",
+    "three-quarter-left",
+    "three-quarter-right",
+    "side-left",
+    "side-right"
+  ],
+  "default": "front",
+  "worn": "head"
+}

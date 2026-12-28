@@ -3,6 +3,8 @@ import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { glitterBomb } from '../../../cards/glitter-bomb.ts';
 import glitterBombCanvas from './art.webp?url';
+import glitterBombCanvas324 from './art-324.webp?url';
+import glitterBombCanvas648 from './art-648.webp?url';
 import glitterBombMark from './mark.svg?url';
 import glitterBombArt from './art.json';
 import { spanWords, spanUnit } from '../words.ts';
@@ -19,7 +21,7 @@ const GlitterBombEffect = lazy(() => import('../../glitter-bomb/Effect.tsx').the
 export const ui: CardUi = {
   key: 'glitter-bomb',
   Effect: GlitterBombEffect,
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: glitterBombCanvas, mark: glitterBombMark, credit: glitterBombArt.credit, tagline: 'Make a character sparkle.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: glitterBombCanvas, canvasSet: [{ src: glitterBombCanvas324, width: 324 }, { src: glitterBombCanvas648, width: 648 }], mark: glitterBombMark, credit: glitterBombArt.credit, tagline: 'Make a character sparkle.' },
   summary: () => `For ${spanWords(glitterBomb.lasts!)}, every post by a character sparkles. Posts written that ${spanUnit(glitterBomb.lasts!)} keep it.`,
   status: 'Sparkling every post by that character',
   logPlay: () => 'Posts that character writes before it ends keep their sparkle after it ends.',

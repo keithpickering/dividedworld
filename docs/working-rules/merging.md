@@ -45,3 +45,14 @@ and by-ear check of the plan is answered.
 
 The owner's words. "if the recommendations were made around the idea of including flags, then we can go ahead and
 include them anyway. The case you mention is reason enough to have them" (the owner, 2026-12-18).
+
+Incident. Extended on 2026-12-21. Several plans were being built at once, and each pack that held a migration had been
+written with the next free number. #1978's pack was written with 0495 and 0496, and by 2026-12-21 its build had
+renumbered both three times as other work took the numbers first. Two of its amendments changed nothing but those
+numbers, and they waited on the owner beside the ones that changed what a test checks. The plans for #846, Loser Leaves
+Town and The Pound were about to meet the same thing. The coordinating session asked for a standing permission. A
+renumbering changes nothing a test checks, so the owner's look guards nothing there; the clause of 2026-12-10 is about
+a test made weaker, and it still holds for every other amendment.
+
+The owner's words. "Yep, open the PR adding that permission" (the owner, 2026-12-21, asked whether to add a permission to
+merge an amendment that changes only a migration's number and mentions of it).

@@ -7,6 +7,7 @@
  */
 import type { Id, KayfaApi } from '../data/api.ts';
 import type { Settings } from '../../rules/types.ts';
+import { withArticle } from '../copy-words.ts';
 import { faceLineOf } from './faces.ts';
 import type { CardPlay, CardUi, CardView } from './types.ts';
 
@@ -164,12 +165,14 @@ export function olderWords(count: number, words: SurfaceWords): string {
 }
 
 /** The Lens's line under a Move that got past a ward with a pierce (a Cheap Shot): the card it was played on, and the Ward it got past where there was one. Both are card names. */
-export const pierceWords = (card: string, ward?: string): string => `Played on a ${card}${ward === undefined ? '' : `, past ${ward}`}`;
+export const pierceWords = (card: string, ward?: string): string => `Played on ${withArticle(card)}${ward === undefined ? '' : `, past ${ward}`}`;
 
 /** A cutting play's row in the Lens: the Gimmick it ended, by the instance's card name. */
 export const cutWords = (card: string): string => `Ended the ${card} here early`;
 /** A cut play's row in the Lens: what ended it early, by the instance's card name. */
-export const cutByWords = (card: string): string => `Ended early by a ${card}`;
+export const cutByWords = (card: string): string => `Ended early by ${withArticle(card)}`;
+/** The Lens's line for a play that has ended and that a rewind shows again. `ended` is the end's date and time in the reader's zone. */
+export const shownAgainWords = (ended: string): string => `Ended ${ended}. The rewind is showing it as it was.`;
 /** The heading of a kind whose every play was cut. */
 export const CUT_STATE = 'Ended early';
 
@@ -181,10 +184,13 @@ export const PRESENT_BACK = 'Back to the rewind';
 /** The line under a rewind's row when it hides cards played after its point: they are hidden, not ended, and come back when it ends. `n` counts plays the page holds, all public. */
 export const hiddenWords = (n: number): string => `${n} later ${n === 1 ? 'card' : 'cards'} hidden until it ends`;
 
-/** The point picker of a rewind card's play form: its legend, its line where no point is offered, and a point's name, `date` being the version's time in the reader's zone. */
+/** The moment picker of a rewind card's play form: its legend and its line where no moment is offered. */
 export const REWIND_LEGEND = 'Rewind to';
 export const REWIND_NOTHING = 'Nothing to rewind on this post';
-export const pointWords = (first: boolean, date: string): string => (first ? `As first posted, ${date}` : `Edit of ${date}`);
+/** A moment's name in the form: `date` is its date and time in the reader's zone, `card` the card's name. */
+export function momentWords(kind: 'first' | 'edit' | 'play', date: string, card?: string): string {
+  return kind === 'first' ? `As first posted, ${date}` : kind === 'edit' ? `Edit of ${date}` : `When ${card} landed, ${date}`;
+}
 
 /** The line under the tab bar on a live card back's tab: what a back is, never which card it hides. */
 export const LENS_BACK_ABOUT = 'A card set face down. It shows itself if something on this post springs it.';

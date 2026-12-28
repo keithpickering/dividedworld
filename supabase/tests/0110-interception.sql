@@ -3,7 +3,7 @@
 -- 1. The seed carries a quiz persona's questions, choices and answers to a table no client can read (staff_quiz_questions), and refuses a quiz that cannot be played.
 -- 2. thread_page shows a visit's question and its choices, never which is right.
 -- 3. intercept(through, visit, answer): a quiz answered right ends the visit (visit_end intercepted, by the intercept Act); answered wrong it tails the interceptor. One
---    attempt per character per visit; the author may intercept their own post's visit; a banned character is refused; a visit already over is refused.
+--    attempt per character per visit, and one quiz attempt per player per visit (#2089); the author may intercept their own post's visit; a banned character is refused; a visit already over is refused.
 -- 4. A bribe spends its price (wallet_events kind 'bribe') and ends the visit; a short wallet is refused before anything is written or spent.
 -- 5. A visit that is talked down by a card, not an answer, is refused by intercept().
 -- 6. A card Cast at thread reach ends the open visits of distraction-weak Mods on that thread, once per caster, and no other Mod's.
@@ -269,10 +269,17 @@ begin
   if (select abs(extract(epoch from (t2.until - t2.created_at)) - 86400) from tails t2 where t2.intercept_act = i.id) > 5 then raise exception 'a tail is not modBots.tailHours long'; end if;
   if open_tail_staff(ann_a) is distinct from 'ic-m1' then raise exception 'the open tail is not found: %', open_tail_staff(ann_a); end if;
   if open_tail_staff(ann_b) is not null then raise exception 'a tail followed the account, not the character'; end if;
-  -- One attempt per character, right or wrong; another mask of the same player may try.
+  -- One attempt per character, right or wrong.
   why := pg_temp.tried(ann_a, v, pg_temp.right(v));
   if why is null or why not like '%already tried%' then raise exception 'a second attempt by one character was not refused: %', why; end if;
   if (select count(*) from acts where kind = 'intercept') is distinct from n0 + 1 then raise exception 'a refusal wrote an Act'; end if;
+  -- One quiz try per player (#2089): another mask of the same account is refused in plain words, whatever it answers, and nothing is written or tailed.
+  why := pg_temp.tried(ann_b, v, pg_temp.right(v));
+  if why is distinct from '23505: you''ve already answered this quiz with one of your characters' then raise exception 'another mask of the same player answered a quiz the player had tried: %', why; end if;
+  if pg_temp.tried(ann_b, v, pg_temp.wrong(v)) is distinct from why or pg_temp.tried(ann_b, v, 'Pebble') is distinct from why then raise exception 'the one-try-per-player refusal differs by the answer'; end if;
+  if (select count(*) from acts where kind = 'intercept') is distinct from n0 + 1 then raise exception 'a refused mask wrote an Act'; end if;
+  if open_tail_staff(ann_b) is not null then raise exception 'a refused mask was tailed'; end if;
+  if not exists (select 1 from visits_open where visit_act = v) then raise exception 'a refused mask ended the visit'; end if;
   -- A character the caller does not play is refused like one that does not exist.
   perform tests.become(pg_temp.eve());
   why := pg_temp.refusal(format('select intercept(%L, %L, %L)', ann_b, v, 'x'));

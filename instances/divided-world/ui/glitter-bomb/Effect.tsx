@@ -75,7 +75,7 @@ import { GroundLayer, type Sparkle } from '../../../../engine/ui/cards/ground.ts
 import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { seeded } from '../seeded.ts';
-import { bodyBox, bodyOf, liftedOver, paintScale, paintShare, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { bodyBox, bodyOf, liftedOver, paintScale, paintShare, placeLayer, sameBox, unturned, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { bandFor, type Band } from '../../../../engine/ui/shine/band.ts';
 import { burst, cling, dropLoose, drawBurst, drawLoose, landAll, loose, makeFlakes, release, stepBurst, type Flakes } from '../../../../engine/ui/shine/flakes.ts';
 import { watchFramed } from '../../../../engine/ui/cards/framed.ts';
@@ -301,7 +301,8 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
       box = { w: placed.w, h: placed.h };
       placeLayer(face, placed);
       /* The body costs what the words' own box did: drawn at a share of the density, its flakes spread over it, as many as the words held. */
-      const own = el.getBoundingClientRect();
+      /* Read with the row laid flat: a post opened from a fold is measured while the fold swings its row, when its box as drawn is a sliver (#2438). */
+      const own = unturned(el, () => el.getBoundingClientRect());
       scale = paintScale(own.width * own.height, box.w * box.h);
       /* And redrawn at the share of the rate that changes as much screen a second as the words' box did (`paintShare`). */
       const share = paintShare(own.width * own.height, box.w * box.h);

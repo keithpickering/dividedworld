@@ -53,6 +53,12 @@ describe('the Address', () => {
     expect(refuse).toHaveBeenCalledWith('dw.example');
     expect(input().value).toBe('https://dw.example/b/general?p=2');
   });
+  test('the ▼ is a drawn triangle, not a character, so it is the same size on every device', () => {
+    view();
+    const drop = screen.getByRole('button', { name: 'Recent pages' });
+    expect(drop.textContent).toBe('');
+    expect(drop.querySelector('svg[aria-hidden="true"] path')).not.toBeNull();
+  });
   test('the list opens, closes on Esc and opens a choice', () => {
     view();
     const drop = screen.getByRole('button', { name: 'Recent pages' });

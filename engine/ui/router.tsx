@@ -137,6 +137,8 @@ export interface NavigateOptions {
    * address was read before the action, so it is given up, answered or still out, and the page is read afresh.
    */
   readonly fresh?: boolean;
+  /** A press has already sounded the board's click for this move (one a press starts after the server answers), so the move says nothing of its own. */
+  readonly clicked?: boolean;
 }
 
 /** What a move is told as: a `navigate`'s own, or the board's Back or Forward; none for a move the router makes that is told elsewhere or not at all. */
@@ -460,7 +462,7 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
           return;
         }
       }
-      if (by) tell({ from: shownRef.current.location, to: w.location.pathname + w.location.search + w.location.hash, by, replace: false, afterAccountChange: false });
+      if (by) tell({ from: shownRef.current.location, to: w.location.pathname + w.location.search + w.location.hash, by, replace: false, afterAccountChange: false, clicked: false });
       const location = read(w, true);
       const found = routeFor(location.path);
       const sh = shownRef.current;
@@ -499,7 +501,7 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
     const full = url.pathname + url.search + url.hash;
     const found = routeFor(url.pathname);
     const sh = shownRef.current;
-    if (as) tell({ from: sh.location, to: full, by: as, replace: !!options?.replace, afterAccountChange: !!options?.afterAccountChange });
+    if (as) tell({ from: sh.location, to: full, by: as, replace: !!options?.replace, afterAccountChange: !!options?.afterAccountChange, clicked: !!options?.clicked });
     const query = new URLSearchParams(url.search);
     const key = found ? keyOf(found.route, found.params, query, url.pathname) : null;
     const same = !!found && sh.ready && !sh.failure && sameRoute(sh.route, found.route) && sh.key === key;
@@ -562,7 +564,7 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
   /* The board's Refresh: told as a move, then exactly a retry. */
   const reload = useCallback(() => {
     const l = shownRef.current.location;
-    tell({ from: l, to: addressOf(l) + (l.hash ? `#${l.hash}` : ''), by: 'reload', replace: true, afterAccountChange: false });
+    tell({ from: l, to: addressOf(l) + (l.hash ? `#${l.hash}` : ''), by: 'reload', replace: true, afterAccountChange: false, clicked: false });
     retry();
   }, [retry, tell]);
   /* Back and Forward use the history as ever; the router marks the popstate that answers, which a mark nothing answers in OWN_POP_MS forgets. */
@@ -874,6 +876,8 @@ export interface MoveStart {
   readonly replace: boolean;
   /** A `navigate` asked with `afterAccountChange`. */
   readonly afterAccountChange: boolean;
+  /** A `navigate` asked with `clicked`; the router tells every other move with it false. */
+  readonly clicked?: boolean;
 }
 export type OnStart = (start: MoveStart) => void;
 /** Listens, while the component is mounted, for every move the board starts. Any number may listen. The latest listener given is the one called. */

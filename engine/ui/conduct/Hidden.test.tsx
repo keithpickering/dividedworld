@@ -18,6 +18,7 @@ import { BbCode } from '../bbcode/render.tsx';
 import { RouterProvider } from '../router.tsx';
 
 const NOTE = 'Hidden by an admin: it broke the code of conduct.';
+const NO_EDIT = "You can't edit this post. Only an admin can bring it back.";
 const WORDS = 'the words that must reach no one else';
 
 beforeEach(() => {
@@ -226,7 +227,7 @@ describe('a post that quotes a hidden post, before the conceal job has written i
     await waitFor(() => expect(within(late).getAllByRole('note')).toHaveLength(2));
     const [promise, lateNote] = within(late).getAllByRole('note');
     expect(promise).toHaveTextContent(CONCEALING);
-    expect(lateNote).toHaveTextContent(/^This is taking longer than it should: the job that hides it has not run since .+\. Nothing is lost, and it catches up as soon as the job runs again\. The admins can see this\.$/u);
+    expect(lateNote).toHaveTextContent(/^This is taking longer than it should: the job that hides it has not run since .+\. Nothing is lost, and it catches up as soon as the job runs again\.$/u);
   });
 
   test('shows the words, with the hidden quote emptied, once the job has run (the note ends by itself)', async () => {
@@ -371,8 +372,38 @@ describe('the author of a version hidden until they edit it', () => {
     open(w);
     const art = await article(3);
     expect(within(art).getByRole('note')).toHaveTextContent(NOTE);
-    await waitFor(() => expect(within(art).queryByText('No other player sees this')).toBeNull());
+    expect(await within(art).findByText(NO_EDIT)).toBeInTheDocument();
+    expect(within(art).queryByText('No other player sees this')).toBeNull();
     expect(art).not.toHaveTextContent(WORDS);
+  });
+
+  test('a post hidden until edited, read by the character\'s next player: the note, that they can\'t edit it, no Edit, no words, and nothing of who wrote it (#2467)', async () => {
+    const w = world({ systemEnabled: true });
+    w.fake.seed.hide(w.theirs, 'hideUntilEdited');
+    w.fake.signInAs(w.other);
+    expect((await w.fake.giveUp(w.spritey)).ok).toBe(true);
+    w.fake.signInAs(w.me);
+    w.fake.seed.wallet(w.me, 500);
+    expect((await w.fake.writeLetter(w.spritey, 'heel', 'I would look after it.')).ok).toBe(true);
+    w.fake.clock.advance(60_000);
+    w.fake.closeFile(w.spritey, 'placed', w.me);
+    open(w);
+    const art = await article(2);
+    expect(await within(art).findByText(NO_EDIT)).toBeInTheDocument();
+    expect(within(art).getByRole('note')).toHaveTextContent(NOTE);
+    expect(within(art).queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(art).not.toHaveTextContent(WORDS);
+    expect(art).not.toHaveTextContent(/adopt|used to|before you|another player|changed hands/iu);
+    expect(describeViolations(await axeViolations(art))).toBe('');
+  });
+
+  test('a reader who does not play the character is told nothing of editing', async () => {
+    const w = world();
+    w.fake.seed.hide(w.theirs, 'hide');
+    open(w);
+    const art = await article(2);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(within(art).queryByText(NO_EDIT)).toBeNull();
   });
 
   test('has no axe violations', async () => {
@@ -413,15 +444,17 @@ describe('Edit on a hidden post of the reader\'s own', () => {
     expect(await within(art).findByRole('textbox')).toHaveValue(`${WORDS}, from me`);
   });
 
-  test('an edit whose answer was lost, and which an admin\'s second hide then holds, is still found in History and not offered again', async () => {
+  test('an edit whose answer was lost, and which an admin\'s second hide then holds, is still found by the next Save and not saved again', async () => {
     const w = world();
     w.fake.seed.hide(w.mine, 'hideUntilEdited');
     const real = w.fake.edit.bind(w.fake);
-    vi.spyOn(w.fake, 'edit').mockImplementation(async (...a) => {
-      await real(...a);
+    const edit = vi.spyOn(w.fake, 'edit').mockImplementation(async (...a) => {
+      w.fake.seed.loseNextAnswer(true);
+      const answer = real(...a);
+      await answer;
       const latest = (await w.fake.history(w.mine)).at(-1)!;
       w.fake.seed.hide(latest.id, 'waiting');
-      return { ok: false, error: 'No answer came back.', uncertain: true };
+      return answer;
     });
     open(w);
     const art = await article(3);
@@ -430,9 +463,12 @@ describe('Edit on a hidden post of the reader\'s own', () => {
     await userEvent.clear(box);
     await userEvent.type(box, 'softer words');
     await userEvent.click(within(art).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(art.querySelector('.kb-composer-once')).toHaveTextContent('Saving it again is safe'));
+    await userEvent.click(within(art).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(art).queryByRole('textbox')).toBeNull());
-    expect(within(art).queryByRole('button', { name: 'Save again anyway' })).toBeNull();
+    expect(edit).toHaveBeenCalledTimes(1);
   });
+
 });
 
 /*

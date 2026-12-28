@@ -199,7 +199,7 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
         </div>
       </div>
       {character.avatarPortrait && (
-        <p><BoardButton type="button" onClick={() => void recrop()}>Recrop the square from my stored portrait</BoardButton></p>
+        <p><BoardButton type="button" press="quiet" onClick={() => void recrop()}>Recrop the square from my stored portrait</BoardButton></p>
       )}
 
       {cutting && squarePlace && (
@@ -228,10 +228,10 @@ export function AvatarEditor({ character, onSaved, io = browserIo }: AvatarEdito
             )}
             {cutting.kind === 'new' && (
               <div className="kb-crop-shape" role="group" aria-label="Portrait shape">
-                <BoardButton type="button" onClick={() => shapePortrait(0, SHAPE)}>Make the portrait taller</BoardButton>
-                <BoardButton type="button" onClick={() => shapePortrait(0, -SHAPE)}>Make the portrait shorter</BoardButton>
-                <BoardButton type="button" onClick={() => shapePortrait(SHAPE, 0)}>Make the portrait wider</BoardButton>
-                <BoardButton type="button" onClick={() => shapePortrait(-SHAPE, 0)}>Make the portrait narrower</BoardButton>
+                <BoardButton type="button" press="quiet" onClick={() => shapePortrait(0, SHAPE)}>Make the portrait taller</BoardButton>
+                <BoardButton type="button" press="quiet" onClick={() => shapePortrait(0, -SHAPE)}>Make the portrait shorter</BoardButton>
+                <BoardButton type="button" press="quiet" onClick={() => shapePortrait(SHAPE, 0)}>Make the portrait wider</BoardButton>
+                <BoardButton type="button" press="quiet" onClick={() => shapePortrait(-SHAPE, 0)}>Make the portrait narrower</BoardButton>
               </div>
             )}
             <div className="kb-crop-previews" aria-hidden="true">

@@ -1,5 +1,5 @@
 /**
- * The report form and the appeal form (the Mod Bots design, section 9; docs/research/2026-11-06-mod-bots/03-report.png): one tab of the Lens's panel, opened from "Report" in a post's
+ * The report form and the appeal form (the Mod Bots design, section 9; docs/research/2026-11-06-mod-bots/03-report.png): the one view of the Lens's panel, opened from "Report" in a post's
  * foot links and from "Appeal" in a filed visit's tab. Their words are the glass's plain voice; the Mod's own are quoted as its words.
  */
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
@@ -8,7 +8,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { LoadedThread } from '../loaded.tsx';
-import { AppealForm, ReportForm } from './Forms.tsx';
+import { AppealForm, banAppealTerms, ReportForm } from './Forms.tsx';
+import { dayAndTime } from '../characters/format.ts';
 import { landsOn, ok } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
@@ -81,13 +82,33 @@ describe('the report form', () => {
     return { w, panel };
   }
 
-  test('opens the Lens\'s panel with one tab, "Report post #2", focused, and says who judges it and the verdicts in plain words', async () => {
+  test('opens the Lens\'s panel on the heading "Report post #2", the body focused, and says who judges it and the verdicts in plain words', async () => {
     const { panel } = await opened();
-    const tabs = within(panel).getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Report post #2']);
-    expect(tabs[0]).toHaveFocus();
+    expect(within(panel).queryAllByRole('tab')).toHaveLength(0);
+    expect(within(panel).getByRole('heading', { level: 2 })).toHaveTextContent('Report post #2');
+    expect(within(panel).getByRole('region', { name: 'Report post #2' })).toHaveFocus();
     await waitFor(() => expect(panel).toHaveTextContent('Your report is public: it names Pipewrench, and anyone can react to it. The Clerk, on General\'s beat, judges it now: a visit, dismissed, or it backfires onto Pipewrench\'s latest post.'));
     expect(panel).toHaveTextContent('If the Mod cannot judge it, or judges it a visit and none can open, your Aura comes back.');
+  });
+
+  test('the bar holds a Spinner beside the heading while the read is out and none once it has landed, and never an All button, even where a row would overflow', async () => {
+    const w = world();
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
+    let release!: () => void;
+    const real = w.fake.reportsLeft.bind(w.fake);
+    vi.spyOn(w.fake, 'reportsLeft').mockImplementation((...args) => new Promise((resolve) => { release = () => resolve(real(...args)); }));
+    open(w);
+    await userEvent.click(await within(await article(2)).findByRole('button', { name: 'Report' }));
+    const panel = await dialog('Report this post');
+    const head = within(panel).getByRole('heading', { level: 2 });
+    expect(head).toHaveClass('kb-lens-form-title', 'kb-glass-display');
+    expect(head.parentElement!.querySelector('.kb-spinner')).not.toBeNull();
+    expect(panel.querySelector('.kb-lens-all')).toBeNull();
+    await act(async () => { release(); });
+    await within(panel).findByRole('textbox');
+    expect(within(panel).getByRole('heading', { level: 2 }).parentElement!.querySelector('.kb-spinner')).toBeNull();
+    expect(panel.querySelector('.kb-lens-all')).toBeNull();
   });
 
   test('a judgment that failed says plainly that the Aura came back and the report can be made again, and keeps the reason', async () => {
@@ -105,7 +126,7 @@ describe('the report form', () => {
     await waitFor(() => expect(within(panel).getByRole('status')).toHaveTextContent('heard and dismissed'));
   });
 
-  test('the Report tab is busy while the quota and the judge are read; its form then enters whole, with both in its first render', async () => {
+  test('the Report panel is busy while the quota and the judge are read; its form then enters whole, with both in its first render', async () => {
     const w = world();
     open(w);
     let release!: () => void;
@@ -113,14 +134,14 @@ describe('the report form', () => {
     vi.spyOn(w.fake, 'reportsLeft').mockImplementation((...args) => new Promise((resolve) => { release = () => resolve(real(...args)); }));
     await userEvent.click(await within(await article(2)).findByRole('button', { name: 'Report' }));
     const panel = await dialog('Report this post');
-    expect(within(panel).getByRole('tab')).toHaveAttribute('aria-busy', 'true');
+    expect(within(panel).getByRole('region', { name: /^(Report post #2|Appeal)$/u })).toHaveAttribute('aria-busy', 'true');
     expect(within(panel).queryByRole('textbox')).toBeNull();
     await act(async () => { release(); });
     await within(panel).findByRole('textbox');
     /* No wait after the form is there: the quota and the judge came with it. */
     expect(panel).toHaveTextContent('Pipewrench has 3 reports left today.');
     expect(panel).toHaveTextContent('The Clerk, on General\'s beat, judges it now');
-    expect(within(panel).getByRole('tab')).not.toHaveAttribute('aria-busy');
+    expect(within(panel).getByRole('region', { name: 'Report post #2' })).not.toHaveAttribute('aria-busy');
   });
 
   test('has the reason field with its count, the price from the settings, and the reports the mask has left today', async () => {
@@ -209,6 +230,26 @@ describe('the report form', () => {
     await waitFor(() => expect(within(a.panel).getByRole('status')).toHaveTextContent('Your report backfired: a visit is on its way to Pipewrench\'s latest post, for wasting the staff\'s time.'));
   });
 
+  test('a backfire that opens no visit says so, and the next one that opens a visit says that instead', async () => {
+    const w = world();
+    /* The reporter's latest post has been visited on a backfire and the visit filed, so a second backfire has nothing to open. */
+    const earlier = w.fake.seed.visit(w.clerk, w.mine, { at: Date.now() - 7_200_000, charges: [{ cause: 'backfire' }] });
+    w.fake.seed.visitEnd(earlier, { outcome: 'filed', line: 'Filed.', at: Date.now() - 3_600_000 });
+    const { panel } = await opened(w);
+    w.fake.seed.judging({ report: 'backfire' });
+    await userEvent.type(within(panel).getByRole('textbox'), 'rude');
+    await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
+    const status = within(panel).getByRole('status');
+    await waitFor(() => expect(status).toHaveTextContent('Your report backfired, but no visit opened. Your 0.25 Aura is spent. A Moderator said: '));
+    expect(status.textContent).not.toContain('on its way to Pipewrench');
+    w.fake.clock.advance(1000);
+    w.fake.seed.post(w.thread, w.pipe, 'a fresh post');
+    await userEvent.type(within(panel).getByRole('textbox'), 'again');
+    await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
+    await waitFor(() => expect(status).toHaveTextContent('Your report backfired: a visit is on its way to Pipewrench\'s latest post, for wasting the staff\'s time. Your 0.25 Aura is spent.'));
+    expect(status.textContent).not.toContain('no visit opened');
+  });
+
   test('a blank reason sends nothing, and one past 280 says so and keeps what was typed', async () => {
     const { w, panel } = await opened();
     await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
@@ -255,11 +296,11 @@ describe('the report form', () => {
     expect(within(await article(2)).getByRole('button', { name: 'Report' })).toHaveFocus();
   });
 
-  test('passes axe with its tab open, and reached by keyboard alone', async () => {
+  test('passes axe with its form open, and reached by keyboard alone', async () => {
     const { panel } = await opened();
     const bad = await axeViolations(panel);
     expect(bad, describeViolations(bad)).toEqual([]);
-    await userEvent.tab();
+    expect(within(panel).getByRole('region', { name: 'Report post #2' })).toHaveFocus();
     await userEvent.tab();
     expect(within(panel).getByRole('textbox')).toHaveFocus();
   });
@@ -283,17 +324,18 @@ describe('the appeal form', () => {
     return { w, panel };
   }
 
-  test('is the same panel, with one tab, "Appeal", focused, and says the punishment, the price and the terms', async () => {
+  test('is the same panel, headed "Appeal", the body focused, and says the punishment, the price and the terms', async () => {
     const { panel } = await opened();
-    expect(within(panel).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Appeal']);
-    expect(within(panel).getByRole('tab')).toHaveFocus();
+    expect(within(panel).queryAllByRole('tab')).toHaveLength(0);
+    expect(within(panel).getByRole('heading', { level: 2 })).toHaveTextContent('Appeal');
+    expect(within(panel).getByRole('region', { name: 'Appeal' })).toHaveFocus();
     await waitFor(() => expect(panel).toHaveTextContent('The punishment: Rule 2: No double posting, a minor breach, 2 points on Pipewrench\'s warn bar, dropping off'));
     expect(panel).toHaveTextContent('The Clerk hears it, or whoever has taken his place. It is refunded if overturned. It may be upheld, reduced, or increased by up to 2 warn points. One appeal per filing, and your plea is public.');
     expect(within(panel).getByRole('button', { name: 'Appeal · 0.50 Aura' })).toBeInTheDocument();
     expect(within(panel).getByRole('textbox', { name: 'Your plea (public)' })).toHaveAccessibleDescription('0 of 1000');
   });
 
-  test('the Appeal tab is read before it shows: the punishment is in the first render of the form', async () => {
+  test('the Appeal form is read before it shows: the punishment is in the first render of the form', async () => {
     const w = filed();
     open(w);
     await userEvent.click(await within(await article(3)).findByRole('button', { name: /to this post.*Opens the visit\.$/u }));
@@ -304,7 +346,7 @@ describe('the appeal form', () => {
     vi.spyOn(w.fake, 'act').mockImplementation((...args) => new Promise((resolve) => { release = () => resolve(real(...args)); }));
     await userEvent.click(within(visitPanel).getByRole('button', { name: 'Appeal · 0.50 Aura' }));
     const panel = await dialog('Appeal on this post');
-    expect(within(panel).getByRole('tab')).toHaveAttribute('aria-busy', 'true');
+    expect(within(panel).getByRole('region', { name: /^(Report post #2|Appeal)$/u })).toHaveAttribute('aria-busy', 'true');
     expect(panel).not.toHaveTextContent('Reading the punishment');
     await act(async () => { release(); });
     await within(panel).findByRole('textbox');
@@ -362,7 +404,7 @@ describe('the appeal form', () => {
     expect((await w.fake.log()).appeals).toHaveLength(0);
   });
 
-  test('passes axe with its tab open', async () => {
+  test('passes axe with its form open', async () => {
     const { panel } = await opened();
     await waitFor(() => expect(panel).toHaveTextContent('The punishment:'));
     const bad = await axeViolations(panel);
@@ -537,5 +579,17 @@ describe('Spin thread on a form\'s answer', () => {
     await userEvent.click(within(spin).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(document.body).not.toHaveFocus());
     expect(screen.queryByRole('form', { name: /The Clerk's ruling/u })).toBeNull();
+  });
+});
+
+/* A duel's ban broke no rule and filled no warn bar (the Loser Leaves Town plan, Task 10), so its appeal form names neither. */
+describe('the appeal form of a duel\'s ban', () => {
+  test('says the ban\'s length, its end and the Boss\'s terms, and names no rule', async () => {
+    const w = world();
+    const until = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    renderIn(w.fake, <AppealForm infraction="ban1" visit={undefined} nameOf={() => ''} ban={{ ban: 'ban1', character: w.pipe, until, days: 3, rule: null }} />, { path: `/t/${w.thread}` });
+    const form = await screen.findByRole('form', { name: 'Appeal' });
+    expect(form).toHaveTextContent(`The punishment: a ban of 3 days. It ends by itself ${dayAndTime(until)}.${banAppealTerms(3)}`);
+    expect(form).not.toHaveTextContent(/warn|rule/iu);
   });
 });

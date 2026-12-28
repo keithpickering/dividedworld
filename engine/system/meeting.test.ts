@@ -3,13 +3,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { systemSettings, testSystem } from '../rules/test-system.ts';
 import { DEMAND_KINDS } from './demands.ts';
-import { DEMAND_ID_ROLES, MOVE_PLACE_WORDS, HANDOFF_MOST, MINUTES_MOST, POINTS_MOST, MEETING_FIELDS, MEETING_PARTS, MEETING_RULE, handoffFactsText, inFarewellWindow, inheritedText, meetingSystemPrompt, movesAsk, partAsk, PROFILE_MOST, namedCharacters, partRule, partSchema, predecessorText, referenceText, repairAnswer, repairProfile, ruleSchema, type HandoffFacts, type InheritedMove, type MachineSlotFacts, type RepairContext } from './meeting.ts';
+import { DEMAND_ID_ROLES, MOVE_PLACE_WORDS, MOVE_PLACE_WORDS_NO_BUNDLE, BUNDLE_TURN_WORDS, SUCCESSOR_RULE, bundleLeft, bundleOffered, bundleTurn, movesAnswered, successorSchema, HANDOFF_MOST, MINUTES_MOST, POINTS_MOST, MEETING_FIELDS, MEETING_PARTS, MEETING_RULE, handoffFactsText, inFarewellWindow, inheritedText, meetingSystemPrompt, movesAsk, partAsk, PROFILE_MOST, namedCharacters, partRule, partSchema, predecessorText, referenceText, repairAnswer, repairProfile, ruleSchema, type HandoffFacts, type InheritedMove, type MachineSlotFacts, type RepairContext } from './meeting.ts';
 import { MEMORY_MOST, noteMost } from './memory.ts';
 import type { TrophyFacts } from './moves.ts';
 import { schemaProblems } from './schema.ts';
 import { repair, type Trim, type Rule } from './validate.ts';
 import { phaseAt } from './phases.ts';
-import { personaPrompt } from './prompt.ts';
+import { announcingText, MOVE_LINE_WORDS, personaPrompt } from './prompt.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
 import { ANNOUNCE_MOST, BEAT_WORDS, BUNDLE_WORDS, PITCH_MOST, RECAP_MOST, shownBeats, type ArcRead } from './beats.ts';
 import type { Beat, Persona } from '../rules/types.ts';
@@ -25,7 +25,7 @@ const BOB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const HIDDEN = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const HIDDEN2 = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02';
 
-const LINE_ASK = 'A move\'s line is the post your move lands with, in your voice; the screens say what it does plainly.';
+const LINE_ASK = MOVE_LINE_WORDS;
 const settings = { ...systemSettings, reactionCap: 3, titleMaxLength: 120 };
 
 const ctx = (): RepairContext => ({
@@ -1564,15 +1564,65 @@ test('an answer with a part missing is an answer with none of it', () => {
   assert.deepEqual([self.moves, self.inherited, self.successor], [[], [], null]);
 });
 
-test('the system prompt says the meeting is answered in four turns, and names each part once, from the parts', () => {
+test('the system prompt says the meeting is answered in up to four turns where a bundle is offered and no successor is, and names each part once, from the parts', () => {
+  // A bank of 2 offers a bundle (BUNDLE_LEAST); whether its turn comes is the moves' to say, so the count is "up to".
   const text = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } });
-  assert.match(text, /The meeting is answered in four turns/);
+  assert.match(text, /The meeting is answered in up to four turns/);
   // The beats, the farewell, the handoff and the requests are named only to a meeting that has any to answer (the next two tests).
   for (const p of MEETING_PARTS) assert.equal(text.split(`the "${p.key}" part (${p.fields.filter((f) => !['beats', 'farewell', 'handoff', 'recap', 'requests', 'pitch'].includes(f)).join(', ')})`).length - 1, 1, p.key);
   assert.equal(MEETING_PARTS.length, 4);
   const told = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] }, farewell: { postMaxLength: 500 }, beats: shownSplit });
   assert.ok(told.includes('the "self" part (minutes, beats, farewell, handoff, recap)'), 'a meeting with beats and a farewell to write is told to answer them in the self part');
-  assert.ok(text.endsWith('Answer only in the structure you are asked for.'));
+  assert.ok(text.endsWith(' What you answered in an earlier turn stands. Answer only in the structure you are asked for.'));
+});
+
+test('the turn count and the parts named follow the offer and the successor', () => {
+  const how = (bank: number, successorAllowed: boolean): string => {
+    const text = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank, mods: [], posting: [], characterName: () => 'someone', successorAllowed, roster: [], career: { led: [], offices: [] } });
+    return text.slice(text.indexOf('How you answer. '));
+  };
+  assert.match(how(2, true), /in four turns.*then the "bundle" part \(bundle, successor; successor alone if your moves leave fewer than two in your bank\)/);
+  assert.match(how(2, false), /in up to four turns.*then the "bundle" part \(bundle, successor\), only if your moves leave at least two in your bank/);
+  assert.match(how(1, true), /in four turns.*then the "successor" part \(successor\), then the "staff" part \(orders, /);
+  assert.match(how(1, false), /in three turns.*first the "moves" part \(moves, inherited\), then the "staff" part \(orders, /);
+  assert.doesNotMatch(how(1, false), /"bundle"|"successor"|bundle_place/);
+});
+
+test('a prompt that offers a bundle says when its turn comes; one that offers none says nothing of a bundle', () => {
+  const prompt = (bank: number): string => meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } });
+  assert.ok(prompt(2).includes(MOVE_PLACE_WORDS));
+  assert.ok(prompt(2).includes(`otherwise it is a board's id, or blank.\n${BUNDLE_TURN_WORDS}\n`));
+  assert.ok(prompt(1.9).includes(MOVE_PLACE_WORDS_NO_BUNDLE));
+  for (const gone of [BUNDLE_WORDS, BUNDLE_TURN_WORDS, 'bundle_place', '"bundle"']) assert.ok(!prompt(1.9).includes(gone), gone);
+});
+
+test('a bundle is offered from two whole moves in the bank and two parts allowed, and its turn runs where the moves leave two', () => {
+  assert.equal(bundleOffered({ bank: 2, bundleMostParts: 2 }), true);
+  assert.equal(bundleOffered({ bank: 1.99, bundleMostParts: 4 }), false);
+  assert.equal(bundleOffered({ bank: 9, bundleMostParts: 1 }), false);
+  assert.equal(bundleOffered({ bank: Number.POSITIVE_INFINITY, bundleMostParts: 4 }), false);
+  assert.equal(movesAnswered({ moves: [null, 7] }), 2);
+  assert.equal(movesAnswered([1, 2]), 0);
+  assert.equal(bundleLeft({ bank: 3.86, movesAnswered: 2 }), 1);
+  assert.equal(bundleLeft({ bank: 1.5, movesAnswered: 3 }), 0);
+  assert.equal(bundleTurn({ offered: true, bank: 4, movesAnswered: 2, successor: true }), 'bundle');
+  assert.equal(bundleTurn({ offered: true, bank: 3.86, movesAnswered: 2, successor: true }), 'successor');
+  assert.equal(bundleTurn({ offered: false, bank: 9, movesAnswered: 0, successor: false }), 'none');
+});
+
+test('a turn for the successor alone asks the bundle part\'s successor field and no other', () => {
+  assert.deepEqual(successorSchema(), { ...partSchema('bundle'), properties: { successor: (partSchema('bundle') as { properties: Record<string, unknown> }).properties['successor'] }, required: [] });
+  assert.deepEqual(SUCCESSOR_RULE, { type: 'object', fields: { successor: MEETING_FIELDS['successor'] } });
+});
+
+test('where there is no bundle, each later ask says so, and the bundle turn without a successor is no turn', () => {
+  assert.match(partAsk('bundle', { successor: true, bundle: false }), /stand as you answered them\. There is no bundle this meeting\. This turn is your successor/);
+  assert.throws(() => partAsk('bundle', { successor: false, bundle: false }), /no bundle turn/);
+  assert.equal(partAsk('moves', { successor: false, bundle: false }), MEETING_PARTS[0].ask);
+  for (const key of ['staff', 'self'] as const) {
+    assert.match(partAsk(key, { successor: false, bundle: false }), /^What you answered stands, and there is no bundle this meeting\./);
+    assert.doesNotMatch(partAsk(key, { successor: false, bundle: false }), /bundle_place|moves, bundle|your bundle/);
+  }
 });
 
 test('each part\'s own rule accepts its own schema\'s shape: a rule with every field optional, so a blank is read as absent', () => {
@@ -1946,7 +1996,7 @@ test('a move\'s landing line is repaired, never rejected: cut to 280 at a senten
 test('the moves\' field rule takes an optional line, and the ask says what it is for', () => {
   const list = MEETING_FIELDS['moves'] as unknown as { of: { fields: Record<string, { type: string; optional?: boolean }> } };
   assert.deepEqual(list.of.fields['line'], { type: 'string', optional: true });
-  assert.ok(movesAsk({ inherited: false }).includes('the post your move lands with, in your voice; the screens say what it does plainly'));
+  assert.ok(movesAsk({ inherited: false }).includes(MOVE_LINE_WORDS));
 });
 
 /* ------------------------------------------------------ announcements, lead-ins, the plot and the recap ---- */
@@ -2353,4 +2403,14 @@ test('a request\'s place that is no text is no place (isPlace), at the index the
 test('a beat\'s bundle has no place', () => {
   const r = placed({ moves: [] }, { ...ctx(), beats: [] } as RepairContext);
   assert.deepEqual(r.bundles.filter((b) => b.place !== null), []);
+});
+
+test('the meeting\'s prompt holds the Boss\'s announcing once, as the paragraph right before how it answers, and nothing of it for a Boss with none', () => {
+  const facts = { bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } };
+  const boss = { ...testSystem.roster[0]!, announcing: 'Shout it from the roof.' };
+  const paragraphs = meetingSystemPrompt({ ...facts, boss }).split('\n\n');
+  const framed = announcingText(boss)[0]!;
+  assert.equal(paragraphs.filter((p) => p === framed).length, 1);
+  assert.ok(paragraphs[paragraphs.indexOf(framed) + 1]!.startsWith('How you answer.'), paragraphs.join('\n---\n'));
+  assert.ok(!meetingSystemPrompt({ ...facts, boss: testSystem.roster[0]! }).includes('Announcing your own acts.'));
 });

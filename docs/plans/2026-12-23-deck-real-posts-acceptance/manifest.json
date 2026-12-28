@@ -1,0 +1,35 @@
+{
+  "plan": "docs/plans/2026-12-23-deck-real-posts-plan.md",
+  "boundary": {
+    "1": [
+      "instances/divided-world/ui/deck/deck-world.ts",
+      "instances/divided-world/ui/deck/world.json",
+      "instances/divided-world/ui/deck/world.sample.json",
+      "instances/divided-world/ui/deck/pictures.ts",
+      "instances/divided-world/ui/front-door.ts",
+      "instances/divided-world/ui/hype/stage-world.ts",
+      "instances/divided-world/index.ts",
+      "engine/ui/data/fake.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/instances/divided-world/ui/deck/pictures.ts",
+      "target": "instances/divided-world/ui/deck/pictures.ts",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deck/world.json",
+      "target": "instances/divided-world/ui/deck/world.json",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/deck/deck-real.acceptance.test.tsx",
+      "target": "instances/divided-world/ui/deck/deck-real.acceptance.test.tsx",
+      "task": "1",
+      "kind": "test"
+    }
+  ]
+}

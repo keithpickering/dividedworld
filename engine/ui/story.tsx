@@ -57,3 +57,25 @@ export const playerWorld: World = (fake, instance) => {
   fake.seed.estimate(me, { entries: [{ character: 'x', reason: `${a!.key}.story`, amount: 85 }] });
   fake.signInAs(me);
 };
+
+/** The big hand's cards, by key: up to four of every type and flavor, in the instance's order. */
+export const BIG_HAND = [
+  '4d-chess', 'card-collector', 'cheap-shot', 'front-row', 'hall-pass', 'heat-magnet', 'kick-me', 'last-word', 'pay-it-forward', 'pop-steal',
+  'publicity-tour', 'required-reading', 'rope-break', 'so-very-happy', 'steel-chair', 'stick-around', 'sugar-coat', 'super-happy-heart',
+  'sweet-heat', 'take-the-fall', 'tattle-tale', 'thick-skin', 'this', 'time-machine', 'toll', 'tune-it-out', 'ultra-happy-heart', 'whodunnit',
+  'whoopee-cushion', 'whoops', 'you-were-saying',
+] as const;
+
+/**
+ * A player with a big hand, for the hand's finder (docs/plans/2026-12-18-hand-finder-design.md): `BIG_HAND`, one to three copies each. Every chip the
+ * finder has is drawn over it, and the arc has its back row.
+ */
+export const bigHand: World = (fake, instance) => {
+  const [a, b] = instance.classes;
+  const me = fake.seed.account('story-player', { seasoned: true });
+  fake.seed.character(me, 'Pipewrench', a!.key);
+  fake.seed.character(me, 'Mrs. Hooligan', (b ?? a)!.key);
+  fake.seed.settle({ wallet: { [me]: 240 } });
+  fake.seed.cards(me, Object.fromEntries(BIG_HAND.map((key, i) => [cardOf(instance.cards, key).key, (i % 3) + 1])));
+  fake.signInAs(me);
+};

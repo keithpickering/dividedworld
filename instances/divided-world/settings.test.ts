@@ -13,6 +13,11 @@ test('the defaults hold every setting the engine reads, in range', () => {
   assert.deepEqual(settingsProblems(defaults), []);
 });
 
+test('the one-account door and link signals are given (in range: the test above): the Cloudflare header names the IP (one-account design, sections 3 and 5)', () => {
+  assert.deepEqual(defaults.door, { ipHeader: 'cf-connecting-ip', perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true });
+  assert.deepEqual(defaults.linkSignals, { votes: 10, days: 14, share: 0.5, networkDays: 30 });
+});
+
 test('the toast defaults are the alerts design\'s section 8: news of your own characters toasts, followed threads, hints and season news do not', () => {
   // A trophy given, a belt lost and a belt come back are news of the player's own characters (the cosmetics plan, Task 12), and so is a
   // post that mentions one (the mentions plan, Task 7); and so is the end of the player's own trade offer (the Trading Post plan, Task 4).
@@ -124,10 +129,10 @@ test('the system settings are the plan\'s numbers, and the System is switched on
   assert.equal(defaults.demandChecksPerTick, 40);
   assert.deepEqual(defaults.modBots, { allowanceMost: 3, ruleDaysMost: 7, visitHours: { least: 2, most: 12 }, patrolsPerDay: 6, patrolSample: 5, patrolPool: 20, reportPrice: 25, reportsPerDay: 3, judgmentsPerDay: 60, filingLinesPerDay: 60, appealPrice: 50, tailHours: 24, cap: { punishments: 3, days: 7 }, filingCron: '*/5 * * * *', filingGraceMinutes: 10, quizQuestionsPerDay: 60, quizWriteMinutes: 15, concessionsPerDay: 60, concessionWriteMinutes: 15 });
   assert.deepEqual(defaults.warnBar, { size: 10, bands: { minor: 2, moderate: 4, severe: 7 }, decay: { unit: 'day', count: 14 }, banDays: [1, 3, 7] });
-  assert.deepEqual(defaults.apology, { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80 });
+  assert.deepEqual(defaults.apology, { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80, apologyStaleHours: 48 });
   assert.deepEqual(defaults.staffRequests, { daysMost: 3, meetingMost: 10 });
-  assert.deepEqual(defaults.modelTiers, { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' });
-  assert.equal(defaults.modelTiers.steady, 'claude-sonnet-5-5');
+  assert.deepEqual(defaults.modelTiers, { strong: 'claude-opus-5-6', steady: 'claude-sonnet-5-6', light: 'claude-haiku-5-5' });
+  assert.equal(defaults.modelTiers.steady, 'claude-sonnet-5-6');
   assert.deepEqual(defaults.recap, { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 });
   assert.ok(Object.isFrozen(defaults.recap));
   assert.ok(Object.isFrozen(defaults.phases) && Object.isFrozen(defaults.phases.reign) && Object.isFrozen(defaults.modelTiers) && Object.isFrozen(defaults.warnBar.banDays) && Object.isFrozen(defaults.apology));
@@ -141,12 +146,14 @@ test('the new settings validate, in the defaults and the playtest, and reject wh
   assert.match(settingsProblems({ ...defaults, modelTiers: { strong: 'a', steady: '', light: 'x' } }).join(), /modelTiers/);
 });
 
-test('Divided World holds the five old voice window settings', () => {
+test('Divided World holds the old voice settings', () => {
   assert.equal(defaults.oldVoiceWindow, 1024);
   assert.equal(defaults.oldVoiceTokenizer, 'gpt2');
   assert.equal(defaults.oldVoicePromptFloor, 256);
   assert.equal(defaults.cardWriteFullShare, 0.9);
   assert.equal(defaults.cardWriteTopUps, 3);
+  assert.equal(defaults.cardWritePieceTokens, 75);
+  assert.equal(defaults.cardWriteQuietSeconds, 300);
 });
 
 test('Divided World\'s whole instance has no problems', () => {
@@ -211,8 +218,8 @@ test('hints: the words claim no more than the threshold proves (a lead is "most"
   }
 });
 
-test('a Random Event finds a card rarely: about one in thirty', () => {
-  assert.deepEqual(defaults.cosmetics.events.outcomes, { line: 70, gear: 20, card: 3 });
+test('a Random Event finds a piece of gear or a card now and then: each about one in twenty-five', () => {
+  assert.deepEqual(defaults.cosmetics.events.outcomes, { line: 70, gear: 3, card: 3 });
 });
 
 test('a Random Event\'s rarity is rolled among the rarities that hold its outcome: common 80, uncommon 15, rare 4, legendary 1', () => {
@@ -236,4 +243,19 @@ test('the Boss meets at least every third day, and its word outlasts the floor',
 
 test('Divided World trades for a week, five offers at once, eight lines and sixty copies a side', () => {
   assert.deepEqual(defaults.trading, { offerHours: 168, openMost: 5, linesMost: 8, copiesMost: 60 });
+});
+
+test('Divided World\'s pound asks half an orb of Aura a letter, takes letters for a day, refunds after two unruled, holds eight and rules twenty times a day', () => {
+  assert.deepEqual(defaults.pound, { letterPrice: 50, fileHours: 24, staleHours: 48, lettersMost: 8, rulingsPerDay: 20 });
+  assert.deepEqual(playtest.pound, defaults.pound);
+});
+
+// The staff loop's pull (docs/plans/2026-12-21-staff-loop-design.md, section 3): the engine holds the `chain` trigger's strength, and Divided World's seed does not write it, so the
+// setting keeps its shape across the release. An admin may still set it.
+test('Divided World sets no strengths.chain, and its settings hold with one set', () => {
+  assert.equal('chain' in instance.settings.pool.strengths, false);
+  assert.deepEqual(settingsProblems(instance.settings), []);
+  const withChain = (chain: number) => ({ ...instance.settings, pool: { ...instance.settings.pool, strengths: { ...instance.settings.pool.strengths, chain } } });
+  assert.deepEqual(settingsProblems(withChain(3)), []);
+  assert.equal(settingsProblems(withChain(0)).filter((p) => p.includes('strengths.chain')).length, 1);
 });

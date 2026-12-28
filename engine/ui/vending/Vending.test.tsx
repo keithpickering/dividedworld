@@ -5,6 +5,7 @@ import type { CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
 import type { CardUi } from '../cards/types.ts';
 import type { Fake } from '../data/fake.ts';
+import { SAFE_AGAIN } from '../once-words.ts';
 import { testInstance, renderIn, buildWorld } from '../test-world.tsx';
 import * as motionPresets from '../glass/motion.ts';
 import { feelTokens } from '../glass/motion-tokens.ts';
@@ -434,13 +435,13 @@ describe('buying', () => {
 });
 
 describe('a lost answer, two presses in one tick, and a held answer', () => {
-  test('a lost answer that did go through still updates the wallet and the hand, and the page says to look before trying again', async () => {
+  test('a lost answer that did go through still updates the wallet and the hand, and the page says trying again is safe', async () => {
     const fake = seeded(562);
     open(fake);
     fireEvent.click(await screen.findByRole('button', { name: 'Buy Whoops!, 1.00 orb, common Cast' }));
     fake.seed.loseNextAnswer(true);
     fireEvent.click(screen.getByRole('button', { name: 'Buy Whoops! · 1.00' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('look before you try again');
+    expect(await screen.findByRole('alert')).toHaveTextContent(SAFE_AGAIN);
     /* The server did it before the answer was lost, so the rows read again show it. */
     await waitFor(() => expect(document.querySelector('.kb-vending-sum')).toHaveTextContent(/^4\.62/), { timeout: 800 });
     expect((await fake.myCards()).find((c) => c.card === 'whoops')?.held).toBe(2);
@@ -459,7 +460,8 @@ describe('a lost answer, two presses in one tick, and a held answer', () => {
     expect(button).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByRole('button', { name: 'Buy Whoops! · 1.00' })).toBe(button);
     fireEvent.click(button);
-    expect(buy).toHaveBeenCalledTimes(1);
+    /* It is sent once the presses before it are asked after, which there are none of. */
+    await waitFor(() => expect(buy).toHaveBeenCalledTimes(1));
     release();
     await waitFor(() => expect(document.querySelector('.kb-vending-outcome')).toHaveTextContent(/is in your hand/));
   });

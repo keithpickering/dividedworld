@@ -13,14 +13,14 @@
 import type { Slot } from '../data/api.ts';
 import { playOf, withheld, type CardRules, type Play, type Rarity } from '../../rules/cards.ts';
 import type { Alignment, Settings } from '../../rules/types.ts';
-import type { CardArt, CardUi } from './types.ts';
+import type { ArtCopy, CardArt, CardUi } from './types.ts';
 import { cardFacts, factsWords, type CardFacts } from './facts.ts';
 
 /** A post long enough that any length-based price has reached its most. */
 const VERY_LONG = 1_000_000;
 
 /** The art a face carries: a card with no `CardUi` has only the color and ink of the glass's tokens. */
-export type FaceArt = Pick<CardArt, 'color' | 'ink'> & Partial<Pick<CardArt, 'canvas' | 'mark' | 'credit' | 'tagline'>>;
+export type FaceArt = Pick<CardArt, 'color' | 'ink'> & Partial<Pick<CardArt, 'canvas' | 'canvasSet' | 'mark' | 'credit' | 'tagline'>>;
 
 export interface CardFace {
   readonly key: string;
@@ -71,12 +71,12 @@ export const playWord = (play: Play, kinds?: CardKinds): string => {
 export const orbs = (hundredths: number): string => (hundredths / 100).toFixed(2);
 
 /** The instance's look for a card's back (`InstanceUi.cardBack`): what a card the machine no longer has is drawn on. */
-export interface BackLook { readonly mark?: string; readonly canvas?: string }
+export interface BackLook { readonly mark?: string; readonly canvas?: string; readonly canvasSet?: readonly ArtCopy[] }
 
 /** `art` of a face with no card of its own: the instance's back (its picture, else its mark), and the glass's neon for the rest. Never a real card's art. */
 const backArt = (back: BackLook | undefined): FaceArt => ({
   color: 'var(--kb-glass-neon)', ink: 'var(--kb-glass-ink-neon)',
-  ...(back?.canvas ? { canvas: back.canvas } : {}), ...(back?.mark ? { mark: back.mark } : {}),
+  ...(back?.canvas ? { canvas: back.canvas, ...(back.canvasSet ? { canvasSet: back.canvasSet } : {}) } : {}), ...(back?.mark ? { mark: back.mark } : {}),
 });
 
 /** A face that is the instance's card back with `words` and nothing else: no rarity, alignment or play word is drawn or said (`unknown`). */

@@ -1,0 +1,82 @@
+diff --git a/engine/ui/data/api.ts b/engine/ui/data/api.ts
+index ee8ab828d..13f0e349d 100644
+--- a/engine/ui/data/api.ts
++++ b/engine/ui/data/api.ts
+@@ -1438,6 +1438,52 @@ export interface MyCharacter {
+   readonly bars?: readonly Bar[];
+   /** The threads it is locked out of now and when each lockout ends (`my_characters.lockouts`, public facts about it, from the `lockedOut` springs); absent while it is locked out of none. Each ends by itself, or by an admin ending the spring. */
+   readonly lockouts?: readonly { readonly thread: Id; readonly until: string }[];
++  /** While it waits in the Pound: since when. */
++  readonly inPoundSince?: string;
++  /** When the file open on it closes. */
++  readonly fileClosesAt?: string;
++  /** Its player has asked for it back and waits on the file. */
++  readonly reclaimWaits?: true;
++}
++
++/** Where a page of the Pound begins. */
++export interface PoundCursor { readonly at: string; readonly id: Id }
++
++/** A character waiting in the Pound, as anyone sees it. */
++export interface PoundMask {
++  readonly id: Id;
++  readonly name: string;
++  readonly pronouns: PronounSet;
++  readonly tagline: string;
++  readonly standing: number;
++  readonly since: string;
++  readonly file: { readonly closesAt: string; readonly full: boolean } | null;
++}
++
++export interface PoundPage { readonly masks: readonly PoundMask[]; readonly next: PoundCursor | null }
++
++/** A row of `my_letters`, newest first. */
++export interface LetterRow {
++  readonly letter: Id;
++  readonly character: Id;
++  readonly name: string;
++  readonly class: string;
++  readonly price: number;
++  readonly at: string;
++  readonly closesAt: string;
++  readonly ruledAt: string | null;
++  readonly outcome: 'waiting' | 'chosen' | 'notChosen' | 'setAside' | 'unruled';
++  readonly refunded: boolean;
++}
++
++/** A row of `my_pound`, newest first. */
++export interface PoundRow {
++  readonly act: Id | null;
++  readonly kind: 'gaveUp' | 'tookBack' | 'reclaimWaits' | 'reclaimDropped' | 'adopted';
++  readonly character: Id;
++  readonly name: string;
++  readonly at: string;
++  readonly why: 'chosen' | 'full' | null;
+ }
+ 
+ /** Where a presence box is: a thread, a board (its page and every thread on it) or the index ("Who is online"). */
+@@ -2399,6 +2445,9 @@ export interface CrowdPaid {
+ }
+ 
+ export interface Log {
++  /** The player's own letters to the Pound, and what happened to characters they gave up. */
++  readonly letters?: readonly LetterRow[];
++  readonly pound?: readonly PoundRow[];
+   /** What the caller's own boxes among this page's card rows hold (`my_gives`), for a page read by `log(before)`; the first page's are `LogPage.gives`. Absent: none is known. */
+   readonly gives?: readonly LogGive[];
+   /** The warn points the player's characters were given, by when each landed (`my_infractions`). */
+@@ -3625,6 +3674,14 @@ export interface KayfaApi {
+    * of the character's, free, and its Act (a take-back, naming the set) comes back. A back that is not the player's, or that has ended, is refused in the same words.
+    */
+   takeBack(character: Id, set: Id): Promise<Answer<Act>>;
++  /** Take a given-up character back, or ask to while a file is open on it. */
++  reclaim(character: Id): Promise<Answer<{ readonly waits: boolean }>>;
++  /** Give a character up to the Pound. */
++  giveUp(character: Id): Promise<Answer<{ readonly thread: Id }>>;
++  /** Write a letter for a character waiting in the Pound. */
++  writeLetter(character: Id, cls: string, body: string): Promise<Answer<{ readonly closesAt: string; readonly balance: number }>>;
++  /** The characters waiting in the Pound, a page at a time. */
++  poundPage(before: PoundCursor | null): Promise<PoundPage>;
+   /** Use a card the player holds on a post of the character's own (a ward), as a play is: its Act comes back, with its end. */
+   useCard(card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach?: Reach, fromPost?: Id): Promise<Answer<Act>>;
+   /** Which card each of the player's own card backs among these sets is (`my_face_down`), by set; another's back is absent. */

@@ -4,6 +4,8 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { ALIGNMENTS } from '../../../../../engine/rules/types.ts';
 import { soVeryHappy } from '../../../cards/so-very-happy.ts';
 import soVeryHappyCanvas from './art.webp?url';
+import soVeryHappyCanvas324 from './art-324.webp?url';
+import soVeryHappyCanvas648 from './art-648.webp?url';
 import soVeryHappyMark from './mark.svg?url';
 import soVeryHappyArt from './art.json';
 
@@ -32,7 +34,7 @@ const lockedFor = (): string => {
 
 export const ui: CardUi = {
   key: 'so-very-happy',
-  art: { color: '#ff3d7f', ink: '#14030a', canvas: soVeryHappyCanvas, mark: soVeryHappyMark, credit: soVeryHappyArt.credit, tagline: 'Play it Sweet or get locked out' },
+  art: { color: '#ff3d7f', ink: '#14030a', canvas: soVeryHappyCanvas, canvasSet: [{ src: soVeryHappyCanvas324, width: 324 }, { src: soVeryHappyCanvas648, width: 648 }], mark: soVeryHappyMark, credit: soVeryHappyArt.credit, tagline: 'Play it Sweet or get locked out' },
   /* A getter, so the words are read from the rules when they are said, not when this module loads. */
   get summary() {
     return `Set face down. The first non-${notWords()} Move here (${match().upTo} or lower) lands, and locks its player out of the thread for ${lockedFor()}.`;

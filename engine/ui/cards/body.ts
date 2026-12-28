@@ -12,6 +12,11 @@
  * these numbers covers the body, however the words inside it are laid out. Whoops! measures the same box its own way
  * (instances/divided-world/cards/whoops/Effect.tsx), and the shine effects (Feelin' Fab, Glitter Bomb) use this.
  *
+ * The post's marks stand in the row over the area, at its right. An effect that hangs something over the area's top border there reads `--kb-marks-reach`, a CSS length every element in the area inherits: the
+ * px from the area's right edge, inside its border, to the left edge of the leftmost mark, 0 where the post has none or they stand elsewhere (a fold's bar), kept true by the engine as the marks or the area
+ * change size (marks-reach.ts). It is for CSS (`right: calc(var(--kb-marks-reach) + 6px)`), and an effect sets nothing on it. A view that lifts the words out of every area has it set too where it marks its box as under
+ * its marks (`data-kb-marks-under`); an effect still gives `var()` its own fallback, for a place nothing tells. The ORIGIN box's area has its own, from the marks on the box's head.
+ *
  * An effect that paints the body on a canvas does it through the tile layer (engine/ui/cards/tiles.ts), which finds and measures this box
  * itself, cuts it into tiles and holds a canvas only for the tiles near the viewport: Hot Box is the first, and the others move onto it
  * step by step (docs/plans/2026-11-16-effect-tiles-design.md, section 7). `paintScale` and `paintShare` below remain the shine effects'
@@ -26,11 +31,14 @@ export interface BodyBox {
   readonly h: number;
 }
 
+/** What the engine draws over a whole row as a child of its grid: a fill's layer (thread/fill.tsx), a cover, and the next shut cover under it (thread/cover.tsx). */
+export const ROW_LAYERS = '.kb-row-layer, .kb-row-cover, .kb-row-under';
+
 /** The content area an effect paints: the nearest element above `host` (or `host` itself) that carries the marker, or null where it paints only its own element. Found afresh each time: a takeover may move the element. */
 export function bodyOf(host: Element): HTMLElement | null {
   const area = host.closest<HTMLElement>('[data-kb-content-area]');
   /* A host in a row's layer or cover is drawn against the row (`rowOf`), whose box it fills. An area above the layer is another post's body that holds the row (the ORIGIN box in a post's words), never this host's: it is not the box. */
-  const row = host.closest('.kb-row-layer, .kb-row-cover');
+  const row = host.closest(ROW_LAYERS);
   return area && row && area.contains(row) ? null : area;
 }
 
@@ -49,12 +57,28 @@ export function liftedOver(target: unknown, body: Element | null): boolean {
   return !!lift && (body === null || body.contains(lift));
 }
 
-/** The box to paint, from `host`'s top-left: the body's padding box when there is a body, else the host's own box. */
+/** The box to paint, from `host`'s top-left: the body's padding box when there is a body, else the host's own box. It is where a layer in the row is placed, so it is the row's own box whatever turn a fold has it at (`unturned`). */
 export function bodyBox(host: HTMLElement, body: HTMLElement | null): BodyBox {
+  return unturned(host, () => boxAsDrawn(host, body));
+}
+
+function boxAsDrawn(host: HTMLElement, body: HTMLElement | null): BodyBox {
   const h = host.getBoundingClientRect();
   if (!body) return { left: 0, top: 0, w: h.width, h: h.height };
   const b = body.getBoundingClientRect();
   return { left: b.left + body.clientLeft - h.left, top: b.top + body.clientTop - h.top, w: body.clientWidth, h: body.clientHeight };
+}
+
+/**
+ * What `read` answers with every post row around `el` laid flat. A fold turns a row as it swings (thread/fold.tsx `useFoldMotion`), and a rect read then is the box as it is drawn: nearly edge on as the row
+ * begins to open, a sliver high. That is also when a post opened from a fold first has a size, so an effect that watches its size measures then, and the swing's end changes no size, so it is not asked again
+ * (#2435). Each turn is given back before this returns, so nothing is painted flat; a row at rest is not written to.
+ */
+export function unturned<T>(el: Element, read: () => T): T {
+  const rows: { readonly row: HTMLElement; readonly turn: string }[] = [];
+  for (let row = el.closest<HTMLElement>('[data-kb-post-row]'); row; row = row.parentElement?.closest<HTMLElement>('[data-kb-post-row]') ?? null) if (row.style.transform) rows.push({ row, turn: row.style.transform });
+  for (const { row } of rows) row.style.transform = 'none';
+  try { return read(); } finally { for (const { row, turn } of rows) row.style.transform = turn; }
 }
 
 /** Whether two boxes are the same, to the px's hundredth: a measure that moved nothing changes nothing. */
@@ -154,12 +178,12 @@ export function wordsBoxOf(host: HTMLElement): HTMLElement | null {
 }
 
 /**
- * The row a post is drawn in (`data-kb-post-row`, thread/fold.tsx `FoldedRow`) as found from something inside one of its layers or covers (`.kb-row-layer`, `.kb-row-cover`): the nearest
+ * The row a post is drawn in (`data-kb-post-row`, thread/fold.tsx `FoldedRow`) as found from something inside one of its layers or covers (`ROW_LAYERS`): the nearest
  * row, or null where `el` is in neither, such as inside the post's words. Instances find the row only through this, so nothing outside the engine names the row's class (a thread's
  * post is `.kb-act-grid`, the ORIGIN box's row another).
  */
 export function rowOf(el: Element): HTMLElement | null {
-  return el.closest('.kb-row-layer, .kb-row-cover') ? el.closest<HTMLElement>('[data-kb-post-row]') : null;
+  return el.closest(ROW_LAYERS) ? el.closest<HTMLElement>('[data-kb-post-row]') : null;
 }
 
 /**
@@ -176,20 +200,4 @@ export function underBand(row: HTMLElement): boolean {
  */
 export function areaOfRow(row: HTMLElement): HTMLElement | null {
   return row.querySelector<HTMLElement>(':scope > [data-kb-content-area]');
-}
-
-/**
- * An element's border box's top left corner in layout space: the sum of `offsetLeft` and `offsetTop` up its `offsetParent` chain, plus
- * each offsetParent's `clientLeft` and `clientTop` (its border), to the end of the chain. It ignores every transform and translation and
- * every scroll position, which `getBoundingClientRect` reads. It is for placing one box against another whose ancestors may be moved
- * (a shake, an effect's transform): a place worked out from two drawn boxes carries the move into the result. Two boxes compared with it
- * must sit in the same scrolling boxes, because a scroll position is left out of both.
- */
-export function layoutOffset(el: HTMLElement): { readonly left: number; readonly top: number } {
-  let left = el.offsetLeft, top = el.offsetTop;
-  for (let p = el.offsetParent as HTMLElement | null; p; p = p.offsetParent as HTMLElement | null) {
-    left += p.clientLeft + p.offsetLeft;
-    top += p.clientTop + p.offsetTop;
-  }
-  return { left, top };
 }

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>You Were Saying?: the sign while it writes</title>
+<style>:root{--text-secondary:#555}body{margin:16px;max-width:720px;font:14px/1.5 sans-serif}.sr-only{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}</style></head><body>
+<style>
+.post{display:flex;border:1px solid #000;background:#fff;color:#000;font:12px/1.5 Verdana,Geneva,sans-serif;margin:0 0 18px}
+.bit{width:96px;flex:none;border-right:1px solid #000;padding:8px;font-weight:bold}
+.bod{padding:8px;min-height:92px;flex:1;min-width:0}
+.tail{color:#0a6b2a;background:#eaf4ed}
+.cur{display:inline-block;width:7px;height:13px;background:#0a6b2a;vertical-align:-2px;animation:bl 1s steps(1) infinite}
+.bar{font-family:"Courier New",monospace;font-weight:bold;white-space:nowrap}
+.lab{font-size:14px;font-weight:500;margin:0 0 6px}
+@keyframes bl{50%{opacity:0}}
+</style>
+<h2 class="sr-only">Three looks for the sign shown while You Were Saying? is still writing: words, dots, and a progress bar.</h2>
+<div style="display:flex;gap:12px;align-items:center;margin:0 0 14px"><button id="play">Replay</button><span id="st" style="font-size:13px;color:var(--text-secondary)">Waiting for the first piece</span></div>
+<p class="lab">A. It says so</p>
+<div class="post"><div class="bit">Pipewrench</div><div class="bod">honestly the new level pack is fine but the second castle drags on way too long and i think<span class="tail" data-k="a"></span></div></div>
+<p class="lab">B. Dots</p>
+<div class="post"><div class="bit">Pipewrench</div><div class="bod">honestly the new level pack is fine but the second castle drags on way too long and i think<span class="tail" data-k="b"></span></div></div>
+<p class="lab">C. Progress bar</p>
+<div class="post"><div class="bit">Pipewrench</div><div class="bod">honestly the new level pack is fine but the second castle drags on way too long and i think<span class="tail" data-k="c"></span></div></div>
+<script>
+const P=[" the reason is that the developers are not aware of how the castle works."," We have been working on it for about six months now and I am happy to say"," we are now at a point where the castle is aware of the developers."];
+const WAIT=4500,CPS=40,still=document.documentElement.hasAttribute('data-reduce-motion')||matchMedia('(prefers-reduced-motion: reduce)').matches;
+const els=[...document.querySelectorAll('.tail')],st=document.getElementById('st');let t0=0,timer=null;
+function at(ms){let text='',m=ms;for(let i=0;i<P.length;i++){if(m<WAIT)return{text,wait:m,i};m-=WAIT;const n=Math.floor(m*CPS/1000);if(n<P[i].length)return{text:text+P[i].slice(0,n),wait:-1,i};text+=P[i];m-=P[i].length*1000/CPS}return{text,wait:-1,i:P.length}}
+function draw(ms){const s=at(ms);for(const e of els){const k=e.dataset.k,w=s.wait>=0,d=Math.floor(Math.max(0,s.wait)/450);e.textContent=s.text;
+if(w&&k==='a')e.append(' still rambling'+'.'.repeat(still?3:d%4));
+if(w&&k==='b')e.append(' '+'.'.repeat(still?3:[0,1,2,3,4,5,4,3,2,1][d%10]));
+if(k==='c'&&s.i<P.length){const f=Math.min(12,s.i*4+(w?Math.floor(s.wait/WAIT*4):4));const b=document.createElement('span');b.className='bar';b.textContent=' ['+'#'.repeat(f)+'-'.repeat(12-f)+'] ';e.append(b)}
+const c=document.createElement('span');c.className='cur';c.setAttribute('aria-hidden','true');if(still)c.style.animation='none';e.append(c)}
+const l=s.i>=P.length?'Finished':s.wait>=0?(s.i?'Waiting between pieces':'Waiting for the first piece'):'Typing a piece';if(st.textContent!==l)st.textContent=l;return s.i>=P.length}
+function run(){clearInterval(timer);t0=Date.now();let last='';timer=setInterval(()=>{if(draw(Date.now()-t0))clearInterval(timer)},100)}
+document.getElementById('play').onclick=run;
+if(still)draw(WAIT+P[0].length*1000/CPS+100);else run();
+</script>
+</body></html>

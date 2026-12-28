@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigation } from '../router.tsx';
 import { readTrapActs } from './trap-reads.ts';
 import { announceAlertsSeen } from './toast-fresh.ts';
+import { duelFoe, replierOf } from './words.ts';
 import { ALERTS_PAGE, type Act, type Alert, type AlertsPage, type Id, type KayfaApi, type MyCharacter } from '../data/api.ts';
 
 export interface AlertsRead {
@@ -29,7 +30,7 @@ export interface AlertsRead {
   /** The player's own characters; empty where they could not be read (no filters). */
   readonly mine: readonly MyCharacter[];
   readonly acts: ReadonlyMap<Id, Act>;
-  /** Public names of the authors of the posts a card an admin ended was played on. */
+  /** Public names of the characters the rows' lines name: the author of a post an ended card was played on, a drawing's drawer, a duel's other side, a plain reply's writer. */
   readonly names: ReadonlyMap<Id, string>;
   /** The staff characters among them: a staff catching set card takes nothing, and its alert says the card is spent. */
   readonly staff: ReadonlySet<Id>;
@@ -64,8 +65,8 @@ interface Held {
   readonly older: 'idle' | 'loading' | 'failed';
 }
 
-/** A row's identity: what it is about and when, so a row read twice is one. */
-export const rowKey = (a: Alert): string => `${a.kind}|${a.sub ?? ''}|${a.act ?? ''}|${a.thread ?? ''}|${a.at}`;
+/** A row's identity: what it is about, whom and when, so a row read twice is one, and two of the player's characters quoted in one post are two. */
+export const rowKey = (a: Alert): string => `${a.kind}|${a.sub ?? ''}|${a.act ?? ''}|${a.character ?? ''}|${a.thread ?? ''}|${a.at}`;
 
 const CHUNK = 100;
 const inChunks = <T,>(xs: readonly T[]) => Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) => xs.slice(i * CHUNK, (i + 1) * CHUNK));
@@ -85,6 +86,9 @@ const heldFrom = (doc: AlertsPage): Held => ({
   more: doc.alerts.length >= ALERTS_PAGE,
   older: 'idle',
 });
+
+/** The writers of the replies among the rows (`replierOf`), whom their lines name. */
+const repliers = (rows: readonly Alert[], acts: ReadonlyMap<Id, Act>): Id[] => rows.flatMap((r) => { const c = r.act === null ? undefined : replierOf(r, acts.get(r.act)); return c === undefined ? [] : [c]; });
 
 /** The Acts the rows name, and the posts those Acts landed on (a card's, a trap's), beyond those already held; used for an older page. */
 async function actsAround(api: KayfaApi, rows: readonly Alert[], held: ReadonlyMap<Id, Act>, heldNames: ReadonlyMap<Id, string>): Promise<{ acts: Map<Id, Act>; names: Map<Id, string>; staff: Set<Id>; staffNames: Map<string, string>; boards: Map<Id, string>; threadTitles: Map<Id, string> }> {
@@ -108,8 +112,11 @@ async function actsAround(api: KayfaApi, rows: readonly Alert[], held: ReadonlyM
   /* The names the lines say: a drawing's drawer (the draw's character) and the character a fall landed on (the infraction's `character`). */
   const drawers = rows.filter((r) => r.kind === 'cardOnYours' && r.sub === 'drew' && r.act !== null).map((r) => acts.get(r.act!)?.character);
   const takers = infractions.filter(({ r }) => r.sub === 'fallTaken').map(({ a }) => a.payload.character);
+  /* A duel's ban says who it was against, which no row names. */
+  const foes = rows.filter((r) => r.kind === 'ruling' && r.sub === 'ban' && r.act !== null).map((r) => duelFoe(acts.get(r.act!)));
   const authors = [
     ...ended.flatMap((p) => [p?.targetActId ? acts.get(p.targetActId)?.character : undefined, typeof p?.payload.locks === 'string' ? p.payload.locks : undefined]), ...drawers, ...takers,
+    ...foes, ...repliers(rows, acts),
   ].filter((c): c is Id => typeof c === 'string' && !names.has(c));
   for (const part of await Promise.all(inChunks([...new Set(authors)]).map((chunk) => orElse(api.characters(chunk), [])))) for (const c of part) names.set(c.id, c.name);
   /* A face-down card that struck names its spring and its set, and the setter's character. */
@@ -172,6 +179,18 @@ export function useAlerts(api: KayfaApi, doc: AlertsPage, mine: readonly MyChara
       setHeld((now) => (now.doc === doc ? { ...now, acts: new Map([...now.acts, ...got.acts]), names: new Map([...now.names, ...got.names]), staff: new Set([...now.staff, ...got.staff]) } : now));
     });
     return () => { live = false; };
+  }, [api, doc]);
+
+  /* The page's first rows: the document names no plain reply's writer, so each is read beside it in one call. Until then, or where it fails, the line says the post got a reply. */
+  useEffect(() => {
+    const first = heldFrom(doc);
+    const want = [...new Set(repliers(first.rows, first.acts))].filter((c) => !first.names.has(c));
+    if (want.length === 0) return;
+    /* A read that lands after the document was replaced is dropped by the document it was for. */
+    void api.characters(want).then(
+      (got) => setHeld((now) => (now.doc === doc ? { ...now, names: new Map([...now.names, ...got.map((c) => [c.id, c.name] as const)]) } : now)),
+      () => { /* the line says the post got a reply */ },
+    );
   }, [api, doc]);
 
   const older = useCallback(() => {

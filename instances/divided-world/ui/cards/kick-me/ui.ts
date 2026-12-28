@@ -5,6 +5,8 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { shareWords } from '../../../../../engine/ui/copy-words.ts';
 import { kickMe } from '../../../cards/kick-me.ts';
 import kickMeCanvas from './art.webp?url';
+import kickMeCanvas324 from './art-324.webp?url';
+import kickMeCanvas648 from './art-648.webp?url';
 import kickMeMark from './mark.svg?url';
 import kickMeArt from './art.json';
 import { spanWords, earnWords } from '../words.ts';
@@ -30,7 +32,7 @@ export const ui: CardUi = {
   Effect: KickMeEffect,
   /* The sign's splotches count the boos, over the post's reactions and its local kinds. */
   readsTally: true,
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: kickMeCanvas, mark: kickMeMark, credit: kickMeArt.credit, tagline: 'Earn more when your post bombs.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: kickMeCanvas, canvasSet: [{ src: kickMeCanvas324, width: 324 }, { src: kickMeCanvas648, width: 648 }], mark: kickMeMark, credit: kickMeArt.credit, tagline: 'Earn more when your post bombs.' },
   summary: () => `For ${spanWords(kickMe.lasts!)}, Heat and Groan votes on the post earn its player ${earnWords(kickMe)}, and the first ${kickMe.refunds!.count} ${alignmentTag(kickMe.refunds!.flavors[0]!)} Moves bounce back.`,
   status: 'Wearing a Kick Me sign',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

@@ -11,6 +11,7 @@ import { currentVersion, resolveWritten, versionAt, versionsOf } from './written
 const text = (play: string, version: string, words: string): Tail => ({ post: 'p', play, version, text: words, failed: false, waiting: false, createdAt: '2026-11-07T12:00:00Z' });
 const failed = (play: string, version: string): Tail => ({ post: 'p', play, version, text: null, failed: true, waiting: false, createdAt: '2026-11-07T12:00:00Z' });
 const waiting = (play: string, version: string): Tail => ({ post: 'p', play, version, text: null, failed: false, waiting: true, createdAt: null });
+const growing = (play: string, version: string, words: string): Tail => ({ ...waiting(play, version), text: words });
 const entries = (m: ReadonlyMap<string, unknown>) => Object.fromEntries(m);
 
 describe('versionsOf and currentVersion', () => {
@@ -33,6 +34,10 @@ describe('resolveWritten, live', () => {
   test('a generation still waiting for the version drawn is waiting', () => {
     const rows = [text('a', 'v1', 'one'), waiting('a', 'v2')];
     assert.deepEqual(entries(resolveWritten(rows, ['v1', 'v2'], 'v2', 'current')), { a: { waiting: true } });
+  });
+  test('a waiting row with words so far is those words, still waiting', () => {
+    const rows = [text('a', 'v1', 'one'), growing('a', 'v2', 'two, so')];
+    assert.deepEqual(entries(resolveWritten(rows, ['v1', 'v2'], 'v2', 'current')), { a: { text: 'two, so', waiting: true } });
   });
   test('a failure keeps the tail the play had: the text of its latest earlier version', () => {
     const rows = [text('a', 'v1', 'first'), text('a', 'v2', 'second'), failed('a', 'v3')];
@@ -65,6 +70,9 @@ describe('resolveWritten, a version\'s own rows (History, a moment)', () => {
   test('a failed row and a waiting job draw none, and no row for a play draws none', () => {
     assert.deepEqual(entries(resolveWritten(rows, ['v1', 'v2'], 'v2', 'version')), { a: { text: 'two' } });
     assert.deepEqual(entries(resolveWritten(rows, ['v1', 'v2'], 'v3', 'version')), {});
+  });
+  test('a tail still growing draws none: History and a moment show finished tails alone', () => {
+    assert.deepEqual(entries(resolveWritten([growing('a', 'v1', 'half of')], ['v1'], 'v1', 'version')), {});
   });
 });
 

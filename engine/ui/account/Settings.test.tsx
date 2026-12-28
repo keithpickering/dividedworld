@@ -282,8 +282,8 @@ describe('Settings, as board 11 draws it', () => {
       const preview = set.querySelector('.kb-titlebar')!.parentElement!;
       expect(preview).toHaveAttribute('aria-hidden', 'true');
       expect(preview).toHaveAttribute('inert');
-      expect(preview.querySelector('.kb-titlebar-close')).toBeNull();
-      expect(preview.querySelector('[aria-label="Maximize"]')).toBeNull();
+      expect(preview.querySelector('[aria-label="Close"]')).toBeNull();
+      expect(preview.querySelector('[aria-label="Maximize"]')).toHaveAttribute('aria-disabled', 'true');
     });
 
     test('picking a color saves it, and the preview and the page take it', async () => {
@@ -683,7 +683,7 @@ describe('Settings, as board 11 draws it', () => {
 
 describe('Settings › Notifications', () => {
   const WORDS: readonly (readonly [string, string])[] = [
-    ['Quotes', 'A post quotes one of your characters.'],
+    ['Quotes', 'A post quotes one of your characters, or a staff character replies to one.'],
     ['Words put in your mouth', "A post quotes one of your characters with words that aren't in the post it points to."],
     ['Mentions', 'A post names one of your characters.'],
     ['Cards on yours', 'A card is played on one of your posts.'],
@@ -693,7 +693,7 @@ describe('Settings › Notifications', () => {
     ['Trophies', 'One of your characters is given a trophy.'],
     ['Belts lost', 'One of your characters loses a belt to another.'],
     ['Belts back', 'One of your characters holds a belt again after an admin took a taker\'s award back.'],
-    ['Rulings', 'A Mod Bot, the Boss or an admin rules on one of your characters.'],
+    ['Rulings', 'A Mod Bot, the Boss or an admin rules on one of your characters, or on a letter you wrote.'],
     ['Gifts', 'A gift is given to a drive on one of your characters\' posts.'],
     ['Trade offers taken', 'One of your trade offers was taken.'],
     ['Trade offers expired', 'One of your trade offers ran out its time, and its items are back in your hand.'],

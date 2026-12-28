@@ -59,8 +59,21 @@ const FLOOR = 30;
 const LOAD_ALLOWANCE = 15_000;
 
 /**
- * Settled: nothing busy, something on the page, no card's code still loading (`LOADING_MARK` on any element), and the
- * page unchanged for at least 100 ms and at least 3 animation frames (a world fills in over several reads, and a frame
+ * What the page draws, for the settle to compare: its markup without the loading meter (`Toolbar.tsx`). The meter
+ * creeps toward 90 for about 20 s while a load is out, longer than the settle waits. It writes every 120 ms, and the
+ * settle used to pass in the gap between two writes, until a loaded runner looked late and met the next one (#1851).
+ */
+function drawn(container: HTMLElement): string {
+  let html = container.innerHTML;
+  for (const meter of container.querySelectorAll('.kb-meter')) html = html.replace(meter.outerHTML, () => '');
+  return html;
+}
+
+/**
+ * Settled: nothing busy, something on the page, no card's code still loading (`LOADING_MARK` on any element), the
+ * loading meter not held full (it reads 100 only from a load's end until it empties, 250 ms later, and takes the "Page
+ * loaded" status with it: a settle inside that hold gave back a page about to change, #2296), and the
+ * page (`drawn`) unchanged for at least 100 ms and at least 3 animation frames (a world fills in over several reads, and a frame
  * loop on a loaded machine can go quiet for a moment without being done). A load may take `LOAD_ALLOWANCE`; the rest
  * must come within the configured wait after the last load ends, or the last failed assertion is thrown. The frame
  * counter is cancelled however the wait ends, so no animation frame it requested is left pending.
@@ -83,7 +96,8 @@ async function settled(container: HTMLElement, floor: number): Promise<void> {
         expect(container.querySelector('[aria-busy="true"]:not(button, a, [role="button"])')).toBeNull();
         expect((container.textContent ?? '').trim().length).toBeGreaterThan(floor);
         expect(loading, 'a card is still loading its code').toBeNull();
-        const now = container.innerHTML;
+        expect(container.querySelector('.kb-meter[aria-valuenow="100"]'), 'the loading meter is still held full').toBeNull();
+        const now = drawn(container);
         if (now !== last) { last = now; since = Date.now(); frames = 0; }
         expect(Date.now() - since).toBeGreaterThanOrEqual(100);
         expect(frames).toBeGreaterThanOrEqual(3);

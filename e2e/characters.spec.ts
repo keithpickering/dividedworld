@@ -373,7 +373,9 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
   });
 }
 
-/* A press target: the class arrows are never under 44px square, on a phone or at 1440, whatever the text size (the glyph's role may shrink, the box does not). */
+/* A press target: the class arrows are never under 44px square, on a phone or at 1440, whatever the text size (the glyph's role may shrink, the box does not). The box is float32 arithmetic here
+   too: a 44px side read as the difference of two edges came to 43.999969482421875 in CI, one float32 step (2^-15) short, with the entrance over (#1959). Layout sizes are whole 64ths of a pixel, so
+   the next smaller box there can be is 44 less one `LAYOUT_UNIT`: a side more than that is 44, and the arrow a layout unit under it still fails. */
 for (const [width, height] of [[390, 844], [1440, 900]] as const) {
   test(`at ${width} the class arrows are at least 44px square`, async ({ page }) => {
     const dialog = await openTurnAt(page, width, height);
@@ -381,8 +383,8 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
     await expect(arrows).toHaveCount(2);
     for (const i of [0, 1]) {
       const box = (await arrows.nth(i).boundingBox())!;
-      expect(box.width).toBeGreaterThanOrEqual(44);
-      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThan(44 - LAYOUT_UNIT);
+      expect(box.height).toBeGreaterThan(44 - LAYOUT_UNIT);
     }
   });
 }

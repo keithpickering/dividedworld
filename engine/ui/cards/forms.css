@@ -42,6 +42,11 @@
   color: var(--kb-glass-text-2);
 }
 
+/* A refusal's rule is the glass's, not the board's: that one is near black in the board's light mode (#2348). */
+.kb-mod-form .kb-notice {
+  border-color: var(--kb-glass-edge-hi);
+}
+
 /* "Appeal to the Boss" on a banned note or a ban's line, the board's own button or the glass one: a line of room from the words before it. */
 .kb-ban-appeal {
   margin-inline-start: 0.3em;

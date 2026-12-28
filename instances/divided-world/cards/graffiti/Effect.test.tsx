@@ -5,19 +5,20 @@
  * from the attributes it publishes. The hit test is the real one.
  */
 import { readFileSync } from 'node:fs';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, configure, fireEvent, screen } from '@testing-library/react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createClaims } from '../../../../engine/ui/cards/claims.ts';
 import { bandSlot } from '../../../../engine/ui/cards/effect-bands.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
-import type { Act, SurfaceAct } from '../../../../engine/ui/data/api.ts';
+import type { Act, Answer, Settled, SurfaceAct, Unanswered } from '../../../../engine/ui/data/api.ts';
 import { LOST_ANSWER } from '../../../../engine/ui/data/api.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { BbCode } from '../../../../engine/ui/bbcode/render.tsx';
 import { Effect as WhoopsEffect } from '../whoops/Effect.tsx';
 import { LayerInk } from '../whoops/scrub.ts';
 import { DESIGN, makeSplat } from '../whoops/splat.ts';
+import { FRESH_MS, SPRAY_MS } from './arrival.ts';
 import { Effect, MAX_SAVE_RETRIES, RETRY_AFTER_MS, WASH_AFTER_MS } from './Effect.tsx';
 import * as spray from './spray.ts';
 import * as suds from '../whoops/suds.ts';
@@ -433,6 +434,13 @@ describe('the author\'s wash', () => {
     expect(wash).toHaveBeenCalledTimes(1);
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
     expect(wash).toHaveBeenCalledTimes(2);
+    /* The next wait is twice as long, and the one after twice that. */
+    for (const [times, tries] of [[2, 3], [4, 4]] as const) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS * times - 1); });
+      expect(wash).toHaveBeenCalledTimes(tries - 1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(wash).toHaveBeenCalledTimes(tries);
+    }
     await act(async () => { await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS * 2 ** (MAX_SAVE_RETRIES + 2)); });
     expect(wash).toHaveBeenCalledTimes(1 + MAX_SAVE_RETRIES);
   });
@@ -447,6 +455,150 @@ describe('the author\'s wash', () => {
     expect(wash).toHaveBeenCalledTimes(1);
     await act(async () => { await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS * 2 ** (MAX_SAVE_RETRIES + 2)); });
     expect(wash).toHaveBeenCalledTimes(1 + MAX_SAVE_RETRIES);
+  });
+
+  test.each([['on the post', false], ['once the post has left', true]])('a stroke made while a wash is out is sent though that wash is refused, %s', async (_where, leaves) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let refuse: () => void = () => {};
+    const wash = vi.fn(async (_play: string, _input: unknown) => answered()()).mockImplementationOnce(() => new Promise((done) => { refuse = () => done({ ok: false, error: 'no' } as never); }));
+    const { frame, unmount } = mount({ author: true, surface: surfaceOf(MIDDLE, { wash }) });
+    drag(frame, [[0.3, 0.5], [0.5, 0.5]]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(WASH_AFTER_MS); });
+    drag(frame, [[0.7, 0.5], [0.9, 0.5]]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(WASH_AFTER_MS); });
+    if (leaves) unmount();
+    expect(wash).toHaveBeenCalledTimes(1);
+    await act(async () => { refuse(); await vi.advanceTimersByTimeAsync(WASH_AFTER_MS); });
+    expect(wash).toHaveBeenCalledTimes(2);
+    /* The refused presses are not sent again. */
+    for (const cut of (wash.mock.calls[1]![1] as { cuts: { presses: [number, number][] }[] }).cuts) for (const [u] of cut.presses) expect(u).toBeGreaterThan(0.6);
+  });
+
+  /* A wash the page gave up on carries the press to ask after (#2632): the card asks what became of it before it sends anything again. */
+  const press = (n: number) => ({ request: `r${n}`, action: 'wash', at: 0 });
+  const lostWash = (n: number) => ({ ok: false as const, error: LOST_ANSWER, uncertain: true as const, unanswered: press(n) });
+  const pressesOf = (input: unknown) => (input as { cuts: { presses: [number, number][] }[] }).cuts.flatMap((c) => c.presses);
+  /** The author's wall, its wash answered by `replies` in turn (then as `w-last`), one stroke made and its wash sent. */
+  async function lostOnce(settle: (p: Unanswered) => Promise<Answer<Settled>>, ...replies: Answer<SurfaceAct>[]) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const wash = vi.fn(async (_play: string, _input: unknown): Promise<Answer<SurfaceAct>> => replies.shift() ?? answered('w-last')());
+    const m = mount({ author: true, surface: surfaceOf(MIDDLE, { wash }) });
+    const asked = vi.fn(settle);
+    m.fake.settle = asked;
+    drag(m.frame, [[0.3, 0.5], [0.5, 0.5]]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(WASH_AFTER_MS); });
+    expect(wash).toHaveBeenCalledTimes(1);
+    expect(asked).not.toHaveBeenCalled();
+    return { ...m, wash, asked };
+  }
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const landed = (id = 'w1') => async () => ({ ok: true as const, value: { did: 'landed' as const, value: { id, kind: 'wash' } } });
+  const nothing = async () => ({ ok: true as const, value: { did: 'nothing' as const } });
+  const noAnswer = async () => ({ ok: false as const, error: LOST_ANSWER, uncertain: true as const });
+  const LONG = RETRY_AFTER_MS * 2 ** (MAX_SAVE_RETRIES + 2);
+
+  test('a wash with no answer that had landed is asked after and never sent again', async () => {
+    const { wash, asked, shown } = await lostOnce(landed(), lostWash(1));
+    expect(shown.at(-1)?.report).toBe(LOST_ANSWER);
+    await pass(RETRY_AFTER_MS - 1);
+    expect(asked).not.toHaveBeenCalled();
+    await pass(1);
+    expect(asked.mock.calls).toEqual([[press(1)]]);
+    expect(shown.at(-1)?.report).toBeUndefined();
+    await pass(LONG);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(wash).toHaveBeenCalledTimes(1);
+  });
+
+  test('a press asked after is done with: the next stroke is sent with nothing asked', async () => {
+    const { wash, asked, frame } = await lostOnce(landed(), lostWash(1));
+    await pass(RETRY_AFTER_MS);
+    expect(asked).toHaveBeenCalledTimes(1);
+    drag(frame, [[0.7, 0.5], [0.9, 0.5]]);
+    await pass(WASH_AFTER_MS);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(wash).toHaveBeenCalledTimes(2);
+  });
+
+  test('a stroke made while the press is being asked after waits for the answer, and asks nothing itself', async () => {
+    let answer: (a: Answer<Settled>) => void = () => {};
+    const { wash, asked, frame } = await lostOnce(() => new Promise((done) => { answer = done; }), lostWash(1));
+    await pass(RETRY_AFTER_MS);
+    drag(frame, [[0.7, 0.5], [0.9, 0.5]]);
+    await pass(WASH_AFTER_MS);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(wash).toHaveBeenCalledTimes(1);
+    await act(async () => { answer(await landed()()); await vi.advanceTimersByTimeAsync(0); });
+    expect(wash).toHaveBeenCalledTimes(2);
+    for (const [u] of pressesOf(wash.mock.calls[1]![1])) expect(u).toBeGreaterThan(0.6);
+    await pass(LONG);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(wash).toHaveBeenCalledTimes(2);
+  });
+
+  test('a wash with no answer that had not landed is sent again, once, whole', async () => {
+    const { wash, asked, shown } = await lostOnce(nothing, lostWash(1));
+    await pass(RETRY_AFTER_MS);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(wash).toHaveBeenCalledTimes(2);
+    expect(wash.mock.calls[1]).toEqual(wash.mock.calls[0]);
+    expect(shown.at(-1)?.report).toBeUndefined();
+    await pass(LONG);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(wash).toHaveBeenCalledTimes(2);
+  });
+
+  test('each wash with no answer is asked after by its own press', async () => {
+    const { wash, asked } = await lostOnce(nothing, lostWash(1), lostWash(2));
+    await pass(LONG);
+    expect(asked.mock.calls).toEqual([[press(1)], [press(2)]]);
+    expect(wash).toHaveBeenCalledTimes(3);
+  });
+
+  test.each([
+    ['no answer', noAnswer],
+    ['a refusal', async () => ({ ok: false as const, error: 'sign in to act' })],
+    ['a throw', async () => { throw new Error('gone'); }],
+  ])('while asking gets %s nothing is sent, and it is given up on after a few; the next stroke asks again first', async (_what, reply) => {
+    const { wash, asked, frame } = await lostOnce(reply, lostWash(1));
+    await pass(LONG);
+    expect(wash).toHaveBeenCalledTimes(1);
+    expect(asked).toHaveBeenCalledTimes(MAX_SAVE_RETRIES);
+    asked.mockImplementation(landed());
+    drag(frame, [[0.7, 0.5], [0.9, 0.5]]);
+    await pass(WASH_AFTER_MS);
+    expect(asked).toHaveBeenCalledTimes(MAX_SAVE_RETRIES + 1);
+    await pass(LONG);
+    expect(wash).toHaveBeenCalledTimes(2);
+    /* The first stroke had landed: only the new one goes. */
+    for (const [u] of pressesOf(wash.mock.calls[1]![1])) expect(u).toBeGreaterThan(0.6);
+  });
+
+  test('a stroke made while a wash is unanswered goes with it where it had not landed', async () => {
+    const { wash, frame } = await lostOnce(nothing, lostWash(1));
+    drag(frame, [[0.7, 0.5], [0.9, 0.5]]);
+    await pass(LONG);
+    expect(wash).toHaveBeenCalledTimes(2);
+    const [first, both] = wash.mock.calls.map((c) => pressesOf(c[1]));
+    expect(both!.slice(0, first!.length)).toEqual(first);
+    expect(both!.length).toBeGreaterThan(first!.length);
+  });
+
+  test('a wash that had landed is asked after once the post has left, and nothing is sent again', async () => {
+    const { wash, asked, unmount } = await lostOnce(landed(), lostWash(1));
+    unmount();
+    await pass(LONG);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(wash).toHaveBeenCalledTimes(1);
+  });
+
+  test('a wash that never left the device is kept and sent again, with nothing to ask after', async () => {
+    const { wash, asked, shown } = await lostOnce(nothing, { ok: false, error: 'You are offline.', notSent: true });
+    expect(shown.at(-1)?.report).toBe('You are offline.');
+    await pass(LONG);
+    expect(asked).not.toHaveBeenCalled();
+    expect(wash).toHaveBeenCalledTimes(2);
+    expect(wash.mock.calls[1]).toEqual(wash.mock.calls[0]);
   });
 
   test('a refusal is announced once', async () => {
@@ -544,7 +696,7 @@ describe('in the ORIGIN box', () => {
     };
   };
 
-  test("the wall is the content area's size and the Draw tile stands at the area's top right", () => {
+  test("the wall is the content area's size and the Draw tile stands in the corner of the area's foot", () => {
     frameAt();
     const see = stubViewport();
     const { area } = mount({ place: 'origin' });
@@ -555,7 +707,7 @@ describe('in the ORIGIN box', () => {
     expect([canvas.style.left, canvas.style.top], "in the area's slot, from the area's corner").toEqual(['0px', '0px']);
     expect(vi.mocked(spray.paintWall).mock.calls.at(-1)![1], "painted at the area's box").toEqual(AREA);
     const tile = screen.getByRole('button', { name: 'Draw' });
-    expect([tile.style.left, tile.style.top], "at the area's top right").toEqual([`${AREA.w - 12}px`, '-8px']);
+    expect([tile.style.left, tile.style.top], "8px inside the area's bottom right, from the frame's corner (12, 8)").toEqual([`${AREA.w - 8 - 12}px`, `${AREA.h - 8 - 8}px`]);
   });
 
   test('a press at a share of the body in the thread and at the same share of the area is the same point of the wall: the hit test is asked for the same share of each measured box, and both scrub', () => {
@@ -625,6 +777,96 @@ describe('in the ORIGIN box', () => {
     drag(frame, [[0.5, 0.5], [0.55, 0.5]]);
     expect(scrubbed(root)).toBe(1);
   });
+});
+
+describe('the Draw tile keeps its place as the body changes', () => {
+  /** Boxes by class: the body 600 by 400, the words down to its row, the row's first tile at its left and any after it as wide as the row, and the tile. */
+  const AT: Record<string, readonly [number, number, number, number]> = { 'kb-act-main': [0, 0, 600, 400], 'kb-graffiti': [0, 0, 600, 345], 'kb-graffiti-draw': [0, 0, 100, 46], 'at-left': [6, 354, 60, 36], 'at-all': [6, 354, 588, 36] };
+  const frames = () => act(async () => { await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))); });
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const [left, top, width, height] = AT[this.classList[0] ?? ''] ?? [0, 0, 0, 0];
+      return { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON() {} } as DOMRect;
+    });
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+  const foot = (cell: HTMLElement) => cell.querySelector<HTMLElement>('.kb-graffiti-foot')!;
+  const row = () => { const el = document.createElement('div'); el.className = 'kb-reactions'; el.innerHTML = '<ul><li class="at-left">1</li></ul>'; return el; };
+
+  test("a row that arrives has the tile beside it, one that fills sends it to a line of its own at the tile's height, and one that empties takes it back", async () => {
+    const { cell } = mount();
+    const r = row();
+    cell.append(r);
+    await frames();
+    const level = { left: '592px', top: '349px' };
+    expect(foot(cell).dataset.kbOwnLine).toBeUndefined();
+    expect(foot(cell).style.minHeight, 'it takes no room there').toBe('');
+    expect(screen.getByRole('button', { name: 'Draw' }).style).toMatchObject(level);
+    const more = document.createElement('li');
+    more.className = 'at-all';
+    r.querySelector('ul')!.append(more);
+    await frames();
+    expect(foot(cell).dataset.kbOwnLine).toBe('');
+    expect(foot(cell).style.minHeight).toBe('46px');
+    expect(screen.getByRole('button', { name: 'Draw' }).style.left).toBe('');
+    more.remove();
+    await frames();
+    expect(foot(cell).dataset.kbOwnLine).toBeUndefined();
+    /* What stands under the row is read again as its words change, though its size does not. */
+    const under = document.createElement('p');
+    under.textContent = 'short';
+    cell.append(under);
+    await frames();
+    vi.mocked(Element.prototype.getBoundingClientRect).mockClear();
+    under.firstChild!.nodeValue = 'a longer line';
+    await frames();
+    expect(vi.mocked(Element.prototype.getBoundingClientRect), 'measured again').toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Draw' }).style).toMatchObject(level);
+  });
+
+  test('the tile, the row and what stands with them are watched for their size, once each, and let go when they leave', async () => {
+    const watched: Element[] = [], dropped: Element[] = [];
+    vi.stubGlobal('ResizeObserver', class { observe(el: Element) { watched.push(el); } unobserve(el: Element) { dropped.push(el); } disconnect() {} });
+    const { cell, root } = mount();
+    const r = row();
+    watched.length = 0;
+    cell.append(r);
+    await frames();
+    expect(watched).toEqual([screen.getByRole('button', { name: 'Draw' }), r, root]);
+    watched.length = 0; dropped.length = 0;
+    r.querySelector('li')!.textContent = '2';
+    await frames();
+    expect([watched, dropped], 'the same parts are not watched again').toEqual([[], []]);
+    r.remove();
+    await frames();
+    expect(dropped).toContain(r);
+    expect(watched).not.toContain(r);
+  });
+});
+
+describe('leaving draw mode', () => {
+  const leave = (visible: boolean) => {
+    const { root } = mount();
+    act(() => { fireEvent.click(screen.getByRole('button', { name: 'Draw' })); });
+    expect(root.querySelector('.kb-graffiti-foot'), 'the foot is kept while there is no tile').not.toBeNull();
+    const matches = Element.prototype.matches;
+    const spy = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, sel: string) { return sel === ':focus-visible' ? visible : matches.call(this, sel); });
+    const rect = Element.prototype.getBoundingClientRect;
+    const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return this.classList.contains('kb-graffiti-draw') ? { left: 0, right: 100, top: 5000, bottom: 5044, width: 100, height: 44, x: 0, y: 5000, toJSON() {} } as DOMRect : rect.call(this); });
+    const scrolled: Element[] = [];
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
+    act(() => { fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); });
+    spy.mockRestore(); rects.mockRestore();
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    const tile = screen.getByRole('button', { name: 'Draw' });
+    expect(tile).toHaveFocus();
+    expect(focus, 'the focus itself moves no page').toHaveBeenLastCalledWith({ preventScroll: true });
+    focus.mockRestore();
+    return scrolled.includes(tile);
+  };
+  test('a keyboard is shown the tile its focus goes back to, out of the window at the foot of a tall post', () => { expect(leave(true)).toBe(true); });
+  test("a pointer's page stays on what was drawn", () => { expect(leave(false)).toBe(false); });
 });
 
 describe('opening draw mode brings the post clear of the dock', () => {
@@ -721,7 +963,8 @@ describe('draw mode on a wall that is there', () => {
     drag(surfaceOf2(root), [[0.3, 0.2], [0.5, 0.2], [0.7, 0.2]]);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Tag it' })); });
     expect(surface.draw).toHaveBeenCalledTimes(1);
-    const [play, as, input] = vi.mocked(surface.draw).mock.calls[0]!;
+    const [play, as, input, says] = vi.mocked(surface.draw).mock.calls[0]!;
+    expect(says).toMatchObject({ kind: expect.any(String) });
     expect([play, as]).toEqual(['play-g', 'c1']);
     expect(input).toMatchObject({ box: { w: BOX.w / 16, h: BOX.h / 16 }, groups: [{ at: [0.5, 0.2], unit: 'em', strokes: [{ can: 'pink', cap: 'stock', points: [[-7.5, 0], [0, 0], [7.5, 0]] }] }] });
     expect((input as { groups: unknown[] }).groups).toHaveLength(1);
@@ -833,7 +1076,8 @@ describe('a hold, and the order of a scrub', () => {
     drag(frame, [[0.3, 0.5], [0.5, 0.5]]);
     const thinned = lastWall().groups[0]!.coatsAt(0.4 * BOX.w, 0.5 * BOX.h);
     expect(thinned).toBeLessThan(COATS.line);
-    setActs([...MIDDLE, draw('a2', 0.2)]);
+    /* The reader's own tag, which is there at once; another's is sprayed on (below). */
+    setActs([...MIDDLE, { ...draw('a2', 0.2), character: 'c1' } as SurfaceAct]);
     const wall = lastWall();
     expect(wall.groups).toHaveLength(2);
     expect(wall.groups[0]!.coatsAt(0.4 * BOX.w, 0.5 * BOX.h)).toBeCloseTo(thinned, 1);
@@ -865,6 +1109,9 @@ describe('a hold, and the order of a scrub', () => {
     /* Another act arrives: it is not the wash that was sent, so the paint does not come back. */
     setActs([...MIDDLE, draw('other', 0.8)]);
     expect(at()).toBeCloseTo(thinned, 1);
+    /* It was saved, so nothing sends it again. */
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(vi.mocked(lastSurface()!.wash)).toHaveBeenCalledTimes(1);
     /* The wash arrives: the presses are replayed from it, and the wall is the same. */
     const saved: SurfaceAct = { id: 'w9', kind: 'wash', character: 'c', createdAt: '2026-10-29T21:09:00.000Z', payload: { cuts } } as unknown as SurfaceAct;
     setActs([...MIDDLE, draw('other', 0.8), saved]);
@@ -893,6 +1140,34 @@ describe('a hold, and the order of a scrub', () => {
     await act(async () => { await vi.mocked(lastSurface()!.wash).mock.results[0]!.value; });
     await act(async () => { await new Promise((done) => requestAnimationFrame(() => done(null))); });
     expect(at()).toBeCloseTo(thinned, 1);
+    expect(lastWall().groups[0]!.log.length, 'the presses replayed once, from the saved wash').toBe(made);
+  });
+
+  test('a wash answered with its id keeps its presses until the acts hold that very wash, not another newer one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { frame, setActs } = hosted({ author: true });
+    drag(frame, [[0.3, 0.5], [0.5, 0.5]]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(WASH_AFTER_MS + 10); });
+    const at = () => lastWall().groups[0]!.coatsAt(0.4 * BOX.w, 0.5 * BOX.h);
+    const thinned = at();
+    expect(thinned).toBeLessThan(COATS.line);
+    setActs([...MIDDLE, { id: 'w0', kind: 'wash', character: 'c', createdAt: '2026-10-29T21:09:00.000Z', payload: { cuts: [] } } as unknown as SurfaceAct]);
+    expect(at()).toBeCloseTo(thinned, 1);
+  });
+
+  test('a wash with no answer that is on the wall before it is asked after, and whose settled answer names no id, is not made twice', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const lost = async () => ({ ok: false as const, error: LOST_ANSWER, uncertain: true as const, unanswered: { request: 'r1', action: 'wash', at: 0 } });
+    const { fake, frame, setActs } = hosted({ author: true, wash: lost as never });
+    fake.settle = vi.fn(async () => ({ ok: true as const, value: { did: 'landed' as const, value: null } }));
+    drag(frame, [[0.3, 0.5], [0.5, 0.5]]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(WASH_AFTER_MS + 10); });
+    const made = lastWall().groups[0]!.log.length;
+    const cuts = (vi.mocked(lastSurface()!.wash).mock.calls[0]![1] as { cuts: unknown[] }).cuts;
+    setActs([...MIDDLE, { id: 'w9', kind: 'wash', character: 'c', createdAt: '2026-10-29T21:09:00.000Z', payload: { cuts } } as unknown as SurfaceAct]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS); });
+    await act(async () => { await new Promise((done) => requestAnimationFrame(() => done(null))); });
+    expect(fake.settle).toHaveBeenCalledTimes(1);
     expect(lastWall().groups[0]!.log.length, 'the presses replayed once, from the saved wash').toBe(made);
   });
 
@@ -956,7 +1231,7 @@ describe('draw mode and the wall it is drawn on', () => {
     await act(async () => { await new Promise((done) => requestAnimationFrame(() => done(null))); });
     expect(wallOf(lastCall()).groups).toHaveLength(1);
     expect((lastCall()[4] as spray.WallAct).kind).toBe('draw');
-    const tagged = draw('d', 0.2);
+    const tagged = { ...draw('d', 0.2), character: 'c1' } as SurfaceAct;
     setActs([...MIDDLE, tagged]);
     expect(wallOf(lastCall()).groups).toHaveLength(2);
     expect(lastCall()[4]).toBeNull();
@@ -968,7 +1243,8 @@ describe('draw mode and the wall it is drawn on', () => {
     drag(root.querySelector('[data-kb-draw-surface]') as HTMLElement, [[0.3, 0.2], [0.5, 0.2], [0.7, 0.2]]);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Tag it' })); });
     setActs([...MIDDLE, draw('other', 0.8)]);
-    expect(wallOf(lastCall()).groups).toHaveLength(2);
+    /* Another's drawing is only starting to go on: none of it is on the wall yet. */
+    expect(wallOf(lastCall()).groups).toHaveLength(1);
     expect(lastCall()[4]).toBeNull();
   });
 });
@@ -1029,7 +1305,7 @@ const grouped = (id: string, points: [number, number][], over: Record<string, un
 const EM_PX = 16;
 
 describe('the wash is sent in the groups\' own units', () => {
-  test('a group scaled to half sends its presses at twice the px distance, keyed by draw and group', async () => {
+  test('a group scaled to half sends its presses as far apart in its own ems as at its full size, keyed by draw and group', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const wide = grouped('wide', [[-40, 0], [40, 0]]);
     const { frame, surface } = mount({ author: true, acts: [wide] });
@@ -1045,11 +1321,9 @@ describe('the wash is sent in the groups\' own units', () => {
     expect([cuts[0]!.draw, cuts[0]!.group]).toEqual(['wide', 0]);
     const presses = cuts[0]!.presses;
     expect(presses.length).toBeGreaterThan(10);
-    /* A press every third of the sponge's radius (2 ems), px apart on the screen, and so px / (em * scale) in the group's units. */
-    const stepPx = (2 * EM_PX) / 3;
+    /* A press every third of the sponge's radius, which is 2 of the group's own ems at any scale (issue #2639). */
     const du = presses[1]![0] - presses[0]![0];
-    expect(du).toBeCloseTo(stepPx / (EM_PX * scale), 1);
-    expect(du).toBeGreaterThan((stepPx / EM_PX) * 1.9);
+    expect(du).toBeCloseTo(2 / 3, 1);
     expect(presses[0]![0]).toBeCloseTo((0.3 * BOX.w - 0.5 * BOX.w) / (EM_PX * scale), 1);
     expect(presses[0]![1]).toBeCloseTo(0, 1);
   });
@@ -1104,6 +1378,35 @@ describe('Hold to scrub: its pace and its bands', () => {
     const middle = sorted[Math.floor(sorted.length / 2)]!;
     expect(middle / 0.016, 'px a second').toBeGreaterThan(380);
     expect(middle / 0.016).toBeLessThan(420);
+  });
+
+  /* A strip narrower than a frame's travel (issue #2649): the sweep turns round within it and stands at the same point every frame. A slow machine's frame travels 20 px, so it meets more of them. */
+  test.each([
+    ['one line across a phone, 60 frames a second', { w: 360, h: 220 }, 16, 60, 'fat'],
+    ['one line across a phone, 20 frames a second', { w: 360, h: 220 }, 50, 60, 'fat'],
+    ['one thin line across a wide post, 20 frames a second', { w: 960, h: 300 }, 50, 60, 'skinny'],
+    ['one thin line across a wide post, 60 frames a second', { w: 960, h: 300 }, 16, 60, 'skinny'],
+    ['a dot, 20 frames a second', { w: 960, h: 300 }, 50, 0.2, 'stock'],
+  ] as const)('one hold washes the wall clean, down to its last strip: %s', (_name, box, frame, wide, cap) => {
+    fakeFrames();
+    const was = { ...BOX };
+    Object.assign(BOX, box);
+    try {
+      const points = Array.from({ length: 25 }, (_, i): [number, number] => [(i / 24 - 0.5) * wide, wide < 1 ? 0 : -4 + 1.6 * Math.sin((i / 24) * Math.PI * 2)]);
+      const { shown, root } = mount({ acts: [grouped('tag', points, { strokes: [{ can: 'red', cap, points }] })] });
+      const hold = shown.at(-1)!.controls.find((c) => c.label === 'Hold to scrub')! as { start: () => void; stop: () => void };
+      const wall = () => wallOf(vi.mocked(spray.paintWall).mock.calls.at(-1)!);
+      expect(wall().anyPaint()).toBe(true);
+      act(() => { hold.start(); });
+      for (let t = 0; t < 30_000 && wall().anyPaint(); t += frame) act(() => { vi.advanceTimersByTime(frame); });
+      expect(wall().anyPaint(), 'paint left after 30 seconds of holding').toBe(false);
+      const n = scrubbed(root);
+      for (let i = 0; i < 60; i++) act(() => { vi.advanceTimersByTime(16); });
+      expect(scrubbed(root), 'and the hold has gone idle').toBe(n);
+      act(() => { hold.stop(); });
+    } finally {
+      Object.assign(BOX, was);
+    }
   });
 
   test('ends on a legacy draw in a 340 px box where a scrap lies 10.75 px from the row centers, past the old press radius', () => {
@@ -1268,4 +1571,416 @@ describe('followed', () => {
     drag(frame, [[0.3, 0.5], [0.4, 0.5], [0.5, 0.5]]);
     expect(followed).not.toHaveBeenCalled();
   });
+});
+
+describe('under a rewind\'s picture or in a moment', () => {
+  test('the author has no Draw tile and no Wash, and a scrub changes their own screen and is never sent, after every timer has passed', () => {
+    vi.useFakeTimers();
+    const { surface, shown, frame, root, unmount } = mount({ author: true, moment: { at: 1 } });
+    expect(screen.queryByRole('button', { name: 'Draw' })).toBeNull();
+    expect(shown.at(-1)).toMatchObject({ yours: false });
+    expect(shown.at(-1)!.controls.map((c) => ('label' in c ? c.label : ''))).toEqual(['Hold to scrub']);
+    const painted = vi.mocked(spray.paintWall).mock.calls.length;
+    drag(frame, [[0.1, 0.5], [0.9, 0.5]]);
+    act(() => { vi.advanceTimersByTime(20); });
+    expect(scrubbed(root)).toBe(1);
+    expect(vi.mocked(spray.paintWall).mock.calls.length).toBeGreaterThan(painted);
+    act(() => { vi.advanceTimersByTime(WASH_AFTER_MS * 100); });
+    unmount();
+    act(() => { vi.advanceTimersByTime(WASH_AFTER_MS * 100); });
+    expect(surface.wash).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * A drawing that arrives is sprayed on (docs/plans/2026-12-23-graffiti-spray-on-plan.md, Task 1): what the plan's tests (Effect.arrival.acceptance.test.tsx) do not say of a page that
+ * remounts, reads slowly or is scrubbed while it goes on. Frames and the clock are run by hand.
+ */
+describe('a drawing that arrives', () => {
+  const FRAME = 16;
+  const ONE = Math.ceil(SPRAY_MS / FRAME) + 4;
+  let clock = 1000;
+  let next = 1;
+  let queued = new Map<number, FrameRequestCallback>();
+  let reduced = false;
+
+  beforeEach(() => {
+    clock = 1000; next = 1; queued = new Map(); reduced = false;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { const id = next++; queued.set(id, cb); return id; });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => { queued.delete(id); });
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: reduced && query.includes('reduced-motion'), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+  });
+  afterEach(() => { vi.mocked(performance.now).mockRestore(); });
+
+  const frames = (n: number) => {
+    for (let i = 0; i < n; i++) {
+      act(() => {
+        clock += FRAME;
+        vi.advanceTimersByTime(FRAME);
+        const run = [...queued.values()];
+        queued.clear();
+        for (const cb of run) cb(clock);
+      });
+    }
+  };
+
+  const other = (id: string, y: number) => draw(id, y);
+  const BASE = [other('a1', 0.2)];
+  const SLOTS = [{ key: 'graffiti.spray', src: 'spray.mp3', bus: 'game' as const, caption: 'A can sprays', captionKind: 'incidental' as const, ink: '', gain: 1 }];
+
+  interface Given { acts: readonly SurfaceAct[] | null; covered: boolean; landing: 'covered' | 'opened' | null; moment: boolean; key: number }
+  function stage(o: Partial<Given> & { readonly author?: boolean } = {}) {
+    const holdLandings = vi.fn();
+    const surface = surfaceOf(null);
+    let give: (change: Partial<Given>) => void = () => {};
+    function Page() {
+      const [g, set] = useState<Given>({ acts: o.acts === undefined ? BASE : o.acts, covered: o.covered ?? false, landing: o.landing ?? null, moment: o.moment ?? false, key: 0 });
+      give = (change) => set((was) => ({ ...was, ...change }));
+      const landing = useMemo(() => (g.landing ? { play: PLAY.id, phase: g.landing } : undefined), [g.landing]);
+      const face = useMemo(() => ({ ...surface, acts: g.acts }), [g.acts]);
+      const moment = useMemo(() => (g.moment ? { at: 1 } : null), [g.moment]);
+      return (
+        <div className="kb-act-main" data-kb-content-area>
+          <Effect key={g.key} {...propsOf({ surface: face, author: o.author ?? false })} moment={moment} covered={g.covered} holdLandings={holdLandings} {...(landing ? { landing } : {})} />
+        </div>
+      );
+    }
+    const world = renderInWorld(<Page />, { sounds: { slots: SLOTS } });
+    const root = () => world.container.querySelector('[data-kb-graffiti]') as HTMLElement;
+    const change = (c: Partial<Given>) => { act(() => { give(c); }); };
+    frames(3);
+    /** Every id the root names, in order, over `n` frames. */
+    const seen = (n = 2 * ONE) => {
+      const ids: string[] = [];
+      for (let i = 0; i <= n; i++) {
+        const id = root().getAttribute('data-kb-spraying');
+        if (id !== null && ids.at(-1) !== id) ids.push(id);
+        frames(1);
+      }
+      return ids;
+    };
+    return { ...world, root, change, seen, holdLandings, surface, cell: world.container.querySelector('.kb-act-main') as HTMLElement, spraying: () => root().getAttribute('data-kb-spraying') };
+  }
+
+  const sprays = () => sounds.now.play.mock.calls.filter(([key]) => key === 'graffiti.spray').length;
+  const lastWall = () => wallOf(vi.mocked(spray.paintWall).mock.lastCall!);
+  const inkAt = (wall: spray.Wall, x: number, y: number) => wall.hitAt(...px(x, y));
+
+  test('is never painted whole before it starts: the first paint that holds its Act has none of its ink', () => {
+    const w = stage();
+    vi.mocked(spray.paintWall).mockClear();
+    w.change({ acts: [...BASE, other('b', 0.6)] });
+    const painted = vi.mocked(spray.paintWall).mock.calls;
+    expect(painted.length).toBeGreaterThan(0);
+    for (const call of painted) expect(inkAt(wallOf(call), 0.5, 0.6)).toBe(false);
+    frames(ONE);
+    expect(inkAt(lastWall(), 0.5, 0.6)).toBe(true);
+  });
+
+  /* "What it costs": a group that takes more than 6 ms to lay is laid every other frame. */
+  test.each([['every frame where it is quick to lay', 0, 10], ['every other frame where it is slow to lay', 7, 5]])('is laid %s', (_name, takes, paints) => {
+    const w = stage();
+    const of = spray.Wall.of.bind(spray.Wall);
+    const lay = vi.spyOn(spray.Wall, 'of').mockImplementation((...args) => { clock += takes; return of(...args); });
+    w.change({ acts: [...BASE, other('b', 0.6)] });
+    frames(1);
+    vi.mocked(spray.paintWall).mockClear();
+    frames(10);
+    expect(vi.mocked(spray.paintWall).mock.calls.length).toBe(paints);
+    lay.mockRestore();
+  });
+
+  test('builds each frame on the same layout, so the wall is not read and placed again for a frame', () => {
+    const w = stage();
+    const of = vi.spyOn(spray.Wall, 'of');
+    w.change({ acts: [...BASE, other('b', 0.6)] });
+    frames(6);
+    expect(of.mock.calls.length).toBeGreaterThan(3);
+    expect(new Set(of.mock.calls.map((c) => c[1])).size).toBe(1);
+    of.mockRestore();
+  });
+
+  test('sounds once as each starts, and three in a row are all heard', () => {
+    const w = stage();
+    w.change({ acts: [...BASE, other('b', 0.4), other('c', 0.6), other('d', 0.8)] });
+    expect(w.seen(4 * ONE)).toEqual(['b', 'c', 'd']);
+    expect(sprays()).toBe(3);
+    expect(sounds.now.play).toHaveBeenCalledWith('graffiti.spray', expect.objectContaining({ group: 'graffiti.spray', voices: 3 }));
+  });
+
+  test('a wall not yet read, or read as null again, is no empty wall: what is going on goes on', () => {
+    const w = stage();
+    const acts = [...BASE, other('b', 0.6)];
+    w.change({ acts });
+    frames(5);
+    w.change({ acts: null });
+    frames(2);
+    expect(w.spraying()).toBe('b');
+    w.change({ acts: [...acts] });
+    frames(2);
+    expect(w.spraying()).toBe('b');
+    expect(sprays()).toBe(1);
+  });
+
+  test('in a moment, its wall read first as null and then whole, nothing is sprayed, and a later read queues nothing', () => {
+    const w = stage({ acts: null, moment: true });
+    w.change({ acts: BASE });
+    expect(w.seen(ONE)).toEqual([]);
+    w.change({ acts: [...BASE, other('b', 0.6)] });
+    expect(w.seen(ONE)).toEqual([]);
+    expect(sprays()).toBe(0);
+    expect(inkAt(lastWall(), 0.5, 0.6)).toBe(true);
+  });
+
+  test('a wall put back and given back (a rewind, then the live wall) sprays nothing, the draws this screen never saw among them', () => {
+    const w = stage();
+    w.change({ acts: null, moment: true, key: 1 });
+    w.change({ acts: [...BASE, other('pruned', 0.4)] });
+    w.change({ acts: null, moment: false, key: 2 });
+    w.change({ acts: [...BASE, other('meanwhile', 0.7)] });
+    expect(w.seen(ONE)).toEqual([]);
+    expect(sprays()).toBe(0);
+  });
+
+  test('a remount while the landing still says opened does not spray again what had begun, and does what had not', () => {
+    const acts = [other('b', 0.4), other('c', 0.6)];
+    const w = stage({ acts, landing: 'opened' });
+    frames(5);
+    expect(w.spraying()).toBe('b');
+    w.change({ key: 1 });
+    expect(w.seen()).toEqual(['c']);
+    /* A beat owed, or given again after it all went on: nothing. */
+    w.change({ key: 2 });
+    expect(w.seen(ONE)).toEqual([]);
+  });
+
+  test('the landing is held from the commit that says opened, and an empty wall lets it go', () => {
+    const w = stage({ acts: null, landing: 'covered' });
+    w.holdLandings.mockClear();
+    w.change({ landing: 'opened' });
+    expect(w.holdLandings.mock.calls).toEqual([[true]]);
+    w.change({ acts: [] });
+    expect(w.holdLandings.mock.lastCall).toEqual([false]);
+  });
+
+  test('a wall that is not read by FRESH_MS lets the landings go, with nothing else happening', () => {
+    const w = stage({ acts: null, landing: 'opened' });
+    expect(w.holdLandings.mock.lastCall).toEqual([true]);
+    act(() => { vi.advanceTimersByTime(FRESH_MS); });
+    expect(w.holdLandings.mock.lastCall).toEqual([false]);
+  });
+
+  test('an owed landing under a shut cover: the drawing is up, and the beat given once it is open holds nothing', () => {
+    const w = stage({ acts: null, landing: 'covered', covered: true });
+    w.change({ acts: BASE });
+    w.change({ landing: null });
+    w.change({ covered: false });
+    w.change({ landing: 'opened' });
+    expect(w.seen(ONE)).toEqual([]);
+    expect(w.holdLandings.mock.lastCall).toEqual([false]);
+    expect(inkAt(lastWall(), 0.5, 0.2)).toBe(true);
+  });
+
+  test('a landing that ends with no opened puts up what it held off the wall, and sprays none of it', () => {
+    const w = stage();
+    w.change({ landing: 'covered', acts: [...BASE, other('b', 0.6)] });
+    expect(inkAt(lastWall(), 0.5, 0.6)).toBe(false);
+    w.change({ landing: null });
+    expect(inkAt(lastWall(), 0.5, 0.6)).toBe(true);
+    expect(w.seen(ONE)).toEqual([]);
+  });
+
+  test('under reduced motion a drawing held off the wall by its landing is painted when that opens, with no change of the Acts', () => {
+    reduced = true;
+    const w = stage({ landing: 'covered' });
+    expect(inkAt(lastWall(), 0.5, 0.2)).toBe(false);
+    w.change({ landing: 'opened' });
+    expect(inkAt(lastWall(), 0.5, 0.2)).toBe(true);
+  });
+
+  test('whose drawing is the reader\'s own follows the characters they act as now', () => {
+    const w = stage();
+    player.value = { session: { signedIn: true, account: 'acct-1' }, hudCharacter: { id: 'c9' }, actingCharacters: [{ id: 'c9' }] };
+    w.change({ acts: [...BASE, { ...other('b', 0.4), character: 'c9' }] });
+    expect(w.seen(ONE)).toEqual([]);
+    w.change({ acts: [...BASE, { ...other('b', 0.4), character: 'c9' }, { ...other('d', 0.6), character: 'c1' }] });
+    expect(w.seen(ONE)).toEqual(['d']);
+  });
+
+  test('the can is in the band in front of the wall', () => {
+    const w = stage();
+    w.change({ acts: [...BASE, other('b', 0.4)] });
+    frames(3);
+    expect(document.querySelector('[data-kb-spray-can]')?.closest('[data-kb-band]')?.getAttribute('data-kb-band')).toBe('air');
+  });
+
+  test('a press on the wall while a drawing goes on over it is kept to the end, and the paint that comes after is on top', () => {
+    const w = stage();
+    /* The arriving drawing crosses the middle of the body where the press is not: the press takes from the older stripe alone. */
+    w.change({ acts: [...BASE, other('b', 0.6)] });
+    frames(5);
+    drag(w.cell, [[0.3, 0.2], [0.4, 0.2], [0.5, 0.2], [0.6, 0.2], [0.3, 0.2], [0.6, 0.2], [0.3, 0.2], [0.6, 0.2]]);
+    expect(scrubbed(w.root())).toBe(1);
+    frames(ONE);
+    expect(inkAt(lastWall(), 0.45, 0.2)).toBe(false);
+    expect(inkAt(lastWall(), 0.45, 0.6)).toBe(true);
+    /* A later drawing over the scrubbed patch is on top of it. */
+    w.change({ acts: [...BASE, other('b', 0.6), other('c', 0.2)] });
+    frames(ONE);
+    expect(inkAt(lastWall(), 0.45, 0.2)).toBe(true);
+  });
+
+  test('the author\'s press on a drawing part way on is saved once', async () => {
+    const w = stage({ author: true });
+    w.change({ acts: [...BASE, other('b', 0.6)] });
+    frames(Math.floor(SPRAY_MS / 2 / FRAME));
+    drag(w.cell, [[0.05, 0.6], [0.1, 0.6]]);
+    frames(ONE);
+    await act(async () => { await vi.advanceTimersByTimeAsync(WASH_AFTER_MS * 2); });
+    expect(w.surface.wash).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ['taken off the wall', [] as SurfaceAct[]],
+    ['washed off', [{ ...draw('b', 0.4), share: 0 } as SurfaceAct]],
+  ])('a drawing %s while it goes on takes its can, and the next starts', (_how, left) => {
+    const w = stage();
+    const c = other('c', 0.6);
+    w.change({ acts: [...BASE, other('b', 0.4), c] });
+    frames(5);
+    expect(w.spraying()).toBe('b');
+    w.change({ acts: [...BASE, ...left, c] });
+    frames(2);
+    expect(w.spraying()).toBe('c');
+    frames(ONE);
+    expect(w.spraying()).toBeNull();
+    expect(document.querySelector('[data-kb-spray-can]')).toBeNull();
+  });
+
+  test('reduced motion turned on while a drawing goes on puts it up', () => {
+    const w = stage();
+    w.change({ acts: [...BASE, other('b', 0.6)] });
+    frames(5);
+    reduced = true;
+    frames(2);
+    expect(w.spraying()).toBeNull();
+    expect(inkAt(lastWall(), 0.5, 0.6)).toBe(true);
+  });
+
+  test('under reduced motion a read that brings others\' drawings sounds once, and the reader\'s own and a first read not at all', () => {
+    reduced = true;
+    const w = stage();
+    expect(sprays()).toBe(0);
+    const acts = [...BASE, other('b', 0.4), other('c', 0.6)];
+    w.change({ acts });
+    expect(sprays()).toBe(1);
+    w.change({ acts: [...acts, { ...draw('mine', 0.8), character: 'c1' } as SurfaceAct] });
+    expect(sprays()).toBe(1);
+    w.change({ covered: true });
+    w.change({ acts: [...acts, other('d', 0.9)] });
+    expect(sprays()).toBe(1);
+  });
+
+  test('under reduced motion a card\'s first drawing sounds as its landing ends, and a moment\'s later read does not', () => {
+    reduced = true;
+    stage({ landing: 'opened' });
+    expect(sprays()).toBe(1);
+    const w = stage({ moment: true });
+    w.change({ acts: [...BASE, other('b', 0.4)] });
+    expect(sprays()).toBe(1);
+  });
+
+  const can = () => document.querySelector<HTMLElement>('[data-kb-spray-can]');
+  /** What the can's element says when `run` returns, before React renders anything it asked for: what is on the screen with that frame's paint. */
+  const canAfter = (run: () => void) => {
+    let at = { there: false, visible: false, transform: '' };
+    act(() => {
+      run();
+      const el = can();
+      if (el) at = { there: true, visible: el.style.visibility === 'visible', transform: el.style.transform };
+    });
+    return at;
+  };
+  const oneFrame = () => {
+    clock += FRAME;
+    vi.advanceTimersByTime(FRAME);
+    const run = [...queued.values()];
+    queued.clear();
+    for (const cb of run) cb(clock);
+  };
+
+  test('the can goes out of sight with the paint of the frame that makes a drawing whole, and is not left at it for the next one', () => {
+    const w = stage();
+    w.change({ acts: [...BASE, other('b', 0.4), other('c', 0.6)] });
+    frames(5);
+    expect(can()?.style.visibility).toBe('visible');
+    let handoff: ReturnType<typeof canAfter> | null = null;
+    let before = '';
+    for (let i = 0; i < 2 * ONE && !handoff; i++) {
+      before = can()!.style.transform;
+      const at = canAfter(oneFrame);
+      if (w.spraying() === 'c') handoff = at;
+    }
+    frames(5);
+    let last: ReturnType<typeof canAfter> | null = null;
+    for (let i = 0; i < 2 * ONE && !last; i++) {
+      const at = canAfter(oneFrame);
+      if (w.spraying() === null) last = at;
+    }
+    expect({ 'at the old nib on the handoff': handoff!.visible && handoff!.transform === before, 'seen on the whole wall': last!.visible })
+      .toEqual({ 'at the old nib on the handoff': false, 'seen on the whole wall': false });
+  });
+
+  test('a tab hidden while a drawing goes on takes the can with the same paint', () => {
+    const w = stage();
+    w.change({ acts: [...BASE, other('b', 0.6)] });
+    frames(5);
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const at = canAfter(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    hidden.mockRestore();
+    expect(at.visible).toBe(false);
+    expect(inkAt(lastWall(), 0.5, 0.6)).toBe(true);
+  });
+
+  /* A wash names a group and its presses and nothing of when (spray.ts), so the press takes from all of the group, the paint that comes after it too. */
+  test('a press on the arriving drawing\'s own paint keeps that patch clear when it is whole, and after the wall is built again', () => {
+    const w = stage();
+    w.change({ acts: [...BASE, other('b', 0.6)] });
+    for (let i = 0; i < ONE && !inkAt(lastWall(), 0.2, 0.6); i++) frames(1);
+    expect(w.spraying()).toBe('b');
+    drag(w.cell, [[0.1, 0.6], [0.2, 0.6], [0.1, 0.6], [0.2, 0.6], [0.1, 0.6], [0.2, 0.6], [0.1, 0.6], [0.2, 0.6]]);
+    expect(scrubbed(w.root())).toBe(1);
+    frames(ONE);
+    expect(w.spraying()).toBeNull();
+    expect(inkAt(lastWall(), 0.15, 0.6)).toBe(false);
+    expect(inkAt(lastWall(), 0.8, 0.6)).toBe(true);
+    w.change({ acts: [...BASE, other('b', 0.6), other('c', 0.9)] });
+    frames(ONE);
+    expect(inkAt(lastWall(), 0.15, 0.6)).toBe(false);
+  });
+
+  test('mounted twice by StrictMode, a drawing still goes on once, and a landing is held for it and then let go', () => {
+    /* At the root, where React mounts, unmounts and mounts again. */
+    configure({ reactStrictMode: true });
+    const w = stage({ acts: [other('b', 0.6)], landing: 'opened' });
+    configure({ reactStrictMode: false });
+    frames(5);
+    expect(w.spraying()).toBe('b');
+    expect(w.holdLandings.mock.lastCall).toEqual([true]);
+    expect(inkAt(lastWall(), 0.8, 0.6)).toBe(false);
+    frames(ONE);
+    expect(w.spraying()).toBeNull();
+    expect(inkAt(lastWall(), 0.8, 0.6)).toBe(true);
+    expect(w.holdLandings.mock.lastCall).toEqual([false]);
+    expect(sprays()).toBe(1);
+  });
+});
+
+test('the Draw tile\'s draw mode shows what the engine says of a drawing with no answer on this wall', () => {
+  stubViewport();
+  mount({ surface: surfaceOf(MIDDLE, { line: 'No answer came back. Trying again is safe: it won\'t go through twice.' }) });
+  act(() => { fireEvent.click(screen.getByRole('button', { name: 'Draw' })); });
+  expect(screen.getByText(/Trying again is safe/)).toBeInTheDocument();
 });

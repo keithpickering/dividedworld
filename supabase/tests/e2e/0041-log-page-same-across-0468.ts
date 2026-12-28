@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { databaseBefore } from './psql-db.ts';
+import { databaseBefore, insideOne } from './psql-db.ts';
 import { makeShapes } from './cold-shapes.ts';
 
 const root = path.resolve(import.meta.dirname, '../../..');
@@ -122,16 +122,22 @@ test('log_page answers the same document after 0468 as before it, for an empty l
         return j;
       end $s$;
       create function pg_temp.lp_doc(phase text, g integer) returns jsonb language plpgsql as $f$
-      declare v text := current_setting('lp.' || phase || g);
+      declare v text := current_setting('lp.' || phase || g); j jsonb;
       begin
         if v like 'ERROR %' or v = 'NULL' then return to_jsonb(v); end if;
-        -- The one source a later migration adds (0485, the caller's trade events) is not part of what 0468 promised to leave as it was.
-        return pg_temp.no_sprite(v::jsonb) #- '{sources,trades}';
+        -- The sources later migrations add (0485, the caller's trade events; 0513, the caller's duels) and the duel columns 0513 adds to a ban's row are not part of what 0468 promised to leave as it was.
+        -- heldSince (0545, when the caller's hold of a character that was ever away began) is a later part too, and so are the letters and Pound sources (0555).
+        j := pg_temp.no_sprite(v::jsonb) #- '{sources,trades}' #- '{sources,duels}' #- '{heldSince}' #- '{sources,letters}' #- '{sources,pound}';
+        if jsonb_typeof(j #> '{sources,bans}') = 'array' then
+          j := jsonb_set(j, '{sources,bans}', coalesce((select jsonb_agg(b.value - array['play', 'card', 'against', 'against_name', 'own_amount', 'against_amount'] order by b.ord)
+            from jsonb_array_elements(j #> '{sources,bans}') with ordinality b(value, ord)), '[]'::jsonb));
+        end if;
+        return j;
       end $f$;`;
     const final = `
       begin;
       ${record('b')}
-      ${old.remaining.join('\n')}
+      ${insideOne(old.remaining)}
       ${record('a')}
       ${compare}
       select 'SAME|' || count(*) filter (where pg_temp.lp_doc('b', g) = pg_temp.lp_doc('a', g)) || '|' || count(*) from generate_series(0, ${cases.length - 1}) g;

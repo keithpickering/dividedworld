@@ -103,6 +103,14 @@ class FakeCompressor {
 class FakeSource {
   buffer: { duration: number } | null = null;
   loop = false;
+  /** Every assignment to `loopStart` and `loopEnd`, in order, so "never assigned" can be told from "assigned 0". */
+  loopAssigned: Array<['loopStart' | 'loopEnd', number]> = [];
+  loopStartValue = 0;
+  loopEndValue = 0;
+  get loopStart() { return this.loopStartValue; }
+  set loopStart(v: number) { this.loopStartValue = v; this.loopAssigned.push(['loopStart', v]); }
+  get loopEnd() { return this.loopEndValue; }
+  set loopEnd(v: number) { this.loopEndValue = v; this.loopAssigned.push(['loopEnd', v]); }
   started = false;
   stoppedAt: number | undefined;
   stops = 0;
@@ -1847,5 +1855,40 @@ describe('mixer', () => {
         assert.ok(modes(48000).some((f) => Math.abs(hz - f) / f < 0.02), `${hz} Hz is near a mode`);
       });
     });
+  });
+});
+
+describe('mixer: a loop that starts from a point (loopFrom)', () => {
+  /** The fake context decodes every file to 1.5 s. */
+  it('a loop with loopFrom inside the file sets loopStart to it and loopEnd to the file\'s end', async () => {
+    const m = make();
+    await m.unlock();
+    m.setBus('game', { on: true, volume: 100 });
+    assert.notEqual(await m.loop(slot('intro', { loop: true, loopFrom: 0.5 })), null);
+    const src = ctx.sources.at(-1)!;
+    assert.equal(src.loop, true);
+    assert.deepEqual(src.loopAssigned, [['loopStart', 0.5], ['loopEnd', 1.5]]);
+  });
+
+  for (const [what, loopFrom] of [['none', undefined], ['0', 0], ['the duration', 1.5], ['more than the duration', 3], ['-1', -1], ['NaN', NaN], ['Infinity', Infinity]] as const) {
+    it(`a loop with loopFrom ${what} sets neither loop point and loops the whole file`, async () => {
+      const m = make();
+      await m.unlock();
+      m.setBus('game', { on: true, volume: 100 });
+      assert.notEqual(await m.loop(slot('whole', { loop: true, ...(loopFrom === undefined ? {} : { loopFrom }) })), null);
+      const src = ctx.sources.at(-1)!;
+      assert.equal(src.loop, true);
+      assert.deepEqual(src.loopAssigned, []);
+    });
+  }
+
+  it('a one-shot play of a slot with loopFrom sets neither loop point and does not loop', async () => {
+    const m = make();
+    await m.unlock();
+    m.setBus('game', { on: true, volume: 100 });
+    assert.notEqual(await m.play(slot('shot', { loopFrom: 0.5 })), null);
+    const src = ctx.sources.at(-1)!;
+    assert.equal(src.loop, false);
+    assert.deepEqual(src.loopAssigned, []);
   });
 });

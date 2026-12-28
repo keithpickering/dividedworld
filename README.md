@@ -197,6 +197,10 @@ rest as secrets, under **Edge Functions > Secrets** or with the CLI:
   should have one.
 - `SYSTEM_COMPLETIONS_MODEL`: the model name the server expects in a request. llama.cpp ignores it; vLLM needs the name
   it serves. Leave it unset for llama.cpp.
+- `DOOR_IP_SECRET`: optional. The key the sign-in door hashes an IP with, so no raw IP is ever stored
+  (`supabase/functions/account/core.ts`). Unset, the key derives from the service's secret key; set, the IP keys stay
+  stable when the service key rotates. Changing the key in use resets the hourly per-IP counts and the sign-in network
+  keys.
 
 #### The old voice's server
 
@@ -233,8 +237,9 @@ You Were Saying? sends llama.cpp's own sampling fields (`top_k`, `min_p`, `repea
 `ignore_eos`, and `logit_bias` by token id), so its server is `llama-server`; another server would need the request
 shaped for it (`docs/plans/2026-11-13-you-were-saying-voice-design.md`, sections 5 and 7).
 
-Five instance settings beside `oldVoice` say what the server's model can take, with Divided World's defaults in
-`instances/divided-world/settings.ts` (`docs/plans/2026-11-12-old-voice-window-design.md`):
+Seven instance settings beside `oldVoice` say what the server's model can take and how a card writes with it, with
+Divided World's defaults in `instances/divided-world/settings.ts` (`docs/plans/2026-11-12-old-voice-window-design.md`
+and `docs/plans/2026-12-24-old-voice-pieces-design.md`):
 
 - `oldVoiceWindow` (1024): the model's context window in tokens, prompt and output together. Every old-voice prompt
   is fitted to it, and one that still cannot fit is refused before it is sent.
@@ -242,8 +247,13 @@ Five instance settings beside `oldVoice` say what the server's model can take, w
   for GPT-2, GPT-Neo and GPT-J; `bytes` counts one token for each byte, a safe bound for any other model.
 - `oldVoicePromptFloor` (256): the least prompt a play leaves room for, so the most a card that writes may buy is the
   window less this floor. A floor at or above the window leaves plays one token long, so keep it below.
-- `cardWriteFullShare` (0.9) and `cardWriteTopUps` (3): a tail shorter than this share of the length it bought is
-  continued from where it stopped, up to this many more calls, and what it wrote is kept.
+- `cardWriteFullShare` (0.9) and `cardWriteTopUps` (3): a call that returns less than this share of the tokens it asked
+  for was ended by the model itself, and the tail goes on in a new paragraph, at most this many times. The tail is finished once it
+  holds this share of the length bought, so a lower share also makes shorter tails, and 0 ends one at its first piece.
+- `cardWritePieceTokens` (75): how many tokens one call asks for, from 16 to 256. A tail is written and shown in pieces
+  of this size. May be left out, for 75.
+- `cardWriteQuietSeconds` (300): how long a tail may go with no new words before it ends, from 60 to 3600. One with
+  words keeps them; one with none is refunded. May be left out, for 300.
 
 The window and the tokenizer change with the model: an instance that swaps GPT-2 XL for another model sets both, and
 the server's own context (`-c` above) to match.
@@ -298,8 +308,8 @@ a module is not found, stop there and file what it printed.
    `kayfabb_jobs_key` with the `kayfabb_jobs` secret key, which the jobs send in `apikey`. The Vault screen keeps the
    key out of the SQL editor's history. The next scheduled minute after both exist runs.
 3. **Check the schedules.** The admin **Jobs** page (`/admin/jobs`, from the strip's Jobs button or the Admin tab) reads
-   all twelve jobs, each running or stopped since a time: `kayfabb-chatter`, `kayfabb-conceal`, `kayfabb-mail`,
-   `kayfabb-meet`, `kayfabb-outbox`, `kayfabb-search-rebuild`, `kayfabb-settle`, `kayfabb-staff`, `kayfabb-system-tick`, `kayfabb-trade-expiry`,
+   all thirteen jobs, each running or stopped since a time: `kayfabb-chatter`, `kayfabb-conceal`, `kayfabb-mail`,
+   `kayfabb-meet`, `kayfabb-outbox`, `kayfabb-requests`, `kayfabb-search-rebuild`, `kayfabb-settle`, `kayfabb-staff`, `kayfabb-system-tick`, `kayfabb-trade-expiry`,
    `kayfabb-view-counts` and `kayfabb-write`. The seed's settings schedule them, so every one should read running within
    its grace after the seed, and the two Vault entries of step 2 are what let the Edge Function jobs call out. The same
    read runs every hour in the **Job health** workflow (`.github/workflows/job-health.yml`, in the `production`
@@ -310,8 +320,9 @@ a module is not found, stop there and file what it printed.
    `select * from job_status();` is the same read the page and the workflow make, and
    `select jobname, schedule, active from cron.job order by jobname;` lists what is scheduled, with the times in
    `instances/divided-world/settings.ts` (`settlementCron` and the rest).
-   `select * from cron.job_run_details order by start_time desc limit 10;` shows pg_cron's own record of what it
-   started.
+   `select * from cron.job_run_details order by runid desc limit 10;` shows pg_cron's own record of what it
+   started. The engine keeps a week of its own jobs' runs, and each job's latest: `kayfabb-trade-expiry` clears older
+   ones a few pages at a time. If it cannot, the database's log has a warning that starts `prune_job_history`.
 
 ### 7. Netlify: the site
 
@@ -451,11 +462,13 @@ and step 5 releases the site while it still points at the test project.
       ```
 
    3. Do step 6 of the first deploy against the new project: seed it, add its two Vault secrets, and check the
-      schedules. Season 1 opens at the seed. The Jobs page should list all twelve jobs, `kayfabb-meet` at `0 11 * * *` and
+      schedules. Season 1 opens at the seed. The Jobs page should list all thirteen jobs, `kayfabb-meet` at `0 11 * * *` and
       `kayfabb-settle` at `0 10 * * *` among them. The seed's schedule calls begin each job's row, so the check prints
       "stopped, since <seed time>" (never "never run") for any job whose due time has passed its grace without a good
-      run. The hourly **Job health** workflow, now reading the new project, goes red then. The three SQL jobs
-      (`system-tick`, `search-rebuild`, `view-counts`) need no Vault entries; the other seven stay red until both exist.
+      run. The hourly **Job health** workflow, now reading the new project, goes red then. The five SQL jobs
+      (`system-tick`, `search-rebuild`, `view-counts`, `trade-expiry`, `requests`) need no Vault entries. `chatter`, `meet`,
+      `settle` and `staff` stay red until both exist. `outbox`, `write`, `mail` and `conceal` call out only when something
+      waits, so they read running until then, and their green says nothing about the Vault.
       Dispatch it once and read it green before counting the relaunch done.
 5. **Point the site at it.** In Netlify, set the **production** context's `VITE_SUPABASE_URL` and
    `VITE_SUPABASE_PUBLISHABLE_KEY` to the new project's, then redeploy production under **Deploys > Trigger deploy**

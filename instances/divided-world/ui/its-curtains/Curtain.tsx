@@ -22,6 +22,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useFeel } from '../../../../engine/ui/glass/motion.ts';
+import { useCovered } from '../../../../engine/ui/thread/cover.tsx';
 import { FABRICS, type Fabric } from '../../cards/its-curtains.ts';
 import { readingLine } from '../laugh-track/line.ts';
 import { throwConfetti } from '../confetti/canvas.ts';
@@ -241,6 +242,8 @@ export function Curtain({ fabric, under, seed, n, total, onOpened }: CurtainProp
   const { settings } = useKayfa();
   const sound = useSound();
   const reduced = useFeel() === null;
+  /* Under another card's shut cover the curtain hangs still and silent (`CardUi.Cover`). A mouse cannot reach it there; the reader's line can. */
+  const covered = useCovered();
   const line = settings.cardSettings['laughTrack.line'] ?? TUNING.touchLine;
 
   const root = useRef<HTMLDivElement>(null);
@@ -331,12 +334,12 @@ export function Curtain({ fabric, under, seed, n, total, onOpened }: CurtainProp
       lineHot.current = r.top < y && r.bottom > y;
       apply();
     };
-    if (lastPointer !== null || !coarse()) return;
+    if (covered || lastPointer !== null || !coarse()) return;
     lineChecks.add(check);
     syncScroll();
     check();
     return () => { lineChecks.delete(check); syncScroll(); };
-  }, [apply]);
+  }, [apply, covered]);
 
   /* Whatever is still going stops with the curtain: the drumroll, and the timers of an opening. */
   useEffect(() => () => {

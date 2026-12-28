@@ -120,6 +120,12 @@ mention and an alert to Pipewrench II's owner. A model answer `@Nobody` writes p
 
 ## Task 5. `mentioned` becomes a required strength (a later release)
 
+**Dropped 2026-12-27, by the owner's decision; never built.** `mentioned` stays optional in `pool.strengths`, and
+`strengthOf` keeps giving the engine's 8 where the settings leave it out. Requiring it would have taken amendments to
+six laid acceptance tests whose settings lack the key, and the functions would have refused a stored `pool` row
+without it, such as one from an older export, until a seed ran. A player would have gained nothing. The task below is
+left as it was written.
+
 Model: haiku
 
 Once release 1's functions are live on every Divided World database:

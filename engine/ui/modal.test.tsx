@@ -3,8 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { resetSound } from './audio/sound.ts';
+import { boardClick } from './audio/test-sound.ts';
+import { BoardButton } from './button/BoardButton.tsx';
 import { Modal, useModalLayer, useModalOpen } from './modal.tsx';
 import { CHROME_LAYER, isFullyHeld, isLayerHeld, PAGE_LAYER } from './glass/smoke-hold.ts';
+import { renderInWorld } from './test-world.tsx';
 
 /* What was held of the haze, as each hold was asked for: smoke-hold.ts itself runs as it is, and the kind of a hold is what its readers (isLayerHeld, isFullyHeld) tell a modal's from a full one's by. */
 const holdsAsked = vi.hoisted(() => [] as unknown[]);
@@ -363,5 +367,20 @@ describe('useModalOpen', () => {
     expect(result.current).toBe(true);
     view.unmount();
     expect(result.current).toBe(false);
+  });
+});
+
+describe('the modal\'s Close and the board\'s click', () => {
+  afterEach(() => resetSound());
+
+  test('Close closes without one', async () => {
+    const click = boardClick();
+    const onClose = vi.fn();
+    renderInWorld(<Modal title="Turn Pipewrench" onClose={onClose}><BoardButton type="button">Control</BoardButton></Modal>, click.world);
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(await click.heard()).toBe(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Control' }));
+    expect(await click.heard()).toBe(1);
   });
 });

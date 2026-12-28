@@ -38,7 +38,6 @@ declare
   general uuid := (select id from boards where slug = 'general');
   sys uuid;
   mv uuid;
-  t uuid;
 begin
   perform seed_instance(seed);
   select th.id into sys from threads th join boards bd on bd.id = th.board where bd.is_system and th.title = 'Announcements';
@@ -46,21 +45,29 @@ begin
     'params', jsonb_build_object('board', general, 'name', 'Scale Hall', 'premise', 'Scale.', 'description', 'About scale.'),
     'demand', jsonb_build_object('kind', 'distinctCharactersOnBoard', 'params', jsonb_build_object('board', general, 'count', 1000)),
     'expires_at', now() + interval '3 days')) ->> 'id')::uuid;
-  t := tests.thread('Scale thread');
-  create temp table scale_fixture as select mv as move_act, t as thread;
+  create temp table scale_fixture as select mv as move_act;
+  create temp table scale_threads (n integer primary key, id uuid not null);
+  insert into scale_threads select i, tests.thread('Scale thread ' || i) from generate_series(1, 200) i;
   create temp table scale_chars (n integer primary key, id uuid not null);
   insert into scale_chars select i, tests.character(tests.account('ps-' || i), 'Scale ' || i) from generate_series(1, 50) i;
-  grant select on scale_fixture, scale_chars to public;
+  grant select on scale_fixture, scale_threads, scale_chars to public;
 end $$;
 
--- Posts added so the board holds `upto` of them since the landing (they start after the ones already there).
+-- Posts added so the board holds `upto` of them since the landing (they start after the ones already there), 100 to a thread. Not one long
+-- thread: a post updates its thread's row, and inside this file's one transaction no old version of that row can be pruned, so each post
+-- walks every version before it. 20,000 posts to one thread took 95 s that way; players' posts, each its own transaction, cost the same from
+-- the 1st to the 8,000th (#2188). The tables the evaluator joins are analyzed with `acts`: with `characters` left at the template's statistics the
+-- planner expected one character, and read every post once for each of the 50 (30 s a call against under 1 s).
 create function pg_temp.fill(upto integer) returns void language plpgsql as $$
-declare have integer := (select count(*) from acts where thread = (select thread from scale_fixture) and kind = 'post');
+declare have integer := (select count(*) from acts where thread in (select id from scale_threads) and kind = 'post');
 begin
   insert into acts (character, kind, thread, payload, created_at)
-  select c.id, 'post', (select thread from scale_fixture), jsonb_build_object('body', 'p' || i), now() + make_interval(secs => i)
-  from generate_series(have + 1, upto) i join scale_chars c on c.n = 1 + (i % 50);
-  analyze acts;
+  select c.id, 'post', th.id, jsonb_build_object('body', 'p' || i), now() + make_interval(secs => i)
+  from generate_series(have + 1, upto) i join scale_chars c on c.n = 1 + (i % 50) join scale_threads th on th.n = 1 + (i - 1) / 100;
+  if (select count(*) from acts where thread in (select id from scale_threads) and kind = 'post') is distinct from upto then
+    raise exception 'the board does not hold the % posts this file measures', upto;
+  end if;
+  analyze acts, characters, threads;
 end $$;
 
 -- ---- The tick has counted the move; the read is a probe of that row at 2,000 and at 20,000 posts ----

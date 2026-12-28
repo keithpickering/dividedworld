@@ -11,12 +11,18 @@
  * one Stick Around and two Whoops!), drawn from the instance's own cards and prices. The second card
  * is the armed one, as the board draws it; the story names no card, so which that is falls to the
  * instance's order. Nothing here acts: it is a specimen for the board match and the owner's review.
+ *
+ * `PhoneSalty` is no board's: it is the HUD's own sheet at 390 by 844 (engine/ui/frame/Hud.tsx) on a hand of every type and flavor, with the finder's Salty chip
+ * pressed (docs/plans/2026-12-18-hand-finder-design.md). The story route runs no `play`, so there it is the page with the hand closed.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useMemo, type CSSProperties } from 'react';
+import { userEvent, within } from 'storybook/test';
 import { useKayfa } from '../context.tsx';
+import { Frame } from '../frame/Frame.tsx';
 import { Smoke, useSurfaceStyle } from '../glass/Smoke.tsx';
 import { usePlayer } from '../player.tsx';
+import { bigHand } from '../story.tsx';
 import { Postcard } from './Postcard.tsx';
 import { facesOf } from './faces.ts';
 import type { CardPlay } from './types.ts';
@@ -100,15 +106,29 @@ function HandSheet({ playing = false }: { readonly playing?: boolean }) {
 const meta: Meta<typeof HandSheet> = {
   title: 'Boards/05 Cards',
   component: HandSheet,
-  /* The board's own moment: the player at 21:51 on Oct 29, with three cards in hand. */
-  parameters: { moment: '05-cards', layout: 'fullscreen' },
+  parameters: { layout: 'fullscreen' },
 };
 export default meta;
 
 type Story = StoryObj<typeof HandSheet>;
 
+/** The board's own moment: the player at 21:51 on Oct 29, with three cards in hand. Each of the board's stories names it, since a story cannot take its meta's back. */
+const board = { moment: '05-cards' } as const;
+
 /** The hand sheet at the board's size: 1440 by 1080. */
-export const Sheet: Story = {};
+export const Sheet: Story = { parameters: board };
 
 /** The same hand while the armed card is being played on a post: the chip and the card's name say where (cards/Hand.tsx). */
-export const Playing: Story = { args: { playing: true } };
+export const Playing: Story = { args: { playing: true }, parameters: board };
+
+/** The phone's sheet holding cards of every type and flavor, narrowed to the Salty ones: the chips under the heading, the first Salty card in the middle. */
+export const PhoneSalty: Story = {
+  globals: { viewport: { value: 'glassPhone390', isRotated: false } },
+  parameters: { world: bigHand },
+  render: () => <Frame><p /></Frame>,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: /^Hand, \d+ postcards?/ }));
+    const hand = await within(canvasElement).findByRole('dialog', { name: 'Your hand' });
+    await userEvent.click(await within(hand).findByRole('button', { name: 'Salty' }));
+  },
+};

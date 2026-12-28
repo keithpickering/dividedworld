@@ -3,6 +3,8 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { ConfigForm as MoochConfigForm } from '../../../cards/mooch/ConfigForm.tsx';
 import { mooch } from '../../../cards/mooch.ts';
 import moochCanvas from './art.webp?url';
+import moochCanvas324 from './art-324.webp?url';
+import moochCanvas648 from './art-648.webp?url';
 import moochMark from './mark.svg?url';
 import moochArt from './art.json';
 import { quadrantOf, skimShare, spanWords } from '../words.ts';
@@ -13,7 +15,7 @@ import { quadrantOf, skimShare, spanWords } from '../words.ts';
  */
 export const ui: CardUi = {
   key: 'mooch',
-  art: { color: '#ff3d7f', ink: '#14030a', canvas: moochCanvas, mark: moochMark, credit: moochArt.credit, tagline: "Ride a post's reactions." },
+  art: { color: '#ff3d7f', ink: '#14030a', canvas: moochCanvas, canvasSet: [{ src: moochCanvas324, width: 324 }, { src: moochCanvas648, width: 648 }], mark: moochMark, credit: moochArt.credit, tagline: "Ride a post's reactions." },
   summary: () => `Name a reaction on a post. For ${spanWords(mooch.lasts!)}, each new one earns the card's player ${skimShare()}, at no cost to the author.`,
   /* A play's configuration is the quadrant it names; the status is checked on plays that name none, so it never assumes one. */
   status: (plays) => (plays.length === 1 ? `Mooching ${quadrantOf(plays[0]!.config) ?? 'reactions'} off this post` : `${plays.length} Mooches on this post`),

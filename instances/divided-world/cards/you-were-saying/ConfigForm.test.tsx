@@ -36,6 +36,12 @@ describe("You Were Saying?'s play form", () => {
     expect(onChange).toHaveBeenCalledWith({ steps: 0 });
   });
 
+  test('a length above the most, put back from an earlier play, is dropped for the base length and not played', () => {
+    const { onChange, slider } = form({ steps: 99 });
+    expect(slider).toHaveValue('0');
+    expect(onChange).toHaveBeenCalledWith({ steps: 0 });
+  });
+
   test('a key that steps the range hands back the config with the new steps', () => {
     const { onChange, slider } = form({ steps: 2 });
     fireEvent.change(slider, { target: { value: '3' } });

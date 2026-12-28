@@ -1,7 +1,8 @@
 /**
  * The credits /license lists (docs/plans/2026-11-25-licensing-plan.md, Task 5) are held to the manifests they are built from: every
  * `licenses.json` row that qualifies appears, the sounds are one credit, the card, back and pack art that share terms are one credit, and
- * Hot Debate's fire and each Jimmy Wails plate are credited.
+ * Hot Debate's fire and each Jimmy Wails plate are credited. The art credit speaks for every card, so every `art.json` it speaks for is held to
+ * its terms. The scenes under CC0 (scripts, and Hot Box's Blender file) are one `licenses.json` row, held to the scenes on disk.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +15,33 @@ import { instanceUi } from './index.ts';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const rows = JSON.parse(fs.readFileSync(path.join(here, '..', 'licenses.json'), 'utf8')) as { files: string[]; maker: string; terms: unknown; work?: string; note?: string }[];
 const qualifies = (r: (typeof rows)[number]) => r.terms !== 'layer' || r.maker !== 'Divided World' || r.note !== undefined;
+
+type Credit = Pick<(typeof credits)[number], 'work' | 'terms' | 'termsUrl'>;
+/** Each art.json whose terms are not those of a credit that speaks for "every card", one line apiece. `art` is each file's `license` by its path. */
+const artFaults = (listed: readonly Credit[], art: Readonly<Record<string, string>>): string[] =>
+  listed.filter((c) => c.work.includes('every card')).flatMap((c) => {
+    const claimed = `${c.terms}: ${c.termsUrl}`;
+    return Object.entries(art).filter(([, license]) => license !== claimed).map(([file, license]) => `${file} says "${license}", and /license says every card is "${claimed}"`);
+  });
+/** The license of every art.json the credit's words cover: the cards', the card back's and the packs'. */
+const artLicenses = (): Record<string, string> => Object.fromEntries(
+  fs.globSync(['cards/*/art.json', 'card-back/art.json', 'packs/*/art.json'], { cwd: here }).sort()
+    .map((file) => [file, (JSON.parse(fs.readFileSync(path.join(here, file), 'utf8')) as { license: string }).license]),
+);
+
+/** The CC0 row's `work`: LICENSE.md, LICENSING.md and the cards' README all point at this row, so it is the one list of what the grant covers. */
+const SCENES = 'Scene scripts for the card art';
+/** The scenes of the cards, the card back and the packs that are not CC0, each with its reason. A CC0 grant cannot be taken back, so a new scene is listed in the row or here by choice, never by default. */
+const NOT_GRANTED: Readonly<Record<string, string>> = {
+  'ui/cards/so-very-happy/scene.py': 'its head is measured from an old forum smiley whose maker nothing here records; it waits on the owner',
+};
+/** Where the row's files and the scenes on disk disagree, one line apiece: a scene in neither list, and a listed file that is not one of those scenes or is left out on purpose. */
+const sceneFaults = (listed: readonly string[], scenes: readonly string[], notGranted: Readonly<Record<string, string>>): string[] => [
+  ...scenes.filter((f) => !listed.includes(f) && !(f in notGranted)).map((f) => `${f} is in neither the CC0 row nor NOT_GRANTED`),
+  ...listed.filter((f) => !scenes.includes(f)).map((f) => `${f} is in the CC0 row and is not a card's, the card back's or a pack's scene`),
+  ...listed.filter((f) => f in notGranted).map((f) => `${f} is in the CC0 row and in NOT_GRANTED`),
+  ...Object.keys(notGranted).filter((f) => !scenes.includes(f)).map((f) => `${f} is in NOT_GRANTED and does not exist`),
+];
 
 describe('Divided World\'s credits', () => {
   test('are what the instance hands /license', () => {
@@ -48,6 +76,19 @@ describe('Divided World\'s credits', () => {
     expect(sounds).toEqual([{ work: 'Sound effects', maker: `Divided World, with ${manifest[0]?.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' }]);
   });
 
+  /* The music's MP3s are in music/, a subfolder that is not a generated one: made with ElevenLabs Music, they are one credit of their own, apart from the sound effects and from the generated folders. */
+  test('the music is one credit of its own, by Divided World with ElevenLabs Music, and is not a generated folder', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(here, 'sounds', 'sounds.json'), 'utf8')) as { file: string; source: string }[];
+    const rows = manifest.filter((r) => r.file.startsWith('music/'));
+    expect(rows.length).toBeGreaterThan(0);
+    expect(new Set(rows.map((r) => r.source))).toEqual(new Set(['ElevenLabs Music']));
+    expect(credits.filter((c) => c.work === 'Music (Cracktro Mayhem, Cracktro Overdrive)')).toEqual([
+      { work: 'Music (Cracktro Mayhem, Cracktro Overdrive)', maker: 'Divided World, with ElevenLabs Music', terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' },
+    ]);
+    expect(credits.some((c) => c.work === 'music sounds'), 'music/ is no generated folder').toBe(false);
+    expect(credits.find((c) => c.work === 'Sound effects')?.maker).toBe('Divided World, with ElevenLabs Sound Effects');
+  });
+
   /* The chip crowd's WAVs are written by sounds/chip/make.mjs: their sounds.json rows (in a subfolder) have a source of their own, so the shipped sounds' one credit, with its ElevenLabs source, cannot name them. They are credited apart, as made for Divided World in this repository. */
   test('the chip crowd has a credit of its own, made for Divided World, apart from the shipped sound effects', () => {
     const chip = credits.filter((c) => c.work === 'Chip crowd sounds');
@@ -74,6 +115,43 @@ describe('Divided World\'s credits', () => {
     const art = credits.filter((c) => c.work.startsWith('Card art'));
     expect(art).toHaveLength(1);
     expect(art[0]).toMatchObject({ work: 'Card art: every card\'s picture and mark, the card back, the pack art', maker: 'Divided World', terms: 'CC0 1.0 Universal', termsUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' });
+  });
+
+  /* credits.ts skips an art.json whose license names no URL, so without this a card on other terms is told to players as CC0 (#2291). */
+  test('the credit that speaks for every card is true of every card\'s art.json, the card back\'s and the packs\'', () => {
+    expect(credits.filter((c) => c.work.includes('every card')), 'the claim this test holds the art to; reword both together').toHaveLength(1);
+    const art = artLicenses();
+    for (const file of ['cards/front-row/art.json', 'card-back/art.json', 'packs/booster/art.json']) expect(Object.keys(art)).toContain(file);
+    expect(artFaults(credits, art)).toEqual([]);
+  });
+
+  test('an art.json on other terms is a fault while a credit says every card, whether or not its terms name a URL', () => {
+    const cc0 = { work: 'Card art: every card\'s picture', terms: 'CC0', termsUrl: 'https://example.com/cc0' };
+    const art = { 'cards/a/art.json': 'CC0: https://example.com/cc0', 'cards/b/art.json': 'Our own terms', 'cards/c/art.json': 'CC BY: https://example.com/by' };
+    expect(artFaults([cc0], art)).toEqual([
+      'cards/b/art.json says "Our own terms", and /license says every card is "CC0: https://example.com/cc0"',
+      'cards/c/art.json says "CC BY: https://example.com/by", and /license says every card is "CC0: https://example.com/cc0"',
+    ]);
+    expect(artFaults([{ ...cc0, work: 'Card art' }], art), 'a credit that does not say every card claims nothing').toEqual([]);
+  });
+
+  test('the CC0 scenes are one row and one credit, and the row lists every card\'s, the card back\'s and the packs\' but the ones left out', () => {
+    const granted = rows.filter((r) => r.work === SCENES);
+    expect(granted, `the "${SCENES}" row of licenses.json`).toHaveLength(1);
+    expect(granted[0]).toMatchObject({ maker: 'Divided World', terms: { name: 'CC0 1.0 Universal', url: 'https://creativecommons.org/publicdomain/zero/1.0/' } });
+    const scenes = fs.globSync('{cards/*,card-back,packs/*}/scene.{py,blend}', { cwd: here }).map((f) => `ui/${f}`).sort();
+    for (const f of ['ui/cards/whoops/scene.py', 'ui/cards/hot-box/scene.blend', 'ui/card-back/scene.py', 'ui/packs/booster/scene.py', 'ui/packs/starter/scene.py']) expect(scenes).toContain(f);
+    expect(sceneFaults(granted[0]!.files, scenes, NOT_GRANTED)).toEqual([]);
+    expect(credits.filter((c) => c.work === SCENES)).toMatchObject([{ maker: 'Divided World', terms: 'CC0 1.0 Universal', termsUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' }]);
+  });
+
+  test('a scene nobody decided on, a shared helper in the row, a scene in both lists and a left-out scene that is gone are faults', () => {
+    expect(sceneFaults(['a/scene.py', 'rig.py', 'c/scene.py'], ['a/scene.py', 'b/scene.py', 'c/scene.py'], { 'c/scene.py': 'x', 'gone/scene.py': 'x' })).toEqual([
+      'b/scene.py is in neither the CC0 row nor NOT_GRANTED',
+      'rig.py is in the CC0 row and is not a card\'s, the card back\'s or a pack\'s scene',
+      'c/scene.py is in the CC0 row and in NOT_GRANTED',
+      'gone/scene.py is in NOT_GRANTED and does not exist',
+    ]);
   });
 
   test('Hot Debate\'s fire and each Jimmy Wails plate are credited', () => {

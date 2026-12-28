@@ -101,6 +101,8 @@ export interface CardPlay {
   readonly reversed?: true;
   /** The post's author opened this present (an `open_gift` Act names it): the box is over, though no admin ended it and its giver's gift was tried then. Engine words say so (`openedWords`), never an admin's end's. */
   readonly opened?: true;
+  /** Held only from a rewind's picture (`Plays.setRewinds`): the page sends every play in force, and left this one out, so it is over. How or when it ended may not be known. Cleared when a page of the plays in force sends it. */
+  readonly gone?: true;
   /** What the open Act said of the box (`openingOf`): when and by whom it was opened, how it came out and what was inside, all public. Absent for an open from before the payload named `inside`; `opened` is true either way. */
   readonly opening?: Opening;
   /** A Gimmick a cutting card ended early (the Buzzkill): the cutting play and its card, public, marked by the store. Its layer is off like a reversed play's, and comes back when the cutting play is ended by an admin. */
@@ -160,6 +162,23 @@ export interface Drive {
   readonly more: boolean;
 }
 
+/** A gift's answer (`EffectProps.give`): `balance` is null where the gift had landed before, and the whole answer null where the account left. */
+export type Given = Answer<{ readonly act: Donated['act']; readonly balance: number | null }> | null;
+
+/** What a drive's screen says of gifts that got no answer (engine/ui/cards/gifts.tsx). */
+export interface GiftLines {
+  /** Whose lines these are: a result the screen keeps goes with it. */
+  readonly account: Id | null;
+  /** A gift to the drive got no answer and nobody has learned what came of it: it can be pressed whatever the wallet or the close say. */
+  readonly waiting: (drive: Id) => boolean;
+  /** What the page found by asking on its own, until the next press. */
+  readonly news: (drive: Id) => string | null;
+  /** A new press: the news is over. */
+  readonly clear: (drive: Id) => void;
+  /** Say that a screen for the drive is drawn, and so can be told; returns how to say it went. */
+  readonly draws: (drive: Id) => () => void;
+}
+
 /** Who the reader is to a post an effect wraps, on their own screen only (it is computed from the player's own characters, never sent). */
 export interface EffectReader {
   /** One of the reader's characters wrote the post: an author is never held, and is the only one whose saved state is kept. */
@@ -210,11 +229,13 @@ export interface CardView {
 }
 
 /**
- * What a writing card's play has made for one version of its post, as its effect draws it: its text (`text`), a generation still waiting
- * for the version (`waiting`: the cursor typing nothing), or none (`failed`: the generation failed and there is no earlier text to keep).
+ * What a writing card's play has made for one version of its post, as its effect draws it: its finished text (`text`), a generation still
+ * waiting for the version (`waiting`: the cursor typing nothing), one whose words are still landing (`text` with `waiting`: the words so
+ * far, which only grow and are not the finished tail, so a reader of `text` checks `waiting` where that matters), or none (`failed`: the
+ * generation failed and there is no earlier text to keep).
  * A play with no entry has nothing known yet, or nothing for the version drawn (History), and draws nothing. `resolveWritten` (written.ts).
  */
-export type Written = { readonly text: string } | { readonly waiting: true } | { readonly failed: true };
+export type Written = { readonly text: string; readonly waiting?: true } | { readonly waiting: true } | { readonly failed: true };
 
 /**
  * What a card that covers part of a post's words says of where it covers them ("An obstacle blocks only what it sits on"; docs/plans/2026-11-29-obstacles-block-what-they-cover-design.md,
@@ -243,6 +264,17 @@ export interface Obscured {
  * a panel), so the e2e accessibility passes (e2e/axe.ts) judge those on their own terms and the forum's without them.
  */
 
+/** A piece a rewind brought back that stands outside the post's content area or over it. */
+export interface BroughtPiece {
+  readonly kind: 'bar' | 'cover' | 'fill' | 'view';
+  /** An empty element over the whole piece and inside its edge. It takes no pointer. */
+  readonly over: HTMLElement;
+  /** An empty element in the piece's own line of words: after the post's number on a bar, in a view's title bar. Null on a cover and a fill. */
+  readonly line: HTMLElement | null;
+  /** For a bar, whether the row is shut behind it. True for every other kind. */
+  readonly shut: boolean;
+}
+
 /**
  * What an effect is given. It wraps `children`, the post's words as they would be drawn without it,
  * and draws whatever it likes around them or over them; with several cards played on a post each
@@ -263,6 +295,10 @@ export interface Obscured {
  * events and context pass through the portal as through any child. Where the host is in no content area, or in a row's layer or cover, the slot is
  * made in the host element itself. Two effects asking the same band and key share one slot, and the engine drops it, and the layer with the last slot,
  * when the effect unmounts or its key goes null.
+ *
+ * A piece that hangs over the area's top border toward its right would stand on the post's marks. What the engine says about them is one custom property every element in the area inherits, `--kb-marks-reach`:
+ * how many px in from the area's right edge the marks reach, 0 where there are none over it (engine/ui/cards/body.ts says what it holds and where it is not set). An effect reads it in its CSS and never
+ * looks for the marks themselves.
  */
 export interface EffectProps {
   /** The post, as every reader sees it now (its current words included). */
@@ -316,6 +352,12 @@ export interface EffectProps {
    */
   readonly reach: Reach;
   /**
+   * The pieces a live rewind brought back outside the content area or over it, at most one of each kind and never both a cover and a fill (brought.ts). Given to the effect of the card whose play is the rewind
+   * drawn, live on a post. Absent for every other effect. Empty where the rewind brought back no such card, where it has no picture and while the present is shown. The same
+   * array for as long as its pieces are the same.
+   */
+  readonly brought?: readonly BroughtPiece[];
+  /**
    * Every play handed has worn off, and falls on this post because the post was written while it was up (`CardRules.keeps`). An effect may draw what such a play left behind rather than
    * the play going off. Absent for a live play, a play on the post itself and a moment.
    */
@@ -352,10 +394,16 @@ export interface EffectProps {
    */
   readonly holdScreen: (held: boolean) => void;
   /**
+   * Given only to a takeover drawn from a live rewind's picture; absent for every other effect. The card says where its full-screen panel is while it is up, and null when it is not (as soon as the panel begins to leave): `over` is an empty element over the whole panel and
+   * inside its edge, `line` one in its title bar (null where it has no line of words), both taking no pointer. The engine hands them to the effect that rewinds as the `view` piece of `brought`. Stable for the card on the post.
+   */
+  readonly panel?: (at: { readonly over: HTMLElement; readonly line: HTMLElement | null } | null) => void;
+  /**
    * Null on a live post. In a play's moment, the moment's time as an epoch (`at`): the clock the effect judges everything by, which does not
    * advance. The effect starts from `states`, `post` and `plays` as given and runs as it runs live. `reader` is nobody. `save`, `release`,
-   * `give` and a surface's `draw` and `wash` refuse without asking, `followed` and `holdScreen` do nothing, `marks` is null, and `fold`, `kept`,
-   * `drives` and `wallet` are absent or null. Nothing the reader does is saved or sent. The same object for the same `at`, so an effect may
+   * `give` and a surface's `draw` and `wash` refuse without asking, `followed` and `holdScreen` do nothing, `marks` is null, and `fold`, `kept`
+   * and `wallet` are absent or null. A takeover drawn from a live rewind's picture is the exception (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3): it holds the reader as on the post, so its `reader` is who they are, its `marks` are the post's, its
+   * `holdScreen` and `release` work, and it is given `panel`; its `save` still refuses. A wall or a drive whose layer holds what it was then (`PlayMoment.layers[].past`, a rewind's picture) is handed it as `surface` or a closed `drives`; where the layer holds none, the card is not drawn. Nothing the reader does is saved or sent. The same object for the same `at`, so an effect may
    * list it in its dependencies (docs/plans/2026-11-16-playable-moments-design.md, sections 2 and 3).
    */
   readonly moment: { readonly at: number } | null;
@@ -366,7 +414,7 @@ export interface EffectProps {
    */
   readonly landing?: { readonly play: Id; readonly phase: 'covered' | 'opened' };
   /**
-   * While true, no landing starts on this post (landings.ts `hold`): an effect whose own arrival is running holds the post's next landing back until it has ended. Stable for the card on the post, and released when the
+   * While true, no landing starts on this post (landings.ts `hold`): an effect whose own arrival is running, or that is playing what a landed card did to it (a kick on a Kick Me sign), holds the post's next landing back until it has ended. Stable for the card on the post, and released when the
    * effect unmounts. An entrance effect holds in the same commit it sees `opened` (as a layout effect or the render's own call), so the next owed play does not start in between. In a moment and in History it does nothing.
    */
   readonly holdLandings: (held: boolean) => void;
@@ -394,7 +442,7 @@ export interface EffectProps {
   readonly reactions?: ReactionDeck;
   /** True while any cover over this post is shut for this reader (`CoveredCtx`): an effect that starts on sight waits until it is false. Given to every effect, in a moment too, from the moment's own row. */
   readonly covered: boolean;
-  /** The post's marks, drawn where the card's effect puts them (a takeover's only; null for every other card). */
+  /** The post's marks, drawn where the card's effect puts them (a takeover's only, live or drawn from a rewind's picture; null for every other card and in a moment). */
   readonly marks: ReactNode;
   /**
    * Save a play's state, as the post's author (the server refuses anyone else, and so does this,
@@ -402,7 +450,10 @@ export interface EffectProps {
    * Bounded and checked by the card's rules (`CardRules.validateState`), whose refusal comes back in its words.
    */
   readonly save: (play: Id, state: Readonly<Record<string, unknown>>) => Promise<Answer<{ readonly play: Id; readonly savedAt: string }>>;
-  /** Release the reader from a play's effect for good (Stick Around's certification), and show it at once. */
+  /**
+   * Release the reader from a play's effect for good (Stick Around's certification), and show it at once. A takeover drawn from a live rewind's picture lets the reader go for the rest of the rewind: `released` holds the play at once, kept by the page, and once every takeover
+   * of the picture is let go of, the rewind's own play is released (release.ts `useRewoundRelease`); the answer is the server's refusal where it gives one, and the play is not let go of then.
+   */
   readonly release: (play: Id) => Promise<Answer<{ readonly play: Id; readonly releasedAt: string }>>;
   /** A character's name as the screen the post is drawn on knows it, for a card that names a play's caster ("top: Spritey's yellow"). */
   readonly nameOf: (character: Id | null) => string;
@@ -411,15 +462,19 @@ export interface EffectProps {
   /**
    * Give `amount` (hundredths) to a drive, as the reader's character at the HUD: the gift's Act and the giver's own balance, or the
    * refusal in the database's words (a closed drive, an amount not offered, a short wallet). A gift the answer carries is shown at once and
-   * counted once, however it also arrives on the thread's channel. Refuses without asking in a moment and on a sample page.
+   * counted once, however it also arrives on the thread's channel. Refuses without asking in a moment and on a sample page. A press with no
+   * answer is asked after before anything more is sent (useOnce), so one that had landed answers as given, with no balance, since the one it
+   * answered with is old; null where the account left, and then nothing is said.
    */
-  readonly give: (drive: Id, amount: number) => Promise<Answer<Donated>>;
+  readonly give: (drive: Id, amount: number) => Promise<Given>;
+  /** What came of gifts that got no answer, for the screen that draws a drive; none in a moment or on a sample page. */
+  readonly giftLines?: GiftLines;
   /** Read the next page of a drive's wall, after the oldest gift shown, and append it. A failed read leaves the wall as it was. */
   readonly moreGifts: (drive: Id) => Promise<void>;
   /** The reader's own settled wallet, from the header's store (null before it is known): a give button short of Aura is the reader's own fact. */
   readonly wallet: Wallet | null;
   /**
-   * The surface of this card's play on the post, for a card with `CardRules.surface`; undefined for every other card, and in a moment.
+   * The surface of this card's play on the post, for a card with `CardRules.surface`; undefined for every other card. In a moment it is the wall as it was then, where the layer holds it (`PlayMoment.layers[].past`).
    * Any character may add to it (`draw`) and the post's own character takes ink off (`wash`); both refuse without asking in a moment and on a sample page.
    */
   readonly surface?: {
@@ -431,7 +486,13 @@ export interface EffectProps {
     readonly acts: readonly SurfaceAct[] | null;
     /** Ask for `acts`: read once, and again each time the surface changes after. A page of many walls reads only the walls that ask. */
     near(): void;
-    draw(play: Id, as: Id, input: unknown): Promise<Answer<SurfaceAct>>;
+    /**
+     * `says` is what the player made, as plain data, with nothing measured off the screen (as `ComposeProps.hold`'s): after a drawing got no answer it tells the same one pressed again from
+     * another, so a turned phone does not make it a second one. Without it `input` is compared.
+     */
+    draw(play: Id, as: Id, input: unknown, says?: unknown): Promise<Answer<SurfaceAct>>;
+    /** What draw mode shows while a drawing on this wall got no answer and nothing is known of it yet; null or absent otherwise. */
+    readonly line?: string | null;
     /** As the post's character; refused for anyone else. */
     wash(play: Id, input: unknown): Promise<Answer<SurfaceAct>>;
   };
@@ -487,6 +548,12 @@ export interface ConfigFormProps {
   };
 }
 
+/** A smaller copy of a raster art: its URL, as the bundler resolved it, and its width in px (docs/plans/2026-12-19-art-copies-design.md, 2.5). */
+export interface ArtCopy {
+  readonly src: string;
+  readonly width: number;
+}
+
 /**
  * A card's face, as data: a color and an image, which the Vending Machine's slot, the hand's card and
  * the play form draw. It is the instance's art, the one place a card's color is written, so a screen
@@ -502,6 +569,8 @@ export interface CardArt {
    * (specs/card-art.md). It is decoration: the card's name and rules say the rest.
    */
   readonly canvas: string;
+  /** Smaller copies of a raster `canvas`, so a screen draws it from the smallest that covers the card's width (art-sources.ts). An SVG has none. */
+  readonly canvasSet?: readonly ArtCopy[];
   /** The mark: a square SVG drawn to read at 18px, a URL the bundler resolved. */
   readonly mark: string;
   /** Who made the art, from its manifest, said on the sheet's foot line: "Art · <credit>". */
@@ -515,6 +584,8 @@ export interface PackArtLook extends Omit<CardArt, 'canvas'> {
   readonly canvas?: string;
   /** The whole pack, 1080 by 1680 on a transparent ground: its outline is the pack's, and the engine prints only the count on it. */
   readonly picture?: string;
+  /** Smaller copies of `picture`, as `canvasSet` is of a canvas. */
+  readonly pictureSet?: readonly ArtCopy[];
   /** The picture's relief, 540 by 840: which way the film faces, for the page's light. Only with `picture`. */
   readonly relief?: string;
 }
@@ -549,8 +620,15 @@ export interface ComposeProps {
   /**
    * Say whether the card holds work that leaving would lose. `ask` is the question put before any way out, in the card's own words
    * ("Leave without tagging? Your drawing isn't saved."), or null when nothing is held. While one is held the browser asks too before the page is left.
+   * `says` is what the player made, as plain data: after a play got no answer, the engine compares it to what that play carried, to tell the same work
+   * pressed again from work changed since. All the player chose, the configuration too, and nothing measured from the screen. Without it `submit`'s
+   * `config` and `first` are compared.
    */
-  hold(ask: string | null): void;
+  hold(ask: string | null, says?: unknown): void;
+  /** What the engine has to say of an earlier play that got no answer: shown where a refusal is, until it is null again. */
+  readonly line?: string | null;
+  /** Why the post takes no more of this card, once an earlier play is known to have landed: the button that plays is off and says it, and Cancel stays. Null while it can be played. */
+  readonly shut?: string | null;
   /**
    * Say the card's screen is on the page: whatever it sets over the window's edges (a dock) is mounted and has set the root's scroll padding. The engine then brings the
    * post's body clear of it (clear.ts). A card whose screen is mounted in the commit that opens it need not call this, the engine measures once after that commit; one
@@ -600,7 +678,10 @@ export interface CardUi {
   readonly extra?: (settings: Settings) => string;
   /** A sentence the face-down explanation adds for a Move that waits for words when set. */
   readonly setNote?: string;
-  /** The effect covers the post (the reader cannot read it as it stands), so the Lens leads with the card's controls. */
+  /**
+   * The effect covers the post (the reader cannot read it as it stands), so the Lens leads with the card's controls. A moment never draws it, and so never holds anyone; a live rewind's picture does (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3), so a
+   * takeover holds under a rewind as on the post: it says where its panel is (`EffectProps.panel`), and `release` there lets the reader go for the rest of the rewind.
+   */
   readonly takeover?: boolean;
   /**
    * The keys of the instance's sounds (`InstanceUi.sounds`) this card's effect may play. The engine warms them when a post wearing the card is drawn, so they are ready
@@ -646,7 +727,11 @@ export interface CardUi {
    * itself is over. The engine asks for each opened play of the card on a post; the effect keeps its own memory of what it was asked to show, per backend (`api`) and account.
    */
   readonly lingers?: (api: object, account: Id | null, play: CardPlay) => boolean;
-  /** What the engine mounts over a post's row while a play of this card is shut for this reader (`coversRow`); it is given the post's covering plays and the reader's state. */
+  /**
+   * What the engine mounts over a post's row while a play of this card is shut for this reader (`coversRow`); it is given the post's covering plays and the reader's state.
+   * While another card's cover is shut over this one, the engine may have this one on the page under it, shut and `inert`, so that the outer cover can show it or part onto it: `useCovered()` is
+   * true for it then, and it stands at rest, makes no sound and starts nothing until it is false. It is the same mounted `Cover` once the outer one is gone.
+   */
   readonly Cover?: ComponentType<CoverProps>;
   /**
    * `nestOrder` nests this card's effect (a layer other cards' ink lies on) inside every card without it, whatever its play

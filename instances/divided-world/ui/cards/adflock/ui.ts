@@ -2,6 +2,8 @@
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import adflockCanvas from './art.webp?url';
+import adflockCanvas324 from './art-324.webp?url';
+import adflockCanvas648 from './art-648.webp?url';
 import adflockMark from './mark.svg?url';
 import adflockArt from './art.json';
 
@@ -22,11 +24,11 @@ export const ui: CardUi = {
   fillsRow: true,
   /* The windows hang `adFlock.overhang` past the row (ui/adflock/Effect.tsx), so the layer is not cut to the row's corners; the flock draws its own edge. */
   leavesRow: true,
-  art: { color: '#ff3d7f', ink: '#14030a', canvas: adflockCanvas, mark: adflockMark, credit: adflockArt.credit, tagline: 'Let the pop-ups loose.' },
+  art: { color: '#ff3d7f', ink: '#14030a', canvas: adflockCanvas, canvasSet: [{ src: adflockCanvas324, width: 324 }, { src: adflockCanvas648, width: 648 }], mark: adflockMark, credit: adflockArt.credit, tagline: 'Let the pop-ups loose.' },
   summary: 'Covers a post with pop-up ads that come back on every load. Drag them aside or close them, if the button is honest.',
   status: 'Pop-up ads on this post',
   cue: { words: 'Close the ads!', gesture: 'tap' },
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
-  effect: () => 'Cover a post with pop-up ads, which can be dragged and/or closed. Some close buttons are false. Every reader gets ads, the author included, and a fresh load always brings them back.',
+  effect: () => 'Cover a post with pop-up ads, which can be dragged and/or closed. Some close buttons are false. Some ads have minigames, and some play music. Every reader gets ads, the author included, and a fresh load always brings them back.',
   lasts: () => 'No limit',
 };

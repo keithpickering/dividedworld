@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { loadFaces } from './fonts.ts';
+import { settled } from './settled.ts';
 
 /**
  * Where a board starts when it is reached from the glass (#1838). The app's shell swaps the glass page for the board's frame, and the glass page is
@@ -11,11 +13,16 @@ test.use({ viewport: { width: 1440, height: 500 }, deviceScaleFactor: 1 });
 
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 
-/** Opens `path` and waits until its page is drawn taller than `rise` beyond the window, so it can be scrolled. */
+/**
+ * Opens `path` and waits until its page is drawn taller than `rise` beyond the window, so it can be scrolled, and is at its own height: a face that arrives after the scroll sets the words
+ * again, the front page is 25 px shorter, and its foot is no longer where the scroll kept for it was read (#2000).
+ */
 async function open(page: Page, path: string, rise: number) {
   await page.goto(path);
   await page.waitForFunction(() => '__kbFake' in globalThis);
   await page.waitForFunction((r) => document.documentElement.scrollHeight - window.innerHeight > r, rise);
+  await loadFaces(page);
+  await settled(page, { loops: true });
 }
 
 /** Scrolls to the page's foot and waits for the window to say so. */

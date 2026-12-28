@@ -98,3 +98,30 @@ test('a reveal committed after a season\'s first window has ended, before the ru
       'the reveal is still true on its date');
   });
 });
+
+test('a reveal still open when the settlement comes makes it wait, and the Turn then waits for the next', () => {
+  onItsOwnDatabase('openreveal', (db) => {
+    const at = psqlOn(db, `select now()`);
+    const ago = (hours: number) => `'${at}'::timestamptz - interval '${hours} hours'`;
+    psqlOn(db, `update seasons set starts_at = ${ago(26)} where ends_at is null;`);
+    const { c, t, as } = turning(db, ago);
+    // One session reveals and stays open; the settlement comes in another, is seen to wait on a lock, and then the reveal commits.
+    psqlOn(db, `
+      select extensions.dblink_connect('settler', $url$${db}$url$);
+      begin;
+      ${as(`select unmask('${c}', '${t}', '');`)}
+      select extensions.dblink_send_query('settler', $q$select /* settler */ apply_settlement(${ago(26)}, ${ago(1)}, '[]')::text$q$);
+      do $wait$ begin
+        for i in 1..400 loop
+          perform pg_stat_clear_snapshot();
+          if exists (select 1 from pg_stat_activity where datname = current_database() and query like '%/* settler */%' and pid <> pg_backend_pid() and wait_event_type = 'Lock') then return; end if;
+          perform pg_sleep(0.025);
+        end loop;
+        raise exception 'the settlement did not wait for the open reveal';
+      end $wait$;
+      commit;
+      select x.r from extensions.dblink_get_result('settler') as x(r text);`);
+    assert.equal(psqlOn(db, `select class_key from class_now('${c}', 'infinity')`), 'alpha', 'the Turn did not take effect behind the reveal');
+    assert.equal(psqlOn(db, `select due_at = ${ago(1)} from pending_turns where character = '${c}'`), 't', 'the Turn waits, due at the window it was passed over at');
+  });
+});

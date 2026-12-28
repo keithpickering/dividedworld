@@ -7,6 +7,7 @@
  * the light's `.kb-glass-tab` (light.ts), and writes no hover, focus or press rule of its own: the rest face and the current mark below are
  * all at one class's worth of specificity or less (`:where`, or a single class, as the chosen face's ink is), and the lit state's rules are above that, so the lit state, which is drawn over them in every key, outranks them.
  *
+ * The Lens's tabs are the one exception to the next rule: they stand for marks, and an open mark is filled, so they are tiles that follow the marks (cards/lens.css, `.kb-lens-tab`), wearing only the bar (`.kb-glass-tab-bar`) from here.
  * The current tab is never a fill: the neon text color and a bar, 3px along its lower edge across and 4px down its left edge in a column. The bar is an
  * element of the tab (`.kb-glass-tab-bar`, Tabs.tsx) in the tab's own ink, not an inset shadow: parts.css clears the shadow when the tab is lit, so a shadow would be lost the
  * moment the tab is focused, and the roving focus lands on the current tab first. An element in the tab paints over the sheen, and follows the tab's color: the neon words, since a lit tab

@@ -38,6 +38,8 @@ import fanSite from './themes/fan-site.css?url';
 import fanSitePreview from './themes/fan-site.css?preview';
 import coinUrl from './icon/coin.svg?url';
 import cardBackCanvas from './card-back/art.webp?url';
+import cardBackCanvas324 from './card-back/art-324.webp?url';
+import cardBackCanvas648 from './card-back/art-648.webp?url';
 import throbberStrip from './throbber/flip.webp?url';
 import pipFull from './pips/default-full.svg?url';
 import pipEmpty from './pips/default-empty.svg?url';
@@ -50,6 +52,8 @@ import ontopicSquare from './avatars/ontopic-square.webp?url';
 import ontopicPortrait from './avatars/ontopic-portrait.webp?url';
 import qualityControlSquare from './avatars/quality-control-square.webp?url';
 import qualityControlPortrait from './avatars/quality-control-portrait.webp?url';
+import coolguySquare from './avatars/coolguy-square.webp?url';
+import coolguyPortrait from './avatars/coolguy-portrait.webp?url';
 import { hintWords } from './hint-words.ts';
 import { trapStruckWords } from './trap-words.ts';
 import { onboarding } from './onboarding.ts';
@@ -57,6 +61,7 @@ import { frontDoor } from './front-door.ts';
 import { proseIcons } from './prose-icons/icons.tsx';
 import strategyGuide from '../guide/strategy-guide.md?raw';
 import { hints } from '../guide/hints.ts';
+import { guideAsides, preloadGuide } from './polaroid/asides.tsx';
 import { conduct } from './conduct.ts';
 import { defaults } from '../settings.ts';
 import { credits } from './credits.ts';
@@ -211,8 +216,8 @@ export const wordsRead: Readonly<Record<string, readonly string[]>> = Object.fre
  * The settings beside the economy each reason states, by key in `Settings`: the earning carries each in its params, under the same key,
  * so a settled line is said with the number it was settled under, and a test can retune them as it does `wordsRead`'s.
  */
-/** A key of `Settings` whose value is a number: the only kind a reason's words can state. */
-type NumberSetting = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings];
+/** A key of `Settings` whose value is a number: the only kind a reason's words can state. `-?` keeps an optional setting (`door`, `linkSignals`) from adding `undefined` to the list. */
+type NumberSetting = { [K in keyof Settings]-?: Settings[K] extends number ? K : never }[keyof Settings];
 export const settingsRead: Readonly<Record<string, readonly NumberSetting[]>> = Object.freeze({
   'tweener.litTheFuse': ['debateDays'],
 });
@@ -337,11 +342,13 @@ export const instanceUi: InstanceUi = Object.freeze({
   }),
   /* The developer persona's picture, by the key the instance's rules name (index.ts, `developer`). */
   avatars: Object.freeze({ gabe }),
-  /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff. */
+  /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff, and coolguy2003; and by its key the agency's, the board's coin, a portrait too so that the tall slot draws it whole. */
   staffAvatars: Object.freeze({
     fangame: Object.freeze({ square: fangameSquare, portrait: fangamePortrait }),
     ontopic: Object.freeze({ square: ontopicSquare, portrait: ontopicPortrait }),
     'quality-control': Object.freeze({ square: qualityControlSquare, portrait: qualityControlPortrait }),
+    coolguy: Object.freeze({ square: coolguySquare, portrait: coolguyPortrait }),
+    agency: Object.freeze({ square: coinUrl, portrait: coinUrl }),
   }),
   glass,
   cards: cardsUi,
@@ -354,8 +361,8 @@ export const instanceUi: InstanceUi = Object.freeze({
   sounds,
   /* The glass's sounds: each cue it asks for, to its slot in sounds.ts (glass-sounds.ts). */
   glassSounds,
-  /* The board's click: the slot it plays as a page starts to open (sounds.ts). */
-  boardSounds: { navigate: 'board.navigate' },
+  /* The board's own sounds (sounds.ts): the click, at a move the board starts or a board button that loads, and a post's stamp, which falls 224 ms into its full sound. */
+  boardSounds: { navigate: 'board.navigate', land: { key: 'board.land', still: 'board.land-still', leadMs: 224 } },
   /* The event band's sounds: its five cues and each class's hit, to their slots in sounds.ts (event-band.ts). */
   eventBand,
   /* The play landing's sounds: each flavor's throw and hit, and a card face down's, to their slots in sounds.ts (landing-sounds.ts). */
@@ -364,15 +371,15 @@ export const instanceUi: InstanceUi = Object.freeze({
   trophies: trophiesUi,
   /* The back of a card wears the favicon's coin (the owner's word, 2026-11-07). */
   /* The back's picture holds the coin, raised and glowing; the mark is still given, for a back drawn without it. */
-  cardBack: { mark: coinUrl, canvas: cardBackCanvas },
+  cardBack: { mark: coinUrl, canvas: cardBackCanvas, canvasSet: [{ src: cardBackCanvas324, width: 324 }, { src: cardBackCanvas648, width: 648 }] },
   throbber: { strip: throbberStrip, frames: 10 },
   onboarding,
   frontDoor,
   /* The pictures the note and the guide name with {{icon:<name>}}; instanceUiProblems refuses a name missing here. */
   proseIcons,
   /* The Strategy Guide's Markdown and Gabe's hint for each class (guide/); tools/check-guide.mjs holds both to the instance. */
-  guide: Object.freeze({ markdown: strategyGuide, hints }),
-  /* The code of conduct (conduct.ts), version 1: the words are the instance's, the page at /conduct the glass's. */
+  guide: Object.freeze({ markdown: strategyGuide, hints, asides: guideAsides, preload: preloadGuide }),
+  /* The code of conduct (conduct.ts), whatever its version: the words are the instance's, the page at /conduct the glass's. */
   conduct,
   /* Where the source can be had (AGPL section 13), the site's terms (restating LICENSE.md) and its credits, which /license lists. */
   licensing: Object.freeze({ source: 'https://github.com/keithpickering/dividedworld', terms: licenseTerms, credits }),

@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NOT_THOSE_WORDS, REFUSAL_HINT, SAFE_TO_REPEAT, actDbs, afterTheAnswer, forgetHintSettings, handleAction, runAction } from './core.ts';
+import { NOT_THOSE_WORDS, REFUSAL_HINT, SAFE_TO_REPEAT, actDbs, forgetHintSettings, handleAction, runAction } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance } from '../_shared/instance.ts';
-import { landsOn } from '../../../engine/rules/cards.ts';
+import { landsOn, type CardEffect, type CardTarget } from '../../../engine/rules/cards.ts';
 import { contentOf, mapPlaces } from '../../../engine/rules/anchor.ts';
 import { BROKE, LOST_ANSWER, NOT_RUN } from '../../../engine/ui/data/api.ts';
 
@@ -242,7 +242,7 @@ test('a present that gives sends the card with no price, tokens or configuration
   }
 });
 
-test('a present that holds a card that writes sends the tokens the gift\'s rules decided at the wrap, refuses it where the old voice is off, and kicks the writer for the post an open landed it on (#1274)', async () => {
+test('a present that holds a card that writes sends the tokens the gift\'s rules decided at the wrap, and refuses it where the old voice is off (#1274)', async () => {
   const okv = <T,>(value: T) => ({ ok: true as const, value });
   const present = { key: 'present', name: 'Present', alignment: 'sweet' as const, rarity: 'uncommon' as const, wraps: true as const, stack: 1, playPrice: () => 150, validateConfig: (c: unknown) => okv(c ?? {}), canApply: () => okv(undefined) };
   const typist = { key: 'typist', name: 'Typist', alignment: 'salty' as const, rarity: 'common' as const, stack: 1, playPrice: () => 70, validateConfig: (c: unknown) => okv(c ?? {}), canApply: () => okv(undefined), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 37, frame: () => ({ prompt: 'p', stop: [] as string[] }) } };
@@ -256,10 +256,6 @@ test('a present that holds a card that writes sends the tokens the gift\'s rules
   assert.deepEqual({ gift_card: sent.gift_card, gift_price: sent.gift_price, gift_tokens: sent.gift_tokens, price: sent.price, tokens: sent.tokens }, { gift_card: 'typist', gift_price: 70, gift_tokens: 37, price: 220, tokens: undefined });
   const quiet = await runAction(pair({ whoami, card_target_reach: reach }).dbs, { ...where, settings: { ...where.settings, oldVoice: false } } as typeof instance, wrap);
   assert.deepEqual({ status: quiet.status, body: quiet.body }, { status: 400, body: { error: "The old voice isn't running on this forum, so this card can't be played.", field: 'gift' } });
-  const kicked = await kickedBy({ action: 'openGift', box: id }, { open_gift: { box: id, did: 'landed', why: null, open: { id: 'o', thread: id }, gift: { id: 'g', thread: id, target_act_id: target, payload: { card: 'typist' } } } }, where);
-  assert.deepEqual(kicked.posts, [target]);
-  const returned = await kickedBy({ action: 'openGift', box: id }, { open_gift: { box: id, did: 'returned', why: 'no', open: { id: 'o', thread: id }, gift: null } }, where);
-  assert.deepEqual(returned.posts, [], 'a returned gift wrote nothing to kick for');
 });
 
 test('what an action wrote is broadcast as its public projection, on its thread\'s or board\'s channel; a purchase never is', async () => {
@@ -642,6 +638,33 @@ test('a request with a reach the card lacks is refused before SQL is asked anyth
   assert.deepEqual(calls, []);
 });
 
+// The duel's cast (0511): its refusals are the database's, raised with the refusal hint, and reach the player in their own words. The rules before SQL leave the duel to it: neither a live play of the card on the target nor the
+// caster as target is answered here.
+const faceOff = { ...sparkle, key: 'face-off', name: 'Face Off', duel: { banDays: 3, restDays: 7 }, canApply: (t: CardTarget, e: readonly CardEffect[]) => landsOn(faceOff, t, e) };
+// A duel card asks the instance for the two heads of its ban's Banlist entry (0509).
+const dueling = { ...instance, cards: [...instance.cards, faceOff], copy: { ...instance.copy, banlistDuelLost: '[url={post}]Lost[/url]', banlistDuelTied: '[url={post}]Tied[/url]' } };
+
+test('a duel\'s refusals come back from the database in its own words, a live duel on the target and oneself included', async () => {
+  const live = { card: 'face-off', act: 'g', reach: 'character', ends: new Date(Date.now() + 1e6).toISOString() };
+  for (const [code, words, on] of [
+    ['23505', 'Birch is already in Face Off until 2026-11-09 08:00 UTC', target],
+    ['55000', 'Birch was in Face Off and rests until 2026-11-09 08:00 UTC', target],
+    ['55000', 'Birch is banned until 2026-11-09 08:00 UTC, and a banned character cannot be in Face Off', target],
+    ['22023', 'a character cannot play Face Off on itself', id],
+    ['22023', 'Face Off lands on a player\'s character', target],
+  ] as const) {
+    const calls: string[] = [];
+    const db: Db = { rpc: async (fn) => {
+      calls.push(fn);
+      if (fn === 'play_card') throw new DatabaseError(`play_card: ${words}`, code, 400, words, REFUSAL_HINT);
+      return (fn === 'whoami' ? whoami : fn === 'card_target_reach' ? { reach: 'character', character: on, effects: [live], above: {} } : fn === 'instance_settings' ? { economy: instance.settings.economy } : null) as never;
+    } };
+    const out = await runAction({ player: db, service: db }, dueling, { action: 'playCard', card: 'face-off', character: id, reach: 'character', target: on, post });
+    assert.deepEqual({ status: out.status, body: out.body }, { status: 400, body: { error: words, code } }, words);
+    assert.ok(calls.includes('play_card'), words);
+  }
+});
+
 test('a target card_target_reach does not find is refused in its reach\'s words', async () => {
   const { dbs } = pair({ whoami, card_target_reach: null });
   const out = await runAction(dbs, reaching, { action: 'playCard', card: 'sparkle', character: id, reach: 'character', target, post: target });
@@ -653,7 +676,6 @@ test('a target card_target_reach does not find is refused in its reach\'s words'
 // alert (which exists only when the quoted or targeted character has an owner), so the answer is made before the work after it starts,
 // the work is never awaited by the answer, and it sends no outbox at all.
 const quoting = { action: 'post', thread: id, character: id, body: 'Hello.', quote: target };
-const wait = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 test('the answer to a quoting post is made before the work after it starts, and that work only sends the live updates', async () => {
   const log: string[] = [];
@@ -673,38 +695,6 @@ test('a write that is refused schedules its work after too, so that no answer di
   const answer = await handleAction({ dbs: { player: db, service: db }, instance, body: quoting, send: async () => {}, after: () => { later++; } });
   assert.equal(answer.status, 403);
   assert.equal(later, 1);
-});
-
-test('after the answer, the work starts on a later turn, and without EdgeRuntime the answer does not wait for it', async () => {
-  // The local runtime has no waitUntil: the answer must not be held by work that is slow any more than by
-  // work that is quick.
-  for (const takes of [0, 50]) {
-    const log: string[] = [];
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    afterTheAnswer(async () => { log.push('started'); if (takes) await gate; log.push('finished'); });
-    assert.deepEqual(log, [], 'not started in the same turn as the answer');
-    await Promise.resolve();
-    assert.deepEqual(log, [], 'nor in a microtask after it');
-    await wait(5);
-    assert.deepEqual(log, takes ? ['started'] : ['started', 'finished'], 'it runs on, with nothing awaiting it');
-    release();
-    await wait();
-  }
-});
-
-test('with a runtime that lets work outlive the answer, the work is handed to it whole, and nothing it throws reaches anyone', async () => {
-  const handed: Promise<unknown>[] = [];
-  const logged: unknown[][] = [];
-  const was = console.error;
-  console.error = (...a: unknown[]) => { logged.push(a); };
-  try {
-    afterTheAnswer(async () => { throw new Error('realtime is down'); }, { waitUntil: (p) => { handed.push(p); } });
-    assert.equal(handed.length, 1);
-    await handed[0]; // settles, and does not reject
-  } finally { console.error = was; }
-  assert.equal(logged.length, 1);
-  assert.match(String(logged[0]![0]), /after the answer/);
 });
 
 test('a play beyond a post is also sent on reach, as the public Act and nothing more; a play on a post is not', async () => {
@@ -996,29 +986,14 @@ test('a request that names no account schedules nothing after: a body refused be
   }
 });
 
-// The kick for a card's written text: after the answer, for the post a play or an edit named, and only where it may have jobs.
-const kicking = {
+// What a play of a card that writes hands the database. The database itself starts the writer (supabase/migrations/0640_card_write_pieces.sql), so no action calls a model.
+const selling = {
   ...instance,
   settings: { ...instance.settings, oldVoice: true },
   cards: instance.cards.map((c) => (c.key === 'whoops' ? { ...c, writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 10, frame: () => ({ prompt: 'p', stop: [] }) } } : c)),
 } as typeof instance;
-async function kickedBy(body: unknown, answers: Record<string, unknown>, who: typeof instance = kicking) {
-  const { dbs } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] }, ...answers });
-  const posts: string[] = [];
-  let later!: () => Promise<void>;
-  const out = await handleAction({ dbs, instance: who, body, send: async () => {}, after: (w) => { later = w; }, write: async (p) => { posts.push(p); } });
-  await later();
-  return { out, posts };
-}
-
-test('the kick: a play of a card that writes kicks the writer for its post, after the answer', async () => {
-  const { out, posts } = await kickedBy({ action: 'playCard', card: 'whoops', character: id, target, config: { color: 'red' } }, { play_card: { id: 'k', kind: 'card' } });
-  assert.equal(out.status, 200);
-  assert.deepEqual(posts, [target]);
-});
-
 test('a play of a card that writes hands play_card the tokens its rules decided, and a play of any other card hands it none', async () => {
-  const writing = { ...kicking, cards: kicking.cards.map((c) => (c.key === 'whoops' ? { ...c, writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 37, frame: () => ({ prompt: 'p', stop: [] }) } } : c)) } as typeof instance;
+  const writing = { ...selling, cards: selling.cards.map((c) => (c.key === 'whoops' ? { ...c, writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 37, frame: () => ({ prompt: 'p', stop: [] }) } } : c)) } as typeof instance;
   const run = async (who: typeof instance) => {
     const { dbs, calls } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] }, play_card: { id: 'k', kind: 'card' } });
     await runAction(dbs, who, { action: 'playCard', card: 'whoops', character: id, target, config: { color: 'red', tokens: 5000 } });
@@ -1029,7 +1004,7 @@ test('a play of a card that writes hands play_card the tokens its rules decided,
 });
 
 test('a top-level tokens field of the request is ignored: the play records what the server decided, and a card that does not write gets none', async () => {
-  const writing = { ...kicking, cards: kicking.cards.map((c) => (c.key === 'whoops' ? { ...c, writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 37, frame: () => ({ prompt: 'p', stop: [] }) } } : c)) } as typeof instance;
+  const writing = { ...selling, cards: selling.cards.map((c) => (c.key === 'whoops' ? { ...c, writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 37, frame: () => ({ prompt: 'p', stop: [] }) } } : c)) } as typeof instance;
   const run = async (who: typeof instance) => {
     const { dbs, calls } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] }, play_card: { id: 'k', kind: 'card' } });
     await runAction(dbs, who, { action: 'playCard', card: 'whoops', character: id, target, config: { color: 'red' }, tokens: 5000 });
@@ -1039,46 +1014,17 @@ test('a top-level tokens field of the request is ignored: the play records what 
   assert.equal('tokens' in (await run(instance)), false);
 });
 
-test('the work after a play runs in one order: the live updates, then the card-text kick, and nothing from the outbox', async () => {
+test('the work after a play runs in one order: the live updates, and nothing from the outbox or the card-text writer', async () => {
   const thread = '66666666-6666-4666-8666-666666666666';
   const { dbs, calls } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] }, play_card: { id: 'k', kind: 'card', thread, payload: { card: 'whoops' } } });
   const order: string[] = [];
   let later!: () => Promise<void>;
-  const out = await handleAction({ dbs, instance: kicking, body: { action: 'playCard', card: 'whoops', character: id, target, config: { color: 'red' } }, send: async () => { order.push('send'); }, after: (w) => { later = w; }, write: async () => { order.push('write'); } });
+  const out = await handleAction({ dbs, instance: selling, body: { action: 'playCard', card: 'whoops', character: id, target, config: { color: 'red' } }, send: async () => { order.push('send'); }, after: (w) => { later = w; } });
   assert.equal(out.status, 200);
   const before = calls.length;
   await later();
-  assert.deepEqual(order, ['send', 'write']);
+  assert.deepEqual(order, ['send']);
   assert.deepEqual(calls.slice(before), [], 'no database call is made after the answer');
-});
-
-test('the kick: a play of another card makes no claim at all', async () => {
-  // The same play of a card whose rules do not write.
-  const plain = await kickedBy({ action: 'playCard', card: 'whoops', character: id, target, config: { color: 'red' } }, { play_card: { id: 'k', kind: 'card' } }, instance);
-  assert.equal(plain.out.status, 200);
-  assert.deepEqual(plain.posts, []);
-  const other = await kickedBy(reacting, { react: { act: target, thread: id, tally: {} } });
-  assert.deepEqual(other.posts, []);
-});
-
-test('the kick: an edit kicks, since any post may have a tail waiting', async () => {
-  const { posts } = await kickedBy({ action: 'edit', post: target, character: id, body: 'y' }, { edit_post: { id: 'e', thread: id } });
-  assert.deepEqual(posts, [target]);
-});
-
-test('the kick: a refused play or edit kicks nothing, and a kick that throws is logged and never escapes', async () => {
-  const refusing: Db = { rpc: async () => { throw new DatabaseError('x', '55000', 400, 'no', REFUSAL_HINT); } };
-  let later!: () => Promise<void>;
-  const posts: string[] = [];
-  await handleAction({ dbs: { player: refusing, service: refusing }, instance: kicking, body: { action: 'edit', post: target, character: id, body: 'y' }, send: async () => {}, after: (w) => { later = w; }, write: async (p) => { posts.push(p); } });
-  await later();
-  assert.deepEqual(posts, []);
-  const { dbs } = pair({ edit_post: { id: 'e', thread: id } });
-  const was = console.error; console.error = () => {};
-  try {
-    await handleAction({ dbs, instance: kicking, body: { action: 'edit', post: target, character: id, body: 'y' }, send: async () => {}, after: (w) => { later = w; }, write: async () => { throw new Error('endpoint down'); } });
-    await later();
-  } finally { console.error = was; }
 });
 
 test('a gift is the service\'s, for whoever the session is, and only the gift\'s projection is broadcast, never a balance', async () => {
@@ -1752,4 +1698,29 @@ test('a read before the write answered with something that is not JSON wrote not
     const out = await runAction(answering({ whoami: () => new Response('<html>ok</html>', { status: 200 }) }), instance, { action: 'buyCard', slot: id, price: 100 });
     assert.deepEqual(out, { status: 500, body: { error: BROKE, sent: false } });
   } finally { console.error = was; }
+});
+
+const POUND = [
+  { action: 'giveUp', character: id },
+  { action: 'reclaim', character: id },
+  { action: 'writeLetter', character: id, class: instance.classes[0]!.key, text: 'My own words.' },
+];
+
+test('a give-up and a reclaim send the thread where one was made, then the Act; a waiting reclaim and a letter send nothing', async () => {
+  const thread = { id, board: id };
+  const written = { id, thread: id, kind: 'give_up' };
+  const sent = async (request: object, answer: unknown) => (await runAction(pair({ give_up: answer, reclaim: answer, write_letter: answer }).dbs, instance, request)).broadcasts;
+  const both = [{ topic: `board:${id}`, event: 'thread', payload: thread }, { topic: `thread:${id}`, event: 'act', payload: written }];
+  assert.deepEqual(await sent(POUND[0]!, { act: written, thread }), both);
+  assert.deepEqual(await sent(POUND[0]!, { act: written, thread: null }), [both[1]]);
+  assert.deepEqual(await sent(POUND[1]!, { waits: false, act: written, thread }), both);
+  assert.deepEqual(await sent(POUND[1]!, { waits: true, closes_at: '2026-12-02T10:00:00+00:00' }), []);
+  assert.deepEqual(await sent(POUND[2]!, { letter: id, closes_at: '2026-12-02T10:00:00+00:00', balance: 120, act: written, thread }), []);
+});
+
+test('each of the Pound\'s three reaches its function as the player, beside every other action', async () => {
+  const { dbs, calls } = pair({ give_up: {}, reclaim: {}, write_letter: {}, post: {} });
+  for (const request of POUND) assert.equal((await handleAction({ dbs, instance, body: request, send: async () => undefined, after: () => undefined })).status, 200);
+  assert.equal((await runAction(dbs, instance, { action: 'post', thread: id, character: id, body: 'Hello.' })).status, 200);
+  assert.deepEqual(calls.map((c) => c.split(':').slice(0, 2).join(':')), ['player:give_up', 'player:reclaim', 'player:write_letter', 'player:post']);
 });

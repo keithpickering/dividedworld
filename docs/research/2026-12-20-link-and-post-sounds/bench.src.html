@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A glass link's tap and a post's whoosh: a bench</title>
+<style>
+  :root { --sky: #dbe7f3; --slate: #3c4f63; --rule: #000; --face: #c0c0c0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: #fff; color: #000; font: 13px/1.45 Verdana, Geneva, "DejaVu Sans", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 26px 0 6px; border-bottom: 2px solid #000; max-width: 980px; }
+  h3 { font-size: 13px; margin: 16px 0 6px; }
+  p { margin: 0 0 8px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; max-width: 980px; }
+  th, td { border: 1px solid var(--rule); padding: 5px 8px; text-align: left; vertical-align: top; }
+  th { background: var(--slate); color: #fff; font-weight: bold; }
+  tr.chosen td { background: var(--sky); }
+  button, select, input, textarea { font: inherit; }
+  :focus-visible { outline: 2px solid #000; outline-offset: 2px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; max-width: 980px; border: 1px solid var(--rule); padding: 8px 10px; background: var(--sky); margin-bottom: 8px; }
+  .controls label { display: inline-flex; gap: 6px; align-items: center; }
+  .note { color: #333; font-size: 12px; }
+  canvas { width: 220px; height: 34px; border: 1px solid #000; background: #fff; display: block; }
+
+  /* The mock glass: dark, plain, a pane of its own. */
+  .glass { max-width: 980px; min-height: 230px; padding: 18px 22px; border-radius: 10px; color: #eef3f8;
+    background: linear-gradient(160deg, rgba(40, 58, 80, 0.96), rgba(18, 26, 38, 0.98)); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35); position: relative; overflow: hidden; }
+  .glass .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  .glass .tabs button { background: rgba(255, 255, 255, 0.08); color: inherit; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+  .glass .tabs button[aria-current] { background: rgba(255, 255, 255, 0.24); }
+  .glass h4 { font: 600 22px/1.2 system-ui, sans-serif; margin: 0 0 10px; }
+  .glass p { color: #d8e1ea; }
+  .glass a { color: #9fd0ff; text-decoration: underline; text-underline-offset: 2px; }
+  .glass .gbtn { background: #4c8fd6; color: #fff; border: 0; border-radius: 6px; padding: 6px 14px; cursor: pointer; }
+  .glass .screen { transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1), opacity 260ms; }
+  .glass .screen.leaving { opacity: 0.25; transform: translateX(-12px); }
+  .glass .screen.loading { opacity: 0.5; }
+
+  /* The mock board: a 2003 thread in its window. */
+  .window { max-width: 980px; border: 2px solid; border-color: #fff #404040 #404040 #fff; background: var(--face); padding: 2px; }
+  .titlebar { padding: 3px 6px; color: #fff; font-weight: bold; background: linear-gradient(90deg, #000080, #1084d0); }
+  .page { background: #fff; border: 2px solid; border-color: #404040 #fff #fff #404040; padding: 10px; height: 430px; overflow-y: auto; position: relative; }
+  .post { border: 1px solid #000; margin-bottom: 8px; display: grid; grid-template-columns: 150px 1fr; }
+  .post .who { background: var(--sky); border-right: 1px solid #000; padding: 6px 8px; font-weight: bold; }
+  .post .body { padding: 8px; white-space: pre-wrap; }
+  .post.mine .who { background: #fff4c8; }
+  .post.slide { animation: act-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  @keyframes act-in { from { opacity: 0; transform: translateY(1.5em); } to { opacity: 1; transform: none; } }
+  .composer { border: 1px solid #000; padding: 8px; background: #f3f3f3; }
+  .composer textarea { width: 100%; height: 60px; font-family: Verdana, sans-serif; }
+  .composer .row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+  .refusal { color: #a00000; font-weight: bold; }
+  .newbar { position: sticky; top: 0; z-index: 2; background: #ffffcc; border: 1px solid #000; padding: 4px 8px; margin-bottom: 8px; cursor: pointer; display: none; }
+</style>
+</head>
+<body>
+<h1>A glass link's tap and a post's whoosh: a bench</h1>
+<p>Two sounds to choose. Nothing here is a recording. The link taps are rendered by the glass set's own script (its voices, room, compressor and one level), so they are heard at the level they would ship at, beside the committed sounds of the set. The whoosh is synthesized in this page under its controls, as the board click was, and goes through the same "sound card" as the click. Each glass sound plays at the glass's level in the app, and the click at the board's.</p>
+<div class="controls">
+  <label>Volume <input id="vol" type="range" min="0" max="100" value="60"></label>
+  <span class="note">Use headphones or the speakers you play on; the levels are the point.</span>
+</div>
+
+<h2>1. A glass link's tap</h2>
+<p>A text link in the glass that opens another glass screen (the Strategy Guide's links, the log's, Settings') plays nothing today; every other press in the glass sounds. Choose a tap, then press the links in the mock glass. The tap plays at the press on the hand voice, as a button does; the screen's pane arrives when the mock load ends, and layers over it, as a tab's note and its pane do. The tab row and the button are there to compare: a link should sit under both.</p>
+<div class="controls">
+  <label>Tap level <input id="linkTrim" type="range" min="-12" max="6" step="1" value="0"> <span id="linkTrimOut">0 dB</span></label>
+  <label>Mock load <input id="glassLoad" type="range" min="0" max="600" step="50" value="200"> <span id="glassLoadOut">200ms</span></label>
+  <label><input id="paneOn" type="checkbox" checked> Play the screen's pane when it arrives</label>
+</div>
+<table id="links">
+  <thead><tr><th>Use</th><th>Name</th><th>What it is</th><th>Hear</th></tr></thead>
+  <tbody></tbody>
+</table>
+<h3>The mock glass</h3>
+<div class="glass" id="glass">
+  <div class="tabs" id="gtabs"></div>
+  <div class="screen" id="gscreen"></div>
+</div>
+<p class="note">"Back to the board" plays the menu's closing, as it does today, and never the tap.</p>
+
+<h2>2. A post's whoosh</h2>
+<p>The whoosh plays when a post lands in the thread: your own reply when the server accepts it, and anyone else's that slides in while you are at the foot of the last page. Both slide in with the same 220ms entrance today. A refused send, or one with no answer, makes no whoosh: the refusal line speaks for it. Choose a whoosh, shape it with the controls, then send replies and bring in other people's below.</p>
+<div class="controls" id="wctl">
+  <label>Length <input id="w-dur" type="range" min="100" max="700" step="10" value="280"> <span></span></label>
+  <label>Sweep from <input id="w-from" type="range" min="150" max="2500" step="50" value="500"> <span></span></label>
+  <label>to <input id="w-to" type="range" min="1200" max="9000" step="100" value="4200"> <span></span></label>
+  <label>Resonance <input id="w-q" type="range" min="0.4" max="6" step="0.1" value="1.2"> <span></span></label>
+  <label>Loudest at <input id="w-swell" type="range" min="10" max="90" step="5" value="45"> <span></span></label>
+  <label>Its landing <input id="w-body" type="range" min="0" max="150" step="5" value="70"> <span></span></label>
+  <label>Pitch <input id="w-pitch" type="range" min="70" max="140" step="1" value="100"> <span></span></label>
+  <label>Level against the click <input id="w-level" type="range" min="-18" max="6" step="1" value="-3"> <span></span></label>
+  <label>Sound card
+    <select id="card">
+      <option value="clean">Clean</option>
+      <option value="22">22 kHz</option>
+      <option value="22-8" selected>22 kHz, 8-bit (the click's)</option>
+      <option value="11">11 kHz, 8-bit</option>
+    </select>
+  </label>
+</div>
+<p class="note" id="w-out"></p>
+<table id="whooshes">
+  <thead><tr><th>Use</th><th>Name</th><th>What it is</th><th>Shape</th><th>Hear</th></tr></thead>
+  <tbody></tbody>
+</table>
+
+<h3>When and how often</h3>
+<div class="controls">
+  <label>The post appears
+    <select id="align">
+      <option value="start" selected>as the whoosh starts</option>
+      <option value="peak">at the whoosh's loudest</option>
+      <option value="end">as the whoosh ends</option>
+    </select>
+  </label>
+  <label>Server answers after <input id="latency" type="range" min="0" max="1500" step="50" value="250"> <span id="latencyOut">250ms</span></label>
+  <label><input id="pressClick" type="checkbox"> Send's press plays the board's click</label>
+  <label><input id="refuseNext" type="checkbox"> Refuse the next send</label>
+</div>
+<div class="controls">
+  <label><input id="atFoot" type="checkbox" checked> I am at the foot of the last page</label>
+  <label>Showing waiting posts from the bar
+    <select id="barSound">
+      <option value="silent" selected>is silent</option>
+      <option value="whoosh">whooshes once</option>
+    </select>
+  </label>
+  <label>Several posts close together
+    <select id="stack">
+      <option value="restart" selected>one voice: each starts it again</option>
+      <option value="layer">layer them</option>
+      <option value="gap">one whoosh, then none for 600ms</option>
+    </select>
+  </label>
+  <label><input id="reduced" type="checkbox"> Reduced motion (no slide)</label>
+  <label>With reduced motion the whoosh
+    <select id="reducedSound">
+      <option value="plays" selected>still plays</option>
+      <option value="silent">is silent</option>
+    </select>
+  </label>
+</div>
+<div class="controls">
+  <button id="other">Someone else replies</button>
+  <button id="burst">Three people reply at once</button>
+</div>
+
+<h3>The mock thread</h3>
+<div class="window">
+  <div class="titlebar">I have been wronged - Divided World</div>
+  <div class="page" id="page">
+    <div class="newbar" id="newbar" role="button" tabindex="0"></div>
+    <div id="posts"></div>
+    <form class="composer" id="composer">
+      <label for="draft"><b>Quick reply</b>, posting as <b>Sunset Shimmer Jr.</b></label>
+      <textarea id="draft">This is a reply. Its words do not matter here.</textarea>
+      <div class="row"><button id="send" type="submit">Send</button><span id="refusal" class="refusal" role="status"></span></div>
+    </form>
+  </div>
+</div>
+<p class="note" id="status" role="status"></p>
+
+<script>
+'use strict';
+const FILES = "__SOUNDS__";
+const $ = (id) => document.getElementById(id);
+const SR = 44100;
+
+/* ---------------------------------------------------------------- audio ---- */
+let ctx = null, master = null;
+const audio = () => {
+  if (!ctx) { ctx = new AudioContext(); master = ctx.createGain(); master.connect(ctx.destination); }
+  if (ctx.state === 'suspended') ctx.resume();
+  master.gain.value = Math.pow($('vol').value / 100, 2);
+  return ctx;
+};
+const decoded = {};
+const file = async (name) => {
+  if (!decoded[name]) {
+    const bytes = Uint8Array.from(atob(FILES[name]), (c) => c.charCodeAt(0));
+    decoded[name] = await audio().decodeAudioData(bytes.buffer);
+  }
+  return decoded[name];
+};
+/* A voice: a group that holds at most one source; a new start fades the last out over 40ms, as the glass's hand voice does. */
+const voices = {};
+const start = (buffer, { group = null, db = 0, at = 0 } = {}) => {
+  const c = audio();
+  const src = c.createBufferSource(), g = c.createGain();
+  src.buffer = buffer; g.gain.value = 10 ** (db / 20);
+  src.connect(g); g.connect(master);
+  const when = c.currentTime + at;
+  if (group) {
+    const last = voices[group];
+    if (last) { last.g.gain.setTargetAtTime(0, when, 0.04 / 3); last.src.stop(when + 0.05); }
+    voices[group] = { src, g };
+  }
+  src.start(when);
+};
+/* The app plays every glass file at GLASS_LEVEL (0.5) and the board's click at BOARD_LEVEL (1), instances/divided-world/ui/sounds.ts: so here. */
+const LEVEL_DB = (name) => (name === 'board-click' ? 0 : 20 * Math.log10(0.5));
+const playFile = async (name, opts = {}) => start(await file(name), { ...opts, db: (opts.db ?? 0) + LEVEL_DB(name) });
+
+/* ------------------------------------------------------------- the tap ---- */
+const LINKS = [
+  { id: 'none', name: 'Nothing', what: 'As today: the link is silent, and only the screen\'s pane is heard when it arrives.' },
+  { id: 'a', name: 'A. The quiet button', what: 'The quiet button\'s own click (1900 Hz), as it ships. A link is then a quiet button.' },
+  { id: 'b', name: 'B. Tap', what: 'A fingertip on the pane: higher, narrower, shorter and softer than the quiet button.' },
+  { id: 'c', name: 'C. Tap and glint', what: 'B a little lower, with the faintest high B (B6) of the set\'s scale over it, so it is heard as glass.' },
+  { id: 'd', name: 'D. Tap-tap', what: 'Two fingertip taps 30ms apart, the second lower and softer: the glass\'s answer to the board\'s knock-knock.' },
+  { id: 'e', name: 'E. Chit', what: 'Lower and a little longer than B: nearer a modern trackpad\'s click than a fingertip.' },
+];
+let link = LINKS[2];
+const playLink = () => { if (link.id !== 'none') void playFile('link-' + link.id, { group: 'hand', db: Number($('linkTrim').value) }); };
+const ltb = document.querySelector('#links tbody');
+for (const l of LINKS) {
+  const tr = document.createElement('tr');
+  tr.id = 'lrow-' + l.id;
+  tr.innerHTML = `<td><input type="radio" name="link" id="luse-${l.id}" aria-label="Use ${l.name} in the mock glass"></td><td><label for="luse-${l.id}"><b>${l.name}</b></label></td><td>${l.what}</td><td>${l.id === 'none' ? '' : `<button id="lhear-${l.id}">Play</button>`}</td>`;
+  ltb.append(tr);
+  $('luse-' + l.id).addEventListener('change', () => { link = l; markLinks(); playLink(); });
+  if (l.id !== 'none') $('lhear-' + l.id).addEventListener('click', () => void playFile('link-' + l.id, { group: 'hand', db: Number($('linkTrim').value) }));
+}
+const markLinks = () => { for (const l of LINKS) { $('lrow-' + l.id).classList.toggle('chosen', l === link); $('luse-' + l.id).checked = l === link; } };
+markLinks();
+$('linkTrim').addEventListener('input', () => { $('linkTrimOut').textContent = $('linkTrim').value + ' dB'; });
+$('glassLoad').addEventListener('input', () => { $('glassLoadOut').textContent = $('glassLoad').value + 'ms'; });
+
+const SCREENS = {
+  guide: { tab: 'Guide', title: 'Strategy Guide', body: 'Every Act is public. Read <a href="#" data-to="log">your log</a> to see what was done to your characters, or <a href="#" data-to="updates">the Updates page</a> for what changed this week. The switches for sound are in <a href="#" data-to="settings">Settings</a>.' },
+  log: { tab: 'Log', title: 'Your log', body: 'Tuesday: Whoops! landed on your post in <a href="#" data-board>I have been wronged</a>. Aura moved by 3. See <a href="#" data-to="guide">what Whoops! does</a>.' },
+  updates: { tab: 'Updates', title: 'Updates', body: 'The board clicks now. Back to <a href="#" data-to="guide">the Strategy Guide</a>, or open <a href="#" data-to="settings">Settings</a> to turn it down.' },
+  settings: { tab: 'Settings', title: 'Settings', body: 'Interface sounds are on. <a href="#" data-to="guide">How sounds work</a> &middot; <a href="#" data-to="log">Your log</a><br><br><button class="gbtn" id="gsave">Save</button>' },
+};
+let gat = 'guide', gpending = 0;
+const showGlass = (to) => {
+  gat = to;
+  $('gtabs').innerHTML = Object.entries(SCREENS).map(([k, s]) => `<button data-tab="${k}"${k === gat ? ' aria-current="page"' : ''}>${s.tab}</button>`).join('') + '<span style="flex:1"></span><button data-board>Back to the board</button>';
+  $('gscreen').innerHTML = `<h4>${SCREENS[to].title}</h4><p>${SCREENS[to].body}</p>`;
+};
+const goGlass = (to) => {
+  $('gscreen').classList.add('loading');
+  clearTimeout(gpending);
+  gpending = setTimeout(() => {
+    $('gscreen').classList.remove('loading');
+    $('gscreen').classList.add('leaving');
+    setTimeout(() => { showGlass(to); $('gscreen').classList.remove('leaving'); }, 60);
+    if ($('paneOn').checked) void playFile('screen', { group: 'pane' });
+  }, Number($('glassLoad').value));
+};
+$('glass').addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-to]'), tab = e.target.closest('button[data-tab]'), board = e.target.closest('[data-board]'), save = e.target.closest('#gsave');
+  if (a) { e.preventDefault(); playLink(); goGlass(a.dataset.to); }
+  else if (tab) { void playFile('tab', { group: 'hand' }); goGlass(tab.dataset.tab); }
+  else if (board) { e.preventDefault(); void playFile('menu-back', { group: 'pane' }); $('status').textContent = 'The glass closed back to the board (mock: it stays open here).'; }
+  else if (save) { void playFile('primary', { group: 'hand' }); }
+});
+showGlass('guide');
+
+/* ---------------------------------------------------------- the whoosh ---- */
+const seeded = (seed) => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+/* A biquad (the cookbook's) whose frequency `hzAt(i)` may move every sample. */
+const biquad = (x, type, hzAt, q) => {
+  const y = new Float32Array(x.length);
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    const w = 2 * Math.PI * Math.min(hzAt(i), SR * 0.45) / SR, cos = Math.cos(w), alpha = Math.sin(w) / (2 * q), a0 = 1 + alpha;
+    const c = type === 'bandpass' ? [alpha / a0, 0, -alpha / a0] : [(1 - cos) / 2 / a0, (1 - cos) / a0, (1 - cos) / 2 / a0];
+    const v = c[0] * x[i] + c[1] * x1 + c[2] * x2 - (-2 * cos / a0) * y1 - ((1 - alpha) / a0) * y2;
+    x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v;
+  }
+  return y;
+};
+/* The glass set's envelope: an exponential rise to `peak` over `attack`, an exponential fall to nothing at `dur`. */
+const env = (t, peak, dur, attack) => {
+  const lo = 0.0001, hi = Math.max(peak, 0.0002);
+  if (t < 0) return 0;
+  if (t < attack) return lo * (hi / lo) ** (t / attack);
+  if (t < dur) return hi * (lo / hi) ** ((t - attack) / (dur - attack));
+  return 0;
+};
+class Scene {
+  constructor(len, seed = 11) { this.out = new Float32Array(Math.round(len * SR)); this.rand = seeded(seed); }
+  put(at, x, gain = 1) { const s = Math.round(at * SR); for (let i = 0; i < x.length && s + i < this.out.length; i++) this.out[s + i] += x[i] * gain; }
+  noise(dur) { const x = new Float32Array(Math.ceil(dur * SR)); for (let i = 0; i < x.length; i++) x[i] = this.rand() * 2 - 1; return x; }
+  /* Air: noise through a band-pass swept from `from` to `to` (geometrically), loudest at `swell` of its length. */
+  air(at, from, to, dur, peak, q, swell) {
+    const x = biquad(this.noise(dur + 0.03), 'bandpass', (i) => from * (to / from) ** Math.min(i / SR / dur, 1), q);
+    for (let i = 0; i < x.length; i++) x[i] *= env(i / SR, peak, dur, dur * swell);
+    this.put(at, x);
+  }
+  /* A sine whose pitch falls from f0 to f1 over 60% of `dur`. */
+  thump(at, f0, f1, dur, peak) {
+    const x = new Float32Array(Math.ceil((dur + 0.03) * SR)); let ph = 0;
+    for (let i = 0; i < x.length; i++) { const t = i / SR; ph += 2 * Math.PI * f0 * (f1 / f0) ** (Math.min(t, dur * 0.6) / (dur * 0.6)) / SR; x[i] = Math.sin(ph) * env(t, peak, dur, 0.003); }
+    this.put(at, x);
+  }
+  /* A slap: a short burst of low-passed noise, paper or card meeting something. */
+  slap(at, cutoff, dur, peak) {
+    const x = biquad(this.noise(dur + 0.01), 'lowpass', () => cutoff, 0.9);
+    for (let i = 0; i < x.length; i++) x[i] *= env(i / SR, peak, dur, 0.001);
+    this.put(at, x);
+  }
+  /* A click: a burst of band-passed noise. */
+  click(at, freq, q, peak, dur) {
+    const x = biquad(this.noise(dur + 0.01), 'bandpass', () => freq, q);
+    for (let i = 0; i < x.length; i++) x[i] *= env(i / SR, peak, dur, 0.001);
+    this.put(at, x);
+  }
+  /* A pop: a sine falling fast, as a cork or a tube's cap. */
+  pop(at, f0, f1, dur, peak) {
+    const x = new Float32Array(Math.ceil((dur + 0.01) * SR)); let ph = 0;
+    for (let i = 0; i < x.length; i++) { const t = i / SR; ph += 2 * Math.PI * (f1 + (f0 - f1) * Math.exp(-t / (dur / 4))) / SR; x[i] = Math.sin(ph) * env(t, peak, dur, 0.0015); }
+    this.put(at, x);
+  }
+  /* The board's own knock (sounds/board/make.mjs), at a ratio of its pitch and a level. */
+  knock(at, ratio, level) {
+    const n = Math.round(0.05 * SR), x = new Float32Array(n); let phase = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, f = 640 * ratio + (2000 * ratio - 640 * ratio) * Math.exp(-t / (0.005 / 4));
+      phase += f / SR; const turn = phase - Math.floor(phase);
+      const osc = turn < 0.25 ? 4 * turn : turn < 0.75 ? 2 - 4 * turn : 4 * turn - 4;
+      x[i] = osc * (t < 0.008 ? (1 - t / 0.008) ** 2 : 0) + 0.6 * level * (this.rand() * 2 - 1) * Math.exp(-t / 0.002);
+    }
+    this.put(at, biquad(x, 'lowpass', () => 5100, 1.7), 0.8 * level);
+  }
+}
+/* The sound card, as the board click's bench: fewer samples a second (each held) and, but at plain 22 kHz, eight bits. */
+const throughCard = (buf, card) => {
+  if (card === 'clean') return buf;
+  const hold = card === '11' ? 4 : 2;
+  for (let i = 0; i < buf.length; i += hold) {
+    let sum = 0, c = 0;
+    for (let j = i; j < i + hold && j < buf.length; j++) { sum += buf[j]; c++; }
+    let v = sum / c;
+    if (card !== '22') v = Math.round(v * 127) / 127;
+    for (let j = i; j < i + hold && j < buf.length; j++) buf[j] = v;
+  }
+  return buf;
+};
+const W = (id) => Number($('w-' + id).value);
+const params = () => { const p = W('pitch') / 100; return { dur: W('dur') / 1000, from: W('from') * p, to: W('to') * p, q: W('q'), swell: W('swell') / 100, body: W('body') / 100, p }; };
+/* Each whoosh draws itself into a scene from the controls; `peak` is where its loudest moment is, in seconds, for "the post appears". */
+const WHOOSHES = [
+  { id: 'swish', name: 'Swish', what: 'Air swept up, from low to high: the letter leaving your hand. Its landing control does nothing here.',
+    draw: (s, k) => { s.air(0, k.from, k.to, k.dur, 0.55, k.q, k.swell); }, peak: (k) => k.dur * k.swell },
+  { id: 'away', name: 'Away', what: 'The same air swept down, from high to low: something going off into the distance.',
+    draw: (s, k) => { s.air(0, k.to, k.from, k.dur, 0.55, k.q, k.swell); }, peak: (k) => k.dur * k.swell },
+  { id: 'throw', name: 'Thrown', what: 'Up and back down in one breath, faster on the way up: a letter thrown across a room.',
+    draw: (s, k) => { const up = k.dur * 0.4; s.air(0, k.from, k.to, up, 0.45, k.q, 0.85); s.air(up * 0.8, k.to, k.from * 1.4, k.dur - up * 0.8, 0.4, k.q, 0.08); }, peak: (k) => k.dur * 0.36 },
+  { id: 'slot', name: 'Into the slot', what: 'The swish, and at its end a small paper slap and a soft thud: a letter going through a mail slot and landing.',
+    draw: (s, k) => { s.air(0, k.from, k.to, k.dur, 0.5, k.q, k.swell); s.slap(k.dur * 0.92, 2600, 0.035, 0.5 * k.body); s.thump(k.dur * 0.92, 160 * k.p, 80 * k.p, 0.09, 0.4 * k.body); }, peak: (k) => k.dur * k.swell },
+  { id: 'tube', name: 'Tube', what: 'A narrower, resonant rush rising, and a pop at its end: a pneumatic tube taking a capsule away.',
+    draw: (s, k) => { s.air(0, k.from, k.to, k.dur, 0.5, k.q * 3, Math.max(k.swell, 0.6)); s.pop(k.dur * 0.95, 1100 * k.p, 260 * k.p, 0.03, 0.45 * k.body); }, peak: (k) => k.dur * Math.max(k.swell, 0.6) },
+  { id: 'stamp', name: 'Stamped', what: 'The swish, and a rubber stamp at its end: a low thunk, the post going onto the record.',
+    draw: (s, k) => { s.air(0, k.from, k.to, k.dur * 0.8, 0.45, k.q, k.swell); s.thump(k.dur * 0.8, 170 * k.p, 58 * k.p, 0.16, 0.6 * k.body); s.slap(k.dur * 0.8, 700, 0.05, 0.6 * k.body); s.click(k.dur * 0.8, 1300, 3, 0.3 * k.body, 0.02); }, peak: (k) => k.dur * 0.8 },
+  { id: 'knock', name: 'Knocked in', what: 'The swish, ended by the board\'s own knock-knock, small: the post arrives the way a page does.',
+    draw: (s, k) => { s.air(0, k.from, k.to, k.dur, 0.5, k.q, k.swell); s.knock(k.dur * 0.9, 0.8, 0.8 * k.body); s.knock(k.dur * 0.9 + 0.06, 1.3, 0.25 * k.body); }, peak: (k) => k.dur * k.swell },
+];
+let whoosh = WHOOSHES[3];
+const renderWhoosh = (w) => {
+  const k = params();
+  const s = new Scene(k.dur + 0.35);
+  w.draw(s, k);
+  /* Brought to the board click's peak (-2.6 dBFS) before the card, so "level against the click" means what it says. */
+  let top = 0;
+  for (let i = 0; i < s.out.length; i++) { s.out[i] = Math.tanh(s.out[i]); top = Math.max(top, Math.abs(s.out[i])); }
+  const to = 10 ** (-2.6 / 20) / (top || 1);
+  for (let i = 0; i < s.out.length; i++) s.out[i] *= to;
+  return throughCard(s.out, $('card').value);
+};
+/* Played on the post's group; `stack` decides how a second one close behind the first behaves. */
+let lastWhoosh = -1e9;
+const playWhoosh = () => {
+  const c = audio(), mode = $('stack').value, now = performance.now();
+  if (mode === 'gap' && now - lastWhoosh < 600) return;
+  lastWhoosh = now;
+  const data = renderWhoosh(whoosh), b = c.createBuffer(1, data.length, SR);
+  b.copyToChannel(data, 0);
+  start(b, { group: mode === 'restart' ? 'post' : null, db: W('level') });
+};
+const whooshLead = () => { const k = params(), a = $('align').value; return a === 'start' ? 0 : a === 'peak' ? whoosh.peak(k) : k.dur; };
+
+const draw = (canvas, w) => {
+  const data = renderWhoosh(w), g = canvas.getContext('2d'), wd = canvas.width, h = canvas.height, span = Math.round(0.8 * SR);
+  g.clearRect(0, 0, wd, h); g.fillStyle = '#000';
+  for (let x = 0; x < wd; x++) {
+    let lo = 0, hi = 0;
+    for (let i = Math.floor(x * span / wd); i < Math.floor((x + 1) * span / wd) && i < data.length; i++) { lo = Math.min(lo, data[i]); hi = Math.max(hi, data[i]); }
+    g.fillRect(x, h / 2 - hi * h / 2, 1, Math.max(1, (hi - lo) * h / 2));
+  }
+};
+const wtb = document.querySelector('#whooshes tbody');
+for (const w of WHOOSHES) {
+  const tr = document.createElement('tr');
+  tr.id = 'wrow-' + w.id;
+  tr.innerHTML = `<td><input type="radio" name="whoosh" id="wuse-${w.id}" aria-label="Use ${w.name} in the mock thread"></td><td><label for="wuse-${w.id}"><b>${w.name}</b></label></td><td>${w.what}</td><td><canvas id="wwave-${w.id}" width="440" height="68" aria-hidden="true"></canvas></td><td><button id="whear-${w.id}">Play</button></td>`;
+  wtb.append(tr);
+  $('wuse-' + w.id).addEventListener('change', () => { whoosh = w; markW(); playWhoosh(); });
+  $('whear-' + w.id).addEventListener('click', () => { const keep = whoosh; whoosh = w; playWhoosh(); whoosh = keep; });
+}
+const markW = () => { for (const w of WHOOSHES) { $('wrow-' + w.id).classList.toggle('chosen', w === whoosh); $('wuse-' + w.id).checked = w === whoosh; } };
+const UNITS = { dur: 'ms', from: ' Hz', to: ' Hz', q: '', swell: '%', body: '%', pitch: '%', level: ' dB' };
+const wOut = () => {
+  for (const id of Object.keys(UNITS)) $('w-' + id).nextElementSibling.textContent = $('w-' + id).value + UNITS[id];
+  $('w-out').textContent = `${whoosh.name}; length ${W('dur')}ms; sweep ${W('from')} to ${W('to')} Hz; resonance ${W('q')}; loudest at ${W('swell')}%; landing ${W('body')}%; pitch ${W('pitch')}%; level ${W('level')} dB against the click; card ${$('card').options[$('card').selectedIndex].text}; post appears ${$('align').options[$('align').selectedIndex].text}`;
+  for (const w of WHOOSHES) draw($('wwave-' + w.id), w);
+};
+for (const el of $('wctl').querySelectorAll('input, select')) { el.addEventListener('input', wOut); el.addEventListener('change', () => playWhoosh()); }
+$('align').addEventListener('change', wOut);
+markW(); wOut();
+
+/* ----------------------------------------------------------- the thread ---- */
+const PEOPLE = ['Kid Lantern', 'Mister Mosaic', 'The Third Koopa', 'Velvet Static', 'Lady Grudge', 'Captain Overclock'];
+const LINES = ['I was here first.', 'Respectfully, no.', 'This is the post of the year and I will not be taking questions.', 'Who keeps reacting to my avatar.', 'Bump.', 'The System told me to say this.'];
+let n = 0, held = 0;
+const addPost = (who, body, { mine = false, slide = true } = {}) => {
+  const el = document.createElement('div');
+  el.className = 'post' + (mine ? ' mine' : '') + (slide && !$('reduced').checked ? ' slide' : '');
+  el.innerHTML = `<div class="who">${who}<br><span class="note">#${++n}</span></div><div class="body"></div>`;
+  el.querySelector('.body').textContent = body;
+  $('posts').append(el);
+  $('page').scrollTop = $('page').scrollHeight;
+};
+/* A post that lands with its whoosh: the sound starts now and the post is drawn when `align` says. */
+const land = (who, body, mine) => {
+  const sounds = !$('reduced').checked || $('reducedSound').value === 'plays';
+  if (sounds) playWhoosh();
+  setTimeout(() => addPost(who, body, { mine }), sounds ? whooshLead() * 1000 : 0);
+};
+for (let i = 0; i < 3; i++) addPost(PEOPLE[i], LINES[i], { slide: false });
+$('latency').addEventListener('input', () => { $('latencyOut').textContent = $('latency').value + 'ms'; });
+$('composer').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const body = $('draft').value.trim();
+  if (!body) return;
+  if ($('pressClick').checked) void playFile('board-click', { group: 'board' });
+  $('send').disabled = true; $('refusal').textContent = '';
+  setTimeout(() => {
+    $('send').disabled = false;
+    if ($('refuseNext').checked) {
+      $('refuseNext').checked = false;
+      $('refusal').textContent = 'You are posting too fast. Wait a few seconds and send again.';
+      return;
+    }
+    land('Sunset Shimmer Jr.', body, true);
+    $('status').textContent = 'Reply posted';
+  }, Number($('latency').value));
+});
+const other = () => {
+  const who = PEOPLE[Math.floor(Math.random() * PEOPLE.length)], body = LINES[Math.floor(Math.random() * LINES.length)];
+  if ($('atFoot').checked) { land(who, body, false); return; }
+  held++;
+  waiting.push([who, body]);
+  $('newbar').textContent = held === 1 ? '1 new post' : `${held} new posts`;
+  $('newbar').style.display = 'block';
+};
+let waiting = [];
+const showWaiting = () => {
+  if ($('barSound').value === 'whoosh') playWhoosh();
+  for (const [who, body] of waiting) addPost(who, body, { slide: false });
+  waiting = []; held = 0; $('newbar').style.display = 'none';
+};
+$('newbar').addEventListener('click', showWaiting);
+$('newbar').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showWaiting(); } });
+$('other').addEventListener('click', other);
+$('burst').addEventListener('click', () => { other(); setTimeout(other, 140); setTimeout(other, 310); });
+
+window.__bench = { LINKS, WHOOSHES, renderWhoosh, file };
+</script>
+</body>
+</html>

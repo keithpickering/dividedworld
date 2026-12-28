@@ -98,6 +98,17 @@ describe('the query is written in place of the address', () => {
     expect(window.history.length).toBe(before);
   });
 
+  test.each(['Type', 'Rarity'])('a %s chip pressed after a search keeps the search, and a second press lets the chip go', async (group) => {
+    open('?q=card');
+    const chip = within(await screen.findByRole('group', { name: group })).getAllByRole('button')[0]!;
+    await userEvent.click(chip);
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect([...new URLSearchParams(window.location.search).keys()]).toHaveLength(2));
+    expect(new URLSearchParams(window.location.search).get('q')).toBe('card');
+    await userEvent.click(chip);
+    await waitFor(() => expect(window.location.search).toBe('?q=card'));
+  });
+
   test('a query that names a flavor the cards do not have is dropped, and the page shows every card', async () => {
     open('?flavor=nonsense&kind=nope');
     await screen.findByRole('list', { name: 'The cards' });
@@ -531,6 +542,29 @@ describe('where the browser has view timelines, the phone\'s row poses like the 
     expect(before.every((a) => a.cancel.mock.calls.length === 1)).toBe(true);
     expect(made.length).toBeGreaterThan(before.length);
     expect(made.slice(before.length).some((a) => (a.el as HTMLElement).dataset.kbIndex === '25')).toBe(true);
+  });
+});
+
+describe('signed out', () => {
+  const visit = (query = '') => renderIn(buildWorld(undefined, crowd), <CardBrowser />, { instance: crowd, cards: manyUi as never, packs: packsUi as never, path: `/guide/cards${query}` });
+
+  test('it is every card, with no sign-in prompt, and the title is the page\'s own', async () => {
+    document.title = 'Some other page - Test';
+    visit();
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(within(list()).getAllByRole('button')).toHaveLength(40);
+    expect(screen.queryByText(/The board is for players\./u)).toBeNull();
+    expect(document.title).toBe('Cards - Test');
+  });
+
+  test('On sale narrows by the machine, and a card opens with what it does and its price', async () => {
+    visit('?sale=1');
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(within(list()).getAllByRole('button')).toHaveLength(13);
+    await userEvent.click(screen.getByRole('button', { name: /^Card 03,/u }));
+    const dialog = await screen.findByRole('dialog', { name: 'Card 03' });
+    expect(dialog).toHaveTextContent('The words of Card 03.');
+    expect(dialog).toHaveTextContent('1.00');
   });
 });
 

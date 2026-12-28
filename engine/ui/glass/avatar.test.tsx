@@ -28,4 +28,12 @@ describe('Avatar', () => {
     expect(root(container)).toHaveAttribute('aria-hidden', 'true');
     expect(root(container)).toHaveClass('kb-avatar', 'mine');
   });
+  test('lazy fetches the picture near the screen and decodes it off the main thread; without it the picture says neither', () => {
+    const lazy = render(<Avatar src="a.webp" name="Toad" lazy />).container.querySelector('img')!;
+    expect(lazy).toHaveAttribute('loading', 'lazy');
+    expect(lazy).toHaveAttribute('decoding', 'async');
+    const plain = render(<Avatar src="a.webp" name="Toad" />).container.querySelector('img')!;
+    expect(plain).not.toHaveAttribute('loading');
+    expect(plain).not.toHaveAttribute('decoding');
+  });
 });

@@ -1,5 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, test } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { resetSound } from '../audio/sound.ts';
+import { boardClick } from '../audio/test-sound.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
+import { renderInWorld } from '../test-world.tsx';
+import { afterEach, describe, expect, test } from 'vitest';
 import { BbCode } from './render.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { RouterProvider } from '../router.tsx';
@@ -69,5 +74,19 @@ describe('a video in a post', () => {
     expect(describeViolations(await axeViolations(out()))).toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'Play File video' }));
     expect(describeViolations(await axeViolations(out()))).toBe('');
+  });
+});
+
+describe('the board\'s click', () => {
+  afterEach(() => resetSound());
+
+  test('Play starts the video without one', async () => {
+    const click = boardClick();
+    renderInWorld(<><BbCode text={`[youtube]${ID}[/youtube]`} /><BoardButton type="button">Control</BoardButton></>, click.world);
+    await userEvent.click(screen.getByRole('button', { name: /^Play/u }));
+    expect(document.querySelector('iframe')).not.toBeNull();
+    expect(await click.heard()).toBe(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Control' }));
+    expect(await click.heard()).toBe(1);
   });
 });

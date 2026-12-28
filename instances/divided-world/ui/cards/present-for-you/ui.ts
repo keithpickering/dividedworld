@@ -4,6 +4,8 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { presentLingers } from '../../present-for-you/memory.ts';
 import { ConfigForm as PresentConfigForm } from '../../present-for-you/ConfigForm.tsx';
 import presentCanvas from './art.webp?url';
+import presentCanvas324 from './art-324.webp?url';
+import presentCanvas648 from './art-648.webp?url';
 import presentMark from './mark.svg?url';
 import presentArt from './art.json';
 
@@ -19,7 +21,7 @@ const PresentEffect = lazy(() => import('../../present-for-you/Effect.tsx').then
  */
 export const ui: CardUi = {
   key: 'present-for-you',
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: presentCanvas, mark: presentMark, credit: presentArt.credit, tagline: "Shhh, it's a surprise!" },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: presentCanvas, canvasSet: [{ src: presentCanvas324, width: 324 }, { src: presentCanvas648, width: 648 }], mark: presentMark, credit: presentArt.credit, tagline: "Shhh, it's a surprise!" },
   summary: "Wraps a card or a piece of gear in a box on a post. Only the post's author can open it.",
   status: 'A present waiting',
   Effect: PresentEffect,

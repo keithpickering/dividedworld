@@ -36,7 +36,7 @@ describe('the Cues story', () => {
 
   test('a press plays its cue with the sound the map names', async () => {
     draw();
-    for (const name of ['btn.quiet', 'tab.major:3', 'pane.screen:snappy:left', 'dialog.open:still', 'react.land:calmPositive', 'toast']) {
+    for (const name of ['btn.quiet', 'tab.major:3', 'pane.screen:snappy:left', 'dialog.open:still', 'react.land:calmPositive', 'card.arm:salty', 'card.disarm', 'toast']) {
       await userEvent.click(document.querySelector(`[data-cue="${name}"]`)!);
       expect(heard(), name).toEqual([glassSounds.cues[name]]);
     }

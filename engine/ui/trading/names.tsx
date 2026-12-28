@@ -67,7 +67,7 @@ export function ItemArt({ of, width = ART_WIDTH.line }: { readonly of: Art; read
     return rules === undefined ? unknownFace(key, ui.cardBack) : faceOf(rules, ui.cards.find((u) => u.key === key), instance.settings, ui.copy.cardKinds);
   }, [of.kind, key, instance, ui]);
   const size = { '--kb-trade-art-w': `${width}px` } as CSSProperties;
-  if (of.kind === 'card' && face !== null) return <Postcard face={face} size="slot" className="kb-trade-art" style={{ '--kb-pc-w': `${width}px` } as CSSProperties} />;
+  if (of.kind === 'card' && face !== null) return <Postcard face={face} size="slot" className="kb-trade-art" width={width} />;
   if (of.kind === 'gear') {
     const art = ui.gear[key];
     const src = art?.views[art.default]?.art;

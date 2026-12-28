@@ -19,6 +19,7 @@ import { MomentEffects, PostEffects, WriteLateNote } from './Effects.tsx';
 import { createPlays } from './plays.ts';
 import { HELD_POSTS, POLL_FIRST, POLL_LAST, tailStore, TAILS_PER_READ } from './tails.ts';
 import type { CardUi, EffectProps, Written } from './types.ts';
+import { resolveWritten } from './written.ts';
 
 const base = { alignment: 'salty' as const, rarity: 'common' as const, playPrice: () => 0, validateConfig: (c: unknown) => ok(c) };
 const rule = (key: string, extra: Partial<CardRules> = {}): CardRules => ({ ...base, key, name: key, canApply: (t, e, _config, now) => landsOn({ key }, t, e, now), ...extra });
@@ -26,6 +27,7 @@ const wrote = rule('wrote', { stack: 3, validateState: (s) => ok(s), writes: { s
 const plain = rule('plain');
 const instance: Instance = { ...testInstance, cards: [wrote, plain] };
 
+const LATE_WORDS = /^This card's words are late/u;
 const words = (w: Written | undefined) => (w === undefined ? 'none' : 'text' in w ? w.text : 'waiting' in w ? '...' : 'failed');
 /* A writing effect: the words, then each play's tail after them (`data-kb-tail`), saying whether it was drawn still. */
 const tailing: CardUi = {
@@ -335,6 +337,31 @@ describe('a moment draws the tail of the version it landed on', () => {
   });
 });
 
+describe('a text for a version an admin has hidden is never drawn (#2515)', () => {
+  test('an edit whose own write failed falls back past the hidden version, to the text of the one before it', async () => {
+    const w = await edited();
+    w.fake.seed.text(w.play, w.p1, { text: 'first tail' }, { quiet: true });
+    w.fake.seed.text(w.play, w.e1, { text: 'secretword tail' }, { quiet: true });
+    w.fake.seed.text(w.play, w.e2, { failed: true }, { quiet: true });
+    w.fake.seed.hide(w.e1, 'hideUntilEdited');
+    await page(w, [w.p1]);
+    await waitFor(() => expect(tailsOf(w.p1).map((t) => t.textContent)).toEqual(['first tail']));
+  });
+
+  test('a moment of a play that landed on the hidden version draws no tail', async () => {
+    const w = await edited();
+    const play = w.fake.seed.card(w.mask, w.p1, 'wrote');
+    w.fake.seed.text(play, w.e2, { text: 'secretword tail' }, { quiet: true });
+    w.fake.seed.hide(w.e2, 'hideUntilEdited');
+    const read = vi.spyOn(w.fake, 'tails');
+    const moment = (await w.fake.playMoment(play))!;
+    renderIn(w.fake, <MomentEffects moment={moment} place="thread" nameOf={() => ''} onView={() => {}}><span>hidden</span></MomentEffects>, { cards: [tailing], instance });
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await nextTick();
+    expect(screen.queryByText('secretword tail')).toBeNull();
+  });
+});
+
 describe('a post nobody asked about is not read', () => {
   test('the store of an api is one, and watching a post with no play reads nothing', async () => {
     const tails = vi.fn(async () => [] as readonly Tail[]);
@@ -555,8 +582,32 @@ describe('History reads only where the post has a writing play', () => {
   });
 });
 
+describe('a tail that is still growing', () => {
+  test('each piece reads the post again and is drawn, and History reads it as no tail', async () => {
+    const w = seeded();
+    const a = w.fake.seed.card(w.mask, w.p1, 'wrote');
+    await page(w, [w.p1]);
+    expect(await screen.findByText('...')).toHaveAttribute('data-play', a);
+    act(() => { w.fake.seed.piece(a, w.p1, 'one two'); });
+    expect(await screen.findByText('one two')).toHaveAttribute('data-play', a);
+    act(() => { w.fake.seed.piece(a, w.p1, 'one two three'); });
+    expect(await screen.findByText('one two three')).toHaveAttribute('data-play', a);
+    expect(resolveWritten(await w.fake.tails([w.p1]), [w.p1], w.p1, 'version').size).toBe(0);
+  });
+
+  test('with the write job stopped, it is still late: the words so far are not the finished ones', async () => {
+    const w = seeded();
+    const play = w.fake.seed.card(w.mask, w.p1, 'wrote');
+    w.fake.seed.piece(play, w.p1, 'half of', { quiet: true });
+    w.fake.seed.job('kayfabb-write', { lastOkAt: new Date(w.fake.clock.now() - 3 * 3_600_000).toISOString() });
+    await page(w, [w.p1]);
+    expect(await screen.findByText('half of')).toBeInTheDocument();
+    expect(await screen.findByRole('note')).toHaveTextContent(LATE_WORDS);
+  });
+});
+
 describe('a play still waiting for its words, with the write job stopped', () => {
-  const LATE = /^This card's words are late: the job that writes them has not run since .+\. Nothing is lost, and it catches up as soon as the job runs again\. The admins can see this\.$/u;
+  const LATE = /^This card's words are late: the job that writes them has not run since .+\. Nothing is lost, and it catches up as soon as the job runs again\.$/u;
 
   test('says its words are late beside the post\'s effect (`WriteLateNote`), outside it; with the job running, or the words written, it says nothing', async () => {
     const running = seeded();

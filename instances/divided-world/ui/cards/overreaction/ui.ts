@@ -2,6 +2,8 @@
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { OverreactionForm } from '../../overreaction/ConfigForm.tsx';
 import overreactionCanvas from './art.webp?url';
+import overreactionCanvas324 from './art-324.webp?url';
+import overreactionCanvas648 from './art-648.webp?url';
 import overreactionMark from './mark.svg?url';
 import overreactionArt from './art.json';
 import { quadrantNames, quadrantOf } from '../words.ts';
@@ -9,7 +11,7 @@ import { addedWords } from './added.ts';
 
 export const ui: CardUi = {
   key: 'overreaction',
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: overreactionCanvas, mark: overreactionMark, credit: overreactionArt.credit, tagline: 'Bring your own emoji.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: overreactionCanvas, canvasSet: [{ src: overreactionCanvas324, width: 324 }, { src: overreactionCanvas648, width: 648 }], mark: overreactionMark, credit: overreactionArt.credit, tagline: 'Bring your own emoji.' },
   summary: "Adds a chosen emoji to a post's reactions, scored the way the card's player says.",
   status: addedWords,
   ConfigForm: OverreactionForm,

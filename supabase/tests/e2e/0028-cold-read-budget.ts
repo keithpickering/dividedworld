@@ -154,6 +154,8 @@ function makeFixture(): Fixture {
       perform set_config('cold.ids', jsonb_build_object('board', 'cold-${tag}', 'player', pl, 'other', ot, 'admin', ad, 'mine', c1, 'mate', c2, 'theirs', c3, 'persona', mod, 'thread', t, 'post', first_post)::text, false);
     end $fx$;
     select current_setting('cold.ids');`);
+  // log_page(timestamptz, integer) is granted to nobody yet (0690; the plan's Task 3 grants it), so this file's own database grants it, with the two it calls, to measure it as a player will call it.
+  sql('grant execute on function public.log_page(timestamptz, integer), public.log_keys(timestamptz, integer), public.log_reached(uuid[]) to authenticated;');
   return JSON.parse(out) as Fixture;
 }
 let made: Fixture | undefined;
@@ -334,7 +336,7 @@ type FixtureName = 'base' | 'plain' | 'full' | 'system' | 'cursor';
 /** Every fixture's ids, which a case's call and caller read. */
 interface Ids { base: Fixture; plain: Plain; full: Full; }
 /** One call of a screen function: the fixture it reads, the call, the account that makes it and its budget in megabytes to one decimal. */
-interface Case { fixture: FixtureName; call: (i: Ids) => string; as: (i: Ids) => string; mb: number; }
+interface Case { fixture: FixtureName; call: (i: Ids) => string; as: (i: Ids) => string; mb: number; form?: string }
 const player = (f: Fixture) => f.player;
 const admin = (f: Fixture) => f.admin;
 const reader = (f: Plain | Full) => f.reader;
@@ -351,9 +353,9 @@ const withCursor = (call: (f: Fixture) => string, as: (f: Fixture) => string, mb
 /** The cursor a search gave (a time, an Act's id), as a literal: a valid one is all search_cursor_ok needs to run its checks. */
 const CURSOR = `'{"at": "2100-01-01T00:00:00+00:00", "act": "00000000-0000-4000-8000-000000000001"}'::jsonb`;
 /** A case's key in the faults and the table: the function's name, and for a case not on the base fixture the fixture beside it, as `thread_page (plain)`. */
-export const caseKey = (name: string, c: { fixture: FixtureName }): string => (c.fixture === 'base' ? name : `${name} (${c.fixture})`);
+export const caseKey = (name: string, c: { fixture: FixtureName; form?: string }): string => `${name}${c.form ? `:${c.form}` : ''}${c.fixture === 'base' ? '' : ` (${c.fixture})`}`;
 /** The function a case's key names. */
-export const caseName = (key: string): string => key.replace(/ \((?:plain|full|system|cursor)\)$/u, '');
+export const caseName = (key: string): string => key.replace(/ \((?:plain|full|system|cursor)\)$/u, '').replace(/:[a-z]+$/u, '');
 
 /**
  * Each screen function, one real call or more that answers a document; a search read is called with a term and no filter, since the plan it keeps does not depend on the term.
@@ -403,26 +405,56 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full|s
  * The move band (0493_move_bands.sql, 2026-12-18) adds a step to thread_page (the moves its bands draw, and moves_now only when the page holds one). Its compiled body's context, `PL/pgSQL function:
  * thread_page`, then needs a second block, and an AllocSet's blocks double, so it holds 1024 kB where it held 512 kB (measured on a local Postgres 16, before and after): the step itself is about 0.05 MB and the
  * block is the rest. Measured by the workflow's sql job on its Postgres 17: thread_page 14.028 MB (14.4; 13.5), the plain case 13.308 (13.7; 12.8) and the full case 21.754 (22.1; 21.3).
+ * The rewind's picture (0510_rewind_moments.sql, 2026-12-23) puts two triggers on `acts`, and every read that opens the table holds them in its catalog cache: about 0.006 MB for each case (measured on a local Postgres 16, before and after).
+ * search_suggest stood that close under its budget: measured by the workflow's sql job on its Postgres 17, 3.002 MB (3.4; 3.0), with no statement of its own changed. thread_page's full case, whose rewind now reads a picture, keeps its budget.
+ * Loser Leaves Town's settlement (0513_duel_settled.sql, 2026-12-23) gives log_page a duels source and its bans the duel's columns, about 0.1 MB for each case (measured on a local Postgres 16, before and after): measured by the workflow's
+ * sql job on its Postgres 17, log_page 13.966 MB (14.3; 13.9). The plain case (12.675) and the full (15.331) are inside their budgets, which stay.
+ * An old Act answers to the player who made it (0519_who_answers.sql, 2026-12-23): log_page reads its saved effects from a view of their own, `my_effects_saved`, dated by the save, which adds about 0.026 MB for each case (measured on a local Postgres 16,
+ * before and after); the rest of the rise since 0513 came before it. Measured by the workflow's sql job on its Postgres 17: the full case a hair over 15.500 MB (15.9; 15.5), and the plain case 12.786 (13.1; 12.8), which stood 0.014 MB under its
+ * budget. The base case (14.071) is inside its budget, which stays.
+ * The Pound's placement (0545_adoption_files.sql, 2026-12-24) gives `acts` one more check on a payload, `acts_placement_payload`, and every read that opens the table holds it in its catalog cache: 0.008 MB for each case, and with that check
+ * alone dropped index_page's figure is what it was before 0545 (measured on a local Postgres 16, before and after). index_page stood that close under its budget: measured by the workflow's sql job on its Postgres 17, 6.304 MB (6.7; 6.3),
+ * with no statement of its own changed.
+ * The agency's indexes (0553_agency.sql, 2026-12-24): `characters` has two more, characters_one_agency and characters_name_compat, and every read that opens the table holds both in its catalog cache: 0.011 MB for each case, and with those two
+ * alone left out index_page's figure is what it was before 0553 to 0.001 MB (measured on a local Postgres 16, before and after). index_page's plain and full stood that close under their budget: measured by the workflow's sql job on its Postgres 17,
+ * 7.410 MB (7.8; 7.4), with no statement of its own changed.
+ * What the screens read of The Pound (0555_pound_reads.sql, 2026-12-24), each measured by the workflow's sql job on its Postgres 17 (run 51529806642): my_characters' three new columns add about 57 kB to the query tree
+ * `boot` keeps, which takes a second 1 MB block for it, so boot is 7.751 MB (8.1; 6.8), its plain case 7.892 (8.2; 7.0) and its full case 9.289 (9.6; 8.4), and my_characters_page is 3.955 (4.3; 4.0). log_page's two new
+ * steps add 0.1 MB: 14.227 (14.6; 14.3). season_page's in_pound adds 0.05: 2.715 (3.1; 2.7). thread_page's placements add 0.01, and its full case is 22.113 (22.5; 22.1). The placements and the log's two sources are planned
+ * only for a reader who may read their views, so the lift, which grants them, measures them. pound_page is new: 0.686 MB (1.0). queue_page, with no statement of its own changed, went a hair over 4.100 MB (4.5; 4.1): the
+ * foreign key of `pound_stays_open` puts two internal triggers on `characters`, and every read that opens that table holds them in its catalog cache, 256 bytes (measured on a local Postgres 17, statement by statement).
+ * The Pound opens (0575_pound_opens.sql, 2026-12-24): a player may now read `placements_public`, `my_letters` and `my_pound`, so log_page plans its two sources and the pages their placements. Measured locally on Postgres
+ * 17.12, with the views' grants out and then in: log_page from 14.365 to 15.027 MB (15.4; 14.6), its plain case 13.074 to 13.674 (14.0; 13.1) and its full case 15.828 to 16.420 (16.8; 15.9); thread_page 14.333 to 14.420
+ * (14.8; 14.4). The other pages that gain placements stay inside theirs (season_page 2.864, thread_page's plain 13.699 and full 22.354, my_characters_page 4.098), and so does pound_page, now called as a player: 0.758 (1.0).
+ * That local server reads about 0.14 MB over the workflow's sql job on the same code, which confirms these; results_page reads 0.703 on it with or without 0575, and keeps the budget the job holds it to.
+ * The read by pages (0690_log_page_newest.sql, 2026-12-28): `log_page:pages`, measured on a local Postgres 17.12 with its budgets at 0 (the red run), 8.093 MB, its plain case 6.415 (today's read: 13.684) and its full case 13.838.
+ * A step is planned only where the page holds a line of it.
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
+/** A case of a second form of a function that has two under one name: log_page's read by pages (0690), beside today's until the plan's Task 4 drops that one. */
+const pages = (c: Case): Case => ({ ...c, form: 'pages' });
+
 export const BUDGETS: Record<string, Case[]> = {
   alerts_page: [budget(() => 'public.alerts_page(null)', player, 5.2), onPlain(() => 'public.alerts_page(null)', reader, 4.5), onFull(() => 'public.alerts_page(null)', reader, 8.8)],
   board_page: [budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 8.0), onPlain((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 7.5), onFull((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 9.0), onSystem(() => `public.board_page('the-system', 1, array[]::text[])`, reader, 5.1)],
-  boot: [budget(() => 'public.boot()', player, 6.8), onPlain(() => 'public.boot()', (f) => f.newcomer, 7.0), onFull(() => 'public.boot()', reader, 8.4)],
+  boot: [budget(() => 'public.boot()', player, 8.1), onPlain(() => 'public.boot()', (f) => f.newcomer, 8.2), onFull(() => 'public.boot()', reader, 9.6)],
   drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
-  index_page: [budget(() => 'public.index_page()', player, 6.3), onPlain(() => 'public.index_page()', reader, 7.4), onFull(() => 'public.index_page()', reader, 7.4)],
-  log_page: [budget(() => 'public.log_page(null)', player, 13.9), onPlain(() => 'public.log_page(null)', reader, 12.8), onFull(() => 'public.log_page(null)', reader, 15.5)],
-  my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.0)],
+  index_page: [budget(() => 'public.index_page()', player, 6.7), onPlain(() => 'public.index_page()', reader, 7.8), onFull(() => 'public.index_page()', reader, 7.8)],
+  log_page: [budget(() => 'public.log_page(null)', player, 15.4), onPlain(() => 'public.log_page(null)', reader, 14.0), onFull(() => 'public.log_page(null)', reader, 16.8),
+    pages(budget(() => 'public.log_page(null, 200)', player, 8.4)), pages(onPlain(() => 'public.log_page(null, 200)', reader, 6.8)), pages(onFull(() => 'public.log_page(null, 200)', reader, 14.2))],
+  my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.3)],
+  // pound_page (0555): an empty Pound, its one statement planned whole.
+  pound_page: [budget(() => 'public.pound_page()', player, 1.0)],
   profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.4), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.3), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 7.5)],
-  queue_page: [budget(() => 'public.queue_page()', admin, 4.1)],
+  queue_page: [budget(() => 'public.queue_page()', admin, 4.5)],
   record_page: [budget((f) => `public.record_page('${f.mine}', 'post', 1)`, player, 6.4)],
   results_page: [budget(() => 'public.results_page(1, 1)', player, 0.7)],
   search_posts: [budget(() => `public.search_posts('post', null, null, null, null, false, null, null, 5)`, player, 6.4), withCursor(() => `public.search_posts('post', null, null, null, null, false, 'newest', ${CURSOR}, 5)`, player, 6.6)],
-  search_suggest: [budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.0)],
+  search_suggest: [budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.4)],
   search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.7), onFull((f) => `public.search_threads('cold', '${f.mine}', null, null, null, false, null, null, 5)`, reader, 9.1), withCursor(() => `public.search_threads('cold', null, null, null, null, false, 'newest', ${CURSOR}, 5)`, player, 6.9)],
-  season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 2.7)],
-  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 14.4), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 13.7), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 22.1)],
+  season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 3.1)],
+  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 14.8), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 13.7), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 22.5)],
   updates_page: [budget(() => 'public.updates_page(null, null, null)', player, 2.1)],
   // trading_page (0485): the open tab, no can_fill, an empty list. Measured by the workflow's sql job on its Postgres 17 (2026-12-11): 0.745 MB, so 1.1.
   trading_page: [budget(() => `public.trading_page('open', null, false, null)`, player, 1.1)],
@@ -574,6 +606,9 @@ test('every plain and full case answers a document, and the full ones hold what 
   const logRows = (fx: FixtureName) => Object.entries((doc('log_page', fx).sources ?? {}) as Record<string, unknown>).filter(([, v]) => holds(v)).map(([k]) => k);
   assert.ok(logRows('full').length > 0, 'log_page (full) holds no row');
   assert.deepEqual(logRows('plain'), [], 'log_page (plain) holds rows');
+  const pageRows = (fx: FixtureName) => { const c = BUDGETS.log_page!.find((x) => x.form === 'pages' && x.fixture === fx)!; return Object.entries((answer(c.call(ids), c.as(ids)).sources ?? {}) as Record<string, unknown>).filter(([, v]) => holds(v)).map(([k]) => k); };
+  assert.ok(pageRows('full').length > 0, 'log_page:pages (full) holds no row');
+  assert.deepEqual(pageRows('plain'), [], 'log_page:pages (plain) holds rows');
   // The cases the helper check needs (the system board's page, a search with a cursor) answer a document, not a refusal, and the board's holds the system board.
   const sys = doc('board_page', 'system');
   assert.ok(Object.keys(sys).length > 0, 'board_page (system) answered an empty document');
@@ -673,9 +708,11 @@ test('budgetFaults names a case with its fixture, takes a function with one case
   assert.equal(caseKey('a_page', { fixture: 'full' }), 'a_page (full)');
   assert.equal(caseName('a_page (plain)'), 'a_page');
   assert.equal(caseName('a_page'), 'a_page');
+  assert.equal(caseKey('a_page', { fixture: 'full', form: 'pages' }), 'a_page:pages (full)');
+  assert.equal(caseName('a_page:pages (full)'), 'a_page');
   // The seven pages the design stages have the plain and the full case, beside the base one; each is on its own fixture, and no function is without a base case.
   for (const n of ['thread_page', 'board_page', 'log_page', 'boot', 'profile_page', 'alerts_page', 'index_page']) {
-    assert.deepEqual(BUDGETS[n]!.map((c) => c.fixture).filter((x) => x === 'base' || x === 'plain' || x === 'full'), ['base', 'plain', 'full'], `${n} has a base, a plain and a full case`);
+    assert.deepEqual(BUDGETS[n]!.filter((c) => !c.form).map((c) => c.fixture).filter((x) => x === 'base' || x === 'plain' || x === 'full'), ['base', 'plain', 'full'], `${n} has a base, a plain and a full case`);
   }
   for (const [n, cs] of Object.entries(BUDGETS)) assert.ok(cs.some((c) => c.fixture === 'base'), `${n} has no case on the base fixture`);
 });

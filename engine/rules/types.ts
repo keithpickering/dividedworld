@@ -19,7 +19,7 @@ import type { HintSettings } from './hints.ts';
 import type { AlertKind } from './alerts.ts';
 import type { PhaseName, PhaseOverrides, PhaseSettings } from '../system/phases.ts';
 import type { Condition, Due } from '../system/conditions.ts';
-import type { PoolTrigger, PostingOffice } from '../system/pool.ts';
+import type { PostingOffice, SettingTrigger } from '../system/pool.ts';
 import type { PronounSet } from './pronouns.ts';
 import type { Calendar } from '../system/calendar.ts';
 
@@ -78,8 +78,16 @@ export interface PoolSettings {
   readonly notesRead: number;
   /** How many of a thread's newest public posts a pool persona is shown when it writes in it (`chatter`), each cut to `digestExcerptChars`. */
   readonly chatterThreadPosts: number;
-  /** Each trigger's strength: a candidate's score is its trigger's strength times its persona's priority. A whole number, at least 1. */
-  readonly strengths: Readonly<Record<PoolTrigger, number>>;
+  /**
+   * Each trigger's strength: a candidate's score is its trigger's strength times its persona's priority. A whole number, at least 1. `mentioned` and `chain` may be left
+   * out (the staff mentions design, section 5; the staff loop's design, section 3): the engine's `MENTIONED_STRENGTH` and `CHAIN_STRENGTH` stand for them.
+   */
+  readonly strengths: Readonly<Record<SettingTrigger, number>> & { readonly mentioned?: number; readonly chain?: number };
+  /**
+   * The back-off (the staff loop's design, section 1): a persona's reason to quote a post that sits on `d` staff posts in a row is kept with odds `keep` to the
+   * power `d` (`keepOdds`). `keep` is above 0 and at most 1; 1 backs nothing off.
+   */
+  readonly backoff: { readonly keep: number };
   /**
    * A persona's visits (the chattier staff design): the defaults a persona without `habits` takes. `perDay` visits a day (a whole number, 0 to 8), each
    * lasting a whole number of minutes from `minutes.least` to `minutes.most` (10 to 180), inside the waking span, whole UTC hours 0 to 23 that wrap
@@ -180,6 +188,8 @@ export interface ApologySettings {
   readonly apologyJudgeBatch: number;
   /** The most words of a ruling on an apology; a longer one is trimmed, and the trim recorded. A whole number, at least 1. */
   readonly apologyRulingMaxWords: number;
+  /** The hours an apology waits for a ruling before the tick hands it back. A whole number, 1 to 720; 48 when left out. */
+  readonly apologyStaleHours?: number;
 }
 
 /**
@@ -372,12 +382,24 @@ export interface Settings {
    */
   readonly oldVoicePromptFloor: number;
   /**
-   * A tail under this share of the tokens the play bought is topped up: the next call continues it (docs/plans/2026-11-13-you-were-saying-voice-design.md §3).
-   * A number from 0 to 1; 0 never tops up. A starting point.
+   * A call that comes back under this share of the tokens it asked for was ended by the voice: it had begun a new post, so the next call opens a new
+   * paragraph (docs/plans/2026-12-24-old-voice-pieces-design.md §3.6). A call that used its length is carried straight on from. A tail
+   * that holds this share of the length bought is finished, so a lower share also makes shorter tails. A number from 0 to 1; 0 never reads a call as
+   * ended, and finishes a tail at its first piece. A starting point.
    */
   readonly cardWriteFullShare: number;
-  /** The most calls after the first, each continuing a tail that came back short: a whole number from 0 to 5, and 0 makes one call. A starting point. */
+  /** The most times a tail goes on in a new paragraph after the voice ended a call: a whole number from 0 to 5, and 0 ends the tail there. A starting point. */
   readonly cardWriteTopUps: number;
+  /**
+   * The tokens one call of a card that writes asks for, so its words land in pieces: a whole number from 16 to 256. Optional; read through
+   * writePiecesOf, which gives the default where it is left out. A starting point.
+   */
+  readonly cardWritePieceTokens?: number;
+  /**
+   * The seconds a tail may go with no new words before it ends, counted from when the writer first takes the cast up and again from each piece:
+   * one with words keeps them, one with none is refunded. A whole number from 60 to 3600. Optional; read through writePiecesOf. A starting point.
+   */
+  readonly cardWriteQuietSeconds?: number;
   /** The pronouns a staff character has when its persona file names none, and the ones a new character starts with. */
   readonly pronouns: PronounSet;
   /** When the Boss's meeting runs, as a five-field cron expression in UTC: daily by default, an hour after the settlement so the digest holds the newest standings. */
@@ -441,6 +463,16 @@ export interface Settings {
    * for, how a day's pick is made, and the numbers the pool's other readers share (notes, cards, priority). A starting point each.
    */
   readonly pool: PoolSettings;
+  /**
+   * The Door's numbers (the one-account plan, Task 3), read through doorOf: the header a proxy sets the caller's address in (null for none), how many
+   * asks for a code from one IP (perIp) and for one address from one IP (perAddress), an hour, how many seconds a sign-in must wait, and whether throwaway addresses are refused. Optional; the default where left out.
+   */
+  readonly door?: { readonly ipHeader: string | null; readonly perIp: number; readonly perAddress: number; readonly minSeconds: number; readonly throwaway: boolean };
+  /**
+   * The link signals' numbers (the one-account plan, Task 3), read through linkSignalsOf: the votes a link needs, its days, the share of them that must agree,
+   * and the days a network is counted over. Optional; the default where left out.
+   */
+  readonly linkSignals?: { readonly votes: number; readonly days: number; readonly share: number; readonly networkDays: number };
   /** The Mod Bots' numbers: allowances, rule lengths, visits, patrols, reports, appeals, tails and the targeting cap. */
   readonly modBots: ModBotSettings;
   /** The warn bar and the ban ladder: points by band, how long they last, and how long each ban in a season runs. */
@@ -500,6 +532,52 @@ export interface Settings {
   readonly cosmetics: CosmeticsSettings;
   /** The Trading Post's numbers: how long an offer stays open, how many one account holds open, and how large an offer may be. */
   readonly trading: TradingSettings;
+  /** The Pound's numbers: what a letter costs, how long a file takes letters and waits for its ruling, and how many letters and rulings there are. */
+  readonly pound: PoundSettings;
+  /** The Pound's two waits (`docs/plans/2026-12-23-pound-waits-design.md`). Left out, there are none. */
+  readonly poundWaits?: PoundWaits;
+  /** The numbers the Aura multiplier is set by (`docs/plans/2026-12-27-aura-multiplier-design.md`). Left out, none is set. */
+  readonly auraMultiplier?: AuraMultiplier;
+}
+
+/**
+ * `Settings.auraMultiplier` (`docs/plans/2026-12-27-aura-multiplier-design.md`): how many times over a window's Aura counts, set from how many
+ * reactions the last days' posts drew. All five are given.
+ */
+export interface AuraMultiplier {
+  /** The average reactions a post at which the multiplier is 1, above 0 and at most 100. A fraction is taken. */
+  readonly reactionsPerPost: number;
+  /** How many days are averaged, a whole number from 1 to 90. */
+  readonly days: number;
+  /** How many posts at that average are mixed in, so that a few posts move it little. A whole number from 1 to 1000. */
+  readonly typicalPosts: number;
+  /** The least the multiplier may be, a multiple of 0.05 from 0.05 to 1. */
+  readonly least: number;
+  /** The most the multiplier may be, a multiple of 0.05 from 1 to 10. */
+  readonly most: number;
+}
+
+/**
+ * `Settings.poundWaits`: how long the Pound holds a character before its player can take it back, and how long after it comes out before it can go in again. A wait
+ * left out is none. Each is in hours, days or weeks and at most 60 days long.
+ */
+export interface PoundWaits {
+  readonly takeBack?: Span;
+  readonly giveUp?: Span;
+}
+
+/** `Settings.pound` (the Pound design, `docs/plans/2026-12-21-the-pound-design.md`). Each a whole number. */
+export interface PoundSettings {
+  /** What one letter costs, 1 to 10000. */
+  readonly letterPrice: Hundredths;
+  /** How long a file takes letters, from its first, before it closes to be ruled on, in hours, 1 to 720. */
+  readonly fileHours: number;
+  /** How long after it closes a file not ruled on is given up: every letter's price comes back and the character waits again. Hours, 1 to 720. */
+  readonly staleHours: number;
+  /** The most letters one file holds, 2 to 20. */
+  readonly lettersMost: number;
+  /** The most files the agency rules on in a day, 0 to 1000. */
+  readonly rulingsPerDay: number;
 }
 
 /** `Settings.trading` (the Trading Post design, `docs/plans/2026-11-21-trading-post-design.md`). Each a whole number. */
@@ -633,7 +711,12 @@ export interface InputReaction {
 /** A character, its player (private), and the classes it has held, oldest first. */
 export interface InputCharacter {
   readonly id: string;
+  /** Who holds it at the window's end, who is paid what it earns; while it waits in the Pound, the player who gave it up. */
   readonly player: string;
+  /** Earlier holders, oldest first, each until the instant the next one's hold began. Absent: none. */
+  readonly before?: readonly { readonly player: string; readonly until: number }[];
+  /** When it was in the Pound, oldest first, each from the instant it went until the instant it came out; `to` null while it still is. Absent: never. */
+  readonly away?: readonly { readonly from: number; readonly to: number | null }[];
   readonly classes: readonly { readonly class: string; readonly from: number }[];
   /** The times of the character's reveals (its `unmask` Acts) before the window's end, oldest first. */
   readonly reveals?: readonly number[];
@@ -680,9 +763,19 @@ export interface SettlementInput {
     readonly act: string;
     readonly weight: number;
     readonly shares: Readonly<Record<Quadrant, number>>;
-    /** The net crowd floor in hundredths paid so far on the vote, by quadrant (absent: none), so a take-back is never more than was paid. */
+    /** The net crowd floor in hundredths really paid so far on the vote (each window's multiplier included), by quadrant (absent: none), so a take-back is never more than was paid. */
     readonly floored?: Readonly<Partial<Record<Quadrant, number>>>;
   }[];
+  /** What this window counts by. Absent: 1. */
+  readonly multiplier?: number;
+  /** The earlier settled windows that counted at anything but 1, oldest first and apart, in epoch milliseconds. Absent: none. */
+  readonly multipliers?: readonly { readonly from: number; readonly to: number; readonly multiplier: number }[];
+  /**
+   * The spans before this window that no window settled, oldest first and apart: before the first (`from` null), and between two seasons. A reaction
+   * left in one was paid by no window until the next that settled its vote. Absent: read as if every
+   * earlier time was settled. An estimate's input leaves it out: with no shared vote nothing reads it.
+   */
+  readonly unsettled?: readonly { readonly from: number | null; readonly to: number }[];
 }
 
 /* ------------------------------------------------------ what a class's rules are given ---- */
@@ -700,7 +793,9 @@ export interface ReceivedReaction {
   /**
    * What this window pays of the reacting player's one vote on the Act, in this quadrant, times
    * its halving: the difference from what earlier windows paid, so a vote that moved from this
-   * quadrant to another is negative here (engine/rules/votes.ts's payVotes).
+   * quadrant to another is negative here (engine/rules/votes.ts's payVotes). A vote an earlier
+   * window paid is also times its own multiplier over this window's, so the settlement's one
+   * multiplication pays it at its own.
    */
   readonly votes: number;
 }
@@ -741,8 +836,11 @@ export interface HeldVote {
 /**
  * One other player's vote on an Act as it stood: its weight times each quadrant's share. It names no player, and a
  * player with no vote there is not in a list of them.
+ *
+ * `ratio` is the vote's own multiplier over the window's (absent: 1). The quadrant numbers are already times it, so
+ * dividing by it gives the vote's size.
  */
-export type Standing = Readonly<Record<Quadrant, number>>;
+export type Standing = Readonly<Record<Quadrant, number>> & { readonly ratio?: number };
 
 /** One of a character's Acts a vote moved on in the window, and the votes on it at the window's start and at its end. */
 export interface ActStanding {
@@ -834,7 +932,7 @@ export interface SparkedDebate {
   readonly standing: { readonly before: readonly Standing[]; readonly now: readonly Standing[] };
   /** The largest share of a cushion play that has been up on the post or on its character at any time since the post was made; 0 with none. */
   readonly cushioned: number;
-  /** What earlier windows' tallied earnings (`Earning.tally`) summed to on this post, by reason; `{}` with none. */
+  /** What earlier windows' tallied earnings (`Earning.tally`) summed to on this post, by reason, in the hundredths really paid; `{}` with none. */
   readonly paid: Readonly<Record<string, number>>;
   /** True in the one stretch this debate is placed in: the one its latest member, or its latest moved vote, falls in. Every spark is handed to every stretch of the window. */
   readonly placed: boolean;
@@ -859,11 +957,13 @@ export interface ClassInput {
   readonly standings: readonly ActStanding[];
   /** Every one of the character's posts whose debate a post reached in the window, or on which a vote moved with a tally or a debate still followed, each with its debate, in every stretch; `placed` says which stretch it falls in. */
   readonly debates: readonly SparkedDebate[];
+  /** What the window counts by, where that is not 1. The settlement multiplies every earning by it, so a rule needs it only to work in the hundredths really paid. */
+  readonly multiplier?: number;
 }
 
 /**
- * One thing a class's rules paid or charged. `amount` is in hundredths and may be fractional;
- * the settlement sums and rounds. `reason` is the class's own key for the rule: dot-separated
+ * One thing a class's rules paid or charged. `amount` is in hundredths of a window that counts
+ * at 1 and may be fractional; the settlement sums, multiplies by the window's multiplier and rounds. `reason` is the class's own key for the rule: dot-separated
  * words, each starting lowercase (`face.cheered`), as the ledger stores it.
  */
 export interface Earning {
@@ -936,6 +1036,8 @@ export interface ClassRules {
 export interface Copy {
   /** The title of a season's Roster Report thread, with `{season}` where the season's number goes (the season's thread, `seasons.turns_thread`). */
   readonly rosterThreadTitle: string;
+  /** The title of a season's Pound thread, with `{season}` (`seasons.pound_thread`); the season's first give-up opens it (0540). Needed once the Pound is open. */
+  readonly poundThreadTitle?: string;
   /** The title of a season's Staff Meetings thread, with `{season}` (`seasons.meetings_thread`). Where it is left out, the minutes are not posted (0439). */
   readonly meetingsThreadTitle?: string;
   /** The title of a season's Banlist thread in the staff announcements, with `{season}`; the season's first ban entry opens it. Comes with `banlistEntry`, or neither. */
@@ -945,6 +1047,14 @@ export interface Copy {
    * `{post}` (the post's link target, once, inside a `[url=…]`). A persona's own line goes under it. Comes with `banlistThreadTitle`, or neither.
    */
   readonly banlistEntry?: string;
+  /**
+   * The code line of the Banlist entry of a ban a card's match laid, for the side that lost it: `{character}` (the banned character's name), `{days}`, `{card}` (the card's name), `{against}` (the other side's name),
+   * `{amount}` and `{againstAmount}` (what each settled at, as Aura with two decimals) and `{post}` (the post the card was played from, once, inside a `[url=…]`). Needed, with `banlistDuelTied`, where the instance
+   * has a Banlist and a card with a `duel`. A persona's own line goes under it.
+   */
+  readonly banlistDuelLost?: string;
+  /** The same line for a match that ended in a tie, which bans both sides; the same tokens. */
+  readonly banlistDuelTied?: string;
 }
 
 /**
@@ -1067,6 +1177,14 @@ export interface Persona extends StaffSeed {
   readonly selfPrompt: string;
   /** A line it adds in that office only. */
   readonly officeLines?: Readonly<Partial<Record<PostingOffice, string>>>;
+  /** How long it writes: `usual` in words, for its prompt; `most`, the most characters of a reply. Left out, it keeps the engine's bound (staff voices design, section 3). */
+  readonly length?: { readonly usual: string; readonly most: number };
+  /**
+   * How it writes about what it did itself: a move's line, how its own move ended, its minutes, announcements and descriptions, its arrival, its farewell and its line on its
+   * season. The engine sets these words in its own frame (`announcingText`) and adds them only to the calls that may write such words. Some of those also answer or judge a player (a
+   * filing with a move to spend, a turn that may rule on a request), and the frame says that part keeps the usual way. Left out, those prompts say nothing of it. At most `ANNOUNCING_MOST` characters.
+   */
+  readonly announcing?: string;
   /** What it is into on its first day. */
   readonly startingHobby: string;
   /** A line of temperament, for an admin reading the roster and for the meeting to be told. */
@@ -1115,8 +1233,22 @@ export interface Persona extends StaffSeed {
   readonly concessions: readonly string[];
 }
 
-/** Who does a duty: the season's Boss, the bot on the board's beat, the bot that filed, or a staff member by key. */
-export type DutyAssignee = 'boss' | 'beat' | 'filer' | (string & {});
+/** Who does a duty: the season's Boss, the bot on the board's beat, the bot that filed, or a staff member by key; `agency` (`SystemContent.agency`) does `adoption` alone. */
+export type DutyAssignee = 'boss' | 'beat' | 'filer' | 'agency' | (string & {});
+
+/** The agency that places characters given up: a staff character with the one duty `adoption` and no office, so `selfPrompt` is the whole of who it is (the Pound design). */
+export interface Agency {
+  readonly key: string;
+  readonly name: string;
+  readonly tagline: string;
+  readonly selfPrompt: string;
+}
+
+/** The stock lines under a ruling, for when the model's line cannot stand (engine/system/adoption.ts): one for a placement, one for none. */
+export interface AdoptionLines {
+  readonly placed: string;
+  readonly nobody: string;
+}
 
 /** A feed an instance lets The System read for outside material: plain code fetches it; no model searches the web. */
 export interface FeedSource {
@@ -1155,7 +1287,16 @@ export interface SystemContent {
   readonly rosterStockHeading: string;
   /** The roster keys on staff when the instance is seeded (never the first Boss). */
   readonly firstStaff: readonly string[];
+  /**
+   * The roster keys seated as members when the instance is seeded (staff loop design, section 4): each has no office until the seed gives it one (cause `seed`) and debuts. Never the first Boss, never also in
+   * `firstStaff`, no key twice. A persona in neither list waits.
+   */
+  readonly firstMembers?: readonly string[];
   readonly duties: Readonly<Record<Duty, DutyAssignee>>;
+  /** Who rules on the letters where `duties.adoption` is `agency`. Not in the roster, and its key is no roster key. */
+  readonly agency?: Agency;
+  /** The instance's stock lines under a ruling; the engine's own (`ADOPTION_LINES`) where it gives none. */
+  readonly adoptionLines?: AdoptionLines;
   readonly stockLines: StockLines;
   readonly feeds: readonly FeedSource[];
   /** Subjects never amplified (politics, real tragedies); a starting list admins edit. */
@@ -1165,6 +1306,11 @@ export interface SystemContent {
    * starting list admins edit. An entry may be several words.
    */
   readonly scrubWords: readonly string[];
+  /**
+   * The line a pitched thread's opening post ends with, `{url}` standing for the headline's link (docs/plans/2026-12-21-pitch-source-links-design.md,
+   * section 1). One line of at most 80 characters, holding `{url}` once and no other `{...}` token; an instance that gives none gets no line.
+   */
+  readonly pitchSourceLine?: string;
   /** Material the community likes, a starting list The System learns more of. */
   readonly wheelhouse: readonly string[];
   /** Problems with a board name The System proposes; empty when it is in style. */

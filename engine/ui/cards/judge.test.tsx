@@ -418,6 +418,23 @@ describe('reachable, a link by two judgments (Tab and a screen reader by `isCove
     expect(b!.hasAttribute('data-kb-covered')).toBe(true);
   });
 
+  test('`reselect` leaves alone a link that is open, a control hidden with no words of its own to hide, and one the page has since put over the ink', () => {
+    boxes();
+    const root = mount('<a href="/x">link words</a><button type="button" aria-label="Look"><img alt=""></button><span><a href="/y">other</a></span>');
+    const [hidden, over] = [...root.querySelectorAll('a')];
+    const button = root.querySelector('button')!;
+    button.getBoundingClientRect = () => new DOMRect(0, 0, 20, 20);
+    reachable(root, yes, no);
+    expect(button.getAttribute('tabindex')).toBe('-1');
+    over!.parentElement!.setAttribute('data-kb-over-ink', '');
+    root.insertAdjacentHTML('beforeend', '<a href="/z">open words</a>');
+    const open = root.lastElementChild!;
+    const before = [button, over!, open].map((el) => el.outerHTML);
+    reselect(root, yes);
+    expect(hidden!.hasAttribute('data-kb-covered')).toBe(true);
+    expect([button, over!, open].map((el) => el.outerHTML)).toEqual(before);
+  });
+
   test('`reselect` judges only the selection side again, on links already hidden', () => {
     boxes();
     const root = mount('<a href="/x">link words</a><a href="/y">other</a>');
@@ -527,5 +544,49 @@ describe('holding only what a selection lies on', () => {
     window.getSelection()!.removeAllRanges();
     expect(selectionTouches(piece, window.getSelection(), true)).toBe(false);
     expect(selectionTouches(piece, null, true)).toBe(false);
+  });
+});
+
+/*
+ * A fold turns a post's row as it swings open (thread/fold.tsx), and that is when the post first has a size, so it is judged then and not again at the swing's end (#2437). Here a word's box is where the row's turn puts it: at its
+ * place with the row laid flat, and all of them at x 0 while it is turned. The cover reads its own place the same way, as a card's does.
+ */
+describe('a row a fold is turning', () => {
+  const TURN = 'rotateX(-86deg)';
+  const inRow = (html: string) => {
+    const row = mount(`<div data-kb-post-row style="transform: ${TURN}"><div id="words">${html}</div></div>`).querySelector<HTMLElement>('[data-kb-post-row]')!;
+    const root = row.querySelector<HTMLElement>('#words')!;
+    const words = (root.textContent ?? '').trim().split(/\s+/);
+    const had = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+    const flat = () => row.style.transform === 'none';
+    const box = (at: number) => { const left = flat() ? at * WIDTH : 0; return { left, right: left + WIDTH, top: 0, bottom: 10, width: WIDTH, height: 10, x: left, y: 0, toJSON: () => ({}) }; };
+    Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value(this: Range) { return [box(words.indexOf(this.toString()))]; } });
+    restore = () => { if (had) Object.defineProperty(Range.prototype, 'getClientRects', had); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects; };
+    /* Over the second word: x 100 to 200 with the row flat, and somewhere else while it is turned. */
+    const second = (x: number) => { const from = flat() ? WIDTH : -WIDTH; return x >= from && x < from + WIDTH; };
+    return { row, root, box, second };
+  };
+
+  test('the words are judged where they lie with the row flat, by the cover as it lies then, and the row keeps its turn', () => {
+    const { row, root, second } = inRow('<span data-kb-at="0">one two three</span>');
+    expect(judgeWords(root, 'data-kb-at', second)).toEqual([[4, 7]]);
+    expect(row.style.transform).toBe(TURN);
+  });
+
+  test('a link and a button are in or out of the Tab order as they lie with the row flat', () => {
+    const { row, root, box, second } = inRow('<a href="#a">one</a> <a href="#b">two</a> <button></button>');
+    const [open, shut] = [...root.querySelectorAll('a')];
+    root.querySelector('button')!.getBoundingClientRect = () => box(1) as DOMRect;
+    expect(reachable(root, second)).toEqual([shut, root.querySelector('button')]);
+    expect(open!.hasAttribute('tabindex')).toBe(false);
+    expect(row.style.transform).toBe(TURN);
+  });
+
+  test('a hidden link\'s side of a selection is judged again as it lies with the row flat', () => {
+    const { row, root, second } = inRow('<a href="#a">one</a> <a href="#b">two</a>');
+    reachable(root, () => true, () => false);
+    reselect(root, second);
+    expect([...root.querySelectorAll('a')].map((a) => a.hasAttribute('data-kb-covered'))).toEqual([false, true]);
+    expect(row.style.transform).toBe(TURN);
   });
 });

@@ -14,8 +14,10 @@
  * upstream that may have committed before its answer broke) or a 504 may each follow a write
  * that committed and an answer lost on the way back:
  * those are retried only for a read, or a write that finds its own earlier effect
- * (apply_settlement's already-settled window). A post or a purchase is not repeated on a guess;
- * its failure is thrown, and the player decides whether to try again.
+ * (apply_settlement's already-settled window, a press's claim). A write with neither is not repeated on
+ * a guess; its failure is thrown, and the player decides whether to try again. A database error that
+ * answers a repeat speaks for that try alone, so it says whether an earlier one may have run
+ * (`DatabaseError.mayHaveRunBefore`).
  */
 
 export class TransportError extends Error {
@@ -34,6 +36,8 @@ export class DatabaseError extends Error {
   readonly reason: string;
   /** The hint the SQL function raised with, if any: what marks a refusal meant for a player. */
   readonly hint: string;
+  /** An earlier try of the same call was sent and its answer lost, so it may have committed whatever this one was told. */
+  mayHaveRunBefore = false;
   constructor(message: string, code: string, status: number, reason = message, hint = '') {
     super(message);
     this.code = code;
@@ -107,6 +111,7 @@ export function postgrest(options: PostgrestOptions): Db {
     async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
       const seen: string[] = [];
       let maybe = false;
+      const told = (e: DatabaseError): DatabaseError => { e.mayHaveRunBefore = maybe; return e; };
       for (let attempt = 1; attempt <= attempts; attempt++) {
         if (attempt > 1) await sleep(250 * 2 ** (attempt - 2));
         let response: Response;
@@ -134,12 +139,12 @@ export function postgrest(options: PostgrestOptions): Db {
         let body: unknown = null;
         try { body = text ? JSON.parse(text) : null; } catch {
           // Not PostgREST's JSON (a proxy's page): an error with the status, or a reply nothing can read.
-          if (!response.ok) throw new UnreadableAnswer(`${fn}: HTTP ${response.status} ${text.slice(0, 200)}`, '', response.status);
-          throw new UnreadableAnswer(`${fn}: an answer that is not JSON`, '', response.status);
+          if (!response.ok) throw told(new UnreadableAnswer(`${fn}: HTTP ${response.status} ${text.slice(0, 200)}`, '', response.status));
+          throw told(new UnreadableAnswer(`${fn}: an answer that is not JSON`, '', response.status));
         }
         if (!response.ok) {
           const b = (body ?? {}) as { code?: string; message?: string; details?: string; hint?: string };
-          throw new DatabaseError(`${fn}: ${b.message ?? `HTTP ${response.status}`}${b.details ? ` (${b.details})` : ''}`, b.code ?? '', response.status, b.message ?? `HTTP ${response.status}`, b.hint ?? '');
+          throw told(new DatabaseError(`${fn}: ${b.message ?? `HTTP ${response.status}`}${b.details ? ` (${b.details})` : ''}`, b.code ?? '', response.status, b.message ?? `HTTP ${response.status}`, b.hint ?? ''));
         }
         return body as T;
       }

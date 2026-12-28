@@ -91,4 +91,13 @@ const TABS: Moves = {
   award: { y: 12 },
 };
 
-export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), TABS);
+/**
+ * The faces in the lists (docs/plans/2026-12-17-list-faces-design.md, section 2): each name in Recent awards' To column has its character's face before it, which the board, drawn before the faces, does not. The
+ * To column is wider by the face and its gap, and the table shares its width out again: the To head stands 16px further left and the By head 19.5px further right.
+ */
+const FACES: Moves = {
+  'head-to': { x: -16 },
+  'head-by': { x: 19.5 },
+};
+
+export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), TABS), FACES);

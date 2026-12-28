@@ -19,7 +19,7 @@ is a tool's leavings, not a card.
     color under it. The zone is a guide, never a mask.
   - **`art.webp`** is a raster image, for painted or rendered art: a still WebP of exactly 1080 by 1680 pixels (twice
     the canvas, sharp at the largest size on a 3× screen), at most 400 KB. It fills the canvas and covers the ground
-    under it. One file serves all four sizes.
+    under it. Two smaller copies, made from it by a tool, are for the sizes drawn smaller.
 - **`mark.svg`**, the mark. A square viewBox. A silhouette drawn to read at 18px in a post's mark tile. It is required,
   not a fallback to the canvas, because a full-art canvas shrunk to 18px is mud.
 - **`art.json`**, the manifest: `credit` (who made it) and `license` (the terms they offer it under), both non-empty
@@ -30,6 +30,24 @@ is a tool's leavings, not a card.
 ```json
 { "credit": "Divided World", "license": "CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/" }
 ```
+
+## A raster art's copies
+
+Every raster art (`art.webp`, a card's, a pack's or the card back's) has two smaller copies beside it, so that a card
+drawn small does not cost a decode of the whole picture:
+
+- **`art-324.webp`**, a still WebP of 324 by 504, at most 60 KB.
+- **`art-648.webp`**, a still WebP of 648 by 1008, at most 160 KB.
+
+Each instance keeps one record of them, `instances/<name>/ui/art-copies.json`: for each folder with a raster art
+(`cards/<key>`, `packs/<key>`, `card-back`), the SHA-256, in hex, of the `art.webp` (`source`) and of each copy (`324`,
+`648`). `node tools/make-art-copies.mjs [--root <directory>]` writes the copies and the record, and removes those no
+`art.webp` stands behind any more; it is run after an `art.webp` is added or changed, and what it writes is committed
+with it. The copies are under their folder's `art.json`, on the same terms as their source. An SVG art has no copies,
+since it is sharp at every size.
+
+The instance hands the copies to the engine beside the original, as `{ src, width }` pairs: `canvasSet` in a card's `ui.ts`
+and in `InstanceUi.cardBack`, and `pictureSet` for a pack. The browser then picks the one that fits the width it draws.
 
 ## The template's numbers
 
@@ -77,6 +95,12 @@ a viewer does with a `data-` attribute, and a character reference in a `<style>`
 inside an `<img>`, which is how a card's SVG is shown: a browser runs no script there and loads nothing. The guard is
 the second wall, for the template's other readers (an artist's editor, a raw view on GitHub). Text and comments are read
 as markup, deliberately: a false positive is cheap and a miss is not.
+
+For every raster art, of a card, a pack or the card back, it also holds the copies and the record to what "A raster
+art's copies" says: both copies are there, each a still WebP of exactly its size and within its cap; the record has one
+entry for each folder with an `art.webp` and no other, with exactly those three hashes, each matching its file; a folder
+with no `art.webp` holds no copy; and an instance with no raster art has no record. It hashes and reads headers only, so
+a copy and a record written by hand to agree would pass.
 
 A WebP runs nothing and fetches nothing, so it has no such reading. The guard reads its header and its length and
 decodes nothing, so it does not catch a file whose header is right and whose image data is corrupt: the browser then

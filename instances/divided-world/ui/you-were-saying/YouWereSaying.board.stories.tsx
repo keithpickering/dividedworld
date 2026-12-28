@@ -7,6 +7,11 @@
  * Brighter effects (the last with Autocorrect's tape too), where the tail keeps its own ink and ground and none of the bright ink's outline
  * (issue #1902). Open them at 1440 by 1120 and at 390 by 844. (The story lives under ui/, where Storybook looks; the
  * card's screens are in cards/you-were-saying/.)
+ *
+ * A tail still being written (docs/plans/2026-12-24-old-voice-pieces-plan.md, Task 6): `WritingLight` and `WritingDark` show three posts, one
+ * whose words have not started (the dots alone), one with words and more to come (the words, then the dots), and one done. `Growing`, with
+ * `GrowingDark` and `GrowingStill` (reduced motion), is one post waiting with nothing, to which `window.dwPiece(words so far)` in the story's
+ * console lands a piece, as e2e/you-were-saying.spec.ts does.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
@@ -17,7 +22,7 @@ import { useLocation } from '../../../../engine/ui/router.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import { storyWork } from '../../../../engine/ui/story-moves.ts';
 
-type Case = 'one' | 'chain' | 'waiting' | 'tapedFirst' | 'tapedLast' | 'fab' | 'fabTaped';
+type Case = 'one' | 'chain' | 'waiting' | 'tapedFirst' | 'tapedLast' | 'fab' | 'fabTaped' | 'states' | 'growing';
 
 interface Args {
   readonly shown: Case;
@@ -38,7 +43,19 @@ const TAILS: Record<Case, readonly (string | null)[]> = {
   tapedLast: [' And the princess agrees, mostly.'],
   fab: [' worry about taxes, because the coins grow on bricks and the bricks are free.'],
   fabTaped: [' And the princess agrees, mostly.'],
+  states: [],
+  growing: [],
 };
+/* The three states of a tail: no words yet, words with more to come, and done. */
+const STATES = [
+  { words: null, done: false },
+  { words: ' worry about taxes, because the coins grow on bricks', done: false },
+  { words: ' worry about taxes, because the coins grow on bricks and the bricks are free.', done: true },
+] as const;
+
+declare global {
+  interface Window { dwPiece?: (sofar: string) => void }
+}
 /* Which card is played first (the lower layer): in tapedFirst Autocorrect, in tapedLast You Were Saying?. */
 const TAPED_LAYERS = { tapedFirst: { ac: 1, yws: 2 }, tapedLast: { ac: 2, yws: 1 }, fabTaped: { ac: 2, yws: 3 } } as const;
 
@@ -62,6 +79,18 @@ function Tailed({ shown, mode, reduced }: Args) {
       const [[author], [caster]] = await Promise.all([api.acts(thread, 41, 41), api.acts(thread, 42, 42)]);
       if (!author?.character || !caster?.character) return;
       const fake = api as Fake;
+      if (shown === 'states' || shown === 'growing') {
+        for (const state of shown === 'states' ? STATES : STATES.slice(0, 1)) {
+          /* The growing post's words are long, so the text and not the writer's column sets the post's height, and a line more would show. */
+          const post = fake.seed.post(thread, author.character, shown === 'growing' ? Array.from({ length: 4 }, () => TAPED_BODY).join('\n\n') : BODY);
+          const play = fake.seed.card(caster.character!, post, 'you-were-saying', { layer: 1, live: true, config: { steps: 0 }, message: '' });
+          if (state.done) fake.seed.text(play, post, { text: state.words! }, { quiet: true });
+          else if (state.words !== null) fake.seed.piece(play, post, state.words, { quiet: true });
+          if (shown === 'growing') window.dwPiece = (sofar) => fake.seed.piece(play, post, sofar);
+        }
+        if (live) setSeeded(thread);
+        return;
+      }
       const taped = shown === 'tapedFirst' || shown === 'tapedLast' || shown === 'fabTaped' ? TAPED_LAYERS[shown] : null;
       const post = fake.seed.post(thread, author.character, taped ? TAPED_BODY : BODY);
       if (taped) fake.seed.card(caster.character!, post, 'autocorrect', { layer: taped.ac, live: true, config: TAPED_PHRASE, message: '' });
@@ -94,6 +123,11 @@ export const OneDark: Story = { args: { shown: 'one', mode: 'dark' } };
 export const ChainLight: Story = { args: { shown: 'chain', mode: 'light' } };
 export const ChainDark: Story = { args: { shown: 'chain', mode: 'dark' } };
 export const WaitingLight: Story = { args: { shown: 'waiting', mode: 'light' } };
+export const WritingLight: Story = { args: { shown: 'states', mode: 'light' } };
+export const WritingDark: Story = { args: { shown: 'states', mode: 'dark' } };
+export const Growing: Story = { args: { shown: 'growing' } };
+export const GrowingDark: Story = { args: { shown: 'growing', mode: 'dark' } };
+export const GrowingStill: Story = { args: { shown: 'growing', reduced: true } };
 export const StillLight: Story = { args: { shown: 'chain', reduced: true } };
 /* Autocorrect and You Were Saying? on one post, in each order of play, under reduced motion: the tail stands next to the words either way. */
 export const TapedFirst: Story = { args: { shown: 'tapedFirst', reduced: true } };

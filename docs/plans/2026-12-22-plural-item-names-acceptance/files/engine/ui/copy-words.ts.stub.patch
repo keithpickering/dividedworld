@@ -1,0 +1,23 @@
+diff --git a/engine/ui/copy-words.ts b/engine/ui/copy-words.ts
+index 8038b59e..98754d22 100644
+--- a/engine/ui/copy-words.ts
++++ b/engine/ui/copy-words.ts
+@@ -36,7 +36,8 @@ const SAID_AS_CONSONANT = /^(?:eu|ewe|one(?!\p{L})|once|onesie|ouija|ufo|u(?!\p{
+ const SAID_AS_VOWEL = /^(?:hour|honest|hono|heir|[fhlmnrsx](?![\p{L}'’])|8|1[18](?!\d))/iu;
+ 
+ /** A name after its article, by how the name starts when it is said: "a Beanie", "an Orange Beanie", "a Unicorn", "an 8 Ball". */
+-export function withArticle(name: string): string {
++/* STUB: `pair` is taken and ignored. */
++export function withArticle(name: string, pair?: boolean): string {
+   const said = name.replace(UNSAID, '');
+   return `${SAID_AS_VOWEL.test(said) || (/^[aeiou]/iu.test(said) && !SAID_AS_CONSONANT.test(said)) ? 'an' : 'a'} ${name}`;
+ }
+@@ -45,7 +46,7 @@ export function withArticle(name: string): string {
+  * A Random Event's line, cut where `{item}` stands in it: the words before, between and after the found item's name. An "a" or "an" written just before
+  * `{item}` becomes the one the name takes ("You find a {item}" is "You find an " before "Orange Beanie"), and keeps its capital. No other word changes.
+  */
+-export function eventWords(line: string, item: string | null): readonly string[] {
++export function eventWords(line: string, item: string | null, pair?: boolean): readonly string[] {
+   const parts = line.split('{item}');
+   if (item === null) return parts;
+   const article = withArticle(item).slice(0, -item.length);

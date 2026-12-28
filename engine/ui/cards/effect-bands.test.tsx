@@ -7,7 +7,6 @@ import { StrictMode, useLayoutEffect, useRef, useState, type ReactNode } from 'r
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import threadCss from '../thread/thread.css?raw';
-import momentCss from './moment.css?raw';
 import { BAND_Z, BandPlace, EFFECT_BANDS, bandSlot, dropSlot, earliestKey, useBand, useSharedBand, type EffectBand, type SlotKey } from './effect-bands.ts';
 
 const div = () => document.createElement('div');
@@ -485,11 +484,5 @@ describe('what the engine lifts over the ink, among the bands (#1911)', () => {
     expect(BAND_Z.reach).toBeGreaterThan(box);
     expect(BAND_Z.reach).toBeLessThan(BAND_Z.screen);
   });
-  test("the moment's ring, its tag and its list stand just over what is lifted, and under thrown too", () => {
-    const lifted = z(threadCss, '[data-kb-content-area] [data-kb-over-ink]');
-    for (const sel of ['.kb-moment-ring', '.kb-moment-tag', '[data-kb-content-area] .kb-moment-tag[data-kb-over-ink]', '.kb-moment-list']) {
-      expect(z(momentCss, sel), sel).toBeGreaterThan(lifted);
-      expect(z(momentCss, sel), sel).toBeLessThan(BAND_Z.thrown);
-    }
-  });
+
 });

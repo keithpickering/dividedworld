@@ -1,0 +1,2 @@
+-- The Aura multiplier, Task 1 (docs/plans/2026-12-27-aura-multiplier-plan.md): a stub. The build replaces it with the
+-- settings_held branch for the setting `auraMultiplier`.

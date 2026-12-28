@@ -14,9 +14,11 @@ import { contentOf } from '../../rules/anchor.ts';
 import { JOBS, jobHealth } from '../../rules/jobs.ts';
 import { momentParts } from '../cards/Effects.tsx';
 import type { CardUi } from '../cards/types.ts';
-import { failureKind, NOT_SENT, ReadFailure } from './api.ts';
-import type { Act, Refusal, Slot, Tally } from './api.ts';
+import { failureKind, LOST_ANSWER, NOT_SENT, ReadFailure } from './api.ts';
+import { ONCE } from '../../rules/actions.ts';
+import type { Act, Refusal, Slot, Tally, SurfaceActs } from './api.ts';
 import { TIP_KEYS } from '../tips/keys.ts';
+import { buildWorld } from '../test-world.tsx';
 import { createFake, FAKE_BACKEND_MARKER, TRADE_SCAN_MOST, START, TEST_CODE, TEST_LINK } from './fake.ts';
 import { cutLog, LOG_ROWS, micros } from './log-page.ts';
 import { targetOf as targetOf2 } from '../cards/land.ts';
@@ -25,6 +27,9 @@ import { systemSettings, testCosmeticsContent, testSystem, testGroups } from '..
 import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { localReaction } from '../../rules/emoji.ts';
 import { outcomeQuote } from '../../bbcode/outcome-quote.ts';
+
+/** not_banned's words (0104), the time rounded up to the minute. */
+const bannedWords = (ms: number): string => `this character is banned until ${refusalTime(new Date(Math.ceil(ms / 60_000) * 60_000).toISOString())}; the ban ends by itself then, and it holds only this character, not your other characters`;
 
 const settings: Settings = {
   walletCap: 600, vote: 10, halving: 0.5, revealPerk: 0.2, debateDays: 3, reactionCap: 3, postEffects: 8, crowdPayEach: 2, crowdFloor: 2, crowdPayMost: 10, charactersPerPlayer: 3,
@@ -289,7 +294,7 @@ describe('a spin picks its board (0444_spin_board.sql)', () => {
     expect(must(await fake.spin(opener, anaFace, 'Away', 'b', undefined, undefined, 'side')).thread.board).toBe(await boardId(fake, 'side'));
     const sorry = must(await fake.apologize(move, anaFace, 'Sorry', 'I was wrong.', undefined, 'general'));
     expect(sorry.thread.board).toBe(await boardId(fake, 'general'));
-    expect((await fake.myApologies(anaFace)).map((a) => a.move)).toEqual([move]);
+    expect((await fake.barState(anaFace, move)).apologies.map((a) => a.move)).toEqual([move]);
   });
   test('an apology names a board by the same rules (not The System\'s, not missing), and with none lands where it did', async () => {
     const { fake, anaFace, bar } = pickWorld();
@@ -332,7 +337,7 @@ describe('a spin picks its board (0444_spin_board.sql)', () => {
     expect(await fake.spin(opener, anaFace, 'T', 'b')).toEqual(refused(words));
     expect(await fake.apologize(move, anaFace, 'Sorry', 'x', undefined, 'attic')).toEqual(refused(words));
     expect(await fake.spunFrom(opener)).toEqual([]);
-    expect(await fake.myApologies(anaFace)).toEqual([]);
+    expect((await fake.barState(anaFace, move)).apologies).toEqual([]);
   });
   test('spinPlaces from The System\'s board defaults to the players\' board; a missing Act answers a null default and the list', async () => {
     const { fake, anaFace } = pickWorld();
@@ -1857,7 +1862,7 @@ describe('what a list row shows', () => {
     const { fake, anaFace, thread } = world();
     fake.seed.loseNextAnswer(true);
     const lost = await fake.post(thread, anaFace, 'did go', null);
-    expect(lost).toEqual({ ok: false, error: expect.stringContaining('may have gone through'), uncertain: true });
+    expect(lost).toEqual({ ok: false, error: expect.stringContaining('may have gone through'), uncertain: true, unanswered: { request: expect.any(String), action: 'post', at: expect.any(Number) } });
     fake.seed.loseNextAnswer(false);
     expect((await fake.post(thread, anaFace, 'did not go', null)).ok).toBe(false);
     expect((await fake.post(thread, anaFace, 'plain', null)).ok).toBe(true);
@@ -1865,6 +1870,48 @@ describe('what a list row shows', () => {
     expect(bodies).toContain('did go');
     expect(bodies).not.toContain('did not go');
     expect(bodies).toContain('plain');
+  });
+
+  test('loseNextAnswer covers every action of the once set, each with the press to settle', async () => {
+    const { fake } = world();
+    const ids = new Set<string>();
+    for (const action of ONCE) {
+      fake.seed.loseNextAnswer(false);
+      const answer = await (fake as unknown as Record<string, () => Promise<Refusal>>)[action]!();
+      expect(answer, action).toMatchObject({ ok: false, uncertain: true, unanswered: { action } });
+      ids.add(answer.unanswered!.request);
+    }
+    expect(ids.size).toBe(ONCE.size);
+  });
+
+  test('a write outside the once set loses its answer as before, with nothing to settle', async () => {
+    const { fake, anaFace } = world();
+    for (const press of [() => fake.reportPost('x', 'y', ''), () => fake.setOutfit(anaFace, []), () => fake.showTrophies(anaFace, []), () => fake.closeOfferAsAdmin('x')]) {
+      fake.seed.loseNextAnswer(false);
+      expect(await press()).toEqual({ ok: false, error: LOST_ANSWER, uncertain: true });
+    }
+  });
+
+  test('settle answers its own landed press again and again, and nothing to anyone else', async () => {
+    const { fake, ana, bo, anaFace, thread } = world();
+    fake.seed.loseNextAnswer(true);
+    const press = (await fake.post(thread, anaFace, 'did go', null) as Refusal).unanswered!;
+    const first = await fake.settle(press);
+    expect(first).toMatchObject({ ok: true, value: { did: 'landed', value: { payload: { body: 'did go' } } } });
+    expect(await fake.settle(press)).toEqual(first);
+    fake.signInAs(bo);
+    expect(await fake.settle(press)).toEqual({ ok: true, value: { did: 'nothing' } });
+    fake.signInAs(null);
+    expect(await fake.settle(press)).toEqual(refused('sign in to act'));
+    fake.signInAs(ana);
+    expect(await fake.settle(press)).toEqual(first);
+  });
+
+  test('a press that was refused, and lost, settles as nothing', async () => {
+    const { fake, anaFace } = world();
+    fake.seed.loseNextAnswer(true);
+    const press = (await fake.post('no-such-thread', anaFace, 'nowhere', null) as Refusal).unanswered!;
+    expect(await fake.settle(press)).toEqual({ ok: true, value: { did: 'nothing' } });
   });
 
   test('failNextRead: the next read rejects with that kind, once', async () => {
@@ -2229,9 +2276,9 @@ describe('a finished season\'s results and its announcements', () => {
   test('resultsPage is the final table by place, then name, 50 to a page, with the name as it was then; a page past the end is empty', async () => {
     const { fake, boFace, anaFace, anaHeel, opener } = ended();
     expect(await fake.resultsPage(1, 1)).toEqual([
-      { character: boFace, name: 'Bo Face', place: 1, standing: 900, shown: [] },
-      { character: anaFace, name: 'Ana Face', place: 2, standing: 400, shown: [{ kind: 'reveal', act: opener, at: new Date(at(3)).toISOString(), class: 'face', was: null }] },
-      { character: anaHeel, name: 'Ana Heel (then)', place: 3, standing: 100, shown: [] },
+      { character: boFace, name: 'Bo Face', place: 1, standing: 900, face: null, shown: [] },
+      { character: anaFace, name: 'Ana Face', place: 2, standing: 400, face: null, shown: [{ kind: 'reveal', act: opener, at: new Date(at(3)).toISOString(), class: 'face', was: null }] },
+      { character: anaHeel, name: 'Ana Heel (then)', place: 3, standing: 100, face: null, shown: [] },
     ]);
     expect(await fake.resultsPage(1, 0)).toHaveLength(3);
     expect(await fake.resultsPage(1, 2)).toEqual([]);
@@ -2325,8 +2372,8 @@ describe('a finished season\'s results and its announcements', () => {
     const [later, landing] = items;
     expect(later).toMatchObject({ count: 1, season: 1, debuts: [], turns: [{ character: anaHeel, name: 'Ana Heel', class: null, was: null }] });
     expect(landing).toMatchObject({ count: 3, season: 1, thread: expect.any(String), seq: 1, at: new Date(at(5, 8)).toISOString() });
-    expect(landing!.debuts).toEqual([{ character: anaFace, name: 'Ana Face', class: 'face', was: null }, { character: anaHeel, name: 'Ana Heel', class: null, was: null }]);
-    expect(landing!.turns).toEqual([{ character: boFace, name: 'Bo Face', class: 'face', was: 'heel' }]);
+    expect(landing!.debuts).toEqual([{ character: anaFace, name: 'Ana Face', class: 'face', was: null, face: null }, { character: anaHeel, name: 'Ana Heel', class: null, was: null, face: null }]);
+    expect(landing!.turns).toEqual([{ character: boFace, name: 'Bo Face', class: 'face', was: 'heel', face: null }]);
     const crowd = world();
     const who = crowd.fake.seed.account('crowd');
     for (let i = 0; i < 25; i++) crowd.fake.seed.debutHistory(crowd.fake.seed.character(who, `D${String(i).padStart(2, '0')}`, 'face'), { at: at(7, 8) });
@@ -2352,6 +2399,21 @@ describe('a finished season\'s results and its announcements', () => {
       { act: turn, character: boFace, at: new Date(at(6, 8)).toISOString(), was: 'heel' },
       { act: quiet, character: boFace, at: new Date(at(7, 8)).toISOString(), was: null },
     ]);
+  });
+
+  test('a Roster Report entry\'s Turns and an announcement\'s names carry the face their character has when the news is read', async () => {
+    const { fake, anaFace, boFace, anaHeel, thread } = ended();
+    const boss = fake.seed.staff('roster-boss', 'Roster Boss', 'boss', { at: at(1) });
+    const post = fake.seed.staffPost(boss, thread, 'The Turns are in.', { at: at(29, 9) });
+    fake.seed.rosterEntry(post, [{ character: anaFace, name: 'Ana Face', class: 'face', was: null }, { character: boFace, name: 'Bo Face', class: null, was: null }], { at: at(29, 9), count: 2 });
+    fake.seed.announce(anaHeel, 'turn', { at: at(29, 10), was: 'face' });
+    fake.seed.avatar(anaFace, { square: 'ana.webp' });
+    const items = await fake.seasonNews();
+    expect(items.find((n) => n.kind === 'roster')?.turns.map((t) => [t.character, t.face])).toEqual([[anaFace, 'ana.webp'], [boFace, null]]);
+    expect(items.filter((n) => n.kind === 'tally').flatMap((n) => n.turns).map((t) => [t.character, t.face])).toEqual([[anaHeel, null]]);
+    /* An avatar given after the news was last read is the face the next read gives. */
+    fake.seed.avatar(anaHeel, { square: 'heel.webp' });
+    expect((await fake.seasonNews()).filter((n) => n.kind === 'tally').flatMap((n) => n.turns).map((t) => t.face)).toEqual(['heel.webp']);
   });
 
   test('standingsCount is the number of debuted characters, as the standings list them', async () => {
@@ -3443,7 +3505,7 @@ describe('a card set face down, a ward and a trap, as the server holds them', ()
     const until = fake.clock.now() + 24 * 3_600_000;
     const visit = fake.seed.visit(fake.seed.staff('mod', 'Mod Bot', 'mod'), opener);
     fake.seed.ban(anaFace, until, { infraction: fake.seed.infraction(visit) });
-    expect(await fake.takeBack(anaFace, set.id)).toMatchObject({ ok: false, error: `this character is banned until ${new Date(until).toISOString()}; the ban ends by itself then` });
+    expect(await fake.takeBack(anaFace, set.id)).toMatchObject({ ok: false, error: bannedWords(until) });
   });
 
   test('a back whose time passes unsprung is back in the hand, and one that sprang is not', async () => {
@@ -4054,7 +4116,7 @@ describe('framed alerts', () => {
       const w = framedWorld();
       const at = Date.now() - 3_600_000;
       const move = w.fake.seed.groupMove('boss', { character: w.anaFace, group: 'trialMembers', board: 'general', at, expiresAt: at + 86_400_000 });
-      const wrote = async () => ({ threads: (await w.fake.threads('general', { offset: 0, limit: 50 })).total, apologies: await w.fake.myApologies(w.anaFace) });
+      const wrote = async () => ({ threads: (await w.fake.threads('general', { offset: 0, limit: 50 })).total, apologies: (await w.fake.barState(w.anaFace, move)).apologies });
       return { ...w, move, wrote };
     }
     test.each([['empty', ''], ['whitespace', '  \n ']])('a %s body is refused by body, and writes no thread, Act or apology', async (_name, body) => {
@@ -4726,6 +4788,18 @@ describe('a card that writes: its tails, as post_tails and the worker leave them
     expect((await fake.tails([post])).some((r) => r.play === lost && r.text !== null)).toBe(false);
   });
 
+  test('a text for a hidden version is held back: its row stays, with a null text that neither failed nor waits, and a failure stays a failure', async () => {
+    const { fake, face, post } = world();
+    const kept = fake.seed.card(face, post, 'typewriter');
+    const lost = fake.seed.card(face, post, 'typewriter');
+    fake.seed.text(kept, post, { text: 'a' }, { quiet: true });
+    fake.seed.text(lost, post, { failed: true }, { quiet: true });
+    const before = await fake.tails([post]);
+    fake.seed.hide(post, 'hideUntilEdited');
+    expect(await fake.tails([post])).toEqual([{ ...before[0]!, text: null }, before[1]]);
+    expect(before.map((r) => [r.text, r.failed, r.waiting])).toEqual([['a', false, false], [null, true, false]]);
+  });
+
   test('a play that did not take is refused in plain words, not as an admin\'s end', async () => {
     const { fake, face, post } = world();
     const lost = fake.seed.card(face, post, 'typewriter');
@@ -4734,6 +4808,21 @@ describe('a card that writes: its tails, as post_tails and the worker leave them
     const plain = 'That card didn\'t take, so there is nothing of it on this post.';
     expect(await fake.releaseEffect(lost)).toEqual({ ok: false, error: plain });
     expect(await fake.saveEffect(lost, face, {})).toEqual({ ok: false, error: plain });
+  });
+
+  test('a piece is the words so far on the waiting row, told as card_text; a play an admin has ended takes none', async () => {
+    const { fake, face, thread, post } = world();
+    const play = fake.seed.card(face, post, 'typewriter');
+    const heard = vi.fn();
+    fake.subscribeThread(thread, { onText: heard });
+    fake.seed.piece(play, post, 'and');
+    expect(() => fake.seed.piece(play, post, 'or')).toThrow('only grow');
+    await Promise.resolve();
+    expect((await fake.tails([post])).map((r) => [r.text, r.waiting, r.createdAt])).toEqual([['and', true, null]]);
+    expect(heard).toHaveBeenCalledWith(play, post);
+    expect(fake.broadcast.log.at(-1)).toEqual({ topic: `thread:${thread}`, event: 'card_text' });
+    fake.seed.cardEnd(play);
+    expect(() => fake.seed.piece(play, post, 'and on')).toThrow('no waiting job');
   });
 
   test('card_text carries the play and the version and nothing else, to the thread that holds the play', async () => {
@@ -5226,7 +5315,7 @@ describe('a drive and its gifts, refused and split as the database does', () => 
     expect(await fake.donate(anaFace, drive, 0)).toMatchObject({ ok: false, field: 'amount' });
     const until = fake.clock.now() + 24 * 3_600_000;
     fake.seed.ban(anaFace, until, { infraction: fake.seed.infraction(fake.seed.visit(fake.seed.staff('mod', 'Mod Bot', 'mod'), opener)) });
-    expect(await fake.donate(anaFace, drive, 10)).toMatchObject({ ok: false, error: `this character is banned until ${new Date(until).toISOString()}; the ban ends by itself then` });
+    expect(await fake.donate(anaFace, drive, 10)).toMatchObject({ ok: false, error: bannedWords(until) });
     fake.clock.advance(8 * DAY);
     expect(await fake.donate(anaFace, drive, 10)).toMatchObject({ ok: false });
   });
@@ -6578,29 +6667,29 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
     const { fake } = w;
     fake.signInAs(w.ana);
     const mine = fake.seed.thread('general', w.anaFace, 'Mine', 'My first post').act;
-    expect(await fake.entrances([w.anaFace])).toEqual([{ character: w.anaFace, entrance: mine, entered: true }]);
+    expect(await fake.entrances([w.anaFace])).toEqual([{ character: w.anaFace, entrance: mine, entered: true, returns: [], returning: false }]);
     const second = fake.seed.thread('general', w.cyFace, 'Cy', 'Cy first').act;
     const stand = await (async () => { must(await fake.playCard('whodunnit', w.anaFace, second, {}, '')); return (await fake.act(second))!.character!; })();
-    expect((await fake.entrances([w.cyFace]))[0]).toEqual({ character: w.cyFace, entrance: null, entered: false });
-    expect((await fake.entrances([stand]))[0]).toEqual({ character: stand, entrance: null, entered: true });
+    expect((await fake.entrances([w.cyFace]))[0]).toEqual({ character: w.cyFace, entrance: null, entered: false, returns: [], returning: false });
+    expect((await fake.entrances([stand]))[0]).toEqual({ character: stand, entrance: null, entered: true, returns: [], returning: false });
     const during = (await fake.threadPage((await fake.act(second))!.thread, { page: 1 }, 5, []))!.people.find((p) => p.character.id === stand);
-    expect(during).toMatchObject({ entrance: null, entered: true });
+    expect(during).toMatchObject({ entrance: null, entered: true, returns: [], returning: false });
     fake.clock.advance(4 * 86_400_000);
-    expect(await fake.entrances([w.cyFace])).toEqual([{ character: w.cyFace, entrance: second, entered: true }]);
+    expect(await fake.entrances([w.cyFace])).toEqual([{ character: w.cyFace, entrance: second, entered: true, returns: [], returning: false }]);
     const after = (await fake.threadPage((await fake.act(second))!.thread, { page: 1 }, 5, []))!.people.find((p) => p.character.id === w.cyFace);
-    expect(after).toMatchObject({ entrance: second, entered: true });
+    expect(after).toMatchObject({ entrance: second, entered: true, returns: [], returning: false });
   });
 
   test('entrances: a staff character has entered with no entrance, and a page\'s people carry what entrances gives', async () => {
     const w = veilWorld();
     const mod = w.fake.seed.staff('mod', 'Mod Bot', 'mod');
     const modPost = w.fake.seed.staffPost(mod, w.thread, 'A word.');
-    expect(await w.fake.entrances([mod, mod])).toEqual([{ character: mod, entrance: null, entered: true }]);
+    expect(await w.fake.entrances([mod, mod])).toEqual([{ character: mod, entrance: null, entered: true, returns: [], returning: false }]);
     const page = (await w.fake.threadPage(w.thread, { page: 1 }, 5, []))!;
     const staffPerson = page.people.find((p) => p.character.id === mod);
     expect(page.acts.some((a) => a.id === modPost && a.character === mod)).toBe(true);
-    expect(staffPerson).toMatchObject({ entrance: null, entered: true });
-    for (const p of page.people) expect({ character: p.character.id, entrance: p.entrance, entered: p.entered }).toEqual((await w.fake.entrances([p.character.id]))[0]);
+    expect(staffPerson).toMatchObject({ entrance: null, entered: true, returns: [], returning: false });
+    for (const p of page.people) expect({ character: p.character.id, entrance: p.entrance, entered: p.entered, returns: p.returns, returning: p.returning }).toEqual((await w.fake.entrances([p.character.id]))[0]);
   });
 
   test('a report under a veil names the stand-in as its asker, as acts_public shows it', async () => {
@@ -7037,6 +7126,72 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
     });
   });
 
+  /** A backfire opens its visit as close_report and start_visit would (backfire-no-visit plan, Task 1). */
+  describe('a backfire', () => {
+    const backfireWorld = () => {
+      const w = veilWorld();
+      const mod = w.fake.seed.staff('s-mod', 'Mod Staff', 'mod');
+      w.fake.seed.wallet(w.ana, 500);
+      w.fake.seed.judging({ report: 'backfire' });
+      const file = async () => { const a = await w.fake.fileReport(w.anaFace, w.post, 'rude'); if (!a.ok) throw new Error(a.error); return a.value; };
+      /* The post a report's visit is on, null where it opened none. */
+      const visited = async () => { const { visit } = await file(); return visit === null ? null : (await w.fake.act(visit))!.targetActId; };
+      /* The Mod's moves log has a row for every visit, where a thread page shows one for each post. */
+      const visitActs = async () => (await w.fake.movesLog('s-mod')).rows.filter((r) => r.kind === 'visit');
+      return { ...w, mod, file, visited, visitActs };
+    };
+    test('the log says whether the verdict opened a visit: false with no post to visit, true with one, null for a report not heard', async () => {
+      const w = backfireWorld();
+      const opened = async () => (await w.fake.log()).reports[0]!.visitOpened;
+      expect(await w.visited()).toBeNull();
+      expect(await opened()).toBe(false);
+      w.fake.clock.advance(1000);
+      w.fake.seed.post(w.thread, w.anaFace, 'Something to visit');
+      expect(await w.visited()).not.toBeNull();
+      expect(await opened()).toBe(true);
+      w.fake.clock.advance(1000);
+      w.fake.seed.judging({ report: 'failed' });
+      expect(await w.fake.fileReport(w.anaFace, w.post, 'rude')).toMatchObject({ ok: false });
+      expect(await opened()).toBeNull();
+    });
+    test('visits the reporter\'s latest post by its date, not the one written last', async () => {
+      const w = backfireWorld();
+      const latest = w.fake.seed.post(w.thread, w.anaFace, 'Dated now');
+      w.fake.seed.post(w.thread, w.anaFace, 'Written after, dated before', { at: w.fake.clock.now() - DAY });
+      expect(await w.visited()).toBe(latest);
+    });
+    test('of two posts of one instant, visits the one written second', async () => {
+      const w = backfireWorld();
+      const at = w.fake.clock.now();
+      w.fake.seed.post(w.thread, w.anaFace, 'First', { at });
+      const second = w.fake.seed.post(w.thread, w.anaFace, 'Second', { at });
+      expect(await w.visited()).toBe(second);
+    });
+    test('an ended visit charged for a backfire under any rule is a repeat; a reversed one is not', async () => {
+      for (const [outcome, opens] of [['filed', false], ['reversed', true]] as const) {
+        const w = backfireWorld();
+        const mine = w.fake.seed.post(w.thread, w.anaFace, 'Mine');
+        const earlier = w.fake.seed.visit(w.mod, mine, { charges: [{ cause: 'report' }, { cause: 'backfire', rule: 'Another rule', ruleNumber: 7 }] });
+        w.fake.seed.visitEnd(earlier, { outcome });
+        const a = await w.file();
+        expect(a.visit !== null).toBe(opens);
+        expect(await w.visitActs()).toHaveLength(opens ? 2 : 1);
+      }
+    });
+    test('an ended backfire visit is no repeat of a report charge, and an open one does not answer a visit verdict', async () => {
+      const w = backfireWorld();
+      const ended = w.fake.seed.visit(w.mod, w.post, { charges: [{ cause: 'backfire' }] });
+      w.fake.seed.visitEnd(ended, { outcome: 'filed' });
+      const open = w.fake.seed.visit(w.mod, w.post, { charges: [{ cause: 'backfire' }] });
+      w.fake.seed.judging({ report: 'visit' });
+      const a = await w.file();
+      expect(a.refund).toBeNull();
+      expect(a.visit).not.toBeNull();
+      expect(a.visit).not.toBe(open);
+      expect(await w.visitActs()).toHaveLength(3);
+    });
+  });
+
   test('a blind post gives its tallies to its author\'s player and the caster alone, and a reaction to it answers no tally and sends none', async () => {
     const w = veilWorld();
     must(await w.fake.playCard('blind-study', w.anaFace, w.post, {}, ''));
@@ -7198,7 +7353,7 @@ describe('a card that replies, and a play that keeps (0348_post_under.sql and th
     expect(await w.fake.playCard('line-cutter', w.boFace, w.ids[2]!, {}, '', undefined, undefined, undefined, { body: 'Hi.' })).toEqual(refused('you do not play that character'));
     const until = w.fake.clock.now() + 24 * 3_600_000;
     w.fake.seed.ban(w.anaFace, until, { infraction: w.fake.seed.infraction(w.fake.seed.visit(w.fake.seed.staff('mod', 'Mod Bot', 'mod'), w.ids[0]!)) });
-    expect(await play('Hi.')).toEqual(refused(`this character is banned until ${new Date(until).toISOString()}; the ban ends by itself then`));
+    expect(await play('Hi.')).toEqual(refused(bannedWords(until)));
     w.fake.clock.advance(2 * DAY);
     const system = fake0System(w);
     expect(await play('Hi.', 'line-cutter', system)).toEqual(refused('only the staff post here; spin a thread from what they said'));
@@ -7217,7 +7372,7 @@ describe('a card that replies, and a play that keeps (0348_post_under.sql and th
     const w = replyWorld();
     const until = w.fake.clock.now() + 24 * 3_600_000;
     w.fake.seed.ban(w.anaFace, until, { infraction: w.fake.seed.infraction(w.fake.seed.visit(w.fake.seed.staff('mod', 'Mod Bot', 'mod'), w.ids[0]!)) });
-    const banned = refused(`this character is banned until ${new Date(until).toISOString()}; the ban ends by itself then`);
+    const banned = refused(bannedWords(until));
     const play = (body: string) => w.fake.playCard('line-cutter', w.anaFace, w.ids[2]!, {}, '', undefined, undefined, undefined, { body });
     /* A body that is not text, empty or too long is the act function's, before any database check. */
     /* A play with no reply is refused in the card's own words (e8cb9431). */
@@ -7308,6 +7463,10 @@ describe('a card that replies, and a play that keeps (0348_post_under.sql and th
     expect(lost.ok).toBe(false);
     await flush();
     expect(heard).toEqual([]);
+    /* Settled, the play hands its reply on as its answer would have. */
+    const settled = must(await w.fake.settle((lost as Refusal).unanswered!));
+    await flush();
+    expect(heard).toEqual([`false ${(settled as { value: { id: string } }).value.id}`]);
   });
 
   describe('a play that keeps its level', () => {
@@ -8602,8 +8761,8 @@ describe('a rewind: a card that shows a post as it was and freezes it (0413_rewi
   const frozen = (ends: string) => `this post's Clock turns away cards up to rare until ${refusalTime(ends)}`;
   const PICK = 'pick a point from this post\'s History';
   /** Ana's post, edited past the grace so its first version is a point; Bo plays the cards. */
-  async function setup() {
-    const fake = createFake({ instance: world });
+  async function setup(instanceOf: Instance = world) {
+    const fake = createFake({ instance: instanceOf });
     const ana = fake.seed.account('ana');
     const bo = fake.seed.account('bo');
     const boss = fake.seed.account('boss', { admin: true });
@@ -8718,6 +8877,187 @@ describe('a rewind: a card that shows a post as it was and freezes it (0413_rewi
     await played(s);
     s.fake.clock.advance(DAY + MINUTE);
     expect((await s.fake.playCard('blot', s.boFace, s.opener, {}, '')).ok).toBe(true);
+  });
+
+  /** The layers of a rewind's picture as [play, saved state]. */
+  const pictured = async (s: Setup, id: string) => (await s.fake.rewindView(id))!.picture!.layers.map((l) => [l.act.id, l.state?.state ?? null]);
+  const rewindTo = async (s: Setup, to: string) => must(await s.fake.playCard('clock', s.boFace, s.opener, { to }, ''));
+  const saveOn = async (s: Setup, play: string, v: number) => {
+    s.fake.signInAs(s.ana);
+    must(await s.fake.saveEffect(play, s.anaFace, { v }));
+    s.fake.signInAs(s.bo);
+  };
+  const editTo = async (s: Setup, words: string) => {
+    s.fake.signInAs(s.ana);
+    must(await s.fake.edit(s.opener, s.anaFace, words));
+    s.fake.signInAs(s.bo);
+    return (await s.fake.history(s.opener)).at(-1)!.id;
+  };
+  const blotOn = (s: Setup, options?: Parameters<typeof s.fake.seed.card>[3]) => s.fake.seed.card(s.boFace, s.opener, 'blot', { message: '', ...options });
+
+  test('the picture has a state copied at an edit and saved over since, and one copied when a back was set or sprung', async () => {
+    for (const copy of ['edit', 'set', 'spring'] as const) {
+      const s = await setup();
+      s.fake.clock.advance(MINUTE);
+      const a = blotOn(s);
+      await saveOn(s, a, 1);
+      s.fake.clock.advance(MINUTE);
+      let point: string;
+      if (copy === 'edit') point = await editTo(s, 'Third.');
+      else {
+        const back = s.fake.seed.set(s.anaFace, s.opener, 'snare');
+        if (copy === 'spring') {
+          s.fake.clock.advance(MINUTE);
+          await saveOn(s, a, 2);
+          s.fake.clock.advance(MINUTE);
+          s.fake.seed.spring(back);
+        }
+        s.fake.clock.advance(MINUTE);
+        /* No moment of its own, so the back's is the newest copy. */
+        point = blotOn(s, { unrecorded: true });
+      }
+      s.fake.clock.advance(MINUTE);
+      await saveOn(s, a, 9);
+      const rw = await rewindTo(s, point);
+      expect((await pictured(s, rw.id)).find(([id]) => id === a)?.[1], copy).toEqual({ v: copy === 'spring' ? 2 : 1 });
+    }
+  });
+
+  test('a copy a spin kept does not count', async () => {
+    const s = await setup();
+    s.fake.clock.advance(MINUTE);
+    const a = blotOn(s);
+    const onAna = s.fake.seed.reach(s.boFace, 'character', s.anaFace, 'blot', { post: s.opener });
+    s.fake.clock.advance(MINUTE);
+    await saveOn(s, a, 1);
+    s.fake.signInAs(s.ana);
+    const spun = must(await s.fake.spin(onAna, s.anaFace, 'Spun', 'Spun words.', undefined, s.opener));
+    expect((await s.fake.spinMoment(spun.act.id))!.layers.find((l) => l.act.id === a)?.state?.state).toEqual({ v: 1 });
+    s.fake.signInAs(s.bo);
+    s.fake.clock.advance(MINUTE);
+    /* A play with no moment of its own keeps no copy, so the spin's is the only one of the first save. */
+    const b = blotOn(s, { unrecorded: true });
+    s.fake.clock.advance(MINUTE);
+    await saveOn(s, a, 9);
+    const rw = await rewindTo(s, b);
+    expect((await pictured(s, rw.id)).find(([id]) => id === a)?.[1]).toBeNull();
+  });
+
+  test('nothing is copied when the grace ends: a card saved inside it and again later has no state as first posted', async () => {
+    const s = await setup();
+    const fresh = s.fake.seed.post(s.thread, s.anaFace, 'Fresh.');
+    const a = s.fake.seed.card(s.boFace, fresh, 'blot', { message: '' });
+    await saveOn(s, a, 1);
+    s.fake.clock.advance(5 * MINUTE);
+    await saveOn(s, a, 2);
+    const rw = must(await s.fake.playCard('clock', s.boFace, fresh, { to: fresh }, ''));
+    expect(await pictured(s, rw.id)).toEqual([[a, null]]);
+  });
+
+  test('a play up to exactly the point is not in the picture; one played at it, or one that runs out after it, is', async () => {
+    const s = await setup();
+    s.fake.clock.advance(MINUTE);
+    const t = s.fake.clock.now();
+    const ran = blotOn(s, { at: t - MINUTE, ends: new Date(t).toISOString() });
+    const later = blotOn(s, { at: t - MINUTE, ends: new Date(t + MINUTE).toISOString() });
+    const there = blotOn(s, { at: t });
+    const point = blotOn(s, { at: t, id: '00000000-0000-4000-8000-0000000000aa' });
+    s.fake.clock.advance(5 * MINUTE);
+    const rw = await rewindTo(s, point);
+    const ids = (await pictured(s, rw.id)).map(([id]) => id);
+    expect(ids).not.toContain(ran);
+    expect(ids).toEqual(expect.arrayContaining([later, there, point]));
+  });
+
+  test('a box opened before the point is over then: it is a moment of its own, and in no later picture', async () => {
+    const box = { ...blot, key: 'box', name: 'Box', wraps: true as const, stack: 1 };
+    const s = await setup({ ...world, cards: [...world.cards, box] });
+    s.fake.seed.cards(s.bo, { box: 1, blot: 1, clock: 1 });
+    s.fake.clock.advance(MINUTE);
+    const wrapped = must(await s.fake.playCard('box', s.boFace, s.opener, {}, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: 'blot', config: {}, how: 'give' }));
+    s.fake.clock.advance(MINUTE);
+    s.fake.signInAs(s.ana);
+    must(await s.fake.openGift(wrapped.id));
+    s.fake.signInAs(s.bo);
+    s.fake.clock.advance(MINUTE);
+    const point = blotOn(s);
+    s.fake.clock.advance(MINUTE);
+    await editTo(s, 'Third.');
+    expect((await s.fake.rewindPoints(s.opener)).map((m) => m.act)).toContain(wrapped.id);
+    const rw = await rewindTo(s, point);
+    expect((await pictured(s, rw.id)).map(([id]) => id)).toEqual([point]);
+  });
+
+  test('a Gimmick cut before the point is in no picture and is a moment of its own; one cut after the point stays in it', async () => {
+    const cutter = { ...blot, key: 'ctest', name: 'Cut Test', rarity: 'rare' as const, cuts: { upTo: 'rare' as const }, validateConfig: (c: unknown) => ok(c as { play: string }) };
+    for (const when of ['before', 'after'] as const) {
+      const s = await setup({ ...world, cards: [...world.cards, cutter] });
+      s.fake.seed.cards(s.bo, { ctest: 1, clock: 1 });
+      s.fake.clock.advance(MINUTE);
+      s.fake.signInAs(s.ana);
+      const up = must(await s.fake.useCard('tonic', s.anaFace, s.opener, {}, ''));
+      s.fake.signInAs(s.bo);
+      const cut = async () => {
+        s.fake.clock.advance(MINUTE);
+        must(await s.fake.playCard('ctest', s.boFace, s.opener, { play: up.id }, ''));
+      };
+      if (when === 'before') await cut();
+      s.fake.clock.advance(MINUTE);
+      const point = blotOn(s);
+      if (when === 'after') await cut();
+      s.fake.clock.advance(MINUTE);
+      await editTo(s, 'Third.');
+      expect((await s.fake.rewindPoints(s.opener)).map((m) => m.act), when).toContain(up.id);
+      const rw = await rewindTo(s, point);
+      expect((await pictured(s, rw.id)).map(([id]) => id), when).toEqual(when === 'before' ? [point] : [up.id, point]);
+    }
+  });
+
+  test('a state saved at exactly the point counts, and an edit saved exactly as the grace ends is inside it', async () => {
+    const s = await setup();
+    s.fake.clock.advance(MINUTE);
+    const a = blotOn(s);
+    const at = s.fake.clock.now() + MINUTE;
+    s.fake.clock.advance(MINUTE);
+    await saveOn(s, a, 1);
+    const b = blotOn(s, { at, unrecorded: true });
+    s.fake.clock.advance(MINUTE);
+    await editTo(s, 'Third.');
+    const rw = await rewindTo(s, b);
+    expect((await pictured(s, rw.id))[0]).toEqual([a, { v: 1 }]);
+
+    const fresh = s.fake.seed.post(s.thread, s.anaFace, 'Fresh.');
+    const edge = s.fake.seed.edit(fresh, s.anaFace, 'Fresh, fixed.', { at: Date.parse((await s.fake.act(fresh))!.createdAt) + 2 * MINUTE });
+    expect(await s.fake.playCard('clock', s.boFace, fresh, { to: edge }, '')).toEqual(refused('that version was saved in the edit grace window, so it is part of the post as first posted', 'config'));
+  });
+
+  test('a rewind card landed with no point has no picture to show', async () => {
+    const s = await setup();
+    s.fake.clock.advance(MINUTE);
+    const seeded = s.fake.seed.card(s.boFace, s.opener, 'clock', { message: '' });
+    expect(await s.fake.rewindView(seeded)).toBeNull();
+  });
+
+  test('a play whose write is refunded after the rewind landed leaves the picture', async () => {
+    const scribe = { ...blot, key: 'scribe', name: 'Scribe', writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] as string[] }) } };
+    const s = await setup({ ...world, cards: [...world.cards, scribe] });
+    s.fake.clock.advance(MINUTE);
+    const a = s.fake.seed.card(s.boFace, s.opener, 'scribe', { message: '' });
+    s.fake.clock.advance(MINUTE);
+    const b = blotOn(s);
+    s.fake.clock.advance(MINUTE);
+    await editTo(s, 'Third.');
+    const rw = await rewindTo(s, b);
+    expect((await pictured(s, rw.id)).map(([id]) => id)).toEqual([a, b]);
+    s.fake.seed.text(a, (await s.fake.history(s.opener)).at(-1)?.id ?? s.opener, { failed: true });
+    expect((await pictured(s, rw.id)).map(([id]) => id)).toEqual([b]);
+  });
+
+  test('rewindPoints answers no moment for an id that is no post', async () => {
+    const s = await setup();
+    const a = blotOn(s);
+    expect(await s.fake.rewindPoints(a)).toEqual([]);
+    expect(await s.fake.rewindPoints('00000000-0000-4000-8000-00000000ffff')).toEqual([]);
   });
 
   test('an edit during the rewind lands, and rewindView still gives the version at the point', async () => {
@@ -8980,6 +9320,24 @@ describe('the staff board holds a thread for each decision and each handover (04
     expect((await fake.thread(move.thread))!.title).toBe('Rename board');
   });
 
+  test('a machine move\'s title names the card or the pack its slot sells, and "a slot" where there is none', async () => {
+    const card = { key: 'blot', name: 'Ink Blot' } as CardRules;
+    const stocked: Instance = {
+      ...instance, cards: [card], packs: [{ key: 'bag', name: 'Mystery Bag', pulls: [] }, { key: 'kit', contents: ['blot'] }],
+      machine: [{ item: { card: 'blot' }, availability: 'onSale', price: 100 }, { item: { pack: 'bag' }, availability: 'onSale', price: 300 }, { item: { pack: 'kit' }, availability: 'onSale', price: 300 }],
+      system: { ...testSystem, threadTitles: { flashSale: 'Flash sale: {slotName}!' } },
+    };
+    const fake = createFake({ instance: stocked });
+    fake.seed.staff('boss', 'The Boss', 'boss');
+    const slots = [...(await fake.machine()).map((s) => s.id), 'no such slot'];
+    const titles: string[] = [];
+    for (const slot of slots) {
+      const id = fake.seed.move('boss', { board: 'general', name: 'x', lasting: { kind: 'flashSale', params: { slot, hours: 24 } } });
+      titles.push((await fake.thread((await fake.act(id))!.thread))!.title);
+    }
+    expect(titles).toEqual(['Flash sale: Ink Blot!', 'Flash sale: Mystery Bag!', 'Flash sale: kit!', 'Flash sale: a slot!']);
+  });
+
   test('a bundle\'s later parts land in the first part\'s thread', async () => {
     const fake = createFake({ instance });
     fake.seed.staff('boss', 'The Boss', 'boss');
@@ -9044,11 +9402,27 @@ describe('a Mod posts its visit\'s outcomes', () => {
     const before = (await w.postsIn()).length;
     expect(await w.fake.intercept(w.anaFace, w.visit, 'b')).toMatchObject({ ok: true, value: { succeeded: false } });
     expect(await w.postsIn()).toHaveLength(before);
-    expect(await w.fake.intercept(w.anaHeel, w.visit, 'a')).toMatchObject({ ok: true, value: { succeeded: true } });
+    w.fake.signInAs(w.bo);
+    expect(await w.fake.intercept(w.boFace, w.visit, 'a')).toMatchObject({ ok: true, value: { succeeded: true } });
     expect(await w.postsIn()).toHaveLength(before);
     const story = await w.fake.visitStory(w.thread, w.visit, w.opener);
     expect(story.end?.outcome).toBe('intercepted');
     expect(story.outcomePosts).toEqual([]);
+  });
+
+  test('a quiz is one try for each player: another mask of the same account is refused, another account is not', async () => {
+    const w = setup({ kind: 'quiz', question: 'Q?', choices: ['a', 'b'], answer: 'a' });
+    expect(await w.fake.intercept(w.anaFace, w.visit, 'b')).toMatchObject({ ok: true, value: { succeeded: false } });
+    expect(await w.fake.intercept(w.anaFace, w.visit, 'a')).toEqual({ ok: false, error: 'this character has already tried this visit' });
+    expect(await w.fake.intercept(w.anaHeel, w.visit, 'a')).toEqual({ ok: false, error: 'you\'ve already answered this quiz with one of your characters' });
+    expect((await w.fake.visitStory(w.thread, w.visit, w.opener)).attempts).toHaveLength(1);
+  });
+
+  test('another account still gets its own try at a quiz the first account got wrong', async () => {
+    const w = setup({ kind: 'quiz', question: 'Q?', choices: ['a', 'b'], answer: 'a' });
+    expect(await w.fake.intercept(w.anaFace, w.visit, 'b')).toMatchObject({ ok: true, value: { succeeded: false } });
+    w.fake.signInAs(w.bo);
+    expect(await w.fake.intercept(w.boFace, w.visit, 'a')).toMatchObject({ ok: true, value: { succeeded: true } });
   });
 
   test('a filing posts its line once, quoting the visited post, and the story and the page name it', async () => {
@@ -9201,7 +9575,7 @@ describe('a Mod\'s outcome post quotes what it answers', () => {
 });
 
 describe('the jobs', () => {
-  test('a new world has all twelve jobs healthy, last good at their latest due time, and it follows the clock', async () => {
+  test('a new world has all thirteen jobs healthy, last good at their latest due time, and it follows the clock', async () => {
     const fake = createFake({ instance });
     fake.signInAs(fake.seed.account('jobs-admin', { admin: true }));
     const rows = await fake.jobStatus();
@@ -9503,7 +9877,7 @@ describe('entrances: whom the fake answers for', () => {
     const waiting = fake.seed.character(ana, 'Waiting', 'face', { debuted: false });
     expect(await fake.entrances(['00000000-0000-4000-8000-ffffffffffff'])).toEqual([]);
     expect(await fake.entrances([waiting])).toEqual([]);
-    expect(await fake.entrances([waiting, anaFace])).toEqual([{ character: anaFace, entrance: null, entered: false }]);
+    expect(await fake.entrances([waiting, anaFace])).toEqual([{ character: anaFace, entrance: null, entered: false, returns: [], returning: false }]);
   });
 });
 
@@ -9617,5 +9991,268 @@ describe('a move\'s end carries the count it ended on (0493), whichever way it e
     const now = (await w.fake.movesNow([w.move]))[0]!;
     expect(now.end).toMatchObject({ act: ended, why: 'superseded', by: 'boss' });
     expect(now.keep).not.toBeNull();
+  });
+});
+
+/* What keeps a card out of a rewind's moments and pictures (issue #2439), beyond the Time Machine's acceptance tests. */
+describe('what is no moment of a rewind and no part of a picture', () => {
+  const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
+    key, name: key, alignment: 'salty', rarity: 'common', reaches: ['post'], playPrice: () => 0, validateConfig: (c) => ok(c ?? {}), canApply: () => ok(undefined), ...extra,
+  });
+  const rewinding: Instance = {
+    ...instance,
+    cards: [
+      rules('brief', { lasts: { unit: 'minute', count: 10 } }),
+      rules('dim', { lasts: { unit: 'day', count: 1 }, veil: 'totals' }),
+      rules('pen', { validateState: (s) => ok(s as Record<string, unknown>), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 10, frame: () => ({ prompt: '', stop: [] }) } }),
+      rules('clock', { rarity: 'rare', lasts: { unit: 'minute', count: 30 }, rewind: { upTo: 'rare' } }),
+    ],
+  };
+  const PICK = 'pick a point from this post\'s History';
+
+  function rewindWorld() {
+    const fake = createFake({ instance: rewinding });
+    const ana = fake.seed.account('ana');
+    const bo = fake.seed.account('bo');
+    const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
+    const boFace = fake.seed.character(bo, 'Bo Face', 'face');
+    const { act: post } = fake.seed.thread('general', anaFace, 'Hello', 'The first words.');
+    fake.seed.cards(bo, { clock: 5 });
+    const wait = (minutes: number) => { fake.clock.advance(minutes * MINUTE); };
+    const play = (card: string, ends?: number) => fake.seed.card(boFace, post, card, { message: '', ...(ends === undefined ? {} : { ends: new Date(fake.clock.now() + ends * MINUTE).toISOString() }) });
+    const edit = async (words: string) => { fake.signInAs(ana); expect((await fake.edit(post, anaFace, words)).ok).toBe(true); return (await fake.history(post)).at(-1)!.id; };
+    const rewindTo = (to: string) => { fake.signInAs(bo); return fake.playCard('clock', boFace, post, { to }, ''); };
+    const picture = async (to: string) => {
+      const done = await rewindTo(to);
+      if (!done.ok) throw new Error(done.error);
+      return (await fake.rewindView(done.value.id))!;
+    };
+    const moments = async () => (await fake.rewindPoints(post)).map((m) => m.act);
+    return { fake, post, wait, play, edit, rewindTo, picture, moments };
+  }
+
+  test('a rewind that has ended is never a moment and never in a later picture', async () => {
+    const w = rewindWorld();
+    w.wait(3);
+    await w.edit('The second words.');
+    w.wait(3);
+    const first = await w.rewindTo(w.post);
+    if (!first.ok) throw new Error(first.error);
+    w.wait(40);
+    const later = w.play('brief', 10);
+    w.wait(1);
+    await w.edit('The third words.');
+    w.wait(1);
+    expect(await w.moments()).not.toContain(first.value.id);
+    expect(await w.rewindTo(first.value.id)).toMatchObject({ ok: false, error: PICK });
+    expect((await w.picture(later)).picture!.layers.map((l) => l.act.id)).not.toContain(first.value.id);
+  });
+
+  test('a play refunded before the rewind is no moment', async () => {
+    const w = rewindWorld();
+    w.wait(3);
+    const pen = w.play('pen');
+    w.fake.seed.text(pen, w.post, { failed: true });
+    w.wait(3);
+    await w.edit('The second words.');
+    w.wait(1);
+    expect(await w.moments()).not.toContain(pen);
+    expect(await w.rewindTo(pen)).toMatchObject({ ok: false, error: PICK });
+  });
+
+  test('only an author veil gives a stand-in', async () => {
+    const w = rewindWorld();
+    w.wait(3);
+    w.play('dim');
+    w.wait(3);
+    const point = await w.edit('The second words.');
+    w.wait(3);
+    await w.edit('The third words.');
+    w.wait(1);
+    const view = await w.picture(point);
+    expect(view.picture!.layers).toHaveLength(1);
+    expect(view.standIn).toBeNull();
+  });
+});
+
+describe('a rewind\'s picture of a wall and a drive, as of its point (0518_rewind_walls.sql)', () => {
+  const ok = <T,>(value: T) => ({ ok: true as const, value });
+  const base = { alignment: 'salty' as const, rarity: 'common' as const, playPrice: () => 0, validateConfig: (c: unknown) => ok(c ?? {}), canApply: () => ok(undefined) };
+  const listed = (input: unknown, key: string) => (input as Record<string, unknown[]>)[key] as never;
+  const wall: CardRules = { ...base, key: 'wall', name: 'Wall', surface: { limitKey: 'wall.limit', mostLive: 10, coats: { line: 20, most: 40 },
+    validateDraw: (i) => ok({ strokes: listed(i, 'strokes'), payload: { box: { w: 60, h: 40 }, groups: listed(i, 'groups') ?? [], strokes: listed(i, 'strokes') } }),
+    validateWash: (i) => ok({ cuts: (listed(i, 'cuts') as unknown as object[]).map((c) => ({ ...c, aspect: 1 })) as never, payload: { cuts: listed(i, 'cuts') } }) } };
+  const cards: CardRules[] = [
+    wall,
+    { ...base, key: 'appeal', name: 'Appeal', stack: 3, drive: { lasts: { unit: 'day', count: 7 }, gifts: ['giftSmall'], overhead: 'giftOverhead' } },
+    { ...base, key: 'mask', name: 'Mask', rarity: 'legendary', veil: 'author', lasts: { unit: 'day', count: 1 } },
+    { ...base, key: 'clock', name: 'Clock', rarity: 'rare', lasts: { unit: 'day', count: 1 }, rewind: { upTo: 'rare' }, drawsEffect: {} },
+  ];
+  const world: Instance = { ...instance, cards, machine: [], settings: { ...instance.settings, cardSettings: { ...instance.settings.cardSettings, 'wall.limit': 100 } } };
+  const dab = { strokes: [{ width: 0.04, aspect: 1, points: [[0.1, 0.5]] }] };
+  const pass = (draw: string) => ({ cuts: [{ draw, presses: Array.from({ length: 13 }, (_, k): [number, number] => [-0.5 + (k * 0.5) / 3, 0.5]), radius: 0.5 }] });
+  function setup() {
+    const fake = createFake({ instance: world });
+    const ana = fake.seed.account('ana');
+    const bo = fake.seed.account('bo');
+    const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
+    const boFace = fake.seed.character(bo, 'Bo Face', 'face');
+    const { act: post } = fake.seed.thread('general', anaFace, 'Hello', 'The first words.');
+    fake.seed.cards(bo, { clock: 3, mask: 1 });
+    const wait = () => fake.clock.advance(3 * MINUTE);
+    const play = (card: string) => fake.seed.card(boFace, post, card, { message: '' });
+    const draw = async (on: string) => { fake.signInAs(bo); const done = await fake.draw(on, boFace, dab); if (!done.ok) throw new Error(done.error); return done.value.id; };
+    const wash = async (on: string, drawn: string) => { fake.signInAs(ana); expect((await fake.wash(on, anaFace, pass(drawn))).ok).toBe(true); fake.signInAs(bo); };
+    const edit = async (words: string) => { fake.signInAs(ana); expect((await fake.edit(post, anaFace, words)).ok).toBe(true); fake.signInAs(bo); return (await fake.history(post)).at(-1)!.id; };
+    const rewind = async (to: string) => { fake.signInAs(bo); const r = await fake.playCard('clock', boFace, post, { to }, ''); if (!r.ok) throw new Error(r.error); return r.value.id; };
+    const offered = async () => (await fake.rewindPoints(post)).map((m) => m.act);
+    wait();
+    return { fake, ana, bo, anaFace, boFace, post, wait, play, draw, wash, edit, rewind, offered };
+  }
+
+  test('a gift to a drive is a change of every play of it, whichever play the gift names, and a moment from before it is offered for each', async () => {
+    const s = setup();
+    const first = s.play('appeal');
+    s.wait();
+    const second = s.play('appeal');
+    s.wait();
+    /* The play that opened the drive is ended by an admin, so it is no moment's cover: the second is offered for the gift that names the first, or not at all. */
+    s.fake.seed.cardEnd(first);
+    expect(await s.offered()).not.toContain(second);
+    s.fake.seed.donation(s.boFace, first, 100);
+    expect(await s.offered()).toContain(second);
+  });
+
+  test('a wall is offered for a draw, and then for a wash, made after the moment', async () => {
+    const s = setup();
+    const on = s.play('wall');
+    s.wait();
+    const drawn = await s.draw(on);
+    expect(await s.offered()).toContain(on);
+    s.wait();
+    const later = s.play('appeal');
+    s.wait();
+    expect(await s.offered()).not.toContain(later);
+    await s.wash(on, drawn);
+    expect(await s.offered()).toContain(later);
+  });
+
+  test('the picture cuts at the point, and a veil raised afterwards masks its washer as surface_acts does', async () => {
+    const s = setup();
+    const on = s.play('wall');
+    const drive = s.play('appeal');
+    const drawn = await s.draw(on);
+    s.wait();
+    await s.wash(on, drawn);
+    s.fake.seed.donation(s.boFace, drive, 100);
+    s.wait();
+    const point = await s.edit('The second words.');
+    s.wait();
+    const later = await s.draw(on);
+    s.fake.seed.donation(s.boFace, drive, 200);
+    const rewind = await s.rewind(point);
+    const layer = async (play: string) => (await s.fake.rewindView(rewind))!.picture!.layers.find((l) => l.act.id === play)!.past;
+    const wallNow = async () => (await layer(on)) as SurfaceActs;
+    expect((await wallNow()).acts.map((a) => a.id)).not.toContain(later);
+    expect((await wallNow()).acts.map((a) => [a.kind, a.character])).toEqual([['draw', s.boFace], ['wash', s.anaFace]]);
+    expect(await layer(drive)).toMatchObject({ id: drive, total: 100, count: 1, gifts: [{ character: s.boFace, amount: 100 }] });
+    expect((await wallNow()).acts.find((a) => a.kind === 'wash')!.payload).not.toHaveProperty('takes');
+    s.fake.signInAs(s.bo);
+    expect((await s.fake.playCard('mask', s.boFace, s.post, {}, '')).ok).toBe(true);
+    const live = (await s.fake.surfaceActs(on))!.acts.find((a) => a.kind === 'wash')!;
+    expect(live.character).not.toBe(s.anaFace);
+    expect((await wallNow()).acts.find((a) => a.kind === 'wash')!.character).toBe(live.character);
+  });
+
+  test('a draw washed wholly off before the point is counted older and is not listed', async () => {
+    const s = setup();
+    const on = s.play('wall');
+    const drawn = await s.draw(on);
+    s.wait();
+    await s.wash(on, drawn);
+    await s.wash(on, drawn);
+    s.wait();
+    const point = await s.edit('The second words.');
+    s.wait();
+    await s.edit('The third words.');
+    const rewind = await s.rewind(point);
+    const then = (await s.fake.rewindView(rewind))!.picture!.layers.find((l) => l.act.id === on)!.past as SurfaceActs;
+    expect(then.older).toBe(1);
+    expect(then.acts.map((a) => a.id)).not.toContain(drawn);
+  });
+
+  test('a draw on the words is placed in the version shown at the point, not the first or the latest', async () => {
+    const s = setup();
+    const on = s.play('wall');
+    const anchor = { kind: 'text' as const, version: s.post, at: 'The first words.'.indexOf('first'), len: 5, dx: 0, dy: 0 };
+    s.fake.signInAs(s.bo);
+    expect((await s.fake.draw(on, s.boFace, { ...dab, groups: [{ at: [0.5, 0.5], anchor, unit: 'em', strokes: [] }] })).ok).toBe(true);
+    s.wait();
+    const point = await s.edit('Oh. The first words.');
+    s.wait();
+    await s.edit('Well then. Oh. The first words.');
+    const rewind = await s.rewind(point);
+    const then = (await s.fake.rewindView(rewind))!.picture!.layers.find((l) => l.act.id === on)!.past as SurfaceActs;
+    expect(then.acts.map((a) => (a.kind === 'draw' ? a.places : null))).toEqual([[{ grp: 0, place: { ...anchor, at: anchor.at + 4 } }]]);
+  });
+});
+
+describe('a machine move\'s slot (move_slots, 0523_move_slot_facts.sql)', () => {
+  async function machine() {
+    const fake = buildWorld();
+    fake.seed.staff('director', 'The Director', 'boss');
+    const admin = fake.seed.account('ms-admin', { admin: true });
+    fake.signInAs(admin);
+    const slot = (await fake.machine()).find((s) => 'card' in s.item && s.item.card === 'whoops')!.id;
+    const move = (kind: string, params: Record<string, unknown>) => fake.seed.move('director', { board: '', name: '', lasting: { kind, params } });
+    return { fake, slot, move };
+  }
+  const sold = { card: 'whoops', pack: null };
+
+  test('the stamp is the price as the move landed, and a later change of the slot\'s price changes nothing', async () => {
+    const { fake, slot, move } = await machine();
+    const act = move('repriceSlot', { slot, percent: 50 });
+    fake.seed.slot({ card: 'whoops' }, { price: 900 });
+    expect((await fake.moveSlots([{ act, slot }]))[act]).toEqual({ ...sold, was: 100, price: 50 });
+  });
+
+  test('a reprice is rounded to a whole hundredth, a half up, and never under 0.01', async () => {
+    const { fake, slot, move } = await machine();
+    fake.seed.slot({ card: 'whoops' }, { price: 25 });
+    const half = move('repriceSlot', { slot, percent: 50 });
+    fake.seed.slot({ card: 'whoops' }, { price: 1 });
+    const floor = move('repriceSlot', { slot, percent: 10 });
+    const got = await fake.moveSlots([{ act: half, slot }, { act: floor, slot }]);
+    expect([got[half]!.price, got[floor]!.price]).toEqual([13, 1]);
+  });
+
+  test('the stamp takes the admins\' own price, not one another move made', async () => {
+    const { fake, slot, move } = await machine();
+    fake.seed.slot({ card: 'whoops' }, { price: 50, move: { act: 'a', kind: 'repriceSlot', was: 100 } as never });
+    const act = move('flashSale', { slot, hours: 24 });
+    expect((await fake.moveSlots([{ act, slot }]))[act]).toEqual({ ...sold, was: 100, price: 100 });
+  });
+
+  test('a pull, and a slot that is not there, have no stamp', async () => {
+    const { fake, slot, move } = await machine();
+    const pull = move('pullSlot', { slot });
+    const gone = move('flashSale', { slot: '00000000-0000-4000-9000-0000000000ff', hours: 24 });
+    expect(await fake.moveSlots([{ act: pull, slot }, { act: gone, slot }])).toEqual({ [pull]: { ...sold, was: null, price: null }, [gone]: { card: null, pack: null, was: null, price: null } });
+  });
+
+  test('only a machine move answers by its Act, to anyone signed in; other ids add nothing', async () => {
+    const { fake, slot, move } = await machine();
+    const act = move('pullSlot', { slot });
+    const other = fake.seed.move('director', { board: 'general', name: 'Toast' });
+    fake.signInAs(fake.seed.account('ms-player'));
+    expect(Object.keys(await fake.moveSlots([{ act: other, slot }, { act: 'nope', slot }, { act, slot }]))).toEqual([act]);
+    fake.signInAs(null);
+    await expect(Promise.resolve().then(() => fake.moveSlots([{ act, slot }]))).rejects.toThrow();
+  });
+
+  test('a call reads its first 50 items', async () => {
+    const { fake, slot, move } = await machine();
+    const acts = Array.from({ length: 51 }, () => move('pullSlot', { slot }));
+    expect(Object.keys(await fake.moveSlots(acts.map((act) => ({ act, slot }))))).toEqual(acts.slice(0, 50));
   });
 });

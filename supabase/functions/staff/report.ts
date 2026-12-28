@@ -28,13 +28,13 @@
  */
 import type { Instance } from '../../../engine/rules/types.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
-import { REPORT_RULE, repairReport, reportPrompt, type RuleLine } from '../../../engine/system/judgment.ts';
+import { REPORT_RULE, repairReport, reportPrompt, sendableMove, type RuleLine } from '../../../engine/system/judgment.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, TransportError, barredAnswer, sessionRefused, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected } from '../_shared/models/index.ts';
+import { AnswerRejected, NotSent } from '../_shared/models/index.ts';
 import { instanceSet, judgedRead, learnMod, pronounsOfCharacter, said } from './core.ts';
 import { readModGroups } from '../_shared/mod-groups.ts';
 import { readContext } from '../_shared/pool-read.ts';
@@ -128,7 +128,7 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
   const groups = await readModGroups(db, standing);
   const context = {
     allowance: standing.allowance, beat: standing.beat.map((b) => b.id), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, rules,
-    threadBoards: new Map([[opened.thread.toLowerCase(), opened.board.id.toLowerCase()]]),
+    threadBoards: new Map([[opened.thread.toLowerCase(), opened.board.id.toLowerCase()]]), here: opened.thread,
     ...(groups ? { groups: groups.facts } : {}),
   };
   const frame = reportPrompt({
@@ -152,6 +152,8 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
     repaired = repairReport(out.value, context);
     trims = repaired.trims;
   } catch (e) {
+    // Nothing was asked, so there is no call to record: it is refunded as any judgment that could not be made.
+    if (e instanceof NotSent) throw e;
     failed = (e instanceof AnswerRejected ? 'the answer was rejected: ' : 'the call failed: ') + said(e);
   }
   const verdict = repaired?.verdict ?? null;
@@ -173,7 +175,7 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
   let move: unknown;
   if (repaired.move && closed.closed) {
     try {
-      move = await db.rpc('apply_mod_move', { staff: opened.staff, move: repaired.move, cause_act: opened.report });
+      move = await db.rpc('apply_mod_move', { staff: opened.staff, move: sendableMove(repaired.move), cause_act: opened.report });
     } catch (e) {
       console.warn('a report\'s move was not queued', opened.report, said(e));
     }

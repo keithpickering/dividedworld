@@ -3,12 +3,13 @@
  * story first). Three hands: three kinds, and every kind the instance has with one to three copies each (the three-kind hand names its cards by key; the
  * every-kind hand follows the instance's pool, the number held cycling 1, 2, 3 down its order), each with its armed twin, where one card stands lifted. Arming closes the arc, so the
  * armed stories arm the card as the Armed story does and then press the hand button, which is the player's own way to the same screen. Each story
- * opens the hand in its `play` function.
+ * opens the hand in its `play` function. Beside them, the big hand's stories show the finder's strip above the arc, at rest and with a search typed
+ * (docs/plans/2026-12-18-hand-finder-design.md); its phone twin is `Boards/05 Cards`' (engine/ui/cards/Hand.board.stories.tsx).
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect } from 'react';
-import { userEvent, within } from 'storybook/test';
-import { cardOf, type World } from '../story.tsx';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { bigHand, cardOf, type World } from '../story.tsx';
 import { useKayfa } from '../context.tsx';
 import { usePlay } from '../cards/play.tsx';
 import { usePlayer } from '../player.tsx';
@@ -76,6 +77,15 @@ const open = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
   await userEvent.click(await within(canvasElement).findByRole('button', { name: /^Hand, \d+ postcards?/ }));
 };
 
+/** Opens the hand and types into it, on the card the hand gives the focus as it opens, as a player does. */
+const search = (text: string) => async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+  await open({ canvasElement });
+  const hand = await within(canvasElement).findByRole('dialog', { name: 'Your hand' });
+  await waitFor(() => expect(hand.querySelector('li.kb-hand-card > button:focus')).not.toBeNull());
+  await userEvent.keyboard(text);
+  await within(hand).findByRole('searchbox', { name: 'Find a card in your hand' });
+};
+
 /** The phone's armed hand opens itself (`Arm`'s `open`): the hand button reads "Armed · X" there and puts the card back. The play waits for the sheet. */
 const armedPhone = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
   await within(canvasElement).findByRole('dialog', { name: 'Your hand' });
@@ -101,6 +111,11 @@ export const EveryKind: Story = { parameters: { world: hand(null) } };
 export const ThreeKindsArmed: Story = { args: { armed: ARMED }, parameters: { world: hand(THREE_KINDS) } };
 /** Every kind with one armed: the arc open again, the armed card standing lifted. */
 export const EveryKindArmed: Story = { args: { armed: ARMED }, parameters: { world: hand(null) } };
+
+/** Cards of every type and flavor on the arc's rows, the finder's strip above them with every chip it can have, and Find. */
+export const BigHand: Story = { parameters: { world: bigHand } };
+/** The same hand with `wh` typed: the search box open in the strip, the count beside it, and the cards that match. */
+export const BigHandSearching: Story = { play: search('wh'), parameters: { world: bigHand } };
 
 /**
  * The phone's hand (docs/plans/2026-11-13-phone-hand-design.md): the sheet over the board at 390 by 844, the cards in one swiped row on an arc, the middle one

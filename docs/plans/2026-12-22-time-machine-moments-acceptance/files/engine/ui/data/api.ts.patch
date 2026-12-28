@@ -1,0 +1,25 @@
+diff --git a/engine/ui/data/api.ts b/engine/ui/data/api.ts
+index 361317ed2..e4da9ab33 100644
+--- a/engine/ui/data/api.ts
++++ b/engine/ui/data/api.ts
+@@ -2662,8 +2662,12 @@ export interface Rewind {
+   readonly post: Id;
+   readonly at: string;
+   readonly version: Act;
++  readonly picture?: PlayMoment | null;
++  readonly standIn?: Id | null;
+ }
+ 
++export interface RewindMoment { readonly act: Id; readonly at: string; readonly kind: 'first' | 'edit' | 'play'; readonly card: string | null }
++
+ /* ------------------------------------------------------------- one call per screen ---- */
+ 
+ /*
+@@ -3282,6 +3286,7 @@ export interface KayfaApi {
+   playMoment(play: Id): Promise<PlayMoment | null>;
+   /** A rewind play's view (`Rewind`), read once when asked for; null for an id that is no rewind play on a post. Any signed-in reader may read it. */
+   rewindView(play: Id): Promise<Rewind | null>;
++  rewindPoints(post: Id): Promise<readonly RewindMoment[]>;
+   /** A spin's moment (`PlayMoment`, 0351), read once when asked for; null for an id that is no spin, or a spin that names no post. Any signed-in reader may read it. */
+   spinMoment(spin: Id): Promise<PlayMoment | null>;
+   /** Debuted characters with their profiles; an id not among them (waiting, or none) is left out. */

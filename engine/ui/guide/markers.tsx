@@ -137,8 +137,8 @@ export function CardDoor() {
   );
 }
 
-/** The welcome letter, a marker inside it being nothing (the letter does not draw the guide). */
+/** The welcome letter, a marker or an aside inside it being nothing (the letter does not draw the guide, and /welcome's fill has no aside). */
 export function Letter({ fill }: { readonly fill: Fill }) {
   const { ui } = useKayfa();
-  return <Blocks blocks={parse(ui.onboarding.letter).filter((b) => b.t !== 'marker' && b.t !== 'when')} fill={fill} demote={1} />;
+  return <Blocks blocks={parse(ui.onboarding.letter).filter((b) => b.t !== 'marker' && b.t !== 'when' && b.t !== 'aside')} fill={fill} demote={1} />;
 }

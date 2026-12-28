@@ -25,6 +25,9 @@ export class NotJson extends Error {
   }
 }
 
+/** A 2xx whose body broke off or timed out before it had all arrived. The provider may have billed, so it is a `NotJson`, never retried. */
+export class BodyLost extends NotJson {}
+
 export class ProviderRefusal extends Error {
   readonly status: number;
   constructor(message: string, status: number) {
@@ -51,9 +54,11 @@ export async function postJson(url: string, headers: Record<string, string>, bod
     } catch (e) {
       throw new TransportFailure(controller.signal.aborted ? `no answer within ${wire.timeoutMs} ms` : `no answer (${e instanceof Error ? e.message : String(e)})`);
     }
-    const text = await response.text().catch(() => '');
+    let lost = false;
+    const text = await response.text().catch(() => { lost = true; return ''; });
     if (response.status >= 500 || response.status === 429) throw new TransportFailure(`HTTP ${response.status}`, response.status);
     if (!response.ok) throw new ProviderRefusal(`HTTP ${response.status} ${text.slice(0, 200)}`, response.status);
+    if (lost) throw new BodyLost('an answer that never finished arriving', response.status);
     try { return JSON.parse(text); } catch { throw new NotJson('an answer that is not JSON', response.status); }
   } finally {
     clearTimeout(timer);

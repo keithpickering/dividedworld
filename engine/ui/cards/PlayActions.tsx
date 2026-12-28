@@ -31,9 +31,9 @@ import { lowerFirst } from '../copy-words.ts';
 
 /** The post a play lands on, as the hand and the form name it. */
 function useTarget(act: Act): PlayTarget | null {
-  const { thread, perPage, summary, plays, nameOf, staffOf, know, knowAgain, reread } = useThread();
+  const { thread, perPage, summary, plays, nameOf, staffOf, know, knowAgain } = useThread();
   if (!isPost(act.kind) || act.seq === null) return null;
-  return { post: act, board: summary.board, title: summary.title, author: act.character === null ? lowerFirst(nameOf(null)) : nameOf(act.character), ...(staffOf?.(act.character) ? { staff: true } : {}), to: threadHref(thread, pageOf(act.seq, perPage), act.seq), plays, know: know ?? (async () => {}), ...(knowAgain ? { knowAgain } : {}), ...(reread ? { reread } : {}) };
+  return { post: act, board: summary.board, title: summary.title, author: act.character === null ? lowerFirst(nameOf(null)) : nameOf(act.character), ...(staffOf?.(act.character) ? { staff: true } : {}), to: threadHref(thread, pageOf(act.seq, perPage), act.seq), plays, know: know ?? (async () => {}), ...(knowAgain ? { knowAgain } : {}) };
 }
 
 /** What the ghost mark is named by its card's play: "Play Whoops! on post 41", "Set Card Collector face down on post 41", "Use Force Field on post 41". */

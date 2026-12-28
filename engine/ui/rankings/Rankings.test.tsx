@@ -667,8 +667,9 @@ describe('Rankings on the parts', () => {
     const shape = (row: HTMLElement) => {
       const own = row.hasAttribute('data-kb-own');
       const clone = row.cloneNode(true) as HTMLElement;
-      /* What a row has always drawn for the player's own: its mark on the row, "Yours", and the chip of its class. */
+      /* What a row draws for the player's own: its mark on the row, "Yours", the chip of its class, and the neon edge of its face (the list faces design). */
       clone.removeAttribute('data-kb-own');
+      clone.querySelectorAll('.kb-list-face').forEach((el) => el.removeAttribute('data-kb-own'));
       clone.querySelectorAll('[data-kb-tone="yours"]').forEach((el) => el.remove());
       clone.querySelectorAll('.kb-glass-tag').forEach((el) => el.remove());
       clone.querySelectorAll('.kb-rankings-stated, .kb-rankings-cls > *').forEach((el) => el.remove());
@@ -755,5 +756,47 @@ describe('Rankings, as an entrance reads it', () => {
     expect(inside.map((f) => [f.role, f.el.className.split(' ')[0]])).toEqual([
       ['text', 'kb-rankings-place'], ['text', 'kb-rankings-name'], ['text', 'kb-rankings-rank'], ['figure', 'kb-rankings-num'], ['text', 'kb-rankings-cls'],
     ]);
+  });
+});
+
+describe('the faces in the rows', () => {
+  /** Season 1 is over. Each row's frozen name differs from what its character is called now, and neither character has a picture unless given one. */
+  function renamed() {
+    const fake = buildWorld();
+    const { seed } = fake;
+    const me = seed.account('me');
+    const other = seed.account('other');
+    const mine = seed.character(me, 'Zed Now', 'face', { at: at(1) });
+    const theirs = seed.character(other, 'Yara Now', 'heel', { at: at(1) });
+    seed.season({ number: 1, endsAt: new Date(at(30)).toISOString() });
+    seed.season({ number: 2, startsAt: new Date(at(30)).toISOString() });
+    seed.seasonResults(1, [{ character: theirs, name: 'Bygone', place: 1, standing: 900 }, { character: mine, name: 'Olden', place: 2, standing: 800 }], { at: at(30, 9) });
+    fake.signInAs(me);
+    return { fake, mine, theirs };
+  }
+
+  const faceOf = (name: string) => rowOf(name).querySelector<HTMLElement>('.kb-list-face')!;
+  const show = async (w: ReturnType<typeof renamed>, character?: string) => {
+    renderIn(w.fake, <RankingsScreen embedded season={1} {...(character ? { character } : {})} />, { path: '/season?tab=rankings&season=1' });
+    await waitFor(() => expect(screen.getAllByText('Yours')).toHaveLength(1));
+  };
+
+  test('a results row\'s letter comes from the name frozen at the season\'s end, and its own mark from the character\'s id', async () => {
+    await show(renamed());
+    expect(names()).toEqual(['Bygone', 'Olden']);
+    expect(faceOf('Bygone').textContent).toBe('B');
+    expect(faceOf('Olden').textContent).toBe('O');
+    expect(faceOf('Olden')).toHaveAttribute('data-kb-own');
+    expect(faceOf('Bygone')).not.toHaveAttribute('data-kb-own');
+  });
+
+  test('the highlight\'s words and the Yours tag stand after the face and name, outside their box', async () => {
+    const w = renamed();
+    await show(w, w.mine);
+    const cell = within(rowOf('Olden')).getByRole('rowheader');
+    const who = cell.querySelector('.kb-list-who')!;
+    expect(cell.firstElementChild).toBe(who);
+    expect(who.textContent).toBe('OOlden');
+    expect(cell.textContent).toBe('OOlden (the character you followed) Yours');
   });
 });

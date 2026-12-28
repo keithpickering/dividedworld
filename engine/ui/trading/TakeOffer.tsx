@@ -5,32 +5,37 @@
  * too; what is missing is said once, in words, under the lines ("You are missing: any 2 Sweet cards"), where Take's reason is; Take stays off, with the reason beside it, until `picksProblem` is null.
  * Take never trusts the fill: the picks sent are the ones on the screen, and the database checks them again.
  *
- * "This offer is no longer open." is the page's to answer (`onGone`: it closes the dialog, says so and reads the list again); a lost answer is the page's too (`onUncertain`). Any other refusal is said here, and the dialog
- * stays open with the picks as they were. The dialog says nothing of who posted the offer: nothing it is given does.
+ * "This offer is no longer open." is the page's to answer (`onGone`: it closes the dialog, says so and reads the list again). Any other refusal is said here, and the dialog stays open with the picks as they were. The dialog
+ * says nothing of who posted the offer: nothing it is given does.
+ *
+ * A take with no answer is kept (useOnce.ts, the one press plan's Task 6): the dialog says trying again is safe and stays open with the picks, and Take stays on, though the take has moved the cards out of the hand, which stands as
+ * it was at the press. The next press asks what came of it first, and a take that had landed is shown as taken. What the page finds by asking on its own is handed to the dialog (`heard`).
  */
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { fillOffer, matches, picksProblem, type Holdings, type Pick, type WantLine } from '../../rules/trades.ts';
 import { useKayfa } from '../context.tsx';
-import type { TradeOffer } from '../data/api.ts';
+import type { Answer, OfferTaken, TradeOffer } from '../data/api.ts';
+import { didNotGo, SAFE_AGAIN, standing } from '../once-words.ts';
+import { endOf, useOnce, useWaiting, type Earlier } from '../useOnce.ts';
 import { GlassButton } from '../glass/Button.tsx';
 import { FormFoot } from '../glass/FormFoot.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
-import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { RefusalLine, sentence as refused, useRefusalNames } from '../glass/RefusalLine.tsx';
 import { Stepper, notWholeSentence, typedCount } from '../glass/Stepper.tsx';
 import { usePlayer } from '../player.tsx';
-import { useHand } from './hand.ts';
+import { useHand, type Hand } from './hand.ts';
 import { shownLines, wantLines } from './Lines.tsx';
 import { ART_WIDTH, ItemArt, SwapMark, packLabels, useTradeNames, type Art, type TradeNames } from './names.tsx';
 
 export interface TakeOfferProps {
   readonly offer: TradeOffer;
   readonly onClose: () => void;
-  /** The offer was taken. */
-  readonly onTaken: (offer: TradeOffer) => void;
+  /** The offer was taken. `open` is false where this dialog was closed before the answer came: the page then closes nothing. */
+  readonly onTaken: (offer: TradeOffer, open: boolean) => void;
   /** The offer was answered "no longer open". */
-  readonly onGone: () => void;
-  /** No answer came back, so the take may have gone through. */
-  readonly onUncertain: () => void;
+  readonly onGone: (open: boolean) => void;
+  /** Where the page hands what it found of a take of this offer by asking on its own; the answer is whether the dialog said it. */
+  readonly heard?: MutableRefObject<((came: Earlier) => boolean) | null>;
   readonly returnFocusTo?: () => HTMLElement | null;
 }
 
@@ -71,10 +76,11 @@ const count = (typed: string | undefined): number => typedCount(typed ?? '') ?? 
 const sentence = (text: string): string => (/[.!?]$/u.test(text) ? text : `${text}.`);
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, returnFocusTo }: TakeOfferProps) {
+export function TakeOffer({ offer, onClose, onTaken, onGone, heard, returnFocusTo }: TakeOfferProps) {
   const { ui } = useKayfa();
   const names = useTradeNames();
-  const hand = useHand();
+  const live = useHand();
+  const refusalNames = useRefusalNames();
   const player = usePlayer();
   const id = useId();
   /* The counts the reader has typed for a line, by line then by pick: a line they have not touched is the fill's. */
@@ -82,29 +88,45 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, return
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const once = useRef(false);
+  const press = useOnce();
+  const waiting = useWaiting('take', offer.id);
+  /* The hand as it was at the press, which stands while the press is unanswered. */
+  const [atPress, setAtPress] = useState<Hand | null>(null);
+  const hand = waiting || busy ? atPress ?? live : live;
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-  const fill = useMemo(() => fillOffer(offer.want, hand.holdings), [offer.want, hand.holdings]);
   const labels = useMemo(() => packLabels(hand.packs, names.pack), [hand.packs, names]);
-  const lines = useMemo(() => offer.want.map((line, i) => {
-    const candidates = candidatesOf(line, hand.holdings, names, labels);
-    const counts = new Map<string, number>(candidates.map((c) => [c.key, 0]));
-    if (typed[i] === undefined) for (const p of fill.picks[i]!) counts.set(keyOfPick(p), p.n);
-    else for (const c of candidates) counts.set(c.key, count(typed[i]![c.key]));
-    /* A typed count that is not a whole number is never changed under the player's hands: it is said, and Take stays off until they change it. */
-    const wrong = typed[i] === undefined ? undefined : candidates.find((c) => typedCount(typed[i]![c.key] ?? '') === null);
-    const bad = wrong === undefined ? null : notWholeSentence(wrong.name, typed[i]![wrong.key]!);
-    const picks = candidates.flatMap((c) => (counts.get(c.key)! > 0 ? [c.pick(counts.get(c.key)!)] : []));
-    const chosen = picks.reduce((n, p) => n + p.n, 0);
-    return { line, candidates, counts, picks, bad, chosen, short: Math.max(0, line.n - chosen), over: Math.max(0, chosen - line.n) };
-  }), [offer.want, hand.holdings, names, labels, typed, fill]);
-
-  const picks = lines.map((l) => l.picks);
-  const short = lines.filter((l) => l.short > 0);
-  const wrongCount = lines.find((l) => l.bad !== null)?.bad ?? null;
-  const unread = hand.failed ? 'What you hold could not be read. Close this and open the offer again.' : !hand.loaded ? 'Looking at what you hold.' : null;
-  const problem = unread ?? wrongCount ?? picksProblem(offer.want, picks, hand.holdings, names.catalog.name);
-  const reason = unread !== null || wrongCount !== null ? problem : short.length > 0 ? sentence(`You are missing: ${names.wanted(short.map((l) => ({ ...l.line, n: l.short })))}`) : problem;
-  const blocked = problem !== null;
+  /** What a hand makes of the offer's lines and what is typed: each line's picks, and why Take is off. */
+  const judged = (h: Hand, packNames: ReadonlyMap<string, string>) => {
+    const fill = fillOffer(offer.want, h.holdings);
+    const lines = offer.want.map((line, i) => {
+      const candidates = candidatesOf(line, h.holdings, names, packNames);
+      const counts = new Map<string, number>(candidates.map((c) => [c.key, 0]));
+      if (typed[i] === undefined) for (const p of fill.picks[i]!) counts.set(keyOfPick(p), p.n);
+      else for (const c of candidates) counts.set(c.key, count(typed[i]![c.key]));
+      /* A typed count that is not a whole number is never changed under the player's hands: it is said, and Take stays off until they change it. */
+      const wrong = typed[i] === undefined ? undefined : candidates.find((c) => typedCount(typed[i]![c.key] ?? '') === null);
+      const bad = wrong === undefined ? null : notWholeSentence(wrong.name, typed[i]![wrong.key]!);
+      const picks = candidates.flatMap((c) => (counts.get(c.key)! > 0 ? [c.pick(counts.get(c.key)!)] : []));
+      const chosen = picks.reduce((n, p) => n + p.n, 0);
+      return { line, candidates, counts, picks, bad, chosen, short: Math.max(0, line.n - chosen), over: Math.max(0, chosen - line.n) };
+    });
+    const picks = lines.map((l) => l.picks);
+    const short = lines.filter((l) => l.short > 0);
+    const wrongCount = lines.find((l) => l.bad !== null)?.bad ?? null;
+    const unread = h.failed ? 'What you hold could not be read. Close this and open the offer again.' : !h.loaded ? 'Looking at what you hold.' : null;
+    const problem = unread ?? wrongCount ?? picksProblem(offer.want, picks, h.holdings, names.catalog.name);
+    const reason = unread !== null || wrongCount !== null ? problem : short.length > 0 ? sentence(`You are missing: ${names.wanted(short.map((l) => ({ ...l.line, n: l.short })))}`) : problem;
+    return { lines, picks, short, problem, reason };
+  };
+  const { lines, picks, short, problem, reason } = judged(hand, labels);
+  /* A take that landed moved what it picked: that does not keep the press that will say so. */
+  const blocked = problem !== null && !waiting;
+  /* Why the take cannot be made as things stand now, asked after the older presses are; a hand still being read is left to the server. */
+  const nowProblem = () => (live.loaded ? judged(live, packLabels(live.packs, names.pack)).reason : null);
+  const stands = useRef(nowProblem);
+  stands.current = nowProblem;
 
   const change = (i: number, key: string, value: string) => setTyped((was) => {
     const row = was[i] ?? Object.fromEntries(lines[i]!.candidates.map((c) => [c.key, String(lines[i]!.counts.get(c.key) ?? 0)]));
@@ -116,20 +138,37 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, return
     once.current = true;
     setBusy(true);
     setRefusal(null);
-    try {
-      const answer = await player.takeOffer(offer.id, picks);
-      if (answer.ok) { onTaken(offer); return; }
-      if (answer.uncertain === true) { onUncertain(); return; }
-      if (/no longer open/iu.test(answer.error)) { onGone(); return; }
-      setRefusal(answer.error);
-      once.current = false;
-    } catch {
-      setRefusal('That could not be sent. Check your connection and look at your hand before you try again.');
-      once.current = false;
-    } finally {
-      setBusy(false);
-    }
+    setAtPress(hand);
+    const send = (): Promise<Answer<OfferTaken>> => {
+      const why = stands.current();
+      return why === null ? player.takeOffer(offer.id, picks) : Promise.resolve({ ok: false, error: why });
+    };
+    /* An offer is taken once, so any take of it that landed is this one, whatever it picked. */
+    const end = endOf(await press({ kind: 'take', about: offer.id, said: 'take', changed: 'stop', send }));
+    /* Once taken, a press on a dialog still on its way out asks nothing more. */
+    once.current = end.how === 'done';
+    setBusy(false);
+    if (end.how === 'done') { onTaken(offer, mounted.current); return; }
+    if (end.how === 'stopped') { setRefusal(SAFE_AGAIN); return; }
+    /* One that waits has its line from `waiting`. */
+    if (end.how !== 'refused') return;
+    if (/no longer open/iu.test(end.error)) { onGone(mounted.current); return; }
+    setRefusal(end.after ? `${didNotGo('trade')} ${refused(end.error, refusalNames)}` : end.error);
   };
+
+  /* What the page found with nobody pressing. */
+  const told = useRef<(came: Earlier) => boolean>(() => false);
+  told.current = (came) => {
+    if (came.landed) { once.current = true; onTaken(offer, true); }
+    else setRefusal(didNotGo('trade'));
+    return true;
+  };
+  useEffect(() => {
+    if (!heard) return undefined;
+    heard.current = (came) => told.current(came);
+    return () => { heard.current = null; };
+  }, [heard]);
+  const line = standing(refusal, waiting, 'trade') ?? (waiting && !busy ? SAFE_AGAIN : null);
 
   const asked = wantLines(offer.want, names);
   const gets = shownLines(offer.give, names);
@@ -207,7 +246,7 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, return
           </div>
         </div>
         {blocked && reason !== null && <p id={`${id}-reason`} className={short.length > 0 ? 'kb-trade-hint kb-take-short' : 'kb-trade-hint'}>{reason}</p>}
-        {refusal !== null && <RefusalLine className="kb-trade-failure">{refusal}</RefusalLine>}
+        {line !== null && <RefusalLine className="kb-trade-failure">{line}</RefusalLine>}
         <FormFoot line="The trade happens at once and can't be undone.">
           <GlassButton onClick={onClose}>Cancel</GlassButton>
           <GlassButton kind="primary" busy={busy} aria-disabled={blocked || undefined} aria-describedby={blocked ? `${id}-reason` : undefined} onClick={() => void submit()}>Take</GlassButton>

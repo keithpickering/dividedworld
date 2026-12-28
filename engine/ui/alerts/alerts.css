@@ -186,6 +186,25 @@
   color: var(--kb-glass-text-2);
 }
 
+/* The character's face at the tag's start. It leans with the tag. The tag's edge frames a picture, so a picture has none of its own; a letter keeps the box it has in the other lists, or it would read as a stray initial before the name, and stands upright in it, as the tag's words do. */
+.kb-alerts-who:has(> .kb-list-face) {
+  gap: var(--kb-glass-space-xs);
+  padding-inline-start: var(--kb-glass-space-3xs);
+}
+
+.kb-alerts-who > .kb-list-face {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.kb-alerts-who > .kb-list-face:has(> img) {
+  border: 0;
+}
+
+.kb-alerts-who > .kb-list-face .kb-avatar-none {
+  transform: skewX(calc(var(--kb-glass-skew-tag) * -1));
+}
+
 .kb-alerts-row time {
   justify-self: end;
   font-size: var(--kb-glass-type-label-size);

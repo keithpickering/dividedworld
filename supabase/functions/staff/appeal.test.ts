@@ -40,6 +40,8 @@ interface World {
   unreadable?: boolean;
   /** What `pool_read` adds (0426): the judged post's poll, plays and reactions, and the thread's origin. */
   extras?: { post?: Record<string, unknown>; origin?: Record<string, unknown> };
+  /** The ban is one a play laid (0508): no post, and the match in place of a filing. */
+  duel?: { amount: number; against_amount: number; tied: boolean };
 }
 
 function fakeDbs(w: World = {}) {
@@ -61,6 +63,13 @@ function fakeDbs(w: World = {}) {
                 kind, filed_at: '2026-11-06T10:00:00Z', filed_by: BOSS, group: 'Trial Members', group_key: 'trialMembers', bars: 'Games', apology: true,
                 ...(w.endless ? { until: null, days: null } : { until: '2026-11-10T10:00:00Z', days: 4 }),
               },
+              board: { id: GAMES, name: 'Games', premise: 'Talk about games.' }, appellant: { id: args.through, name: 'Bob' },
+            } as T;
+          }
+          if (w.duel) {
+            return {
+              appeal: APPEAL, punishment: args.punishment_act, post: null, thread: THREAD, staff: BOSS, price: 50, plea: args.plea, kind,
+              details: { kind, filed_at: '2026-11-06T10:00:00Z', days: 3, until: '2026-11-09T10:00:00Z', card: 'Face Off', against: 'Birch', ...w.duel },
               board: { id: GAMES, name: 'Games', premise: 'Talk about games.' }, appellant: { id: args.through, name: 'Bob' },
             } as T;
           }
@@ -444,4 +453,54 @@ test('the judge of a appeal is sent the post\'s poll, plays, reactions and the t
   const out = await go(d, m);
   assert.equal(out.status, 200, JSON.stringify(out.body));
   seesTheBoard(m.chats[0]!.messages[0]!.content);
+});
+
+test('a play\'s ban is judged by the Boss with no post read: the card, the other side and both sums reach the hearer the right way round, and it is closed with the verdict', async () => {
+  const d = fakeDbs({ kind: 'ban', duel: { amount: -40, against_amount: 250, tied: false } });
+  const m = fakeModels(() => ({ verdict: 'overturned', line: 'Rematch.' }));
+  const out = await go(d, m);
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  assert.equal(d.count('pool_read'), 0, 'no thread is read for a play\'s ban');
+  const message = m.chats[0]!.messages[0]!.content;
+  assert.match(message, /A ban of 3 days/);
+  assert.match(message, /Face Off/);
+  assert.match(message, /Bob settled at -0\.40 Aura/);
+  assert.match(message, /Birch's 2\.50/);
+  assert.match(message, /lost/);
+  assert.deepEqual(d.of('close_appeal'), [{ appeal_act: APPEAL, verdict: 'overturned', line: 'Rematch.', staff: BOSS }]);
+  assert.equal(d.state.refunds, 0);
+});
+
+test('a tied play\'s ban is told to the hearer as a tie', async () => {
+  const d = fakeDbs({ kind: 'ban', duel: { amount: 120, against_amount: 120, tied: true } });
+  const m = fakeModels(() => ({ verdict: 'upheld', line: 'No.' }));
+  await go(d, m);
+  assert.match(m.chats[0]!.messages[0]!.content, /tied/);
+});
+
+test('a play\'s ban whose call fails is refunded', async () => {
+  const d = fakeDbs({ kind: 'ban', duel: { amount: 100, against_amount: 250, tied: false } });
+  const out = await go(d, fakeModels(() => new Error('down')));
+  assert.equal(out.status, 502, JSON.stringify(out.body));
+  assert.equal(d.state.closed.length, 0);
+  assert.equal(d.state.refunds, 1);
+});
+
+test('a ban from the bar whose post cannot be read is judged by no one and refunded, for that reason', async (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
+  const d = fakeDbs({ kind: 'ban', unreadable: true });
+  const m = fakeModels(() => ({ verdict: 'upheld', line: 'No.' }));
+  const out = await go(d, m);
+  assert.equal(out.status, 502, JSON.stringify(out.body));
+  assert.equal(m.chats.length, 0);
+  assert.equal(d.state.refunds, 1);
+  assert.ok(logged.mock.calls.some((c) => (c.arguments as unknown[]).includes('the punished post cannot be read')), 'the exemption is a play\'s ban\'s alone');
+});
+
+test('a ban from the bar is still judged on its post, as one the bar filled', async () => {
+  const d = fakeDbs({ kind: 'ban' });
+  const m = fakeModels(() => ({ verdict: 'upheld', line: 'No.' }));
+  await go(d, m);
+  assert.equal(d.count('pool_read'), 1);
+  assert.match(m.chats[0]!.messages[0]!.content, /which the bar filled/);
 });

@@ -47,8 +47,14 @@ test('a first character is given a sealed Starter Pack; opening it holds six car
   await expect(opening.getByText(`${CARDS} of ${CARDS} · all in your hand`)).toBeVisible();
   await expect(opening.locator('.kb-opening-card')).toHaveCount(CARDS);
   await expect(opening.locator('[data-kb-hit]')).toHaveCount(0);
+  /* Closed, the focus is on the hand's first card, and the page behind the hand stands where it was scrolled to. */
+  const scrolled = await page.evaluate(() => { scrollTo(0, 100); return scrollY; });
+  expect(scrolled, 'the page has room to scroll').toBeGreaterThan(0);
   await opening.getByRole('button', { name: 'Done' }).click();
   await expect(opening).toHaveCount(0);
+  await expect(pack).toHaveCount(0);
+  await expect(drawer.locator('ul.kb-hand-cards > li.kb-hand-card > button').first()).toBeFocused();
+  expect(await page.evaluate(() => scrollY)).toBe(scrolled);
   if (await drawer.isVisible()) await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden();
 
@@ -61,7 +67,7 @@ test('a first character is given a sealed Starter Pack; opening it holds six car
   const wallet = () => page.evaluate(async () => (await (globalThis as unknown as { __kbFake: { wallet(): Promise<{ balance: number }> } }).__kbFake.wallet()).balance);
   expect(await wallet()).toBe(0);
   await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'My characters' }).click();
+  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Characters', exact: true }).click();
   await makeCharacter(page, 'Second Mask', page.locator('.kb-roster-new-link'));
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Back to the board' }).click();
   await expect(hudButton(page)).not.toHaveAccessibleName(/sealed/u);

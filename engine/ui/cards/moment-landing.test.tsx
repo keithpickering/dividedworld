@@ -14,6 +14,7 @@ import { feelTokens } from '../glass/motion.ts';
 import { buildWorld, testGlass, testInstance } from '../test-world.tsx';
 import { CueProvider } from './Cue.tsx';
 import { momentStore } from './Effects.tsx';
+import { CoveredCtx } from '../thread/cover.tsx';
 import { LensProvider } from './Lens.tsx';
 import { MomentView } from './Moment.tsx';
 import { landingBeats, LANDING_FRAMED_MS } from './landing-beats.ts';
@@ -36,9 +37,18 @@ const smear: CardRules = {
   key: 'smear', name: 'Smear', alignment: 'salty', rarity: 'common', stack: 3, playPrice: () => 0, validateConfig: (c: unknown) => ok(c),
   canApply: (t, e, _config, now) => landsOn({ key: 'smear' }, t, e, now),
 };
-const instance: Instance = { ...testInstance, cards: [smear] };
+/** A card that draws its own arrival (`CardUi.entrance`): what its effect was given of the landing, each distinct answer in order. */
+const enters: CardRules = { ...smear, key: 'enters', name: 'Enters', canApply: (t, e, _config, now) => landsOn({ key: 'enters' }, t, e, now) };
+const given: (string | undefined)[] = [];
+const Entering = ({ landing, children }: EffectProps) => {
+  const now = landing ? `${landing.play}:${landing.phase}` : undefined;
+  if (given.length === 0 || given.at(-1) !== now) given.push(now);
+  return <div data-kb-wrap="enters">{children}</div>;
+};
+const instance: Instance = { ...testInstance, cards: [smear, enters] };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
-const cards: CardUi[] = [{ key: 'smear', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'smear.', Effect: ({ children }: EffectProps) => <div data-kb-wrap="smear">{children}</div> }];
+const cards: CardUi[] = [{ key: 'smear', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'smear.', Effect: ({ children }: EffectProps) => <div data-kb-wrap="smear">{children}</div> },
+  { key: 'enters', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'enters.', entrance: true, Effect: Entering }];
 const landingUi = { throws: { sweet: 'throw-sweet', salty: 'throw-salty', back: 'throw-back' }, hits: { sweet: 'hit-sweet', salty: 'hit-salty', back: 'hit-back' } };
 
 const at = (minutes: number) => new Date(Date.UTC(2026, 10, 3, 12, minutes)).toISOString();
@@ -50,17 +60,22 @@ const play: CardPlay = { id: 'k1', card: 'smear', layer: 1, caster: 'c-caster', 
 const BEATS = landingBeats('cover', feelTokens('smooth').pace);
 let world: ReturnType<typeof buildWorld>;
 
-function mount(source?: { spin: string }) {
+/** The same moment of a play of the card that draws its own arrival. */
+const enteredAct: Act = { ...played, payload: { ...played.payload, card: 'enters' }, currentPayload: { ...played.payload, card: 'enters' } };
+const enteredMoment: PlayMoment = { ...moment, layers: [{ act: enteredAct, state: null }] };
+const enteredPlay: CardPlay = { ...play, card: 'enters' };
+
+function mount(source?: { spin: string }, of: CardPlay = play, covered = false) {
   const kayfa = { api: world, instance, ui: { cards, glass: testGlass, landing: landingUi, copy: {} }, settings: instance.settings } as unknown as Kayfa;
   return render(
-    <KayfaProvider value={kayfa}><LensProvider><CueProvider memory={null}>
+    <KayfaProvider value={kayfa}><LensProvider><CueProvider memory={null}><CoveredCtx.Provider value={covered}>
       <article data-kb-post-row><div data-kb-content-area data-testid="area">
-        <MomentView play={play} place="thread" nameOf={() => ''} onView={() => {}} bodyOf={() => <span>then</span>} back={() => {}} now={<span>now</span>} {...(source ? { source } : {})} />
+        <MomentView play={of} place="thread" nameOf={() => ''} onView={() => {}} bodyOf={() => <span>then</span>} back={() => {}} now={<span>now</span>} {...(source ? { source } : {})} />
       </div></article>
-    </CueProvider></LensProvider></KayfaProvider>,
+    </CoveredCtx.Provider></CueProvider></LensProvider></KayfaProvider>,
   );
 }
-const landings = () => landingsOf(momentStore(moment, instance.cards, cards));
+const landings = (of: PlayMoment = moment) => landingsOf(momentStore(of, instance.cards, cards));
 const drawn = () => document.querySelector('[data-kb-wrap="smear"]') !== null;
 const tick = (ms: number): void => { act(() => { vi.advanceTimersByTime(ms); }); };
 /** The moment's content area is framed: the observer says so, and the host's wait for it to hold passes. */
@@ -71,6 +86,7 @@ function frame(): void {
 }
 
 beforeEach(() => {
+  given.length = 0;
   sound.play.mockClear();
   watched.areas = [];
   world = buildWorld({}, instance);
@@ -132,63 +148,42 @@ describe('As it landed plays the landing', () => {
     tick(BEATS.shutAt);
     expect(drawn()).toBe(true);
   });
-});
 
-/*
- * The hung tag's place (`useRing`'s measure, Moment.tsx): jsdom has no layout, so the elements are given one. Each element's layout is read from its data attributes
- * (l: offsetLeft, t: offsetTop, w: offsetWidth, ct: clientTop; none is 0), and the tag, which the moment draws itself, is 10 tall. Every offsetParent is null, so
- * `layoutOffset` is the element's own offset.
- */
-describe('the hung tag stands on the date, and stops short of the first thing to its right on the bar', () => {
-  const readNum = (el: HTMLElement, key: string) => Number(el.dataset[key] ?? 0);
-  const getters: [string, (el: HTMLElement) => number][] = [
-    ['offsetLeft', (el) => readNum(el, 'l')], ['offsetTop', (el) => readNum(el, 't')], ['offsetWidth', (el) => readNum(el, 'w')],
-    ['clientTop', (el) => readNum(el, 'ct')], ['clientLeft', () => 0], ['offsetHeight', (el) => (el.hasAttribute('data-kb-hung') ? 10 : readNum(el, 'h'))],
-  ];
-  const saved = getters.map(([name]) => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const);
-  beforeEach(() => {
-    for (const [name, get] of getters) Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return get(this); } });
-    Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get: () => null });
-  });
-  afterEach(() => {
-    for (const [name, d] of saved) { if (d) Object.defineProperty(HTMLElement.prototype, name, d); else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]; }
-    delete (HTMLElement.prototype as unknown as Record<string, unknown>)['offsetParent'];
-  });
-
-  /* The post: a date bar (100 left, 400 wide) holding the date at 130 and the given items, then the body (40 down, a 1 px border) holding the moment. */
-  async function hung(items: readonly { readonly l: number; readonly w: number }[]) {
-    vi.spyOn(world, 'playMoment').mockResolvedValue(moment);
-    const kayfa = { api: world, instance, ui: { cards, glass: testGlass, landing: landingUi, copy: {} }, settings: instance.settings } as unknown as Kayfa;
-    render(
-      <KayfaProvider value={kayfa}><LensProvider><CueProvider memory={null}>
-        <article data-kb-post-row>
-          <div className="kb-act-meta" data-l="100" data-w="400"><time data-l="130" data-w="60">then</time>{items.map((i) => <a key={i.l} href="#x" data-l={i.l} data-w={i.w}>x</a>)}</div>
-          <div data-kb-content-area data-t="40" data-ct="1">
-            <MomentView play={play} place="thread" nameOf={() => ''} onView={() => {}} bodyOf={() => <span>then</span>} back={() => {}} now={<span>now</span>} />
-          </div>
-        </article>
-      </CueProvider></LensProvider></KayfaProvider>,
-    );
+  test('an effect that draws its own arrival is given the run at covered and at opened, as on a live post, and nothing after', async () => {
+    vi.spyOn(world, 'playMoment').mockResolvedValue(enteredMoment);
+    mount(undefined, enteredPlay);
     await screen.findByRole('button', { name: 'Reset' });
-    return document.querySelector<HTMLElement>('.kb-moment-tag')!;
-  }
-
-  test('with nothing else on the bar: from the date, to the bar\'s right edge less the gap, its foot on the body\'s top edge', async () => {
-    const tag = await hung([]);
-    expect(tag).toHaveAttribute('data-kb-hung');
-    expect(tag.style.left).toBe('130px');
-    expect(tag.style.maxWidth).toBe('362px');
-    expect(tag.style.top).toBe('31px');
+    vi.useFakeTimers();
+    frame();
+    expect(given, 'withheld while the card flies').toEqual([]);
+    tick(BEATS.shutAt);
+    expect(given).toEqual(['k1:covered']);
+    tick(BEATS.endsAt - BEATS.shutAt);
+    expect(landings(enteredMoment).state('p1').run?.phase).toBe('opened');
+    tick(250);
+    expect(given).toEqual(['k1:covered', 'k1:opened', undefined]);
   });
 
-  test('with a mark right of the date: it stops a gap short of the mark', async () => {
-    const tag = await hung([{ l: 300, w: 20 }]);
-    expect(tag.style.left).toBe('130px');
-    expect(tag.style.maxWidth).toBe('162px');
+  test("an effect that draws its own arrival in a moment with a source is given no landing", async () => {
+    vi.spyOn(world, 'spinMoment').mockResolvedValue(enteredMoment);
+    mount({ spin: 'spin-a' }, enteredPlay);
+    await screen.findByRole('group', { name: /As it was spun/ });
+    vi.useFakeTimers();
+    frame();
+    tick(BEATS.endsAt);
+    expect(given).toEqual([undefined]);
   });
 
-  test('a mark left of the date, or one with no width, does not shorten it', async () => {
-    const tag = await hung([{ l: 110, w: 10 }, { l: 300, w: 0 }]);
-    expect(tag.style.maxWidth).toBe('362px');
+  test("a beat that comes under the moment's shut cover is not given then", async () => {
+    vi.spyOn(world, 'playMoment').mockResolvedValue(enteredMoment);
+    mount(undefined, enteredPlay, true);
+    await screen.findByRole('button', { name: 'Reset' });
+    vi.useFakeTimers();
+    frame();
+    tick(BEATS.shutAt);
+    tick(BEATS.endsAt - BEATS.shutAt);
+    expect(landings(enteredMoment).state('p1').run?.phase).toBe('opened');
+    tick(250);
+    expect(given).toEqual(['k1:covered', undefined]);
   });
 });

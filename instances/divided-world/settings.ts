@@ -28,6 +28,14 @@ export const defaults: Settings = deepFreeze<Settings>({
   /** At most 0.20 orb a day, about a common card a week from reacting alone. */
   crowdPayMost: 10,
   charactersPerPlayer: 6,
+  /**
+   * The account function's door (docs/plans/2026-12-18-one-account-design.md, section 3). The IP trusted is the one in the header
+   * Cloudflare sets, as the design names for Divided World; ten asks an hour from one IP, three for one address from one IP, two seconds on the
+   * page before a new login, and throwaway addresses refused.
+   */
+  door: { ipHeader: 'cf-connecting-ip', perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true },
+  /** The signals an admin reads on the links page (the same design, section 5): ten votes in fourteen days, half to one account; thirty days of sign-in networks. */
+  linkSignals: { votes: 10, days: 14, share: 0.5, networkDays: 30 },
   /** Daily, at 10:00 UTC: overnight across the Americas and mid-morning in Europe, so Aura is waiting when players wake (the launch design, section 5). */
   settlementCron: '0 10 * * *',
   /** Hourly, at a minute of its own, so the count never lands with the settlement's. */
@@ -73,10 +81,14 @@ export const defaults: Settings = deepFreeze<Settings>({
   oldVoiceTokenizer: 'gpt2',
   /** A play leaves room for at least 256 tokens of prompt, so a play may buy at most 768. */
   oldVoicePromptFloor: 256,
-  /** A tail under nine tenths of the tokens it bought is topped up. */
+  /** A call under nine tenths of the tokens it asked for was ended by the voice. */
   cardWriteFullShare: 0.9,
-  /** Up to three more calls after the first, each continuing a tail that came back short. */
+  /** A tail goes on in a new paragraph up to three times after the voice ends a call. */
   cardWriteTopUps: 3,
+  /** A tail's words land about 75 tokens at a time, which is about ten seconds on this server. */
+  cardWritePieceTokens: 75,
+  /** Five minutes with no new words ends a tail. */
+  cardWriteQuietSeconds: 300,
   /** A character a player makes starts with it/its, as every character did before pronouns; its player changes it on the character's page. */
   pronouns: PRONOUN_PRESETS.it,
   /** Daily, at 11:00 UTC, an hour after the settlement, so the Boss's digest holds the newest standings. */
@@ -167,6 +179,9 @@ export const defaults: Settings = deepFreeze<Settings>({
     // (`seed_setting`, 0355), so the fifteen-minute rounds reach a tuned instance only when an admin sets this there.
     // A once-a-day cron still loses no pick: one kept past its day is written in the next round.
     chatterCron: '*/15 * * * *',
+    // The staff loop's design (docs/plans/2026-12-21-staff-loop-design.md, section 1): a reply to a post that sits on one staff post is kept half the time,
+    // on two a quarter, and so on. A first guess, tuned from play.
+    backoff: { keep: 0.5 },
   },
   /**
    * The Mod Bots (the Mod Bots design): a Mod holds at most three moves the Boss hands it and sets a rule for at most a week; a visit lasts two to twelve
@@ -182,9 +197,9 @@ export const defaults: Settings = deepFreeze<Settings>({
   warnBar: { size: 10, bands: { minor: 2, moderate: 4, severe: 7 }, decay: { unit: 'day', count: 14 }, banDays: [1, 3, 7] },
   /**
    * The apology (the member groups design, section 5): a barred character may apologize to one move once a day, the judge hears ten at a run, and its ruling is
-   * at most 80 words.
+   * at most 80 words. One still unruled after 48 hours is handed back, and the character may write again (the apology return design).
    */
-  apology: { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80 },
+  apology: { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80, apologyStaleHours: 48 },
   /**
    * The owed lines (the persona-lines design, section 1.4): a line owed for an act that has happened waits 15 minutes for the staff run to voice it, then the tick pays it from the
    * speaker's stock; at most 60 are voiced a day, and a run takes 20.
@@ -199,8 +214,8 @@ export const defaults: Settings = deepFreeze<Settings>({
   /**
    * The cosmetics (the cosmetics design): a character wears up to twelve pieces, each reaching up to 0.4 of the portrait's width past an
    * edge; a postbit shows three trophies; a Random Event gets one chance per character in a 15-minute window and at most four in a rolling
-   * day, and is mostly a line, sometimes a found piece of gear, rarely a found card (about one event in thirty). An event's rarity is rolled
-   * after its outcome, by eventRarity, among the rarities that hold an event of that outcome; every event is common unless it says otherwise.
+   * day, and is mostly a line, now and then a found piece of gear or a found card, each about one event in twenty-five. An event's rarity is
+   * rolled after its outcome, by eventRarity, among the rarities that hold an event of that outcome; every event is common unless it says otherwise.
    * Starting points the season review replaces.
    */
   cosmetics: {
@@ -209,7 +224,7 @@ export const defaults: Settings = deepFreeze<Settings>({
     events: {
       windowMinutes: 15,
       dayMost: 4,
-      outcomes: { line: 70, gear: 20, card: 3 },
+      outcomes: { line: 70, gear: 3, card: 3 },
       gearRarity: { common: 80, uncommon: 17, rare: 3 },
       cardRarity: { common: 80, uncommon: 17, rare: 3 },
       eventRarity: { common: 80, uncommon: 15, rare: 4, legendary: 1 },
@@ -220,6 +235,21 @@ export const defaults: Settings = deepFreeze<Settings>({
    * eight lines and sixty copies on each side.
    */
   trading: { offerHours: 168, openMost: 5, linesMost: 8, copiesMost: 60 },
+  /**
+   * The Pound (`docs/plans/2026-12-21-the-pound-design.md`): a letter costs half an orb of Aura, a file takes letters for a day and refunds them where it is still unruled two days after it closed,
+   * a file holds eight letters and at most twenty files are ruled on in a day.
+   */
+  pound: { letterPrice: 50, fileHours: 24, staleHours: 48, lettersMost: 8, rulingsPerDay: 20 },
+  /**
+   * The Pound's two waits (`docs/plans/2026-12-23-pound-waits-design.md`): a character given up can't be taken back for three days, so somebody else may get it, and one that came out
+   * of the Pound can't be given up again for a week.
+   */
+  poundWaits: { takeBack: { unit: 'day', count: 3 }, giveUp: { unit: 'day', count: 7 } },
+  /**
+   * The Aura multiplier (`docs/plans/2026-12-27-aura-multiplier-design.md`): Aura counts once over when a week's posts average four reactions, more when they draw fewer and less when
+   * they draw more, from a quarter to three times. Ten posts at the average are mixed in, so a quiet week's few posts move it little.
+   */
+  auraMultiplier: { reactionsPerPost: 4, days: 7, typicalPosts: 10, least: 0.25, most: 3 },
   /** A board's name is at most 60 characters, whoever proposes it. */
   boardNameMaxLength: 60,
   /** A starting point: no move runs longer than six weeks. */
@@ -230,8 +260,8 @@ export const defaults: Settings = deepFreeze<Settings>({
   demandCheckMinutes: 5,
   /** Forty demand checks a minute keeps the tick's one transaction short; an instance with more moves in force than that waits a little longer. */
   demandChecksPerTick: 40,
-  /** The meeting runs on the strong model, small lines on the light one; model ids as the claude-api skill listed them on 2026-10-31. */
-  modelTiers: { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' },
+  /** The meeting runs on the strong model, small lines on the light one; model ids as the claude-api skill listed them on 2026-12-21. */
+  modelTiers: { strong: 'claude-opus-5-6', steady: 'claude-sonnet-5-6', light: 'claude-haiku-5-5' },
   /** A starting point the season review replaces: a day is pivotal at twice the site's usual activity or the crowd's, a diary of a week, and entries that stay short. */
   recap: { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 },
   /** Presence (the staff design, section 2): five minutes listed after the last poll, fifteen names, a poll every 30 seconds. */
@@ -254,6 +284,7 @@ export const defaults: Settings = deepFreeze<Settings>({
     'kayfabb-mail': 10,
     'kayfabb-meet': 30,
     'kayfabb-outbox': 10,
+    'kayfabb-requests': 30,
     'kayfabb-search-rebuild': 10,
     'kayfabb-settle': 30,
     'kayfabb-staff': 15,

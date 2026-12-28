@@ -2,7 +2,7 @@
  * The words of an Alerts row (the alerts plan, Task 9; the alerts design, sections 2, 4, 9 and 12): each kind's line, its detail and its ways
  * (a link, or the way out the row offers), from the row (`Alert`) and the public Acts it names. Plain and true ("The fiction may lie; the log
  * never does"): no line names a caster or a reactor, and none depends on anything private; every name here is the player's own character's, a
- * thread's title or the target's public name.
+ * thread's title or a character's public name (such as a target's or a staff reply's writer's).
  */
 import type { Act, Alert, Id } from '../data/api.ts';
 import type { Instance } from '../../rules/types.ts';
@@ -10,6 +10,8 @@ import type { InstanceUi } from '../types.ts';
 import { FOLLOWED_COUNT_CAP } from '../data/api.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { shortQuote, springConditions } from '../cards/lens-words.ts';
+import { parse } from '../../bbcode/parse.ts';
+import { quotedActs } from '../../bbcode/visible.ts';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { upperFirst } from '../copy-words.ts';
 import { inSentence, lockoutEnd, plain, utcDay } from '../log/lines.ts';
@@ -305,6 +307,45 @@ const giftWay = (row: Alert, ctx: WordsContext): Way[] => postWay(giftPost(row, 
 const TRADING_MINE: Way[] = [{ text: 'Open the Trading Post', to: `${GLASS_NAV.trading}?tab=mine` }];
 const LOG: Way[] = [{ text: 'Open My log', to: '/log' }];
 
+/** The two sides of the duel a ban's Act holds (`duel`, 0507) and their sums, as they stand from its banned character; null where it holds no duel that can be read. */
+function duelOf(act: Act | undefined): { readonly card: string; readonly other: Id; readonly own: number; readonly theirs: number } | null {
+  if (act?.kind !== 'ban' || typeof act.payload.duel !== 'object' || act.payload.duel === null) return null;
+  const { card, caster, target, caster_amount: cast, target_amount: aimed } = act.payload.duel as Record<string, unknown>;
+  if (typeof card !== 'string' || typeof caster !== 'string' || typeof target !== 'string' || typeof cast !== 'number' || typeof aimed !== 'number') return null;
+  if (act.payload.character === caster) return { card, other: target, own: cast, theirs: aimed };
+  return act.payload.character === target ? { card, other: caster, own: aimed, theirs: cast } : null;
+}
+/** The other side of a duel's ban, whose public name its words say: what a reader of the page's names asks for. */
+export const duelFoe = (act: Act | undefined): Id | undefined => duelOf(act)?.other;
+
+/** Why the ban was laid, then how it ends. A play's ban (`play_act`) says nothing of a warn bar, even where the duel cannot be read, and an Act that was not read gives no reason. */
+function banDetail(act: Act | undefined, ctx: WordsContext): string {
+  const ends = 'The ban ends by itself; you can appeal it to the Boss.';
+  const duel = duelOf(act);
+  if (duel === null) return act === undefined || act.payload.play_act !== undefined || act.payload.duel !== undefined ? ends : `The warn bar filled. ${ends}`;
+  const other = ctx.names?.get(duel.other) ?? 'the other character';
+  const card = cardName(duel.card, ctx) ?? 'a card';
+  return duel.own === duel.theirs ? `It tied with ${other} in ${card}, which bans both. ${ends}` : `It settled lower than ${other} in ${card}. ${ends}`;
+}
+
+const MY_CHARACTERS: Way[] = [{ text: 'Open My characters', to: GLASS_NAV.characters }];
+
+/** The Pound's rulings (the Pound's plan, Task 13), or null for any other sub. `ruling` is the way to the ruling's post. */
+function poundWords(row: Alert, ruling: readonly Way[]): Said | null {
+  const name = row.name ?? 'a character';
+  const said = (line: string, detail: readonly Part[], ways: readonly Way[]): Said => ({ line: [upperFirst(line)], detail, ways, who: row.name ?? 'Yours' });
+  const logged = ['The log says why.'];
+  switch (row.sub) {
+    case 'letterChosen': return said(`Your letter for ${name} was chosen`, [upperFirst(`${name} is yours now.`)], MY_CHARACTERS);
+    case 'letterNotChosen': return said(`Your letter for ${name} wasn't chosen`, inTitle(row), ruling);
+    case 'letterRefunded': return said(`Your letter for ${name} was refunded`, logged, LOG);
+    case 'reclaimLanded': return said(`${name} is back`, ['Nobody was chosen when the file closed.'], MY_CHARACTERS);
+    case 'reclaimDropped': return said(`${name} didn't come back`, logged, LOG);
+    case 'adopted': return said(`${name} was adopted`, inTitle(row), ruling);
+    default: return null;
+  }
+}
+
 /** A ruling, one line per sub (the rulings design, section 7): plain, naming the character, its detail read from the Act where there is one. An unknown or null sub keeps the generic words. */
 function rulingWords(row: Alert, act: Act | undefined, ctx: WordsContext): Said {
   const who = row.name ?? 'Yours';
@@ -314,6 +355,8 @@ function rulingWords(row: Alert, act: Act | undefined, ctx: WordsContext): Said 
   const about = act?.kind === 'infraction' && typeof act.payload.about_act === 'string' ? ctx.acts.get(act.payload.about_act) : aboutPost(act, ctx);
   const post = postWay(about, row, ctx);
   const p = act?.payload ?? {};
+  const pound = poundWords(row, post);
+  if (pound) return pound;
   switch (row.sub) {
     case 'warning': {
       /* The Mod is named by its staff key (a Mod's, not a character's id), resolved from the page's staff names. */
@@ -323,7 +366,7 @@ function rulingWords(row: Alert, act: Act | undefined, ctx: WordsContext): Said 
     }
     case 'ban': {
       const until = isoDay(p.until);
-      return mine(until ? `${name} was banned until ${until}` : `${name} was banned`, ['The warn bar filled. The ban ends by itself; you can appeal it to the Boss.'], LOG);
+      return mine(until ? `${name} was banned until ${until}` : `${name} was banned`, [banDetail(act, ctx)], LOG);
     }
     case 'fallTaken': {
       const taker = typeof p.character === 'string' ? ctx.names?.get(p.character) : undefined;
@@ -338,6 +381,7 @@ function rulingWords(row: Alert, act: Act | undefined, ctx: WordsContext): Said 
     case 'reportRefunded': return mine(`${possessive(row.name, 'Your')} report could not be heard`, ['Its cost was refunded.'], post);
     case 'appealAnswered': return mine(`${possessive(row.name, 'Your')} appeal was ${typeof p.verdict === 'string' ? p.verdict : 'answered'}`, [], LOG);
     case 'appealRefunded': return mine(`${possessive(row.name, 'Your')} appeal was not heard`, ['Its cost was refunded. You can appeal again.'], LOG);
+    case 'apologyReturned': return mine(`${possessive(row.name, 'Your')} apology was not heard`, ['You can write another.'], post);
     case 'grouped': {
       const params = (typeof p.params === 'object' && p.params !== null ? p.params : {}) as { group?: unknown };
       const groups = [...(ctx.instance.groups?.ladder ?? []), ...(ctx.instance.groups?.conferred ?? [])];
@@ -374,22 +418,36 @@ function conductWords(row: Alert, ctx: WordsContext, act: Act | undefined): Said
   switch (row.sub) {
     case 'hide': return said(`An admin hid ${own} for the code of conduct`);
     case 'hideUntilEdited': return said(`An admin hid ${own} until it is edited`, ['Edit the post to bring it back.']);
+    case 'hideMoved': return said(`An admin hid ${own} for the code of conduct`, ['An admin hid this post. You no longer play this character, so only an admin can bring it back.']);
     case 'unhide': return said(`An admin brought back ${own}`);
     case 'approve': return said(`An admin approved the edit to ${own}`);
     default: return said(`A code of conduct decision on ${own}`);
   }
 }
 
+/**
+ * Whether a `quote` alert says the writer replied: its `sub` is `reply` (a staff post answered this character and did not quote it), or the post names the post it answers (its target) and its words hold no real quote at
+ * all, as a staff reply was written before posts said which. The words are read as written, not as edited since. Where they are withheld (a hidden post's are null) they cannot say, so only a `reply` row stands.
+ */
+const plainReply = (row: Alert, act: Act | undefined): boolean =>
+  row.kind === 'quote' && (row.sub === 'reply'
+    || (act !== undefined && act.targetActId !== null && typeof act.payload.body === 'string' && quotedActs(parse(act.payload.body)).length === 0));
+/** The character that wrote a plain reply (the post's public author, so a veiled one is its stand-in), whose name its alert says: what a reader of the page's names asks for. */
+export const replierOf = (row: Alert, act: Act | undefined): Id | undefined => (plainReply(row, act) ? act?.character ?? undefined : undefined);
+
 export function wordsFor(row: Alert, ctx: WordsContext): Said {
   const who = row.name ?? 'Yours';
   const act = row.act === null ? undefined : ctx.acts.get(row.act);
   switch (row.kind) {
-    case 'quote':
+    case 'quote': {
+      const replier = replierOf(row, act);
+      const name = replier === undefined ? undefined : ctx.names?.get(replier);
       return {
-        line: [`${ownPost(row.name)} was quoted`],
+        line: [!plainReply(row, act) ? `${ownPost(row.name)} was quoted` : name === undefined ? `${ownPost(row.name)} got a reply` : `${name} replied to ${ownPost(row.name)}`],
         detail: row.title ? ['In ', { em: row.title }, act && act.seq !== null ? `, post #${act.seq}.` : '.'] : [],
         ways: postWay(act, row, ctx), who,
       };
+    }
     case 'framed':
       /* Out of character and true: a post holds words put in this character's mouth. It never says who wrote them, or whether the character said them. */
       return {

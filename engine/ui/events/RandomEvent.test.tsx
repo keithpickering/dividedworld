@@ -14,9 +14,10 @@ import { RandomEvent } from './RandomEvent.tsx';
 const shop: Instance = {
   ...testInstance,
   cards: [...testInstance.cards, { ...testInstance.cards[0]!, key: 'trap', name: 'Trap Card', rarity: 'rare' }],
-  gear: [{ key: 'band', name: 'Headband', line: 'Holds a thought in place.', rarity: 'uncommon' }, { key: 'cap', name: 'Cap', line: 'Keeps the sun off.', rarity: 'common' }],
+  gear: [{ key: 'band', name: 'Headband', line: 'Holds a thought in place.', rarity: 'uncommon' }, { key: 'cap', name: 'Cap', line: 'Keeps the sun off.', rarity: 'common' }, { key: 'orange', name: 'Orange Beanie', line: 'Hard to rhyme.', rarity: 'common' }],
   events: { lines: [
     { key: 'bench', outcome: 'gear', text: 'You found {item} under a park bench.' },
+    { key: 'slot', outcome: 'gear', text: 'A {item} fell out of a machine.' },
     { key: 'shoe', outcome: 'card', text: 'A postcard was stuck to your shoe. It is {item}.' },
     { key: 'statue', outcome: 'line', text: 'You touched the statue.' },
   ] },
@@ -63,6 +64,23 @@ describe('the Random Event dialog', () => {
     expect(within(dialog).getByText('Rare card, now in your hand.')).toBeInTheDocument();
     expect(within(dialog).queryByRole('link', { name: 'Wear it' })).toBeNull();
     expect(within(dialog).getByText('No other player sees this')).toBeInTheDocument();
+  });
+
+  test('the article before the item suits its name, and the name still stands out alone', async () => {
+    const { fake } = world();
+    fake.seed.nextEvent({ outcome: 'gear', item: 'orange', line: 'slot' });
+    open(fake);
+    const dialog = await screen.findByRole('dialog', { name: 'SOMETHING HAPPENED!' });
+    expect(dialog.querySelector('.kb-event-line')).toHaveTextContent('An Orange Beanie fell out of a machine.');
+    expect(within(dialog).getByText('Orange Beanie').tagName).toBe('STRONG');
+  });
+
+  test('a found item whose line the instance does not have is still named, plainly', async () => {
+    const { fake } = world();
+    fake.seed.nextEvent({ outcome: 'gear', item: 'band' });
+    open(fake);
+    const dialog = await screen.findByRole('dialog', { name: 'SOMETHING HAPPENED!' });
+    expect(dialog.querySelector('.kb-event-line')).toHaveTextContent('You found Headband.');
   });
 
   test('the found item\'s name stands out in the line, wherever the line puts it', async () => {

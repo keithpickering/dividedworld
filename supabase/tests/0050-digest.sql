@@ -79,6 +79,8 @@ begin
       'system_digest(timestamp with time zone,timestamp with time zone)', 'staff_career(text)',
       -- The pool's signals (0088): the two functions it owns, and the folds it matches names with.
       'pool_signals(timestamp with time zone,timestamp with time zone)', 'pool_named(timestamp with time zone,timestamp with time zone)', 'name_skeleton(text)',
+      -- The `mentioned` signal (0600), owned by the role as pool_named is, and the ids of a body's mentions that both read: pure, reading no table.
+      'pool_mentioned(timestamp with time zone,timestamp with time zone)', 'mention_ids(text)',
       -- The pool's thread read (0089) and the faces read that replaced its names read (0127): the two functions it owns.
       'pool_thread(uuid,integer,integer,uuid)', 'pool_thread(uuid,integer,integer,uuid,uuid[])', 'character_faces(jsonb)',
       -- A persona's whole-post read of a thread (0421), reading acts_public, characters_public, character_profiles, thread_list and the quotes quote_refs holds: the function it owns.
@@ -174,6 +176,7 @@ begin
       -- Who a met demand credits (0206), reading the same public Acts and their public tallies; never `reactions`.
       'demand_contributors(uuid)',
     'pool_signals(timestamp with time zone,timestamp with time zone)', 'pool_named(timestamp with time zone,timestamp with time zone)',
+    'pool_mentioned(timestamp with time zone,timestamp with time zone)',
     'pool_thread(uuid,integer,integer,uuid)', 'pool_thread(uuid,integer,integer,uuid,uuid[])', 'pool_read(uuid,text,uuid[],integer)', 'pool_probe(uuid)', 'pool_quoted(uuid,uuid)', 'pool_read_rows(uuid,text,uuid[],integer)', 'character_faces(jsonb)', 'patrol_sample(uuid[],integer,integer,bigint)',
     -- The waiting staff requests (0424): the queue's read and the one request it reads by key, owned by the role like pool_read.
     'requests_waiting(integer)', 'requests_waiting_total()', 'staff_request_shown(bigint)',

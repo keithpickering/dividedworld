@@ -227,8 +227,9 @@ test('the masks of a secret poll hold in every read another account can make, an
   // fetched (medians, within a few of each other: see the asserts), and the time by medians. Nothing a ballot or a refusal reads or takes may depend on who owns another character.
   const n = 2000;
   const timer = make('timer', ['Timer One']);
-  // (Past the six characters a player may run, which a trigger holds: the many here are only so that what a read of them costs is measurable. Disabled and enabled in one transaction.)
+  // (Past the six characters a player may run, which a trigger holds: the many here are only so that what a read of them costs is measurable. Disabled and enabled in one transaction. The owners' deferred check (0514) is run as the rows go in, since a table with a check queued cannot be altered.)
   const crowd = (account: string, label: string) => sql(`begin;
+    set constraints all immediate;
     alter table characters disable trigger characters_within_cap;
     with c as (insert into characters (owner, name, debuted_at) select '${account}', '${label} ' || g, now() from generate_series(1, ${n}) g returning id)
       select string_agg(id::text, ',') from c \\gset

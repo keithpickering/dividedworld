@@ -9,7 +9,8 @@
  * come into view, sent debounced and never lower than what was sent (and never lower on the server either).
  *
  * Live (the thread's channel): on the last page with the reader at the bottom a new Act slides in
- * (not under reduced motion). Otherwise the page never moves by itself: a bar above the HUD says
+ * (not under reduced motion). A post that lands there, the reader's own reply included, plays the
+ * instance's stamp and is shown at the stamp's moment (use-stamp.ts). Otherwise the page never moves by itself: a bar above the HUD says
  * how many are waiting ("3 new posts", or "3 new posts on page 7" from an earlier page) and shows
  * them when clicked, or when the reader gets to the bottom. Tallies and edits update in place. One
  * polite live region says "New post by <name>" once per new post, and nothing about a reaction or
@@ -25,7 +26,7 @@
  * Message column head over side-by-side posts.
  *
  * Cost: a page is one read of the Acts, one each of its characters, stats, standings, reveals,
- * turns and tallies for the characters and Acts it holds, never one per post; a character that
+ * turns, placements and tallies for the characters and Acts it holds, never one per post; a character that
  * first appears live costs the same, once. Tallies live in a keyed store, so a storm of them
  * re-renders the posts it lands on and not the page.
  */
@@ -38,24 +39,25 @@ import type { CueMemory } from '../cards/cues.ts';
 import { LensProvider } from '../cards/Lens.tsx';
 import { takeInOrigin } from '../spin/Origin.tsx';
 import { barMoves } from '../cards/discipline.ts';
-import { createPlays, effectCards, hydrate, keepingKeys, openingOf, readEffects, readRewinds, readSurface, rewindCards, rewoundOf, rereadSurfaces, TIMER_MOST, usePlays, useRewound } from '../cards/plays.ts';
+import { createPlays, duelCards, effectCards, hydrate, keepingKeys, openingOf, readEffects, readRewinds, readSurface, rewindCards, rewoundOf, rereadSurfaces, TIMER_MOST, usePlays, useRewound } from '../cards/plays.ts';
+import { landingsOf } from '../cards/landings.ts';
 import { Composer, SystemBoardNote, type ComposerHandle } from '../composer/Composer.tsx';
 import { useKayfa } from '../context.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import { isPost } from '../../rules/types.ts';
-import type { Act, BoardName, Character, DemandProgress, EffectState, Id, MoveEnd, MoveNow, PageOrigin, ThreadListener, ThreadPage, ThreadSummary, Visit } from '../data/api.ts';
+import type { Act, BoardName, Character, DemandProgress, EffectState, Id, MoveEnd, MoveNow, PageOrigin, Rewind, ThreadListener, ThreadPage, ThreadSummary, Visit } from '../data/api.ts';
 import { pageList, useIsAdmin } from '../mini.tsx';
 import { useBoot } from '../boot.tsx';
 import { GlassHostCtx } from '../frame/glass-host.ts';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { FrontDoor } from '../front-door/FrontDoor.tsx';
-import { motionReduced } from '../appearance.ts';
 import { RandomEvent } from '../events/RandomEvent.tsx';
 import { usePlayer } from '../player.tsx';
 import { landPage } from '../shine/landing.ts';
 import { PresenceBox } from '../presence/PresenceBox.tsx';
 import type { PostbitLayout, PostbitPerson } from '../postbit/Postbit.tsx';
 import { reveals } from '../postbit/reveals.ts';
+import { returnsOf, type Adoption, type HeardAct, type ReadBasis, type Returns } from './returns.ts';
 import { Link, useLocation, useNavigate, useNavigation } from '../router.tsx';
 import { returnOf, type ThreadReturn } from '../glass/back.ts';
 import { emptyFeed, endsVeil, feedReducer, isVeilPlay, newer, nextVeilEnd, ordered, shownEnd, veilCards, VEIL_READ_GRACE_MS, waitingPosts, type Feed, type FeedAction } from './feed.ts';
@@ -71,8 +73,13 @@ import { spunCount, spunLoader, type Spun } from '../spin/spun.ts';
 import { createTallies } from './tallies.ts';
 import { createPolls } from '../polls/store.ts';
 import { useShowOpenThread } from './open.tsx';
+import { postLandings } from './post-landing.ts';
+import { useStamp } from './use-stamp.ts';
 import './thread.css';
 import { BoardButton } from '../button/BoardButton.tsx';
+
+/** The casters of the cards in these rewinds' pictures: people the screen must know by name, though no page may hold their play. */
+const picturedBy = (rewinds: readonly Rewind[]): (Id | null)[] => rewinds.flatMap((r) => r.picture?.layers.map((l) => l.act.character) ?? []);
 
 /** How long a reader's position settles before it is sent. */
 export const READ_DEBOUNCE_MS = 400;
@@ -126,8 +133,10 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   /* The polls on the posts on screen, taken from each page read and from the poll, ballot and close events heard (polls/store.ts). */
   const polls = useMemo(() => createPolls(() => ++tickets.current), []);
   const mine = useMemo(() => createMine(), []);
+  /* The cards that duel: a play of one is kept under both its characters (`homesOf`). */
+  const duels = useMemo(() => duelCards(instance), [instance]);
   /* The card plays on the posts on screen (engine/ui/cards/plays.ts), and which cards the instance draws an effect for: only theirs have a state to read. */
-  const plays = useMemo(() => createPlays(), []);
+  const plays = useMemo(() => createPlays(duels), [duels]);
   /*
    * The ORIGIN box's own store of plays (docs/plans/2026-11-14-origin-in-page-design.md, section 5): the box's plays are Acts of another thread, so they are not in `plays`, and the page's
    * saved states and releases for them are given to this store, here, so `ThreadPage` stays a plain mirror of the document. `origin` is the newest origin the pages read carried
@@ -172,7 +181,37 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
 
   /* ------------------------------------------------------------------------ people ---- */
   const people = useRef(new Map<Id, PostbitPerson>());
+  /* The adoptions heard live, by the adopted character (`adopted`): laid beside what every read says, so one asked before the placement was written does not put the old class back. */
+  const heardPlaced = useRef(new Map<Id, string>());
+  const placedLive = useCallback(() => [...heardPlaced.current].map(([character, at]) => ({ character, at })), []);
   const asked = useRef(new Map<Id, Promise<void>>());
+  /*
+   * The re-debut (returns.ts): what the last read of each person said and which adoptions it knew, and what has been heard live since of any character, held or not: its adoptions and its posts, spins,
+   * reveals and announced Turns. A person's returns are computed from the two, so a read answered before a post was written does not take its band back, and they are laid on the person once it is held.
+   */
+  const readOf = useRef(new Map<Id, ReadBasis>());
+  const heardAdoptions = useRef(new Map<Id, Map<Id, Adoption>>());
+  const heardActs = useRef(new Map<Id, Map<Id, HeardAct>>());
+  const returnsFor = useCallback((who: Id): Returns => {
+    const read = readOf.current.get(who);
+    return read ? returnsOf(read, [...heardAdoptions.current.get(who)?.values() ?? []], [...heardActs.current.get(who)?.values() ?? []]) : { returns: [], returning: false };
+  }, []);
+  /** Lays what is known of a held person's returns on them, and redraws where it moved. */
+  const settleReturns = useCallback((who: Id) => {
+    const held = people.current.get(who);
+    if (!held || !readOf.current.has(who)) return;
+    const next = returnsFor(who);
+    if (JSON.stringify({ returns: held.returns, returning: held.returning }) === JSON.stringify(next)) return;
+    people.current.set(who, { ...held, ...next });
+    bump((n) => n + 1);
+  }, [returnsFor]);
+  /** An Act heard live, as it bears on its author's return: heard wherever `enter` hears an entrance. */
+  const hearReturn = useCallback((a: Act) => {
+    if (a.character === null || (a.kind !== 'post' && a.kind !== 'spin' && a.kind !== 'unmask' && a.kind !== 'announce')) return;
+    const heardOf = heardActs.current.get(a.character) ?? new Map<Id, HeardAct>();
+    heardActs.current.set(a.character, heardOf.set(a.id, { id: a.id, kind: a.kind, createdAt: a.createdAt }));
+    settleReturns(a.character);
+  }, [settleReturns]);
   const [, bump] = useState(0);
   /* A character's lockout from this thread is the latest end of every live lockout: the one the page was read with (`lockedUntil`, the server's own latest), and each spring heard since, but for the ones an admin has ended
      (a `card_end` may arrive before its spring, so the ended springs are kept as ids). */
@@ -203,17 +242,20 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     if (need.length > 0) {
       const batch = (async () => {
         /* Where each entered (the debut band design, section 4); a character the read does not name has entered, so no post of theirs draws a band. */
-        const [chars, stats, standings, revealed, turns, entrances] = await Promise.all([
-          api.characters(need), api.characterStats(need), api.standingAmounts(need), api.classReveals(need), api.turnsAnnounced(need), api.entrances(need),
+        const [chars, stats, standings, revealed, turns, entrances, placed] = await Promise.all([
+          api.characters(need), api.characterStats(need), api.standingAmounts(need), api.classReveals(need), api.turnsAnnounced(need), api.entrances(need), api.placements(need),
         ]);
-        const said = reveals(revealed, turns);
+        const said = reveals(revealed, turns, [...placed, ...placedLive()]);
         const entered = new Map(entrances.map((e) => [e.character, e] as const));
         for (const c of chars) {
           const statement = said.get(c.id);
+          const entry = entered.get(c.id);
+          if (entry) readOf.current.set(c.id, { returns: entry.returns, returning: entry.returning, entered: entry.entered, adoptions: placed.filter((p) => p.character === c.id) });
+          else readOf.current.delete(c.id);
           people.current.set(c.id, {
             character: c, posts: stats[c.id]?.posts ?? 0, standing: standings[c.id] ?? null,
             revealed: statement?.revealed ?? null, turns: turns.filter((t) => t.character === c.id),
-            entrance: entered.get(c.id)?.entrance ?? null, entered: entered.get(c.id)?.entered ?? true,
+            entrance: entry?.entrance ?? null, entered: entry?.entered ?? true, ...returnsFor(c.id),
           });
         }
         bump((n) => n + 1);
@@ -221,7 +263,27 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       for (const id of need) asked.current.set(id, batch);
     }
     await Promise.all(wanted.map((id) => asked.current.get(id)));
-  }, [api]);
+  }, [api, placedLive, returnsFor]);
+
+  const heldAct = useCallback((id: Id) => feedRef.current.shown.get(id) ?? feedRef.current.held.get(id), []);
+
+  /*
+   * An adoption heard live (a placement that placed the character; one that chose nobody changes no class): a class the adopted character had revealed before it is no longer said on its postbit (`reveals`). The character is the author of the give-up the placement rules on: taken from the thread's own Acts,
+   * where a failed read cannot lose it, or else read by id through the batching loader, so a give-up on another page is found too. It also makes the character returning (the re-debut), by the placement's own id and time.
+   */
+  const adopted = useCallback(async (giveUp: Id, at: string, placement: Id): Promise<void> => {
+    const mask = (heldAct(giveUp) ?? await actLoader(api).ask(giveUp))?.character;
+    if (!mask) return;
+    const adoptions = heardAdoptions.current.get(mask) ?? new Map<Id, Adoption>();
+    heardAdoptions.current.set(mask, adoptions.set(placement, { act: placement, at }));
+    settleReturns(mask);
+    const was = heardPlaced.current.get(mask);
+    if (was === undefined || Date.parse(at) > Date.parse(was)) heardPlaced.current.set(mask, at);
+    const held = people.current.get(mask);
+    if (!held?.revealed || Date.parse(held.revealed.at) >= Date.parse(at)) return;
+    people.current.set(mask, { ...held, revealed: null });
+    bump((n) => n + 1);
+  }, [api, heldAct, settleReturns]);
 
   /*
    * An Act heard live, as it bears on its author's entrance (the debut band design, section 4), once its author is held. An author held as not entered enters by their first post or spin, which then draws
@@ -357,6 +419,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const standIn = useCallback((id: Id | null) => (id === null ? false : people.current.get(id)?.character.office === 'anonymous'), []);
   const staffOf = useCallback((id: Id | null) => id === null || people.current.get(id)?.character.staff !== undefined, []);
   const faceOf = useCallback((id: Id | null) => (id === null ? null : people.current.get(id)?.character.avatarSquare ?? null), []);
+  const personOf = useCallback((id: Id | null) => (id === null ? undefined : people.current.get(id)), []);
   const pronounsOf = useCallback((id: Id | null) => (id === null ? ENGINE_DEFAULT_PRONOUNS : people.current.get(id)?.character.pronouns ?? ENGINE_DEFAULT_PRONOUNS), []);
 
   /*
@@ -456,10 +519,15 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
    */
   const absorb = useCallback((page: ThreadPage, ticket: number): ThreadPage => {
     takeMoves(page.moves);
-    const said = reveals(page.people.flatMap((p) => p.reveals), page.people.flatMap((p) => p.turns));
+    const said = reveals(page.people.flatMap((p) => p.reveals), page.people.flatMap((p) => p.turns), [...page.people.flatMap((p) => p.placements), ...placedLive()]);
     const ownVeiled = new Set(page.veiled.map((v) => v.post));
     const shownAs = new Map([...page.acts, ...page.above.map((x) => x.act), ...page.kept.map((x) => x.act)].map((a) => [a.id, a.character] as const));
     const veiledFor = (post: Id, author: Id) => ownVeiled.has(post) || (shownAs.has(post) && shownAs.get(post) !== author);
+    /* A post heard live that this read holds as veiled is no return of its author, as it is no entrance: what was heard of it is dropped, before the returns are computed. */
+    const veiledHeard = new Set<Id>();
+    for (const [who, heardOf] of heardActs.current) {
+      for (const id of heardOf.keys()) if (veiledFor(id, who)) { heardOf.delete(id); veiledHeard.add(who); }
+    }
     for (const p of page.people) {
       const statement = said.get(p.character.id);
       /* The page's own lockout is kept apart, and what the screen holds of springs heard since is laid over it. */
@@ -472,25 +540,34 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       const veiledPost = given?.id != null && veiledFor(given.id, p.character.id);
       if (given !== undefined && (p.entered || veiledPost)) liveEntrance.current.delete(p.character.id);
       const kept = given !== undefined && !p.entered && !veiledPost;
+      readOf.current.set(p.character.id, { returns: p.returns, returning: p.returning, entered: p.entered, adoptions: p.placements });
       const person: PostbitPerson = {
         character: lockedUntil === undefined ? unlocked : { ...unlocked, lockedUntil }, posts: p.posts, standing: p.standing,
-        revealed: statement?.revealed ?? null, turns: p.turns, entrance: kept ? given.id : p.entrance, entered: kept || p.entered,
+        revealed: statement?.revealed ?? null, turns: p.turns, entrance: kept ? given.id : p.entrance, entered: kept || p.entered, ...returnsFor(p.character.id),
       };
       /* A person read again who is as they were stays the same object, so a page read again redraws no post for it. */
       const held = people.current.get(p.character.id);
       if (!held || JSON.stringify(held) !== JSON.stringify(person)) people.current.set(p.character.id, person);
       asked.current.set(p.character.id, Promise.resolve());
     }
-    /* An author whose live entrance is now a veiled post is no person of this page (the stand-in wrote it there): they are read again, for the entrance the server gives them now. */
+    /* An author whose live entrance, or a post heard of them, is now a veiled post and who is no person of this page (the stand-in wrote it there) is read again, for what the server gives them now. */
     for (const [who, given] of [...liveEntrance.current]) {
       if (given.id === null || page.people.some((p) => p.character.id === who) || !veiledFor(given.id, who)) continue;
       liveEntrance.current.delete(who);
+      veiledHeard.add(who);
+    }
+    /* So is a person held from an earlier read, not of this page, whose entrance or a return is now a veiled post: what is held of them would keep that post as theirs. */
+    for (const [who, held] of people.current) if ([held.entrance, ...held.returns ?? []].some((id) => id && veiledFor(id, who))) veiledHeard.add(who);
+    for (const who of veiledHeard) {
+      if (page.people.some((p) => p.character.id === who)) continue;
       asked.current.delete(who);
       void ensurePeople([who]);
     }
     /* The plays a thread-reach card keeps on this page's posts after its time came with it, as the plays above them do. */
     const played = [...page.plays, ...page.above.map((x) => x.act), ...page.kept.map((x) => x.act)];
     hydrate(plays, played, page.states, page.releases, page.faces, page.surfaces, page.spent ?? [], page.counts, page.rewinds);
+    /* A picture's card may have worn off since and be on no page: its caster is read, so its Lens row has a name. */
+    void ensurePeople(picturedBy(page.rewinds));
     /* The origin of a spun thread, on the page that holds its first Act: the newer read's is kept (an answer asked before the one held is not taken, as for `above`), and a page without one leaves what is held.
        Its plays' saved states and releases are in the page's own lists; the box's store is given those of its plays. */
     let tookOrigin: PageOrigin | null = null;
@@ -552,8 +629,9 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     const over = { now: api.now(), keeps: keepingKeys(instance.cards), billedAt: billedAt.current };
     /* The origin's plays join the box's store and are billed here, once for this read and outside any render, from the tallies and spins this page just put in the thread's stores. */
     /* The ORIGIN post's rewind comes with the page, in the box's own store, so its first frame is already rewound. */
-    if (page.thread.originActId) originPlays.setRewinds(page.rewinds.filter((r) => r.post === page.thread.originActId));
     if (tookOrigin && page.thread.originActId) takeInOrigin(tookOrigin, page.thread.originActId, originPlays, tallies, spun, over, originPolls, ticket);
+    /* After the origin's plays, so a picture's card the box's page also holds is billed as any other (`setRewinds` keeps the rest unbilled). */
+    if (page.thread.originActId) originPlays.setRewinds(page.rewinds.filter((r) => r.post === page.thread.originActId));
     for (const post of posts) billPost(plays, post, spun, (play) => drawnOf(tallies.get(play), spunCount(spun.get(play)!)), over);
     let moved = false;
     /* The visited posts' authors for the page's outcome posts: from the page's own Acts where the visited post is on it, and the rest in one read for the whole page. */
@@ -614,7 +692,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     if (back.size === 0) return page;
     const acts = [...page.acts, ...[...back.values()].filter((a) => !onPage.has(a.id))].sort((x, y) => (x.seq ?? 0) - (y.seq ?? 0));
     return { ...page, acts, cut: page.cut.filter((c) => !back.has(c.seq)) };
-  }, [api, instance.cards, tallies, mine, plays, polls, originPlays, originPolls, veils, putNested, dropNested, latestLock, ensurePeople, takeMoves]);
+  }, [api, instance.cards, tallies, mine, plays, polls, originPlays, originPolls, veils, putNested, dropNested, latestLock, ensurePeople, takeMoves, placedLive, returnsFor]);
 
   /* The first page: from the document, before the first render, so the first frame is whole. */
   /* What the thread showed and knew of when the reader left for the glass, when Back brought them here; the first page only. */
@@ -625,6 +703,13 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   });
   feedRef.current = feed;
   feedDispatch.current = dispatch;
+  const stamp = useStamp(dispatch);
+  /* The number of the reader's own reply whose page is not shown yet: while this screen is up, the page that holds it takes its stamp, and no other the reader opens first. */
+  const awaited = useRef<number | null>(null);
+  /* Left before that page showed: its stamp is forgotten, so a page of the thread opened soon after does not play it. */
+  useEffect(() => () => { postLandings.take(thread, performance.now()); }, [thread]);
+  /* The first page shown, from the document: a form that made this thread is answered with its stamp here. */
+  useEffect(() => { stamp.opened(thread); }, [stamp.opened, thread]);
 
   /* A page read from the server (a next page, a gap, a move to a page not shown): one request, on the meter. */
   /* How many times the catch-up has been asked to run by a join (both channels joined), and the way to ask it for one more run. */
@@ -774,7 +859,14 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       /* Known before the first post is drawn, so the reply box and the posts' Quote links do not change the page after it. */
       setSystemBoard(page.board ? page.board.isSystem : null);
       setBoardUnread(!page.board);
+      /* The pages shown are replaced, and with them what was waiting to come in. */
+      stamp.cancel();
       dispatch(loadedFrom(page, P, null));
+      /* A reply whose page was not loaded lands here, within the screen already mounted. */
+      if (awaited.current !== null && page.acts.some((a) => a.seq === awaited.current)) {
+        awaited.current = null;
+        stamp.opened(thread);
+      }
       /* The pages shown are replaced, so are the board cards drawn among them: a line of a page no longer shown goes with it (a read that adds a page merges, in readPage). */
       setBoardCards(new Map(page.boardCards.map((c): [Id, Act] => [c.id, c])));
       settle(page, false);
@@ -975,6 +1067,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
         /* A draw or a wash is no post and no line of the thread: the surface it is on is told on its own event (`onSurface`). */
         if (a.kind === 'draw' || a.kind === 'wash') return;
         if (a.kind === 'announce' && a.character !== null) void relearnTurns(a.character).catch(quietly);
+        if (a.kind === 'placement' && a.payload.verdict === 'placed' && a.targetActId !== null) void adopted(a.targetActId, a.createdAt, a.id).catch(quietly);
         /* A move landing, ending or kept is read into the moves the bands draw from (`heardMove`); the Act then goes its way into the thread. */
         heardMove(a);
         /* A poll, a ballot and a close are no place in the thread: each changes the one poll it names. A voter the poll does not name yet is read once, for the name alone. */
@@ -990,7 +1083,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
           void ensurePeople([a.character]).then(() => {
             plays.add([a], { arrived: true });
             /* A rewind that lands while the reader is here comes without its view: read once, kept by its play; the post shows as it was until it is in, then rewound (`readRewinds`). */
-            void readRewinds(api, plays, [a], rewinding, () => askCatchUp.current());
+            void readRewinds(api, plays, [a], rewinding, () => askCatchUp.current()).then(() => (a.targetActId === null ? undefined : ensurePeople(picturedBy(plays.get(a.targetActId).rewinds))));
             /* A veil on a post of this screen changes who wrote it (or what its row shows) for every reader: the page is read again, and the end is waited for. */
             const f = feedRef.current;
             if (isVeilPlay(a, veils) && a.targetActId !== null && (f.shown.has(a.targetActId) || f.held.has(a.targetActId))) { askCatchUp.current(); setVeilClock((n) => n + 1); }
@@ -1061,6 +1154,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
           const latest = inflight.current.get(a.id)!;
           inflight.current.delete(a.id);
           enter(latest);
+          hearReturn(latest);
           dispatch({ type: 'live', act: latest });
           if (feedRef.current.ready) announce(latest);
         }).catch(() => { inflight.current.delete(a.id); });
@@ -1068,6 +1162,9 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       onUnder(parent, play, a) {
         /* The reply is drawn under its post and never at the tail: it is heard on this event alone, never as an Act, and its number is left empty. */
         void ensurePeople([a.character]).then(() => {
+          /* A post like any other to its author's entrance and return, whether it is drawn under its post or has its number back: its number orders it. */
+          enter(a);
+          hearReturn(a);
           if (plays.get(parent).plays.some((p) => p.id === play && (p.reversed || p.opened || p.cut !== undefined))) { dispatch({ type: 'live', act: a }); return; }
           heard(play, a.seq);
           putNested(parent, play, a);
@@ -1103,7 +1200,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     };
     const off = api.subscribeThread(thread, listener);
     return () => { off(); joined.current.thread = false; };
-  }, [api, thread, ensurePeople, enter, tallies, polls, plays, effects, rewinding, veils, ui.copy.staffWord, joinedAt, nestedBy, putNested, dropNested, heard, markLocked, relearnTurns, heardMove]);
+  }, [api, thread, ensurePeople, enter, hearReturn, tallies, polls, plays, effects, rewinding, veils, ui.copy.staffWord, joinedAt, nestedBy, putNested, dropNested, heard, markLocked, relearnTurns, heardMove, adopted]);
 
   /* A play beyond a post is announced on `reach`, which every signed-in page hears, since it is played from a post in some other thread
      as often as this one (a character's) and on The System's announcements thread (a board's). This page keeps the plays whose target it
@@ -1119,7 +1216,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       const reach = a.payload.reach;
       const shown = reach === 'thread' ? a.payload.thread === thread
         : reach === 'board' ? boardOf.current !== null && a.payload.board === boardOf.current
-        : reach === 'character' ? typeof a.payload.character === 'string' && people.current.has(a.payload.character) : false;
+        /* A duel is on its caster too, so a page showing either of the two takes it. */
+        : reach === 'character' ? typeof a.payload.character === 'string' && (people.current.has(a.payload.character) || (a.character !== null && duels.has(String(a.payload.card)) && people.current.has(a.character))) : false;
       if (!shown) return;
       /* A heart or an unban changed the character's postbit as it landed: read it again, so its warn bar and ban are drawn as they stand. */
       if (reach === 'character' && barMoves(instance.cards.find((c) => c.key === a.payload.card))) void knowAgain([a.payload.character as Id]).catch(quietly);
@@ -1127,7 +1225,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     },
     });
     return () => { off(); joined.current.reach = false; };
-  }, [api, thread, ensurePeople, knowAgain, instance.cards, plays, effects, joinedAt]);
+  }, [api, thread, ensurePeople, knowAgain, instance.cards, plays, duels, effects, joinedAt]);
 
   /* The page's one timer for veils: when the soonest veil still up ends, the page is read again, since nothing says so on the channel. Re-armed as plays come and go. */
   useEffect(() => {
@@ -1140,8 +1238,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
 
   /* At the bottom of the last page, held Acts come in, sliding. */
   useEffect(() => {
-    if (feed.ready && atBottom && feed.tailLoaded && feed.held.size > 0) dispatch({ type: 'release', slide: !motionReduced(), force: false });
-  }, [feed, atBottom]);
+    if (feed.ready && atBottom && feed.tailLoaded && feed.held.size > 0) stamp.release(feed, false);
+  }, [feed, atBottom, stamp.release]);
 
   /* A gap that does not fill (a broadcast that never came) is read from the server. The effect depends
      on where the gap starts and nothing that a live Act changes, so a busy thread does not restart its
@@ -1189,18 +1287,11 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     const a = feedRef.current.shown.get(id) ?? feedRef.current.held.get(id) ?? nestedBy(id)?.under.act;
     return a && a.seq !== null ? { thread: a.thread, seq: a.seq } : undefined;
   }, [nestedBy]);
-  /* The words a post shows now: its rewound version's while a rewind is live (Time Machine design, 4.4: a quote is of what the reader sees), else its own. */
+  /* The words a post shows now: its rewound version's while a rewind is live and has landed (Time Machine design, 4.4: a quote is of what the reader sees), else its own. */
   const keeps = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
-  const quote = useCallback((a: Act) => composer.current?.quote(a.id, text((rewoundOf(plays.get(a.id), api.now(), keeps)?.rewind.version ?? a).currentPayload.body)), [plays, api, keeps]);
+  const quote = useCallback((a: Act) => composer.current?.quote(a.id, text((rewoundOf(plays.get(a.id), api.now(), keeps, landingsOf(plays).state(a.id).withheld)?.rewind.version ?? a).currentPayload.body)), [plays, api, keeps]);
   /* Highlight-to-quote: a selection's words go in as typed, and the post is found by the number its article carries. */
   const quoteSelected = useCallback((a: Act, words: string) => composer.current?.quote(a.id, words, true), []);
-  /* The page holding a post, read again and taken in as any read is (`absorb` nests what a play in force drew under its posts): the play form's, after a play found landed on a lost answer. */
-  const reread = useCallback(async (post: Id) => {
-    const f = feedRef.current;
-    const at = f.shown.get(post) ?? f.held.get(post);
-    if (!at || at.seq === null) return;
-    await readPage({ page: pageOf(at.seq, P) });
-  }, [P, readPage]);
   const changed = useCallback((a: Act) => {
     const under = nestedBy(a.id);
     if (under) putNested(under.parent, under.under.play, a);
@@ -1226,10 +1317,21 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     void api.boardNames().then((names) => { if (live) setBoardNames(names); }, () => { if (live) again = setTimeout(() => setNamesTry((n) => n + 1), Math.min(GAP_FILL_MS * 2 ** namesTry, GAP_RETRY_MAX_MS)); /* as a gap's fill backs off */ });
     return () => { live = false; clearTimeout(again); };
   }, [api, holdsMoves, namesTry]);
+  /* The debuted staff's names, which a nomination's sentence names its nominee by: read once, when the screen first holds a nomination, and asked again as the boards' names are. */
+  const holdsNomination = [...moves.values()].some((m) => m.kind === 'nameSuccessor');
+  const [staffNames, setStaffNames] = useState<ThreadContext['staffNames']>(undefined);
+  const [staffTry, setStaffTry] = useState(0);
+  useEffect(() => {
+    if (!holdsNomination) return;
+    let live = true;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    void api.staffNames().then((names) => { if (live) setStaffNames(names); }, () => { if (live) again = setTimeout(() => setStaffTry((n) => n + 1), Math.min(GAP_FILL_MS * 2 ** staffTry, GAP_RETRY_MAX_MS)); });
+    return () => { live = false; clearTimeout(again); };
+  }, [api, holdsNomination, staffTry]);
   const veiled = useMemo<ReadonlyMap<Id, Veiled>>(() => new Map(veiledHeld.current), [veilTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const context = useMemo<ThreadContext | null>(
-    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, underOf, nameOf, standIn, staffOf, faceOf, pronounsOf, know: ensurePeople, knowAgain, reread, catchUp, observer, quote: canReply ? quote : null, changed } : null),
-    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, underOf, nameOf, standIn, staffOf, faceOf, pronounsOf, ensurePeople, knowAgain, reread, catchUp, observer, canReply, quote, changed],
+    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, know: ensurePeople, knowAgain, catchUp, observer, quote: canReply ? quote : null, changed } : null),
+    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, heldAct, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, ensurePeople, knowAgain, catchUp, observer, canReply, quote, changed],
   );
   const shown = useMemo(() => ordered(feed.shown), [feed.shown]);
   /* Each board card goes under the newest shown Act written before it (the first, for one older than every Act shown). */
@@ -1271,16 +1373,24 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     [lastPost, lastPlays, lastRewound, instance],
   );
 
-  /* A reply the player just made: shown at once at the foot, or, when the foot is not loaded, opened at its page. Focus goes to it and the polite region says so. */
-  const posted = async (a: Act) => {
+  /* A reply the player just made: it lands at the foot (use-stamp.ts), or, when the foot is not loaded, its page is opened. Focus goes to it once it shows, and the polite region says so at once.
+     `pressed`: a button sent it, and that press has sounded the click for the move. `quiet`: a reply found later, so it takes its place and nothing moves to it, neither focus nor the page. */
+  const posted = async (a: Act, pressed: boolean, quiet: boolean) => {
+    const heardOf = announcedIds.current.has(a.id);
     announcedIds.current.add(a.id);
-    setLines((l) => [...l, { key: ++lineKey.current, text: 'Reply posted' }].slice(-ANNOUNCED));
+    if (!quiet || !heardOf) setLines((l) => [...l, { key: ++lineKey.current, text: 'Reply posted' }].slice(-ANNOUNCED));
     try { await ensurePeople([a.character]); } catch { /* shown as "A character"; the post is not lost */ }
     enter(a);
+    hearReturn(a);
     dispatch({ type: 'live', act: a });
-    if (a.seq !== null) scrollTo.current = { seq: a.seq, scroll: false, focus: true };
-    if (feedRef.current.tailLoaded) dispatch({ type: 'release', slide: !motionReduced(), force: true });
-    else if (a.seq !== null) navigate(threadHref(thread, pageOf(a.seq, P), a.seq));
+    if (a.seq !== null && !quiet) scrollTo.current = { seq: a.seq, scroll: false, focus: true };
+    /* The feed does not hold this Act yet: the release is judged against the one that will. */
+    if (feedRef.current.tailLoaded) stamp.release(feedReducer(feedRef.current, { type: 'live', act: a }), true);
+    else if (a.seq !== null && !quiet) {
+      awaited.current = a.seq;
+      postLandings.expect(thread, performance.now());
+      navigate(threadHref(thread, pageOf(a.seq, P), a.seq), { clicked: pressed });
+    }
   };
   /* Which kind of board this is, read again after it could not be. */
   const readBoard = async () => {
@@ -1314,9 +1424,9 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const lastPage = pageOf(feed.knownLast, P);
   const waiting = waitingPosts(feed);
   let bar: { readonly href: string | null; readonly text: string } | null = null;
-  /* Whenever posts are held and the screen is not about to show them by itself: at the bottom with no gap it does, and after a gap has waited its time it does not. */
+  /* Whenever posts are held and the screen is not about to show them by itself: at the bottom with no gap it does, and after a gap has waited its time it does not. A release waiting for its stamp is about to show them wherever the reader is. */
   const comesByItself = atBottom && feed.tailLoaded && (gapStart === null || gapWaited !== gapStart);
-  if (waiting && !comesByItself) {
+  if (waiting && !comesByItself && !stamp.coming) {
     const noun = `${waiting.count} new ${waiting.count === 1 ? 'post' : 'posts'}`;
     if (feed.tailLoaded) bar = { href: null, text: noun };
     else {
@@ -1391,7 +1501,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       {systemBoard !== null && (
         <ActIndex.Provider value={index}>
           <ThreadCtx.Provider value={context}>
-            {systemBoard ? <SystemBoardNote /> : <Composer ref={composer} thread={thread} board={summary.board} latest={latest} since={() => feedRef.current.knownLast} onPosted={(a) => void posted(a)} />}
+            {systemBoard ? <SystemBoardNote /> : <Composer ref={composer} thread={thread} board={summary.board} latest={latest} onPosted={(a, pressed, quiet) => void posted(a, pressed, quiet)} />}
           </ThreadCtx.Provider>
         </ActIndex.Provider>
       )}

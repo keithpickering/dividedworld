@@ -1,0 +1,29 @@
+{
+  "default": "front",
+  "views": {
+    "three-quarter-left": {
+      "width": 842,
+      "height": 1006,
+      "pivot": {
+        "x": 397,
+        "y": 159
+      }
+    },
+    "front": {
+      "width": 808,
+      "height": 1024,
+      "pivot": {
+        "x": 406,
+        "y": 146
+      }
+    },
+    "three-quarter-right": {
+      "width": 824,
+      "height": 997,
+      "pivot": {
+        "x": 433,
+        "y": 152
+      }
+    }
+  }
+}

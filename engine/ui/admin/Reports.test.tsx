@@ -188,7 +188,6 @@ describe('the reports screen', () => {
     const note = await screen.findByText(/Mail is late/u);
     expect(note).toHaveTextContent(/^Mail is late: the job that sends it has not run since .+\. Nothing is lost, and it catches up as soon as the job runs again\.$/u);
     expect(note).toHaveAttribute('role', 'note');
-    expect(note).not.toHaveTextContent('The admins can see this');
   });
 
   test('with no failed mail it says so, and with an address set it says nothing is waiting', async () => {

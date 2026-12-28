@@ -534,6 +534,40 @@ describe('a change of tab swaps the panel\'s body only', () => {
   });
 });
 
+/* The faces (the list faces plan, Task 5), where the acceptance tests do not look. */
+describe('the faces in the news', () => {
+  const faceOf = (link: HTMLElement) => link.previousElementSibling as HTMLElement;
+  const own = (link: HTMLElement) => faceOf(link).hasAttribute('data-kb-own');
+
+  test('a single announced Turn\'s name has a face, edged as the player\'s own, in one box with the link', async () => {
+    const w = world();
+    show(w.fake);
+    const item = await waitFor(() => itemOf('Pipewrench turned'));
+    const link = within(item).getByRole('link', { name: 'Pipewrench' });
+    await waitFor(() => expect(own(link)).toBe(true));
+    expect(faceOf(link)).toHaveClass('kb-list-face');
+    expect(link.parentElement).toHaveClass('kb-list-who');
+  });
+
+  test('a Roster Report entry\'s names have faces, own only on the player\'s characters', async () => {
+    const w = world();
+    const boss = w.fake.seed.staff('roster-boss', 'Roster Boss', 'boss', { at: at(1) });
+    const entry = w.fake.seed.staffPost(boss, w.roster.thread, 'The Turns are in.', { at: at(29, 9) });
+    w.fake.seed.rosterEntry(entry, [
+      { character: w.mrs, name: 'Mrs. Hooligan', class: null, was: null },
+      { character: w.gloomba, name: 'Gloomba', class: null, was: null },
+    ], { at: at(29, 9) });
+    show(w.fake);
+    const item = await waitFor(() => itemOf('2 characters turned'));
+    const mrs = within(item).getByRole('link', { name: 'Mrs. Hooligan' });
+    const gloomba = within(item).getByRole('link', { name: 'Gloomba' });
+    await waitFor(() => expect(own(mrs)).toBe(true));
+    expect(faceOf(mrs)).toHaveClass('kb-list-face');
+    expect(faceOf(gloomba)).toHaveClass('kb-list-face');
+    expect(own(gloomba)).toBe(false);
+  });
+});
+
 /* The entrance's marks (the glass entrances plan, Task 7), read as the entrance reads them. */
 describe('Season, as an entrance reads it', () => {
   test('each podium place is a pane whose standing is a figure', async () => {

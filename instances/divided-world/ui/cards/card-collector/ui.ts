@@ -3,6 +3,8 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { ConfigForm as CardCollectorConfigForm } from '../../../cards/card-collector/ConfigForm.tsx';
 import { cardCollector } from '../../../cards/card-collector.ts';
 import cardCollectorCanvas from './art.webp?url';
+import cardCollectorCanvas324 from './art-324.webp?url';
+import cardCollectorCanvas648 from './art-648.webp?url';
 import cardCollectorMark from './mark.svg?url';
 import cardCollectorArt from './art.json';
 
@@ -12,7 +14,7 @@ import cardCollectorArt from './art.json';
  */
 export const ui: CardUi = {
   key: 'card-collector',
-  art: { color: '#ff3d7f', ink: '#14030a', canvas: cardCollectorCanvas, mark: cardCollectorMark, credit: cardCollectorArt.credit, tagline: 'Take a named card off your post.' },
+  art: { color: '#ff3d7f', ink: '#14030a', canvas: cardCollectorCanvas, canvasSet: [{ src: cardCollectorCanvas324, width: 324 }, { src: cardCollectorCanvas648, width: 648 }], mark: cardCollectorMark, credit: cardCollectorArt.credit, tagline: 'Take a named card off your post.' },
   summary: () => `Set face down. Name a card (${cardCollector.rarity} or lower); if it's played here, the card's player takes it instead of it landing.`,
   /* Shown only for a play that names this card; a Set is a card back, whose words are the engine's ("Face down on this post"). */
   status: 'Set, face down to everyone else',

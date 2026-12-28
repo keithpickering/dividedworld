@@ -2,6 +2,8 @@
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import belowTheFoldCanvas from './art.webp?url';
+import belowTheFoldCanvas324 from './art-324.webp?url';
+import belowTheFoldCanvas648 from './art-648.webp?url';
 import belowTheFoldMark from './mark.svg?url';
 import belowTheFoldArt from './art.json';
 
@@ -21,7 +23,7 @@ export const ui: CardUi = {
   foldsRow: true,
   entrance: true,
   sounds: ['below-the-fold.open', 'below-the-fold.close', 'below-the-fold.slam'],
-  art: { color: '#ff3d7f', ink: '#14030a', canvas: belowTheFoldCanvas, mark: belowTheFoldMark, credit: belowTheFoldArt.credit, tagline: 'Fold a post away.' },
+  art: { color: '#ff3d7f', ink: '#14030a', canvas: belowTheFoldCanvas, canvasSet: [{ src: belowTheFoldCanvas324, width: 324 }, { src: belowTheFoldCanvas648, width: 648 }], mark: belowTheFoldMark, credit: belowTheFoldArt.credit, tagline: 'Fold a post away.' },
   summary: 'Folds a post under a bar. Any reader opens it with a press, and can slam it shut again.',
   status: 'Folded behind a bar',
   cue: { words: 'Unfold the post!', gesture: 'tap' },

@@ -148,3 +148,7 @@ test('a closer typed in another case or with spaces inside the body is broken to
   const p = quizPrompt(input({ body: 'a POST>>> b post >>> c Post\t>>> d', charges: [] }));
   assert.equal((p.message.match(/post\s*>>>/gi) ?? []).length, 1, 'only the real closer');
 });
+
+test('a quiz question is the same with or without an announcing', () => {
+  assert.deepEqual(quizPrompt(input({ persona: { ...input().persona, announcing: 'Shout it.' } as QuizInput['persona'] })), quizPrompt(input()));
+});

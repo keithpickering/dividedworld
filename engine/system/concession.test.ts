@@ -167,3 +167,7 @@ test('a doubly braced token is unbraced all the way, and {{who}} stays {who}', (
   const b = repairConcession('{{who}} hi', 2000);
   assert.ok(b.ok && b.body === '{who} hi', JSON.stringify(b));
 });
+
+test('a concession is the same with or without an announcing', () => {
+  assert.deepEqual(concessionPrompt(input({ persona: { ...persona, announcing: 'Shout it.' } })), concessionPrompt(input()));
+});

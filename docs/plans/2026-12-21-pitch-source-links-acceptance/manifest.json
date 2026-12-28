@@ -1,0 +1,112 @@
+{
+  "plan": "docs/plans/2026-12-21-pitch-source-links-plan.md",
+  "boundary": {
+    "1": [
+      "engine/system/feed.ts"
+    ],
+    "2": [
+      "supabase/migrations/0501_pitch_source_url.sql"
+    ],
+    "3": [
+      "engine/system/chatter.ts",
+      "engine/rules/instance.ts",
+      "instances/divided-world/index.ts"
+    ],
+    "4": [
+      "supabase/functions/meet/core.ts",
+      "engine/system/meeting.ts",
+      "instances/divided-world/index.ts",
+      "supabase/functions/_shared/rpc.ts"
+    ],
+    "5": [
+      "supabase/functions/chatter/core.ts",
+      "engine/system/chatter.ts",
+      "instances/divided-world/index.ts",
+      "supabase/functions/_shared/rpc.ts"
+    ],
+    "6": [
+      "instances/divided-world/index.ts",
+      "engine/rules/instance.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/engine/system/feed.ts.stub.patch",
+      "target": "engine/system/feed.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/feed-link.acceptance.test.ts",
+      "target": "engine/system/feed-link.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0501_pitch_source_url.sql",
+      "target": "supabase/migrations/0501_pitch_source_url.sql",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0501-pitch-source-url.acceptance.sql",
+      "target": "supabase/tests/0501-pitch-source-url.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0501-pitch-source-url-apply.acceptance.sql",
+      "target": "supabase/tests/0501-pitch-source-url-apply.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0501-pitch-source-url.holds.acceptance.sql",
+      "target": "supabase/tests/0501-pitch-source-url.holds.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/chatter.ts.stub.patch",
+      "target": "engine/system/chatter.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/rules/types.ts.stub.patch",
+      "target": "engine/rules/types.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/chatter-source-line.acceptance.test.ts",
+      "target": "engine/system/chatter-source-line.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/system/source-line-shape.acceptance.test.ts",
+      "target": "instances/divided-world/system/source-line-shape.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/meet/meet-source-url.acceptance.test.ts",
+      "target": "supabase/functions/meet/meet-source-url.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/chatter/pitch-source-line.acceptance.test.ts",
+      "target": "supabase/functions/chatter/pitch-source-line.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/system/source-line-content.acceptance.test.ts",
+      "target": "instances/divided-world/system/source-line-content.acceptance.test.ts",
+      "task": "6",
+      "kind": "test"
+    }
+  ]
+}

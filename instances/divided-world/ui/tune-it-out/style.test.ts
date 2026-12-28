@@ -114,3 +114,16 @@ test('the set is never smaller than the art, whatever the root font size: the pa
   assert.match(declared('[data-kb-post-row][data-dw-tune-set]'), /min-height: max\(19rem, 266px\)/u);
   assert.match(declared('[data-kb-post-row][data-dw-tune-set]', '(max-width: 600px)'), /min-height: max\(22rem, 300px\)/u);
 });
+
+/* The picture of the post is in the set (#2396): what the set says of itself must not reach it, and at the fade nothing of the set's may stand between the reader and the row. */
+test('the set gives its picture of the post no color and no type of its own', () => {
+  const root = /(?:^|\} )\s*\.dw-tune \{([^}]*)\}/u.exec(css)?.[1] ?? '';
+  assert.match(root, /background:/u, 'the rule of the set as a whole');
+  assert.doesNotMatch(root, /(?:^|[\s;])(?:color|font)/u);
+});
+
+test('at the fade the picture and the grounds behind it are gone at once, so the row itself shows; under reduced motion the whole set crossfades with them', () => {
+  const at = ".dw-tune[data-phase='fade']:not([data-dw-crossfade='true'])";
+  for (const rule of [`${at} { background: none; }`, `${at} .dw-tune-screen { background: none; }`, `${at} .dw-tune-roll { visibility: hidden; }`]) assert.ok(css.includes(rule), rule);
+  assert.doesNotMatch(css, /transition: background/u, 'a ground that fades would darken the post');
+});

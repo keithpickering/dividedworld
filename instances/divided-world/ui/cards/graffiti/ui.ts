@@ -4,6 +4,8 @@ import type { CardUi, ComposeProps } from '../../../../../engine/ui/cards/types.
 import { LOG_DRAW as GRAFFITI_LOG_DRAW, LOG_WASH as GRAFFITI_LOG_WASH, describeDraw as describeGraffitiDraw } from '../../../cards/graffiti/words.ts';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 import graffitiCanvas from './art.webp?url';
+import graffitiCanvas324 from './art-324.webp?url';
+import graffitiCanvas648 from './art-648.webp?url';
 import graffitiMark from './mark.svg?url';
 import graffitiArt from './art.json';
 
@@ -18,7 +20,7 @@ const GraffitiCompose = (props: ComposeProps) => createElement(Suspense, { fallb
 
 /*
  * Graffiti (docs/plans/2026-11-11-graffiti-design.md): Pepperoni's color. A wall on a post, drawn under every splat (`beneath`). Its effect draws
- * the spray, a reader's scrub and the author's wash (graffiti/Effect.tsx); it is played on the post itself (`Compose`, graffiti/Compose.tsx: the
+ * the spray (a drawing that arrives goes on line by line, `entrance`), a reader's scrub and the author's wash (graffiti/Effect.tsx); it is played on the post itself (`Compose`, graffiti/Compose.tsx: the
  * drawing, the toolbar and the stencils), and the Draw tile of its effect draws the same on a wall already there. Its words about a drawing
  * (`describeDraw`, `logDraw`, `logWash`) are graffiti/words.ts.
  */
@@ -30,10 +32,12 @@ export const ui: CardUi = {
   logDraw: GRAFFITI_LOG_DRAW,
   logWash: GRAFFITI_LOG_WASH,
   beneath: true,
+  /* A drawing that arrives is sprayed on, the card's first once its landing has ended (docs/plans/2026-12-23-graffiti-spray-on-design.md). */
+  entrance: true,
   sounds: [
-    'sponge.drag', 'sponge.pops', 'sponge.drips',
+    'graffiti.spray', 'sponge.drag', 'sponge.pops', 'sponge.drips',
   ],
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: graffitiCanvas, mark: graffitiMark, credit: graffitiArt.credit, tagline: 'Turn a post into a wall.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: graffitiCanvas, canvasSet: [{ src: graffitiCanvas324, width: 324 }, { src: graffitiCanvas648, width: 648 }], mark: graffitiMark, credit: graffitiArt.credit, tagline: 'Turn a post into a wall.' },
   summary: 'Turns a post into a wall anyone can tag. The author can wash it off; anyone can tag it again.',
   status: 'A wall anyone can tag',
   cue: { words: 'Tag the wall, or scrub it!', gesture: 'scrub' },

@@ -1,6 +1,6 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { AnswerRejected, PromptTooLong, SchemaRefused, models as modelsFor } from './index.ts';
+import { AnswerLost, AnswerRejected, LEAST_ATTEMPT_MS, NotSent, PromptTooLong, SchemaRefused, models as modelsFor } from './index.ts';
 import type { ModelOptions } from './index.ts';
 import { PRICES } from './prices.ts';
 import { ProviderRefusal, TransportFailure } from './transport.ts';
@@ -94,6 +94,17 @@ test('a usage block that reports priority is priced from the priority row even t
 test('a model missing from the shipped table throws naming it, as does a priority usage block', async () => {
   await assert.rejects(models(env, noRecord, { fetch: fake([message('{}', {}, { model: 'claude-mystery-9' })]).fetch, sleep: async () => {} }).chat(chat), /claude-mystery-9/);
   await assert.rejects(models(env, noRecord, { fetch: fake([message('{}', { service_tier: 'priority' })]).fetch, sleep: async () => {} }).chat(chat), /priority/);
+});
+
+test('an answer the provider stopped for not matching its schema is rejected by name, even where it parses, and its cost is recorded', async () => {
+  for (const text of ['{"line":"hi"}', '{"line":"h']) {
+    const rows: { outcome: string; predicate: string | null; costMicrodollars: number }[] = [];
+    const f = fake([message(text, {}, { stop_reason: 'schema_enforcement_failed' })]);
+    await assert.rejects(models(env, async (row) => { rows.push(row); }, { fetch: f.fetch, sleep: async () => {} }).chat(chat),
+      (e: unknown) => e instanceof AnswerRejected && e.predicate === 'schemaEnforced');
+    assert.equal(f.calls.length, 1, 'an answered call is never sent twice');
+    assert.deepEqual(rows.map((r) => [r.outcome, r.predicate, r.costMicrodollars]), [['rejected', 'schemaEnforced', 350]]);
+  }
 });
 
 test('a completion asked for many lines comes back with its lines; one asked for nothing is cut at the first', async () => {
@@ -204,6 +215,16 @@ test('a call that throws in the adapter still writes a failed row, with the retr
   assert.equal(m.rows[0]?.retries, 3);
 });
 
+test('a call nobody answered writes a failed row naming noAnswer, in both modes; a refused call names nothing (#2592)', async () => {
+  for (const run of [(m: ReturnType<typeof models>) => m.chat(asked), (m: ReturnType<typeof models>) => m.complete({ duty: 'standingOrderLine', prompt: 'x', temperature: 1, topP: 1, stop: [], maxTokens: 10 })]) {
+    for (const [reply, predicate] of [[new TypeError('connection refused'), 'noAnswer'], ['hang', 'noAnswer'], [json({}, 429), 'noAnswer'], [json({}, 503), 'noAnswer'], [json({}, 401), null]] as const) {
+      const l = ledger();
+      await assert.rejects(run(models(env, l.record, { fetch: fake([reply]).fetch, sleep: async () => {}, timeoutMs: 20 })));
+      assert.deepEqual(l.rows.map((r) => [r.outcome, r.predicate, r.costMicrodollars]), [['failed', predicate, 0]], String(reply));
+    }
+  }
+});
+
 test('a rejected structured output writes a rejected row with its predicate, its trims and its cost (the answer was paid for)', async () => {
   const l = ledger();
   const twelve = JSON.stringify({ moves: Array.from({ length: 12 }, (_, i) => String(i)) });
@@ -285,11 +306,33 @@ test('the real writer calls record_model_call with the row in snake case', async
     cache_write_5m_tokens: 4, cache_write_1h_tokens: 5, gpu_seconds: null, cost_microdollars: 9, outcome: 'ok', predicate: null, trims: [], retries: 0, meeting: null, play: 'a-play' } });
 });
 
+test('a 200 whose body never finishes, cut off or past its timeout, is one attempt and an AnswerLost, with one rejected row naming answerArrived (#2592)', async () => {
+  const broken = async () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"id":')); c.error(new TypeError('connection reset')); } }), { status: 200 });
+  const stalled = async (_: unknown, init?: RequestInit) => new Response(new ReadableStream({ start(c) { init?.signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError'))); } }), { status: 200 });
+  for (const answer of [broken, stalled]) {
+    const l = ledger();
+    let fetches = 0;
+    const fetch = (async (url: unknown, init?: RequestInit) => { fetches++; return answer(url, init); }) as typeof globalThis.fetch;
+    await assert.rejects(models(env, l.record, { fetch, sleep: async () => {}, timeoutMs: 20 }).chat(chat), (e: Error) => e instanceof AnswerLost && e instanceof AnswerRejected && e.message === 'the answer broke off before it had arrived');
+    assert.equal(fetches, 1, 'it may be billed, so it is not sent again');
+    assert.deepEqual(l.rows.map((r) => [r.outcome, r.predicate, r.retries]), [['rejected', 'answerArrived', 0]]);
+  }
+});
+
+test('a refusal or a 5xx whose body breaks off is still told by its status (#2592)', async () => {
+  for (const [status, kind, fetches] of [[503, TransportFailure, 4], [401, ProviderRefusal, 1]] as const) {
+    let made = 0;
+    const fetch = (async () => { made++; return new Response(new ReadableStream({ start(c) { c.error(new TypeError('connection reset')); } }), { status }); }) as typeof globalThis.fetch;
+    await assert.rejects(models(env, noRecord, { fetch, sleep: async () => {} }).chat(chat), kind, String(status));
+    assert.equal(made, fetches, String(status));
+  }
+});
+
 test('a 200 whose body is not JSON is one attempt: not retried, and one rejected row naming validJson', async () => {
   for (const run of [(m: ReturnType<typeof models>) => m.chat(chat), (m: ReturnType<typeof models>) => m.complete({ duty: 'standingOrderLine', prompt: 'x', temperature: 1, topP: 1, stop: [], maxTokens: 10 })]) {
     const f = fake([new Response('<html>gateway</html>', { status: 200 })]);
     const l = ledger();
-    await assert.rejects(run(models(env, l.record, { fetch: f.fetch, sleep: async () => {} })), (e: Error) => e instanceof AnswerRejected && e.predicate === 'validJson');
+    await assert.rejects(run(models(env, l.record, { fetch: f.fetch, sleep: async () => {} })), (e: Error) => e instanceof AnswerRejected && !(e instanceof AnswerLost) && e.predicate === 'validJson');
     assert.equal(f.calls.length, 1);
     assert.equal(l.rows.length, 1);
     assert.equal(l.rows[0]?.retries, 0);
@@ -432,4 +475,114 @@ test('a completion sends the sampling fields it sets, a ban as llama.cpp\'s logi
   const plain = fake([json({ choices: [{ text: 'ok' }] })]);
   await models(env, noRecord, { fetch: plain.fetch, sleep: async () => {}, now: () => 0 }).complete({ duty: 'standingOrderLine', prompt: 'x', temperature: 1, topP: 1, stop: [], maxTokens: 4, ban: [] });
   assert.deepEqual(Object.keys(JSON.parse(String(plain.calls[0]?.init.body))), ['model', 'prompt', 'temperature', 'top_p', 'stop', 'max_tokens']);
+});
+
+/* ------------------------------------------------------------------ the deadline (#2602) ---- */
+
+/** A clock the waits and the attempts move: each attempt takes what `takes` says, or the time it was given where that is less, and fails; `given` is the time each was given. */
+function timed(t: TestContext, takes: number, status: number | null = null) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  const given: number[] = [];
+  const slept: number[] = [];
+  const fetch = (async (_url: unknown, init: RequestInit) => {
+    const from = Date.now();
+    return await new Promise<Response>((resolve, reject) => {
+      init.signal!.addEventListener('abort', () => { given.push(Date.now() - from); reject(new DOMException('aborted', 'AbortError')); });
+      if (status !== null) setTimeout(() => { given.push(-1); resolve(json({}, status)); }, takes);
+    });
+  }) as typeof globalThis.fetch;
+  const sleep = async (ms: number) => { slept.push(ms); await new Promise<void>((resolve) => setTimeout(resolve, ms)); };
+  /** Moves the clock on in steps until the call settles, and says when that was and how it failed. */
+  const ends = async (call: Promise<unknown>): Promise<{ at: number; error: unknown }> => {
+    let done: { at: number; error: unknown } | undefined;
+    call.then(() => { done = { at: Date.now(), error: null }; }, (error: unknown) => { done = { at: Date.now(), error }; });
+    for (let n = 0; !done && n < 5_000; n++) { await new Promise((r) => setImmediate(r)); if (!done) t.mock.timers.tick(50); }
+    assert.ok(done, 'the call never settled');
+    return done;
+  };
+  return { given, slept, fetch, sleep, ends };
+}
+
+const bothModes = [
+  ['chat', (m: ReturnType<typeof models>) => m.chat(chat)],
+  ['complete', (m: ReturnType<typeof models>) => m.complete({ duty: 'filing', prompt: 'Hi', temperature: 1, topP: 1, stop: [], maxTokens: 10 })],
+] as const;
+
+for (const [mode, call] of bothModes) {
+  test(`${mode}: a provider that never answers is cut off at the deadline, retries and all, and the row is written then (#2602)`, async (t) => {
+    const c = timed(t, 0);
+    const l = ledger();
+    const out = await c.ends(call(models(env, l.record, { fetch: c.fetch, sleep: c.sleep, deadline: 100_000 })));
+    assert.equal(out.at, 100_000);
+    assert.deepEqual(c.given, [60_000, 39_750], 'the last attempt is given what is left');
+    assert.ok(out.error instanceof TransportFailure);
+    assert.deepEqual(l.rows.map((r) => [r.outcome, r.predicate, r.retries]), [['failed', 'noAnswer', 1]]);
+  });
+}
+
+test('with no deadline a call that never answers keeps its four attempts of a minute', async (t) => {
+  const c = timed(t, 0);
+  await c.ends(models(env, noRecord, { fetch: c.fetch, sleep: c.sleep }).chat(chat));
+  assert.deepEqual(c.given, [60_000, 60_000, 60_000, 60_000]);
+});
+
+for (const [mode, call] of bothModes) {
+  test(`${mode}: a call with less than the shortest attempt left is not sent, is no failed call, and has no row`, async (t) => {
+    const c = timed(t, 0);
+    const l = ledger();
+    const out = await c.ends(call(models(env, l.record, { fetch: c.fetch, sleep: c.sleep, deadline: LEAST_ATTEMPT_MS - 1 })));
+    assert.equal(out.at, 0);
+    assert.deepEqual([c.given, c.slept, l.rows], [[], [], []]);
+    assert.ok(out.error instanceof NotSent && !(out.error instanceof TransportFailure));
+    assert.match(out.error.message, /^not sent: /);
+  });
+}
+
+test('a call with exactly the shortest attempt left is sent, and given that', async (t) => {
+  const c = timed(t, 0);
+  await c.ends(models(env, noRecord, { fetch: c.fetch, sleep: c.sleep, deadline: LEAST_ATTEMPT_MS }).chat(chat));
+  assert.deepEqual(c.given, [LEAST_ATTEMPT_MS]);
+});
+
+test('no wait starts whose attempt could not fit after it; the call ends at once with the failure it had', async (t) => {
+  // A 503 after 1 s, then a wait of 250 ms: the second attempt has exactly the shortest attempt left, or a millisecond less.
+  for (const [over, attempts] of [[0, 2], [-1, 1]] as const) {
+    const c = timed(t, 1_000, 503);
+    const l = ledger();
+    const out = await c.ends(models(env, l.record, { fetch: c.fetch, sleep: c.sleep, deadline: 1_250 + LEAST_ATTEMPT_MS + over }).chat(chat));
+    assert.equal(c.given.length, attempts);
+    assert.deepEqual(c.slept, attempts === 2 ? [250] : []);
+    assert.ok(out.error instanceof TransportFailure);
+    assert.equal(out.error.message, 'HTTP 503');
+    assert.equal(l.rows[0]!.retries, attempts - 1);
+    t.mock.timers.reset();
+  }
+});
+
+/* ------------------------------------------------------------------ one call's own `mostMs` ---- */
+
+const carried = { duty: 'cardText', prompt: 'Hi', temperature: 1, topP: 1, stop: [], maxTokens: 10, mostMs: 30_000 } as const;
+
+test('mostMs counts from the call\'s own start, not the models\' building', async (t) => {
+  const c = timed(t, 0);
+  const api = models(env, noRecord, { fetch: c.fetch, sleep: c.sleep, deadline: 500_000 });
+  t.mock.timers.tick(100_000);
+  const out = await c.ends(api.complete(carried));
+  assert.equal(out.at, 130_000);
+  assert.deepEqual(c.given, [30_000]);
+});
+
+test('one call\'s mostMs does not hold the next one', async (t) => {
+  const c = timed(t, 0);
+  const api = models(env, noRecord, { fetch: c.fetch, sleep: c.sleep });
+  await c.ends(api.complete(carried));
+  c.given.length = 0;
+  await c.ends(api.complete({ ...carried, mostMs: undefined }));
+  assert.deepEqual(c.given, [60_000, 60_000, 60_000, 60_000]);
+});
+
+test('mostMs stays here: the server is not sent it', async () => {
+  const f = fake([json({ model: 'm', choices: [{ text: 'ok' }] })]);
+  await models(env, noRecord, { fetch: f.fetch }).complete(carried);
+  assert.equal('mostMs' in JSON.parse(String(f.calls[0]?.init.body)), false);
 });

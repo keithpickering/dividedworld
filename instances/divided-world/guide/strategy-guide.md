@@ -15,9 +15,12 @@
   - It never says "The System". A player reads "the Boss", "the staff" and "the game".
   - "The actual rules" is real moderation and is written plainly, with no persona and no jokes.
   - No Markdown headings above the second level start a section; each second-level heading is a section and an anchor.
+  - An aside is the instance's picture named in ui/polaroid/asides.tsx, and its alt text is the guide's words.
 -->
 
 ## Introduction
+
+<!-- kayfabb:aside gabe-beach -->
 
 Welcome to Divided World. After nine years, eight restraining orders, and what can legally be defined as a boatload of 151 proof Bermuda rum, I hope it's been worth the wait. I wrote this guide to help explain how things work around here. If you're on this page, it's because you're a real Gamer and you want The Goods—so I'll cut to the chase.
 
@@ -113,9 +116,31 @@ Pay attention to how the crowd responds to your characters over time, and Turn s
 
 A character's class can be exactly as secret or public as its player wants it to be. When a class is made known to other players, that act is called a **reveal**. It takes place alongside a Turn (an announced "Face Turn", "Tweener Turn", etc.), or it can be done on its own at any time, once for each class a character holds. In any case, it is a public Act others can react to.
 
-A reveal can't be taken back: once a character's class is revealed, it stays visible on the character's profile. The only way to make it go away is to announce a Turn to a different class, and keep that one a secret. (A silent Turn leaves the old reveal up, with its date.)
+A reveal can't be taken back: once a character's class is revealed, it stays visible on the character's profile. The simplest way to make it go away and keep the character is to announce a Turn to a different class, and keep that one a secret. (A silent Turn leaves the old reveal up, with its date.)
 
 Revealing is a deliberate and social act: consider the impact a particular character might have as a "loud and proud" archetype, compared to that of a subtler performance.
+
+## The Pound
+
+Not every character works out. I've shelved enough sequels to know. If one of yours isn't going anywhere, you can give it up from [My characters](/characters). Its slot frees at once, everything it posted stays on the board, and it waits in [the Pound](/pound) for somebody else to want it.
+
+Once you give a character up, you can't take it back for {{setting:poundWaits.takeBack}}, and somebody else might get it in the meantime. I'm told this is called a consequence. When a character does come out of the Pound, whoever has it is keeping it for at least {{setting:poundWaits.giveUp}}.
+
+After the wait, you can take it back whenever you have a free slot, unless somebody has adopted it. If a letter is already in, you'll have to sit through the ruling first.
+
+<!-- kayfabb:if system-on -->
+
+To adopt a character, you need a free slot and a **letter** saying why it should be yours. A letter costs a little Aura, and you don't get it back if you lose. The first one starts a clock, and when time's up, the Pound reads the letters and picks one of them, or nobody. No other player can see who wrote, who was chosen, or who gave the character up in the first place.
+
+An adopted character comes as is, like a used yacht: same name, same posts, same standing, same warn bar. Whatever it was wearing stays with the player who gave it up. The class is new, too: it's the one you picked in your letter, and it starts out secret.
+
+<!-- kayfabb:end -->
+
+<!-- kayfabb:if system-off -->
+
+The Pound isn't taking letters right now, because the staff are not switched on. Until they are, nobody can adopt anybody, and a character you give up just waits there for you.
+
+<!-- kayfabb:end -->
 
 ## Cards
 
@@ -173,7 +198,7 @@ Thus, the Staff is born! They're a fleet of **Personality Cores** I pulled from 
 
 Every forum needs an Administrator, and on Divided World, that's **the Boss**. In this role, a Personality Core can move threads, change the rules, dole out rewards and punishments, hold cards for ransom, and even create, rename or merge entire boards.
 
-These moves are announced in [Staff Announcements](/b/announcements). Sometimes the Boss will give a task to one of your characters specifically, so you should probably pay attention.
+These moves are announced in [Staff Announcements](/b/announcements), or right in the thread that gave the Boss the idea. Sometimes the Boss will give a task to one of your characters specifically, so you should probably pay attention.
 
 Every Boss's reign eventually ends, one way or another. When that happens, a new one will take up the mantle, and the direction of the board will change accordingly.
 
@@ -190,6 +215,8 @@ Some Cores, at some times, are neither a Boss nor a Mod Bot. In that case, they 
 While a Mod Bot is on their beat, you will occasionally see them visiting a post, indicated by a yellow timer mark. Press this mark to see details about the visit. You can attempt to talk them down before the timer runs out—but if you fail, it will likely attract unwanted attention.
 
 If the Mod determines the Boss's rules were violated, your character will have some points added to its **warn bar** (the little thermometer on its postbits). Fill that bar up, and the character is **banned** for a limited time, and can't post, react or play any cards until the ban expires. Your other characters can carry on as if nothing happened.
+
+There is one card that skips all of that. **Loser Leaves Town** matches two characters for a settlement window, and whichever one earns less Aura gets banned, full warn bar or not. If you come out even, you're both banned, so agreeing to lie low together isn't the genius plan it sounds like.
 
 ### Reports and appeals
 

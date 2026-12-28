@@ -11,8 +11,8 @@ import type { ComponentProps, ComponentType, JSXElementConstructor, LazyExoticCo
 import type { ContactLink } from './data/api.ts';
 import type { PictureIo } from './profile-edit/crops.ts';
 import {
-  alertsKey, charactersKey, loadAlerts, loadChunk, loadContact, loadLog, loadMyCharacters, loadQueue, loadReports, loadSeason, loadSettings, loadTrading, loadUpdates, logKey,
-  queueKey, reportsKey, seasonKey, settingsKey, tradingKey, updatesKey, type GlassEnv, type Preload,
+  alertsKey, charactersKey, loadAlerts, loadChunk, loadContact, loadLog, loadMyCharacters, loadPound, loadQueue, loadReports, loadSeason, loadSettings, loadTrading, loadUpdates, logKey,
+  poundKey, queueKey, reportsKey, seasonKey, settingsKey, tradingKey, updatesKey, type GlassEnv, type Preload,
 } from './glass-docs.ts';
 import type { Route } from './routes.tsx';
 import type { SignInScreen } from './account/SignIn.tsx';
@@ -23,9 +23,10 @@ import type { ProfileEdit } from './profile-edit/ProfileEdit.tsx';
 import type { SeasonScreen } from './season/Season.tsx';
 import type { Vending } from './vending/Vending.tsx';
 import type { TradingScreen } from './trading/TradingPost.tsx';
+import type { PoundScreen } from './pound/PoundPage.tsx';
 import type { AlertsScreen } from './alerts/Alerts.tsx';
 import type { UpdatesScreen } from './updates/Updates.tsx';
-import type { GuideScreen } from './guide/Guide.tsx';
+import type { Guide } from './guide/Guide.tsx';
 import type { CardBrowser } from './guide/CardBrowser.tsx';
 import type { ContactScreen } from './contact/Contact.tsx';
 import type { ConductScreen } from './conduct/Conduct.tsx';
@@ -36,6 +37,7 @@ import type { ReportsScreen } from './admin/Reports.tsx';
 import type { MachineScreen } from './admin/Machine.tsx';
 import type { TrophiesScreen } from './admin/Trophies.tsx';
 import type { JobsScreen } from './admin/Jobs.tsx';
+import type { LinksScreen } from './admin/Links.tsx';
 import type { TradesScreen } from './admin/Trades.tsx';
 import type { Wardrobe } from './wardrobe/Wardrobe.tsx';
 import type { LogScreen } from './log/Log.tsx';
@@ -60,9 +62,10 @@ export interface GlassScreens {
   readonly season: GlassScreen<Props<typeof SeasonScreen>>;
   readonly vending: GlassScreen<Props<typeof Vending>>;
   readonly trading: GlassScreen<Props<typeof TradingScreen>>;
+  readonly pound: GlassScreen<Props<typeof PoundScreen>>;
   readonly alerts: GlassScreen<Props<typeof AlertsScreen>>;
   readonly updates: GlassScreen<Props<typeof UpdatesScreen>>;
-  readonly guide: GlassScreen<Props<typeof GuideScreen>>;
+  readonly guide: GlassScreen<Props<typeof Guide>>;
   readonly cards: GlassScreen<Props<typeof CardBrowser>>;
   readonly contact: GlassScreen<Props<typeof ContactScreen>>;
   readonly conduct: GlassScreen<Props<typeof ConductScreen>>;
@@ -73,6 +76,7 @@ export interface GlassScreens {
   readonly machine: GlassScreen<Props<typeof MachineScreen>>;
   readonly trophies: GlassScreen<Props<typeof TrophiesScreen>>;
   readonly jobs: GlassScreen<Props<typeof JobsScreen>>;
+  readonly links: GlassScreen<Props<typeof LinksScreen>>;
   readonly trades: GlassScreen<Props<typeof TradesScreen>>;
   readonly wardrobe: GlassScreen<Props<typeof Wardrobe>>;
   readonly log: GlassScreen<Props<typeof LogScreen>>;
@@ -106,6 +110,7 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
   const MachineC = s.machine.Component;
   const TrophiesC = s.trophies.Component;
   const JobsC = s.jobs.Component;
+  const LinksC = s.links.Component;
   const TradesC = s.trades.Component;
   const WardrobeC = s.wardrobe.Component;
   const LogC = s.log.Component;
@@ -115,6 +120,7 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
   const NewCharacterC = s.newCharacter.Component;
   const VendingC = s.vending.Component;
   const TradingC = s.trading.Component;
+  const PoundC = s.pound.Component;
   const GuideC = s.guide.Component;
   const CardsC = s.cards.Component;
   const WelcomeC = s.welcome.Component;
@@ -131,6 +137,7 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
       path: '/trading', load: ({ query }) => loadTrading(env, query, s.trading.preload), key: (_, query) => tradingKey(query),
       render: (_, doc) => <TradingC doc={doc as Props<typeof TradingScreen>['doc']} />,
     },
+    { path: '/pound', load: () => loadPound(env, s.pound.preload), key: poundKey, render: (_, doc) => <PoundC doc={doc as Props<typeof PoundScreen>['doc']} /> },
     { path: '/alerts', load: () => loadAlerts(env, s.alerts.preload), key: alertsKey, render: (_, doc) => <AlertsC doc={doc as Props<typeof AlertsScreen>['doc']} /> },
     {
       path: '/updates', load: ({ query }) => loadUpdates(env, query, s.updates.preload), key: (_, query) => updatesKey(query),
@@ -148,6 +155,7 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
     { path: '/admin/machine', ...chunk(s.machine), render: () => <MachineC /> },
     { path: '/admin/trophies', ...chunk(s.trophies), render: () => <TrophiesC /> },
     { path: '/admin/jobs', ...chunk(s.jobs), render: () => <JobsC /> },
+    { path: '/admin/links', ...chunk(s.links), render: () => <LinksC /> },
     { path: '/admin/trades', ...chunk(s.trades), render: () => <TradesC /> },
     { path: '/wardrobe', ...chunk(s.wardrobe), render: () => <WardrobeC /> },
     { path: '/log', load: loadLogDoc, key: logKey, render: (_, doc) => <LogC doc={doc as Props<typeof LogScreen>['doc']} /> },

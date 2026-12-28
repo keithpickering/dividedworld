@@ -1,0 +1,576 @@
+[
+  {
+    "id": "01-whoops",
+    "card": "whoops",
+    "look": "house",
+    "mode": "light",
+    "play": true,
+    "seat": "tweener",
+    "world": "snapshot",
+    "examples": [
+      "ink",
+      "second-coat",
+      "third-coat"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-000000000019",
+        "real": true
+      },
+      {
+        "post": "00000000-0000-4000-a000-00000000001a",
+        "real": true
+      }
+    ],
+    "beats": "Color picked; the ink lands on Spritey's rant, then a second and third coat; a reader scrubs in a humanlike pattern until the words come back"
+  },
+  {
+    "id": "02-kick-me",
+    "card": "kick-me",
+    "look": "fan-site",
+    "play": false,
+    "seat": "roboto",
+    "world": "snapshot",
+    "examples": [
+      "sign",
+      "boot-prints"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-00000000001e",
+        "real": true
+      }
+    ],
+    "beats": "The sign slaps onto the top border of Snuckles's own post, played by Snuckles (Kick Me is a Gimmick on the player's own post, #2244); readers boo and groan it and the sign splotches; Salty casts on it are handed back, each leaving a boot print"
+  },
+  {
+    "id": "03-autocorrect",
+    "card": "autocorrect",
+    "look": "midnight",
+    "play": true,
+    "seat": "tweener",
+    "world": "snapshot",
+    "examples": [
+      "front-door",
+      "three-stacked"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-000000000015",
+        "real": true
+      },
+      {
+        "post": "00000000-0000-4000-a000-000000000016",
+        "real": true
+      }
+    ],
+    "beats": "The Front Door's own post with its three corrections, the first played through the form; then a real thread: the post that asks, a scroll to its answer, and \"busy\" in it corrected three deep. A reader peeks a strip; the author peels one"
+  },
+  {
+    "id": "04-feelin-fab",
+    "card": "feelin-fab",
+    "look": "hot-rod",
+    "play": false,
+    "seat": "wholesome",
+    "world": "snapshot",
+    "examples": [
+      "pearl",
+      "holo",
+      "prism"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-00000000000f",
+        "real": true
+      }
+    ],
+    "beats": "Pearl, then holo, then prism, over three plays; the pointer moves so the foil shifts"
+  },
+  {
+    "id": "05-feelin-glam",
+    "card": "feelin-glam",
+    "look": "house",
+    "mode": "dark",
+    "play": false,
+    "seat": "tweener",
+    "world": "snapshot",
+    "examples": [
+      "whole-thread"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-000000000006",
+        "real": true
+      },
+      {
+        "post": "00000000-0000-4000-a000-000000000008",
+        "real": true
+      },
+      {
+        "post": "00000000-0000-4000-a000-00000000000a",
+        "real": true
+      }
+    ],
+    "beats": "Every post in the thread steps up a level"
+  },
+  {
+    "id": "06-steel-chair",
+    "card": "steel-chair",
+    "look": "blue-steel",
+    "looks": {
+      "chair": {
+        "look": "blue-steel"
+      },
+      "can": {
+        "look": "fan-site"
+      },
+      "ladder": {
+        "look": "house",
+        "mode": "light"
+      },
+      "extinguisher": {
+        "look": "midnight"
+      },
+      "three-chairs": {
+        "look": "blue-steel"
+      }
+    },
+    "play": false,
+    "seat": "wholesome",
+    "world": "snapshot",
+    "examples": [
+      "chair",
+      "can",
+      "ladder",
+      "extinguisher",
+      "three-chairs"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-00000000000c",
+        "real": true
+      },
+      {
+        "post": "00000000-0000-4000-a000-00000000000d",
+        "real": true
+      },
+      {
+        "post": "00000000-0000-4000-a000-00000000000e",
+        "real": true
+      },
+      {
+        "post": "00000000-0000-4000-a000-00000000000f",
+        "real": true
+      }
+    ],
+    "beats": "All four objects on four posts (chair, can, ladder, extinguisher), each in a theme of its own, cut between them; then the first post comes back into view, in its own theme, with three chairs already on it, thrown in turn"
+  },
+  {
+    "id": "07-whodunnit",
+    "card": "whodunnit",
+    "world": "snapshot",
+    "look": "house",
+    "mode": "light",
+    "play": false,
+    "seat": "wholesome",
+    "examples": [
+      "stand-in"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-000000000039",
+        "real": true
+      }
+    ],
+    "beats": "The byline becomes a stand-in"
+  },
+  {
+    "id": "08-tune-it-out",
+    "card": "tune-it-out",
+    "world": "snapshot",
+    "look": "minimal-green",
+    "play": false,
+    "seat": "accountant",
+    "examples": [
+      "static",
+      "false-channels",
+      "lock"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-00000000000a",
+        "real": true
+      }
+    ],
+    "beats": "Static; the reader turns both dials through false channels to the lock"
+  },
+  {
+    "id": "09-laugh-track",
+    "card": "laugh-track",
+    "world": "snapshot",
+    "look": "fan-site",
+    "play": true,
+    "seat": "tweener",
+    "examples": [
+      "laugh",
+      "cheer",
+      "boo"
+    ],
+    "looks": {
+      "boo": {
+        "look": "hot-rod"
+      }
+    },
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-000000000025",
+        "real": true
+      },
+      {
+        "post": "00000000-0000-4000-a000-000000000028",
+        "real": true
+      }
+    ],
+    "beats": "Cues picked; the pointer finds them for a cheer, a laugh and a boo"
+  },
+  {
+    "id": "10-below-the-fold",
+    "card": "below-the-fold",
+    "world": "snapshot",
+    "look": "blue-steel",
+    "play": false,
+    "seat": "wholesome",
+    "examples": [
+      "spoiler-bar",
+      "open",
+      "close"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-00000000002c",
+        "real": true
+      }
+    ],
+    "beats": "The row slams shut into a spoiler bar; it is opened, then closed again"
+  },
+  {
+    "id": "11-hot-box",
+    "card": "hot-box",
+    "world": "snapshot",
+    "look": "midnight",
+    "play": true,
+    "seat": "roboto",
+    "examples": [
+      "smoke",
+      "parted"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-000000000020",
+        "real": true
+      }
+    ],
+    "beats": "Color picked; the smoke rolls in; the pointer parts it, and it rolls back"
+  },
+  {
+    "id": "12-blind-study",
+    "card": "blind-study",
+    "world": "snapshot",
+    "look": "house",
+    "mode": "dark",
+    "play": false,
+    "seat": "accountant",
+    "examples": [
+      "totals-withheld"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-00000000001d",
+        "real": true
+      }
+    ],
+    "beats": "Reaction totals withheld"
+  },
+  {
+    "id": "13-glitter-bomb",
+    "card": "glitter-bomb",
+    "world": "snapshot",
+    "look": "hot-rod",
+    "play": false,
+    "seat": "tweener",
+    "examples": [
+      "burst",
+      "drag"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-00000000002e",
+        "real": true
+      },
+      {
+        "post": "00000000-0000-4000-a000-00000000002f",
+        "real": true
+      }
+    ],
+    "beats": "Reply Guy casts it on Spritey from the first of its two posts, which is the whole thread. The burst goes off on that post, and the pointer drags glitter down over the second, where it bursts again."
+  },
+  {
+    "id": "14-this",
+    "card": "this",
+    "world": "snapshot",
+    "look": "house",
+    "mode": "light",
+    "play": true,
+    "seat": "wholesome",
+    "examples": [
+      "phrase",
+      "words",
+      "three-on-one"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-000000000031",
+        "real": true
+      }
+    ],
+    "beats": "Phrase and words picked through the play form; the highlighter swipe and the note, then two more players' THISes, three on one post, and the post on the screen of a reader who cast none (Hotel Mario's)."
+  },
+  {
+    "id": "15-adflock",
+    "card": "adflock",
+    "world": "snapshot",
+    "look": "minimal-green",
+    "play": false,
+    "seat": "accountant",
+    "examples": [
+      "popup",
+      "dodge",
+      "spawn",
+      "dragged",
+      "wiggler"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-000000000012",
+        "real": true
+      }
+    ],
+    "beats": "Over the Wiggler sheet: ads arrive with their popup sounds, open another when pressed, close, dodge and spawn more; the Wiggler's ad is the one toy; it is dragged by its title bar, and its segments are pressed red until he gets mad and breaks out."
+  },
+  {
+    "id": "16-time-machine",
+    "card": "time-machine",
+    "look": "blue-steel",
+    "play": true,
+    "seat": "tweener",
+    "world": "snapshot",
+    "examples": [
+      "clean-up",
+      "mess-back"
+    ],
+    "looks": {
+      "mess-back": {
+        "look": "hot-rod"
+      }
+    },
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-000000000015",
+        "real": true
+      }
+    ],
+    "beats": "The author scrubs the ink off his post and peels a correction from it, until it is clean; a cut to another player, in another theme, who casts Time Machine and picks the moment the ink landed; the rewind runs and the mess is back, for the author too, who scrubs again and finds the peeled correction back under the ink"
+  },
+  {
+    "id": "17-console-slog",
+    "card": "console-slog",
+    "world": "snapshot",
+    "look": "minimal-green",
+    "play": false,
+    "seat": "roboto",
+    "examples": [
+      "keys-mashed"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-000000000019",
+        "real": true
+      }
+    ],
+    "beats": "The post typed out one slow key at a time, then faster; a tired stop loses the rhythm, and keys are mashed to the end"
+  },
+  {
+    "id": "18-present-for-you",
+    "card": "present-for-you",
+    "world": "snapshot",
+    "look": "fan-site",
+    "play": false,
+    "seat": "wholesome",
+    "examples": [
+      "unwrap",
+      "splat"
+    ],
+    "looks": {
+      "splat": {
+        "look": "hot-rod"
+      }
+    },
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-00000000002f",
+        "real": true
+      },
+      {
+        "post": "00000000-0000-4000-a000-00000000000f",
+        "real": true
+      }
+    ],
+    "beats": "From the author's seat: a box left on the post, the question, the unwrap and the gift; then the same on another author's post, where the box holds a Whoops! that ruins it"
+  },
+  {
+    "id": "19-you-were-saying",
+    "card": "you-were-saying",
+    "look": "house",
+    "mode": "dark",
+    "play": false,
+    "seat": "tweener",
+    "world": "snapshot",
+    "examples": [
+      "real-tail-long-post",
+      "real-tail-short-post"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-000000000012",
+        "real": true
+      },
+      {
+        "post": "00000000-0000-4000-a000-000000000013",
+        "real": true
+      }
+    ],
+    "beats": "Two examples: the card's real words on a long post; its real words on a short post, three plays of it one after the other, the last a rant that repeats itself. The author erases the first with a hold"
+  },
+  {
+    "id": "20-heads-will-roll",
+    "card": "heads-will-roll",
+    "look": "midnight",
+    "play": false,
+    "seat": "accountant",
+    "world": "snapshot",
+    "examples": [
+      "orbit",
+      "caught"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-000000000036",
+        "real": true
+      }
+    ],
+    "beats": "The emoji orbit; the pointer catches one to react"
+  },
+  {
+    "id": "21-jimmy-wails",
+    "card": "jimmy-wails",
+    "look": "house",
+    "mode": "light",
+    "play": false,
+    "seat": "tweener",
+    "world": "snapshot",
+    "examples": [
+      "carousel",
+      "three-plays"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-000000000027",
+        "real": true
+      }
+    ],
+    "beats": "The donation carousel turns; three plays, one drive"
+  },
+  {
+    "id": "22-graffiti",
+    "card": "graffiti",
+    "look": "hot-rod",
+    "play": false,
+    "seat": "roboto",
+    "world": "snapshot",
+    "examples": [
+      "wall",
+      "scrub-patch",
+      "drawn-over-again"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-00000000002a",
+        "real": true
+      }
+    ],
+    "beats": "The card lands and a can sprays on its first drawing, then others, one at a time, until the wall is full; a reader scrubs the words clear, and another player sprays over them straight away"
+  },
+  {
+    "id": "23-its-curtains",
+    "card": "its-curtains",
+    "look": "fan-site",
+    "play": true,
+    "seat": "wholesome",
+    "world": "snapshot",
+    "examples": [
+      "fabric",
+      "drumroll",
+      "confetti",
+      "three-deep"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-000000000034",
+        "real": true
+      }
+    ],
+    "beats": "Fabric picked; the drumroll, whoosh and ta-da with confetti, three curtains deep"
+  },
+  {
+    "id": "24-stick-around",
+    "card": "stick-around",
+    "look": "house",
+    "mode": "dark",
+    "play": true,
+    "seat": "tweener",
+    "world": "snapshot",
+    "examples": [
+      "sentence",
+      "takeover",
+      "hard-scroll"
+    ],
+    "posts": [
+      {
+        "post": "00000000-0000-4000-a000-00000000003b",
+        "real": true
+      }
+    ],
+    "beats": "Played with the card's own sentence; the reader is pulled into the takeover, hauls at the scroll while the bar slips back between pushes, and breaks free with the hardest"
+  },
+  {
+    "id": "pile-up",
+    "cards": [
+      "feelin-fab",
+      "autocorrect",
+      "graffiti",
+      "whoops",
+      "its-curtains",
+      "tune-it-out",
+      "below-the-fold"
+    ],
+    "alternates": [
+      {
+        "card": "adflock",
+        "replaces": "tune-it-out"
+      }
+    ]
+  },
+  {
+    "id": "end"
+  }
+]

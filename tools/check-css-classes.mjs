@@ -64,6 +64,10 @@ export const ALLOWED_HOOKS = new Set([
   'kb-updates-side',
   'kb-log-details',
 
+  /* A hook a test or a story reads, whose visible effect another class carries. A Lens tab's name is `kb-visually-hidden` (the icon is the face), and `kb-lens-tab-name` is how the
+  tests and the stories read it; it has no look of its own. */
+  'kb-lens-tab-name',
+
   /* The part of a dialog or a card a theme can name. The look is the shared frame's (engine/ui/glass/Frame.tsx) or the
   card kit's; the part adds none. */
   'kb-vending-about-dialog',

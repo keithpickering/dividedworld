@@ -8,6 +8,8 @@ export interface GlassNav {
   /** The player's Alerts: what happened to their characters, and what is new in the game. */
   readonly alerts: string;
   readonly characters: string;
+  /** The Pound, the second page under the menu's Characters. */
+  readonly pound: string;
   /** The season page: Rankings and News. `/rankings` and `/standings` open it. */
   readonly season: string;
   readonly log: string;
@@ -29,6 +31,8 @@ export interface GlassNav {
   readonly adminTrophies: string;
   /** The jobs admin page, reached from the queue by the admin pages' strip and from its marker on the Admin tab. */
   readonly adminJobs: string;
+  /** The account links admin page, reached from the admin pages' strip: flags that two logins may be one player. */
+  readonly adminLinks: string;
   /** The Trading Post (the trading post plan, Task 7): `?tab=mine` or `?tab=recent` names a part (a phone's switch, a desktop's focus); an alert about the player's own offer opens `?tab=mine`. */
   readonly trading: string;
   /** The trades admin page, reached from the queue by the admin pages' strip: the open offers, each with a Close. */
@@ -41,6 +45,7 @@ export const GLASS_NAV: GlassNav = {
   alerts: '/alerts',
   vending: '/vending',
   characters: '/characters',
+  pound: '/pound',
   season: '/season',
   log: '/log',
   guide: '/guide',
@@ -52,6 +57,7 @@ export const GLASS_NAV: GlassNav = {
   adminReports: '/admin/reports',
   adminTrophies: '/admin/trophies',
   adminJobs: '/admin/jobs',
+  adminLinks: '/admin/links',
   trading: '/trading',
   adminTrades: '/admin/trades',
   wardrobe: '/wardrobe',

@@ -1,0 +1,7 @@
+{
+  "family": "brimmed",
+  "params": { "shape": "fedora" },
+  "views": ["front", "three-quarter-left", "three-quarter-right", "side-left", "side-right"],
+  "default": "three-quarter-left",
+  "worn": "head"
+}

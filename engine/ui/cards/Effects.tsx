@@ -25,17 +25,23 @@
  * element is the box itself. The moment draws the same box. An effect that bends the words filters it (`setBend`); a History version draws no box.
  *
  * **A play's moment is playable** (docs/plans/2026-11-16-playable-moments-design.md; the frame is Moment.tsx). `MomentEffects` draws each play that `playsInMoment` says is drawn
- * (it has an effect, is no takeover, and until issue #774 its rules have no surface or drive; the engine names no card) and names the rest (`momentParts`). Each effect is the
+ * (it has an effect, is no takeover, and where its rules have a surface or a drive the moment holds its past, which until issue #774 only a rewind's picture does, a live rewind's picture drawing takeovers too; the engine names no card) and names the rest (`momentParts`). Each effect is the
  * live effect, started from the state it had then and run at the moment's own time (`EffectProps.moment`: null on a live post, `{ at }` in a moment), so it takes input, moves and
  * sounds as it does live; the reader is nobody in particular (`{ author: false, caster: false }`, the same for everyone), `save`, `release`, `give` and a surface's `draw` and `wash`
  * refuse without asking, `followed` and `holdScreen` do nothing, and no marks or wallet are handed in: nothing a reader does in a moment is saved or sent. Each effect's `show` reaches the
  * strip where the moment is drawn (`onView`), so its mark and Lens speak in the moment. `EffectProps.still` is now History's alone (`VersionEffects`, through `StillEffect`): a
  * writing card's tail drawn whole from one version's rows, with no input.
+ *
+ * **A takeover under a live rewind** (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3) is drawn from the picture and holds as on the post, so what a moment refuses it is given: who the reader is, the post's marks, `holdScreen`, the rewind's `release`
+ * and `panel` (`PicturedTakeover`). It stays around a moment shown from the Lens, as a live post's takeover does.
  */
-import { createPortal, flushSync } from 'react-dom';
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
-import type { Act, EffectState, Id, KayfaApi, PlayAbove, PlayMoment, SurfaceAct } from '../data/api.ts';
+import { useGifts } from './gifts.tsx';
+import type { Act, DriveGifts, EffectState, Id, KayfaApi, PlayAbove, PlayMoment, SurfaceAct, SurfaceThen, SurfaceWritten } from '../data/api.ts';
+import { useHeard, useOnce, useWaitingOn } from '../useOnce.ts';
+import { didNotGo, SAFE_AGAIN, SECOND_DRAWING, wentThrough } from '../once-words.ts';
 import { usePlayer } from '../player.tsx';
 import { useWarmSounds } from '../audio/sound.ts';
 import { usePlay, type Composing, type PlayControls } from './play.tsx';
@@ -43,30 +49,29 @@ import { useFollowed } from './Cue.tsx';
 import { useHoldScreen } from '../tips/Tips.tsx';
 import { useLensStore } from './Lens.tsx';
 import { useStaged } from '../staged.ts';
-import { SAMPLE, useReleaseEffect } from './release.ts';
+import { SAMPLE, useReleaseEffect, useRewoundRelease } from './release.ts';
 import { PRESENT_BACK, PRESENT_LABEL } from './lens-words.ts';
 import { MomentFrame, MomentView, useShownMoment, useShownPresent } from './Moment.tsx';
 import { backoff, REPEAT_TRIES, tailStore, useTails } from './tails.ts';
-import { driveStore, drivesOfPlays, giftOf, useDriveGifts, type Gifts, type PlayedDrive } from './drives.ts';
+import { driveStore, drivesOfPlays, useDriveGifts, type Gifts, type PlayedDrive } from './drives.ts';
 import { currentVersion, resolveWritten, versionAt, versionsOf } from './written.ts';
-import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
+import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playedBy, playOf, playsFallingOn, readSurface, rewindStandIn, shownPlays, TIMER_MOST, useAt, useNearWalls, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
+import { useBrought, useBroughtPiece, useBroughtStore, type BroughtStore } from './brought.ts';
 import { createClaims, NO_INK } from './claims.ts';
-import { createCovers, CoversCtx, registerCovers, type Covers } from './obscure.ts';
+import { createCovers, CoversCtx, PAST_SLOT, registerCovers, type Covers } from './obscure.ts';
 import { Loading } from './Loading.tsx';
 import { createSettling, LOAD_PREFIX, useSettle, useSettlingMark, type Settling } from './settling.ts';
 import { useCopyGate } from './copy.ts';
 import { usePressGate } from './press-gate.ts';
-import { heldStretch, judgeWords, keepHeld, reachable, reselect, selectionTouches } from './judge.ts';
-import { markOf } from './marks.ts';
-import { CoverPieces, type CoveredRange } from '../bbcode/cover.tsx';
-import { liftedOver, WORDS_BOX } from './body.ts';
-import { surfaceMost, type CardRules, type Reach } from '../../rules/cards.ts';
+import { useJudgedWords } from './judged.ts';
+import { CoverPieces } from '../bbcode/cover.tsx';
+import { WORDS_BOX } from './body.ts';
+import { spanMs, surfaceMost, type CardRules, type Reach } from '../../rules/cards.ts';
 import type { Span } from '../../rules/types.ts';
 import type { PostPlays } from './plays.ts';
 import { landingsOf } from './landings.ts';
-import { FRAME_FALLBACK_MS } from './landing-beats.ts';
-import { OWED_START, stepOwedWiring } from './owed.ts';
 import { drawnNow, usePostLanding } from './useLanding.ts';
+import { useEntrance } from './useEntrance.ts';
 import { Landing } from './Landing.tsx';
 import type { CardPlay, CardUi, CardView, Drive, EffectPlace, EffectProps, Obscured, Written } from './types.ts';
 import { glassInk } from './ink.ts';
@@ -124,6 +129,29 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const shownPresent = useShownPresent(lens);
   const presenting = rewound !== null && bodyOf !== undefined && shownPresent === rewound.rewind.play;
   const hidden = useMemo(() => hiddenByRewind(rewound, presenting), [rewound, presenting]);
+  /*
+   * A rewind with a picture draws the cards as they stood at its point, as a moment draws them (`MomentEffect`): the picture's plays a rewind can draw (`playsInMoment`), a takeover among them, from the states the
+   * picture holds, less any ended or refunded since. They are nested with the live wraps below in one order, and left out of the live post layer. A card a rewind cannot draw
+   * (a wall or a drive whose layer holds no past) stays in the live layer. None while the present is shown.
+   */
+  const picture = rewound && !presenting ? rewound.picture : null;
+  const drawing = picture === null ? null : momentDrawing(picture, instance.cards, ui.cards, true);
+  const pastPlays = useMemo(() => (drawing === null ? NO_PLAYS : withHandedOut(drawing.parts.drawn.filter((p) => rewound!.past.has(p.id)), playedBy(here.plays, Date.parse(rewound!.rewind.at)))), [drawing, rewound, here.plays]);
+  const pastIds = useMemo(() => new Set(pastPlays.map((p) => p.id)), [pastPlays]);
+  /*
+   * The takeovers drawn from the picture hold this reader as on a live post, and are let go of for the rest of the rewind together (`useRewoundRelease`, release.ts): a release of the rewind's own play holds every one of them released, and
+   * until then each is held released by the page as its own box is checked.
+   */
+  const takeoverIds = useMemo(() => pastPlays.filter((p) => ui.cards.find((c) => c.key === p.card)?.takeover === true).map((p) => p.id), [pastPlays, ui.cards]);
+  const rewindId = picture === null ? undefined : rewound!.rewind.play;
+  const rewindReleased = useMemo(
+    () => (rewindId !== undefined && here.released.has(rewindId) ? new Set(takeoverIds) : (rewindId === undefined ? undefined : here.letGo.get(rewindId)) ?? NONE_RELEASED),
+    [rewindId, takeoverIds, here.released, here.letGo],
+  );
+  const releaseRewound = useRewoundRelease(plays, post.id, rewindId, takeoverIds);
+  /* The picture's walls and drives as they stood (`PlayMoment`'s `past`). */
+  const pasts = useMemo(() => (picture === null ? NO_PASTS : pastsOf(picture)), [picture]);
+  const nearThen = useNearWalls(plays, post.id, rewound?.rewind.play);
   /* The version whose words are drawn in place of the post's now (null where none); the effects are given its body (`EffectProps.body`) so one that reads the words reads these. */
   const rewoundTo = rewound && bodyOf && !presenting ? rewound.rewind.version : null;
   const words = rewoundTo && bodyOf ? bodyOf(rewoundTo) : children;
@@ -134,7 +162,11 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
    */
   const writing = useMemo(() => writingKeys(instance.cards), [instance.cards]);
   const redrawers = useMemo(() => redrawerKeys(ui.cards), [ui.cards]);
-  const tailRows = useTails(post, here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken).map((p) => p.id));
+  /* A picture's writing card shows the tail it had at the rewound version, so its rows are read with the live ones and told apart by play; a cut since is no part of what the picture shows. */
+  const tailRows = useTails(post, here.plays.filter((p) => writes(p, writing) && !p.caught && !p.untaken && (pastIds.has(p.id) || (!p.reversed && !p.opened && !p.cut && !p.gone))).map((p) => p.id));
+  const liveRows = useMemo(() => (pastIds.size === 0 ? tailRows : tailRows.filter((r) => !pastIds.has(r.play))), [tailRows, pastIds]);
+  const pastAt = useMomentVersion(rewound?.rewind.version ?? post, pastPlays.some((p) => writes(p, writing)));
+  const pastWritten = useMemo(() => resolveWritten(tailRows.filter((r) => pastIds.has(r.play)), [], pastAt, 'version'), [tailRows, pastIds, pastAt]);
   /*
    * A play whose first generation failed for good is over, which the page holds only from the plays' read (`untaken`). A page showing it learns
    * it from its tails: every row of a play the page counts failed, none waiting, none a text (a failure a newer job waits behind shows that job
@@ -149,7 +181,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (retry.current !== null) clearTimeout(retry.current); }, []);
   useEffect(() => {
-    const over = here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && !reread.current.has(p.id)
+    const over = here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken && !reread.current.has(p.id)
       && (() => { const own = tailRows.filter((r) => r.play === p.id); return own.length > 0 && own.every((r) => r.failed && r.text === null && !r.waiting); })());
     if (over.length === 0) return;
     for (const p of over) reread.current.add(p.id);
@@ -166,13 +198,14 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
    * one card that name it (their payload's `drive`), and it closes `lasts` after its latest play.
    */
   const driving = useMemo(() => new Map(instance.cards.flatMap((c): [string, NonNullable<CardRules['drive']>][] => (c.drive ? [[c.key, c.drive]] : []))), [instance.cards]);
-  /* The page's own clock is the drives' own closes (useAt), so a play's end is judged first at the time of this render, then at the redrawn time. */
-  const soon = drivesOfPlays(here.plays, driving, api.now());
+  /* The page's own clock is the drives' own closes (useAt), so a play's end is judged first at the time of this render, then at the redrawn time. A play drawn from the picture has its gifts there, and reads none. */
+  const unpictured = pastIds.size === 0 ? here.plays : here.plays.filter((p) => !pastIds.has(p.id));
+  const soon = drivesOfPlays(unpictured, driving, api.now());
   const gifts = useDriveGifts(post.thread, soon.map((d) => d.id));
   const at = useAt(soon.map((d) => d.closes));
-  const played = drivesOfPlays(here.plays, driving, at);
-  const drawn = currentVersion(tailRows);
-  const written = useMemo(() => resolveWritten(tailRows, versionsOf(tailRows), drawn, 'current'), [tailRows, drawn]);
+  const played = drivesOfPlays(unpictured, driving, at);
+  const drawn = currentVersion(liveRows);
+  const written = useMemo(() => resolveWritten(liveRows, versionsOf(liveRows), drawn, 'current'), [liveRows, drawn]);
   const moment = useShownMoment(lens);
   const onBoard = usePlays(plays, board ?? '');
   const onThread = usePlays(plays, post.thread);
@@ -185,8 +218,11 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const owner = useOwnerOf();
   const author = writingCharacters.find((c) => c.id === owner(post)) ?? null;
   /* The totals a blind play withholds, judged as the reactions row judges them (`useTotalsWithheld`): an effect is given the post's counts only where the row shows them. */
-  const { withheld } = useTotalsWithheld(here.plays, owner(post));
-  const localKinds = useMemo(() => localKindsOf(here.plays, instance.cards), [here.plays, instance.cards]);
+  const landed = useMemo(() => drawnNow(here.plays, notYet), [here.plays, notYet]);
+  const { withheld } = useTotalsWithheld(plays, post.id, owner(post));
+  /* A post signed by the stand-in under a rewind takes no card on its author, as under a live veil, where the post's character is the stand-in: its postbit has no mark for one. */
+  const signedOver = picture !== null && rewindStandIn(rewound!, instance.cards) !== null;
+  const localKinds = useMemo(() => localKindsOf(landed, instance.cards), [landed, instance.cards]);
   const staged = useStaged();
   /* The post's ink registry, one for all its effects (claims.ts). */
   const claims = useMemo(createClaims, []);
@@ -208,12 +244,35 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     if (!near) { near = () => { if (!staged && plays.wantSurface(play)) void readSurface(api, plays, play); }; nears.current.set(play, near); }
     return near;
   };
-  const draw = useCallback<NonNullable<EffectProps['surface']>['draw']>(async (play, as, input) => {
+  /* A drawing that got no answer is asked after before another goes (useOnce.ts): the wall is read again wherever one is found to have landed. */
+  const once = useOnce();
+  /* What the page found came of a drawing, until the next one is pressed: one account's, and another never reads it. */
+  const [drawNews, setDrawNews] = useState<ReadonlyMap<Id, { readonly account: Id | null; readonly text: string }>>(new Map());
+  const draw = useCallback<NonNullable<EffectProps['surface']>['draw']>(async (play, as, input, says) => {
     if (staged) return { ok: false, error: SAMPLE };
-    const drawn = await api.draw(play, as, input);
+    /* A wall that takes nothing now is only asked about. */
+    const full = () => {
+      const on = plays.get(post.id);
+      const of = on.plays.find((p) => p.id === play);
+      const rules = instance.cards.find((c) => c.key === of?.card)?.surface;
+      if (of?.reversed) return 'An admin ended that card.';
+      return rules && (on.surfaces[play]?.covered ?? 0) >= surfaceMost(of!.card, rules.limitKey, instance.settings) ? 'The wall is full.' : null;
+    };
+    const why = full();
+    setDrawNews((was) => (was.has(play) ? new Map([...was].filter(([id]) => id !== play)) : was));
+    const pressed = await once({ kind: drawingOn(play), about: play, said: JSON.stringify([as, says ?? input]), changed: 'stop', blocked: why !== null, send: () => api.draw(play, as, input) });
+    if (pressed.how === 'gone') return { ok: false, error: '' };
+    if (pressed.how === 'second') {
+      void readSurface(api, plays, play);
+      return { ok: false, error: SECOND_DRAWING };
+    }
+    if (pressed.how === 'nothing') return { ok: false, error: `${didNotGo('drawing')} ${why}` };
+    if (pressed.how === 'stopped') return pressed.answer.uncertain ? { ok: false, error: SAFE_AGAIN, uncertain: true } : pressed.answer;
+    const drawn = pressed.how === 'landed' ? { ok: true as const, value: pressed.value } : pressed.answer;
     if (drawn.ok) afterSurface(plays, api, play, drawn.value.covered, drawn.value.live);
+    else if (pressed.how === 'answered' && pressed.kept !== null) return { ok: false, error: SAFE_AGAIN, uncertain: true };
     return drawn;
-  }, [api, plays, staged]);
+  }, [api, instance, once, plays, post.id, staged]);
   const wash = useCallback<NonNullable<EffectProps['surface']>['wash']>(async (play, input) => {
     if (staged) return { ok: false, error: SAMPLE };
     if (!author) return { ok: false, error: NOT_AUTHOR };
@@ -221,6 +280,10 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     if (washed.ok) afterSurface(plays, api, play, washed.value.covered, washed.value.live);
     return washed;
   }, [api, author, plays, staged]);
+  /* The walls here with a drawing nobody knows the end of: what draw mode says of it outlasts the screen, and a reload. */
+  const walls = here.plays.filter((p) => instance.cards.find((c) => c.key === p.card)?.surface !== undefined);
+  const tellDrawing = (play: Id, text: string) => setDrawNews((was) => new Map(was).set(play, { account: session.account, text }));
+  const drawingsWaiting = useWaitingOn(walls.map((p) => ({ kind: drawingOn(p.id), about: p.id }))).map((k) => k.about);
   const surfaceOf = (key: string, mine: readonly CardPlay[], of: PostPlays): EffectProps['surface'] => {
     const rules = instance.cards.find((c) => c.key === key);
     /* A surface card has a stack of 1 (engine/rules/instance.ts refuses otherwise), so one play per post: the first is the only. */
@@ -230,10 +293,12 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     const acts: readonly SurfaceAct[] | null = held?.acts ?? null;
     const covered = held?.covered ?? 0;
     const most = surfaceMost(key, rules.surface.limitKey, instance.settings);
-    const stamp = `${covered}|${most}|${acts === null ? 'unread' : `read:${acts.map((a) => `${a.id}:${a.share ?? ''}`).join(',')}`}`;
+    const news = drawNews.get(play.id);
+    const line = drawingsWaiting.includes(play.id) ? SAFE_AGAIN : news !== undefined && news.account === session.account ? news.text : null;
+    const stamp = `${line}|${covered}|${most}|${acts === null ? 'unread' : `read:${acts.map((a) => `${a.id}:${a.share ?? ''}`).join(',')}`}`;
     const was = faces.current.get(play.id);
     if (was && was.key === stamp && was.face.draw === draw && was.face.wash === wash) return was.face;
-    const face = { covered, most, acts, near: nearOf(play.id), draw, wash };
+    const face = { covered, most, acts, near: nearOf(play.id), draw, wash, line };
     faces.current.set(play.id, { key: stamp, face });
     return face;
   };
@@ -245,39 +310,44 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     return saved;
   }, [api, author, plays, staged]);
   const release = useReleaseEffect(plays);
-  const give = useCallback<EffectProps['give']>(async (drive, amount) => {
-    if (staged) return { ok: false, error: SAMPLE };
-    if (!hudCharacter) return { ok: false, error: 'choose a character to give as' };
-    const given = await api.donate(hudCharacter.id, drive, amount);
-    if (given.ok) {
-      /* The answer shows the gift at once; the same gift heard on the channel is the same gift (drives.ts keeps each by its id). */
-      const gift = giftOf(given.value.act);
-      if (gift) driveStore(api).add(gift.drive, gift.gift);
-      void refresh();
-    }
-    return given;
-  }, [api, hudCharacter, refresh, staged]);
+  const { give, lines: giftLines, hearing } = useGifts(played, staged);
   const moreGifts = useCallback<EffectProps['moreGifts']>((drive) => driveStore(api).more(drive), [api]);
   /* The layers above the post, each its own reach's plays still live, redrawn at the soonest end (useUntil). */
   const above = [
     { reach: 'board' as const, drawn: board === null ? [] : onBoard.plays, of: onBoard },
     { reach: 'thread' as const, drawn: onThread.plays, of: onThread },
-    { reach: 'character' as const, drawn: post.character === null ? [] : onAuthor.plays, of: onAuthor },
+    { reach: 'character' as const, drawn: post.character === null || signedOver ? [] : onAuthor.plays, of: onAuthor },
   ].map((l) => ({ ...l, drawn: l.drawn.filter((p) => p.reach === l.reach) }));
   const now = useUntil(above.flatMap((l) => l.drawn));
+
+  /* A picture's effect says its view on the post as a live one does, unless a live wrap of the same card is drawn, which speaks instead. */
+  const liveKeys = useRef<ReadonlySet<string>>(new Set());
+  const pastView = useCallback((card: string, view: CardView | null) => { if (!liveKeys.current.has(card)) plays.setView(post.id, card, view); }, [plays, post.id]);
+  /*
+   * A rewind that lands while the reader is here comes without its view, which is read on its own (`readRewinds`). While its play lands and the view is not in, the post counts as settling, so the
+   * landing's cover waits for the old words within the wait it keeps for any effect (`SETTLE_CAP_MS`, Landing.tsx) and does not open on the present ones (#2391).
+   */
+  const { run } = usePostLanding(plays, post.id);
+  const landingPlay = run === null ? undefined : here.plays.find((p) => p.id === run.play);
+  const awaiting = landingPlay !== undefined && !landingPlay.faceDown && !landingPlay.caught && !landingPlay.untaken && !landingPlay.instant
+    && instance.cards.find((c) => c.key === landingPlay.card)?.rewind !== undefined && !here.rewinds.some((r) => r.play === landingPlay.id);
+  useLayoutEffect(() => {
+    settles.set('rewind-view', awaiting);
+    return () => settles.set('rewind-view', false);
+  }, [settles, awaiting]);
 
   /*
    * A play a trap caught does nothing, and a card back draws no effect: neither wraps the post (the card mechanic's design, section 4). The thread's and the author's plays are
    * those that fall on this post (`playsFallingOn`): up now, or of a card that keeps and written while the post was up, so a week-long play still lights a post written inside it.
    */
   const keeping = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
-  /* The post's plays with the sign's count (`withHandedOut`), so a refunded cast arriving live redraws the sign. Only the post layer handed to Effects reads it; the moment, tails and drives reads below use `here.plays`, which carry no count. */
-  const counted = useMemo(() => withHandedOut(here.plays), [here.plays]);
+  /* The post's plays with the sign's count (`withHandedOut`), so a refunded cast arriving live redraws the sign, once it has landed: the count changes with the drawing and not before it. Only the post layer handed to Effects reads it; the moment, tails and drives reads below use `here.plays`, which carry no count. */
+  const counted = useMemo(() => withHandedOut(here.plays, landed), [here.plays, landed]);
   /* An opened play whose card says its effect still has something to show this reader (an author's reveal of what a box held) stays on the post's layer until it has shown it. */
   const lingering = (p: CardPlay): boolean => p.opened === true && !p.reversed && !p.caught && !p.cut && !p.untaken && !p.faceDown && !p.reach && ui.cards.find((c) => c.key === p.card)?.lingers?.(api, session.account, p) === true;
   const layers = [
     ...above.map((l) => ({ reach: l.reach as Reach, acting: (l.reach === 'thread' || l.reach === 'character' ? playsFallingOn(l.drawn, post, keeping, now) : livePlays(l.drawn, now)).filter((p) => (rewound === null || presenting || rewound.shows(p)) && !notYet.has(p.id)), of: l.of })),
-    { reach: 'post' as Reach, acting: counted.filter((p) => (actsOnPost(p) || lingering(p)) && !hidden.has(p.id) && !notYet.has(p.id)), of: here },
+    { reach: 'post' as Reach, acting: counted.filter((p) => (actsOnPost(p) || lingering(p)) && !hidden.has(p.id) && !pastIds.has(p.id) && !notYet.has(p.id)), of: here },
   ];
   /*
    * A play's moment shown here (As it landed): it replaces the post's words and every effect inside the takeovers, which keep wrapping
@@ -297,22 +367,33 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const plain = (inner: ReactNode) => (composing && Compose && bodyEl ? <CoversCtx.Provider value={covering}><WordsIn el={bodyEl} covers={covering} settles={settles} seat={seat}>{inner}</WordsIn></CoversCtx.Provider> : <CoversCtx.Provider value={covering}><WordsBox covers={covering} settles={settles} seat={seat}>{inner}</WordsBox></CoversCtx.Provider>);
   /* The post's landing host (Landing.tsx) is the last sibling on every path, in the same place, so a path changing (a first play arriving) moves neither it nor the words: a fragment's children are placed by position, and `filled` is an array that is empty where a path draws no fills. */
   const landing = <Landing key="landing" plays={plays} post={post} board={board} seat={seat} settles={settles} />;
-  if (layers.every((l) => l.acting.length === 0) && !momentAct && !presenting) return <>{slot(plain(words))}{NO_FILLS}{landing}</>;
+  const wallPress = walls.map((p) => <WallPress key={p.id} play={p.id} plays={plays} tell={tellDrawing} />);
+  if (layers.every((l) => l.acting.length === 0) && pastPlays.length === 0 && !momentAct && !presenting) return <>{slot(plain(words))}{NO_FILLS}{landing}{wallPress}</>;
   /* Each layer's cards in the order each was first played there; `nestOrder` says the order they nest in. */
   const firsts = layers.flatMap((l) => [...new Set(l.acting.map((p) => p.card))].map((key): Wrap => ({ reach: l.reach, key, mine: l.acting.filter((p) => p.card === key), of: l.of })));
+  /* The picture's wraps go inside the live post's and outside every layer above it, so a card played since lies over what stood then. */
+  const pastOf: PostPlays | null = drawing === null ? null : { ...here, states: drawing.parts.states, released: NONE_RELEASED };
+  const pastWraps = pastOf === null ? [] : [...new Set(pastPlays.map((p) => p.card))].map((key): Wrap => ({ reach: 'post', key, mine: pastPlays.filter((p) => p.card === key), of: pastOf, past: true }));
+  const postFrom = firsts.findIndex((w) => w.reach === 'post');
+  const stood = postFrom < 0 ? [...firsts, ...pastWraps] : [...firsts.slice(0, postFrom), ...pastWraps, ...firsts.slice(postFrom)];
   /* A card drawn by another gives its plays to that card's wrap before the wraps are ordered, so the post draws one effect of the named card (`handedOn`). */
-  const wraps = handedOn(firsts, here, ui.cards);
+  const wraps = handedOn(stood, here, ui.cards);
+  liveKeys.current = new Set(wraps.filter((w) => w.reach === 'post' && !w.past).map((w) => w.key));
   const { redraws, writing: within, rest, takeovers, covers } = nestOrder(wraps, ui.cards, writing, ui.rowOrder);
   /* A live redrawing play this reader has not released: every other effect is given `redrawn` (computed from the plays and releases alone). */
   const redrawn = redrawnBy(wraps, redrawers);
   const row = useRowBinding();
   const deck = useReactionDeck();
+  /* The row's pieces the rewind brought back, read by the effect of the card whose play is the rewind drawn and by no other (`EffectProps.brought`). */
+  const broughtStore = useBroughtStore();
+  /* What a live effect, and a takeover of the picture, is told of who reads it. */
+  const readerOf = (mine: readonly CardPlay[]): EffectProps['reader'] => ({ author: author !== null, caster: mine.some((p) => actingCharacters.some((c) => c.id === p.caster)) });
   /* The fill layers' portals, drawn beside the post's own tree so that a layer coming or going never remounts the words. */
   const filled: ReactNode[] = [];
   /* `inRow`: a card that fills the row is drawn in its layer over the row (thread/fill.tsx), not around the words; a shown moment and a present have no row to fill (the moment's own row is drawn by `MomentEffects`). */
   const wrapIn = (node: ReactNode, list: readonly Wrap[], from: number, inRow = false): ReactNode => {
     let wrapped = node;
-    for (const [i, { key, reach, mine, of }] of list.entries()) {
+    for (const [i, { key, reach, mine, of, past }] of list.entries()) {
       const card = ui.cards.find((c) => c.key === key);
       if (!card?.Effect) continue;
       const Effect = card.Effect;
@@ -321,26 +402,43 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
       const layer = inRow && row.fills(card, reach);
       const hosted = layer ? row.host(key) : null;
       if (layer && hosted === null) continue;
-      const bound = (
+      const id = past ? `${PAST_SLOT}${key}` : `${reach}:${key}`;
+      /* A takeover of the picture is run as a moment's effect, but for what holds the reader: who they are, the post's marks, the release, the screen held and where its panel is (`PicturedTakeover`). */
+      const pictured = card.takeover ? { Of: PicturedTakeover, extra: { rank: -(from + i), release: releaseRewound, marks } satisfies PicturedExtra } : { Of: MomentEffect, extra: {} };
+      const bound = past ? (
+        <pictured.Of
+          {...(pictured.extra as PicturedExtra)}
+          key={id} slot={id} Effect={Effect} store={plays} card={key} at={momentTime(picture!)} pasts={pasts} near={nearThen} onView={pastView} covers={covering} settles={settles}
+          post={picture!.version} {...(bodyText(picture!.version) !== undefined ? { body: bodyText(picture!.version)! } : {})} {...(redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={of.states} released={of.released}
+          written={writtenOf(pastWritten, mine, writing)} {...(pastAt !== null ? { version: pastAt } : {})}
+          {...(card.takeover && { released: releasedOf(rewindReleased, mine) })}
+          {...(card.readsTally ? { ...(tallies && !withheld ? { tallies } : {}), localKinds } : {})}
+          reader={card.takeover ? readerOf(mine) : MOMENT_READER} tally={null} place={place} reach={reach} nameOf={nameOf} ink={claims.at(id, from + i)} {...row.props(card, reach)}
+          {...(deck !== undefined && card.drawsReactions ? { reactions: deck } : {})}
+        >
+          {layer ? null : wrapped}
+        </pictured.Of>
+      ) : (
         <BoundEffect
           key={`${reach}:${key}`} Effect={Effect} store={plays} covers={covering} settles={settles} reach={reach} cardKey={key}
-          post={post} plays={mine} states={of.states} released={of.released} place={place} marks={card.takeover ? marks : null}
+          post={post} plays={mine} states={of.states} released={card.takeover ? releasedOf(of.released, mine) : of.released} place={place} marks={card.takeover ? marks : null}
           {...(card.readsTally ? { ...(tallies && !withheld ? { tallies } : {}), localKinds } : {})}
           {...(drawnBody !== undefined ? { body: drawnBody } : {})}
           {...(redrawn && card.redraws !== true ? { redrawn: true as const } : {})}
           {...(kept ? { kept: true as const } : {})} written={writtenOf(written, mine, writing)} {...(drawn !== null && reach === 'post' ? { version: drawn } : {})}
           save={reach === 'post' ? save : beyondSave} release={release} nameOf={nameOf}
-          give={give} moreGifts={moreGifts} wallet={wallet}
+          give={give} {...(giftLines ? { giftLines } : {})} moreGifts={moreGifts} wallet={wallet}
           {...(reach === 'post' && driving.has(key) ? { drives: drivesOf(played, key, gifts, at) } : {})}
-          reader={{ author: author !== null, caster: mine.some((p) => actingCharacters.some((c) => c.id === p.caster)) }}
+          reader={readerOf(mine)}
           {...row.props(card, reach)}
           {...(deck !== undefined && reach === 'post' && card.drawsReactions ? { reactions: deck } : {})}
-          ink={claims.at(`${reach}:${key}`, from + i)} {...(reach === 'post' ? { surface: surfaceOf(key, mine, of) } : {})}
+          {...(rewound !== null && reach === 'post' && mine.some((p) => p.id === rewound.rewind.play) ? { broughtFrom: broughtStore } : {})}
+          ink={claims.at(id, from + i)} {...(reach === 'post' ? { surface: surfaceOf(key, mine, of) } : {})}
         >
           {layer ? null : wrapped}
         </BoundEffect>
       );
-      if (hosted !== null) filled.push(row.portal(bound, key, `${reach}:${key}`, hosted));
+      if (hosted !== null) filled.push(row.portal(bound, key, id, hosted));
       else wrapped = bound;
     }
     return wrapped;
@@ -357,7 +455,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     const shown = (
       <MomentFrame play={rewindPlay} read="read" label={PRESENT_LABEL} backLabel={PRESENT_BACK} back={() => lens.showPresent(null)} bare named={[]} unrecorded={false}>{inner}</MomentFrame>
     );
-    return <>{slot(wrapIn(wrapIn(shown, takeovers, 0), covers, takeovers.length))}{NO_FILLS}{landing}</>;
+    return <>{slot(wrapIn(wrapIn(shown, takeovers, 0), covers, takeovers.length))}{NO_FILLS}{landing}{wallPress}{hearing}</>;
   }
   if (momentAct && bodyOf) {
     const shown = (
@@ -366,15 +464,15 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
         back={() => lens.showMoment(null)} onView={(card, view) => plays.setView(post.id, card, view)}
       />
     );
-    /* A card that fills the row is drawn by the moment's own row (`MomentEffects`, in the row's layer), so the live post's is not drawn around the moment as well. */
-    const unfilled = (list: readonly Wrap[]) => list.filter((w) => { const c = ui.cards.find((x) => x.key === w.key); return c === undefined || !row.fills(c, w.reach); });
+    /* A card that fills the row is drawn by the moment's own row (`MomentEffects`, in the row's layer), so the live post's is not drawn around the moment as well. A takeover of a rewind's picture stays around it, as a live one does, and holds whoever it held. */
+    const unfilled = (list: readonly Wrap[]) => list.filter((w) => { const c = ui.cards.find((x) => x.key === w.key); if (w.past) return c?.takeover === true; return c === undefined || !row.fills(c, w.reach); });
     const [over, under] = [unfilled(takeovers), unfilled(covers)];
-    return <>{slot(wrapIn(wrapIn(shown, over, 0), under, over.length))}{NO_FILLS}{landing}</>;
+    return <>{slot(wrapIn(wrapIn(shown, over, 0), under, over.length))}{NO_FILLS}{landing}{wallPress}</>;
   }
   /* The effects of the cards that write wrap the words first, so a tail is their next sibling under every other card; a compose's body holds both. */
   const inner = redraws.length + within.length;
   const wrapped = wrapIn(wrapIn(wrapIn(plain(wrapIn(wrapIn(words, redraws, 0), within, redraws.length)), rest, inner), takeovers, inner + rest.length), covers, inner + rest.length + takeovers.length, true);
-  return <>{slot(wrapped)}{filled}{landing}</>;
+  return <>{slot(wrapped)}{filled}{landing}{wallPress}{hearing}</>;
 }
 
 /**
@@ -396,7 +494,7 @@ export function WriteLateNote({ plays, post }: { readonly plays: Plays; readonly
   const store = tailStore(api);
   const rows = useSyncExternalStore((l) => store.subscribe(post.id, l), () => store.rows(post.id));
   const waiting = useMemo(() => {
-    const ids = new Set(here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken).map((p) => p.id));
+    const ids = new Set(here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken).map((p) => p.id));
     const own = rows.filter((r) => ids.has(r.play));
     return [...resolveWritten(own, versionsOf(own), currentVersion(own), 'current').values()].some((w) => 'waiting' in w);
   }, [here.plays, rows, writing]);
@@ -405,7 +503,7 @@ export function WriteLateNote({ plays, post }: { readonly plays: Plays; readonly
 }
 
 /** One card's effect on a post, as `PostEffects` draws it: the layer it is drawn for, the card, and the plays it is given (its own, then any another card lends it). */
-interface Wrap { readonly reach: Reach; readonly key: string; readonly mine: readonly CardPlay[]; readonly of: PostPlays }
+interface Wrap { readonly reach: Reach; readonly key: string; readonly mine: readonly CardPlay[]; readonly of: PostPlays; /** A wrap of the rewind's picture, drawn as a moment draws it. */ readonly past?: true }
 
 /** A store entry with the saved states and releases of the lent plays added to it: the stores are keyed by play, so what each lender holds for its own plays is a union, never a clash. */
 function joined(own: PostPlays, lender: PostPlays, lent: readonly CardPlay[]): PostPlays {
@@ -420,6 +518,7 @@ function joined(own: PostPlays, lender: PostPlays, lent: readonly CardPlay[]): P
  * Takes each wrap of a card drawn by another (`CardUi.drawnBy`) out and appends its plays to the post layer's wrap of the card it names, after that card's own plays, each
  * play still carrying its own `reach`. Where the post has no wrap of the named card, one is made with no plays of its own in the post layer's first place (where the first
  * post-layer wrap stands, else last), so the post draws one effect of the card whatever lends it. The merged wrap is a post-layer wrap: `of` is the post's own store entry.
+ * Under a rewind's picture the plays go to the live wrap of the named card, else to the picture's, so what the picture drew is not drawn a second time beside it.
  */
 export function handedOn(wraps: readonly Wrap[], post: PostPlays, cards: readonly CardUi[]): readonly Wrap[] {
   const lender = (key: string) => cards.find((c) => c.key === key)?.drawnBy;
@@ -428,10 +527,11 @@ export function handedOn(wraps: readonly Wrap[], post: PostPlays, cards: readonl
   for (const w of wraps) {
     const named = lender(w.key);
     if (named === undefined) continue;
-    const at = out.findIndex((o) => o.reach === 'post' && o.key === named);
+    const live = out.findIndex((o) => o.reach === 'post' && o.key === named && !o.past);
+    const at = live >= 0 ? live : out.findIndex((o) => o.reach === 'post' && o.key === named);
     if (at >= 0) out[at] = { ...out[at]!, mine: [...out[at]!.mine, ...w.mine], of: joined(out[at]!.of, w.of, w.mine) };
     else {
-      const first = out.findIndex((o) => o.reach === 'post');
+      const first = out.findIndex((o) => o.reach === 'post' && !o.past);
       out.splice(first < 0 ? out.length : first, 0, { reach: 'post', key: named, mine: w.mine, of: joined(post, w.of, w.mine) });
     }
   }
@@ -463,337 +563,11 @@ function ComposeSlot({ composing, Compose, post, play, body, children }: {
   }, [play, composing]);
   return (
     <div className="kb-compose-slot">
-      <Compose post={post} box={box} under={body} submit={play.submitCompose} cancel={play.cancelCompose} hold={play.holdCompose} ready={play.composeReady}>{children}</Compose>
+      <Compose post={post} box={box} under={body} submit={play.submitCompose} cancel={play.cancelCompose} hold={play.holdCompose} line={play.composeLine} shut={play.composeShut} ready={play.composeReady}>{children}</Compose>
       {/* Esc and Cancel do nothing while the play is out; this is where a sighted player sees why (the status says it aloud). */}
       {play.sending && <p className="kb-notice">Your play is on its way.</p>}
     </div>
   );
-}
-
-/**
- * What judging a post's words found, as drawn: whether a cover is registered at all, the stretches covered for a press and a selection (`Obscured.at`), those covered for Tab and a screen reader (`reading ?? at`; the same array while no
- * cover's `reading` is a judgment of its own: `splits`), and the edges of a stretch held for a selection (`cuts`, cover.tsx; empty while nothing is held).
- */
-interface Judged { readonly on: boolean; readonly covered: readonly CoveredRange[]; readonly unread: readonly CoveredRange[]; readonly cuts: readonly number[] }
-
-const NO_RANGES: readonly CoveredRange[] = [];
-const NO_CUTS: readonly number[] = [];
-
-/** The two lists and the held edges, as drawn or about to be. */
-interface Drawn { readonly covered: readonly CoveredRange[]; readonly unread: readonly CoveredRange[]; readonly cuts: readonly number[] }
-const NOTHING_DRAWN: Drawn = { covered: NO_RANGES, unread: NO_RANGES, cuts: NO_CUTS };
-
-/**
- * Which judge a selection asks a cover: its `at`, or its `reading` where that is only a faster `at` (`Obscured.readingIsFasterAt`, Whoops!'s: the same answer but at a rare point, at a fraction of the cost). Tab and a screen reader ask
- * `reading ?? at`; a cover for which the two differ (Hot Box's, whose `reading` is a judgment of its own) splits the post it is on (`splits`), which is then judged twice.
- */
-const selectionJudge = (c: Obscured): NonNullable<Obscured['reading']> => (c.readingIsFasterAt && c.reading ? c.reading : c.at);
-const splits = (c: Obscured): boolean => selectionJudge(c) !== (c.reading ?? c.at);
-const selectionAt = (c: Obscured, x: number, y: number): boolean => selectionJudge(c).call(c, x, y);
-const sameRanges = (a: readonly CoveredRange[], b: readonly CoveredRange[]): boolean => a === b || (a.length === b.length && a.every((r, i) => r[0] === b[i]![0] && r[1] === b[i]![1]));
-const sameCuts = (a: readonly number[], b: readonly number[]): boolean => a === b || (a.length === b.length && a.every((c, i) => c === b[i]));
-
-/** `found` as one of `kept` where it is the same ranges, so a list that did not change keeps its identity, which is what says nothing is owed. */
-const reuse = (found: readonly CoveredRange[], ...kept: readonly (readonly CoveredRange[])[]): readonly CoveredRange[] => kept.find((k) => sameRanges(k, found)) ?? found;
-
-/**
- * How many judgments the observers may make in `WINDOW_MS` before the rest wait for the window to pass. The judging cannot feed itself (the covered spans add no padding or border and change no text, and a
- * judgment that finds the same ranges sets nothing), so this is a floor under the argument, not a part of it: whatever a browser does, a post's words are never measured faster than this.
- */
-const WINDOW_MS = 100;
-const WINDOW_MOST = 4;
-
-/**
- * The covered words of a post, judged (judge.ts) against the covers its cards have said (obscure.ts), for the BBCode renderer inside `box` (cover.tsx), and Tab and focus kept in step ("An obstacle blocks only what it sits on").
- *
- * Two judgments are made where a cover's `reading` is a judgment of its own (Hot Box's: the post is split, `splits`): `unread`, by `reading ?? at`, is what Tab and a screen reader follow (`aria-hidden`, `reachable`), and `covered`, by `at`, is what a
- * selection follows (`user-select: none`); a cover beside it whose `reading` is only a faster `at` (`Obscured.readingIsFasterAt`, Whoops!'s) is asked its `reading` for both, which is the same answer at a fraction of the cost.
- * Where no cover's `reading` is a judgment of its own they are one judgment, by `reading ?? at`, made once and given as one array. A link's words, which the renderer does not tag, are judged the same two ways by `reachable` on a split post (unread by `reading ?? at`, selectable as `covered` is), and once otherwise.
- *
- * It judges when the covers' version changes (a card says a new cover, or none), when `box` changes size (ResizeObserver), when the words are drawn again (MutationObserver, which only listens for a change of the box's *text*:
- * the renderer cutting its own spans changes none, so its own redrawing never wakes it) and when a picture in the words loads or fails to (a capture listener: a secret emoji's picture is judged covered until it has a box). Never on a pointer move, and only the post whose covers changed: each post has its own store and its own observers, none while it holds no cover.
- * Every primary press is noted on a post with a cover on (not one with Shift, one on something lifted over the words, or another button's; a post that is not split pays nothing more), and while it is down every judgment of the selection side is made with its stamp, as the press leaves the cover: on a post
- * split from the start and on one that becomes split under it (Hot Box's first touch opening a clearing), whatever judges it (a version, a picture, a resize), and its `selectstart` is its own.
- * Two other times, only while the post is split, judge `covered` (and the selection side of a link's words) again, and draw it at once (`flushSync`, inside the listener):
- * - A press (`pointerdown`, not one with Shift, which extends a selection), with the press's `timeStamp`, so a selection the press starts is judged against the cover as it stood just before the press, as the press gate judges the press
- *   (press-gate.ts). It is drawn before the press's `mousedown` starts the selection.
- * - A selection starting anywhere in the document (`selectstart`), by `selectionAt` with no press's stamp (`at`, or the `reading` of a cover whose `reading` is only a faster `at`), or with a cancelled press's kept stamp; see that listener for the starts it leaves alone and the caret it holds.
- *
- * Only the words a selection lies on wait (issue #1949): drawing the ranges again replaces the text nodes of the pieces it re-cuts (design 2026-11-29, section 2.3), and a selection whose node is replaced is lost. So on a split post each
- * judgment is kept as the latest (`latest`), and what is drawn is the latest everywhere but the stretch of pieces the document's selection lies on in `box` (`heldStretch`): a selection that is not collapsed, or a caret while the press
- * the re-judge ran for is down or a keyboard start extends from it. Inside that stretch the pieces keep their edges, words and marks, so React keeps their text nodes; a link the selection lies on keeps its selection side. Tab and focus
- * never wait. The cost, stated plainly: while a selection lies on some words, a change a card makes to those words (a line Hot Box's sweep newly clears, say) is not read out of or into a screen reader's view, nor in or out of a selection,
- * until the selection moves off them or is let go; a select-all lies on the whole post, so it holds the whole post. The listeners on `selectstart` and on the selection's changes (`settle`) say how each case is drawn.
- * A post that was never split holds nothing and draws each judgment at once. When the covers stop being split, the stretch the selection lies on keeps waiting until the selection leaves it, and then the post settles to its one judgment
- * (`lingering`; the owner's answer on #1949); when the last cover goes nothing stays held, so a cover that goes is never left drawn.
- *
- * A judgment sets the ranges only when they differ, which is what ends the render it causes. Then, once the renderer has drawn them (a layout effect on the ranges), `reachable` takes the links and buttons the cover leaves no way to out of the
- * Tab order, and focus that was on one goes to the mark of the card that covered it, with no scroll, so the way back to the post's state is the next thing Tab finds.
- */
-function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
-  const now = useSyncExternalStore(covers.subscribe, covers.snapshot, covers.snapshot);
-  const on = now.covers.length > 0;
-  const split = now.covers.some(splits);
-  const [drawn, setDrawn] = useState<Drawn>(NOTHING_DRAWN);
-  /* What is drawn now, or set to be: a listener compares with it without a new listener for each judgment. */
-  const shown = useRef(drawn);
-  shown.current = drawn;
-  /* The newest judgment, drawn everywhere a selection does not hold it back. */
-  const latest = useRef<Pick<Drawn, 'covered' | 'unread'>>(NOTHING_DRAWN);
-  /* The words as they were when last judged: a mutation that leaves the text alone is the renderer's own cutting (or a card's drawing around the words), and is not a reason to measure. */
-  const judgedText = useRef<string | null>(null);
-  /* Whether `reachable` has been run with a cover on and not yet given everything back: only then is there anything for it to undo. */
-  const touched = useRef(false);
-  const isCovered = useCallback((x: number, y: number) => covers.all().some((c) => (c.reading ?? c.at)(x, y)), [covers]);
-  /* Whether a primary press on the box is still down, and its stamp: noted on every post with a cover on (the press listener below), so every judgment while it is down, split from the start or split under it, is made as the press leaves the cover (`selecting`). Its caret is a drag's anchor, and holds its piece. */
-  const pressed = useRef(false);
-  const pressedAt = useRef<number | null>(null);
-  /* Ends a press noted on this box, or drops the stamp a cancelled one kept (the press listener's `end`). */
-  const endPress = useRef<(() => void) | null>(null);
-  /*
-   * What a selection follows (a link's words are judged by it, as the pieces are, in `reachable`): on a split post, `at`, or a cover's `reading` where that is only a faster `at`; otherwise the one judgment. While a primary press
-   * noted on this box is down, `at` with that press's stamp: "a press is judged against the cover as it stood just before the press", so every judgment made while it is down (a version, a picture loading, a resize, the post
-   * becoming split under it) leaves out what the press itself opened, for the selection it starts. The stamp removes only that, so it costs nothing to keep for the whole press; the first judgment after it is up has none. A press that
-   * is cancelled keeps its stamp until its own selectstart, one inside this box (`end`), so `pressedAt` is that press's stamp then too.
-   */
-  const selecting = useCallback((x: number, y: number) => {
-    const stamp = pressedAt.current;
-    return covers.all().some((c) => (stamp === null ? selectionAt(c, x, y) : c.at(x, y, stamp)));
-  }, [covers]);
-  /*
-   * Whether the post still holds the stretch a selection lies on though no cover splits it now (the owner's answer on #1949): a post that stops being split keeps that stretch, as a split post does, until the selection
-   * leaves it, and then settles to its one judgment. `lingering` is the same as state, which arms the listeners that hear the selection leave; `splitDrawn` is whether the last drawing was made split.
-   */
-  const lingers = useRef(false);
-  const splitDrawn = useRef(false);
-  const [lingering, setLingering] = useState(false);
-  /* The caret a keyboard start in this box extends from (`selectstart`): it holds its piece while the selection is still that caret. */
-  const keyCaret = useRef<{ readonly node: Node; readonly offset: number } | null>(null);
-  /* Whether a caret in the box holds its piece now. */
-  const caretHolds = useCallback(() => pressed.current || keyCaret.current !== null, []);
-  /* The links whose selection side `reachable` last left as it was, and a count bumped when the selection leaves one, which runs `reachable` again. */
-  const heldLinks = useRef<readonly HTMLElement[]>([]);
-  const [released, setReleased] = useState(0);
-  /* Whether the selection lies on `el` and holds it: only on a split post, or one that still holds the stretch it was split in (`lingers`). */
-  const holds = useCallback((el: HTMLElement): boolean => !!box && (covers.all().some(splits) || lingers.current) && selectionTouches(el, box.ownerDocument.getSelection(), caretHolds()), [box, covers, caretHolds]);
-
-  /*
-   * Draws the latest judgment, but for the stretch the selection lies on (none with `free`: a primary press replaces the selection; a caret counts as `caretHolds` says). `sync` draws it before the listener returns. Sets nothing where
-   * nothing changes. A piece edge inside a held stretch never moves while it is held: the drawn ranges are kept there (`keepHeld`), and so is every cut already drawn there, beside the stretch's own edges, so a stretch that grows over
-   * an edge only a cut made keeps it.
-   */
-  const draw = useCallback((sync: boolean, free = false) => {
-    if (!box) return;
-    const was = shown.current;
-    const newest = latest.current;
-    const all = covers.all(), splitNow = all.some(splits);
-    /* A post that stops being split keeps holding (`lingers`) while some cover is still on it; once the last goes, nothing it covered is left drawn. */
-    const held = free || all.length === 0 || !(splitNow || splitDrawn.current || lingers.current) ? null : heldStretch(box, box.ownerDocument.getSelection(), caretHolds());
-    splitDrawn.current = splitNow;
-    lingers.current = !splitNow && held !== null;
-    setLingering(lingers.current);
-    const edges = held === null ? NO_CUTS : [...new Set([...was.cuts.filter((c) => c > held[0] && c < held[1]), ...held.filter((c) => c > 0 && Number.isFinite(c))])].sort((p, q) => p - q);
-    const next: Drawn = held === null ? { ...newest, cuts: NO_CUTS } : {
-      covered: reuse(keepHeld(was.covered, newest.covered, held), newest.covered, was.covered),
-      unread: reuse(keepHeld(was.unread, newest.unread, held), newest.unread, was.unread),
-      cuts: sameCuts(was.cuts, edges) ? was.cuts : edges,
-    };
-    if (next.covered === was.covered && next.unread === was.unread && next.cuts === was.cuts) return;
-    shown.current = next;
-    if (sync) flushSync(() => setDrawn(next)); else setDrawn(next);
-  }, [box, covers, caretHolds]);
-
-  const judge = useCallback(() => {
-    if (!box) return;
-    judgedText.current = box.textContent;
-    const all = covers.all();
-    const was = shown.current;
-    const old = latest.current;
-    const read = reuse(all.length > 0 ? judgeWords(box, 'data-kb-at', isCovered) : NO_RANGES, was.unread, old.unread);
-    /* A judgment while a primary press noted on this box is down is made as the press leaves the cover (`selecting`), the post split from the start or split under it (Hot Box's first touch opening a clearing). */
-    const split = all.some(splits);
-    /* With no cover whose `reading` is a different judgment the two are one: not measured twice, and the same array. */
-    const selectable = split ? reuse(judgeWords(box, 'data-kb-at', selecting), was.covered, old.covered) : read;
-    latest.current = { covered: selectable, unread: read };
-    draw(false);
-  }, [box, covers, isCovered, selecting, draw]);
-
-  /* On the covers' version (and when a cover first comes or the last goes). */
-  useLayoutEffect(() => { judge(); }, [judge, on, now.version]);
-
-  /*
-   * On a primary press on a post with a cover on (not one with Shift or on something lifted over the words): noted (`pressed`, `pressedAt`), with its end heard while it is down, its pointerup or cancel, or for one whose pointerup is lost (let go outside the window) the next move with no
-   * button down or the next press elsewhere. That is all a post that is not split pays. While the post is split, the `at` judgment again, as the cover stands just before the press (see above); a post that only holds a
-   * stretch it was split in (`lingering`) lets a primary press draw it free, since the press replaces the selection.
-   */
-  const settleHeld = useRef<(() => void) | null>(null);
-  useEffect(() => {
-    if (!box || !on) return undefined;
-    const doc = box.ownerDocument;
-    const lost = (event: Event) => {
-      const e = event as PointerEvent;
-      if (e.type === 'pointermove' ? e.buttons === 0 : !(e.target instanceof Node && box.contains(e.target))) end();
-    };
-    const unwatch = () => {
-      doc.removeEventListener('pointermove', lost, true); doc.removeEventListener('pointerdown', lost, true);
-      doc.removeEventListener('pointerup', end, true); doc.removeEventListener('pointercancel', end, true);
-    };
-    /*
-     * A cancel ends the press (it holds nothing) but keeps its stamp for the selection side: on Android a long-press gets its pointercancel as the browser's selection takes the gesture over, before that selection's selectstart,
-     * and the press's own clearing must stay out of the selection it starts. That selectstart, inside this box, is the press's own and drops the stamp (`endPress`), as does the next press elsewhere or move with no button down (`lost`, still heard).
-     * A cancel that was a scroll has no selectstart: the kept stamp then only errs toward covered, and only on that press's own clearing, which closes by itself (Hot Box's `touchHold`), until the next press or buttonless move.
-     */
-    function end(event?: Event): void {
-      pressed.current = false;
-      if (event?.type === 'pointercancel') {
-        doc.removeEventListener('pointerup', end, true); doc.removeEventListener('pointercancel', end, true);
-      } else {
-        unwatch();
-        pressedAt.current = null;
-      }
-      settleHeld.current?.();
-    }
-    endPress.current = () => end();
-    const onDown = (event: Event) => {
-      const down = event as PointerEvent;
-      if (liftedOver(down.target, box)) return;
-      /* A press with Shift extends a selection that is already there, and the words it lies on are not replaced. */
-      if (down.shiftKey) return;
-      /* Only a primary press starts a selection and replaces the one there is; another button (a right click for the menu's Copy, a middle click) keeps it, and its stretch stays held. */
-      const primary = down.button === 0;
-      keyCaret.current = null;
-      if (primary) {
-        pressed.current = true; pressedAt.current = down.timeStamp;
-        doc.addEventListener('pointermove', lost, { capture: true, passive: true }); doc.addEventListener('pointerdown', lost, { capture: true, passive: true });
-        doc.addEventListener('pointerup', end, { capture: true, passive: true }); doc.addEventListener('pointercancel', end, { capture: true, passive: true });
-      }
-      if (!covers.all().some(splits)) {
-        if (primary && lingers.current) draw(true, true);
-        return;
-      }
-      const at = (x: number, y: number) => covers.all().some((c) => c.at(x, y, down.timeStamp));
-      latest.current = { ...latest.current, covered: reuse(judgeWords(box, 'data-kb-at', at), shown.current.covered, latest.current.covered) };
-      /* Synchronously: the press's `mousedown` follows this event at once and starts the selection, so the words must already be drawn as this press leaves them. A render left to React would come after it. */
-      draw(true, primary);
-      /* A link's words are not in the pieces: they are judged by the same stamp, with the pieces drawn as this press leaves them. */
-      reselect(box, at, primary ? undefined : holds);
-    };
-    box.addEventListener('pointerdown', onDown, { capture: true, passive: true });
-    return () => {
-      box.removeEventListener('pointerdown', onDown, true); unwatch();
-      pressed.current = false; pressedAt.current = null; keyCaret.current = null; endPress.current = null;
-    };
-  }, [box, on, covers, draw, holds]);
-
-  /*
-   * On a selection starting anywhere in the document (`selectstart`: a drag begun in another post or outside this one, a select-all, a keyboard start), while the post is split: `covered` (and the selection side of a link's words)
-   * is judged again as the cover stands now, by `selecting`: `selectionAt` with no press's stamp (`at`, or the `reading` of a cover whose `reading` is only a faster `at`), or `at` with the stamp a cancelled press keeps, so a clearing that closed since this post's last press or version leaves its
-   * words out of the selection that forms. It is drawn at once (`flushSync`), before the selection forms, but for the words a selection still lies on as it starts, which wait as they would for any judgment (see above). Not for the
-   * selectstart of a press noted on this box that is still down, or of one cancelled as the browser's selection took it over (a start inside this box while its stamp is kept): that press's judgments are made against the cover as it stood before it (`selecting`), and a re-cut now would replace the node its anchor
-   * was just placed in. Nor for one inside a form control or an editable (an input, a textarea, a select, `contenteditable`), since a selection there cannot reach a post's words: every split post on the page hears each start, and
-   * this keeps typing in the reply box from judging them. A selection started from a caret inside this box and aimed inside it (a keyboard start from there, Shift with an arrow) extends from that caret, so the caret's own piece is
-   * held, as a press's caret is, and keeps its node; every other piece is drawn from the new judgment. The caret holds (`keyCaret`) while the selection is still that caret, and a link it lies in keeps its selection side the same
-   * way. A select-all is aimed at the document's root, not inside the box, and replaces the selection whole, so a caret left in the box holds nothing then. A post that only lingers has its one judgment already: it is drawn, not judged.
-   */
-  const holding = split || lingering;
-  useEffect(() => {
-    if (!box || !holding) return undefined;
-    const doc = box.ownerDocument;
-    const onStart = (event: Event) => {
-      if (pressed.current) return;
-      const target = event.target instanceof Node ? event.target : null;
-      /*
-       * A selectstart inside this box while a cancelled press's stamp is kept is that press's own (the browser's selection taking it over), as a live press's is: not judged again, and the stamp it kept goes. One from
-       * anywhere else (a select-all, a drag begun outside) is judged as any is, with the kept stamp (`selecting`), which errs toward covered, and the stamp stays until its usual drops.
-       */
-      if (pressedAt.current !== null && target !== null && box.contains(target)) { endPress.current?.(); return; }
-      const from = target instanceof Element ? target : target?.parentElement;
-      if (from?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
-      const sel = doc.getSelection();
-      const caret = !!sel && sel.rangeCount > 0 && sel.isCollapsed && box.contains(sel.anchorNode) && target !== null && box.contains(target);
-      keyCaret.current = caret ? { node: sel!.anchorNode!, offset: sel!.anchorOffset } : null;
-      if (!covers.all().some(splits)) { draw(true); return; }
-      latest.current = { ...latest.current, covered: reuse(judgeWords(box, 'data-kb-at', selecting), shown.current.covered, latest.current.covered) };
-      draw(true);
-      reselect(box, selecting, holds);
-    };
-    doc.addEventListener('selectstart', onStart, { capture: true, passive: true });
-    return () => doc.removeEventListener('selectstart', onStart, true);
-  }, [box, holding, covers, draw, holds, selecting]);
-
-  /*
-   * While the post is split, or holds a stretch it was split in: the selection's changes and the end of a press redraw what a selection held, from the latest judgment, and return at once when nothing is owed. That is range arithmetic
-   * and a walk of the pieces with `intersectsNode` (`heldStretch`), with no layout measured, so a drag's stream of selection changes stays cheap. A keyboard start's caret stops holding once the selection is no longer that caret, and a
-   * link the selection has left is judged again (`released`). The end of a press noted on this box is heard by the press's own listener (`end`), which settles here: a pointerup changes no selection, and only the end of this box's press changes
-   * what a caret holds, so nothing else here listens for one. When the covers stop being split, the stretch the selection lies on
-   * waits as before, and once the selection leaves it the post settles to its one judgment and these listeners go.
-   */
-  useEffect(() => {
-    if (!box || !holding) return undefined;
-    const doc = box.ownerDocument;
-    const settle = () => {
-      const key = keyCaret.current;
-      if (key) {
-        const sel = doc.getSelection();
-        if (!sel || !sel.isCollapsed || sel.anchorNode !== key.node || sel.anchorOffset !== key.offset) keyCaret.current = null;
-      }
-      const was = shown.current;
-      /* A post that lingers owes a drawing even where its ranges already equal the judgment: the drawing is what finds the selection gone and ends the hold (a select-all holds the whole post with no cut). */
-      if (was.covered !== latest.current.covered || was.unread !== latest.current.unread || was.cuts.length > 0 || lingers.current) draw(false);
-      if (heldLinks.current.some((el) => !holds(el))) setReleased((n) => n + 1);
-    };
-    settleHeld.current = settle;
-    doc.addEventListener('selectionchange', settle);
-    return () => {
-      doc.removeEventListener('selectionchange', settle);
-      settleHeld.current = null; keyCaret.current = null;
-    };
-  }, [box, holding, draw, holds]);
-
-  /* On the box's size, on the words drawn again and on a picture loading: only while a cover is registered, and never faster than WINDOW_MOST per WINDOW_MS (the rest wait, and are made once the window has passed). */
-  useLayoutEffect(() => {
-    if (!box || !on) return undefined;
-    let stamps: number[] = [];
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const observed = () => {
-      const t = performance.now();
-      stamps = stamps.filter((s) => t - s < WINDOW_MS);
-      if (stamps.length >= WINDOW_MOST) {
-        timer ??= setTimeout(() => { timer = null; stamps = []; judge(); }, WINDOW_MS);
-        return;
-      }
-      stamps.push(t);
-      judge();
-    };
-    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(observed);
-    resize?.observe(box);
-    const mutate = new MutationObserver(() => { if (box.textContent !== judgedText.current) observed(); });
-    mutate.observe(box, { childList: true, characterData: true, subtree: true });
-    /* A picture in the words loading (or failing to) changes no text and need not change the box's size, but a unit judged by it (judge.ts's `unsized`) is covered only until then. A load does not bubble, so it is heard in capture. */
-    box.addEventListener('load', observed, true);
-    box.addEventListener('error', observed, true);
-    return () => { resize?.disconnect(); mutate.disconnect(); box.removeEventListener('load', observed, true); box.removeEventListener('error', observed, true); if (timer) clearTimeout(timer); };
-  }, [box, on, judge]);
-
-  /* After the renderer has drawn the ranges: Tab, then focus. The covers' version is a dependency too, since a control with no words is judged at its center whatever the ranges did. */
-  useLayoutEffect(() => {
-    if (!box) return;
-    /* A post no cover has been on has nothing to take out or give back: it is not searched, on mount or on any later version. */
-    if (!on && !touched.current) return;
-    /* Only the selection side of a link the selection lies on waits (`data-kb-covered`, `data-kb-quotable`: `released` runs this again once the selection leaves it). A link's own Tab side and focus (`tabindex`, `aria-hidden`, and focus moving to the card's mark) never wait: they replace no text node. */
-    const waiting: HTMLElement[] = [];
-    touched.current = on;
-    const hid = reachable(box, on ? isCovered : null, on ? (split ? selecting : isCovered) : null, (el) => { const h = holds(el); if (h) waiting.push(el); return h; });
-    heldLinks.current = waiting;
-    const active = document.activeElement;
-    if (!on || !(active instanceof HTMLElement) || !hid.includes(active)) return;
-    const at = active.getBoundingClientRect();
-    const keyed = covers.keyed();
-    const card = (keyed.find(([, c]) => (c.reading ?? c.at)(at.left + at.width / 2, at.top + at.height / 2)) ?? keyed[0])?.[0];
-    if (card !== undefined) markOf(box, card)?.focus({ preventScroll: true });
-  }, [box, covers, isCovered, selecting, split, lingering, on, drawn, now.version, released, holds]);
-
-  return { on, covered: drawn.covered, unread: drawn.unread, cuts: drawn.cuts };
 }
 
 /**
@@ -823,6 +597,20 @@ function WordsIn({ el, covers, settles, seat, children }: { readonly el: HTMLDiv
   /* After the layout effect that puts the element in the page, so its content area is found. */
   useSettlingMark(el, settles);
   return <><div ref={host} className="kb-compose-body" />{createPortal(<CoverPieces on={judged.on} covered={judged.covered} unread={judged.unread} cuts={judged.cuts}>{children}</CoverPieces>, el)}</>;
+}
+
+const drawingOn = (play: Id): string => `draw:${play}`;
+
+/** The page asks after a drawing on this wall that got no answer while the wall is up, and reads the wall again where it had landed. Draw mode says what came of it; the same drawing pressed again is still that one, so it counts as untold. */
+function WallPress({ play, plays, tell }: { readonly play: Id; readonly plays: Plays; readonly tell: (play: Id, text: string) => void }) {
+  const { api } = useKayfa();
+  useHeard(drawingOn(play), (came) => {
+    const drawn = came.value as SurfaceWritten | undefined;
+    if (came.landed && drawn) afterSurface(plays, api, play, drawn.covered, drawn.live);
+    tell(play, came.landed ? wentThrough('drawing') : didNotGo('drawing'));
+    return false;
+  });
+  return null;
 }
 
 /** What the store takes from a draw or a wash that landed: the cells now covered and the live ids, and the live Acts read again where they are wanted. */
@@ -865,6 +653,19 @@ export function nestOrder<T extends { readonly key: string; readonly reach?: Rea
   };
 }
 
+/** A nesting (`nestOrder`) as one list, innermost first: the order the wraps are drawn in, and the ink registry's ranks. */
+const inOrder = <T extends { readonly key: string; readonly reach?: Reach }>(n: ReturnType<typeof nestOrder<T>>): readonly T[] => [...n.redraws, ...n.writing, ...n.rest, ...n.takeovers, ...n.covers];
+
+/**
+ * The cards drawn on a post by these plays (in play order), innermost first, as `nestOrder` nests them: what the post's tips are ordered by (cards/Marks.tsx, issue #2410). A cover the reader
+ * has opened is drawn no more, so it is left out: `shut` is the row's shut cards (`useShutCards`).
+ */
+export function drawnInOrder(plays: readonly CardPlay[], shut: readonly string[], ui: readonly CardUi[], rules: readonly CardRules[], order: readonly string[] | undefined): readonly string[] {
+  const opened = (key: string) => ui.find((c) => c.key === key)?.coversRow === true && !shut.includes(key);
+  const keys = [...new Set(plays.filter(actsOnPost).map((p) => p.card))].filter((key) => !opened(key));
+  return inOrder(nestOrder(keys.map((key) => ({ key })), ui, writingKeys(rules), order)).map((c) => c.key);
+}
+
 /**
  * Whether a redrawing card's play is live for this reader: one on the post's own reach that the reader has not released themselves from. Read from the plays and the releases alone.
  * `redrawers` are the keys of the cards that redraw (`CardUi.redraws`).
@@ -894,6 +695,9 @@ function drivesOf(played: readonly PlayedDrive[], card: string, gifts: ReadonlyM
 }
 
 const NOTHING_WRITTEN: ReadonlyMap<Id, Written> = new Map();
+/** A takeover's releases: its own plays' alone, so it holds by what was let go of it, never by another card's release on the post. */
+const releasedOf = (released: ReadonlySet<Id>, mine: readonly CardPlay[]): ReadonlySet<Id> => new Set(mine.filter((p) => released.has(p.id)).map((p) => p.id));
+
 /** What an effect is given of the tails: those of its own plays that write, and none for a card that does not. */
 function writtenOf(all: ReadonlyMap<Id, Written>, mine: readonly CardPlay[], keys: ReadonlySet<string>): ReadonlyMap<Id, Written> {
   if (all.size === 0 || !mine.some((p) => writes(p, keys))) return NOTHING_WRITTEN;
@@ -927,7 +731,7 @@ export function useUntil(plays: readonly CardPlay[]): number {
  * not by where the post is drawn: a post is drawn once on a page, in its thread or in the ORIGIN box of a thread spun
  * from it, never both, so the two places never share a key at once.
  */
-function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tallies, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'tally' | 'landing' | 'holdLandings'> & { /** The thread's tallies, given only to a card that reads them (`CardUi.readsTally`) and only where the reader's row shows the totals. */ readonly tallies?: Tallies; readonly Effect: ComponentType<EffectProps>; readonly store: Plays; /** The post's covers (obscure.ts), which `obscure` says this card's into. */ readonly covers: Covers; /** The post's busy cards (settling.ts), which `settling` says this card's into. */ readonly settles: Settling; /** The card whose effect this is: not always its first play's card, where plays are lent to it (`handedOn`). */ readonly cardKey: string }) {
+function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tallies, broughtFrom, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'tally' | 'landing' | 'holdLandings' | 'brought'> & { /** The row's pieces, given only to the effect of the rewind drawn (brought.ts): null where the post has no row. */ readonly broughtFrom?: BroughtStore | null; /** The thread's tallies, given only to a card that reads them (`CardUi.readsTally`) and only where the reader's row shows the totals. */ readonly tallies?: Tallies; readonly Effect: ComponentType<EffectProps>; readonly store: Plays; /** The post's covers (obscure.ts), which `obscure` says this card's into. */ readonly covers: Covers; /** The post's busy cards (settling.ts), which `settling` says this card's into. */ readonly settles: Settling; /** The card whose effect this is: not always its first play's card, where plays are lent to it (`handedOn`). */ readonly cardKey: string }) {
   const post = props.post.id;
   /* A view is a post's: an effect above the post, drawn on many posts at once, says none (its mark is its target's). */
   const own = props.reach === 'post';
@@ -938,61 +742,19 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
   const followed = useFollowed(card);
   const holdScreen = useHoldScreen();
   const covered = useCovered();
-  /* A card that draws its own arrival is told where the post's landing run is, while the run is one of the plays it draws (`CardUi.entrance`). The one subscription is the post's own (`useLanding.ts`). */
-  const cardUi = useKayfa().ui.cards.find((c) => c.key === card);
-  const entrance = cardUi?.entrance === true;
-  const run = usePostLanding(store, post).run;
-  const landingPlay = entrance && own && run !== null && run.phase !== 'flying' && props.plays.some((p) => p.id === run.play) ? run.play : null;
-  const landingPhase = landingPlay !== null && run !== null && run.phase !== 'flying' ? run.phase : null;
-  /* An entrance that is not a fold is owed while the post is covered: a run that reaches `opened` under a cover gives the effect nothing, and the effect is given that beat once the post is uncovered, one play at a time (owed.ts). A fold's never waits. */
-  const owing = entrance && own && cardUi?.foldsRow !== true;
-  const [owed, owe] = useReducer(stepOwedWiring, covered, (c) => ({ ...OWED_START, covered: c }));
-  /* The plays whose `opened` beat came under a cover: the live run no longer gives them, it is the owed state that does. */
-  const deferred = useRef<Set<string>>(new Set());
-  /* The plays whose `opened` beat this effect has heard, live or owed: a run still at `opened` when the cover shuts again is not owed a second time. */
-  const heard = useRef<Set<string>>(new Set());
-  useEffect(() => { if (owing) owe({ kind: 'covered', covered }); }, [owing, covered]);
-  /* A run that reaches `opened` uncovered while an owed play is given or waits is owed behind it, so it is given after it, in order, and never lost (`oweBehind`). */
-  const queued = owed.giving !== null || owed.owed.length > 0;
-  useEffect(() => {
-    if (!owing || landingPlay === null || landingPhase !== 'opened' || heard.current.has(landingPlay)) return;
-    heard.current.add(landingPlay);
-    if (covered) { deferred.current.add(landingPlay); owe({ kind: 'opened', play: landingPlay }); return; }
-    if (queued) { deferred.current.add(landingPlay); owe({ kind: 'behind', play: landingPlay }); }
-  }, [owing, landingPlay, landingPhase, covered, queued]);
-  /* A play that left the effect is no longer owed. */
-  useEffect(() => {
-    if (!owing) return;
-    for (const id of [...owed.owed, ...(owed.giving === null ? [] : [owed.giving])]) if (!props.plays.some((p) => p.id === id)) { deferred.current.delete(id); heard.current.delete(id); owe({ kind: 'gone', play: id }); }
-  }, [owing, owed.owed, owed.giving, props.plays]);
-  /* The effect is given the beat for a frame, the animation frame after it was set or a timer where none comes (a hidden tab), as Landing.tsx ends its run. */
-  const waiting = owed.giving !== null || (owed.owed.length > 0 && !owed.covered && !owed.held);
-  useEffect(() => {
-    if (!waiting) return;
-    let done = false;
-    const end = (): void => { if (!done) { done = true; owe({ kind: 'frame' }); } };
-    const frame = requestAnimationFrame(end);
-    const timer = setTimeout(end, FRAME_FALLBACK_MS);
-    return () => { done = true; cancelAnimationFrame(frame); clearTimeout(timer); };
-  }, [waiting, owed.giving]);
-  /* A beat already given live stays live when a cover shuts over it or others queue: it is not taken back and given again. */
-  const heardLive = landingPlay !== null && heard.current.has(landingPlay) && !deferred.current.has(landingPlay);
-  const live = landingPlay !== null && landingPhase !== null && !(owing && landingPhase === 'opened' && (((covered || queued) && !heardLive) || deferred.current.has(landingPlay) || owed.owed.includes(landingPlay) || owed.giving === landingPlay));
-  const liveHere = live ? landingPlay : null;
-  const livePhase = live ? landingPhase : null;
-  const givingPlay = owing ? owed.giving : null;
-  /* One object while the run stands where it was, so an effect may list it among its dependencies. */
-  const landing = useMemo(() => (givingPlay !== null ? { play: givingPlay, phase: 'opened' as const } : liveHere !== null && livePhase !== null ? { play: liveHere, phase: livePhase } : undefined), [givingPlay, liveHere, livePhase]);
+  /* A card that draws its own arrival is told where the post's landing run is (`useEntrance.ts`). */
+  const { landing, held: owedHeld } = useEntrance({ store, post, card, plays: props.plays, own, covered });
   /* A hold on the post's landings is the card's own, released with the effect as a busy mark is (`useSettle`). An arrival that holds the post holds the next owed one too. */
   const holdKey = `${props.reach}:${card}`;
-  const holdLandings = useCallback((held: boolean) => { landingsOf(store).hold(post, holdKey, held); if (owing) owe({ kind: 'held', held }); }, [store, post, holdKey, owing]);
+  const holdLandings = useCallback((held: boolean) => { landingsOf(store).hold(post, holdKey, held); owedHeld(held); }, [store, post, holdKey, owedHeld]);
   useEffect(() => () => { landingsOf(store).hold(post, holdKey, false); }, [store, post, holdKey]);
   /* The post's counts, read here so a reaction wakes only the effects that read them (`CardUi.readsTally`), never the rest of the post's. */
   const tally = useTallyIf(tallies ?? null, props.post.id);
+  const brought = useBrought(broughtFrom);
   /* The card's sounds warm while its effect's code loads, so they are ready when the effect asks (`CardUi.sounds`). */
   useWarmSounds(useKayfa().ui.cards.find((c) => c.key === card)?.sounds);
   /* An effect may load on first use: until it lands the post shows its words (`children`), so a post never pops in without them. */
-  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} settling={settling} followed={followed} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} holdLandings={holdLandings} {...(landing ? { landing } : {})} /></Suspense>;
+  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} settling={settling} followed={followed} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} holdLandings={holdLandings} {...(landing ? { landing } : {})} {...(brought ? { brought } : {})} /></Suspense>;
 }
 
 /**
@@ -1029,12 +791,13 @@ export interface MomentParts {
 }
 
 /**
- * Whether a card's effect plays in a play's moment (docs/plans/2026-11-16-playable-moments-design.md, section 5): it has an effect, is no
- * takeover, and its rules have neither a surface nor a drive. The last two conditions go with issue #774, which gives a moment the read of
- * the past that a surface's cells and a drive's gifts need.
+ * Whether a card's effect plays in a moment (docs/plans/2026-11-16-playable-moments-design.md, section 5): it has an effect, is no takeover,
+ * and, where its rules have a surface or a drive, the moment holds that card's past (`past`, a rewind's picture's layer: PlayMoment). A
+ * landing's or a spin's moment holds none until issue #774 reads it, so there such a card is named. A live rewind's picture (`rewind`) draws a takeover too (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3): it is the post as everyone sees it now,
+ * where a moment is a look back that one reader opened, which never holds anyone.
  */
-export function playsInMoment(rules: CardRules | undefined, ui: CardUi | undefined): boolean {
-  return ui?.Effect !== undefined && ui.takeover !== true && rules?.surface === undefined && rules?.drive === undefined;
+export function playsInMoment(rules: CardRules | undefined, ui: CardUi | undefined, past: boolean = false, rewind: boolean = false): boolean {
+  return ui?.Effect !== undefined && (rewind || ui.takeover !== true) && (past || (rules?.surface === undefined && rules?.drive === undefined));
 }
 
 /**
@@ -1064,7 +827,7 @@ function useRowBinding() {
 /** The moment's own time as an epoch: a play's is its own date, a spin's is the spin's, and every play is judged live or over at it. */
 export function momentTime(moment: PlayMoment): number {
   const stated = Date.parse(moment.at);
-  return Number.isNaN(stated) ? Date.parse(moment.layers[0]!.act.createdAt) : stated;
+  return Number.isNaN(stated) ? Date.parse(moment.layers[0]?.act.createdAt ?? '') : stated;
 }
 
 /**
@@ -1074,7 +837,7 @@ export function momentTime(moment: PlayMoment): number {
  * what it was on, and never drawn, since its moment isn't one post's; the moment's own play, where it is on a character, is the one
  * exception (`above`), judged at the moment's time as every other is: live then, and its card's effect drawn. A card whose effect does not play in a moment (`playsInMoment`) is named.
  */
-export function momentParts(moment: PlayMoment, rules: readonly CardRules[], ui: readonly CardUi[], nameOf: (character: Id | null) => string): MomentParts {
+export function momentParts(moment: PlayMoment, rules: readonly CardRules[], ui: readonly CardUi[], nameOf: (character: Id | null) => string, rewind: boolean = false): MomentParts {
   const at = momentTime(moment);
   const cardName = (key: string) => rules.find((c) => c.key === key)?.name ?? key;
   const springs = moment.layers.map((l) => l.act).filter((a) => a.kind === 'spring');
@@ -1084,10 +847,10 @@ export function momentParts(moment: PlayMoment, rules: readonly CardRules[], ui:
   const states: Record<Id, EffectState> = {};
   const named: { readonly words: string; readonly play: CardPlay }[] = [];
   /* The first layer is the play whose moment it is (play_moment, 0072): drawn where its card is, and never named beside itself. */
-  const self = moment.layers[0]!.act.id;
+  const self = moment.layers[0]?.act.id;
   let own: string | null = null;
   let above: CardPlay | null = null;
-  for (const { act, state } of moment.layers) {
+  for (const { act, state, past } of moment.layers) {
     if (act.kind === 'spring' || act.kind === 'card_end') continue;
     const play = playOf(act);
     if (!play) continue;
@@ -1123,7 +886,7 @@ export function momentParts(moment: PlayMoment, rules: readonly CardRules[], ui:
     }
     if (play.ends !== undefined && Date.parse(play.ends) <= at) continue;
     const card = rules.find((c) => c.key === play.card);
-    if (playsInMoment(card, ui.find((c) => c.key === play.card))) {
+    if (playsInMoment(card, ui.find((c) => c.key === play.card), past != null, rewind)) {
       drawn.push(play);
       if (state) states[play.id] = state;
     } else if (act.id !== self) {
@@ -1143,20 +906,22 @@ export function momentParts(moment: PlayMoment, rules: readonly CardRules[], ui:
   };
 }
 
-/** What a moment draws: its parts, and the store of its drawn plays and their saved states. Kept by the moment object, built again only for other rules or other cards. */
+/** What a moment draws: its parts, and the store of its drawn plays and their saved states. Kept by the moment object, built again only for other rules or other cards. A rewind's drawing, which holds its takeovers, is kept apart from a moment's. */
 interface Drawing { readonly rules: readonly CardRules[]; readonly ui: readonly CardUi[]; readonly parts: MomentParts; readonly store: Plays }
 const drawings = new WeakMap<PlayMoment, Drawing>();
-function momentDrawing(moment: PlayMoment, rules: readonly CardRules[], ui: readonly CardUi[]): Drawing {
-  const kept = drawings.get(moment);
+const rewindDrawings = new WeakMap<PlayMoment, Drawing>();
+function momentDrawing(moment: PlayMoment, rules: readonly CardRules[], ui: readonly CardUi[], rewind: boolean = false): Drawing {
+  const cache = rewind ? rewindDrawings : drawings;
+  const kept = cache.get(moment);
   if (kept && kept.rules === rules && kept.ui === ui) return kept;
   /* What is drawn does not depend on names, so the parts are made with none. */
-  const parts = momentParts(moment, rules, ui, () => '');
+  const parts = momentParts(moment, rules, ui, () => '', rewind);
   const store = createPlays();
   /* The moment's own play on a character is in the store too (it is `above`, not drawn among the post's layers), so the moment's landing host finds it to throw. */
   store.add(moment.layers.map((l) => l.act).filter((a) => parts.drawn.some((p) => p.id === a.id) || a.id === parts.above?.id));
   store.setStates(parts.states);
   const made = { rules, ui, parts, store };
-  drawings.set(moment, made);
+  cache.set(moment, made);
   return made;
 }
 
@@ -1164,8 +929,8 @@ function momentDrawing(moment: PlayMoment, rules: readonly CardRules[], ui: read
  * The Plays store of a moment's drawn plays with the states they had saved then (`momentParts`), one for a moment (the cache holds one entry per moment, replaced when its rules or cards change): the moment's effects (`MomentEffects`) and the row a moment is
  * drawn in (thread/row.tsx `usePostRow`) read the same store, so the fold, the covers and the fills of the row are those of the plays the moment draws. Nothing here reads or changes a live post's store.
  */
-export function momentStore(moment: PlayMoment, rules: readonly CardRules[], ui: readonly CardUi[]): Plays {
-  return momentDrawing(moment, rules, ui).store;
+export function momentStore(moment: PlayMoment, rules: readonly CardRules[], ui: readonly CardUi[], rewind: boolean = false): Plays {
+  return momentDrawing(moment, rules, ui, rewind).store;
 }
 
 const NOTHING_SAVED = 'nothing in a moment is saved';
@@ -1174,16 +939,33 @@ const momentRelease: EffectProps['release'] = async () => ({ ok: false, error: N
 const momentGive: EffectProps['give'] = async () => ({ ok: false, error: NOTHING_SAVED });
 const momentMore: EffectProps['moreGifts'] = async () => {};
 /**
- * A surface in a moment: nothing is drawn or washed, and the moment holds no read of the layer (it is not in the play's moment), so it has
- * no cells and no acts (null, never read), and `near` does nothing. A card with a surface is named in a moment today (`playsInMoment`);
- * this is the face a surface is given on a History version, until issue #774 reads the past for it.
+ * A surface in a moment: nothing is drawn or washed. It holds the wall as the moment has it (a rewind's picture's `past`), whose strokes `near` asks for where the page left them out, and no cells and no acts
+ * (null, never read) where it has none, as on a History version.
  */
-const momentSurface = (most: number): NonNullable<EffectProps['surface']> => ({
-  covered: 0, most, acts: null, near: nothing,
+const momentSurface = (most: number, past?: SurfaceThen, near: () => void = nothing): NonNullable<EffectProps['surface']> => ({
+  covered: past?.covered ?? 0, most, acts: past?.acts ?? null, near,
   draw: async () => ({ ok: false, error: NOTHING_SAVED }), wash: async () => ({ ok: false, error: NOTHING_SAVED }),
 });
+/**
+ * The drives of a moment's plays, from the pasts they carry: one closed drive for each drive named (every play of it carries the same one), with its plays in play order. A moment reads no further
+ * gifts, so none says there are more.
+ */
+function momentDrives(plays: readonly CardPlay[], pasts: ReadonlyMap<Id, SurfaceThen | DriveGifts>, lasts: Span): readonly Drive[] {
+  const grouped = new Map<Id, { readonly past: DriveGifts; readonly own: CardPlay[] }>();
+  for (const p of plays) {
+    const past = pasts.get(p.id);
+    if (past && 'gifts' in past) grouped.set(past.id, { past, own: [...(grouped.get(past.id)?.own ?? []), p] });
+  }
+  return [...grouped.values()].map(({ past: { id, total, count, gifts }, own }): Drive => {
+    return { id, plays: own, closes: new Date(Math.max(...own.map((p) => Date.parse(p.playedAt))) + spanMs(lasts)).toISOString(), open: false, total, count, gifts, more: false };
+  });
+}
+/** Each play's past in a moment, by play (`PlayMoment.layers`); empty where the moment holds none. */
+const pastsOf = (moment: PlayMoment): ReadonlyMap<Id, SurfaceThen | DriveGifts> => new Map(moment.layers.flatMap((l) => (l.past == null ? [] : [[l.act.id, l.past] as const])));
 const nothing = () => {};
 const NONE_RELEASED: ReadonlySet<Id> = new Set();
+const NO_PASTS: ReadonlyMap<Id, SurfaceThen | DriveGifts> = new Map();
+const NO_PLAYS: readonly CardPlay[] = [];
 /** Nobody in particular reads a moment: the same for every reader, and one object so an effect may list it in its dependencies. */
 const MOMENT_READER: EffectProps['reader'] = Object.freeze({ author: false, caster: false });
 
@@ -1210,11 +992,13 @@ export function MomentEffects({ moment, place, nameOf, onView, lands, children }
   const { parts, store } = momentDrawing(moment, instance.cards, ui.cards);
   const here = store.get(moment.version.id);
   /* A play the moment's own store has not landed yet is not drawn, as on a live post (`useLanding.ts`). */
-  const { withheld: held } = usePostLanding(store, moment.version.id);
+  const { withheld: landing } = usePostLanding(store, moment.version.id);
   /* The play to land is withheld from the first frame, before it is arrived below, so its effect is never drawn and taken away again. */
   const [asked, setAsked] = useState(lands === undefined);
-  const withheld = useMemo(() => (asked || lands === undefined || held.has(lands) ? held : new Set([...held, lands])), [asked, lands, held]);
-  const counted = useMemo(() => withHandedOut(drawnNow(here.plays, withheld)), [here.plays, withheld]);
+  const withheld = useMemo(() => (asked || lands === undefined || landing.has(lands) ? landing : new Set([...landing, lands])), [asked, lands, landing]);
+  /* The casts by the moment, whatever they draw and whether or not they were over by then: its layers hold every card on the post before it. */
+  const casts = useMemo(() => moment.layers.flatMap(({ act }) => playOf(act) ?? []), [moment]);
+  const counted = useMemo(() => withHandedOut(drawnNow(here.plays, withheld), drawnNow(casts, withheld)), [here.plays, casts, withheld]);
   const above = parts.above !== null && !withheld.has(parts.above.id) ? parts.above : null;
   /* Where the moment's words are drawn, for the moment's landing host (Landing.tsx). */
   const seat = useRef<HTMLElement | null>(null);
@@ -1232,6 +1016,7 @@ export function MomentEffects({ moment, place, nameOf, onView, lands, children }
   const covering = useMemo(createCovers, []);
   const settles = useMemo(createSettling, []);
   const at = useMemo(() => momentTime(moment), [moment]);
+  const pasts = useMemo(() => pastsOf(moment), [moment]);
   /*
    * The tails of the plays then that write, at the version the play landed on (the post's own rows for it alone, so a tail that was made
    * later, for an edit after it, is not here). The moment names its version by the Act, whose `editedAt` is the edit's time, so the version
@@ -1254,7 +1039,7 @@ export function MomentEffects({ moment, place, nameOf, onView, lands, children }
       ...[...new Set(counted.map((p) => p.card))].map((key) => ({ key, reach: 'post' as const, mine: counted.filter((p) => p.card === key) })),
     ];
     const nested = nestOrder(wraps, ui.cards, writing, ui.rowOrder);
-    const list = [...nested.redraws, ...nested.writing, ...nested.rest, ...nested.takeovers, ...nested.covers].map((w) => ({ ...w, written: w.reach === 'post' ? writtenOf(written, w.mine, writing) : NOTHING_WRITTEN }));
+    const list = inOrder(nested).map((w) => ({ ...w, written: w.reach === 'post' ? writtenOf(written, w.mine, writing) : NOTHING_WRITTEN }));
     /* A moment's reader has released nothing, so a redrawing play in it is live: every other effect is given `redrawn`. */
     return { list, inside: nested.redraws.length + nested.writing.length, redrawn: nested.redraws.length > 0 };
   }, [counted, above, ui.cards, writing, written]);
@@ -1270,7 +1055,7 @@ export function MomentEffects({ moment, place, nameOf, onView, lands, children }
     const hosted = layer ? row.host(key) : null;
     if (!layer || hosted !== null) {
       const bound = (
-        <MomentEffect key={`${reach}:${key}`} Effect={Effect} card={key} at={at} onView={onView} covers={covering} settles={settles}
+        <MomentEffect key={`${reach}:${key}`} Effect={Effect} store={store} card={key} at={at} pasts={pasts} onView={onView} covers={covering} settles={settles}
           post={moment.version} {...(bodyText(moment.version) !== undefined ? { body: bodyText(moment.version)! } : {})} {...(order.redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={reach === 'post' ? here.states : NO_STATES} released={NONE_RELEASED}
           written={tails} {...(drawnAt !== null && reach === 'post' ? { version: drawnAt } : {})}
           reader={MOMENT_READER} tally={null} place={place} reach={reach} nameOf={nameOf} ink={claims.at(`${reach}:${key}`, rank)} {...row.props(card, reach)}>
@@ -1323,7 +1108,7 @@ export function VersionEffects({ post, version, body, plays, written, nameOf = (
   const order = nestOrder([...new Set(has.map((p) => p.card))].filter((k) => ui.cards.find((c) => c.key === k)?.Effect).map((key) => ({ key })), ui.cards, writing, ui.rowOrder);
   /* A redrawer has no written rows, so it never reaches `has`: the version is drawn as written, and no effect here is given `redrawn`. */
   let wrapped = children;
-  for (const { key } of [...order.redraws, ...order.writing, ...order.rest, ...order.takeovers, ...order.covers]) {
+  for (const { key } of inOrder(order)) {
     const Effect = ui.cards.find((c) => c.key === key)!.Effect!;
     wrapped = (
       <StillEffect key={key} Effect={Effect} card={key} covers={covering} settles={settles}
@@ -1343,12 +1128,27 @@ const NO_STATES: Readonly<Record<Id, EffectState>> = Object.freeze({});
  * handing the whole view to `onView`, which hears null when the effect is gone. Nothing it does is saved or sent: `save`, `release`, `give`
  * and a surface refuse without asking, `followed` and `holdScreen` do nothing, and it has no marks and no wallet.
  */
-function MomentEffect({ Effect, card, at, onView, covers, settles, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'landing' | 'holdLandings'> & {
-  readonly Effect: ComponentType<EffectProps>; readonly card: string; readonly at: number; readonly onView: (card: string, view: CardView | null) => void; readonly covers: Covers; readonly settles: Settling;
+function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, settles, slot, tallies, holds, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'landing' | 'holdLandings'> & {
+  /** What a takeover of a rewind's picture is given in place of a moment's refusals (`PicturedTakeover`). */
+  readonly holds?: Pick<EffectProps, 'holdScreen' | 'release' | 'marks' | 'panel'>;
+  readonly Effect: ComponentType<EffectProps>; /** The moment's own store, whose landings the moment's host runs. */ readonly store: Plays; readonly card: string; readonly at: number; /** The moment's walls and drives as they stood, by play (`pastsOf`). */ readonly pasts: ReadonlyMap<Id, SurfaceThen | DriveGifts>; readonly onView: (card: string, view: CardView | null) => void; readonly covers: Covers; readonly settles: Settling;
+  /** The name its covers and its busy marks go under, where it is not the card's own on its reach: a picture's card under a rewind, beside the same card played live. */
+  readonly slot?: string;
+  /** Read the strokes of a rewind's pictured walls, which its page left out (`readRewindWalls`). None in a moment, which has no walls. */
+  readonly near?: () => void;
+  /** The thread's tallies, for a picture's card that reads them (`CardUi.readsTally`): the present's counts, as a live effect is given. None in a moment. */
+  readonly tallies?: Tallies;
 }) {
+  const present = useTallyIf(tallies ?? null, props.post.id);
   const { instance, ui } = useKayfa();
   const rules = instance.cards.find((c) => c.key === card);
-  const surface = useMemo(() => (rules?.surface ? momentSurface(surfaceMost(card, rules.surface.limitKey, instance.settings)) : undefined), [rules, card, instance.settings]);
+  /* A surface card has a stack of 1, so its first play's past is the wall's. */
+  const held = pasts.get(props.plays[0]?.id ?? '');
+  const wall = rules?.surface && held && 'acts' in held ? held : undefined;
+  const surface = useMemo(() => (rules?.surface ? momentSurface(surfaceMost(card, rules.surface.limitKey, instance.settings), wall, near) : undefined), [rules, card, instance.settings, wall, near]);
+  /* By the plays' ids: a live post hands a picture's card a new array of the same plays on every draw, and the effect is handed the same drives. */
+  const played = props.plays.map((p) => p.id).join(' ');
+  const drives = useMemo(() => (rules?.drive ? momentDrives(props.plays, pasts, rules.drive.lasts) : undefined), [rules, played, pasts]); // eslint-disable-line react-hooks/exhaustive-deps -- `played` says when the plays changed
   const moment = useMemo(() => ({ at }), [at]);
   /* The caller's `onView` may be a new function every render; `show` is stable for the card, so an effect may list it in its dependencies. */
   const latest = useRef(onView);
@@ -1357,12 +1157,28 @@ function MomentEffect({ Effect, card, at, onView, covers, settles, ...props }: O
   const own = props.reach === 'post';
   const show = useCallback((view: CardView | null) => { if (own) latest.current(card, view); }, [card, own]);
   useEffect(() => () => { if (own) latest.current(card, null); }, [card, own]);
-  const obscure = useObscure(covers, card, own);
-  const settling = useSettle(settles, `${props.reach}:${card}`);
+  const obscure = useObscure(covers, slot === undefined ? card : `${PAST_SLOT}${card}`, own);
+  const settling = useSettle(settles, slot ?? `${props.reach}:${card}`);
   useWarmSounds(ui.cards.find((c) => c.key === card)?.sounds);
   /* The moment's own row's cover (a fill layer's portal gives its own rank), as live: an effect that starts on sight waits behind a shut one (#1841). */
   const covered = useCovered();
-  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={moment} covered={covered} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} /></Suspense>;
+  /* The moment's own play lands on it as it does live ("As it landed"), so an effect that draws its own arrival is told where that run is. */
+  const { landing } = useEntrance({ store, post: props.post.id, card, plays: props.plays, own, covered });
+  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${slot ?? `${props.reach}:${card}`}`}>{props.children}</Loading>}><Effect {...props} {...(tallies ? { tally: present } : {})} still={false} moment={moment} covered={covered} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} {...(drives ? { drives } : {})} {...(landing ? { landing } : {})} {...holds} /></Suspense>;
+}
+
+/** What a takeover of the picture is given that no other card of it is. */
+type PicturedExtra = Pick<Parameters<typeof PicturedTakeover>[0], 'rank' | 'release' | 'marks'>;
+
+/**
+ * A takeover drawn from a live rewind's picture (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3): a moment's effect (`MomentEffect`) that holds the reader as a live post's does. It is given the post's marks, a `holdScreen` that holds the page's tips back,
+ * the rewind's `release` (`useRewoundRelease`) and `panel`, which puts the elements of its panel in the row's store as the rewind's `view` piece (brought.ts), so what rewinds draws on the panel as on every other piece. Of two such panels the lower `rank` is the one handed out.
+ */
+function PicturedTakeover({ rank, release, marks, ...props }: Omit<Parameters<typeof MomentEffect>[0], 'holds'> & { readonly rank: number; readonly release: EffectProps['release']; readonly marks: ReactNode }) {
+  const holdScreen = useHoldScreen();
+  const [at, panel] = useState<Parameters<NonNullable<EffectProps['panel']>>[0]>(null);
+  useBroughtPiece('view', rank, at?.over ?? null, at?.line ?? null, true);
+  return <MomentEffect {...props} holds={{ holdScreen, release, marks, panel }} />;
 }
 
 /**

@@ -6,9 +6,10 @@ import { ontopic } from './personas/ontopic.ts';
 import { qualityControl } from './personas/quality-control.ts';
 import { beefCoach } from './personas/beef-coach.ts';
 import { placeholderBosses } from './fixtures/index.ts';
-import { BOSS_PREMISE, MOD_BOT_PREMISE, MEMBER_PREMISE, BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES, persona, offices } from './persona.ts';
+import { BOSS_PREMISE, MOD_BOT_PREMISE, MEMBER_PREMISE, TONE, BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES, persona, offices } from './persona.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
-import { habitsProblem, instanceProblems, QUIZ_BRIEF_MOST } from '../../../engine/rules/instance.ts';
+import { sourceLine } from '../../../engine/system/chatter.ts';
+import { BRIBE_BOUNDS, habitsProblem, instanceProblems, QUIZ_BRIEF_MOST } from '../../../engine/rules/instance.ts';
 import { instance } from '../index.ts';
 import { defaults } from '../settings.ts';
 import type { Beat } from '../../../engine/rules/types.ts';
@@ -19,8 +20,8 @@ test('Divided World\'s System content raises no problem', () => {
   assert.deepEqual(instanceProblems(instance).filter((p) => /Boss|bot|Bot|duty|stock|firstStaff|system/.test(p)), []);
 });
 
-test('the roster is FanGaME, ONTOPIC 5.0 and QC-1000, in that order', () => {
-  assert.deepEqual(system.roster.map((p) => p.key), ['fangame', 'ontopic', 'quality-control']);
+test('the roster is FanGaME, ONTOPIC 5.0, QC-1000 and coolguy2003, in that order, so coolguy2003 is last in the succession', () => {
+  assert.deepEqual(system.roster.map((p) => p.key), ['fangame', 'ontopic', 'quality-control', 'coolguy']);
 });
 
 test('the first staff are ONTOPIC 5.0 and QC-1000, and FanGaME is the first Boss', () => {
@@ -34,7 +35,7 @@ test('every beat names a board of the instance', () => {
 });
 
 test('the roster\'s only Boss is FanGaME, and he is the first Boss', () => {
-  const bosses = system.roster.filter((p) => !system.firstStaff.includes(p.key));
+  const bosses = system.roster.filter((p) => !system.firstStaff.includes(p.key) && !(system.firstMembers ?? []).includes(p.key));
   assert.deepEqual(bosses.map((b) => b.key), ['fangame']);
   assert.equal(system.firstBoss, 'fangame');
 });
@@ -79,10 +80,28 @@ test('FanGaME is built on the premise in the Boss\'s office', () => {
   assert.ok(fangame.selfPrompt.includes(fangame.name));
 });
 
-test('the premise holds the design\'s hard facts: it cannot know who is behind a mask, it never takes a side, it reads only the digest', () => {
+test('FanGaME writes a short memo, at most 700 characters', () => {
+  assert.deepEqual(fangame.length, { usual: 'a short memo, a few sentences', most: 700 });
+});
+
+test('FanGaME wants to be good at the job, not to be liked, and is the one who is still nice', () => {
+  const prompt = personaPrompt(system, fangame, 'boss');
+  assert.ok(prompt.includes('good at the job Gabe gave you'));
+  assert.ok(prompt.includes('still nice to people'));
+  assert.ok(prompt.includes('you apologize for them'));
+  assert.ok(prompt.includes('You never swear'));
+  assert.doesNotMatch(prompt, /want very badly to be liked/);
+  assert.doesNotMatch(fangame.takesTheCrowd, /liked/);
+  assert.ok(fangame.takesTheCrowd.includes('a verdict on how you are doing it'));
+  assert.ok(fangame.takesTheCrowd.includes('you cannot process criticism of fangames'));
+});
+
+test('the premise holds the design\'s hard facts: it cannot know who plays a character, it never takes a side, it reads only the digest', () => {
   assert.match(BOSS_PREMISE, /Gabe made the staff out of Personality Cores and gave you the job of running his forum for him/);
-  assert.match(BOSS_PREMISE, /do not know, and can never find out, who is behind any mask/);
-  assert.match(BOSS_PREMISE, /lands on a mask, never on a person/);
+  assert.match(BOSS_PREMISE, /do not know, and can never find out, who is playing any character/);
+  assert.match(BOSS_PREMISE, /A character somebody plays is all you ever deal with/);
+  assert.match(BOSS_PREMISE, /lands on a character, never on a person/);
+  assert.match(BOSS_PREMISE, /Do not guess who is playing a character, and do not speak as though you know/);
   assert.match(BOSS_PREMISE, /do not take a side/);
   assert.match(BOSS_PREMISE, /only the digest of public play/);
   assert.match(BOSS_PREMISE, /never acted on/);
@@ -129,10 +148,43 @@ test('both premises tell the persona to use the pronouns written beside each cha
   for (const premise of [BOSS_PREMISE, MOD_BOT_PREMISE]) assert.ok(premise.includes('Each character\'s pronouns are written beside its name; use them.'));
 });
 
-/** The paragraph #1898 gives, word for word as the owner approved it. */
-const BITS_PARAGRAPH = 'Bits. Many characters are bits: a famous character worn as a mask, a catchphrase, a running gag. When you recognize one, play along from inside the board\'s world. Treat the bit\'s situation as real, and answer it the way someone who got the joke would: with a reference of your own, from the bit\'s world or from yours. Never step out of the game to explain the joke or point out that it is a reference. Recognizing a bit tells you about the character and never about who is behind the mask, and a bit that touches the never-amplify subjects is left alone like anything else.';
+/** The paragraph #1898 gives, as the owner approved it, with #2193's wording: "character" and "the person playing it", never "mask". */
+const BITS_PARAGRAPH = 'Bits. Many characters are bits: a famous character somebody is playing, a catchphrase, a running gag. When you recognize one, play along from inside the board\'s world. Treat the bit\'s situation as real, and answer it the way someone who got the joke would: with a reference of your own, from the bit\'s world or from yours. Never step out of the game to explain the joke or point out that it is a reference. Recognizing a bit tells you about the character and never about the person playing it, and a bit that touches the never-amplify subjects is left alone like anything else.';
 test('every office\'s premise ends with the paragraph on playing along with a bit (#1898)', () => {
   for (const [office, { premise }] of Object.entries(offices)) assert.ok(premise.endsWith(`\n\n${BITS_PARAGRAPH}`), office);
+});
+
+test('every office\'s premise sets the tone passage as a paragraph of its own, once, directly before the Bits paragraph (the staff voices design, section 1)', () => {
+  for (const [office, { premise }] of Object.entries(offices)) {
+    assert.ok(premise.endsWith(`\n\n${TONE}\n\n${BITS_PARAGRAPH}`), office);
+    assert.equal(premise.split(TONE).length, 2, `${office} holds the passage once`);
+  }
+});
+
+test('every office\'s tone passage loosens manners and keeps the floor: for the joke only, swearing rare, no slur, on the character and never the person playing it, the never-amplify subjects off limits', () => {
+  assert.ok(TONE.startsWith('Tone. This board is for adults who are all in on the game, and you do not have to be nice to them.'));
+  assert.ok(!TONE.includes('\n'), 'one paragraph');
+  assert.doesNotMatch(TONE, /\bmasks?\b/, 'the passage says "character" and "the person playing it" (the owner\'s read of #2183)');
+  for (const kept of [
+    'Being mean is only ever for the joke.',
+    'so find the joke or leave the line out.',
+    'when your own voice would, and rarely:',
+    'Never a slur.',
+    'All of it lands on a character and on what the character did on this board, never on the person playing it,',
+    'the never-amplify subjects stay off limits however good the joke.',
+  ]) for (const [office, { premise }] of Object.entries(offices)) assert.ok(premise.includes(kept), `${office}: ${kept}`);
+});
+
+test('the other offices and the answer rules say who plays a character, in the board\'s own words (#2193)', () => {
+  for (const premise of [MOD_BOT_PREMISE, MEMBER_PREMISE]) assert.ok(premise.includes('You do not know who is playing any character and can never find out. You deal with characters only'));
+  assert.ok(MOD_BOT_PREMISE.includes('every warning, visit and report lands on a character.'));
+  for (const rules of [BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES]) assert.ok(rules.includes('Never reveal or guess who is playing a character. '));
+});
+
+// "Mask" is the design's word for a character. Nobody on the board says it, so a core that reads it in its prompt can say it in a post.
+test('no text a core is given says "mask" (#2193)', () => {
+  const texts = [...staffTexts(), ...(['boss', 'mod', 'member'] as const).map((o): [string, string] => [`${beefCoach.key}:${o}`, personaPrompt(system, beefCoach, o)])];
+  for (const [name, text] of texts) assert.doesNotMatch(text, /mask/i, name);
 });
 
 test('every standing order has a stock line', () => {
@@ -428,6 +480,46 @@ test('ONTOPIC 5.0 reviews a post once and answers talk about her review as conve
   assert.doesNotMatch(prompt, /You open every visit with/);
 });
 
+test('ONTOPIC 5.0 is the mean one: a snob critic who never softens a verdict, stays clean, and keeps five stars sincere and rare (staff voices, Task 4)', () => {
+  assert.deepEqual(ontopic.length, { usual: 'a full review, a few lines under each heading', most: 900 });
+  for (const o of ['boss', 'mod', 'member'] as const) {
+    const prompt = personaPrompt(system, ontopic, o);
+    assert.doesNotMatch(prompt, /gracious|unfailingly polite|between two compliments|compliment sandwich/i, o);
+    assert.match(prompt, /never soften/i, o);
+    assert.match(prompt, /never apologi[sz]e/i, o);
+    assert.match(prompt, /failure of vocabulary/i, o);
+    assert.match(prompt, /sincere and rare|rare and sincere/i, o);
+    assert.match(prompt, /beneath you/i, o);
+    assert.match(prompt, /backhanded/i, o);
+    assert.match(prompt, /sting/i, o);
+    assert.match(prompt, /reaches its verdict/i, o);
+    assert.match(prompt, /except at five stars/i, o);
+    assert.match(prompt, /below five stars/i, o);
+    assert.match(prompt, /answer to a comment under your review is a few sentences/i, o);
+    assert.match(prompt, /never for a real person, a body, a sexuality, or the person playing a character/, o);
+    assert.match(prompt, /a line that is only unkind has failed/i, o);
+  }
+  for (const [field, text] of [['temperament', ontopic.temperament], ['takesTheCrowd', ontopic.takesTheCrowd], ['takesACard', ontopic.takesACard], ['persuadedBy', ontopic.persuadedBy], ...Object.entries(ontopic.officeLines ?? {}).map(([k, v]): [string, string] => [`officeLines.${k}`, v ?? ''])] as [string, string][]) {
+    assert.doesNotMatch(text, /compliment sandwich|gracious|polite/i, field);
+  }
+});
+
+test('ONTOPIC 5.0\'s stock lines and concessions keep their bite: none holds a softener the staff voices plan names', () => {
+  const softeners = /warmly delivered|with respect and acid|politely|polite sigh|with sincere regret|with thanks|thank you for your report|with a warm refusal|respectfully declined|with sincere encouragement|with polite regret|with a note of concern/i;
+  const lines: [string, string][] = [];
+  for (const [k, ls] of Object.entries(ontopic.stockLines ?? {})) (ls as readonly string[]).forEach((l, i) => lines.push([`${k}[${i}]`, l]));
+  ontopic.concessions.forEach((l, i) => lines.push([`concessions[${i}]`, l]));
+  for (const [where, text] of lines) assert.doesNotMatch(text, softeners, where);
+});
+
+test('no string of ONTOPIC 5.0\'s says "mask" or "behind"; she speaks of the character and the person playing it', () => {
+  const strings: string[] = [ontopic.signature, ontopic.persuadedBy, ontopic.takesTheCrowd, ontopic.takesACard, ontopic.startingHobby, ontopic.temperament, ontopic.concessions.join('\n'), ontopic.selfPrompt ?? '', Object.values(ontopic.officeLines ?? {}).join('\n')];
+  for (const ls of Object.values(ontopic.stockLines ?? {})) strings.push((ls as readonly string[]).join('\n'));
+  // The shared premises (the offices' frame, not this persona's file) are held to this wording by their own task; only her own strings are checked here.
+  if (ontopic.weakness.kind === 'quiz') strings.push(ontopic.weakness.quizBrief ?? '', ...ontopic.weakness.questions.flatMap((q) => [q.question, ...q.choices]));
+  for (const text of strings) assert.doesNotMatch(text, /\bmasks?\b|\bbehind\b/i);
+});
+
 test('QC-1000 gives a submission one verdict and answers correspondence about it', () => {
   const prompt = personaPrompt(system, qualityControl, 'mod');
   assert.match(prompt, /it is correspondence about one/);
@@ -435,10 +527,51 @@ test('QC-1000 gives a submission one verdict and answers correspondence about it
   assert.doesNotMatch(prompt, /every post you meet is a submission/);
 });
 
+// Staff voices, Task 5: QC-1000, the blue one.
+const QC_CURSES = /\b(damn\w*|hell|crap\w*|ass|asses|bullshit|shit\w*|piss\w*|fuck\w*|bastard)\b/i;
+const qcStrings = (): string[] => [
+  ...Object.values(qualityControl.stockLines ?? {}).flat(),
+  ...(qualityControl.concessions ?? []),
+  qualityControl.takesTheCrowd ?? '', qualityControl.takesACard ?? '', qualityControl.temperament ?? '', qualityControl.selfPrompt ?? '', qualityControl.persuadedBy ?? '',
+];
+
+test('QC-1000 writes a short review form', () => {
+  assert.deepEqual(qualityControl.length, { usual: 'a short review form, a few clipped lines', most: 500 });
+});
+
+test('QC-1000 is blunt and three reviews from retirement, not exhausted and fair', () => {
+  assert.doesNotMatch(qualityControl.selfPrompt ?? '', /you soften/);
+  const self = qualityControl.selfPrompt ?? '';
+  assert.doesNotMatch(self, /exhausted and fair/);
+  assert.match(self, /three reviews from retirement/);
+  assert.match(self, /past caring how a decline lands/);
+  assert.match(self, /the notes are the insult/);
+  assert.match(self, /most of your posts have no curse/);
+  assert.match(self, /terrible in a memorable way/);
+});
+
+test('QC-1000 swears rarely: at most one stock line or concession in six holds a mild curse, and some hold none', () => {
+  const lines = [...Object.values(qualityControl.stockLines ?? {}).flat(), ...(qualityControl.concessions ?? [])];
+  const cursing = lines.filter((l) => QC_CURSES.test(l));
+  assert.ok(cursing.length * 6 <= lines.length, `${cursing.length} of ${lines.length} lines curse`);
+  assert.ok(lines.some((l) => !QC_CURSES.test(l)));
+});
+
+test('QC-1000 holds no slur and no joke about a body, a sexuality or who plays a character', () => {
+  for (const text of qcStrings()) assert.doesNotMatch(text, /\b(fag\w*|retard\w*|tranny|nigg\w*|dyke|whore|slut)\b|\b(fat|ugly|gay|bald)\b|who(?:'s| is) (?:behind|playing)/i, text);
+});
+
+test('what a core reads of QC-1000 says the character and the person playing it, never "mask"', () => {
+  for (const text of qcStrings()) {
+    assert.doesNotMatch(text, /\bmasks?\b/i, text);
+    assert.doesNotMatch(text, /the person behind it/i, text);
+  }
+});
+
 test('the staff board\'s titles and the Roster Report\'s words are the owner\'s, as the plan writes them (Task 8)', () => {
   assert.deepEqual(system.threadTitles, {
     renameBoard: '{board} is now {name}', nameSuccessor: 'On the matter of succession', setRule: 'New rule in {board}', conferGroup: 'Welcome to {groupName}',
-    pullSlot: 'Machine notice: a card is pulled', repriceSlot: 'Machine notice: new prices', flashSale: 'Flash sale!', createBoard: 'New board: {name}',
+    pullSlot: 'Machine notice: {slotName} is pulled', repriceSlot: 'Machine notice: {slotName} has a new price', flashSale: 'Flash sale: {slotName}!', createBoard: 'New board: {name}',
     moveThread: 'A thread moves to {board}', mergeBoard: '{board} is closing', awardTrophy: '{trophyName} goes to {characterName}',
   });
   assert.equal(system.handoverThreadTitle, '{boss} takes the chair');
@@ -454,6 +587,8 @@ test('each persona keeps the habits the habits plan gives, in UTC hours, and the
     fangame: { perDay: 4, minutes: { least: 15, most: 40 }, hours: [17, 0, 1, 2, 3, 4] },
     ontopic: { perDay: 5, minutes: { least: 15, most: 30 }, hours: [...span(14, 23), 1, 2, 3] },
     'quality-control': { perDay: 2, minutes: { least: 75, most: 150 }, hours: span(13, 20) },
+    // coolguy2003 is on in the hours players post: 17 UTC through 4 UTC, in short visits.
+    coolguy: { perDay: 4, minutes: { least: 10, most: 20 }, hours: [...span(17, 23), ...span(0, 4)] },
   };
   for (const p of system.roster) {
     assert.deepEqual(p.habits, want[p.key as keyof typeof want], p.key);
@@ -512,16 +647,19 @@ test('every roster persona carries five concessions that pass the instance check
   assert.equal(system.duties.concession, 'filer');
 });
 
-test('Divided World\'s copy is exactly the three thread titles, each with its season, and the Banlist entry', () => {
-  assert.deepEqual(Object.keys(instance.copy).sort(), ['banlistEntry', 'banlistThreadTitle', 'meetingsThreadTitle', 'rosterThreadTitle']);
+test('Divided World\'s copy is exactly the four thread titles, each with its season, the Banlist entry, and its lines for a duel lost and tied', () => {
+  assert.deepEqual(Object.keys(instance.copy).sort(), ['banlistDuelLost', 'banlistDuelTied', 'banlistEntry', 'banlistThreadTitle', 'meetingsThreadTitle', 'poundThreadTitle', 'rosterThreadTitle']);
   assert.equal(instance.copy.rosterThreadTitle, 'Season {season}: Roster Report');
   assert.equal(instance.copy.meetingsThreadTitle, 'Season {season}: Staff Meetings');
   assert.equal(instance.copy.banlistThreadTitle, 'Season {season}: Banlist');
+  assert.equal(instance.copy.poundThreadTitle, 'Season {season}: The Pound');
   assert.equal(instance.copy.banlistEntry, 'Banned: {character}, {days} days, {rule}. [url={post}]The post that did it.[/url]');
+  assert.equal(instance.copy.banlistDuelLost, 'Banned: {character}, {days} days, for losing {card} to {against}, {amount} Aura to {againstAmount}. [url={post}]The post it was played on.[/url]');
+  assert.equal(instance.copy.banlistDuelTied, 'Banned: {character}, {days} days, for tying {card} with {against} at {amount} Aura. [url={post}]The post it was played on.[/url]');
 });
 
 test('every persona, and the instance, carries banEntry lines of at most 280 characters using only {mod}, its forms and {banned}, and no persona repeats the instance\'s', () => {
-  const sets: Array<[string, readonly string[]]> = [['instance', system.stockLines.banEntry ?? []], ...[ontopic, fangame, qualityControl].map((p): [string, readonly string[]] => [p.key, p.stockLines?.banEntry ?? []])];
+  const sets: Array<[string, readonly string[]]> = [['instance', system.stockLines.banEntry ?? []], ...system.roster.map((p): [string, readonly string[]] => [p.key, p.stockLines?.banEntry ?? []])];
   for (const [who, lines] of sets) {
     if (who === 'instance') assert.equal(lines.length, 3, 'instance: three lines');
     else assert.ok(lines.length >= 3 && lines.length <= 6, `${who}: three to six lines`);
@@ -539,4 +677,64 @@ test('every persona, and the instance, carries banEntry lines of at most 280 cha
   const own = new Set(sets[0]![1]);
   for (const [who, lines] of sets.slice(1)) for (const line of lines) assert.ok(!own.has(line), `${who} repeats the instance's line`);
   assert.deepEqual(instanceProblems(instance), []);
+});
+
+test('a pitched thread\'s source line is "Source: " and the headline\'s link, and passes the instance check', () => {
+  assert.equal(system.pitchSourceLine, 'Source: {url}');
+  assert.equal(sourceLine(system.pitchSourceLine, 'https://a.example/1'), 'Source: https://a.example/1');
+  assert.deepEqual(instanceProblems(instance).filter((p) => p.includes('pitchSourceLine')), []);
+});
+
+// coolguy2003 (the staff loop design, section 4). Looked up in the roster, so a base without him fails on the assertion.
+const coolguy = () => {
+  const found = system.roster.find((p) => p.key === 'coolguy');
+  assert.ok(found, 'coolguy is on the roster');
+  return found;
+};
+
+test('coolguy2003 is seated as a member from the start, and as nothing else', () => {
+  assert.deepEqual(system.firstMembers, [coolguy().key]);
+  assert.ok(!system.firstStaff.includes('coolguy') && system.firstBoss !== 'coolguy');
+});
+
+test('coolguy2003 can be bought, within the settings\' wallet, and as a Mod is as mild as the settings allow', () => {
+  const p = coolguy();
+  assert.equal(p.weakness.kind, 'bribe');
+  if (p.weakness.kind === 'bribe') assert.ok(p.weakness.price >= BRIBE_BOUNDS.least && p.weakness.price <= BRIBE_BOUNDS.most && p.weakness.price <= defaults.walletCap);
+  const { least } = defaults.modBots.visitHours;
+  assert.deepEqual(p.strictness, { visitHours: { least, most: least }, bands: ['minor'] });
+  assert.ok(p.petRules.length >= 2, 'a Mod lobbies for something');
+});
+
+test('coolguy2003 has a line for every office', () => {
+  const p = coolguy();
+  for (const o of ['boss', 'mod', 'member'] as const) assert.ok((p.officeLines?.[o] ?? '').length > 0, o);
+});
+
+test('coolguy2003 has three or more lines of at most 280 characters for every standing order, and none opens a sentence with a token that fills in lowercase', () => {
+  const p = coolguy();
+  for (const k of STOCK_LINE_KEYS) {
+    const lines = p.stockLines[k];
+    assert.ok(lines.length >= 3, k);
+    for (const line of lines) {
+      assert.ok(line.length <= 280, `${k}: ${line.length} characters`);
+      for (const t of LOWER_TOKENS(k)) assert.ok(!opensSentence(line, t), `${k}: ${line}`);
+      assert.doesNotMatch(line, FRAME_LEAK, k);
+    }
+  }
+});
+
+test('nothing coolguy2003 is told or says uses the design\'s word for a character, and his prompt says he gets only a count and aims at the character', () => {
+  const p = coolguy();
+  const texts = [p.selfPrompt, p.temperament, p.signature, p.startingHobby, p.persuadedBy, p.takesTheCrowd, p.takesACard, ...Object.values(p.officeLines ?? {}), ...p.concessions, ...STOCK_LINE_KEYS.flatMap((k) => p.stockLines[k])];
+  for (const text of texts) assert.doesNotMatch(text, /mask|behind/i, text);
+  assert.match(p.selfPrompt, /only how many, never who/);
+  assert.match(p.selfPrompt, /never at the person playing it/);
+});
+
+test('the agency is The Pound, outside the roster, and the adoption duty is its own', () => {
+  assert.equal(system.agency?.key, 'agency');
+  assert.equal(system.agency?.name, 'The Pound');
+  assert.equal(system.duties.adoption, 'agency');
+  assert.equal(system.roster.some((p) => p.key === 'agency'), false);
 });

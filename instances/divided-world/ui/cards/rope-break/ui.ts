@@ -3,6 +3,8 @@ import { alignmentTag } from '../../../../../engine/ui/cards/faces.ts';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { ropeBreak } from '../../../cards/rope-break.ts';
 import ropeBreakCanvas from './art.webp?url';
+import ropeBreakCanvas324 from './art-324.webp?url';
+import ropeBreakCanvas648 from './art-648.webp?url';
 import ropeBreakMark from './mark.svg?url';
 import ropeBreakArt from './art.json';
 
@@ -12,7 +14,7 @@ import ropeBreakArt from './art.json';
  */
 export const ui: CardUi = {
   key: 'rope-break',
-  art: { color: '#2ee6ff', ink: '#03141a', canvas: ropeBreakCanvas, mark: ropeBreakMark, credit: ropeBreakArt.credit, tagline: 'Catch a Salty Move.' },
+  art: { color: '#2ee6ff', ink: '#03141a', canvas: ropeBreakCanvas, canvasSet: [{ src: ropeBreakCanvas324, width: 324 }, { src: ropeBreakCanvas648, width: 648 }], mark: ropeBreakMark, credit: ropeBreakArt.credit, tagline: 'Catch a Salty Move.' },
   summary: () => `Set face down. The first ${ropeBreak.trap!.match!.upTo} ${alignmentTag(ropeBreak.trap!.match!.flavors![0]!)} Move played here goes to the card's player's hand instead of landing.`,
   /* As every Reversal's: the same words, so none can be told from another. */
   status: 'Set, face down to everyone else',

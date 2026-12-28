@@ -4,7 +4,7 @@ import { RECAP_BUDGET_MS, runRecaps, windowStart, type RecapArgs, type RecapRun 
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
-import { AnswerRejected, LedgerWriteFailed, PromptTooLong, SchemaRefused } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent, PromptTooLong, SchemaRefused } from '../_shared/models/index.ts';
 import { TransportFailure } from '../_shared/models/transport.ts';
 import { phaseAt } from '../../../engine/system/phases.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
@@ -429,6 +429,13 @@ test('a spent budget defers a persona that has no row yet, never one that alread
 
 test('the default budget leaves the meeting its time inside the 150 seconds the cron waits', () => {
   assert.equal(RECAP_BUDGET_MS, 60_000);
+});
+
+test('a recap the model layer would not send is deferred, with no row, so the next day reads it (#2610)', async () => {
+  const d = fakeDb({ records: { [MOD!]: busy() } });
+  const out = await go(d, fakeModels(() => { throw new NotSent(); }), { offices: { [MOD!]: 'mod' } });
+  assert.deepEqual(out, [{ staff: MOD, outcome: 'deferred' }]);
+  assert.equal(d.applied.length, 0);
 });
 
 test('where apply_recap answers false, another run wrote this persona\'s row first: the record says done, not written', async () => {

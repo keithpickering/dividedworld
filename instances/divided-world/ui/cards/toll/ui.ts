@@ -2,13 +2,15 @@
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { toll } from '../../../cards/toll.ts';
 import tollCanvas from './art.webp?url';
+import tollCanvas324 from './art-324.webp?url';
+import tollCanvas648 from './art-648.webp?url';
 import tollMark from './mark.svg?url';
 import tollArt from './art.json';
 import { spanWords, tollShare } from '../words.ts';
 
 export const ui: CardUi = {
   key: 'toll',
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: tollCanvas, mark: tollMark, credit: tollArt.credit, tagline: 'Get paid when a Move lands here.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: tollCanvas, canvasSet: [{ src: tollCanvas324, width: 324 }, { src: tollCanvas648, width: 648 }], mark: tollMark, credit: tollArt.credit, tagline: 'Get paid when a Move lands here.' },
   summary: () => `For ${spanWords(toll.lasts!)}, each vote on a Move someone else plays on the post earns its player ${tollShare()}.`,
   status: 'Charging a toll on Moves',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

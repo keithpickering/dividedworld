@@ -32,6 +32,7 @@ import { PageHead } from '../glass/PageHead.tsx';
 import { Tabs } from '../glass/Tabs.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { SignInPrompt } from '../mini.tsx';
+import { waits } from '../characters/pound.ts';
 import { usePlayer } from '../player.tsx';
 import { useLocation } from '../router.tsx';
 import { dragged, dragSized, dragTurned, fit, hit, layered, nudge, renumber, resized, STEP, turned } from './moves.ts';
@@ -117,7 +118,9 @@ export function Wardrobe() {
     return <div className="kb-wardrobe">{head}{player.loaded && <CalmRegion as="p" className="kb-notice">You have no characters yet, so there is nothing to dress. <GlassLink to="/characters/new">Make a character</GlassLink> first.</CalmRegion>}</div>;
   }
   if (id === null) {
-    return <div className="kb-wardrobe">{head}<CalmRegion as="p" className="kb-notice">None of your characters can be dressed yet: a character is dressed once it has debuted and until it is retired.</CalmRegion></div>;
+    return <div className="kb-wardrobe">{head}<CalmRegion as="p" className="kb-notice">{player.characters.some(waits)
+      ? <>None of your characters can be dressed now. <GlassLink to="/characters">My characters</GlassLink> says when you can take one back from the Pound.</>
+      : 'None of your characters can be dressed yet: a character is dressed once it has debuted and until it is retired.'}</CalmRegion></div>;
   }
   if (failed) return <div className="kb-wardrobe">{head}<CalmRegion as="p" className="kb-notice" data-kb-tone="refusal">The wardrobe could not be loaded. Reload the page to try again.</CalmRegion></div>;
   const face = faces?.get(id) ?? null;

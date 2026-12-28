@@ -1,0 +1,21 @@
+diff --git a/web/src/data/supabase.ts b/web/src/data/supabase.ts
+index 71c306b8e..00001f508 100644
+--- a/web/src/data/supabase.ts
++++ b/web/src/data/supabase.ts
+@@ -65,6 +65,8 @@ export interface SupabaseApiOptions {
+   readonly settingsFallback: ScreenSettings;
+   /** For tests; the platform's `fetch` otherwise. */
+   readonly fetch?: typeof fetch;
++  /** Waits; the browser's timer by default. */
++  readonly wait?: (ms: number) => Promise<void>;
+   /** For tests of the live channels: a client made elsewhere. */
+   readonly client?: SupabaseClient;
+   /** Applied to every character the adapter reads, once, where it is made: the instance's pictures for its staff (engine/ui/data/staff-faces.ts). */
+@@ -2833,6 +2835,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
+     createInvite: () => act({ action: 'createInvite' }, (r) => ({ invite: r['invite'], code: r['code'] })),
+     reissueInvite: (invite) => act({ action: 'reissueInvite', invite }, (r) => ({ invite: r['invite'], code: r['code'] })),
+ 
++    settle: async () => ({ ok: false as const, error: 'not built' }),
+     startThread: (board, character, title, body, framing, poll) => act({ action: 'startThread', board, character, title, body, ...framed(framing), ...(poll ? { poll } : {}) }, (r) => ({ thread: toNewThread(r['thread'], toAct(r['act'])), act: toAct(r['act']) })),
+     post: (thread, character, body, quote, framing, poll) => act({ action: 'post', thread, character, body, ...(quote ? { quote } : {}), ...framed(framing), ...(poll ? { poll } : {}) }, toAct),
+     edit: (post, character, body, poll) => act({ action: 'edit', post, character, body, ...(poll ? { poll } : {}) }, toAct),

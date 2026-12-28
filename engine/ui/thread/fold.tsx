@@ -4,7 +4,10 @@
  */
 import { animate, motionValue, type MotionValue } from 'motion/react';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
+import { createPortal } from 'react-dom';
+import { BroughtCtx, createBroughtStore } from '../cards/brought.ts';
+import { livePlays, type Plays } from '../cards/plays.ts';
+import { useStanding } from '../cards/standing.ts';
 import { drawnNow, usePostLanding } from '../cards/useLanding.ts';
 import { createSettling, markAreaIn } from '../cards/settling.ts';
 import type { CardPlay, CardUi } from '../cards/types.ts';
@@ -185,6 +188,8 @@ const NO_SHUT: readonly string[] = Object.freeze([]);
 export interface RowFolding {
   readonly folding: boolean;
   readonly folded: boolean;
+  /** The fold drawn is the rewind's picture's (`Standing.past`): every play that folds the row is one of its cards. */
+  readonly past: boolean;
   readonly toggle: () => void;
   readonly rowFold: RowFold | null;
   readonly grid: RefObject<HTMLDivElement | null>;
@@ -196,34 +201,65 @@ export interface RowFolding {
  * renders. A play withheld until its landing shuts folds nothing, unless its card also draws its own entrance (`CardUi.entrance`): that row is held open through the landing, so its bar shows early and nothing folds early. `eligible` is whether the Act is a post at all, `now` the instant the plays are live at, and `article` the post's element, which the motion marks.
  * The state is the reader's own, in the page's memory.
  */
-export function useRowFolding({ plays, actId, eligible, now, cards, article, stateKey = LIVE_STATE }: {
+export function useRowFolding({ plays, actId, eligible, now, cards, article, stateKey }: {
   readonly plays: Plays; readonly actId: string; readonly eligible: boolean; readonly now: number; readonly cards: readonly CardUi[]; readonly article: RefObject<HTMLElement | null>;
-  /** Whose state this is: the live row's, or a moment's and its run (`useMomentRow`). Each key keeps the reader's own open or shut, so showing a moment and coming back leaves the live row as it was, and a Reset shuts the moment's. */
+  /** Whose state this is: the live row's, or a moment's and its run (`useMomentRow`). Each key keeps the reader's own open or shut, so showing a moment and coming back leaves the live row as it was, and a Reset shuts the moment's. Where none is given it is the live row's, or, under a rewind with a picture, that rewind's. */
   readonly stateKey?: string;
 }): RowFolding {
   /* A play that has not landed yet folds nothing (`useLanding.ts`). */
   const { withheld, run } = usePostLanding(plays, actId);
-  const all = usePlays(plays, actId).plays;
+  const { rewound, picture, past: pictured, plays: all } = useStanding(plays, actId);
+  const key = stateKey ?? (picture ? `rewind:${rewound!.rewind.play}` : LIVE_STATE);
   const own = drawnNow(all, withheld);
   /* A withheld play of a card that folds the row and draws its own entrance counts too: that row is held open through its landing, so its bar is drawn early, open, and nothing folds. Without it a moment's row, whose play is withheld for its first frames, would draw no bar and then one, and the bar's marks unmounting closes the Lens and the moment with it. */
   const folds = (p: CardPlay) => !p.reach && cards.find((c) => c.key === p.card)?.foldsRow === true;
   const early = (p: CardPlay) => folds(p) && withheld.has(p.id) && cards.find((c) => c.key === p.card)?.entrance === true;
-  const folding = eligible && livePlays(all, now).some((p) => (folds(p) && !withheld.has(p.id)) || early(p));
+  const wearing = eligible ? livePlays(all, now).filter((p) => (folds(p) && !withheld.has(p.id)) || early(p)) : [];
+  const folding = wearing.length > 0;
+  /* A card played since the rewind that folds the row lies on the same bar, so the bar is then no piece of the past. */
+  const past = folding && wearing.every((p) => pictured.has(p.id));
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
   /* A card that draws its own arrival (`CardUi.entrance`) and folds the row has the row open through its landing, so what it draws is seen: its play is drawn at `shut` with the row open, which moves nothing, and at `opened` the row shuts by the fold's own close motion. */
   const entering = all.some(early) || (run !== null && run.phase !== 'opened' && own.some((p) => p.id === run.play && !p.reach && cards.find((c) => c.key === p.card)?.foldsRow === true && cards.find((c) => c.key === p.card)?.entrance === true));
-  const folded = entering || openKeys.has(stateKey);
-  const toggle = useCallback(() => setOpenKeys((was) => { const next = new Set(was); if (!next.delete(stateKey)) next.add(stateKey); return next; }), [stateKey]);
+  const folded = entering || openKeys.has(key);
+  const toggle = useCallback(() => setOpenKeys((was) => { const next = new Set(was); if (!next.delete(key)) next.add(key); return next; }), [key]);
   const grid = useRef<HTMLDivElement>(null);
   useFoldMotion(folded, folding, grid, article);
   const moves = useFeel() !== null && canAnimate();
   const rowFold = useMemo(() => (folding ? { open: folded, toggle, moves } : null), [folding, folded, toggle, moves]);
-  return { folding, folded, toggle, rowFold, grid };
+  return { folding, folded, past, toggle, rowFold, grid };
+}
+
+/** The node a row's marks are drawn into once (`FoldedRow`), for the date row's `RowMarks` to put where it stands; null where the row has no marks to draw. */
+const RowMarksCtx = createContext<HTMLElement | null>(null);
+
+/** A place the marks' one node is put in: a span of no box of its own (`display: contents`, fold.css), so the strip lays out in the date row or the bar as their own child would. */
+function MarksPlace({ held }: { readonly held: HTMLElement }) {
+  const place = useCallback((el: HTMLSpanElement | null) => { if (el !== null && held.parentNode !== el) el.appendChild(held); }, [held]);
+  return <span ref={place} className="kb-marks-place" />;
+}
+
+/** The element a strip's anchor (`.kb-marks-anchor`) is laid out in: its parent, past the node and the place `FoldedRow` draws a row's marks through, which have no box. */
+export function rowOfStrip(anchor: Element | null): HTMLElement | null {
+  let row = anchor?.parentElement ?? null;
+  while (row !== null && (row.classList.contains('kb-marks-held') || row.classList.contains('kb-marks-place'))) row = row.parentElement;
+  return row;
+}
+
+/** The row's marks where the date row draws them, while the row does not fold (the bar draws them while it does); nothing where the row has no marks. */
+export function RowMarks() {
+  const held = useContext(RowMarksCtx);
+  return held === null ? null : <MarksPlace held={held} />;
 }
 
 /**
  * A post's row under the fold's context: the bar while it folds, then the grid, hidden until the reader opens it. `id` names the row for the bar's press;
  * `before` is drawn ahead of the bar and is not part of the row.
+ *
+ * The marks (`bar.marks`) are drawn once, into a node of the row's own, and that node is put in the bar while the row folds and in the date row's `RowMarks` while it does
+ * not. A moment draws the row as it stood (`useMomentRow`), so showing one can fold a row that does not fold now, or unfold one that does: the strip moves, and is the same
+ * strip. Drawn afresh in each place, the strip that held the Lens went as the row changed, closing the Lens and the moment with it (#2130). The node is drawn last, so the
+ * place it goes to is in the page before the strip's own effects run. It stands outside the grid, so it is given the row's shut cards itself: a mark's tip waits while what it is for is under one.
  */
 export function FoldedRow({ fold, cover, fill, id, bar, before, className = 'kb-act-grid', children }: {
   readonly fold: RowFolding;
@@ -239,10 +275,16 @@ export function FoldedRow({ fold, cover, fill, id, bar, before, className = 'kb-
   readonly className?: string;
   readonly children: ReactNode;
 }) {
+  const [held] = useState(() => { const node = document.createElement('span'); node.className = 'kb-marks-held'; return node; });
+  const marks = bar.marks != null;
+  /* What a rewind brought back, held for this row alone: the bar, the covers and the fills put their elements in, and the effects in the grid read them (cards/brought.ts). */
+  const [brought] = useState(createBroughtStore);
   return (
+    <BroughtCtx.Provider value={brought}>
     <RowFoldCtx.Provider value={fold.rowFold}>
+      <RowMarksCtx.Provider value={marks ? held : null}>
       {before}
-      {fold.folding && <FoldBar {...bar} open={fold.folded} toggle={fold.toggle} controls={id} />}
+      {fold.folding && <FoldBar {...bar} marks={marks ? <MarksPlace held={held} /> : null} open={fold.folded} past={fold.past} toggle={fold.toggle} controls={id} />}
       <RowCoverCtx.Provider value={cover?.rowCover ?? null}>
         <CoveredCtx.Provider value={(cover?.shut ?? 0) > 0}>
           <ShutCardsCtx.Provider value={cover?.shutCards ?? NO_SHUT}>
@@ -255,6 +297,9 @@ export function FoldedRow({ fold, cover, fill, id, bar, before, className = 'kb-
           </ShutCardsCtx.Provider>
         </CoveredCtx.Provider>
       </RowCoverCtx.Provider>
+      {marks && createPortal(<ShutCardsCtx.Provider value={cover?.shutCards ?? NO_SHUT}>{bar.marks}</ShutCardsCtx.Provider>, held)}
+      </RowMarksCtx.Provider>
     </RowFoldCtx.Provider>
+    </BroughtCtx.Provider>
   );
 }

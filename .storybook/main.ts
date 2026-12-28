@@ -5,6 +5,7 @@
  */
 import type { StorybookConfig } from '@storybook/react-vite';
 import { themePreviewPlugin } from '../tools/theme-preview.mjs';
+import { pixelArtPlugin } from '../tools/pixel-art.mjs';
 
 const config: StorybookConfig = {
   framework: '@storybook/react-vite',
@@ -13,7 +14,7 @@ const config: StorybookConfig = {
   staticDirs: ['../instances/divided-world/ui/public'],
   addons: ['@storybook/addon-a11y'],
   /* A theme imported as `theme.css?preview` is its preview module (tools/theme-preview.mjs). */
-  viteFinal: (config) => ({ ...config, plugins: [themePreviewPlugin(), ...(config.plugins ?? [])] }),
+  viteFinal: (config) => ({ ...config, plugins: [themePreviewPlugin(), pixelArtPlugin(), ...(config.plugins ?? [])] }),
 };
 
 export default config;

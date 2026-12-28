@@ -386,8 +386,9 @@ declare
   w jsonb;
 begin
   -- The open season's length runs out halfway through the window after next.
-  update settings set value = '{"unit": "month", "count": 3}' where key = 'seasonLength';
-  update seasons set starts_at = next_start + interval '1 day 12 hours' - interval '3 months' where ends_at is null;
+  -- In days, not months: month arithmetic clamps at a month's end, so `- 3 months` then `+ 3 months` can land a day early (#2143).
+  update settings set value = '{"unit": "day", "count": 90}' where key = 'seasonLength';
+  update seasons set starts_at = next_start + interval '1 day 12 hours' - interval '90 days' where ends_at is null;
   perform tests.become(ann);
   -- Announced, naming the class each leaves, so the reveal shows them (0029: a silent one it never does).
   perform tests.queue_old_turn(quick, 'beta', true, false);

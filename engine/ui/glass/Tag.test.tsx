@@ -27,6 +27,24 @@ function declsOf(css: string, selector: string): Record<string, string> {
 }
 
 describe('Tag', () => {
+  test('a lead is the chip\'s first child, before its words and outside their upright; with none the words come first', () => {
+    const { container } = renderInWorld(<Tag tone="outline" lead={<i data-testid="lead" />}>Toad</Tag>);
+    const tag = container.querySelector('.kb-glass-tag')!;
+    expect([...tag.children].map((c) => c.tagName)).toEqual(['I', 'SPAN']);
+    expect(tag.lastElementChild).toHaveClass('kb-glass-upright');
+    expect(tag.lastElementChild).toHaveTextContent('Toad');
+  });
+
+  test('a class\'s chip carries its lead too, and so does the outline a bad key falls back to', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const key of ['heel', 'Not A Key']) {
+      const { container, unmount } = renderInWorld(<Tag tone={{ class: key }} lead={<i />}>Toad</Tag>);
+      expect(container.querySelector('.kb-glass-tag')!.firstElementChild!.tagName, key).toBe('I');
+      unmount();
+    }
+    warn.mockRestore();
+  });
+
   test('a skewed chip with its label upright, in the label role, as a span with no role of its own', () => {
     const { container } = renderInWorld(<Tag tone="yours">Yours</Tag>);
     const tag = container.querySelector('.kb-glass-tag')!;

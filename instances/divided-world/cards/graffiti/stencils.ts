@@ -1,5 +1,5 @@
 /**
- * Graffiti's stencils (docs/plans/2026-11-11-graffiti-design.md, section 9): six drawings made by hand in code, each a list of strokes
+ * Graffiti's stencils (docs/plans/2026-11-11-graffiti-design.md, section 9): drawings made by hand in code, each a list of strokes
  * in a unit box (across 0 to 1, down 0 to 1) with the cap of the can that draws it. A stencil is placed by `validateDraw`, which scales
  * it to a third of the wall's width, centers it in a spot of the 3 by 3 grid over the body and draws it at aspect 1, so the server, the
  * chatter and the screen all expand it the same. The drawings are instance content: the owner may change them.
@@ -9,76 +9,55 @@ export type Point = readonly [number, number];
 export interface StencilStroke { readonly cap: Cap; readonly points: readonly Point[] }
 export interface Stencil { readonly strokes: readonly StencilStroke[] }
 
-/** A closed ring of `n` points about (cx, cy), `from` to `to` in turns, starting at the right and going clockwise down the screen. */
-const arc = (cx: number, cy: number, r: number, from: number, to: number, n: number): Point[] =>
-  Array.from({ length: n + 1 }, (_, i) => {
-    const t = (from + ((to - from) * i) / n) * 2 * Math.PI;
-    return [cx + r * Math.cos(t), cy + r * Math.sin(t)] as Point;
-  });
-
-/** Block letters on a unit glyph box, as polylines; only the letters KILROY WAS HERE needs. */
-const GLYPHS: Record<string, readonly (readonly Point[])[]> = {
-  K: [[[0, 0], [0, 1]], [[1, 0], [0, 0.55], [1, 1]]],
-  I: [[[0.2, 0], [0.8, 0], [0.5, 0], [0.5, 1], [0.2, 1], [0.8, 1]]],
-  L: [[[0, 0], [0, 1], [1, 1]]],
-  R: [[[0, 1], [0, 0], [0.8, 0], [1, 0.25], [0.8, 0.5], [0, 0.5]], [[0.5, 0.5], [1, 1]]],
-  O: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]],
-  Y: [[[0, 0], [0.5, 0.5], [1, 0]], [[0.5, 0.5], [0.5, 1]]],
-  W: [[[0, 0], [0.25, 1], [0.5, 0.4], [0.75, 1], [1, 0]]],
-  A: [[[0, 1], [0.5, 0], [1, 1]], [[0.2, 0.65], [0.8, 0.65]]],
-  S: [[[1, 0], [0, 0], [0, 0.5], [1, 0.5], [1, 1], [0, 1]]],
-  H: [[[0, 0], [0, 1]], [[1, 0], [1, 1]], [[0, 0.5], [1, 0.5]]],
-  E: [[[1, 0], [0, 0], [0, 1], [1, 1]], [[0, 0.5], [0.8, 0.5]]],
-};
-
-/** A line of text as skinny strokes: glyphs of `w` by `h`, a gap of `w / 2` between them, the line centered on x = 0.5 with its top at `top`. */
-function line(text: string, top: number, w: number, h: number): StencilStroke[] {
-  const step = w * 1.5;
-  const left = 0.5 - (text.length * step - w / 2) / 2;
-  const out: StencilStroke[] = [];
-  [...text].forEach((ch, i) => {
-    for (const g of GLYPHS[ch] ?? []) out.push({ cap: 'skinny', points: g.map(([x, y]) => [left + i * step + x * w, top + y * h] as Point) });
-  });
-  return out;
-}
-
+/**
+ * The pack, in the toolbar's order, drawn as a hand sprays it (issue #2401): curves that wobble, lines that run past each other, rings that miss their own
+ * start, eyes that do not match. The shake is in the points, never rolled, so a stencil is the same drawing everywhere it is expanded.
+ */
 export const STENCILS = {
   mustache: { strokes: [
-    { cap: 'fat', points: [[0.08, 0.4], [0.12, 0.3], [0.2, 0.28], [0.3, 0.4], [0.42, 0.5], [0.5, 0.45], [0.58, 0.5], [0.7, 0.4], [0.8, 0.28], [0.88, 0.3], [0.92, 0.4]] },
-    { cap: 'fat', points: [[0.2, 0.4], [0.35, 0.58], [0.5, 0.55], [0.65, 0.58], [0.8, 0.4]] },
-  ] },
-  horns: { strokes: [
-    { cap: 'fat', points: [[0.28, 0.9], [0.16, 0.65], [0.2, 0.35], [0.36, 0.1]] },
-    { cap: 'fat', points: [[0.72, 0.9], [0.84, 0.65], [0.8, 0.35], [0.64, 0.1]] },
-    { cap: 'stock', points: [[0.28, 0.9], [0.72, 0.9]] },
+    { cap: 'stock', points: [[0.52, 0.41], [0.485, 0.392], [0.44, 0.38], [0.4, 0.393], [0.36, 0.42], [0.32, 0.464], [0.28, 0.51], [0.241, 0.547], [0.2, 0.57], [0.154, 0.569], [0.11, 0.55], [0.074, 0.511], [0.05, 0.46], [0.047, 0.403], [0.06, 0.35], [0.091, 0.311], [0.13, 0.29], [0.17, 0.301], [0.2, 0.33], [0.199, 0.372], [0.19, 0.41]] },
+    { cap: 'stock', points: [[0.51, 0.46], [0.479, 0.448], [0.44, 0.44], [0.405, 0.454], [0.37, 0.48], [0.336, 0.519], [0.3, 0.56], [0.261, 0.591], [0.22, 0.61], [0.175, 0.603], [0.14, 0.59]] },
+    { cap: 'stock', points: [[0.48, 0.43], [0.509, 0.394], [0.55, 0.36], [0.594, 0.36], [0.64, 0.38], [0.681, 0.421], [0.72, 0.47], [0.759, 0.518], [0.8, 0.55], [0.846, 0.546], [0.89, 0.52], [0.927, 0.476], [0.95, 0.42], [0.944, 0.351], [0.92, 0.29], [0.881, 0.258], [0.84, 0.25], [0.81, 0.277], [0.79, 0.31]] },
+    { cap: 'stock', points: [[0.49, 0.47], [0.521, 0.444], [0.56, 0.42], [0.595, 0.421], [0.63, 0.44], [0.664, 0.482], [0.7, 0.53], [0.739, 0.573], [0.78, 0.6], [0.83, 0.589], [0.87, 0.57]] },
   ] },
   crown: { strokes: [
-    { cap: 'stock', points: [[0.1, 0.85], [0.1, 0.3], [0.3, 0.55], [0.5, 0.2], [0.7, 0.55], [0.9, 0.3], [0.9, 0.85], [0.1, 0.85]] },
-    { cap: 'fat', points: [[0.5, 0.68]] },
-    { cap: 'fat', points: [[0.28, 0.72]] },
-    { cap: 'fat', points: [[0.72, 0.72]] },
+    { cap: 'stock', points: [[0.13, 0.91], [0.12, 0.79], [0.09, 0.65], [0.08, 0.48], [0.05, 0.3], [0.12, 0.37], [0.2, 0.47], [0.3, 0.55], [0.36, 0.44], [0.4, 0.3], [0.47, 0.13], [0.54, 0.24], [0.61, 0.39], [0.69, 0.5], [0.77, 0.43], [0.85, 0.33], [0.95, 0.21], [0.94, 0.38], [0.9, 0.55], [0.91, 0.72], [0.88, 0.89]] },
+    { cap: 'stock', points: [[0.04, 0.83], [0.099, 0.85], [0.18, 0.87], [0.267, 0.875], [0.36, 0.87], [0.454, 0.849], [0.55, 0.83], [0.643, 0.83], [0.74, 0.84], [0.862, 0.861], [0.96, 0.88]] },
+    { cap: 'fat', points: [[0.25, 0.7], [0.26, 0.72]] },
+    { cap: 'fat', points: [[0.5, 0.64], [0.49, 0.67]] },
+    { cap: 'fat', points: [[0.74, 0.7]] },
   ] },
-  // The nose over a wall, and the words under it, in two lines.
-  kilroy: { strokes: [
-    { cap: 'stock', points: [[0.02, 0.3], [0.98, 0.3]] },
-    { cap: 'stock', points: [[0.3, 0.3], [0.32, 0.18], [0.4, 0.08], [0.5, 0.06], [0.6, 0.08], [0.68, 0.18], [0.7, 0.3]] },
-    { cap: 'fat', points: [[0.4, 0.16]] },
-    { cap: 'fat', points: [[0.6, 0.16]] },
-    { cap: 'stock', points: [[0.5, 0.16], [0.5, 0.3]] },
-    ...line('KILROY', 0.4, 0.08, 0.2),
-    ...line('WAS HERE', 0.7, 0.08, 0.2),
+  heart: { strokes: [
+    { cap: 'fat', points: [[0.52, 0.36], [0.501, 0.306], [0.47, 0.24], [0.429, 0.189], [0.38, 0.15], [0.321, 0.126], [0.26, 0.12], [0.201, 0.141], [0.15, 0.18], [0.116, 0.235], [0.1, 0.3], [0.107, 0.37], [0.13, 0.44], [0.166, 0.502], [0.21, 0.56], [0.253, 0.616], [0.3, 0.67], [0.358, 0.723], [0.42, 0.78], [0.487, 0.857], [0.54, 0.92]] },
+    { cap: 'fat', points: [[0.48, 0.31], [0.508, 0.25], [0.55, 0.18], [0.601, 0.131], [0.66, 0.1], [0.726, 0.094], [0.79, 0.11], [0.842, 0.148], [0.88, 0.2], [0.894, 0.263], [0.89, 0.33], [0.865, 0.396], [0.83, 0.46], [0.798, 0.517], [0.76, 0.57], [0.706, 0.621], [0.65, 0.67], [0.606, 0.719], [0.56, 0.77], [0.494, 0.831], [0.44, 0.88]] },
   ] },
   x: { strokes: [
-    { cap: 'fat', points: [[0.1, 0.1], [0.9, 0.9]] },
-    { cap: 'fat', points: [[0.9, 0.1], [0.1, 0.9]] },
+    { cap: 'fat', points: [[0.1, 0.15], [0.143, 0.168], [0.2, 0.2], [0.255, 0.249], [0.31, 0.31], [0.359, 0.379], [0.41, 0.45], [0.468, 0.512], [0.53, 0.57], [0.6, 0.62], [0.67, 0.67], [0.732, 0.728], [0.79, 0.79], [0.853, 0.862], [0.9, 0.92]] },
+    { cap: 'fat', points: [[0.92, 0.06], [0.883, 0.123], [0.83, 0.2], [0.767, 0.258], [0.7, 0.31], [0.634, 0.354], [0.57, 0.4], [0.513, 0.456], [0.46, 0.52], [0.411, 0.596], [0.36, 0.67], [0.298, 0.724], [0.23, 0.77], [0.152, 0.821], [0.09, 0.86]] },
+  ] },
+  o: { strokes: [
+    { cap: 'fat', points: [[0.64, 0.17], [0.589, 0.136], [0.52, 0.1], [0.451, 0.086], [0.38, 0.09], [0.307, 0.117], [0.24, 0.16], [0.185, 0.215], [0.14, 0.28], [0.103, 0.352], [0.08, 0.43], [0.082, 0.515], [0.1, 0.6], [0.129, 0.678], [0.17, 0.75], [0.224, 0.816], [0.29, 0.87], [0.367, 0.905], [0.45, 0.92], [0.531, 0.907], [0.61, 0.88], [0.688, 0.855], [0.76, 0.82], [0.821, 0.766], [0.87, 0.7], [0.904, 0.622], [0.92, 0.54], [0.913, 0.458], [0.89, 0.38], [0.861, 0.313], [0.82, 0.25], [0.764, 0.186], [0.7, 0.13], [0.627, 0.087], [0.57, 0.06]] },
   ] },
   smiley: { strokes: [
-    { cap: 'stock', points: arc(0.5, 0.5, 0.4, 0, 1, 24) },
-    { cap: 'fat', points: [[0.36, 0.38]] },
-    { cap: 'fat', points: [[0.64, 0.38]] },
-    { cap: 'stock', points: arc(0.5, 0.5, 0.24, 0.1, 0.4, 10) },
+    { cap: 'stock', points: [[0.64, 0.14], [0.589, 0.115], [0.52, 0.09], [0.451, 0.082], [0.38, 0.09], [0.308, 0.118], [0.24, 0.16], [0.18, 0.209], [0.13, 0.27], [0.091, 0.346], [0.07, 0.43], [0.077, 0.515], [0.1, 0.6], [0.124, 0.683], [0.16, 0.76], [0.219, 0.827], [0.29, 0.88], [0.368, 0.914], [0.45, 0.93], [0.53, 0.922], [0.61, 0.9], [0.693, 0.871], [0.77, 0.83], [0.832, 0.771], [0.88, 0.7], [0.914, 0.617], [0.93, 0.53], [0.918, 0.448], [0.89, 0.37], [0.861, 0.297], [0.82, 0.23], [0.76, 0.166], [0.69, 0.11], [0.607, 0.068], [0.54, 0.04]] },
+    { cap: 'fat', points: [[0.35, 0.32], [0.34, 0.37], [0.35, 0.42]] },
+    { cap: 'fat', points: [[0.65, 0.4]] },
+    { cap: 'stock', points: [[0.22, 0.57], [0.244, 0.62], [0.28, 0.68], [0.326, 0.726], [0.38, 0.76], [0.439, 0.778], [0.5, 0.78], [0.562, 0.766], [0.62, 0.74], [0.669, 0.706], [0.71, 0.66], [0.746, 0.59], [0.77, 0.53]] },
+  ] },
+  // The painted M of Super Mario Sunshine, traced from the owner's picture: its two dabs, then each arch laid twice, side by side, for the width of the brush.
+  // The mark is Nintendo's, and is not licensed here.
+  sunshine: { strokes: [
+    { cap: 'stock', points: [[0.58, 0.09], [0.56, 0.11], [0.545, 0.14], [0.535, 0.17], [0.53, 0.2], [0.53, 0.23]] },
+    { cap: 'stock', points: [[0.9, 0.04], [0.87, 0.065], [0.845, 0.095], [0.825, 0.125], [0.81, 0.16], [0.8, 0.2]] },
+    { cap: 'stock', points: [[0.1, 0.95], [0.11, 0.87], [0.15, 0.76], [0.21, 0.64], [0.3, 0.52], [0.38, 0.43], [0.45, 0.36], [0.49, 0.35], [0.52, 0.38], [0.52, 0.45], [0.51, 0.55], [0.49, 0.65], [0.48, 0.74]] },
+    { cap: 'stock', points: [[0.12, 0.94], [0.14, 0.85], [0.18, 0.74], [0.25, 0.62], [0.32, 0.52], [0.4, 0.44], [0.46, 0.4], [0.5, 0.41], [0.49, 0.5], [0.48, 0.59], [0.47, 0.69], [0.47, 0.73]] },
+    { cap: 'stock', points: [[0.49, 0.75], [0.53, 0.66], [0.59, 0.55], [0.67, 0.45], [0.74, 0.38], [0.78, 0.34], [0.79, 0.37], [0.79, 0.45], [0.77, 0.56], [0.75, 0.66], [0.72, 0.77], [0.69, 0.84], [0.66, 0.89]] },
+    { cap: 'stock', points: [[0.51, 0.7], [0.55, 0.62], [0.62, 0.51], [0.7, 0.42], [0.76, 0.37], [0.78, 0.41], [0.77, 0.5], [0.76, 0.59], [0.75, 0.7]] },
   ] },
 } as const satisfies Record<string, Stencil>;
 
 export type StencilKey = keyof typeof STENCILS;
 export const STENCIL_KEYS = Object.keys(STENCILS) as readonly StencilKey[];
+
+/** Stencils that have left the pack (issue #2401). No new draw or play can name one; walls sprayed with them keep their strokes in their Acts, and are still said by name. */
+export type RetiredStencil = 'horns' | 'kilroy';

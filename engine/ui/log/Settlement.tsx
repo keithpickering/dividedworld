@@ -26,6 +26,7 @@ import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from
 import { ENGINE_DEFAULT_PRONOUNS, words as pronounWords } from '../../rules/pronouns.ts';
 import { useBoot } from '../boot.tsx';
 import { useKayfa } from '../context.tsx';
+import { withArticle } from '../copy-words.ts';
 import type { Id } from '../data/api.ts';
 import { micros } from '../data/log-page.ts';
 import { backHref, boardPlace, useBackToBoard } from '../glass/back.ts';
@@ -79,7 +80,7 @@ export function Summary({ data, tab, onTab }: { readonly data: LogData; readonly
   const turn = (turnsTaken(data, instance).get(s.id) ?? []).find((t) => t.character === current?.id);
   const held = heldBack(settlementEvent, settings.walletCap);
   const className = (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key;
-  const why = `Why, in plain words${cls ? ` · scored as ${/^[aeiou]/iu.test(className(cls)) ? 'an' : 'a'} ${className(cls)}` : ''}`;
+  const why = `Why, in plain words${cls ? ` · scored as ${withArticle(className(cls))}` : ''}`;
   const turnAct = turn?.announced ? data.acts.get(turn.announced.act) : undefined;
   const turnTitle = turnAct ? data.titles.get(turnAct.thread) : undefined;
   return (
@@ -154,7 +155,7 @@ export function Summary({ data, tab, onTab }: { readonly data: LogData; readonly
                 <span className="kb-settled-turn-now kb-glass-display kb-glass-earned">{className(turn.classNow)}</span>
               </div>
               <p className="kb-settled-card-words">
-                {current?.name}'s Turn took effect. From the {utcDay(s.endsAt)} settlement {pronounWords(current?.pronouns ?? ENGINE_DEFAULT_PRONOUNS).they} score{pronounWords(current?.pronouns ?? ENGINE_DEFAULT_PRONOUNS).s} as {/^[aeiou]/iu.test(className(turn.classNow)) ? 'an' : 'a'} {className(turn.classNow)}.{' '}
+                {current?.name}'s Turn took effect. From the {utcDay(s.endsAt)} settlement {pronounWords(current?.pronouns ?? ENGINE_DEFAULT_PRONOUNS).they} score{pronounWords(current?.pronouns ?? ENGINE_DEFAULT_PRONOUNS).s} as {withArticle(className(turn.classNow))}.{' '}
                 {turn.announced
                   ? <>It was announced in {turnAct && turnTitle ? <GlassLink to={turnAct.seq !== null ? threadHref(turnAct.thread, pageOf(turnAct.seq, settings.postsPerPage), turnAct.seq) : threadHref(turnAct.thread, 1)}>{turnTitle}</GlassLink> : 'the board'}{turn.announced.was ? ', with the old class' : ''}.</>
                   : 'It was a silent Turn: no one else was told.'}

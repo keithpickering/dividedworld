@@ -52,7 +52,7 @@ describe('entrances', () => {
   test('a character that has made no Act has not entered, and has no entrance', async () => {
     const w = world();
     const c = await w.made(w.ana, 'Quiet');
-    expect(await w.fake.entrances([c])).toEqual([{ character: c, entrance: null, entered: false }]);
+    expect(await w.fake.entrances([c])).toEqual([{ character: c, entrance: null, entered: false, returns: [], returning: false }]);
   });
 
   test('a first post is the entrance, a thread\'s first Act included, and a later post changes nothing', async () => {
@@ -61,7 +61,7 @@ describe('entrances', () => {
     const { thread, act } = await opened(w, w.ana, c);
     w.wait();
     must(await w.fake.post(thread.id, c, 'A second post.', null));
-    expect(await w.one(c)).toEqual({ character: c, entrance: act.id, entered: true });
+    expect(await w.one(c)).toEqual({ character: c, entrance: act.id, entered: true, returns: [], returning: false });
   });
 
   test('a spin is an entrance when it is the first of the four', async () => {
@@ -74,7 +74,7 @@ describe('entrances', () => {
     const spun = must(await w.fake.spin(bp.id, c, 'About that', ''));
     w.wait();
     must(await w.fake.post(spun.thread.id, c, 'And a post after it.', null));
-    expect(await w.one(c)).toEqual({ character: c, entrance: spun.act.id, entered: true });
+    expect(await w.one(c)).toEqual({ character: c, entrance: spun.act.id, entered: true, returns: [], returning: false });
   });
 
   test('a post before a spin is the entrance, whichever kind comes first', async () => {
@@ -87,7 +87,7 @@ describe('entrances', () => {
     const post = must(await w.fake.post(thread.id, c, 'Before the spin.', null));
     w.wait();
     must(await w.fake.spin(bp.id, c, 'A spin', ''));
-    expect(await w.one(c)).toEqual({ character: c, entrance: post.id, entered: true });
+    expect(await w.one(c)).toEqual({ character: c, entrance: post.id, entered: true, returns: [], returning: false });
   });
 
   test('a reveal enters a character and is no entrance, even when a post follows it', async () => {
@@ -97,10 +97,10 @@ describe('entrances', () => {
     const { thread } = await opened(w, w.bo, b);
     w.fake.signInAs(w.ana);
     must(await w.fake.unmask(c, thread.id, ''));
-    expect(await w.one(c)).toEqual({ character: c, entrance: null, entered: true });
+    expect(await w.one(c)).toEqual({ character: c, entrance: null, entered: true, returns: [], returning: false });
     w.wait();
     must(await w.fake.post(thread.id, c, 'Posting after the reveal.', null));
-    expect(await w.one(c)).toEqual({ character: c, entrance: null, entered: true });
+    expect(await w.one(c)).toEqual({ character: c, entrance: null, entered: true, returns: [], returning: false });
   });
 
   test('an announced Turn and an old debut announcement enter a character and are no entrance', async () => {
@@ -114,8 +114,8 @@ describe('entrances', () => {
     w.wait();
     w.fake.signInAs(w.ana);
     must(await w.fake.post(thread.id, t, 'After the announcement.', null));
-    expect(await w.one(t)).toEqual({ character: t, entrance: null, entered: true });
-    expect(await w.one(d)).toEqual({ character: d, entrance: null, entered: true });
+    expect(await w.one(t)).toEqual({ character: t, entrance: null, entered: true, returns: [], returning: false });
+    expect(await w.one(d)).toEqual({ character: d, entrance: null, entered: true, returns: [], returning: false });
   });
 
   test('a post before a reveal is the entrance', async () => {
@@ -124,7 +124,7 @@ describe('entrances', () => {
     const { thread, act } = await opened(w, w.ana, c);
     w.wait();
     must(await w.fake.unmask(c, thread.id, ''));
-    expect(await w.one(c)).toEqual({ character: c, entrance: act.id, entered: true });
+    expect(await w.one(c)).toEqual({ character: c, entrance: act.id, entered: true, returns: [], returning: false });
   });
 
   test('a card play, a reaction and a ballot are no entrance, before the first post or after it', async () => {
@@ -141,10 +141,10 @@ describe('entrances', () => {
     w.wait();
     must(await w.fake.react(bp.id, c, 'fire'));
     must(await w.fake.castBallot(poll, c, [0]));
-    expect(await w.one(c)).toEqual({ character: c, entrance: null, entered: false });
+    expect(await w.one(c)).toEqual({ character: c, entrance: null, entered: false, returns: [], returning: false });
     w.wait(DAY);
     const post = must(await w.fake.post(thread.id, c, 'My first post, after all of that.', null));
-    expect(await w.one(c)).toEqual({ character: c, entrance: post.id, entered: true });
+    expect(await w.one(c)).toEqual({ character: c, entrance: post.id, entered: true, returns: [], returning: false });
   });
 
   test('two Acts at the very same time: the lower id is the entrance', async () => {
@@ -166,7 +166,7 @@ describe('entrances', () => {
     const { thread } = await opened(w, w.ana, await w.made(w.ana, 'Ann'));
     w.fake.seed.staffPost(boss, thread.id, 'The Boss has a word.');
     expect([...(await w.fake.entrances([quiet, boss]))].sort((x, y) => (x.character < y.character ? -1 : 1))).toEqual(
-      [{ character: quiet, entrance: null, entered: true }, { character: boss, entrance: null, entered: true }].sort((x, y) => (x.character < y.character ? -1 : 1)),
+      [{ character: quiet, entrance: null, entered: true, returns: [], returning: false }, { character: boss, entrance: null, entered: true, returns: [], returning: false }].sort((x, y) => (x.character < y.character ? -1 : 1)),
     );
   });
 
@@ -176,7 +176,7 @@ describe('entrances', () => {
     const waiting = w.fake.seed.character(w.ana, 'Waiting', 'face', { debuted: false });
     expect(await w.fake.entrances(['00000000-0000-4000-8000-ffffffffffff', waiting])).toEqual([]);
     expect(await w.fake.entrances([])).toEqual([]);
-    expect(await w.fake.entrances([known, known, known])).toEqual([{ character: known, entrance: null, entered: false }]);
+    expect(await w.fake.entrances([known, known, known])).toEqual([{ character: known, entrance: null, entered: false, returns: [], returning: false }]);
     const other = await w.made(w.ana, 'Other');
     const both = await w.fake.entrances([known, '00000000-0000-4000-8000-ffffffffffff', other, known]);
     expect(both.map((e) => e.character).sort()).toEqual([known, other].sort());
@@ -218,32 +218,32 @@ describe('entrances', () => {
 
     test('a veiled first post is no entrance: the next post is, and a character with no other has not entered', async () => {
       const a = await veiled(true);
-      expect(await a.w.one(a.c)).toEqual({ character: a.c, entrance: a.later, entered: true });
+      expect(await a.w.one(a.c)).toEqual({ character: a.c, entrance: a.later, entered: true, returns: [], returning: false });
       const b = await veiled(false);
-      expect(await b.w.one(b.c)).toEqual({ character: b.c, entrance: null, entered: false });
+      expect(await b.w.one(b.c)).toEqual({ character: b.c, entrance: null, entered: false, returns: [], returning: false });
     });
 
     test('once the veil has worn off, the post is its author\'s entrance again', async () => {
       const a = await veiled(true);
       a.w.wait(4 * DAY);
-      expect(await a.w.one(a.c)).toEqual({ character: a.c, entrance: a.first, entered: true });
+      expect(await a.w.one(a.c)).toEqual({ character: a.c, entrance: a.first, entered: true, returns: [], returning: false });
       const b = await veiled(false);
       b.w.wait(4 * DAY);
-      expect(await b.w.one(b.c)).toEqual({ character: b.c, entrance: b.first, entered: true });
+      expect(await b.w.one(b.c)).toEqual({ character: b.c, entrance: b.first, entered: true, returns: [], returning: false });
     });
 
     test('once an admin has ended the veil, the post is its author\'s entrance again', async () => {
       const a = await veiled(false);
       a.w.fake.signInAs(a.w.cy);
       must(await a.w.fake.reverseCard(a.play));
-      expect(await a.w.one(a.c)).toEqual({ character: a.c, entrance: a.first, entered: true });
+      expect(await a.w.one(a.c)).toEqual({ character: a.c, entrance: a.first, entered: true, returns: [], returning: false });
     });
 
     test('the stand-in a veil shows has entered, with no entrance', async () => {
       const a = await veiled(false);
       const shown = (await a.w.fake.act(a.first))!.character!;
       expect(shown).not.toBe(a.c);
-      expect(await a.w.one(shown)).toEqual({ character: shown, entrance: null, entered: true });
+      expect(await a.w.one(shown)).toEqual({ character: shown, entrance: null, entered: true, returns: [], returning: false });
     });
   });
 });

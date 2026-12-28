@@ -1,6 +1,7 @@
 /**
  * The window's width, as the stylesheets' breakpoints read it, for the few places that draw different words by it (a date on a phone drops
- * its year; a post's marks are fewer in the narrow thread). A screen with no `matchMedia` is wide.
+ * its year; a post's marks are fewer in the narrow thread), and whether the device's main pointer is a finger. A screen with no
+ * `matchMedia` is wide and its pointer is not coarse.
  */
 import { useSyncExternalStore } from 'react';
 
@@ -8,6 +9,8 @@ import { useSyncExternalStore } from 'react';
 const NARROW = '(max-width: 40em)';
 /** The Lens is a sheet up to a tablet's width (64em, 1024px) and a dock at the right above it: below that the thread's column, narrowed by the dock, would be too narrow to read. */
 const SHEET = '(max-width: 64em)';
+/** A device whose main pointer is a finger, which usually has no keyboard. */
+const COARSE = '(pointer: coarse)';
 /* One query each for the page, however many posts ask it, with one listener behind every post's subscription; asked again only if the window's `matchMedia` is another. */
 const queries = new Map<string, { readonly source: typeof globalThis.matchMedia; readonly list: MediaQueryList }>();
 const watchers = new Map<string, Set<() => void>>();
@@ -29,7 +32,10 @@ const watching = (query: string) => (changed: () => void) => {
 };
 const watchNarrow = watching(NARROW);
 const watchSheet = watching(SHEET);
+const watchCoarse = watching(COARSE);
 /** Whether the window is at the thread's narrow width; a screen with no `matchMedia` is wide. */
 export const useNarrow = (): boolean => useSyncExternalStore(watchNarrow, () => queryOf(NARROW)?.matches ?? false, () => false);
 /** Whether the Lens is a sheet in this window (a tablet's width or less); a screen with no `matchMedia` is wide. */
 export const useSheet = (): boolean => useSyncExternalStore(watchSheet, () => queryOf(SHEET)?.matches ?? false, () => false);
+/** Whether the device's main pointer is a finger; a screen with no `matchMedia` is not coarse. */
+export const useCoarse = (): boolean => useSyncExternalStore(watchCoarse, () => queryOf(COARSE)?.matches ?? false, () => false);

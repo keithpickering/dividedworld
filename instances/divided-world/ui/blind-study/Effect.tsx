@@ -28,13 +28,14 @@ export function BlindStudyEffect({ plays, reader, show, moment, children }: Effe
     if (!there || over) { show(null); return; }
     show({
       progress: null,
-      state: sees ? 'Totals shown to you' : 'Totals hidden from you',
+      /* A moment's reader is nobody, the author and the caster too, who do see the totals: it says they are hidden and not from whom. */
+      state: moment !== null ? 'Totals hidden' : sees ? 'Totals shown to you' : 'Totals hidden from you',
       ...(ends !== undefined ? { ends: `${endsWords(ends, now)} The totals show then.` } : {}),
       yours: false,
       controls: [],
       notes: {},
     });
-  }, [show, there, over, sees, ends]);
+  }, [show, there, over, moment, sees, ends]);
   useEffect(() => () => show(null), [show]);
 
   return <>{children}</>;

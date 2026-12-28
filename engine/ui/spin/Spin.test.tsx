@@ -190,6 +190,11 @@ const openSpun = (w: ReturnType<typeof threadWorld>, thread: string) =>
 /** The marks in the ORIGIN box, in the order they are drawn: each card and how many plays of it. */
 const marks = (box: HTMLElement) => [...box.querySelectorAll('.kb-mark[data-kb-card]')].map((el) => `${el.getAttribute('data-kb-card')}:${el.getAttribute('data-kb-plays')}`);
 const origin = () => screen.findByRole('group', { name: 'Origin' });
+/* The plate (docs/plans/2026-12-19-moment-plate-plan.md, Task 4): the group named "As it landed" is the plate, and the moment's words and effects are in the `.kb-moment` beside it. */
+const framed = async (box: HTMLElement, name: RegExp = /^As it (landed|was spun)/u): Promise<HTMLElement> => {
+  await within(box).findByRole('group', { name, hidden: true });
+  return box.querySelector<HTMLElement>('.kb-moment')!;
+};
 
 /** The boards have been read and taken in: a spy on `boot` or `boards` was called, its answer came, and the screen drew what it set. */
 async function namesLoaded(spy: { readonly mock: { readonly results: ReadonlyArray<{ readonly value: unknown }> } }) {
@@ -216,7 +221,7 @@ describe('the ORIGIN box', () => {
     openSpun(w, fromCard);
     const box = await origin();
     const head = box.querySelector('.kb-origin-head-text') as HTMLElement;
-    await waitFor(() => expect(head).toHaveTextContent(/^ORIGIN · Spun from Whoops! on #2 in A short thread · as it landed · Reset$/u));
+    await waitFor(() => expect(head).toHaveTextContent(/^ORIGIN · Spun from Whoops! on #2 in A short thread$/u));
     expect(head).not.toHaveTextContent('an Act');
     expect(within(head).getByRole('link', { name: 'Whoops! on #2 in A short thread' })).toHaveAttribute('href', `/t/${w.thread}?page=1#post-2`);
   });
@@ -230,6 +235,8 @@ describe('the ORIGIN box', () => {
     const head = box.querySelector('.kb-origin-head-text') as HTMLElement;
     await waitFor(() => expect(head).toHaveTextContent(/Spun from the update “Traps bite”$/u));
     expect(within(head).getByRole('link', { name: 'the update “Traps bite”' })).toHaveAttribute('href', `/updates?update=${encodeURIComponent(update)}`);
+    /* An update is signed and dated over the area, as a post is. */
+    expect(box.querySelector('.kb-origin-byline time')).not.toBeNull();
   });
 
   test('the head names the board of an origin on another board, in the same sentence; on the same board it names none', async () => {
@@ -332,7 +339,7 @@ describe('the ORIGIN box', () => {
     openSpun(w, spun);
     const box = await origin();
     const head = box.querySelector('.kb-origin-head-text') as HTMLElement;
-    await waitFor(() => expect(head).toHaveTextContent(/^ORIGIN · Spun from Whoops! · as it landed · Reset$/u));
+    await waitFor(() => expect(head).toHaveTextContent(/^ORIGIN · Spun from Whoops!$/u));
     expect(within(head).queryByRole('link')).toBeNull();
   });
 
@@ -671,7 +678,7 @@ describe('the ORIGIN box\'s content area', () => {
     openSpun(w, spun);
     const box = await origin();
     await waitFor(() => expect(box).toHaveTextContent('post 2'));
-    expect([...box.children].map((c) => c.className)).toEqual(['kb-origin-head', 'kb-origin-row']);
+    expect([...box.children].map((c) => c.className)).toEqual(['kb-moment-plate-slot', 'kb-moment-edge', 'kb-origin-head', 'kb-origin-row']);
     expect([...box.querySelector('.kb-origin-row')!.children].map((c) => c.className)).toEqual(['kb-origin-byline', 'kb-origin-area']);
     const inside = area(box)!;
     expect(inside, 'the box draws a .kb-origin-area[data-kb-content-area]').not.toBeNull();
@@ -749,14 +756,14 @@ describe('the ORIGIN box\'s content area', () => {
     const play = w.fake.seed.card(w.spritey, w.ids[1]!, 'whoops', { message: 'oops' });
     const landed = await spinFrom(w, play, 'About that card');
     openSpun(w, landed);
-    const frame = await within(await origin()).findByRole('group', { name: /^As it landed/u });
+    const frame = await framed(await origin(), /^As it landed/u);
     expect(frame.closest('.kb-origin-area'), 'the play\'s moment is inside the area').not.toBeNull();
     cleanup();
     const zedPost = w.fake.seed.post(w.thread, w.zed, 'zed words');
     const shine = w.fake.seed.reach(w.spritey, 'character', w.zed, 'whoops', { post: zedPost, ends: Date.now() + 86_400_000, message: 'Shine.' });
     const cast = await spinFrom(w, shine, 'About the shine');
     openSpun(w, cast);
-    const mine = await within(await origin()).findByRole('group', { name: /^As it (landed|was spun)/u });
+    const mine = await framed(await origin(), /^As it (landed|was spun)/u);
     expect(mine.closest('.kb-origin-area'), 'the character\'s moment is inside the area').not.toBeNull();
   });
 
@@ -852,52 +859,101 @@ describe('the ORIGIN box of a play-spun thread', () => {
     const { w, spun } = await spunFromHold();
     openWith(w, spun);
     const box = await origin();
-    const frame = await within(box).findByRole('group', { name: /^As it landed/u });
+    const frame = await framed(box, /^As it landed/u);
     await waitFor(() => expect(frame.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washed', '0.4'));
     expect(frame.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washy', 'moment');
     expect(frame.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-still', 'false');
     expect(within(frame).getByText('post 2')).toBeInTheDocument();
-    /* The play is the box's mark and its head's; the head says "as it landed", so the frame draws no ring or tag of its own. */
+    /* The play is the box's mark and its head's; the plate says "as it landed", so the frame draws no ring or tag of its own. */
     expect(within(frame).queryByText(/Also on the post then/u)).toBeNull();
-    expect(box.querySelector('.kb-origin-head-text')!.textContent).toMatch(/ · as it landed · Reset$/u);
+    expect(box.querySelector('.kb-origin-head-text')!.textContent).toMatch(/Spun from Stick Around on #2 in A short thread$/u);
     expect(frame.querySelector('.kb-moment-ring, .kb-moment-tag')).toBeNull();
     expect(within(frame).queryByRole('button', { name: 'Back to now' })).toBeNull();
     /* The box has a mark for each card drawn in the moment (Whoops!) and for the spun play's own (Stick Around), and Go to post still leads to the post as it is now. */
     expect(marks(box).sort()).toEqual(['stick-around:1', 'whoops:1']);
   });
 
-  test('the head has Reset, and pressing it remounts the box\'s effect from the same moment, with focus kept and the moment read once', async () => {
+  /* (docs/plans/2026-12-19-moment-plate-plan.md, Task 4): a box whose content the moment is wears the plate in a slot of its own above the head, and the head and the foot say less. */
+  test('the moment is the box\'s content: the plate stands first in the box with Reset and the note and no way back, and the box has no mark and no edge', async () => {
+    const { w, spun } = await spunFromHold();
+    openWith(w, spun);
+    const box = await origin();
+    const plate = await within(box).findByRole('group', { name: /^As it landed/u });
+    expect(plate).toHaveClass('kb-moment-plate');
+    expect(box.firstElementChild, 'the slot is first in the box').toHaveClass('kb-moment-plate-slot');
+    expect(box.firstElementChild).toContainElement(plate);
+    expect(box.querySelector('.kb-origin-row')!.contains(plate), 'the plate is outside the row').toBe(false);
+    expect(within(plate).getByRole('button', { name: 'Reset' })).toBeInTheDocument();
+    expect(within(plate).getByText('Nothing you do here is saved.')).toBeInTheDocument();
+    expect(within(box).queryByRole('button', { name: 'Back to now' })).toBeNull();
+    expect(box).not.toHaveAttribute('data-kb-moment');
+    expect(box.querySelector('.kb-moment-edge')).toBeNull();
+    expect([...box.children].map((c) => c.className)).toEqual(['kb-moment-plate-slot', 'kb-origin-head', 'kb-origin-row']);
+  });
+
+  test('the head of a box whose content the moment is says nothing of "as it landed" and has no Reset: the plate has it', async () => {
+    const { w, spun } = await spunFromHold();
+    openWith(w, spun);
+    const box = await origin();
+    await within(box).findByRole('group', { name: /^As it landed/u });
+    const head = box.querySelector<HTMLElement>('.kb-origin-head-text')!;
+    expect(head.textContent).not.toMatch(/as it landed/iu);
+    expect(box.querySelector('.kb-origin-reset')).toBeNull();
+    expect(within(head).queryByRole('button', { name: 'Reset' })).toBeNull();
+  });
+
+  test('the foot keeps what the moment says of the play and no longer says that nothing done to this post is saved: the plate says it', async () => {
+    const { w, spun } = await spunFromHold();
+    openWith(w, spun);
+    const box = await origin();
+    const plate = await within(box).findByRole('group', { name: /^As it landed/u });
+    await waitFor(() => expect(box.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washed', '0.4'));
+    expect(within(box).queryByText('Nothing you do to this post is saved.')).toBeNull();
+    expect(box.textContent).not.toContain('Nothing you do to this post is saved.');
+    expect(plate).toHaveTextContent('Nothing you do here is saved.');
+    const foot = box.querySelector('.kb-origin-foot')!;
+    expect(box.querySelector('.kb-origin-area')!.contains(foot), 'the foot is outside the content area').toBe(false);
+    expect(foot.querySelector('.kb-moment-list'), 'nothing is said of this play, so no list is drawn').toBeNull();
+  });
+
+  test('the plate has Reset, and pressing it remounts the box\'s effect from the same moment, with focus kept and the moment read once', async () => {
     const { w, spun } = await spunFromHold();
     const read = vi.spyOn(w.fake, 'playMoment');
     openWith(w, spun);
     const box = await origin();
-    const frame = await within(box).findByRole('group', { name: /^As it landed/u });
+    const frame = await framed(box, /^As it landed/u);
     await waitFor(() => expect(frame.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washed', '0.4'));
     const before = frame.querySelector('[data-kb-washy]');
-    const head = box.querySelector('.kb-origin-head-text')!;
-    const reset = within(head as HTMLElement).getByRole('button', { name: 'Reset' });
+    const plate = box.querySelector<HTMLElement>('.kb-moment-plate')!;
+    const reset = within(plate).getByRole('button', { name: 'Reset' });
     await userEvent.click(reset);
     await waitFor(() => expect(frame.querySelector('[data-kb-washy]')).not.toBe(before));
     expect(frame.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washed', '0.4');
-    expect(document.activeElement).toBe(within(head as HTMLElement).getByRole('button', { name: 'Reset' }));
+    expect(document.activeElement).toBe(within(plate).getByRole('button', { name: 'Reset' }));
     expect(within(box).getByRole('status').textContent).toBe('As it landed again.');
     /* A second press is said again, by a no-break space on the end. */
-    await userEvent.click(within(head as HTMLElement).getByRole('button', { name: 'Reset' }));
+    await userEvent.click(within(plate).getByRole('button', { name: 'Reset' }));
     await waitFor(() => expect(within(box).getByRole('status').textContent).toBe('As it landed again. '));
     expect(read).not.toHaveBeenCalled();
   });
 
-  test('what the moment says under its post stands in a foot of the box, outside the content area, and ends "Nothing you do to this post is saved."', async () => {
+  test('what the moment says of the post stands in a foot of the box, outside the content area, and never ends "Nothing you do to this post is saved."', async () => {
     const { w, spun } = await spunFromHold();
+    /* The page carries the box's moment; one that did not record what else was on the post has that to say. */
+    const page = w.fake.threadPage.bind(w.fake);
+    vi.spyOn(w.fake, 'threadPage').mockImplementation(async (...args) => {
+      const got = await page(...args);
+      return got && got.origin && got.origin.moment ? { ...got, origin: { ...got.origin, moment: { ...got.origin.moment, recorded: false } } } : got;
+    });
     openWith(w, spun);
     const box = await origin();
-    const frame = await within(box).findByRole('group', { name: /^As it landed/u });
-    await waitFor(() => expect(frame.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washed', '0.4'));
-    const list = await within(box).findByText('Nothing you do to this post is saved.');
+    await framed(box, /^As it landed/u);
+    const list = await within(box).findByText("What else was on the post then wasn't recorded.");
     expect(box.querySelector('.kb-origin-area')!.contains(list), 'the list is not inside the content area').toBe(false);
     expect(list.closest('.kb-origin-foot'), 'the list stands in the box\'s foot').not.toBeNull();
     expect(list.closest('.kb-origin')).toBe(box);
-    expect([...box.children].map((c) => c.className)).toEqual(['kb-origin-head', 'kb-origin-row']);
+    expect(box.textContent).not.toContain('Nothing you do to this post is saved.');
+    expect([...box.children].map((c) => c.className)).toEqual(['kb-moment-plate-slot', 'kb-origin-head', 'kb-origin-row']);
     expect([...box.querySelector('.kb-origin-row')!.children].map((c) => c.className)).toEqual(['kb-origin-area', 'kb-origin-foot']);
   });
 
@@ -1002,7 +1058,7 @@ describe('the ORIGIN box of a play-spun thread', () => {
     const { w, wash, spun } = await spunFromHold();
     const read = vi.spyOn(w.fake, 'playMoment');
     openWith(w, spun);
-    const frame = await within(await origin()).findByRole('group', { name: /^As it landed/u });
+    const frame = await framed(await origin(), /^As it landed/u);
     await waitFor(() => expect(frame.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washed', '0.4'));
     await w.fake.saveEffect(wash, w.pipe, { washed: 1 });
     w.fake.seed.effect(w.thread, wash);
@@ -1048,15 +1104,15 @@ describe('the ORIGIN box of a play-spun thread', () => {
     await userEvent.click(await within(box).findByRole('button', { name: /^Stick Around, 1 play/u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
     await userEvent.click(within(lens).getByRole('button', { name: 'As it landed' }));
-    const frame = await within(box).findByRole('group', { name: /^As it landed/u });
+    const frame = await framed(box, /^As it landed/u);
     await waitFor(() => expect(frame.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washed', '0.4'));
     expect(frame.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washy', 'moment');
     /* The moment is drawn in the box's content area, and only one Whoops! is drawn there: the live one is replaced, not covered. */
     expect(frame.closest('[data-kb-content-area]')).toBe(box.querySelector('.kb-origin-area'));
     expect(box.querySelectorAll('[data-kb-washy]')).toHaveLength(1);
-    /* Its tag stands at the top of the moment, in its flow: the box's area is no post's body, and the date bar of the post the box stands in is not its bar. */
-    expect(frame.querySelector('.kb-moment-tag')).not.toHaveAttribute('data-kb-hung');
-    await userEvent.click(within(frame).getByRole('button', { name: 'Back to now' }));
+    /* Its plate stands above the box's head, in the box's own slot: no tag hangs on the post's date bar or stands in the moment's flow. */
+    expect(frame.querySelector('.kb-moment-tag')).toBeNull();
+    await userEvent.click(within(box).getByRole('button', { name: 'Back to now' }));
     await waitFor(() => expect(within(box).queryByRole('group', { name: /^As it landed/u })).toBeNull());
     expect(box.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washed', '1');
   });
@@ -1132,7 +1188,7 @@ describe('the ORIGIN box arrives with the page', () => {
     const spies = spyOnBoxReads(w.fake);
     openWith(w, spun);
     const box = await origin();
-    const frame = await within(box).findByRole('group', { name: /^As it (landed|was spun)/u });
+    const frame = await framed(box, /^As it (landed|was spun)/u);
     expect(await within(frame).findByText('zed words')).toBeInTheDocument();
     await settle();
     expect(readsMade(spies)).toEqual([]);
@@ -1144,7 +1200,7 @@ describe('the ORIGIN box arrives with the page', () => {
     const spun = await spinFrom(w, play, 'About that hold');
     const spies = spyOnBoxReads(w.fake);
     openWith(w, spun);
-    const frame = await within(await origin()).findByRole('group', { name: /^As it landed/u });
+    const frame = await framed(await origin(), /^As it landed/u);
     expect(await within(frame).findByText('post 2')).toBeInTheDocument();
     await settle();
     expect(readsMade(spies)).toEqual([]);
@@ -1274,38 +1330,33 @@ describe('after a spin', () => {
     expect(box).toHaveAttribute('tabindex', '-1');
   });
 
-  test('a spin whose answer was lost and did happen is found: the player goes to it, and nothing is spun twice', async () => {
+  const lostSpin = async (went: boolean, title: string) => {
     const w = threadWorld(3);
     const spun = vi.spyOn(w.fake, 'spin');
     openThread(w);
     const article = await screen.findByRole('article', { name: /^Post 2 /u });
     await userEvent.click(spinLink(article));
     const form = within(article).getByRole('form', { name: 'Spin a thread from post 2' });
-    await userEvent.type(within(form).getByLabelText('Thread title'), 'Lost but made');
-    w.fake.seed.loseNextAnswer(true);
+    await userEvent.type(within(form).getByLabelText('Thread title'), title);
+    w.fake.seed.loseNextAnswer(went);
+    await waitFor(() => expect(within(form).getByRole('button', { name: 'Spin thread' })).toBeEnabled());
+    await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
+    await waitFor(() => expect(form).toHaveTextContent("No answer came back. Your thread is kept. Spinning it again is safe: it won't make two threads."));
+    expect(within(form).queryByRole('alert')).toBeNull();
+    expect(within(form).getByLabelText('Thread title')).toHaveValue(title);
+    expect(window.location.pathname).toBe(`/t/${w.thread}`);
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
     await waitFor(() => expect(window.location.pathname).not.toBe(`/t/${w.thread}`));
-    expect(spun).toHaveBeenCalledTimes(1);
-    expect((await w.fake.spunFrom(w.ids[1]!)).map((t) => t.title)).toEqual(['Lost but made']);
+    expect((await w.fake.spunFrom(w.ids[1]!)).map((t) => t.title)).toEqual([title]);
+    return spun;
+  };
+
+  test('a spin whose answer was lost and did happen is found by the next press: the player goes to it, and nothing is spun twice', async () => {
+    expect(await lostSpin(true, 'Lost but made')).toHaveBeenCalledTimes(1);
   });
 
-  test('a spin that did not happen keeps the form and asks to spin again anyway', async () => {
-    const w = threadWorld(3);
-    const spun = vi.spyOn(w.fake, 'spin');
-    openThread(w);
-    const article = await screen.findByRole('article', { name: /^Post 2 /u });
-    await userEvent.click(spinLink(article));
-    const form = within(article).getByRole('form', { name: 'Spin a thread from post 2' });
-    await userEvent.type(within(form).getByLabelText('Thread title'), 'Not made');
-    w.fake.seed.loseNextAnswer(false);
-    await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('look before you try again');
-    expect(within(form).getByLabelText('Thread title')).toHaveValue('Not made');
-    expect(window.location.pathname).toBe(`/t/${w.thread}`);
-    await userEvent.click(within(form).getByRole('button', { name: 'Spin again anyway' }));
-    await waitFor(() => expect(window.location.pathname).not.toBe(`/t/${w.thread}`));
-    expect(spun).toHaveBeenCalledTimes(2);
-    expect(await w.fake.spunFrom(w.ids[1]!)).toHaveLength(1);
+  test('a spin that did not happen keeps the form, and the next press spins it', async () => {
+    expect(await lostSpin(false, 'Not made')).toHaveBeenCalledTimes(2);
   });
 
   test('the form keeps an empty status region mounted, filled when the character is swapped', async () => {
@@ -1453,10 +1504,10 @@ describe('a thread spun from a card on a character', () => {
     const thread = await spun(w, w.pressed);
     open(w, thread);
     const box = await origin();
-    const frame = await within(box).findByRole('group', { name: /^As it was spun/u });
+    const frame = await framed(box, /^As it was spun/u);
     expect(await within(frame).findByText('pressed words')).toBeInTheDocument();
     await waitFor(() => expect(frame.querySelector('[data-kb-glint]')).toHaveAttribute('data-kb-glint', 'moment'));
-    expect(headText(box)).toMatch(/^ORIGIN · Spun from Glint on Zed, at #2 in Why are my posts shiny · as it was spun · ResetCast from #1 in Kart tier list/u);
+    expect(headText(box)).toMatch(/^ORIGIN · Spun from Glint on Zed, at #2 in Why are my posts shinyCast from #1 in Kart tier list/u);
     expect(within(box).getAllByRole('link', { name: 'Zed' }).map((a) => a.getAttribute('href'))).toEqual([`/c/${w.zed}`, `/c/${w.zed}`]);
     expect(within(box).getByRole('link', { name: '#2 in Why are my posts shiny' })).toHaveAttribute('href', href(w.shiny.thread, 2));
     expect(within(box).getByRole('link', { name: '#1 in Kart tier list' })).toHaveAttribute('href', href(w.cast.thread, 1));
@@ -1472,13 +1523,51 @@ describe('a thread spun from a card on a character', () => {
     expect(within(box).getByRole('status')).not.toHaveTextContent('As it was spun');
   });
 
+  test('the plate says "As it was spun" for the pressed post and "As it landed" for the cast-from post, with Reset; the head says neither and the box has no edge and no list of its own where there is nothing to say', async () => {
+    const w = world();
+    const first = await spun(w, w.pressed);
+    open(w, first);
+    let box = await origin();
+    let plate = await within(box).findByRole('group', { name: /^As it was spun/u });
+    expect(plate).toHaveClass('kb-moment-plate');
+    expect(box.firstElementChild).toContainElement(plate);
+    expect(within(plate).getByRole('button', { name: 'Reset' })).toBeInTheDocument();
+    expect(within(plate).queryByRole('button', { name: 'Back to now' })).toBeNull();
+    expect(headText(box)).toMatch(/^ORIGIN · Spun from Glint on Zed, at #2 in Why are my posts shiny(Cast from #1 in Kart tier list)?$/u);
+    expect(box.querySelector('.kb-origin-reset')).toBeNull();
+    expect(box).not.toHaveAttribute('data-kb-moment');
+    expect(box.querySelector('.kb-moment-edge')).toBeNull();
+    expect(box.querySelector('.kb-origin-foot .kb-moment-list'), 'nothing to say of the play, so no list').toBeNull();
+    cleanup();
+    const second = await spun(w, undefined, 'Not pressed');
+    open(w, second);
+    box = await origin();
+    plate = await within(box).findByRole('group', { name: /^As it landed/u });
+    expect(plate).toHaveClass('kb-moment-plate');
+    expect(headText(box)).toBe('ORIGIN · Spun from Glint on Zed, cast from #1 in Kart tier list');
+    expect(box.querySelector('.kb-origin-reset')).toBeNull();
+  });
+
+  test('a play from before the snapshot says in the foot what was not recorded, and not that nothing done to this post is saved', async () => {
+    const w = world();
+    const old = w.fake.seed.reach(w.spritey, 'character', w.zed, 'glint', { post: w.cast.act, ends: Date.now() + 86_400_000, unrecorded: true });
+    const made = await w.fake.spin(old, w.pipe, 'Spun from an old one', 'about it');
+    if (!made.ok) throw new Error(made.error);
+    open(w, made.value.thread.id);
+    const box = await origin();
+    await within(box).findByRole('group', { name: /^As it landed/u });
+    const foot = box.querySelector<HTMLElement>('.kb-origin-foot')!;
+    await waitFor(() => expect(foot).toHaveTextContent("What else was on the post then wasn't recorded."));
+    expect(box.textContent).not.toContain('Nothing you do to this post is saved.');
+  });
+
   test('an edit made to the pressed post afterwards leaves the box as it was', async () => {
     const w = world();
     const thread = await spun(w, w.pressed);
     const edited = await w.fake.edit(w.pressed, w.zed, 'Changed words.');
     expect(edited.ok).toBe(true);
     open(w, thread);
-    const frame = await within(await origin()).findByRole('group', { name: /^As it was spun/u });
+    const frame = await framed(await origin(), /^As it was spun/u);
     expect(await within(frame).findByText('pressed words')).toBeInTheDocument();
     expect(within(frame).queryByText('Changed words.')).toBeNull();
   });
@@ -1504,10 +1593,10 @@ describe('a thread spun from a card on a character', () => {
     const thread = await spun(w, undefined);
     open(w, thread);
     const box = await origin();
-    const frame = await within(box).findByRole('group', { name: /^As it landed/u });
+    const frame = await framed(box, /^As it landed/u);
     expect(await within(frame).findByText('cast-from words')).toBeInTheDocument();
     await waitFor(() => expect(frame.querySelector('[data-kb-glint]')).toHaveAttribute('data-kb-glint', 'moment'));
-    expect(headText(box)).toMatch(/^ORIGIN · Spun from Glint on Zed, cast from #1 in Kart tier list · as it landed · Reset$/u);
+    expect(headText(box)).toMatch(/^ORIGIN · Spun from Glint on Zed, cast from #1 in Kart tier list$/u);
     expect(within(box).queryByText(/Cast from/u)).toBeNull();
     expect(within(box).queryByText(/as it was spun/u)).toBeNull();
   });
@@ -1519,7 +1608,7 @@ describe('a thread spun from a card on a character', () => {
     if (!made.ok) throw new Error(made.error);
     open(w, made.value.thread.id);
     const box = await origin();
-    const frame = await within(box).findByRole('group', { name: /^As it landed/u });
+    const frame = await framed(box, /^As it landed/u);
     expect(await within(frame).findByText('cast-from words')).toBeInTheDocument();
     /* What the moment says under its post stands in the box's foot, outside the frame. */
     await waitFor(() => expect(box.querySelector('.kb-origin-foot')).toHaveTextContent(/wasn.t recorded/u));
@@ -1552,7 +1641,7 @@ describe('a thread spun from a card on a character', () => {
     open(w, made[0]!.id);
     const box = await origin();
     await within(box).findByRole('group', { name: /^As it landed/u });
-    expect(headText(box)).toMatch(/cast from #1 in Kart tier list · as it landed · Reset$/u);
+    expect(headText(box)).toMatch(/cast from #1 in Kart tier list$/u);
   });
 
   test('any other refusal of a spin pressed on a post is shown as it was, and the next press still sends the post', async () => {
@@ -1581,7 +1670,8 @@ describe('a thread spun from a card on a character', () => {
     open(w, thread);
     const box = await origin();
     await within(box).findByRole('group', { name: /^As it landed/u });
-    expect(headText(box)).toMatch(/ · as it landed · Reset$/u);
+    expect(headText(box)).toMatch(/ · Spun from Glint on Zed, at #\d+ in .*$/u);
+    expect(headText(box)).not.toMatch(/as it landed|Reset/u);
     expect(within(box).queryByText(/Cast from/u)).toBeNull();
     expect(within(box).queryByRole('group', { name: /^As it was spun/u })).toBeNull();
     /* The moment the page carried is kept under the play's key: no read. */
@@ -1593,7 +1683,7 @@ describe('a thread spun from a card on a character', () => {
     const thread = await spun(w, w.pressed);
     const spies = spyOnBoxReads(w.fake);
     open(w, thread);
-    const frame = await within(await origin()).findByRole('group', { name: /^As it was spun/u });
+    const frame = await framed(await origin(), /^As it was spun/u);
     expect(await within(frame).findByText('pressed words')).toBeInTheDocument();
     await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
     expect(readsMade(spies)).toEqual([]);
@@ -2223,6 +2313,19 @@ describe('the ORIGIN box draws the post\'s row', () => {
     await waitFor(() => expect(box.querySelector('.kb-fold-bar')).not.toBeNull());
     expect(row(box)).toHaveAttribute('hidden');
   });
+  test('a box spun from a play on a character, whose moment holds a fold, names that character in the bar and not who played the card', async () => {
+    const w = threadWorld(3);
+    const theirs = w.fake.seed.post(w.thread, w.zed, 'Zed was here.');
+    w.fake.seed.card(w.spritey, theirs, 'folder', { message: 'fold' });
+    w.fake.clock.advance(60_000);
+    const shine = w.fake.seed.reach(w.spritey, 'character', w.zed, 'hold', { post: theirs, ends: w.fake.clock.now() + 86_400_000, message: 'Shine.' });
+    const spun = await spinFrom(w, shine, 'About that shine');
+    openRow(w, spun);
+    const box = await origin();
+    const named = (await w.fake.characters([w.zed]))[0]!.name;
+    expect(await within(box).findByRole('button', { name: new RegExp(`^Show post #\\d+ by ${named}`, 'u') })).toBeInTheDocument();
+  });
+
   /* A live box opened to As it landed from its marks: the moment's plays make the box's row (Post.tsx does the same in a thread). */
   const landedLive = async (w: ReturnType<typeof threadWorld>, first: string) => {
     const played = w.fake.seed.card(w.spritey, w.ids[1]!, first, { message: 'first' });
@@ -2250,6 +2353,39 @@ describe('the ORIGIN box draws the post\'s row', () => {
     await userEvent.click(within(box).getByRole('button', { name: 'Back to now' }));
     await waitFor(() => expect(within(box).queryByTestId('cover'), 'the curtain ended live').toBeNull());
     expect(within(box).queryByRole('group', { name: /^As it landed/u })).toBeNull();
+  });
+
+  test('a live box opened to As it landed wears the plate above its head with Reset, the way back and the note, an edge, and the mark; Back to now takes them all off', async () => {
+    const w = threadWorld(3);
+    const { box } = await landedLive(w, 'folder');
+    const plate = await within(box).findByRole('group', { name: /^As it landed/u, hidden: true });
+    expect(plate).toHaveClass('kb-moment-plate');
+    expect(box.firstElementChild).toHaveClass('kb-moment-plate-slot');
+    expect(box.firstElementChild).toContainElement(plate);
+    expect(row(box)!.contains(plate), 'the plate is outside the row').toBe(false);
+    for (const name of ['Reset', 'Back to now']) expect(within(plate).getByRole('button', { name })).toBeInTheDocument();
+    expect(plate).toHaveTextContent('Nothing you do here is saved.');
+    expect(box).toHaveAttribute('data-kb-moment', 'moment');
+    expect(box.querySelectorAll(':scope > .kb-moment-edge')).toHaveLength(1);
+    expect(box.querySelector('.kb-moment-tag, .kb-moment-ring')).toBeNull();
+    /* Not the content: the head is the live box's, and the foot is drawn only for a box whose content the moment is. */
+    expect(box.querySelector('.kb-origin-foot')).toBeNull();
+    await userEvent.click(within(plate).getByRole('button', { name: 'Back to now' }));
+    await waitFor(() => expect(box.querySelector('.kb-moment-plate')).toBeNull());
+    expect(box).not.toHaveAttribute('data-kb-moment');
+  });
+
+  test('under the moment\'s shut curtain the plate\'s Back to now is not inert, and ends the moment', async () => {
+    const w = threadWorld(3);
+    const { box } = await landedLive(w, 'curtain');
+    await waitFor(() => expect(within(box).queryByTestId('cover')).not.toBeNull());
+    const back = within(box).getByRole('button', { name: 'Back to now' });
+    expect(back.closest('.kb-moment-plate')).not.toBeNull();
+    expect(back.closest('[inert]'), 'no ancestor is inert').toBeNull();
+    expect(row(box)!.contains(back)).toBe(false);
+    await userEvent.click(back);
+    await waitFor(() => expect(box.querySelector('.kb-moment-plate')).toBeNull());
+    expect(within(box).queryByTestId('cover')).toBeNull();
   });
 
   test('Esc returns the live row with no cover', async () => {

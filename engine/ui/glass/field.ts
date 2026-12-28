@@ -37,7 +37,7 @@ export const GRACE_MS = 5000;
 
 /**
  * Dispatched on `window` by a surface that has moved itself (an overlay, placed by its anchor), so the
- * windows it holds, and the calm regions on them, measure their place again: a placement is made after its children mount.
+ * windows it holds, the calm regions on them, and a tip's ring round something in it measure their place again: a placement is made after its children mount.
  */
 export const FIELD_PLACED = 'kb-field-placed';
 

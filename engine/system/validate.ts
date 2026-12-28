@@ -139,6 +139,14 @@ export type Cut =
   | { readonly ok: true; readonly text: string; readonly trims: readonly Trim[] }
   | { readonly ok: false; readonly predicate: string };
 
+/** How an `'onward'` answer joins the words before it, from the white space it opened with. */
+function joint(text: string): string {
+  const lead = text.slice(0, text.length - text.trimStart().length);
+  const newlines = lead.split('\n').length - 1;
+  if (newlines > 0) return newlines === 1 ? '\n' : '\n\n';
+  return lead === '' ? '' : ' ';
+}
+
 /**
  * Cuts at the first stop sequence or newline, whichever comes first, trims space, caps at `most`; only nothing is rejected.
  *
@@ -146,9 +154,13 @@ export type Cut =
  * looked for in the answer as it came, so one that opens the answer cuts it to nothing; runs of more than two
  * newlines collapse to two; the end is trimmed; and of the leading whitespace one space is kept when the answer
  * began with a space (the continuation of "i think" needs it), never a newline.
+ *
+ * `'onward'` (a text whose next piece goes straight on from the words before it) is `'many'` but for what it keeps of the leading white space,
+ * which is how the piece joins on: a paragraph break where it held two newlines or more, one newline where it held one, one space where it held
+ * none, and nothing where there was none. What is kept counts toward the cap.
  */
-export function cutCompletion(text: string, stop: readonly string[], most: number, lines: 'one' | 'many' = 'one', pattern?: RegExp): Cut {
-  const many = lines === 'many';
+export function cutCompletion(text: string, stop: readonly string[], most: number, lines: 'one' | 'many' | 'onward' = 'one', pattern?: RegExp): Cut {
+  const many = lines !== 'one';
   // A raw completion often begins with a newline; leading whitespace is dropped before looking for the cut.
   const body = many ? text : text.trimStart();
   let end = body.length;
@@ -164,8 +176,9 @@ export function cutCompletion(text: string, stop: readonly string[], most: numbe
   }
   let cut = many ? body.slice(0, end).replace(/(?:[ \t\r]*\n){3,}/g, '\n\n').trim() : body.slice(0, end).trim();
   if (cut === '') return { ok: false, predicate: 'nonEmpty' };
-  // The one leading space a continuation keeps is part of the text the cap counts.
-  if (many && text.startsWith(' ')) cut = ` ${cut}`;
+  // What a continuation keeps of its start is part of the text the cap counts.
+  if (lines === 'onward') cut = `${joint(text)}${cut}`;
+  else if (many && text.startsWith(' ')) cut = ` ${cut}`;
   const trims: Trim[] = [];
   if (cut.length > most) {
     const before = cut.length;

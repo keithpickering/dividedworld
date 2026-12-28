@@ -18,6 +18,8 @@ type E2eWindow = typeof globalThis & { readonly __kbFake: Fake; readonly __kbDem
 const THREAD = 'Who keeps reacting with a thumbs up?';
 const POST = 2;
 const LIMIT = 40;
+/** Longer than the Graffiti effect's save debounce, WASH_AFTER_MS (1500 ms, instances/divided-world/cards/graffiti/Effect.tsx): a wall unchanged this long has no save still waiting. */
+const WASH_SETTLED_MS = 2000;
 
 /** The box the seeded strokes are drawn in, in ems (a body three times as wide as it is tall, at the board's 15px), as the stage and the wall stories draw. */
 const BOX = { w: 60, h: 20 } as const;
@@ -163,16 +165,18 @@ test.describe('on a wide screen', () => {
     await expect(wallInk(page)).toBeVisible();
     await expect.poll(() => inked(page)).toBeGreaterThan(500);
     expect(await meter(page)).toBe(drawn);
-    /* A wall takes a Draw tile for any character at the body's top right (a card's own tile, never over the words' left). */
+    /* A wall takes a Draw tile for any character, at the right of the body's foot, off the words (issue #2461; e2e/graffiti-tile.spec.ts holds the place at every size). */
     const tile = await post(page).getByRole('button', { name: 'Draw' }).boundingBox();
     const body = (await post(page).locator('.kb-act-main').boundingBox())!;
     expect(tile).not.toBeNull();
-    expect(tile!.y).toBeGreaterThanOrEqual(body.y - 1);
-    expect(tile!.y, 'the tile sits 8px under the top of the body, not in its flow below the words').toBeLessThan(body.y + 20);
+    expect(tile!.y + tile!.height).toBeLessThanOrEqual(body.y + body.height);
+    expect(tile!.y + tile!.height, 'the tile stands at the foot of the body').toBeGreaterThan(body.y + body.height - 20);
     expect(tile!.x + tile!.width, 'and inside its right edge').toBeLessThanOrEqual(body.x + body.width + 1);
   });
 
   test('a second character draws through the Draw tile, the author washes, and the meter falls for both masks', async ({ page }) => {
+    /* The 6 s hold, a 15 s poll for the fall and a 15 s poll for the settle can pass the default 30 s: leave room so a failure shows the poll's own message. */
+    test.setTimeout(75_000);
     await world(page, SMALL);
     await openThread(page);
     await expect.poll(() => inked(page)).toBeGreaterThan(500);
@@ -195,6 +199,16 @@ test.describe('on a wide screen', () => {
     /* The author washes: held on the Lens's Wash (Space), the wall is swept and saved for everyone. */
     await hold(page, 'Wash', 6000);
     await expect.poll(() => meter(page), { timeout: 15_000 }).toBeLessThan(both);
+    /* The first reading below the wall may be mid-fall: the sweep saves in batches and the rest waits Effect.tsx's WASH_AFTER_MS (1.5 s) after each answer (issue #2050). The wall has settled when the fake's saved wall (its covered cells and its live Acts, since a batch can thin coats without uncovering a cell) has not changed for longer than that debounce; two readings a shorter beat apart could both read a plateau. */
+    let last = '';
+    let since = Date.now();
+    await expect
+      .poll(async () => {
+        const now = JSON.stringify(await page.evaluate(async () => { const w = globalThis as E2eWindow; const s = (await w.__kbFake.surfaceActs(await w.__kbWall!))!; return [s.covered, s.acts.map((a) => a.id)]; }));
+        if (now !== last) { last = now; since = Date.now(); }
+        return Date.now() - since > WASH_SETTLED_MS;
+      }, { timeout: 15_000, intervals: [250] })
+      .toBe(true);
     const washed = await meter(page);
     /* The fall is the other mask's too: the wall is one, not each mask's own. */
     await swap(page, 'Mrs. Hooligan');
@@ -404,6 +418,8 @@ async function arm(page: Page): Promise<void> {
   const hand = page.getByRole('dialog', { name: 'Your hand' });
   if (!(await hand.isVisible())) await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
   await armCard(page, /^Graffiti, /);
+  /* The peek stands where the arming press landed, and under the pointer its tag reads "Put it back" (Hud.tsx); the pointer leaves it, so the tag reads what is armed. */
+  await page.mouse.move(1, 1);
 }
 
 async function playingFlow(page: Page): Promise<void> {
@@ -681,16 +697,18 @@ for (const [where, viewport] of [['wide', { width: 1280, height: 800 }], ['on a 
     const { defaultBrowserType: _browser, ...pixel } = devices['Pixel 7'];
     test.use(viewport ? { viewport, reducedMotion: 'no-preference' } : { ...pixel, reducedMotion: 'no-preference' });
     /*
-     * Wide, the body's top goes at 60% of the window: low enough that the dock (351px over an 800px window) covers the body, and high enough
-     * that the Draw tile at the body's top right is clear of the HUD. Lower, the HUD covers the tile, so the click's own scroll to reach it
-     * would be the post's first move. (Until post bodies kept their min-height, the page was too short to put the post that low at all.)
+     * Wide, the body's top goes at 60% of the window: low enough that the dock (351px over an 800px window) covers the body. (Until post bodies kept their
+     * min-height, the page was too short to put the post that low at all.) The Draw tile is at the body's foot, so for it the body goes higher: low enough that the
+     * dock covers its foot, and high enough that the tile is clear of the HUD. Lower, the HUD covers the tile, so the click's own scroll to reach it would be the
+     * post's first move.
      */
     const share = viewport ? 0.6 : 0.7;
+    const tileShare = viewport ? 0.25 : 0.35;
     test('pressing the ghost on a post low in the window', async ({ page }) => {
       await expectJump(page, share, false, 'ghost');
     });
     test('the Draw tile on a wall', async ({ page }) => {
-      await expectJump(page, share, true, 'Draw tile');
+      await expectJump(page, tileShare, true, 'Draw tile');
     });
   });
 }
@@ -814,4 +832,145 @@ test.describe('a crafted frame, wide', () => {
     expect(answer.drawn).toMatchObject({ ok: false, error: 'That tag is drawn bigger than this post. Reload it and tag again.' });
     expect(answer.same).toBe(true);
   });
+});
+
+/** One frame of the page: whether a drawing is going on, whether the spray can is in sight, and the solid px on the wall. */
+type SprayFrame = { readonly on: boolean; readonly can: boolean; readonly solid: number };
+type SprayWindow = E2eWindow & { __kbFrames?: SprayFrame[] };
+
+/*
+ * A drawing that arrives is sprayed on (docs/plans/2026-12-23-graffiti-spray-on-design.md), with motion on, so the canvas is read as it goes. The can's sound takes as long as the drawing
+ * does; here the canvas is what is read.
+ */
+test.describe('a drawing that arrives', () => {
+  test.use({ viewport: { width: 1280, height: 1100 }, reducedMotion: 'no-preference' });
+
+  test('another player\'s drawing is part way on, then whole, and a scrub of it holds', async ({ page }) => {
+    await world(page, SMALL);
+    await openThread(page);
+    await wallInk(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    /* The effect puts a drawing up whole while its observer's last word is that the wall is off the screen, and on a slow browser the drawing could land before the frame that reports this scroll.
+       This observer is newer than the effect's, so once it answers the effect's has. */
+    await post(page).locator('.kb-graffiti-frame').evaluate((el) => new Promise<void>((resolve) => {
+      const watch = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { watch.disconnect(); resolve(); } });
+      watch.observe(el);
+    }));
+    await expect.poll(() => inked(page, SOLID)).toBeGreaterThan(100);
+    const before = await inked(page, SOLID);
+    /* The page is read every frame from here on, the can too: a look from outside could come after a drawing that is on in under a second (issue #2546). */
+    await page.evaluate(([n, min]) => {
+      const w = globalThis as SprayWindow;
+      w.__kbFrames = [];
+      const read = () => {
+        const root = document.querySelector<HTMLElement>(`#post-${n} .kb-graffiti`)!;
+        const c = document.querySelector<HTMLCanvasElement>(`#post-${n} .kb-graffiti-ink`)!;
+        const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        let solid = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i]! > min!) solid++;
+        const can = document.querySelector<HTMLElement>('[data-kb-spray-can]');
+        const at = can?.getBoundingClientRect();
+        w.__kbFrames!.push({ on: Boolean(root.dataset.kbSpraying), can: at !== undefined && at.width > 0 && at.height > 0 && getComputedStyle(can!).visibility === 'visible', solid });
+        if (w.__kbFrames!.length < 600) requestAnimationFrame(read);
+      };
+      requestAnimationFrame(read);
+    }, [POST, SOLID] as const);
+    await page.evaluate(async (box) => {
+      const w = globalThis as E2eWindow;
+      const fake = w.__kbFake, v = w.__kbDemo;
+      const rows = [0.25, 0.6].map((y) => ({ can: 'cyan', cap: 'fat', points: [[(0.1 - 0.5) * box.w, (y - 0.5) * box.h], [(0.9 - 0.5) * box.w, (y - 0.5) * box.h]] }));
+      fake.signInAs(v.other);
+      const drawing = fake.draw(await w.__kbWall!, v.characters.spritey, { box, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: rows }] });
+      fake.signInAs(v.me);
+      const drawn = await drawing;
+      if (!drawn.ok) throw new Error(drawn.error);
+    }, BOX);
+    const recorded = () => page.evaluate(() => (globalThis as SprayWindow).__kbFrames!);
+    await expect.poll(async () => {
+      const seen = await recorded();
+      const start = seen.findIndex((f) => f.on);
+      return start < 0 ? 'not started' : seen.slice(start).some((f) => !f.on) ? 'done' : 'going on';
+    }, { message: 'the drawing goes on, then is done' }).toBe('done');
+    await expect(post(page).locator('.kb-graffiti')).not.toHaveAttribute('data-kb-spraying');
+    await expect(page.locator('[data-kb-spray-can]')).toHaveCount(0);
+    const whole = await inked(page, SOLID);
+    const width = () => wallInk(page).evaluate((c) => (c as HTMLCanvasElement).width);
+    const wide = await width();
+    const frames = await recorded();
+    const going = frames.filter((f) => f.on);
+    const partWay = going.filter((f) => f.solid > before * 1.05 && f.solid < whole * 0.9);
+    expect(partWay.length, `part way on: ${before} before, ${whole} whole, ${going.map((f) => f.solid).join(' ')}`).toBeGreaterThan(0);
+    expect(partWay.some((f) => f.can), 'the spray can is in sight while the drawing is part way on').toBe(true);
+    /* It only ever goes on: never whole before it starts, never losing paint. */
+    const all = frames.map((f) => f.solid);
+    expect(all.filter((s, i) => i > 0 && s < all[i - 1]! - 20)).toEqual([]);
+    /* A scrub of it holds: the paint stays thinned. */
+    await hold(page, 'Hold to scrub', 6000);
+    /* The Lens narrows the post while it is open, and a narrower wall has fewer px of the same paint. The wall is drawn at its full width again only once the page has reported the
+       change of size, a frame or more after the Lens has gone, so the paint is counted from then on, at the width `whole` was counted at (issue #2639). */
+    await expect.poll(width, { message: 'the wall is as wide as before the Lens opened' }).toBe(wide);
+    await expect.poll(() => inked(page, SOLID)).toBeLessThan(whole * 0.9);
+    const scrubbed = await inked(page, SOLID);
+    await page.waitForTimeout(2000);
+    expect(await inked(page, SOLID)).toBeLessThanOrEqual(scrubbed);
+  });
+});
+
+/*
+ * A tag wider than the post is shrunk to fit it, and the sponge with it, so a wash takes the same paint on every screen and by the server's count (issue #2639): before, a tag washed clean
+ * on a phone was still there for a wide screen, and still counted.
+ */
+test.describe('a tag washed clean on a phone', () => {
+  test.use({ viewport: { width: 390, height: 1000 }, reducedMotion: 'reduce' });
+
+  test('is clean on a desktop, and no longer counts', async ({ page }) => {
+    test.setTimeout(60_000);
+    const counted = () => page.evaluate(async () => { const w = globalThis as E2eWindow; return (await w.__kbFake.surfaceActs(await w.__kbWall!))!.covered; });
+    await world(page, SMALL);
+    await openThread(page);
+    await wallInk(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await expect.poll(() => inked(page)).toBeGreaterThan(1000);
+    const before = await inked(page), cells = await counted();
+    expect(cells).toBeGreaterThan(500);
+    await post(page).locator('.kb-mark[data-kb-card="graffiti"]:not(.kb-ghost-mark)').click();
+    const lens = page.getByRole('dialog', { name: 'Cards on this post' });
+    await lens.getByRole('button', { name: 'Wash', exact: true }).focus();
+    await page.keyboard.down('Space');
+    await expect.poll(() => inked(page), { timeout: 30_000, message: 'the phone\'s wall is clean' }).toBeLessThan(before * 0.02);
+    /* What is left past here is under a cell of the phone's paint: the sweep is given time to take it, and stops by itself. */
+    await page.waitForTimeout(2000);
+    await page.keyboard.up('Space');
+    await page.keyboard.press('Escape');
+    await expect(lens).toBeHidden();
+    await expect.poll(counted, { message: 'the cells counted once the wash is saved' }).toBeLessThan(cells * 0.01);
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    /* Counted once the wall is drawn at the wide post's width, not on the phone's canvas (a wall with no paint may have none). */
+    await expect.poll(() => wallInk(page).evaluateAll((all) => all.every((el) => (el as HTMLCanvasElement).width > 900)), { message: 'the wall is drawn at the wide post\'s width' }).toBe(true);
+    expect(await inked(page), 'the paint a desktop shows').toBeLessThan(before * 0.05);
+  });
+});
+
+test('while settlement is late, whose note makes the HUD taller, a small phone at 200% text still has room for the drawing tools and a part of the page', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript(() => {
+    let held: Fake | undefined;
+    Object.defineProperty(globalThis, '__kbFake', {
+      configurable: true,
+      get: () => held,
+      set: (fake: Fake) => { held = fake; fake.seed.job('kayfabb-settle', { lastOkAt: new Date(Date.now() - 3 * 86_400_000).toISOString() }); },
+    });
+  });
+  await world(page, SMALL);
+  await openThread(page);
+  await page.getByRole('button', { name: /^Draw/u }).first().click();
+  await expect(dock(page)).toBeVisible();
+  await page.evaluate(() => document.documentElement.setAttribute('data-kb-text-size', '200'));
+  await expect(page.locator('.kb-hud-late')).toBeVisible();
+  const room = () => page.evaluate(() => {
+    const d = document.querySelector('.kb-graffiti-dock')!.getBoundingClientRect();
+    return { tools: Math.round(d.height), page: Math.round(d.top), foot: Math.round(d.bottom - document.querySelector('.kb-hud')!.getBoundingClientRect().top) };
+  });
+  await expect.poll(async () => (await room()).tools, { message: 'two rows of tools at least' }).toBeGreaterThanOrEqual(120);
+  const at = await room();
+  expect(at.page, 'the page shows above the tools').toBeGreaterThanOrEqual(60);
+  expect(Math.abs(at.foot), 'the tools stand on the strip').toBeLessThanOrEqual(1);
 });

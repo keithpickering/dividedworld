@@ -101,6 +101,12 @@
   flex: 1 1 0;
 }
 
+/* The row's marks are drawn into one node that moves between the date row and the bar (fold.tsx `FoldedRow`): neither it nor its place is a box, so the strip's anchor is laid out as their child. */
+.kb-marks-held,
+.kb-marks-place {
+  display: contents;
+}
+
 .kb-fold-marks {
   position: relative;
   z-index: 1;
@@ -226,7 +232,9 @@
 }
 
 /* A post's cover (cover.tsx): the host the engine draws first in the grid, over the whole row, the postbit included. The card's `Cover` fills it; the row under it is `inert`. */
-[data-kb-post-row] > .kb-row-cover {
+/* The next shut cover (`kb-row-under`) stands the same way under the one that is drawn, by its rank's own level, and is `inert`. */
+[data-kb-post-row] > .kb-row-cover,
+[data-kb-post-row] > .kb-row-under {
   /* `.kb-act-grid > *` gives every cell the post's row color; the cover is drawn over the post and must not hide it while its curtain parts. A cover's own pieces hide the post while shut. */
   background: none;
   position: absolute;
@@ -235,7 +243,7 @@
 }
 
 /* What the cover's host draws while its card's Cover loads (cover.tsx): the row's own color over the whole row, so the post stays hidden until the Cover lands. */
-[data-kb-post-row] > .kb-row-cover > .kb-row-cover-wait {
+[data-kb-post-row] > :is(.kb-row-cover, .kb-row-under) > .kb-row-cover-wait {
   position: absolute;
   inset: 0;
   background: var(--kb-post-bg);
@@ -286,4 +294,67 @@
 
 .kb-act-grid:has(> .kb-row-layer) > .kb-act-meta[data-kb-landed] {
   z-index: calc(var(--kb-over-z) + 1);
+}
+
+/*
+ * The two empty elements a rewind's effect draws into (cards/brought.ts). `over` lies over its whole piece, above everything the card draws there, and `line` stands in the piece's own line of words.
+ * Neither takes a pointer, so what is under them is pressed as before. On a bar `over` follows the bar's corners; in a cover's host or a fill's layer it is cut to the row's (--kb-row-clip), also where
+ * the host or layer itself is drawn past the row's edge.
+ */
+.kb-brought-over {
+  position: absolute;
+  inset: 0;
+  z-index: 2147483647;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* A bar's line is read over what is drawn into its `over`: the `over` stands one level down and the line at the top. */
+.kb-fold-bar > .kb-brought-over {
+  z-index: 2147483646;
+}
+
+/* The bar's focus outline lies under what the `over` holds, so it is drawn again over it. */
+.kb-fold-bar:has(.kb-fold-toggle:focus-visible) > .kb-brought-over::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  outline: 2px solid var(--kb-head-focus);
+  outline-offset: -3px;
+}
+
+[data-kb-row-layer] > .kb-brought-over {
+  clip-path: var(--kb-row-clip);
+}
+
+.kb-brought-line {
+  flex: 0 1 auto;
+  min-width: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+}
+
+/*
+ * Where a bar has no room for the name and what its line holds, the name gives way first: its shrink is so much the larger that the line gives up next to nothing while the name has any width. The line's
+ * pixel of slack keeps that next to nothing from being felt by what it holds.
+ */
+.kb-brought-line:not(:empty) {
+  padding-right: 1px;
+}
+
+.kb-fold-bar:has(> .kb-brought-line:not(:empty)) > .kb-fold-name {
+  flex: 0 100000 auto;
+}
+
+/* While nothing is drawn in it, it is no flex item, so the bar's gap is not counted twice around it. */
+.kb-brought-line:empty {
+  position: absolute;
+}
+
+/* A phone's bar with something in its line has its items closer, so the name keeps what width it can and the line its words beside three of the strip's tiles. */
+@media (max-width: 599px) {
+  .kb-fold-bar:has(> .kb-brought-line:not(:empty)) {
+    column-gap: 0.25em;
+  }
 }

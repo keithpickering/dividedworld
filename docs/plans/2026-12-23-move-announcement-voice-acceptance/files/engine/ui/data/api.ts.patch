@@ -1,0 +1,28 @@
+diff --git a/engine/ui/data/api.ts b/engine/ui/data/api.ts
+index c12b7e33..dd390122 100644
+--- a/engine/ui/data/api.ts
++++ b/engine/ui/data/api.ts
+@@ -1090,6 +1090,14 @@ export type Tally = Readonly<Record<string, number>>;
+ 
+ /* ------------------------------------------------------------------- the moves ---- */
+ 
++/** STUB (the move announcement voice, Task 2): what a machine move's slot sells, and its price before and after. */
++export interface MoveSlot {
++  readonly card: string | null;
++  readonly pack: string | null;
++  readonly was: number | null;
++  readonly price: number | null;
++}
++
+ /** A condition on public Acts that ends a move when it is met (engine/system/demands.ts is the catalog of kinds and their plain words). */
+ export interface Demand {
+   readonly kind: string;
+@@ -3231,6 +3239,8 @@ export interface KayfaApi {
+   moveNotice(act: Id): Promise<MoveNotice | null>;
+   /** STUB (the move band, Task 2). */
+   movesNow(acts: readonly Id[]): Promise<readonly MoveNow[]>;
++  /** STUB (the move announcement voice, Task 2). */
++  moveSlots(items: readonly { readonly act: Id | null; readonly slot: Id }[]): Promise<Readonly<Record<Id, MoveSlot>>>;
+   /**
+    * The caller's own character's apologies, newest first (`my_apologies`, 0133): each one's move, state and when it was written, and when the next may be. Another
+    * player's character, or an id that is no one's, reads none. Rejects when it cannot be read.

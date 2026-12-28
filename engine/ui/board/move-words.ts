@@ -13,6 +13,9 @@ import type { BoardName, Demand, DemandProgress, MoveEnd, Office } from '../data
 import type { UiCopy } from '../types.ts';
 import { shortDate } from '../postbit/dates.ts';
 
+/** What a nominated Boss is called where no public name resolves its staff key: a persona that has not debuted stays unnamed. */
+export const UNINTRODUCED = 'a Boss who has not been introduced';
+
 /**
  * The move band's headline for a kind ("Board renamed"): the catalog's title, matched as `moveLabel` matches, and "Move made" for a kind
  * the catalog lacks. The band (`moveCard`) is its one reader; every sentence about a move reads `moveLabel`, which says who moved.

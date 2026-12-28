@@ -1,5 +1,5 @@
 /**
- * The report form and the appeal form (the Mod Bots design, section 9; docs/research/2026-11-06-mod-bots/03-report.png): each one tab of the Lens's glass panel, opened from
+ * The report form and the appeal form (the Mod Bots design, section 9; docs/research/2026-11-06-mod-bots/03-report.png): each the one view of the Lens's glass panel (its name the bar's heading, no tabs), opened from
  * "Report" in a post's foot links and from "Appeal" in a filed visit's tab (Post.tsx, Visit.tsx's `AppealCtx`).
  *
  * The words are the glass's own, plain and true, out of character: who judges, what the verdicts are, what it costs and what comes back. What the Mod says in answer is quoted as
@@ -10,7 +10,7 @@
  * "N reports left today" is asked for that mask alone, in the player's own session, and shown only to them; an appeal goes through the infraction's own character, which the tab
  * offered Appeal to only where it is the HUD's mask.
  */
-import { useContext, useId, useRef, useState, type FormEvent } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Act, Id, MyBan, Visit } from '../data/api.ts';
 import { dayAndTime } from '../characters/format.ts';
@@ -38,8 +38,8 @@ export type LensForm =
   | { readonly kind: typeof REPORT_KIND; readonly post: Id; readonly seq: number }
   | { readonly kind: typeof APPEAL_KIND; readonly infraction: Id; readonly visit: Visit | undefined };
 
-/** The tab's name. */
-export const formTabName = (f: LensForm): string => (f.kind === REPORT_KIND ? `Report post #${f.seq}` : 'Appeal');
+/** The form's name: the heading the panel's bar holds while it is open on the form. */
+export const formName = (f: LensForm): string => (f.kind === REPORT_KIND ? `Report post #${f.seq}` : 'Appeal');
 
 const REASON_MAX = 280;
 const PLEA_MAX = 1000;
@@ -133,7 +133,7 @@ export function ReportForm({ post, seq, ready, onSpin }: { readonly post: Id; re
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const [result, setResult] = useState<{ readonly verdict: string; readonly line: string; readonly refund: { readonly why: string; readonly amount: number } | null; readonly answer: Id | null } | null>(null);
+  const [result, setResult] = useState<{ readonly verdict: string; readonly visit: Id | null; readonly line: string; readonly refund: { readonly why: string; readonly amount: number } | null; readonly answer: Id | null } | null>(null);
   const [left, setLeft] = useState<number | null>(ready.left);
   const judge = ready.judge;
   const ids = useId();
@@ -155,7 +155,7 @@ export function ReportForm({ post, seq, ready, onSpin }: { readonly post: Id; re
     try {
       const a = await api.fileReport(mask.id, post, reason);
       if (!a.ok) { setRefusal(a.error); return; }
-      setResult({ verdict: a.value.verdict ?? 'heard', line: a.value.line, refund: a.value.refund, answer: a.value.answer });
+      setResult({ verdict: a.value.verdict ?? 'heard', visit: a.value.visit, line: a.value.line, refund: a.value.refund, answer: a.value.answer });
       setReason('');
       void player.refresh();
       const again = await Promise.resolve(api.reportsLeft(mask.id)).catch(() => null);
@@ -171,6 +171,8 @@ export function ReportForm({ post, seq, ready, onSpin }: { readonly post: Id; re
     <>Your report was judged a visit, but no visit opened: post #{seq}&apos;s author is hidden right now. Your {auraWords(result.refund.amount)} came back. It still counts toward {mask.name}&apos;s reports today.</>
   ) : result.verdict === 'visit' && result.refund?.why === 'visited' ? (
     <>Your report was judged a visit, but no visit opened: post #{seq} was already visited after a report on that charge. Your {auraWords(result.refund.amount)} came back. It still counts toward {mask.name}&apos;s reports today.</>
+  ) : result.verdict === 'backfire' && result.visit === null ? (
+    <>Your report backfired, but no visit opened. Your {auraWords(price)} is spent.</>
   ) : {
     visit: <>Your report was heard: a visit is on its way to post #{seq}. Your {auraWords(price)} is spent.</>,
     dismissed: <>Your report was heard and dismissed. Your {auraWords(price)} is spent.</>,
@@ -354,6 +356,13 @@ export function BanAppeal({ character, ban, onSpin, glass }: { readonly characte
   }, () => `${character}:${ban?.ban ?? ''}`);
   const rest = useRest(() => (ban ? undefined : prepared.early()));
   const { data: shown, busy, failed, open, cancel } = prepared;
+  /* What was read is this character's ban: the HUD's next mask starts from its own. */
+  useEffect(() => cancel, [character, cancel]);
+  /* The read says the ban's one appeal is used: no form, and the sentence stands where the button was, focused since the button is gone (BarredNote's way). The ban's end is said beside it by the screen. */
+  const appealed = shown?.appealed === true;
+  const said = useRef<HTMLSpanElement>(null);
+  useEffect(() => { if (appealed) said.current?.focus(); }, [appealed]);
+  if (appealed) return <span ref={said} tabIndex={-1}>This ban has been appealed. Each ban gets one judged appeal.</span>;
   return (
     <>
       {glass ? (

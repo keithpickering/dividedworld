@@ -107,7 +107,8 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 
 /** The files the guard reads. */
 export const SOURCE = /^engine\/ui\/.*\.(css|ts|tsx)$/;
-const EXEMPT = /^engine\/ui\/tokens\.css$|^engine\/ui\/glass\/tokens\.css$|\.test\.tsx?$/;
+/* The token files hold the values; a test may assert a computed color, and so may a test double (`test-*`, as tools/check-mutants.mjs's DOUBLES names them), which a player's build never runs. */
+const EXEMPT = /^engine\/ui\/tokens\.css$|^engine\/ui\/glass\/tokens\.css$|\.test\.tsx?$|(?:^|\/)test-[^/]*\.tsx?$/;
 
 /** CSS's named colors (CSS Color 4), lowercased. */
 const NAMED = new Set(('aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood '
@@ -781,7 +782,7 @@ export function tierFaults(file, text, names = treeGlassNames(), computed = []) 
  * @type {Readonly<Record<string, string>>}
  */
 export const LIGHT = {
-  'engine/ui/glass/base.css': 'where the light is drawn: the pane\'s backdrop blur, the lit control\'s bloom and the earned bloom, the seam\'s, the keyline and the scrim',
+  'engine/ui/glass/base.css': 'where the light is drawn: the pane\'s backdrop blur, a held drawn key\'s bloom and the earned bloom, the seam\'s, the keyline and the scrim',
   'engine/ui/glass/calm.css': 'the calm\'s feather: the blur of a calm region\'s edge, which is the one place the ground is softened',
 };
 
@@ -806,7 +807,7 @@ const LINE_LIST = 'var(--kb-glass-line-*) (edge 1px, frame 2px, mark 3px, side 4
 const EDGE_PROP = /^(?:border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?|outline|column-rule)(?:-(color|width))?$/;
 const BORDER_STYLE = new Set(['none', 'hidden', 'dotted', 'dashed', 'solid', 'double', 'groove', 'ridge', 'inset', 'outset']);
 const SYSTEM_COLORS = new Set(['canvas', 'canvastext', 'linktext', 'visitedtext', 'activetext', 'buttonface', 'buttontext', 'buttonborder', 'field', 'fieldtext', 'highlight', 'highlighttext', 'selecteditem', 'selecteditemtext', 'mark', 'marktext', 'graytext', 'accentcolor', 'accentcolortext']);
-const BLOOM_USE = 'the glass draws one bloom, on the lit control, a seam\'s hot spot and what was just earned (.kb-glass-earned); delete a glow that is atmosphere or marks a state, use .kb-glass-keyline for a dark outline that keeps an icon legible, or a ring at var(--kb-glass-line-*) in a token\'s color for an edge';
+const BLOOM_USE = 'the glass draws one bloom, on a drawn key while the real one is held (.kb-key), a seam\'s hot spot and what was just earned (.kb-glass-earned); delete a glow that is atmosphere or marks any other state, use .kb-glass-keyline for a dark outline that keeps an icon legible, or a ring at var(--kb-glass-line-*) in a token\'s color for an edge';
 const FILL_WHY = {
   '--kb-glass-panel-soft': 'use --kb-glass-control on a control\'s face, or a Pane where it is a container',
   '--kb-glass-panel': 'use --kb-glass-control on a control\'s face, or a Pane where it is a container',

@@ -2,6 +2,8 @@
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 import happyHeartCanvas from './art.webp?url';
+import happyHeartCanvas324 from './art-324.webp?url';
+import happyHeartCanvas648 from './art-648.webp?url';
 import happyHeartMark from './mark.svg?url';
 import happyHeartArt from './art.json';
 import { warnPoints } from '../words.ts';
@@ -13,7 +15,7 @@ import { warnPoints } from '../words.ts';
  */
 export const ui: CardUi = {
   key: 'happy-heart',
-  art: { color: '#2ee6ff', ink: '#03141a', canvas: happyHeartCanvas, mark: happyHeartMark, credit: happyHeartArt.credit, tagline: 'Take a notch off a warn bar.' },
+  art: { color: '#2ee6ff', ink: '#03141a', canvas: happyHeartCanvas, canvasSet: [{ src: happyHeartCanvas324, width: 324 }, { src: happyHeartCanvas648, width: 648 }], mark: happyHeartMark, credit: happyHeartArt.credit, tagline: 'Take a notch off a warn bar.' },
   summary: (settings: Settings) => `Takes the oldest ${warnPoints(settings)} off a character's warn bar.`,
   status: 'Took points off a warn bar',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

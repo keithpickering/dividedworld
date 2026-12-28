@@ -264,6 +264,16 @@ export function luminance(r: number, g: number, b: number): number {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
+/** The contrast of `color` as it is seen on `ground`: a see-through color is laid over the ground first, so it never measures as its opaque self. */
+export function contrastOn(color: string, ground: string): number {
+  const [c, g] = [parseColor(color), parseColor(ground)];
+  if (c === null || g === null) throw new Error(`no color: ${c === null ? color : ground}`);
+  if (g[3] < OPAQUE) throw new Error(`a see-through ground: ${ground}`);
+  const seen = ([0, 1, 2] as const).map((i) => c[i] * c[3] + g[i] * (1 - c[3])) as [number, number, number];
+  const [a, b] = [luminance(...seen), luminance(g[0], g[1], g[2])];
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
 /**
  * Under `box`, in an RGBA buffer `width` pixels wide: the brightest pixel's luminance, and `smoke`,
  * the most any channel of any pixel changes against `bare`, the same window drawn with the smoke

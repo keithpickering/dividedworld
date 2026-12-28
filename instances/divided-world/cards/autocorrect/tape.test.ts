@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dealWords, exposed, flapOf, fromPieces, liftsOf, peelStep, piecesOf, dropsInPieces, rollDiameter, roomOf, settle, stripsOf, stuckOf, type Measure, type TapePlay } from './tape.ts';
+import { dealWords, exposed, flapOf, fromPieces, liftsOf, peelStep, piecesOf, dropsInPieces, rollDiameter, roomOf, settle, shownAt, stripsOf, stuckOf, type Measure, type TapePlay } from './tape.ts';
 import type { Stretch } from '../autocorrect.ts';
 
 const text = 'Big cats are';
@@ -219,4 +219,26 @@ test('dropsInPieces: shares become each piece\'s local px, and a drop on a bound
   near(dropsInPieces([1 / 3], [100, 100, 100]), [[100], [0], []]);
   near(dropsInPieces([0, 1], [100, 100]), [[0], [100]]);
   near(dropsInPieces([], [100, 100]), [[], []]);
+});
+
+test('shownAt: the top strip left over the place, and the post\'s words where none is', () => {
+  const { strips } = stripsOf('Lisa has been busy', [{ id: 'a', phrase: 'busy', replacement: 'Faithful' }, { id: 'b', phrase: 'busy', replacement: 'Beautiful' }]);
+  const place = { from: 14, to: 18 };
+  assert.equal(shownAt('Lisa has been busy', place, strips), 'Beautiful');
+  assert.equal(shownAt('Lisa has been busy', place, [...strips].reverse()), 'Beautiful', 'by height, not by the order given');
+  assert.equal(shownAt('Lisa has been busy', place, strips.slice(0, 1)), 'Faithful');
+  assert.equal(shownAt('Lisa has been busy', place, []), 'busy');
+});
+
+test('shownAt: strips over part of the place are named among the words between them, each once, and one that only touches it is not', () => {
+  const words = 'one two three four';
+  const of = (...plays: [string, string][]) => stripsOf(words, plays.map(([phrase, replacement], i) => ({ id: `p${i}`, phrase, replacement }))).strips;
+  const place = { from: 4, to: 13 }; // "two three"
+  assert.equal(shownAt(words, place, of(['three', 'III'])), 'two III');
+  assert.equal(shownAt(words, place, of(['two', 'II'])), 'II three');
+  assert.equal(shownAt(words, place, of(['one two', 'I'])), 'I three', 'a strip that began before the place');
+  assert.equal(shownAt(words, place, of(['three four', 'IV'])), 'two IV', 'a strip that ends after it');
+  assert.equal(shownAt(words, place, of(['one ', 'I'], [' four', 'IV'])), 'two three', 'neighbors that only touch it');
+  assert.equal(shownAt(words, place, of(['two three', 'low'], ['three', 'high'])), 'low high', 'a lower strip shows beside a higher one');
+  assert.equal(shownAt(words, { from: 0, to: 18 }, of(['one two three four', 'low'], ['two', 'high'])), 'low high', 'a strip parted by a higher one is named once');
 });

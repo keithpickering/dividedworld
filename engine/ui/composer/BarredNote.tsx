@@ -1,13 +1,16 @@
 /**
  * The box a barred mask's composer holds where the reply box (or New thread's fields) would be (docs/plans/2026-11-06-member-groups-plan.md, Task 10; the mockup's last panel,
  * docs/research/2026-11-06-member-groups/01-bars.html). A conferGroup move that bars a character from a board is a public Act, so the bar is a public fact (`bars_now`, carried by
- * `my_characters.bars`) and nothing private; the one private read is the character's own apology state (`my_apologies`), which the player's own mask alone gets.
+ * `my_characters.bars`) and nothing private; the one private read is what was done about it (`barState`: its apologies and whether it was appealed), which the player who holds the character now alone gets.
  *
  * It is board copy: plain and true about the game's state, never in the staff member's voice (the fiction may lie; the log never does). It names who made the move by the office
  * the move's staff character held when it landed (stamped on the move's Act; a Mod may make this move), the group by the instance's name for it, the date of the move and the end of the bar. The way out is the
  * apology: **Write an apology** opens the spin form on the move, sent through `apologize`; while one waits it says whom it is with, and after a rejection it says when the next may
  * be written. **See the move** links to the move's post. **Appeal to the Boss** (or a Mod, whoever made the move) stands after it, with its price, for a punishment move not yet appealed:
  * it opens the appeal form on the move (cards/Forms.tsx's `MoveAppeal`), and once an appeal is made the box says the move has been appealed, since each move is appealed once.
+ *
+ * An apology found posted after its words were changed (spin/SpinForm.tsx) has the box read its move again, so the form's button is off while the box would offer no
+ * apology.
  *
  * The box belongs to the acting character: the composer swaps it away with the mask. A mask that is also banned is told of its ban instead (the composer does not draw this), so
  * no apology is offered while a ban holds.
@@ -57,7 +60,11 @@ interface Detail {
   readonly appealed: boolean;
 }
 
-export function BarredNote({ character, bar }: { readonly character: { readonly id: Id; readonly name: string }; readonly bar: Bar }) {
+export function BarredNote({ character, bar, hidden }: {
+  readonly character: { readonly id: Id; readonly name: string }; readonly bar: Bar;
+  /** The box is mounted where the player cannot see it. */
+  readonly hidden?: boolean;
+}) {
   const head = useId();
   const { api, ui, settings, instance } = useKayfa();
   const [detail, setDetail] = useState<Detail | 'failed' | null>(null);
@@ -68,15 +75,17 @@ export function BarredNote({ character, bar }: { readonly character: { readonly 
   const [, tick] = useState(0);
   const write = useRef<HTMLButtonElement>(null);
 
+  /* Counted up to read the move again, with what is shown staying meanwhile. */
+  const [posted, setPosted] = useState(0);
+  useEffect(() => setDetail(null), [api, bar.move, bar.board, character.id]);
   useEffect(() => {
     let live = true;
-    setDetail(null);
     void (async () => {
-      const [move, boards, apologies, appealed] = await Promise.all([api.act(bar.move), api.boardNames(), api.myApologies(character.id), api.appealedMoves(character.id)]);
-      if (live) setDetail({ move, board: boards.find((b) => b.id === bar.board)?.name ?? null, apologies: apologies.filter((a) => a.move === bar.move), appealed: appealed.includes(bar.move) });
-    })().catch(() => { if (live) setDetail('failed'); });
+      const [move, boards, state] = await Promise.all([api.act(bar.move), api.boardNames(), api.barState(character.id, bar.move)]);
+      if (live) setDetail({ move, board: boards.find((b) => b.id === bar.board)?.name ?? null, apologies: state.apologies, appealed: state.appealed });
+    })().catch(() => { if (live) setDetail((was) => was ?? 'failed'); });
     return () => { live = false; };
-  }, [api, bar.move, bar.board, character.id]);
+  }, [api, bar.move, bar.board, character.id, posted]);
   useEffect(() => { if (made) appealedNote.current?.focus(); }, [made]);
 
   /* A rejection's wait ends by itself: the box draws the button again at that time. */
@@ -121,13 +130,15 @@ export function BarredNote({ character, bar }: { readonly character: { readonly 
         {bar.expiresAt ? <>It ends on <strong>{shortDate(bar.expiresAt)}</strong>, or sooner if {lowerFirst(who)} accepts a public apology.</> : <>It ends if {lowerFirst(who)} accepts a public apology.</>}
         {' '}You can still read everything here.
       </p>
-      {waiting && <p role="status">Your apology is with {lowerFirst(who)}.</p>}
-      {!waiting && accepted && <p role="status">Your apology was accepted. The bar lifts within a few minutes.</p>}
-      {!waiting && !accepted && next !== null && <p role="status">Your last apology was turned down. The next can be written {dayAndTime(new Date(next).toISOString())}.</p>}
+      {/* "An" and "The", not "Your": the apology may be the character's last player's, and the words are the same whoever made it. A `returned` one is always the reader's own. */}
+      {waiting && <p role="status">An apology is with {lowerFirst(who)}.</p>}
+      {!waiting && accepted && <p role="status">The apology was accepted. The bar lifts within a few minutes.</p>}
+      {!waiting && !accepted && next !== null && <p role="status">The last apology was turned down. The next can be written {dayAndTime(new Date(next).toISOString())}.</p>}
       {returned && <p role="status">Your last apology couldn't be judged. You can write another.</p>}
       {writing && (
         <SpinForm
-          origin={bar.move} label={null} apology={{ to: lowerFirst(who) }}
+          origin={bar.move} label={null} {...(hidden === undefined ? {} : { hidden })}
+          apology={{ to: lowerFirst(who), closed: waiting || accepted || next !== null, onPosted: () => setPosted((n) => n + 1) }}
           onClose={() => { setWriting(false); write.current?.focus(); }}
         />
       )}

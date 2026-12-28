@@ -8,23 +8,25 @@
  * `describeDraw` is `CardUi.describeDraw`: the Act's payload in, plain words out. `LOG_DRAW` and `LOG_WASH` are `CardUi.logDraw` and `logWash`.
  */
 import { CANS, CAPS, type Can } from '../graffiti.ts';
-import { STENCIL_KEYS, type StencilKey } from './stencils.ts';
+import type { RetiredStencil, StencilKey } from './stencils.ts';
 
 const capital = (word: string) => word[0]!.toUpperCase() + word.slice(1);
 
 /** A can is named by its color. */
 export const CAN_NAMES = Object.fromEntries(Object.keys(CANS).map((k) => [k, capital(k)])) as Record<Can, string>;
 export const CAP_NAMES = Object.fromEntries(Object.keys(CAPS).map((k) => [k, capital(k)])) as Record<keyof typeof CAPS, string>;
-export const STENCIL_NAMES: Record<StencilKey, string> = { mustache: 'Mustache', horns: 'Horns', crown: 'Crown', kilroy: 'Kilroy was here', x: 'Big X', smiley: 'Smiley' };
-/** What a stencil is, to sit in a sentence ("a crown in pink"). */
-const STENCIL_NOUNS: Record<StencilKey, string> = { mustache: 'a mustache', horns: 'horns', crown: 'a crown', kilroy: 'Kilroy was here', x: 'a big X', smiley: 'a smiley' };
+export const STENCIL_NAMES: Record<StencilKey, string> = { mustache: 'Mustache', crown: 'Crown', heart: 'Heart', x: 'Big X', o: 'Big O', smiley: 'Smiley', sunshine: 'Sunshine M' };
+/** What a stencil is, to sit in a sentence ("a crown in pink"), with the ones that have left the pack, which old draws still name. */
+const STENCIL_NOUNS: Record<StencilKey | RetiredStencil, string> = {
+  mustache: 'a mustache', crown: 'a crown', heart: 'a heart', x: 'a big X', o: 'a big O', smiley: 'a smiley', sunshine: 'the Sunshine M', horns: 'horns', kilroy: 'Kilroy was here',
+};
 /** The nine cells of the 3 by 3 grid over the post, left to right and top to bottom. */
 export const SPOT_NAMES: readonly string[] = [
   'Top left', 'Top center', 'Top right', 'Middle left', 'Middle center', 'Middle right', 'Bottom left', 'Bottom center', 'Bottom right',
 ];
 
 const isCan = (v: unknown): v is Can => typeof v === 'string' && Object.hasOwn(CANS, v);
-const isStencil = (v: unknown): v is StencilKey => typeof v === 'string' && (STENCIL_KEYS as readonly string[]).includes(v);
+const isSprayed = (v: unknown): v is keyof typeof STENCIL_NOUNS => typeof v === 'string' && Object.hasOwn(STENCIL_NOUNS, v);
 
 /** "pink", "pink and lime", "red, lime and blue". */
 const listed = (items: readonly string[]): string => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items.join(''));
@@ -33,7 +35,7 @@ const listed = (items: readonly string[]): string => (items.length > 1 ? `${item
 function readDraw(payload: unknown): string | undefined {
   if (typeof payload !== 'object' || payload === null) return undefined;
   const { stencil, can, strokes, groups } = payload as { stencil?: unknown; can?: unknown; strokes?: unknown; groups?: unknown };
-  if (stencil !== undefined) return isStencil(stencil) && isCan(can) ? `${STENCIL_NOUNS[stencil]} in ${can}` : undefined;
+  if (stencil !== undefined) return isSprayed(stencil) && isCan(can) ? `${STENCIL_NOUNS[stencil]} in ${can}` : undefined;
   const all: unknown[] = Array.isArray(groups)
     ? groups.flatMap((g) => (typeof g === 'object' && g !== null && Array.isArray((g as { strokes?: unknown }).strokes) ? (g as { strokes: unknown[] }).strokes : []))
     : Array.isArray(strokes) ? strokes : [];

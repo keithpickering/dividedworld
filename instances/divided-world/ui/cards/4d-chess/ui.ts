@@ -3,13 +3,15 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { ConfigForm as FourDChessConfigForm } from '../../../cards/4d-chess/ConfigForm.tsx';
 import { fourDChess } from '../../../cards/4d-chess.ts';
 import fourDChessCanvas from './art.webp?url';
+import fourDChessCanvas324 from './art-324.webp?url';
+import fourDChessCanvas648 from './art-648.webp?url';
 import fourDChessMark from './mark.svg?url';
 import fourDChessArt from './art.json';
 import { rideShare } from '../words.ts';
 
 export const ui: CardUi = {
   key: '4d-chess',
-  art: { color: '#ff3d7f', ink: '#14030a', canvas: fourDChessCanvas, mark: fourDChessMark, credit: fourDChessArt.credit, tagline: 'Get paid for the Move you saw coming.' },
+  art: { color: '#ff3d7f', ink: '#14030a', canvas: fourDChessCanvas, canvasSet: [{ src: fourDChessCanvas324, width: 324 }, { src: fourDChessCanvas648, width: 648 }], mark: fourDChessMark, credit: fourDChessArt.credit, tagline: 'Get paid for the Move you saw coming.' },
   summary: () => `Set face down. Name a Move (${fourDChess.rarity} or lower) and a reaction; matching votes on it here earn the card's player ${rideShare()}.`,
   /* As every Reversal's: the same words, so none can be told from another. */
   status: 'Set, face down to everyone else',

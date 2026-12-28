@@ -45,6 +45,7 @@ import { watchFramed } from './framed.ts';
 import { landingBeats, landingLook, FRAME_FALLBACK_MS, LANDING_FRAMED_MS, SETTLE_CAP_MS, type LandingBeats, type LandingLook } from './landing-beats.ts';
 import { landingPlace, reachOf, type LandingPlace } from './landing-place.ts';
 import { landingsOf, type LandingRun } from './landings.ts';
+import { measureReach } from './marks-reach.ts';
 import { actsOnPost, type Plays } from './plays.ts';
 import { Postcard, PostcardBack } from './Postcard.tsx';
 import type { Settling } from './settling.ts';
@@ -119,7 +120,10 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
   const homesKey = homes.join('\n');
   const rank = Date.parse(post.createdAt);
 
-  useLayoutEffect(() => landings.join(post.id, { homes, rank: Number.isFinite(rank) ? rank : 0 }), [landings, post.id, homesKey, rank]);
+  /* The host joins once for its post and leaves with it. Drawn again under another character (a veil's own play changes the byline of the post it lands on), it rejoins, which keeps the landing that is running. */
+  const spec = { homes, rank: Number.isFinite(rank) ? rank : 0 };
+  useLayoutEffect(() => landings.join(post.id, spec), [landings, post.id]);
+  useLayoutEffect(() => { landings.rejoin(post.id, spec); }, [landings, post.id, homesKey, rank]);
 
   /* Framed: the post's content area has been in view for `LANDING_FRAMED_MS` without a break. A post with no area to watch is told framed, so a play is never held for a post that cannot be looked at. */
   useEffect(() => {
@@ -136,7 +140,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
     });
     watching = true;
     return () => { stop(); if (timer !== null) clearTimeout(timer); landings.framed(post.id, false); };
-  }, [landings, post.id, homesKey, rank, seat]);
+  }, [landings, post.id, seat]);
 
   /* The play the run is of, by the homes it may have been played on. */
   const flying = run !== null && run.phase === 'flying' ? run : null;
@@ -170,7 +174,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
     setView({ run: flying, look, beats: landingBeats(look.kind, l.feel.pace, flying.index), face, area, row, place, z: z + 3, floodZ: z + 2, entrance: cardUi?.entrance === true });
   }, [runKey]);
 
-  /* The store dropped the run the view draws (the host rejoined, its homes or rank changed): the view goes with it, and its layers, timers and sounds are undone below.
+  /* The store dropped the run the view draws (its host was replaced, or something else ended it): the view goes with it, and its layers, timers and sounds are undone below.
    * The test is made on the view as it will stand, not as this render saw it: where one run ends and the next starts in one notification, the effect above has
    * just set the next run's view, and that view is kept. */
   useLayoutEffect(() => {
@@ -267,7 +271,9 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
     ], { duration: SQUASH_MS, delay: beats.hitAt, fill: 'none', composite: 'replace' });
     /* The flood opens from the card's center past every corner of the row, and the area shakes where the lead hits. */
     if (cover) floodOpen = draw(floodEl.current, circle(radius), { duration: beats.floodMs, delay: beats.hitAt, easing: FLOOD_EASE, fill: 'both' });
-    if (lead) draw(area, SHAKE.map((translate) => ({ translate })), { duration: SHAKE_MS, delay: beats.hitAt, easing: 'linear', fill: 'none' });
+    const shake = lead ? draw(area, SHAKE.map((translate) => ({ translate })), { duration: SHAKE_MS, delay: beats.hitAt, easing: 'linear', fill: 'none' }) : null;
+    /* The marks' reach may have been measured while the area was off its place, so it is measured again as the shake ends or is stopped. */
+    if (shake !== null) shake.onfinish = shake.oncancel = () => measureReach(area);
 
     /* The sting: the throw as the card starts, the hit as it lands; the throw runs at the feel's pace. */
     if (lead) {
@@ -321,14 +327,14 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
 
   if (view === null) return null;
   const { face, place: { card }, z, floodZ } = view;
-  const placed = { left: card.left, top: card.top, '--kb-pc-w': `${card.width}px` } as CSSProperties;
+  const placed: CSSProperties = { left: card.left, top: card.top };
   return (
     <>
       {createPortal(
         <div className="kb-landing-layer" aria-hidden="true" style={{ zIndex: z }}>
           {face !== null
-            ? <Postcard ref={cardEl} face={face} size="fan" className="kb-landing-card" style={placed} />
-            : <PostcardBack ref={cardEl} size="fan" {...(ui.cardBack ?? {})} className="kb-landing-card" style={placed} />}
+            ? <Postcard ref={cardEl} face={face} size="fan" className="kb-landing-card" width={card.width} style={placed} />
+            : <PostcardBack ref={cardEl} size="fan" {...(ui.cardBack ?? {})} className="kb-landing-card" width={card.width} style={placed} />}
         </div>,
         view.row,
       )}

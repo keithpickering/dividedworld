@@ -16,8 +16,12 @@
   margin: 0 0 10px;
 }
 
-.kb-composer-now,
-.kb-notice.kb-composer-now {
+/* The line of a reply with no answer (data/once.ts): its region is always there, and takes no room until it says something. */
+.kb-composer-once .kb-notice {
+  margin: 0.4em 0 0;
+}
+
+.kb-composer-now-region > .kb-notice {
   margin: 0.4em 0;
   border-style: dashed;
 }

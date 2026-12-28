@@ -1,21 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cronMinutes, decideOptions, runChatter } from './core.ts';
-import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
+import { cronMinutes, decideOptions, POOL_DEADLINE_MS, runChatter } from './core.ts';
+import { handle as deployed } from './handler.ts';
+import { CHATTER_TOKENS, CHATTER_WORDS_MOST } from '../../../engine/system/chatter.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
-import { AnswerRejected, LedgerWriteFailed, PromptTooLong, SchemaRefused, models as realModels } from '../_shared/models/index.ts';
+import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent, OUT_OF_TIME, PromptTooLong, SchemaRefused, models as realModels } from '../_shared/models/index.ts';
 import { ProviderRefusal } from '../_shared/models/transport.ts';
+import { VARS, fakeDeps, hangingProvider, post, ran } from '../_shared/handler-test-kit.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
+import { parse as bbParse } from '../../../engine/bbcode/parse.ts';
 import { autocorrect as autocorrectRules } from '../../../instances/divided-world/cards/autocorrect.ts';
 import { staffOffers } from '../../../engine/rules/cards.ts';
 import { instanceProblems } from '../../../engine/rules/instance.ts';
 import { laughTrack as laughTrackRules } from '../../../instances/divided-world/cards/laugh-track.ts';
 import { whoops as whoopsRules } from '../../../instances/divided-world/cards/whoops.ts';
+
+/** The handler with the run it leaves for after its answer (answers-first.test.ts holds the answer itself). */
+const handle = ran(deployed);
 
 const dividedWorld: Instance = placeholderWorld(realInstance);
 
@@ -94,6 +100,8 @@ interface World {
   crashSessionCall?: number;
   /** From this `until` on, `pool_signals` names these personas instead (the signal window has shifted). */
   namedFrom?: { until: string; named: string[] };
+  /** The personas `pool_signals` lists as tagged (`mentioned`), by the same posts and threads as `named`; unset, the signals carry no such key. */
+  mentioned?: string[];
   /** What post_effects_up reports for the quoted post: the effects it draws in force. Unset reads 0. */
   effectsUp?: number;
   /** `pool_read` does not report the pick's Act among the thread's posts (the Act is a move's end, keep or arrival, not a post). */
@@ -112,6 +120,10 @@ interface World {
   moveRefused?: string;
   /** The ruling written with the turn (`write_staff_turn`'s `in_ruling`) loses its connection (a transport failure): nothing of the turn is committed. */
   ruleTransport?: boolean;
+  /** What `pool_chains` lists for the posts it is asked about; none by default, so nothing is backed off. */
+  chains?: { act: string; thread: string; depth: number; authors: string[]; reaim: string | null }[];
+  /** `pool_chains` fails with a database error. */
+  chainsFail?: boolean;
   /** The threads `on_system_board` lists as on The System's board; none by default. */
   systemThreads?: string[];
   /** `on_system_board` fails when asked about one thread (a pick's own), with a database error or a transport failure. */
@@ -119,7 +131,7 @@ interface World {
   /** The season `pool_context` reports, in place of the usual one (a malformed one: a number that is not finite). */
   season?: { startsAt: number; endsAt: number } | null;
   /** The staff meeting's open pitches, as `open_pitches` lists them (oldest first). A written, passed or dropped pitch leaves the list. */
-  pitches?: { id: number; meeting: number; staff: string; board: string; subject: string; interest: string; source_kind: string | null; source_text: string | null; at: string }[];
+  pitches?: { id: number; meeting: number; staff: string; board: string; subject: string; interest: string; source_kind: string | null; source_text: string | null; source_url?: string | null; at: string }[];
   /** `write_pitch_thread`, `pass_pitch` or `drop_pitch` raises this database error code (the pitch is taken: 55000). */
   pitchRaises?: Partial<Record<'write_pitch_thread' | 'pass_pitch' | 'drop_pitch', string>>;
 }
@@ -258,8 +270,12 @@ function fakeDb(w: World = {}) {
         }
         case 'pool_signals': {
           const named = w.namedFrom && Date.parse(String(args.until)) >= Date.parse(w.namedFrom.until) ? w.namedFrom.named : (w.named ?? [SIGH, CLERK, MON]);
-          return { named: named.map((s, i) => ({ staff: s, act: (w.noThread ?? []).includes(s) ? null : quotes[i], thread: (w.noThread ?? []).includes(s) ? null : threads[i], n: 1 })), quoted: [], legacy: [], reversals: [], handovers: [], hot: [], tallies: [] } as T;
+          const mentioned = w.mentioned?.map((s, i) => ({ staff: s, act: quotes[i], thread: threads[i], n: 1 }));
+          return { ...(mentioned ? { mentioned } : {}), named: named.map((s, i) => ({ staff: s, act: (w.noThread ?? []).includes(s) ? null : quotes[i], thread: (w.noThread ?? []).includes(s) ? null : threads[i], n: 1 })), quoted: [], legacy: [], reversals: [], handovers: [], hot: [], tallies: [] } as T;
         }
+        case 'pool_chains':
+          if (w.chainsFail) throw new DatabaseError('pool_chains: failed', '22000', 400);
+          return (w.chains ?? []).filter((c) => (args.acts as string[]).includes(c.act)) as T;
         case 'on_system_board':
           if (w.systemThreadsFail && (args.ids as unknown[]).length === 1) {
             if (w.systemThreadsFail === 'transport') throw new TransportError('the connection dropped');
@@ -457,6 +473,91 @@ test('a day with three picks writes three posts, one card, the notes and three s
   assert.ok(m.chats.some((c) => c.messages[0]!.content.includes('Ann (she/her) [post #1] (answering)\nHello there.')), 'the thread\'s author is written with the pronouns pool_read gave, and the post the pick replies to is marked');
   const order = d.calls.map((c) => c.fn).filter((f) => ['write_staff_spin', 'write_staff_act', 'staff_set_card', 'staff_play_card', 'write_staff_note', 'record_pool_spend'].includes(f));
   assert.deepEqual(order.slice(0, 4), ['write_staff_spin', 'staff_play_card', 'write_staff_note', 'record_pool_spend']);
+});
+
+// A chain so deep that a keep of 0.000001 backs off every reason to quote it, whatever the draw.
+// Every posting persona is among its authors, so the chain pulls no one in (`joiners`) and only the back-off shows.
+const EVERYONE = [SIGH, CLERK, MON, HYPE];
+const DEEP = [[Q1, T1], [Q2, T2], [Q3, T3]].map(([act, thread]) => ({ act: act!, thread: thread!, depth: 12, authors: EVERYONE, reaim: null }));
+const keepLeast = { pool: { threadsWeekly: 0, backoff: { keep: 0.000001 } } };
+
+test('the first round asks pool_chains once for the quoted posts, backs off before the pick, and lists what was backed off', async () => {
+  const d = fakeDb({ ...keepLeast, chains: DEEP });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.equal(d.count('pool_chains'), 1);
+  assert.deepEqual([...(d.of('pool_chains')[0]!.acts as string[])].sort(), [Q1, Q2, Q3]);
+  assert.equal(d.count('keep_pick'), 0);
+  assert.deepEqual(out.backedOff.map((b) => [b.staff, b.outcome]).sort(), [[CLERK, 'dropped'], [MON, 'dropped'], [SIGH, 'dropped']].sort());
+
+  const none = await run(fakeDb(), fakeModels(normal));
+  assert.ok(none.status === 'ok');
+  assert.deepEqual(none.backedOff, [], 'empty when nothing was');
+});
+
+test('a deep chain keeps a chain pick for a persona outside it, and none for an author of it', async () => {
+  const d = fakeDb({ ...keepLeast, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 3, authors: [SIGH, MON], reaim: null }] });
+  await run(d, fakeModels(normal));
+  const picks = d.of('keep_pick').map((a) => a.pick as { staff: string; trigger: string; thread: string; quoting: string });
+  assert.ok(picks.length > 0);
+  for (const p of picks) {
+    assert.deepEqual([p.trigger, p.thread, p.quoting], ['chain', T1, Q1]);
+    assert.ok([CLERK, HYPE].includes(p.staff), p.staff);
+  }
+});
+
+test('no candidate quoting a post asks no chains', async () => {
+  const d = fakeDb({ noThread: [SIGH, CLERK, MON] });
+  await run(d, fakeModels(normal));
+  assert.equal(d.count('pool_chains'), 0);
+});
+
+test('a pool_chains error is thrown and keeps no pick', async () => {
+  const d = fakeDb({ chainsFail: true });
+  await assert.rejects(run(d, fakeModels(normal)), /pool_chains/);
+  assert.equal(d.count('keep_pick'), 0);
+});
+
+test('a re-aimed pick is kept, and written with the re-aim\'s reason, quoting the re-aim', async () => {
+  const R = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+  const d = fakeDb({ ...keepLeast, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 12, authors: EVERYONE, reaim: R }] });
+  const m = fakeModels(normal);
+  await run(d, m);
+  assert.equal(d.state.kept[0]!.pick.reaimed, true);
+  assert.ok(m.chats[0]!.system.includes('someone spoke up in a thread'));
+  assert.equal(d.of('write_staff_act')[0]!.target, R);
+});
+
+test('with the week\'s thread start left, a re-aimed pick is still written as a reply quoting the player\'s post', async () => {
+  const R = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+  const d = fakeDb({ pool: { threadsWeekly: 1, backoff: { keep: 0.000001 } }, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 12, authors: EVERYONE, reaim: R }] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.equal(d.count('write_staff_spin'), 0, 'never spun off the player\'s post');
+  assert.equal(d.count('write_staff_thread'), 0);
+  assert.deepEqual(d.of('write_staff_act').map((a) => [a.thread, a.target]), [[T1, R]]);
+  assert.equal(d.state.kept[0]!.pick.startThread, false);
+});
+
+test('with the week\'s thread start left, a chain pick is still written as a reply in its thread', async () => {
+  const d = fakeDb({ pool: { threadsWeekly: 1, backoff: { keep: 0.000001 } }, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 3, authors: [SIGH, MON], reaim: null }] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.ok(d.state.kept.length > 0);
+  assert.deepEqual(d.state.kept.map((k) => [k.pick.trigger, k.pick.startThread]), d.state.kept.map(() => ['chain', false]));
+  assert.equal(d.count('write_staff_spin'), 0, 'never spun off the staff post');
+  assert.equal(d.count('write_staff_thread'), 0);
+  assert.ok(d.count('write_staff_act') > 0);
+  for (const a of d.of('write_staff_act')) assert.deepEqual([a.thread, a.target], [T1, Q1]);
+});
+
+test('a persona whose reason in a thread was backed off is not pulled back into it by the chain', async () => {
+  // SIGH is not among the chain's authors, so only the back-off keeps the chain from pulling it.
+  const d = fakeDb({ ...keepLeast, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 3, authors: [MON], reaim: null }] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.backedOff.map((b) => [b.staff, b.thread, b.outcome]), [[SIGH, T1, 'dropped']]);
+  assert.deepEqual(d.of('keep_pick').map((a) => (a.pick as { staff: string }).staff).sort(), [CLERK, HYPE].sort());
 });
 
 test('with no thread left in the week, the top scorer replies and its Cast lands on the post it replies to', async () => {
@@ -1259,11 +1360,11 @@ test('a Mod Bot\'s play of a card that writes hands staff_play_card the tokens t
 // Graffiti, a surface card: a Mod Bot names a stencil, a can and a spot (staffOptions); the card expands them into strokes (surface.validateDraw) and the play goes through staff_play_surface_card.
 const rare = { pool: { threadsWeekly: 0, cardRarityMost: 'rare' } };
 const graffitiAsks = (config?: unknown, extra: Record<string, unknown> = {}) => (r: ChatRequest) => ({ words: `A reply from ${r.staff}.`, card: { key: 'graffiti', on: 'reply', ...(config === undefined ? {} : { config: { graffiti: config } }), ...extra } });
-const horns = { stencil: 'horns', can: 'red', spot: 4 };
+const crown = { stencil: 'crown', can: 'red', spot: 4 };
 
 test('a persona\'s Graffiti is offered with its options and played through staff_play_surface_card, with the stencil\'s strokes as its first draw and a configuration of {}', async () => {
   const d = fakeDb(rare);
-  const m = fakeModels(graffitiAsks(horns));
+  const m = fakeModels(graffitiAsks(crown));
   const out = await run(d, m);
   assert.ok(out.status === 'ok');
   assert.match(m.chats.find((c) => (c.schema as any).properties.card)!.system, /card\.config\.graffiti/);
@@ -1272,7 +1373,7 @@ test('a persona\'s Graffiti is offered with its options and played through staff
   assert.equal(play.card, 'graffiti');
   assert.deepEqual(play.config, {});
   assert.equal(play.message, '');
-  assert.equal(play.first.stencil, 'horns');
+  assert.equal(play.first.stencil, 'crown');
   const strokes = play.first.groups.flatMap((g: any) => g.strokes);
   assert.ok(strokes.length > 0 && strokes.every((s: any) => s.can === 'red'), 'the stencil\'s strokes, in the persona\'s can');
   assert.equal(play.first_coats.length, 10000);
@@ -1280,7 +1381,7 @@ test('a persona\'s Graffiti is offered with its options and played through staff
   assert.deepEqual(play.first_places, [], 'a stencil is attached to its box, which has no place');
   assert.equal(typeof play.most, 'number');
   assert.equal(typeof play.most_live, 'number');
-  assert.deepEqual(d.state.spends.find((x) => x.staff === play.staff_key)!.record.cardConfig, horns, 'the pick is on the record');
+  assert.deepEqual(d.state.spends.find((x) => x.staff === play.staff_key)!.record.cardConfig, crown, 'the pick is on the record');
 });
 
 test('a persona with no valid pick still draws a stencil, one of the card\'s staffConfigs chosen by the seed, and the same on a rerun', async () => {
@@ -1307,7 +1408,7 @@ test('a persona with no valid pick still draws a stencil, one of the card\'s sta
 test('a wall pick that is offered draws on that wall through staff_draw_on_surface with the persona\'s stencil, and plays no card', async () => {
   const W = '66666666-6666-4666-8666-666666666666';
   const d = fakeDb({ ...rare, walls: [{ play: W, card: 'graffiti', about: 'Ann\'s post' }] });
-  const m = fakeModels(graffitiAsks(horns, { wall: W }));
+  const m = fakeModels(graffitiAsks(crown, { wall: W }));
   const out = await run(d, m);
   assert.ok(out.status === 'ok');
   const offered = m.chats.find((c) => (c.schema as any).properties.card)!;
@@ -1315,7 +1416,7 @@ test('a wall pick that is offered draws on that wall through staff_draw_on_surfa
   assert.equal(d.count('staff_play_surface_card'), 0);
   const drew = d.of('staff_draw_on_surface')[0]!;
   assert.equal(drew.play, W);
-  assert.equal(drew.payload.stencil, 'horns');
+  assert.equal(drew.payload.stencil, 'crown');
   assert.equal(typeof drew.payload.pool, 'string', 'the draw carries its pool day, so a crash before the spend is adopted');
   assert.equal(drew.coats.length, 10000);
   assert.deepEqual(drew.places, []);
@@ -1326,21 +1427,21 @@ test('a wall pick that is offered draws on that wall through staff_draw_on_surfa
 test('a wall pick that is not offered is dropped, and the persona plays its Graffiti anew', async () => {
   const W = '66666666-6666-4666-8666-666666666666';
   const d = fakeDb({ ...rare, walls: [{ play: W, card: 'graffiti', about: 'Ann\'s post' }] });
-  const out = await run(d, fakeModels(graffitiAsks(horns, { wall: '77777777-7777-4777-8777-777777777777' })));
+  const out = await run(d, fakeModels(graffitiAsks(crown, { wall: '77777777-7777-4777-8777-777777777777' })));
   assert.ok(out.status === 'ok');
   assert.equal(d.count('staff_draw_on_surface'), 0, 'no draw on a wall nobody offered');
   assert.equal(d.count('staff_play_surface_card'), 1);
   assert.ok(out.picks.some((p) => p.trims.some((t) => t.path === 'card.wall' && t.predicate === 'offered')));
   // No wall on offer at all: the same pick is dropped the same way.
   const bare = fakeDb(rare);
-  await run(bare, fakeModels(graffitiAsks(horns, { wall: W })));
+  await run(bare, fakeModels(graffitiAsks(crown, { wall: W })));
   assert.equal(bare.count('staff_draw_on_surface'), 0);
 });
 
 test('at most three walls are offered, and only those of the card offered', async () => {
   const ids = [1, 2, 3, 4].map((n) => `66666666-6666-4666-8666-66666666666${n}`);
   const d = fakeDb({ ...rare, walls: [...ids.map((play) => ({ play, card: 'graffiti', about: 'a post' })), { play: '88888888-8888-4888-8888-888888888888', card: 'whoops', about: 'not a wall of this card' }] });
-  const m = fakeModels(graffitiAsks(horns));
+  const m = fakeModels(graffitiAsks(crown));
   await run(d, m);
   const offered = m.chats.find((c) => (c.schema as any).properties.card)!;
   assert.deepEqual((offered.schema as any).properties.card.properties.wall.enum, ids.slice(0, 3));
@@ -2388,6 +2489,7 @@ test('a Mod\'s turn that grants a thread move hands the ruling to write_staff_tu
   const asked = d.of('write_staff_turn')[0]!.in_ruling;
   assert.deepEqual([asked.reply, asked.ruling], [R1, 'fulfill']);
   assert.equal((asked.move as any).kind, 'moveThread');
+  assert.equal('place' in (asked.move as object), false, 'a move that lands on the staff board sends no place key');
   assert.ok(!('weekly_moves' in asked), 'a Mod passes no phase numbers');
   assert.equal(d.state.requests[0]!.turn, d.state.turns[0]!.post, 'the ruling is tied to the turn\'s post');
   assert.deepEqual(d.state.requests.map((x) => [x.ruling, x.move]), [['fulfill', { queued: true, structural: false }]]);
@@ -2733,6 +2835,24 @@ test('a pick whose signal is in a thread on The System\'s board is the day\'s st
   assert.equal(d.count('write_staff_thread'), 0);
 });
 
+test('a tag in a thread on The System\'s board is asked about with the other signals, and spins off it', async () => {
+  const d = fakeDb({ systemThreads: [T1], named: [], mentioned: [SIGH, CLERK] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual([...(d.of('on_system_board')[0]!.ids as string[])].sort(), [T1, T2]);
+  assert.equal(d.count('write_staff_spin'), 1);
+  assert.equal(d.count('write_staff_thread'), 0);
+});
+
+test('a tagged persona\'s pick is written and spent with trigger mentioned', async () => {
+  const d = fakeDb({ pool: { threadsWeekly: 0 }, named: [], mentioned: [SIGH] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.picks.map((p) => [p.staff, p.trigger, p.status]), [[SIGH, 'mentioned', 'posted']]);
+  assert.equal(d.count('write_staff_act'), 1);
+  assert.deepEqual(d.state.spends.map((s) => [s.staff, s.trigger]), [[SIGH, 'mentioned']]);
+});
+
 test('a pick kept before spins were required, in a thread on The System\'s board and not a start, is skipped with the reason and writes nothing', async () => {
   const d = fakeDb({ systemThreads: [T1], sessions: [SIGH_NOW], kept: [keptPick(SIGH, T1, Q1)] });
   const out = await run(d, fakeModels(normal));
@@ -2771,4 +2891,310 @@ test('a transport failure asking on_system_board about a pick\'s thread stops th
   const d = fakeDb({ systemThreadsFail: 'transport', sessions: [SIGH_NOW], kept: [keptPick(SIGH, T1, Q1)] });
   await assert.rejects(() => run(d, fakeModels(normal)), TransportError);
   assert.equal(d.count('write_staff_act'), 0);
+});
+
+// ---- Task 2 of the staff voices plan: the pool's calls carry the persona's size ----
+const SIZE = { usual: 'a line or two', most: 300 };
+/** The instance with the placeholder Clerk given a `length` (or left without one). */
+const clerkSized = (length: { usual: string; most: number } | undefined): Instance => ({
+  ...dividedWorld,
+  system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === CLERK ? ({ ...p, ...(length ? { length } : {}) } as typeof p) : p)) },
+});
+const LONG = 'Aaaa bbbb cccc. '.repeat(57).slice(0, 900).trim();
+const U_REPLY = 'You usually write a line or two, and a reply of yours is never more than 300 characters.';
+const U_OPENING = 'You usually write a line or two; an opening post may run longer';
+const longWords = () => fakeModels((r) => ((r.schema as any).required.includes('decision') ? { decision: 'write', title: 'A title', words: LONG, reason: '' } : (r.schema as any).required.includes('title') ? { words: LONG, title: 'A title' } : { words: LONG }));
+const mineOf = (m: { chats: ChatRequest[] }) => m.chats.filter((c) => c.staff === CLERK);
+
+const sizedTurn = () => fakeDb({ sessions: [CLERK_NOW], waiting: [{ staff: CLERK, thread: T1, replies: [reply(R1)] }] });
+const sizedReplyPick = () => fakeDb({ sessions: [CLERK_NOW], kept: [keptPick(CLERK, T1, Q1)] });
+
+test('a turn\'s prompt carries the persona\'s size and the room\'s line for the reply', async () => {
+  const m = longWords();
+  await run(sizedTurn(), m, clerkSized(SIZE));
+  const system = mineOf(m)[0]!.system;
+  assert.ok(system.includes(U_REPLY), system);
+  assert.ok(system.includes('A short post gets a short answer.'));
+  assert.ok(!system.includes(U_OPENING));
+});
+
+test('a turn\'s long answer is cut at a sentence to the persona\'s most', async () => {
+  const d = sizedTurn();
+  await run(d, longWords(), clerkSized(SIZE));
+  const body = String(d.of('write_staff_turn')[0]!.body);
+  assert.ok(body.length <= 300 && body.length >= 60, String(body.length));
+  assert.ok(body.endsWith('.'));
+  assert.ok(LONG.startsWith(body));
+});
+
+test('a turn whose answer is within the persona\'s most is written whole', async () => {
+  const d = sizedTurn();
+  await run(d, longWords(), clerkSized({ usual: 'a line or two', most: 2_000 }));
+  assert.equal(d.of('write_staff_turn')[0]!.body, LONG);
+});
+
+test('a pick that replies: the prompt carries the persona\'s size and the room\'s line', async () => {
+  const m = longWords();
+  await run(sizedReplyPick(), m, clerkSized(SIZE));
+  const system = mineOf(m)[0]!.system;
+  assert.ok(system.includes(U_REPLY), system);
+  assert.ok(system.includes('A short post gets a short answer.'));
+});
+
+test('a pick that replies: a long answer is cut at a sentence to the persona\'s most', async () => {
+  const d = sizedReplyPick();
+  await run(d, longWords(), clerkSized(SIZE));
+  const body = String((d.of('write_staff_act')[0]!.payload as any).body);
+  assert.ok(body.length <= 300 && body.length >= 60, String(body.length));
+  assert.ok(body.endsWith('.'));
+  assert.ok(LONG.startsWith(body));
+});
+
+for (const [what, kept, write] of [
+  ['a pick that spins a thread off a post', () => keptPick(CLERK, T1, Q1, { startThread: true }), 'write_staff_spin'],
+  ['a pick that starts a thread on a board', () => keptPick(CLERK, null as any, null as any, { startThread: true, act: null }), 'write_staff_thread'],
+] as const) {
+  test(`${what}: the prompt tells the size as an opening post's and the answer is written whole`, async () => {
+    const d = fakeDb({ sessions: [CLERK_NOW], kept: [kept()] });
+    const m = longWords();
+    await run(d, m, clerkSized(SIZE));
+    const system = mineOf(m)[0]!.system;
+    assert.ok(system.includes(U_OPENING), system);
+    assert.ok(!system.includes('never more than 300 characters'));
+    assert.equal(d.of(write)[0]!.body, LONG);
+  });
+}
+
+test('a pitch: the prompt tells the size as an opening post\'s and the pitch is written whole', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION] });
+  const m = longWords();
+  await run(d, m, clerkSized(SIZE));
+  const pitchCall = mineOf(m).find((c) => (c.schema as any).required.includes('decision'))!;
+  assert.ok(pitchCall.system.includes(U_OPENING), pitchCall.system);
+  assert.ok(!pitchCall.system.includes('never more than 300 characters'));
+  assert.equal(d.of('write_pitch_thread')[0]!.body, LONG);
+});
+
+test('a persona with no length keeps the engine\'s line and writes a long reply whole, in a turn and in a pick', async () => {
+  const t = sizedTurn();
+  const mt = longWords();
+  await run(t, mt, clerkSized(undefined));
+  assert.ok(mineOf(mt)[0]!.system.includes('at most'), 'the engine\'s own line');
+  assert.ok(!mineOf(mt)[0]!.system.includes('You usually write'));
+  assert.equal(t.of('write_staff_turn')[0]!.body, LONG);
+  const p = sizedReplyPick();
+  await run(p, longWords(), clerkSized(undefined));
+  assert.equal((p.of('write_staff_act')[0]!.payload as any).body, LONG);
+});
+
+// ---- Task 5 of the pitch source links plan: the opening post ends with the headline's link ----
+const SOURCE_URL = 'https://zz-source-host.test/unique-path-7?q=headline-token';
+const SOURCE_LINE = `Source: ${SOURCE_URL}`;
+const SOURCE_RESERVE = SOURCE_LINE.length + 2;
+const ADDS = 'The board adds the headline\'s link under your post';
+const linked = (postMaxLength: number = dividedWorld.settings.postMaxLength, template: string | null = 'Source: {url}'): Instance => {
+  const { pitchSourceLine: _was, ...system } = dividedWorld.system;
+  return { ...dividedWorld, settings: { ...dividedWorld.settings, postMaxLength }, system: { ...system, ...(template === null ? {} : { pitchSourceLine: template }) } };
+};
+const feedPitch = (o: Record<string, unknown> = {}) => aPitch(1, { source_kind: 'feed', source_text: 'A studio shuts down', source_url: SOURCE_URL, ...o });
+const pitched = async (instance: Instance, words = 'Opening.', pitch = feedPitch()) => {
+  const d = fakeDb({ pitches: [pitch], sessions: [PITCH_SESSION] });
+  const m = fakeModels((r) => ((r.schema as any).required.includes('decision') ? { decision: 'write', title: 'A title', words, reason: '' } : normal(r)));
+  const out = await run(d, m, instance);
+  assert.ok(out.status === 'ok');
+  const asked = m.chats.filter((c) => (c.schema as any).required.includes('decision'));
+  assert.equal(asked.length, 1);
+  return { status: out.pitches![0]!.status, body: d.of('write_pitch_thread')[0]?.body as string, system: asked[0]!.system, sent: `${asked[0]!.system}\n${asked[0]!.messages.map((x) => x.content).join('\n')}` };
+};
+const wordsAtMost = (n: number) => `Your words are a post on the board, in your own voice, at most ${n} characters.`;
+
+test('a feed pitch with a link on an instance with a template ends its post with the source line, and the prompt holds no part of the link', async () => {
+  const p = await pitched(linked());
+  assert.equal(p.body, `Opening.\n\n${SOURCE_LINE}`);
+  assert.ok(p.system.includes(ADDS));
+  for (const part of [SOURCE_URL, 'zz-source-host', 'unique-path-7', 'headline-token']) assert.ok(!p.sent.includes(part), part);
+});
+
+// #2208 F7: a tag the persona's words leave open would wrap the line, so the link would point elsewhere or sit inside a quote.
+test('words that leave a tag open are closed before the source line, which stays the post\'s last top-level link to the pitch\'s own address', async () => {
+  for (const [words, closers] of [['[url=https://b.example]x', '[/url]'], ['[quote]hm', '[/quote]'], ['[b]x', '[/b]'], ['[spoiler]x', '[/spoiler]']] as const) {
+    const p = await pitched(linked(), words);
+    assert.equal(p.status, 'written', words);
+    assert.deepEqual(bbParse(p.body).at(-1), { type: 'autolink', href: SOURCE_URL, text: SOURCE_URL }, `${words}: the parsed body ends in a top-level link to the pitch's own address`);
+    assert.equal(p.body, `${words}${closers}\n\n${SOURCE_LINE}`, words);
+  }
+});
+
+test('the closers are held to the board\'s own limit: a post they would push over it keeps its words whole and has no line', async () => {
+  // The words fill their room to the character, so the closer has nowhere to go.
+  const most = 400;
+  const words = `[b]${'x'.repeat(most - SOURCE_RESERVE - 3)}`;
+  const tight = await pitched(linked(most), words);
+  assert.equal(tight.body, words);
+  const roomy = await pitched(linked(most + 4), words);
+  assert.equal(roomy.body, `${words}[/b]\n\n${SOURCE_LINE}`);
+  assert.equal(roomy.body.length, most + 4);
+});
+
+test('where there is no line to make, the body is the words and the prompt promises no link', async () => {
+  const cases: [string, Instance, Record<string, unknown>][] = [
+    ['no template, a good link', linked(undefined, null), {}],
+    ['a link feedLink refuses', linked(), { source_url: 'javascript:alert(1)' }],
+    ['a null link', linked(), { source_url: null }],
+    ['no source_url key', linked(), { source_url: undefined }],
+    ['a day pitch', linked(), { source_kind: 'day' }],
+  ];
+  for (const [name, instance, o] of cases) {
+    const p = await pitched(instance, 'Opening.', feedPitch(o));
+    assert.equal(p.status, 'written', name);
+    assert.equal(p.body, 'Opening.', name);
+    assert.ok(!p.system.includes(ADDS), name);
+  }
+});
+
+test('the prompt states the room the line leaves, words that fill it come through whole, and longer ones are cut above a whole line', async () => {
+  for (const postMaxLength of [500, 100_000]) {
+    const most = Math.min(postMaxLength, CHATTER_WORDS_MOST);
+    const room = most - SOURCE_RESERVE;
+    const exact = `${'a'.repeat(room - 1)}.`;
+    const whole = await pitched(linked(postMaxLength), exact);
+    assert.ok(whole.system.includes(wordsAtMost(room)), `states ${room}`);
+    assert.equal(whole.body, `${exact}\n\n${SOURCE_LINE}`);
+    const cut = await pitched(linked(postMaxLength), 'Short one. '.repeat(400));
+    assert.ok(cut.body.length <= most, `${cut.body.length} of ${most}`);
+    assert.ok(cut.body.endsWith(`.\n\n${SOURCE_LINE}`));
+  }
+});
+
+test('a post too short for the line gets the words alone, and the paid answer is never refused for it', async () => {
+  for (const postMaxLength of [20, SOURCE_RESERVE]) {
+    const p = await pitched(linked(postMaxLength), 'Words. '.repeat(20));
+    assert.equal(p.status, 'written', String(postMaxLength));
+    assert.ok(p.body.length <= postMaxLength && p.body.startsWith('Words.') && !p.body.includes('Source'), p.body);
+    assert.ok(!p.system.includes(ADDS));
+    assert.ok(p.system.includes(wordsAtMost(postMaxLength)));
+  }
+});
+
+test('one character of room is room enough for the line', async () => {
+  const p = await pitched(linked(SOURCE_RESERVE + 1), 'Words.');
+  assert.equal(p.body, `W\n\n${SOURCE_LINE}`);
+  assert.ok(p.system.includes(wordsAtMost(1)));
+});
+
+/** The instance with one persona's announcing voice set to a test one, or taken away. */
+const announcingWorld = (key: string, announcing?: string): Instance => ({
+  ...dividedWorld,
+  system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => { const { announcing: _own, ...rest } = p; return p.key !== key ? p : announcing === undefined ? rest : { ...rest, announcing }; }) },
+});
+
+for (const [office, staff, session] of [['Mod', SIGH, SIGH_NOW], ['Boss', HYPE, HYPE_NOW]] as const) {
+  test(`a ${office}'s turn that may rule sends its persona's announcing voice, and none for a persona with none`, async () => {
+    for (const [world, holds] of [[announcingWorld(staff, 'Shout it from the roof.'), true], [announcingWorld(staff), false]] as const) {
+      const d = fakeDb({ sessions: [session], waiting: [{ staff, thread: T1, replies: [reply(R1)] }], standing: { allowance: 1, beat: BEAT }, bank: 2 });
+      const m = ruling({ reply: R1, ruling: 'reject' });
+      const out = await run(d, m, world);
+      assert.ok(out.status === 'ok');
+      assert.ok(m.chats[0]!.system.includes('rule on it in "request"'), 'the turn may rule');
+      assert.equal(m.chats[0]!.system.includes('Announcing your own acts. Shout it from the roof. This is only'), holds);
+      assert.equal(m.chats[0]!.system.includes('Announcing your own acts.'), holds);
+    }
+  });
+}
+
+/* ----------------------------------------------------------- the round's time (#2610) ---- */
+
+/** A round with one of each: two kept picks due, a pitch in its session and a reply waiting on a persona in session. */
+const oneOfEach = () => fakeDb({ sessions: [SIGH_NOW, PITCH_SESSION], kept: [keptPick(SIGH), keptPick(MON, T3, Q3)], pitches: [aPitch(1)], waiting: [{ staff: SIGH, thread: T2, replies: [reply(R1)] }] });
+const statuses = (out: any) => [out.picks.map((p: any) => p.status), out.pitches.map((p: any) => p.status), out.turns.map((x: any) => x.status)];
+const WROTE = ['write_staff_act', 'write_staff_thread', 'write_staff_spin', 'write_staff_turn', 'write_pitch_thread', 'pass_pitch', 'drop_pitch', 'record_turn_attempt', 'record_pool_spend'];
+
+test('a provider that never answers is cut off inside the round: its row is written, and the round\'s other work waits for the next round (#2610)', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  const h = hangingProvider(t);
+  const w = oneOfEach();
+  const rows: [string, string, number][] = [];
+  const profiles: (string | undefined)[] = [];
+  const d = fakeDeps(() => null, { env: (name) => name === 'KAYFABB_PROFILE' ? 'its-profile' : VARS[name], fetch: h.fetch, models: h.models, db: () => ({ rpc: async (fn: string, args: Record<string, any>) => {
+    if (fn === 'record_job_run' || fn === 'release_job_run') return null;
+    if (fn === 'claim_job_run') return true;
+    if (fn === 'record_model_call') { rows.push([args.payload.duty, args.payload.predicate, h.since()]); return null; }
+    return w.db.rpc(fn, args);
+  } }) as unknown as Db });
+  const res = await h.ends(handle(post({ slot: SLOT }), d.deps, (profile) => { profiles.push(profile); return dividedWorld; }));
+  assert.equal(res.status, 200);
+  const out = (await res.json()) as any;
+  assert.deepEqual(statuses(out), [['failed', 'skipped'], ['waiting'], ['skipped']]);
+  assert.deepEqual(profiles, ['its-profile']);
+  assert.deepEqual(rows, [['chatter', 'noAnswer', POOL_DEADLINE_MS]]);
+  assert.equal(h.asked(), 2, 'the most attempts a round makes while the provider hangs');
+  assert.ok(!w.calls.some((c) => WROTE.includes(c.fn)), 'nothing is posted, spent or marked, so all of it is due again');
+  const picks = warned.mock.calls.map((c) => c.arguments as string[]).find((a) => a[0] === 'chatter picks that spent nothing')!;
+  assert.deepEqual(JSON.parse(picks[2]!).map((p: any) => [p.staff, p.status]), [[SIGH, 'failed'], [MON, 'skipped']], 'the log names the pick left for want of time');
+});
+
+test('a round begins no pick, pitch or turn without room for a call, and reads nothing for it (#2610)', async () => {
+  const limit = POOL_DEADLINE_MS - CALL_ROOM_MS;
+  for (const [spent, begins] of [[limit, true], [limit + 1, false]] as const) {
+    const d = oneOfEach();
+    const m = writesPitch();
+    const out = (await runChatter(d.db, m.models, dividedWorld, SLOT, () => 1_000 + spent, 1_000)) as any;
+    if (begins) { assert.equal(m.chats.length, 4); continue; }
+    assert.equal(m.chats.length, 0);
+    assert.deepEqual(statuses(out), [['skipped', 'skipped'], ['waiting'], ['skipped']]);
+    for (const x of [...out.picks, ...out.pitches, ...out.turns]) assert.equal(x.why, OUT_OF_TIME);
+    assert.ok(!d.calls.some((c) => [...WROTE, 'pool_read'].includes(c.fn)));
+  }
+});
+
+test('a call the model layer would not send leaves its pick, pitch and turn as they were, and counts no attempt (#2610)', async () => {
+  const d = oneOfEach();
+  const out = await run(d, fakeModels(() => { throw new NotSent(); })) as any;
+  assert.deepEqual(statuses(out), [['skipped', 'skipped'], ['waiting'], ['skipped']]);
+  for (const x of [...out.picks, ...out.pitches, ...out.turns]) assert.equal(x.why, OUT_OF_TIME);
+  assert.ok(!d.calls.some((c) => WROTE.includes(c.fn)));
+});
+
+test('an old voice\'s turn whose first answer was scrubbed and whose second was not sent is still charged the first (#2610)', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }] });
+  const world: Instance = { ...dividedWorld, system: { ...dividedWorld.system, scrubWords: ['badword'], roster: dividedWorld.system.roster.map((p) => (p.key === SIGH ? { ...p, voice: 'oldVoice' as const } : p)) } };
+  let asked = 0;
+  let size = 0;
+  const models = { chat: async () => { throw new Error('no chat'); }, complete: async (r: CompletionRequest) => { if (++asked > 1) throw new NotSent(); size = r.prompt.length; return { value: 'a badword', usage: {}, provider: 'p', model: 'm', trims: [], retries: 0, costMicrodollars: 0 }; } } as unknown as Models;
+  const out = await runChatter(d.db, models, world, SLOT) as any;
+  assert.deepEqual(out.turns.map((x: any) => [x.status, x.chars]), [['failed', size]]);
+  assert.deepEqual(d.state.attempts.map((a) => [a.outcome, a.paid, a.chars]), [['failed', true, size]]);
+});
+
+test('the round\'s time is counted from the request, so a slow first read leaves its work for the next round; the log names a rejected pick (#2610)', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  let now = Date.parse(SLOT);
+  t.mock.method(Date, 'now', () => now);
+  for (const slow of [true, false]) {
+    warned.mock.resetCalls();
+    const w = oneOfEach();
+    const m = fakeModels(() => { throw new AnswerRejected('the model refused', 'refusal'); });
+    const d = fakeDeps(() => null, { models: () => m.models, db: () => ({ rpc: async (fn: string, args: Record<string, any>) => {
+      if (fn === 'record_job_run' || fn === 'release_job_run') return null;
+      if (fn === 'claim_job_run') return true;
+      // The handler's own read of the settings, before the round begins.
+      if (fn === 'instance_settings' && slow && now === Date.parse(SLOT)) now += POOL_DEADLINE_MS - CALL_ROOM_MS + 1;
+      return w.db.rpc(fn, args);
+    } }) as unknown as Db });
+    const out = await (await handle(post({ slot: SLOT }), d.deps, () => dividedWorld)).json();
+    assert.deepEqual(statuses(out), slow ? [['skipped', 'skipped'], ['waiting'], ['skipped']] : [['rejected', 'rejected'], ['rejected'], ['rejected']]);
+    const picks = warned.mock.calls.map((c) => c.arguments as string[]).find((a) => a[0] === 'chatter picks that spent nothing')!;
+    assert.equal(JSON.parse(picks[2]!).length, 2);
+    now = Date.parse(SLOT);
+  }
+});
+
+test('the handler\'s log names no pick and no turn of a round in which each did its work', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  t.mock.method(Date, 'now', () => Date.parse(SLOT));
+  const w = oneOfEach();
+  const d = fakeDeps(() => null, { models: () => writesPitch().models, db: () => ({ rpc: async (fn: string, args: Record<string, any>) => (fn === 'record_job_run' || fn === 'release_job_run' ? null : fn === 'claim_job_run' ? true : w.db.rpc(fn, args)) }) as unknown as Db });
+  const out = await (await handle(post({ slot: SLOT }), d.deps, () => dividedWorld)).json();
+  assert.deepEqual(statuses(out), [['posted', 'posted'], ['written'], ['taken']]);
+  assert.deepEqual(warned.mock.calls.map((c) => c.arguments[0]).filter((m) => String(m).startsWith('chatter ')), []);
 });

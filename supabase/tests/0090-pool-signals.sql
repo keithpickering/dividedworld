@@ -234,7 +234,7 @@ begin
   perform tests.unbecome();
   -- Every key is there, whatever the window holds.
   if (select array_agg(k order by k) from jsonb_object_keys(pg_temp.signals(pg_temp.base() + interval '10 days', pg_temp.base() + interval '11 days')) k)
-     is distinct from array['handovers', 'hot', 'legacy', 'named', 'quoted', 'reversals', 'tallies'] then
+     is distinct from array['handovers', 'hot', 'legacy', 'mentioned', 'named', 'quoted', 'reversals', 'tallies'] then
     raise exception 'the keys are %', pg_temp.signals(pg_temp.base() + interval '10 days', pg_temp.base() + interval '11 days');
   end if;
 end $$;

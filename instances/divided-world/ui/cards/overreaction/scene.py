@@ -1,6 +1,5 @@
-"""Overreaction, a Minus World spell, as a 90s render. Its icon's alt text: "a Godzilla sized :^) emoji sits in
-the midst of a destroyed metropolis. It has unknowingly tipped skyscrapers with its immense size. Smoke from the
-leveled buildings sits behind it"."""
+"""Overreaction card art, after a Minus World spell of that name, as a 90s render: an enormous :^) face sat down in the
+middle of a city, the towers round it knocked over and their smoke rising at its back."""
 import sys, os, math, random
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # rig.py is one folder up, shared by every card
 sys.dont_write_bytecode = True           # no __pycache__ beside the card folders: the art guard reads every folder there as a card's

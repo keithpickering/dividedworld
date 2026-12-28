@@ -18,7 +18,7 @@
 import { motionReduced } from '../../../../engine/ui/appearance.ts';
 import canOver from '../graffiti/can-over.webp?url';
 import canPaint from '../graffiti/can-paint.webp?url';
-import { CAN_SHEET } from '../graffiti/can-sheet.ts';
+import { CAN_SHEET, canPosition, poseAt } from '../graffiti/can-sheet.ts';
 import spongeSheet from './sponge-sheet.webp?url';
 
 export type CursorMode = 'sponge' | 'pen' | 'can' | null;
@@ -75,8 +75,8 @@ export function poseOf(el: HTMLElement, cx: number, cy: number): number {
   const top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
   const u = r.width > 0 ? (cx - r.left) / r.width : 0.5;
   const v = bottom > top ? (cy - top) / (bottom - top) : 0.5;
-  const at = (s: number) => Math.round(Math.min(1, Math.max(0, s)) * (SHEET_N - 1));
-  return at(v) * SHEET_N + at(u);
+  /* The sponge's sheet is the can's shape, n by n, so one rule picks a cell of either. */
+  return poseAt(u, v);
 }
 
 /** A felt-tip drawn upright with its tip at (6, 42), then tilted about the tip: ink-colored barrel and cap, a pale grip, a blunt nib, the sponge's outline. */
@@ -293,8 +293,7 @@ function over(el: HTMLElement, e: CursorPointer, want: CursorMode, ink: string |
     const cell = poseOf(el, x, y);
     if (cell !== canCell) {
       canCell = cell;
-      const share = (n: number) => `${(n / (CAN_SHEET.n - 1)) * 100}%`;
-      canEl!.style.setProperty('--kb-can-pos', `${share(cell % CAN_SHEET.n)} ${share(Math.floor(cell / CAN_SHEET.n))}`);
+      canEl!.style.setProperty('--kb-can-pos', canPosition(cell));
     }
   }
   for (const el of [spongeEl!, penEl!, canEl!]) if (el !== show) el.toggleAttribute('hidden', true);

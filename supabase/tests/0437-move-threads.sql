@@ -482,24 +482,30 @@ do $$
 declare
   titles jsonb := jsonb_build_object(
     'renameBoard', '{board} is now {name}', 'nameSuccessor', 'On the matter of succession', 'setRule', 'New rule in {board}', 'conferGroup', 'Welcome to {groupName}',
-    'pullSlot', 'Machine notice: a card is pulled', 'repriceSlot', 'Machine notice: new prices', 'flashSale', 'Flash sale!', 'createBoard', 'New board: {name}',
+    'pullSlot', 'Machine notice: {slotName} is pulled', 'repriceSlot', 'Machine notice: {slotName} has a new price', 'flashSale', 'Flash sale: {slotName}!', 'createBoard', 'New board: {name}',
     'moveThread', 'A thread moves to {board}', 'mergeBoard', '{board} is closing', 'awardTrophy', '{trophyName} goes to {characterName}');
   b text := (select name from boards_now where id = pg_temp.board('general'));
   gen text := pg_temp.board('general')::text;
+  slot uuid := gen_random_uuid();
   wants jsonb := jsonb_build_object(
     'renameBoard', jsonb_build_array(b, 'Lodge'), 'nameSuccessor', jsonb_build_array('succession'), 'setRule', jsonb_build_array(b), 'conferGroup', jsonb_build_array('Knights'),
-    'pullSlot', jsonb_build_array('card is pulled'), 'repriceSlot', jsonb_build_array('new prices'), 'flashSale', jsonb_build_array('Flash sale'), 'createBoard', jsonb_build_array('Lodge'),
+    'pullSlot', jsonb_build_array('Mt Card is pulled'), 'repriceSlot', jsonb_build_array('Mt Card has a new price'), 'flashSale', jsonb_build_array('Flash sale: Mt Card!'), 'createBoard', jsonb_build_array('Lodge'),
     'moveThread', jsonb_build_array(b), 'mergeBoard', jsonb_build_array(b), 'awardTrophy', jsonb_build_array('Golden Mop', 'Mt Boss'));
   paramsets jsonb := jsonb_build_object(
     'renameBoard', jsonb_build_object('board', gen, 'name', 'Lodge'), 'nameSuccessor', jsonb_build_object('successor', 'mt-mod'),
     'setRule', jsonb_build_object('board', gen, 'predicate', 'maxLength', 'param', '100'), 'conferGroup', jsonb_build_object('group', 'knights', 'groupName', 'Knights'),
-    'pullSlot', jsonb_build_object('slot', 'one'), 'repriceSlot', jsonb_build_object('slot', 'one', 'percent', 5), 'flashSale', jsonb_build_object('slot', 'one', 'hours', 6),
+    'pullSlot', jsonb_build_object('slot', slot), 'repriceSlot', jsonb_build_object('slot', slot, 'percent', 5), 'flashSale', jsonb_build_object('slot', slot, 'hours', 6),
     'createBoard', jsonb_build_object('name', 'Lodge'), 'moveThread', jsonb_build_object('thread', gen, 'board', gen), 'mergeBoard', jsonb_build_object('board', gen, 'into', gen),
     'awardTrophy', jsonb_build_object('trophy', 'mop', 'trophyName', 'Golden Mop', 'character', 'mt-boss', 'characterName', 'Mt Boss'));
   k text;
   w text;
   said text;
 begin
+  insert into card_kinds (key, name, alignment, rarity) values ('mt-card', 'Mt Card', 'sweet', 'common');
+  insert into machine_slots (id, position, card, availability, price) values (slot, 9437, 'mt-card', 'onSale', 100);
+  -- The machine's three kinds derive the slot's name, as the engine's list of moves says (seeded here as the rest of the file's kinds are).
+  insert into move_kinds (key, structural, shapes_board, offices, derived) select m.kind, false, false, array['boss'], array['slotName'] from unnest(array['pullSlot', 'repriceSlot', 'flashSale']) m (kind)
+    on conflict (key) do update set derived = excluded.derived;
   update settings set value = titles where key = 'systemThreadTitles';
   perform pg_temp.expect((select count(*) from jsonb_object_keys(titles)) = 11, 'the test does not hold the eleven titles');
   for k in select jsonb_object_keys(titles) loop

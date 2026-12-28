@@ -57,6 +57,9 @@ export { NAME_MAX_LENGTH };
  */
 const NAME_HIDDEN = /[\u0001-\u001f\u007f-\u00a0\u00ad\u034f\u061c\u115f\u1160\u1680\u17b4\u17b5\u180b-\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\uffff\u2800\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]|  /u;
 
+/** The most characters a letter to the Pound holds, its ends trimmed (write_letter holds it too). */
+export const LETTER_MAX = 1000;
+
 class Refused extends Error {
   readonly field: string;
   constructor(field: string, why: string) { super(why); this.field = field; }
@@ -421,6 +424,14 @@ const ACTIONS: Record<string, (r: Fields, instance: Instance) => Decided> = {
   }),
   // A face-down card taken back to the hand (supabase/migrations/0148_card_types.sql): the service's call for the account, as set_card is; the database holds whose back it is.
   takeBack: (r) => ({ rpc: 'take_back', args: { through: id(r, 'character'), set_act: id(r, 'set') }, asService: true }),
+  // The Pound (docs/plans/2026-12-21-the-pound-plan.md; supabase/migrations/0540, 0545): the player's own calls, since the database reads the caller. Whose character it is, the waits, the roster and the wallet are its to say.
+  giveUp: (r) => ({ rpc: 'give_up', args: { of_character: id(r, 'character') } }),
+  reclaim: (r) => ({ rpc: 'reclaim', args: { of_character: id(r, 'character') } }),
+  writeLetter: (r, { classes }) => {
+    const cls = r.class;
+    if (typeof cls !== 'string' || !classes.some((c) => c.key === cls)) throw new Refused('class', `there is no class ${JSON.stringify(cls)}`);
+    return { rpc: 'write_letter', args: { of_character: id(r, 'character'), as_class: cls, body: text({ text: typeof r.text === 'string' ? r.text.trim() : r.text }, 'text', LETTER_MAX) } };
+  },
   // A drawing on a surface, and its wash (supabase/migrations/0317_surfaces.sql): the service's call for the account. The card that holds the wall reads the drawing (`input`, its own shape),
   // counts its cells and, for a draw, reads the limit from the settings rows; the database holds the rest (who plays the character, a ban, a bar, an ended play, the lock).
   draw: (r) => ({ rpc: 'draw_on_surface', args: { through: id(r, 'character'), play: id(r, 'play'), input: drawing(r) }, asService: true, needsSurface: true }),
@@ -446,6 +457,8 @@ const ACTIONS: Record<string, (r: Fields, instance: Instance) => Decided> = {
   reverseCard: (r) => ({ rpc: 'reverse_card', args: { play: id(r, 'play') } }),
   // The post's author opens a present (supabase/migrations/0457_gift_boxes.sql, open_gift): the service's call for the account, as a play is; whose post it is and whether the gift lands are the database's to say.
   openGift: (r) => ({ rpc: 'open_gift', args: { box: id(r, 'box') }, asService: true }),
+  // Asks what came of a press that was never answered, closing its id if it never landed: the player's own call, since the id is their account's.
+  settle: (r) => ({ rpc: 'settle_request', args: { request: id(r, 'request') } }),
   saveEffect: (r) => {
     if (typeof r.state !== 'object' || r.state === null) throw new Refused('state', 'is the effect\'s state, an object');
     return { rpc: 'save_effect_state', args: { through: id(r, 'character'), on_play: id(r, 'play'), state: r.state }, asService: true, needsCardOfPlay: true };
@@ -454,6 +467,12 @@ const ACTIONS: Record<string, (r: Fields, instance: Instance) => Decided> = {
 
 /** The names of the actions decide() knows. */
 export const ACTION_NAMES: readonly string[] = Object.keys(ACTIONS);
+
+/**
+ * The actions whose press carries an id, so that sending it again writes once: every one but a saved effect (an old save sent again would undo a
+ * newer one), opening an account (it finds its own effect), the two invites (their answer holds a code the database keeps nowhere) and `settle`.
+ */
+export const ONCE: ReadonlySet<string> = new Set(ACTION_NAMES.filter((name) => !['saveEffect', 'openAccount', 'createInvite', 'reissueInvite', 'settle'].includes(name)));
 
 export function decide(request: unknown, instance: Instance): Decision {
   if (typeof request !== 'object' || request === null) return { ok: false, field: 'action', why: 'a request is an object naming its action' };

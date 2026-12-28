@@ -2,10 +2,11 @@
  * The Take dialog (the Trading Post plan, Task 7; its design, sections 6 and 7; the look plan, Task 5): the lines prefilled with the greedy fill, a group's picks changed among what the reader holds with a stepper each, an exact
  * line shown as itself with its tally, what is missing named in words and by a short tally, and Take held off until `picksProblem` is null.
  */
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { TradeOffer } from '../data/api.ts';
+import { SAFE_AGAIN } from '../once-words.ts';
 import { renderIn } from '../test-world.tsx';
 import { card1, FACES, PACKS, players, post, wantAny, wantCard, type Players } from './test-trading.tsx';
 import { TakeOffer } from './TakeOffer.tsx';
@@ -20,8 +21,8 @@ async function offered(p: Players, want: readonly WantLine[]): Promise<TradeOffe
   p.as('ana');
   return (await p.fake.tradingPage('open', null, false, null)).rows[0]!;
 }
-function take(p: Players, offer: TradeOffer, on: { readonly onTaken?: () => void; readonly onGone?: () => void; readonly onUncertain?: () => void } = {}) {
-  return renderIn(p.fake, <TakeOffer offer={offer} onClose={() => {}} onTaken={on.onTaken ?? (() => {})} onGone={on.onGone ?? (() => {})} onUncertain={on.onUncertain ?? (() => {})} />, { instance: p.instance, cards: FACES, packs: PACKS as never });
+function take(p: Players, offer: TradeOffer, on: { readonly onTaken?: () => void; readonly onGone?: () => void } = {}) {
+  return renderIn(p.fake, <TakeOffer offer={offer} onClose={() => {}} onTaken={on.onTaken ?? (() => {})} onGone={on.onGone ?? (() => {})} />, { instance: p.instance, cards: FACES, packs: PACKS as never });
 }
 const dialog = () => screen.findByRole('dialog', { name: 'Take this offer' });
 const takeButton = (d: HTMLElement) => within(d).getByRole('button', { name: 'Take' });
@@ -216,9 +217,13 @@ describe('the answers', () => {
     const d = await dialog();
     await lineOf(d, 'Line 1: 1 Stick Around');
     await within(d).findByText('4 in hand');
-    p.as('bo');
-    expect((await p.fake.withdrawOffer(offer.id)).ok).toBe(true);
-    p.as('ana');
+    /* In one batch, so the dialog never sees the other account, which would be a sign-out of this one. */
+    await act(async () => {
+      p.as('bo');
+      const withdrawn = p.fake.withdrawOffer(offer.id);
+      p.as('ana');
+      expect((await withdrawn).ok).toBe(true);
+    });
     await userEvent.click(takeButton(d));
     await waitFor(() => expect(gone).toHaveBeenCalledTimes(1));
   });
@@ -235,16 +240,17 @@ describe('the answers', () => {
     expect(await within(d).findByRole('alert')).toHaveTextContent('You hold 0 of "Stick Around"; this picks 1.');
   });
 
-  test('a lost answer is handed to the page, which says the take may have gone through', async () => {
+  test('a lost answer says that trying again is safe, and the dialog stays', async () => {
     const p = players({ ana: { whoops: 1, stick: 4 }, bo: { whoops: 12 } });
     const offer = await offered(p, [wantCard('stick', 1)]);
-    vi.spyOn(p.fake, 'takeOffer').mockResolvedValueOnce({ ok: false, error: 'no answer came back', uncertain: true });
-    const lost = vi.fn();
-    take(p, offer, { onUncertain: lost });
+    const taken = vi.fn();
+    take(p, offer, { onTaken: taken });
     const d = await dialog();
     await lineOf(d, 'Line 1: 1 Stick Around');
     await within(d).findByText('4 in hand');
+    p.fake.seed.loseNextAnswer(false);
     await userEvent.click(takeButton(d));
-    await waitFor(() => expect(lost).toHaveBeenCalledTimes(1));
+    expect(await within(d).findByRole('alert')).toHaveTextContent(SAFE_AGAIN);
+    expect(taken).not.toHaveBeenCalled();
   });
 });

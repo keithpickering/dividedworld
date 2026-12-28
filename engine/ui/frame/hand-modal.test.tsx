@@ -50,7 +50,7 @@ const mine = (id: string, name: string): MyCharacter => ({
 let heldCards: readonly { card: string; held: number }[] = [{ card: 'whoops', held: 2 }, { card: 'stick-around', held: 1 }];
 afterEach(() => { heldCards = [{ card: 'whoops', held: 2 }, { card: 'stick-around', held: 1 }]; });
 
-function setup(page = <p>page</p>) {
+function setup(page = <p>page</p>, moreCards: readonly unknown[] = []) {
   const api = {
     now: () => Date.now(),
     jobStatus: async () => [],
@@ -76,6 +76,7 @@ function setup(page = <p>page</p>) {
       cards: [
         { key: 'whoops', name: 'Whoops!', alignment: 'salty', rarity: 'common', playPrice: () => 0 },
         { key: 'stick-around', name: 'Stick Around', alignment: 'sweet', rarity: 'common', playPrice: () => 0 },
+        ...moreCards,
       ],
       settings: { economy: { 'whoops.price': 100, 'stick.price': 100 } },
       classes: [{ key: 'face', name: 'Face' }, { key: 'heel', name: 'Heel' }],
@@ -294,7 +295,14 @@ describe('the hand on the Main board is a modal', () => {
     expect(hand).toHaveAttribute('aria-expanded', 'false');
     expect(hand).toHaveFocus();
     const peek = document.querySelector('.kb-hand-peek')!;
-    expect(peek).toHaveAttribute('aria-hidden', 'true');
+    expect(peek).not.toHaveAttribute('aria-hidden');
+    const press = within(peek as HTMLElement).getByRole('button', { name: 'Armed · Stick Around, press to put it back' });
+    /*
+     * The button draws nothing of its own: the picture and the tag stand beside it, hidden from a screen reader, so its name is the
+     * whole of what it says (axe's label-content-name-mismatch reads hidden words inside a button as its visible label).
+     */
+    expect(press).toHaveTextContent(/^$/);
+    expect(peek.querySelector('.kb-hand-armed')!.closest('[aria-hidden="true"]')).not.toBeNull();
     expect(peek).toHaveTextContent('Stick Around');
     expect(peek).toHaveTextContent('Armed · pick a post');
     /* Opening again takes the keyboard to the armed card, and the peek is put away. */
@@ -313,7 +321,12 @@ describe('the hand on the Main board is a modal', () => {
 function OpenCompose() {
   const play = usePlay()!;
   const target = { post: { id: 'p7', seq: 7 }, title: 't', author: 'Gloomba', to: '/t/x', plays: {}, know: async () => {} } as unknown as Parameters<typeof play.openCompose>[1];
-  return <button type="button" onClick={() => play.openCompose('stick-around', target)}>Open compose</button>;
+  return (
+    <>
+      <button type="button" onClick={() => play.openCompose('stick-around', target)}>Open compose</button>
+      <button type="button" onClick={() => play.holdCompose('Leave without playing? Your work isn\'t saved.')}>Hold work</button>
+    </>
+  );
 }
 
 describe('the peek while a compose is open', () => {
@@ -328,6 +341,24 @@ describe('the peek while a compose is open', () => {
     expect(document.querySelector('.kb-hand-peek')).not.toHaveTextContent('Armed');
     await userEvent.keyboard('{Escape}');
     expect(document.querySelector('.kb-hand-peek')).toHaveTextContent('Armed · pick a post');
+  });
+});
+
+describe('the peek is a button while a compose is open', () => {
+  test('named Playing · card, press to put it back; with work held, a press asks first and the card stays armed until Leave', async () => {
+    setup(<OpenCompose />);
+    const hand = await handButton();
+    await userEvent.click(hand);
+    await userEvent.click(card(STICK));
+    await userEvent.click(screen.getByRole('button', { name: 'Open compose' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Hold work' }));
+    const peekButton = screen.getByRole('button', { name: 'Playing · Stick Around, press to put it back' });
+    await userEvent.click(peekButton);
+    const ask = await screen.findByRole('dialog', { name: 'Leave?' });
+    expect(screen.getByRole('button', { name: 'Playing · Stick Around, press to put it back' })).toBeInTheDocument();
+    await userEvent.click(within(ask).getByRole('button', { name: 'Leave' }));
+    expect(document.querySelector('.kb-hand-peek')).toBeNull();
+    expect(hand).toHaveFocus();
   });
 });
 
@@ -836,9 +867,9 @@ describe('the hand on the Phone board', () => {
   test('the sheet\'s rule: its foot is the shoulder line, cut along the tab and padded by the tab and the glass\'s medium space', () => {
     const css = readFileSync('engine/ui/frame/frame.css', 'utf8');
     const rule = css.match(/:where\(:root\[data-kb-layout='phone'\]\) \.kb-hand-drawer\.kb-glass-pane \{[^}]*\}/u)?.[0] ?? '';
-    expect(rule).toMatch(/bottom:\s*calc\(var\(--kb-hud-measured, 124px\) - var\(--tab-h\)\)/u);
+    expect(rule).toMatch(/bottom:\s*calc\(var\(--kb-hud-bar-measured, 124px\) - var\(--tab-h\)\)/u);
     /* The top stays at 47: the foot's padding (the tab and the medium space) is taken off the room above the tab's top. */
-    expect(rule).toMatch(/max-height:\s*calc\(100dvh - var\(--kb-hud-measured, 124px\) - 48px - var\(--kb-glass-space-m\)\);/u);
+    expect(rule).toMatch(/max-height:\s*calc\(100dvh - var\(--kb-hud-bar-measured, 124px\) - 48px - var\(--kb-glass-space-m\)\);/u);
     expect(rule.replace(/\s+/gu, ' ')).toContain(
       'clip-path: polygon( 0 0, 100% 0, 100% 100%, var(--tab-d) 100%, var(--tab-c) calc(100% - var(--tab-h)), var(--tab-b) calc(100% - var(--tab-h)), var(--tab-a) 100%, 0 100% );',
     );
@@ -859,5 +890,111 @@ describe('the hand on the Phone board', () => {
     expect(playing).toHaveTextContent('Playing · Stick Around');
     await userEvent.click(playing);
     expect(await handButton()).toBeInTheDocument();
+  });
+});
+
+/* A third card used another way, so the strip has a Type group as well as a Flavor one, and Sweet with that type matches nothing. */
+describe('the hand\'s chips and the HUD\'s focus', () => {
+  const holding = async (moreCards: readonly unknown[] = [{ key: 'keeper', name: 'Keeper', alignment: 'salty', rarity: 'common', play: 'use', playPrice: () => 0 }]) => {
+    heldCards = [{ card: 'whoops', held: 1 }, { card: 'stick-around', held: 1 }, { card: 'keeper', held: 1 }];
+    setup(<p>page</p>, moreCards);
+    return screen.findByRole('button', { name: /^Hand, 3 postcards/u });
+  };
+  const chip = (name: string) => within(screen.getByRole('group', { name: 'Filter your hand' })).getByRole('button', { name });
+  const keys = () => [...document.querySelectorAll('li.kb-hand-card')].map((li) => li.getAttribute('data-kb-card'));
+
+  test.each(['Main', 'phone'])('on the %s layout a hand that opens matching nothing gives Show every card the focus', async (layout) => {
+    if (layout === 'phone') phone();
+    const button = await holding();
+    await userEvent.click(button);
+    await userEvent.click(chip('Sweet'));
+    const types = within(screen.getByRole('group', { name: 'Type' })).getAllByRole('button');
+    await userEvent.click(types.at(-1)!);
+    expect(keys()).toEqual([]);
+    await userEvent.keyboard('{Escape}');
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    await userEvent.click(screen.getByRole('button', { name: /^Hand, 3 postcards/u }));
+    const show = screen.getByRole('button', { name: 'Show every card' });
+    expect(show).toHaveFocus();
+    /* The page behind the hand is not scrolled for it. */
+    expect(focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === show)).toEqual([[{ preventScroll: true }]]);
+    focus.mockRestore();
+  });
+
+  test('the armed card put back while a chip leaves it out takes the focus to the first card drawn', async () => {
+    const button = await holding();
+    await userEvent.click(button);
+    await userEvent.click(card(/^Whoops!/u));
+    await userEvent.click(screen.getByRole('button', { name: /^Hand, 3 postcards/u }));
+    await userEvent.click(chip('Sweet'));
+    expect(keys()).toContain('whoops');
+    card(/^Whoops!/u).focus();
+    await userEvent.keyboard('{Escape}');
+    expect(keys()).toEqual(['stick-around']);
+    expect(card(STICK)).toHaveFocus();
+  });
+
+  test('on the Main layout a letter typed on the drawer itself opens the search, Escape closes the box and leaves the hand open, and a second closes the hand', async () => {
+    setup();
+    const hand = await handButton();
+    await userEvent.click(hand);
+    const dialog = screen.getByRole('dialog', { name: 'Your hand' });
+    act(() => dialog.focus());
+    await userEvent.keyboard('w');
+    const box = () => within(dialog).queryByRole('searchbox', { name: 'Find a card in your hand' });
+    expect(box()).toHaveFocus();
+    await userEvent.keyboard('hoops');
+    expect(box()).toHaveValue('whoops');
+    await userEvent.keyboard('{Escape}');
+    expect(box()).toBeNull();
+    expect(hand).toHaveAttribute('aria-expanded', 'true');
+    expect(document.activeElement).toBe(dialog.querySelector('li.kb-hand-card > button'));
+    await userEvent.keyboard('{Escape}');
+    expect(hand).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('on the Main layout a hand closed with text typed opens on every card, with the focus on the first', async () => {
+    setup();
+    const hand = await handButton();
+    await userEvent.click(hand);
+    const cards = () => document.querySelectorAll('li.kb-hand-card');
+    await userEvent.keyboard('whoops');
+    expect(cards()).toHaveLength(1);
+    await userEvent.click(hand);
+    await userEvent.click(hand);
+    expect(screen.queryByRole('searchbox', { name: 'Find a card in your hand' })).toBeNull();
+    expect(cards()).toHaveLength(2);
+    expect(document.activeElement).toBe(document.querySelector('li.kb-hand-card > button'));
+  });
+
+  test('on the Main layout Shift+Tab from a chip goes to the chip before it', async () => {
+    const button = await holding();
+    await userEvent.click(button);
+    const chips = within(screen.getByRole('group', { name: 'Filter your hand' })).getAllByRole('button');
+    chips[1]!.focus();
+    await userEvent.tab({ shift: true });
+    expect(chips[0]).toHaveFocus();
+  });
+
+  /* A press on the strip's words or the pane's lands on nothing that takes focus, so the browser gives it to the drawer. */
+  test('on the Main layout Shift+Tab from the drawer itself goes to the last card, or to Show every card, and not to the page', async () => {
+    const button = await holding();
+    await userEvent.click(button);
+    const drawer = screen.getByRole('dialog', { name: 'Your hand' });
+    await userEvent.click(within(drawer).getByText('Type'));
+    expect(drawer).toHaveFocus();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    await userEvent.tab({ shift: true });
+    const last = [...document.querySelectorAll('li.kb-hand-card > button')].at(-1);
+    expect(last).toHaveFocus();
+    /* The page behind the hand is not scrolled for it. */
+    expect(focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === last)).toEqual([[{ preventScroll: true }]]);
+    focus.mockRestore();
+    await userEvent.click(chip('Sweet'));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Type' })).getAllByRole('button').at(-1)!);
+    await userEvent.click(screen.getByText('No card in your hand matches.'));
+    expect(drawer).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'Show every card' })).toHaveFocus();
   });
 });

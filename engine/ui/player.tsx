@@ -26,20 +26,22 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Answer, Boot, Bought, Estimate, HeldCard, Id, KayfaApi, MyCharacter, Opened, Session, Slot, Wallet } from './data/api.ts';
 import { clearDrafts } from './composer/draft.ts';
+import { presses, useAsking } from './data/unanswered.ts';
 import { clearStamps } from './glass/stamp-seen.ts';
 import { REACH_SPREAD_MS } from './alerts/useAlertFeed.ts';
 import { useKayfa } from './context.tsx';
+import { useKeptFaces, type KeptFaces } from './kept-faces.ts';
 
 /** A poke on the player's own channel is read after this long, so a trap's wallet move and its card's ledger row come as one read. */
 const SELF_DEBOUNCE_MS = 300;
 
-export interface Player {
+export interface Player extends KeptFaces {
   readonly session: Session;
   /** Whether the session has been read yet: until then `session` stands signed out without being known to be. */
   readonly sessionKnown: boolean;
   /** Every character the player plays, waiting and retired ones included. */
   readonly characters: readonly MyCharacter[];
-  /** Those that can act now: debuted and not retired. */
+  /** Those that can act now: debuted, not retired and not waiting in the Pound. */
   readonly actingCharacters: readonly MyCharacter[];
   /**
    * The masks whose own posts the player answers for: every debuted one, retired among them. Only what is on a post the mask
@@ -95,7 +97,8 @@ function clearHud(account: Id): void {
   try { globalThis.localStorage?.removeItem(hudKey(account)); } catch { /* nothing kept, nothing to clear */ }
 }
 
-const canAct = (c: MyCharacter) => c.debutedAt !== null && c.retiredAt === null;
+/* A retired character can not be acted through, nor one waiting in the Pound. Both are still the player's (`characters`), and their posts theirs to wash. */
+const canAct = (c: MyCharacter) => c.debutedAt !== null && c.retiredAt === null && c.inPoundSince === undefined;
 
 /** The player's rows as the provider holds them, with the account they were read for. */
 interface Held {
@@ -167,6 +170,10 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
   const current = useRef<Id | null>(null);
   current.current = account;
 
+  const { keptFaces, keepFace, holdReadFaces } = useKeptFaces(session);
+  /* What came of a press with no answer is asked for here, for every form's presses (data/unanswered.ts). */
+  useAsking(api, account, loaded);
+
   /* Each call is numbered: an earlier read landing after a later one changes nothing, and answers as the later one's rows stand. */
   const calls = useRef(0);
   /* The newest read that landed with rows: a failure is dropped only when a later read has landed, never for one merely started. */
@@ -219,7 +226,7 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
        * ban-stamp memory (which names the viewer's own banned masks and is kept for no one account) off this device; signed in with no account for a moment (a token refresh, a whoami that failed) keeps them.
        */
       const was = current.current;
-      if (was && (!s.signedIn || (s.account !== null && s.account !== was))) { clearDrafts(was); clearHud(was); clearStamps(); }
+      if (was && (!s.signedIn || (s.account !== null && s.account !== was))) { clearDrafts(was); presses(api).forget(was); clearHud(was); clearStamps(); }
       setSession(s);
       setSessionKnown(true);
     });
@@ -376,9 +383,9 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
   const pending = estimate ? estimate.entries.reduce((s, e) => s + e.amount, 0) + (estimate.crowd?.amount ?? 0) : 0;
 
   const value = useMemo<Player>(() => ({
-    session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, wallet, walletSeen, markWalletSeen,
+    session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen,
     pending, estimate, cards, reactionLanded: ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded,
-  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded]);
+  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded]);
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }

@@ -63,7 +63,9 @@
   border: 1px solid transparent;
   cursor: default;
 }
-.kb-tb-btn svg { width: 1rem; height: 1rem; filter: grayscale(1) contrast(.9); }
+/* The icons are 20px, larger than the title bar's (titlebar.css), as IE5's toolbar icons were; Go's is 16, as IE's small Go was. The button's 1.5rem holds either. */
+.kb-tb-btn svg { width: 1.25rem; height: 1.25rem; filter: grayscale(1) contrast(.9); }
+.kb-tb-btn.kb-tb-go svg { width: 1rem; height: 1rem; }
 .kb-tb-btn:hover, .kb-tb-btn:focus-visible { border-color: var(--kb-meter-hi) var(--kb-meter-lo) var(--kb-meter-lo) var(--kb-meter-hi); outline: none; }
 .kb-tb-btn:hover svg, .kb-tb-btn:focus-visible svg { filter: none; }
 .kb-tb-btn:focus-visible { outline: 1px dotted currentColor; outline-offset: -4px; }
@@ -76,7 +78,7 @@
 .kb-tb-well { border: 1px solid; border-color: var(--kb-meter-lo) var(--kb-meter-hi) var(--kb-meter-hi) var(--kb-meter-lo); box-shadow: inset 1px 1px 0 var(--kb-meter-dark); }
 .kb-tb-addr-label { padding: 0 4px 0 2px; }
 .kb-tb-addr { flex: 3 1 22em; min-width: 8em; display: flex; align-items: center; height: 1.625rem; background: var(--kb-tb-white); padding: 0 0 0 3px; gap: 3px; margin: 0; }
-.kb-tb-addr svg { flex: none; width: 1rem; height: 1rem; }
+.kb-tb-addr > svg { flex: none; width: 1rem; height: 1rem; }
 .kb-tb-addr input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0 2px; background: transparent; color: var(--kb-tb-black); font: inherit; }
 .kb-tb-addr input::selection { background: var(--kb-meter-fill); color: var(--kb-tb-white); }
 /* The focus ring is the input's own (not its well's), so the control that holds focus is the one that shows it, to a reader and to e2e/focus.ts, which asks the focused element. It sits inside the well, clear of the ▾. */
@@ -114,6 +116,9 @@
 /* The Address's ▾ and its list of recent pages (AddressField). The list drops below the well, in the toolbar's own white and black. */
 .kb-tb-addr { position: relative; }
 .kb-tb-drop { flex: none; height: 100%; width: 1.5rem; padding: 0; border: 1px solid; border-color: var(--kb-meter-hi) var(--kb-meter-dark) var(--kb-meter-dark) var(--kb-meter-hi); box-shadow: inset -1px -1px 0 var(--kb-meter-lo); background: var(--kb-meter-face); color: inherit; font: inherit; line-height: 1; cursor: default; }
+.kb-tb-drop > span { display: flex; align-items: center; justify-content: center; }
+/* The drawn ▼ (AddressField's DROP), in rem so it grows with the player's text size, as the button does. */
+.kb-tb-drop-arrow { width: .4375rem; height: .25rem; }
 .kb-tb-drop:focus-visible { outline: 1px dotted currentColor; outline-offset: -3px; }
 /* Pressed, as a Windows Classic combo-box button is while its list is down, or while it is held: the border is the dark gray's all round, the inner edge is gone, and the ▾ moves by a pixel. The box is the same 24 by 24. */
 .kb-tb-drop[aria-expanded='true'], .kb-tb-drop:active { border-color: var(--kb-meter-lo); box-shadow: none; }

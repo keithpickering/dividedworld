@@ -136,7 +136,7 @@ describe('the zone pane', () => {
   const zone = () => document.getElementById('kb-splash-tb-zone-text')!.textContent;
   const online = (value: boolean) => vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(value);
   beforeEach(() => {
-    document.body.innerHTML = `${MARKUP}<span class="kb-splash-tb-zone"><svg></svg><span id="kb-splash-tb-zone-text">Internet</span></span>`;
+    document.body.innerHTML = `${MARKUP}<span class="kb-splash-tb-zone"><svg></svg><span id="kb-splash-tb-zone-text">Internet zone</span></span>`;
   });
   afterEach(() => vi.restoreAllMocks());
 
@@ -146,10 +146,10 @@ describe('the zone pane', () => {
     expect(zone()).toBe('Working Offline');
   });
 
-  it('says Internet when the browser is online', () => {
+  it('says Internet zone when the browser is online', () => {
     online(true);
     boot();
-    expect(zone()).toBe('Internet');
+    expect(zone()).toBe('Internet zone');
   });
 
   it('waits for the document: the pane is not parsed yet when the script runs, and is told once DOMContentLoaded fires', () => {
@@ -158,8 +158,8 @@ describe('the zone pane', () => {
     Object.defineProperty(document, 'readyState', { value: 'loading', configurable: true });
     try {
       boot();
-      document.body.insertAdjacentHTML('beforeend', '<span class="kb-splash-tb-zone"><span id="kb-splash-tb-zone-text">Internet</span></span>');
-      expect(zone()).toBe('Internet');
+      document.body.insertAdjacentHTML('beforeend', '<span class="kb-splash-tb-zone"><span id="kb-splash-tb-zone-text">Internet zone</span></span>');
+      expect(zone()).toBe('Internet zone');
       document.dispatchEvent(new Event('DOMContentLoaded'));
       expect(zone()).toBe('Working Offline');
     } finally {

@@ -1,0 +1,124 @@
+{
+  "plan": "docs/plans/2026-12-28-staff-quotes-plan.md",
+  "boundary": {
+    "1": [
+      "supabase/migrations/0689_post_quotes.sql",
+      "supabase/tests/setup/fixtures.sql",
+      "engine/bbcode/visible.ts",
+      "engine/bbcode/parse.ts"
+    ],
+    "2": [
+      "supabase/migrations/0691_quoted_told.sql",
+      "supabase/tests/setup/fixtures.sql",
+      "engine/ui/alerts/words.ts",
+      "engine/ui/data/api.ts"
+    ],
+    "3": [
+      "supabase/migrations/0730_quotes_spring.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "4": [
+      "supabase/migrations/0740_quotes_wait.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "5": [
+      "engine/system/quotes.ts",
+      "engine/bbcode/parse.ts",
+      "engine/bbcode/quoted.ts"
+    ],
+    "6": [
+      "engine/system/chatter.ts",
+      "engine/system/quotes.ts",
+      "supabase/migrations/0750_staff_quotes_kept.sql",
+      "supabase/tests/setup/fixtures.sql",
+      "instances/divided-world/index.ts",
+      "instances/divided-world/system/personas/beef-coach.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/migrations/0710_post_quotes.sql",
+      "target": "supabase/migrations/0689_post_quotes.sql",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0710-post-quotes.acceptance.sql",
+      "target": "supabase/tests/0689-post-quotes.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/bbcode/outer-quotes.acceptance.test.ts",
+      "target": "engine/bbcode/outer-quotes.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/bbcode/visible.ts.patch",
+      "target": "engine/bbcode/visible.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/supabase/tests/0720-quoted-told.acceptance.sql",
+      "target": "supabase/tests/0691-quoted-told.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/alerts/quoted-words.acceptance.test.ts",
+      "target": "engine/ui/alerts/quoted-words.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0730-quotes-spring.acceptance.sql",
+      "target": "supabase/tests/0730-quotes-spring.acceptance.sql",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0740-quotes-wait.acceptance.sql",
+      "target": "supabase/tests/0740-quotes-wait.acceptance.sql",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/quotes.ts",
+      "target": "engine/system/quotes.ts",
+      "task": "5",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/system/quotes.acceptance.test.ts",
+      "target": "engine/system/quotes.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/chatter.ts.patch",
+      "target": "engine/system/chatter.ts",
+      "task": "6",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/chatter-quotes.acceptance.test.ts",
+      "target": "engine/system/chatter-quotes.acceptance.test.ts",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0750-staff-quotes-kept.acceptance.sql",
+      "target": "supabase/tests/0750-staff-quotes-kept.acceptance.sql",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/quote-habits.acceptance.test.ts",
+      "target": "instances/divided-world/quote-habits.acceptance.test.ts",
+      "task": "6",
+      "kind": "test"
+    }
+  ]
+}

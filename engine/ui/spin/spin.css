@@ -26,6 +26,24 @@
 }
 
 /*
+ * A moment's plate and edge in the box (docs/plans/2026-12-19-moment-plate-design.md, sections 2.1 and 2.6; Origin.tsx `MomentSlotHost`). The box gives the plate a slot first in it, above the band and outside the row: empty, so it has no height until a
+ * plate is portaled into it. The edge (`.kb-moment-edge`, moment-plate.css) is the ring around the whole box, drawn only while the engine has marked the box `data-kb-moment` (a live box opened to As it landed); it stands on the box's border, so its box is the box's own.
+ * A box whose content the moment is carries a plate and no mark and no edge: the box frames it.
+ */
+.kb-origin[data-kb-moment] {
+  position: relative;
+}
+
+.kb-origin > .kb-moment-edge {
+  display: none;
+  inset: -1px;
+}
+
+.kb-origin[data-kb-moment] > .kb-moment-edge {
+  display: block;
+}
+
+/*
  * The band. It sets its own color and shadow, so the bright ink's reset of the box (thread.css) never reaches it. The rule under it is
  * a border, which forced colors keep and paint in a system color where they drop the gradient, so the band still reads as a head.
  */
@@ -147,29 +165,17 @@
   text-decoration-thickness: 2px;
 }
 
-.kb-origin-head a:focus-visible,
-.kb-origin-reset:focus-visible {
+.kb-origin-head a:focus-visible {
   outline-color: var(--kb-head-focus);
-}
-
-/* Reset, in the head after "as it landed": the head's own ink, a link's weight, so it reads as the head's words and not as a tile. */
-.kb-origin-reset {
-  margin: 0;
-  padding: 0 2px;
-  border: 0;
-  background: transparent;
-  color: var(--kb-head-fg);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.kb-origin-reset:hover {
-  text-decoration-thickness: 2px;
 }
 
 .kb-spin-form {
   margin: 0.5em 0;
+}
+
+/* The buttons are next under the line of a press with no answer. */
+.kb-spin-form .kb-composer-once .kb-notice {
+  margin-block-end: 0.6em;
 }
 
 .kb-spin-actions {
@@ -182,6 +188,16 @@
 .kb-spin-title {
   box-sizing: border-box;
   width: 100%;
+}
+
+/* The Board select stands beside its label; the space is the label's, so a select that wraps under it starts at the edge (#2363). */
+.kb-spin-form .kb-field > label {
+  margin-inline-end: 0.5em;
+}
+
+/* A select is as wide as its longest option, and a barred board's says until when: it ends at the form's edge at most. */
+.kb-spin-form select {
+  max-width: 100%;
 }
 
 /* A row of the post's foot of its own, under the action buttons, at the foot's fine size and muted color. */
@@ -227,4 +243,33 @@
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
+}
+
+/* world: glass */
+
+/*
+ * The form takes the colors of the surface it is on (#2348). It is drawn in the board's tokens, and My log and Updates open it on the glass, whose
+ * ground is near black in the board's light mode too, so there those tokens are the glass's: every part of the form follows, and so does one added
+ * later. Its focus rings are the glass's already (glass/base.css). Its buttons keep the board's face: theirs are resolved on the root (tokens.css),
+ * and each has a ground of its own.
+ */
+.kb-glass .kb-spin-form {
+  --kb-fg: var(--kb-glass-text);
+  --kb-bg: var(--kb-glass-field);
+  --kb-muted: var(--kb-glass-text-2);
+  --kb-rule: var(--kb-glass-edge-hi);
+}
+
+/* A field on the glass is edged in the neon, as the glass's own are, so it is seen on the form's faint rule and on Updates' field-colored ground. */
+.kb-glass .kb-spin-form :is(.kb-input, .kb-textarea) {
+  border-color: var(--kb-glass-neon);
+}
+
+.kb-glass .kb-spin-form .kb-field > label {
+  margin-inline-end: var(--kb-glass-space-xs);
+}
+
+/* The glass's own notice has no room under it (characters.css), and here the buttons are next. */
+.kb-glass .kb-spin-form .kb-notice[data-kb-tone='refusal'] {
+  margin-block-end: var(--kb-glass-space-s);
 }

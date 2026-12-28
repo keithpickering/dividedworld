@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FILINGS_PER_RUN, learnMod, runFilings } from './core.ts';
+import { FILINGS_PER_RUN, RUN_BUDGET_MS, learnMod, runFilings } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
@@ -8,7 +8,7 @@ import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 import { modPrompt } from '../../../engine/system/judgment.ts';
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
-import { AnswerRejected, LedgerWriteFailed, PromptTooLong, models as realModels } from '../_shared/models/index.ts';
+import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, models as realModels, NotSent, PromptTooLong } from '../_shared/models/index.ts';
 import { ProviderRefusal } from '../_shared/models/transport.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
@@ -192,7 +192,7 @@ test('a filing with a move queues it as the Mod\'s, caused by the visit, then fi
   const [asked] = d.of('apply_mod_move');
   assert.equal(asked!.staff, MON);
   assert.equal(asked!.cause_act, V1);
-  assert.deepEqual(asked!.move, { kind: 'setRule', params: { board: GAMES, predicate: 'noAllCaps', param: null, band: 'minor' }, expires_in_hours: 48, why: 'Too much shouting.', line: null, place: null });
+  assert.deepEqual(asked!.move, { kind: 'setRule', params: { board: GAMES, predicate: 'noAllCaps', param: null, band: 'minor' }, expires_in_hours: 48, why: 'Too much shouting.', line: null });
   assert.equal(d.state.moves.length, 1);
   assert.equal(d.state.allowance.get(MON), 1);
   assert.deepEqual(d.of('file_visit'), [{ visit_act: V1, line: 'Enough.' }]);
@@ -213,7 +213,7 @@ test('a filing passes its thread to the prompt and its board to the repair: a Mo
   assert.ok((await run(d, m)).status === 'ok');
   assert.ok(m.chats[0]!.system!.includes(`this thread, ${T1}, to another board`), 'the prompt names the visit\'s thread');
   assert.deepEqual((m.chats[0]!.schema as any).properties.move.properties.params.properties.thread, { type: 'string', enum: [T1] });
-  assert.deepEqual(d.of('apply_mod_move').map((a) => a.move), [{ kind: 'moveThread', params: { thread: T1, board: MORE }, expires_in_hours: 0, why: 'It belongs in More.', line: null, place: null }]);
+  assert.deepEqual(d.of('apply_mod_move').map((a) => a.move), [{ kind: 'moveThread', params: { thread: T1, board: MORE }, expires_in_hours: 0, why: 'It belongs in More.', line: null }]);
   const other = fakeDb({ visits: [due(V1, P1)], standing });
   const out = await run(other, fakeModels(() => mt('99999999-9999-4999-8999-999999999999')));
   assert.ok(out.status === 'ok');
@@ -508,9 +508,10 @@ test('a Mod\'s standing, memory and career are read once for all its visits, and
 
 test('the run stops starting visits when its time is up; what is left is the next run\'s, or the tick\'s', async () => {
   const d = fakeDb({ visits: [due(V1, P1), due(V3, P3)] });
+  // The time counts from the run's start, which is before the filings' (#2602): the first visit has just the room it needs.
   let t = NOW;
-  const m = fakeModels(() => { t += 200_000; return { words: 'Slow line.' }; });
-  const out = await run(d, m, dividedWorld, () => t);
+  const m = fakeModels(() => { t++; return { words: 'Slow line.' }; });
+  const out = await runFilings(d.db, m.models, dividedWorld, SLOT, () => t, NOW - (RUN_BUDGET_MS - CALL_ROOM_MS));
   assert.ok(out.status === 'ok');
   assert.equal(d.of('file_visit').length, 1);
   assert.deepEqual(out.filings.map((f) => f.status), ['filed', 'late']);
@@ -602,7 +603,7 @@ test('a filing whose answer carries a conferGroup queues it with the apology dem
   const out = await run(d, m);
   assert.ok(out.status === 'ok');
   assert.match(m.chats[0]!.system, /trial \(Trial Members\)/);
-  assert.deepEqual(d.of('apply_mod_move')[0]!.move, { kind: 'conferGroup', params: { character: WHO, group: 'trial', board: GAMES }, expires_in_hours: 48, why: 'Needs a cooling off.', line: null, place: null, demand: { kind: 'apologyAccepted', params: {} } });
+  assert.deepEqual(d.of('apply_mod_move')[0]!.move, { kind: 'conferGroup', params: { character: WHO, group: 'trial', board: GAMES }, expires_in_hours: 48, why: 'Needs a cooling off.', line: null, demand: { kind: 'apologyAccepted', params: {} } });
   assert.equal(d.state.moves.length, 1);
   assert.equal(d.state.allowance.get(MON), 1);
   assert.deepEqual(d.of('file_visit'), [{ visit_act: V1, line: 'Cool off.' }]);
@@ -758,4 +759,35 @@ test('learnMod: the diary, loose ends and the last recap are read; the notes sin
   assert.deepEqual(none.notes, ['EVERYTHING']);
   assert.deepEqual([none.read.diary, none.read.looseEnds], [[], []]);
   assert.equal(calls.filter((c) => c.fn === 'staff_notes_recent').at(-1)!.args.since, null);
+});
+
+test('a filing with a move to spend sends the Mod\'s announcing voice from its roster entry', async () => {
+  const world: WorldInstance = { ...dividedWorld, system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === MON ? { ...p, announcing: 'Shout it from the roof.' } : p)) } };
+  const d = fakeDb({ visits: [due(V1, P1)] });
+  const m = fakeModels(() => ({ words: 'Enough.' }));
+  await run(d, m, world);
+  assert.ok(m.chats[0]!.system.includes('Announcing your own acts. Shout it from the roof. This is only'), m.chats[0]!.system);
+});
+
+test('a call the model layer did not send leaves the visit due: no stock line, no record (#2602)', async () => {
+  const d = fakeDb({ visits: [due(V1, P1)] });
+  const out = await run(d, fakeModels(() => new NotSent()));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.filings.map((f) => [f.status, f.why, f.calls]), [['late', 'the run\'s time was spent; this visit is the next run\'s, or the tick\'s', 0]]);
+  assert.deepEqual([d.count('file_visit'), d.count('record_staff_call')], [0, 0]);
+});
+
+test('an old voice\'s line is filed without its move where no time is left to ask for one, as where the day has no room (#2602)', async () => {
+  const d = fakeDb({ visits: [due(V1, P1)] });
+  const out = await run(d, fakeModels(() => new NotSent(), 'An old-voice line.'), withVoice(MON, 'oldVoice'));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.filings.map((f) => [f.status, f.line, f.calls, f.dropped]), [['filed', 'model', 1, [{ path: 'move', predicate: 'notSent' }]]]);
+  assert.equal(d.of('record_staff_call')[0]!.record.calls, 1);
+});
+
+test('an old voice\'s move call that fails costs the visit its move alone, and says why', async () => {
+  const d = fakeDb({ visits: [due(V1, P1)] });
+  const out = await run(d, fakeModels(() => new ProviderRefusal('provider said no', 401), 'An old-voice line.'), withVoice(MON, 'oldVoice'));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.filings.map((f) => [f.status, f.line, f.calls, f.dropped]), [['filed', 'model', 2, [{ path: 'move', predicate: 'callFailed: provider said no' }]]]);
 });

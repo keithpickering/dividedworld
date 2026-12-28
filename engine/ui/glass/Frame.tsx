@@ -4,7 +4,7 @@
  * pane kind with the dialog's cut, wearing `FRAME` (sized by shell.css's four tokens and nobody else's): its face and its edge are the
  * box's own first children, laid over the frame's opaque ground and its own window of the field (the Smoke), so the face's backdrop is
  * that air and nothing a player reads. The box never scrolls, so neither does the face: what scrolls is inside it, the overlay's
- * `FRAME_SCROLL` (its bar and body) or what a float holds (the Lens's body). A dialog opens with a `DialogBar` (the title row, sticky
+ * `FRAME_SCROLL` (its bar and body, with the overlay's `FRAME_FOOT` under it where it has one) or what a float holds (the Lens's body). A dialog opens with a `DialogBar` (the title row, sticky
  * while the body scrolls) and closes with a `CloseCross` (the one look of Close, a square with a cross, its word kept for its name and
  * hidden). Overlay.tsx and Float.tsx are the two things that stand a dialog; neither draws a frame of its own, and a test holds that
  * (frame.test.tsx).
@@ -16,6 +16,9 @@ export const FRAME = 'kb-glass-dialog';
 
 /** The class of the part of an overlay's frame that scrolls (its bar and its body), inside the box, beside the face and the edge. */
 export const FRAME_SCROLL = 'kb-glass-dialog-scroll';
+
+/** The class of an overlay's foot: what stands at the foot of the frame, after the part that scrolls and outside it (Overlay's `foot`). */
+export const FRAME_FOOT = 'kb-glass-dialog-foot';
 
 /**
  * What a frame's scroll keys move: the part that scrolls inside the box (an overlay's `FRAME_SCROLL`, the Lens's body) wears this

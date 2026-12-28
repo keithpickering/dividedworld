@@ -11,7 +11,7 @@ import { useReleaseEffect } from '../cards/release.ts';
 import type { CardUi, EffectProps } from '../cards/types.ts';
 import { useKayfa } from '../context.tsx';
 import type { PlayMoment } from '../data/api.ts';
-import { LIVE_STATE, useRowCovering, type RowCovering } from './cover.tsx';
+import { useRowCovering, type RowCovering } from './cover.tsx';
 import { useRowFilling, type RowFilling } from './fill.tsx';
 import { useRowFolding, type RowFolding } from './fold.tsx';
 
@@ -31,14 +31,15 @@ export function usePostRow({ plays, actId, eligible, now, cards, order, article,
   readonly plays: Plays; readonly actId: string; readonly eligible: boolean; readonly now: number; readonly cards: readonly CardUi[];
   readonly order: readonly string[] | undefined; readonly article: RefObject<HTMLElement | null>;
   readonly release?: EffectProps['release'];
-  /** Whose state the fold and the covers keep (`useMomentRow`); the live row's when absent, so a row swapped between live and a moment keeps each its own. */
+  /** Whose state the fold and the covers keep (`useMomentRow`); the live row's when absent (a rewind's own, under a rewind with a picture), so a row swapped between live and a moment keeps each its own. */
   readonly stateKey?: string;
   /** The row stands in a moment (`CoverProps.moment`). */
   readonly moment?: boolean;
 }): PostRow {
   const released = useReleaseEffect(plays);
-  const fold = useRowFolding({ plays, actId, eligible, now, cards, article, stateKey: stateKey ?? LIVE_STATE });
-  const cover = useRowCovering({ plays, actId, eligible, now, cards, grid: fold.grid, post: actId, order, release: release ?? released, stateKey: stateKey ?? LIVE_STATE, ...(moment ? { moment } : {}) });
+  const keyed = stateKey === undefined ? {} : { stateKey };
+  const fold = useRowFolding({ plays, actId, eligible, now, cards, article, ...keyed });
+  const cover = useRowCovering({ plays, actId, eligible, now, cards, grid: fold.grid, post: actId, order, release: release ?? released, ...keyed, ...(moment ? { moment } : {}) });
   const fill = useRowFilling({ plays, actId, eligible, now, cards, order, covering: cover });
   return { fold, cover, fill };
 }

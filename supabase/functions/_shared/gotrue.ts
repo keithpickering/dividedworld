@@ -1,7 +1,12 @@
 /**
  * Supabase Auth, as the account function uses it (supabase/functions/account/core.ts): its own
- * passwordless endpoints, called with the project's public key, as a browser would call them.
- * Auth emails the code and its link itself (supabase/templates/).
+ * passwordless endpoints. Auth emails the code and its link itself (supabase/templates/).
+ *
+ * A code request alone carries the secret key: Auth's CAPTCHA refuses one without a solved token, for every
+ * address alike, unless it carries that key, so the CAPTCHA can close Auth's own endpoints to a browser and
+ * leave this function able to ask (#3, #2303). The check of a code or a link carries the publishable key, as a
+ * browser would: Auth asks no CAPTCHA of it, so it is given no more than it needs. The secret key is never in a
+ * log line, an error or an answer: a code request answers nothing, and drops whatever Auth or fetch says of it.
  *
  * A code request runs after the account function has answered, so nothing it meets can reach
  * that answer: a transport failure (no answer, a 5xx) is retried once, and any refusal, an
@@ -15,20 +20,21 @@
  */
 import type { Auth, Session } from '../account/core.ts';
 
-export function gotrue(options: { url: string; key: string; fetch?: typeof globalThis.fetch; sleep?: (ms: number) => Promise<void> }): Auth {
+export function gotrue(options: { url: string; publishable: string; secret: string; fetch?: typeof globalThis.fetch; sleep?: (ms: number) => Promise<void> }): Auth {
   const send = options.fetch ?? globalThis.fetch;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  const call = (path: string, body: unknown, query = '') => send(`${options.url}/auth/v1/${path}${query}`, {
+  const call = (key: string, path: string, body: unknown, query = '') => send(`${options.url}/auth/v1/${path}${query}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', apikey: options.key },
+    headers: { 'Content-Type': 'application/json', apikey: key },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(10_000),
   });
+  /** A request nothing waits on, made with the secret key: an error it meets is dropped unread, since fetch's can repeat a header it was given. */
   const afterward = async (path: string, body: unknown, query = '') => {
     for (let attempt = 1; attempt <= 2; attempt++) {
       if (attempt > 1) await sleep(500);
       try {
-        const response = await call(path, body, query);
+        const response = await call(options.secret, path, body, query);
         await response.body?.cancel();
         if (response.ok) return;
         if (response.status < 500) { console.error(`auth ${path} refused`, response.status); return; }
@@ -42,7 +48,7 @@ export function gotrue(options: { url: string; key: string; fetch?: typeof globa
     for (let attempt = 1; attempt <= 2; attempt++) {
       if (attempt > 1) await sleep(250);
       try {
-        response = await call('verify', body);
+        response = await call(options.publishable, 'verify', body);
         if (response.status < 500) break;
         await response.body?.cancel();
       } catch (e) {

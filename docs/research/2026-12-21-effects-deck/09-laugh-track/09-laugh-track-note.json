@@ -1,0 +1,137 @@
+{
+ "formSeconds": 1.57,
+ "reactions": {
+  "cheer": [
+   6.633
+  ],
+  "laugh": [
+   8.5
+  ],
+  "boo": [
+   12.633
+  ]
+ },
+ "id": "09-laugh-track",
+ "seed": "09-laugh-track",
+ "frames": 891,
+ "fps": 60,
+ "length": 14.85,
+ "peak": 0.7092,
+ "wall": 234.4,
+ "stills": [
+  {
+   "n": 1,
+   "label": "start: the post, before the card",
+   "t": 0.5,
+   "file": ".runs/deck/stills/09-laugh-track-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the form: the cues picked",
+   "t": 4.133,
+   "file": ".runs/deck/stills/09-laugh-track-2.png"
+  },
+  {
+   "n": 3,
+   "label": "the card on the post, the label in",
+   "t": 5.333,
+   "file": ".runs/deck/stills/09-laugh-track-3.png"
+  },
+  {
+   "n": 4,
+   "label": "the reader has found the cheer and the laugh",
+   "t": 9.733,
+   "file": ".runs/deck/stills/09-laugh-track-4.png"
+  },
+  {
+   "n": 5,
+   "label": "the beans post: the audience boos",
+   "t": 13.85,
+   "file": ".runs/deck/stills/09-laugh-track-5.png"
+  },
+  {
+   "n": 6,
+   "label": "end: all three heard",
+   "t": 14.85,
+   "file": ".runs/deck/stills/09-laugh-track-6.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the thread shown is \"Left 4 Dead\"",
+   "ok": true,
+   "t": 0
+  },
+  {
+   "label": "the form holds both cues and their sounds ([[\"a witch ain't one\",\"laugh\"],[\"killed 99 zombies\",\"cheer\"]])",
+   "ok": true,
+   "t": 4.133
+  },
+  {
+   "label": "the form is on film for 1.57 s, at most 2",
+   "ok": true,
+   "t": 4.767
+  },
+  {
+   "label": "the reader sees the post with both places cued",
+   "ok": true,
+   "t": 5.833
+  },
+  {
+   "label": "cheer: the place is marked heard",
+   "ok": true,
+   "t": 7.083
+  },
+  {
+   "label": "cheer: the place now offers \"Replay: the audience cheers\"",
+   "ok": true,
+   "t": 7.083
+  },
+  {
+   "label": "laugh: the place is marked heard",
+   "ok": true,
+   "t": 9.033
+  },
+  {
+   "label": "laugh: the place now offers \"Replay: the audience laughs\"",
+   "ok": true,
+   "t": 9.033
+  },
+  {
+   "label": "the second thread alone is on the page",
+   "ok": true,
+   "t": 10.333
+  },
+  {
+   "label": "boo: the place is marked heard",
+   "ok": true,
+   "t": 13.15
+  },
+  {
+   "label": "boo: the place now offers \"Replay: the audience boos\"",
+   "ok": true,
+   "t": 13.15
+  },
+  {
+   "label": "the label has gone before the last frame",
+   "ok": true,
+   "t": 14.85
+  },
+  {
+   "label": "the score holds the laugh at 8.5 s of the film, and the WAV sounds there",
+   "ok": true,
+   "t": 14.85
+  },
+  {
+   "label": "the score holds the cheer at 6.633 s of the film, and the WAV sounds there",
+   "ok": true,
+   "t": 14.85
+  },
+  {
+   "label": "the score holds the boo at 12.633 s of the film, and the WAV sounds there",
+   "ok": true,
+   "t": 14.85
+  }
+ ],
+ "errors": []
+}

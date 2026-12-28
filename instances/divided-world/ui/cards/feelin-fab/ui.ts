@@ -3,6 +3,8 @@ import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { feelinFab } from '../../../cards/feelin-fab.ts';
 import feelinFabCanvas from './art.webp?url';
+import feelinFabCanvas324 from './art-324.webp?url';
+import feelinFabCanvas648 from './art-648.webp?url';
 import feelinFabMark from './mark.svg?url';
 import feelinFabArt from './art.json';
 import { countWords } from '../../../../../engine/ui/number-words.ts';
@@ -20,7 +22,7 @@ const FeelinFabEffect = lazy(() => import('../../feelin-fab/Effect.tsx').then((m
 export const ui: CardUi = {
   key: 'feelin-fab',
   Effect: FeelinFabEffect,
-  art: { color: '#2ee6ff', ink: '#03141a', canvas: feelinFabCanvas, mark: feelinFabMark, credit: feelinFabArt.credit, tagline: 'Give a post a rainbow.' },
+  art: { color: '#2ee6ff', ink: '#03141a', canvas: feelinFabCanvas, canvasSet: [{ src: feelinFabCanvas324, width: 324 }, { src: feelinFabCanvas648, width: 648 }], mark: feelinFabMark, credit: feelinFabArt.credit, tagline: 'Give a post a rainbow.' },
   /* Up to the rules' `stack` can be on a post; the status counts the plays there. */
   status: (plays) => `${Math.min(plays.length, feelinFab.stack!)} of ${feelinFab.stack} stacked`,
   summary: () => `Puts a rainbow behind a post's words. Up to ${countWords(feelinFab.stack!)} stack, each one flashier.`,

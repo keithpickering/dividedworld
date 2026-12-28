@@ -441,6 +441,8 @@
   align-items: start;
   max-width: 1226px;
   margin-top: var(--kb-glass-space-xl);
+  /* The honeypot's off-screen box is placed against this, not the page (no scrollbar in a right-to-left page). */
+  position: relative;
 }
 
 .kb-door-form {
@@ -472,6 +474,16 @@
 
 .kb-door .kb-acct-code {
   max-width: 320px;
+}
+
+/* The honeypot field: off-screen (not display:none, which a bot may skip), out of the layout and of the tab order. */
+.kb-door .kb-door-pot {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }
 
 .kb-door .kb-door-invite {

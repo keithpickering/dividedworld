@@ -8,7 +8,7 @@
 -- 4. apologize: refused on someone else's move, on a move with another demand, on a move that has ended, and while banned; accepted for a move that bars the very board it spins onto;
 --    a second apology while one waits, or within apologyEveryHours of one accepted, rejected or waiting, is refused, and one after a `returned` (or after the day) is allowed.
 -- 5. rule_apology (service role): returned sets the row only; accepted and rejected write the ruling as a post by the move's staff character in the apology's thread, with the
---    payload {ruling, apology}; a second ruling on a ruled row is refused; an accepted one meets the demand, so system_tick ends the move `met` and lifts the bar.
+--    payload {ruling, apology}; a second ruling on a ruled row answers `already` and changes nothing (0580); an accepted one meets the demand, so system_tick ends the move `met` and lifts the bar.
 -- 5b. A ruling on a move whose staff persona has since been benched sets the row all the same, and writes no post.
 -- 6. pending_apologies (service role): the pending rows, oldest first, at most apologyJudgeBatch; a player cannot call either.
 
@@ -336,7 +336,10 @@ begin
   if row_.state is distinct from 'returned' or row_.ruling_act is not null then raise exception 'returned sets the row only: %', to_jsonb(row_); end if;
   if exists (select 1 from acts a where a.character = boss and a.kind = 'post' and a.payload ? 'ruling') then raise exception 'a returned apology got a ruling post'; end if;
   got := pg_temp.as_val(null, format('select rule_apology(%s, %L, %L)', id1, 'accepted', 'Too late for that.'));
-  if got is null or got not like 'ERROR:%' then raise exception 'a second ruling on a ruled row was taken: %', got; end if;
+  if got like 'ERROR:%' or got::jsonb -> 'already' is distinct from 'true'::jsonb or got::jsonb ->> 'state' is distinct from 'returned'
+     or (select to_jsonb(a) from apologies a where a.id = id1) is distinct from to_jsonb(row_) or exists (select 1 from acts a where a.character = boss and a.kind = 'post' and a.payload ? 'ruling') then
+    raise exception 'a second ruling on a ruled row answers what stands and changes nothing: %', got;
+  end if;
 
   -- After a returned one an apology is open again.
   got := pg_temp.as_val(d, format('select apologize(%L, %L, %L, %L)', m, sorry, 'Second try', 'Sorry, again.'));
@@ -372,7 +375,10 @@ begin
   if row_.state is distinct from 'accepted' or row_.ruling_act is null then raise exception 'accepted sets the row and its ruling: %', to_jsonb(row_); end if;
   if (select payload ->> 'ruling' from acts where id = row_.ruling_act) is distinct from 'accepted' then raise exception 'the accepted ruling post carries its verdict'; end if;
   got := pg_temp.as_val(null, format('select rule_apology(%s, %L, %L)', id3, 'rejected', 'Changed my mind.'));
-  if got is null or got not like 'ERROR:%' then raise exception 'a ruling on an accepted apology was taken: %', got; end if;
+  if got like 'ERROR:%' or got::jsonb -> 'already' is distinct from 'true'::jsonb or got::jsonb ->> 'state' is distinct from 'accepted'
+     or (select to_jsonb(a) from apologies a where a.id = id3) is distinct from to_jsonb(row_) then
+    raise exception 'a second ruling on an accepted apology answers what stands and changes nothing: %', got;
+  end if;
   if not (select barred(sorry, general)) then raise exception 'the bar holds until the tick finds the demand met'; end if;
   perform system_tick();
   select * into ended from acts where kind = 'move_end' and target_act_id = m;

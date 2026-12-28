@@ -48,7 +48,7 @@ import {
 import type { Trim } from '../../../engine/system/validate.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
-import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
+import { AnswerRejected, LEAST_ATTEMPT_MS, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import { TransportFailure } from '../_shared/models/transport.ts';
 
 const DAY = 86_400_000;
@@ -56,11 +56,16 @@ const DAY = 86_400_000;
 export const RECAP_TOKENS = 3_500;
 /**
  * How long a run may spend on recaps before the rest are deferred. The cron's `pg_net` call waits 150 s (migration 0047, `schedule_meeting`), which is also the free plan's wall clock, and one request carries the recaps and then
- * the meeting's parts (the moves part alone is up to 6 000 tokens, a strong-tier call): 150 s - 60 s leaves 90 s for the parts and the close, and the recaps of an ordinary day (a steady call each, seconds) fit well
+ * the meeting's parts (the moves part alone is up to 6 000 tokens, a strong-tier call): 150 s - 60 s leaves 90 s for the parts and the close where the recaps end on time, and the recaps of an ordinary day (a steady call each, seconds) fit well
  * inside 60 s. A persona left over writes no row, so its next window widens as a failed one's would, up to `CATCH_UP_DAYS`; so the run goes oldest-recap first (`runRecaps`), and the persona left over today is first tomorrow.
- * The deadline is checked when a persona's recap starts, never during it: a call begun just before it may run past it, into the meeting's share of the 150 s.
+ * The budget is checked when a persona's recap starts; `RECAP_DEADLINE_MS` ends a call that began inside it.
  */
 export const RECAP_BUDGET_MS = 60_000;
+/**
+ * When the recaps' calls must have ended, counted from the run's start (handler.ts sets it on their models): the budget and one shortest attempt, so a recap begun late in the budget can still be asked, and a provider
+ * that hangs in the recaps leaves the meeting 50 seconds of its own for its parts (`MEETING_DEADLINE_MS`). A recap whose call there is no time to send is deferred, as one the budget never reached is.
+ */
+export const RECAP_DEADLINE_MS = RECAP_BUDGET_MS + LEAST_ATTEMPT_MS;
 /** A persona's newest row that is not failed, as `staff_day_last` answers. */
 type LastRow = { until: string; at: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -71,10 +76,10 @@ export const isInfrastructure = (e: unknown): boolean => e instanceof DatabaseEr
 /** One persona's recap as the run's record keeps it. `predicate` says why a failed one failed; `trims` are the bounds the repair cut or dropped. */
 export interface RecapRun {
   readonly staff: string;
-  /** Absent on a deferred persona, which was never weighed. */
+  /** Absent on a deferred persona. */
   readonly weight?: 'quiet' | 'ordinary' | 'pivotal';
   /**
-   * `done`: another run wrote this persona's row for this meeting between the check and the write. `deferred`: the run's budget was spent before this persona's turn, so no row was written (it is not a `staff_days`
+   * `done`: another run wrote this persona's row for this meeting between the check and the write. `deferred`: the run's budget was spent before this persona's turn or its call, so no row was written (it is not a `staff_days`
    * outcome) and the next window reads the day.
    */
   readonly outcome: 'written' | 'quiet' | 'failed' | 'done' | 'deferred';
@@ -242,6 +247,7 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
       });
     } catch (e) {
       if (isInfrastructure(e)) throw e;
+      if (e instanceof NotSent) return { staff: key, outcome: 'deferred' };
       // Retries exhausted, an answer that could not be used, a schema the provider refused or a prompt too long: the day is failed and the next window reads it.
       if (e instanceof AnswerRejected) return await fail(failed(e.predicate));
       if (e instanceof TransportFailure) return await fail(failed('transport'));

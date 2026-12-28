@@ -1,0 +1,3 @@
+-- STUB (loser-leaves-town acceptance pack, Task 7). The build replaces this file whole.
+-- Set face down: no new table, column or function, so nothing here.
+-- No existing function or view is redefined here.

@@ -316,6 +316,33 @@ describe('placing again', () => {
     expect(scroll).toHaveBeenLastCalledWith(0, 650 - (500 - 8));
   });
 
+  test('what scrolls across inside the box (a row of tabs) is where it was left when it is placed again, as what scrolls down is', async () => {
+    const s = stage();
+    const view = mount(s, false);
+    const row = view.getByRole('button', { name: 'x' });
+    /* As a browser does: unplaced for the measuring, what scrolls loses where it was scrolled to. A placement reads the anchor twice, first to tell whether it has moved and then, unplaced, to place by. */
+    let across = 0;
+    let down = 0;
+    Object.defineProperty(row, 'scrollLeft', { configurable: true, get: () => across, set: (v: number) => { across = v; } });
+    Object.defineProperty(row, 'scrollTop', { configurable: true, get: () => down, set: (v: number) => { down = v; } });
+    const read = s.anchor.getBoundingClientRect;
+    let reads = 0;
+    s.anchor.getBoundingClientRect = () => { if (reads++ % 2 === 1) { across = 0; down = 0; } return read(); };
+    across = 80;
+    down = 30;
+    height = 200;
+    window.dispatchEvent(new Event('resize'));
+    await frame();
+    expect([row.scrollLeft, row.scrollTop]).toEqual([80, 30]);
+    /* A row scrolled across alone is kept too. */
+    down = 0;
+    across = 50;
+    height = 250;
+    window.dispatchEvent(new Event('resize'));
+    await frame();
+    expect([row.scrollLeft, row.scrollTop]).toEqual([50, 0]);
+  });
+
   test('a phone\'s address bar turning neither resizes a sheet nor scrolls the page: its room is the large viewport\'s', async () => {
     const scroll = vi.fn();
     window.scrollBy = scroll as unknown as typeof window.scrollBy;
@@ -408,6 +435,31 @@ describe('placing again', () => {
     await frame();
     expect(wrap.style.top).toBe(`${DOCK_INSET}px`);
     expect(view.container.ownerDocument.querySelector<HTMLElement>('.kb-float-box')!.style.height).toBe(`${600 - 2 * DOCK_INSET}px`);
+  });
+
+  test('a HUD that grows under an open float (a settlement becomes late) places it again on its own, with no scroll or resize', async () => {
+    const s = stage();
+    const view = mount(s, false);
+    const box = view.container.ownerDocument.querySelector<HTMLElement>('.kb-float-box')!;
+    document.querySelector<HTMLElement>('.kb-hud')!.getBoundingClientRect = rectOf({ top: 600, left: 0, right: 1000, bottom: 800 });
+    document.documentElement.style.setProperty('--kb-hud-measured', '200px');
+    await frame();
+    await frame();
+    document.documentElement.style.removeProperty('--kb-hud-measured');
+    expect(box.style.height).toBe(`${600 - 2 * DOCK_INSET}px`);
+  });
+
+  test('once closed it no longer listens for the HUD: a HUD that grows then asks for no placement', async () => {
+    const view = mount(stage(), false);
+    view.unmount();
+    const asked = vi.spyOn(window, 'requestAnimationFrame');
+    document.documentElement.style.setProperty('--kb-hud-measured', '321px');
+    await Promise.resolve();
+    await new Promise((done) => { setTimeout(done, 0); });
+    document.documentElement.style.removeProperty('--kb-hud-measured');
+    const calls = asked.mock.calls.length;
+    asked.mockRestore();
+    expect(calls).toBe(0);
   });
 
   test('never from an anchor that has left the page', async () => {

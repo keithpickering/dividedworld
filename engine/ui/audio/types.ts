@@ -33,6 +33,8 @@ export interface SoundSlot {
   readonly resonance?: { readonly baseHz: number; readonly decayS: number; readonly damping: number; readonly aspect: number; readonly wet: number };
   /** The time constant, in milliseconds, of a loop's gain and tone changes (50 when absent): the shorter, the closer a change follows what the owner sets. */
   readonly glideMs?: number;
+  /** A loop's start, in seconds from the file's beginning: a loop plays the file from its beginning once, and then repeats from here to the file's end (an intro, then a loop). Absent, or not a finite number above 0 and below the file's length, the whole file loops. A one-shot play ignores it. */
+  readonly loopFrom?: number;
 }
 export interface SoundsUi {
   readonly slots: readonly SoundSlot[];

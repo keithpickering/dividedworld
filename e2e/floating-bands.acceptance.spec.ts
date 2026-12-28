@@ -10,7 +10,8 @@ import { expect, test, type Page } from '@playwright/test';
  * the feel on the root itself once the page has loaded: `data-kb-motion="full"` (and `data-kb-motion-feel="snappy"` for Snappy), or `data-kb-motion="reduce"`
  * for Off. The body is given room to scroll. Before a case measures, the page is scrolled to a place where two bands are framed and let to rest, and every
  * band wholly inside the viewport has finished its entrance (a band below the fold waits for a scroll to it, and a band that is only partly framed may keep
- * waiting, so neither is waited for). Frames are read inside the page, one sample for each animation frame, so no case hangs on when a Node call lands.
+ * waiting, so neither is waited for). Frames are read inside the page, one sample for each animation frame, so no case hangs on when a Node call lands. A sample is
+ * read once the frame's callbacks have run, so it is what that frame paints, whichever of them was asked for first (amendment 02).
  *
  * Cases that guard what holds today (nothing floats at rest, with the feel off, or after a jump) are marked [holds]; the rest fail on the base, where nothing floats.
  */
@@ -95,6 +96,11 @@ const AT = { [BANDS]: 850, [MET]: 200 } as const;
 
 /**
  * Starts reading every frame inside the page into `window.__frames`. `stop` ends it and returns what was read.
+ *
+ * Each frame is read in a task its callback posts, after every callback of that frame. Read in the callback itself, which was asked for a frame before, the
+ * page is seen before the driver's callback has written: the frame that scrolls always read 0, and where the next came over 100ms later (a loaded runner, whose
+ * browser draws in software) it was the only frame in the window. The time is the document's, the latest frame's, so a slow draw is not taken for a late piece. A
+ * task that holds the page between a frame and its reading is not seen as late either.
  */
 async function record(page: Page): Promise<void> {
   await page.evaluate((sel) => {
@@ -106,12 +112,13 @@ async function record(page: Page): Promise<void> {
       const parts = tr === 'none' ? [] : tr.split(' ');
       return parts.length > 1 ? parseFloat(parts[1]!) : 0;
     };
-    const tick = (t: number) => {
+    const after = new MessageChannel();
+    after.port1.onmessage = () => {
       if (!w.__recording) return;
       const els = [...document.querySelectorAll<HTMLElement>(sel)];
       const rects = els.map((e) => e.getBoundingClientRect());
       w.__frames.push({
-        t,
+        t: Number(document.timeline.currentTime),
         y: window.scrollY,
         offset: els.map(read),
         inline: els.map((e) => e.style.translate),
@@ -120,6 +127,10 @@ async function record(page: Page): Promise<void> {
         /* The box as laid out (the translate takes at most a few px off these distances, far inside what is asked). */
         far: rects.map((r) => r.top - innerHeight > innerHeight || -r.bottom > innerHeight),
       });
+    };
+    const tick = () => {
+      if (!w.__recording) return;
+      after.port2.postMessage(null);
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);

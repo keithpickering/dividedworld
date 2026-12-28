@@ -24,7 +24,7 @@ import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../
 import { schemaProblems } from '../../engine/system/schema.ts';
 import { repair } from '../../engine/system/validate.ts';
 import type { Trim } from '../../engine/system/validate.ts';
-import { AnswerRejected, SchemaRefused, models as realModels } from '../../supabase/functions/_shared/models/index.ts';
+import { AnswerLost, AnswerRejected, SchemaRefused, models as realModels } from '../../supabase/functions/_shared/models/index.ts';
 import type { Env, ModelOptions } from '../../supabase/functions/_shared/models/index.ts';
 import type { ModelCallRow, RecordModelCall } from '../../supabase/functions/_shared/models/ledger.ts';
 
@@ -177,8 +177,8 @@ export function rehearsalModels(o: RehearsalModelsOptions): RehearsalModels {
         keep({ replayed: false, value: result.value, trims: result.trims, cost: result.costMicrodollars });
         return result;
       } catch (e) {
-        // Only an answer the model gave and the repair refused is a fact about the request; a transport or ledger failure is not saved.
-        if (e instanceof AnswerRejected && written) {
+        // Only an answer the model gave and the repair refused is a fact about the request; a transport or ledger failure, or an answer that broke off, is not saved.
+        if (e instanceof AnswerRejected && !(e instanceof AnswerLost) && written) {
           const error = { message: e.message, predicate: e.predicate };
           save(o.dir, { key, kind, request, error, row: written });
           keep({ replayed: false, error, trims: written.trims as Trim[], cost: written.costMicrodollars });

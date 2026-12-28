@@ -293,6 +293,13 @@
   vertical-align: 2px;
 }
 
+/* "In the Pound" stands on a line of its own under the name, whatever the name's length: beside a long name or "Yours" it would wrap anyway, and an inline tag on a second line runs into the face above it. */
+.kb-rankings-pound {
+  display: flex;
+  width: fit-content;
+  margin-block: var(--kb-glass-space-s) var(--kb-glass-space-xs);
+}
+
 .kb-rankings-table .kb-glass-tag[data-kb-tone='yours'] {
   background: var(--kb-glass-neon);
   color: var(--kb-glass-ink-neon);

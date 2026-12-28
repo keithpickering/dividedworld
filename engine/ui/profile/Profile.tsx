@@ -15,7 +15,7 @@ import { useId, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { BbCode } from '../bbcode/render.tsx';
 import { mentionOf } from '../thread/lines.tsx';
 import { useKayfa } from '../context.tsx';
-import type { Character, CharacterCounts, ClassReveal, Id, ProfilePage, StandingPlace, TurnAnnounced } from '../data/api.ts';
+import type { Character, CharacterCounts, ClassReveal, Placement, Id, ProfilePage, StandingPlace, TurnAnnounced } from '../data/api.ts';
 import { pronounLabel, words as pronounWords } from '../../rules/pronouns.ts';
 import { rankIndex } from '../../rules/ranks.ts';
 import { dayAndTime, figure } from '../characters/format.ts';
@@ -44,6 +44,7 @@ interface Loaded {
   readonly settledAt: string | null;
   readonly season: number | null;
   readonly reveals: readonly ClassReveal[];
+  readonly placements: readonly Placement[];
   readonly turns: readonly TurnAnnounced[];
   readonly rows: readonly RecordRow[];
 }
@@ -71,13 +72,13 @@ function Profile({ character: c, doc }: { readonly character: Character; readonl
     /* The newest few of everything: the newest few Acts, with every reveal and Turn, hold the newest few overall. */
     const extras = newest([...doc.reveals.map((r) => revealRow(r, words)), ...doc.turns.map((t) => turnRow(t, words, links)), ...doc.seasons.map((a) => seasonRow(a, c.id, words))]);
     const rows = mergeWindow(extras, doc.acts.map((a) => actRow(a, words, plays)), 0, 0, PROFILE_ROWS);
-    return { counts: doc.counts, standing: doc.standing, settledAt: doc.settledAt, season: doc.season?.number ?? null, reveals: doc.reveals, turns: doc.turns, rows };
+    return { counts: doc.counts, standing: doc.standing, settledAt: doc.settledAt, season: doc.season?.number ?? null, reveals: doc.reveals, turns: doc.turns, placements: doc.placements, rows };
   }, [doc, instance, settings.postsPerPage]);
 
   const standing = data.standing?.standing ?? null;
   const index = rankIndex(instance.ranks, standing);
   const rank = instance.ranks[index]?.name ?? '';
-  const stated = reveals(data.reveals, data.turns).get(c.id);
+  const stated = reveals(data.reveals, data.turns, data.placements).get(c.id);
   const className = (k: string) => instance.classes.find((x) => x.key === k)?.name ?? k;
   const pips = ui.pips?.[c.pipStyle] ?? ui.pips?.default;
   const monthJoined = monthYear(c.joined);

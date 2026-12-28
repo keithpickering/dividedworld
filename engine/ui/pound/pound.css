@@ -1,0 +1,179 @@
+/*
+ * The Pound (the Pound plan, Task 13): the letter's dialog and the give-up dialog's rows. The textarea is the glass's (cards/forms.css `.kb-mod-textarea`) and the dialog scrolls inside its own frame
+ * (glass/Frame.tsx), so the buttons stay reachable on a phone with the keyboard up.
+ */
+/* world: glass */
+
+.kb-give-up > * + *,
+.kb-letter > * + *,
+.kb-letter form > * + * {
+  margin-top: var(--kb-glass-space-l);
+}
+
+/* Under the bar the body starts a step down: the classes' arrows stand above their row and would reach Close, and a line said there would touch the heading's focus ring. */
+.kb-give-up,
+.kb-letter {
+  margin-top: var(--kb-glass-space-l);
+}
+
+/* On the phone the classes' legend and its count do not fit on one line, so the legend stands a row above. */
+:where(:root[data-kb-layout='phone']) .kb-letter .kb-class-cards[data-kb-overflow] > legend {
+  margin-bottom: var(--kb-glass-space-2xl);
+}
+
+/* The live region takes no room while it says nothing. */
+.kb-letter > [role='status']:empty + * {
+  margin-top: 0;
+}
+
+.kb-letter-loading {
+  min-height: 7rem;
+}
+
+.kb-letter-line,
+.kb-letter-terms > p,
+.kb-letter-said {
+  max-width: 62ch;
+  margin: 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-open);
+  color: var(--kb-glass-text);
+  overflow-wrap: anywhere;
+}
+
+.kb-letter-terms > p + p {
+  margin-top: var(--kb-glass-space-xs);
+}
+
+/* A state said in place of the form, or a refusal: a plain rule in the text color beside it. */
+.kb-letter-said {
+  padding-left: var(--kb-glass-space-m);
+  border-left: var(--kb-glass-line-mark) solid var(--kb-glass-text);
+}
+
+.kb-letter-said a {
+  color: var(--kb-glass-pale);
+  text-underline-offset: 4px;
+}
+
+.kb-letter-label {
+  display: block;
+  margin: 0 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
+  color: var(--kb-glass-text);
+}
+
+.kb-letter .kb-mod-textarea {
+  min-height: 7rem;
+}
+
+.kb-letter .kb-glass-field-count {
+  color: var(--kb-glass-text-2);
+}
+
+/* The class cards' row ends at their edge, so the line under them takes a step of its own. */
+.kb-letter-class > .kb-letter-line { margin-top: var(--kb-glass-space-s); }
+
+:is(.kb-give-up, .kb-letter) .kb-glass-form-foot > .kb-button-row { margin-left: auto; }
+
+/*
+ * The Pound page (PoundPage.tsx): a column of glass panes, one for each character waiting, its words on the left and its one button on the right, standing under the words on the phone.
+ * A name or a tagline may be one long word, so the words' column may be narrower than them and breaks them rather than pushing the button off the pane.
+ */
+.kb-pound {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--kb-glass-space-m);
+}
+
+.kb-pound > * {
+  min-inline-size: 0;
+}
+
+.kb-pound-lead,
+.kb-pound-none p,
+.kb-pound-tagline,
+.kb-pound-facts,
+.kb-pound-file {
+  margin: 0;
+  max-width: 62ch;
+  font: var(--kb-glass-type-body);
+  color: var(--kb-glass-text);
+  overflow-wrap: anywhere;
+}
+
+/* One line at the boards' width, never a line with two words left over. */
+.kb-pound-lead {
+  max-width: 80ch;
+}
+
+.kb-pound-none {
+  padding-block: var(--kb-glass-space-m);
+}
+
+.kb-pound-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--kb-glass-space-s);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kb-pound-row {
+  --kb-cut: var(--kb-glass-chamfer-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kb-glass-space-m) var(--kb-glass-space-l);
+  padding: var(--kb-glass-space-m) var(--kb-glass-space-l);
+}
+
+.kb-pound-who {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+}
+
+.kb-pound-who > * + * {
+  margin-top: var(--kb-glass-space-2xs);
+}
+
+.kb-pound-name {
+  margin: 0;
+  font-family: var(--kb-glass-font-body);
+  font-size: var(--kb-glass-type-title-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.kb-pound-name a {
+  color: var(--kb-glass-pale);
+  text-underline-offset: 4px;
+}
+
+.kb-pound-facts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--kb-glass-space-l);
+  color: var(--kb-glass-text-2);
+}
+
+.kb-pound-row > .kb-pound-write {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.kb-pound-more {
+  display: grid;
+  justify-items: start;
+  gap: var(--kb-glass-space-xs);
+}
+
+.kb-pound-failure {
+  color: var(--kb-glass-salty-text);
+}

@@ -10,7 +10,7 @@ import type { World } from '../story.tsx';
 import { useStoryMove } from '../story-moves.ts';
 import { CardBrowser } from './CardBrowser.tsx';
 
-/** A signed-in player: the Cards page is the board's, and a signed-out visitor sees the sign-in prompt in its place. */
+/** A signed-in player, so the menu bar has its tabs. A signed-out visitor sees the same cards under a bar with Back alone. */
 const player: World = (fake) => { fake.signInAs(fake.seed.account('player')); };
 
 /** Presses the card in the middle of the phone's row, or the first card of the grid, once the page has drawn its cards. */

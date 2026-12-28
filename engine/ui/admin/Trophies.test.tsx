@@ -14,7 +14,7 @@ const shop: Instance = {
   trophies: { ...testInstance.trophies, kinds: [...testInstance.trophies.kinds, { key: 'belt', name: 'The Belt', belt: true }] },
 };
 
-interface World { readonly fake: Fake; readonly pipe: string; readonly bones: string; readonly ana: string }
+interface World { readonly fake: Fake; readonly root: string; readonly pipe: string; readonly bones: string; readonly ana: string }
 
 /** An admin signed in, with two characters of a player to give things to. */
 function world(as: 'admin' | 'player' = 'admin'): World {
@@ -24,7 +24,7 @@ function world(as: 'admin' | 'player' = 'admin'): World {
   const pipe = fake.seed.character(ana, 'Pipewrench', 'heel');
   const bones = fake.seed.character(ana, 'Dr. Bones', 'face');
   fake.signInAs(as === 'admin' ? root : ana);
-  return { fake, pipe, bones, ana };
+  return { fake, root, pipe, bones, ana };
 }
 const open = (w: World, makeArt?: (file: File) => Promise<{ blob: Blob; width: number; height: number }>) => renderIn(w.fake, <TrophiesScreen {...(makeArt ? { makeArt } : {})} />, { instance: shop, path: '/admin/trophies' });
 const section = async (name: string) => screen.findByRole('region', { name });
@@ -51,6 +51,18 @@ describe('the trophies admin page', () => {
     expect(await w.fake.adminAwards()).toMatchObject({ ok: false, error: expect.stringMatching(/only an admin/u) });
     expect(await w.fake.adminCharacterNamed('Pipewrench')).toMatchObject({ ok: false, error: expect.stringMatching(/only an admin/u) });
     expect(await w.fake.grantGear(w.pipe, 'band', 1)).toMatchObject({ ok: false });
+  });
+
+  test('an award to one of the admin\'s own characters has its face edged as theirs, and another player\'s does not', async () => {
+    const w = world();
+    const mine = w.fake.seed.character(w.root, 'Rooty', 'heel');
+    w.fake.seed.award(mine, 'p1', { by: 'admin', at: Date.parse('2026-10-02T00:00:00Z') });
+    w.fake.seed.award(w.pipe, 'p1', { by: 'admin', at: Date.parse('2026-10-01T00:00:00Z') });
+    open(w);
+    const [own, other] = await rows();
+    await waitFor(() => expect(own!.querySelector('.kb-list-face')).toHaveAttribute('data-kb-own', ''));
+    expect(own).toHaveTextContent('Rooty');
+    expect(other!.querySelector('.kb-list-face')).not.toHaveAttribute('data-kb-own');
   });
 
   test('shares the admin pages\' strip, with Trophies as the current page', async () => {

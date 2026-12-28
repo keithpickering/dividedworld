@@ -195,13 +195,16 @@ declare
     'search_reindex_past_cap()',
     -- Read a post's body through acts_public (card_target) or public_payload with version_hidden (claim_card_writes, which the check no longer sees in that form); the
     -- other reads of `acts` in them are card plays and sets, whose payloads hold a card key and no words.
-    'card_target(uuid)', 'claim_card_writes(integer,uuid)',
+    'card_target(uuid)', 'claim_card_writes(integer,uuid,integer)',
     -- The words of an apology, which is a spin; a decision names a post or an edit and refuses any other kind (conduct_decisions_well_formed), so an apology cannot be
     -- hidden. The service role hands them to the judge.
     'pending_apologies()',
     -- A before-insert trigger (0316's No quote guard) that reads only the body of the Act being written, `new.payload`, which is its own writer's, and a post's seq and thread from
     -- `acts`; the words of a post already written, which an edit's guard needs, it reads through acts_public. It returns the row or raises; nobody reads its words back.
     'acts_quote_guard()',
+    -- The agency's read of a character's recent posts (0553, the service role's alone): it takes only ids from `acts`, by the character's index, and reads each post's words through acts_public, which holds back
+    -- a hidden version's.
+    'adoption_character(uuid)',
     -- Views whose titles are an update Act's (an admin's own words, on the Updates page, which are never hidden).
     'thread_open', 'updates_read'
   ];

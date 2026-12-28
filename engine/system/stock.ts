@@ -14,6 +14,7 @@
 import { PRONOUN_FORMS } from '../rules/pronouns.ts';
 import type { SystemContent } from '../rules/types.ts';
 import { cutAtSentence } from './chatter.ts';
+import { LANDING_LINE_MOST } from './prompt.ts';
 import type { Trim } from './validate.ts';
 
 export { PRONOUN_FORMS };
@@ -66,9 +67,6 @@ export const LANDING_KEYS = ['moveLanded', 'ruleSet'] as const satisfies readonl
 export function stockLinesOf(system: Pick<SystemContent, 'roster' | 'stockLines'>, speaker: string, key: StockLineKey): readonly string[] {
   return system.roster.find((p) => p.key === speaker)?.stockLines[key] ?? system.stockLines[key];
 }
-
-/** The most characters of a landing line a move carries (the database holds the same in `queued_moves.line`). */
-export const LANDING_LINE_MOST = 280;
 
 /**
  * A landing line as the model wrote it, repaired and never rejected: whitespace collapsed, a `{token}` the landing key is not given

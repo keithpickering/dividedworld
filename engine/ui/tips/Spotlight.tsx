@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { useKayfaIfAny } from '../context.tsx';
 import { GlassButton } from '../glass/Button.tsx';
+import { FIELD_PLACED } from '../glass/field.ts';
 import { bezier, useFeel } from '../glass/motion.ts';
 import { Pane } from '../glass/Pane.tsx';
 import { useModalLayer } from '../modal.tsx';
@@ -96,8 +97,8 @@ export function Spotlight({ tipKey, title, line, step, target, persona, action, 
   const [frame, setFrame] = useState<Frame>(() => measure(target));
   const [panelHeight, setPanelHeight] = useState(0);
 
-  /* Follow the target: on scroll anywhere (capture sees a scrolling box too), on resize, and when it changes size. One read a frame,
-     and no render when the whole-pixel rectangle is the same. */
+  /* Follow the target: on scroll anywhere (capture sees a scrolling box too), on resize, when it changes size, and when the overlay holding
+     it places itself again (a sheet that grows moves what it holds, which none of the others hears). One read a frame, and no render when the whole-pixel rectangle is the same. */
   useLayoutEffect(() => {
     target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     const apply = () => { const next = measure(target); setFrame((was) => (sameFrame(was, next) ? was : next)); };
@@ -109,12 +110,14 @@ export function Spotlight({ tipKey, title, line, step, target, persona, action, 
     };
     window.addEventListener('scroll', follow, { capture: true, passive: true });
     window.addEventListener('resize', follow);
+    window.addEventListener(FIELD_PLACED, follow);
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(follow) : null;
     watch?.observe(target);
     return () => {
       if (queued) cancelAnimationFrame(queued);
       window.removeEventListener('scroll', follow, { capture: true });
       window.removeEventListener('resize', follow);
+      window.removeEventListener(FIELD_PLACED, follow);
       watch?.disconnect();
     };
   }, [target]);

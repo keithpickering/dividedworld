@@ -39,6 +39,7 @@ import { kickMe, price as kickMePrice } from './kick-me.ts';
 import { lastWord, price as lastWordPrice } from './last-word.ts';
 import { laughTrack, price as laughTrackPrice } from './laugh-track.ts';
 import { lineCutter, price as lineCutterPrice } from './line-cutter.ts';
+import { loserLeavesTown, price as loserLeavesTownPrice } from './loser-leaves-town.ts';
 import { mainEvent, price as mainEventPrice } from './main-event.ts';
 import { mooch, price as moochPrice } from './mooch.ts';
 import { offDay, price as offDayPrice } from './off-day.ts';
@@ -98,6 +99,7 @@ const listed: readonly (readonly [CardRules, Hundredths])[] = [
   [lastWord as CardRules, lastWordPrice],
   [laughTrack as CardRules, laughTrackPrice],
   [lineCutter as CardRules, lineCutterPrice],
+  [loserLeavesTown as CardRules, loserLeavesTownPrice],
   [mainEvent as CardRules, mainEventPrice],
   [mooch as CardRules, moochPrice],
   [offDay as CardRules, offDayPrice],

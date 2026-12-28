@@ -27,6 +27,7 @@
  * Nothing here reads who owns, wrote or cast anything, and nothing leaves the screen. Each listener is added when the first place
  * registers and removed with the last, and the module touches no global before then, so a test can fake the page.
  */
+import { unturned } from '../../../../engine/ui/cards/body.ts';
 import { distance, murmurGain, nearness, readingLine, type Point, type Rect } from './line.ts';
 
 /** A loop the page's audience murmurs with (the engine's `LoopHandle`). */
@@ -209,9 +210,10 @@ function wake(): void {
 
 const hudHeight = (): number => Number.parseFloat(document.documentElement.style.getPropertyValue('--kb-hud-measured')) || 0;
 
+/** The place's boxes, where they are once a fold swinging its post open has finished (`unturned`): nothing asks for a frame when the swing ends (#2438). */
 function boxes(place: Place): Rect[] {
   const out: Rect[] = [];
-  for (const e of Array.from(place.spec.els())) for (const r of Array.from(e.getClientRects())) out.push(r);
+  for (const e of Array.from(place.spec.els())) for (const r of unturned(e, () => Array.from(e.getClientRects()))) out.push(r);
   return out;
 }
 

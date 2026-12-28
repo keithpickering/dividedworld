@@ -206,6 +206,9 @@ test('cards land on a spun thread\'s opening post and on the spun thread, settle
       update threads set created_at = created_at + d where id in ('${S}', '${originThread}');
       -- Replica mode skipped play_post's triggers too, so each play's kept row still holds the unmoved time (play_post_drift names it, and the import's drift check refuses). This is the one writer that moves an Act's time; the rows follow it.
       perform refresh_play_post(a.id) from acts a where a.kind in ('card', 'set') and a.target_act_id is not null and a.thread in ('${S}', '${originThread}');
+      -- landed (0685) keeps the Acts' times too: the names of the Acts just moved, and of their plays' written words.
+      perform refresh_landed(l.what, l.ref) from (select distinct what, ref from landed) l
+       where l.ref in (select id::text from acts where thread in ('${S}', '${originThread}') union all select x.id::text from card_texts x join acts k on k.id = x.play where k.thread in ('${S}', '${originThread}'));
     end $$;
     alter table acts enable always trigger acts_no_update;
     commit;`);

@@ -1,0 +1,3819 @@
+{
+ "still": 2.25,
+ "window": 0.25,
+ "events": [
+  {
+   "t": 2,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.388400000000024
+   ],
+   "node": 16
+  },
+  {
+   "t": 2,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2964871835259038,
+    13.388400000000024
+   ],
+   "node": 16
+  },
+  {
+   "t": 2,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.3146059788797009,
+    13.388400000000024,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.2253783088500958,
+    13.388400000000024,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.388400000000024,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.388400000000024
+   ],
+   "node": 50
+  },
+  {
+   "t": 2,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.15945080973656878,
+    13.388400000000024
+   ],
+   "node": 50
+  },
+  {
+   "t": 2,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.1826251312642365,
+    13.388400000000024,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.388400000000024
+   ],
+   "node": 12
+  },
+  {
+   "t": 2,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5350443586089917,
+    13.388400000000024
+   ],
+   "node": 12
+  },
+  {
+   "t": 2,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5391013432609675,
+    13.388400000000024,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.0166,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.405
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.0166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.30670529109666206,
+    13.405
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.0166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.3176452003525491,
+    13.405,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.0166,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.2393090060497611,
+    13.405,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.0166,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.405,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.0166,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.405
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.0166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.16599784935237394,
+    13.405
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.0166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.18622142910213488,
+    13.405,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.0166,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.405
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.0166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5361905082041584,
+    13.405
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.0166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.539266471653739,
+    13.405,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.0333,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.421699999999953
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.0333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.31289865289721625,
+    13.421699999999953
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.0333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.31576882137071155,
+    13.421699999999953,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.0333,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.24226296533334,
+    13.421699999999953,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.0333,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    7969.11654057118,
+    13.421699999999953,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.0333,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.421699999999953
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.0333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.17174025833213163,
+    13.421699999999953
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.0333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.184778204878095,
+    13.421699999999953,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.0333,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.421699999999953
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.0333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5370639163916721,
+    13.421699999999953
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.0333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.53937524032112,
+    13.421699999999953,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.0499,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.43829999999993
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.0499,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.31451728645621996,
+    13.43829999999993
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.0499,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.29161145791201587,
+    13.43829999999993,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.0499,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.2277869686686262,
+    13.43829999999993,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.0499,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    2648.47664422453,
+    13.43829999999993,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.0499,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.43829999999993
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.0499,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.17542364351530815,
+    13.43829999999993
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.0499,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.17957556428035884,
+    13.43829999999993,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.0499,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.43829999999993
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.0499,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5377168947027302,
+    13.43829999999993
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.0499,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5077351449606047,
+    13.43829999999993,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.0666,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.455
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.0666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.3015497123933909,
+    13.455
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.0666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.2404184493474443,
+    13.455,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.0666,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.197666818732211,
+    13.455,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.0666,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    901.9471757160874,
+    13.455,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.0666,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.455
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.0666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.17660256571304073,
+    13.455
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.0666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.1804477355958824,
+    13.455,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.0666,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.455
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.0666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5292036902612135,
+    13.455
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.0666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5185533097632624,
+    13.455,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.0833,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.471699999999954
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.0833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2669417444009092,
+    13.471699999999954
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.0833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.25291158791161883,
+    13.471699999999954,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.0833,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.1940662302507257,
+    13.471699999999954,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.0833,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    4247.206748746903,
+    13.471699999999954,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.0833,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.471699999999954
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.0833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.17769438715796493,
+    13.471699999999954
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.0833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.18800105663203145,
+    13.471699999999954,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.0833,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.471699999999954
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.0833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5261795550009862,
+    13.471699999999954
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.0833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5257662472990257,
+    13.471699999999954,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.488400000000023
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.25899891478281223,
+    13.488400000000023
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.2972354313560406,
+    13.488400000000023,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.2140726244568718,
+    13.488400000000023,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.1,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.488400000000023,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.1,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.488400000000023
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.18062092697297066,
+    13.488400000000023
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.20010493411201735,
+    13.488400000000023,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.488400000000023
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5260621978422377,
+    13.488400000000023
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5304599729428354,
+    13.488400000000023,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1166,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.505
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2805624255928439,
+    13.505
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.3119396310545276,
+    13.505,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1166,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.24776353523851,
+    13.505,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.1166,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.505,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.1166,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.505
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.18612540599133953,
+    13.505
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.21262637157709907,
+    13.505,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1166,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.505
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5273046250593902,
+    13.505
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5335744745472774,
+    13.505,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1333,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.521699999999953
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2983258623059906,
+    13.521699999999953
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.31676940571979856,
+    13.521699999999953,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1333,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.2817074223238898,
+    13.521699999999953,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.1333,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.521699999999953,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.1333,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.521699999999953
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.19365025493672472,
+    13.521699999999953
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.22147897014356085,
+    13.521699999999953,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1333,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.521699999999953
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5290849251074762,
+    13.521699999999953
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.53562597025547,
+    13.521699999999953,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1499,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.53829999999993
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1499,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.3087271117769582,
+    13.53829999999993
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1499,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.31835061421595956,
+    13.53829999999993,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1499,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.53829999999993,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.1499,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.53829999999993,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.1499,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.53829999999993
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1499,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2015122197713202,
+    13.53829999999993
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1499,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.22443341536735065,
+    13.53829999999993,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1499,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.53829999999993
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1499,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5309328532835638,
+    13.53829999999993
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1499,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5369707451675672,
+    13.53829999999993,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1666,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.555
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.3141752220856832,
+    13.555
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.31887517173818003,
+    13.555,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1666,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.555,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.1666,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.555,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.1666,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.555
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2080206065676662,
+    13.555
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.2233056594819431,
+    13.555,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1666,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.555
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5326472898473535,
+    13.555
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5378630648170685,
+    13.555,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1833,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.571699999999954
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.31683598351993714,
+    13.571699999999954
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.30371093417558215,
+    13.571699999999954,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1833,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.2938327896089135,
+    13.571699999999954,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.1833,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    4126.037311906289,
+    13.571699999999954,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.1833,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.571699999999954
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.21236073953112203,
+    13.571699999999954
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.22415587137798937,
+    13.571699999999954,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1833,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.571699999999954
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5341282894227547,
+    13.571699999999954
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5384508281782038,
+    13.571699999999954,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1999,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.588299999999931
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.3094341025751296,
+    13.588299999999931
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.2947675925116613,
+    13.588299999999931,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.1999,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.2840293125725002,
+    13.588299999999931,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.1999,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    4650.788627453996,
+    13.588299999999931,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.1999,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.588299999999931
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2156930138064615,
+    13.588299999999931
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.22934975247305892,
+    13.588299999999931,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.1999,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.588299999999931
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5353494614186206,
+    13.588299999999931
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.1999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5388361126412169,
+    13.588299999999931,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.2167,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.605099999999977
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.2167,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.3010992792480245,
+    13.605099999999977
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.2167,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.3111290391302502,
+    13.605099999999977,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.2167,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.291616052226049,
+    13.605099999999977,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.2167,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.605099999999977,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.2167,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.605099999999977
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.2167,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.21959033147182583,
+    13.605099999999977
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.2167,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.2387982997222928,
+    13.605099999999977,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.2167,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.605099999999977
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.2167,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5363444711156301,
+    13.605099999999977
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.2167,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5390917665011317,
+    13.605099999999977,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.2333,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.621699999999953
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.2333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.30675556949162397,
+    13.621699999999953
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.2333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.3165031568643677,
+    13.621699999999953,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.2333,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.621699999999953,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.2333,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.621699999999953,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.2333,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.621699999999953
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.2333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.22501682600478537,
+    13.621699999999953
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.2333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.25153904919427383,
+    13.621699999999953,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.2333,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.621699999999953
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.2333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5371206168898969,
+    13.621699999999953
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.2333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5392601635235156,
+    13.621699999999953,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.25,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.638400000000024
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.25,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.3122739274478108,
+    13.638400000000024
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.25,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.31826835172112017,
+    13.638400000000024,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.25,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.638400000000024,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.25,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.638400000000024,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.25,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.638400000000024
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.25,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.23254771096639348,
+    13.638400000000024
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.25,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.2652689901319355,
+    13.638400000000024,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.25,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.638400000000024
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.25,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5377281330642636,
+    13.638400000000024
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.25,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5393710852094125,
+    13.638400000000024,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.2666,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.655
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.2666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.3156544872948319,
+    13.655
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.2666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.318846254687266,
+    13.655,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.2666,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.655,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.2666,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.655,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.2666,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.655
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.2666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2417918871430664,
+    13.655
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.2666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.277032420547356,
+    13.655,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.2666,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.655
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.2666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.538192287873211,
+    13.655
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.2666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.539443795427526,
+    13.655,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.2833,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.671699999999953
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.2833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.3174614282650158,
+    13.671699999999953
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.2833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.31903797092756025,
+    13.671699999999953,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.2833,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.671699999999953,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.2833,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.671699999999953,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.2833,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.671699999999953
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.2833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2517983033154869,
+    13.671699999999953
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.2833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.28400981029486944,
+    13.671699999999953,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.2833,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.671699999999953
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.2833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.538547648709772,
+    13.671699999999953
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.2833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5394920419822159,
+    13.671699999999953,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.2999,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.68829999999993
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.2999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.3183505206247015,
+    13.68829999999993
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.2999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.3191007364537007,
+    13.68829999999993,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.2999,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.68829999999993,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.2999,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.68829999999993,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.2999,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.68829999999993
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.2999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.26089846238711456,
+    13.68829999999993
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.2999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.2846996510157274,
+    13.68829999999993,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.2999,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.68829999999993
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.2999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.538814451781448,
+    13.68829999999993
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.2999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5395236680568322,
+    13.68829999999993,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.3166,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.705
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.3166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.318775236949932,
+    13.705
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.3166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.31912155858370633,
+    13.705,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.3166,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.705,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.3166,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.705,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.3166,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.705
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.3166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2676567198767296,
+    13.705
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.3166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.2784661597391578,
+    13.705,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.3166,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.705
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.3166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5390158310604269,
+    13.705
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.3166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5395446534035714,
+    13.705,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.3333,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.721699999999954
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.3333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.3189712984644431,
+    13.721699999999954
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.3333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.2919365511039584,
+    13.721699999999954,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.3333,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.721699999999954,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.3333,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    2413.439871174303,
+    13.721699999999954,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.3333,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.721699999999954
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.3333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2707260194419014,
+    13.721699999999954
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.3333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.2728609176833132,
+    13.721699999999954,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.3333,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.721699999999954
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.3333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5391659881646362,
+    13.721699999999954
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.3333,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5395584094975784,
+    13.721699999999954,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.35,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.738400000000023
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.35,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.3036662380956199,
+    13.738400000000023
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.35,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.26238917976162673,
+    13.738400000000023,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.35,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.738400000000023,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.35,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    1716.227742906462,
+    13.738400000000023,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.35,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.738400000000023
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.35,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2713322157228822,
+    13.738400000000023
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.35,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.2747609783756727,
+    13.738400000000023,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.35,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.738400000000023
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.35,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5392774147178989,
+    13.738400000000023
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.35,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5395675372950055,
+    13.738400000000023,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.3666,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.755
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.3666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2803880115896373,
+    13.755
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.3666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.3004939525013667,
+    13.755,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.3666,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.755,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.3666,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.755,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.3666,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.755
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.3666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.27230088463921764,
+    13.755
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.3666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.2825952110647717,
+    13.755,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.3666,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.755
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.3666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5393593780238576,
+    13.755
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.3666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.53957354969751,
+    13.755,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.3832,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.771599999999976
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.3832,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.29172677131597335,
+    13.771599999999976
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.3832,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.313009932274359,
+    13.771599999999976,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.3832,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.771599999999976,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.3832,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.771599999999976,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.3832,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.771599999999976
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.3832,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2752091623571076,
+    13.771599999999976
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.3832,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.2926186211281949,
+    13.771599999999976,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.3832,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.771599999999976
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.3832,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5394198842367498,
+    13.771599999999976
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.3832,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5395775100158854,
+    13.771599999999976,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.3999,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.78829999999993
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.3999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.3037757118502633,
+    13.78829999999993
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.3999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.3171075092684037,
+    13.78829999999993,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.3999,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.78829999999993,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.3999,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.78829999999993,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.3999,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.78829999999993
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.3999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2801525123286177,
+    13.78829999999993
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.3999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.30058055691842034,
+    13.78829999999993,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.3999,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.78829999999993
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.3999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5394646414805587,
+    13.78829999999993
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.3999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5395801060421768,
+    13.78829999999993,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.4166,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.805
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.4166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.31132318257705843,
+    13.805
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.4166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.31846685867761976,
+    13.805,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.4166,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.805,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.4166,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.805,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.4166,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.805
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.4166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2859529783264064,
+    13.805
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.4166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.3033087145557611,
+    13.805,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.4166,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.805
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.4166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.539497427206117,
+    13.805
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.4166,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.539581828624335,
+    13.805,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.4332,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.821599999999977
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.4332,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.3153518638122542,
+    13.821599999999977
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.4332,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.3189118928632846,
+    13.821599999999977,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.4332,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.821599999999977,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.4332,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.821599999999977,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.4332,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.821599999999977
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.4332,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.29085619383238787,
+    13.821599999999977
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.4332,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.30009871049322256,
+    13.821599999999977,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.4332,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.821599999999977
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.4332,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5395212716767327,
+    13.821599999999977
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.4332,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5395829577932926,
+    13.821599999999977,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.45,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.838400000000023
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.45,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.31737499085824505,
+    13.838400000000023
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.45,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.31093615634594046,
+    13.838400000000023,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.45,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.838400000000023,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.45,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    5881.652216215522,
+    13.838400000000023,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.45,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.838400000000023
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.45,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2934937945315063,
+    13.838400000000023
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.45,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.294395775523711,
+    13.838400000000023,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.45,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.838400000000023
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.45,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5395388754690909,
+    13.838400000000023
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.45,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5395837070485319,
+    13.838400000000023,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.4666,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.855
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.4666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.31374380553977654,
+    13.855
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.4666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.2850012835387124,
+    13.855,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.4666,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.855,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.4666,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    2355.233768332848,
+    13.855,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.4666,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.855
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.4666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.2937486155963482,
+    13.855
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.4666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.29296172902924916,
+    13.855,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.4666,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.855
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.4666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5395515409586193,
+    13.855
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.4666,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5395842005765832,
+    13.855,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.4833,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.871699999999953
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.4833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.29747193036703024,
+    13.871699999999953
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.4833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.2837375325732489,
+    13.871699999999953,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.4833,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.871699999999953,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.4833,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    5442.02691913339,
+    13.871699999999953,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.4833,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.871699999999953
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.4833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.29352518213180473,
+    13.871699999999953
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.4833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.29736219845064826,
+    13.871699999999953,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.4833,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.871699999999953
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.4833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.539560814533614,
+    13.871699999999953
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.4833,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.539584524088906,
+    13.871699999999953,
+    0.05
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.4999,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.88829999999993
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.4999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.28972640692929014,
+    13.88829999999993
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.4999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.30750608071433116,
+    13.88829999999993,
+    0.02
+   ],
+   "node": 16
+  },
+  {
+   "t": 2.4999,
+   "op": "param",
+   "args": [
+    "playbackRate",
+    "setTargetAtTime",
+    1.3,
+    13.88829999999993,
+    0.03
+   ],
+   "node": 15
+  },
+  {
+   "t": 2.4999,
+   "op": "param",
+   "args": [
+    "frequency",
+    "setTargetAtTime",
+    9000,
+    13.88829999999993,
+    0.02
+   ],
+   "node": 17
+  },
+  {
+   "t": 2.4999,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.88829999999993
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.4999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.29460918788429113,
+    13.88829999999993
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.4999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.3069083877050132,
+    13.88829999999993,
+    0.05
+   ],
+   "node": 50
+  },
+  {
+   "t": 2.4999,
+   "op": "param",
+   "args": [
+    "gain",
+    "cancelScheduledValues",
+    13.88829999999993
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.4999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setValueAtTime",
+    0.5395675127835535,
+    13.88829999999993
+   ],
+   "node": 12
+  },
+  {
+   "t": 2.4999,
+   "op": "param",
+   "args": [
+    "gain",
+    "setTargetAtTime",
+    0.5395847387541262,
+    13.88829999999993,
+    0.05
+   ],
+   "node": 12
+  }
+ ]
+}

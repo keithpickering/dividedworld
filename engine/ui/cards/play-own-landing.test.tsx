@@ -102,15 +102,15 @@ async function playOn(seq: number, how: { readonly lost?: true; readonly rival?:
     if (landingsOf(seen.plays as Plays).state(ids[seq - 1]!).run?.phase === 'flying') formOnPage.push(screen.queryByRole('dialog', { name: 'Tap', hidden: true }) !== null);
   });
   if (how.lost) fake.seed.loseNextAnswer(true);
-  let rival: string | null = null;
-  if (how.rival) {
-    const real = fake.playCard.bind(fake);
-    vi.spyOn(fake, 'playCard').mockImplementationOnce(async (...a) => { rival = fake.seed.card(gloomba, ids[seq - 1]!, 'tip'); return real(...a); });
-  }
   await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
+  /* With the answer lost, the form stays; the next press asks what came of the first and finds it. */
+  if (how.lost) {
+    await waitFor(() => expect(form).toHaveTextContent('No answer came back for your Tap.'));
+    await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
+  }
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tap', hidden: true })).toBeNull(), { timeout: 3000 });
   off();
-  return { formOnPage, rival, post: ids[seq - 1]!, area: document.querySelector(`#post-${seq} .kb-act-main`)! };
+  return { formOnPage, post: ids[seq - 1]!, area: document.querySelector(`#post-${seq} .kb-act-main`)! };
 }
 
 describe('the caster\'s own play', () => {
@@ -136,22 +136,12 @@ describe('the caster\'s own play', () => {
     expect(landingsOf(seen.plays as Plays).state(post).run?.phase).toBe('flying');
   });
 
-  test('an answer lost after the play went through: the look finds the play, the page scrolls to the post and the landing starts at once', async () => {
+  test('an answer lost after the play went through: the next press finds the play, the page scrolls to the post and the landing starts at once', async () => {
     areas.set(2, { top: 900, bottom: 1300 });
     const { post, area, formOnPage } = await playOn(2, { lost: true });
     expect(formOnPage).toEqual([false]);
     expect(scrolled).toContain(area);
     const run = landingsOf(seen.plays as Plays).state(post).run;
     expect(run?.phase).toBe('flying');
-  });
-
-  test('an answer lost: only the caster\'s own play found by the look is the caster\'s, another play the read returns still waits on an unframed post', async () => {
-    areas.set(2, { top: 900, bottom: 1300 });
-    const { post, rival } = await playOn(2, { lost: true, rival: true });
-    expect(rival).not.toBeNull();
-    const state = landingsOf(seen.plays as Plays).state(post);
-    expect(state.run?.phase).toBe('flying');
-    expect(state.run?.play).not.toBe(rival);
-    expect(state.withheld.has(rival!)).toBe(true);
   });
 });

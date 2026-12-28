@@ -195,3 +195,46 @@ describe('wordsBoxOf', () => {
     expect(bodyModule.wordsBoxOf(root.querySelector<HTMLElement>('#area')!)).toBeNull();
   });
 });
+
+/* A fold turns a post's row as it swings (thread/fold.tsx), so boxes read then are the turned ones; `unturned` gives a reader the row's own (#2435). */
+describe('unturned', () => {
+  const turned = () => {
+    const root = mount('<div id="outer" data-kb-post-row><div id="inner" data-kb-post-row><p id="host">words</p></div></div>');
+    const [outer, inner, host] = ['#outer', '#inner', '#host'].map((q) => root.querySelector<HTMLElement>(q)!) as [HTMLElement, HTMLElement, HTMLElement];
+    outer.style.transform = 'rotateX(-88deg)';
+    inner.style.transform = 'rotateX(-40deg)';
+    return { outer, inner, host, turns: () => [outer.style.transform, inner.style.transform] };
+  };
+
+  test('reads with every row around the element laid flat, then gives each its turn back', () => {
+    const { host, turns } = turned();
+    expect(bodyModule.unturned(host, turns)).toEqual(['none', 'none']);
+    expect(turns()).toEqual(['rotateX(-88deg)', 'rotateX(-40deg)']);
+  });
+
+  test('gives the turns back when the read throws', () => {
+    const { host, turns } = turned();
+    expect(() => bodyModule.unturned(host, () => { throw new Error('no layout'); })).toThrow('no layout');
+    expect(turns()).toEqual(['rotateX(-88deg)', 'rotateX(-40deg)']);
+  });
+
+  test('writes nothing on a row at rest', () => {
+    const { outer, inner, host, turns } = turned();
+    outer.style.removeProperty('transform');
+    inner.removeAttribute('style');
+    expect(bodyModule.unturned(host, turns)).toEqual(['', '']);
+    expect(inner.hasAttribute('style')).toBe(false);
+  });
+});
+
+/* The box an effect paints is placed inside the row, so it is the row's own whatever turn a fold has it at (#2437, #2438). */
+test('bodyBox is the box with the row laid flat, where the body starts from the host and the host\'s own size', () => {
+  const root = mount('<div id="row" data-kb-post-row style="transform: rotateX(-88deg)"><div id="body" data-kb-content-area><div id="host">words</div></div></div>');
+  const [row, body, host] = ['#row', '#body', '#host'].map((q) => root.querySelector<HTMLElement>(q)!) as [HTMLElement, HTMLElement, HTMLElement];
+  const at = (el: HTMLElement, left: number, top: number, w: number, h: number) => { el.getBoundingClientRect = () => { const k = row.style.transform === 'none' ? 1 : 0.02; return { left, top: top * k, width: w, height: h * k, right: left + w, bottom: (top + h) * k, x: left, y: top * k, toJSON: () => ({}) }; }; };
+  at(body, 10, 100, 400, 300); at(host, 34, 124, 352, 200);
+  Object.defineProperty(body, 'clientWidth', { value: 400 }); Object.defineProperty(body, 'clientHeight', { value: 300 });
+  expect(bodyModule.bodyBox(host, body)).toEqual({ left: -24, top: -24, w: 400, h: 300 });
+  expect(bodyModule.bodyBox(host, null)).toEqual({ left: 0, top: 0, w: 352, h: 200 });
+  expect(row.style.transform).toBe('rotateX(-88deg)');
+});

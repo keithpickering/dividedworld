@@ -12,7 +12,7 @@ import type { ConductMailOverride } from '../mail/conduct.ts';
 import type { GearView, GearViewShape } from '../rules/cosmetics.ts';
 import type { Alignment, Quadrant, Span } from '../rules/types.ts';
 import type { Stance } from '../system/recap.ts';
-import type { CardArt, CardUi, PackArtLook } from './cards/types.ts';
+import type { ArtCopy, CardArt, CardUi, PackArtLook } from './cards/types.ts';
 import type { Alert, TrophySprite } from './data/api.ts';
 import type { SoundsUi } from './audio/types.ts';
 import type { TipKey } from './tips/keys.ts';
@@ -697,9 +697,11 @@ export interface InstanceUi {
   };
   /**
    * The sounds the board itself makes (docs/plans/2026-12-16-board-click-design.md): `navigate` is a key of `sounds.slots` the board plays when it starts toward a page
-   * (engine/ui/frame/NavClick.tsx). An instance that names none has a silent board.
+   * (engine/ui/frame/NavClick.tsx), and a board button that loads plays it too (engine/ui/button/BoardButton.tsx). `land` is a post's stamp (engine/ui/thread/use-stamp.ts):
+   * `key` the full sound, `still` the render for a post shown at once, and `leadMs` how far into the full sound the stamp falls, which is when the post is shown.
+   * An instance that names none of these has a silent board.
    */
-  readonly boardSounds?: { readonly navigate?: string };
+  readonly boardSounds?: { readonly navigate?: string; readonly land?: { readonly key: string; readonly still: string; readonly leadMs: number } };
   /**
    * The sounds a play's landing makes (engine/ui/cards/Landing.tsx; docs/plans/2026-12-16-play-landing-design.md): `throws` is played as the card flies, `hits` as it lands,
    * each keyed by the card's flavor, or `back` for a card thrown face down, to a key of `sounds.slots`. A sound it names nothing for is silent; an instance with none has silent landings.
@@ -758,7 +760,7 @@ export interface InstanceUi {
   /** The instance's pictures for its personas, by the key its rules name (`DeveloperPersona.avatar`) as a URL; a persona with none is drawn as an initial. */
   readonly avatars?: Readonly<Record<string, string>>;
   /**
-   * The instance's pictures for its staff personas, by the roster key (`Persona.key`): a square, and a portrait where it has one (engine/ui/data/staff-faces.ts
+   * The instance's pictures for its staff personas, by the roster key (`Persona.key`, or `Agency.key`): a square, and a portrait where it has one (engine/ui/data/staff-faces.ts
    * gives them to the persona's character); a persona with none is drawn as an initial.
    */
   readonly staffAvatars?: Readonly<Record<string, { readonly square: string; readonly portrait?: string }>>;
@@ -778,9 +780,10 @@ export interface InstanceUi {
    * The instance's look for a card's back (`PostcardBack`), each a URL the bundler resolved. `mark` is drawn at the center of the
    * back's crossed bands; without it the back is the bands alone. `canvas` is a picture for the back, a canvas as a card's is
    * (specs/card-art.md); a back with its picture draws that, and no mark over it. Both are the instance's, never a card's, and
-   * every card has the same back, so a back still says nothing about the card it is.
+   * every card has the same back, so a back still says nothing about the card it is. `canvasSet` is a raster picture's smaller
+   * copies, as a card's art has (`CardArt.canvasSet`).
    */
-  readonly cardBack?: { readonly mark: string; readonly canvas?: string };
+  readonly cardBack?: { readonly mark: string; readonly canvas?: string; readonly canvasSet?: readonly ArtCopy[] };
   /**
    * The instance's throbber, the picture in the toolbar's corner box (engine/ui/frame/Throbber.tsx): a URL the bundler resolved for one
    * image of `frames` square frames side by side, frame 0 the one shown at rest. While a page opens the frames step round in one second.
@@ -869,15 +872,36 @@ export interface FrontDoorUi {
   readonly prompt: { readonly title: string; readonly line: string };
 }
 
+export interface GuideAside {
+  /**
+   * What is drawn. The engine hides it from a screen reader and names the figure with `alt`. It fills the width its box gives it, which on a
+   * phone narrower than `width.phone` is the prose's: the figure does not clip, so a drawing of fixed pixels would lean out of it.
+   */
+  readonly draw: ReactNode;
+  readonly alt: string;
+  /** Its width in CSS pixels on the desktop layout and on the phone's (at most the prose's width on the phone). */
+  readonly width: { readonly desktop: number; readonly phone: number };
+}
+
 /**
  * The Strategy Guide's words from an instance. `markdown` is the guide's prose: the Markdown engine/ui/guide/markdown.ts reads, with its
  * markers (the letter, the reaction grid, the classes, the cards) and `{{setting:<path>}}` for every number, so a retune keeps it true.
  * `hints` is one line for each of the instance's classes, in the persona's voice, shown with the class's own description; the keys are
- * exactly the instance's classes (tools/check-guide.mjs).
+ * exactly the instance's classes (tools/check-guide.mjs). `asides` are the pictures the guide's Markdown names with `<!-- kayfabb:aside <name> -->`:
+ * an aside is a block the instance draws and the engine places (floated beside the prose on the desktop, centered on its own lines on a phone),
+ * named for a screen reader by its alt text; a name the guide uses and `asides` lacks fails the build (`instanceUiProblems`).
  */
 export interface GuideUi {
   readonly markdown: string;
   readonly hints: Readonly<Record<string, string>>;
+  /** The pictures the guide's Markdown names with `<!-- kayfabb:aside <name> -->`. */
+  readonly asides?: Readonly<Record<string, GuideAside>>;
+  /**
+   * What the guide's asides need fetched before the page's first render (a picture's own chunk, say), so they are drawn with it and the page
+   * does not fill in after. The guide's route awaits it beside the guide's own chunk (web/src/App.tsx); an aside's `draw` still works where
+   * nothing awaited it, drawing a placeholder until its piece lands.
+   */
+  readonly preload?: () => Promise<unknown>;
 }
 
 /**

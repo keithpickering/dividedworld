@@ -20,7 +20,7 @@
  * **The window.** The digest runs from where the previous meeting's window ended (its slot) to this slot, so no play falls
  * between two meetings: the previous meeting's finish time would skip what happened between its slot and its close.
  *
- * **Cost does not grow with the instance.** One strong-tier call per part of the meeting (moves, bundle, staff, self), a digest bounded by the settings' ceilings
+ * **Cost does not grow with the instance.** At most one strong-tier call per part of the meeting (moves, bundle, staff, self; the bundle's turn asks for the successor alone, or is skipped, where no bundle is offered or the moves leave too little to pay for one), a digest bounded by the settings' ceilings
  * (engine/system/digest.ts), a memory bounded by its caps, and one fetch per configured feed with a short timeout. Nothing here reads a row per player, character or Act.
  *
  * Nothing private reaches the model: the digest is built by a role that reads public relations only, and the characters the
@@ -33,14 +33,19 @@ import { CLIPS, DIGEST_MOST, DIGEST_PARTS, renderDigest, shownRequests, withPron
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName } from '../../../engine/rules/pronouns.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { calendarDay, type CalendarEntry } from '../../../engine/system/calendar.ts';
-import { feedTitles } from '../../../engine/system/feed.ts';
+import { feedItems, type FeedItem } from '../../../engine/system/feed.ts';
 import { stockLinesOf } from '../../../engine/system/stock.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
 import {
+  bundleLeft,
+  bundleOffered,
+  bundleTurn,
   MEETING_PARTS,
+  movesAnswered,
   movesAsk,
   partAsk,
   REFERENCE_MOST,
+  SUCCESSOR_RULE,
   SUCCESSOR_WINDOW_MS,
   farewellFactsText,
   inFarewellWindow,
@@ -52,6 +57,8 @@ import {
   partRule,
   partSchema,
   repairAnswer,
+  successorSchema,
+  type BundleTurn,
   type HandoffFacts,
   type InheritedMove,
   type MachineSlotFacts,
@@ -178,8 +185,8 @@ const FEED_BYTES = 400_000;
 
 const DAY = 86_400_000;
 const clip = (s: string, n: number): string => (s.length <= n ? s : s.slice(0, n));
-/** One part's result: a part that was not kept always says why. */
-type PartResult = { part: string; outcome: 'ok' } | { part: string; outcome: 'rejected' | 'failed'; error: string };
+/** One turn's result: a turn that was not kept always says why, and a bundle's turn that was skipped says how many moves the bank had left for it. */
+type PartResult = { part: string; outcome: 'ok' } | { part: string; outcome: 'rejected' | 'failed'; error: string } | { part: string; outcome: 'skipped'; left: number };
 
 const said = (e: unknown): string => clip(e instanceof Error ? e.message : String(e), 500);
 
@@ -255,6 +262,14 @@ export async function readDigest(db: Db, since: string, until: string): Promise<
 
 /** The most tokens each part of the meeting may answer with, by the part's key (the moves are the long one). */
 const PART_TOKENS = { moves: 6_000, bundle: 4_000, staff: 3_000, self: 4_800 } as const;
+/** The most tokens the turn that asks for the successor alone may answer with. */
+const SUCCESSOR_TOKENS = 1_000;
+
+/**
+ * When the run's calls must have ended, counted from its start (handler.ts sets it on the models). The function has 150 seconds; the 20 after this are for the last call's ledger row and the one transaction that
+ * applies the meeting or closes it. A part cut off or not sent is a failed part, and a meeting with none kept closes `failed`, so the next good one reads its days.
+ */
+export const MEETING_DEADLINE_MS = 130_000;
 
 export async function runMeeting(
   db: Db,
@@ -264,6 +279,8 @@ export async function runMeeting(
   clock: () => number,
   fetchFeed: typeof globalThis.fetch,
   server: ServerContent = {},
+  /** The models the recaps ask, which end their calls sooner (`RECAP_DEADLINE_MS`); the meeting's own when unset. */
+  recapModels: Models = models,
 ): Promise<MeetingOutcome> {
   const slotAt = Date.parse(slot);
   if (Number.isNaN(slotAt)) throw new Error(`meet: slot is not a time: ${JSON.stringify(slot)}`);
@@ -333,7 +350,7 @@ export async function runMeeting(
 
     // Every posting persona's recap, the Boss's too, before anything of the personas is read: the meeting reads what the recaps left (the Boss's memory, each Mod's day and mood). Each lands on the record as it is made.
     const siteOf = siteReader(db, context.season, sinceAt, slotAt);
-    await runRecaps(db, models, tuned, { meeting, slotAt, sinceAt, site: siteOf, context: { season: context.season, boss: bossKey, ...(context.arc ? { arc: context.arc } : {}) }, offices, phase, farewell: farewell !== undefined, clock, startedAt: now }, recaps);
+    await runRecaps(db, recapModels, tuned, { meeting, slotAt, sinceAt, site: siteOf, context: { season: context.season, boss: bossKey, ...(context.arc ? { arc: context.arc } : {}) }, offices, phase, farewell: farewell !== undefined, clock, startedAt: now }, recaps);
     // Whether the run holds a meeting (design, section 8): the recaps ran, so the defiances they wrote count. With no cause the row closes `none` here, before the digest is read and before any meeting call.
     const causeFacts = await db.rpc<{ lastOk: string | null; waiting: number; defied: string[] }>('meeting_cause_facts', { at: slotIso });
     const site = await siteOf();
@@ -421,7 +438,7 @@ export async function runMeeting(
       posting.push({ key: p.key, name: p.name, pronouns: personaSet(p.pronouns), office: offices[p.key]!, temperament: p.temperament, day, mood, word: answers[p.key] ?? null });
     }
 
-    const { titles, skipped } = await readFeeds(tuned.system.feeds, fetchFeed);
+    const { titles, links, skipped } = await readFeeds(tuned.system.feeds, fetchFeed);
     const notes = skipped.map((f) => `The feed "${f.name}" could not be read today (${f.why}).`);
 
     // The pitch (the staff pitches plan, Task 5): the room left in the week and the boards a pitch may name. A database error in either read costs the meeting its pitch only; a transport failure is thrown, as everywhere here.
@@ -530,10 +547,26 @@ export async function runMeeting(
     ].join('\n');
 
     // One call for each part, in order, each shown the earlier answers as prior turns; a part that fails is recorded and the next still runs, shown that it was not kept.
+    // The bundle's turn alone depends on the moves answered (`bundleTurn`): it asks for the bundle, for the successor alone, or is skipped, with no call and no message.
     const messages: { role: 'user' | 'assistant'; content: string }[] = [{ role: 'user', content: message }];
     const merged: Record<string, unknown> = {};
+    const offered = bundleOffered({ bank, bundleMostParts: settings.bundleMostParts });
+    // Decided at the bundle's turn, after the moves; the asks that follow it say whether a bundle was asked for.
+    let turn: BundleTurn = 'none';
     for (const [i, p] of MEETING_PARTS.entries()) {
-      if (i > 0) messages.push({ role: 'user', content: partAsk(p.key, { successor: successorAllowed }) });
+      if (p.key === 'bundle') {
+        // `merged` holds only the moves part's kept fields here, or nothing where it was not kept.
+        const answeredMoves = movesAnswered(merged);
+        turn = bundleTurn({ offered, bank, movesAnswered: answeredMoves, successor: successorAllowed });
+        if (turn === 'none') {
+          parts.push({ part: p.key, outcome: 'skipped', left: bundleLeft({ bank, movesAnswered: answeredMoves }) });
+          continue;
+        }
+      }
+      const asked = p.key === 'bundle' && turn === 'successor'
+        ? { part: 'successor', fields: ['successor'], schema: successorSchema(), rules: SUCCESSOR_RULE, maxTokens: SUCCESSOR_TOKENS }
+        : { part: p.key, fields: p.fields, schema: partSchema(p.key), rules: partRule(p.key), maxTokens: PART_TOKENS[p.key] };
+      if (i > 0) messages.push({ role: 'user', content: partAsk(p.key, { successor: successorAllowed, bundle: turn === 'bundle' }) });
       let shown: string;
       try {
         const answered = await models.chat({
@@ -543,27 +576,27 @@ export async function runMeeting(
           meeting,
           system,
           messages: [...messages],
-          schema: partSchema(p.key),
-          rules: partRule(p.key),
-          maxTokens: PART_TOKENS[p.key],
+          schema: asked.schema,
+          rules: asked.rules,
+          maxTokens: asked.maxTokens,
         });
         // The value is the part's own fields, repaired against its rule by the model layer: that is what is kept and what the next call is shown.
         const value = answered.value !== null && typeof answered.value === 'object' ? (answered.value as Record<string, unknown>) : {};
-        const own = Object.fromEntries(p.fields.filter((f) => value[f] !== undefined).map((f) => [f, value[f]]));
+        const own = Object.fromEntries(asked.fields.filter((f) => value[f] !== undefined).map((f) => [f, value[f]]));
         Object.assign(merged, own);
-        parts.push({ part: p.key, outcome: 'ok' });
+        parts.push({ part: asked.part, outcome: 'ok' });
         shown = JSON.stringify(own);
       } catch (e) {
         if (isInfrastructure(e)) {
           // The run stops here, but the closed row keeps the parts already run and this one as failed with its error.
-          parts.push({ part: p.key, outcome: 'failed', error: said(e) });
+          parts.push({ part: asked.part, outcome: 'failed', error: said(e) });
           throw e;
         }
         // A model's TransportFailure (retries exhausted) lands here too: a failed part, and the later parts still run.
         // As the ledger writes it: a refused schema was never asked ('failed'); an answer that could not be used is 'rejected'.
         const outcome = e instanceof AnswerRejected && !(e instanceof SchemaRefused) ? 'rejected' : 'failed';
         const error = said(e);
-        parts.push({ part: p.key, outcome, error });
+        parts.push({ part: asked.part, outcome, error });
         // The next call is shown only the start of it: an error can carry a provider's response body. The record keeps it whole.
         shown = `(this part was not kept: ${clip(error, 200)})`;
       }
@@ -571,7 +604,8 @@ export async function runMeeting(
     }
     if (!parts.some((p) => p.outcome === 'ok')) {
       const first = parts[0]!;
-      if (first.outcome === 'ok') throw new Error('meet: no part was kept, yet the first is ok');
+      // The first part is the moves, which is never skipped.
+      if (first.outcome === 'ok' || first.outcome === 'skipped') throw new Error('meet: no part was kept, yet the first is ok or skipped');
       await close(first.outcome, first.error, { phase: phase.phase, feedsSkipped: skipped, parts });
       return { status: first.outcome, meeting, error: first.error };
     }
@@ -642,7 +676,7 @@ export async function runMeeting(
       patrols: repaired.patrols,
       // The due beats the answer left out, played with their defaults.
       beatsDefaulted: repaired.defaulted,
-      // Each part's outcome: a part that was not kept left its fields out of the answer.
+      // Each turn's outcome: a part that was not kept, or a skipped turn, left its fields out of the answer.
       parts,
       ...digestRecord(),
       // Each persona's recap before the meeting: its weight, its outcome and, for a failed one, why.
@@ -663,11 +697,15 @@ export async function runMeeting(
           why: m.why,
           // The post the move lands with (null: the speaker's stock line stands in; the SQL write takes either).
           line: m.line,
+          // Where the move lands (the move places design): a thread the meeting was shown; none (the staff board) leaves the key out.
+          ...(m.place !== null ? { place: m.place } : {}),
         })),
         // The bundles: a beat's (authored: named by its beat, at no cost, played with the bundle) and the Boss's own (at one move a part). Parts are in dependency order; a role names an earlier part.
         bundles: repaired.bundles.map((b) => ({
           name: b.name,
           beat: b.beat,
+          // Where the bundle lands (the move places design): on the bundle, never on a part; none leaves the key out.
+          ...(b.place !== null ? { place: b.place } : {}),
           parts: b.parts.map((p) => ({
             role: p.role,
             kind: p.kind,
@@ -694,9 +732,10 @@ export async function runMeeting(
         // The talking points: one line for each persona that posts, kept by the database beside the orders, in the same transaction.
         points: repaired.points.map((p) => ({ staff: p.staff, line: p.line })),
         // The rulings on the requests that were shown: the database rules each once, queues a fulfill's move under this meeting and charges the bank for it.
-        ...(requests.length ? { requests: requests.map((r) => ({ id: r.id, ruling: r.ruling, line: r.line, ...(r.move ? { move: r.move } : {}) })) } : {}),
+        // A fulfill's place rides inside its move (the move places design): the repair made "here" the request's thread, and none leaves the key out.
+        ...(requests.length ? { requests: requests.map((r) => ({ id: r.id, ruling: r.ruling, line: r.line, ...(r.move ? { move: { ...r.move, ...(r.place !== null ? { place: r.place } : {}) } } : {}) })) } : {}),
         // The pitch, with its source as the item showed it (a feed title, or a day's year and line); none: the key is left out.
-        ...(repaired.pitch ? { pitch: { staff: repaired.pitch.staff, board: repaired.pitch.board, subject: repaired.pitch.subject, interest: repaired.pitch.interest, ...pitchSource(repaired.pitch.source, titles, days) } } : {}),
+        ...(repaired.pitch ? { pitch: { staff: repaired.pitch.staff, board: repaired.pitch.board, subject: repaired.pitch.subject, interest: repaired.pitch.interest, ...pitchSource(repaired.pitch.source, titles, links, days) } } : {}),
         orders: repaired.orders.map((o) => ({ mod: o.mod, boards: o.boards, order: o.order, allowance: o.allowance })),
         // The database computes the bank itself, in the transaction, from these numbers, so a delayed apply debits the true balance.
         weekly_moves: phase.numbers.weeklyMoves,
@@ -737,10 +776,16 @@ export async function runMeeting(
 /** A line as the digest shows it: whitespace folded to single spaces, at most one item's length. */
 const shownLine = (s: string): string => clip(s.replace(/\s+/g, ' ').trim(), CLIPS.feedItem);
 
-/** A pitch's source as the apply is told it: `fN` is the Nth feed title as shown, `dN` the Nth day's year and line; none is both null. */
-function pitchSource(source: string | null, titles: readonly string[], days: readonly CalendarEntry[] | undefined): { source_kind: 'feed' | 'day' | null; source_text: string | null } {
+/**
+ * A pitch's source as the apply is told it: `fN` is the Nth feed title as shown, with its link (`source_url`) where that item has one, `dN` the Nth day's year and line; none is both null.
+ * `links` runs beside `titles`. Where there is no link the key is absent.
+ */
+function pitchSource(source: string | null, titles: readonly string[], links: readonly (string | null)[], days: readonly CalendarEntry[] | undefined): { source_kind: 'feed' | 'day' | null; source_text: string | null; source_url?: string } {
   const n = source === null ? 0 : Number(source.slice(1));
-  if (source?.[0] === 'f' && titles[n - 1] !== undefined) return { source_kind: 'feed', source_text: shownLine(titles[n - 1]!) };
+  if (source?.[0] === 'f' && titles[n - 1] !== undefined) {
+    const url = links[n - 1];
+    return { source_kind: 'feed', source_text: shownLine(titles[n - 1]!), ...(url ? { source_url: url } : {}) };
+  }
   const day = source?.[0] === 'd' ? days?.[n - 1] : undefined;
   if (day) return { source_kind: 'day', source_text: `${Math.trunc(day.year)}: ${shownLine(day.line)}` };
   return { source_kind: null, source_text: null };
@@ -772,31 +817,37 @@ function withDescription<M extends { readonly kind: string; readonly params: Rea
 }
 
 /**
- * Each feed's item titles, fetched by plain code with a short timeout and read with a few patterns (engine/system/feed.ts). A feed
- * that fails is skipped and said so; the titles of the rest are taken one from each in turn, up to the digest's ceiling.
+ * Each feed's items (a title and its link, if any), fetched by plain code with a short timeout and read with a few patterns (engine/system/feed.ts). A feed
+ * that fails is skipped and said so; the items of the rest are taken one from each in turn, up to the digest's ceiling. `links` runs beside `titles`; the model is shown titles only.
  */
-async function readFeeds(feeds: Instance['system']['feeds'], fetchFeed: typeof globalThis.fetch): Promise<{ titles: string[]; skipped: SkippedFeed[] }> {
+async function readFeeds(feeds: Instance['system']['feeds'], fetchFeed: typeof globalThis.fetch): Promise<{ titles: string[]; links: (string | null)[]; skipped: SkippedFeed[] }> {
   const read = await Promise.all(
-    feeds.map(async (f): Promise<{ name: string; titles: string[] } | SkippedFeed> => {
+    feeds.map(async (f): Promise<{ name: string; items: FeedItem[] } | SkippedFeed> => {
       try {
         const response = await fetchFeed(f.url, { signal: AbortSignal.timeout(FEED_TIMEOUT_MS), headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml' } });
         if (!response.ok) {
           await response.body?.cancel();
           return { name: f.name, why: `HTTP ${response.status}` };
         }
-        return { name: f.name, titles: feedTitles(await readCapped(response, FEED_BYTES), DIGEST_MOST.feed) };
+        return { name: f.name, items: feedItems(await readCapped(response, FEED_BYTES), DIGEST_MOST.feed) };
       } catch (e) {
         return { name: f.name, why: e instanceof Error && e.name === 'TimeoutError' ? 'timed out' : 'unreachable' };
       }
     }),
   );
   const skipped = read.filter((r): r is SkippedFeed => 'why' in r);
-  const lists = read.filter((r): r is { name: string; titles: string[] } => 'titles' in r).map((r) => r.titles);
+  const lists = read.filter((r): r is { name: string; items: FeedItem[] } => 'items' in r).map((r) => r.items);
   const titles: string[] = [];
+  const links: (string | null)[] = [];
   for (let i = 0; titles.length < DIGEST_MOST.feed && lists.some((l) => i < l.length); i++) {
-    for (const l of lists) if (i < l.length && titles.length < DIGEST_MOST.feed) titles.push(l[i]!);
+    for (const l of lists) {
+      if (i < l.length && titles.length < DIGEST_MOST.feed) {
+        titles.push(l[i]!.title);
+        links.push(l[i]!.link);
+      }
+    }
   }
-  return { titles, skipped };
+  return { titles, links, skipped };
 }
 
 /** A response's body read through its stream and stopped at `max` bytes (the rest cancelled), so a huge feed cannot fill memory. */

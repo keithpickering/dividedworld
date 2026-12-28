@@ -634,6 +634,33 @@ red('prices uses an action that can push', edit(RELEASE, (d) => { prices(d).step
 red('prices moves main through the refs API', edit(RELEASE, (d) => { prices(d).steps.push({ run: 'gh api -X PATCH repos/o/r/git/refs/heads/main -f sha="$SHA"' }); }), /R18.*refs/);
 red('the push step continues on error', edit(RELEASE, (d) => { pricesPush(d)['continue-on-error'] = true; }), /R18.*continue-on-error/);
 
+/* ---- R19: a gathered report replaces the one an earlier attempt left (#1256) ---- */
+const MUTATION = '.github/workflows/mutation.yml';
+const PLANTED = '.github/workflows/planted.yml';
+const uploadsOf = (d, name) => Object.values(d.jobs).flatMap((j) => list(j.steps)).filter((s) => String(s.uses ?? '').startsWith('actions/upload-artifact') && String(s.with?.name).startsWith(name));
+/** The real files with a workflow planted beside them: a matrix job that uploads, and a job that downloads. */
+const plant = (up, down) => ({ ...REAL, [PLANTED]: stringify({
+  on: 'workflow_dispatch',
+  jobs: {
+    part: { strategy: { matrix: { k: [1, 2] } }, steps: [{ uses: 'actions/upload-artifact@v4', with: { path: 'x', ...up } }] },
+    total: { needs: ['part'], steps: [{ uses: 'actions/download-artifact@v4', with: down }] },
+  },
+}) });
+const NAMED = /planted\.yml: R19 job part uploads/;
+red('a SQL shard\'s report does not replace an earlier attempt\'s', edit(SQL, (d) => { delete upload(d).with.overwrite; }), /sql\.yml: R19.*sql-report-.*overwrite: true/);
+red('a SQL shard\'s report says overwrite: false', edit(SQL, (d) => { upload(d).with.overwrite = false; }), /sql\.yml: R19.*sql-report-/);
+red('an e2e shard\'s timings, which release.yml gathers, do not replace an earlier attempt\'s', edit(WEB, (d) => { for (const s of uploadsOf(d, 'e2e-timings-')) delete s.with.overwrite; }), /web\.yml: R19.*e2e-timings-/);
+red('a mutation group\'s result does not replace an earlier attempt\'s', edit(MUTATION, (d) => { for (const s of uploadsOf(d, 'mutation-part-${{ matrix.run')) delete s.with.overwrite; }), /mutation\.yml: R19.*mutation-part-/);
+red('a planted workflow gathers a pattern without overwrite', plant({ name: 'part-${{ matrix.k }}' }, { pattern: 'part-*' }), NAMED);
+red('a planted workflow gathers one artifact by its name', plant({ name: 'the-part' }, { name: 'the-part' }), NAMED);
+red('a planted workflow gathers every artifact, naming none', plant({ name: 'part-${{ matrix.k }}' }, undefined), NAMED);
+red('a planted workflow gathers by artifact id', plant({ name: 'part-${{ matrix.k }}' }, { 'artifact-ids': '${{ needs.part.outputs.id }}' }), NAMED);
+red('a planted upload with no name, which is called artifact', plant({}, { name: 'artifact' }), NAMED);
+red('a planted upload whose name starts with an expression', plant({ name: '${{ matrix.k }}-part' }, { pattern: 'report-*' }), NAMED);
+red('a planted pattern that holds a brace list', plant({ name: 'part-${{ matrix.k }}' }, { pattern: '{part,other}-*' }), NAMED);
+quiet('a planted gather whose uploads replace', plant({ name: 'part-${{ matrix.k }}', overwrite: true }, { pattern: 'part-*' }));
+quiet('a planted upload that no job gathers needs no overwrite', plant({ name: 'pictures-${{ matrix.k }}' }, { pattern: 'part-*' }));
+
 /* ---- a file that does not parse ---- */
 red('a workflow that does not parse is named', { ...REAL, [BUILD]: 'on: [unclosed\n  - : :' }, /build\.yml/);
 

@@ -1,5 +1,5 @@
 /**
- * The SQL suite's drift step fails on a play_post that differs from the Acts, against a real database.
+ * The SQL suite's drift step fails on a play_post or a landed that differs from the Acts, against a real database.
  *
  *   DATABASE_URL=postgres://postgres:pg@localhost:5432/postgres node tools/test-sql-drift.mjs
  *
@@ -8,7 +8,8 @@
  * ever passed proves that it runs, not that it detects ("A guard that has never been red is not known to work"), and tools/test-sql-refusal.mjs can only stand a psql in for the database. So this builds
  * a real template from the migrations and the fixtures, as the suite does (its settings first, the one `vacuum (analyze)` last), clones it as the suite does (fileCloneSql), plays a card on a
  * post on the clone, and writes the refund the play's own trigger (play_post_on_refund) would have kept a row for, with that trigger
- * disabled: that path must fail naming the play. A clone nothing was done to must pass.
+ * disabled: that path must fail naming the play. It does the same for `landed` (supabase/migrations/0685_landed.sql): a saved effect written with its trigger
+ * disabled must fail naming the landed row. A clone nothing was done to must pass.
  *
  * Outside the build, which has no Postgres (tools/build.mjs, OUTSIDE_THE_BUILD); it runs in .github/workflows/sql.yml beside the suite,
  * on the same refusal of any database but this machine's.
@@ -58,6 +59,16 @@ try {
   const play = played.trim().split('\n').pop();
   const kept = await drift();
   check('a play with its row is no drift', Boolean(play) && kept === null, String(kept));
+
+  /* The poison for landed: a saved effect with the trigger that keeps it disabled. */
+  psql(target, `alter table effect_state disable trigger landed_on_effect;
+    insert into effect_state (play, state, saved_by, saved_at) select '${play}', '{}', k.character, now() from acts k where k.id = '${play}';
+    alter table effect_state enable trigger landed_on_effect;`);
+  const unkept = await drift();
+  check('a save written with its trigger disabled fails the check', unkept !== null, 'it passed');
+  check('and says it is landed, naming the row', Boolean(unkept) && unkept.includes('landed differs from the Acts') && unkept.includes(`landed save ${play}`), String(unkept));
+  psql(target, "select refresh_landed(what, ref) from landed_drift();");
+  check('refreshing the named rows mends it', (await drift()) === null);
 
   /* The poison: the refund lands with the trigger that keeps play_post disabled, so the kept row misses it. */
   psql(target, `alter table card_write_refunds disable trigger play_post_on_refund;

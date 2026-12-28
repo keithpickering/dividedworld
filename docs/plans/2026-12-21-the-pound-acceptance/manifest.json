@@ -1,0 +1,401 @@
+{
+  "plan": "docs/plans/2026-12-21-the-pound-plan.md",
+  "boundary": {
+    "1": [
+      "engine/rules/instance.ts",
+      "engine/system/duties.ts",
+      "engine/rules/test-instance.ts",
+      "instances/divided-world/index.ts",
+      "supabase/migrations/0514_pound_setting.sql"
+    ],
+    "2": [
+      "supabase/migrations/0515_character_owners.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "3": [
+      "supabase/migrations/0516_reads_by_stretch.sql",
+      "supabase/migrations/0515_character_owners.sql",
+      "supabase/tests/setup/fixtures.sql",
+      "tools/check-owner-reads.mjs"
+    ],
+    "4": [
+      "supabase/migrations/0517_who_answers.sql",
+      "supabase/migrations/0515_character_owners.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "5": [
+      "engine/rules/settle.ts",
+      "engine/rules/test-system.ts",
+      "engine/rules/types.ts"
+    ],
+    "6": [
+      "supabase/migrations/0518_settle_by_holder.sql",
+      "supabase/migrations/0515_character_owners.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "7": [
+      "supabase/migrations/0519_the_pound.sql",
+      "supabase/migrations/0515_character_owners.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "8": [
+      "supabase/migrations/0520_adoption_files.sql",
+      "supabase/migrations/0519_the_pound.sql",
+      "supabase/migrations/0515_character_owners.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "9": [
+      "supabase/migrations/0521_pound_reads.sql",
+      "supabase/migrations/0520_adoption_files.sql",
+      "supabase/migrations/0519_the_pound.sql",
+      "supabase/migrations/0515_character_owners.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "10": [
+      "engine/system/adoption.ts"
+    ],
+    "11": [
+      "supabase/functions/staff/adoption.ts",
+      "supabase/functions/_shared/instance.ts",
+      "supabase/functions/_shared/rpc.ts",
+      "supabase/functions/_shared/models/index.ts",
+      "engine/system/model.ts",
+      "supabase/migrations/0522_agency.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "12": [
+      "engine/ui/data/api.ts",
+      "engine/ui/data/fake.ts",
+      "engine/rules/actions.ts",
+      "engine/rules/test-instance.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "13": [
+      "engine/ui/loaded.tsx",
+      "engine/ui/pound/Letter.tsx",
+      "engine/ui/log/lines.ts",
+      "engine/ui/data/api.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/a11y.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "14": [
+      "engine/ui/pound/PoundPage.tsx",
+      "engine/ui/glass/menu.ts",
+      "engine/ui/loaded.tsx",
+      "engine/ui/data/api.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/a11y.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "15": [
+      "engine/ui/postbit/reveals.ts",
+      "engine/ui/thread/lines.tsx",
+      "engine/ui/data/api.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "16": [
+      "supabase/migrations/0523_pound_opens.sql",
+      "supabase/migrations/0521_pound_reads.sql",
+      "engine/ui/loaded.tsx",
+      "engine/ui/glass/menu.ts",
+      "engine/ui/test-world.tsx"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/migrations/0514_pound_setting.sql",
+      "target": "supabase/migrations/0514_pound_setting.sql",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0514-pound-setting.acceptance.sql",
+      "target": "supabase/tests/0514-pound-setting.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/rules/pound-content.acceptance.test.ts",
+      "target": "engine/rules/pound-content.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/pound-instance.acceptance.test.ts",
+      "target": "instances/divided-world/pound-instance.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0515_character_owners.sql",
+      "target": "supabase/migrations/0515_character_owners.sql",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0515-character-owners.acceptance.sql",
+      "target": "supabase/tests/0515-character-owners.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0516_reads_by_stretch.sql",
+      "target": "supabase/migrations/0516_reads_by_stretch.sql",
+      "task": "3",
+      "kind": "stub"
+    },
+    {
+      "source": "files/tools/check-owner-reads.mjs",
+      "target": "tools/check-owner-reads.mjs",
+      "task": "3",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0516-reads-by-stretch.acceptance.sql",
+      "target": "supabase/tests/0516-reads-by-stretch.acceptance.sql",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/tools/owner-reads.acceptance.test.ts",
+      "target": "tools/owner-reads.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0517_who_answers.sql",
+      "target": "supabase/migrations/0517_who_answers.sql",
+      "task": "4",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0517-who-answers.acceptance.sql",
+      "target": "supabase/tests/0517-who-answers.acceptance.sql",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/rules/settle-holders.acceptance.test.ts",
+      "target": "engine/rules/settle-holders.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0518_settle_by_holder.sql",
+      "target": "supabase/migrations/0518_settle_by_holder.sql",
+      "task": "6",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0518-settle-by-holder.acceptance.sql",
+      "target": "supabase/tests/0518-settle-by-holder.acceptance.sql",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0519_the_pound.sql",
+      "target": "supabase/migrations/0519_the_pound.sql",
+      "task": "7",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0519-the-pound.acceptance.sql",
+      "target": "supabase/tests/0519-the-pound.acceptance.sql",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0520_adoption_files.sql",
+      "target": "supabase/migrations/0520_adoption_files.sql",
+      "task": "8",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0520-letters.acceptance.sql",
+      "target": "supabase/tests/0520-letters.acceptance.sql",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0520-close-file.acceptance.sql",
+      "target": "supabase/tests/0520-close-file.acceptance.sql",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0521_pound_reads.sql",
+      "target": "supabase/migrations/0521_pound_reads.sql",
+      "task": "9",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0521-pound-reads.acceptance.sql",
+      "target": "supabase/tests/0521-pound-reads.acceptance.sql",
+      "task": "9",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/adoption.ts",
+      "target": "engine/system/adoption.ts",
+      "task": "10",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/system/adoption.acceptance.test.ts",
+      "target": "engine/system/adoption.acceptance.test.ts",
+      "task": "10",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0522_agency.sql",
+      "target": "supabase/migrations/0522_agency.sql",
+      "task": "11",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/functions/staff/adoption.ts",
+      "target": "supabase/functions/staff/adoption.ts",
+      "task": "11",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0522-agency.acceptance.sql",
+      "target": "supabase/tests/0522-agency.acceptance.sql",
+      "task": "11",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/staff/adoption-run.acceptance.test.ts",
+      "target": "supabase/functions/staff/adoption-run.acceptance.test.ts",
+      "task": "11",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/data/api.ts.patch",
+      "target": "engine/ui/data/api.ts",
+      "task": "12",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/data/fake.ts.patch",
+      "target": "engine/ui/data/fake.ts",
+      "task": "12",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/web/src/data/supabase.ts.patch",
+      "target": "web/src/data/supabase.ts",
+      "task": "12",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/rules/pound-actions.acceptance.test.ts",
+      "target": "engine/rules/pound-actions.acceptance.test.ts",
+      "task": "12",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/data/pound-fake.acceptance.test.ts",
+      "target": "engine/ui/data/pound-fake.acceptance.test.ts",
+      "task": "12",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/pound/Letter.tsx",
+      "target": "engine/ui/pound/Letter.tsx",
+      "task": "13",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/characters/give-up.acceptance.test.tsx",
+      "target": "engine/ui/characters/give-up.acceptance.test.tsx",
+      "task": "13",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/pound/letter.acceptance.test.tsx",
+      "target": "engine/ui/pound/letter.acceptance.test.tsx",
+      "task": "13",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/log/pound-lines.acceptance.test.tsx",
+      "target": "engine/ui/log/pound-lines.acceptance.test.tsx",
+      "task": "13",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/loaded.tsx.patch",
+      "target": "engine/ui/loaded.tsx",
+      "task": "14",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/glass/menu.ts.patch",
+      "target": "engine/ui/glass/menu.ts",
+      "task": "14",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/pound/pound-page.acceptance.test.tsx",
+      "target": "engine/ui/pound/pound-page.acceptance.test.tsx",
+      "task": "14",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/glass/pound-menu.acceptance.test.ts",
+      "target": "engine/ui/glass/pound-menu.acceptance.test.ts",
+      "task": "14",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/thread/lines.tsx.patch",
+      "target": "engine/ui/thread/lines.tsx",
+      "task": "15",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/postbit/reveals.ts.patch",
+      "target": "engine/ui/postbit/reveals.ts",
+      "task": "15",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/thread/pound-line.acceptance.test.tsx",
+      "target": "engine/ui/thread/pound-line.acceptance.test.tsx",
+      "task": "15",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/postbit/reveals-placement.acceptance.test.ts",
+      "target": "engine/ui/postbit/reveals-placement.acceptance.test.ts",
+      "task": "15",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0523_pound_opens.sql",
+      "target": "supabase/migrations/0523_pound_opens.sql",
+      "task": "16",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0523-pound-opens.acceptance.sql",
+      "target": "supabase/tests/0523-pound-opens.acceptance.sql",
+      "task": "16",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0523-pound-closed.holds.acceptance.sql",
+      "target": "supabase/tests/0523-pound-closed.holds.acceptance.sql",
+      "task": "16",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/characters/pound-lift.acceptance.test.tsx",
+      "target": "engine/ui/characters/pound-lift.acceptance.test.tsx",
+      "task": "16",
+      "kind": "test"
+    }
+  ]
+}

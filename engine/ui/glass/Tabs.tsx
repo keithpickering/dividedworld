@@ -23,6 +23,7 @@
  * A tab is the `control` pane's face, skewed, its label upright (tabs.css); the current one takes the neon text color and a bar, never a
  * fill. The bar is an element of its own in the tab (`kb-glass-tab-bar`, in the tab's own ink), not a shadow: a shadow is dropped by forced
  * colors and cleared by the lit state, and the current tab, which the row's tab stop lands on first, must keep its mark under focus. Any tab is lit by the lit state parts.css draws on `.kb-glass-lit` (the light writes its place, light.ts reads `.kb-glass-tab`).
+ * A link tab carries `data-kb-cue`: it sounds its own note, so the page's link tap (Page.tsx) leaves it alone.
  * A link tab waits as a button does: its label gives way to the spinner at its own width while the load it started is out.
  * On the phone layout a row that does not fit scrolls sideways with the current tab in view, clear of the fade at the edge where more wait. The
  * row alone scrolls: never the page, which a scroll into view would move to the row's height as well.
@@ -131,14 +132,14 @@ function Tab({ item, index, form, mark, current, rove, base, onSelect, onKeyDown
     </>
   );
   /* Read as a link that is disabled (the APG's pattern); in a tab list it stays a tab and keeps the row's roving stop, in a nav it is no tab stop. */
-  if (to !== undefined && item.disabled) return <a {...marks} {...(tab ? {} : { role: 'link' as const, tabIndex: -1 })}>{face}</a>;
+  if (to !== undefined && item.disabled) return <a {...marks} data-kb-cue="" {...(tab ? {} : { role: 'link' as const, tabIndex: -1 })}>{face}</a>;
   if (to !== undefined) {
     const press = (e: MouseEvent<HTMLAnchorElement>) => {
       if (pending) { e.preventDefault(); return; }
       if (plainClick(e)) sound();
       onSelect?.(item.id);
     };
-    return <Link {...marks} to={to} source={source} replace={tab ? true : undefined} onClick={press}>{face}</Link>;
+    return <Link {...marks} data-kb-cue="" to={to} source={source} replace={tab ? true : undefined} onClick={press}>{face}</Link>;
   }
   return <button type="button" {...marks} onClick={() => { if (!item.disabled) { sound(); onSelect?.(item.id); } }}>{face}</button>;
 }

@@ -20,6 +20,7 @@ import { boardKey, loadBoard, loadIndex, loadProfile, loadRecord, loadSearch, lo
 import { SearchScreen } from './search/SearchScreen.tsx';
 import { ThreadScreen } from './thread/Thread.tsx';
 import { JobsScreen } from './admin/Jobs.tsx';
+import { LinksScreen } from './admin/Links.tsx';
 import { TradesScreen } from './admin/Trades.tsx';
 import { Characters } from './characters/Characters.tsx';
 import { NewCharacter } from './characters/NewCharacter.tsx';
@@ -33,7 +34,8 @@ import { SettingsScreen } from './account/Settings.tsx';
 import { SignInScreen } from './account/SignIn.tsx';
 import { Vending } from './vending/Vending.tsx';
 import { TradingScreen } from './trading/TradingPost.tsx';
-import { GuideScreen } from './guide/Guide.tsx';
+import { PoundScreen } from './pound/PoundPage.tsx';
+import { Guide } from './guide/Guide.tsx';
 import { CardBrowser } from './guide/CardBrowser.tsx';
 import { WelcomeScreen } from './welcome/Welcome.tsx';
 import { AlertsScreen } from './alerts/Alerts.tsx';
@@ -108,8 +110,8 @@ const direct = <P,>(Component: GlassScreen<P>['Component']): GlassScreen<P> => (
 
 const SCREENS: GlassScreens = {
   signIn: direct(SignInScreen), characters: direct(Characters), newCharacter: direct(NewCharacter), profileEdit: direct(ProfileEdit),
-  settings: direct(SettingsScreen), season: direct(SeasonScreen), vending: direct(Vending), trading: direct(TradingScreen), alerts: direct(AlertsScreen), updates: direct(UpdatesScreen),
-  guide: direct(GuideScreen), cards: direct(CardBrowser), contact: direct(ContactScreen), conduct: direct(ConductScreen), license: direct(LicenseScreen), welcome: direct(WelcomeScreen), queue: direct(QueueScreen), reports: direct(ReportsScreen), machine: direct(MachineScreen), trophies: direct(TrophiesScreen), jobs: direct(JobsScreen), trades: direct(TradesScreen), wardrobe: direct(Wardrobe), log: direct(LogScreen),
+  settings: direct(SettingsScreen), season: direct(SeasonScreen), vending: direct(Vending), trading: direct(TradingScreen), pound: direct(PoundScreen), alerts: direct(AlertsScreen), updates: direct(UpdatesScreen),
+  guide: direct(Guide), cards: direct(CardBrowser), contact: direct(ContactScreen), conduct: direct(ConductScreen), license: direct(LicenseScreen), welcome: direct(WelcomeScreen), queue: direct(QueueScreen), reports: direct(ReportsScreen), machine: direct(MachineScreen), trophies: direct(TrophiesScreen), jobs: direct(JobsScreen), links: direct(LinksScreen), trades: direct(TradesScreen), wardrobe: direct(Wardrobe), log: direct(LogScreen),
   settlement: direct(SettlementScreen),
 };
 
@@ -128,6 +130,7 @@ const LICENSE = ['/license'];
 const SETTINGS = ['/settings'];
 const ALERTS = ['/alerts'];
 const TRADING = ['/trading'];
+const POUND = ['/pound'];
 const UPDATES = ['/updates'];
 const QUEUE = ['/admin/queue'];
 const REPORTS = ['/admin/reports'];
@@ -136,6 +139,8 @@ const LOG = ['/log', '/log/settlement'];
 /** My characters at `/characters` and Edit profile at `/characters/edit`, one document, with New character at `/characters/new` beside them: the page opens at the address it is given. */
 export function LoadedCharacters({ io }: { readonly io?: PictureIo } = {}) { return <Glass paths={CHARACTERS} io={io} />; }
 export function LoadedSeason() { return <Glass paths={SEASON} />; }
+/** The Pound at `/pound`. */
+export function LoadedPound(): ReactNode { return <Glass paths={POUND} />; }
 export function LoadedContact() { return <Glass paths={CONTACT} />; }
 export function LoadedConduct() { return <Glass paths={CONDUCT} />; }
 export function LoadedLicense() { return <Glass paths={LICENSE} />; }

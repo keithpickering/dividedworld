@@ -1480,11 +1480,14 @@
   min-height: 0;
 }
 
-/* Past 100% text the count and arrows no longer fit the legend's line on a phone: they stand in the flow, at its right, over the row. */
+/*
+ * Past 100% text the count and arrows no longer fit the legend's line on a phone: they stand in the flow, at its right. Where they are the rail's last part, its bottom margin (the glow's room, drawn back) would
+ * pull what follows up over them, so they pay that step back.
+ */
 :where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-nav {
   position: static;
   justify-content: flex-end;
-  margin-top: var(--kb-glass-space-xl);
+  margin-block: var(--kb-glass-space-xl);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-turn-portrait {

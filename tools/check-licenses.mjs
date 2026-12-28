@@ -7,7 +7,8 @@
  * `supabase/` (never `node_modules`), every file with a media extension (png jpg jpeg gif webp svg ico mp3 ogg wav mp4
  * webm woff woff2 ttf otf, in any case) must be declared by exactly one of:
  *
- * 1. an `art.json`, which declares its own folder's `art.svg`, `art.webp`, `mark.svg` and `relief.webp`, those that are
+ * 1. an `art.json`, which declares its own folder's `art.svg`, `art.webp`, `mark.svg` and `relief.webp`, and the smaller
+ *    copies of its `art.webp` (`art-324.webp`, `art-648.webp`; a derivative is under its source's terms), those that are
  *    there: its `license` is the terms and its `credit` the maker, and tools/check-card-art.mjs holds the file's shape;
  * 2. a `sounds.json`, which declares each row's `file`, relative to its folder (tools/check-sounds.mjs holds the rest);
  * 3. a `CREDITS.md`, which declares each file named in backticks in the first column of a table row, relative to its
@@ -36,7 +37,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const TOP = ['engine', 'instances', 'web', 'supabase'];
 const MEDIA = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.ico', '.mp3', '.ogg', '.wav', '.mp4', '.webm', '.woff', '.woff2', '.ttf', '.otf']);
 const FONT = new Set(['.woff', '.woff2', '.ttf', '.otf']);
-const ART_FILES = ['art.svg', 'art.webp', 'mark.svg', 'relief.webp'];
+const ART_FILES = ['art.svg', 'art.webp', 'art-324.webp', 'art-648.webp', 'mark.svg', 'relief.webp'];
 const DECLARING = new Set(['art.json', 'sounds.json', 'CREDITS.md', 'licenses.json']);
 
 const ext = (p) => path.posix.extname(p).toLowerCase();

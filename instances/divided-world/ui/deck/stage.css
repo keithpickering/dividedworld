@@ -1,0 +1,11 @@
+/*
+ * The deck's stage (Deck.board.stories.tsx): while the HUD plays one of the five real characters, its class line (the class, and the "Secret" beside it) is
+ * not shown. The class is made up for the film, and a viewer could take it for the character's own (#2447). The desk's plate stacks its words from the top,
+ * so what is left is centered in it, beside the avatar, and no gap stands where the line was. (The phone's HUD has no class line.)
+ */
+[data-deck-real] .kb-hud-class-line {
+  display: none;
+}
+:root:not([data-kb-layout='phone']) [data-deck-real] .kb-hud-plate-in {
+  align-content: center;
+}

@@ -217,7 +217,8 @@ export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle' 
   /* A character's toggle id. It lives in the render and not at the module's top: there, evaluated once at import, the mutation job reported its
      mutant a survivor, though the filters' tests kill it when it is applied by hand; here it runs on every render (as Alerts' does). */
   const characterTab = (id: Id) => `c:${id}`;
-  const rows = logRows(data, words, settings.walletCap, current?.id ?? null);
+  /* With the player's characters unread, none of a conduct line's authors is known to be somebody else's. */
+  const rows = logRows(charactersFailed ? { ...data, conductAuthors: undefined } : data, words, settings.walletCap, current?.id ?? null);
   const settled = data.log.settlements.length > 0;
   /* Show older lines goes once the last page is read: focus moves to the table it filled, never to the page's top. */
   const table = useRef<HTMLTableElement>(null);
@@ -299,7 +300,7 @@ function LogPageView({ doc }: { readonly doc: LogDoc }) {
   const boot = useBoot();
   const { state: carried } = useLocation();
   const opening = openingOf(carried);
-  const { data, older, olderState } = useLog(api, doc, characters, boot?.nextSettlementAt ?? null);
+  const { data, older, olderState } = useLog(api, doc, characters, boot?.nextSettlementAt ?? null, boot?.lastSettledAt ?? null);
   /* Undefined until the player picks: the navigation's choice, else the HUD's character. */
   const [picked, setPicked] = useState<Id | null | undefined>(undefined);
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set(opening.open === undefined ? [] : [opening.open]));

@@ -1,0 +1,6 @@
+{
+  "dress": {"hat": "twill", "Sphere.002": "twill"},
+  "opts": {"twill": {"size": 0.012, "bump": 0.15, "sheen": 0}},
+  "views": ["front", "three-quarter-left", "three-quarter-right", "side-left", "side-right"],
+  "default": "three-quarter-right"
+}

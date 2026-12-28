@@ -118,6 +118,8 @@ begin
       -- my_falls_taken (0361) reads the owner to keep each caller to the falls taken for the posts of their own characters; 0312-discipline-fall.sql holds that it shows nobody else's and names the character that
       -- took it by its public name alone, never an owner or account.
       and not (u.view_name = 'my_falls_taken' and (u.table_name, u.column_name) = ('characters', 'owner'))
+      -- my_duels (0513) reads the owner to keep each caller to the decided duels their own characters were a side of; 0513-duel-settled.sql and its acceptance test hold that it shows nobody else's and names no owner or account.
+      and not (u.view_name = 'my_duels' and (u.table_name, u.column_name) = ('characters', 'owner'))
   loop
     leaks := leaks || format(' %s reads %s.%s;', r.view_name, r.table_name, r.column_name);
   end loop;
@@ -189,6 +191,9 @@ end $$;
 do $$
 declare refused boolean := false;
 begin
+  -- The characters made above queued their owners' deferred check (0514), and Postgres refuses to truncate a table the cascade reaches with a check still queued, before any guard is asked: run them first.
+  set constraints all immediate;
+  set constraints all deferred;
   begin truncate acts cascade;
   exception when raise_exception then refused := true; end;
   if not refused then raise exception 'a TRUNCATE of acts went through'; end if;

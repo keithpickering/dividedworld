@@ -1,0 +1,32 @@
+diff --git a/engine/system/chatter.ts b/engine/system/chatter.ts
+index 82bbff6ec..c0cd0b45e 100644
+--- a/engine/system/chatter.ts
++++ b/engine/system/chatter.ts
+@@ -473,7 +473,7 @@ export interface PublicRecord {
+ 
+ export interface PitchFacts {
+   readonly subject: string;
+-  readonly source: { readonly kind: 'feed' | 'day'; readonly text: string } | null;
++  readonly source: { readonly kind: 'feed' | 'day'; readonly text: string; readonly url?: string | null } | null;
+   readonly board: string;
+ }
+ 
+@@ -831,7 +831,7 @@ export type PitchAnswer =
+  * cut at a word, the words at a sentence, the note and a pass's reason to their bounds, each cut named. A pass needs no reason, and keeps
+  * what it gave. A decision that is neither write nor pass, or an answer that is no object, is refused. Pure: nothing given is changed.
+  */
+-export function repairPitch(raw: unknown, limits: { readonly titleMaxLength: number; readonly postMaxLength: number }):
++export function repairPitch(raw: unknown, limits: { readonly titleMaxLength: number; readonly postMaxLength: number; readonly reserve?: number }):
+   { readonly ok: true; readonly answer: PitchAnswer; readonly trims: readonly Trim[] } | { readonly ok: false; readonly why: string; readonly trims: readonly Trim[] } {
+   const trims: Trim[] = [];
+   const no = (why: string) => ({ ok: false as const, why, trims });
+@@ -881,3 +881,9 @@ export function repairPitch(raw: unknown, limits: { readonly titleMaxLength: num
+   }
+   return { ok: true, answer: { decision: 'write', title, words, ...(note !== undefined ? { note } : {}) }, trims };
+ }
++
++/* Stub for the acceptance pack (docs/plans/2026-12-21-pitch-source-links-acceptance, Task 3): the names and shapes, with no line made. */
++export const SOURCE_LINE_MOST = 0;
++export function sourceLine(_template: string | undefined, _url: string | null | undefined): string | null {
++  return null;
++}

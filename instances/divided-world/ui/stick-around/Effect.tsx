@@ -18,11 +18,15 @@
  * This is a takeover (`CardUi.takeover`): it wraps outermost, so every other card's effect is inside `children`, and it is given the
  * post's `marks`, which the view draws over the lifted post. Its own tab in the Lens says how it holds and how it ends (`show`); it
  * has no controls, since its ways out are the view's bar, Break free and the caster's checkbox, where they are.
+ *
+ * Under a live Time Machine with a picture the effect is drawn from the picture and holds as on the post (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3): the engine's `release` lets the reader go until the rewind ends, and `panel` is
+ * where the view says where its panel is, for the tape that lies on it.
  */
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { useLensStore } from '../../../../engine/ui/cards/Lens.tsx';
+import { MomentSlotCtx } from '../../../../engine/ui/cards/moment-slot.tsx';
 import { HoldView } from './HoldView.tsx';
 import { isHeld, releaseSide } from '../../cards/stick-around/hold.ts';
 import { placeBeside, swallowEscAfterRelease, useTakeover } from './takeover.ts';
@@ -58,7 +62,10 @@ function stateOf({ author, caster, over, away }: { author: boolean; caster: bool
 /** The Lens's way out of the hold (HoldView's `WAYS_OUT` is the view's own, in the same ways: change one, change both), said only while it holds the reader (a reader it does not hold has nothing to get out of). */
 export const LENS_ENDS = 'Ends when you check the caster\'s sentence, scroll past either end of the post, or press Break free.';
 
-export function StickAroundEffect({ post, plays, released, reader, release, show, holdScreen, marks, covered, children }: EffectProps) {
+export function StickAroundEffect({ post, plays, released, reader, release, show, holdScreen, marks, covered, panel, children }: EffectProps) {
+  /* The hold is this effect's own on the page's watch: a post may wear two, one from a rewind's picture and one played since (takeover.ts). */
+  const hold = useId();
+  const postSlot = useContext(MomentSlotCtx);
   const stage = useContext(HoldStage);
   const away = useSyncExternalStore(subscribe, () => escaped.has(post.id), () => false);
   /* The first play the reader has not certified: its caster's sentence is the one they are asked to check. */
@@ -90,19 +97,27 @@ export function StickAroundEffect({ post, plays, released, reader, release, show
    */
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const inView = lifted && held && !!play;
+  /*
+   * The view's post box gives a moment its plate's slot (HoldView.tsx): the elements arrive as refs, are kept as state, and the slot is one value for as long as they are the same, so the moment's frame is drawn again
+   * only when an element comes or goes.
+   */
+  const [viewPlate, setViewPlate] = useState<HTMLElement | null>(null);
+  const [viewFrame, setViewFrame] = useState<HTMLElement | null>(null);
+  const viewSlot = useMemo(() => ({ plate: viewPlate, frame: viewFrame, keep: false }), [viewPlate, viewFrame]);
+  const viewRefs = useMemo(() => ({ plate: setViewPlate, frame: setViewFrame }), []);
   /* While the view holds the reader, no tip is shown over it (the page's pacing, engine/ui/tips/store.ts). */
   useEffect(() => { holdScreen(inView); }, [holdScreen, inView]);
 
   const take = useCallback(() => {
     /* The space the post leaves in the thread, so the thread does not move when the post is lifted out of it. */
     setHeight(body.current?.getBoundingClientRect().height ?? 0);
-    /* A Lens opened from the thread's marks is left behind under the view: the view has its own marks to open it from. */
-    lens.close();
+    /* A Lens opened from the thread's marks is left behind under the view: the view has its own marks to open it from. A present shown from it stays, or holding the reader on the present would take them back into the rewind. */
+    lens.leave();
     setLifted(true);
   }, [lens]);
   /* A post under a curtain is out of view: the page does not watch it, so nothing pulls the reader to it. Opened, it joins the watch as a post
      that had just scrolled in, and the page's settle takes it over if it is on screen. */
-  useTakeover(post.id, () => body.current, () => escaped.has(post.id), held && !lifted && stage.mode === 'live' && !covered, take);
+  useTakeover(hold, () => body.current, () => escaped.has(post.id), held && !lifted && stage.mode === 'live' && !covered, take);
 
   const breakFree = useCallback((pushed: number) => {
     const el = body.current;
@@ -138,7 +153,8 @@ export function StickAroundEffect({ post, plays, released, reader, release, show
       {createPortal(
         <BandPlace.Provider value={inView && slot ? slot : home}>
           <MoveWords words={words} into={inView ? slot : 'home'} home={home} />
-          {children}
+          {/* The view is a bordered box of its own, and the slot is its box's while the words are in it (docs/plans/2026-12-19-moment-plate-design.md, section 2.7). The post's own slot is the moment's again when they are home. */}
+          <MomentSlotCtx.Provider value={inView ? viewSlot : postSlot}>{children}</MomentSlotCtx.Provider>
         </BandPlace.Provider>,
         words,
       )}
@@ -146,7 +162,7 @@ export function StickAroundEffect({ post, plays, released, reader, release, show
       <Layers>
       {held && lifted && play && (
         <HoldView
-          key={play.id} post={post} play={play} stage={stage} release={release} onBreakFree={breakFree} marks={marks} words={setSlot}
+          key={play.id} post={post} play={play} stage={stage} release={release} onBreakFree={breakFree} marks={marks} words={setSlot} slot={viewRefs} {...(panel ? { panel } : {})}
         />
       )}
       </Layers>

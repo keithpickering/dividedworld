@@ -53,7 +53,7 @@ begin
   if (doc ->> 'nextSettlementAt')::timestamptz is distinct from next_settlement_at() then raise exception 'nextSettlementAt: %', doc -> 'nextSettlementAt'; end if;
   -- Every piece of every character equals the view read made directly for that id.
   for c in select x from jsonb_array_elements(doc -> 'characters') x loop
-    if c - 'face' - 'counts' - 'standing' - 'reveals' - 'turns' is distinct from (select to_jsonb(m) from my_characters m where m.id = (c ->> 'id')::uuid) then
+    if c - 'face' - 'counts' - 'standing' - 'reveals' - 'turns' - 'placements' is distinct from (select to_jsonb(m) from my_characters m where m.id = (c ->> 'id')::uuid) then
       raise exception 'the own row differs from my_characters: %', c;
     end if;
     if c -> 'face' is distinct from coalesce((

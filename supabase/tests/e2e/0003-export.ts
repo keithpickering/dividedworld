@@ -16,14 +16,14 @@ import { migratedDatabase, psqlDb, scratchSeed, scratchUrl, sql } from './psql-d
 import { runSettlement } from '../../functions/settle/core.ts';
 import { instance } from '../../functions/_shared/instance.ts';
 
-/** The tables the migrations fill themselves (tools/instance-files.mjs), held below to what a fresh database holds. */
+/** The tables the migrations fill themselves, held below to what a fresh database holds, and the ones no export carries (tools/instance-files.mjs). */
 const files = '../../../tools/instance-files.mjs';
-const { MIGRATION_DATA } = (await import(files)) as { MIGRATION_DATA: readonly string[] };
+const { MIGRATION_DATA, NOT_CARRIED } = (await import(files)) as { MIGRATION_DATA: readonly string[]; NOT_CARRIED: readonly string[] };
 
 const root = path.resolve(import.meta.dirname, '../../..');
 
 /** The tables that hold a row in the fixture, before the round trip and again after the import (an empty table would round-trip as well, and prove nothing). */
-const HELD = ['staff_offices', 'staff_notes', 'pool_spends', 'pool_run_claims', 'pool_round_claims', 'pool_round_days', 'pool_kept_picks', 'staff_sessions', 'pool_turns', 'pool_answered', 'staff_requests', 'staff_request_rulings', 'staff_requests_open', 'staff_pitches', 'lines_owed', 'lines_owed_open', 'lines_paid', 'pool_attempts', 'pool_attempt_replies', 'staff_points', 'season_handovers', 'handover_facts', 'handover_dismissals', 'staff_call_records', 'patrols', 'report_refunds', 'appeal_refunds', 'tails', 'tail_visits', 'staff_quiz_questions', 'visit_concessions', 'visit_concession_posts', 'outcome_posts', 'concessions_owed', 'concessions_owed_open', 'bans_owed', 'bans_owed_open', 'season_results', 'apologies', 'card_texts', 'card_writes', 'card_write_refunds', 'scored_as', 'crowd_paid', 'paid_votes', 'tallied_lines', 'play_reach', 'play_post', 'post_kinds', 'post_veils', 'post_veil_cards', 'post_veil_cover', 'post_reaction_kinds', 'ledger', 'move_dependencies', 'condition_kinds', 'persona_arcs', 'arc_beat_events', 'arc_announcements', 'staff_pin_events', 'handoffs', 'surfaces', 'surface_marks', 'surface_cuts', 'face_down_draws', 'post_under', 'warn_reliefs', 'ban_lifts', 'packs', 'pack_openings', 'roster_entries', 'roster_seen', 'roster_pending', 'staff_days', 'trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves', 'trade_open'];
+const HELD = ['edit_states', 'rewind_pictures', 'rewind_layers', 'staff_offices', 'staff_notes', 'pool_spends', 'pool_run_claims', 'pool_round_claims', 'pool_round_days', 'pool_kept_picks', 'staff_sessions', 'pool_turns', 'pool_answered', 'staff_requests', 'staff_request_rulings', 'staff_requests_open', 'staff_pitches', 'lines_owed', 'lines_owed_open', 'lines_paid', 'pool_attempts', 'pool_attempt_replies', 'staff_points', 'season_handovers', 'handover_facts', 'handover_dismissals', 'staff_call_records', 'patrols', 'report_refunds', 'appeal_refunds', 'tails', 'tail_visits', 'staff_quiz_questions', 'visit_concessions', 'visit_concession_posts', 'outcome_posts', 'concessions_owed', 'concessions_owed_open', 'bans_owed', 'bans_owed_open', 'season_results', 'apologies', 'card_texts', 'card_writes', 'card_write_refunds', 'scored_as', 'crowd_paid', 'paid_votes', 'tallied_lines', 'play_reach', 'duel_sides', 'duel_results', 'play_post', 'post_kinds', 'landed', 'post_quotes', 'post_veils', 'post_veil_cards', 'post_veil_cover', 'post_reaction_kinds', 'ledger', 'move_dependencies', 'condition_kinds', 'persona_arcs', 'arc_beat_events', 'arc_announcements', 'staff_pin_events', 'handoffs', 'surfaces', 'surface_marks', 'surface_cuts', 'face_down_draws', 'post_under', 'warn_reliefs', 'ban_lifts', 'packs', 'pack_openings', 'roster_entries', 'roster_seen', 'roster_pending', 'staff_days', 'trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves', 'trade_open', 'character_owners', 'pound_stays', 'pound_leaves', 'pound_stays_open', 'adoption_files', 'adoption_files_open', 'adoption_letters', 'adoption_rulings', 'letter_refunds', 'pound_reclaims', 'pound_reclaim_ends', 'known_links', 'link_flags', 'link_flag_closes', 'sign_in_networks', 'register_attempts', 'address_allowances', 'address_allowance_uses'];
 
 /** The polls the fixture wrote, as poll_counts reads them ("question:counts:voters:closed"), and the ballots each player reads in my_ballots ("question:character:picks", oldest first). */
 const POLL_COUNTS = 'Exported closed poll?:{0,1,1}:1:true,Exported replaced poll?:{0,0}:0:false,Exported secret poll?:{1,1}:2:false';
@@ -33,9 +33,9 @@ const ANN_BALLOTS = 'Exported secret poll?:Exported A:[1]';
 const psqlOn = (url: string, text: string) =>
   execFileSync('psql', ['-v', 'ON_ERROR_STOP=1', '-qtAX', url, '-f', '-'], { input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
 
-/** Every table of ours and the logins beside them, each as one sorted JSON value. */
+/** Every table of ours an export carries and the logins beside them, each as one sorted JSON value. */
 const contents = (url: string): Map<string, string> => {
-  const tables = psqlOn(url, `select format('%I.%I', schemaname, tablename) from pg_tables where schemaname = 'public' union all select 'auth.users' union all select 'auth.identities' where to_regclass('auth.identities') is not null order by 1`).split('\n');
+  const tables = psqlOn(url, `select format('%I.%I', schemaname, tablename) from pg_tables where schemaname = 'public' union all select 'auth.users' union all select 'auth.identities' where to_regclass('auth.identities') is not null order by 1`).split('\n').filter((t) => !NOT_CARRIED.includes(t));
   return new Map(tables.map((t) => [t, psqlOn(url, `select coalesce(jsonb_agg(x order by x::text), '[]')::text from (select to_jsonb(t) x from ${t} t) s`)]));
 };
 
@@ -114,6 +114,8 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into card_ledger (account, card, kind, price) values (ann, 'splat', 'bought', 100);
       -- Gear (0205): a kind, a copy found and a copy granted, and a piece worn, each carried across as it was.
       insert into gear_kinds (key, rarity, event_only) values ('expgear', 'uncommon', true);  -- event-only (0453): the flag travels
+      -- A duel card (0506): its two numbers travel.
+      insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, duel) values ('expduel', 'Exported Duel', 'salty', 'legendary', 'cast', '{character}', interval '2 days', '{"banDays": 3, "restDays": 7}');
       -- Random Events (0207): a gear event and a card event, each with its found row naming it, the account's last roll and the instance's event lines.
       insert into event_lines (key, outcome, text) values ('exp-line', 'line', 'Carried across.'), ('exp-gear-line', 'gear', 'Found a thing.');
       -- Event rarity and a named item (0453): a rare line naming the event-only piece.
@@ -250,6 +252,15 @@ test('an instance exported and imported into a fresh database is the same instan
           jsonb_build_object('card', 'expscore', 'message', '', 'config', jsonb_build_object('class', 'heel'), 'layer', 1, 'reach', 'character', 'character', b,
             'starts', to_char(now() + interval '1 day', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'ends', to_char(now() + interval '2 days', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))) returning id into score_play;
         insert into play_reach (play, reach, character, ends_at) values (score_play, 'character', b, now() + interval '2 days');
+      end;
+      -- A duel play (0511) of the card planted above: a's card on b, with its play_reach on b and both duel_sides rows, the rows place_cast writes. Raw rows for the scored-as play's reason: no window can be named here.
+      declare duel_play uuid;
+      begin
+        insert into acts (character, kind, thread, target_act_id, payload) values (a, 'card', t, p,
+          jsonb_build_object('card', 'expduel', 'message', '', 'config', '{}'::jsonb, 'layer', 2, 'reach', 'character', 'character', b,
+            'starts', to_char(now() + interval '1 day', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'ends', to_char(now() + interval '2 days', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))) returning id into duel_play;
+        insert into play_reach (play, reach, character, ends_at) values (duel_play, 'character', b, now() + interval '2 days');
+        insert into duel_sides (play, character, opens, closes) values (duel_play, a, now() + interval '1 day', now() + interval '2 days'), (duel_play, b, now() + interval '1 day', now() + interval '2 days');
       end;
       -- The stand-in (0357) is made as the seed makes it, before a veil can land: one staff character of its own kind, no owner, with a profile and the avatar setting.
       perform seed_instance(jsonb_build_object('settings', '{}'::jsonb, 'classes', '[]'::jsonb, 'boards', '[]'::jsonb, 'cards', '[]'::jsonb,
@@ -510,7 +521,22 @@ test('an instance exported and imported into a fresh database is the same instan
       -- A request that still waits (0424): a confer joins the queue staff_requests_open, which the export carries as it carries every table (the lapsed one above has left it).
       insert into staff_requests (request_act, thread, asker, staff, turn_act, ruling, office) select post_act, thread, (select character from acts where id = post_act), 'exp-boss', post_act, 'confer', 'boss' from pool_turns limit 1;
       -- A staff pitch (0495), no client's: the Boss's pitch for the last meeting, written as the thread and the post its turn wrote, so that its thread and post references round-trip with it.
-      insert into staff_pitches (meeting, staff, board, subject, interest, state, thread, post, ended_at) select (select max(id) from meetings), 'exp-boss', 'general', 'An exported pitch', 'exporting', 'written', thread, post_act, now() from pool_turns limit 1;
+      insert into staff_pitches (meeting, staff, board, subject, interest, source_kind, source_text, source_url, state, thread, post, ended_at) select (select max(id) from meetings), 'exp-boss', 'general', 'An exported pitch', 'exporting', 'feed', 'An exported headline', 'https://a.example/exported', 'written', thread, post_act, now() from pool_turns limit 1;
+      -- The one-account tables (0530, 0531), no client's: a known link, a flag and its close, a sign-in's network and a door attempt, between the first two accounts, carried by the export as every table is.
+      insert into known_links (a, b, by) select (array_agg(id order by id))[1], (array_agg(id order by id))[2], null from (select id from accounts order by id limit 2) x;
+      insert into link_flags (a, b, signal, evidence) select (array_agg(id order by id))[1], (array_agg(id order by id))[2], 'network', '{"sign_ins": 2, "days": 30}' from (select id from accounts order by id limit 2) x;
+      insert into link_flag_closes (flag, as_) select max(id), 'dismissed' from link_flags;
+      insert into link_flags (a, signal) select id, 'door' from accounts order by id limit 1;
+      -- A door flag naming a login that has not opened its account (#2014): its a column is an auth.users id with no accounts row, and round-trips as it is.
+      insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000000d1', 'exported.unopened@example.org');
+      insert into link_flags (a, signal) values ('00000000-0000-4000-8000-0000000000d1', 'door');
+      insert into sign_in_networks (account, key) select id, 'exported-network' from accounts order by id limit 1;
+      insert into register_attempts (key) values ('address:exported');
+      -- The answer kept for a press (0570): no export carries it, held below.
+      insert into requests (account, request, digest, answer) select id, gen_random_uuid(), 'exported', '{"kept": true}' from accounts order by id limit 1;
+      -- An allowed address on the open door flag (0530), and its use by the second account, so both rows round-trip with the flag and accounts they name.
+      insert into address_allowances (address, holder, flag) select 'exported+second@example.org', f.a, f.id from link_flags f where f.signal = 'door' order by f.id limit 1;
+      insert into address_allowance_uses (allowance, account) select max(w.id), (select id from accounts order by id offset 1 limit 1) from address_allowances w;
       -- Owed lines (0445), insert-only and no client's: one the Boss's staff run voiced (a debt and its payment) and one still owed (a debt and its place in the queue), carried by the export as every table is.
       perform pay_owed_line(owe_line('exp-boss', 'moveMet', t, null, null, null, '{"maker": "exp-boss"}'), 'Carried across.');
       perform owe_line('exp-boss', 'moveMet', t, null, null, null, '{"maker": "exp-boss"}');
@@ -656,6 +682,8 @@ test('an instance exported and imported into a fresh database is the same instan
         insert into threads (board, title) values (system_board(), 'Season 1: Banlist') returning id into banlist;
         update seasons set banlist_thread = banlist where ends_at is null;
       end;
+      -- The season's Pound thread (0540), which the season names as it does the Banlist.
+      perform pound_thread((select id from seasons where ends_at is null));
       -- The open season revealed at its end, as the settlement of its last window would. Its end is after the cast's debuts (this cast debuted now, and the first season
       -- began in 2000), so that the season's results hold the cast, as they did on a database whose seasons an earlier file had carried to the present.
       perform reveal_season(greatest((select starts_at from seasons where ends_at is null) + span_interval(setting('seasonLength')), now() + interval '1 minute'));
@@ -679,6 +707,15 @@ test('an instance exported and imported into a fresh database is the same instan
         insert into wallets (account, balance) values (bob, 100), (ann, 595) on conflict (account) do update set balance = excluded.balance;
         perform donate(bob, b, dplay, 25);
         perform donate(ann, a, dplay, 10);
+      end;
+      -- A rewind's picture and an edit's copy (0510): a card with a saved state on a post of its own, an edit after it, and a rewind to the moment it is, so edit_states, rewind_pictures and rewind_layers each hold a row.
+      declare rp uuid := tests.post(a, t, 'A post a rewind goes back on.'); rq uuid;
+      begin
+        insert into acts (character, kind, thread, target_act_id, payload) values (a, 'card', t, rp, '{"card": "sweetie", "config": {}}') returning id into rq;
+        insert into effect_state (play, state, saved_by) values (rq, '{"strokes": []}', b);
+        perform tests.act(a, 'edit', t, '{"body": "Edited before the rewind."}', rp);
+        insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, rewind) values ('exprewind', 'Exported Rewind', 'salty', 'rare', 'cast', '{post}', interval '3 days', 'rare');
+        insert into acts (character, kind, thread, target_act_id, payload) values (b, 'card', t, rp, jsonb_build_object('card', 'exprewind', 'reach', 'post', 'ends', now() + interval '2 days', 'rewind_at', clock_timestamp()));
       end;
       -- Polls (0395): a post whose poll was replaced by a second, a ballot of Bob's mask, the same mask's changed ballot and the author's close; and a secret poll on another post with a ballot from each of Bob's and Ann's masks.
       -- Each Act is written at a time of its own (a transaction has one now(), and a ballot counts when it is created before the poll's end), as supabase/tests/0395-polls.sql writes them.
@@ -708,6 +745,16 @@ test('an instance exported and imported into a fresh database is the same instan
       -- One more ban, laid last so that no play after it meets the ban: its entry is still owed, so the open set holds it (0451).
       perform infract(a, 'severe', tests.post(a, t, 'A post that fills the bar, its entry still owed.'), 'exp-bot');
       perform infract(a, 'severe', tests.post(a, t, 'A second post that fills the bar.'), 'exp-bot');
+      -- A ban a duel card laid (0507): it names the play and holds the match, and no infraction.
+      declare duel_post uuid := tests.post(a, t, 'A post a duel was played from.'); decided uuid; duel_ban uuid;
+      begin
+        decided := tests.act(b, 'card', t, jsonb_build_object('card', 'expduel', 'message', '', 'config', '{}'::jsonb, 'reach', 'character', 'character', a, 'targetName', 'Exported A', 'ends', now() + interval '1 day'), duel_post);
+        duel_ban := (play_ban(a, decided, 3, 250, 100) ->> 'ban')::uuid;
+        -- The duel decided (0513): its two sides for a window now past, and the row the settlement writes, naming the ban. The settlement is one the fixture's own run wrote.
+        insert into duel_sides (play, character, opens, closes) values (decided, b, now() - interval '3 days', now() - interval '2 days'), (decided, a, now() - interval '3 days', now() - interval '2 days');
+        insert into duel_results (settlement, play, caster, target, caster_amount, target_amount, caster_ban, target_ban)
+          select s.id, decided, b, a, 250, 100, null, duel_ban from settlements s order by s.ends_at desc limit 1;
+      end;
       -- The Trading Post (0483, 0484): an open offer (a card given, a group asked for); a taken one (a card and a sealed pack given, a card and a pack taken, so a pack moves each way, and
       -- the escrow and the picks are written); and an expired one, which the sweep ends. post_offer and take_offer write the first two. An offer cannot be posted already past its end (its
       -- ends_at is posted_at plus offerHours), so the expired one is written as 0484's test writes it, and expire_trade_offers is what ends it.
@@ -744,6 +791,48 @@ test('an instance exported and imported into a fresh database is the same instan
   const retiredKinds = (url: string) => psqlOn(url, `select (select 'meh:' || k.retired || ':' || (select count(*) from reactions r where r.kind = k.key) || ':' || (select coalesce(sum(t.count), 0) from reaction_tallies t where t.kind = k.key) from reaction_kinds k where k.key = 'meh') || '|' ||
     (select 'fire:' || k.retired from reaction_kinds k where k.key = 'fire')`);
   assert.equal(retiredKinds(from), retiredHeld, 'the fixture holds a retired kind with a reaction and a tally of it, and an offered kind that is not retired');
+  // Ownership over time (0514), on characters of its own, written last so that nothing above meets them: a mask moved from one account to another, one waiting in an open stay, one that waited and was taken back, and one taken back and given up again (a closed stay beside its open one).
+  sql(`
+    do $$
+    declare
+      from_a uuid := tests.account('exp-own-a'); to_b uuid := tests.account('exp-own-b'); t uuid := tests.thread('Exported owners');
+      moved uuid := tests.character(from_a, 'Exported Moved'); shut uuid := tests.character(from_a, 'Exported Waiting'); back uuid := tests.character(from_a, 'Exported Taken Back');
+      twice uuid := tests.character(from_a, 'Exported Twice Given');
+      stay uuid; went uuid; came uuid; again uuid;
+    begin
+      perform move_mask(moved, to_b, tests.post(moved, t, 'Handed over.'), now());
+      insert into pound_stays (character, owner, class_key, act) values (shut, from_a, 'alpha', tests.post(shut, t, 'Given up.'));
+      -- The Acts a leave names are written before its stay: a waiting mask writes none (0540).
+      went := tests.post(back, t, 'Given up for a while.'); came := tests.post(back, t, 'Taken back.');
+      insert into pound_stays (character, owner, class_key, act) values (back, from_a, 'alpha', went) returning id into stay;
+      insert into pound_leaves (stay, how, act) values (stay, 'reclaim', came);
+      went := tests.post(twice, t, 'Given up once.'); came := tests.post(twice, t, 'Taken back once.'); again := tests.post(twice, t, 'Given up again.');
+      insert into pound_stays (character, owner, class_key, act) values (twice, from_a, 'alpha', went) returning id into stay;
+      insert into pound_leaves (stay, how, act) values (stay, 'reclaim', came);
+      insert into pound_stays (character, owner, class_key, act) values (twice, from_a, 'alpha', again);
+      -- Letters and their files (0545), on the waiting mask: a file ruled on, with a refunded letter and a reclaim dropped, and a second still open.
+      declare in_stay uuid := (select s.id from pound_stays s where s.character = shut); ruled uuid; unruled uuid; letter uuid;
+      begin
+        insert into adoption_files (stay, closes_at) values (in_stay, now() - interval '1 day') returning id into ruled;
+        insert into adoption_letters (file, account, class_key, body, price) values (ruled, to_b, 'beta', 'Exported letter.', 50) returning id into letter;
+        insert into pound_reclaims (file, stay) values (ruled, in_stay);
+        insert into pound_reclaim_ends (file, stay, how, why) values (ruled, in_stay, 'dropped', 'full');
+        insert into adoption_rulings (file, verdict) values (ruled, 'failed');
+        insert into letter_refunds (letter, why) values (letter, 'failed');
+        insert into adoption_files (stay, closes_at) values (in_stay, now() + interval '1 day') returning id into unruled;
+        insert into adoption_files_open (file) values (unruled);
+        insert into adoption_letters (file, account, class_key, body, price) values (unruled, to_b, 'beta', 'Exported letter, waiting.', 50);
+      end;
+    end $$;`);
+  /** What the reads answer about those masks: who held each before the move and after it, every span of both accounts, and which wait. */
+  const ownership = (url: string) => psqlOn(url, `with m as (select id, name from characters where name in ('Exported Moved', 'Exported Waiting', 'Exported Taken Back', 'Exported Twice Given')),
+    who as (select a.id, split_part(u.email, '@', 1) as label from accounts a join auth.users u on u.id = a.id where u.email like 'exp-own-%')
+    select (select string_agg(m.name || ' ' || who.label || ' ' || held_by(m.id, who.id, '2000-01-01') || ' ' || held_by(m.id, who.id, 'infinity'), ', ' order by m.name, who.label) from m cross join who)
+      || ' | ' || (select string_agg(who.label || ' ' || m.name || ' ' || (s.from_at = '-infinity') || ' ' || (s.until = 'infinity') || ' ' || greatest(s.from_at, '1900-01-01') || ' ' || least(s.until, '2999-01-01'), ', ' order by who.label, m.name, s.from_at) from who cross join lateral stretches_of(who.id) s join m on m.id = s.character)
+      || ' | ' || (select string_agg(m.name || ' ' || waiting(m.id), ', ' order by m.name) from m)`);
+  const owned = ownership(from);
+  assert.match(owned, /Exported Moved exp-own-a true false, Exported Moved exp-own-b false true/, 'the fixture holds a moved mask');
+  assert.match(owned, /Exported Taken Back false, Exported Twice Given true, Exported Waiting true$/, 'and an open stay beside a closed one');
   const before = contents(from);
   // The staff roster's tables hold a row in the fixture, so the comparison below carries each (an empty table would round-trip as well, and prove nothing).
   for (const t of HELD) {
@@ -930,6 +1019,8 @@ test('an instance exported and imported into a fresh database is the same instan
     psqlOn(fresh.toString(), 'create table public.export_probe (id integer primary key, amount numeric(10,2), tags text[], said text);');
 
     // The export is as private as the database: no file in it is readable by anyone else.
+    assert.equal(psqlOn(from, 'select count(*) from public.requests'), '1', 'the instance holds an answer kept for a press');
+    assert.ok(!fs.existsSync(path.join(dir, 'public.requests.jsonl')), 'the export carries no press\'s answer');
     for (const f of fs.readdirSync(dir, { recursive: true }) as string[]) assert.equal(fs.statSync(path.join(dir, f)).mode & 0o077, 0, `${f} is readable by others`);
 
     // A short file is refused, naming the table, and leaves the database as it was.
@@ -966,6 +1057,40 @@ test('an instance exported and imported into a fresh database is the same instan
     assert.ok(drifted.stderr.includes(removed), `the refusal names the play ${removed}: ${drifted.stderr}`);
     assert.equal(psqlOn(fresh.toString(), 'select count(*) from public.play_post'), '0', 'a drifting import left rows behind');
     fs.rmSync(drifting, { recursive: true, force: true });
+    // The same for landed (0685), held to the Acts by landed_drift(): one row removed refuses the import and names it.
+    const unlanded = fs.mkdtempSync(path.join(os.tmpdir(), 'kayfabb-landed-'));
+    fs.cpSync(dir, unlanded, { recursive: true });
+    const landedLines = fs.readFileSync(path.join(dir, 'public.landed.jsonl'), 'utf8').split('\n').filter(Boolean);
+    assert.ok(landedLines.length > 0, 'the fixture holds a landed row');
+    const gone = JSON.parse(landedLines[0]!) as { what: string; ref: string };
+    fs.writeFileSync(path.join(unlanded, 'public.landed.jsonl'), landedLines.slice(1).map((l) => `${l}\n`).join(''));
+    const landedManifest = JSON.parse(fs.readFileSync(path.join(unlanded, 'manifest.json'), 'utf8'));
+    landedManifest.tables.find((t: { name: string }) => t.name === 'public.landed').rows -= 1;
+    fs.writeFileSync(path.join(unlanded, 'manifest.json'), JSON.stringify(landedManifest));
+    const notLanded = await run('import-instance.mjs', ['--from', unlanded, '--to', fresh.toString(), '--storage', newStore.url]);
+    assert.notEqual(notLanded.status, 0, 'an export whose landed lacks a row is refused');
+    assert.match(notLanded.stderr, /landed differs from the Acts/);
+    assert.ok(notLanded.stderr.includes(`${gone.what} ${gone.ref}`), `the refusal names the row ${gone.what} ${gone.ref}: ${notLanded.stderr}`);
+    assert.equal(psqlOn(fresh.toString(), 'select count(*) from public.landed'), '0', 'a drifting import left rows behind');
+    fs.rmSync(unlanded, { recursive: true, force: true });
+    // The same for post_quotes (0689), held to post_quotes_of: a row removed, and one that quotes another post, each refuse the import and name the post.
+    const quoteLines = fs.readFileSync(path.join(dir, 'public.post_quotes.jsonl'), 'utf8').split('\n').filter(Boolean);
+    assert.ok(quoteLines.length > 0, 'the fixture holds a post_quotes row');
+    const listed = JSON.parse(quoteLines[0]!) as { act: string; n: number; quoted: string };
+    for (const [what, kept] of [['lacks a row', quoteLines.slice(1)], ['names another post', [JSON.stringify({ ...listed, quoted: listed.act }), ...quoteLines.slice(1)]]] as const) {
+      const unlisted = fs.mkdtempSync(path.join(os.tmpdir(), 'kayfabb-unlisted-'));
+      fs.cpSync(dir, unlisted, { recursive: true });
+      fs.writeFileSync(path.join(unlisted, 'public.post_quotes.jsonl'), kept.map((l) => `${l}\n`).join(''));
+      const unlistedManifest = JSON.parse(fs.readFileSync(path.join(unlisted, 'manifest.json'), 'utf8'));
+      unlistedManifest.tables.find((t: { name: string }) => t.name === 'public.post_quotes').rows = kept.length;
+      fs.writeFileSync(path.join(unlisted, 'manifest.json'), JSON.stringify(unlistedManifest));
+      const notListed = await run('import-instance.mjs', ['--from', unlisted, '--to', fresh.toString(), '--storage', newStore.url]);
+      assert.notEqual(notListed.status, 0, `an export whose post_quotes ${what} is refused`);
+      assert.match(notListed.stderr, /post_quotes differs from what these posts quote/, what);
+      assert.ok(notListed.stderr.includes(listed.act), `the refusal names the post ${listed.act}: ${notListed.stderr}`);
+      assert.equal(psqlOn(fresh.toString(), 'select count(*) from public.post_quotes'), '0', 'a drifting import left rows behind');
+      fs.rmSync(unlisted, { recursive: true, force: true });
+    }
     // A file the manifest names outside the export is refused.
     manifest.tables.find((t: { name: string }) => t.name === 'public.accounts').file = '../elsewhere.jsonl';
     fs.writeFileSync(path.join(short, 'manifest.json'), JSON.stringify(manifest));
@@ -1000,6 +1125,67 @@ test('an instance exported and imported into a fresh database is the same instan
     assert.match((await run('import-instance.mjs', ['--from', short, '--to', fresh.toString(), '--storage', newStore.url])).stderr, /names no release of the name folds/);
     fs.copyFileSync(path.join(dir, 'manifest.json'), path.join(short, 'manifest.json'));
     fs.writeFileSync(path.join(short, 'public.characters.jsonl'), characters.join('\n') + '\n');
+    // A character's owner is its latest character_owners row's (0514): a replica skips the check that holds it, so the import makes it again. A move's row dropped, a mask's only row dropped, and a row for a staff
+    // character are each refused, the manifest's count made to agree.
+    const ownerRows = fs.readFileSync(path.join(dir, 'public.character_owners.jsonl'), 'utf8').split('\n').filter(Boolean);
+    const rowOf = (r: string) => JSON.parse(r) as { character: string; owner: string; from_at: string };
+    const moved = ownerRows.findIndex((r) => rowOf(r).from_at !== '-infinity');
+    const still = ownerRows.findIndex((r) => ownerRows.filter((o) => rowOf(o).character === rowOf(r).character).length === 1);
+    assert.ok(moved >= 0 && still >= 0, 'the export holds a move and a mask that never moved');
+    const staffMask = characters.map((c) => JSON.parse(c) as { id: string; staff: string | null }).find((c) => c.staff !== null)!.id;
+    const ownerCases = [
+      ['a move dropped', ownerRows.filter((_, i) => i !== moved)],
+      ['a first row dropped', ownerRows.filter((_, i) => i !== still)],
+      ['the first row of a moved mask dropped', ownerRows.filter((r) => !(rowOf(r).character === rowOf(ownerRows[moved]!).character && rowOf(r).from_at === '-infinity'))],
+      ['a staff character given a row', [...ownerRows, JSON.stringify({ ...rowOf(ownerRows[still]!), character: staffMask })]],
+    ] as const;
+    for (const [why, rows] of ownerCases) {
+      const counted = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+      counted.tables.find((t: { name: string }) => t.name === 'public.character_owners').rows = rows.length;
+      fs.writeFileSync(path.join(short, 'manifest.json'), JSON.stringify(counted));
+      fs.writeFileSync(path.join(short, 'public.character_owners.jsonl'), rows.join('\n') + '\n');
+      const refused = await run('import-instance.mjs', ['--from', short, '--to', fresh.toString(), '--storage', newStore.url]);
+      assert.notEqual(refused.status, 0, why);
+      assert.match(refused.stderr, why.includes('moved mask') ? /with no first character_owners row: the export was edited after it was made/ : /not its latest character_owners row's owner: the export was edited after it was made/, why);
+    }
+    fs.copyFileSync(path.join(dir, 'manifest.json'), path.join(short, 'manifest.json'));
+    fs.copyFileSync(path.join(dir, 'public.character_owners.jsonl'), path.join(short, 'public.character_owners.jsonl'));
+    // A second open stay for one mask, which the trigger a replica skips would have refused, is refused as well.
+    const rowsIn = (file: string) => fs.readFileSync(path.join(dir, file), 'utf8').split('\n').filter(Boolean);
+    const left = new Set(rowsIn('public.pound_leaves.jsonl').map((r) => JSON.parse(r).stay));
+    const stays = rowsIn('public.pound_stays.jsonl');
+    const openStay = stays.map((r) => JSON.parse(r)).find((s) => !left.has(s.id));
+    assert.ok(openStay, 'the export holds an open stay');
+    const recounted = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+    recounted.tables.find((t: { name: string }) => t.name === 'public.pound_stays').rows = stays.length + 1;
+    fs.writeFileSync(path.join(short, 'manifest.json'), JSON.stringify(recounted));
+    fs.writeFileSync(path.join(short, 'public.pound_stays.jsonl'), [...stays, JSON.stringify({ ...openStay, id: '00000000-0000-4000-8000-0000000005aa' })].join('\n') + '\n');
+    const doubled = await run('import-instance.mjs', ['--from', short, '--to', fresh.toString(), '--storage', newStore.url]);
+    assert.notEqual(doubled.status, 0, 'two open stays');
+    assert.match(doubled.stderr, /more than one open pound_stays row: the export was edited after it was made/);
+    fs.copyFileSync(path.join(dir, 'manifest.json'), path.join(short, 'manifest.json'));
+    fs.copyFileSync(path.join(dir, 'public.pound_stays.jsonl'), path.join(short, 'public.pound_stays.jsonl'));
+    // pound_stays_open (0555) is kept by triggers a replica skips: a row dropped, one for a stay that has ended and one with another time are each refused.
+    const openRows = rowsIn('public.pound_stays_open.jsonl');
+    assert.equal(openRows.length, stays.length - left.size, 'the export holds each open stay once');
+    const endedStay = stays.map((r) => JSON.parse(r)).find((s) => left.has(s.id) && !openRows.some((o) => JSON.parse(o).character === s.character));
+    assert.ok(endedStay, 'the export holds an ended stay of a mask that does not wait');
+    const openCases = [
+      ['an open row dropped', openRows.slice(1)],
+      ['a row for an ended stay', [...openRows, JSON.stringify({ stay: endedStay.id, character: endedStay.character, at: endedStay.at })]],
+      ['an open row with another time', openRows.map((r, i) => (i === 0 ? JSON.stringify({ ...JSON.parse(r), at: '2001-01-01T00:00:00+00:00' }) : r))],
+    ] as const;
+    for (const [why, rows] of openCases) {
+      const counted = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+      counted.tables.find((t: { name: string }) => t.name === 'public.pound_stays_open').rows = rows.length;
+      fs.writeFileSync(path.join(short, 'manifest.json'), JSON.stringify(counted));
+      fs.writeFileSync(path.join(short, 'public.pound_stays_open.jsonl'), rows.join('\n') + '\n');
+      const refused = await run('import-instance.mjs', ['--from', short, '--to', fresh.toString(), '--storage', newStore.url]);
+      assert.notEqual(refused.status, 0, why);
+      assert.match(refused.stderr, /pound_stays_open differs from the stays with no leave/, why);
+    }
+    fs.copyFileSync(path.join(dir, 'manifest.json'), path.join(short, 'manifest.json'));
+    fs.copyFileSync(path.join(dir, 'public.pound_stays_open.jsonl'), path.join(short, 'public.pound_stays_open.jsonl'));
     // A reaction or a tally of a kind that is neither the instance's nor one a card added to that post (0359 dropped the foreign key that held it) is refused, each of the three ways it can be wrong: a kind that is nowhere,
     // and a post-local kind carried onto a post that never had it.
     const kindRows = (file: string) => fs.readFileSync(path.join(dir, file), 'utf8').split('\n').filter(Boolean);
@@ -1062,6 +1248,17 @@ test('an instance exported and imported into a fresh database is the same instan
     assert.equal(narrowRows(fresh.toString()), '2|1|0|0|0|0', 'the imported marks and cuts are the rows the Acts give');
     assert.equal(retiredKinds(fresh.toString()), retiredHeld, 'a retired reaction kind, its reaction and its tally are in the imported instance, and the import\'s own kind check accepts them (0489)');
     assert.equal(part3(fresh.toString()), part3Held, 'the veils, the flagged card kinds, the stand-in and the post-local reaction are in the imported instance as they were');
+    // Ownership over time (0514): the reads answer of the imported instance what they answered of the old one.
+    assert.equal(ownership(fresh.toString()), owned, 'held_by, stretches_of and waiting answer the same after the round trip');
+    // The duel play (0511): each side is still in it, by the one play (the table comparison above holds the rows themselves).
+    const dueling = (url: string) => psqlOn(url, `select count(*) from duel_sides s join acts k on k.id = s.play where k.payload ->> 'card' = 'expduel' and duel_of(s.character) = s.play`).trim();
+    assert.equal(dueling(fresh.toString()), '2', 'both sides of the duel play are in it in the imported instance');
+    // The duel decided and the ban it laid (0513, 0507): the player of the side that lost reads the same result and the same ban, in the one words the reads give, as they did of the old instance.
+    const duelAnswers = (url: string) => psqlOn(url, `begin; select set_config('request.jwt.claims', jsonb_build_object('sub', (select id from auth.users where email = 'exp-ann@test.invalid'), 'role', 'authenticated')::text, true); set local role authenticated;
+      select (select jsonb_agg(to_jsonb(d) order by d.play, d.character) from my_duels d) || (select jsonb_agg(to_jsonb(b)) from my_bans b where b.card is not null); rollback;`).split('\n').filter((l) => l.startsWith('[')).pop() ?? '';
+    const answered = duelAnswers(from);
+    assert.match(answered, /(?=.*"amount": 100\b)(?=.*"own_amount": 100\b)(?=.*"against_amount": 250\b)/, 'the fixture holds a duel decided and its ban, read by the one who lost');
+    assert.equal(duelAnswers(fresh.toString()), answered, 'the duel\'s result and the ban it laid answer the same after the round trip');
     assert.equal(payouts(fresh.toString()), payouts(from), 'the payout cards\' ledger row, scored_as row, starts and rode quadrant are in the imported instance');
     assert.equal(retirement(fresh.toString()), retirementHeld, 'the out-of-print card and pack kind, the renamed pair with its ledger rows, and the withdrawn card with its refund and withdrawal are in the imported instance as they were');
     // The post that quotes the No quote's post (Task 8) is in the imported instance: the quote was written before the No quote was played, and the import writes it as a replica.
@@ -1198,7 +1395,7 @@ test('an instance exported and imported into a fresh database is the same instan
 
     // The jobs that run the instance are there, each scheduled from the imported settings: the
     // settlement's, the view count's, the Boss's meeting and the pool's chatter.
-    assert.equal(psqlOn(fresh.toString(), `select string_agg(jobname, ',' order by jobname) from cron.job where jobname like 'kayfabb-%'`), 'kayfabb-chatter,kayfabb-conceal,kayfabb-mail,kayfabb-meet,kayfabb-outbox,kayfabb-search-rebuild,kayfabb-settle,kayfabb-staff,kayfabb-system-tick,kayfabb-trade-expiry,kayfabb-view-counts,kayfabb-write');
+    assert.equal(psqlOn(fresh.toString(), `select string_agg(jobname, ',' order by jobname) from cron.job where jobname like 'kayfabb-%'`), 'kayfabb-chatter,kayfabb-conceal,kayfabb-mail,kayfabb-meet,kayfabb-outbox,kayfabb-requests,kayfabb-search-rebuild,kayfabb-settle,kayfabb-staff,kayfabb-system-tick,kayfabb-trade-expiry,kayfabb-view-counts,kayfabb-write');
 
     // And a second import onto what is no longer a fresh instance is refused, naming why.
     const twice = await run('import-instance.mjs', ['--from', dir, '--to', fresh.toString(), '--storage', newStore.url]);

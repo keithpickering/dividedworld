@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test as it } from 'node:test';
 import type { FieldMotion } from '../types.ts';
-import { browserEnv, createHazeMotion, hazeMotion, IDLE_TIMEOUT_MS, isSoftwareRenderer, type HazeMotionEnv, type VideoLike } from './haze-motion.ts';
+import { allowSoftwareMotion, browserEnv, createHazeMotion, hazeMotion, IDLE_TIMEOUT_MS, isSoftwareRenderer, softwareMotionAllowed, type HazeMotionEnv, type VideoLike } from './haze-motion.ts';
 import { CHROME_LAYER, holdSmoke, PAGE_LAYER } from './smoke-hold.ts';
 
 const wide: FieldMotion = { sources: [{ src: '/wide.webm', codec: 'av01.0.08M.08', bitrate: 123456 }], seconds: 24, fps: 24, width: 1080, height: 1500, view: { width: 1440, height: 900 }, layers: [] };
@@ -1122,5 +1122,80 @@ describe('which source plays', () => {
     hz.request({ wide: two }, 'full');
     await runIdle(r);
     assert.deepEqual([r.asked.length, r.videos[0]?.src], [2, '/b.webm']);
+  });
+});
+
+describe('the story switch for a software renderer', () => {
+  const SOFT = 'Google SwiftShader';
+  const meh = { supported: true, smooth: false, powerEfficient: false };
+  /** Runs `body` with the switch set, and puts it back off whatever happens. */
+  const withSwitch = async (on: boolean, body: () => Promise<void>) => { allowSoftwareMotion(on); try { await body(); } finally { allowSoftwareMotion(false); } };
+
+  it('is off by default and reads back what was set', async () => {
+    assert.equal(softwareMotionAllowed(), false);
+    await withSwitch(true, async () => { assert.equal(softwareMotionAllowed(), true); });
+    assert.equal(softwareMotionAllowed(), false);
+  });
+
+  it('takes a source on a software renderer that the decoder calls supported but neither smooth nor power efficient', () => withSwitch(true, async () => {
+    const r = rig(); r.set.renderer = SOFT; r.set.caps = meh;
+    const hz = await playing(r);
+    assert.equal(r.videos.length, 1);
+    assert.equal(hz.status(), 'ready');
+  }));
+
+  it('still refuses a source the decoder does not call supported', () => withSwitch(true, async () => {
+    const r = rig(); r.set.renderer = SOFT; r.set.caps = { supported: false, smooth: true, powerEfficient: true };
+    const hz = await playing(r);
+    assert.deepEqual([r.videos.length, hz.status()], [0, 'still']);
+  }));
+
+  it('still ends still with no MediaCapabilities, no WebGL, a WebGL that throws, or reduced motion', () => withSwitch(true, async () => {
+    const cases: ((r: Rig) => void)[] = [(r) => { r.env.decodingInfo = null; }, (r) => { r.set.gl = false; }, (r) => { r.set.glThrows = true; }, (r) => { r.set.reduce = true; }];
+    for (const tweak of cases) {
+      const r = rig(); r.set.renderer = SOFT; tweak(r);
+      const hz = await playing(r);
+      assert.deepEqual([r.videos.length, hz.status()], [0, 'still']);
+    }
+  }));
+
+  it('on a hardware renderer, relaxes only smooth and power efficient: a supported but unsmooth source is taken, an unsupported one is not', () => withSwitch(true, async () => {
+    const taken = rig(); taken.set.caps = meh;
+    assert.equal((await playing(taken)).status(), 'ready');
+    const refused = rig(); refused.set.caps = { supported: false, smooth: true, powerEfficient: true };
+    assert.equal((await playing(refused)).status(), 'still');
+  }));
+
+  it('with the switch off, a supported but unsmooth source on a hardware renderer is still refused', async () => {
+    const r = rig(); r.set.caps = meh;
+    assert.equal((await playing(r)).status(), 'still');
+  });
+
+  it('asks again when the switch changes while the loop is held: on then off tears a software loop down to still', async () => {
+    const r = rig(); r.set.renderer = SOFT; r.set.caps = meh;
+    const hz = make(r);
+    await withSwitch(true, async () => {
+      hz.request(motion, 'full');
+      await runIdle(r);
+      r.videos[0]!.decode();
+      await settle();
+      assert.equal(hz.status(), 'ready');
+    });
+    hz.request(motion, 'full');
+    assert.equal(hz.status(), 'still');
+    assert.equal(r.videos[0]!.src, '');
+  });
+
+  it('asks again when the switch is turned on after a still answer for the same loop', async () => {
+    const r = rig(); r.set.renderer = SOFT;
+    const hz = make(r);
+    hz.request(motion, 'full');
+    await runIdle(r);
+    assert.equal(hz.status(), 'still');
+    await withSwitch(true, async () => {
+      hz.request(motion, 'full');
+      await runIdle(r);
+      assert.equal(hz.status(), 'loading');
+    });
   });
 });

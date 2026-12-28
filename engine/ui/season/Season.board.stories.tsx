@@ -10,6 +10,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Page } from '../glass/Page.tsx';
 import type { World } from '../story.tsx';
 import { LoadedSeason } from '../loaded.tsx';
+import { STORY_FACES } from '../story-faces.ts';
 
 const utc = (month: number, day: number, hour = 8, minute = 17) => Date.UTC(2026, month - 1, day, hour, minute);
 
@@ -24,6 +25,8 @@ const news: World = (fake, instance) => {
   const pipewrench = seed.character(player, 'Pipewrench', cls(1), { at: utc(10, 3) });
   const gloomba = seed.character(rival, 'Gloomba', cls(1), { at: utc(10, 4) });
   const thwompson = seed.character(rival, 'Thwompson', cls(0), { at: utc(11, 2) });
+  /* Faces for most: the player's own Mrs. Hooligan and the debuting Thwompson have none, so the podium and the names show a letter too. */
+  for (const [c, square] of [[spritey, STORY_FACES.green], [pipewrench, STORY_FACES.gold], [gloomba, STORY_FACES.violet]] as const) seed.avatar(c, { square });
   seed.staff('story-lady-ledger', 'Lady Ledger', 'boss', { at: utc(10, 1) });
   seed.staff('story-mister-spreadsheet', 'Mister Spreadsheet', 'boss', { at: utc(10, 1) });
 

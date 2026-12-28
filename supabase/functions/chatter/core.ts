@@ -7,7 +7,7 @@
  *   1. Nothing at all unless `systemEnabled`.
  *   2. The week's spend (`pool_week`), the season and offices (`pool_context`), the last day's signals (`pool_signals`) and each persona's
  *      memory: the pick's inputs.
- *   3. `candidates`, then `pick`, seeded from the day.
+ *   3. `candidates`, then `backOff` over their quoted posts' chains (`pool_chains`; the staff loop's design) and `joiners` from the same chains, then `pick`, seeded from the day.
  *   4. For each pick: its career, memory, notes and thread; then one model call, duty `chatter` (a turn's is duty `conversation`), with `staff` set, so the call is a ledger row
  *      (models(), "Cost is a column"). A chat persona is asked in structure; a persona on the old voice writes its words in raw completion.
  *   5. The answer is repaired (repairChatter): every bound trimmed and named, and only what cannot be repaired without inventing content is rejected.
@@ -57,6 +57,9 @@
  * returned result (and in the function's console.warn, index.ts), which is all there is of them. A ledger row that could not be written stops
  * the run: an unrecorded call is not trusted.
  *
+ * **Time.** Every call has ended by `POOL_DEADLINE_MS`, and no pick, pitch or turn begins without room for one (#2610). One left that way, or whose call there was
+ * no time to send, writes nothing and counts no attempt: the pick stays kept, the pitch open and the replies waiting, and the next round takes them.
+ *
  * **Cost does not grow with the instance.** One light-tier call per pick, at most the day's allowance (a week's pool over its days), and
  * reads bounded by the roster, the signals' own caps and `pool_read`'s constants (and the reader's `readMost`). Nothing here reads a row per player, character or Act.
  *
@@ -84,6 +87,9 @@ import {
   PITCH_RULE,
   pitchSchema,
   repairPitch,
+  sourceLine,
+  withSourceLine,
+  CHATTER_WORDS_MOST,
   repairChatter,
   rulingWords,
   type ChatterAnswer,
@@ -95,6 +101,7 @@ import {
 } from '../../../engine/system/chatter.ts';
 import { leadInMoods, type PlotRead } from '../../../engine/system/beats.ts';
 import { phaseAt } from '../../../engine/system/phases.ts';
+import { sendableMove } from '../../../engine/system/judgment.ts';
 import type { ConferredGroup } from '../../../engine/system/meeting.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
@@ -106,6 +113,8 @@ import { READ_WINDOW } from '../../../engine/system/read.ts';
 import { pacer, planTurns, roundShare, type AwakeSession, type OpenThread, type PlannedTurn } from '../../../engine/system/turns.ts';
 import {
   allowance,
+  backOff,
+  joiners,
   candidates,
   dayOf,
   dayRng,
@@ -115,6 +124,8 @@ import {
   priorities,
   seededRng,
   sessionRng,
+  type BackedOff,
+  type Chain,
   type PoolPhase,
   type PoolPick,
   type PostingOffice,
@@ -126,7 +137,7 @@ import { readContext, readOf, type PoolRead } from '../_shared/pool-read.ts';
 import { readModGroups, type Standing } from '../_shared/mod-groups.ts';
 import { diaryCharacters, readDiary, readNotes, seeOf } from '../_shared/diary-reads.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected, LedgerWriteFailed, PromptTooLong, requestRefused, SchemaRefused } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, NotSent, OUT_OF_TIME, PromptTooLong, requestRefused, roomForACallIn, SchemaRefused } from '../_shared/models/index.ts';
 
 const DAY = 86_400_000;
 
@@ -250,6 +261,8 @@ export type ChatterOutcome =
     readonly adopted: readonly PickRecord[];
     /** The personas whose pick of the day this round kept (the day's first round) for their session. */
     readonly kept: readonly string[];
+    /** The personas and threads the day's first round backed off (`backOff`); empty when it backed off none, and on every later round. */
+    readonly backedOff: readonly BackedOff[];
     /** The round's turns, taken, skipped, rejected and failed. */
     readonly turns: readonly TurnRecord[];
     /** What each open pitch came to this round. */
@@ -302,7 +315,15 @@ export function cronMinutes(cron: string): number {
 
 const isPosting = (office: string | undefined): boolean => office !== undefined && (POSTING_OFFICES as readonly string[]).includes(office);
 
-export async function runChatter(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now): Promise<ChatterOutcome> {
+/**
+ * When the round's calls must have ended, counted from its start (handler.ts sets it on the models). The function has 150 seconds; the 30 after this are for what follows a call: its ledger row, then the post, its
+ * card, note and spend, each a write of its own.
+ */
+export const POOL_DEADLINE_MS = 120_000;
+
+export async function runChatter(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, begun: number = clock()): Promise<ChatterOutcome> {
+  /** Whether the round has room to begin another item that asks a model (#2610). With none, a pick stays kept, a pitch open and a reply waiting, all due again at the next round. */
+  const room = () => roomForACallIn(POOL_DEADLINE_MS, clock, begun);
   const slotAt = Date.parse(slot);
   if (Number.isNaN(slotAt)) throw new Error(`chatter: slot is not a time: ${JSON.stringify(slot)}`);
   const tuned = await withDatabaseSettings(instance, db);
@@ -347,6 +368,7 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
   const already = new Set(week.today.map((r) => r.staff));
   const records: PickRecord[] = [];
   const kept: string[] = [];
+  const backedOff: BackedOff[] = [];
   const roster = tuned.system.roster;
 
   const slugs = new Set(Object.values(context.boards));
@@ -362,6 +384,7 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
       const keeping = await keepThePicks({ db, tuned, context, roster, slotAt, day, todays, threadsLeft, used, already });
       records.push(...keeping.records);
       kept.push(...keeping.kept);
+      backedOff.push(...keeping.backedOff);
     }
     // The sessions come last: they are what says the day's first round is done (see the header).
     await drawTheSessions(db, tuned, context, day);
@@ -388,6 +411,7 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
     if (k.own && used + 1 > todays) continue;
     if (!k.own && eveUsed + 1 > eveAllowance) { records.push({ ...base, status: 'skipped', why: `past the allowance of its own day, ${k.on}` }); continue; }
 
+    if (!room()) { records.push({ ...base, status: 'skipped', why: OUT_OF_TIME }); continue; }
     const record = await onePick({
       db, models, tuned, persona, office: p.office, p, day: k.on, slugs, cardsOnOffer, boss: bossName(tuned, context.boss),
       threadsLeft, cardRoom: k.own && p.cardSlot && used + 2 <= todays, clock,
@@ -405,9 +429,9 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
   }
 
   // The staff meeting's pitches come after the picks and before the turns: a pitch is a persona's choice in its own session, and takes nothing from the week, the day or the characters.
-  const pitches = await writePitches({ db, models, tuned, context, sessions, slotAt, day, clock });
-  const turns = await takeTurns({ db, models, tuned, context, slotAt, day, clock });
-  return { status: 'ok', day, allowance: todays, picks: records, adopted, kept, turns, pitches };
+  const pitches = await writePitches({ db, models, tuned, context, sessions, slotAt, day, clock, room });
+  const turns = await takeTurns({ db, models, tuned, context, slotAt, day, clock, room });
+  return { status: 'ok', day, allowance: todays, picks: records, adopted, kept, backedOff, turns, pitches };
 }
 
 interface Keeping {
@@ -423,8 +447,8 @@ interface Keeping {
   readonly already: ReadonlySet<string>;
 }
 
-/** The daily path as ever it ran (the signals, `candidates`, `pick`), except that each pick is kept for its persona's session (`keep_pick`) where it was written. */
-async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: string[] }> {
+/** The daily path as ever it ran (the signals, `candidates`, `backOff` over their chains and `joiners` from them, `pick`), except that each pick is kept for its persona's session (`keep_pick`) where it was written. */
+async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: string[]; backedOff: readonly BackedOff[] }> {
   const { db, tuned, context, roster, slotAt, day, todays, threadsLeft } = k;
   const settings = tuned.settings;
   const signals = await db.rpc<PoolSignals>('pool_signals', { since: new Date(slotAt - DAY).toISOString(), until: new Date(slotAt).toISOString() });
@@ -443,10 +467,17 @@ async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: 
     predecessor: context.predecessor,
   };
   // Which of the signals' threads are on The System's board, which takes no reply: asked once for all of them.
-  const signalThreads = [...new Set([...signals.named, ...signals.quoted, ...signals.legacy, ...signals.reversals, ...signals.handovers, ...signals.hot].map((x) => x.thread).filter((t): t is string => t !== null))];
+  const signalThreads = [...new Set([...(signals.mentioned ?? []), ...signals.named, ...signals.quoted, ...signals.legacy, ...signals.reversals, ...signals.handovers, ...signals.hot].map((x) => x.thread).filter((t): t is string => t !== null))];
   const systemThreads = new Set(signalThreads.length ? await db.rpc<string[]>('on_system_board', { ids: signalThreads }) : []);
-  const cands = candidates(signals, roster, memories, phase, { offices: context.offices, boards: context.boards, characters: context.characters, lockouts: context.lockouts ?? [], systemThreads });
-  const picked = pick(cands, priorities(signals.tallies), todays, threadsLeft, dayRng(day), { strengths: settings.pool.strengths, holdback: settings.pool.holdback });
+  const ctx = { offices: context.offices, boards: context.boards, characters: context.characters, lockouts: context.lockouts ?? [], systemThreads };
+  const cands = candidates(signals, roster, memories, phase, ctx);
+  // How deep in staff replies each quoted post sits, asked once for the day's candidates; a persona's reason to join a long run is backed off before the pick.
+  const quoted = [...new Set(cands.map((c) => c.quoting).filter((q): q is string => q !== null))];
+  const chains = quoted.length ? await db.rpc<Chain[]>('pool_chains', { acts: quoted }) : [];
+  const backed = backOff(cands, chains, settings.pool.backoff.keep, day);
+  // The same chains pull a persona outside them into their threads, after the back-off, which leaves those reasons be; none into a thread it was backed off in.
+  const joined = joiners(chains, roster, ctx, settings.pool.backoff.keep, day, backed.backedOff);
+  const picked = pick([...backed.kept, ...joined], priorities(signals.tallies), todays, threadsLeft, dayRng(day), { strengths: settings.pool.strengths, holdback: settings.pool.holdback });
   const records: PickRecord[] = [];
   const kept: string[] = [];
   // The picks already kept for the day (a first round redone in a later slot, whose signal window has shifted) count toward the day's allowance and are not kept again.
@@ -465,7 +496,7 @@ async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: 
     planned += 1;
     kept.push(p.staff);
   }
-  return { records, kept };
+  return { records, kept, backedOff: backed.backedOff };
 }
 
 /**
@@ -494,9 +525,9 @@ async function drawTheSessions(db: Db, tuned: Instance, context: Context, day: s
 }
 
 /** The bounds a call's prompt and repair are held to. */
-/** A kept pick as `kept_picks` returns it: one written before `subject` existed has none, and reads as null; one written before `mustSpin` existed reads as false. */
+/** A kept pick as `kept_picks` returns it: one written before `subject` existed has none, and reads as null; one written before `mustSpin` or `reaimed` existed reads as false. */
 function keptRead<K extends { pick: PoolPick }>(k: K): K {
-  return { ...k, pick: { ...k.pick, subject: k.pick.subject ?? null, mustSpin: k.pick.mustSpin ?? false } };
+  return { ...k, pick: { ...k.pick, subject: k.pick.subject ?? null, mustSpin: k.pick.mustSpin ?? false, reaimed: k.pick.reaimed ?? false } };
 }
 
 export function limitsOf(settings: Instance['settings']) {
@@ -527,10 +558,10 @@ function namesOf(faces: Record<string, { name: string; pronouns: PronounSet | nu
   return (id) => { const f = faces[id]; return f ? taggedName(clip(f.name, 60), pronounsOr(f.pronouns, instanceSet)) : 'a character'; };
 }
 
-/** An answer repaired under the validator rule: the answer and every trim made, or why it could not be repaired (the predicate and path that failed) with the trims made before it. */
-function repairAnswer(raw: unknown, settings: Instance['settings'], askedTitle: boolean, offered: readonly OfferedCard[], ruling?: RulingFacts):
+/** An answer repaired under the validator rule: the answer and every trim made, or why it could not be repaired (the predicate and path that failed) with the trims made before it. `wordsMost` is the persona's own most characters of a reply (`Persona.length.most`), where it has one. */
+function repairAnswer(raw: unknown, settings: Instance['settings'], askedTitle: boolean, offered: readonly OfferedCard[], ruling?: RulingFacts, wordsMost?: number):
   { ok: true; answer: ChatterAnswer; trims: Trim[] } | { ok: false; why: string; trims: readonly Trim[] } {
-  const repaired = repairChatter(raw, { postMaxLength: settings.postMaxLength, titleMaxLength: settings.titleMaxLength, askedTitle, offered, ...(ruling ? { ruling } : {}) });
+  const repaired = repairChatter(raw, { postMaxLength: settings.postMaxLength, titleMaxLength: settings.titleMaxLength, askedTitle, offered, ...(ruling ? { ruling } : {}), ...(wordsMost !== undefined ? { wordsMost } : {}) });
   if (!repaired.ok) return { ok: false, why: `the answer failed ${repaired.predicate} at ${repaired.path || 'the top'}`, trims: repaired.trims };
   return { ok: true, answer: repaired.answer, trims: [...repaired.trims] };
 }
@@ -584,8 +615,8 @@ async function readRuling(r: TurnRun, answering: readonly string[]): Promise<Rul
       const groups = kept.groups;
       const mod = { allowance: standing.allowance, beat: standing.beat.map((b) => b.id.toLowerCase()), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, threadBoards, ...(groups ? { groups: groups.facts } : {}) };
       return {
-        facts: { answering, office: 'mod', mod },
-        words: rulingWords({ office: 'mod', daysMost, structuralHoldHours: settings.structuralHoldHours, allowance: standing.allowance, beat: standing.beat, ...(groups ? { conferred: groups.conferred } : {}), expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: settings.modBots.ruleDaysMost * 24 }),
+        facts: { answering, office: 'mod', thread: planned.thread, mod },
+        words: rulingWords({ office: 'mod', daysMost, structuralHoldHours: settings.structuralHoldHours, allowance: standing.allowance, beat: standing.beat, ...(groups ? { conferred: groups.conferred } : {}), expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: settings.modBots.ruleDaysMost * 24, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
         schema: { office: 'mod', ...(groups ? { conferred: groups.conferred } : {}) },
       };
     }
@@ -598,8 +629,8 @@ async function readRuling(r: TurnRun, answering: readonly string[]): Promise<Rul
     kept.bank = bank;
     const moveExpiryMostDays = Math.min(phase.numbers.moveExpiryMostDays, settings.moveExpiryMostDays);
     return {
-      facts: { answering, office: 'boss', boss: { bank, threadBoards, expiryLeastHours: settings.moveExpiryLeastHours, moveExpiryMostDays, structuralHoldHours: settings.structuralHoldHours } },
-      words: rulingWords({ office: 'boss', daysMost, structuralHoldHours: settings.structuralHoldHours, bank, expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength }),
+      facts: { answering, office: 'boss', thread: planned.thread, boss: { bank, threadBoards, expiryLeastHours: settings.moveExpiryLeastHours, moveExpiryMostDays, structuralHoldHours: settings.structuralHoldHours } },
+      words: rulingWords({ office: 'boss', daysMost, structuralHoldHours: settings.structuralHoldHours, bank, expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
       schema: { office: 'boss' },
       numbers: { weeklyMoves, bankCap },
     };
@@ -619,7 +650,7 @@ interface RulingResult {
 function rulingToWrite(answer: ChatterAnswer, read: RulingRead | null): Record<string, unknown> | null {
   const request = answer.request;
   if (!request || !read) return null;
-  return { reply: request.reply, ruling: request.ruling, move: request.move ?? null, ...(read.numbers ? { weekly_moves: read.numbers.weeklyMoves, bank_cap: read.numbers.bankCap } : {}) };
+  return { reply: request.reply, ruling: request.ruling, move: request.move ? sendableMove(request.move) : null, ...(read.numbers ? { weekly_moves: read.numbers.weeklyMoves, bank_cap: read.numbers.bankCap } : {}) };
 }
 
 /**
@@ -685,6 +716,8 @@ async function plotRead(db: Db, staff: string, thread: string): Promise<PlotRead
 interface TurnsRun {
   /** The run's own clock (`runChatter`'s): the time a talking point's age is counted to. */
   readonly clock: () => number;
+  /** Whether the round has room for another call. */
+  readonly room: () => boolean;
   readonly db: Db;
   readonly models: Models;
   readonly tuned: Instance;
@@ -718,6 +751,7 @@ async function takeTurns(r: TurnsRun): Promise<TurnRecord[]> {
     const base = { staff: planned.staff, thread: planned.thread, session: planned.session, answers: planned.answers, trims: [] as Trim[] };
     if (!persona) { records.push({ ...base, status: 'skipped', why: 'the persona is not in the roster' }); continue; }
     if (!isPosting(office)) { records.push({ ...base, status: 'skipped', why: 'the persona holds no posting office' }); continue; }
+    if (!r.room()) { records.push({ ...base, status: 'skipped', why: OUT_OF_TIME }); continue; }
     const turn = await oneTurn({ ...r, persona, office: office as PostingOffice, planned, readings });
     records.push(turn);
     pace.charge(turn.chars ?? 0);
@@ -798,7 +832,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
           premise: ruling ? STAFF_TURN_PREMISE : TURN_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title: pooled.title, read,
           trigger: 'answered', record: extra.record, points: extra.points, now,
           // A turn offers no card: the ceiling counts characters and nothing else.
-          offeredCards: [], startThread: false, limits, names: namesOf(faces, instanceSet), ...(ruling ? { ruling: ruling.words } : {}),
+          offeredCards: [], startThread: false, limits, names: namesOf(faces, instanceSet), ...(persona.length ? { length: persona.length } : {}), ...(ruling ? { ruling: ruling.words } : {}),
         });
         const out = await sender.models.chat({
           duty: 'conversation', tier: DUTY_SPECS.conversation.tier, staff: planned.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
@@ -808,6 +842,8 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
       }
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      // Nothing was asked: no attempt to count. (A scrub's second ask not sent follows a paid first, which the failure below charges.)
+      if (e instanceof NotSent && sender.answered() === 0) return skip(OUT_OF_TIME);
       // A refusal is the provider's answer and is paid; a schema it would refuse or a prompt too long was never sent, and a request the provider turned away (`refused:<status>`) was never answered; any
       // other AnswerRejected (not JSON, cut off) got an answer and is paid; a transport failure that outlived its retries got none. There is no fallback to the old voice for a refusal.
       if (e instanceof AnswerRejected) {
@@ -818,7 +854,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
       return fail('failed', sender.answered() > 0, said(e), answers, [], sender.answered());
     }
 
-    const repaired = repairAnswer(raw, settings, false, [], ruling?.facts);
+    const repaired = repairAnswer(raw, settings, false, [], ruling?.facts, persona.length?.most);
     if (!repaired.ok) return fail('rejected', true, repaired.why, answers, repaired.trims);
     const { answer, trims } = repaired;
 
@@ -951,7 +987,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
         const frame = chatterPrompt({
           premise: POOL_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title, read,
           record: extra?.record ?? null, points, now,
-          trigger: p.trigger, subject: p.subject && faces[p.subject] ? p.subject : null, offeredCards: offered, startThread: startsThread, spinning: spins, limits, names: namesOf(faces, instanceSet),
+          trigger: p.trigger, reaimed: p.reaimed, subject: p.subject && faces[p.subject] ? p.subject : null, offeredCards: offered, startThread: startsThread, spinning: spins, limits, names: namesOf(faces, instanceSet), ...(persona.length ? { length: persona.length } : {}),
         });
         const out = await sender.models.chat({
           duty: 'chatter', tier: DUTY_SPECS.chatter.tier, staff: p.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
@@ -961,10 +997,12 @@ async function onePick(r: PickRun): Promise<PickRecord> {
       }
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      // Nothing is spent, whichever ask was not sent (a scrub's second may follow a paid first): the pick stays kept.
+      if (e instanceof NotSent) return skip(OUT_OF_TIME);
       return fail(e instanceof AnswerRejected ? 'rejected' : 'failed', said(e), []);
     }
 
-    const repaired = repairAnswer(raw, settings, startsThread, offered);
+    const repaired = repairAnswer(raw, settings, startsThread, offered, undefined, persona.length?.most);
     if (!repaired.ok) return fail('rejected', repaired.why, repaired.trims);
     const { answer, trims } = repaired;
 
@@ -1100,6 +1138,8 @@ interface OpenPitch {
   readonly subject: string;
   readonly source_kind: string | null;
   readonly source_text: string | null;
+  /** A feed pitch's headline link; null or absent on a row with none. */
+  readonly source_url?: string | null;
   readonly at: string;
 }
 
@@ -1112,6 +1152,8 @@ interface PitchesRun {
   readonly slotAt: number;
   readonly day: string;
   readonly clock: () => number;
+  /** Whether the round has room for another call. */
+  readonly room: () => boolean;
 }
 
 /**
@@ -1153,6 +1195,7 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
   const fallback = beatsBoard(persona, new Set(Object.values(context.boards)), `${r.day}:${pitch.staff}:${pitch.id}`);
   const slug = pitch.board.trim() === '' ? fallback : pitch.board;
   if (slug === null) return drop('no board would take the thread');
+  if (!r.room()) return { ...base, status: 'waiting', why: OUT_OF_TIME };
 
   try {
     const now = r.clock();
@@ -1161,15 +1204,22 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
     const boss = bossName(tuned, context.boss);
     const standing = await db.rpc<StaffPoint | null>('staff_points_latest', { staff_key: pitch.staff, at: new Date(now).toISOString() });
     const points = standing && boss !== undefined ? { ...standing, boss } : standing;
+    // The board's source line is settled before the model is asked (design 2026-12-21 pitch source links, section 1): the words get the room it leaves, and a post with no room for both has no line, so a paid answer is never refused for it.
+    const found = pitch.source_kind === 'feed' ? sourceLine(tuned.system.pitchSourceLine, pitch.source_url) : null;
+    const room = found === null ? 0 : Math.min(settings.postMaxLength, CHATTER_WORDS_MOST) - (found.length + 2);
+    const line = room >= 1 ? found : null;
+    const reserve = line === null ? 0 : line.length + 2;
+    // The link is handed to the prompt only where the board will add it.
     const source: PitchFacts['source'] = pitch.source_kind !== null && pitch.source_text !== null && pitch.source_text.trim() !== ''
-      ? { kind: pitch.source_kind === 'feed' ? 'feed' : 'day', text: pitch.source_text } : null;
+      ? { kind: pitch.source_kind === 'feed' ? 'feed' : 'day', text: pitch.source_text, ...(line === null ? {} : { url: pitch.source_url }) } : null;
     const facts: PitchFacts = { subject: pitch.subject, source, board: boardNames.get(slug) ?? slug };
-    const limits = limitsOf(settings);
+    // The prompt states the bound the repair cuts to.
+    const limits = line === null ? limitsOf(settings) : { ...limitsOf(settings), postMaxLength: room };
     const office = (context.offices[pitch.staff] ?? 'member') as PostingOffice;
     const frame = chatterPrompt({
       premise: POOL_PREMISE, persona, callerKey: persona.key, office: isPosting(office) ? office : 'member', offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds,
       takesACard: persona.takesACard, see: seeOf(tuned, now), title: null, read: null, record: null, points, now, trigger: 'named', subject: null, offeredCards: [], startThread: true, limits,
-      names: namesOf(faces, instanceSet), pitch: facts,
+      names: namesOf(faces, instanceSet), pitch: facts, ...(persona.length ? { length: persona.length } : {}),
     });
     let raw: unknown;
     try {
@@ -1180,9 +1230,10 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
       raw = out.value;
     } catch (e) {
       if (stopsTheRun(e)) throw e;
+      if (e instanceof NotSent) return { ...base, status: 'waiting', why: OUT_OF_TIME };
       return { ...base, status: e instanceof AnswerRejected ? 'rejected' : 'failed', why: said(e) };
     }
-    const repaired = repairPitch(raw, { titleMaxLength: settings.titleMaxLength, postMaxLength: settings.postMaxLength });
+    const repaired = repairPitch(raw, { titleMaxLength: settings.titleMaxLength, postMaxLength: settings.postMaxLength, reserve });
     if (!repaired.ok) return { ...base, status: 'rejected', why: repaired.why };
     const { answer } = repaired;
     if (answer.decision === 'pass') {
@@ -1193,7 +1244,7 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
     }
     let wrote: { status: string; board?: string; why?: string; act?: { id: string } };
     try {
-      wrote = await db.rpc('write_pitch_thread', { pitch: pitch.id, title: answer.title, body: answer.words, fallback });
+      wrote = await db.rpc('write_pitch_thread', { pitch: pitch.id, title: answer.title, body: line === null ? answer.words : withSourceLine(answer.words, line, settings.postMaxLength), fallback });
     } catch (e) { return answered(e); }
     if (wrote.status === 'dropped') return { ...base, status: 'dropped', ...(wrote.why !== undefined ? { why: wrote.why } : {}) };
     if (wrote.status !== 'written' || !wrote.act) return { ...base, status: 'failed', why: 'the database answered no post' };

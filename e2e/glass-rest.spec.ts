@@ -111,7 +111,7 @@ for (const s of [...PAGES, ...OVERLAYS, ...FIXTURE_OVERLAYS, ...STORIES]) {
  * retired cut classes, the strip of the admin's pages is a nav of tabs and never of buttons, the queue's moves and the reports' items are panes, Write an update is a pane
  * cut as a dialog and the machine's Boss move is a Tag.
  */
-const ADMIN_SCREENS = ['The admin queue', "The machine's admin page", 'The reports admin page', 'The jobs admin page', 'The trophies admin page', 'Updates, with Write an update open'] as const;
+const ADMIN_SCREENS = ['The admin queue', "The machine's admin page", 'The reports admin page', 'The jobs admin page', 'The links admin page', 'The trophies admin page', 'Updates, with Write an update open'] as const;
 for (const [label, viewport] of SIZES) {
   test(`at ${label} the admin's screens stand on the glass's parts`, async ({ page }) => {
     test.setTimeout(120_000);
@@ -135,7 +135,7 @@ for (const [label, viewport] of SIZES) {
       if (facts.retired.length > 0) wrong.push(`${name}: retired cut classes on ${facts.retired.join(', ')}`);
       if (name !== 'Updates, with Write an update open') {
         if (facts.strip === null) wrong.push(`${name}: no strip of admin pages`);
-        else if (facts.strip.tabs !== 6 || facts.strip.buttons !== 0 || facts.strip.current !== 1) wrong.push(`${name}: the strip is ${JSON.stringify(facts.strip)}, not six tabs with one current and no button`);
+        else if (facts.strip.tabs !== 7 || facts.strip.buttons !== 0 || facts.strip.current !== 1) wrong.push(`${name}: the strip is ${JSON.stringify(facts.strip)}, not seven tabs with one current and no button`);
       }
       if (facts.rowsNotPanes > 0) wrong.push(`${name}: ${facts.rowsNotPanes} of ${facts.rows} rows are not solid panes`);
       if (name === 'The admin queue' && facts.rows === 0) wrong.push(`${name}: no move rows were read`);
@@ -817,7 +817,7 @@ for (const [label, viewport] of SIZES) {
  * The debut band at rest (docs/plans/2026-12-15-debut-band-plan.md, Task 8): in each of its stories, at 1440 and on a phone, a debut band stands (the page holds `[data-kb-debut]`, and its window is read),
  * nothing in it blurs but the pane's face, its calm and the seams' bloom, and the entrance's flare is gone.
  */
-const DEBUT_STORIES = BAND_STORIES.filter((s) => s.path.includes('story=boards-30-event-band--debut-'));
+const DEBUT_STORIES = BAND_STORIES.filter((s) => /story=boards-30-event-band--(?:re)?debut-/u.test(s.path));
 for (const [label, viewport] of SIZES) {
   test(`at ${label} a debut band at rest blurs nothing but its pane's face, its calm and its seams' bloom, and its flare is gone`, async ({ page }) => {
     test.setTimeout(120_000);
@@ -829,6 +829,7 @@ for (const [label, viewport] of SIZES) {
       await page.mouse.move(-10, -10);
       await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
       expect(await page.locator('[data-kb-debut] .kb-event-window').count(), `${story.name}: a debut band stands`).toBeGreaterThan(0);
+      if (story.path.includes('--redebut-')) await expect(page.locator('.kb-event-kind', { hasText: 'Re-debut' }), `${story.name}: a re-debut stands`).toHaveCount(1);
       const read = await readBandRest(page);
       wrong.push(...read.blurring.map((w) => `${story.name}: ${w} blurs`), ...read.flares.map((w) => `${story.name}: a flare is still drawn: ${w}`));
     }

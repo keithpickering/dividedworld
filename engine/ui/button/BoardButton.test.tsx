@@ -1,12 +1,31 @@
 import { createRef } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { RouterProvider } from '../router.tsx';
+import { boardClick } from '../audio/test-sound.ts';
+import { resetSound } from '../audio/sound.ts';
+import { NavClick } from '../frame/NavClick.tsx';
+import { RouterProvider, useNavigate } from '../router.tsx';
+import { renderInWorld } from '../test-world.tsx';
 import { BoardButton } from './BoardButton.tsx';
 import { GLYPHS, type GlyphName } from './glyphs.tsx';
 import { PHOSPHOR_BOLD, type PhosphorName } from './phosphor/paths.ts';
 
-afterEach(cleanup);
+/* The options of every play the page's mixer is asked for, in the order asked. */
+const seen = vi.hoisted(() => ({ plays: [] as unknown[] }));
+vi.mock('../audio/mixer.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../audio/mixer.ts')>();
+  return {
+    ...real,
+    createMixer: (deps: Parameters<typeof real.createMixer>[0]) => {
+      const mixer = real.createMixer(deps);
+      const play = mixer.play.bind(mixer);
+      return { ...mixer, play: (slot: Parameters<typeof play>[0], opts: Parameters<typeof play>[1]) => { seen.plays.push(opts); return play(slot, opts); } };
+    },
+  };
+});
+
+afterEach(() => { cleanup(); resetSound(); seen.plays.length = 0; });
 
 describe('BoardButton', () => {
   test('the accessible name is the label alone, and the glyph is hidden from it', () => {
@@ -98,6 +117,75 @@ describe('BoardButton passes a site\'s own attributes through', () => {
       expect(onClick, kind).toHaveBeenCalledTimes(1);
       cleanup();
     }
+  });
+});
+
+describe('the board\'s click', () => {
+  test('a press plays the instance\'s key once, with the move\'s own group, before the site\'s onClick', async () => {
+    const click = boardClick();
+    const order: string[] = [];
+    renderInWorld(<BoardButton type="button" onClick={() => order.push(`onClick after ${seen.plays.length}`)}>Go</BoardButton>, click.world);
+    await userEvent.click(screen.getByText('Go'));
+    expect(await click.heard()).toBe(1);
+    expect(seen.plays).toEqual([{ group: 'board.navigate', voices: 1, fadeMs: 5, caption: null }]);
+    expect(order).toEqual(['onClick after 1']);
+  });
+
+  test('aria-disabled, true or "true", says nothing, and aria-disabled={false} clicks', async () => {
+    const click = boardClick();
+    renderInWorld(<><BoardButton type="button" aria-disabled={true}>A</BoardButton><BoardButton type="button" aria-disabled="true">B</BoardButton><BoardButton type="button" aria-disabled={false}>C</BoardButton></>, click.world);
+    await userEvent.click(screen.getByText('A'));
+    await userEvent.click(screen.getByText('B'));
+    expect(await click.heard()).toBe(0);
+    await userEvent.click(screen.getByText('C'));
+    expect(await click.heard()).toBe(1);
+  });
+
+  test('with no provider a press is silent and still runs its onClick', async () => {
+    const click = boardClick();
+    const onClick = vi.fn();
+    render(<BoardButton type="button" onClick={onClick}>Bare</BoardButton>);
+    await userEvent.click(screen.getByText('Bare'));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(await click.heard()).toBe(0);
+  });
+
+  test('press never reaches the DOM, and the ref is still given', () => {
+    const ref = createRef<HTMLButtonElement>();
+    render(<BoardButton ref={ref} press="quiet">Hi</BoardButton>);
+    expect(ref.current).toBe(screen.getByRole('button'));
+    expect(ref.current!.hasAttribute('press')).toBe(false);
+  });
+
+  test('a link and a span take no press', () => {
+    /* Held by the type check: the lines below must each be an error. */
+    const never = () => [
+      // @ts-expect-error a link does not click itself: its move does
+      <BoardButton key="a" to="/x" press="quiet">Go</BoardButton>,
+      // @ts-expect-error a span is no press
+      <BoardButton key="b" as="span" press="loads">Tag</BoardButton>,
+    ];
+    expect(never).toBeTypeOf('function');
+  });
+
+  test('Enter in a form\'s text box, which submits it, is one click', async () => {
+    const click = boardClick();
+    const onSubmit = vi.fn((e: { preventDefault(): void }) => e.preventDefault());
+    renderInWorld(<form onSubmit={onSubmit}><input aria-label="Words" /><BoardButton type="submit">Send</BoardButton></form>, click.world);
+    await userEvent.type(screen.getByLabelText('Words'), 'hi{Enter}');
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(await click.heard()).toBe(1);
+  });
+
+  test('a press whose form moves as it submits is one click, the press\'s', async () => {
+    const click = boardClick();
+    function Form() {
+      const navigate = useNavigate();
+      return <><NavClick isGlass={() => false} /><form onSubmit={(e) => { e.preventDefault(); navigate('/search?q=x'); }}><BoardButton type="submit">Search</BoardButton></form></>;
+    }
+    renderInWorld(<Form />, click.world);
+    await userEvent.click(screen.getByText('Search'));
+    expect(await click.heard()).toBe(1);
   });
 });
 

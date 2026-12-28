@@ -8,8 +8,11 @@
  */
 import fs from 'node:fs';
 
-/** What a card's or an item's key looks like: lowercase words joined by hyphens. A folder named any other way is a tool's leavings. */
-export const KEY = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
+/**
+ * What a card's or an item's key looks like: lowercase words joined by hyphens, the first of which may open with a digit
+ * (4d-chess), as the card catalog's own check allows. A folder named any other way is a tool's leavings.
+ */
+export const KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 /** The file at a path, or null when there is none. */
 export function read(file) {

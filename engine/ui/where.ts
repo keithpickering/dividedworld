@@ -14,4 +14,5 @@ export function whereOf(env: { PROD?: boolean; MODE?: string } | undefined): Whe
   return (DEV_MODES as readonly unknown[]).includes(env.MODE) ? 'dev' : 'deployed';
 }
 
-export const WHERE: Where = whereOf((import.meta as { env?: { PROD?: boolean; MODE?: string } }).env);
+/** Vite replaces only the literal `import.meta.env.MODE` (and `PROD`), so the mode is read that way, never through a cast or a copy of `import.meta.env`; where there is no `import.meta.env` (Node) it is `undefined`. */
+export const WHERE: Where = whereOf(import.meta.env === undefined ? undefined : { PROD: import.meta.env.PROD, MODE: import.meta.env.MODE });

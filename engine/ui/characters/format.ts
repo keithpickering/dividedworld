@@ -3,9 +3,6 @@ import type { Span } from '../../rules/types.ts';
 /** Aura in hundredths as the board writes it: 1420 is "14.20". */
 export const figure = (hundredths: number) => (hundredths / 100).toFixed(2);
 
-/** "a Face", "an Underdog". */
-export const withArticle = (name: string) => `${/^[aeiou]/iu.test(name) ? 'an' : 'a'} ${name}`;
-
 /** A span the way a player says it: "30 days", "1 month". */
 export function spanWords(span: Span): string {
   return `${span.count} ${span.unit}${span.count === 1 ? '' : 's'}`;

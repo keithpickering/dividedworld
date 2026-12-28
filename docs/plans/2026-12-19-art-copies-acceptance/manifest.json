@@ -1,0 +1,19 @@
+{
+  "plan": "docs/plans/2026-12-19-art-copies-plan.md",
+  "boundary": {
+    "1": ["tools/make-art-copies.mjs", "tools/check-card-art.mjs", "tools/check-licenses.mjs"],
+    "2": ["tools/check-card-art.mjs"],
+    "3": ["engine/ui/cards/art-sources.ts", "engine/ui/cards/Postcard.tsx", "engine/ui/vending/PackArt.tsx", "engine/ui/cards/faces.ts"],
+    "4": ["instances/divided-world/ui/index.ts"],
+    "5": ["engine/ui/cards/Hand.tsx"]
+  },
+  "files": [
+    { "source": "files/tools/make-art-copies.mjs", "target": "tools/make-art-copies.mjs", "task": "1", "kind": "stub" },
+    { "source": "files/tools/art-copies.acceptance.test.ts", "target": "tools/art-copies.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/tools/art-copies-repo.acceptance.test.ts", "target": "tools/art-copies-repo.acceptance.test.ts", "task": "2", "kind": "test" },
+    { "source": "files/engine/ui/cards/art-sources.ts", "target": "engine/ui/cards/art-sources.ts", "task": "3", "kind": "stub" },
+    { "source": "files/engine/ui/cards/art-sources.acceptance.test.tsx", "target": "engine/ui/cards/art-sources.acceptance.test.tsx", "task": "3", "kind": "test" },
+    { "source": "files/instances/divided-world/ui/art-copies.acceptance.test.tsx", "target": "instances/divided-world/ui/art-copies.acceptance.test.tsx", "task": "4", "kind": "test" },
+    { "source": "files/engine/ui/cards/hand-decode.acceptance.test.tsx", "target": "engine/ui/cards/hand-decode.acceptance.test.tsx", "task": "5", "kind": "test" }
+  ]
+}

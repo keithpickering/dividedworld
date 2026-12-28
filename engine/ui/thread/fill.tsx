@@ -9,10 +9,10 @@
  * moment, History) there is no `RowFillCtx` and the effect wraps the words as any other.
  */
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
-import { actsOnPost, hiddenByRewind, livePlays, useRewound, usePlays, type Plays } from '../cards/plays.ts';
+import { BroughtOver } from '../cards/brought.ts';
+import { actsOnPost, livePlays, type Plays } from '../cards/plays.ts';
+import { useStanding } from '../cards/standing.ts';
 import { drawnNow, usePostLanding } from '../cards/useLanding.ts';
-import { useLensStore } from '../cards/Lens.tsx';
-import { useShownPresent } from '../cards/Moment.tsx';
 import type { CardUi } from '../cards/types.ts';
 import { rowRank, rowZ, type RowCovering } from './cover.tsx';
 
@@ -44,12 +44,10 @@ export function useRowFilling({ plays, actId, eligible, now, cards, order, cover
   /** `InstanceUi.rowOrder`. */
   readonly order: readonly string[] | undefined; readonly covering: RowCovering;
 }): RowFilling {
+  /* A play a live rewind hides is not drawn, as `PostEffects` leaves it out (`useStanding`). */
+  const { plays: standing, hidden, past } = useStanding(plays, actId);
   /* A play that has not landed yet fills nothing (`useLanding.ts`). */
-  const own = drawnNow(usePlays(plays, actId).plays, usePostLanding(plays, actId).withheld);
-  /* A play a live rewind hides is not drawn, as `PostEffects` leaves it out (`hiddenByRewind`). */
-  const rewound = useRewound(plays, actId);
-  const shownPresent = useShownPresent(useLensStore());
-  const hidden = hiddenByRewind(rewound, rewound !== null && shownPresent === rewound.rewind.play);
+  const own = drawnNow(standing, usePostLanding(plays, actId).withheld);
   const filling = eligible ? livePlays(own, now).filter((p) => actsOnPost(p) && !hidden.has(p.id) && cards.find((c) => c.key === p.card)?.fillsRow === true) : [];
   /* Outermost first, one entry for each card. */
   const keys = [...new Set(filling.map((p) => p.card))].sort((a, b) => rowRank(order, a) - rowRank(order, b));
@@ -74,7 +72,10 @@ export function useRowFilling({ plays, actId, eligible, now, cards, order, cover
   const live = keys.join('\n');
   const value = useMemo<RowFill>(() => ({ host: (card) => (live.split('\n').includes(card) ? hosts.get(card) ?? null : null), covered: coveredBy }), [hosts, coveredBy, live]);
   const layers = keys.length === 0 ? null : [...keys].reverse().map((key) => (
-    <div key={key} ref={ref(key)} className="kb-row-layer" data-kb-row-layer="" data-kb-leaves={cards.find((c) => c.key === key)?.leavesRow ? '' : undefined} style={{ zIndex: rowZ(order, key) }} data-kb-card={key} data-kb-covered={coveredBy(key) ? 'true' : undefined} />
+    <div key={key} ref={ref(key)} className="kb-row-layer" data-kb-row-layer="" data-kb-leaves={cards.find((c) => c.key === key)?.leavesRow ? '' : undefined} style={{ zIndex: rowZ(order, key) }} data-kb-card={key} data-kb-covered={coveredBy(key) ? 'true' : undefined}>
+      {/* A layer every play of which a rewind brought back says so over itself (cards/brought.ts); beside it in the layer is what `PostEffects` draws there. */}
+      {filling.every((p) => p.card !== key || past.has(p.id)) && <BroughtOver kind="fill" rank={rowRank(order, key)} />}
+    </div>
   ));
   return { value, layers, overZ: covering.overZ };
 }

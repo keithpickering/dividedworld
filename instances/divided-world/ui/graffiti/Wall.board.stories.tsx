@@ -12,6 +12,10 @@
  * To hear the sponge (docs/plans/2026-11-30-whoops-graffiti-sounds-design.md), turn on the toolbar's "Game sounds on",
  * then scrub the wall back and forth, in long sweeps and slowly, and hover the sponge still. The motion's numbers are in
  * instances/divided-world/cards/sponge/voice.ts and the levels in instances/divided-world/ui/sounds.ts.
+ *
+ * `Arriving` and `LandingThenSprayed` are a drawing going on by itself (docs/plans/2026-12-23-graffiti-spray-on-design.md): another player tags the wall at 31% while the reader
+ * watches, once and then three times at once; and the card is played on a post in view with a first drawing, which goes on once the card has landed. The can is heard after any press
+ * on the page.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState, useRef } from 'react';
@@ -20,9 +24,10 @@ import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
 import { useLocation } from '../../../../engine/ui/router.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
+import { cardOf, type World } from '../../../../engine/ui/story.tsx';
 import type { Can, Cap } from '../../cards/graffiti.ts';
 import { Wall as Sprayed, paintWall, wallDensity, type WallAct } from '../../cards/graffiti/spray.ts';
-import { storyLater, storyWork, useStoryMove } from '../../../../engine/ui/story-moves.ts';
+import { storyLater, storyWait, storyWork, useStoryMove } from '../../../../engine/ui/story-moves.ts';
 
 const MINUTE = 60_000;
 /** The box the seeded strokes are drawn in, in ems (a body three times as wide as it is tall, at the board's 15px); the cells they cover are shares of the box, so any body reads the same figure. */
@@ -47,10 +52,10 @@ const TAG: readonly { can: Can; cap: Cap; points: [number, number][] }[] = [
   { can: 'purple', cap: 'fat', points: ems(wave(0.45, 0.05, 0.26, 0.12)) },
 ];
 
-/** Hand post `post` a Graffiti wall, drawn on, then say the thread is ready to be read. */
-function useSeeded(thread: string | null, post: number): boolean {
+/** Hand post `post` a Graffiti wall, drawn on, then say the thread is ready to be read: the wall's play once it is. */
+function useSeeded(thread: string | null, post: number): string | null {
   const { api, instance } = useKayfa();
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState<string | null>(null);
   useEffect(() => {
     if (thread === null) return;
     let live = true;
@@ -70,7 +75,7 @@ function useSeeded(thread: string | null, post: number): boolean {
       /* The story's name is its figure: a wall that is not 31% is a story that says what it is not. */
       const covered = (await api.surfaceActs(play))?.covered;
       if (covered === undefined || Math.floor(covered / 100) !== 31) throw new Error(`the Graffiti wall story's wall is ${covered === undefined ? 'unread' : `${Math.floor(covered / 100)}%`}, not 31%`);
-      if (live) setReady(true);
+      if (live) setReady(play);
       /* A seed or a draw refused leaves the story loading (aria-busy), and says why, rather than drawing a state its name does not. */
     })()).catch((e: unknown) => { console.error('the Graffiti wall story could not be seeded', e); });
     return () => { live = false; };
@@ -127,9 +132,109 @@ function Wall({ drawing, post }: { readonly drawing: boolean; readonly post: num
   return (
     <Frame>
       <Look drawing={drawing} post={post} />
-      {thread && ready ? <LoadedThread thread={thread} /> : <div aria-busy="true" />}
+      {thread && ready !== null ? <LoadedThread thread={thread} /> : <div aria-busy="true" />}
     </Frame>
   );
+}
+
+/* ---------------------------------------------------------------------------------- a drawing that arrives ---- */
+
+/** A short tag about the height `y`, small enough that four fit under the wall's limit. */
+const dab = (can: Can, y: number, x0: number) => ({ box: BOX, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: [{ can, cap: 'stock', points: ems(wave(y, x0, x0 + 0.22, 0.07, 16)) }] }] });
+const ARRIVALS = [dab('cyan', 0.45, 0.4), dab('yellow', 0.2, 0.1), dab('white', 0.55, 0.68), dab('black', 0.7, 0.3)];
+/** The other player of the two stories: their drawing is sprayed on, as the reader's own never is. */
+let stranger: { readonly account: string; readonly mask: string } | null = null;
+
+/** Run `act` signed in as the other player, and put the reader back. */
+async function asStranger<T>(fake: Fake, act: (mask: string) => Promise<T>): Promise<T> {
+  if (stranger === null) throw new Error('the story has no second player');
+  const reader = (await fake.session()).account;
+  fake.signInAs(stranger.account);
+  const made = act(stranger.mask);
+  fake.signInAs(reader);
+  return made;
+}
+
+/** The wall at 31% on #42, then another player's tag, and three more at once. */
+function ArrivingWall() {
+  const { api, instance } = useKayfa();
+  const thread = /^\/t\/([^/]+)/u.exec(useLocation().path)?.[1] ?? null;
+  const ready = useSeeded(thread, 42);
+  useStoryMove(thread === null || ready === null ? null : () => {
+    const canvas = document.querySelector('#post-42 canvas');
+    if (!canvas) return false;
+    canvas.scrollIntoView?.({ block: 'center' });
+    void storyWork((async () => {
+      const fake = api as Fake;
+      const account = fake.seed.account('story-tagger', { seasoned: true });
+      stranger = { account, mask: fake.seed.character(account, 'Tagger', instance.classes[0]!.key) };
+      const tag = async (n: number): Promise<void> => {
+        const drawn = await asStranger(fake, (mask) => Promise.resolve(api.draw(ready, mask, ARRIVALS[n]!)));
+        if (!drawn.ok) throw new Error(`the tag was refused: ${drawn.error}`);
+      };
+      await storyWait(1500);
+      await tag(0);
+      await storyWait(2500);
+      for (const n of [1, 2, 3]) await tag(n);
+      await storyWait(3000);
+    })());
+    return true;
+  }, [thread, ready, api, instance]);
+  return <Frame>{thread && ready !== null ? <LoadedThread thread={thread} /> : <div aria-busy="true" />}</Frame>;
+}
+
+const DAY = 86_400_000;
+/** What the landing's world made: the thread and the post the card is played on. */
+let landingOn: { readonly thread: string; readonly target: string } | null = null;
+
+/** A reader on a thread of three posts, and another player holding the card. */
+const landingWorld: World = (fake, instance) => {
+  const cls = instance.classes[0]!.key;
+  const board = instance.boards.find((b) => !b.system)!.slug;
+  const reader = fake.seed.account('story-reader', { seasoned: true });
+  const author = fake.seed.character(fake.seed.account('story-author', { seasoned: true }), 'Kooper Trooper', cls);
+  const account = fake.seed.account('story-tagger', { seasoned: true });
+  stranger = { account, mask: fake.seed.character(account, 'Tagger', cls) };
+  /* The fake's clock is brought to the page's: a play's end is read against it. */
+  fake.clock.advance(Date.now() - fake.clock.now());
+  const now = fake.clock.now();
+  const thread = fake.seed.thread(board, author, 'Ranking every Mario Kart', 'Ranking every Mario Kart, worst to best.', { at: now - 4 * DAY });
+  const posts = ['The physics in the original engine were never the problem.', 'I played forty of the contest entries last weekend, and the ones that felt good all used the default settings, which tells you something about the settings.', 'Anyway the new level editor is fine. Stop asking for slopes.']
+    .map((words, i) => fake.seed.post(thread.thread, author, words, { at: now - (3 - i) * DAY }));
+  fake.seed.cards(account, { [cardOf(instance.cards, 'graffiti').key]: 1 });
+  fake.seed.wallet(account, 100_000);
+  fake.signInAs(reader);
+  landingOn = { thread: thread.thread, target: posts[1]! };
+};
+
+function Landed() {
+  const { api, instance } = useKayfa();
+  const [thread, setThread] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void storyWork((async () => {
+      for (const c of instance.cards) await api.closeCue(c.key);
+      for (let i = 0; i < 40 && landingOn === null; i++) await storyWait(50);
+      if (landingOn === null) throw new Error('the landing story has no thread');
+      if (live) setThread(landingOn.thread);
+    })());
+    return () => { live = false; };
+  }, [api, instance]);
+  useStoryMove(thread === null ? null : () => {
+    const on = landingOn;
+    const rows = document.querySelectorAll('[data-kb-post-row]');
+    if (on === null || rows.length === 0) return false;
+    rows[Math.min(2, rows.length - 1)]?.scrollIntoView?.({ block: 'center' });
+    void storyWork((async () => {
+      await storyWait(1000);
+      const played = await asStranger(api as Fake, (mask) => Promise.resolve(api.playCard(cardOf(instance.cards, 'graffiti').key, mask, on.target, {}, '', 'post', undefined, ARRIVALS[0])));
+      if (!played.ok) throw new Error(`the play was refused: ${played.error}`);
+      /* Long enough for the throw, the landing and the drawing after it. */
+      await storyWait(3500);
+    })());
+    return true;
+  }, [thread, api, instance]);
+  return <Frame>{thread === null ? <div aria-busy="true" /> : <LoadedThread thread={thread} />}</Frame>;
 }
 
 /* ---------------------------------------------------------------------------------- the paint ---- */
@@ -190,18 +295,25 @@ function PaintSheet() {
 const meta: Meta<typeof Wall> = {
   title: 'Boards/01 Graffiti wall',
   component: Wall,
-  parameters: { moment: '01-main', layout: 'fullscreen' },
+  parameters: { layout: 'fullscreen' },
 };
 export default meta;
 
 type Story = StoryObj<typeof Wall>;
+/* Each story names its own moment: the landing's has a world of its own, which a moment on the meta would be seeded in place of. */
+const main = { parameters: { moment: '01-main' } } as const;
 const phone = { parameters: { moment: '02-phone' } } as const;
 
 /** The mockup's moment: a wall at 31%, the toolbar open under #42, a cyan stroke in progress. */
-export const Drawing: Story = { args: { drawing: true, post: 42 } };
+export const Drawing: Story = { args: { drawing: true, post: 42 }, ...main };
 export const DrawingPhone: Story = { args: { drawing: true, post: 42 }, ...phone };
 /** The same wall under the fixture's Whoops! splat on #41: the splat covers the paint. */
-export const UnderASplat: Story = { args: { drawing: false, post: 41 } };
+export const UnderASplat: Story = { args: { drawing: false, post: 41 }, ...main };
 export const UnderASplatPhone: Story = { args: { drawing: false, post: 41 }, ...phone };
+/** Another player's tag going on over the wall at 31%, then three at once: the first goes on, and the two newest after it. */
+export const Arriving: Story = { args: { drawing: false, post: 42 }, render: () => <ArrivingWall />, ...main };
+export const ArrivingPhone: Story = { ...Arriving, ...phone };
+/** The card played on a post in view with its first drawing, which is sprayed on once the card has landed. */
+export const LandingThenSprayed: Story = { args: { drawing: false, post: 0 }, parameters: { world: landingWorld }, render: () => <Landed /> };
 /** The wet paint (docs/plans/2026-12-13-graffiti-wet-paint-design.md): smooth edges, the light on the lines, the mist and the drips, on a light and a dark post. No board draws this. */
-export const Paint: Story = { args: { drawing: false, post: 0 }, parameters: { moment: undefined }, render: () => <PaintSheet /> };
+export const Paint: Story = { args: { drawing: false, post: 0 }, render: () => <PaintSheet /> };

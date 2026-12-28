@@ -1,0 +1,13 @@
+diff --git a/instances/divided-world/ui/adflock/deal.ts b/instances/divided-world/ui/adflock/deal.ts
+index 9aa5ddab..d7f4d674 100644
+--- a/instances/divided-world/ui/adflock/deal.ts
++++ b/instances/divided-world/ui/adflock/deal.ts
+@@ -13,7 +13,7 @@ export interface Placed { readonly ad: Ad; readonly x: number; readonly y: numbe
+ interface Size { readonly width: number; readonly height: number }
+ 
+ /** A window's box by look, px: the width is the CSS's (adflock.css), the height is what its words usually make. */
+-export const LOOK_SIZE: Readonly<Record<Look, { readonly w: number; readonly h: number }>> = { classic: { w: 230, h: 190 }, loud: { w: 240, h: 205 }, chat: { w: 210, h: 165 }, slick: { w: 250, h: 210 } };
++export const LOOK_SIZE: Readonly<Record<Look, { readonly w: number; readonly h: number }>> = { classic: { w: 230, h: 190 }, loud: { w: 240, h: 205 }, chat: { w: 210, h: 165 }, slick: { w: 250, h: 210 }, keygen: { w: 230, h: 190 } };
+ /** The gap a window keeps from the layer's side when the layer is narrower than the window (adflock.css: `max-width: calc(100% - 8px)`). */
+ export const SIDE_GAP = 8;
+ 

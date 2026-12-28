@@ -1,0 +1,21 @@
+diff --git a/engine/ui/data/fake.ts b/engine/ui/data/fake.ts
+index 28d5ac06c..d92898fb3 100644
+--- a/engine/ui/data/fake.ts
++++ b/engine/ui/data/fake.ts
+@@ -401,6 +401,8 @@ export interface Seed {
+    * 0149); a failure of a regeneration of a play that made a text before refunds nothing, and a play already over takes no text.
+    */
+   text(play: Id, version: Id, result: { readonly text: string } | { readonly failed: true }, options?: { readonly quiet?: boolean }): void;
++  /** STUB (the old voice in pieces, Task 5): the words so far of a play's waiting job, and the `card_text` event. It does nothing yet. */
++  piece(play: Id, version: Id, sofar: string, options?: { readonly quiet?: boolean }): void;
+   /**
+    * The next press of an action of ONCE (engine/rules/actions.ts), or the next of the other writes that can lose one (an admin's close of an offer, a report,
+    * an outfit, the trophies shown), gets no answer, as when the network drops all the while the adapter tries: it answers with an uncertain refusal. `went` says
+@@ -8103,6 +8105,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
+       if (o?.quiet) return;
+       send(`thread:${k.thread}`, 'card_text', () => { for (const l of [...(threadListeners.get(k.thread) ?? [])]) l.onText?.(play, version); });
+     },
++    piece() { /* STUB: the build saves the words so far and sends the event. */ },
+     effect(thread, play) {
+       const savedAt = iso(now());
+       send(`thread:${thread}`, 'effect', () => { for (const l of [...(threadListeners.get(thread) ?? [])]) l.onEffect?.(play, savedAt); });

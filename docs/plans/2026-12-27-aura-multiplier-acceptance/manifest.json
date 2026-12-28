@@ -1,0 +1,130 @@
+{
+  "plan": "docs/plans/2026-12-27-aura-multiplier-plan.md",
+  "boundary": {
+    "1": [
+      "engine/rules/instance.ts",
+      "engine/rules/test-instance.ts",
+      "instances/divided-world/index.ts",
+      "supabase/migrations/0688_aura_multiplier_setting.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "2": [
+      "engine/rules/settle.ts",
+      "engine/rules/types.ts",
+      "engine/rules/test-system.ts",
+      "instances/divided-world/classes/tweener.ts"
+    ],
+    "3": [
+      "engine/ui/loaded.tsx",
+      "engine/ui/log/Settlement.tsx",
+      "engine/ui/log/lines.ts",
+      "engine/ui/data/api.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/player.tsx",
+      "engine/rules/pronouns.ts",
+      "engine/ui/test-world.tsx",
+      "web/src/data/supabase.ts"
+    ],
+    "4": [
+      "supabase/migrations/0688_aura_multiplier_setting.sql",
+      "supabase/migrations/0705_aura_multiplier.sql",
+      "supabase/tests/setup/fixtures.sql",
+      "supabase/functions/settle/core.ts",
+      "supabase/functions/_shared/rpc.ts",
+      "instances/divided-world/index.ts"
+    ],
+    "5": [
+      "instances/divided-world/index.ts"
+    ],
+    "6": [
+      "web/src/data/supabase.ts",
+      "engine/ui/data/api.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/migrations/0700_aura_multiplier_setting.sql",
+      "target": "supabase/migrations/0688_aura_multiplier_setting.sql",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/rules/aura-multiplier-setting.acceptance.test.ts",
+      "target": "engine/rules/aura-multiplier-setting.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/aura-multiplier-numbers.acceptance.test.ts",
+      "target": "instances/divided-world/aura-multiplier-numbers.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0700-aura-multiplier-setting.acceptance.sql",
+      "target": "supabase/tests/0688-aura-multiplier-setting.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/rules/settle-multiplier.acceptance.test.ts",
+      "target": "engine/rules/settle-multiplier.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/classes/tweener-multiplier.acceptance.test.ts",
+      "target": "instances/divided-world/classes/tweener-multiplier.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/log/aura-multiplier-log.acceptance.test.tsx",
+      "target": "engine/ui/log/aura-multiplier-log.acceptance.test.tsx",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/web/src/data/aura-multiplier-payload.acceptance.test.tsx",
+      "target": "web/src/data/aura-multiplier-payload.acceptance.test.tsx",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0705_aura_multiplier.sql",
+      "target": "supabase/migrations/0705_aura_multiplier.sql",
+      "task": "4",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0705-aura-multiplier.acceptance.sql",
+      "target": "supabase/tests/0705-aura-multiplier.acceptance.sql",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0705-aura-multiplier-applied.acceptance.sql",
+      "target": "supabase/tests/0705-aura-multiplier-applied.acceptance.sql",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/settle/settle-sends-multiplier.acceptance.test.ts",
+      "target": "supabase/functions/settle/settle-sends-multiplier.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/guide/aura-multiplier-paragraph.acceptance.test.ts",
+      "target": "instances/divided-world/guide/aura-multiplier-paragraph.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/web/src/data/aura-multiplier-ledger.acceptance.test.tsx",
+      "target": "web/src/data/aura-multiplier-ledger.acceptance.test.tsx",
+      "task": "6",
+      "kind": "test"
+    }
+  ]
+}

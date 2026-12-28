@@ -17,15 +17,20 @@ export interface EventCard {
   readonly effect: EventEffect | null;
   /** The whole of it in one sentence, for a screen reader. */
   readonly sentence: string;
+  /** A debut's band drawn again: an adopted character's first post for its new player (the re-debut; the Pound design, section 9). Absent on every other card. */
+  readonly again?: true;
 }
 /**
  * The card a character's entrance draws in front of its first post (the debut band design, sections 1 and 4): the debut story,
  * no class (a debut lands on the character, with no plate), no line and no effect; for a screen reader, the old debut line.
- * Drawn from the thread's own facts (the author's `entrance`), never read from an Act, so `eventCard` never returns one.
+ * With `again` it is the re-debut's (the Pound design, section 9): the same card, which says the character re-debuts.
+ * Drawn from the thread's own facts (the author's `entrance` and `returns`), never read from an Act, so `eventCard` never returns one.
  */
-export function debutCard(name: string): EventCard {
-  return { kind: 'debut', story: 'debut', from: null, to: null, line: '', effect: null, sentence: `${name} debuts.` };
+export function debutCard(name: string, again = false): EventCard {
+  const card: EventCard = { kind: 'debut', story: 'debut', from: null, to: null, line: '', effect: null, sentence: `${name} debuts.` };
+  return again ? { ...card, again: true, sentence: `${name} re-debuts.` } : card;
 }
+
 export interface EventAct { readonly id: string; readonly kind: string; readonly payload: Readonly<Record<string, unknown>> }
 
 /** A payload field that is a string and not empty, or null. */

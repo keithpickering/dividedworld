@@ -3,7 +3,7 @@ import { Suspense, useEffect } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import type { KayfaApi } from './data/api.ts';
 import { SIGNED_OUT_DOC } from './screen-docs.ts';
-import { alertsKey, charactersKey, ESTIMATE_WAIT_MS, isNotAdminDoc, lazyScreen, loadAlerts, loadChunk, loadContact, loadLog, loadMyCharacters, loadQueue, loadSeason, loadSettings, loadTrading, loadUpdates, logKey, NOT_ADMIN_DOC, queueKey, seasonAsked, seasonKey, settingsKey, tradingKey, updatesAsked, updatesKey } from './glass-docs.ts';
+import { alertsKey, charactersKey, ESTIMATE_WAIT_MS, isNotAdminDoc, lazyScreen, loadAlerts, loadChunk, loadContact, loadLog, loadMyCharacters, loadQueue, loadSeason, loadSettings, loadTrading, loadUpdates, logKey, NOT_ADMIN_DOC, queueKey, seasonAsked, seasonKey, settingsKey, tradingKey, updatesAsked, updatesKey, withPreload } from './glass-docs.ts';
 
 const q = (s: string) => new URLSearchParams(s);
 const deferred = <T = void>() => {
@@ -122,6 +122,30 @@ describe('the loaders', () => {
     const preload = vi.fn(() => Promise.resolve('chunk'));
     expect(await loadChunk(preload)).toBeUndefined();
     expect(preload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('withPreload', () => {
+  test('lands when the chunk and the extra have, and resolves to the chunk', async () => {
+    const chunk = { default: () => null };
+    const order: string[] = [];
+    const screen = lazyScreen(() => new Promise<typeof chunk>((done) => setTimeout(() => { order.push('chunk'); done(chunk); }, 5)));
+    const more = vi.fn(() => new Promise<void>((done) => setTimeout(() => { order.push('more'); done(); }, 15)));
+    expect(await withPreload(screen, more).preload()).toBe(chunk);
+    expect(order).toEqual(['chunk', 'more']);
+    expect(more).toHaveBeenCalledTimes(1);
+  });
+
+  test('with no extra it is the screen as it was; an extra that fails does not fail the screen', async () => {
+    const chunk = { default: () => null };
+    expect(await withPreload(lazyScreen(() => Promise.resolve(chunk))).preload()).toBe(chunk);
+    expect(await withPreload(lazyScreen(() => Promise.resolve(chunk)), () => Promise.reject(new Error('offline'))).preload()).toBe(chunk);
+    expect(await withPreload(lazyScreen(() => Promise.resolve(chunk)), () => { throw new Error('threw at once'); }).preload()).toBe(chunk);
+  });
+
+  test('keeps the screen\'s own component', () => {
+    const screen = lazyScreen(() => Promise.resolve({ default: () => null }));
+    expect(withPreload(screen).Component).toBe(screen.Component);
   });
 });
 
@@ -262,6 +286,38 @@ describe('the alerts, updates, queue and log loaders', () => {
     expect(estimate).toHaveBeenCalledTimes(1);
     expect(actsById).toHaveBeenCalledWith(['a2']);
     expect(doc).toMatchObject({ estimate: { lines: expect.any(Array) }, estimateActs: [{ id: 'a2' }] });
+  });
+
+  test('the log reads the pound rows\' Acts its page does not name, and a failed read leaves the page', async () => {
+    const logPage = vi.fn(() => Promise.resolve({ acts: [{ id: 'a1' }], log: { cards: [], pound: [{ act: 'a1' }, { act: 'a2' }, { act: null }, { act: 'a2' }] } }));
+    const estimate = vi.fn(() => Promise.resolve({ lines: [] }));
+    const actsById = vi.fn((ids: readonly string[]) => Promise.resolve(ids.map((id) => ({ id }))));
+    const doc = await loadLog({ api: apiOf({ logPage, estimate, actsById }), signedIn: signed(true) }, chunk);
+    expect(actsById).toHaveBeenCalledTimes(1);
+    expect(actsById).toHaveBeenCalledWith(['a2']);
+    expect(doc).toMatchObject({ page: { acts: [{ id: 'a1' }, { id: 'a2' }] } });
+    const failed = await loadLog({ api: apiOf({ logPage, estimate, actsById: () => Promise.reject(new Error('down')) }), signedIn: signed(true) }, chunk);
+    expect(failed).toMatchObject({ page: { acts: [{ id: 'a1' }] } });
+  });
+
+  test('the log asks for no Act when the page holds every pound row\'s', async () => {
+    const logPage = vi.fn(() => Promise.resolve({ acts: [{ id: 'a1' }], log: { cards: [], pound: [{ act: 'a1' }] } }));
+    const actsById = vi.fn(() => Promise.resolve([]));
+    await loadLog({ api: apiOf({ logPage, estimate: () => Promise.resolve({ lines: [] }), actsById }), signedIn: signed(true) }, chunk);
+    expect(actsById).not.toHaveBeenCalled();
+  });
+
+  test('the conduct read names which versions\' characters are real, leaving out a veil\'s stand-in, and a failed read names none', async () => {
+    const logPage = vi.fn(() => Promise.resolve({ acts: [], log: { cards: [] } }));
+    const conductLog = vi.fn(() => Promise.resolve([{ versionAct: 'v1', thread: 't1' }, { versionAct: 'v2', thread: 't1' }, { versionAct: 'v3', thread: 't1' }]));
+    const actsById = vi.fn(() => Promise.resolve([{ id: 'v1', character: 'c1' }, { id: 'v2', character: 'anon' }, { id: 'v3', character: null }]));
+    const characters = vi.fn(() => Promise.resolve([{ id: 'c1' }, { id: 'anon', office: 'anonymous' }]));
+    const reads = { logPage, conductLog, actsById, thread: () => Promise.resolve(null), estimate: () => Promise.resolve({ lines: [] }) };
+    const doc = await loadLog({ api: apiOf({ ...reads, characters }), signedIn: signed(true) }, chunk);
+    expect(characters).toHaveBeenCalledWith(['c1', 'anon']);
+    expect(doc).toMatchObject({ conduct: { authors: ['c1'] } });
+    const failed = await loadLog({ api: apiOf({ ...reads, characters: () => Promise.reject(new Error('down')) }), signedIn: signed(true) }, chunk);
+    expect(failed).toMatchObject({ conduct: { authors: [] } });
   });
 
   test('the log reads the Acts that cut its page\'s plays, past those the page holds, and a failed read fails the page', async () => {

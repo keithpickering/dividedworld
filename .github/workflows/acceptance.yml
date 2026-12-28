@@ -71,6 +71,10 @@ jobs:
       - run: npm ci --no-audit --no-fund
       # The runner has no browser of its own; CI is the one place one is downloaded.
       - run: npx playwright install --with-deps chromium
+      # The camera's video clock (tools/hype/camera.mjs, videos: 'film') decodes its clips with ffmpeg and ffprobe, which the runner
+      # does not have. After the browser's install, whose package lists this reuses. tools/test-acceptance-red.mjs holds it before the
+      # camera's tests.
+      - run: sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Select the packs this PR brings
         env:
           BASE_REF: ${{ github.base_ref || 'main' }}
@@ -136,3 +140,9 @@ jobs:
             console.log(text);
             if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + "\n");
           ' "$RUNNER_TEMP/select.json"
+      # The camera's tests on the head (tools/hype/*.test.ts: the effects deck's Task 5, the video clock and the mouse). They
+      # open the headless shell, which only this job installs, so no other runner picks them up (#2155); a laid test that
+      # never runs on its head is not known to pass. Last, so a failure here hides none of the proofs above.
+      # tools/test-acceptance-red.mjs fails if this step is gone or comes before the install.
+      - name: The camera's tests pass on the head
+        run: node --experimental-strip-types --no-warnings=ExperimentalWarning --test "tools/hype/*.test.ts"

@@ -11,8 +11,9 @@ import { renderInWorld as renderIn, type WorldOptions } from '../../../../engine
 import { seededChance } from '../../../../engine/ui/chance.ts';
 import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
 import { LIBRARY } from './channels.ts';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { MomentEffects, momentStore, momentTime } from '../../../../engine/ui/cards/Effects.tsx';
+import { CoveredCtx } from '../../../../engine/ui/thread/cover.tsx';
 import { FoldedRow } from '../../../../engine/ui/thread/fold.tsx';
 import { usePostRow } from '../../../../engine/ui/thread/row.tsx';
 import type { Act, PlayMoment } from '../../../../engine/ui/data/api.ts';
@@ -20,8 +21,9 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { instance } from '../../index.ts';
 import { instanceUi } from '../index.ts';
 import { TuneItOutCover, TvSet } from './Cover.tsx';
+import { MOST_PX } from './row-picture.ts';
 import { useDialTurned } from './status.ts';
-import { REVEAL_MS } from './Cover.tsx';
+import { CATCH_MS, DEGAUSS_MS, REVEAL_MS, STILL_MS } from './Cover.tsx';
 
 /* The cover draws from the context's chance. By default a seeded one; a test that wants the dice to land somewhere sets `dice`. */
 let dice: () => number = seededChance('tune-it-out-test').random;
@@ -118,6 +120,48 @@ describe('a dial turned is told to the card\'s effect', () => {
     renderInWorld(<><Hears into={inMoment} /><Row klass="kb-origin-row"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} moment settling={() => {}} /></Row></>, { settings: { cardSettings: NO_CHANNELS } as never });
     fireEvent.keyDown(fine(), { key: 'ArrowRight' });
     expect(inMoment).not.toHaveBeenCalled();
+  });
+});
+
+describe('a set under another card\'s shut cover (#2396)', () => {
+  test('stands at rest: it watches no view, so it draws and sounds nothing, and dials kept on the station neither release nor reveal until it is uncovered', () => {
+    vi.useFakeTimers();
+    keep({ station: STATION, dials: STATION, channels: [], deal: [] });
+    const c = cover(), rel = release();
+    let uncover = (): void => {};
+    function Under() {
+      const [covered, setCovered] = useState(true);
+      uncover = () => setCovered(false);
+      return <CoveredCtx.Provider value={covered}><Row><TuneItOutCover plays={[play]} cover={c} post="p1" released={new Set()} release={rel} settling={() => {}} /></Row></CoveredCtx.Provider>;
+    }
+    const { container } = renderInWorld(<Under />, { settings: { cardSettings: NO_CHANNELS } as never });
+    act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
+    expect(observers).toHaveLength(0);
+    expect(rel).not.toHaveBeenCalled();
+    expect(container.querySelector('.dw-tune')).toHaveAttribute('data-phase', 'tuning');
+    act(() => uncover());
+    expect(observers.length).toBeGreaterThan(0);
+    expect(rel).toHaveBeenCalledTimes(1);
+    act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
+    expect(c.open).toHaveBeenCalled();
+  });
+
+  test('a channel its dials were left on keeps its station: the segment does not run out under a cover', () => {
+    vi.useFakeTimers();
+    dice = () => 0.9;
+    const AT = { x: 0.2, y: 0.8 };
+    keep({ station: STATION, dials: AT, channels: [AT], deal: ['d'] });
+    const set = (covered: boolean) => <CoveredCtx.Provider value={covered}><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} /></CoveredCtx.Provider>;
+    let uncover = (): void => {};
+    function Under() { const [covered, setCovered] = useState(true); uncover = () => setCovered(false); return set(covered); }
+    renderInWorld(<Under />, { settings: { cardSettings: { 'tuneItOut.channels': 1, 'tuneItOut.segmentMs': 5000 } } as never });
+    act(() => { vi.advanceTimersByTime(5100); });
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(kept()!.channels[0]).toEqual(AT);
+    act(() => uncover());
+    act(() => { vi.advanceTimersByTime(5100); });
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(kept()!.channels[0], 'and it runs out once the set is the one the reader is at').not.toEqual(AT);
   });
 });
 
@@ -713,6 +757,129 @@ describe('the frame loop', () => {
       const calls = drawn(container)!.mock.calls.filter((c) => c[0] === v);
       expect(calls.length).toBeGreaterThan(0);
       expect(calls[0]).toHaveLength(9);
+    });
+  });
+
+  describe('the post on its station, as it is (#2396)', () => {
+    /* What each canvas was drawn with: a stand-in context for each element, since jsdom draws nothing. */
+    const draws = new Map<Element, ReturnType<typeof vi.fn>>();
+    beforeEach(() => {
+      draws.clear();
+      HTMLCanvasElement.prototype.getContext = vi.fn(function (this: HTMLCanvasElement) {
+        const drawImage = draws.get(this) ?? vi.fn();
+        draws.set(this, drawImage);
+        return { drawImage, clearRect() {}, createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), putImageData() {}, fillRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, ellipse() {}, fillStyle: '' };
+      }) as never;
+    });
+    /** A post whose effect is drawn on a canvas, under a set with a drawn channel's station at (0.2, 0.8). */
+    const inked = (dials: { x: number; y: number }) => {
+      keep({ station: STATION, dials, channels: [{ x: 0.2, y: 0.8 }], deal: ['d'] });
+      const view = renderInWorld(
+        <div className="kb-act-grid" data-kb-post-row=""><canvas data-ink="" width={300} height={200} /><div className="kb-row-cover"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} /></div></div>,
+        { settings: { cardSettings: { 'tuneItOut.channels': 1 } } as never },
+      );
+      const ink = view.container.querySelector<HTMLCanvasElement>('[data-kb-post-row] > [data-ink]')!;
+      const twins = () => [...view.container.querySelectorAll<HTMLCanvasElement>('[data-dw-pic] [data-ink]')];
+      const copied = () => twins().map((t) => (draws.get(t)?.mock.calls ?? []).filter((c) => c[0] === ink).length);
+      return { ...view, ink, twins, copied };
+    };
+
+    test('an effect drawn on a canvas is in both of the picture\'s copies, and is copied again at each frame', () => {
+      const { copied } = inked({ x: 0.58, y: 0.1 });
+      near(true);
+      frame(1000);
+      const once = copied();
+      expect(once, 'the canvas is drawn in each copy').toHaveLength(2);
+      expect(Math.min(...once)).toBeGreaterThan(0);
+      frame(1016);
+      expect(copied()[0]!).toBeGreaterThan(once[0]!);
+    });
+
+    test('is copied only while the station shows: not under full snow, nor while another channel is on', () => {
+      const snowed = inked({ x: 1, y: 0.1 });
+      near(true);
+      frame(1000);
+      frame(1016);
+      expect(snowed.twins()).toHaveLength(2);
+      expect(snowed.copied()).toEqual([0, 0]);
+      cleanup();
+      observers.length = 0;
+      queue.length = 0;
+      const other = inked({ x: 0.2, y: 0.8 });
+      near(true);
+      frame(1000);
+      frame(1016);
+      expect(other.twins()).toHaveLength(2);
+      expect(other.copied()).toEqual([0, 0]);
+    });
+
+    test('what the row gains after the set came up is in the picture', () => {
+      const { container } = inked({ x: 0.58, y: 0.1 });
+      near(true);
+      frame(1000);
+      const late = document.createElement('p');
+      late.textContent = 'an effect that loaded late';
+      container.querySelector('[data-kb-post-row]')!.append(late);
+      frame(1016);
+      expect(within(container.querySelector<HTMLElement>('[data-dw-pic]')!).getAllByText('an effect that loaded late')).toHaveLength(2);
+    });
+
+    test('goes on through the lock\'s wobble, so what moves under the set is not a stale picture when it fades, and stops at the fade', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const { container, copied } = inked({ x: 0.6, y: 0.4 });
+      near(true);
+      act(() => { vi.advanceTimersByTime(CATCH_MS + 10); });
+      expect(container.querySelector('.dw-tune')).toHaveAttribute('data-phase', 'degauss');
+      const at = copied()[0]!;
+      frame(2000);
+      expect(copied()[0]!).toBeGreaterThan(at);
+      act(() => { vi.advanceTimersByTime(DEGAUSS_MS); });
+      expect(container.querySelector('.dw-tune')).toHaveAttribute('data-phase', 'fade');
+      expect(queue, 'the row itself is what the fade shows, so nothing is copied').toHaveLength(0);
+      expect(container.querySelector<HTMLElement>('.dw-tune-roll')!.scrollTop, 'and the picture is not left rolled').toBe(0);
+    });
+
+    test('is given the row\'s own size, and lets go of the row and of what measures it when the post is far', () => {
+      const letGo = vi.fn();
+      vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() { letGo(); } });
+      const { container, twins } = inked({ x: 0.58, y: 0.1 });
+      near(true);
+      const set = container.querySelector<HTMLElement>('.dw-tune')!;
+      expect([set.style.getPropertyValue('--dw-tune-w'), set.style.getPropertyValue('--dw-tune-h')]).toEqual(['600px', '300px']);
+      expect(twins()).toHaveLength(2);
+      const before = letGo.mock.calls.length;
+      near(false);
+      expect(twins()).toHaveLength(0);
+      expect(letGo.mock.calls.length - before, 'the row\'s and the screen\'s').toBeGreaterThanOrEqual(2);
+    });
+
+    test('under reduced motion every effect is in the still picture at once, however many there are', () => {
+      document.documentElement.setAttribute('data-kb-motion', 'reduce');
+      const side = Math.ceil(Math.sqrt(MOST_PX));
+      const { ink, container } = inked({ x: 0.58, y: 0.1 });
+      ink.width = side; ink.height = side;
+      const second = document.createElement('canvas');
+      second.setAttribute('data-second', '');
+      ink.after(second);
+      near(true);
+      const twin = container.querySelector('[data-dw-pic] [data-second]')!;
+      expect((draws.get(twin)?.mock.calls ?? []).some((c) => c[0] === second)).toBe(true);
+    });
+
+    test('under reduced motion the still picture has the effect too, with no frame loop, and catches up with an effect that draws late', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+      document.documentElement.setAttribute('data-kb-motion', 'reduce');
+      const { copied } = inked({ x: 0.58, y: 0.1 });
+      near(true);
+      expect(queue).toHaveLength(0);
+      const once = copied();
+      expect(once).toHaveLength(2);
+      expect(Math.min(...once)).toBeGreaterThan(0);
+      act(() => { vi.advanceTimersByTime(STILL_MS + 1); });
+      expect(copied()[0]!).toBeGreaterThan(once[0]!);
+      near(false);
+      act(() => { vi.advanceTimersByTime(STILL_MS * 4); });
+      expect(vi.getTimerCount(), 'a post that is far copies nothing').toBe(0);
     });
   });
 

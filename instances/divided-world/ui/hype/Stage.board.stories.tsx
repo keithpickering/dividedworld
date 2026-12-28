@@ -16,7 +16,7 @@
  * The page is drawn inside the camera (Camera.tsx), plain at rest and turned in space when a shot turns it, with the commentary's nodes over it (Nodes.tsx; none until a shot hangs one).
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
 import { applyAppearance } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
@@ -25,6 +25,7 @@ import { LoadedIndex, LoadedProfile, LoadedThread } from '../../../../engine/ui/
 import type { World } from '../../../../engine/ui/story.tsx';
 import { packStroke } from '../../cards/whoops/points.ts';
 import { BRUSH_PX, brushOf } from '../../cards/whoops/scrub.ts';
+import { takeHouseOff } from '../deck/house-off.ts';
 import { Camera, levelBoard, turnBoard } from './Camera.tsx';
 import { Nodes, nodes } from './Nodes.tsx';
 import { playbook, type Playbook } from './stage-play.ts';
@@ -76,10 +77,13 @@ function Staged() {
     return () => { live = false; };
   }, []);
   /*
+   * In the app the skin's sheet is the only theme. A story's page carries the house theme in its own bundle (.storybook/preview.tsx imports it), so it
+   * comes off as the stage mounts, before anything is painted (../deck/house-off.ts): a skin showed the house's coin and buttons wherever it sets none of its own.
+   */
+  useLayoutEffect(() => takeHouseOff(document), []);
+  /*
    * The skin goes on the page as the app puts a player's on (the app's own shell does this; a story has no shell), and then its sheet is
-   * moved to the end of the head. A story's page carries the house theme in its own bundle (.storybook/preview.tsx imports it), which
-   * lands after the theme's link, so the house theme won every token the two share: a skin showed its own extras over the house's
-   * colors (Fan Site's film strip on the house's dark gray, where its page is blue). In the app the skin's sheet is the only theme.
+   * moved to the end of the head, so nothing bundled with the stories comes after it.
    */
   useEffect(() => {
     if (!ready) return;

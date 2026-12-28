@@ -1452,6 +1452,30 @@ describe('the moves the board starts are told to the listeners', () => {
     view.unmount();
     expect(vi.getTimerCount()).toBe(0);
   });
+  test('a navigate is told clicked only when it asks; Back, Forward and a Refresh never are', () => {
+    vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+    vi.spyOn(window.history, 'forward').mockImplementation(() => undefined);
+    render(<RouterProvider><Probe /><Link to="/linked">Linked</Link></RouterProvider>);
+    act(() => navigateTo('/a', { clicked: true }));
+    act(() => navigateTo('/b'));
+    fireEvent.click(screen.getByText('Linked'));
+    act(() => moves.back());
+    popTo('/one');
+    act(() => moves.forward());
+    popTo('/two');
+    act(() => moves.reload());
+    expect(told.map((t) => [t.by, t.clicked])).toEqual([['navigate', true], ['navigate', false], ['navigate', false], ['back', false], ['forward', false], ['reload', false]]);
+  });
+  test('a clicked navigate a guard holds is still clicked when proceed makes it', () => {
+    let proceed: () => void = () => undefined;
+    const guard: NavigationGuard = (p) => { proceed = p; return true; };
+    render(<RouterProvider><Probe /><Guarded guard={guard} /></RouterProvider>);
+    act(() => navigateTo('/held', { clicked: true }));
+    expect(told).toEqual([]);
+    act(() => proceed());
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ to: '/held', clicked: true });
+  });
   test('a back() followed by a second back() before the first popstate tells each once', () => {
     vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
     render(<RouterProvider><Probe /></RouterProvider>);

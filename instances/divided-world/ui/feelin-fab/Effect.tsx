@@ -71,7 +71,7 @@ import { bandFor, type Band } from '../../../../engine/ui/shine/band.ts';
 import { makeFoil, type Foil, type FoilPattern } from '../../../../engine/ui/shine/foil.ts';
 import { adoptFoil, isTransferred, offscreenFoils, type FoilHandle } from '../../../../engine/ui/shine/foilClient.ts';
 import type { FoilSpec } from '../../../../engine/ui/shine/foilProtocol.ts';
-import { bodyBox, bodyOf, markBrightInk, paintScale, paintShare, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { bodyBox, bodyOf, markBrightInk, paintScale, paintShare, placeLayer, sameBox, unturned, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { type Light } from '../../../../engine/ui/shine/light.ts';
 import { register, unregister, wake, type Span } from '../../../../engine/ui/shine/loop.ts';
 import { GroundLayer } from '../../../../engine/ui/cards/ground.tsx';
@@ -225,7 +225,8 @@ export function FeelinFabEffect({ post, plays, redrawn, children }: EffectProps)
       box = { w: placed.w, h: placed.h };
       placeLayer(cv, placed);
       /* The body is drawn at the share of the density that costs what the words' own box did (engine/ui/cards/body.ts `paintScale`). */
-      const own = el.getBoundingClientRect();
+      /* Read with the row laid flat: a post opened from a fold is measured while the fold swings its row, when its box as drawn is a sliver (#2438). */
+      const own = unturned(el, () => el.getBoundingClientRect());
       const scale = paintScale(own.width * own.height, box.w * box.h);
       /* And redrawn at the share of the rate that changes as much screen a second as the words' box did (`paintShare`). */
       const share = paintShare(own.width * own.height, box.w * box.h);

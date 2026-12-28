@@ -9,8 +9,8 @@
  * The persona's voice is allowed here and only because the guide is committed to the repository and approved by the owner in review
  * (CLAUDE.md, "The fiction may lie; the log never does"); it is out of character and says nothing untrue.
  *
- * Signed out the board is hidden, and so is the guide, as the Updates page is (the design's section 1): the sign-in prompt stands in its
- * place. It makes no request of its own but the session's.
+ * It is open to a signed-out visitor, though the board is hidden from one (#2731): its words, the instance's lists, the settings and the machine's slots are
+ * public, and nothing here is read from an account.
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motionReduced } from '../appearance.ts';
@@ -18,14 +18,12 @@ import { useKayfa } from '../context.tsx';
 import { GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Pane } from '../glass/Pane.tsx';
-import { SignInPrompt, useSignedIn } from '../mini.tsx';
 import { Link, useLocation } from '../router.tsx';
 import { Classes, CardDoor, Letter, ReactionGrid } from './markers.tsx';
 import { parse, sectionsOf, settingText, type MarkerName } from './markdown.ts';
 import { Blocks, DASH, type Fill } from './render.tsx';
 import './guide.css';
 import { CalmRegion } from '../glass/Calm.tsx';
-import { PageTitle } from '../title.ts';
 
 export function Guide() {
   const { ui, settings } = useKayfa();
@@ -43,6 +41,7 @@ export function Guide() {
     settings,
     path,
     icon: (name) => ui.proseIcons?.[name],
+    aside: (name) => (ui.guide.asides !== undefined && Object.hasOwn(ui.guide.asides, name) ? ui.guide.asides[name] : undefined),
     marker: (name: string): ReactNode => {
       switch (name as MarkerName) {
         case 'letter': return <Letter fill={fill} />;
@@ -146,13 +145,4 @@ export function Guide() {
       </div>
     </div>
   );
-}
-
-/** The guide at /guide. */
-export function GuideScreen() {
-  const { api } = useKayfa();
-  const signedIn = useSignedIn(api);
-  if (signedIn === false) return <div className="kb-guide"><CalmRegion className="kb-guide-empty"><PageTitle page="Strategy Guide" /><SignInPrompt /></CalmRegion></div>;
-  if (signedIn === null) return <div className="kb-guide" aria-busy="true" />;
-  return <Guide />;
 }

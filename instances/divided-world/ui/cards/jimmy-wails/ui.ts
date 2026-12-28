@@ -4,6 +4,8 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { jimmyWails } from '../../../cards/jimmy-wails.ts';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 import jimmyWailsCanvas from './art.webp?url';
+import jimmyWailsCanvas324 from './art-324.webp?url';
+import jimmyWailsCanvas648 from './art-648.webp?url';
 import jimmyWailsMark from './mark.svg?url';
 import jimmyWailsArt from './art.json';
 import { spanWords } from '../words.ts';
@@ -19,7 +21,7 @@ const giftOverhead = (settings: Settings) => (settings.economy as Readonly<Recor
 export const ui: CardUi = {
   key: 'jimmy-wails',
   Effect: JimmyWailsEffect,
-  art: { color: '#2ee6ff', ink: '#03141a', canvas: jimmyWailsCanvas, mark: jimmyWailsMark, credit: jimmyWailsArt.credit, tagline: 'Put your sob story on a banner.' },
+  art: { color: '#2ee6ff', ink: '#03141a', canvas: jimmyWailsCanvas, canvasSet: [{ src: jimmyWailsCanvas324, width: 324 }, { src: jimmyWailsCanvas648, width: 648 }], mark: jimmyWailsMark, credit: jimmyWailsArt.credit, tagline: 'Put your sob story on a banner.' },
   summary: (settings: Settings) => `Puts a sob story on a donation banner under a post. Anyone can send its author Aura; ${fractionWords(Number(giftOverhead(settings)) / 100)} goes to overhead.`,
   status: 'A drive on this post',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

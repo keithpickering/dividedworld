@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PRICES, price } from './prices.ts';
 
 test('each provider\'s table says when it was verified', () => {
-  assert.equal(PRICES.anthropic.verifiedOn, '2026-10-31');
+  assert.equal(PRICES.anthropic.verifiedOn, '2026-12-21');
   assert.match(PRICES.completions.verifiedOn, /^\d{4}-\d{2}-\d{2}$/);
 });
 
@@ -15,6 +15,16 @@ test('a standard call is priced per million tokens from the usage block; microdo
   assert.equal(price('anthropic', 'claude-haiku-5-5', { inputTokens: 1000, outputTokens: 500, serviceTier: 'standard' }), 100 + 250);
   assert.equal(price('anthropic', 'claude-sonnet-5-5', { inputTokens: 3, serviceTier: 'standard' }), 6);
   assert.equal(price('anthropic', 'claude-haiku-5-5', { inputTokens: 1, serviceTier: 'standard' }), 1, 'a fraction of a microdollar rounds up, never down to a free call');
+});
+
+test('Opus 5.6 and Sonnet 5.6 are priced on every kind of token, and the 5.5 models still are', () => {
+  const each = { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 1_000_000, cacheWrite5mTokens: 1_000_000, cacheWrite1hTokens: 1_000_000 };
+  for (const model of ['claude-opus-5-6', 'claude-opus-5-5']) {
+    assert.equal(price('anthropic', model, { ...each, serviceTier: 'standard' }), 4_000_000 + 20_000_000 + 200_000 + 5_000_000 + 8_000_000, model);
+  }
+  for (const model of ['claude-sonnet-5-6', 'claude-sonnet-5-5']) {
+    assert.equal(price('anthropic', model, { ...each, serviceTier: 'standard' }), 2_000_000 + 10_000_000 + 100_000 + 2_500_000 + 4_000_000, model);
+  }
 });
 
 test('the batch tier is half of standard', () => {

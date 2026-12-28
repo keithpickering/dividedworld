@@ -1,0 +1,5 @@
+{"family":"pins","views":["front","three-quarter-left","three-quarter-right"],"default":"front","params":{"shape":"rounded-rect","size":[1.1,0.86],"corner":0.24,"color":"#d8000c","dome":0.11,"layers":[
+{"name":"hello","type":"text","text":"HELLO","font":"Anton-Regular","box":[0,0.46,1.62,0.42],"color":"#ffffff","glow":1.8,"stretch":1.45,"tracking":1.08,"level":1},
+{"name":"my-name-is","type":"text","text":"my name is","font":"BarlowCondensed-ExtraBold","box":[0,0.115,1.78,0.27],"color":"#ffffff","glow":1.8,"stretch":1.35,"bold":0.01,"level":1},
+{"name":"field","type":"shape","glow":0.8,"smooth":false,"color":"#f4f2ec","points":[[-0.99,-0.06],[0.99,-0.06],[0.99,-0.62],[0.95,-0.66],[-0.95,-0.66],[-0.99,-0.62]],"wire":0.022},
+{"name":"redaction","type":"scribble","box":[0,-0.36,1.7,0.44],"passes":10,"width":0.09,"color":"#0a0a0c","ink":"plastic-matte","level":2}]}}

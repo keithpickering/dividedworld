@@ -1,0 +1,7 @@
+{
+  "plan": "docs/plans/2026-12-19-hud-narrow-plan.md",
+  "boundary": { "1": ["engine/ui/frame/frame.css"] },
+  "files": [
+    { "source": "files/e2e/hud-narrow.acceptance.spec.ts", "target": "e2e/hud-narrow.acceptance.spec.ts", "task": "1", "kind": "test" }
+  ]
+}

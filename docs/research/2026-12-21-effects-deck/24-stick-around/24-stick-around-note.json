@@ -1,0 +1,140 @@
+{
+ "slips": [
+  11.5,
+  37.6,
+  17.8
+ ],
+ "id": "24-stick-around",
+ "seed": "24-stick-around",
+ "frames": 1136,
+ "fps": 60,
+ "length": 18.933333333333334,
+ "peak": 0.5906,
+ "wall": 257.4,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the post before the card",
+   "t": 0.35,
+   "file": ".runs/deck/stills/24-stick-around-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the play form",
+   "t": 3.65,
+   "file": ".runs/deck/stills/24-stick-around-2.png"
+  },
+  {
+   "n": 3,
+   "label": "the card lands",
+   "t": 5.05,
+   "file": ".runs/deck/stills/24-stick-around-3.png"
+  },
+  {
+   "n": 4,
+   "label": "the takeover",
+   "t": 11,
+   "file": ".runs/deck/stills/24-stick-around-4.png"
+  },
+  {
+   "n": 5,
+   "label": "the bar has slipped back",
+   "t": 15.117,
+   "file": ".runs/deck/stills/24-stick-around-5.png"
+  },
+  {
+   "n": 6,
+   "label": "broke free: back in the thread",
+   "t": 18.933,
+   "file": ".runs/deck/stills/24-stick-around-6.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the play form offers no sentence to pick (only the message)",
+   "ok": true,
+   "t": 3.35
+  },
+  {
+   "label": "the landing is over",
+   "ok": true,
+   "t": 5.45
+  },
+  {
+   "label": "the label has had its hold and gone",
+   "ok": true,
+   "t": 8.15
+  },
+  {
+   "label": "the reader is not yet held: the post is in its thread",
+   "ok": true,
+   "t": 8.15
+  },
+  {
+   "label": "the reader is pulled into the takeover",
+   "ok": true,
+   "t": 10.1
+  },
+  {
+   "label": "the view shows the post and the caster's sentence",
+   "ok": true,
+   "t": 11
+  },
+  {
+   "label": "haul 1 filled the bar to 36% and did not free the reader",
+   "ok": true,
+   "t": 12.333
+  },
+  {
+   "label": "the bar slipped back between hauls (36% to 25%), the reader still held",
+   "ok": true,
+   "t": 12.767
+  },
+  {
+   "label": "haul 2 filled the bar to 69% and did not free the reader",
+   "ok": true,
+   "t": 13.733
+  },
+  {
+   "label": "the bar slipped back between hauls (69% to 31%), the reader still held",
+   "ok": true,
+   "t": 15.117
+  },
+  {
+   "label": "haul 3 filled the bar to 77% and did not free the reader",
+   "ok": true,
+   "t": 16.083
+  },
+  {
+   "label": "the bar slipped back between hauls (77% to 60%), the reader still held",
+   "ok": true,
+   "t": 16.75
+  },
+  {
+   "label": "one slip lost a good part of the bar (38%)",
+   "ok": true,
+   "t": 17.533
+  },
+  {
+   "label": "the last haul was the hardest (41, 45, 48, 87% a second) and the reader is free",
+   "ok": true,
+   "t": 17.533
+  },
+  {
+   "label": "the reader is back in the thread, the post no longer holding them",
+   "ok": true,
+   "t": 18.033
+  },
+  {
+   "label": "the post they were held on is in view, its words readable",
+   "ok": true,
+   "t": 18.033
+  },
+  {
+   "label": "the take has sound (peak 0.591)",
+   "ok": true,
+   "t": 18.933
+  }
+ ],
+ "errors": []
+}

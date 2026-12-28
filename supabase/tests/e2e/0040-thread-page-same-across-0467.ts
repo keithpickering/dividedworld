@@ -22,7 +22,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { databaseBefore } from './psql-db.ts';
+import { databaseBefore, insideOne } from './psql-db.ts';
 import { makeShapes } from './cold-shapes.ts';
 
 const root = path.resolve(import.meta.dirname, '../../..');
@@ -205,19 +205,23 @@ test('thread_page answers the same document after 0467 as before it, for the pla
       begin
         if v like 'ERROR %' or v = 'NULL' then return to_jsonb(v); end if;
         d := pg_temp.no_sprite(v::jsonb);
-        -- entrance and entered on each of the people are 0491's (the debut band plan, Task 1), and this file runs the migrations after 0467 too; the comparison is of what 0467 promised, so the two keys 0489 added are left out of both sides.
+        -- entrance and entered on each of the people are 0491's (the debut band plan, Task 1), and this file runs the migrations after 0467 too; the comparison is of what 0467 promised, so the two keys 0489 added are left out of both sides. placements (0555) and returns and returning (0590) are later parts too.
         if jsonb_typeof(d -> 'people') = 'array' then
-          d := jsonb_set(d, array['people'], (select coalesce(jsonb_agg(e - 'entrance' - 'entered'), '[]'::jsonb) from jsonb_array_elements(d -> 'people') e));
+          d := jsonb_set(d, array['people'], (select coalesce(jsonb_agg(e - 'entrance' - 'entered' - 'placements' - 'returns' - 'returning'), '[]'::jsonb) from jsonb_array_elements(d -> 'people') e));
         end if;
         -- moves is 0493's (the move band plan, Task 1): moves_now of the page's moves, and of the moves its ends and keeps are of. This file runs the migrations after 0467 too; the comparison is of what 0467 promised, so the key 0493 added is left out of both sides.
         d := d - 'moves';
+        -- picture and standIn on each rewind are 0510's (the time machine moments plan, Task 1): the comparison is of what 0467 promised, so those two keys are left out of both sides.
+        if jsonb_typeof(d -> 'rewinds') = 'array' then
+          d := jsonb_set(d, array['rewinds'], (select coalesce(jsonb_agg(e - 'picture' - 'standIn' order by ord), '[]'::jsonb) from jsonb_array_elements(d -> 'rewinds') with ordinality x(e, ord)));
+        end if;
         foreach k in array array['tallies', 'mine', 'faces', 'states', 'releases'] loop
           d := jsonb_set(d, array[k], coalesce((select jsonb_agg(e order by e::text) from jsonb_array_elements(d -> k) e), '[]'::jsonb));
         end loop;
         return d;
       end $f$;
       ${record('b')}
-      ${old.remaining.join('\n')}
+      ${insideOne(old.remaining)}
       ${record('a')}
       select 'SAME|' || count(*) filter (where tests.tp_norm(current_setting('tp.b' || g)) = tests.tp_norm(current_setting('tp.a' || g))) || '|' || count(*) from generate_series(0, ${cases.length - 1}) g;
       select 'DIFF|' || g || '|' || coalesce((select string_agg(k, ',' order by k) from (select k from jsonb_object_keys(case when jsonb_typeof(tests.tp_norm(current_setting('tp.b' || g))) = 'object' then tests.tp_norm(current_setting('tp.b' || g)) else '{}' end) k

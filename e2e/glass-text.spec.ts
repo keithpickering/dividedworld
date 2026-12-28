@@ -341,7 +341,7 @@ for (const [label, viewport, want, layout] of [['the Main layout, 1440 wide', { 
 /*
  * The HUD's geometry is main's (read at 82599ef, at 1440 and 390): no word moves, the glass keeps its
  * height and no box takes a tap from the controls beside it. A box sized by its words is measured a pixel
- * or two apart by two Chromiums' text metrics (CI's clock is 132px wide where a local one is 134), so
+ * or two apart by two Chromiums' text metrics (CI's clock was 132px wide where a local one was 134), so
  * each box is held within HUD_SLACK of main's, the board comparer's size tolerance, and the height exactly.
  */
 const HUD_SLACK = 4;
@@ -362,8 +362,8 @@ test.describe('the HUD keeps its geometry', () => {
   test('at 1440', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, { name: 'HUD', path: '/b/general' });
-    /* The clock stands over Menu's leaning edge, 26px right and 13px down of where it stood before the right side's restyle (PR #951; engine/ui/frame/frame.css: `--kb-hud-row-width` sets its left, `--kb-hud-clock-top` its top). */
-    nearly(await read(page), { height: 212, avatar: [59, 72, 84, 84], select: [256, 129, 151, 52], aura: [500, 10, 452, 29], orbs: [500, 47, 452, 113], clock: [1006, 72, 134, 34] });
+    /* The clock stands over Menu's leaning edge, 22px right and 9px down of where it stood before the right side's restyle (PR #951; engine/ui/frame/frame.css: `--kb-hud-row-width` sets its left, `--kb-hud-clock-top` its top). Its words are 120px wide and 30px tall where they were 134 and 34: they are drawn at most at the size that holds the longest time on one line (`.kb-hud-clock`, issue #2492). */
+    nearly(await read(page), { height: 212, avatar: [59, 72, 84, 84], select: [256, 129, 151, 52], aura: [500, 10, 452, 29], orbs: [500, 47, 452, 113], clock: [1002, 68, 120, 30] });
   });
   test('at 390', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -371,7 +371,8 @@ test.describe('the HUD keeps its geometry', () => {
     const g = await read(page);
     /* The picker is 104px wide where main's was 96: the bar's column gap is the `xs` step (8px) where main's was 10px. The mapping gives `s` for 10 (it covers 10 to 13), but `s` starves the longest mask name in the picker (e2e/onboarding-polish.spec.ts), so the layout takes the next step down, `xs`, as the plan's "fix the layout with a step" allows (docs/plans/2026-12-03-glass-language-design.md section 10). */
     /* The phone's HUD takes the desk's tab (docs/plans/2026-12-12-phone-hud-tab-plan.md, Task 1): the orbs stand in the tab's row, the first, centered over the window, and the controls one row lower. */
-    nearly({ height: g.height, avatar: g.avatar, select: g.select, orbs: g.orbs }, { height: 124, avatar: [16, 60, 44, 44], select: [68, 69, 104, 48], orbs: [32, 8, 327, 30] });
+    /* The picker is 114px wide where it was 98 (the bell and Menu are 48px, so the cluster is 184px where it was 200, issue #2043). It was 98px where it was 104: the bell, Menu and the hand are one cluster as wide as its widest state, here the default one, 200px where the three stood in 194 (the bell is Menu's width, 60px where it was 52), and the picker takes the rest of the row (issue #2018 and the owner's answers on it, the second of which took the armed hand's cap to 8rem; e2e/phone-hud-buttons.spec.ts holds the cluster). */
+    nearly({ height: g.height, avatar: g.avatar, select: g.select, orbs: g.orbs }, { height: 124, avatar: [16, 60, 44, 44], select: [68, 69, 114, 48], orbs: [32, 8, 327, 30] });
   });
   for (const [label, viewport] of SIZES) {
     test(`no box takes the taps of the Menu control, the Hand or the picker's kinds, at ${label}`, async ({ page }) => {
@@ -385,7 +386,9 @@ test.describe('the HUD keeps its geometry', () => {
       expect(await tapped('.kb-hud-menu'), 'Menu').toBe(true);
       expect(await tapped('.kb-hud-hand'), 'Hand').toBe(true);
       await open(page, OVERLAYS.find((o) => o.name.startsWith('The React picker'))!);
+      /* A picker capped to its room scrolls its kinds: each is read where it is scrolled into view. */
       const kinds = await page.locator('.kb-picker-kind').evaluateAll((els) => els.map((el) => {
+        el.scrollIntoView({ block: 'nearest' });
         const b = el.getBoundingClientRect();
         const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
         return hit !== null && el.contains(hit);

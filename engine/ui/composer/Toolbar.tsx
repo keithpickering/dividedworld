@@ -1,7 +1,7 @@
 /**
  * The formatting toolbar: one stop on the Tab order, with the arrow keys, Home and End moving along
  * it (the toolbar pattern), each button a real button with a name. Pressing one hands the tool to
- * the box, which wraps the selection.
+ * the box, which wraps the selection. They change the words in the box and load nothing, so none clicks (`press="quiet"`).
  */
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Tool } from './text.ts';
@@ -59,6 +59,7 @@ export function Toolbar({ onTool, onQuote, onSomeone }: ToolbarProps) {
         <BoardButton
           key={e.tool}
           type="button"
+          press="quiet"
           className="kb-toolbar-button"
           size="small"
           aria-label={e.name}

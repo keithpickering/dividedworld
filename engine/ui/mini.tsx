@@ -14,12 +14,13 @@ import { useKayfa, useKayfaIfAny } from './context.tsx';
 import { usePictureLoading } from './pictures.ts';
 import './mini.css';
 
-/** A character's square avatar, or its initial where it has none. Decoration: the name beside it says who. */
-export function Mini({ character, name }: { readonly character: Character | undefined; readonly name: string }) {
+/** A character's square avatar, or its initial where it has none. Decoration: the name beside it says who. `src` is the picture where a read gave it with the row and no character (null for none). */
+export function Mini({ character, name, src }: { readonly character: Character | undefined; readonly name: string; readonly src?: string | null }) {
   const loading = usePictureLoading();
+  const picture = src === undefined ? character?.avatarSquare : src;
   return (
     <span className="kb-mini" aria-hidden="true">
-      {character?.avatarSquare ? <img src={character.avatarSquare} alt="" loading={loading} /> : <span className="kb-mini-none">{name.slice(0, 1)}</span>}
+      {picture ? <img src={picture} alt="" loading={loading} /> : <span className="kb-mini-none">{name.slice(0, 1)}</span>}
     </span>
   );
 }

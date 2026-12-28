@@ -4,13 +4,13 @@
  * draws the words alone and says nothing.
  */
 import { useEffect, useState } from 'react';
-import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, CardView, EffectProps, RowCover } from '../../../../engine/ui/cards/types.ts';
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
-import { useCovered } from '../../../../engine/ui/thread/cover.tsx';
+import { ShutCardsCtx, useCovered } from '../../../../engine/ui/thread/cover.tsx';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { __stopConfetti } from '../confetti/canvas.ts';
 import { __resetPointer } from './Curtain.tsx';
@@ -130,22 +130,45 @@ describe('with the engine\'s cover (a post in a thread)', () => {
     expect(moment.followed).not.toHaveBeenCalled();
   });
 
-  test('follows the cue once when the curtain opens (fewer shut of the same total), and not on a total that changes, a curtain shut again, or a moment', () => {
-    const { followed, rerender, props } = mount({ cover: rowCover(3, 3) });
-    const to = (shut: number, total: number) => rerender(<div data-kb-content-area=""><ItsCurtainsEffect {...props} cover={rowCover(shut, total)} /></div>);
+  test('follows the cue once when the curtain opens (fewer of its own shut, of the same total), and not on a total that changes, a curtain shut again, or a moment', () => {
+    const row = (props: EffectProps, own: number, shut: number, total: number) => (
+      <ShutCardsCtx.Provider value={Array<string>(own).fill('its-curtains')}>
+        <div data-kb-content-area=""><ItsCurtainsEffect {...props} cover={rowCover(shut, total)} /></div>
+      </ShutCardsCtx.Provider>
+    );
+    const { followed, props, ...first } = mount();
+    first.unmount();
+    const { rerender } = render(row(props, 3, 3, 3));
     expect(followed).not.toHaveBeenCalled();
-    to(2, 2);
+    rerender(row(props, 2, 2, 2));
     expect(followed, 'a play going is no gesture').not.toHaveBeenCalled();
-    to(2, 2);
+    rerender(row(props, 2, 2, 2));
     expect(followed).not.toHaveBeenCalled();
-    to(1, 2);
+    rerender(row(props, 1, 1, 2));
     expect(followed).toHaveBeenCalledTimes(1);
-    to(2, 2);
-    to(0, 2);
+    rerender(row(props, 2, 2, 2));
+    rerender(row(props, 0, 0, 2));
     expect(followed).toHaveBeenCalledTimes(1);
-    const inMoment = mount({ cover: rowCover(1, 1), moment: { at: 0 } });
-    inMoment.rerender(<div data-kb-content-area=""><ItsCurtainsEffect {...inMoment.props} cover={rowCover(0, 1)} /></div>);
+    const inMoment = mount({ moment: { at: 0 } });
+    inMoment.unmount();
+    const moment = render(row(inMoment.props, 1, 1, 1));
+    moment.rerender(row(inMoment.props, 0, 0, 1));
     expect(inMoment.followed).not.toHaveBeenCalled();
+  });
+
+  test('another card\'s cover opening over the curtain is not the curtain opening: its cue is still to follow (#2410)', () => {
+    const row = (props: EffectProps, cards: readonly string[]) => (
+      <ShutCardsCtx.Provider value={cards}>
+        <div data-kb-content-area=""><ItsCurtainsEffect {...props} cover={rowCover(cards.length, 2)} /></div>
+      </ShutCardsCtx.Provider>
+    );
+    const { followed, props, ...first } = mount();
+    first.unmount();
+    const { rerender } = render(row(props, ['tune-it-out', 'its-curtains']));
+    rerender(row(props, ['its-curtains']));
+    expect(followed, 'the set over it went').not.toHaveBeenCalled();
+    rerender(row(props, []));
+    expect(followed).toHaveBeenCalledTimes(1);
   });
 
   test('clears the Lens\'s view when it goes', () => {

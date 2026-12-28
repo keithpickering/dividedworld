@@ -42,3 +42,17 @@ describe('readLines skips what a note says', () => {
     expect(words(withNotes)).toEqual(words(PLAIN));
   });
 });
+
+test('the lines of a post in a row a fold is turning are read with the row laid flat (#2437)', () => {
+  const root = layout('<p>one</p><p>two</p>');
+  document.body.setAttribute('data-kb-post-row', '');
+  document.body.style.transform = 'rotateX(-86deg)';
+  const flat = (Range.prototype as unknown as { getClientRects: (this: Range) => { top: number; bottom: number }[] }).getClientRects;
+  (Range.prototype as unknown as { getClientRects: unknown }).getClientRects = function (this: Range) {
+    return flat.call(this).map((r) => (document.body.style.transform === 'none' ? r : { ...r, top: r.top * 0.02, bottom: r.bottom * 0.02 }));
+  };
+  try {
+    expect(readLines(root, BOX)).toEqual([{ top: 0, bottom: 0.1, text: 'one' }, { top: 0.1, bottom: 0.2, text: 'two' }]);
+    expect(document.body.style.transform).toBe('rotateX(-86deg)');
+  } finally { document.body.removeAttribute('data-kb-post-row'); document.body.removeAttribute('style'); }
+});

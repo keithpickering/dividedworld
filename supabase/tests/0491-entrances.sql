@@ -5,11 +5,11 @@
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
 begin if ok is not true then raise exception '%', what; end if; end $$;
 
--- The statement of the function, lifted from its own definition with `chars` given as a literal list, planned. The function has `set search_path`, so it is not inlined and its body cannot be explained through a call.
+-- The one statement of the function that finds the entrances (the loop's, since 0590), lifted from its own definition with `chars` given as a literal list, planned. The function has `set search_path`, so it is not inlined and its body cannot be explained through a call.
 create function pg_temp.plan_of(ids uuid[]) returns jsonb language plpgsql as $$
 declare def text := pg_get_functiondef('character_entrances(uuid[])'::regprocedure); stmt text; plan jsonb;
 begin
-  stmt := substring(def from '(?s)return query\s*(select .*?);\s*end');
+  stmt := substring(def from '(?s)\mfor [^;]*?\min\s+(select .*?)\s+loop\M');
   if stmt is null then raise exception 'character_entrances is not one select that can be lifted: %', def; end if;
   stmt := replace(stmt, 'chars', quote_literal(ids::text) || '::uuid[]');
   execute 'explain (format json) ' || stmt into plan;

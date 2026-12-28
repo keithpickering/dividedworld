@@ -1,0 +1,56 @@
+{
+  "plan": "docs/plans/2026-12-21-backfire-no-visit-plan.md",
+  "boundary": {
+    "1": [
+      "engine/ui/cards/Forms.tsx",
+      "engine/ui/data/fake.ts"
+    ],
+    "2": [
+      "supabase/migrations/0505_report_visit_opened.sql"
+    ],
+    "3": [
+      "engine/ui/log/lines.ts",
+      "engine/ui/data/api.ts",
+      "engine/ui/data/fake.ts",
+      "web/src/data/supabase.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/engine/ui/cards/report-backfire.acceptance.test.tsx",
+      "target": "engine/ui/cards/report-backfire.acceptance.test.tsx",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0506_report_visit_opened.sql",
+      "target": "supabase/migrations/0505_report_visit_opened.sql",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0506-report-visit-opened.acceptance.sql",
+      "target": "supabase/tests/0505-report-visit-opened.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0506-report-visit-opened.holds.acceptance.sql",
+      "target": "supabase/tests/0505-report-visit-opened.holds.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/log/report-no-visit.acceptance.test.tsx",
+      "target": "engine/ui/log/report-no-visit.acceptance.test.tsx",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/web/src/data/report-visit-opened.acceptance.test.tsx",
+      "target": "web/src/data/report-visit-opened.acceptance.test.tsx",
+      "task": "3",
+      "kind": "test"
+    }
+  ]
+}

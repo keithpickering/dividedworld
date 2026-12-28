@@ -7,7 +7,7 @@
  *   Grant gear       a gear, a character by name and copies (1 to 100): they go to the wardrobe of whoever plays the character, and this page never says who.
  *   Make a trophy    a name, words, a kind (a trophy or a belt) and a picture: a file the browser draws down to 48 pixels and turns into a WebP (trophy-art.ts), which the
  *                    trophy-art function stores before the trophy is made. A trophy needs no picture.
- *   Recent awards    newest first, each with its giver in plain words and a Reverse; a reversed award stays listed, marked "Taken back", with its button gone. Older
+ *   Recent awards    newest first, each with its character's face and name, its giver in plain words and a Reverse; a reversed award stays listed, marked "Taken back", with its button gone. Older
  *                    awards are fetched a page at a time.
  *   Awards that could not be given
  *                    what the season's end or a met demand could not write, kept with the error (`trophyAwardFailures`); each character it was for has a button that
@@ -22,7 +22,9 @@ import { useKayfa } from '../context.tsx';
 import { ADMIN_AWARDS_PAGE, type AdminAward, type AdminKind, type Answer, type Id, type TrophyAwardFailure, type TrophySprite } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { ListWho } from '../glass/ListFace.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { usePlayer } from '../player.tsx';
 import { shortDate } from '../postbit/dates.ts';
 import { AdminPages } from './AdminPages.tsx';
 import { trophyArt, type TrophyArt } from './trophy-art.ts';
@@ -336,6 +338,7 @@ function Recent({ awards, more, artOf, reload, older }: {
   readonly older: () => Promise<Answer<unknown>>;
 }) {
   const { api } = useKayfa();
+  const own = new Set(usePlayer().characters.map((c) => c.id));
   const id = useId();
   const write = useWrite();
   const table = useRef<HTMLTableElement>(null);
@@ -366,7 +369,7 @@ function Recent({ awards, more, artOf, reload, older }: {
                 <tr key={a.award} data-kb-reversed={a.reversed || undefined}>
                   <td className="kb-trophies-art">{art && <img src={art.src} alt="" draggable={false} {...(art.sprite ? { className: 'kb-trophies-sprite', width: art.sprite.width * 2, height: art.sprite.height * 2 } : {})} />}</td>
                   <th scope="row">{a.name}{a.belt && <span className="kb-trophies-sub">belt</span>}{a.line && <span className="kb-trophies-sub">{a.line}</span>}</th>
-                  <td>{a.to}</td>
+                  <td><ListWho src={a.face} name={a.to} own={own.has(a.character)}>{a.to}</ListWho></td>
                   <td>{capital(a.by)} · {shortDate(a.at)}</td>
                   <td>
                     {a.reversed

@@ -110,7 +110,10 @@ export async function createBackend(): Promise<KayfaApi> {
     import('../../../engine/ui/data/fake.ts'),
     import('../demo.ts'),
   ]);
-  const fake = createFake({ instance, settings: fallbackSettings, face });
+  /* `?waits=none` is the e2e build's: a world that sets no Pound waits, so a character given up can come straight back. */
+  const { poundWaits: _waits, ...unwaited } = instance.settings;
+  const world = params?.get('waits') === 'none' ? { ...instance, settings: unwaited } : instance;
+  const fake = createFake({ instance: world, settings: fallbackSettings, face });
   const demo = seedDemo(fake);
   if (e2e) {
     recordAvatarUploads(fake);

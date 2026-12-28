@@ -7,7 +7,9 @@
  *
  * Everything on the News tab is read from Acts already written (`api.seasonNews()`, supabase/migrations/0063_season_news.sql) and is the
  * same for every reader: no item says whose a character is. The player's own characters are marked "yours" here, by this screen, from
- * the player's own characters (`usePlayer`), as Rankings marks them. The page is drawn from `season_page`'s document: a tab, a season, a
+ * the player's own characters (`usePlayer`), as Rankings marks them. Every name on the News tab has its character's face beside it
+ * (engine/ui/glass/ListFace.tsx; the list faces plan, Task 5): the large one holds the left of a podium card, the line one stands before a debut's
+ * or a Turn's name, and each is edged as the player's own by the same rows. The page is drawn from `season_page`'s document: a tab, a season, a
  * page of the rankings or the season choice is another address and so another load, with the tab pressed spinning (web/src/App.tsx). The glass describes the game; it never speaks as
  * The System or a Boss: the Boss's arrival quotes its first words, as words that are its, and links its post on the staff's board.
  *
@@ -24,6 +26,7 @@ import { SEASON_NEWS_PAGE, type Id, type MyCharacter, type Season, type SeasonNe
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { ENTERING, useEnterAdded } from '../glass/enter.ts';
 import { PageHead } from '../glass/PageHead.tsx';
+import { ListFace, ListWho } from '../glass/ListFace.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { Tabs, tabsPanelId, tabsTabId } from '../glass/Tabs.tsx';
 import { Tag } from '../glass/Tag.tsx';
@@ -92,6 +95,7 @@ function Results({ item, own, className }: { readonly item: SeasonNewsItem; read
             const s = stated(r);
             return (
               <Pane as="li" key={r.character} solid cut="dialog" className="kb-season-podium">
+                <ListFace size="card" src={r.face} name={r.name} own={own.has(r.character)} />
                 <span className="kb-season-place">{PLACES[r.place - 1] ?? `Place ${r.place}`}</span>
                 <b className="kb-season-name kb-glass-display-face"><GlassLink to={`/c/${encodeURIComponent(r.character)}`}>{r.name}</GlassLink></b>
                 <span className="kb-season-standing" data-kb-enter="figure">
@@ -113,7 +117,11 @@ function Results({ item, own, className }: { readonly item: SeasonNewsItem; read
 /** `total` is how many the item stands for where `names` is only the first of them (a Roster Report entry lists 20 of however many Turns took effect); the rest are said as a count. */
 function Names({ names, own, verb, className, total = names.length }: { readonly names: readonly TallyName[]; readonly own: ReadonlySet<Id>; readonly verb: 'debuted' | 'turned'; readonly className: (key: string) => string; readonly total?: number }) {
   const one = names.length === 1 && total <= 1 ? names[0]! : null;
-  const profile = (n: TallyName) => <GlassLink className="kb-season-link" to={`/c/${encodeURIComponent(n.character)}`}>{n.name}</GlassLink>;
+  const profile = (n: TallyName) => (
+    <ListWho src={n.face} name={n.name} own={own.has(n.character)}>
+      <GlassLink className="kb-season-link" to={`/c/${encodeURIComponent(n.character)}`}>{n.name}</GlassLink>
+    </ListWho>
+  );
   const turn = (n: TallyName) => (
     <>
       {n.was !== null && <> was a <ClassChip cls={n.was} name={className(n.was)} /></>}

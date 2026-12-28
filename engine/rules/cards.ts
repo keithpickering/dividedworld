@@ -100,6 +100,8 @@ export interface CardEffect {
   readonly cleared?: true;
   /** A play of a rewind card (`CardRules.rewind`): while it is up, no card up to `upTo` lands on the post. Carried by card_target for a live play, so a refusal is the same for every caster. */
   readonly rewind?: { readonly upTo: Rarity };
+  /** When a duel's window opens, an ISO time (`reach_effects`, 0511): carried on the effect of each of its two characters, and by no other play. */
+  readonly starts?: string;
   /** When the play was played, an ISO time. Where it is given, the latest live rewind is the one a refusal names; without it the list's order stands for time (card_target lists oldest first). */
   readonly at?: string;
 }
@@ -293,9 +295,14 @@ export interface WriteFrameInput {
   readonly count: (text: string) => number;
   /**
    * The text this play has written so far (`docs/plans/2026-11-13-you-were-saying-voice-design.md`, section 3): `''` on a play's first call. A frame
-   * continues after it, and where it is not empty, after a paragraph break the frame writes.
+   * continues after it, and where it is not empty, after a paragraph break the frame writes, unless `onward`.
    */
   readonly sofar: string;
+  /**
+   * The next words go straight on from `sofar`, with no break (`docs/plans/2026-12-24-old-voice-pieces-design.md`, section 3.6): the call before
+   * used its whole length, so the voice had not stopped. Unset or false, a frame breaks as `sofar` says. With `sofar` empty it changes nothing.
+   */
+  readonly onward?: boolean;
 }
 
 /**
@@ -433,6 +440,11 @@ export interface CardRules<Config = unknown> {
    * for one settlement window. Whether the window can be named is the server's, which reads the settlements.
    */
   readonly scoresAs?: true;
+  /**
+   * A cast card that reaches a character alone, stack 1, with no other effect: its play matches its caster's character with its target for one settlement window.
+   * The side that settles lower is banned `banDays` days (a tie bans both), and neither side can be in another for `restDays` days after the window.
+   */
+  readonly duel?: { readonly banDays: number; readonly restDays: number };
   /**
    * A use card's effect while it is up; every use card has one. A cast card that reaches a character alone or a post alone may carry an earn, which the character or post it
    * lands on has while the play is up (a post's earn has a `lasts`). Nothing else has one.
@@ -1084,13 +1096,15 @@ export const listed = (reaches: readonly Reach[]): string => {
  * for which `isPost` holds, so a spun thread's opening Act counts and an edit or a card Act does not), and its target
  * carries at most its stack of it (one unless the card says more) that are still up, each its own play, counting only the
  * effects on that same target, never those above it. A board carries one board card at a time, of any card, until it ends.
+ * A duel is the exception, and only its reach is checked: card_target_reach lists a duel on both its characters, so a count would answer "already carries that card" before the database's own words for itself, a side
+ * in a duel and a side resting (place_cast, 0511), which also hold a character to one duel at a time.
  */
-export function landsOn(rules: Pick<CardRules, 'key' | 'stack' | 'reaches' | 'discipline' | 'cuts' | 'drawsEffect'> & { readonly surface?: unknown }, target: CardTarget, effects: readonly CardEffect[], now: Date = new Date()): Verdict {
+export function landsOn(rules: Pick<CardRules, 'key' | 'stack' | 'reaches' | 'discipline' | 'cuts' | 'drawsEffect' | 'duel'> & { readonly surface?: unknown }, target: CardTarget, effects: readonly CardEffect[], now: Date = new Date()): Verdict {
   const reaches = reachesOf(rules);
   if (!reaches.includes(target.reach)) return refuse(`this card lands on ${listed(reaches)}`);
   if (target.reach === 'post' && !isPost(target.kind)) return refuse('a card lands on a post');
-  // A play that is over when it lands leaves no effect to count: only the reach is checked.
-  if (instant(rules)) return ok(undefined);
+  // A play that is over when it lands leaves no effect to count: only the reach is checked. A duel's count is the database's.
+  if (instant(rules) || rules.duel !== undefined) return ok(undefined);
   // An ended effect holds no place (play_card counts the same way).
   const here = effects.filter((e) => (e.reach ?? 'post') === target.reach && isLive(e, now));
   if (target.reach === 'board') {
@@ -1163,6 +1177,8 @@ export function staffOffers(card: CardRules): boolean {
   if (card.wraps === true) return false;
   // A rewind names a point of the post's history, which a persona's play has no way to pick.
   if (card.rewind !== undefined) return false;
+  // A staff character can be neither side of a duel.
+  if (card.duel !== undefined) return false;
   // A card that cuts names a Gimmick by its play, which a persona does not choose (the Buzzkill design, section 2.5).
   if (card.cuts !== undefined) return false;
   // A persona plays a card with no caster message, so a card that needs one could never land.

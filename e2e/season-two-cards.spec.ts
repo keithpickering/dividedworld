@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { PNG } from 'pngjs';
 import { obstacleCount, obstacleViolations, pageViolations, violations } from './axe.ts';
 import type { E2eWindow } from './glass-screens.ts';
 import { settled } from './settled.ts';
@@ -23,7 +24,7 @@ import { BADGE, MONITOR } from '../instances/divided-world/ui/console-slog/monit
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-room', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-quiet', 'gift-spill', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-room', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-picture', 'tune-under', 'tune-fold', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-hydra-budget', 'ads-hint', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-quiet', 'gift-spill', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -33,7 +34,7 @@ const DESK = { width: 1280, height: 800 } as const;
 const PHONE = { width: 390, height: 844 } as const;
 
 /** The plays' ids, fixed so that a reload names the same play (a reader's memory is keyed by it). */
-const PLAY = { heads: '00000000-0000-4000-8000-000000000a01', slog: '00000000-0000-4000-8000-000000000a02', tune: '00000000-0000-4000-8000-000000000a03', ads: '00000000-0000-4000-8000-000000000a04', present: '00000000-0000-4000-8000-000000000a05', curtains: '00000000-0000-4000-8000-000000000a06', hotbox: '00000000-0000-4000-8000-000000000a07', whoops: '00000000-0000-4000-8000-000000000a8', fab: '00000000-0000-4000-8000-000000000a09' } as const;
+const PLAY = { heads: '00000000-0000-4000-8000-000000000a01', slog: '00000000-0000-4000-8000-000000000a02', tune: '00000000-0000-4000-8000-000000000a03', ads: '00000000-0000-4000-8000-000000000a04', present: '00000000-0000-4000-8000-000000000a05', curtains: '00000000-0000-4000-8000-000000000a06', fold: '00000000-0000-4000-8000-000000000a0b', hotbox: '00000000-0000-4000-8000-000000000a07', whoops: '00000000-0000-4000-8000-000000000a8', fab: '00000000-0000-4000-8000-000000000a09' } as const;
 
 const WORDS = 'The physics in the original engine were never the problem, and I will say so again. I played forty of the contest entries last weekend, and the ones that felt good all used the default settings. Anyway the new level editor is fine. Stop asking for slopes. That is all, and I will not be taking questions. Thank you for reading, and good night.';
 const TAG = 'THE-WORDS-OF-THE-SEASON-TWO-POST';
@@ -784,6 +785,119 @@ test('Tune It Out: locking reveals the post', async ({ page }) => {
   await expect(area(page).locator('.kb-bb')).toContainText('Thank you for reading, and good night.');
 });
 
+for (const [name, size] of [['desktop', DESK], ['phone', PHONE]] as const) {
+  /**
+   * Poison `tune-picture`: the picture's canvases left blank, as a plain clone of the row leaves them.
+   */
+  test(`Tune It Out: the station shows the post as it is, ink and layout, at ${name} width (#2396)`, async ({ page }) => {
+    await open(page, { ...TUNE, plays: [INKS[0]!, ...TUNE.plays] }, size);
+    await expect(set(page)).toBeVisible();
+    await settled(page, { loops: true });
+    /* The defect: what is drawn into the picture's canvases is wiped as it is drawn. Fails at "the ink is in the picture". */
+    await plant(page, 'tune-picture', () => { const draw = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...a: unknown[]) { if ((this.canvas as Partial<HTMLCanvasElement>).closest?.('[data-dw-pic]')) return; (draw as (...x: unknown[]) => void).apply(this, a); }; }, undefined);
+    /* On the station's fine tuning, with the hold off, so the picture is clear and the set stays shut. */
+    await turnDialTo(page, holdDial(page), 0);
+    await turnDialTo(page, set(page).getByRole('slider', { name: 'Fine tuning' }), (await keptSet(page, PLAY.tune))!.station.x);
+    /** The painted share of the row's own ink and of the picture's first copy of it, and where the words' box is in each, from its row's corner. */
+    const seen = () => grid(page).evaluate((g) => {
+      /* The set and its picture are in the row too, and come first in it: each row is read by its own cells. */
+      const read = (row: Element) => {
+        const main = row.querySelector(':scope > .kb-act-main')!, ink = main.querySelector<HTMLCanvasElement>('canvas.kb-whoops-ink'), probe = document.createElement('canvas');
+        probe.width = 60; probe.height = 60;
+        const c = probe.getContext('2d')!;
+        if (ink) c.drawImage(ink, 0, 0, 60, 60);
+        const d = c.getImageData(0, 0, 60, 60).data;
+        let n = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i]! > 40) n++;
+        const at = row.getBoundingClientRect(), box = main.getBoundingClientRect(), style = getComputedStyle(main.querySelector('.kb-bb')!);
+        return { ink: n / 3600, box: [box.left - at.left, box.top - at.top, box.width, box.height].map(Math.round), type: `${style.color} ${style.fontSize} ${style.fontFamily}` };
+      };
+      return { own: read(g), copy: read(g.querySelector('[data-dw-pic] [data-kb-post-row]')!) };
+    });
+    await expect.poll(async () => (await seen()).own.ink, { message: 'the post has ink' }).toBeGreaterThan(0.05);
+    await expect.poll(async () => { const s = await seen(); return Math.abs(s.own.ink - s.copy.ink); }, { message: 'the ink is in the picture' }).toBeLessThan(0.01);
+    const { own, copy } = await seen();
+    expect(copy.box, 'the words\' box is where the post has it').toEqual(own.box);
+    expect(copy.type, 'in the post\'s own color and type').toBe(own.type);
+  });
+}
+
+/**
+ * Poison `tune-under`: the curtain under the set taken off the page until the set goes, as it was before.
+ */
+test('Tune It Out: a curtain shut under the set is in its picture, and is what the set fades to (#2396)', async ({ page }) => {
+  await open(page, { ...TUNE, plays: [{ card: 'its-curtains', id: PLAY.curtains, config: { fabric: 'red' } }, ...TUNE.plays] });
+  await expect(set(page)).toBeVisible();
+  await settled(page, { loops: true });
+  /* The defect: the row's own next cover is removed as it is drawn. Fails at "the curtain is under the set, inert". */
+  await plant(page, 'tune-under', () => { document.querySelectorAll<HTMLElement>('.kb-row-under').forEach((u) => { u.className = 'gone'; u.style.display = 'none'; }); }, undefined);
+  const under = grid(page).locator(':scope > .kb-row-under');
+  await expect(under.locator('.dw-curtain-button'), 'the curtain is under the set, inert').toHaveCount(1);
+  await expect(under).toHaveAttribute('inert', '');
+  await expect(set(page).locator('[data-dw-pic] .dw-curtain-button'), 'and in both copies of the picture').toHaveCount(2);
+  await under.locator('.dw-curtain-button').evaluate((el) => { (globalThis as { __curtain?: Element }).__curtain = el; });
+  await lockTheSet(page, set(page), PLAY.tune);
+  await expect(set(page)).toHaveCount(0, { timeout: 10_000 });
+  const button = cover(page).locator('.dw-curtain-button');
+  await expect(button).toBeVisible();
+  expect(await button.evaluate((el) => el === (globalThis as { __curtain?: Element }).__curtain), 'the curtain that was under is the one the reader is given').toBe(true);
+  await button.click();
+  await expect(cover(page)).toHaveCount(0, { timeout: 5000 });
+});
+
+/**
+ * A fold over the set, opened: the set comes near the view as the row swings open, so its picture is made while the row is still turned nearly edge on. The site's policy refuses a style written as an attribute
+ * (`style-src 'self'`, web/headers.ts), which is how the picture took the row's changes, so it stayed edge on and the station was black but for a line of the curtain (#2424). The rest of this file runs without the
+ * policy; this case is about what it does, so it runs under it, as a reader does.
+ * Poison `tune-fold`: the picture's two copies of the row left as the swing's first frame had them.
+ */
+test.describe('Tune It Out under the site\'s policy', () => {
+  test.use({ bypassCSP: false });
+  test('the station under an opened fold shows the curtain as it hangs under the set (#2424)', async ({ page }) => {
+    const refused: string[] = [];
+    page.on('console', (m) => { if (/style-src/u.test(m.text())) refused.push(m.text()); });
+    await open(page, { ...TUNE, plays: [{ card: 'its-curtains', id: PLAY.curtains, config: { fabric: 'red' } }, ...TUNE.plays, { card: 'below-the-fold', id: PLAY.fold }] });
+    await article(page).locator('.kb-fold-toggle').click();
+    await expect(set(page)).toBeVisible();
+    await settled(page, { loops: true });
+    /* On the station's fine tuning, with the hold off, so the picture is clear and the set stays shut. */
+    const kept = (await keptSet(page, PLAY.tune))!;
+    await turnDialTo(page, holdDial(page), kept.station.y > 0.5 ? 0 : 1);
+    await turnDialTo(page, fine(page), kept.station.x);
+    await expect(set(page).locator('[data-dw-pic] .dw-curtain-button'), 'the curtain is in both copies').toHaveCount(2);
+    /* The defect: the copies keep the turn the row had as they were made. Fails at "the station's picture is the row under the set". */
+    await plant(page, 'tune-fold', () => { document.querySelectorAll<HTMLElement>('[data-dw-shell] > [data-kb-post-row]').forEach((c) => { c.style.transform = 'rotateX(-88deg)'; }); }, undefined);
+    /* The roll is held at the picture's top and what the set draws over its picture is taken off, so the picture is looked at alone; then the whole set is, so the row under it is. */
+    await set(page).evaluate((el) => {
+      const roll = el.querySelector('.dw-tune-roll')!;
+      roll.scrollTop = 0;
+      Object.defineProperty(roll, 'scrollTop', { get: () => 0, set: () => {} });
+      for (const over of el.querySelectorAll<HTMLElement>('.dw-tune-chan-roll, .dw-tune-snow, .dw-tune-vignette, .dw-tune-glass, .dw-tune-bezel, .dw-tune-cap')) over.style.visibility = 'hidden';
+      /* All of it in view, clear of the bars at the window's top and foot. */
+      el.scrollIntoView({ block: 'center' });
+    });
+    const clip = await set(page).locator('.dw-tune-screen').evaluate((el) => {
+      const r = el.getBoundingClientRect(), hud = document.querySelector('section[aria-label="Game HUD"]')?.getBoundingClientRect().top ?? innerHeight;
+      return { x: Math.ceil(r.left), y: Math.ceil(r.top), width: Math.floor(r.width) - 1, height: Math.floor(Math.min(r.bottom, hud - 40) - r.top) - 1 };
+    });
+    expect(clip.height, 'enough of the screen is in view to compare').toBeGreaterThan(150);
+    const shot = async () => PNG.sync.read(await page.screenshot({ clip }));
+    const picture = await shot();
+    await cover(page).evaluate((el) => { el.style.visibility = 'hidden'; for (const all of el.querySelectorAll<HTMLElement>('*')) all.style.visibility = 'hidden'; });
+    const row = await shot();
+    /** The share of the pixels that differ by more than a rounding's worth in any channel. */
+    const apart = (a: PNG, b: PNG): number => {
+      let n = 0;
+      for (let i = 0; i < a.data.length; i += 4) if ([0, 1, 2].some((c) => Math.abs(a.data[i + c]! - b.data[i + c]!) > 12)) n++;
+      return n / (a.width * a.height);
+    };
+    const reds = (p: PNG): number => { let n = 0; for (let i = 0; i < p.data.length; i += 4) if (p.data[i]! > 60 && p.data[i]! > 2 * p.data[i + 1]!) n++; return n / (p.width * p.height); };
+    expect(reds(row), 'the row under the set is the red curtain').toBeGreaterThan(0.6);
+    expect(apart(picture, row), 'the station\'s picture is the row under the set (share of pixels that differ)').toBeLessThan(0.01);
+    expect(refused, 'the policy refused no style').toEqual([]);
+  });
+});
+
 /**
  * Poison `tune-reload`: the browser's storage cleared before the reload.
  */
@@ -810,18 +924,23 @@ test('Tune It Out: a reload shows it tuned', async ({ page }) => {
 const LONG = [SAID, ...Array.from({ length: 5 }, (_, i) => `Paragraph ${i + 2}. ${WORDS} ${WORDS}`)].join('\n\n');
 const ADS: Setup = { plays: [{ card: 'adflock', id: PLAY.ads }], neighbors: 2, words: LONG };
 const windows = (page: Page) => article(page).locator('.dw-ad');
+/** Waits for the whole hand: a flock is dealt, and its windows arrive one at a time (instances/divided-world/ui/adflock/arrival.ts), the layer marked `data-dw-arriving` until the last has landed. */
+async function landed(page: Page, message = 'a flock is dealt'): Promise<void> {
+  await expect.poll(() => windows(page).count(), { message }).toBeGreaterThan(2);
+  await expect(article(page).locator('.dw-adflock-layer[data-dw-arriving]'), 'every window of the hand has arrived').toHaveCount(0, { timeout: 15_000 });
+}
 const windowOf = (page: Page, title: string) => article(page).locator('.dw-ad').filter({ has: page.locator('.dw-ad-title', { hasText: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) });
 const DECOYS = {
   dodge: ['Congratulations!!!', 'Your AI companion'],
   hydra: ['Mod Bot (1 new message)', 'DOWNLOAD MORE RAM', 'Rate your ad experience'],
-  nothanks: ['aura.finance', 'Warning', 'Cookies'],
+  nothanks: ['aura.pyramid', 'Warning', 'Cookies'],
 } as const;
 
 /** Opens the post until the load has dealt a window of the decoy's kind: each load is dealt fresh, and a hand holds at most nine of the eleven. */
 async function openWith(page: Page, kind: keyof typeof DECOYS): Promise<Locator> {
   for (let load = 0; load < 6; load++) {
     await open(page, ADS);
-    await expect.poll(() => windows(page).count(), { message: 'a flock is dealt' }).toBeGreaterThan(2);
+    await landed(page);
     for (const title of DECOYS[kind]) if ((await windowOf(page, title).count()) > 0) return windowOf(page, title).first();
   }
   throw new Error(`no load dealt a ${kind} window in six tries`);
@@ -834,7 +953,7 @@ async function openWith(page: Page, kind: keyof typeof DECOYS): Promise<Locator>
  */
 test('AdFlock: every close, no-thanks and call-to-action control is a button a Tab reaches and Enter presses', async ({ page }) => {
   await open(page, ADS);
-  await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+  await landed(page);
   /* The defect: the no-thanks lines are out of the tab order. Fails at "each is a real button in the tab order". */
   await plant(page, 'ads-keys', () => document.querySelectorAll('.dw-ad-nt').forEach((b) => b.setAttribute('tabindex', '-1')), undefined);
   const controls = await page.evaluate(() => [...document.querySelectorAll('.dw-adflock-layer :is(.dw-ad-x, .dw-ad-nt, .dw-ad-cta)')].map((el) => ({ tag: el.tagName, tab: (el as HTMLElement).tabIndex })));
@@ -863,7 +982,7 @@ test('AdFlock: every close, no-thanks and call-to-action control is a button a T
  */
 test('AdFlock: the windows cover the row and not the posts around it', async ({ page }) => {
   await open(page, ADS);
-  await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+  await landed(page);
   const layer = article(page).locator('.dw-adflock-layer');
   /* The defect: the layer reaches 120 px over the post above it, so its windows can hang over that post. Fails at "at most the overhang above". */
   await plant(page, 'ads-cover', () => { const el = document.querySelector<HTMLElement>('.dw-adflock-layer')!; el.style.top = '-120px'; el.style.height = `${el.offsetHeight + 120}px`; }, undefined);
@@ -900,7 +1019,7 @@ test('AdFlock: the windows cover the row and not the posts around it', async ({ 
  */
 test('AdFlock: a drag moves a window by its title bar, and so does an arrow key', async ({ page }) => {
   await open(page, ADS);
-  await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+  await landed(page);
   /* The defect: the pointer's moves never reach a title bar. Fails at "it moved with the pointer across". */
   await plant(page, 'ads-drag', () => document.addEventListener('pointermove', (e) => { if ((e.target as Element).closest('.dw-ad-tb')) e.stopImmediatePropagation(); }, true), undefined);
   const top = windows(page).last();
@@ -928,6 +1047,54 @@ test('AdFlock: a drag moves a window by its title bar, and so does an arrow key'
   await page.keyboard.press(way);
   const w2 = await borderBox(top);
   expect(Math.abs(w2.left - w1.left), 'an arrow key moves a focused title bar 20 px, twice here').toBeGreaterThanOrEqual(20);
+});
+
+/**
+ * Poison `ads-hint`: a hint that never shows. The owner's arrow-key hint: a few words on a title bar while it has keyboard focus, in the window's own look, and not while a pointer has pressed it.
+ */
+test('AdFlock: a title bar focused from the keyboard shows that the arrow keys move its window, and one pressed by a pointer does not', async ({ page }) => {
+  await open(page, ADS);
+  await landed(page);
+  /* The defect: the hint is never drawn. Fails at "keyboard focus shows the hint". */
+  await plant(page, 'ads-hint', () => { const s = document.createElement('style'); s.textContent = '.dw-ad-hint { display: none !important; }'; document.head.append(s); }, undefined);
+  const top = windows(page).last();
+  const bar = top.locator('.dw-ad-tb');
+  const hint = bar.locator('.dw-ad-hint');
+  await top.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  /* A pointer's press focuses the bar without showing the ring or the hint. */
+  const b = await borderBox(bar);
+  await page.mouse.click(b.left + 8, (b.top + b.bottom) / 2);
+  expect(await bar.evaluate((el) => el === document.activeElement), 'the press focused the bar').toBe(true);
+  await expect(hint, 'a pointer\'s focus shows no hint').toBeHidden();
+  /* From the keyboard: a key pressed, then focus moved to the bar, is focus-visible. */
+  await page.mouse.click(5, 5);
+  await page.keyboard.press('Shift');
+  await bar.focus();
+  await expect(hint, 'keyboard focus shows the hint').toBeVisible();
+  await expect(hint).toHaveText('Arrow keys move');
+  /* Inside the bar, on one line, and readable on every look's own colors. */
+  const h = await borderBox(hint), b2 = await borderBox(bar);
+  expect(h.left >= b2.left && h.right <= b2.right && h.top >= b2.top && h.bottom <= b2.bottom, 'the hint stands inside the title bar').toBe(true);
+  const looks = await page.evaluate(() => {
+    const lum = (c: string): number => { const [r, g, bl] = (c.match(/[\d.]+/gu) ?? []).slice(0, 3).map(Number).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!; };
+    return ['classic', 'loud', 'chat', 'keygen', 'slick'].map((look) => {
+      const w = document.createElement('div'); w.className = `dw-ad dw-ad-${look}`;
+      const tb = document.createElement('div'); tb.className = 'dw-ad-tb';
+      const s = document.createElement('span'); s.className = 'dw-ad-hint'; s.style.display = 'inline-block'; s.textContent = 'Arrow keys move';
+      tb.append(s); w.append(tb); document.querySelector('.dw-adflock-layer')!.append(w);
+      const cs = getComputedStyle(s);
+      const [a, z] = [lum(cs.color), lum(cs.backgroundColor)];
+      const out = { look, color: cs.color, background: cs.backgroundColor, ratio: (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05), opaque: !/rgba\(.*, 0\)$|transparent/u.test(cs.backgroundColor) };
+      w.remove();
+      return out;
+    });
+  });
+  /* Each look draws the hint in its own palette: no two looks' chips are the same, so a look that lost its rule (and fell back to classic's) is seen. */
+  expect(new Set(looks.map((l) => `${l.color}/${l.background}`)).size, 'each look\'s hint has colors of its own').toBe(looks.length);
+  for (const l of looks) {
+    expect(l.opaque, `${l.look}: the hint has a background of its own`).toBe(true);
+    expect(l.ratio, `${l.look}: the hint's words against its background`).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 /**
@@ -969,28 +1136,56 @@ test('AdFlock: a hydra\'s × closes its window and another pops up', async ({ pa
 });
 
 /**
- * An ad's call to action pops up another ad under the same limit of spawns a load has (three): spend them with it, and then a hydra's × only closes.
+ * An ad's call to action pops up another ad and spends none of the load's spawns (the three a hydra's × has): press it past the three, five times, and each press opens one more window, and then a hydra's × still opens one in its place.
  * Poison `ads-cta`: a call to action that opens nothing.
  */
-test('AdFlock: a call to action pops up another ad, and once the three spawns are spent a hydra\'s × only closes', async ({ page }) => {
+test('AdFlock: every call to action pops up another ad, however many, and a hydra\'s × still opens one after them', async ({ page }) => {
   const win = await openWith(page, 'hydra');
   const handle = await win.elementHandle();
   const total = await windows(page).count();
   /* The defect: a call to action opens nothing. Fails at "call to action 1 pops up another ad". */
   await plant(page, 'ads-cta', () => document.addEventListener('click', (e) => { if ((e.target as Element).closest('.dw-ad-cta')) e.stopImmediatePropagation(); }, true), undefined);
-  for (let spawn = 1; spawn <= 3; spawn++) {
+  for (let spawn = 1; spawn <= 5; spawn++) {
     await windows(page).first().locator('.dw-ad-cta').focus();
     await page.keyboard.press('Enter');
     await expect.poll(() => windows(page).count(), { message: `call to action ${spawn} pops up another ad` }).toBe(total + spawn);
   }
-  await windows(page).first().locator('.dw-ad-cta').focus();
-  await page.keyboard.press('Enter');
-  await frames(page, 4);
-  expect(await windows(page).count(), 'a fourth call to action opens nothing').toBe(total + 3);
   await win.getByRole('button', { name: /^Close / }).focus();
   await page.keyboard.press('Enter');
   await expect.poll(() => handle!.evaluate((e) => e.isConnected), { message: 'the hydra closes' }).toBe(false);
-  expect(await windows(page).count(), 'and nothing popped up').toBe(total + 2);
+  expect(await windows(page).count(), 'and another popped up in its place: no call to action spent a spawn').toBe(total + 5);
+});
+
+/**
+ * A hydra's × opens another ad only while the load's three spawns last, and then only closes. A flock is grown with calls to action (which spend none) until four hydras are up, so the fourth × is pressed for certain.
+ * Poison `ads-hydra-budget`: a hydra's × that opens another ad however many have been spent.
+ */
+test('AdFlock: a hydra\'s × opens another ad three times, and the fourth only closes', async ({ page }) => {
+  test.setTimeout(120_000);
+  const hydras = (): Locator => windows(page).filter({ has: page.locator('.dw-ad-title', { hasText: new RegExp(`^(${DECOYS.hydra.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`) }) });
+  let grown = false;
+  for (let load = 0; load < 8 && !grown; load++) { /* each load its own seed, since a load's hand and spawns are the seed's */
+    await open(page, ADS, DESK, `hydras-${load}`);
+    await landed(page);
+    for (let press = 0; press < 6 && (await hydras().count()) < 4; press++) {
+      const was = await windows(page).count();
+      await windows(page).first().locator('.dw-ad-cta').focus();
+      await page.keyboard.press('Enter');
+      await expect.poll(() => windows(page).count()).toBe(was + 1);
+    }
+    grown = (await hydras().count()) >= 4;
+  }
+  expect(grown, 'a seed grew four hydras in eight tries').toBe(true);
+  /* The defect: a hydra's × opens another ad past the spawns too (from the fourth press on, a press on another window's call to action follows it). Fails at "the fourth × only closes". */
+  await plant(page, 'ads-hydra-budget', () => { let presses = 0; document.addEventListener('click', (e) => { if ((e.target as Element).closest('.dw-ad-x') && ++presses > 3) setTimeout(() => (document.querySelector('.dw-ad-cta') as HTMLElement | null)?.click(), 0); }, true); }, undefined);
+  for (let press = 1; press <= 4; press++) {
+    const was = await windows(page).count();
+    const x = hydras().first().getByRole('button', { name: /^Close / });
+    await x.focus();
+    await page.keyboard.press('Enter');
+    if (press <= 3) await expect.poll(() => windows(page).count(), { message: `hydra × ${press} opens another ad in its place`, timeout: 4000 }).toBe(was);
+    else { await frames(page, 6); expect(await windows(page).count(), 'the fourth × only closes').toBe(was - 1); }
+  }
 });
 
 test('AdFlock: a no-thanks ad\'s × is dead and its tiny line of words closes it', async ({ page }) => {
@@ -1018,7 +1213,7 @@ test('AdFlock: a no-thanks ad\'s × is dead and its tiny line of words closes it
 test('AdFlock: a reload deals again', async ({ page }) => {
   const [firstSeed, secondSeed] = poisoned('ads-reload') ? ['ads-reload-a', 'ads-reload-a'] : ['ads-reload-a', 'ads-reload-b'];
   const signature = async () => {
-    await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+    await landed(page);
     return page.evaluate(() => [...document.querySelectorAll('.dw-adflock-layer .dw-ad')].map((w) => `${w.querySelector('.dw-ad-title')!.textContent}@${Math.round((w as HTMLElement).offsetLeft)},${Math.round((w as HTMLElement).offsetTop)}`).join('|'));
   };
   await open(page, ADS, DESK, firstSeed);
@@ -1578,7 +1773,7 @@ test('the order: a post with Tune It Out, It\'s Curtains, Hot Box and AdFlock sh
   expect(await windows(page).count(), 'still no ad under a shut curtain').toBe(0);
   await page.locator('.kb-row-cover .dw-curtain-button').click();
   await expect(cover(page)).toHaveCount(0, { timeout: 10_000 });
-  await expect.poll(() => windows(page).count(), { message: 'the ads are dealt once the covers are open' }).toBeGreaterThan(2);
+  await landed(page, 'the ads are dealt once the covers are open');
   expect(await topAt('ad'), 'then the smoke, over the ads').toBe('hot-box');
   /* And the ads are over the post itself: with the smoke's layer back to taking no pointer, a window is what is found. */
   await page.evaluate(() => { document.querySelectorAll<HTMLElement>('.kb-row-layer[data-kb-card="hot-box"]').forEach((l) => l.remove()); });
@@ -1605,7 +1800,7 @@ for (const [name, setup] of AXE) {
       await open(page, setup, DESK, seed);
       /* The defect: a control with no name on the page. Fails at axe's `button-name`. */
       await plant(page, 'axe', () => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); }, undefined);
-      if (name === 'AdFlock') await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+      if (name === 'AdFlock') await landed(page);
       if (name === 'Tune It Out') await expect(set(page)).toBeVisible();
       /* The set's snow holds an inline opacity between 0 and 1 for as long as it is up, which `settled` reads as an entrance that never ends (it is not a loop: the opacity is a constant of the dials): the page is waited for on its own condition, the snow drawn and two frames. */
       if (name === 'Tune It Out') { await expect(set(page).locator('canvas.dw-tune-snow')).toBeVisible(); await frames(page, 4); } else await settled(page, { loops: true });

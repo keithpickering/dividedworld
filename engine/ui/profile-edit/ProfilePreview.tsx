@@ -17,7 +17,7 @@ export interface Facts extends Statement { readonly posts: number; readonly stan
 
 /** The facts of one character, from the document My characters loaded. */
 export function factsOf(page: MyCharactersPage, id: Id): Facts {
-  const said = reveals(page.reveals, page.turns).get(id) ?? { revealed: null };
+  const said = reveals(page.reveals, page.turns, page.placements).get(id) ?? { revealed: null };
   return { posts: page.counts[id]?.posts ?? 0, standing: page.standings[id] ?? null, ...said };
 }
 

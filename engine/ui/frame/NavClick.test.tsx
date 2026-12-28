@@ -12,6 +12,7 @@ import { fakeSound } from '../audio/test-sound.ts';
 import { resetSound, setSoundPreference } from '../audio/sound.ts';
 import { RouterProvider, useMoveStart, useNavigate, useRouterInternals, type MoveStart, type RouteLike } from '../router.tsx';
 import { NavClick } from './NavClick.tsx';
+import { markPress } from './nav-click.ts';
 import { Toolbar } from './Toolbar.tsx';
 
 /* Every play the page's mixer is asked for, with the options it was asked with. */
@@ -82,6 +83,17 @@ describe('NavClick', () => {
   test('a key with no slot throws, as useSound does', async () => {
     mount(kayfa({ navigate: 'board.navigate' }, []));
     await expect(go('/b/general')).rejects.toThrow();
+  });
+
+  test('a move made while a press is marked plays nothing, and the next one after its task ends plays', async () => {
+    mount(kayfa({ navigate: 'board.navigate' }));
+    await gesture();
+    markPress();
+    await go('/b/general');
+    expect(seen.plays).toHaveLength(0);
+    await act(async () => { await new Promise((res) => setTimeout(res, 0)); });
+    await go('/b/other');
+    expect(seen.plays).toHaveLength(1);
   });
 
   test('outside a KayfaProvider it is silent', async () => {

@@ -123,8 +123,8 @@ begin
   if jobs -> 0 -> 'before' is distinct from jsonb_build_array(jsonb_build_object('name', 'Cw Reader', 'body', 'An earlier post, before the one that carries the card.')) then
     raise exception 'the claim carries the public posts before this one: %', jobs -> 0 -> 'before';
   end if;
-  -- A claim lasts five minutes: a model call may take four, and the worker runs no more jobs at once than it claims.
-  if (select w.claimed_until from card_writes w where w.play = play1) < clock_timestamp() + interval '290 seconds' then raise exception 'a claim holds a job for less than five minutes'; end if;
+  -- A claim lasts two minutes (0640): each piece of the words renews it.
+  if (select w.claimed_until from card_writes w where w.play = play1) < clock_timestamp() + interval '110 seconds' then raise exception 'a claim holds a job for less than two minutes'; end if;
   -- A claimed job is not claimed again until its claim runs out.
   if jsonb_array_length(pg_temp.of_post(pg_temp.claim(10), p)) is distinct from 0 then raise exception 'a claimed job was claimed again before its claim ran out'; end if;
 
@@ -628,9 +628,8 @@ begin
   plan := pg_temp.plan('select * from my_posts_written_on');
   reset enable_seqscan;
   perform tests.unbecome();
-  -- The caller's characters are found through an index of characters, owner's or primary key's: which the planner takes follows the table's size on the day (by this point in a run of the suite characters holds
-  -- rolled-back rows from the tests before it, or has been vacuumed of them), and both lead the read from the caller's own characters and never scan one.
-  if plan ~ 'Seq Scan on (acts|card_texts|characters)' or plan !~ 'characters_(owner|pkey)' or plan not like '%card_texts_play_version_key%' then raise exception 'the read is not index-led: %', plan; end if;
+  -- The caller's characters are found through my_stretches (0517), which 0514-character-owners.sql holds to the indexes of character_owners.
+  if plan ~ 'Seq Scan on (acts|card_texts|characters)' or plan not like '%Function Scan on my_stretches%' or plan not like '%card_texts_play_version_key%' then raise exception 'the read is not index-led: %', plan; end if;
 
   -- log_page's `writes` is the view's rows newest first, bounded by the cursor; the plays and posts they name are among its Acts.
   perform tests.become(ann);

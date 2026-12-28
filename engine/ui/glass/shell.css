@@ -193,6 +193,11 @@
   box-shadow: inset 0 calc(var(--kb-glass-line-mark) * -1) 0 0 var(--kb-glass-neon);
 }
 
+/* Under the high key each link stands on solid ground, as a tab does (tabs.css): its faint tint would leave its words on the bar's smoke. */
+:root[data-kb-contrast='high'] .kb-glass-menu-strip-link {
+  background: var(--kb-glass-pane-solid);
+}
+
 /*
  * The tabs step down as their count grows, as the boards draw them (board 37). The base rule gives a tab the `m` step of padding and the `label` tracking.
  * `many` (past five tabs) takes the `s` step (12px, where it was 13) and keeps the base's tracking. `most` (past eight) takes the `s` step too and the
@@ -487,6 +492,14 @@
   scroll-padding-top: calc(var(--kb-dialog-bar-stuck, var(--kb-dialog-bar-stuck-min)) + var(--kb-dialog-bar-foot));
 }
 
+/* What a takeover under a rewind lays on its panel (Overlay's `onOver`): over the whole box and all it holds, cut by the box's own corners, taking no pointer. A line of words read over it stands one level above (`.kb-brought-line`, thread/fold.css). */
+.kb-glass-overlay-over {
+  position: absolute;
+  inset: 0;
+  z-index: 2147483646;
+  pointer-events: none;
+}
+
 /*
  * The one frame every glass dialog wears (Frame.tsx; the Reveal modal's look): the chamfered box, a pane (base.css's `.kb-glass-pane`, cut
  * `dialog`: its face over the frame's own air, and its 1.5px edge drawn along the cut; the cut and the border are set there, once: no dialog
@@ -518,6 +531,8 @@
   box-sizing: border-box;
   /* The foot: a line or a control in the bottom left corner stands its pad-x from the side, and this from the edge. A dialog that draws at its body's foot (the Lens's fade) stands on it. */
   --kb-dialog-foot: max(var(--kb-dialog-pad-bottom), calc(var(--kb-cut) + var(--kb-dialog-chamfer-clear) - var(--kb-dialog-pad-x)));
+  /* The room under the last line of a dialog that scrolls inside its box, and the height of the fade there while more lies below (below). */
+  --kb-dialog-fade: var(--kb-dialog-foot);
   padding: 0 var(--kb-dialog-pad-x) var(--kb-dialog-foot);
   /*
    * The frame's air (the glass look plan, Task 3): the opaque ground, then its own window of the field (`> .kb-smoke`, below), then the
@@ -591,10 +606,12 @@
 
 /*
  * Its foot, likewise: a dialog that scrolls inside its box and is scrolled short (a popover capped to the room above its post) would show its
- * last lines in the bottom left cut, on the cut's border. So its foot is not the scrolling part's padding but a band at the end of its body,
- * stuck to the scroll edge one border up: while more lies below, the band stands over the lines at the edge, fading them to the ground, cut
- * along the corner as the edge is so it never covers it; scrolled to the end, it is the foot's room under the last line. It shows only while
- * more lies below, where the browser can say so; elsewhere it is always there, which is the safe side.
+ * last lines in the bottom left cut, on the cut's border. So what scrolls fades out over its last `--kb-dialog-fade`, by a mask: the frame's own
+ * glass shows through as the lines go, so the fade has no ground of its own to end in an edge, over the frame's foot or the keys that stand
+ * there. The mask is always there. Scrolled to the end, or with nothing to scroll, it lies over the room kept under the last line, which is as
+ * tall and empty. A control scrolled into view keeps the fade's height clear (`scroll-padding-bottom`).
+ * The mask never reaches the stuck title row, however short the box; and a scrollbar that takes room of its own is left whole (the second layer,
+ * as wide as Overlay.tsx says the bar is).
  *
  * The box is capped (Overlay.tsx places it) and never scrolls: it is a column, and its inner part takes the room left and scrolls.
  */
@@ -604,38 +621,60 @@
 }
 
 .kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll {
+  --kb-dialog-fade-from: max(var(--kb-dialog-bar-stuck, var(--kb-dialog-bar-stuck-min)), calc(100% - var(--kb-dialog-fade)));
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  container-type: scroll-state;
-  padding-bottom: var(--kb-border);
-  /* It ends where the frame's bottom left cut ends, a straight edge above it: what scrolls clips there and never runs under the cut, at any scroll position. Its own clip keeps the top right cut and drops the bottom left one, which now lies below it, in the frame's foot. */
+  padding-bottom: var(--kb-dialog-fade);
+  scroll-padding-bottom: var(--kb-dialog-fade);
+  mask:
+    linear-gradient(to bottom, var(--kb-glass-ground) var(--kb-dialog-fade-from), transparent max(var(--kb-dialog-fade-from), calc(100% - 0.4 * var(--kb-dialog-fade)))) border-box,
+    linear-gradient(var(--kb-glass-ground) 0 0) right / var(--kb-dialog-scrollbar, 0px) 100% no-repeat border-box;
+  /* It ends where the frame's bottom left cut ends, a straight edge above it: what scrolls clips there and never runs under the cut, at any scroll position. Its own clip keeps the top right cut and drops the bottom left one, which now lies below it, in the frame's foot. It starts along the edge's inner line (base.css draws the edge on the same points), and at the top a pixel under where the stuck bar's ground starts, since the border ends mid-pixel: what has scrolled up under the bar never shows over it, on the edge. */
   margin-bottom: var(--kb-cut);
-  clip-path: polygon(0 0, calc(100% - var(--kb-cut-in)) 0, 100% var(--kb-cut-in), 100% 100%, 0 100%);
+  clip-path: polygon(var(--kb-border) calc(var(--kb-border) + 1px), calc(100% - var(--kb-border) - var(--kb-cut-in) + 1px) calc(var(--kb-border) + 1px), calc(100% - var(--kb-border)) calc(var(--kb-border) + var(--kb-cut-in)), calc(100% - var(--kb-border)) 100%, var(--kb-border) 100%);
 }
 
-.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll > .kb-glass-dialog-body::after {
-  content: '';
-  display: block;
-  position: sticky;
-  bottom: var(--kb-border);
+/*
+ * A dialog's foot (Overlay's `foot`): under the part that scrolls, in the band the frame's bottom left cut leaves empty, so what scrolls gives
+ * up little to it. It stands a small step off the frame's foot, and its words start as far in from either side as the cut's rule then asks
+ * (from the side plus from the foot is the cut and its clearance), so their corners are off the cut. An
+ * empty foot takes no room. With one drawn, what scrolls runs down to it, and the room under its last line is less. Where the foot has given
+ * way (`data-kb-foot`, Overlay.tsx) the box is laid as with none, and the foot is left to a screen reader; the room is short there, so the fade
+ * is too, and a whole row of the picker's tiles stands clear of it wherever the box has the height for one.
+ */
+.kb-glass-dialog-foot {
+  position: relative;
   z-index: 1;
-  height: calc(var(--kb-dialog-foot) - var(--kb-border));
-  margin: 0 calc(var(--kb-border) - var(--kb-dialog-pad-x));
-  pointer-events: none;
-  background: linear-gradient(to bottom, transparent, var(--kb-glass-ground) 60%);
+  flex: none;
+  padding: 0 calc(var(--kb-cut) + var(--kb-dialog-chamfer-clear) - var(--kb-glass-space-s)) var(--kb-glass-space-s);
 }
 
-@supports (container-type: scroll-state) {
-  .kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll > .kb-glass-dialog-body::after {
-    opacity: 0;
-  }
+.kb-glass-dialog-foot:empty {
+  display: none;
+}
 
-  @container scroll-state(scrollable: bottom) {
-    .kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll > .kb-glass-dialog-body::after {
-      opacity: 1;
-    }
-  }
+.kb-glass-dialog:not([data-kb-foot]) > .kb-glass-dialog-scroll:has(+ .kb-glass-dialog-foot:not(:empty)) {
+  --kb-dialog-fade: var(--kb-glass-space-l);
+  margin-bottom: 0;
+}
+
+/* Before it is placed it is measured: as tall here as it will be placed. */
+.kb-glass-dialog:not([data-kb-place]) > .kb-glass-dialog-scroll:has(+ .kb-glass-dialog-foot:not(:empty)) {
+  padding-bottom: var(--kb-dialog-fade);
+}
+
+.kb-glass-dialog[data-kb-foot='yield'] > .kb-glass-dialog-scroll {
+  --kb-dialog-fade: var(--kb-glass-space-m);
+}
+
+.kb-glass-dialog[data-kb-foot='yield'] > .kb-glass-dialog-foot {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 /*
@@ -734,19 +773,31 @@
 
 /*
  * On the phone the bar is two rows, so the title has the dialog's whole width and not what the close
- * button leaves: the kicker beside Close, the title under both. The titles' box dissolves into the grid.
+ * button leaves: the kicker at Close's top, the title right under it. The titles' box dissolves into the grid. Close spans both rows,
+ * so the kicker's row is only the kicker's line and the pair reads as one block level with Close; the title's own float (a spacer as
+ * wide as Close and its gap, as tall as Close reaches below the kicker) keeps its first line clear of Close, and any line under Close
+ * has the whole width. Close stands above the title's box, which runs under it.
  */
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar:has(> .kb-glass-dialog-titles) {
+  --kb-dialog-kicker-line: calc(var(--kb-glass-type-label-size) * var(--kb-glass-leading-snug));
+  --kb-dialog-kicker-gap: var(--kb-glass-space-2xs);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: var(--kb-glass-space-s);
+  row-gap: var(--kb-dialog-kicker-gap);
   align-items: start;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar > .kb-glass-dialog-titles { display: contents; }
-:where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar > .kb-glass-dialog-titles > .kb-glass-dialog-kicker { grid-column: 1; grid-row: 1; align-self: center; }
+:where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar > .kb-glass-dialog-titles > .kb-glass-dialog-kicker { grid-column: 1; grid-row: 1; line-height: var(--kb-glass-leading-snug); }
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar > .kb-glass-dialog-titles > .kb-glass-dialog-head { grid-column: 1 / -1; grid-row: 2; }
-:where(:root[data-kb-layout='phone']) :is(.kb-glass-dialog, .kb-glass-dialog-scroll) > .kb-glass-dialog-bar > .kb-glass-dialog-close { grid-column: 2; grid-row: 1; }
+:where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar:has(> .kb-glass-dialog-close) > .kb-glass-dialog-titles > .kb-glass-dialog-head::before {
+  content: '';
+  float: right;
+  width: calc(52px + var(--kb-glass-space-s));
+  height: calc(52px - var(--kb-dialog-kicker-line) - var(--kb-dialog-kicker-gap));
+}
+:where(:root[data-kb-layout='phone']) :is(.kb-glass-dialog, .kb-glass-dialog-scroll) > .kb-glass-dialog-bar:has(> .kb-glass-dialog-titles) > .kb-glass-dialog-close { grid-column: 2; grid-row: 1 / span 2; z-index: 2; }
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-kicker { font-size: var(--kb-glass-type-label-size); letter-spacing: var(--kb-glass-tracking-wide); }
 
 /* An overlay opened by an anchor (Overlay.tsx places it): out of the middle of the window, at the anchor on the Main board's layout, a sheet on the HUD on the Phone board's. */

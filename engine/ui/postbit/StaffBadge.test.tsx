@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 import type { Character } from '../data/api.ts';
 import { renderInWorld } from '../test-world.tsx';
-import { StaffBadge } from './StaffBadge.tsx';
+import { StaffBadge, showsStaffBadge } from './StaffBadge.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 
 const character = (over: Partial<Character> = {}): Character => ({
@@ -33,6 +33,12 @@ describe('a staff character\'s badge', () => {
     show(character({ staff: 'boss-a', office: 'boss' }));
     expect(screen.getByText('Administrator')).toBeInTheDocument();
     expect(screen.queryByText('Test Cores')).toBeNull();
+  });
+
+  test('the adoption agency shows nothing', () => {
+    const { container } = show(character({ staff: 'the-agency', office: 'agency' }));
+    expect(container.textContent).toBe('');
+    expect(showsStaffBadge(character({ staff: 'the-agency', office: 'agency' }))).toBe(false);
   });
 
   test('the developer shows nothing', () => {

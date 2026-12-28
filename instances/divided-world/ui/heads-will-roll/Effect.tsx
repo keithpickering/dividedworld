@@ -3,7 +3,7 @@
  * live reaction tiles come loose and orbit inside its content area, and to react a reader catches one. The orbit (orbit.ts) is the physics; this is the screen.
  *
  * Where. The space fills the post's content area border to border (a post's body in a thread, the ORIGIN box's area in the box: engine/ui/cards/body.ts `bodyOf`, as Feelin' Fab's
- * foil), the sky (a ground and a starfield that drifts while the heads move) in the area's `ground` band under the words, which are drawn over it in light ink with a shadow; the heads lie in a layer in its `reach`
+ * foil), the sky (a ground and a starfield that drifts while the heads move) in the area's `ground` band under the words, which are drawn over it in light ink with a shadow (or, where Feelin' Fab's foil covers the sky, in the foil's ink: heads-will-roll.css); the heads lie in a layer in its `reach`
  * band, in front of the post (engine/ui/cards/effect-bands.ts, `useBand`): both are portaled into slots that fill the area's padding box, so they are placed at the slot's own corner. The layer takes no pointer but its heads
  * (their own `pointer-events`, since a slot and its layer take none), so whatever a reader presses in the words stays pressable. No head ever crosses the box's borders: the orbit fits every path to the box at its far point.
  *
@@ -84,7 +84,8 @@ export function HeadsWillRollEffect({ post, plays, reactions: deck, still, momen
   /* The sky lies in the content area's `ground` band, under the words, and the heads in its `reach` band, in front of the post and of all the engine lifts (engine/ui/cards/effect-bands.ts). Both slots fill the area's padding box. */
   const first = plays[0];
   const slotKey = { play: first?.id ?? post.id, at: first?.playedAt ?? post.createdAt };
-  const groundSlot = useBand(host, 'ground', redrawn ? null : slotKey);
+  /* The sky is `beneath`: it is opaque and fills the post, so over another card's ground (Feelin' Fab's foil) it would hide it. The play order decides nothing between them (#2204). */
+  const groundSlot = useBand(host, 'ground', redrawn ? null : { ...slotKey, beneath: true });
   /* The heads are what a reader catches, so they are drawn in `reach`: over a spun thread's ORIGIN box when the post is its opening post, and under the tape (#1911). */
   const reachSlot = useBand(host, 'reach', slotKey);
   const nodes = useRef(new Map<string, HTMLElement>());

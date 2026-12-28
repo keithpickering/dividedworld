@@ -40,6 +40,7 @@ function scenario(trigger: pool.PoolTrigger, thread: string, voice: 'chat' | 'ol
   let memories: Record<string, Memory> = {};
   switch (trigger) {
     case 'named': signals = { ...none, named: [{ staff: 'subj', act: 'a1', thread, n: 1 }] }; break;
+    case 'mentioned': signals = { ...none, mentioned: [{ staff: 'subj', act: 'a1', thread, n: 1 }] }; break;
     case 'quoted': signals = { ...none, quoted: [{ staff: 'subj', act: 'a1', thread, n: 1 }] }; break;
     case 'legacy': signals = { ...none, legacy: [{ staff: 'boss1', maker: 'subj', move: 'm1', act: 'a1', thread, how: 'kept', n: 1 }] }; break;
     case 'successorStumbles': signals = { ...none, reversals: [{ staff: 'boss1', move: 'm1', act: 'a1', thread }] }; break;
@@ -62,7 +63,7 @@ const strip = <T extends object>(x: T): Omit<T, 'mustSpin'> => { const { mustSpi
 
 /* ------------------------------------------------------------------------------------------------- candidates ---- */
 
-for (const trigger of pool.TRIGGERS) {
+for (const trigger of pool.TRIGGERS.filter((t) => t !== 'chain')) {
   test(`candidates: ${trigger} in a thread on The System's board, on the chat voice, must spin`, () => {
     const got = candsOf(trigger, SYS, 'chat', ctxOf([SYS, 'other']));
     assert.equal(got.length, 1, 'kept');

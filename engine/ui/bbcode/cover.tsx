@@ -45,3 +45,32 @@ export function CoverPieces({ on, covered, unread, cuts, children }: {
 
 /** The covered words of the post this is drawn in (no cover outside one). */
 export function useCoverPieces(): CoverState { return useContext(CoverCtx); }
+
+/** The index of the first covered range that ends after `o`, in ranges that are ascending and do not overlap, or their count when none does. */
+export function firstCoveredAfter(ranges: readonly CoveredRange[], o: number): number {
+  let [lo, hi] = [0, ranges.length];
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (ranges[mid]![1] <= o) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+
+/** Whether the character at `o` lies in a covered range. */
+export function isCoveredAt(ranges: readonly CoveredRange[], o: number): boolean {
+  const r = ranges[firstCoveredAfter(ranges, o)];
+  return r !== undefined && r[0] <= o;
+}
+
+/**
+ * What a piece at `o` carries (the BBCode renderer's, and any redrawer's of a post's words: Console Slog's), by the two judgments (above). Covered for a selection (`at`): `data-kb-covered` (bbcode.css leaves it out of a selection) and `data-kb-quotable="hidden"`. Covered for Tab and a screen reader
+ * (`reading`): `data-kb-unread` and `aria-hidden`, and where it is open for a selection, `data-kb-quotable="shown"`, so a quote or a copy of clearing words is not emptied by the `aria-hidden`
+ * (the copy walk applies its own judgment of `at` when the copy is made, shown.ts).
+ */
+export function coverAttrs(cover: Pick<CoverState, 'covered' | 'unread'>, o: number): Record<string, string | boolean> | null {
+  const selectable = !isCoveredAt(cover.covered, o);
+  const unread = isCoveredAt(cover.unread, o);
+  if (selectable && !unread) return null;
+  return {
+    ...(selectable ? null : { 'data-kb-covered': '' }),
+    ...(unread ? { 'data-kb-unread': '', 'aria-hidden': true } : null),
+    'data-kb-quotable': selectable ? 'shown' : 'hidden',
+  };
+}

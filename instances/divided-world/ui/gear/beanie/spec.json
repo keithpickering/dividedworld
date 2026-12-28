@@ -1,0 +1,7 @@
+{
+  "family": "knit",
+  "params": { "shape": "beanie" },
+  "views": ["front", "three-quarter-left", "three-quarter-right", "side-left", "side-right"],
+  "default": "three-quarter-right",
+  "worn": "head"
+}

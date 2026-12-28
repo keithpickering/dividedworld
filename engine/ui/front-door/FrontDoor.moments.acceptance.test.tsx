@@ -80,12 +80,13 @@ async function lensOf(n: number, card: string) {
   return screen.findByRole('dialog', { name: 'Cards on this post' });
 }
 const rowOf = (lens: HTMLElement, id: string) => lens.querySelector<HTMLElement>(`[data-kb-play="${PREFIX}${id}"]`)!;
-/** Press As it landed on play `id`, and give the post's moment frame. */
+/** Press As it landed on play `id`, wait for the moment's plate (the group named "As it landed…"), and give the post: the plate holds the label and the buttons, and the post holds the moment's words and effects. */
 async function landed(id: string) {
   const n = PLAY_POST[id]!;
   const lens = await lensOf(n, PLAY_CARD[id]!);
   await userEvent.click(within(rowOf(lens, id)).getByRole('button', { name: 'As it landed' }));
-  return within(article(n)).findByRole('group', { name: /^As it landed/u });
+  await within(article(n)).findByRole('group', { name: /^As it landed/u });
+  return article(n);
 }
 const fx = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>('[data-kb-fx]')].map((e) => ({ card: e.dataset.kbFx, plays: e.dataset.kbFxPlays, saved: e.dataset.kbFxSaved, moment: e.dataset.kbFxMoment }));
 const playsDrawn = (root: ParentNode) => fx(root).flatMap((e) => (e.plays ?? '').split(',').filter((x) => x !== '')).sort();

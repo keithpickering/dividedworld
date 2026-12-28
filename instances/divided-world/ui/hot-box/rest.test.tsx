@@ -146,3 +146,33 @@ describe('the word the clearing is held by', () => {
     expect(pointFrom(marks, { x: 100, y: 110 + 20 + NEAR_PX + 1 }).word).toBeNull();
   });
 });
+
+/* A post opened from a fold is first measured while the fold swings its row, nearly edge on (thread/fold.tsx): the words are read with the row laid flat, as the smoke's box is (#2437). */
+test('in a row a fold is turning, a line and the clearing are taken and found again where they stand at rest', () => {
+  root.innerHTML = '<span data-top="150">Up here. </span><span data-top="300">The resting line</span>';
+  const row = document.createElement('div');
+  row.setAttribute('data-kb-post-row', '');
+  row.append(box);
+  document.body.append(row);
+  const rest = lineOn([root], box, { top: 195, bottom: 225 });
+  const at = pointFrom(rest.near, { x: 50, y: 210 });
+  const flat = Range.prototype.getClientRects;
+  Range.prototype.getClientRects = function (this: Range) {
+    const high = row.style.transform === 'none' ? 1 : 0.05;
+    return Array.from(flat.call(this), (r) => ({ ...r, left: r.left, right: r.right, width: r.width, top: 100 + (r.top - 100) * high, bottom: 100 + (r.bottom - 100) * high, height: r.height * high })) as unknown as DOMRectList;
+  };
+  row.style.transform = 'rotateX(-87deg)';
+  try {
+    expect(lineOn([root], box, { top: 195, bottom: 225 })).toEqual(rest);
+    expect(bandsOf({ px: { top: 0, bottom: 1 }, words: rest.words }, [root], box)).toEqual([{ top: 200, bottom: 220 }]);
+    expect(pointOf(at, [root], box)).toEqual({ x: 50, y: 210 });
+    expect(row.style.transform).toBe('rotateX(-87deg)');
+  } finally { row.remove(); }
+});
+
+test('a browser that measures no range finds no words on a line, and keeps the line where it was', () => {
+  root.innerHTML = '<span data-top="300">The resting line</span>';
+  (Range.prototype as { getClientRects?: unknown }).getClientRects = undefined;
+  expect(marksOn([root], box, 0, 600)).toEqual([]);
+  expect(bandsOf({ px: { top: 200, bottom: 220 }, words: [{ root: 0, start: 0, end: 16, len: 16 }] }, [root], box)).toEqual([{ top: 200, bottom: 220 }]);
+});

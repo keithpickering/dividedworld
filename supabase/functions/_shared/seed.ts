@@ -72,6 +72,7 @@ export interface ConductSeed {
 export function instanceSeed(instance: Instance, conduct: ConductSeed) {
   const dev = instance.developer ?? DEFAULT_DEVELOPER;
   const anon = instance.anonymous ?? DEFAULT_ANONYMOUS;
+  const agency = instance.system.agency;
   return {
     // The System's words travel as one setting, read by the SQL that posts them (0007).
     // The tick (0048) reads the stock lines and the moves' plain words from settings, so SQL names no instance and no kind.
@@ -83,6 +84,8 @@ export function instanceSeed(instance: Instance, conduct: ConductSeed) {
       // Each roster persona's own stock lines, by key, where the SQL speaks a staff line (the instance's set stands in for a speaker the roster does not hold).
       personaLines: Object.fromEntries(instance.system.roster.map((p) => [p.key, p.stockLines])),
       systemMoveWords: Object.fromEntries(MOVE_KINDS.map((m) => [m.key, m.plain])),
+      // What a pack is called, by key, where the SQL names a machine slot that sells one (system_line_fill's `{slotName}`, 0523); one with no name goes by its key.
+      packNames: Object.fromEntries(instance.packs.map((p) => [p.key, p.name ?? p.key])),
       // A landed move's thread is titled by its kind (0437, move_thread_title); the kinds with none are titled by their plain words.
       systemThreadTitles: instance.system.threadTitles,
       // The code of conduct's version and section keys (0340), from the instance's UI content, so SQL names no section.
@@ -102,6 +105,8 @@ export function instanceSeed(instance: Instance, conduct: ConductSeed) {
       // What a cast card's play pays its caster for votes on its post, and whether it names a class its target is scored as
       // for a window (0151); a trap's outcome travels inside the trap. One left out travels as none.
       skim: c.skim, scoresAs: c.scoresAs,
+      // What a duel card bans for and rests for (0506): the SQL reads these two numbers, never which card. A card with no duel travels as none.
+      duel: c.duel,
       // Where it reaches and whether a thread play of it pins (0055), which seed_instance checks against reachRarity and reachLasts.
       reaches: c.reaches ?? ['post'], pins: c.pins === true,
       // Whether its text is generated after it lands (0149): the SQL knows only this flag, never which card.
@@ -181,8 +186,12 @@ export function instanceSeed(instance: Instance, conduct: ConductSeed) {
           arc: arcOf(p), aftermath: aftermathOf(p), holdsBack: (p.holdsBack ?? []).map((h) => ({ kind: h.kind, until: h.until })), phaseDays: phaseDaysOf(p) })),
       ],
       firstStaff: [...instance.system.firstStaff],
+      // The roster keys seated as members at seed time (0503); none when the instance gives none.
+      firstMembers: [...(instance.system.firstMembers ?? [])],
       // The first season's Boss, set on an open season that has none (0047).
       firstBoss: instance.system.firstBoss,
+      // The agency that places characters given up (the Pound): a staff character outside the roster. Its prompt is read from the instance in code, as the others are.
+      ...(agency ? { agency: { key: agency.key, name: agency.name, tagline: agency.tagline } } : {}),
       // The engine's catalogs of moves and demands (0046), so SQL and TypeScript read one list. This file is the composition
       // root: the engine names no instance, and the SQL names no kind of its own.
       moves: MOVE_KINDS.map((m) => ({ key: m.key, structural: m.structural, shapesBoard: m.shapesBoard, lasting: m.lasting, offices: [...m.offices], derived: [...(m.derived ?? [])] })),

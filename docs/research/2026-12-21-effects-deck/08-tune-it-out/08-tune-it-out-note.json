@@ -1,0 +1,229 @@
+{
+ "play": "00000000-0000-4000-8000-000000000053",
+ "labelAt": 0.85,
+ "opened": {
+  "snow": 0.8052510870102229,
+  "x": 0.643,
+  "y": 0.252
+ },
+ "set": {
+  "station": {
+   "x": 0.3596706921234727,
+   "y": 0.8590690085664392
+  },
+  "channels": [
+   {
+    "x": 0.8230919567868114,
+    "y": 0.7411177619360387
+   },
+   {
+    "x": 0.5124022848904133,
+    "y": 0.07918560737743974
+   },
+   {
+    "x": 0.03592074289917946,
+    "y": 0.6883765899110585
+   }
+  ],
+  "deal": [
+   "border-3",
+   "island-2",
+   "border-1"
+  ]
+ },
+ "watched": [
+  {
+   "key": "border-3",
+   "from": 5.15,
+   "seconds": 3.52,
+   "seam": 9,
+   "until": 12.27
+  },
+  {
+   "key": "island-2",
+   "from": 4.3,
+   "seconds": 3.02,
+   "seam": 7,
+   "until": 21.57
+  }
+ ],
+ "pictureFoil": 0.95654296875,
+ "id": "08-tune-it-out",
+ "seed": "08-tune-it-out",
+ "frames": 1782,
+ "fps": 60,
+ "length": 29.7,
+ "peak": 0.7154,
+ "wall": 513.3,
+ "stills": [
+  {
+   "n": 1,
+   "label": "start: the post before the card",
+   "t": 0.017,
+   "file": ".runs/deck/stills/08-tune-it-out-1.png"
+  },
+  {
+   "n": 2,
+   "label": "static: the set covers the post",
+   "t": 2.867,
+   "file": ".runs/deck/stills/08-tune-it-out-2.png"
+  },
+  {
+   "n": 3,
+   "label": "false channel 1: a clip playing",
+   "t": 9.75,
+   "file": ".runs/deck/stills/08-tune-it-out-3.png"
+  },
+  {
+   "n": 4,
+   "label": "false channel 2: a clip playing",
+   "t": 19.55,
+   "file": ".runs/deck/stills/08-tune-it-out-4.png"
+  },
+  {
+   "n": 5,
+   "label": "the station: the post on the screen as the lock comes",
+   "t": 26.65,
+   "file": ".runs/deck/stills/08-tune-it-out-5.png"
+  },
+  {
+   "n": 6,
+   "label": "end: the post, tuned in",
+   "t": 29.7,
+   "file": ".runs/deck/stills/08-tune-it-out-6.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the post wears its Feelin' Fab before the card",
+   "ok": true,
+   "t": 0.017
+  },
+  {
+   "label": "the set is on the post: both dials are drawn",
+   "ok": true,
+   "t": 1.267
+  },
+  {
+   "label": "the set opens on static: the first frame it is drawn has the snow at 0.8052510870102229",
+   "ok": true,
+   "t": 1.267
+  },
+  {
+   "label": "the set kept the reader's station and channels",
+   "ok": true,
+   "t": 2.067
+  },
+  {
+   "label": "every channel the set was dealt is one of the owner's cartoons (border-3, island-2, border-1)",
+   "ok": true,
+   "t": 2.067
+  },
+  {
+   "label": "the static covers the post: the set is over the whole of the post's row, still tuning",
+   "ok": true,
+   "t": 2.867
+  },
+  {
+   "label": "the screen is mostly static (the snow is at 0.8052510870102229)",
+   "ok": true,
+   "t": 2.867
+  },
+  {
+   "label": "channel 1's clip is on the screen and plays (border-3: border-3, paused false)",
+   "ok": true,
+   "t": 8.75
+  },
+  {
+   "label": "channel 1 is clear (the snow is at 0.08140932477195435)",
+   "ok": true,
+   "t": 8.75
+  },
+  {
+   "label": "the label is off the set while channel 1 is watched",
+   "ok": true,
+   "t": 9.75
+  },
+  {
+   "label": "channel 1 is watched for 3.52 s, from 5.15 s of border-3 to a pause in its speech at 8.65 s",
+   "ok": true,
+   "t": 12.267
+  },
+  {
+   "label": "channel 1 rests whole while it is watched: its seam is at most 9 px from the screen's edge",
+   "ok": true,
+   "t": 12.267
+  },
+  {
+   "label": "channel 2's clip is on the screen and plays (island-2: island-2, paused false)",
+   "ok": true,
+   "t": 18.55
+  },
+  {
+   "label": "channel 2 is clear (the snow is at 0.08066836195712226)",
+   "ok": true,
+   "t": 18.55
+  },
+  {
+   "label": "the label is off the set while channel 2 is watched",
+   "ok": true,
+   "t": 19.55
+  },
+  {
+   "label": "channel 2 is watched for 3.02 s, from 4.30 s of island-2 to a pause in its speech at 7.30 s",
+   "ok": true,
+   "t": 21.567
+  },
+  {
+   "label": "channel 2 rests whole while it is watched: its seam is at most 7 px from the screen's edge",
+   "ok": true,
+   "t": 21.567
+  },
+  {
+   "label": "the set locked: its phase left `tuning` while it was on the page",
+   "ok": true,
+   "t": 27.7
+  },
+  {
+   "label": "both dials have moved before the lock: Fine tuning 0.643 to 0.363, Vertical hold 0.252 to 0.836",
+   "ok": true,
+   "t": 27.7
+  },
+  {
+   "label": "the two false channels play different clips (border-3, island-2)",
+   "ok": true,
+   "t": 27.7
+  },
+  {
+   "label": "no station was dealt another clip while it was tuned (border-3, island-2, border-1)",
+   "ok": true,
+   "t": 27.7
+  },
+  {
+   "label": "the set's picture of the post has the foil on it (96% of it colored)",
+   "ok": true,
+   "t": 27.7
+  },
+  {
+   "label": "the set has gone: the post is the reader's",
+   "ok": true,
+   "t": 27.7
+  },
+  {
+   "label": "the post still wears its Feelin' Fab with the set gone",
+   "ok": true,
+   "t": 27.7
+  },
+  {
+   "label": "the label has gone before the last frame",
+   "ok": true,
+   "t": 29.7
+  },
+  {
+   "label": "no clip starts from its beginning twice (border-3: 1, island-2: 1)",
+   "ok": true,
+   "t": 29.7
+  }
+ ],
+ "errors": []
+}

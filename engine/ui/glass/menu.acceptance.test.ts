@@ -13,7 +13,7 @@ const names: MenuNames = { market: 'Bazaar', vending: 'Vendo-Tron', trading: 'Sw
 const base: readonly (readonly [string, string, string])[] = [
   ['alerts', 'Alerts', '/alerts'],
   ['market', names.market, '/vending'],
-  ['characters', 'My characters', '/characters'],
+  ['characters', 'Characters', '/characters'],
   ['season', 'Season', '/season'],
   ['log', 'My log', '/log'],
   ['guide', 'Guide', '/guide'],
@@ -33,13 +33,17 @@ test('menuEntries: an admin gets nine tabs, the player\'s eight with the admin t
   assert.deepEqual(entries.map((e) => [e.key, e.label, e.to]), [...base, ['admin', 'Admin', '/admin/queue']]);
 });
 
-test('menuEntries: only the market and guide tabs group pages, and every other tab has none', () => {
+test('menuEntries: only the market, characters and guide tabs group pages, and every other tab has none', () => {
   const entries = menuEntries(names, true);
   assert.equal(entries.length, 9);
   for (const e of entries) {
-    if (e.key === 'market' || e.key === 'guide') continue;
+    if (e.key === 'market' || e.key === 'characters' || e.key === 'guide') continue;
     assert.deepEqual(e.pages, [], `${e.key} has pages`);
   }
+  assert.deepEqual(entries[2]?.pages, [
+    { key: 'characters', label: 'My characters', to: '/characters' },
+    { key: 'pound', label: 'The Pound', to: '/pound' },
+  ]);
 });
 
 test('menuEntries: the market tab\'s pages are the vending and trading pages, named by the instance', () => {
@@ -120,7 +124,7 @@ const table: readonly (readonly [string, boolean, string, number, number])[] = [
   ['player', false, '/alerts', 0, -1],
   ['player', false, '/vending', 1, 0],
   ['player', false, '/trading', 1, 1],
-  ['player', false, '/characters/new', 2, -1],
+  ['player', false, '/characters/new', 2, 0],
   ['player', false, '/charactersX', -1, -1],
   ['player', false, '/invites', 7, -1],
   ['player', false, '/wardrobe', -1, -1],
@@ -148,13 +152,13 @@ test('menuPlace: each tab\'s exact paths belong to it', () => {
   assert.deepEqual(menuPlace(entries, '/guide/cards'), { entry: 5, page: 1 });
   assert.deepEqual(menuPlace(entries, '/updates'), { entry: 6, page: -1 });
   assert.deepEqual(menuPlace(entries, '/settings'), { entry: 7, page: -1 });
-  assert.deepEqual(menuPlace(entries, '/characters'), { entry: 2, page: -1 });
+  assert.deepEqual(menuPlace(entries, '/characters'), { entry: 2, page: 0 });
 });
 
 test('menuPlace: a path under /characters/ belongs to the characters tab, however deep', () => {
   const entries = player();
   assert.equal(entries.length, 8);
-  assert.deepEqual(menuPlace(entries, '/characters/abc/edit'), { entry: 2, page: -1 });
+  assert.deepEqual(menuPlace(entries, '/characters/abc/edit'), { entry: 2, page: 0 });
 });
 
 test('menuPlace: a path that only begins like a tab\'s does not belong to it', () => {
@@ -178,7 +182,7 @@ test('menuPlace: it reads only the entries it is given, so a list without a tab 
   assert.equal(noMarket.length, 7);
   assert.deepEqual(menuPlace(noMarket, '/vending'), { entry: -1, page: -1 });
   assert.deepEqual(menuPlace(noMarket, '/alerts'), { entry: 0, page: -1 });
-  assert.deepEqual(menuPlace(noMarket, '/characters'), { entry: 1, page: -1 });
+  assert.deepEqual(menuPlace(noMarket, '/characters'), { entry: 1, page: 0 });
 });
 
 test('menuPlace: an empty list holds nothing', () => {

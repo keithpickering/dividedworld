@@ -24,9 +24,10 @@
  * refused by name: a lost line never imports quietly. Then each identity's next value is set past
  * its rows, and the settlement's job is scheduled from the imported settings, as the trigger the
  * replica skipped would have scheduled it (supabase/migrations/0004_schedule.sql), and so is the
- * view count's (0018_reading.sql). Last of the checks, with the role back to origin: play_post and post_kinds, which triggers
- * keep and a replica skipped (supabase/migrations/0408_play_post.sql, 0409_post_kinds.sql), are held to the Acts by
- * play_post_drift(), and a row it names refuses the import. Any failure rolls all of it back.
+ * view count's (0018_reading.sql). Last of the checks, with the role back to origin: play_post, post_kinds and landed, which triggers
+ * keep and a replica skipped (supabase/migrations/0408_play_post.sql, 0409_post_kinds.sql, 0685_landed.sql), are held to the Acts by
+ * play_post_drift() and landed_drift(), and a row either names refuses the import; post_quotes (0689_post_quotes.sql) is held to post_quotes_of the same way. Each character's owner, whose agreement with
+ * character_owners a replica does not check either (0514_character_owners.sql), is held to its latest row's, its first row is there, it has at most one open stay, and pound_stays_open (0555_pound_reads.sql) holds exactly the open ones. Any failure rolls all of it back.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -132,6 +133,22 @@ async function load(db, dir, manifest) {
     select count(*) into n from public.characters where name_key is distinct from public.name_skeleton(name) or name_look is distinct from public.name_look(name);
     if n > 0 then raise exception '% character(s) carry a name key that is not their name''s: the export was edited after it was made', n; end if;
   end $$;\n`);
+  // A restore fires no trigger, so the agreement of each character's owner with character_owners (0514) is checked here: the latest row's owner, a first row, and no row for a staff character; and at most one open stay, and pound_stays_open holding exactly the open ones.
+  await write(`do $$ declare n bigint; begin
+    select count(*) into n from public.characters c
+      where c.owner is distinct from (select o.owner from public.character_owners o where o."character" = c.id order by o.from_at desc limit 1);
+    if n > 0 then raise exception '% character(s) whose owner is not its latest character_owners row''s owner: the export was edited after it was made', n; end if;
+    select count(*) into n from public.characters c
+      where c.owner is not null and not exists (select 1 from public.character_owners o where o."character" = c.id and o.from_at = '-infinity');
+    if n > 0 then raise exception '% character(s) with no first character_owners row: the export was edited after it was made', n; end if;
+    select count(*) into n from (select 1 from public.pound_stays s where not exists (select 1 from public.pound_leaves l where l.stay = s.id) group by s."character" having count(*) > 1) d;
+    if n > 0 then raise exception '% character(s) with more than one open pound_stays row: the export was edited after it was made', n; end if;
+    -- pound_stays_open (0555) is kept by triggers a replica's write skipped: the rows carried are the stays with no leave, each once.
+    with open as (select s.id, s."character", s.at from public.pound_stays s where not exists (select 1 from public.pound_leaves l where l.stay = s.id)),
+         kept as (select o.stay, o."character", o.at from public.pound_stays_open o)
+    select count(*) into n from ((select * from open except select * from kept) union all (select * from kept except select * from open)) d;
+    if n > 0 then raise exception 'pound_stays_open differs from the stays with no leave in % row(s): the export was edited after it was made', n; end if;
+  end $$;\n`);
   // Each identity and serial column's next value past its rows.
   await write(`do $$ declare s record; most bigint; begin
     for s in select format('%I.%I', n.nspname, c.relname) as tbl, a.attname as col, pg_get_serial_sequence(format('%I.%I', n.nspname, c.relname), a.attname) as seq
@@ -149,6 +166,24 @@ async function load(db, dir, manifest) {
     -- (0408, 0409): a file edited or shortened is refused by name, never imported as a board that counts wrong.
     select count(*), string_agg(play::text || ' (' || why || ')', '; ') into n, named from (select * from public.play_post_drift() order by play, why limit 5) d;
     if n > 0 then raise exception 'play_post or post_kinds differs from the Acts (play_post_drift() names): %: the export was edited after it was made', named; end if;
+    -- landed likewise (0685).
+    select count(*), string_agg(what || ' ' || ref || ' (' || why || ')', '; ') into n, named from (select * from public.landed_drift() order by what, ref, why limit 5) d;
+    if n > 0 then raise exception 'landed differs from the Acts (landed_drift() names): %: the export was edited after it was made', named; end if;
+    -- post_quotes likewise (0689), against post_quotes_of, read as write_post_quotes reads it. Its trigger lets a post land unlisted when it fails, so a difference may also be the source's own, and the refusal says how it is mended there.
+    with said as (
+      select a.id as act, q.n::integer as n, q.quoted
+      from public.acts a cross join lateral unnest(public.post_quotes_of(
+          case when jsonb_typeof(a.payload -> 'body') = 'string' then a.payload ->> 'body' end,
+          case when a.kind = 'post' then a.target_act_id end,
+          public.act_forged(a.payload),
+          exists (select 1 from public.characters c where c.id = a."character" and c.staff is not null))) with ordinality q (quoted, n)
+      where a.kind in ('post', 'spin') and (a.payload ->> 'body' ilike '%[quote=%' or (a.kind = 'post' and a.target_act_id is not null))
+    ), differs as (
+      select coalesce(s.act, k.act) as act from said s full join public.post_quotes k on k.act = s.act and k.n = s.n and k.quoted = s.quoted
+      where s.act is null or k.act is null group by 1 order by 1 limit 5
+    )
+    select count(*), string_agg(act::text, '; ') into n, named from differs;
+    if n > 0 then raise exception 'post_quotes differs from what these posts quote: %: the export was edited after it was made, or the source never listed them (there, run write_post_quotes on each and export again)', named; end if;
   end $$;
   select schedule_settlement() where exists (select 1 from settings where key = 'settlementCron');
   select schedule_view_counts() where exists (select 1 from settings where key = 'viewCountCron');
@@ -161,6 +196,7 @@ async function load(db, dir, manifest) {
   select schedule_conceal();
   select schedule_search_rebuild();
   select schedule_trade_expiry();
+  select schedule_requests();
   commit;\n`);
   if (!exited) child.stdin.end();
   const code = await done;

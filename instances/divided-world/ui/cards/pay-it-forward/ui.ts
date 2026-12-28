@@ -3,6 +3,8 @@ import { alignmentTag } from '../../../../../engine/ui/cards/faces.ts';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { payItForward } from '../../../cards/pay-it-forward.ts';
 import payItForwardCanvas from './art.webp?url';
+import payItForwardCanvas324 from './art-324.webp?url';
+import payItForwardCanvas648 from './art-648.webp?url';
 import payItForwardMark from './mark.svg?url';
 import payItForwardArt from './art.json';
 
@@ -17,7 +19,7 @@ const flavor = () => alignmentTag(match().flavors![0]!);
 
 export const ui: CardUi = {
   key: 'pay-it-forward',
-  art: { color: '#2ee6ff', ink: '#03141a', canvas: payItForwardCanvas, mark: payItForwardMark, credit: payItForwardArt.credit, tagline: `Give a ${flavor()} Move back to its player.` },
+  art: { color: '#2ee6ff', ink: '#03141a', canvas: payItForwardCanvas, canvasSet: [{ src: payItForwardCanvas324, width: 324 }, { src: payItForwardCanvas648, width: 648 }], mark: payItForwardMark, credit: payItForwardArt.credit, tagline: `Give a ${flavor()} Move back to its player.` },
   summary: () => `Set face down. The first ${flavor()} Move played here (${match().upTo} or lower) lands, then goes back to its player's hand.`,
   /* As every Reversal's: the same words, so none can be told from another. */
   status: 'Set, face down to everyone else',

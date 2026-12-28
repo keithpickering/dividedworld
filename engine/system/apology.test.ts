@@ -50,6 +50,8 @@ test('the prompt carries the voice, the move in words, the apology and both verd
   assert.match(p.message, /Ann was made Pariah on Games\./);
   assert.match(p.message, /I am sorry I bumped\./);
   assert.doesNotMatch(p.system + p.message, /owner|class/i);
+  assert.ok(p.system.includes('You cannot know who is playing any character; do not guess aloud at who plays one.'), 'in the board\'s words (#2195)');
+  assert.doesNotMatch(p.system + p.message, /\bmasks?\b|who is behind/i);
   assert.deepEqual((p.schema as any).properties.verdict.enum, ['accepted', 'rejected']);
 });
 
@@ -72,4 +74,9 @@ test('a long apology is cut at a word with an ellipsis, and the prompt says once
   assert.equal((p.system + p.message).split(EXCERPT_WORDS).length - 1, 1);
   const short = apologyPrompt(testSystem, persona, 'mod', 'x', 'I am sorry.', 80);
   assert.equal((short.system + short.message).split(EXCERPT_WORDS).length - 1, 1, 'an apology is always an excerpt shown');
+});
+
+test('an apology\'s ruling is the same with or without an announcing', () => {
+  const voiced: Persona = { ...persona, announcing: 'Shout it.' };
+  assert.deepEqual(apologyPrompt(testSystem, voiced, 'mod', 'Ann was made Pariah on Games.', 'Sorry.', 80), apologyPrompt(testSystem, persona, 'mod', 'Ann was made Pariah on Games.', 'Sorry.', 80));
 });

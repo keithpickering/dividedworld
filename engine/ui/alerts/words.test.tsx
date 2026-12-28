@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import type { Act, Alert } from '../data/api.ts';
-import { batchWords, plainText, targetKey, wordsFor, type WordsContext } from './words.ts';
+import { batchWords, plainText, replierOf, targetKey, wordsFor, type WordsContext } from './words.ts';
 
 const AT = '2026-11-02T09:41:00.000Z';
 const act = (id: string, o: Partial<Act> = {}): Act => ({
@@ -38,6 +38,58 @@ describe('a quote', () => {
   test('sets the title in italics, and links the thread when the post could not be read', () => {
     expect(wordsFor(r, ctx([quoting])).detail).toContainEqual({ em: 'who keeps splatting my posts' });
     expect(said(r, ctx()).ways).toEqual([{ text: 'Go to the thread', to: '/t/t1' }]);
+  });
+});
+
+describe('a quote alert that says the writer replied: a `reply` row, or a post that holds no quote', () => {
+  const r = row({ kind: 'quote', act: 'q', character: 'c1', name: 'Pipewrench', title: 'who keeps splatting my posts' });
+  const MINE = '11111111-aaaa-4aaa-8aaa-111111111111';
+  const OTHER = '22222222-bbbb-4bbb-8bbb-222222222222';
+  const reply = (body: unknown, o: Partial<Act> = {}) => act('q', { seq: 43, character: 'cQc', targetActId: MINE, payload: { body }, ...o });
+  const names = new Map([['cQc', 'QC-1000']]);
+  const line = (a: Act, o: Partial<WordsContext> = { names }) => said(r, ctx([a], o)).line;
+  test('says who replied, with the thread, the post and its link as a quote\'s', () => {
+    expect(said(r, ctx([reply('Reviewed. Two stars.')], { names }))).toEqual({
+      line: 'QC-1000 replied to Pipewrench\'s post', detail: 'In who keeps splatting my posts, post #43.',
+      ways: [{ text: 'Go to the post', to: '/t/t1?page=3#post-43' }], who: 'Pipewrench',
+    });
+    expect(plainText(wordsFor({ ...r, name: null }, ctx([reply('Reviewed.')], { names })).line)).toBe('QC-1000 replied to your post');
+  });
+  test('where the writer could not be named, says the post got a reply', () => {
+    expect(line(reply('Reviewed.'), {})).toBe('Pipewrench\'s post got a reply');
+    expect(line(reply('Reviewed.', { character: null }))).toBe('Pipewrench\'s post got a reply');
+  });
+  test('a post that holds a real quote was a quote, however the id is typed, wherever the quote stands and whichever post it is', () => {
+    expect(line(reply(`[quote=${MINE}]words[/quote]No.`))).toBe('Pipewrench\'s post was quoted');
+    expect(line(reply(`[quote=${MINE.toUpperCase()}]words[/quote]No.`))).toBe('Pipewrench\'s post was quoted');
+    expect(line(reply(`[b]See: [quote=${MINE}]words[/quote][/b]`))).toBe('Pipewrench\'s post was quoted');
+    expect(line(reply(`[quote=${OTHER}]words[/quote]No.`))).toBe('Pipewrench\'s post was quoted');
+  });
+  test('a quote by name and a quote shown as code are no real quote', () => {
+    expect(line(reply('[quote=Pipewrench]words[/quote]No.'))).toBe('QC-1000 replied to Pipewrench\'s post');
+    expect(line(reply(`[code][quote=${MINE}]words[/quote][/code]`))).toBe('QC-1000 replied to Pipewrench\'s post');
+  });
+  test('a `reply` row says so whatever the post quotes, whether or not it names a target, and with its words withheld or unread', () => {
+    const answered = { ...r, sub: 'reply' };
+    for (const a of [reply(`[quote=${OTHER}]words[/quote]No.`), reply(`[quote=${MINE}]words[/quote]No.`), reply('Reviewed.', { targetActId: null }), reply(null)]) {
+      expect(plainText(wordsFor(answered, ctx([a], { names })).line)).toBe('QC-1000 replied to Pipewrench\'s post');
+    }
+    expect(plainText(wordsFor(answered, ctx()).line)).toBe('Pipewrench\'s post got a reply');
+    expect(replierOf(answered, reply(`[quote=${MINE}]words[/quote]`))).toBe('cQc');
+  });
+  test('reads the post as it was written, not as it was edited since', () => {
+    expect(line(reply(`[quote=${MINE}]words[/quote]No.`, { currentPayload: { body: 'No.' } }))).toBe('Pipewrench\'s post was quoted');
+  });
+  test('where the words are withheld, or the post names none it answers, the plain words stand', () => {
+    expect(line(reply(null))).toBe('Pipewrench\'s post was quoted');
+    expect(line(reply('Reviewed.', { targetActId: null }))).toBe('Pipewrench\'s post was quoted');
+  });
+  test('only a quote alert has a replier to name', () => {
+    expect(replierOf(r, reply('Reviewed.'))).toBe('cQc');
+    expect(replierOf(r, reply(`[quote=${MINE}]words[/quote]`))).toBeUndefined();
+    expect(replierOf(r, reply('Reviewed.', { character: null }))).toBeUndefined();
+    expect(replierOf(r, undefined)).toBeUndefined();
+    expect(replierOf({ ...r, kind: 'mention' }, reply('Reviewed.'))).toBeUndefined();
   });
 });
 
@@ -618,6 +670,16 @@ describe('a ruling, one line per sub (the rulings design, section 7)', () => {
     expect(said(r('appealAnswered', { act: 'v' }), c([v]))).toMatchObject({ line: "Pipewrench's appeal was reduced", ways: logWay });
     expect(said(r('appealRefunded'), c())).toMatchObject({ line: "Pipewrench's appeal was not heard", detail: 'Its cost was refunded. You can appeal again.' });
   });
+  test('apology returned: not heard, another can be written, and the way is the apology itself', () => {
+    const apology = act('ap', { kind: 'spin', character: 'c1', targetActId: 'mv', thread: 'tSorry', seq: 1, payload: { title: 'Sorry', body: 'So sorry.' } });
+    const sorry = { act: 'ap', thread: 'tSorry', title: 'Sorry' };
+    expect(said(r('apologyReturned', sorry), c([apology]))).toEqual({
+      line: "Pipewrench's apology was not heard", detail: 'You can write another. In Sorry.', ways: [{ text: 'Go to the post', to: '/t/tSorry?page=1#post-1' }], who: 'Pipewrench',
+    });
+    expect(said(r('apologyReturned', { ...sorry, name: null, title: null }), c())).toMatchObject({
+      line: 'Your apology was not heard', detail: 'You can write another.', ways: [{ text: 'Go to the thread', to: '/t/tSorry' }],
+    });
+  });
   /* A conferGroup move as the SQL writes it (0423, system_tick): {kind, params: {character, group}, body}, with `expires_at` only where the move lasts, which a conferGroup does not. */
   const confer = (extra: Record<string, unknown> = {}) => act('mv', { kind: 'move', character: null, seq: null, payload: { kind: 'conferGroup', params: { group: 'tardy', character: 'c1' }, body: 'Done.', ...extra } });
   const groups = (tone: 'punishment' | 'favor') => ({ instance: { cards: [], groups: { ladder: [], conferred: [{ key: 'tardy', name: 'Tardy', tone }] } } as unknown as WordsContext['instance'] });
@@ -720,6 +782,7 @@ describe('conduct, plain', () => {
     expect(said(r('hide'), c())).toMatchObject({ line: "An admin hid Pipewrench's post for the code of conduct", ways: postWayOf });
     expect(said(r('hideUntilEdited'), c())).toMatchObject({ line: "An admin hid Pipewrench's post until it is edited", detail: 'Edit the post to bring it back. In Hobbies.' });
     expect(said(r('unhide'), c()).line).toBe("An admin brought back Pipewrench's post");
+    expect(said(r('hideMoved'), c())).toMatchObject({ line: "An admin hid Pipewrench's post for the code of conduct", detail: 'An admin hid this post. You no longer play this character, so only an admin can bring it back. In Hobbies.', ways: postWayOf });
     expect(said(r('approve'), c()).line).toBe("An admin approved the edit to Pipewrench's post");
   });
   test('an unknown sub is still plain', () => {
@@ -750,5 +813,29 @@ describe('the Trading Post\'s alerts', () => {
   });
   test('an offer an admin closed says so, and that its items are back in the hand', () => {
     expect(said(r('tradeClosed'), ctx())).toEqual({ line: 'An admin closed your trade offer; its items are back in your hand.', detail: '', ways: mine, who: 'All yours' });
+  });
+});
+
+describe('a duel\'s ban that cannot be read whole', () => {
+  const r = row({ kind: 'ruling', sub: 'ban', act: 'b', character: 'cAsh', name: 'Ash' });
+  const ban = (payload: Record<string, unknown>) => said(r, ctx([act('b', { kind: 'ban', character: null, seq: null, payload: { character: 'cAsh', until: AT, ...payload } })])).detail;
+  const PLAIN = 'The ban ends by itself; you can appeal it to the Boss.';
+
+  test('says nothing of a filled warn bar, whatever its Act holds of the duel', () => {
+    expect(ban({ play_act: 'p', duel: {} })).toBe(PLAIN);
+    expect(ban({ play_act: 'p', duel: null })).toBe(PLAIN);
+    expect(ban({ play_act: 'p', duel: { caster: 'cAsh', target: 'cBirch', caster_amount: 1, target_amount: 2 } }), 'no card').toBe(PLAIN);
+    expect(ban({ play_act: 'p', duel: { card: 'whoops', caster: 'cAsh', target: 'cBirch', caster_amount: 1 } }), 'one sum').toBe(PLAIN);
+    expect(ban({ play_act: 'p' })).toBe(PLAIN);
+    expect(ban({ play_act: 'p', duel: { card: 'whoops', caster: 'x', target: 'y', caster_amount: 1, target_amount: 2 } })).toBe(PLAIN);
+  });
+
+  test('says no reason where the ban\'s Act was not read: it may be a duel\'s', () => {
+    expect(said(r, ctx([])).detail).toBe(PLAIN);
+  });
+
+  test('names the card, or "a card" where the instance has dropped it', () => {
+    const duel = { card: 'gone', caster: 'cAsh', target: 'cBirch', caster_amount: 1, target_amount: 2 };
+    expect(ban({ play_act: 'p', duel })).toBe(`It settled lower than the other character in a card. ${PLAIN}`);
   });
 });

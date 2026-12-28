@@ -8,7 +8,7 @@
  * A post is memoized on its Act, its person and its layout, and its reactions read their own tally
  * from the tallies store, so a reaction re-renders the post it is on and nothing else.
  */
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { BbCode } from '../bbcode/render.tsx';
 import { MoveTag } from '../board/MoveNotice.tsx';
 import { MoveSentence } from '../board/MoveSentence.tsx';
@@ -41,6 +41,7 @@ import { SpinForm, useSpinDrafts } from '../spin/SpinForm.tsx';
 import { SpunInto } from '../spin/SpunInto.tsx';
 import { ReactionRowScope, Reactions } from '../reactions/Reactions.tsx';
 import { useLooseReactions } from './loose.ts';
+import { useBylineNow } from './byline.ts';
 import { lowerFirst } from '../copy-words.ts';
 import { cardNameOf } from '../../rules/card-names.ts';
 import { useKayfa } from '../context.tsx';
@@ -48,17 +49,18 @@ import { watchInView } from '../shine/inView.ts';
 import { hudInset, onHudInset } from '../frame/hud-inset.ts';
 import { useTip, useTipsStore } from '../tips/Tips.tsx';
 import { ThreadCtx, useOwnerOf, useThread, type ThreadContext, type Under } from './context.ts';
-import { moveLabel, moveOffice, officeRole } from '../board/move-words.ts';
+import { moveLabel, moveOffice, officeRole, UNINTRODUCED } from '../board/move-words.ts';
 import { GroupMoveLine, RulingTag, rulingOf } from './GroupMove.tsx';
-import { ConcealingLate, ConcealingNote, HiddenNote, HiddenOwn, useMyHidden } from '../conduct/Hidden.tsx';
-import { AnnounceLine, LastEdited, SystemPost, UnmaskLine, quoteHead, mentionOf, text, useHistory, when, type PostAbout } from './lines.tsx';
+import { ConcealingLate, ConcealingNote, HiddenNoEdit, HiddenNote, HiddenOwn, useMyHidden } from '../conduct/Hidden.tsx';
+import { AnnounceLine, LastEdited, PoundPost, SystemPost, UnmaskLine, quoteHead, mentionOf, text, useHistory, when, type PostAbout } from './lines.tsx';
 import { pageOf, threadHref } from './pages.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { Poll } from '../polls/Poll.tsx';
-import { FoldedRow } from './fold.tsx';
+import { FoldedRow, RowMarks } from './fold.tsx';
 import { togglesShut, useLensCue, useLensStore } from '../cards/Lens.tsx';
 import { APPEAL_KIND, REPORT_KIND } from '../cards/Forms.tsx';
 import { useShownMoment } from '../cards/Moment.tsx';
+import { MomentSlotHost, useMomentSlot } from './moment-slot-host.tsx';
 import { useMomentRow, usePostRow } from './row.tsx';
 import { BoardButton } from '../button/BoardButton.tsx';
 import { PageTitle } from '../title.ts';
@@ -83,7 +85,7 @@ const nameOf = (act: Act, person: PostbitPerson | undefined, staff: string) => (
 
 function Body({ act, name, spoken, person, editing, own, onEdit, onDone, marks, visit }: {
   /** What the post's own player may read of it while hidden: undefined while it is read, null for nothing more than the note. */
-  readonly own: MyHiddenVersion | null | undefined; readonly marks: ReactNode; readonly visit: Visit | undefined; readonly act: Act; readonly name: string; readonly spoken: string; readonly person: PostbitPerson | undefined; readonly editing: boolean; readonly onEdit: () => void; readonly onDone: () => void }) {
+  readonly own: MyHiddenVersion | null | undefined; readonly marks: ReactNode; readonly visit: Visit | undefined; readonly act: Act; readonly name: string; readonly spoken: string; readonly person: PostbitPerson | undefined; readonly editing: boolean; readonly onEdit: () => void; readonly onDone: (stay?: boolean) => void }) {
   const { thread, perPage, summary, tallies, mine, changed, plays, faceOf, moves, nameOf: casterName } = useThread();
   const { api, ui, instance } = useKayfa();
   const narrow = useNarrow();
@@ -139,6 +141,17 @@ function Body({ act, name, spoken, person, editing, own, onEdit, onDone, marks, 
           {person && <Signature text={person.character.signature} />}
         </>
       );
+    /* The Pound's three are plain lines and never bands (the Pound's plan, Task 15): a band breaks up a thread it falls inside, and the Pound's thread holds nothing else. A give-up's and a take-back's
+       reactions are scored for their character; a placement is nobody's to score, as a tally is. */
+    case 'give_up':
+    case 'reclaim':
+    case 'placement':
+      return (
+        <>
+          <PoundPost act={act} name={name} />
+          <Reactions act={act.id} author={act.character} authorName={spoken} tallies={tallies} mine={mine} />
+        </>
+      );
     case 'tally':
     case 'reveal':
       /* The System's own posts are reacted to like any Act (no player is their author, so no one is shut out). */
@@ -168,6 +181,7 @@ function Body({ act, name, spoken, person, editing, own, onEdit, onDone, marks, 
               ? (
                 <>
                   <HiddenNote />
+                  {own === null && <HiddenNoEdit />}
                   {own && <HiddenOwn own={own} onEdit={onEdit}><BbCode text={own.words} quoteHead={quoteHead} mention={mentionOf} forged={own.forged} /></HiddenOwn>}
                 </>
               )
@@ -204,7 +218,7 @@ export function quoteStopped(plays: readonly CardPlay[], instance: Pick<Instance
   return quoteStop(effectsOf(plays, instance.cards)) !== undefined;
 }
 
-function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin, setSpinOrigin, onReport }: {
+function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin, setSpinOrigin, onReport, unavailable }: {
   /** What names the post when a version of it is reported from its History. */
   readonly about: PostAbout;
   /** Whether the post may be edited from here: not a hidden one whose author's words are not (yet) read, which would open a blank editor. */
@@ -213,6 +227,8 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
   readonly onReport: ((opener: HTMLElement) => void) | null;
   readonly act: Act; readonly editing: boolean; readonly onEdit: () => void; readonly editButton: React.RefObject<HTMLButtonElement | null>;
   readonly spinOrigin: SpinOrigin | null; readonly setSpinOrigin: (o: SpinOrigin | null) => void;
+  /** A moment of one of the post's plays is shown over it: the foot says what it would do to the post as it stands now, not then, so it is inert and dimmed (the plate says nothing done here is saved). */
+  readonly unavailable: boolean;
 }) {
   const { quote, plays, summary } = useThread();
   const owner = useOwnerOf();
@@ -229,9 +245,20 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
   const mine = act.kind === 'post' && by !== null && actingCharacters.some((c) => c.id === by);
   /* The post's own Spin thread is pressed while its form is open for the post; a play's form is opened from its row in the Lens. */
   const spinning = spinOrigin?.id === act.id;
+  /* Focus inside the foot or its panels when a moment makes them inert would fall to the body: it goes to the plate's first control where the plate is there, else to the article (which takes focus by script). */
+  const foot = useRef<HTMLElement>(null);
+  const panels = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!unavailable) return;
+    const held = document.activeElement;
+    if (!held || !(foot.current?.contains(held) || panels.current?.contains(held))) return;
+    const article = foot.current?.closest<HTMLElement>('article');
+    const control = article?.querySelector<HTMLElement>(':scope > .kb-moment-plate-slot button');
+    (control ?? article)?.focus();
+  }, [unavailable]);
   return (
     <>
-      <footer className="kb-act-foot" data-kb-cell="actions">
+      <footer ref={foot} className="kb-act-foot" data-kb-cell="actions" {...(unavailable ? { inert: true, 'data-kb-unavailable': '' } : {})}>
         <div className="kb-act-links kb-small">
           {quotable && <BoardButton glyph="quote" type="button" size="small" onClick={() => quote(act)}>Quote</BoardButton>}
           <BoardButton
@@ -247,7 +274,7 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
         {/* The write job's late note, out of the content area too: an effect fills that box border to border. */}
         {act.kind === 'post' && <WriteLateNote plays={plays} post={act} />}
       </footer>
-      <div className="kb-act-panels">
+      <div ref={panels} className="kb-act-panels" {...(unavailable ? { inert: true, 'data-kb-unavailable': '' } : {})}>
         <div id={`spin-${act.id}`}>
           {spinOrigin && (
             <SpinForm
@@ -268,34 +295,36 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
  * component, so everything a post is and does (its postbit, marks, reactions, controls, the conduct layer, the plays on it) it is and does there. No
  * wrapper holds the two, so the post is the same element before and after a reply arrives live and keeps an open editor, form and focus.
  */
-export const ActArticle = memo(function ActArticle({ act, person, layout, slid, nested, nestedPerson }: Props & { readonly nested?: Under | undefined; readonly nestedPerson?: PostbitPerson | undefined }) {
+export const ActArticle = memo(function ActArticle({ act: read, person: readPerson, layout, slid, nested, nestedPerson }: Props & { readonly nested?: Under | undefined; readonly nestedPerson?: PostbitPerson | undefined }) {
+  const { moves, plays } = useThread();
+  /* The byline the post is drawn under: while an author veil's play is landing on it, the one it had (thread/byline.ts). The nested reply needs none: a post a card cut in takes no author veil. */
+  const { act, person, own } = useBylineNow(plays, read, readPerson);
   const play = nested?.play;
   const cut = useMemo<Cut | undefined>(() => (play === undefined ? undefined : { parent: act.id, seq: act.seq!, play }), [play, act.id, act.seq]);
   /* A move the page holds is drawn as a band before its post; one it does not (a read that failed) is the post with its tag, as it was. */
-  const { moves } = useThread();
   const move = act.kind === 'move' ? moves?.get(act.id) : undefined;
   return (
     <>
-      {(act.kind === 'post' || act.kind === 'spin') && person?.entrance === act.id && <DebutBand act={act} person={person} />}
+      {(act.kind === 'post' || act.kind === 'spin') && (person?.entrance === act.id || person?.returns?.includes(act.id)) && <DebutBand act={act} person={person} again={person.entrance !== act.id} />}
       {move && <MoveRow act={act} move={move} />}
-      <PostArticle act={act} person={person} layout={layout} slid={slid} />
-      {nested && <PostArticle act={nested.act} person={nestedPerson} layout={layout} slid={false} cut={cut} />}
+      <PostArticle act={act} person={person} own={own} layout={layout} slid={slid} />
+      {nested && <PostArticle act={nested.act} person={nestedPerson} own={nestedPerson} layout={layout} slid={false} cut={cut} />}
     </>
   );
 });
 
 /**
- * A character's first post makes an entrance: the debut band (the debut band design, section 4) is a row of its own in the thread's list, before the post's article. It is the Act's own place in the
+ * A character's first post makes an entrance, and so does an adopted character's first post for its new player (`again`, the re-debut; the Pound design, section 9): the debut band (the debut band design, section 4) is a row of its own in the thread's list, before the post's article. It is the Act's own place in the
  * thread and no Act of its own: no article, no number, no reactions (the post's are under the post), and its id is the post's, which no other band uses, so a band drawn again is the same band.
  * The row holds the band alone, drawn past the frame as a reveal's is (thread.css); its one sentence for a screen reader is the face's.
  */
-function DebutBand({ act, person }: { readonly act: Act; readonly person: PostbitPerson | undefined }) {
+function DebutBand({ act, person, again }: { readonly act: Act; readonly person: PostbitPerson | undefined; readonly again: boolean }) {
   const { thread, perPage, faceOf } = useThread();
   const { api, ui, instance } = useKayfa();
   const narrow = useNarrow();
   const name = nameOf(act, person, ui.copy.staffWord);
   const className = useCallback((key: string) => instance.classes.find((c) => c.key === key)?.name ?? key, [instance.classes]);
-  const card = useMemo(() => debutCard(name), [name]);
+  const card = useMemo(() => debutCard(name, again), [name, again]);
   const seq = act.seq!;
   return (
     <div className="kb-act kb-act-debut" data-kb-event="" data-kb-debut="">
@@ -311,11 +340,13 @@ function DebutBand({ act, person }: { readonly act: Act; readonly person: Postbi
   );
 }
 
-/** The move's sentence, as the thread names its boards and the character a group move names, with its full stop. */
+/** The move's sentence, as the thread names its boards, the character a group move names and the nominee of a nomination, with its full stop. */
 function MoveLine({ move }: { readonly move: MoveNow }) {
-  const { boardNames, nameOf } = useThread();
+  const { boardNames, staffNames, nameOf } = useThread();
+  /* A nomination says nothing until the staff's names are read: "not introduced" may be false of its nominee, and the key is never shown. */
+  if (move.kind === 'nameSuccessor' && staffNames === undefined) return null;
   const who = typeof move.params['character'] === 'string' ? nameOf(move.params['character']) : undefined;
-  return <><MoveSentence kind={move.kind} params={move.params} boards={boardNames ?? []} tense="done" act={move.act} {...(who !== undefined ? { character: who } : {})} />.</>;
+  return <><MoveSentence kind={move.kind} params={move.params} boards={boardNames ?? []} {...(staffNames ? { bosses: staffNames } : {})} unnamed={UNINTRODUCED} tense="done" act={move.act} {...(who !== undefined ? { character: who } : {})} />.</>;
 }
 
 /**
@@ -378,7 +409,10 @@ function MoveStripRow({ act, keeper }: { readonly act: Act; readonly keeper: str
   );
 }
 
-const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }: Props & { readonly cut?: Cut | undefined }) {
+const PostArticle = memo(function PostArticle({ act, person, own: author, layout, slid, cut }: Props & {
+  /** The post's own author's postbit, where `person` is the one it is drawn under (a rewind's stand-in). */
+  readonly own: PostbitPerson | undefined; readonly cut?: Cut | undefined;
+}) {
   const { thread, perPage, observer, plays, tallies, mine, nameOf: casterName, faceOf, pronounsOf, summary, know, knowAgain, visits, answered, authorOf } = useThread();
   const { api, ui, instance, settings: { systemEnabled } } = useKayfa();
   const ref = useRef<HTMLElement>(null);
@@ -403,6 +437,8 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   const name = nameOf(act, person, ui.copy.staffWord);
   /* The name as it reads inside a sentence: the staff's word is set for a name slot ("The staff"), so it is lowered here ("Post 3 by the staff"). */
   const spoken = act.character === null ? lowerFirst(name) : name;
+  /* A report names who wrote the post, whoever it is signed by here. */
+  const reported = act.character === null ? spoken : nameOf(act, author, ui.copy.staffWord);
   const [editing, setEditing] = useState(false);
   /* The row's fold, covers and fills (`CardUi.foldsRow`, `coversRow`, `fillsRow`), held together for every place that draws a post with a row (thread/row.tsx). */
   const lens = useLensStore();
@@ -410,6 +446,9 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   const ownPlays = usePlays(plays, act.id).plays;
   const momentHere = shownMoment !== null && ownPlays.some((p) => p.id === shownMoment);
   const keptMoment = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.kept(shownMoment) : undefined), () => undefined);
+  /* The moment's plate and its edge (docs/plans/2026-12-19-moment-plate-design.md, 2.1): the post gives the slot its plate is portaled into and the article the edge's mark goes on (thread/moment-slot-host.tsx). */
+  const momentSlot = useMomentSlot();
+  const articleRef = useCallback((el: HTMLElement | null) => { ref.current = el; momentSlot.frame(el); }, [momentSlot]);
   const momentRun = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.run(shownMoment) : 0), () => 0);
   /* While the Lens shows a moment of a play on this post, the row is the moment's (its fold, covers and fills are those of the plays it drew); Back to now returns it to the live one. */
   const inMoment = useMomentRow(keptMoment ?? null, momentRun, shownMoment ?? undefined);
@@ -422,10 +461,13 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   const own = useMyHidden(act.id, act.character !== null && acting.some((c) => c.id === act.character), act.hidden === true);
   const canEdit = act.hidden !== true || own != null;
   const editButton = useRef<HTMLButtonElement>(null);
+  /* Set as the editor closes by itself with the focus elsewhere, which then stays there. */
+  const leaveFocus = useRef(false);
   /* After an edit is saved or cancelled, focus goes back to the Edit button. */
   const wasEditing = useRef(false);
   useEffect(() => {
-    if (wasEditing.current && !editing) editButton.current?.focus();
+    if (wasEditing.current && !editing && !leaveFocus.current) editButton.current?.focus();
+    leaveFocus.current = false;
     wasEditing.current = editing;
   }, [editing]);
   /* A band is drawn by `Body` and holds its own date and permalink: no postbit, no date row. */
@@ -482,10 +524,10 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   }, [lensStore, lensCue]);
   const askAppeal = useCallback((infraction: Id, opener: HTMLElement) => { if (soundAsk(APPEAL_KIND)) setAsk({ n: ++asks.current, form: { kind: 'appeal', infraction, visit: marked }, opener }); }, [marked, soundAsk]);
   /* "Report" is on a player's post that is not the current mask's own; never on a staff post (the server refuses one) or where the post's author is not known to be a player. */
-  const reportable = (act.kind === 'post' || act.kind === 'spin') && act.character !== null && person !== undefined && !person.character.staff && hudCharacter !== null && hudCharacter.id !== act.character;
+  const reportable = (act.kind === 'post' || act.kind === 'spin') && act.character !== null && author !== undefined && !author.character.staff && hudCharacter !== null && hudCharacter.id !== act.character;
   const askReport = useCallback((opener: HTMLElement) => { if (soundAsk(REPORT_KIND)) setAsk({ n: ++asks.current, form: { kind: 'report', post: act.id, seq }, opener }); }, [act.id, seq, soundAsk]);
   /* "Report to admins" at the foot of the post's Lens: for a post (a spin's first Act is no version the server takes) whose current version is not hidden, whoever wrote it. Its current version is the post itself until it is edited, and read when the dialog opens after. */
-  const reportTo = act.kind === 'post' && act.hidden !== true ? { post: act.id, version: act.editedAt === null ? act.id : null, kicker: `Post #${seq} by ${spoken}, current version` } : undefined;
+  const reportTo = act.kind === 'post' && act.hidden !== true ? { post: act.id, version: act.editedAt === null ? act.id : null, kicker: `Post #${seq} by ${reported}, current version` } : undefined;
   /* The strip is drawn on the date row, and again by a card that lifts the post out of its thread (Stick Around): the same node, each with its own Lens owner. */
   const marks = isPost(act.kind)
     ? <PostMarks
@@ -503,13 +545,14 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
     ? <PostMarks
         post={act.character} postAt={act.createdAt} plays={plays} compare={false} to={null} nameOf={casterName} faceOf={faceOf} tallies={tallies} mine={mine}
         reachAt={{ reach: 'character', target: act.character, name, ...(person ? { pronouns: person.character.pronouns } : {}), fromPost: act, thread, board: summary.board, title: summary.title, to: href, plays, know: know ?? (async () => {}), ...(knowAgain ? { knowAgain } : {}), focusBack: () => document.getElementById(`post-${seq}`) }}
-        onSpin={(play, label, opener) => setSpinOrigin({ id: play.id, label, opener, at: act.id })}
+        /* A spin names the post it was pressed at only on the side the play landed on: the server refuses the caster's post of a duel (0444), so that spin is of the play alone. */
+        onSpin={(play, label, opener) => setSpinOrigin({ id: play.id, label, opener, ...(play.on === act.character ? { at: act.id } : {}) })}
       />
     : null), [shown, act, plays, thread, seq, perPage, casterName, faceOf, tallies, mine, name, person?.character.pronouns, summary.board, summary.title, know, knowAgain]);
   return (
     <AppealCtx.Provider value={askAppeal}>
     <article
-      ref={ref}
+      ref={articleRef}
       id={`post-${seq}`}
       tabIndex={-1}
       className="kb-act"
@@ -525,12 +568,15 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
       data-kb-arrived={slid ? 'slide' : undefined}
       data-kb-fold={folding ? (fold.folded ? 'open' : 'folded') : undefined}
     >
+    <MomentSlotHost host={momentSlot.host}>
     <ReactionRowScope on={act.kind === 'post' || act.kind === 'spin'} loose={loose} act={act.id} author={ownerOf(act)} authorName={spoken} tallies={tallies} mine={mine} plays={plays}>
     <FoldedRow
       fold={fold} cover={cover} fill={fill} id={`post-${seq}-row`} bar={{ person, name, spoken, seq, marks }}
       before={<>
         <h2 id={`post-${seq}-title`} className="kb-visually-hidden">Post {seq} by {spoken}{cut && `, cut in under post ${cut.seq}`}</h2>
         {cut && <p className="kb-act-cutline kb-small">Cut in line under post {cut.seq}</p>}
+        <div ref={momentSlot.plate} className="kb-moment-plate-slot" />
+        <div className="kb-moment-edge" aria-hidden="true" />
       </>}
     >
         {/* The author first, then the post's line: the order the board is read in, side by side or stacked. */}
@@ -540,16 +586,17 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
         {!band && !strip && (
           <header className="kb-act-meta" data-kb-cell="line">
             <time dateTime={act.createdAt} title={when(act.createdAt)}>{when(act.createdAt, narrow, api.now())}</time>
-            {!folding && marks}
+            {!folding && <RowMarks />}
             <Link className="kb-act-number" to={href} aria-label={`Permalink to post #${seq}`}>#{seq}</Link>
           </header>
         )}
         <div className="kb-act-main" data-kb-cell="words" data-kb-content-area>
-          <Body act={act} name={name} spoken={spoken} person={person} editing={editing} own={own} onEdit={() => setEditing(true)} onDone={() => setEditing(false)} marks={marks} visit={visit} />
+          <Body act={act} name={name} spoken={spoken} person={person} editing={editing} own={own} onEdit={() => setEditing(true)} onDone={(stay) => { leaveFocus.current = stay === true; setEditing(false); }} marks={marks} visit={visit} />
         </div>
-        <Actions act={act} about={{ seq, name: spoken }} canEdit={canEdit} editing={editing} onEdit={() => setEditing(true)} editButton={editButton} spinOrigin={spinOrigin} setSpinOrigin={setSpinOrigin} onReport={reportable ? askReport : null} />
+        <Actions act={act} about={{ seq, name: reported }} canEdit={canEdit} editing={editing} onEdit={() => setEditing(true)} editButton={editButton} spinOrigin={spinOrigin} setSpinOrigin={setSpinOrigin} onReport={reportable ? askReport : null} unavailable={momentHere} />
     </FoldedRow>
     </ReactionRowScope>
+    </MomentSlotHost>
     </article>
     </AppealCtx.Provider>
   );

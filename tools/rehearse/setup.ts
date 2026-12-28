@@ -85,10 +85,10 @@ export interface Setup {
 }
 
 /** The SQL suite's runner (tools/test-sql.mjs), which holds the list of files a database is built from and the library its client sessions load. */
-async function suite(): Promise<{ migrationFiles(): string[]; PRELOAD: string }> {
+async function suite(): Promise<{ migrationFiles(): string[]; plainIndexes(sql: string): string; PRELOAD: string }> {
   // A variable specifier: TypeScript does not resolve it, so the .mjs needs no declaration file.
   const where = new URL("../test-sql.mjs", import.meta.url).href;
-  return (await import(where)) as { migrationFiles(): string[]; PRELOAD: string };
+  return (await import(where)) as { migrationFiles(): string[]; plainIndexes(sql: string): string; PRELOAD: string };
 }
 
 const hex = (n: number): string => randomBytes(n).toString("hex");
@@ -124,7 +124,7 @@ async function build(cluster: Cluster, admin: Connection, instance: Instance, co
   opened(conn);
   const service = conn.db("service");
   const runner = await suite();
-  for (const file of runner.migrationFiles()) await conn.sql(readFileSync(file, "utf8"));
+  for (const file of runner.migrationFiles()) await conn.sql(runner.plainIndexes(readFileSync(file, "utf8")));
   /*
    * From here the connection runs what a deployed instance's clients run (the seed through the service role, every player's call, every
    * job's), so it loads what each session a deployed `authenticator` opens preloads: pg-safeupdate, which refuses a DELETE or UPDATE with

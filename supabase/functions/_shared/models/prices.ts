@@ -10,9 +10,9 @@
  * Microdollars are whole: a USD-per-million rate times a token count is exactly microdollars, and
  * a call's total is rounded up to the next whole one, so no call prices below what it cost.
  *
- * The Anthropic table was read on 2026-10-31 from the claude-api skill (its pricing table, cached
- * 2026-10-06), which is where model ids come from too. The skill gives no priority-tier price for
- * any model (and says a priority request naming Opus 5.5 or Sonnet 5.5 fails validation), so the
+ * The Anthropic table was read on 2026-12-21 from the claude-api skill (its pricing table, cached
+ * 2026-12-10), which is where model ids come from too. The skill gives no priority-tier price for
+ * any model (and says a priority request naming any model listed here fails validation), so the
  * shipped table has no priority rows: a usage block that reports priority throws "tier missing"
  * until a row is read from the provider's own page and added with a new `verifiedOn`. The table
  * drifts, so the ledger is reconciled against the provider's bill monthly.
@@ -57,11 +57,13 @@ const standardAndBatch = (standard: TokenRates) => ({ standard, batch: half(stan
 
 const ANTHROPIC: TokenPriceTable = {
   provider: 'anthropic',
-  verifiedOn: '2026-10-31',
+  verifiedOn: '2026-12-21',
   unit: 'perMillionTokens',
   models: {
+    'claude-opus-5-6': { tiers: standardAndBatch(rates(4.0, 20.0, 0.2, 5.0, 8.0)) },
     'claude-opus-5-5': { tiers: standardAndBatch(rates(4.0, 20.0, 0.2, 5.0, 8.0)) },
-    'claude-sonnet-5-5': { tiers: standardAndBatch(rates(2.0, 10.0, 0.2, 2.5, 4.0)) },
+    'claude-sonnet-5-6': { tiers: standardAndBatch(rates(2.0, 10.0, 0.1, 2.5, 4.0)) },
+    'claude-sonnet-5-5': { tiers: standardAndBatch(rates(2.0, 10.0, 0.1, 2.5, 4.0)) },
     'claude-haiku-5-5': {
       tiers: standardAndBatch(rates(0.1, 0.5, 0.01, 0.125, 0.2)),
       longContext: { aboveTokens: 100_000, tiers: standardAndBatch(rates(0.5, 2.5, 0.05, 0.625, 1.0)) },

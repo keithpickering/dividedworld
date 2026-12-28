@@ -1,0 +1,24 @@
+diff --git a/engine/ui/guide/markdown.ts b/engine/ui/guide/markdown.ts
+index cae8df2f..6d7d0a38 100644
+--- a/engine/ui/guide/markdown.ts
++++ b/engine/ui/guide/markdown.ts
+@@ -55,6 +55,7 @@ export type Block =
+   | { readonly t: 'table'; readonly head: readonly (readonly Inline[])[]; readonly rows: readonly (readonly (readonly Inline[])[])[] }
+   | { readonly t: 'hr' }
+   | { readonly t: 'marker'; readonly name: string }
++  | { readonly t: 'aside'; readonly name: string }
+   | { readonly t: 'when'; readonly system: 'on' | 'off'; readonly blocks: readonly Block[] };
+ 
+ /** The markers the engine fills (tools/check-guide.mjs refuses any other name). */
+@@ -193,6 +194,11 @@ export function iconNames(blocks: readonly Block[]): Set<string> {
+   return names;
+ }
+ 
++/** STUB (acceptance pack, guide polaroid, Task 2): the spec's name and type; it reads nothing. The build replaces this. */
++export function asideNames(_blocks: readonly Block[]): Set<string> {
++  return new Set();
++}
++
+ /** An anchor for a heading: lowercase words joined by hyphens. */
+ export function slug(text: string): string {
+   return text.normalize('NFKD').replace(/[̀-ͯ]/gu, '').toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-+|-+$/gu, '');

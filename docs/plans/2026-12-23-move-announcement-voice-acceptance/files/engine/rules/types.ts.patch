@@ -1,0 +1,13 @@
+diff --git a/engine/rules/types.ts b/engine/rules/types.ts
+index e92568f8..7d8e5850 100644
+--- a/engine/rules/types.ts
++++ b/engine/rules/types.ts
+@@ -1104,6 +1104,8 @@ export interface Persona extends StaffSeed {
+   readonly selfPrompt: string;
+   /** A line it adds in that office only. */
+   readonly officeLines?: Readonly<Partial<Record<PostingOffice, string>>>;
++  /** STUB (the move announcement voice, Task 3). */
++  readonly announcing?: string;
+   /** How long it writes: `usual` in words, for its prompt; `most`, the most characters of a reply. Left out, it keeps the engine's bound (staff voices design, section 3). */
+   readonly length?: { readonly usual: string; readonly most: number };
+   /** What it is into on its first day. */

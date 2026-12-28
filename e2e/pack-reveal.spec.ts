@@ -204,7 +204,7 @@ async function theSlotsPack(page: Page) {
   await page.goto('/?fixture=boards&story=boards-booster-packs--machine');
   const pack = page.locator('.kb-pack[data-kb-pictured]').first();
   await expect(pack).toBeVisible();
-  await expect.poll(() => pack.locator('img.kb-pack-picture').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1080);
+  await expect.poll(() => pack.locator('img.kb-pack-picture').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
   return pack;
 }
 

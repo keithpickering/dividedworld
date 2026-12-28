@@ -1,0 +1,7 @@
+{
+  "family": "eyewear",
+  "params": { "shape": "round-glasses" },
+  "views": ["front", "three-quarter-left", "three-quarter-right"],
+  "default": "front",
+  "worn": "head"
+}

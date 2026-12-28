@@ -10,12 +10,12 @@ import type { Settings } from './types.ts';
 export interface Pull { readonly weights: Readonly<Partial<Record<Rarity, number>>> }
 
 /** A pack that rolls: its pulls in reveal order (the last is the hit pull), and cards it leaves out. */
-export interface PullPack { readonly key: string; readonly pulls: readonly Pull[]; readonly leaves?: readonly string[] }
+export interface PullPack { readonly key: string; readonly name?: string; readonly pulls: readonly Pull[]; readonly leaves?: readonly string[] }
 
 /** A pack that always gives the same cards, in this order: no odds, no hit, and nothing left out. */
-export interface FixedPack { readonly key: string; readonly contents: readonly string[] }
+export interface FixedPack { readonly key: string; readonly name?: string; readonly contents: readonly string[] }
 
-/** A pack an instance gives or sells: one that rolls, or one that is fixed. */
+/** A pack an instance gives or sells: one that rolls, or one that is fixed. Its `name` is what the SQL calls it (the setting `packNames`); with none it goes by its key. */
 export type PackRules = PullPack | FixedPack;
 
 /** Whether a pack is fixed. */

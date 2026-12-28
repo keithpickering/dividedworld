@@ -3,6 +3,8 @@ import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { blindStudy } from '../../../cards/blind-study.ts';
 import blindStudyCanvas from './art.webp?url';
+import blindStudyCanvas324 from './art-324.webp?url';
+import blindStudyCanvas648 from './art-648.webp?url';
 import blindStudyMark from './mark.svg?url';
 import blindStudyArt from './art.json';
 import { spanWords } from '../words.ts';
@@ -16,7 +18,7 @@ const BlindStudyEffect = lazy(() => import('../../blind-study/Effect.tsx').then(
 export const ui: CardUi = {
   key: 'blind-study',
   Effect: BlindStudyEffect,
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: blindStudyCanvas, mark: blindStudyMark, credit: blindStudyArt.credit, tagline: 'React in the dark.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: blindStudyCanvas, canvasSet: [{ src: blindStudyCanvas324, width: 324 }, { src: blindStudyCanvas648, width: 648 }], mark: blindStudyMark, credit: blindStudyArt.credit, tagline: 'React in the dark.' },
   summary: () => `For ${spanWords(blindStudy.lasts!)}, hides a post's reaction totals from everyone but its author and the card's player.`,
   status: "Hiding this post's reaction totals",
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

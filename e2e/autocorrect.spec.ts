@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { settledPost } from './settled.ts';
+import type { E2eWindow } from './glass-screens.ts';
+import { settled, settledPost } from './settled.ts';
 import { throttle } from './throttle.ts';
 
 /**
@@ -260,3 +261,87 @@ for (const story of ['door-phone', 'one-phone']) {
     expect(broken).toEqual([]);
   });
 }
+
+/*
+ * A fold over the post, shut and reopened (#2435). The row has no size while it is shut, so the tape is measured as it opens, and the row is then turned nearly edge on: boxes read as they are drawn there are a sliver
+ * high, and no box changes size when the swing ends, so nothing measured them again. In the app, on a post with the card and Below the Fold over it, under the site's own content security policy
+ * (Playwright's default; no case of this file bypasses it).
+ */
+test.describe('under a fold', () => {
+  const SAID = 'I played forty of the contest entries last weekend, and the ones that felt good all used the default settings. The physics in the original engine were never the problem, and I will say so again. Stop asking for slopes, and leave the default settings alone.';
+  interface PieceBox { readonly key: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+  const post = (page: Page) => page.locator('article', { has: page.locator('.dw-ac') }).last();
+  const bar = (page: Page) => post(page).locator('.kb-fold-toggle');
+
+  const openPost = async (page: Page, { fold, width }: { readonly fold: boolean; readonly width: number }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/b/general');
+    await page.waitForFunction(() => '__kbFake' in globalThis);
+    const thread = await page.evaluate(({ words, folded }) => {
+      const { __kbFake: fake, __kbDemo: { characters } } = globalThis as E2eWindow;
+      const made = fake.seed.thread('general', characters.spritey, 'Taped', 'The thread the tape is in.');
+      const on = fake.seed.post(made.thread, characters.spritey, words);
+      const caster = fake.seed.character(fake.seed.account('tape-caster', { seasoned: true }), 'Casty', 'face');
+      const cards = [{ card: 'autocorrect', config: { phrase: 'the default settings', replacement: 'the good stuff' } }, ...(folded ? [{ card: 'below-the-fold', config: {} }] : [])];
+      cards.forEach(({ card, config }, i) => fake.seed.card(caster, on, card, { layer: i + 1, live: true, config, message: 'Taped', id: `00000000-0000-4000-8000-000000000c0${i + 1}` }));
+      return made.thread;
+    }, { words: SAID, folded: fold });
+    await page.evaluate((t) => { history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
+    await expect(post(page)).toBeVisible({ timeout: 20_000 });
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  };
+
+  /** Each piece of the tape from the corner of the words it is laid over, in px. */
+  const laidOut = async (page: Page): Promise<PieceBox[]> => {
+    await settled(page, { loops: true });
+    return page.evaluate(() => {
+      const host = document.querySelector('.dw-ac')!, o = host.getBoundingClientRect();
+      return [...host.querySelectorAll<HTMLElement>('[data-kb-ac-piece]')].map((p) => { const r = p.getBoundingClientRect(); return { key: `${p.dataset.kbAcPiece}:${p.dataset.kbAcLine}`, x: r.x - o.x, y: r.y - o.y, w: r.width, h: r.height }; });
+    });
+  };
+
+  const expectSame = (now: readonly PieceBox[], landed: readonly PieceBox[], when: string) => {
+    expect(now.map((p) => p.key), `${when}: every piece is drawn`).toEqual(landed.map((p) => p.key));
+    now.forEach((p, i) => { for (const side of ['x', 'y', 'w', 'h'] as const) expect(Math.abs(p[side] - landed[i]![side]), `${when}: ${side} of piece ${p.key} is ${p[side].toFixed(1)}, and it landed at ${landed[i]![side].toFixed(1)}`).toBeLessThanOrEqual(1); });
+  };
+
+  for (const { name, width } of [{ name: 'the look changed while it was shut', width: 1280 }, { name: 'the look and the window\'s width changed while it was shut', width: 1000 }]) {
+    test(`the strips stand over their words, at the size they landed at, once a fold is shut and reopened, ${name} (#2435)`, async ({ page }) => {
+      /* Where the tape lies at each width with no fold on the post. */
+      await openPost(page, { fold: false, width });
+      const after = await laidOut(page);
+      expect(after.length).toBeGreaterThanOrEqual(2);
+      await openPost(page, { fold: false, width: 1280 });
+      const landed = await laidOut(page);
+
+      await openPost(page, { fold: true, width: 1280 });
+      await bar(page).click();
+      expectSame(await laidOut(page), landed, 'opened');
+      await bar(page).click();
+      await expect(post(page).locator('[data-kb-post-row]').first()).toBeHidden();
+      await page.emulateMedia({ colorScheme: 'light' });
+      await page.setViewportSize({ width, height: 800 });
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
+      /* Every frame of the swing: how many pieces there are, and the least height any is laid at (its own px, which a turn does not change). */
+      await page.evaluate(() => {
+        const seen: { pieces: number; height: number }[] = [];
+        (globalThis as { __swing?: typeof seen }).__swing = seen;
+        const look = () => {
+          if (!document.querySelector('[data-kb-fold-perspective]') && seen.length > 0) return;
+          if (document.querySelector('[data-kb-fold-perspective]')) { const ps = [...document.querySelectorAll<HTMLElement>('[data-kb-ac-piece]')]; seen.push({ pieces: ps.length, height: Math.min(...ps.map((p) => p.offsetHeight)) }); }
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      });
+      await bar(page).click();
+      expectSame(await laidOut(page), after, 'reopened');
+      const rest = await page.evaluate(() => Math.min(...[...document.querySelectorAll<HTMLElement>('[data-kb-ac-piece]')].map((p) => p.offsetHeight)));
+      const swing = await page.evaluate(() => (globalThis as { __swing?: { pieces: number; height: number }[] }).__swing!);
+      expect(swing.length, 'the row swung open').toBeGreaterThan(0);
+      expect(Math.min(...swing.map((f) => f.pieces)), 'no frame of the swing shows the words with no tape on them').toBeGreaterThan(0);
+      expect(Math.min(...swing.map((f) => f.height)), 'and no strip is a sliver in any').toBeGreaterThanOrEqual(rest - 1);
+    });
+  }
+});

@@ -9,7 +9,7 @@ import { useKayfa } from '../context.tsx';
 import { LOST_ANSWER, type Id, type MyCharacter } from '../data/api.ts';
 import { words } from '../../rules/pronouns.ts';
 import { usePlayer } from '../player.tsx';
-import { withArticle } from './format.ts';
+import { withArticle } from '../copy-words.ts';
 import { readBack, STALE_PAGE } from './readBack.ts';
 
 /** The most characters of the character's own words, as the server holds them (0027_unmask.sql). */

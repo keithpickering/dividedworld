@@ -30,13 +30,21 @@ async function hold(page: Page, pattern: string): Promise<() => void> {
 }
 
 const splash = (page: Page) => page.locator('#kb-splash');
+/**
+ * Goes to `path` and waits for the splash's own sheet to apply. The sheet is linked in the document's head, so the browser paints nothing before it is in; but a test that goes on at the
+ * commit can ask first, and then neither layout's meter is hidden yet and both answer to `progressbar` (#2020).
+ */
+async function gotoSplash(page: Page, path: string): Promise<void> {
+  await page.goto(path, { waitUntil: 'commit' });
+  await page.waitForFunction(() => [...document.styleSheets].some((s) => /\/splash-[^/]*\.css$/u.test(s.href ?? '')) && document.getElementById('kb-splash') !== null);
+}
 /* Two layouts hold a fill (the centered meter's and the toolbar's): the one on screen is the one read. */
 const fillColors = (page: Page) => page.locator('.kb-splash-fill:visible').evaluate((el) => getComputedStyle(el).backgroundImage);
 
 test('a held first load shows the meter and the address, then the page draws and the splash is gone', async ({ page }) => {
   const violations = watch(page);
   const release = await hold(page, FAKE);
-  await page.goto(THREAD, { waitUntil: 'commit' });
+  await gotoSplash(page, THREAD);
   await expect(splash(page)).toBeVisible();
   await expect(splash(page).getByRole('progressbar', { name: 'Loading the page' })).toBeVisible();
   await expect(page.locator('#kb-splash-text')).toHaveText(/^Opening localhost:\d+\/t\/00000000…$/u);
@@ -66,7 +74,7 @@ test('after a visit under a dark-only theme, the next held first load paints tha
   const violations = watch(page);
   /* The house fallback, on a device that asks for light: the meter's fill is the house's navy. */
   const release0 = await hold(page, FAKE);
-  await page.goto(THREAD, { waitUntil: 'commit' });
+  await gotoSplash(page, THREAD);
   await expect(splash(page)).toBeVisible();
   const fallback = await fillColors(page);
   const fallbackBg = await splash(page).evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -84,7 +92,7 @@ test('after a visit under a dark-only theme, the next held first load paints tha
   /* A reload with the load held: the splash is drawn in the saved colors before the app is there. */
   await page.unroute(FAKE);
   const release = await hold(page, FAKE);
-  await page.goto(THREAD, { waitUntil: 'commit' });
+  await gotoSplash(page, THREAD);
   await expect(splash(page)).toBeVisible();
   /* The meter's navy is Windows Classic's in the dark theme too (the owner's word of 2026-12-06), so the fill no longer tells the saved theme from the fallback; the page's ground does. */
   expect(await fillColors(page)).toContain('rgb(10, 36, 106)');
@@ -97,9 +105,11 @@ test('after a visit under a dark-only theme, the next held first load paints tha
 
 test('with the bundle never arriving, the splash says so at twenty seconds, and Try again loads the page once it can', async ({ page }) => {
   const violations = watch(page);
-  await page.clock.install();
+  /* Stopped before the page is opened, so the twenty seconds are the test's alone: a clock that ran on through a load of over a second was past twenty when it had been moved nineteen. */
+  await page.clock.install({ time: new Date('2026-12-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-12-01T00:00:01Z'));
   await page.route(BUNDLE, (route) => route.abort());
-  await page.goto(THREAD, { waitUntil: 'commit' });
+  await gotoSplash(page, THREAD);
   await expect(splash(page).getByRole('progressbar')).toBeVisible();
   await page.clock.fastForward(19_000);
   await expect(splash(page).getByRole('progressbar')).toBeVisible();
@@ -109,6 +119,7 @@ test('with the bundle never arriving, the splash says so at twenty seconds, and 
   const retry = splash(page).getByRole('link', { name: 'Try again' });
   await expect(retry).toHaveAttribute('href', new RegExp(`${THREAD}$`, 'u'));
   /* The way out is the address itself: with the bundle reachable again, it loads. */
+  await page.clock.resume();
   await page.unroute(BUNDLE);
   await retry.click();
   await expect(page.locator('#post-1')).toBeVisible();
@@ -153,7 +164,7 @@ for (const [label, size] of [['desk', { width: 1280, height: 800 }], ['mid', { w
     await page.setViewportSize(size);
     await visitSignedIn(page);
     const release = await hold(page, FAKE);
-    await page.goto(THREAD, { waitUntil: 'commit' });
+    await gotoSplash(page, THREAD);
     await expect(page.locator('html')).toHaveClass(/kb-splash-board/u);
     const drawn = page.locator('.kb-splash-tb');
     await expect(drawn).toBeVisible();
@@ -161,15 +172,20 @@ for (const [label, size] of [['desk', { width: 1280, height: 800 }], ['mid', { w
     await expect(page.locator('.kb-splash-meter')).toBeHidden();
     await expect(drawn.getByRole('progressbar', { name: 'Loading the page' })).toBeVisible();
     if (size.width > 860) await expect(drawn.locator('.kb-splash-tb-status-text')).toContainText('Opening page');
-    /* The window's two bars (docs/plans/2026-12-10-window-titlebar-design.md): the title bar at the window's top, and the toolbar directly under it (the title bar's 18px). On a phone the title bar is in the page's flow and the toolbar sticks under it: at rest, the same boxes. */
+    /* Back's icon is the real toolbar's 20px. */
+    expect(await drawn.locator('.kb-splash-tb-btn svg').first().evaluate((el) => { const b = el.getBoundingClientRect(); return [b.width, b.height]; })).toEqual([20, 20]);
+    /* The drawn ▼ is the real toolbar's 7 by 4, not the page icon's 1rem. */
+    expect(await drawn.locator('.kb-splash-tb-drop svg').evaluate((el) => { const b = el.getBoundingClientRect(); return [b.width, b.height]; })).toEqual([7, 4]);
+    /* The window's two bars (docs/plans/2026-12-10-window-titlebar-design.md): the title bar at the window's top, and the toolbar directly under it (the title bar's 18px, and 20px on a phone, 560px and narrower). On a phone the title bar is in the page's flow and the toolbar sticks under it: at rest, the same boxes. */
     const drawnTitle = page.locator('.kb-splash-titlebar');
     await expect(drawnTitle).toBeVisible();
     const beforeTitle = await box(drawnTitle);
     expect(beforeTitle.y, 'the title bar at the window\'s top').toBe(0);
-    expect(beforeTitle.height, 'the title bar\'s 18px').toBe(18);
+    const barHeight = size.width <= 560 ? 20 : 18;
+    expect(beforeTitle.height, `the title bar's ${barHeight}px`).toBe(barHeight);
     expect(beforeTitle.width, 'across the window').toBe(size.width);
     const before = await box(drawn);
-    expect(before.y, 'the toolbar directly under the title bar').toBe(18);
+    expect(before.y, 'the toolbar directly under the title bar').toBe(barHeight);
     expect(before.width, 'across the window').toBe(size.width);
     release();
     /* The real toolbar is up while the splash holds its last 250 ms; then the splash is gone. */
@@ -197,7 +213,7 @@ for (const width of [1920, 1921]) {
     await page.setViewportSize({ width, height: 1080 });
     await visitSignedIn(page);
     const release = await hold(page, FAKE);
-    await page.goto(THREAD, { waitUntil: 'commit' });
+    await gotoSplash(page, THREAD);
     await expect(page.locator('html')).toHaveClass(/kb-splash-board/u);
     const left = Math.floor((width - 1280) / 2);
     const frame = page.locator('.kb-splash-window');
@@ -242,7 +258,7 @@ test('a fresh load of /log, a glass page, shows the centered splash even where t
   const violations = watch(page);
   await visitSignedIn(page);
   const release = await hold(page, FAKE);
-  await page.goto('/log', { waitUntil: 'commit' });
+  await gotoSplash(page, '/log');
   await expect(splash(page)).toBeVisible();
   await expect(page.locator('html')).not.toHaveClass(/kb-splash-board/u);
   await expect(page.locator('.kb-splash-tb')).toBeHidden();
@@ -271,7 +287,7 @@ test.describe('in the dark theme', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await visitSignedIn(page);
     const release = await hold(page, FAKE);
-    await page.goto(THREAD, { waitUntil: 'commit' });
+    await gotoSplash(page, THREAD);
     await expect(page.locator('.kb-splash-tb')).toBeVisible();
     expect((await paint(page, '.kb-splash-tb')).background).toBe('rgb(212, 208, 200)');
     expect((await paint(page, '.kb-splash-tb')).color).toBe('rgb(0, 0, 0)');

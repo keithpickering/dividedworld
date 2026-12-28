@@ -261,8 +261,8 @@ describe('the page is its document', () => {
     seedMoves(fake, testInstance, { signIn: 'admin' });
     const boot = await fake.boot();
     const doc = { ...(await fake.queuePage())!, boards: await fake.boards() };
-    /* The admin pages' strip reads the jobs on its own cache (useJobHealth), which is no read of the page's. */
-    const read = holdReads(fake, ['session', 'jobStatus']);
+    /* The admin pages' strip reads the jobs on its own cache (useJobHealth) and whether an admin address is set (adminAddressSet), which are no read of the page's. */
+    const read = holdReads(fake, ['session', 'jobStatus', 'adminAddressSet']);
     renderIn(fake, <QueueScreen doc={doc} now={fake.clock.now()} />, { path: '/admin/queue', boot });
     expect(screen.getByRole('region', { name: /^Waiting to land/u })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: /^In force/u })).toBeInTheDocument();
@@ -839,6 +839,25 @@ describe('How players reach you, on the admin screen', () => {
       const ended = screen.getByRole('region', { name: /^Ended/u });
       expect(within(ended).getByText('Whoops! by Hall Monitor')).toBeInTheDocument();
       expect(ended).toHaveTextContent('Ended by an admin on');
+    });
+
+    test('a card whose end answers late leaves the dialog of another card open', async () => {
+      const { fake } = open({ build: (f, w) => { f.seed.card(w.bot, withBotCard(f, w), 'stick'); } });
+      const real = fake.reverseCard.bind(fake);
+      let release!: () => void;
+      vi.spyOn(fake, 'reverseCard').mockImplementationOnce((play) => new Promise((resolve) => { release = () => resolve(real(play)); }));
+      const g = await group(/^Mod Bots' cards/u);
+      const [first, second] = within(g).getAllByRole('button', { name: /^End:/u });
+      await userEvent.click(first!);
+      await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'End it' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await userEvent.click(second!);
+      const words = (await screen.findByRole('dialog')).textContent;
+      release();
+      await waitFor(() => expect(within(screen.getByRole('region', { name: /^Mod Bots' cards/u })).getAllByRole('button', { name: /^End:/u })).toHaveLength(1));
+      expect(screen.getByRole('dialog')).toHaveTextContent(words!);
+      expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
     });
 
     test('a refusal shows in the dialog in the server\'s words, and the dialog stays open', async () => {

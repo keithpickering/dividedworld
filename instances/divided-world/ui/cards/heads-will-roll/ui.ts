@@ -2,6 +2,8 @@
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import headsWillRollCanvas from './art.webp?url';
+import headsWillRollCanvas324 from './art-324.webp?url';
+import headsWillRollCanvas648 from './art-648.webp?url';
 import headsWillRollMark from './mark.svg?url';
 import headsWillRollArt from './art.json';
 
@@ -19,7 +21,7 @@ export const ui: CardUi = {
   key: 'heads-will-roll',
   Effect: HeadsWillRollEffect,
   drawsReactions: true,
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: headsWillRollCanvas, mark: headsWillRollMark, credit: headsWillRollArt.credit, tagline: 'Send the reactions into orbit.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: headsWillRollCanvas, canvasSet: [{ src: headsWillRollCanvas324, width: 324 }, { src: headsWillRollCanvas648, width: 648 }], mark: headsWillRollMark, credit: headsWillRollArt.credit, tagline: 'Send the reactions into orbit.' },
   summary: "Sends a post's reactions into orbit as floating heads. A reader catches one to react.",
   status: 'Reactions loose',
   cue: { words: 'Catch an emoji!', gesture: 'catch' },

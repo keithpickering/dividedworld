@@ -7,9 +7,13 @@
  * A text node inside a `[data-dw-aside]` (the hidden line a note leaves in the post's own words, a drawn note, a receipt) is no
  * line of the post and is skipped.
  *
+ * They are read with the post's row laid flat (`unturned`): a post opened from a fold is first measured while the fold swings its row, and
+ * the swing's end changes no size (#2437).
+ *
  * A browser that cannot measure a range (it has no `getClientRects` on one) gives no lines, and the
  * Effect then treats the post as one block: covered while any layer holds ink, read once none does.
  */
+import { unturned } from '../../../../engine/ui/cards/body.ts';
 import { ROW_PX, type TextLine } from './scrub.ts';
 import type { Box } from './splat.ts';
 
@@ -18,6 +22,10 @@ const SAME_LINE = ROW_PX / 4;
 
 /** `root` is the element whose top is the box's; `box` is its size on this screen, px. Tops and bottoms come back as shares of `box.h`. */
 export function readLines(root: HTMLElement, box: Box): TextLine[] {
+  return unturned(root, () => linesDrawn(root, box));
+}
+
+function linesDrawn(root: HTMLElement, box: Box): TextLine[] {
   const probe = document.createRange();
   if (typeof probe.getClientRects !== 'function') return [];
   const origin = root.getBoundingClientRect();

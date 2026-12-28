@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decide } from './actions.ts';
+import { readFileSync } from 'node:fs';
+import { decide, ACTION_NAMES, ONCE, LETTER_MAX } from './actions.ts';
 import type { Instance } from './types.ts';
 import { systemSettings, testCosmeticsContent, testSystem, testGroups } from './test-system.ts';
 
@@ -502,4 +503,37 @@ test('a retired reaction kind is refused, and a live one and a local key are not
   assert.deepEqual(decide({ action: 'react', act: other, character: id, kind: 'old-hat' }, withOld), { ok: false, field: 'kind', why: 'the reaction "old-hat" is retired' });
   assert.equal(decide({ action: 'react', act: other, character: id, kind: 'fire' }, withOld).ok, true);
   assert.equal(decide({ action: 'react', act: other, character: id, kind: 'x-1f480' }, withOld).ok, true);
+});
+
+test('the Pound\'s actions call their functions with the character, and a letter with its class and trimmed words', () => {
+  const character = '11111111-1111-4111-8111-111111111111';
+  const cls = instance.classes[0]!.key;
+  const of = (request: object) => decide(request, instance);
+  assert.deepEqual(of({ action: 'giveUp', character }), { ok: true, rpc: 'give_up', args: { of_character: character } });
+  assert.deepEqual(of({ action: 'reclaim', character }), { ok: true, rpc: 'reclaim', args: { of_character: character } });
+  assert.deepEqual(of({ action: 'writeLetter', character, class: cls, text: '  Please.  ' }), { ok: true, rpc: 'write_letter', args: { of_character: character, as_class: cls, body: 'Please.' } });
+  assert.equal(of({ action: 'writeLetter', character, class: cls, text: ` ${'x'.repeat(LETTER_MAX)} ` }).ok, true);
+  for (const [bad, field] of [[{ class: cls, text: '   ' }, 'text'], [{ class: cls, text: 7 }, 'text'], [{ class: cls, text: 'x'.repeat(LETTER_MAX + 1) }, 'text'], [{ class: 'nope', text: 'Please.' }, 'class'], [{ text: 'Please.' }, 'class']] as const) {
+    const out = of({ action: 'writeLetter', character, ...bad });
+    assert.equal(!out.ok && out.field, field, JSON.stringify(bad).slice(0, 60));
+  }
+  for (const action of ['giveUp', 'reclaim', 'writeLetter']) {
+    const out = of({ action, character: 'not an id', class: cls, text: 'Please.' });
+    assert.equal(!out.ok && out.field, 'character', action);
+  }
+});
+
+test('settle names the press it asks about, and ONCE covers every action but those whose second send is harmless or whose answer is not kept', () => {
+  const press = '12345678-1234-4123-8123-123456789012';
+  assert.deepEqual(decide({ action: 'settle', request: press }, instance), { ok: true, rpc: 'settle_request', args: { request: press } });
+  assert.match(refusal({ action: 'settle', request: 'x' }) ?? '', /^request:/);
+  assert.match(refusal({ action: 'settle' }) ?? '', /^request:/);
+  assert.deepEqual(ACTION_NAMES.filter((name) => !ONCE.has(name)).sort(), ['createInvite', 'openAccount', 'reissueInvite', 'saveEffect', 'settle']);
+});
+
+test('the SQL suite checks every function an action is written by for one overload that answers jsonb (supabase/tests/0570-requests.sql)', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const written = [...read('./actions.ts').matchAll(/rpc: '([a-z_]+)'/g)].map((m) => m[1]!).filter((fn) => fn !== 'settle_request');
+  const list = /foreach fn in array array\[([^\]]*)\]/.exec(read('../../supabase/tests/0570-requests.sql'))![1]!;
+  assert.deepEqual([...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort(), [...new Set([...written, 'play_surface_card'])].sort());
 });

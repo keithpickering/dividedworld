@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { resetSound } from '../audio/sound.ts';
+import { boardClick } from '../audio/test-sound.ts';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { useState } from 'react';
@@ -101,6 +103,24 @@ describe('the quick reply', () => {
     await userEvent.click(send());
     await waitFor(() => expect(posted).toHaveBeenCalledTimes(1));
     expect(posted).toHaveBeenCalledWith(w.thread, w.zed, 'Wrong mask?', null);
+  });
+
+  test('a poll begun as one character is not posted as another unasked, though its words were typed after the swap', async () => {
+    const w = threadWorld();
+    const posted = vi.spyOn(w.fake, 'post');
+    openThread(w);
+    await screen.findByRole('textbox', { name: 'Your reply' });
+    await userEvent.click(screen.getByRole('button', { name: 'Add a poll' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Question' }), 'Best?');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Option 1' }), 'Yes');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Option 2' }), 'No');
+    await userEvent.click(await screen.findByRole('button', { name: 'Switch to Zed' }));
+    await say('Vote');
+    await userEvent.click(screen.getByRole('button', { name: /^(Send|Confirm)/u }));
+    expect(posted).not.toHaveBeenCalled();
+    await userEvent.click(send());
+    await waitFor(() => expect(posted).toHaveBeenCalledTimes(1));
+    expect(posted.mock.calls[0]![1]).toBe(w.zed);
   });
 
   test('swapping back is the other way out of "now posting as"', async () => {
@@ -1159,5 +1179,58 @@ describe('the @ list at the caret', () => {
     await userEvent.keyboard('{ArrowDown}');
     const found = await axeViolations(view.container);
     expect(found, describeViolations(found)).toEqual([]);
+  });
+});
+
+describe('the board\'s click in the reply box', () => {
+  afterEach(() => resetSound());
+
+  test('no formatting button clicks, and each still works its tool; Preview, which loads, clicks', async () => {
+    const click = boardClick();
+    openThread(threadWorld(), undefined, click.world);
+    const box = await replyBox();
+    await screen.findByRole('article', { name: /^Post 1 /u });
+    const tools = within(screen.getByRole('toolbar', { name: 'Formatting' })).getAllByRole('button');
+    /* Quote someone… last: the dialog it opens covers the box. */
+    tools.sort((a, b) => Number(a.textContent === 'Quote someone…') - Number(b.textContent === 'Quote someone…'));
+    expect(tools.length).toBeGreaterThan(5);
+    for (const tool of tools.slice(0, -1)) await userEvent.click(tool);
+    expect((box as HTMLTextAreaElement).value).toContain('[b]');
+    expect((box as HTMLTextAreaElement).value).toContain('[quote');
+    expect(await click.heard()).toBe(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await click.heard()).toBe(1);
+    await userEvent.click(tools.at(-1)!);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(await click.heard()).toBe(1);
+  });
+
+  test('Embed and Keep as link change the words without a click', async () => {
+    const click = boardClick();
+    openThread(threadWorld(), undefined, click.world);
+    const box = await replyBox();
+    await userEvent.click(box);
+    await userEvent.paste('https://youtu.be/dQw4w9WgXcQ');
+    await userEvent.click(await screen.findByRole('button', { name: 'Embed' }));
+    expect(box).toHaveValue('[video]https://youtu.be/dQw4w9WgXcQ[/video]');
+    await userEvent.clear(box);
+    await userEvent.paste('https://youtu.be/dQw4w9WgXcQ');
+    await userEvent.click(await screen.findByRole('button', { name: 'Keep as link' }));
+    expect(screen.queryByRole('button', { name: 'Keep as link' })).toBeNull();
+    expect(await click.heard()).toBe(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await click.heard()).toBe(1);
+  });
+
+  test('Try again for unread characters clicks: it loads', async () => {
+    const click = boardClick();
+    const w = threadWorld();
+    vi.spyOn(w.fake, 'myCharacters').mockRejectedValue(new Error('down'));
+    openThread(w, undefined, click.world);
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    vi.mocked(w.fake.myCharacters).mockRestore();
+    await userEvent.click(again);
+    expect(await replyBox()).toBeInTheDocument();
+    expect(await click.heard()).toBe(1);
   });
 });

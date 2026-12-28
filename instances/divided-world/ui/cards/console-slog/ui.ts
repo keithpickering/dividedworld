@@ -3,6 +3,8 @@ import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 import consoleSlogCanvas from './art.webp?url';
+import consoleSlogCanvas324 from './art-324.webp?url';
+import consoleSlogCanvas648 from './art-648.webp?url';
 import consoleSlogMark from './mark.svg?url';
 import consoleSlogArt from './art.json';
 import { orbs } from '../words.ts';
@@ -23,7 +25,7 @@ export const ui: CardUi = {
   Effect: ConsoleSlogEffect,
   /** It draws the post's words itself, in plain text, so every card's form of its words is read by it (engine/ui/bbcode/layers.tsx, `TextRun.plain`). */
   redraws: true,
-  art: { color: '#ff3d7f', ink: '#14030a', canvas: consoleSlogCanvas, mark: consoleSlogMark, credit: consoleSlogArt.credit, tagline: 'Make them type it out.' },
+  art: { color: '#ff3d7f', ink: '#14030a', canvas: consoleSlogCanvas, canvasSet: [{ src: consoleSlogCanvas324, width: 324 }, { src: consoleSlogCanvas648, width: 648 }], mark: consoleSlogMark, credit: consoleSlogArt.credit, tagline: 'Make them type it out.' },
   summary: 'Turns a post into a command prompt. Each reader mashes keys to type it out.',
   status: 'Typed out by key presses',
   cue: { words: 'Type it yourself!', gesture: 'type' },

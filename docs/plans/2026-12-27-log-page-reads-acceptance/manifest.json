@@ -1,0 +1,132 @@
+{
+  "plan": "docs/plans/2026-12-27-log-page-reads-plan.md",
+  "boundary": {
+    "1": [
+      "supabase/migrations/0685_landed.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "2": [
+      "supabase/migrations/0685_landed.sql",
+      "supabase/migrations/0690_log_page_newest.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "3": [
+      "supabase/migrations/0695_log_page_newest_granted.sql",
+      "supabase/tests/setup/fixtures.sql",
+      "engine/ui/data/api.ts",
+      "engine/ui/data/log-page.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/log/useLog.ts",
+      "engine/ui/log/Log.tsx",
+      "engine/ui/log/Settlement.tsx",
+      "engine/ui/log/lines.ts",
+      "engine/ui/glass-docs.ts",
+      "engine/ui/test-world.tsx",
+      "web/src/data/supabase.ts"
+    ],
+    "4": [
+      "supabase/migrations/0685_landed.sql",
+      "supabase/migrations/0690_log_page_newest.sql",
+      "supabase/migrations/0700_log_page_one.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/migrations/0685_landed.sql",
+      "target": "supabase/migrations/0685_landed.sql",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0685-landed.acceptance.sql",
+      "target": "supabase/tests/0685-landed.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0690_log_page_newest.sql",
+      "target": "supabase/migrations/0690_log_page_newest.sql",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0690-log-page-newest.acceptance.sql",
+      "target": "supabase/tests/0690-log-page-newest.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0690-log-page-newest.holds.acceptance.sql",
+      "target": "supabase/tests/0690-log-page-newest.holds.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0695_log_page_newest_granted.sql",
+      "target": "supabase/migrations/0695_log_page_newest_granted.sql",
+      "task": "3",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0695-log-page-newest-granted.acceptance.sql",
+      "target": "supabase/tests/0695-log-page-newest-granted.acceptance.sql",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/data/newest-lines.acceptance.test.ts",
+      "target": "engine/ui/data/newest-lines.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/log/older-pages.acceptance.test.tsx",
+      "target": "engine/ui/log/older-pages.acceptance.test.tsx",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/web/src/data/log-page-newest.acceptance.test.tsx",
+      "target": "web/src/data/log-page-newest.acceptance.test.tsx",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/data/api.ts.patch",
+      "target": "engine/ui/data/api.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/glass-docs.ts.patch",
+      "target": "engine/ui/glass-docs.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/data/log-page.ts.patch",
+      "target": "engine/ui/data/log-page.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/log/useLog.ts.patch",
+      "target": "engine/ui/log/useLog.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/supabase/migrations/0700_log_page_one.sql",
+      "target": "supabase/migrations/0700_log_page_one.sql",
+      "task": "4",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0700-log-page-one.acceptance.sql",
+      "target": "supabase/tests/0700-log-page-one.acceptance.sql",
+      "task": "4",
+      "kind": "test"
+    }
+  ]
+}

@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { applyAppearance } from '../appearance.ts';
 import { resetSound, setSoundPreference } from '../audio/sound.ts';
 import type { MixerDeps } from '../audio/mixer.ts';
+import { boardClick } from '../audio/test-sound.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 import type { EffectProps, CardUi } from '../cards/types.ts';
 import { ok, refuse, type CardRules } from '../../rules/cards.ts';
 import { cellsOf, count, type SurfaceStroke } from '../../rules/surface.ts';
@@ -702,5 +704,18 @@ describe('a door post wearing a reaction card', () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(REACTION_GRACE_MS + 400); });
       expect(heard()).toContain('react.land:excitedPositive');
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('the sound switch and the board\'s click', () => {
+  test('turns the door\'s sound on without one', async () => {
+    const click = boardClick();
+    renderInWorld(<><FrontDoor /><BoardButton type="button">Control</BoardButton></>, { ...click.world, cards: [noisy], sounds: { slots: [...sounds.slots, ...click.world.sounds.slots] } });
+    const button = screen.getByRole('button', { name: /^Sound: (on|off)$/ });
+    await userEvent.click(button);
+    expect(button).toHaveTextContent('Sound: on');
+    expect(await click.heard()).toBe(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Control' }));
+    expect(await click.heard()).toBe(1);
   });
 });

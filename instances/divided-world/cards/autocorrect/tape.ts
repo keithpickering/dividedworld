@@ -111,6 +111,26 @@ export function roomOf(stack: readonly TapeStrip[], measure: Measure, saved: Rea
 export const exposed = (strip: TapeStrip, live: readonly TapeStrip[]): boolean => !live.some((q) => q.z > strip.z && overlaps(q, strip));
 
 /**
+ * What shows over a place in the words, in reading order: the top strip of `live` over each part of it by its replacement, once
+ * however many parts it is on top of, and the words themselves where no strip lies. Two strips side by side are kept a space apart.
+ */
+export function shownAt(text: string, { from, to }: { readonly from: number; readonly to: number }, live: readonly TapeStrip[]): string {
+  const over = live.filter((s) => overlaps(s, { from, to })).sort((a, b) => b.z - a.z);
+  const cuts = [...new Set([from, to, ...over.flatMap((s) => [s.from, s.to]).filter((x) => x > from && x < to)])].sort((a, b) => a - b);
+  const named = new Set<string>();
+  let shown = '';
+  let taped = false;
+  cuts.slice(0, -1).forEach((start, i) => {
+    const top = over.find((s) => s.from <= start && s.to > start);
+    if (top && named.has(top.key)) return;
+    if (top) named.add(top.key);
+    shown += `${top && taped ? ' ' : ''}${top ? top.replacement : text.slice(start, cuts[i + 1])}`;
+    taped = top !== undefined;
+  });
+  return shown;
+}
+
+/**
  * Deals a replacement's words across a strip's pieces: each piece but the last takes the words that fit its capacity, a word
  * that does not fit goes to the next piece, and the last takes the rest. Only when the last would overflow does the marker
  * shrink, in 0.05 steps, down to 0.6. `measureAt(text, scale)` is the width of text at that scale of the marker.

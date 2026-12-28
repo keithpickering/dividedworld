@@ -3,11 +3,12 @@
  * every player gets, newest first, with a divider at the account's mark, filters by character, cards on one target batched among the new, Older to
  * page, Unfollow on a followed row, and plain words that name no caster and no reactor. Opening the page moves the mark, forward only.
  */
+import { useState } from 'react';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
-import { ALERTS_PAGE, type Alert } from '../data/api.ts';
+import { ALERTS_PAGE, type Alert, type AlertsPage } from '../data/api.ts';
 import { buildWorld, holdReads, renderIn } from '../test-world.tsx';
 import { onAlertsSeen } from './toast-fresh.ts';
 
@@ -46,7 +47,7 @@ function world(o: { mark?: number | null; cards?: number; joinedAt?: number } = 
   const spritey = seed.character(other, 'Spritey', 'face');
   const boFace = seed.character(bo, 'Bo Face', 'heel');
   const { thread, act: opener } = seed.thread('general', pipe, 'who keeps splatting my posts', 'opening', { at: T0 + H });
-  seed.post(thread, boFace, 'quoting you', { quote: opener, at: T0 + 2 * H });
+  seed.post(thread, boFace, `[quote=${opener}]opening[/quote]quoting you`, { quote: opener, at: T0 + 2 * H });
   seed.post(thread, spritey, 'more words', { at: T0 + 3 * H });
   for (let i = 0; i < (o.cards ?? 1); i++) seed.card(boFace, opener, 'whoops', { at: T0 + 4 * H + i * MIN });
   seed.alert(me, { kind: 'hint', act: opener, character: pipe, sub: 'thunder', at: T0 + 5 * H });
@@ -97,6 +98,34 @@ describe('the page', () => {
     expect(link(rowWith('was quoted'), 'Go to the post')).toHaveAttribute('href', `/t/${w.thread}?page=1#post-2`);
   });
 
+  test('a tagged character\'s face comes from boot with no read of its own; one boot does not hold, or all with no boot, is read, and the tag is its words alone if that read fails', async () => {
+    const w = world();
+    const boot = await w.fake.boot();
+    const without = { ...boot, faces: boot.faces.filter((f) => f.id !== w.pipe) };
+    const read = vi.spyOn(w.fake, 'characters');
+    const drawnWith = async (given: typeof boot | undefined, face: boolean) => {
+      read.mockClear();
+      const view = renderIn(w.fake, <LoadedAlerts />, { path: '/alerts', ...(given ? { boot: given } : {}) });
+      await screen.findByText('A settlement is in');
+      const tag = () => rowWith('was quoted').querySelector('.kb-alerts-who')!;
+      if (face) await waitFor(() => expect(tag().querySelector('.kb-list-face')).not.toBeNull());
+      else {
+        await waitFor(() => expect(read).toHaveBeenCalled());
+        expect(tag().querySelector('.kb-list-face')).toBeNull();
+        expect(tag()).toHaveTextContent(/^Pipewrench$/u);
+      }
+      const asked = read.mock.calls.map(([ids]) => [...ids].sort());
+      view.unmount();
+      return asked;
+    };
+    const both = boot.characters.map((c) => c.id).sort();
+    expect(await drawnWith(boot, true)).toEqual([]);
+    expect(await drawnWith(without, true)).toEqual([[w.pipe]]);
+    expect(await drawnWith(undefined, true)).toEqual([both]);
+    read.mockRejectedValue(new Error('down'));
+    expect(await drawnWith(without, false)).toEqual([[w.pipe]]);
+  });
+
   test('each row carries its character or whose it is, and its time in UTC as a time element', async () => {
     const w = world();
     await show(w);
@@ -118,6 +147,76 @@ describe('the page', () => {
     await screen.findByText('A settlement is in');
     expect(document.body.textContent).not.toMatch(/Bo Face|Spritey|reacted|reaction by/iu);
     expect(rows().some((r) => /reacted/iu.test(r.textContent!))).toBe(false);
+  });
+});
+
+describe('a staff reply that quotes nothing', () => {
+  /** The world with a staff character's reply to Pipewrench's post, holding no quote, at `at`. */
+  const replied = (at = T0 + 2.5 * H) => {
+    const w = world();
+    const mod = w.fake.seed.staff('qc', 'QC-1000', 'mod');
+    w.fake.seed.staffPost(mod, w.thread, 'Reviewed. Two stars.', { answers: w.opener, at });
+    /* The page's document names only a third link's author (alerts_page, 0423), so never a reply's writer; the fake's names every author. */
+    const page = w.fake.alertsPage.bind(w.fake);
+    vi.spyOn(w.fake, 'alertsPage').mockImplementation(async (before) => { const doc = await page(before); return { ...doc, people: doc.people.filter((c) => c.id !== mod) }; });
+    return { ...w, mod };
+  };
+
+  test('says who replied, while a post that holds a quote was quoted', async () => {
+    const w = replied();
+    await show(w);
+    await screen.findByText("QC-1000 replied to Pipewrench's post");
+    expect(rows().filter((r) => /was quoted/u.test(r.textContent!))).toHaveLength(1);
+    expect(within(rowWith('QC-1000') as HTMLElement).getByRole('link', { name: 'Go to the post' })).toHaveAttribute('href', `/t/${w.thread}?page=1#post-4`);
+  });
+
+  test('where its writer cannot be read, says the post got a reply and never that it was quoted', async () => {
+    const w = replied();
+    const names = w.fake.characters.bind(w.fake);
+    vi.spyOn(w.fake, 'characters').mockImplementation(async (ids) => { if (ids.includes(w.mod)) throw new Error('down'); return names(ids); });
+    await show(w);
+    expect(await screen.findByText("Pipewrench's post got a reply")).toBeInTheDocument();
+  });
+
+  test('that comes with the document read again, names its writer', async () => {
+    const w = replied();
+    const env = { api: w.fake, signedIn: () => true };
+    const doc = await loadAlerts(env, () => Promise.resolve()) as AlertsPage;
+    const earlier = { ...doc, alerts: doc.alerts.filter((a) => a.kind !== 'quote') };
+    function Again() {
+      const [page, setPage] = useState<AlertsPage>(earlier);
+      return <><button type="button" onClick={() => setPage(doc)}>Read again</button><AlertsScreen doc={page} /></>;
+    }
+    renderIn(w.fake, <Again />, { path: '/alerts', boot: await w.fake.boot() });
+    await screen.findByText('A settlement is in');
+    expect(document.body.textContent).not.toMatch(/was quoted|QC-1000/u);
+    await userEvent.click(screen.getByRole('button', { name: 'Read again' }));
+    expect(await screen.findByText("QC-1000 replied to Pipewrench's post")).toBeInTheDocument();
+  });
+
+  test('on an older page, names its writer too', async () => {
+    const w = replied();
+    for (let i = 0; i < ALERTS_PAGE; i++) w.fake.seed.alert(w.me, { kind: 'hint', act: w.opener, character: w.pipe, sub: `h${i}`, at: T0 + 10 * H + i * MIN });
+    await show(w);
+    await screen.findByRole('button', { name: 'Older' });
+    expect(document.body.textContent).not.toContain('QC-1000');
+    await userEvent.click(screen.getByRole('button', { name: 'Older' }));
+    expect(await screen.findByText("QC-1000 replied to Pipewrench's post")).toBeInTheDocument();
+  });
+});
+
+describe('a post that quotes several', () => {
+  test('one post that quotes two of the player\'s characters has a row for each, each its own', async () => {
+    const w = world();
+    const hers = w.fake.seed.post(w.thread, w.hoo, 'her words', { at: T0 + 10 * H });
+    w.fake.seed.post(w.thread, w.boFace, `[quote=${w.opener}]opening[/quote]one [quote=${hers}]her words[/quote]two`, { quote: w.opener, at: T0 + 11 * H });
+    const complaints = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await show(w);
+    await screen.findByText(/Mrs\. Hooligan's post was quoted/);
+    const quoted = rows().flatMap((r) => /(\S+)'s post was quoted/.exec(r.textContent!)?.[1] ?? []);
+    expect(quoted.slice(0, 2).sort()).toEqual(['Hooligan', 'Pipewrench']);
+    /* React draws or drops a row at random when two share a key, and says so. */
+    expect(complaints.mock.calls.filter((c) => String(c[0]).includes('same key'))).toEqual([]);
   });
 });
 
@@ -538,6 +637,21 @@ describe('Older, for the lines that name more than the rows do (0423, section 9)
     expect(await text(/was moved to/u)).toContain('was moved to the Crafts board');
     expect(await text(/drew on the wall/u)).toContain("Drizzle drew on the wall on Pipewrench's post #1");
     expect(await text(/A gift of/u)).toContain("A gift of 5.00 was given to the drive on Pipewrench's post #1");
+  });
+});
+
+describe('a duel\'s ban on an older page', () => {
+  test('names the other side of the duel, which no row names', async () => {
+    const w = world({ mark: null });
+    const real = await w.fake.alertsPage(null);
+    vi.spyOn(w.fake, 'alertsPage').mockResolvedValueOnce({ ...real, alerts: [...real.alerts, ...Array.from({ length: ALERTS_PAGE - real.alerts.length }, (_, i) => filler(i + 1, w.pipe))] });
+    const ban = { id: 'ban-d', character: null, kind: 'ban', thread: w.thread, targetActId: null, seq: null, createdAt: iso(T0 - 100 * MIN), payload: { character: w.pipe, until: iso(T0), play_act: 'p', duel: { card: 'face-off', caster: w.pipe, target: 'c-birch', caster_amount: 1, target_amount: 2 } }, currentPayload: {}, editedAt: null, shownEditedAt: null };
+    vi.spyOn(w.fake, 'alerts').mockResolvedValueOnce([{ kind: 'ruling', sub: 'ban', act: 'ban-d', character: w.pipe, at: iso(T0 - 101 * MIN), thread: w.thread, name: 'Pipewrench', title: null, count: null }]);
+    vi.spyOn(w.fake, 'actsById').mockImplementation(async (ids) => [ban].filter((a) => ids.includes(a.id)) as never);
+    vi.spyOn(w.fake, 'characters').mockImplementation(async (ids) => [{ id: 'c-birch', name: 'Birch' }].filter((c) => ids.includes(c.id)) as never);
+    await show(w);
+    await userEvent.click(await screen.findByRole('button', { name: 'Older' }));
+    await waitFor(() => expect(rows().map((r) => r.textContent).join(' ')).toContain('It settled lower than Birch'));
   });
 });
 

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ANONYMOUS_STAFF_KEY, BRIBE_BOUNDS, DEFAULT_ANONYMOUS, DEFAULT_DEVELOPER, SETTING_FIELDS, deepFreeze, dropUnknownFields, instanceProblems, offeredReactions, serverContentProblems, settingsProblems, withOverrides } from './instance.ts';
+import { ANNOUNCING_MOST } from '../system/prompt.ts';
 import type { Instance, Persona, Settings, SystemContent } from './types.ts';
 import { PHASE_CAPS } from '../system/phases.ts';
 import { ANNOUNCE_MOST, LEAD_IN_BRIEF_MOST, MOOD_MOST, PITCH_MOST, PUSH_MOST } from '../system/beats.ts';
@@ -10,6 +11,7 @@ import { DIGEST_MOST } from '../system/digest.ts';
 import { testGroups } from './test-system.ts';
 import { PRONOUN_PRESETS } from './pronouns.ts';
 import { JOBS } from './jobs.ts';
+import { CHATTER_WORDS_MOST } from '../system/chatter.ts';
 
 const settings: Settings = {
   walletCap: 600,
@@ -58,6 +60,8 @@ const settings: Settings = {
   cardWriteFullShare: 0.9,
   cardWriteTopUps: 3,
   pronouns: PRONOUN_PRESETS.it,
+  door: { ipHeader: 'cf-connecting-ip', perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true },
+  linkSignals: { votes: 10, days: 14, share: 0.5, networkDays: 30 },
   meetingCron: '23 9 * * *',
   phases: {
     honeymoon: { days: 14, weeklyMoves: 2, bankCap: 4, moveExpiryMostDays: 7 },
@@ -85,7 +89,7 @@ const settings: Settings = {
   memoryGrudges: 20,
   memoryWheelhouse: 30,
   memoryRealWorld: 30,
-  pool: { weekly: 20, holdback: 0.2, threadsWeekly: 1, cardRarityMost: 'common', priorityDays: 28, notesRead: 12, chatterThreadPosts: 8, pitchesWeekly: 2, strengths: { named: 5, quoted: 5, legacy: 5, successorStumbles: 5, oldFlame: 5, homeTurf: 2, seasonTurn: 2, hotOnBeat: 2 }, sessions: { perDay: 3, minutes: { least: 20, most: 60 }, waking: { from: 13, to: 5 } }, turns: { waitHours: 48, perThread: 2, perSession: 4 }, charsPerDay: 800_000, readMost: 40_000, chatterCron: '37 17 * * *' },
+  pool: { weekly: 20, holdback: 0.2, threadsWeekly: 1, cardRarityMost: 'common', priorityDays: 28, notesRead: 12, chatterThreadPosts: 8, pitchesWeekly: 2, strengths: { named: 5, quoted: 5, legacy: 5, successorStumbles: 5, oldFlame: 5, homeTurf: 2, seasonTurn: 2, hotOnBeat: 2 }, sessions: { perDay: 3, minutes: { least: 20, most: 60 }, waking: { from: 13, to: 5 } }, turns: { waitHours: 48, perThread: 2, perSession: 4 }, charsPerDay: 800_000, readMost: 40_000, chatterCron: '37 17 * * *', backoff: { keep: 0.5 } },
   modBots: { allowanceMost: 3, ruleDaysMost: 7, visitHours: { least: 2, most: 12 }, patrolsPerDay: 6, patrolSample: 5, patrolPool: 20, reportPrice: 25, reportsPerDay: 3, judgmentsPerDay: 60, filingLinesPerDay: 60, appealPrice: 50, tailHours: 24, cap: { punishments: 3, days: 7 }, filingCron: '*/5 * * * *', filingGraceMinutes: 10, quizQuestionsPerDay: 60, quizWriteMinutes: 15, concessionsPerDay: 60, concessionWriteMinutes: 15 },
   warnBar: { size: 10, bands: { minor: 2, moderate: 4, severe: 7 }, decay: { unit: 'day', count: 14 }, banDays: [1, 3, 7] },
   apology: { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80 },
@@ -100,6 +104,9 @@ const settings: Settings = {
   modelTiers: { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' },
   recap: { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 },
   trading: { offerHours: 168, openMost: 5, linesMost: 8, copiesMost: 60 },
+  pound: { letterPrice: 50, fileHours: 24, staleHours: 48, lettersMost: 8, rulingsPerDay: 20 },
+  poundWaits: { takeBack: { unit: 'day', count: 3 }, giveUp: { unit: 'day', count: 7 } },
+  auraMultiplier: { reactionsPerPost: 4, days: 7, typicalPosts: 10, least: 0.25, most: 3 },
   cosmetics: {
     gear: { wornMost: 12, reach: 0.4 },
     trophies: { shownMost: 3 },
@@ -127,7 +134,7 @@ const system: SystemContent = {
   roster: [boss, bot],
   firstBoss: 'boss-a',
   firstStaff: ['bot-a'],
-  duties: { meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'beat', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'beat', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer', recap: 'boss' },
+  duties: { meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'beat', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'beat', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer', recap: 'boss', adoption: 'boss' },
   stockLines: Object.fromEntries(STOCK_LINE_KEYS.map((k) => [k, ['A line.']])) as unknown as SystemContent['stockLines'],
   feeds: [],
   realWorld: ['politics'],
@@ -354,6 +361,7 @@ test('an instance with no class or no board is a problem', () => {
 
 test('every setting the engine reads must be present', () => {
   for (const key of Object.keys(settings) as (keyof Settings)[]) {
+    if (OPTIONAL_SETTINGS.includes(key)) continue; // optional (one-account plan, Task 3): see the tests at the end of this file
     const { [key]: _gone, ...rest } = settings;
     assert.match(settingsProblems(rest as Settings).join('\n'), new RegExp(`setting "${key}"`), `dropping ${key} should be a problem`);
   }
@@ -463,6 +471,8 @@ test('deepFreeze reaches inside an object already frozen at the top, and survive
 
 test('an instance says the copy the Roster Report and the Staff Meetings are titled with, each title naming its season and filling no other token', () => {
   assert.match(instanceProblems({ ...good, copy: { ...good.copy, rosterThreadTitle: ' ' } }).join('\n'), /no copy for rosterThreadTitle/);
+  assert.match(instanceProblems({ ...good, copy: { ...good.copy, poundThreadTitle: 'The Pound' } }).join('\n'), /poundThreadTitle does not say which season/);
+  assert.match(instanceProblems({ ...good, copy: { ...good.copy, poundThreadTitle: ' ' } }).join('\n'), /no copy for poundThreadTitle/);
   assert.match(instanceProblems({ ...good, copy: { ...good.copy, rosterThreadTitle: 'Roster Report' } }).join('\n'), /rosterThreadTitle does not say which season/);
   assert.match(instanceProblems({ ...good, copy: { ...good.copy, meetingsThreadTitle: 'Staff Meetings' } }).join('\n'), /meetingsThreadTitle does not say which season/);
   assert.match(instanceProblems({ ...good, copy: { ...good.copy, meetingsThreadTitle: ' ' } }).join('\n'), /no copy for meetingsThreadTitle/);
@@ -548,7 +558,7 @@ test('a duty assigned to a staff key that does not exist is a problem; a key tha
 test('a duty left unassigned is a problem, one for each', () => {
   const { appeal: _a, ...rest } = system.duties;
   assert.match(said(withSystem({ duties: rest as SystemContent['duties'] })), /duty "appeal" is assigned to no one/);
-  assert.equal(DUTIES.length, 16);
+  assert.equal(DUTIES.length, 17);
 });
 
 test('a standing order with no stock line is a problem, and so is one with an empty list', () => {
@@ -736,6 +746,30 @@ test('the pool\'s settings are checked: whole numbers, a holdback from 0 to 0.5,
   assert.match(settingsProblems({ ...settings, pool: [] } as unknown as Settings).join('\n'), /setting "pool"/);
 });
 
+test('pool.strengths.chain is optional: a whole number of at least 1 where it is set (the staff loop\'s design, section 3)', () => {
+  const run = (strengths: object) => settingsProblems({ ...settings, pool: { ...settings.pool, strengths } } as unknown as Settings).join('\n');
+  assert.equal(run(settings.pool.strengths), '', 'absent');
+  for (const chain of [1, 3, 12]) assert.equal(run({ ...settings.pool.strengths, chain }), '', `chain ${chain}`);
+  for (const chain of [0, 1.5, '5', null]) assert.match(run({ ...settings.pool.strengths, chain }), /"strengths\.chain" is not/, String(chain));
+  assert.match(run({ ...settings.pool.strengths, shouting: 5 }), /optionally chain/);
+});
+
+test('pool.strengths.mentioned is optional: a whole number of at least 1 where it is set', () => {
+  const run = (strengths: object) => settingsProblems({ ...settings, pool: { ...settings.pool, strengths } } as unknown as Settings).join('\n');
+  assert.equal('mentioned' in settings.pool.strengths, false);
+  assert.equal(run(settings.pool.strengths), '', 'absent');
+  for (const mentioned of [1, 8]) assert.equal(run({ ...settings.pool.strengths, mentioned }), '', `mentioned ${mentioned}`);
+  for (const mentioned of [0, 1.5, '5', null]) assert.match(run({ ...settings.pool.strengths, mentioned }), /"strengths\.mentioned" is not$/, String(mentioned));
+  assert.ok(run({ ...settings.pool.strengths, shouting: 5 }).includes('for each of named, quoted, legacy, successorStumbles, oldFlame, homeTurf, seasonTurn, hotOnBeat, and optionally chain and mentioned)'));
+});
+
+test('the pool\'s backoff is an object of exactly keep, above 0 and at most 1 (the staff loop\'s design, section 1)', () => {
+  const run = (backoff: unknown) => settingsProblems({ ...settings, pool: { ...settings.pool, backoff } } as unknown as Settings).join('\n');
+  for (const keep of [0.001, 0.5, 1]) assert.equal(run({ keep }), '', `keep ${keep}`);
+  for (const v of [undefined, null, 0.5, [], {}, { keep: 0 }, { keep: -0.1 }, { keep: 1.5 }, { keep: '0.5' }, { keep: 0.5, more: 1 }]) assert.match(run(v), /"backoff" is not/, JSON.stringify(v) ?? 'absent');
+  assert.match(run({ keep: 0 }), /sessions \(perDay, a whole number from 0 to 8; .* and backoff \(an object of exactly keep, a number above 0 and at most 1\); "backoff" is not$/, 'the shape words name backoff');
+});
+
 test('the pool\'s sessions and turns are checked at each edge (chattier staff design, Task 1)', () => {
   const pool = settings.pool as unknown as { sessions: { perDay: number; minutes: { least: number; most: number }; waking: { from: number; to: number } }; turns: { waitHours: number; perThread: number; perSession: number } };
   const run = (change: object) => settingsProblems({ ...settings, pool: { ...pool, ...change } } as unknown as Settings).join('\n');
@@ -871,6 +905,12 @@ test('the new settings are checked like the others', () => {
   assert.match(bad('apology', { apologyEveryHours: 24, apologyJudgeBatch: 10 }), /apology.*"apologyRulingMaxWords" is not/);
   assert.match(bad('apology', 'x'), /apology/);
   assert.match(bad('apology', null), /apology/);
+  // The hours before the tick hands an unruled apology back: may be left out, else a whole number from 1 to 720.
+  const { apologyStaleHours: _, ...unset } = gs;
+  assert.deepEqual(settingsProblems({ ...settings, apology: unset }), [], 'apologyStaleHours may be left out');
+  assert.deepEqual(settingsProblems({ ...settings, apology: { ...gs, apologyStaleHours: undefined } }), [], 'undefined is left out');
+  for (const v of [0, -1, 721, 1.5, '48', null, true]) assert.match(bad('apology', { ...gs, apologyStaleHours: v }), /apology.*"apologyStaleHours" is not/, `apologyStaleHours = ${String(v)}`);
+  for (const v of [1, 48, 720]) assert.deepEqual(settingsProblems({ ...settings, apology: { ...gs, apologyStaleHours: v } }), [], `apologyStaleHours may be ${v}`);
   assert.deepEqual(settingsProblems({ ...settings, microEventDailyCalls: 0, rosterRecentExcluded: 0, inheritanceGraceDays: 0 }), [], 'zero is allowed where it means none');
 });
 
@@ -1394,6 +1434,16 @@ test('a pack has pulls, and leaves only cards that exist', () => {
   assert.match(said(stocked({ packs: [{ key: 'p', pulls: [{ weights: { common: 1 } }], leaves: ['ghost'] }], machine: [] })), /pack "p" leaves out "ghost".*no such card/);
 });
 
+test('a pack\'s name, where it has one, is text of 1 to 60 characters that is not blank, whatever else is wrong with the pack', () => {
+  const pulls = [{ weights: { common: 1 } }];
+  assert.deepEqual(instanceProblems(stocked({ packs: [{ key: 'p', name: 'Bag', pulls }, { key: 'q', pulls }] })), []);
+  for (const name of ['', '  ', 'n'.repeat(61), 7, null]) {
+    assert.match(said(stocked({ packs: [{ key: 'p', name, pulls } as never], machine: [] })), /pack "p" has a name/, JSON.stringify(name));
+  }
+  assert.match(said(stocked({ packs: [{ key: 'p', name: '', pulls, contents: ['a'] } as never], machine: [] })), /pack "p" has a name/, 'a pack that is both');
+  assert.match(said(stocked({ packs: [{ key: 'p', name: '' } as never], machine: [] })), /pack "p" has a name/, 'a pack that is neither');
+});
+
 test('a pack key is used once', () => {
   const p = { key: 'p', pulls: [{ weights: { common: 1 } }] };
   assert.match(said(stocked({ packs: [p, p], machine: [] })), /pack key "p" is used twice/);
@@ -1695,6 +1745,17 @@ test('a gear key is used once, a trophy key is used once, and no gear is named a
   assert.match(said({ ...good, gear: [...good.gear, cap] }), /gear key "cap" is used twice/);
   assert.match(said(trophied({ kinds: [...good.trophies.kinds, { key: 'pet', name: 'Pet again' }] })), /trophy key "pet" is used twice/);
   assert.match(said({ ...good, gear: [...good.gear, { key: 'a', name: 'A', line: 'x', rarity: 'common' }] }), /gear key "a" is also a card's key/);
+  assert.match(said({ ...good, gear: [...good.gear, { ...cap, key: '3d-glasses' }] }), /gear key "3d-glasses" is not lower-case words/);
+  assert.match(said({ ...good, gear: [...good.gear, { ...cap, key: undefined as unknown as string }] }), /gear key "undefined" is not lower-case words/);
+});
+
+test('a gear\'s pair setting is true or left out', () => {
+  const [cap, ...rest] = good.gear;
+  const with_ = (pair: unknown) => ({ ...good, gear: [{ ...cap!, pair: pair as true }, ...rest] });
+  assert.deepEqual(instanceProblems(with_(true)), []);
+  assert.deepEqual(instanceProblems(with_(undefined)), []);
+  assert.deepEqual(instanceProblems(with_(false)), ['gear "cap" has the pair setting false; it is true or left out']);
+  assert.deepEqual(instanceProblems(with_('yes')), ['gear "cap" has the pair setting "yes"; it is true or left out']);
 });
 
 test('a trophy kind is held to what the database holds: a key of lower-case words that never begins "made-", a name of 1 to 60 characters, words of at most 200 (0206)', () => {
@@ -2057,6 +2118,34 @@ test('a card that cuts is a cast card on a post or a character, with no time up 
   for (const [field, said] of [['stack', 'a stack'], ['pins', 'pins']] as const) {
     assert.match(bad({ [field]: field === 'pins' ? true : 1 }), new RegExp(`card "splat" has cuts and ${said}; a card that cuts is over when it lands and has none`), field);
   }
+});
+
+test('a duel is a cast card that reaches a character alone, with its two day counts and no other effect', () => {
+  const duel = { banDays: 3, restDays: 7 };
+  const card = { rarity: 'legendary', reaches: ['character'], lasts: { unit: 'day', count: 2 }, duel };
+  const bad = (over: Record<string, unknown>) => instanceProblems(withCards({ ...card, ...over })).filter((p) => /\bduel\b/.test(p));
+  assert.deepEqual(instanceProblems(withCards(card)), [], 'a well-formed duel');
+  assert.deepEqual(bad({ stack: 1 }), []);
+  for (const days of [1, 365]) assert.deepEqual(bad({ duel: { banDays: days, restDays: days } }), [], `${days} is in bounds`);
+  for (const [days, said] of [[0, '0'], [366, '366'], [1.5, '1.5'], ['3', '"3"'], [undefined, 'none']] as const) {
+    assert.deepEqual(bad({ duel: { banDays: days, restDays: 7 } }), [`card "splat" has a duel with banDays of ${said}; banDays is a whole number from 1 to 365`]);
+    assert.deepEqual(bad({ duel: { banDays: 3, restDays: days } }), [`card "splat" has a duel with restDays of ${said}; restDays is a whole number from 1 to 365`]);
+  }
+  for (const [value, said] of [[null, 'null'], [true, 'true'], [[3, 7], '[3,7]']] as const) {
+    assert.deepEqual(bad({ duel: value, stack: 2 }), [`card "splat" has a duel of ${said}; a duel is an object of banDays and restDays`], 'nothing else is checked');
+  }
+  assert.deepEqual(bad({ duel: { ...duel, tie: 1, odds: 2 } }), ['card "splat" has a duel with tie and odds; a duel is an object of banDays and restDays alone']);
+  assert.deepEqual(bad({ play: 'use' }), ['card "splat" has a duel, and only a cast card does']);
+  for (const reaches of [undefined, ['post'], ['post', 'character'], ['character', 'thread']]) assert.deepEqual(bad({ reaches }), ['card "splat" has a duel, and a duel reaches a character alone'], String(reaches));
+  assert.deepEqual(bad({ stack: 2 }), ['card "splat" has a duel and a stack of 2; a duel has a stack of 1']);
+  assert.deepEqual(bad({ stack: 2.5 }), ['card "splat" has a duel and a stack of 2.5; a duel has a stack of 1'], 'any stack above 1');
+  assert.deepEqual(bad({ stack: 0 }), [], 'a stack below 1 has its own problem');
+  const held: [string, Record<string, unknown>][] = [
+    ['scoresAs', { scoresAs: true }], ['a skim', { skim: { share: 0.1 } }], ['a gimmick', { gimmick: { kind: 'earn', by: 1.2 } }], ['a discipline', { discipline: { kind: 'unban' } }],
+    ['cuts', { cuts: { upTo: 'common' } }], ['writes', { writes: true }], ['replies', { replies: true }], ['keeps', { keeps: true }], ['needsMessage', { needsMessage: 'say why' }], ['draws', { draws: ['a'] }],
+  ];
+  for (const [what, over] of held) assert.deepEqual(bad(over), [`card "splat" has a duel and ${what}; a duel has no other effect`], what);
+  assert.equal(bad({ play: 'use', stack: 2 }).length, 2, 'two faults, two problems');
 });
 
 // Fixed packs and the starting pack (docs/plans/2026-11-18-starter-pack-plan.md, Task 1).
@@ -2430,4 +2519,242 @@ test('server content that is not an object is a problem, never a throw', () => {
 
 test('an instance no longer carries a calendar in its system content', () => {
   assert.deepEqual(instanceProblems({ ...good, system: { ...good.system, calendar: 5 } as never }).filter((p) => /calendar/.test(p)), []);
+});
+
+// The one-account settings (plan Task 3): `door` and `linkSignals` are optional; given, every field is required and a stray key is a problem.
+import { DEFAULT_DOOR, DEFAULT_LINK_SIGNALS, OPTIONAL_SETTINGS, SETTING_KEYS, doorOf, linkSignalsOf, writePiecesOf } from './instance.ts';
+
+test('SETTING_KEYS is every setting, the optional ones among them; only the optional ones go unreported when absent', () => {
+  assert.ok(SETTING_KEYS.includes('door') && SETTING_KEYS.includes('linkSignals'));
+  for (const k of OPTIONAL_SETTINGS) assert.ok(SETTING_KEYS.includes(k), k);
+  const missing = settingsProblems({} as Settings).map((p) => /^setting "([A-Za-z]+)" is missing$/u.exec(p)?.[1]).filter((k): k is string => !!k);
+  assert.deepEqual([...missing, ...OPTIONAL_SETTINGS].sort(), [...SETTING_KEYS].sort());
+});
+
+const { door: _fixtureDoor, linkSignals: _fixtureSignals, ...bareSettings } = settings;
+const oneAccountSettings = (over: Record<string, unknown>) => settingsProblems({ ...bareSettings, ...over } as unknown as Settings);
+const goodDoor = { ipHeader: 'cf-connecting-ip', perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true };
+const goodSignals = { votes: 10, days: 14, share: 0.5, networkDays: 30 };
+
+test('the two settings are optional: absent, a whole instance has no problems about them', () => {
+  assert.deepEqual(oneAccountSettings({}).filter((p) => /\b(door|linkSignals)\b/u.test(p)), []);
+  assert.deepEqual(oneAccountSettings({ door: goodDoor, linkSignals: goodSignals }).filter((p) => /\b(door|linkSignals)\b/u.test(p)), []);
+});
+
+test('door.ipHeader: null, or 1 to 64 lowercase letters, digits and hyphens', () => {
+  const problemsFor = (ipHeader: unknown) => oneAccountSettings({ door: { ...goodDoor, ipHeader } }).filter((p) => /\bdoor\b/u.test(p));
+  for (const ok of [null, 'cf-connecting-ip', 'x', 'x-real-ip-2', 'a'.repeat(64)]) assert.deepEqual(problemsFor(ok), [], `ok ${JSON.stringify(ok)}`);
+  for (const bad of ['CF-Connecting-IP', '', 'x forwarded', 'a'.repeat(65), 'x_real', 'x.y', 7, undefined]) assert.notDeepEqual(problemsFor(bad), [], `bad ${JSON.stringify(bad)}`);
+});
+
+test('door numbers: perIp and perAddress whole 1 to 1000; minSeconds whole 0 to 60; throwaway boolean', () => {
+  const problemsFor = (over: Record<string, unknown>) => oneAccountSettings({ door: { ...goodDoor, ...over } }).filter((p) => /\bdoor\b/u.test(p));
+  for (const k of ['perIp', 'perAddress']) {
+    assert.deepEqual(problemsFor({ [k]: 1 }), []);
+    assert.deepEqual(problemsFor({ [k]: 1000 }), []);
+    for (const bad of [0, 1001, 1.5, '3', null]) assert.notDeepEqual(problemsFor({ [k]: bad }), [], `${k} ${JSON.stringify(bad)}`);
+  }
+  assert.deepEqual(problemsFor({ minSeconds: 0 }), []);
+  assert.deepEqual(problemsFor({ minSeconds: 60 }), []);
+  for (const bad of [-1, 61, 2.5, '2']) assert.notDeepEqual(problemsFor({ minSeconds: bad }), [], `minSeconds ${JSON.stringify(bad)}`);
+  assert.deepEqual(problemsFor({ throwaway: false }), []);
+  for (const bad of ['yes', 1, null]) assert.notDeepEqual(problemsFor({ throwaway: bad }), [], `throwaway ${JSON.stringify(bad)}`);
+});
+
+test('door: a stray key is a problem, and every field is required', () => {
+  const problemsFor = (door: unknown) => oneAccountSettings({ door }).filter((p) => /\bdoor\b/u.test(p));
+  assert.notDeepEqual(problemsFor({ ...goodDoor, extra: 1 }), [], 'door.extra');
+  for (const k of Object.keys(goodDoor)) {
+    const rest = Object.fromEntries(Object.entries(goodDoor).filter(([x]) => x !== k));
+    assert.notDeepEqual(problemsFor(rest), [], `door without ${k}`);
+  }
+  assert.notDeepEqual(problemsFor(null), [], 'null door');
+  assert.notDeepEqual(problemsFor('open'), [], 'string door');
+});
+
+test('linkSignals numbers: votes whole 1 to 10000; days and networkDays whole 1 to 365; share above 0 and at most 1', () => {
+  const problemsFor = (over: Record<string, unknown>) => oneAccountSettings({ linkSignals: { ...goodSignals, ...over } }).filter((p) => /\blinkSignals\b/u.test(p));
+  assert.deepEqual(problemsFor({ votes: 1 }), []);
+  assert.deepEqual(problemsFor({ votes: 10000 }), []);
+  for (const bad of [0, 10001, 1.5, '10']) assert.notDeepEqual(problemsFor({ votes: bad }), [], `votes ${JSON.stringify(bad)}`);
+  for (const k of ['days', 'networkDays']) {
+    assert.deepEqual(problemsFor({ [k]: 1 }), []);
+    assert.deepEqual(problemsFor({ [k]: 365 }), []);
+    for (const bad of [0, 366, 1.5, '14']) assert.notDeepEqual(problemsFor({ [k]: bad }), [], `${k} ${JSON.stringify(bad)}`);
+  }
+  assert.deepEqual(problemsFor({ share: 1 }), []);
+  for (const bad of [0, 1.01, -0.5, '0.5']) assert.notDeepEqual(problemsFor({ share: bad }), [], `share ${JSON.stringify(bad)}`);
+});
+
+test('linkSignals: a stray key is a problem, and every field is required', () => {
+  const problemsFor = (linkSignals: unknown) => oneAccountSettings({ linkSignals }).filter((p) => /\blinkSignals\b/u.test(p));
+  assert.notDeepEqual(problemsFor({ ...goodSignals, extra: 1 }), [], 'linkSignals.extra');
+  for (const k of Object.keys(goodSignals)) {
+    const rest = Object.fromEntries(Object.entries(goodSignals).filter(([x]) => x !== k));
+    assert.notDeepEqual(problemsFor(rest), [], `linkSignals without ${k}`);
+  }
+  assert.notDeepEqual(problemsFor(null), [], 'null linkSignals');
+});
+
+test('doorOf and linkSignalsOf: the default where absent, the setting where given', () => {
+  assert.deepEqual(DEFAULT_DOOR, { ipHeader: null, perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true });
+  assert.deepEqual(DEFAULT_LINK_SIGNALS, { votes: 10, days: 14, share: 0.5, networkDays: 30 });
+  assert.deepEqual(doorOf({ ...bareSettings } as Settings), DEFAULT_DOOR);
+  assert.deepEqual(linkSignalsOf({ ...bareSettings } as Settings), DEFAULT_LINK_SIGNALS);
+  const tuned = { ...goodDoor, ipHeader: null, perIp: 4 };
+  assert.deepEqual(doorOf({ ...bareSettings, door: tuned } as Settings), tuned);
+  const tunedSignals = { ...goodSignals, votes: 3 };
+  assert.deepEqual(linkSignalsOf({ ...bareSettings, linkSignals: tunedSignals } as Settings), tunedSignals);
+});
+
+test('a piece\'s size and the quiet time are optional, held to their ranges, and read through writePiecesOf', () => {
+  for (const [key, least, most] of [['cardWritePieceTokens', 16, 256], ['cardWriteQuietSeconds', 60, 3600]] as const) {
+    const problems = (v: unknown) => settingsProblems({ ...settings, [key]: v } as unknown as Settings);
+    assert.ok(OPTIONAL_SETTINGS.includes(key), key);
+    for (const v of [least - 1, most + 1, least + 0.5, String(least), null]) assert.match(problems(v).join(), new RegExp(`^setting "${key}" is `), `${key} = ${v}`);
+    for (const v of [least, most, undefined]) assert.deepEqual(problems(v), [], `${key} = ${v}`);
+  }
+  assert.deepEqual(writePiecesOf({ ...bareSettings } as Settings), { tokens: 75, quietSeconds: 300 });
+  assert.deepEqual(writePiecesOf({ ...bareSettings, cardWritePieceTokens: 16, cardWriteQuietSeconds: 60 } as Settings), { tokens: 16, quietSeconds: 60 });
+});
+
+test('system.pitchSourceLine: left out is no problem; one line of at most 80 characters with {url} once and no other token is', () => {
+  const only = (i: Instance) => instanceProblems(i).filter((p) => p.includes('system.pitchSourceLine'));
+  assert.deepEqual(only(withSystem({})), []);
+  for (const ok of ['Source: {url}', '{url}', 'x'.repeat(75) + '{url}']) assert.deepEqual(only(withSystem({ pitchSourceLine: ok })), [], ok);
+  for (const bad of [5, null, '', 'Source:', '{board}', '{url} and {url}', 'Source: {url} {board}', 'Source:\n{url}', 'x'.repeat(76) + '{url}']) {
+    assert.equal(only(withSystem({ pitchSourceLine: bad as never })).length, 1, String(bad));
+  }
+});
+
+test('a roster persona\'s length is checked: one line of at most 80 characters, and a most from 100 to the engine\'s bound', () => {
+  const withLength = (length: unknown) => instanceProblems({ ...good, system: { ...good.system, roster: [{ ...boss, length } as never, bot] } }).filter((p) => p.includes(`"${boss.key}"`) && p.includes('length'));
+  for (const ok of [undefined, { usual: 'a line or two', most: 300 }, { usual: 'x'.repeat(80), most: 100 }, { usual: 'memo', most: CHATTER_WORDS_MOST }]) assert.deepEqual(withLength(ok), [], JSON.stringify(ok));
+  for (const usual of ['', '  ', 'x'.repeat(81), 'a\nb', 'a\rb', 5, null, undefined]) assert.ok(withLength({ usual, most: 300 }).length >= 1, JSON.stringify(usual));
+  for (const most of [99, 0, CHATTER_WORDS_MOST + 1, 300.5, '300', Number.NaN, null, undefined]) assert.ok(withLength({ usual: 'a line', most }).length >= 1, JSON.stringify(most));
+  for (const length of [null, 'x', 300, {}, ['a line or two', 300]]) assert.ok(withLength(length).length >= 1, JSON.stringify(length));
+  assert.ok(withLength({ usual: 'a line', most: -300 }).length >= 1);
+});
+
+test('only the persona whose length fails is named, and a good length leaves the instance whole', () => {
+  const withBoss = (length: unknown) => instanceProblems({ ...good, system: { ...good.system, roster: [{ ...boss, length } as never, bot] } });
+  const problems = withBoss({ usual: '', most: 300 });
+  assert.equal(problems.length, 1);
+  assert.ok(problems[0]!.includes(`"${boss.key}"`) && !problems[0]!.includes(bot.key));
+  assert.deepEqual(withBoss({ usual: 'a line or two', most: 300 }), []);
+});
+
+test('a persona\'s length is held to the engine\'s bound, whatever the instance\'s postMaxLength', () => {
+  const problems = instanceProblems({ ...good, settings: { ...good.settings, postMaxLength: 150 }, system: { ...good.system, roster: [{ ...boss, length: { usual: 'a memo', most: 700 } } as never, bot] } });
+  assert.deepEqual(problems.filter((p) => p.includes('length')), []);
+});
+
+test('the Banlist\'s two lines for a duel are needed where a duel card and a Banlist meet, and are held to their tokens and their one linked post wherever they are', () => {
+  const banlist = { banlistThreadTitle: 'Season {season}: Banlist', banlistEntry: '{character} {days} {rule} [url={post}]The post[/url]' };
+  const lost = '{character} {days} {card} {against} {amount} {againstAmount} [url={post}]The post[/url]';
+  const duelCard = { ...good.cards[0]!, key: 'face-off', duel: { banDays: 3, restDays: 7 } };
+  const said2 = (copy: Record<string, unknown>, duels: boolean) => instanceProblems({ ...good, cards: duels ? [...good.cards, duelCard] : good.cards, copy: { ...good.copy, ...banlist, ...copy } } as unknown as Instance).filter((p) => p.includes('banlist')).join('\n');
+  assert.equal(said2({ banlistDuelLost: lost, banlistDuelTied: lost }, true), '');
+  assert.match(said2({}, true), /no copy for banlistDuelLost[\s\S]*no copy for banlistDuelTied/);
+  assert.equal(said2({}, false), '', 'no duel card needs neither');
+  // Present is checked, duel card or not.
+  assert.match(said2({ banlistDuelTied: '{rule} [url={post}]x[/url]' }, false), /banlistDuelTied uses \{rule\}[\s\S]*may use \{character\}, \{days\}, \{card\}, \{against\}, \{amount\}, \{againstAmount\} and \{post\}/);
+  assert.match(said2({ banlistDuelLost: ' ' }, false), /no copy for banlistDuelLost/);
+  assert.match(said2({ banlistDuelLost: '{post}' }, false), /banlistDuelLost does not link the post/);
+});
+
+test('the pound settings refuse a value outside their bounds, in their own words (The Pound, Task 1)', () => {
+  const bad = (v: unknown) => settingsProblems({ ...settings, pound: v as typeof settings.pound }).join('\n');
+  const bounds = { letterPrice: [1, 10000], fileHours: [1, 720], staleHours: [1, 720], lettersMost: [2, 20], rulingsPerDay: [0, 1000] } as const;
+  for (const [field, [least, most]] of Object.entries(bounds)) {
+    for (const n of [least, most]) assert.equal(bad({ ...settings.pound, [field]: n }), '', `${field} ${n}`);
+    for (const n of [least - 1, most + 1, least + 0.5, Number.POSITIVE_INFINITY, String(least), null]) {
+      assert.match(bad({ ...settings.pound, [field]: n }), new RegExp(`pound.*"${field}" is not`), `${field} ${n}`);
+    }
+  }
+  assert.match(bad({ ...settings.pound, other: 1 }), /pound.*"other" is not one of its fields/);
+  assert.match(bad(null), /setting "pound"/);
+  const { pound: _gone, ...without } = settings;
+  assert.match(settingsProblems(without as Settings).join('\n'), /setting "pound" is missing/);
+});
+
+const agency = { key: 'the-desk', name: 'The Desk', tagline: '', selfPrompt: 'You run an adoption desk.' };
+const assigned = (change: Record<string, unknown>, adoption = 'agency') => said(withSystem({ duties: { ...system.duties, adoption }, agency, ...change } as Partial<SystemContent>));
+
+test('the adoption duty is the Boss\'s or the agency\'s, and the agency has no other (The Pound, Task 1)', () => {
+  assert.equal(assigned({}), '');
+  assert.equal(assigned({}, 'boss'), '');
+  for (const who of ['filer', 'beat', 'bot-a']) assert.match(assigned({}, who), /duty "adoption" is assigned to "/, who);
+  assert.match(assigned({ agency: undefined }), /duty "adoption" is assigned to "agency".*\(system\.agency\)/);
+  assert.match(assigned({ duties: { ...system.duties, adoption: 'boss', recap: 'agency' } }), /duty "recap" is assigned to "agency"/);
+});
+
+test('an agency that is not whole is a problem and never a throw', () => {
+  for (const given of [null, 'the-desk', 5, []]) assert.match(assigned({ agency: given }), /system\.agency is not/, JSON.stringify(given));
+  assert.match(assigned({ agency: {} }), /the agency has no name/);
+  assert.match(assigned({ agency: {} }), /the agency's key/);
+  assert.match(assigned({ agency: {} }), /the agency tagline is not text/);
+  assert.match(assigned({ agency: {} }), /the agency has no selfPrompt/);
+  assert.match(assigned({ agency: { key: 1, name: 2, tagline: 3, selfPrompt: 4 } }), /the agency's key/);
+  for (const key of ['boss-a', 'bot-a', 'developer', 'anonymous', 'the--desk', '1desk']) assert.match(assigned({ agency: { ...agency, key } }), /the agency's key/, key);
+  assert.equal(assigned({ agency: { ...agency, key: 'desk-2' } }), '');
+});
+
+test('adoption lines are two lines, each on one line of 1 to 280 characters', () => {
+  const lines = { placed: 'Signed.', nobody: 'No one.' };
+  assert.equal(assigned({ adoptionLines: lines }), '');
+  for (const given of [null, 'Signed.', []]) assert.match(assigned({ adoptionLines: given }), /system\.adoptionLines/, JSON.stringify(given));
+  for (const bad of [undefined, 5, '   ', 'a\rb', 'a\u2028b', 'z'.repeat(281)]) {
+    assert.match(assigned({ adoptionLines: { ...lines, nobody: bad } }), /system\.adoptionLines\.nobody/, JSON.stringify(bad));
+  }
+});
+
+test('a roster persona\'s announcing is text of at most ANNOUNCING_MOST characters that is not blank', () => {
+  const problems = (announcing: unknown) => instanceProblems({ ...good, system: { ...good.system, roster: [{ ...boss, announcing } as never, bot] } }).filter((p) => p.includes('announcing'));
+  assert.deepEqual(problems('a'.repeat(ANNOUNCING_MOST)), []);
+  assert.equal(problems('a'.repeat(ANNOUNCING_MOST + 1)).length, 1);
+  assert.equal(problems(' ').length, 1);
+  assert.equal(problems(null).length, 1);
+});
+
+test('the pound waits may be left out, and hold either wait or both, each a span of at most 60 days (the two waits, Task 1)', () => {
+  const problems = (v: unknown) => settingsProblems({ ...settings, poundWaits: v as Settings['poundWaits'] }).filter((p) => p.includes('poundWaits')).join('\n');
+  const { poundWaits: _gone, ...without } = settings;
+  assert.deepEqual(settingsProblems(without as Settings).filter((p) => p.includes('poundWaits')), []);
+  assert.ok(OPTIONAL_SETTINGS.includes('poundWaits'));
+  for (const good of [{}, { takeBack: undefined }, { takeBack: { unit: 'hour', count: 1000 } }, { giveUp: { unit: 'day', count: 60 } }, { takeBack: { unit: 'week', count: 8 }, giveUp: { unit: 'day', count: 1 } }]) {
+    assert.equal(problems(good), '', JSON.stringify(good));
+  }
+  for (const wait of ['takeBack', 'giveUp']) {
+    for (const bad of [null, { unit: 'hour', count: 1001 }, { unit: 'day', count: 61 }, { unit: 'week', count: 9 }, { unit: 'month', count: 1 }, { unit: 'day', count: 0 }]) {
+      assert.match(problems({ [wait]: bad }), new RegExp(`setting "poundWaits".*at most 1000 hours, 60 days or 8 weeks; "${wait}" is not$`), `${wait} ${JSON.stringify(bad)}`);
+    }
+  }
+  assert.match(problems({ other: 1 }), /takeBack \(how long after a character is given up.*"other" is not one of its fields$/);
+  for (const group of [null, 5, 'x', []]) assert.match(problems(group), /it must be an object giving takeBack .* 8 weeks$/, JSON.stringify(group));
+  assert.deepEqual(SETTING_FIELDS.poundWaits, ['takeBack', 'giveUp']);
+  assert.deepEqual(dropUnknownFields({ ...settings, poundWaits: { takeBack: { unit: 'day', count: 1 }, later: 1 } as Settings['poundWaits'] }).dropped, ['poundWaits.later']);
+});
+
+test('the Aura multiplier may be left out, and holds exactly its five fields, each in its bounds (the Aura multiplier, Task 1)', () => {
+  const good = { reactionsPerPost: 4, days: 7, typicalPosts: 10, least: 0.25, most: 3 };
+  const problems = (v: unknown) => settingsProblems({ ...settings, auraMultiplier: v as Settings['auraMultiplier'] }).filter((p) => p.includes('auraMultiplier')).join('\n');
+  const { auraMultiplier: _gone, ...without } = settings;
+  assert.deepEqual(settingsProblems(without as Settings).filter((p) => p.includes('auraMultiplier')), []);
+  assert.ok(OPTIONAL_SETTINGS.includes('auraMultiplier'));
+  assert.equal(problems(good), '');
+  for (const field of Object.keys(good)) {
+    for (const bad of [0, -1, '1', null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) {
+      assert.match(problems({ ...good, [field]: bad }), new RegExp(`setting "auraMultiplier".*, and no other field; "${field}" is not$`), `${field} ${String(bad)}`);
+    }
+  }
+  // Every step of 0.05, written as a decimal, is one: the arithmetic on a double is off by a little for many of them.
+  const step = (k: number) => Number((k * 0.05).toFixed(2));
+  for (let k = 1; k <= 20; k++) assert.equal(problems({ ...good, least: step(k) }), '', `least ${step(k)}`);
+  for (let k = 20; k <= 200; k++) assert.equal(problems({ ...good, most: step(k) }), '', `most ${step(k)}`);
+  assert.match(problems({ ...good, least: 0.1 + 0.2 }), /"least" is not$/);
+  assert.match(problems({ ...good, later: 1 }), /reactionsPerPost \(.*"later" is not one of its fields$/);
+  for (const group of [null, 5, 'x', []]) assert.match(problems(group), /it must be an object giving reactionsPerPost .* and no other field$/, JSON.stringify(group));
+  assert.deepEqual(SETTING_FIELDS.auraMultiplier, Object.keys(good));
+  assert.deepEqual(dropUnknownFields({ ...settings, auraMultiplier: { ...good, later: 1 } as Settings['auraMultiplier'] }).dropped, ['auraMultiplier.later']);
 });

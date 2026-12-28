@@ -12,16 +12,20 @@
  * 2. every entry names a file that is in the folder;
  * 3. every entry's `source`, `license` and `maker` is a non-blank string;
  * 4. no file has two entries;
- * 5. no file is over 300 KB;
+ * 5. no file is over 300 KB, except a music MP3 (rule 9), which may be `MUSIC_MAX` (1 MiB);
  * 6. every top-level file is an MP3: it starts with `ID3`, or with an MPEG frame sync (`0xFF`, then a byte whose
  *    top three bits are set, the version bits not the reserved `01` and the layer bits not `00`, which
  *    is what AAC's ADTS header, `0xFF 0xF1`, has). Only the first bytes are read; nothing is decoded;
- * 7. the folder holds nothing but `.mp3` regular files, `sounds.json` and generated folders: a `.wav`, a
+ * 7. the folder holds nothing but `.mp3` regular files, `sounds.json`, generated folders and `music/`: a `.wav`, a
  *    `.mp3.bak` or any other file is a fault of its own, named, and so is a directory named like an MP3 or a WAV;
- * 8. a generated folder is the one kind of subfolder (a sound the instance synthesizes, such as `chip/`, whose
+ * 8. a generated folder is one kind of subfolder (the other is `music/`, rule 9; a sound the instance synthesizes, such as `chip/`, whose
  *    `make.mjs` writes its files): it holds a regular file `make.mjs` and `.wav` regular files, nothing else
  *    (no folder inside it), and no `make.mjs` is a fault. Each of its WAVs is listed in `sounds.json` as
- *    `<folder>/<name>.wav` like any sound (rules 1 to 5 apply to it), and starts with a RIFF/WAVE header.
+ *    `<folder>/<name>.wav` like any sound (rules 1 to 5 apply to it), and starts with a RIFF/WAVE header;
+ * 9. `music/` is the one other kind of subfolder, and no generated folder: it holds `.mp3` regular files and
+ *    nothing else (a WAV, a `make.mjs`, a folder or any other file is a fault of its own, named), and needs
+ *    no `make.mjs`. Each MP3 is listed in `sounds.json` as `music/<name>.mp3` (rules 1 to 4 apply to it), starts
+ *    like an MP3 (rule 6), and may be up to `MUSIC_MAX` where every other file keeps the 300 KB cap.
  *
  * An empty manifest in an empty folder passes, and so does a repository with no sounds folder.
  *
@@ -35,6 +39,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX = 300 * 1024;
+const MUSIC_MAX = 1024 * 1024;
 const FIELDS = ['source', 'license', 'maker'];
 
 /** Every `instances/*\/ui/sounds/` directory under a root. */
@@ -65,7 +70,15 @@ function folderFaults(dir) {
   for (const n of fs.readdirSync(dir).sort()) {
     if (n === 'sounds.json') continue;
     const st = fs.statSync(path.join(dir, n));
-    if (st.isDirectory() && !/\.(mp3|wav)$/i.test(n)) {
+    if (st.isDirectory() && n === 'music') {
+      /* The music folder: MP3s and nothing else, with no script to make them. */
+      for (const m of fs.readdirSync(path.join(dir, n)).sort()) {
+        const rel = `${n}/${m}`;
+        if (!fs.statSync(path.join(dir, rel)).isFile()) at(rel, 'is not a regular file');
+        else if (!m.toLowerCase().endsWith('.mp3')) at(rel, 'is not an .mp3 file (only .mp3 files belong in music/)');
+        else files.push(rel);
+      }
+    } else if (st.isDirectory() && !/\.(mp3|wav)$/i.test(n)) {
       /* A generated folder: its make.mjs and the WAVs that script writes. */
       let made = false;
       for (const w of fs.readdirSync(path.join(dir, n)).sort()) {
@@ -121,7 +134,9 @@ function folderFaults(dir) {
   for (const name of files) {
     if (!seen.has(name)) at(name, 'has no manifest entry');
     const full = path.join(dir, name);
-    if (fs.statSync(full).size > MAX) at(name, 'is over 300 KB');
+    if (name.startsWith('music/')) {
+      if (fs.statSync(full).size > MUSIC_MAX) at(name, 'is over 1 MiB');
+    } else if (fs.statSync(full).size > MAX) at(name, 'is over 300 KB');
     const fd = fs.openSync(full, 'r');
     const head = Buffer.alloc(12);
     const n = fs.readSync(fd, head, 0, 12, 0);
@@ -156,7 +171,7 @@ function main() {
     for (const f of faults) console.error(`    ${rel(f)}`);
     process.exit(1);
   }
-  console.log(`  sounds: ${soundFolders(root).length} sound folder(s) list every file, credit it, measure it, and hold only MP3s (and generated WAVs) under 300 KB`);
+  console.log(`  sounds: ${soundFolders(root).length} sound folder(s) list every file, credit it, measure it, and hold only MP3s (and generated WAVs) of at most 300 KB, and music MP3s of at most 1 MiB`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

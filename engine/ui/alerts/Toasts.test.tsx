@@ -8,6 +8,7 @@ import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { RouterProvider } from '../router.tsx';
 import { testGlass } from '../test-world.tsx';
 import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
+import { AlertIcon } from './AlertIcon.tsx';
 import { Toasts } from './Toasts.tsx';
 import { TOAST_DEFAULTS, toastsOn } from './toast-kinds.ts';
 import { announceToastChoice } from './toast-choice.ts';
@@ -812,5 +813,145 @@ describe('the toast\'s sound', () => {
     view.again({ hand: false });
     await settle();
     expect(heard()).toEqual([]);
+  });
+});
+
+describe('a duel\'s ban, toasted', () => {
+  test('names the other side of the duel', async () => {
+    const b = backend({ toasts: ['ruling'] });
+    const banAct = { id: 'ban1', character: null, kind: 'ban', thread: 't1', targetActId: null, seq: null, createdAt: NOW, payload: { character: 'cAsh', until: NOW, play_act: 'p', duel: { card: 'face-off', caster: 'cAsh', target: 'cBirch', caster_amount: 1, target_amount: 2 } }, currentPayload: {}, editedAt: null, shownEditedAt: null };
+    vi.mocked(b.api.actsById).mockResolvedValue([banAct] as never);
+    vi.mocked(b.api.characters).mockImplementation(async (ids) => [{ id: 'cAsh', name: 'Ash' }, { id: 'cBirch', name: 'Birch' }].filter((c) => ids.includes(c.id)) as never);
+    mount(b);
+    await send(b, { ...quote('r1', { kind: 'ruling', sub: 'ban', act: 'ban1' }), character: 'cAsh' } as never);
+    await waitFor(() => expect(toasts()[0]).toHaveTextContent('It settled lower than Birch in a card.'));
+  });
+
+  test('a ban from the bar has no other side, so no name is asked for', async () => {
+    const b = backend({ toasts: ['ruling'] });
+    const banAct = { id: 'ban1', character: null, kind: 'ban', thread: 't1', targetActId: null, seq: null, createdAt: NOW, payload: { character: 'cAsh', until: NOW, infraction: 'i1' }, currentPayload: {}, editedAt: null, shownEditedAt: null };
+    vi.mocked(b.api.actsById).mockResolvedValue([banAct] as never);
+    mount(b);
+    await send(b, { ...quote('r1', { kind: 'ruling', sub: 'ban', act: 'ban1' }), character: 'cAsh' } as never);
+    await waitFor(() => expect(toasts()[0]).toHaveTextContent('The warn bar filled.'));
+    expect(vi.mocked(b.api.characters).mock.calls.flatMap(([ids]) => ids)).not.toContain(undefined);
+  });
+});
+
+describe('the page\'s own notices', () => {
+  const two = [{ id: 'n1', line: 'One', detail: 'First.' }, { id: 'n2', line: 'Two', detail: 'Second.' }];
+  const ended = [{ id: 'n3', line: "Your reply didn't go through.", detail: 'It is kept.' }];
+  const kayfa = (b: ReturnType<typeof backend>) => ({ api: b.api, instance: { cards: [] }, ui: { glass: testGlass, copy: {} }, chance, settings: { postsPerPage: 20, walletCap: 600 } }) as unknown as Kayfa;
+  function Page({ api, hold = false, composing = false, notices = two, gone }: { readonly api: KayfaApi; readonly hold?: boolean; readonly composing?: boolean; readonly notices?: typeof two; readonly gone: (id: string) => void }) {
+    const feed = useAlertFeed(api, ACCOUNT, '/');
+    return <Toasts arrivals={feed.arrivals} hold={hold} notices={notices} composing={composing} onDismissNotice={gone} returnFocus={focusBack} />;
+  }
+  const show = (b: ReturnType<typeof backend>) => {
+    const gone = vi.fn();
+    const world = kayfa(b);
+    const tree = (props: { hold?: boolean; composing?: boolean }) => <RouterProvider><KayfaProvider value={world}><Page api={b.api} gone={gone} {...props} /></KayfaProvider></RouterProvider>;
+    const view = render(tree({}));
+    return { gone, again: (props: { hold?: boolean; composing?: boolean }) => view.rerender(tree(props)), view, tree };
+  };
+  const text = () => toasts().map((t) => t.querySelector('.kb-toast-line')!.textContent);
+
+  test('stay past an alert\'s six seconds, carry no time, and stand under the alerts without being counted in or cleared by "+N more"', async () => {
+    vi.useFakeTimers();
+    const b = backend();
+    show(b);
+    for (const id of ['1', '2', '3', '4']) await send(b, quote(id));
+    expect(text().slice(3)).toEqual(['One', 'Two']);
+    expect(toasts()[3]!.querySelector('time')).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: '+1 more alerts' }));
+    expect(text()).toEqual(['One', 'Two']);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(text()).toEqual(['One', 'Two']);
+  });
+
+  test('one whose line ends in a period is said with that period alone', () => {
+    const b = backend();
+    render(<RouterProvider><KayfaProvider value={kayfa(b)}><Page api={b.api} notices={ended} gone={vi.fn()} /></KayfaProvider></RouterProvider>);
+    expect(screen.getByRole('status', { name: 'New alerts' }).textContent).toBe("Your reply didn't go through. It is kept.");
+  });
+
+  test('are drawn with the icon and the ink a card\'s own alert has', () => {
+    const { container } = render(<AlertIcon kind="cardOnYours" className="kb-toast-ico" />);
+    const icon = container.querySelector('.kb-toast-ico')!.outerHTML;
+    show(backend());
+    expect(toasts().map((t) => t.querySelector('.kb-toast-ico')!.outerHTML)).toEqual([icon, icon]);
+    expect(toasts().map((t) => t.getAttribute('data-kb-kind'))).toEqual(['cardOnYours', 'cardOnYours']);
+  });
+
+  test('dismissing one tells the page which, and hands focus to the next', async () => {
+    const { gone } = show(backend());
+    expect(text()).toEqual(['One', 'Two']);
+    await userEvent.click(within(toasts()[0]!).getByRole('button', { name: 'Dismiss' }));
+    expect(gone.mock.calls).toEqual([['n1']]);
+    expect(within(toasts()[1]!).getByRole('button', { name: 'Dismiss' })).toHaveFocus();
+  });
+
+  test('wait while a card\'s own screen is open, the alerts still shown, and come back unsaid a second time', async () => {
+    vi.useFakeTimers();
+    const b = backend();
+    const { again } = show(b);
+    const status = screen.getByRole('status', { name: 'New alerts' });
+    expect(status).toHaveTextContent('One. First.Two. Second.');
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    await send(b, quote('1'));
+    again({ composing: true });
+    expect(text()).toEqual(['your post was quoted']);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    again({});
+    expect(text()).toEqual(['your post was quoted', 'One', 'Two']);
+    expect(status.textContent).toBe('');
+  });
+
+  test('one whose id stays and whose line changes is read out again, and only the new line', async () => {
+    vi.useFakeTimers();
+    const b = backend();
+    const world = kayfa(b);
+    const at = (notices: readonly { id: string; line: string; detail: string }[]) => <RouterProvider><KayfaProvider value={world}><Toasts arrivals={[]} hold={false} notices={notices} /></KayfaProvider></RouterProvider>;
+    const view = render(at([{ id: 'press-1', line: 'No answer', detail: '' }]));
+    const status = screen.getByRole('status', { name: 'New alerts' });
+    expect(status).toHaveTextContent('No answer');
+    /* Changed while the first is still in the region, and again once the region is empty. */
+    view.rerender(at([{ id: 'press-1', line: 'It went through', detail: '' }]));
+    expect(within(status).getByText('It went through')).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(status.textContent).toBe('');
+    view.rerender(at([{ id: 'press-1', line: 'No answer', detail: '' }]));
+    expect(status.textContent).toBe('No answer');
+  });
+});
+
+describe('a staff reply that quotes nothing', () => {
+  const MINE = '11111111-aaaa-4aaa-8aaa-111111111111';
+  const world = (body: string) => {
+    const b = backend();
+    vi.mocked(b.api.actsById).mockImplementation(async (ids) => [{ id: 'reply1', kind: 'post', character: 'cQc', thread: 't1', targetActId: MINE, seq: 4, payload: { body } }].filter((a) => ids.includes(a.id)) as never);
+    vi.mocked(b.api.characters).mockImplementation(async (ids) => [{ id: 'cPipe', name: 'Pipewrench' }, { id: 'cQc', name: 'QC-1000' }].filter((c) => ids.includes(c.id)) as never);
+    vi.mocked(b.api.thread).mockResolvedValue({ title: 'who keeps splatting my posts' } as never);
+    return b;
+  };
+  const arrive = async (b: ReturnType<typeof backend>) => { mount(b); await send(b, { ...quote('r1', { act: 'reply1' }), character: 'cPipe' } as never); };
+
+  test('toasts who replied, and the thread it is in', async () => {
+    await arrive(world('Reviewed. Two stars.'));
+    await waitFor(() => expect(toasts()[0]).toHaveTextContent("QC-1000 replied to Pipewrench's post"));
+    expect(toasts()[0]).toHaveTextContent('In who keeps splatting my posts, post #4.');
+  });
+  test('a quote toasts as one, and its writer is not read', async () => {
+    const b = world(`[quote=${MINE}]words[/quote]No.`);
+    await arrive(b);
+    await waitFor(() => expect(toasts()[0]).toHaveTextContent("Pipewrench's post was quoted"));
+    expect(vi.mocked(b.api.characters).mock.calls.flatMap(([ids]) => ids)).not.toContain('cQc');
+  });
+  test('a failed read of the writer costs the toast that name alone', async () => {
+    const b = world('Reviewed.');
+    const names = vi.mocked(b.api.characters).getMockImplementation()!;
+    vi.mocked(b.api.characters).mockImplementation(async (ids) => { if (ids.includes('cQc')) throw new Error('down'); return names(ids); });
+    await arrive(b);
+    await waitFor(() => expect(toasts()[0]).toHaveTextContent("Pipewrench's post got a reply"));
+    expect(toasts()[0]).toHaveTextContent('In who keeps splatting my posts, post #4.');
   });
 });

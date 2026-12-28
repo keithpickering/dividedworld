@@ -318,6 +318,42 @@ describe('where it is drawn', () => {
       expect(host().style.getPropertyValue('--dw-tm-strip')).toBe('52px');
     });
 
+    describe('where another card has made room for itself above the words', () => {
+      /* A card that needs room above the words grows the area's own top padding inline, from the 8 px the sheet gives it. */
+      const area = () => document.querySelector<HTMLElement>('[data-kb-content-area]')!;
+      const inArea = (room: string) => render(<div data-kb-content-area style={{ paddingTop: room }}><TimeMachineEffect {...props([play()])} /></div>);
+      const top = () => layer().style.getPropertyValue('--dw-tm-top');
+      const strip = () => host().style.getPropertyValue('--dw-tm-strip');
+      /** Fires every observer that watches `el`. */
+      const fire = (el: Element) => act(() => { for (const o of observers) if (o.seen.includes(el) && !o.off) o.cb(); });
+
+      test('the read-out stands below that room, and the strip holds it with no more room than before', () => {
+        inArea('80px');
+        readout = { height: 20, top: 80 };
+        fire(area());
+        expect(top()).toBe('80px');
+        expect(strip()).toBe('26px');
+        readout = { height: 46, top: 80 };
+        fireLive();
+        expect(strip()).toBe('52px');
+      });
+
+      test('it goes back to the top as the room is given up, and follows it as it changes', () => {
+        inArea('80px');
+        expect(top()).toBe('80px');
+        area().style.paddingTop = '60px';
+        /* The area's padding can change with no change to its content box, so the slot, which is as large as the padding box, is watched too. */
+        fire(layer().parentElement!);
+        expect(top()).toBe('60px');
+        area().style.paddingTop = '';
+        fire(area());
+        expect(top()).toBe('');
+        readout = { height: 20, top: 6 };
+        fireLive();
+        expect(strip()).toBe('26px');
+      });
+    });
+
     test('once the effect is gone the read-out is no longer watched', () => {
       const { unmount } = mount(props([play()]));
       const mine = observers.filter((o) => o.seen.some(isReadout));
@@ -359,8 +395,8 @@ describe('the look', () => {
   test('the read-out is white 16px Silkscreen on black, at the top right, with monospace behind it, and wraps within the area', () => {
     expect(sheet).toMatch(/@font-face\s*\{[^}]*font-family:\s*'DW Tape'[^}]*Silkscreen-Regular\.woff2[^}]*font-display:\s*block/u);
     const out = rule('.dw-tm-readout');
-    expect(out).toMatch(/top:\s*6px/u);
-    expect(out).toMatch(/right:\s*8px/u);
+    expect(out).toMatch(/top:\s*var\(--dw-tm-top, 6px\)/u);
+    expect(out).toMatch(/right:\s*var\(--dw-tm-right, 8px\)/u);
     expect(out).toMatch(/flex-wrap:\s*wrap/u);
     expect(out).toMatch(/max-width:/u);
     const box = rule('.dw-tm-osd');
@@ -376,12 +412,12 @@ describe('the card\'s screen entry', () => {
     expect(ui.key).toBe('time-machine');
     expect(ui.art.tagline).toBe('Go back to better days.');
     expect((ui.summary as () => string)()).toBe('For 3 days, shows a post as it was at a chosen point. No card rare or lower can be played on it.');
-    expect(ui.status).toBe('Showing an earlier version');
+    expect(ui.status).toBe('Showing an earlier moment');
     expect(ui.Effect).toBeDefined();
   });
 
   test('the effect and the summary read their numbers from the rules: a changed lasts or upTo changes them', () => {
-    const words = (upTo: string) => `Shows the post as it was at an earlier point you pick. While this card is active, no card ${upTo} or lower can be played on it.`;
+    const words = (upTo: string) => `Shows the post as it was at an earlier moment you pick: its words, and every card on it as it looked then. Nothing you clean is saved. While this card is active, no card ${upTo} or lower can be played on it.`;
     expect(ui.effect({} as never)).toBe(words('rare'));
     const summary = (lasts: string, upTo: string) => `For ${lasts}, shows a post as it was at a chosen point. No card ${upTo} or lower can be played on it.`;
     const was = { lasts: timeMachine.lasts, rewind: timeMachine.rewind };

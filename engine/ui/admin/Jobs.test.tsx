@@ -40,7 +40,7 @@ describe('the jobs page', () => {
   test('with every job running, the lead says so, no row is stopped, and the strip has Jobs as the current page', async () => {
     open(healthy());
     expect(await screen.findByRole('heading', { level: 1, name: 'Jobs' })).toBeInTheDocument();
-    expect(await screen.findByText('All 12 jobs are running.')).toBeInTheDocument();
+    expect(await screen.findByText('All 13 jobs are running.')).toBeInTheDocument();
     expect(screen.queryByText(/Stopped/u)).toBeNull();
     const strip = screen.getByRole('navigation', { name: 'Admin pages' });
     expect(within(strip).getByRole('link', { name: 'Jobs' })).toHaveAttribute('aria-current', 'page');
@@ -73,7 +73,7 @@ describe('the jobs page', () => {
     open(fake);
     await screen.findByText('2 jobs have stopped.');
     const names = within(screen.getByRole('table')).getAllByRole('rowheader').map((h) => h.firstChild!.textContent);
-    expect(names).toEqual(['conceal', 'write', 'chatter', 'mail', 'meet', 'outbox', 'search-rebuild', 'settle', 'staff', 'system-tick', 'trade-expiry', 'view-counts']);
+    expect(names).toEqual(['conceal', 'write', 'chatter', 'mail', 'meet', 'outbox', 'requests', 'search-rebuild', 'settle', 'staff', 'system-tick', 'trade-expiry', 'view-counts']);
   });
 
   test('a stopped job with a request sent says the function never answers well', async () => {
@@ -129,6 +129,28 @@ describe('the jobs page', () => {
     expect(note).toHaveTextContent("The job's command sent nothing: check both Vault entries have values.");
   });
 
+  test('an idle run that recorded itself, with no run since, points at pg_cron and never at the Vault', async () => {
+    const fake = healthy();
+    const at = fake.clock.now() - 30 * MINUTE;
+    fake.seed.job('kayfabb-conceal', { lastOkAt: new Date(at + 40).toISOString() });
+    fake.seed.jobRun('kayfabb-conceal', { status: 'succeeded', message: '0 rows', at });
+    open(fake);
+    const why = (await rowOf('conceal')).nextElementSibling!;
+    expect(why).toHaveTextContent('no request was sent');
+    expect(why).toHaveTextContent('pg_cron has not run it lately: check pg_cron is running in Supabase.');
+    expect(why).not.toHaveTextContent('sent nothing');
+  });
+
+  test('an idle run of a job whose schedule cannot be read points at the schedule', async () => {
+    const fake = healthy();
+    fake.seed.job('kayfabb-conceal', { schedule: '30 seconds', lastOkAt: isoAgo(fake, 1) });
+    fake.seed.jobRun('kayfabb-conceal', { status: 'succeeded', message: '0 rows', at: fake.clock.now() - MINUTE });
+    open(fake);
+    const why = (await rowOf('conceal')).nextElementSibling!;
+    expect(why).toHaveTextContent('Change its schedule in Supabase to one with five fields');
+    expect(why).not.toHaveTextContent('sent nothing');
+  });
+
   test('a run pg_cron has not finished is named as it stands, with nothing said about a request', async () => {
     const fake = healthy();
     stopConceal(fake, { status: 'running', message: null });
@@ -137,6 +159,16 @@ describe('the jobs page', () => {
     expect(note).toHaveTextContent(`pg_cron ${shortTime(new Date(fake.clock.now() - MINUTE).toISOString(), fake.clock.now())}: running ·`);
     expect(note).not.toHaveTextContent('request was sent');
     expect(note).toHaveTextContent("pg_cron's last run of it has not finished: check pg_cron in Supabase.");
+  });
+
+  /* The read stops at the newest 20,000 runs of all jobs (0655), so no run in it is not a job that never ran: the words say only what the read can know. */
+  test('a job with no run in the part of the history read says no recent run, never that it has none', async () => {
+    const fake = healthy();
+    stopConceal(fake, null);
+    open(fake);
+    const note = (await rowOf('conceal')).nextElementSibling as HTMLElement;
+    expect(note).toHaveTextContent('pg_cron has no recent run of it on record');
+    expect(note).toHaveTextContent('pg_cron has not run it lately: check pg_cron is running in Supabase.');
   });
 
   test('a run pg_cron failed shows its message and says the message is why', async () => {

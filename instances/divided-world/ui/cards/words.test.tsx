@@ -2,7 +2,7 @@
 /** The words the cards' EFFECT entries share (docs/plans/2026-12-17-card-info-plan.md, Task 2): numbers read, never typed. */
 import { describe, expect, test } from 'vitest';
 import { instance } from '../../index.ts';
-import { afterHours, cushionVote, hoursWords, FIRST_REACTORS, spanUnit, warnPoints } from './words.ts';
+import { afterHours, classWords, cushionVote, hoursWords, FIRST_REACTORS, spanUnit, warnPoints } from './words.ts';
 
 describe('spanUnit', () => {
   test('is the span without its article, a week for seven days', () => {
@@ -43,5 +43,13 @@ describe('hoursWords and cushionVote', () => {
     expect(hoursWords(24)).toBe('24 hours');
     expect(hoursWords(1)).toBe('1 hour');
     expect(cushionVote()).toBe('a quarter vote');
+  });
+});
+
+describe('classWords', () => {
+  test('names the class a play named after its article, and nothing where it names none the instance has', () => {
+    expect(classWords({ class: 'heel' })).toBe('a Heel');
+    expect(classWords({ class: 'never-a-class' })).toBeUndefined();
+    expect(classWords(undefined)).toBeUndefined();
   });
 });

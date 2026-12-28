@@ -541,3 +541,13 @@ test('a tap of Space on "Hold to scrub" scrubs for about a second and stops; twe
   expect(byTaps, 'twelve taps scrub').toBeGreaterThan(oneTap);
   expect(byTaps, `twelve taps took ${byTaps} of the ink, twelve seconds held took ${byHolding}`).toBeLessThanOrEqual(byHolding * 1.1);
 });
+
+test('in forced colors a moment in the view draws its edge alone: the held post\'s 4px frame gives way, as its ring does', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.setViewportSize({ width: 1440, height: 1120 });
+  await page.goto('/?fixture=boards&story=boards-01-lens--held-inside-as-it-landed');
+  const post = page.locator('article.kb-hold-post[data-kb-moment="moment"]');
+  await expect(post).toBeVisible({ timeout: 20_000 });
+  await expect(post.locator(':scope > .kb-moment-edge')).toBeVisible();
+  expect(await post.evaluate((el) => getComputedStyle(el).outlineStyle), 'the hold frame\'s outline is not drawn beside the edge').toBe('none');
+});

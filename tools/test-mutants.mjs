@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import * as cm from './check-mutants.mjs';
 import * as ma from './mutation-answers.mjs';
-import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV, VITEST_SANDBOX_CONFIG, strykerConfig, defaultConcurrency, parseArgs, globSpans, subtractRanges, dropGlobRanges, CHECK_LIMIT_MINUTES } from './check-mutants.mjs';
+import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV, VITEST_SANDBOX_CONFIG, strykerConfig, defaultConcurrency, parseArgs, globSpans, subtractRanges, dropGlobRanges, CHECK_LIMIT_MINUTES, MAX_LIMIT_MINUTES, descriptionLimit } from './check-mutants.mjs';
 
 let pass = 0;
 const failures = [];
@@ -59,31 +59,34 @@ function mutationWorkflowProblems(text) {
   try { doc = parseYaml(text); } catch (e) { return [`does not parse: ${String(e.message).split('\n')[0]}`]; }
   out.push(...pipefailProblems(doc));
   if (![doc?.on?.pull_request?.types].flat().includes('edited')) out.push('pull_request types lack edited');
-  if (doc?.permissions?.contents !== 'read' || doc?.permissions?.actions !== 'read') out.push('permissions are not contents: read and actions: read');
-  const jobs = Object.values(doc?.jobs ?? {});
-  for (const j of jobs) if (!/changes\.body/.test(String(j?.if))) out.push("the job's if does not reference changes.body, so a title-only edit would run it");
-  const group = String(doc?.concurrency?.group);
-  if (!/changes\.body/.test(group)) out.push('the concurrency group does not reference changes.body, so a title-only edit can cancel a running job');
+  if (JSON.stringify(doc?.permissions) !== '{"contents":"read","actions":"read"}') out.push('permissions are not contents: read and actions: read, and no more');
+  const jobs = doc?.jobs ?? {};
+  /* Three jobs, and the last is the check: its name is the one a reader of the PR's checks looks for (#2462). */
+  if (Object.keys(jobs).join() !== 'plan,group,mutation') return [...out, `the jobs are ${Object.keys(jobs).join(', ')}, not plan, group, mutation`];
+  const { plan, group, mutation } = jobs;
+  const group0 = String(doc?.concurrency?.group);
+  if (!/changes\.body/.test(group0)) out.push('the concurrency group does not reference changes.body, so a title-only edit can cancel a running job');
   const kindOf = (action, body) => {
     try {
-      const expr = group.replace(/\$\{\{([^}]*)\}\}/g, (_, e) => '${' + e.replace(/==/g, '===') + '}');
+      const expr = group0.replace(/\$\{\{([^}]*)\}\}/g, (_, e) => '${' + e.replace(/==/g, '===') + '}');
       return new Function('github', 'return `' + expr + '`;')({ ref: 'R', event: { action, changes: { body } } }).replace(/^mutation-R-/, '');
     } catch (e) { return `unevaluable: ${e.message}`; }
   };
   const kinds = [kindOf('edited', null), kindOf('edited', { from: 'x' }), kindOf('synchronize', null), kindOf('opened', null)];
   if (kinds[0] === kinds[1] || kinds[1] === kinds[2] || kinds[0] === kinds[2] || kinds[2] !== kinds[3]) out.push(`the concurrency group does not give a body edit its own kind, apart from a title edit and full runs: ${kinds.join(', ')}`);
   if (doc?.concurrency?.['cancel-in-progress'] !== true) out.push('concurrency does not cancel in progress');
-  for (const j of jobs) {
-    if (!(typeof j?.['timeout-minutes'] === 'number' && j['timeout-minutes'] >= CHECK_LIMIT_MINUTES + 5)) out.push(`timeout-minutes is ${JSON.stringify(j?.['timeout-minutes'])}, under the check's ${CHECK_LIMIT_MINUTES}-minute cap plus 5 for setup`);
+
+  for (const [name, j] of Object.entries(jobs)) {
     const steps = Array.isArray(j?.steps) ? j.steps : [];
+    if (j?.permissions !== undefined) out.push(`job ${name} sets permissions of its own`);
+    if ([j, ...steps].some((x) => x?.['continue-on-error'] !== undefined)) out.push(`job ${name} has a continue-on-error, so a failure in it could read as a pass`);
     for (const s of steps) {
       if (typeof s?.run === 'string') {
         for (const line of s.run.split('\n')) {
           if (/github\.event\.pull_request\.body|\$\{\{[^}]*body/i.test(line)) out.push(`a run line interpolates the description: ${line.trim()}`);
-          if (/\$\{\{[^}]*head/i.test(line)) out.push(`a run line interpolates the head: ${line.trim()}`);
+          else if (/\$\{\{[^}]*head/i.test(line)) out.push(`a run line interpolates the head: ${line.trim()}`);
+          else if (/\$\{\{/.test(line)) out.push(`a run line interpolates an expression (pass it by env): ${line.trim()}`);
         }
-        if (/\bnpm ci\b/.test(s.run) && !/found != 'true'/.test(String(s.if))) out.push(`a step with npm ci runs on an answers run too (its if must hold found != 'true'): ${String(s.if)}`);
-        if (/check-mutants\.mjs/.test(s.run) && !/found != 'true'/.test(String(s.if))) out.push(`the full run is not skipped when the saved result was found (its if must hold found != 'true'): ${String(s.if)}`);
         if (/artifacts\?name=/.test(s.run)) {
           if (!/workflow_run\.head_sha\s*==\s*\$/.test(s.run)) out.push("the lookup does not require the artifact's producing run to be on the PR's head (.workflow_run.head_sha == the head)");
           if (!/\.expired\s*==\s*false/.test(s.run)) out.push('the lookup does not skip an expired artifact');
@@ -97,12 +100,72 @@ function mutationWorkflowProblems(text) {
         if (s.with?.overwrite !== true) out.push('the upload lacks overwrite: true, so a re-run of a run that uploaded would fail with a 409');
       }
     }
-    for (const s of steps) {
-      if (/^actions\/checkout@/.test(String(s?.uses)) && !/found/.test(String(s.with?.['fetch-depth']))) out.push('the checkout is deep on an answers run too (fetch-depth must depend on found)');
-      if (/^actions\/setup-node@/.test(String(s?.uses)) && !/found/.test(String(s.with?.cache))) out.push('setup-node caches npm on an answers run too (cache must depend on found)');
-    }
-    if (!steps.some((s) => /^actions\/upload-artifact@/.test(String(s?.uses)))) out.push('no step uploads the survivors artifact');
-    if (!steps.some((s) => /node tools\/mutation-answers\.mjs\b/.test(String(s?.run)) && /found == 'true'/.test(String(s.if)))) out.push('no answers step runs mutation-answers.mjs when the saved result was found');
+  }
+  const stepsOf = (j) => (Array.isArray(j?.steps) ? j.steps : []);
+  const uploads = (j) => stepsOf(j).filter((s) => /^actions\/upload-artifact@/.test(String(s?.uses))).map((s) => String(s.with?.name));
+
+  /* The jobs that read the event: neither runs on a draft or a title-only edit. */
+  for (const [name, j] of [['plan', plan], ['mutation', mutation]]) {
+    if (!/changes\.body/.test(String(j?.if))) out.push(`the ${name} job's if does not reference changes.body, so a title-only edit would run it`);
+    if (!/pull_request\.draft == false/.test(String(j?.if))) out.push(`the ${name} job's if does not skip a draft`);
+  }
+
+  /* Each `if` whole: one more condition on the last job (`&& needs.group.result == 'success'`) would skip the check when a group failed. */
+  const fires = "github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.body != null)";
+  for (const [name, j, want] of /** @type {[string, any, string][]} */ ([['plan', plan, fires], ['group', group, "needs.plan.outputs.found != 'true' && needs.plan.outputs.runs != '[]'"], ['mutation', mutation, `always() && ${fires}`]])) {
+    if (j?.if !== want) out.push(`the ${name} job's if is not exactly ${want}: ${String(j?.if)}`);
+  }
+
+  /* plan: everything after the lookup is skipped when the saved result was found, so an answers run takes seconds. */
+  if (!stepsOf(plan).some((s) => /artifacts\?name=/.test(String(s?.run)))) out.push('the plan job does not look for the saved result');
+  for (const s of stepsOf(plan)) {
+    if (s?.id === 'saved' || /^actions\/upload-artifact@/.test(String(s?.uses))) continue;
+    if (!/found != 'true'/.test(String(s?.if))) out.push(`a step of the plan job runs on an answers run too (its if must hold found != 'true'): ${s?.name ?? s?.uses ?? s?.run}`);
+  }
+  if (!stepsOf(plan).some((s) => /check-mutants\.mjs[^\n]*--plan-out/.test(String(s?.run)))) out.push('the plan job does not write the plan');
+  if (!uploads(plan).some((n) => /^mutation-part-plan-/.test(n))) out.push('the plan job does not upload its part');
+
+  /* group: one job a run, each to its end whatever the others do, on the plan's own list. */
+  if (group?.needs !== 'plan') out.push('the group job does not need the plan');
+  if (group?.strategy?.['fail-fast'] !== false) out.push("fail-fast is not false, so one group's failure would cancel the others");
+  if (group?.strategy?.matrix?.run !== '${{ fromJSON(needs.plan.outputs.runs) }}') out.push("the group matrix is not the plan's list of runs");
+  if (group?.strategy?.['max-parallel'] !== undefined) out.push('max-parallel would make the groups wait for each other');
+  if (!/needs\.plan\.outputs\.found != 'true'/.test(String(group?.if))) out.push('the full run is not skipped when the saved result was found (the group job\'s if must hold found != \'true\')');
+  if (/always\(\)/.test(String(group?.if))) out.push('the group job runs though the plan failed');
+  if (!(typeof group?.['timeout-minutes'] === 'number' && group['timeout-minutes'] >= MAX_LIMIT_MINUTES + 10)) out.push(`timeout-minutes is ${JSON.stringify(group?.['timeout-minutes'])}, under the ${MAX_LIMIT_MINUTES} minutes a description may raise the check's limit to, plus 10 for setup`);
+  if (/body/i.test(JSON.stringify(group ?? {}))) out.push('the group job is given the description, which it has no use for');
+  if (!stepsOf(group).some((s) => /check-mutants\.mjs --run "\$RUN"/.test(String(s?.run)))) out.push('the group job does not run its group');
+  if (!uploads(group).some((n) => /^mutation-part-\$\{\{ matrix\.run \}\}-/.test(n))) out.push('the group job does not upload its part under its own name');
+
+  /* mutation: the check. It runs however the others ended (a skipped required check reads as a pass), reads how they ended from
+     GitHub and not from their files, and reads the files of this run alone. */
+  if (mutation?.name !== undefined) out.push(`the check's name is ${JSON.stringify(mutation.name)}, not the job's own, mutation`);
+  if (!['plan', 'group'].every((n) => [mutation?.needs].flat().includes(n))) out.push('the mutation job does not need both plan and group');
+  if (!/^(?:\$\{\{\s*)?always\(\) && /.test(String(mutation?.if))) out.push("the mutation job's if does not start with always(), so a failed or canceled group would skip the check, and a skipped check is no failure");
+  const judge = stepsOf(mutation).find((s) => /node tools\/mutation-judge\.mjs\b/.test(String(s?.run)));
+  if (!judge) out.push('no step runs mutation-judge.mjs');
+  else {
+    if (judge.if !== "needs.plan.outputs.found != 'true'") out.push(`the judge does not run whenever no saved result was found: ${String(judge.if)}`);
+    if (judge.env?.PLAN_JOB !== '${{ needs.plan.result }}' || judge.env?.GROUP_JOBS !== '${{ needs.group.result }}' || !/--plan-job "\$PLAN_JOB" --group-jobs "\$GROUP_JOBS"/.test(judge.run)) out.push('the judge is not given how the plan and group jobs ended');
+    if (!/--head "\$HEAD_SHA"/.test(judge.run)) out.push('the judge is not given the head');
+  }
+  /* Each verdict's command whole: a `|| true` after it would be a check that never fails. */
+  for (const want of [
+    'node tools/mutation-judge.mjs --dir "$RUNNER_TEMP/parts" --answers "$RUNNER_TEMP/body.md" --head "$HEAD_SHA" --plan-job "$PLAN_JOB" --group-jobs "$GROUP_JOBS" --survivors-out "$RUNNER_TEMP/survivors.json"',
+    'node tools/mutation-answers.mjs --saved "$RUNNER_TEMP/parts/saved.json" --answers "$RUNNER_TEMP/body.md" --head "$HEAD_SHA"',
+  ]) if (!stepsOf(mutation).some((s) => typeof s?.run === 'string' && s.run.trim() === want)) out.push(`no step's whole command is ${want}`);
+  if (!stepsOf(mutation).some((s) => /node tools\/mutation-answers\.mjs\b/.test(String(s?.run)) && s.if === "needs.plan.outputs.found == 'true'")) out.push('no answers step runs mutation-answers.mjs when the saved result was found');
+  if (stepsOf(mutation).some((s) => /\bnpm ci\b|check-mutants\.mjs/.test(String(s?.run)))) out.push('the mutation job installs or runs mutants, so an answers run would take minutes: npm ci');
+  for (const s of stepsOf(mutation)) {
+    if (/^actions\/checkout@/.test(String(s?.uses)) && s.with?.['fetch-depth'] !== undefined) out.push('the checkout is deep on an answers run too');
+    if (/^actions\/setup-node@/.test(String(s?.uses)) && s.with?.cache !== undefined) out.push('setup-node caches npm on an answers run too');
+  }
+  if (!uploads(mutation).some((n) => /^mutation-survivors-/.test(n))) out.push('no step uploads the survivors artifact');
+  const downloads = Object.entries(jobs).flatMap(([name, j]) => stepsOf(j).filter((s) => /^actions\/download-artifact@/.test(String(s?.uses))).map((s) => ({ name, w: s.with ?? {} })));
+  for (const n of ['group', 'mutation']) if (!downloads.some((d) => d.name === n)) out.push(`the ${n} job downloads no part`);
+  for (const { w } of downloads) {
+    if (!/head\.sha/.test(String(w.name ?? w.pattern))) out.push(`a download's name has no head sha: ${String(w.name ?? w.pattern)}`);
+    if (w['run-id'] !== undefined || w['github-token'] !== undefined || w.repository !== undefined) out.push('a download reaches past this workflow run');
   }
   if (/ESTIMATE_LIMIT_MINUTES|COUNT_TIMEOUT_MINUTES/.test(text)) out.push('the header names ESTIMATE_LIMIT_MINUTES or COUNT_TIMEOUT_MINUTES, which no longer exist');
   return out;
@@ -110,30 +173,72 @@ function mutationWorkflowProblems(text) {
 const mutationYml = fs.readFileSync(path.join(here, '.github/workflows/mutation.yml'), 'utf8');
 const mutProblems = (t) => mutationWorkflowProblems(t);
 check('mutation.yml is as the plan holds it', mutProblems(mutationYml).length === 0, mutProblems(mutationYml).join('; '));
-check('poison: dropping edited from mutation.yml fails the check', mutProblems(mutationYml.replace(', edited]', ']')).some((p) => /edited/.test(p)));
-check('poison: the body interpolated into a run line fails the check', mutProblems(mutationYml.replace('printf \'%s\' "$BODY"', 'printf \'%s\' "${{ github.event.pull_request.body }}"')).some((p) => /interpolates the description/.test(p)));
-check('poison: any ${{ }} naming body inside a run line fails the check', mutProblems(mutationYml.replace('printf \'%s\' "$BODY"', 'echo ${{ env.BODY }}')).some((p) => /interpolates the description/.test(p)));
-check('poison: the head interpolated into a run line fails the check', mutProblems(mutationYml.replace('--head "$HEAD_SHA"', '--head "${{ github.event.pull_request.head.sha }}"')).some((p) => /interpolates the head/.test(p)));
-check('poison: mutation.yml without pipefail fails the check', mutProblems(mutationYml.replace('bash -euo pipefail {0}', 'bash -e {0}')).some((p) => /pipefail/.test(p)));
-check('poison: a job if without changes.body fails the check', mutProblems(mutationYml.replace(" && (github.event.action != 'edited' || github.event.changes.body != null)", '')).some((p) => /job's if/.test(p)));
-check('poison: a concurrency group without changes.body fails the check', mutProblems(mutationYml.replace(/group: mutation-.*\n/, 'group: mutation-${{ github.ref }}\n')).some((p) => /concurrency/.test(p)));
-check('poison: a concurrency group that puts a body edit with full runs fails the check', mutProblems(mutationYml.replace("'meta' || 'answers'", "'meta' || 'run'")).some((p) => /own kind/.test(p)));
-check('poison: a timeout under the cap plus 5 in mutation.yml fails the check', mutProblems(mutationYml.replace('timeout-minutes: 40', `timeout-minutes: ${CHECK_LIMIT_MINUTES + 4}`)).some((p) => /timeout-minutes/.test(p)));
-check('poison: npm ci on the answers path fails the check', mutProblems(mutationYml.replace("        if: steps.saved.outputs.found != 'true'\n        run: npm ci", '        run: npm ci')).some((p) => /npm ci/.test(p)));
-check('poison: an artifact name without the head sha fails the check', mutProblems(mutationYml.replace(/name: mutation-survivors-\$\{\{[^}]*\}\}/, 'name: mutation-survivors')).some((p) => /head sha/.test(p)));
-check('poison: a retention-days other than 14 fails the check', mutProblems(mutationYml.replace('retention-days: 14', 'retention-days: 90')).some((p) => /retention-days/.test(p)));
-check('poison: no overwrite on the upload fails the check', mutProblems(mutationYml.replace('          overwrite: true\n', '')).some((p) => /overwrite/.test(p)));
-check('poison: a lookup without the head filter fails the check', mutProblems(mutationYml.replace(/ and \.workflow_run\.head_sha == \$h/, '')).some((p) => /producing run/.test(p)));
-check('poison: a lookup that can fail the job fails the check', mutProblems(mutationYml.replace(/\) \|\| id=""/, ')')).some((p) => /fall(ing)? back|would fail the job/.test(p)));
-check('poison: a deep checkout on the answers path fails the check', mutProblems(mutationYml.replace(/fetch-depth: "[^"]*"/, 'fetch-depth: 0')).some((p) => /checkout is deep/.test(p)));
-check('poison: an npm cache on the answers path fails the check', mutProblems(mutationYml.replace(/cache: "[^"]*"/, 'cache: npm')).some((p) => /caches npm/.test(p)));
-check('poison: permissions that are not read fail the check', mutProblems(mutationYml.replace('actions: read', 'actions: write')).some((p) => /permissions/.test(p)) && mutProblems(mutationYml.replace('contents: read', 'contents: write')).some((p) => /permissions/.test(p)));
-check('poison: cancel-in-progress false fails the check', mutProblems(mutationYml.replace('cancel-in-progress: true', 'cancel-in-progress: false')).some((p) => /cancel/.test(p)));
-check('poison: an upload that is not if: always() fails the check', mutProblems(mutationYml.replace('if: always() && ', 'if: ')).some((p) => /always/.test(p)));
-check('poison: found == true on the npm ci step fails the check', mutProblems(mutationYml.replace("        if: steps.saved.outputs.found != 'true'\n        run: npm ci", "        if: steps.saved.outputs.found == 'true'\n        run: npm ci")).some((p) => /npm ci/.test(p)));
-check('poison: found == true on the full-run step fails the check', mutProblems(mutationYml.replace("        if: steps.saved.outputs.found != 'true'\n        env:\n          BASE_REF", "        if: steps.saved.outputs.found == 'true'\n        env:\n          BASE_REF")).some((p) => /full run/.test(p)));
+/** Each poison: what it does, the edit, and the problem it must raise. An edit that changes nothing is a failure of the poison itself. */
+/** @type {[string, (t: string) => string, RegExp][]} */
+const wfPoisons = [
+  ['dropping edited', (t) => t.replace(', edited]', ']'), /edited/],
+  ['the body interpolated into a run line', (t) => t.replace('printf \'%s\' "$BODY"', 'printf \'%s\' "${{ github.event.pull_request.body }}"'), /interpolates the description/],
+  ['any ${{ }} naming body inside a run line', (t) => t.replace('printf \'%s\' "$BODY"', 'echo ${{ env.BODY }}'), /interpolates the description/],
+  ['the head interpolated into a run line', (t) => t.replace('--head "$HEAD_SHA"', '--head "${{ github.event.pull_request.head.sha }}"'), /interpolates the head/],
+  ['the matrix interpolated into a run line', (t) => t.replace('--run "$RUN"', '--run "${{ matrix.run }}"'), /interpolates an expression/],
+  ['no pipefail', (t) => t.replace('bash -euo pipefail {0}', 'bash -e {0}'), /pipefail/],
+  ['a plan job if without changes.body', (t) => t.replace(/(\n  plan:\n    if: .*?) && \(github\.event\.action.*\n/, '$1\n'), /the plan job's if does not reference changes\.body/],
+  ['a mutation job if without changes.body', (t) => t.replace(/(    if: always\(\).*?) && \(github\.event\.action.*\n/, '$1\n'), /the mutation job's if does not reference changes\.body/],
+  ['a check that runs on a draft', (t) => t.replace('always() && github.event.pull_request.draft == false', 'always()'), /skip a draft/],
+  ['a concurrency group without changes.body', (t) => t.replace(/group: mutation-\$.*\n/, 'group: mutation-${{ github.ref }}\n'), /concurrency/],
+  ['a concurrency group that puts a body edit with full runs', (t) => t.replace("'meta' || 'answers'", "'meta' || 'run'"), /own kind/],
+  ['cancel-in-progress false', (t) => t.replace('cancel-in-progress: true', 'cancel-in-progress: false'), /cancel/],
+  ['a group timeout under the largest limit a description may ask for, plus 10 for setup', (t) => t.replace('timeout-minutes: 55', `timeout-minutes: ${MAX_LIMIT_MINUTES + 9}`), /timeout-minutes/],
+  ['actions: write', (t) => t.replace('actions: read', 'actions: write'), /permissions/],
+  ['contents: write', (t) => t.replace('contents: read', 'contents: write'), /permissions/],
+  ['one more permission', (t) => t.replace('  actions: read\n', '  actions: read\n  checks: write\n'), /permissions/],
+  ['a job with permissions of its own', (t) => t.replace('\n  group:\n', '\n  group:\n    permissions: { contents: write }\n'), /permissions of its own/],
+  ['npm ci on the answers path', (t) => t.replace("        if: steps.saved.outputs.found != 'true'\n        run: npm ci", '        run: npm ci'), /answers run too/],
+  ['a deep checkout on the answers path', (t) => t.replace("        if: steps.saved.outputs.found != 'true'\n        with: { fetch-depth: 0 }", '        with: { fetch-depth: 0 }'), /answers run too/],
+  ['the plan made on the answers path', (t) => t.replace("        if: steps.saved.outputs.found != 'true'\n        env:\n          BASE_REF", '        env:\n          BASE_REF'), /answers run too/],
+  ['the groups run on the answers path', (t) => t.replace("needs.plan.outputs.found != 'true' && needs.plan.outputs.runs", 'needs.plan.outputs.runs'), /full run/],
+  ['npm ci in the last job', (t) => t.replace('        run: node tools/mutation-answers.mjs', '        run: npm ci && node tools/mutation-answers.mjs'), /npm ci/],
+  ['a deep checkout in the last job', (t) => t.replace(/(\n  mutation:[\s\S]*actions\/checkout@v4\n)/, '$1        with: { fetch-depth: 0 }\n'), /checkout is deep/],
+  ['an npm cache in the last job', (t) => t.replace(/(\n  mutation:[\s\S]*node-version: 22)/, '$1, cache: npm'), /caches npm/],
+  ['a survivors artifact without the head sha', (t) => t.replace(/name: mutation-survivors-\$\{\{[^}]*\}\}/, 'name: mutation-survivors'), /head sha/],
+  ['a group\'s artifact without the head sha', (t) => t.replace(/name: (mutation-part-\$\{\{ matrix\.run \}\})-\$\{\{[^}]*\}\}/, 'name: $1-x'), /head sha/],
+  ['a retention-days other than 14', (t) => t.replace('retention-days: 14', 'retention-days: 90'), /retention-days/],
+  ['no overwrite on an upload', (t) => t.replace('          overwrite: true\n', ''), /overwrite/],
+  ['an upload that is not if: always()', (t) => t.replace('if: always()\n        uses: actions/upload-artifact', 'if: success()\n        uses: actions/upload-artifact'), /always/],
+  ['a lookup without the head filter', (t) => t.replace(/ and \.workflow_run\.head_sha == \$h/, ''), /producing run/],
+  ['a lookup that takes an expired artifact', (t) => t.replace('.expired == false and ', ''), /expired/],
+  ['a lookup that can fail the job', (t) => t.replace(/\) \|\| id=""/, ')'), /fall(ing)? back|would fail the job/],
+  ['a stale mention of the estimate limit', (t) => t + '\n# ESTIMATE_LIMIT_MINUTES\n', /ESTIMATE_LIMIT/],
+  /* the ways a group could go missing with the check green (#2462) */
+  ['a last job without always(), which a failed group would skip', (t) => t.replace('if: always() && github', 'if: github'), /always\(\)/],
+  ['a last job on !cancelled(), which a canceled run would skip', (t) => t.replace('if: always() && github', 'if: ${{ !cancelled() && github').replace(/(if: \$\{\{ !cancelled\(\).*)\n/, '$1 }}\n'), /always\(\)/],
+  ['a last job that wants the groups to have passed, which a failed group would skip', (t) => t.replace(/(\n    if: always\(\).*)\n/, "$1 && needs.group.result == 'success'\n"), /the mutation job's if is not exactly/],
+  ['a plan job with one more condition', (t) => t.replace(/(\n  plan:\n    if: .*)\n/, '$1 && false\n'), /the plan job's if is not exactly/],
+  ['groups with one more condition', (t) => t.replace("outputs.runs != '[]'", "outputs.runs != '[]' && false"), /the group job's if is not exactly/],
+  ['a judge whose failure is swallowed', (t) => t.replace('--survivors-out "$RUNNER_TEMP/survivors.json"', '--survivors-out "$RUNNER_TEMP/survivors.json" || true'), /whole command is node tools\/mutation-judge/],
+  ['an answers step whose failure is swallowed', (t) => t.replace(/(run: node tools\/mutation-answers\.mjs.*)\n/, '$1 || true\n'), /whole command is node tools\/mutation-answers/],
+  ['a last job that does not wait for the groups', (t) => t.replace('needs: [plan, group]', 'needs: [plan]'), /need both/],
+  ['a judge not told how the group jobs ended', (t) => t.replace('${{ needs.group.result }}', 'success'), /how the plan and group jobs ended/],
+  ['a judge not told how the plan job ended', (t) => t.replace('${{ needs.plan.result }}', 'success'), /how the plan and group jobs ended/],
+  ['a judge that a condition could skip', (t) => t.replace("        if: needs.plan.outputs.found != 'true'\n        env:\n          HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n          PLAN_JOB", "        if: needs.group.result == 'success'\n        env:\n          HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n          PLAN_JOB"), /judge does not run/],
+  ['a group job allowed to fail', (t) => t.replace('\n  group:\n', '\n  group:\n    continue-on-error: true\n'), /continue-on-error/],
+  ['a download allowed to fail', (t) => t.replace('      - uses: actions/download-artifact@v4\n', '      - uses: actions/download-artifact@v4\n        continue-on-error: true\n'), /continue-on-error/],
+  ['fail-fast on, so one group cancels the rest', (t) => t.replace('fail-fast: false', 'fail-fast: true'), /fail-fast/],
+  ['a list of groups written into the workflow', (t) => t.replace('${{ fromJSON(needs.plan.outputs.runs) }}', '[vitest-1, vitest-2]'), /plan's list of runs/],
+  ['groups that run though the plan failed', (t) => t.replace("if: needs.plan.outputs.found != 'true' && needs", "if: always() && needs.plan.outputs.found != 'true' && needs"), /though the plan failed/],
+  ['groups that upload under one name', (t) => t.replace('mutation-part-${{ matrix.run }}', 'mutation-part-group'), /its own name/],
+  ['parts downloaded from another run', (t) => t.replace('          merge-multiple: true\n', '          merge-multiple: true\n          run-id: 1\n'), /past this workflow run/],
+  ['parts downloaded for any head', (t) => t.replace(/pattern: mutation-part-\*-\$\{\{[^}]*\}\}/, 'pattern: mutation-part-*'), /head sha/],
+  ['the check under another name', (t) => t.replace('\n  mutation:\n', '\n  mutation:\n    name: mutation result\n'), /check's name/],
+  ['the last job renamed', (t) => t.replace('\n  mutation:\n', '\n  judge:\n'), /the jobs are/],
+  ['the description given to the groups', (t) => t.replace('          RUN: ${{ matrix.run }}\n', '          RUN: ${{ matrix.run }}\n          BODY: ${{ github.event.pull_request.body }}\n'), /given the description/],
+];
+for (const [name, edit, re] of wfPoisons) {
+  const t = edit(mutationYml);
+  check(`poison: mutation.yml with ${name} fails the check`, t !== mutationYml && mutProblems(t).some((p) => re.test(p)), t === mutationYml ? 'the poison changed nothing' : mutProblems(t).join('; '));
+}
+check('the largest limit a description may ask for is 45 minutes, and the cap is 30', MAX_LIMIT_MINUTES === 45 && CHECK_LIMIT_MINUTES === 30);
 check('check-mutants and the command line write their lines with one report function', typeof ma.report === 'function' && cm.report === ma.report);
-check('poison: a stale mention of the estimate limit fails the check', mutProblems(mutationYml + '\n# ESTIMATE_LIMIT_MINUTES\n').some((p) => /ESTIMATE_LIMIT/.test(p)));
 
 /* ---- tools/mutation-answers.mjs's command line ---- */
 {
@@ -212,6 +317,7 @@ check('testsFor includes the tests that import the file directly: static, dynami
 check('poison: testsFor leaves out a test two imports away (test -> top -> mid -> a), and one that imports something else', !JSON.stringify(direct).includes('deep.test') && !JSON.stringify(direct).includes('other.test'), JSON.stringify(direct));
 check('testsFor resolves a directory import to its index', testsFor('engine/lib/index.ts', tests, read, []).node.join() === 'engine/lib.test.ts');
 check('testsFor splits .test.tsx (and web/ .test.ts) into vitest\'s and the rest into node\'s', JSON.stringify(direct.vitest.slice().sort()) === '["engine/ui/screen.test.tsx","web/w.test.ts"]' && direct.node.every((f) => f.endsWith('.test.ts') && !f.startsWith('web/')), JSON.stringify(direct));
+check('a web/ .acceptance.test.ts is node\'s, as the acceptance runner runs it', testsFor('engine/a.ts', ['web/w.acceptance.test.ts'], (f) => (f === 'web/w.acceptance.test.ts' ? files['web/w.test.ts'] : read(f)), []).node.join() === 'web/w.acceptance.test.ts');
 const pf = { ...files, 'engine/new.acceptance.test.ts': "import { a } from './a.ts';\n", 'web/new.test.tsx': "import { l } from '../engine/lib';\n", 'engine/far.test.ts': "import { m } from './top.ts';\n", 'engine/nothing.test.ts': "import { z } from './z.ts';\n" };
 const readPf = (f) => pf[f] ?? null;
 const prOnly = testsFor('engine/a.ts', [], readPf, ['engine/new.acceptance.test.ts', 'web/new.test.tsx', 'engine/nothing.test.ts']);
@@ -266,6 +372,21 @@ check('the node command for one file has no &&, and for none tests nothing', !cm
 /* ---- the bound, checked before the long run ---- */
 check('defaultConcurrency is Stryker\'s: all cores up to 4, then one fewer', defaultConcurrency(2) === 2 && defaultConcurrency(4) === 4 && defaultConcurrency(8) === 7 && defaultConcurrency(1) === 1);
 check('parseArgs refuses an empty, non-numeric, negative or missing --limit-minutes', ['--limit-minutes=', '--limit-minutes=abc', '--limit-minutes=-1', '--limit-minutes=1e', '--limit-minutes= '].every((a) => throws(() => parseArgs(['--base', 'x', a]), /--limit-minutes/)) && throws(() => parseArgs(['--base', 'x', '--limit-minutes']), /--limit-minutes/) && throws(() => parseArgs(['--base', 'x', '--limit-minutes', '']), /--limit-minutes/) && parseArgs(['--base', 'x', '--limit-minutes=2.5']).limitMinutes === 2.5 && parseArgs(['--base', 'x']).limitMinutes === CHECK_LIMIT_MINUTES);
+check('parseArgs says whether --limit-minutes was given, so a description\'s limit applies only when it was not', parseArgs(['--base', 'x']).limitGiven === false && parseArgs(['--base', 'x', '--limit-minutes', '40']).limitGiven === true);
+/* ---- a raised limit is a line in the PR's description, citing where the owner approved it (#2087) ---- */
+{
+  const dl = (t) => JSON.stringify(descriptionLimit(t));
+  check('descriptionLimit: no line keeps the cap, with no reason', dl('## Summary\nnothing here\n') === JSON.stringify({ minutes: CHECK_LIMIT_MINUTES, reason: null }) && dl('') === dl(null), dl(''));
+  check('descriptionLimit: 45 minutes with an issue cited is 45, and the reason is kept', dl('x\nMutation limit: 45 minutes (owner approved on #2087)\ny') === JSON.stringify({ minutes: 45, reason: 'owner approved on #2087' }), dl('Mutation limit: 45 minutes (owner approved on #2087)'));
+  check('descriptionLimit: a limit over the most is held to it (90 is 45)', descriptionLimit('Mutation limit: 90 minutes (#2087)').minutes === MAX_LIMIT_MINUTES, dl('Mutation limit: 90 minutes (#2087)'));
+  check('descriptionLimit: a limit under the cap keeps the cap', descriptionLimit('Mutation limit: 20 minutes (#2087)').minutes === CHECK_LIMIT_MINUTES);
+  const garbage = ['Mutation limit: lots (#2087)', 'Mutation limit: 45 minutes', 'Mutation limit: 45 minutes (the owner said so)', 'Mutation limit: 45 minutes ()', 'Mutation limit: 4.5e1 minutes (#2087)', 'See: Mutation limit: 45 minutes (#2087)', '`Mutation limit: 45 minutes (#2087)`'];
+  check('descriptionLimit: a malformed line, one with no issue or PR cited, or one not at a line\'s start keeps the cap', garbage.every((g) => descriptionLimit(g).minutes === CHECK_LIMIT_MINUTES && descriptionLimit(g).reason === null), garbage.map(dl).join(' '));
+  check('descriptionLimit: a body with CRLF line ends, trailing spaces, and spaces inside the parentheses still reads, reason trimmed', JSON.stringify(descriptionLimit('x\r\nMutation limit: 45 minutes ( approved on #2087 )  \r\ny')) === JSON.stringify({ minutes: 45, reason: 'approved on #2087' }), dl('x\r\nMutation limit: 45 minutes ( approved on #2087 )  \r\ny'));
+  check('descriptionLimit: an indented or listed line keeps the cap', ['  Mutation limit: 45 minutes (#2087)', '- Mutation limit: 45 minutes (#2087)'].every((g) => descriptionLimit(g).minutes === CHECK_LIMIT_MINUTES));
+  check('descriptionLimit: a line that starts as one but cannot be read is named, so a typo shows', descriptionLimit('Mutation limit: 45 minutes (https://github.com/x/y/issues/2087)').malformed === 'Mutation limit: 45 minutes (https://github.com/x/y/issues/2087)' && descriptionLimit('nothing').malformed === undefined && descriptionLimit('Mutation limit: 45 minutes (#2087)').malformed === undefined, dl('Mutation limit: 45 minutes (https://github.com/x/y/issues/2087)'));
+  check('descriptionLimit: the first line counts', descriptionLimit('Mutation limit: 40 minutes (#1)\nMutation limit: 45 minutes (#2)').minutes === 40);
+}
 check('parseArgs reads --head and --survivors-out, both forms, and defaults them to null', (() => { const a = parseArgs(['--base', 'x', '--head', 'abc', '--survivors-out', '/t/s.json']); const b = parseArgs(['--base', 'x', '--head=def', '--survivors-out=/t/o.json']); const c = parseArgs(['--base', 'x']); return a.head === 'abc' && a.survivorsOut === '/t/s.json' && b.head === 'def' && b.survivorsOut === '/t/o.json' && c.head === null && c.survivorsOut === null; })());
 check('mutation.yml names the way out of a run the cap ends', /A run the cap ends leaves its picks untested: the build splits the PR along its plan's tasks; a one-task PR that still runs past the cap is the owner's question\./.test(mutationYml.replace(/\n# /g, ' ')) && !/the owner merges it with this check red/.test(mutationYml));
 
@@ -318,6 +439,46 @@ check('the TZ Stryker\'s vitest run gets is the one vitest.config.ts sets', fs.r
 /* ---- glob characters in a path ---- */
 check('globEscape makes [ ] * ? { } ! literal, and leaves a plain path alone', globEscape('web/[id].tsx') === 'web/[[]id[]].tsx' && globEscape('web/a*b?{c}!.ts') === 'web/a[*]b[?][{]c[}][!].ts' && globEscape('engine/rules/a.ts') === 'engine/rules/a.ts');
 check('mutateEntry is the escaped path, then :start-end', mutateEntry('web/[id].tsx', 3, 4) === 'web/[[]id[]].tsx:3-4');
+
+/* ---- runsOnlyAsItLoads: a pick the node run holds to no test, since its command runner has no ignoreStatic (#2013) ---- */
+{
+  /** The pick on `line` whose code starts at `column` (both 1-based), as a candidate in report form. */
+  const loadsOnly = (source, line, text, file = 'engine/x.ts') => {
+    const lines = source.split('\n');
+    const column = lines[line - 1].indexOf(text) + 1;
+    if (column < 1) throw new Error(`${text} is not on line ${line}`);
+    /* the span's end: `text` on one line */
+    const c = { file, line, column, endLine: line, endColumn: column + text.length, mutatorName: 'X', replacement: 'y' };
+    return typeof cm.runsOnlyAsItLoads === 'function' ? cm.runsOnlyAsItLoads(source, c) : 'missing';
+  };
+  const reg = "export const engineFlags = flags({ 'window-toy': { plan: 'docs/plans/2026-12-18-x-plan.md' } });\n";
+  check('runsOnlyAsItLoads: a flag registry\'s entry, written at module level, runs only as its file loads', loadsOnly(reg, 1, "{ plan: 'docs/plans/2026-12-18-x-plan.md' }") === true, String(loadsOnly(reg, 1, "{ plan: 'docs/plans/2026-12-18-x-plan.md' }")));
+  check('runsOnlyAsItLoads: the registry\'s whole object, too', loadsOnly(reg, 1, "{ 'window-toy': { plan: 'docs/plans/2026-12-18-x-plan.md' } }") === true);
+  const fn = 'export function isAdult(age: number): boolean {\n  return age >= 18;\n}\n';
+  check('runsOnlyAsItLoads: a comparison inside a function body runs when it is called, not as its file loads', loadsOnly(fn, 2, 'age >= 18') === false);
+  check('runsOnlyAsItLoads: a function\'s body block is the function\'s', loadsOnly('export function f() { return 1; }\n', 1, '{ return 1; }') === false);
+  const arrow = 'export const isMinor = (age: number): boolean => age < 18;\n';
+  check('runsOnlyAsItLoads: a module-level arrow function, mutated whole, holds code a test calls, so it is not load-only', loadsOnly(arrow, 1, '(age: number): boolean => age < 18') === false);
+  check('runsOnlyAsItLoads: an arrow\'s concise body runs when it is called', loadsOnly(arrow, 1, 'age < 18') === false);
+  check('runsOnlyAsItLoads: a module-level object that holds a method holds code a test calls', loadsOnly('export const o = { f() { return 1; } };\n', 1, '{ f() { return 1; } }') === false);
+  check('runsOnlyAsItLoads: a parameter\'s default runs when the function is called', loadsOnly('export function f(n = 1 + 2) { return n; }\n', 1, '1 + 2') === false);
+  check('runsOnlyAsItLoads: an instance field\'s initializer runs when the class is constructed', loadsOnly('export class Box { label = 1 + 2; }\n', 1, '1 + 2') === false);
+  check('runsOnlyAsItLoads: a static field\'s initializer runs as its file loads', loadsOnly('export class Box { static label = 1 + 2; }\n', 1, '1 + 2') === true);
+  check('runsOnlyAsItLoads: a module-level expression in a .tsx file runs as its file loads', loadsOnly('export const n = <b>{1 + 2}</b>;\n', 1, '1 + 2', 'web/x.tsx') === true);
+  check('runsOnlyAsItLoads: a span that holds an instance field holds code a construction runs', loadsOnly('export class A { x = 1 + 2; }\n', 1, 'x = 1 + 2;') === false);
+  check('runsOnlyAsItLoads: a span over several parameters holds their defaults, which run when the function is called', loadsOnly('export function f(a = 1 + 2, b = 3 + 4) { return a + b; }\n', 1, 'a = 1 + 2, b = 3 + 4') === false);
+  check('runsOnlyAsItLoads: a span over several instance fields holds code a construction runs', loadsOnly('export class A { x = 1; y = 2; }\n', 1, 'x = 1; y = 2;') === false);
+  check('runsOnlyAsItLoads: a module-level call whose argument is a function holds code a test calls', loadsOnly('register(() => 1 + 2);\n', 1, '() => 1 + 2') === false);
+  check('runsOnlyAsItLoads: a getter\'s body runs when it is read', loadsOnly('export const o = { get n() { return 1 + 2; } };\n', 1, '1 + 2') === false);
+  check('runsOnlyAsItLoads: a class static block runs as its file loads', loadsOnly('export class A { static { init(1 + 2); } }\n', 1, '1 + 2') === true);
+  {
+    /* A registry written over several lines, as a flag registry grows: its entry's object spans lines 2 to 4. */
+    const multi = "export const engineFlags = flags({\n  'window-toy': {\n    plan: 'docs/plans/2026-12-18-x-plan.md',\n  },\n});\n";
+    const ls = multi.split('\n');
+    const c = { file: 'engine/flags.ts', line: 2, column: ls[1].indexOf('{') + 1, endLine: 4, endColumn: ls[3].indexOf('}') + 2, mutatorName: 'ObjectLiteral', replacement: '{}' };
+    check('runsOnlyAsItLoads: a registry entry written over several lines runs only as its file loads', typeof cm.runsOnlyAsItLoads === 'function' && cm.runsOnlyAsItLoads(multi, c) === true);
+  }
+}
 
 /* ---- end to end: the real check, Stryker and all, on a scratch repository ---- */
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mutants-test-'));
@@ -781,6 +942,26 @@ try {
   const mixedRun = await checkMutants({ base: mixed.base, root: mixed.dir, log: (l) => mixedLog.push(l) });
   check('a type beside a change with a pick still runs, and names its survivors', !mixedRun.ok && mixedRun.problems.length === 0 && mixedRun.survivors.length > 0 && mixedRun.survivors.every((x) => x.key.startsWith('engine/mutants/age.ts:7:')) && mixedLog.some((l) => /^  stryker \(node\)/.test(l)) && mixedLog.some((l) => /age\.ts: \d+ sampled/.test(l)), JSON.stringify(mixedRun) + '\n' + mixedLog.join('\n'));
 
+  /* A flag registry's line in the node run (#2013): its test reads the module's source as a plain literal, as
+     tools/check-flags.mjs does, so a sandbox that instruments the line fails the dry run. The node run has no
+     ignoreStatic, so the check itself must hold the pick static and leave it out of the node run. */
+  {
+    const regRepo = repoWith('registry', 'registry.test.ts', 'registry.ts', 'registry.ts');
+    const regLog = [];
+    const reg = await checkMutants({ base: regRepo.base, root: regRepo.dir, log: (l) => regLog.push(l) });
+    check('static (node): a module-level registry line a node test reads as a literal is static, no Stryker run instruments it, and the check is green', reg.ok && reg.problems.length === 0 && reg.sample.length === 1 && reg.static.join() === reg.sample[0] && reg.survivors.length === 0 && !regLog.some((l) => /^  stryker \(node\)/.test(l)) && regLog.some((l) => /^  static /.test(l) && l.includes(reg.sample[0])) && regLog.some((l) => l.includes('registry.ts: 1 sampled') && l.includes('no node test file asked for') && l.includes('1 pick(s) that run only as the file loads left out of the node run')), JSON.stringify(reg) + '\n' + regLog.join('\n'));
+    /* Beside a pick the node run tests, the registry's pick is still left out of the run's mutate list. */
+    /* The head adds both lines, so both are changed and each has a pick. */
+    const both = repoWith('registry-both', 'registry.test.ts', 'registry.ts', 'registry.ts');
+    fs.appendFileSync(path.join(both.dir, 'engine/mutants/registry.ts'), 'export const twice = (n: number): number => n * 2;\n');
+    fs.appendFileSync(path.join(both.dir, 'engine/mutants/registry.test.ts'), "import { twice } from './registry.ts';\ntest('twice', () => assert.equal(twice(3), 6));\n");
+    git(both.dir, 'commit', '-q', '--amend', '--no-edit', '-a');
+    const bothLog = [];
+    const br = await checkMutants({ base: both.base, root: both.dir, log: (l) => bothLog.push(l) });
+    const nodeLine = bothLog.find((l) => /^  stryker \(node\)/.test(l)) ?? '';
+    check('static (node): beside a function the node run tests, the registry line is static and not in the node run\'s mutate list, the function\'s pick is, and the check is green', br.ok && br.problems.length === 0 && br.sample.length === 2 && br.static.length === 1 && br.static[0].startsWith('engine/mutants/registry.ts:1:') && nodeLine.includes('registry.ts:2:') && !nodeLine.includes('registry.ts:1:'), JSON.stringify(br) + '\n' + bothLog.join('\n'));
+  }
+
   /* Static picks: code that runs only as its file loads is held to no test (STATIC_REASON). */
   {
     /** A vitest repository whose head adds web/<mod>.ts and its test (the fixture's, imported as ./<mod>.ts). */
@@ -811,16 +992,18 @@ try {
     };
     const { dir: sdir, base: sbase } = staticRepo('static', 'sizes');
     /* A copy of the check that lives in its own tree, with `edit` applied to its source: a poison for the real one. */
-    const poisoned = async (name, edit) => {
+    const poisoned = async (name, edit, file = 'check-mutants.mjs') => {
       const tree = path.join(scratch, name);
       fs.mkdirSync(path.join(tree, 'tools'), { recursive: true });
       fs.writeFileSync(path.join(tree, 'package.json'), '{ "type": "module" }\n');
       fs.symlinkSync(path.join(here, 'node_modules'), path.join(tree, 'node_modules'));
       for (const f of ['mutation-answers.mjs', 'stryker-sample.mjs']) fs.symlinkSync(path.join(here, 'tools', f), path.join(tree, 'tools', f));
-      const src = fs.readFileSync(path.join(here, 'tools/check-mutants.mjs'), 'utf8');
-      const out = edit(src);
-      if (out === src) throw new Error(`poison ${name} changed nothing`);
-      fs.writeFileSync(path.join(tree, 'tools/check-mutants.mjs'), out);
+      for (const f of ['check-mutants.mjs', 'mutation-judge.mjs']) {
+        const src = fs.readFileSync(path.join(here, 'tools', f), 'utf8');
+        const out = f === file ? edit(src) : src;
+        if (f === file && out === src) throw new Error(`poison ${name} changed nothing`);
+        fs.writeFileSync(path.join(tree, 'tools', f), out);
+      }
       return import(path.join(tree, 'tools/check-mutants.mjs'));
     };
     const sLog = [];
@@ -872,7 +1055,7 @@ try {
     check('static: a group that holds none of the file\'s tests and omits the pick leaves it static, with no problem', omits.ok && omits.static.join() === sizeId && omits.problems.length === 0, JSON.stringify(omits));
     const bothStatic = await checkMutants({ base: mixedDir.base, root: mixedDir.dir, workers: 2, stryker: fakeGroups('fake-both-static.mjs', { 1: { 'web/sizes.ts': 'static', 'web/other.ts': 'Killed' }, 2: { 'web/sizes.ts': 'static', 'web/other.ts': 'NoCoverage' } }), log: () => {} });
     check('static: a group that holds none of the file\'s tests and lists the pick static leaves it static, with no problem', bothStatic.ok && bothStatic.static.join() === sizeId && bothStatic.problems.length === 0, JSON.stringify(bothStatic));
-    const countsOmission = await poisoned('poison-counts-omission', (src) => src.replace('(g.status !== null && g.status', '(g.status'));
+    const countsOmission = await poisoned('poison-counts-omission', (src) => src.replace('(g.status !== null && g.status', '(g.status'), 'mutation-judge.mjs');
     const pOm = await countsOmission.checkMutants({ base: mixedDir.base, root: mixedDir.dir, workers: 2, stryker: path.join(scratch, 'fake-omits.mjs'), log: () => {} });
     check('poison: counting a non-holding group that omits the pick makes the omits case above go red', !(pOm.ok && pOm.static.join() === sizeId && pOm.problems.length === 0), JSON.stringify(pOm));
     const holds = await checkMutants({ base: twoDir.base, root: twoDir.dir, workers: 2, stryker: fakeGroups('fake-holds.mjs', { 1: { 'web/sizes.ts': 'static' }, 2: { 'web/sizes.ts': 'NoCoverage' } }), log: () => {} });
@@ -989,6 +1172,174 @@ end(0);
     delete process.env.MUTANTS_STAND_IN;
   }
 
+  /* ---- the vitest groups are balanced by weight, a file's test count (#2055) ---- */
+  {
+    const w = (o) => (t) => o[t];
+    /* Round robin over the sorted names deals both heavy files into group 1: [a, c] weighs 200 and [b, d] weighs 2. */
+    const heavy = { 'e/a.test.tsx': 100, 'e/b.test.tsx': 1, 'e/c.test.tsx': 100, 'e/d.test.tsx': 1 };
+    const hv = cm.vitestGroups(Object.keys(heavy), 2, w(heavy));
+    check('vitestGroups: two heavy files that round robin deals together go to different groups', JSON.stringify(hv) === JSON.stringify([['e/a.test.tsx', 'e/b.test.tsx'], ['e/c.test.tsx', 'e/d.test.tsx']]), JSON.stringify(hv));
+    /* Heaviest first, each to the lightest group: e (10) to group 1, then d, c, b and a to group 2 (4, 7, 9, 10). */
+    const lpt = { a: 1, b: 2, c: 3, d: 4, e: 10 };
+    const lp = cm.vitestGroups(['c', 'a', 'e', 'b', 'd'], 2, w(lpt));
+    check('vitestGroups: the heaviest file first, each to the lightest group, each group in path order', JSON.stringify(lp) === JSON.stringify([['e'], ['a', 'b', 'c', 'd']]), JSON.stringify(lp));
+    /* Ties: equal weights go in path order, and a file goes to the lowest-numbered of the lightest groups, which is round robin. */
+    const eq = cm.vitestGroups(['c', 'a', 'b', 'e', 'd'], 2, () => 7);
+    check('vitestGroups: equal weights deal as round robin over the sorted names, as with no weights', JSON.stringify(eq) === JSON.stringify([['a', 'c', 'e'], ['b', 'd']]) && JSON.stringify(cm.vitestGroups(['c', 'a', 'b', 'e', 'd'], 2)) === JSON.stringify(eq), JSON.stringify(eq));
+    const tie = { 'x/b': 5, 'x/a': 5, 'x/c': 9, 'x/d': 1 };
+    const orders = [['x/a', 'x/b', 'x/c', 'x/d'], ['x/d', 'x/c', 'x/b', 'x/a'], ['x/b', 'x/d', 'x/a', 'x/c', 'x/a']];
+    const tied = orders.map((o) => JSON.stringify(cm.vitestGroups(o, 2, w(tie))));
+    check('vitestGroups: deterministic, whatever order the files come in (ties by path)', new Set(tied).size === 1 && tied[0] === JSON.stringify([['x/c', 'x/d'], ['x/a', 'x/b']]), tied.join(' '));
+    /* A weight that is not a positive number (unreadable file, no test found) weighs 1. */
+    const odd = cm.vitestGroups(['a', 'b', 'c', 'd'], 2, w({ a: 0, b: NaN, c: 3, d: undefined }));
+    check('vitestGroups: a weight below 1 or not a number counts as 1', JSON.stringify(odd) === JSON.stringify([['c'], ['a', 'b', 'd']]), JSON.stringify(odd));
+    const src = [
+      "import { test, it, describe } from 'vitest';",
+      "describe('x', () => {",
+      "  test('one', () => {});",
+      "  it('two', async () => {});",
+      "  test.each([1, 2])('three %s', () => {});",
+      "  it.skip('four', () => {});",
+      '  expect(/a/.test(s)).toBe(true);',
+      '  // keep it (for now): a word in a comment is no test',
+      '  submit(x);',
+      '});',
+      "test('five', () => {});",
+      '  it.each`',
+      '    a    | b',
+      '    ${1} | ${2}',
+      "  `('six $a', () => {});",
+    ].join('\n');
+    check('testCount: counts test and it calls at a line\'s start, modifiers and a tagged .each included, and nothing else', cm.testCount(src) === 6, String(cm.testCount(src)));
+    check('testCount: no source, or none found, is 0', cm.testCount(null) === 0 && cm.testCount('export const a = 1;\n') === 0);
+
+    /* The check itself deals its groups by the test files' counts, read from the PR's tree. */
+    const dir = path.join(scratch, 'weighed');
+    fs.mkdirSync(path.join(dir, 'engine'), { recursive: true });
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'config', 'user.email', 't@example.invalid');
+    git(dir, 'config', 'user.name', 't');
+    fs.writeFileSync(path.join(dir, 'engine/g.ts'), '// old\n');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'base');
+    const base = git(dir, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(dir, 'engine/g.ts'), 'export const g = (a: number) => a >= 1;\n');
+    const body = (n) => "import { g } from './g.ts';\n" + Array.from({ length: n }, (_, i) => `test('t${i}', () => g(${i}));\n`).join('');
+    const counts = { 'engine/a.test.tsx': 40, 'engine/b.test.tsx': 1, 'engine/c.test.tsx': 40, 'engine/d.test.tsx': 1 };
+    for (const [f, n] of Object.entries(counts)) fs.writeFileSync(path.join(dir, f), body(n));
+    const log = path.join(scratch, 'weighed.log');
+    const standIn = path.join(scratch, 'weighed-stryker.mjs');
+    fs.writeFileSync(standIn, `import fs from 'node:fs';\nconst cfg = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));\nif (cfg.testFiles) fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify([...cfg.testFiles].sort()) + '\\n');\nfs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: {} }));\n`);
+    /* No vitest to time the files with: each weighs its test count (the timing's fallback, #2087). */
+    await checkMutants({ base, root: dir, stryker: standIn, vitest: path.join(scratch, 'no-such-vitest.mjs'), workers: 2, cores: 8, memoryBytes: 16 * 2 ** 30, testBudget: { vitest: 40, node: 40 }, log: () => {} });
+    const ran = (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '').split('\n').filter(Boolean).sort();
+    const want = [JSON.stringify(['engine/a.test.tsx', 'engine/b.test.tsx'].map(cm.globEscape)), JSON.stringify(['engine/c.test.tsx', 'engine/d.test.tsx'].map(cm.globEscape))].sort();
+    check('checkMutants: with no times, the vitest groups are dealt by each test file\'s test count, so the two heavy files run in different groups', JSON.stringify(ran) === JSON.stringify(want), ran.join('\n'));
+  }
+
+  /* ---- the vitest groups are balanced by each file's run time, timed when the check runs (#2087) ---- */
+  try {
+    const root = '/r';
+    const report = { testResults: [
+      { name: '/r/e/a.test.tsx', startTime: 1000, endTime: 4500.5 },
+      { name: '/r/e/b.test.tsx', startTime: 10, endTime: 10 },
+      { name: '/r/e/c.test.tsx', startTime: 'x', endTime: 9 },
+      { name: '/elsewhere/d.test.tsx', startTime: 0, endTime: 9 },
+      { startTime: 0, endTime: 9 },
+    ] };
+    const ft = cm.fileTimes(report, root);
+    check('fileTimes: each file under the root, by its path from the root, in milliseconds; a time that is not a number, or a file outside the root, is left out', JSON.stringify([...ft]) === JSON.stringify([['e/a.test.tsx', 3500.5], ['e/b.test.tsx', 0]]), JSON.stringify([...ft]));
+    /* vitest.config.ts runs web/a11y.test.tsx once for each of its parts, each a project: the report names the file once a part. */
+    const parts = cm.fileTimes({ testResults: [{ name: '/r/w/a11y.test.tsx', startTime: 0, endTime: 300 }, { name: '/r/w/a11y.test.tsx', startTime: 50, endTime: 250 }] }, root);
+    check('fileTimes: a file the report names more than once weighs the sum of its times', parts.get('w/a11y.test.tsx') === 500, JSON.stringify([...parts]));
+    check('fileTimes: no report, or one with no test results, is an empty map', cm.fileTimes(null, root).size === 0 && cm.fileTimes({}, root).size === 0 && cm.fileTimes({ testResults: 'x' }, root).size === 0);
+    /* a and b are slow, c and d fast. By count, c (3) goes first, then a and b (2 each) together, so the slow pair shares a group. */
+    const counts = { 'e/a.test.tsx': 2, 'e/b.test.tsx': 2, 'e/c.test.tsx': 3, 'e/d.test.tsx': 1 };
+    const files = Object.keys(counts);
+    const byCount = cm.vitestGroups(files, 2, (t) => counts[t]);
+    check('fixture: dealt by count, the two slow files share a group', JSON.stringify(byCount) === JSON.stringify([['e/c.test.tsx', 'e/d.test.tsx'], ['e/a.test.tsx', 'e/b.test.tsx']]), JSON.stringify(byCount));
+    const times = new Map([['e/a.test.tsx', 9000], ['e/b.test.tsx', 8000], ['e/c.test.tsx', 1000], ['e/d.test.tsx', 20]]);
+    const w1 = cm.timeWeights(files, times, (t) => counts[t]);
+    check('timeWeights: a timed file weighs its milliseconds', w1('e/a.test.tsx') === 9000 && w1('e/d.test.tsx') === 20, String(w1('e/a.test.tsx')));
+    const byTime = cm.vitestGroups(files, 2, w1);
+    check('vitestGroups by time: the two slow files go to different groups', JSON.stringify(byTime) === JSON.stringify([['e/a.test.tsx', 'e/d.test.tsx'], ['e/b.test.tsx', 'e/c.test.tsx']]), JSON.stringify(byTime));
+    /* A file the timing left out weighs its count times the timed files' milliseconds per test: (9000 + 8000 + 1000) / (2 + 2 + 3) per test. */
+    const w2 = cm.timeWeights(files, new Map([...times].filter(([f]) => f !== 'e/d.test.tsx')), (t) => counts[t]);
+    check('timeWeights: a file with no time weighs its test count times the timed files\' mean time per test', Math.abs(w2('e/d.test.tsx') - 18000 / 7) < 1e-9, String(w2('e/d.test.tsx')));
+    const w3 = cm.timeWeights(files, new Map(), (t) => counts[t]);
+    check('timeWeights: with no time at all, a file weighs its test count', files.every((f) => w3(f) === counts[f]), files.map(w3).join());
+
+    /* The check times the chosen vitest files with one vitest run and deals its groups by those times. */
+    const dir = path.join(scratch, 'timed');
+    fs.mkdirSync(path.join(dir, 'engine'), { recursive: true });
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'config', 'user.email', 't@example.invalid');
+    git(dir, 'config', 'user.name', 't');
+    fs.writeFileSync(path.join(dir, 'engine/g.ts'), '// old\n');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'base');
+    const base = git(dir, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(dir, 'engine/g.ts'), 'export const g = (a: number) => a >= 1;\n');
+    const body = (n) => "import { g } from './g.ts';\n" + Array.from({ length: n }, (_, i) => `test('t${i}', () => g(${i}));\n`).join('');
+    const tc = { 'engine/a.test.tsx': 2, 'engine/b.test.tsx': 2, 'engine/c.test.tsx': 3, 'engine/d.test.tsx': 1 };
+    for (const [f, n] of Object.entries(tc)) fs.writeFileSync(path.join(dir, f), body(n));
+    const ms = { 'engine/a.test.tsx': 9000, 'engine/b.test.tsx': 8000, 'engine/c.test.tsx': 1000, 'engine/d.test.tsx': 20 };
+    const strykerLog = path.join(scratch, 'timed-stryker.log');
+    const vitestLog = path.join(scratch, 'timed-vitest.log');
+    const standIn = path.join(scratch, 'timed-stryker.mjs');
+    fs.writeFileSync(standIn, `import fs from 'node:fs';\nconst cfg = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));\nif (cfg.testFiles) fs.appendFileSync(${JSON.stringify(strykerLog)}, JSON.stringify([...cfg.testFiles].sort()) + '\\n');\nfs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: {} }));\n`);
+    /* The vitest stand-in records its argv, its cwd and TZ, then, as TIMED_STAND_IN says, sleeps, leaves no report, or writes the times. */
+    const vitestStandIn = path.join(scratch, 'timed-vitest.mjs');
+    fs.writeFileSync(vitestStandIn, `import fs from 'node:fs';
+import path from 'node:path';
+const b = JSON.parse(process.env.TIMED_STAND_IN);
+fs.appendFileSync(${JSON.stringify(vitestLog)}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), tz: process.env.TZ }) + '\\n');
+if (b.sleep) await new Promise((r) => setTimeout(r, b.sleep));
+const out = process.argv.find((a) => a.startsWith('--outputFile=')).slice('--outputFile='.length);
+if (!b.noReport) fs.writeFileSync(out, JSON.stringify({ testResults: Object.entries(b.ms).map(([f, t]) => ({ name: path.join(process.cwd(), f), startTime: 5, endTime: 5 + t })) }));
+process.exit(b.status ?? 0);
+`);
+    const go = async (stand, o = {}) => {
+      for (const f of [strykerLog, vitestLog]) fs.rmSync(f, { force: true });
+      process.env.TIMED_STAND_IN = JSON.stringify({ ms, ...stand });
+      const lg = [];
+      const r = await checkMutants({ base, root: dir, stryker: standIn, vitest: vitestStandIn, workers: 2, cores: 8, memoryBytes: 16 * 2 ** 30, testBudget: { vitest: 40, node: 40 }, log: (l) => lg.push(l), ...o });
+      const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '').split('\n').filter(Boolean);
+      return { r, lg, ran: read(strykerLog).sort(), timed: read(vitestLog).map((l) => JSON.parse(l)) };
+    };
+    const pair = (x, y) => JSON.stringify([x, y].map(cm.globEscape));
+    const wantTime = [pair('engine/a.test.tsx', 'engine/d.test.tsx'), pair('engine/b.test.tsx', 'engine/c.test.tsx')].sort();
+    const wantCount = [pair('engine/a.test.tsx', 'engine/b.test.tsx'), pair('engine/c.test.tsx', 'engine/d.test.tsx')].sort();
+    const t = await go({});
+    check('checkMutants: the vitest groups are dealt by each test file\'s run time, so the two slow files run in different groups', JSON.stringify(t.ran) === JSON.stringify(wantTime), t.ran.join('\n') + '\n' + t.lg.join('\n'));
+    const argv = t.timed[0]?.argv ?? [];
+    check('checkMutants: one vitest run times the chosen files, in the repository, with the JSON reporter, in the zone the groups run in', t.timed.length === 1 && argv[0] === 'run' && argv.includes('--reporter=json') && argv.some((a) => a.startsWith('--outputFile=') && !a.startsWith(`--outputFile=${dir}`)) && JSON.stringify(argv.filter((a) => a.endsWith('.test.tsx')).sort()) === JSON.stringify(Object.keys(tc)) && t.timed[0].cwd === fs.realpathSync(dir) && t.timed[0].tz === cm.VITEST_ENV.TZ, JSON.stringify(t.timed));
+    check('checkMutants: a timing line says how many files were timed and how long it took, and each group\'s files are logged with their weights', t.lg.some((l) => /^timing: 4 vitest test file\(s\) timed in \d/.test(l)) && t.lg.some((l) => l.includes('vitest 1/2') && l.includes('engine/a.test.tsx (9.0 s)') && l.includes('engine/d.test.tsx (0.0 s)')), t.lg.join('\n'));
+    const none = await go({ noReport: true, status: 1 });
+    check('checkMutants: timing that leaves no report falls back to each file\'s test count, says so, and is no problem', JSON.stringify(none.ran) === JSON.stringify(wantCount) && !none.r.problems.some((p) => /tim/.test(p)) && none.lg.some((l) => /^timing: .*test count/.test(l)), none.ran.join('\n') + none.lg.join('\n'));
+    const started = Date.now();
+    const slow = await go({ sleep: 20_000 }, { limitMinutes: 0.05 });
+    check('checkMutants: timing is ended at the minutes left, and falls back to the test count', Date.now() - started < 15_000 && slow.lg.some((l) => /^timing: .*test count/.test(l)), `${Date.now() - started} ms ` + slow.lg.join('\n'));
+    const few = await go({}, { workers: 4 });
+    check('checkMutants: no file is timed when each file has a group of its own', few.timed.length === 0 && few.ran.length === 4, JSON.stringify(few.timed));
+    const partial = await go({ ms: { 'engine/a.test.tsx': 9000, 'engine/b.test.tsx': 8000, 'engine/c.test.tsx': 1000 } });
+    check('checkMutants: a file the timing left out is said so, and weighs its test count times the mean time per test', partial.lg.some((l) => /^timing: 3 vitest test file\(s\) timed in .*; 1 not timed weigh their test count/.test(l)) && partial.lg.some((l) => l.includes('engine/d.test.tsx (2.6 s)')), partial.lg.join('\n'));
+  } finally {
+    delete process.env.TIMED_STAND_IN;
+  }
+
+  const raised = [];
+  await checkMutants({ base: 'HEAD', root: here, answersText: 'Mutation limit: 45 minutes (approved on #2087)\n', log: (l) => raised.push(l) });
+  check('checkMutants: a description\'s limit is the limit, logged with its reason', raised.some((l) => /^limit: 45 minutes, from the description: approved on #2087$/.test(l)), raised.join('\n'));
+  const typo = [];
+  await checkMutants({ base: 'HEAD', root: here, answersText: 'Mutation limit: 45 mins (#2087)\r\n', log: (l) => typo.push(l) });
+  check('checkMutants: a Mutation limit line it cannot read keeps the cap and says so, quoting the line', typo.some((l) => l === `limit: ${CHECK_LIMIT_MINUTES} minutes; the description's line "Mutation limit: 45 mins (#2087)" is not \`Mutation limit: <N> minutes (<reason citing #<issue or PR>>)\`, so it was not used`), typo.join('\n'));
+  const plain = [];
+  await checkMutants({ base: 'HEAD', root: here, log: (l) => plain.push(l) });
+  check('checkMutants: with no line the limit is the cap, logged', plain.some((l) => l === `limit: ${CHECK_LIMIT_MINUTES} minutes`), plain.join('\n'));
+  const given = [];
+  await checkMutants({ base: 'HEAD', root: here, limitMinutes: 60, answersText: 'Mutation limit: 45 minutes (#2087)\n', log: (l) => given.push(l) });
+  check('checkMutants: a limit given to it (--limit-minutes) wins over the description\'s', given.some((l) => l === 'limit: 60 minutes, given to the check'), given.join('\n'));
   const none = [];
   const nothing = await checkMutants({ base: 'HEAD', root: here, log: (l) => none.push(l) });
   check('no changed lines is printed and passes', nothing.ok && none.some((l) => /no changed lines/.test(l)), none.join('\n'));

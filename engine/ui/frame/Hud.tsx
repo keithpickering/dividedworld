@@ -41,14 +41,15 @@
  * On both layouts the hand is a modal dialog, "Your hand" (the hand-arc design, sections 3 and 4; the phone-hand design, section 3): while
  * it is open the plate, the aura, Alerts and Menu are inert and fade to 40% (frame.css; the HUD root
  * carries data-kb-hand-open), and the hand button stays live as the way to close it. Opening puts
- * focus on the armed card, else the first. A press anywhere else lands on the backdrop, a
+ * focus on the armed card, else the first (on `Show every card` where the hand's chips leave none). A press anywhere else lands on the backdrop, a
  * transparent div between the board and the cards (on the phone, the sheet), or on the HUD's own faded parts, which are inert and sit above it: either closes the hand on the press, and the click
  * that ends the press is swallowed, since by then the backdrop is gone and the click would land on
  * whatever lay beneath it, a link or a post's button the player only meant to dismiss the hand from.
  * Every close (that press, Esc, the Close the hand button, the hand button, arming a card) returns focus to the hand button. On the phone Tab and Shift+Tab
- * wrap inside the dialog (the cards, the Close button and the Vending Machine button), since the Hand leaves Tab alone there.
+ * wrap inside the dialog (the Close button, the chips, the cards and the Vending Machine button), since the Hand leaves Tab alone there.
  * Arming a card closes the hand and, on the Main board, leaves the armed card's postcard peeking from behind
- * the HUD above the hand button (the peek: its top 90px and its tag above the seam), so the player can see what is in hand while they pick a post; the phone
+ * the HUD above the hand button (the peek: its top 90px and its tag above the seam), so the player can see what is in hand while they pick a post; the peek is
+ * a button, and a press on it puts the card back and focuses the hand button; the phone
  * draws no peek, since a post's + mark stands there, and its hand button carries the armed card's name instead. Pressing
  * the armed card in the hand puts it back and leaves the hand open, on both.
  *
@@ -68,7 +69,6 @@
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { flushSync } from 'react-dom';
-import type { Character } from '../data/api.ts';
 import { useKayfa } from '../context.tsx';
 import { playIn, playOut, type Stop } from '../glass/play.ts';
 import { SecretLock } from '../glass/SecretLock.tsx';
@@ -82,6 +82,7 @@ import { useAhead } from '../composer/until.ts';
 import { publishHudTab } from './hud-tab.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { useBoot } from '../boot.tsx';
+import { useOwnFaces } from '../own-faces.ts';
 import { Link, searchOf, useLocation, useNavigation, useRouterInternals } from '../router.tsx';
 import { usePendingControl } from '../glass/claims.tsx';
 import { Spinner } from '../glass/Spinner.tsx';
@@ -95,6 +96,7 @@ import { cascade, CASCADE_BEAT_MS, orbFills, pastTheCap, WAY_OUT } from '../orbs
 import { motionReduced, useTextSize } from '../appearance.ts';
 import { ALERTS_UNREAD_BOUND } from '../data/api.ts';
 import { Toasts } from '../alerts/Toasts.tsx';
+import { useWordNotices } from '../data/once-page.tsx';
 import { useAlertFeed } from '../alerts/useAlertFeed.ts';
 import { HUD_CLASS } from '../glass/place.ts';
 import { Seam } from '../glass/Seam.tsx';
@@ -102,7 +104,9 @@ import { Pane } from '../glass/Pane.tsx';
 import { Tag } from '../glass/Tag.tsx';
 import { Smoke, useSurfaceStyle } from '../glass/Smoke.tsx';
 import { holdSmoke } from '../glass/smoke-hold.ts';
-import { useCue, useWarmCues } from '../glass/useCue.ts';
+import { useCue, useFill, useWarmCues } from '../glass/useCue.ts';
+import { playFills } from '../glass/fills.ts';
+import { handTicks } from './hand-ticks.ts';
 import { pageEscape } from '../glass/keys.ts';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { useBoard } from '../glass/useBoard.ts';
@@ -171,7 +175,6 @@ export function Hud() {
   const menuSource = menuWait.source;
   const { board, scale } = useBoard();
   const wide = board === 'main';
-  const [readFaces, setFaces] = useState<readonly Character[]>([]);
   const [readNext, setNext] = useState<string | null>(null);
   const [tab, setTab] = useState<readonly [number, number, number, number] | null>(null);
   /* The HUD's width in its own pixels, which the seam's hot spot (on the aura tab's middle) is a share of. */
@@ -224,6 +227,8 @@ export function Hud() {
   const play = usePlay();
   if (!play) throw new Error('the HUD is drawn inside the Frame');
   const { handOpen, setHandOpen, armed, playing } = play;
+  /* What the page says of replies and other words whose forms are gone (data/once-page.tsx), beside the cards' notices. */
+  const untold = useWordNotices(api, player.session.account);
   const signedIn = player.session.signedIn;
   const boot = useBoot();
   /* The count comes from the shown page's document when its route loads one, else from boot, then from a read on each move (useAlertFeed). */
@@ -244,23 +249,12 @@ export function Hud() {
   const hudId = hud?.id ?? null;
   /*
    * Every mask the picker offers has its face ready before it is chosen, so a swap draws the new mask's picture in the commit that
-   * swaps it, under the recast, and never its letter first. Boot's faces are in the first render; the masks boot does not hold (made
-   * after it, or no boot at all) are read in one read for all of them, not one per swap, and a later page asks again. A mask whose face
-   * is not read yet has its letter in the slot.
+   * swaps it, under the recast, and never its letter first. Boot's faces are in the first render, a picture saved since stands for boot's,
+   * and the masks boot does not hold (made after it, or no boot at all) are read in one read for all of them, not one per swap
+   * (own-faces.ts). A mask whose face is not read yet has its letter in the slot.
    */
   const acting = player.actingCharacters;
-  const unbooted = useMemo(() => acting.map((c) => c.id).filter((id) => !boot?.faces.some((f) => f.id === id)), [acting, boot]);
-  const unbootedKey = unbooted.join(',');
-  useEffect(() => {
-    let live = true;
-    /* What was read stays drawn until the new read lands: a face is found by its id, so one no longer offered is never drawn. */
-    if (unbooted.length === 0) return;
-    void api.characters(unbooted).then((cs) => { if (live) setFaces(cs); }, () => {});
-    return () => { live = false; };
-  // The read is of the ids, not of the array that carries them: a new array with the same masks reads nothing again.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, unbootedKey]);
-  const faceOf = (id: string) => boot?.faces.find((f) => f.id === id) ?? readFaces.find((f) => f.id === id) ?? null;
+  const faceOf = useOwnFaces(acting.map((c) => c.id));
   const face = hudId ? faceOf(hudId) : null;
   /*
    * And its picture is in the browser's cache, decoded: each mask's avatar is fetched once, ahead, and held here so it is not let go
@@ -305,7 +299,7 @@ export function Hud() {
   }, [balance, cap, walletSeen, markWalletSeen]);
 
   /*
-   * What sits above the HUD (the hand's sheet, the new-posts bar) and the page's foot need the HUD's
+   * What sits above the HUD (the new-posts bar, a toast) and the page's foot need the HUD's
    * real height, as the window draws it: on the Phone board's layout its rows grow with what they
    * hold, and on the Main board's it is scaled with the window. The tab's four points follow the
    * aura's own box, so the tab sits over the orbs at every width.
@@ -327,13 +321,18 @@ export function Hud() {
     if (!el || typeof ResizeObserver === 'undefined') return;
     const root = document.documentElement;
     const measure = () => {
+      /* The late settlement's strip stands on the bar and adds to the HUD's height. The open hand is placed by the bar alone, so it stands where it stands with no strip. Set before the HUD is measured, since the strip's room depends on it. */
+      const strip = el.querySelector<HTMLElement>('.kb-hud-late');
+      root.style.setProperty('--kb-hud-bar-measured', `${Math.ceil(el.querySelector('.kb-hud-glass')?.getBoundingClientRect().height ?? el.getBoundingClientRect().height)}px`);
       const s = el.getBoundingClientRect();
       root.style.setProperty('--kb-hud-measured', `${Math.ceil(s.height)}px`);
       const a = aura.current?.getBoundingClientRect();
       /* A browser that draws zoom but has no currentCSSZoom (older Safari) draws it at the board's scale. */
       const zoom = el.currentCSSZoom ?? scale;
-      /* The band is the HUD less its tab, which stands over empty glass: what a windowed page's foot clears. With no tab it is the whole height. */
-      root.style.setProperty('--kb-hud-band', `${Math.ceil(s.height - (a && a.width > 0 ? TAB * zoom : 0))}px`);
+      /* Where its words are taller than its room it scrolls, and a keyboard scrolls it from a tab stop. */
+      if (strip) { if (strip.scrollHeight > strip.clientHeight) strip.tabIndex = 0; else strip.removeAttribute('tabindex'); }
+      /* The band is the HUD less its tab, which stands over empty glass: what a windowed page's foot clears. With no tab, or with the strip, which runs down beside it, it is the whole height. */
+      root.style.setProperty('--kb-hud-band', `${Math.ceil(s.height - (!strip && a && a.width > 0 ? TAB * zoom : 0))}px`);
       if (a && a.width > 0) {
         const left = Math.round((a.left - s.left) / zoom) - TAB_OUT;
         const right = Math.round((a.left - s.left + a.width) / zoom) + TAB_OUT;
@@ -351,7 +350,7 @@ export function Hud() {
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     for (const group of el.querySelectorAll('.kb-hud-bar > *')) watch.observe(group);
-    return () => { watch.disconnect(); root.style.removeProperty('--kb-hud-measured'); root.style.removeProperty('--kb-hud-band'); };
+    return () => { watch.disconnect(); root.style.removeProperty('--kb-hud-measured'); root.style.removeProperty('--kb-hud-bar-measured'); root.style.removeProperty('--kb-hud-band'); };
   }, [signedIn, board, scale]);
 
   /* The tab's box on the window, for the crossing to open from and close back into (hud-tab.ts); read when the crossing starts, so it is never stale. */
@@ -405,11 +404,11 @@ export function Hud() {
     return () => watch.disconnect();
   }, [wide, shownName, board, scale, size]);
 
-  /* The opened hand takes focus, so the keyboard is in it at once (a focus after a mouse press does not lift the card: the lift follows :focus-visible, frame.css): the armed card's button, else the first card's; with no card, the sheet. On the phone the card's focus brings it to the middle (Hand), and the page is not scrolled for it. */
+  /* The opened hand takes focus, so the keyboard is in it at once (a focus after a mouse press does not lift the card: the lift follows :focus-visible, frame.css): the armed card's button, else the first card's; with no card, `Show every card` where the hand's chips leave none (Hand), and with no card held, the sheet. On the phone the card's focus brings it to the middle (Hand), and the page is not scrolled for it. */
   useEffect(() => {
     if (!handOpen) return;
     const at = drawer.current?.querySelector<HTMLElement>('li.kb-hand-card[data-armed] > button') ?? drawer.current?.querySelector<HTMLElement>('li.kb-hand-card > button');
-    (at ?? drawer.current)?.focus({ preventScroll: true });
+    (at ?? drawer.current?.querySelector<HTMLElement>('.kb-hand-none button') ?? drawer.current)?.focus({ preventScroll: true });
   // Only the opening moves focus: arming a card closes the hand, and a card put back leaves it where it is.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handOpen]);
@@ -442,9 +441,16 @@ export function Hud() {
     handButton.current?.focus();
   };
   const ignoreAside = (e: { preventDefault: () => void }) => e.preventDefault();
-  /* On the phone Tab and Shift+Tab wrap inside the dialog: the Hand leaves Tab to it, and the page behind is inert. The Main board's cards wrap themselves (Hand). */
+  /* On the phone Tab and Shift+Tab wrap inside the dialog: the Hand leaves Tab to it, and the page behind is inert. On the Main board the hand's strip and cards wrap themselves (Hand);
+     what is left there is Shift+Tab from the drawer itself, which a press on the strip's words focuses (a character typed there opens the hand's search, Hand): it goes to the last card, or to `Show every card`, and not out to the page. */
   const trapTab = (e: ReactKeyboardEvent) => {
-    if (wide || e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (wide) {
+      if (!e.shiftKey || document.activeElement !== drawer.current) return;
+      const end = [...(drawer.current?.querySelectorAll<HTMLElement>('li.kb-hand-card > button, .kb-hand-none button') ?? [])].at(-1);
+      if (end) { e.preventDefault(); end.focus({ preventScroll: true }); }
+      return;
+    }
     const live = [...(drawer.current?.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]') ?? [])];
     const first = live[0];
     const last = live[live.length - 1];
@@ -460,11 +466,12 @@ export function Hud() {
    */
   const feel = useFeel(ui.glass.motion);
   const cue = useCue();
+  const fill = useFill();
   /*
    * Fetched ahead: the glass's arrival, `menu.open`, on every board, because the glass page plays it as it mounts, too late to fetch it then; and the
-   * drawer's two notes (below), for a signed-in HUD only, since a signed-out one has no hand.
+   * drawer's two notes and the deal's tick (below), for a signed-in HUD only, since a signed-out one has no hand.
    */
-  useWarmCues(signedIn ? ['menu.open', 'pane.open', 'pane.close'] : ['menu.open']);
+  useWarmCues(signedIn ? ['menu.open', 'pane.open', 'pane.close', 'fill.text'] : ['menu.open']);
   const [drawerLeaving, setDrawerLeaving] = useState(false);
   /* Marked in the render that closes it (state set while rendering is re-rendered before it commits), so no commit ever hides the drawer that is about to play out, and it is measured where it stands. */
   const [shownOpen, setShownOpen] = useState(handOpen);
@@ -530,6 +537,8 @@ export function Hud() {
     /* Each card deals from the hand button and gathers back into it (motion.ts `fanDeal`), on its own `li`. On the Main board the drawer's box plays nothing; on the phone it plays the sheet's `overlay` around them. */
     const delays = stagger(feel, cards.length);
     const runs: Stop[] = [];
+    /* The deal ticks on its cards' beats, and the gather on the same ones (last card first, but the beats are the same): one chain, ended by the next run or the unmount through `runs`. Nothing ends it of itself, so its `ended` never settles. */
+    runs.push(playFills({ fills: handTicks(delays), ended: new Promise<void>(() => {}) }, fill));
     let left = cards.length;
     /*
      * The close is done when the last card's gather and, on the phone, the sheet's exit have ended. Each ends on an animation frame (glass/play.ts), and the
@@ -688,8 +697,11 @@ export function Hud() {
    */
   const peeked = wide && !handOpen && armed !== null ? faces.find((f) => f.key === armed) ?? null : null;
   const modal = handOpen;
-  const armedName = !wide && armed !== null ? instance.cards.find((c) => c.key === armed)?.name ?? armed : null;
-  const handName = armedName !== null ? `${playing ? 'Playing' : 'Armed'} · ${armedName}, press to put it back` : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${sealedWord}${handOpen ? ', open' : ''}`;
+  const cardName = armed !== null ? instance.cards.find((c) => c.key === armed)?.name ?? armed : null;
+  /* One function makes the armed card's words, for the phone's hand button and for the Main board's peek button alike. */
+  const armedWords = cardName !== null ? `${playing ? 'Playing' : 'Armed'} · ${cardName}, press to put it back` : null;
+  const armedName = !wide ? cardName : null;
+  const handName = !wide && armedWords !== null ? armedWords : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${sealedWord}${handOpen ? ', open' : ''}`;
   /* The wallet as it is settled is past its cap when an estimate runs over it (the same reading as the orbs' own note, which the Phone board's HUD draws here). */
   const walletCap = player.wallet?.cap ?? settings.walletCap;
   const pastCap = player.wallet !== null && pastTheCap(player.wallet.balance, player.pending, walletCap);
@@ -728,14 +740,25 @@ export function Hud() {
         </Pane>
       )}
       {signedIn && peeked && (
-        <div className="kb-hand-peek" aria-hidden="true" style={{ '--kb-fan-z': 1 } as CSSProperties}>
+        <div className="kb-hand-peek" style={{ '--kb-fan-z': 1 } as CSSProperties}>
+          {/*
+            * The card stands as a picture, and an empty button over it takes the press: a press (never the second press of a double click, which armed
+            * the arc's rightmost card under it) puts the card back and returns focus to the hand button. The button holds none of the drawn words, so
+            * its name is the whole of what it says (WCAG 2.5.3: the words drawn inside a button are read as its label, hidden or not).
+            */}
           <div className="kb-hand-peek-card">
-            <Postcard face={peeked} size="fan" armed />
-            <span className="kb-hand-armed kb-glass-skew-tag"><span className="kb-glass-upright">{playing ? `Playing · post #${playing.seq}` : 'Armed · pick a post'}</span></span>
+            <button type="button" className="kb-hand-peek-press" aria-label={armedWords ?? undefined} onClick={(e) => { if (e.detail > 1) return; play.arm(null); handButton.current?.focus(); }} />
+            <Postcard face={peeked} size="fan" armed aria-hidden="true" />
+            <span className="kb-hand-armed kb-glass-skew-tag" aria-hidden="true">
+              <span className="kb-glass-upright kb-hand-armed-rest">{playing ? `Playing · post #${playing.seq}` : 'Armed · pick a post'}</span>
+              <span className="kb-glass-upright kb-hand-armed-put">Put it back</span>
+            </span>
           </div>
         </div>
       )}
       <section ref={section} className={HUD_CLASS} aria-label="Game HUD" data-kb-aura={plain ? 'none' : undefined} style={{ ...tabVars, '--kb-hand-fade-ms': feel ? `${feel.exit}ms` : '0ms', '--kb-hand-fade-ease': feel?.ease ?? 'ease' } as CSSProperties} {...(modal ? { 'data-kb-hand-open': '', onPointerDown: (e: ReactPointerEvent) => { if (!handButton.current?.contains(e.target as Node)) dismiss(e); } } : {})}>
+        {/* A late settlement's note: a strip on top of the bar, in the section's own flow, so what clears the HUD's height clears it too, and nothing in the bar moves for it (frame.css, `.kb-hud-late`). */}
+        {signedIn && <LateNote job="kayfabb-settle" className="kb-hud-late" lead={({ missed }) => (missed === '' ? 'Settlement is late: it has not run.' : `Settlement is late: it was due at ${missed} and has not run.`)} tail="Nothing is lost: every missed window settles when it runs." />}
         <div className="kb-glass kb-hud-glass" style={hudCalm}>
           <Smoke surface="hud" holder="kb-hud-ground kb-glass-hud-tab" loop>
             <Seam points={seam} hot={hot} parked className="kb-hud-seam" />
@@ -867,7 +890,6 @@ export function Hud() {
                     <span className="kb-hud-clock-label">Next settle</span>
                     {next ? <time className="kb-hud-clock-time kb-num" dateTime={next}>{dayAndTime(next)}</time> : <span className="kb-hud-clock-time">not yet set</span>}
                   </CalmRegion>
-                  <LateNote job="kayfabb-settle" lead={({ missed }) => (missed === '' ? 'Settlement is late: it has not run.' : `Settlement is late: it was due at ${missed} and has not run.`)} tail="Nothing is lost: every missed window settles when it runs. The admins can see this." />
                   <Link
                     to={GLASS_NAV.alerts}
                     source={alertsWait.source}
@@ -922,6 +944,8 @@ export function Hud() {
                         ? <span className="kb-hud-hand-armed kb-glass-display-face kb-glass-upright">{playing ? 'Playing' : 'Armed'} · {armedName}</span>
                         : <><span className="kb-glass-display-face kb-glass-upright">Hand</span> <span className={`kb-hud-hand-count ${wide ? '' : 'kb-glass-display-face '}kb-glass-upright kb-num`}>{held}</span>{sealedCount > 0 && <span className="kb-hud-hand-dot" aria-hidden="true" data-kb-art />}</>}
                     </button>
+                    {/* The phone's default hand words, unseen: they hold the cluster's last column at the default hand's width while a card is armed, so arming changes no width (frame.css, `.kb-hud-side`). The dot stands over the button, out of its flow, so it is not held. */}
+                    {!wide && <span className="kb-hud-hand-hold" aria-hidden="true"><span className="kb-glass-display-face">Hand</span> <span className="kb-glass-display-face kb-num">{held}</span></span>}
                   </div>
                 </div>
               )}
@@ -941,6 +965,9 @@ export function Hud() {
           arrivals={feed.arrivals}
           hold={handOpen}
           mark={feed.mark}
+          notices={untold.notices.length === 0 ? play.notices : [...play.notices, ...untold.notices]}
+          onDismissNotice={(id) => { play.dismissNotice(id); untold.dismiss(id); }}
+          composing={play.compose !== null}
           returnFocus={() => section.current?.querySelector<HTMLElement>('.kb-hud-alerts')?.focus()}
         />
       )}

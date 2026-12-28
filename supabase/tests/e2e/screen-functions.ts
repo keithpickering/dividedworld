@@ -19,6 +19,12 @@ export const NOT_SCREEN_FUNCTIONS = ['standings_page'];
 /** The search reads (0117) are screen functions without the `_page` name: one call, plpgsql with a fixed generic plan, an invoker, stable, reading what a screen may. */
 export const SEARCH_READS = ['search_posts', 'search_threads', 'search_suggest'];
 
+/**
+ * Screen functions that run as their owner, because what they read is granted to nobody: `pound_page` (0555) reads the Pound's tables, which have no grant and no policy. The guard does not ask them to be invokers;
+ * it asks everything else of them.
+ */
+export const DEFINER_SCREENS = ['pound_page'];
+
 /** The rule as a SQL predicate over a `pg_proc` row's name. */
 export const screenPredicate = (name: string): string =>
   `(${name} = 'boot' or ${name} like '%\\_page' or ${name} = any (${lit(SEARCH_READS)})) and ${name} <> all (${lit(NOT_SCREEN_FUNCTIONS)})`;

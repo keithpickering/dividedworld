@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
-import { userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { useKayfa } from '../context.tsx';
 import { hudKey } from '../player.tsx';
 import type { World } from '../story.tsx';
@@ -96,4 +96,83 @@ export const MentionListAbove: Story = {
   parameters: { world: withNames },
   decorators: [(Render) => <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0 }}><Render /></div>],
   play: async ({ canvasElement }) => { await typeMention(canvasElement); },
+};
+
+/*
+ * A press with no answer (docs/plans/2026-12-24-one-press-plan.md, Task 5), for a reply, an edit and an apology. The fake loses the next answer: `went` says whether the
+ * write reached the server first. "Did not go through" is the page asking again, as it does when the browser is online again; "second" is the words changed after a press
+ * that had landed.
+ */
+const losing = (went: boolean, from: World = world): World => (fake, instance) => { from(fake, instance); fake.seed.loseNextAnswer(went); };
+type Canvas = ReturnType<typeof within>;
+/** The form's line saying `words`. */
+const said = (canvas: Canvas, words: RegExp) => canvas.findByText(words, {}, { timeout: 5000 });
+const askAgain = () => { window.dispatchEvent(new Event('online')); };
+
+const replyLost = async (canvas: Canvas) => {
+  await userEvent.type(await canvas.findByRole('textbox', { name: 'Your reply' }), 'My answer to that.');
+  await userEvent.click(canvas.getByRole('button', { name: 'Send' }));
+  await said(canvas, /^No answer came back/u);
+};
+export const ReplyNoAnswer: Story = { parameters: { world: losing(false) }, play: async ({ canvasElement }) => { await replyLost(within(canvasElement)); } };
+export const ReplyDidNotGoThrough: Story = {
+  parameters: { world: losing(false) },
+  play: async ({ canvasElement }) => { const c = within(canvasElement); await replyLost(c); askAgain(); await said(c, /^Your reply didn't go through/u); },
+};
+export const ReplyMakesASecond: Story = {
+  parameters: { world: losing(true) },
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement);
+    await replyLost(c);
+    await userEvent.type(c.getByRole('textbox', { name: 'Your reply' }), ' And more.');
+    await userEvent.click(c.getByRole('button', { name: 'Send' }));
+    await said(c, /^That reply was posted/u);
+  },
+};
+
+const editLost = async (canvas: Canvas) => {
+  await userEvent.click(await canvas.findByRole('button', { name: 'Edit' }));
+  await userEvent.type(canvas.getByRole('textbox', { name: 'Your edit' }), ' Changed.');
+  await userEvent.click(canvas.getByRole('button', { name: 'Save' }));
+  await said(canvas, /^No answer came back/u);
+};
+export const EditNoAnswer: Story = { parameters: { world: losing(false) }, play: async ({ canvasElement }) => { await editLost(within(canvasElement)); } };
+export const EditDidNotGoThrough: Story = {
+  parameters: { world: losing(false) },
+  play: async ({ canvasElement }) => { const c = within(canvasElement); await editLost(c); askAgain(); await said(c, /^Your edit didn't go through/u); },
+};
+export const EditMakesASecond: Story = {
+  parameters: { world: losing(true) },
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement);
+    await editLost(c);
+    await userEvent.type(c.getByRole('textbox', { name: 'Your edit' }), ' Again.');
+    await userEvent.click(c.getByRole('button', { name: 'Save' }));
+    await said(c, /^That edit was saved/u);
+  },
+};
+
+const apologyLost = async (canvas: Canvas) => {
+  await userEvent.click(await canvas.findByRole('button', { name: 'Write an apology' }));
+  await userEvent.type(canvas.getByRole('textbox', { name: 'Thread title' }), 'About the other day');
+  await userEvent.type(canvas.getByRole('textbox', { name: 'Your apology' }), 'I am sorry.');
+  const send = canvas.getByRole('button', { name: 'Send apology' });
+  await waitFor(() => expect(send).toBeEnabled());
+  await userEvent.click(send);
+  await said(canvas, /^No answer came back/u);
+};
+export const ApologyNoAnswer: Story = { parameters: { world: losing(false, barred('none')) }, play: async ({ canvasElement }) => { await apologyLost(within(canvasElement)); } };
+export const ApologyDidNotGoThrough: Story = {
+  parameters: { world: losing(false, barred('none')) },
+  play: async ({ canvasElement }) => { const c = within(canvasElement); await apologyLost(c); askAgain(); await said(c, /^Your apology didn't go through/u); },
+};
+export const ApologyWasPosted: Story = {
+  parameters: { world: losing(true, barred('none')) },
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement);
+    await apologyLost(c);
+    await userEvent.type(c.getByRole('textbox', { name: 'Your apology' }), ' Truly.');
+    await userEvent.click(c.getByRole('button', { name: 'Send apology' }));
+    await said(c, /^That apology was posted/u);
+  },
 };

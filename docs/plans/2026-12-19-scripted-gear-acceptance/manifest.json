@@ -1,0 +1,8 @@
+{
+  "plan": "docs/plans/2026-12-19-scripted-gear-plan.md",
+  "boundary": { "1": ["tools/check-gear-builds.mjs"] },
+  "files": [
+    { "source": "files/tools/gear-builds.acceptance.test.ts", "target": "tools/gear-builds.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/tools/check-gear-builds.mjs", "target": "tools/check-gear-builds.mjs", "task": "1", "kind": "stub" }
+  ]
+}

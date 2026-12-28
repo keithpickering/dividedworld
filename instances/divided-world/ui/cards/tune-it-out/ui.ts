@@ -2,6 +2,8 @@
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import tuneItOutCanvas from './art.webp?url';
+import tuneItOutCanvas324 from './art-324.webp?url';
+import tuneItOutCanvas648 from './art-648.webp?url';
 import tuneItOutMark from './mark.svg?url';
 import tuneItOutArt from './art.json';
 
@@ -23,7 +25,7 @@ export const ui: CardUi = {
   Cover: TuneItOutCover,
   coversRow: true,
   sounds: ['tuneItOut.hiss', 'tuneItOut.bars', 'tuneItOut.card', 'tuneItOut.weather'],
-  art: { color: '#ff3d7f', ink: '#14030a', canvas: tuneItOutCanvas, mark: tuneItOutMark, credit: tuneItOutArt.credit, tagline: 'Change the channel.' },
+  art: { color: '#ff3d7f', ink: '#14030a', canvas: tuneItOutCanvas, canvasSet: [{ src: tuneItOutCanvas324, width: 324 }, { src: tuneItOutCanvas648, width: 648 }], mark: tuneItOutMark, credit: tuneItOutArt.credit, tagline: 'Change the channel.' },
   summary: 'Tunes a post to static. Each reader turns two dials to find it.',
   status: 'Tuned to static',
   cue: { words: 'Change the channel!', gesture: 'turn' },

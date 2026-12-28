@@ -68,7 +68,7 @@ create function pg_temp.page_wanted(ranked jsonb, o integer, l integer) returns 
 $$;
 create function pg_temp.page_got(o integer, l integer) returns jsonb language sql as $$
   select coalesce(jsonb_agg(jsonb_build_array(p.character, p.name, p.standing, p.place) order by p.n), '[]')
-  from standings_page(o, l) with ordinality as p(character, name, standing, place, n)
+  from standings_page(o, l) with ordinality as p(character, name, standing, place, avatar_square, n)
 $$;
 -- Every page of every size from 1 to 7, and one past the end, read as the player `who` against the ranking.
 create function pg_temp.every_page(why text, who uuid) returns void language plpgsql as $$
@@ -150,8 +150,8 @@ begin
   update characters set name = 'Pg Tied 0', name_key = name_skeleton('Pg Tied 0'), name_look = name_look('Pg Tied 0') where id = tied_c;
   perform tests.become(bob);
   perform pg_temp.every_page('after a debut and a rename', bob);
-  if (select p.n from standings_page(0, 1000) with ordinality p(c, nm, st, pl, n) where p.c = tied_a)
-     is distinct from 1 + (select p.n from standings_page(0, 1000) with ordinality p(c, nm, st, pl, n) where p.c = tied_c) then
+  if (select p.n from standings_page(0, 1000) with ordinality p(c, nm, st, pl, av, n) where p.c = tied_a)
+     is distinct from 1 + (select p.n from standings_page(0, 1000) with ordinality p(c, nm, st, pl, av, n) where p.c = tied_c) then
     raise exception 'a renamed character is ordered by its new name, just ahead of Pg Tied A: %', pg_temp.page_got(0, 8);
   end if;
   perform tests.unbecome();

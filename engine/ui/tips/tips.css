@@ -166,7 +166,8 @@
   left: 8px;
   right: 8px;
   top: auto;
-  bottom: calc(var(--kb-hud-measured, 9em) + 8px);
+  /* Over the bar, and over a late settlement's strip on it, which is dimmed with the page while a tip is up. */
+  bottom: calc(var(--kb-hud-bar-measured, 9em) + 8px);
   width: auto;
   padding: var(--kb-glass-space-m);
 }

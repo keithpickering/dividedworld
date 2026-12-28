@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { layoutOffset, paintScale, paintShare } from './body.ts';
+import { paintScale, paintShare } from './body.ts';
 
 describe('paintScale', () => {
   test('a box no bigger than the words is drawn at full density', () => {
@@ -46,43 +46,5 @@ describe('paintShare', () => {
   test('an empty or unmeasured box is redrawn at the full rate', () => {
     assert.equal(paintShare(0, 0), 1);
     assert.equal(paintShare(Number.NaN, 1000), 1);
-  });
-});
-
-/**
- * `layoutOffset`: a border box's top left corner in layout space, summed up the offsetParent chain. jsdom has no layout, so the offsets
- * are defined on hand-made elements, and the ones a real browser would compute from a transform are not (it ignores them).
- */
-type Fake = { offsetLeft: number; offsetTop: number; clientLeft: number; clientTop: number; offsetParent: Fake | null; getBoundingClientRect?: () => unknown };
-const fake = (offsetLeft: number, offsetTop: number, clientLeft: number, clientTop: number, offsetParent: Fake | null): Fake => ({ offsetLeft, offsetTop, clientLeft, clientTop, offsetParent });
-const offsetOf = (el: Fake) => layoutOffset(el as unknown as HTMLElement);
-
-describe('layoutOffset', () => {
-  test('sums offsetLeft and offsetTop up the chain, plus each offsetParent\'s border', () => {
-    const root = fake(0, 0, 0, 0, null);
-    const post = fake(10, 20, 2, 3, root);
-    const area = fake(5, 7, 1, 4, post);
-    const el = fake(100, 200, 9, 9, area);
-    /* The element's own border is not added: its corner is its border box's. */
-    assert.deepEqual(offsetOf(el), { left: 100 + 1 + 5 + 2 + 10, top: 200 + 4 + 7 + 3 + 20 });
-  });
-  test('an element with no offsetParent is at its own offset', () => {
-    assert.deepEqual(offsetOf(fake(12, 34, 5, 6, null)), { left: 12, top: 34 });
-  });
-  test('a transform or translation drawn on an ancestor is ignored: only layout offsets are read', () => {
-    const post = fake(10, 20, 0, 0, null);
-    const area = fake(0, 0, 0, 0, post);
-    /* What getBoundingClientRect would say with the area translated by -6px; layoutOffset never asks. */
-    area.getBoundingClientRect = () => { throw new Error('layoutOffset read a drawn box'); };
-    post.getBoundingClientRect = area.getBoundingClientRect;
-    const el = fake(30, 40, 0, 0, area);
-    el.getBoundingClientRect = area.getBoundingClientRect;
-    assert.deepEqual(offsetOf(el), { left: 40, top: 60 });
-  });
-  test('two boxes in the same scrolling boxes compare by the difference of their offsets', () => {
-    const post = fake(10, 20, 1, 1, null);
-    const date = fake(50, 4, 0, 0, post);
-    const moment = fake(8, 30, 0, 0, fake(0, 0, 0, 0, post));
-    assert.equal(offsetOf(date).left - offsetOf(moment).left, 42);
   });
 });

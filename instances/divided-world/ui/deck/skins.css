@@ -1,0 +1,66 @@
+/*
+ * The themes above the end card's line (Skins.tsx). The half is in the mock-up's pixels (`--px`, end.css); a banner is in the board's own, 768 by 156, and
+ * enlarged 2.5 times. Every movement is a CSS animation, so it goes by the film's clock; each element's own style is the card finished, with House on top.
+ */
+.kb-deck-end-skins {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  /* To the line's top edge, and no further. */
+  height: calc(390 * var(--px));
+  overflow: hidden;
+}
+/* Each opens from the coin's middle, which is on the line's own middle, until it is past the half's far corners. */
+.kb-deck-skin {
+  position: absolute;
+  inset: 0;
+  animation: kb-deck-skin-open 420ms cubic-bezier(.3, .1, .2, 1) calc(180ms + 340ms * var(--i)) both;
+}
+@keyframes kb-deck-skin-open {
+  from { clip-path: circle(0 at 50% calc(392 * var(--px))); }
+  to { clip-path: circle(calc(1060 * var(--px)) at 50% calc(392 * var(--px))); }
+}
+/* The banner without its place on the board: no frame, room or corners of its own, since the half is its frame. */
+.kb-deck-skin > .kb-banner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 768px;
+  height: 156px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  /* The theme's light as at a desk, however small the window: the board gives a phone another (frame.css). */
+  --kb-banner-glow-now: var(--kb-banner-glow);
+  /* No theme's own art: Hot Debate's is a GIF, and another's work. */
+  --kb-banner-art-moving: none;
+  --kb-banner-art-still: none;
+  transform-origin: 0 0;
+  /* 2.5 of the mock-up's pixels to one of the board's: a length over a length, which only atan2 divides everywhere. */
+  scale: tan(atan2(calc(2.5 * var(--px)), 1px));
+}
+/* Fan Site's coin turns as it does on the board (toy.css). Its mushroom, which walks there when it is pressed, walks from the moment the banner opens. */
+.kb-deck-skin .kb-toy-mushroom { animation: kb-deck-skin-walk 1s linear 180ms forwards; }
+@keyframes kb-deck-skin-walk { to { translate: calc(-1 * var(--walk)) 0; } }
+/*
+ * Hot Debate's flames, the film's own (flames.py) and not the theme's: 36 frames, 30 a second, from the moment the banner opens, and the last holds. A pixel of
+ * theirs is .4 of the banner's, so a frame is 256 by 80, one to each 80.8 of the strip.
+ */
+.kb-deck-skin-fire {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 80px;
+  background: 0 -.4px / 256px auto repeat-x;
+  animation: kb-deck-skin-fire 1200ms steps(36, jump-none) calc(180ms + 340ms * var(--i)) both;
+}
+@keyframes kb-deck-skin-fire { to { background-position-y: -2828.4px; } }
+/* Minimal Green's banner alone is black, so the boards' bar shows at its foot. */
+.kb-deck-skin-bar {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 30px;
+  background: var(--kb-nav-bg);
+}

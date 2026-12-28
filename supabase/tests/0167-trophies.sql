@@ -437,7 +437,7 @@ begin
   if not (result_place(nb, zero1) > result_place(nb, tie2) and result_place(nb, zero1) < result_place(nb, zero2) and result_place(nb, zero2) < result_place(nb, below)) then
     raise exception 'unplaced masks follow the placed, by standing and then name: %, %, %', result_place(nb, zero1), result_place(nb, zero2), result_place(nb, below);
   end if;
-  if (select array_agg(r.character order by o) from results_page(nb, 1) with ordinality as r(character, name, place, standing, shown, o) where r.character = any (cz || top))
+  if (select array_agg(r.character order by o) from results_page(nb, 1) with ordinality as r(character, name, place, standing, shown, avatar_square, o) where r.character = any (cz || top))
      is distinct from array[tie1, tie2, zero1, zero2, top, below] then
     raise exception 'results_page orders the placed, then the unplaced by standing and name: %', (select jsonb_agg(to_jsonb(r)) from results_page(nb, 1) r);
   end if;
