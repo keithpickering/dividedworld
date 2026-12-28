@@ -73,7 +73,7 @@ describe('the seats', () => {
     expect(container.querySelector('.kb-mini-none')).toHaveTextContent('H');
   });
 
-  test('QC-1000 goes by its persona's name and title', async () => {
+  test('QC-1000 goes by the name and title its persona has', async () => {
     const { fake, made } = await stage();
     const [qc] = await fake.characters([made.staff['qc']!]);
     const persona = instance.system.roster.find((p) => p.key === 'quality-control')!;
