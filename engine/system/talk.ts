@@ -76,7 +76,7 @@ export function nextSpeaker(turns: readonly TalkTurn[], seats: readonly string[]
  */
 function cutBody(text: string): string {
   const head = text.slice(0, TALK_POST_MOST).replace(/[\uD800-\uDBFF]$/, '');
-  if (text.length <= TALK_POST_MOST) return head;
+  if (text.length <= TALK_POST_MOST) return head.trimEnd();
   let end = 0;
   for (const m of head.matchAll(/[.!?]["'”’»)\]}]*/g)) {
     const at = m.index + m[0].length;
@@ -92,10 +92,10 @@ function cutBody(text: string): string {
 export function repairTurn(raw: unknown, o: { speaker: string; seats: readonly string[] }): TalkTurn | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const given = raw as Record<string, unknown>;
-  const text = typeof given['body'] === 'string' ? given['body'].trim() : '';
-  if (text === '') return null;
+  const body = typeof given['body'] === 'string' ? cutBody(given['body'].trim()) : '';
+  if (body === '') return null;
   const floor: Floor = given['floor'] === 'more' || given['floor'] === 'disagree' ? given['floor'] : 'settled';
   const to = given['with'];
   const named = floor !== 'settled' && typeof to === 'string' && to !== o.speaker && o.seats.includes(to) ? to : null;
-  return { staff: o.speaker, body: cutBody(text), floor, with: named };
+  return { staff: o.speaker, body, floor, with: named };
 }

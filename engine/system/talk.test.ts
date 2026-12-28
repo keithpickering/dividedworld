@@ -18,6 +18,16 @@ test('an answer that is not an object gives no turn', () => {
   for (const raw of [null, undefined, [], ['Words.'], 'Words.', 7, true]) assert.equal(repairTurn(raw, { speaker: 'a', seats: S }), null, JSON.stringify(raw));
 });
 
+test('a body that is only half a surrogate pair holds no words, and one that ends in half loses the half', () => {
+  assert.equal(repairTurn({ body: '\uD83D', floor: 'more', with: 'b' }, { speaker: 'a', seats: S }), null);
+  assert.equal(body('Words \uD83D'), 'Words');
+});
+
+test('a whole emoji is kept, and a cut at the bound leaves no space behind', () => {
+  assert.equal(body('Fine \u{1F600} words.'), 'Fine \u{1F600} words.');
+  assert.equal(body(`${'x'.repeat(799)} ${'y'.repeat(50)}`), 'x'.repeat(799));
+});
+
 test('a short first sentence before a very long one is what is kept', () => {
   assert.equal(body(`No. ${'x'.repeat(900)}.`), 'No.');
 });
