@@ -12,13 +12,15 @@
  * row. The breakdown closes by the same control (Hide posts), by Esc on it or inside it, which returns
  * focus to it, or by leaving the page; nothing about it is kept.
  *
+ * A character's tab that holds few of its own lines reads older pages by itself (useLog.ts's `useFill`), its button busy meanwhile.
+ *
  * Out of character and true ("The fiction may lie; the log never does"): every line is the player's
  * own rows (lines.ts), and nothing names who reacted or anyone's class but the player's own. Which tab
  * is open, and which settlement opens, come with the navigation's state, never in the address
  * (router.tsx): an address that named one of the player's characters would say whose they are to
  * anyone it reached.
  */
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { words as pronounWords, type PronounSet } from '../../rules/pronouns.ts';
 import { useKayfa } from '../context.tsx';
 import { BanAppeal } from '../cards/Forms.tsx';
@@ -38,7 +40,8 @@ import { CharactersFailed } from '../characters/CharactersFailed.tsx';
 import { useLocation } from '../router.tsx';
 import { GlassLink } from '../glass/Link.tsx';
 import { actLink, inOrder, logRows, NO_SHARES, plain, reasonName, SHARES_ARE, signed, utcWhen, type LogData, type LogRow, type Segment, type Words } from './lines.ts';
-import { useLog } from './useLog.ts';
+import { useFill, useLog } from './useLog.ts';
+import { micros } from '../data/log-page.ts';
 import { ENTERING, useEnterAdded } from '../glass/enter.ts';
 import { economyNow, paramsOf } from '../economy.ts';
 import { untilWords } from '../characters/format.ts';
@@ -200,12 +203,16 @@ export interface LogProps {
   readonly open: ReadonlySet<number>;
   /** Opens or closes a settlement's breakdown: to `to` where given, else the other way. */
   readonly onToggle: (settlement: number, to?: boolean) => void;
-  /** Reads the next page; absent when nothing older is left. */
-  readonly onOlder?: () => void;
+  /** Reads the next page, answering false where it started no read; absent when nothing older is left. */
+  readonly onOlder?: () => unknown;
   readonly older?: 'idle' | 'loading' | 'failed';
+  /** A settlement the navigation asked to open: the log reads on until it is read. */
+  readonly seek?: number;
+  /** The document the pages were read from: a new one starts the tab's filling anew. */
+  readonly of?: object;
 }
 
-export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle' }: LogProps) {
+export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle', seek, of }: LogProps) {
   const { api, instance, ui, settings } = useKayfa();
   /* Some rows are made from the player's characters (rank changes, Turns), so with them unread an empty log is not known to be empty. */
   const { charactersFailed } = usePlayer();
@@ -219,18 +226,31 @@ export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle' 
   const characterTab = (id: Id) => `c:${id}`;
   /* With the player's characters unread, none of a conduct line's authors is known to be somebody else's. */
   const rows = logRows(charactersFailed ? { ...data, conductAuthors: undefined } : data, words, settings.walletCap, current?.id ?? null);
-  const settled = data.log.settlements.length > 0;
-  /* Show older lines goes once the last page is read: focus moves to the table it filled, never to the page's top. */
+  /* Something has settled where a settlement is read, or where the document says there is one on an older page. */
+  const settled = data.log.settlements.length > 0 || !!data.newestSettlement;
+  /* Show older lines goes once the last page is read: focus moves to the table it filled, never to the page's top. A press's read moves it
+     there; a read the tab made by itself moves it only where the button held focus as it went. */
   const table = useRef<HTMLTableElement>(null);
   const reading = useRef(false);
+  const lost = useRef(false);
+  /* Its cleanup runs while the button is still in the page, which is the last moment its focus can be seen. */
+  const olderButton = useCallback((button: HTMLButtonElement | null) => () => { if (button && document.activeElement === button) lost.current = true; }, []);
   const last = data.log.before === null;
   /* The lines a press adds enter; lines that arrive any other way do not. */
   const added = useEnterAdded(table, older === 'loading');
   useEffect(() => {
-    if (!last || !reading.current) return;
-    reading.current = false;
-    table.current?.focus();
-  }, [last]);
+    if (last && (reading.current || lost.current)) table.current?.focus();
+    if (last) lost.current = false;
+    if (older !== 'loading') reading.current = false;
+  }, [last, older]);
+  /* The settlement asked for is read once it has lines, or once the pages read reach past its end: a copy made from its crowd pay alone may still have lines on an older one. */
+  const sought = data.log.settlements.find((s) => s.id === seek);
+  const reached = data.log.before === null || (sought !== undefined && (sought.lines.length > 0 || micros(sought.endsAt) > micros(data.log.before)));
+  const seeking = seek !== undefined && !reached;
+  useFill({
+    of, tab: current?.id ?? null, seeking, older, onOlder: data.log.before === null ? undefined : onOlder, scope: table,
+    own: rows.filter((r) => current !== null && r.characters.includes(current.id)).length,
+  });
   return (
     <div className="kb-log">
       <PageHead
@@ -278,7 +298,7 @@ export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle' 
         {settled && rows.length === 0 && !charactersFailed && <p className="kb-log-empty">Nothing on these pages is {current?.name ?? 'yours'}'s yet.</p>}
         {onOlder && data.log.before !== null && (
           <p className="kb-log-older">
-            <GlassButton size="s" busy={older === 'loading'} onClick={() => { reading.current = true; added.arm(rows.map((r) => r.key)); onOlder(); }}>Show older lines</GlassButton>
+            <GlassButton ref={olderButton} size="s" busy={older === 'loading'} onClick={() => { reading.current = true; added.arm(rows.map((r) => r.key)); onOlder(); }}>Show older lines</GlassButton>
             {older === 'failed' && <span className="kb-log-older-failed"> The older lines could not be read. Try again.</span>}
           </p>
         )}
@@ -310,5 +330,5 @@ function LogPageView({ doc }: { readonly doc: LogDoc }) {
     if (to ?? !now.has(id)) next.add(id); else next.delete(id);
     return next;
   });
-  return <Log data={data} tab={tab} onTab={setPicked} open={open} onToggle={toggle} onOlder={older} older={olderState} />;
+  return <Log data={data} tab={tab} onTab={setPicked} open={open} onToggle={toggle} onOlder={older} older={olderState} seek={opening.open} of={doc} />;
 }

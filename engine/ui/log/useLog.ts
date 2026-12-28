@@ -1,111 +1,86 @@
 /**
  * The player's log for Log.tsx and Settlement.tsx: the newest page and what its lines name (lines.ts's `LogData`) are the route's document
- * (`log_page`, the glass-load plan, Task 12); each older page is read when asked for. Every read is the player's own (the log, their standings and
+ * (`log_page`, the glass-load plan, Task 12); each older page is the same read from a cursor, on a press or by a tab that fills itself (`useFill`). Every read is the player's own (the log, their standings and
  * announced Turns, their estimate) or a public Act, character or thread the lines link; none is asked about anyone but because a line of the
  * player's names it. Nothing here writes: the summary marks itself seen once it is drawn (Settlement.tsx).
  *
  * The document is the signed-in account's: the router reads it again for another account, and nothing of the last account's is drawn meanwhile.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Act, Estimate, EffectState, Id, KayfaApi, Log, MyCharacter } from '../data/api.ts';
-import { estimateActIds, playsCutAsked, type LogDoc } from '../glass-docs.ts';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { Act, Estimate, EffectState, Id, KayfaApi, Log, LogPage, MyCharacter } from '../data/api.ts';
+import { mergeLogs } from '../data/log-page.ts';
+import { estimateActIds, readLogWhole, type LogDoc } from '../glass-docs.ts';
 import { useKayfa } from '../context.tsx';
+import { isLeaving } from '../glass/Held.tsx';
 import { useNavigation } from '../router.tsx';
 import { useBoxOpens } from './useBoxOpens.ts';
-import { actsFollowed, actsNamed, type LogData } from './lines.ts';
+import { actsFollowed, type LogData } from './lines.ts';
 
-/** Two pages as one: the older page's rows after the newer's, each settlement once, and the older page's cursor. */
-export function mergeLogs(newer: Log, older: Log): Log {
-  const have = new Set(newer.settlements.map((s) => s.id));
-  return {
-    settlements: [...newer.settlements, ...older.settlements.filter((s) => !have.has(s.id))],
-    wallet: [...newer.wallet, ...older.wallet],
-    ...(newer.crowd === undefined && older.crowd === undefined ? {} : { crowd: [...(newer.crowd ?? []), ...(older.crowd ?? [])] }),
-    cards: [...newer.cards, ...older.cards],
-    packs: [...newer.packs, ...older.packs],
-    playsOnMine: [...newer.playsOnMine, ...older.playsOnMine],
-    writes: [...newer.writes, ...older.writes],
-    ...(newer.ballots === undefined && older.ballots === undefined ? {} : { ballots: [...(newer.ballots ?? []), ...(older.ballots ?? [])] }),
-    ...(newer.pollCloses === undefined && older.pollCloses === undefined ? {} : { pollCloses: [...(newer.pollCloses ?? []), ...(older.pollCloses ?? [])] }),
-    ...(newer.moved === undefined && older.moved === undefined ? {} : { moved: [...(newer.moved ?? []), ...(older.moved ?? [])] }),
-    saves: [...newer.saves, ...older.saves],
-    setEnds: [...newer.setEnds, ...older.setEnds],
-    caught: [...newer.caught, ...older.caught],
-    ended: [...newer.ended, ...older.ended],
-    infractions: [...newer.infractions, ...older.infractions],
-    bans: [...newer.bans, ...older.bans],
-    ...(newer.duels === undefined && older.duels === undefined ? {} : { duels: [...(newer.duels ?? []), ...(older.duels ?? [])] }),
-    groupMoves: [...newer.groupMoves, ...older.groupMoves],
-    reports: [...newer.reports, ...older.reports],
-    appeals: [...newer.appeals, ...older.appeals],
-    cosmetics: [...newer.cosmetics, ...older.cosmetics],
-    ...(newer.trades === undefined && older.trades === undefined ? {} : { trades: [...(newer.trades ?? []), ...(older.trades ?? [])] }),
-    ...(newer.letters === undefined && older.letters === undefined ? {} : { letters: [...(newer.letters ?? []), ...(older.letters ?? [])] }),
-    ...(newer.pound === undefined && older.pound === undefined ? {} : { pound: [...(newer.pound ?? []), ...(older.pound ?? [])] }),
-    ...(newer.gives === undefined && older.gives === undefined ? {} : { gives: [...(newer.gives ?? []), ...(older.gives ?? [])] }),
-    falls: [...newer.falls, ...older.falls],
-    before: older.before,
-  };
-}
+export { mergeLogs };
 
-/** The most ids one decorating read names (characters' names), as the adapter keeps its reads by id short. */
-const CHUNK = 100;
-const inChunks = <T,>(xs: readonly T[]) => Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) => xs.slice(i * CHUNK, (i + 1) * CHUNK));
-/** A read that only decorates a line (a name, a title, a save's state): its failure leaves the line in plain words, never the page unread. */
+/** The own lines a character's tab reads on for, and the most reads it makes for them. */
+export const OWN_LINES = 20;
+export const FILL_READS = 5;
+
+/** A read that only decorates a line: its failure leaves the line in plain words, never the page unread. */
 const orElse = <T,>(read: Promise<T>, fallback: T) => read.catch(() => fallback);
 
 /**
- * Everything the lines need beside the log itself, for the log as it stands. `before` is what was read for the pages already shown: the
- * first page is the route's document (`logDataOf`), and an older page reads only the Acts, names and states none of the pages before it named,
- * so a page costs its own lines.
+ * A character's tab that holds few of its own lines reads older pages by itself, as a press would, until it holds `OWN_LINES`, nothing is
+ * older, or it has made `FILL_READS` reads for this opening of the tab; so does any tab while `seeking` the settlement the navigation asked
+ * to open. Each opening of a tab, coming back to one among them, and each document (`of`) counts its own reads. It lives with the page that
+ * is mounted, never in the loader, so a page only prefetched starts none.
  */
-export async function around(api: KayfaApi, log: Log, own: LogData): Promise<LogData> {
-  const ids = own.mine.map((c) => c.id);
-  const acts = new Map(own.acts);
-  const named = actsNamed(log, own.estimate, own.turns).filter((id) => !acts.has(id));
-  /* The saves' states are read beside the Acts: they need only the plays' ids. */
-  const plays = [...new Set(log.saves.map((s) => s.play))].filter((p) => !own.states.has(p));
-  const [read, saved] = await Promise.all([
-    named.length === 0 ? [] : api.actsById(named),
-    plays.length === 0 ? {} : orElse(api.effectStates(plays), {}),
-  ]);
-  for (const a of read) acts.set(a.id, a);
-  /* A card play names the post it landed on; a strike's card its spring; a spring what it caught or was sprung by, and that play's
-     post. Two rounds reach each of them. */
+export function useFill({ of, tab, own, seeking, older, onOlder, scope }: {
+  readonly of: object | undefined;
+  /** The tab shown: a character's, or null for All. */
+  readonly tab: Id | null;
+  /** The tab's own lines on the pages read. */
+  readonly own: number;
+  readonly seeking: boolean;
+  readonly older: 'idle' | 'loading' | 'failed';
+  /** Reads the next page, answering false where it started no read; absent when nothing older is left. */
+  readonly onOlder: (() => unknown) | undefined;
+  /** An element of the page, to know a page on its way out. */
+  readonly scope: RefObject<Element | null>;
+}): void {
+  const opening = useRef({ of, tab, reads: 0, failed: false });
+  useEffect(() => {
+    if (opening.current.of !== of || opening.current.tab !== tab) opening.current = { of, tab, reads: 0, failed: false };
+    /* A read that failed while the tab was open, whoever started it, ends this opening's filling; the button is there. A failure from before the tab was opened does not hold it: the render that opens it takes the line above. */
+    else if (older === 'failed') opening.current.failed = true;
+    const now = opening.current;
+    if (!onOlder || !(seeking || (tab !== null && own < OWN_LINES)) || older === 'loading') return;
+    if (now.reads >= FILL_READS || now.failed || isLeaving(scope.current)) return;
+    /* Counted only where a read started: React's StrictMode runs this twice, and one read is out at a time. */
+    if (onOlder() !== false) now.reads += 1;
+  });
+}
+
+/** The most ids one read of names asks for, as the adapter keeps its reads by id short. */
+const CHUNK = 100;
+
+/**
+ * What an older page's lines name that the server's page leaves out: the spring that locked a caster out, the Gimmick a cut names and the
+ * open that landed a gift, with what those lead to (`actsFollowed`), and the characters of the Acts read here and of a face-down card's
+ * conditions. Nothing is asked where the page and what is held name them all. An Act decides whether a line shows, so its failure fails the page; a name only decorates one.
+ */
+async function readNamed(api: KayfaApi, page: LogPage, held: ReadonlyMap<Id, Act>, names: ReadonlyMap<Id, string>, mine: readonly MyCharacter[]): Promise<LogPage> {
+  const found = new Map<Id, Act>();
+  const has = (id: Id) => held.has(id) || found.has(id) || page.acts.some((a) => a.id === id);
+  let from: readonly Act[] = page.acts;
+  /* Two rounds reach each of them, as `actsFollowed` says. */
   for (let round = 0; round < 2; round++) {
-    const followed = actsFollowed(acts);
-    if (followed.length === 0) break;
-    for (const a of await api.actsById(followed)) acts.set(a.id, a);
+    const ids = actsFollowed(new Map(from.map((a) => [a.id, a]))).filter((id) => !has(id));
+    if (ids.length === 0) break;
+    from = await api.actsById(ids);
+    for (const a of from) found.set(a.id, a);
   }
-  /* What cut a Gimmick the page shows: its Act is named by no row of this page when the row that names it (a play on the player's post) is on another. Only the plays of this page's own cards, and those its cuts name, are asked (`own` holds the pages read before), once. It decides a fact, so its failure fails the page as `actsById`'s does. */
-  const held = new Set(playsCutAsked(own.log, own.acts.values()));
-  const gimmicks = playsCutAsked(log, acts.values()).filter((p) => !held.has(p));
-  if (gimmicks.length > 0) for (const a of await api.actsCutting(gimmicks)) acts.set(a.id, a);
-  const names = new Map(own.names);
-  const staff = new Set(own.staff ?? []);
-  /* A play beyond a post carries its target's name (play_card, 0056); one written without reads it as it stands, so only those are asked
-     for: their characters' names, threads' titles and boards' names, in one pass over the card Acts. */
-  const unnamed: { character: Id[]; thread: Id[]; board: Id[] } = { character: [], thread: [], board: [] };
-  for (const a of acts.values()) {
-    const reach = a.payload.reach;
-    if (a.kind !== 'card' || typeof a.payload.targetName === 'string' || (reach !== 'character' && reach !== 'thread' && reach !== 'board')) continue;
-    const target = a.payload[reach];
-    if (typeof target === 'string') unnamed[reach].push(target);
-  }
-  /* A face-down card's Who names characters its setter's own line says by name (castWaits), though none of them is on the page. */
-  const whoNamed = log.cards.flatMap((c) => c.who ?? []);
-  /* A draw's drawer and a wash's washer are named by the lines about them, though none of their Acts is read (a draw's strokes stay out of the page). */
-  const drawn = [...(log.draws ?? []), ...(log.wallsDrawn ?? [])].map((r) => r.character);
-  const others = [...new Set([...acts.values()].map((a) => a.character).concat(unnamed.character, whoNamed, drawn).filter((c): c is Id => c !== null && !ids.includes(c) && !names.has(c)))];
-  for (const part of await Promise.all(inChunks(others).map((chunk) => orElse(api.characters(chunk), [])))) for (const c of part) { names.set(c.id, c.name); if (c.staff !== undefined) staff.add(c.id); }
-  const titles = new Map(own.titles);
-  const threads = [...new Set(own.turns.map((t) => acts.get(t.act)?.thread).concat(unnamed.thread).filter((t): t is Id => t !== undefined && !titles.has(t)))];
-  for (const t of await Promise.all(threads.map((id) => orElse(api.thread(id), null)))) if (t) titles.set(t.id, t.title);
-  const boards = [...new Set(unnamed.board)].filter((b) => !titles.has(b));
-  for (const b of await Promise.all(boards.map((id) => orElse(api.board(id), null)))) if (b) titles.set(b.id, b.name);
-  const states = new Map(own.states);
-  for (const [play, s] of Object.entries(saved as Readonly<Record<Id, EffectState>>)) states.set(play, s.state);
-  return { ...own, log, acts, names, staff, titles, states };
+  const acts = [...page.acts, ...found.values()];
+  const known = new Set([...names.keys(), ...page.people.map((c) => c.id), ...mine.map((c) => c.id)]);
+  const unnamed = [...new Set([...acts.map((a) => a.character), ...page.log.cards.flatMap((c) => c.who ?? [])])].filter((id): id is Id => id !== null && !known.has(id));
+  const people = await Promise.all(Array.from({ length: Math.ceil(unnamed.length / CHUNK) }, (_, i) => orElse(api.characters(unnamed.slice(i * CHUNK, (i + 1) * CHUNK)), [])));
+  return { ...page, acts, people: [...page.people, ...people.flat()] };
 }
 
 /** The fixed pieces of the log's data: what the route's document read and the player's own rows. */
@@ -135,6 +110,7 @@ export function logDataOf(doc: LogDoc, mine: readonly MyCharacter[], nextSettlem
     ...(doc.conduct ? { conduct: doc.conduct.rows, conductAuthors: new Set(doc.conduct.authors) } : {}),
     ...(page.gives === undefined ? {} : { gives: new Map(page.gives.map((g) => [g.box, g] as const)) }),
     ...(page.heldSince === undefined ? {} : { heldSince: new Map(page.heldSince.map((h) => [h.character, h.at] as const)) }),
+    ...(page.newestSettlement ? { newestSettlement: page.newestSettlement } : {}),
   };
 }
 
@@ -196,17 +172,42 @@ export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[],
   useBoxOpens(api, doc, boxes,
     (forDoc, opens) => setHeld((now) => (now.doc !== forDoc ? now : { ...now, acts: new Map([...now.acts, ...opens.map((a) => [a.id, a] as const)]) })));
 
+  /* The document whose older page is out: one read at a time, over presses and the tab's filling, and before any render says so. */
+  const out = useRef<LogDoc | null>(null);
+  /** Reads the next page and joins it to those read, answering false where it started no read. */
   const older = useCallback(() => {
-    if (current.older === 'loading' || current.log.before === null) return;
-    setHeld({ ...current, older: 'loading' });
+    const before = current.log.before;
+    if (out.current === doc || before === null) return false;
+    out.current = doc;
+    setHeld((now) => ({ ...now, older: 'loading' }));
+    const landed = (then: (now: Held) => Held) => {
+      if (out.current === doc) out.current = null;
+      setHeld((now) => (now.doc === doc ? then(now) : now));
+    };
     /* The read is the router's to count (the meter), and the button is busy while it is out. */
-    track(api.log(current.log.before).then((page) => around(api, mergeLogs(current.log, page), data))).then(
-      (next) => setHeld((now) => (now.doc === doc ? { ...now, log: next.log, acts: next.acts, names: next.names, staff: next.staff ?? new Set<Id>(), titles: next.titles, states: next.states, older: 'idle' } : now)),
-      () => setHeld((now) => (now.doc === doc ? { ...now, older: 'failed' } : now)),
+    track(readLogWhole(api, api.logPage(before), { log: current.log, acts: current.acts.values() }).then((page) => readNamed(api, page, current.acts, current.names, mine))).then(
+      (page) => landed((now) => joined(now, page, mine)),
+      () => landed((now) => ({ ...now, older: 'failed' })),
     );
-  }, [api, doc, current, data, track]);
+    return true;
+  }, [api, doc, current, mine, track]);
 
   return { data, older, olderState: current.older };
+}
+
+/** An older page joined to what is held: its rows, and the Acts, names, titles, states and boxes they name, read from it as the document's are. */
+function joined(now: Held, page: LogPage, mine: readonly MyCharacter[]): Held {
+  const d = logDataOf({ page, estimate: null }, mine, null, null);
+  return {
+    ...now,
+    log: mergeLogs(now.log, page.gives === undefined ? page.log : { ...page.log, gives: page.gives }),
+    acts: new Map([...now.acts, ...d.acts]),
+    names: new Map([...now.names, ...d.names]),
+    staff: new Set([...now.staff, ...(d.staff ?? [])]),
+    titles: new Map([...now.titles, ...d.titles]),
+    states: new Map([...now.states, ...d.states]),
+    older: 'idle',
+  };
 }
 
 function heldOf(doc: LogDoc, mine: readonly MyCharacter[], nextSettlement: string | null): Held {

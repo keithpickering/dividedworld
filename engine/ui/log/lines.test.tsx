@@ -4,11 +4,12 @@
  * the class the window scored, and two pages of one settlement merged.
  */
 import { describe, expect, test } from 'vitest';
-import type { Act, CardEnded, Log, LogBan, LogDuel, LogSettlement, MyCharacter, TurnAnnounced, WalletEvent } from '../data/api.ts';
+import type { Act, CardEnded, Log, LogBan, LogDuel, LogSettlement, MyCharacter, TurnAnnounced, WalletEvent, LogPage } from '../data/api.ts';
 import { createFake } from '../data/fake.ts';
 import { testCutter, testInstance } from '../test-world.tsx';
 import { actsFollowed, actsNamed, endingSentence, lockoutEnd, actLink, logRows, rankChanges, scoredAs, turnsTaken, type LogData, type LogRow, type Words } from './lines.ts';
-import { around, mergeLogs } from './useLog.ts';
+import { mergeLogs } from './useLog.ts';
+import { readLogWhole } from '../glass-docs.ts';
 import type { KayfaApi } from '../data/api.ts';
 import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS, type PronounSet } from '../../rules/pronouns.ts';
 
@@ -199,24 +200,6 @@ describe('cards set face down, traps and catches', () => {
       const [row] = logRows(data({ log, mine, acts: new Map([...posts, spring, struck].map((a) => [a.id, a])), names }), w, 600, null);
       expect(text(row!)).toContain('quoted it, and landed'.replace('quoted it', 'quoted “the punchline that goes on and on and on…” saying “nice try”'));
     });
-  });
-
-  /* The setter's line names every Who in full, so useLog reads the names of the characters a face-down card's Who names, not only those on the page. */
-  test('the set line names a Who character that is neither the setter\'s nor on the page, once useLog has read around the log', async () => {
-    const set = act('set1', 'set', 'p', { targetActId: 'post3' });
-    const log = { ...empty, cards: [{ card: 'whoops', kind: 'played' as const, act: 'set1', price: 0, at, springs: true, who: ['g1', 'g2'], whoExcept: false }] };
-    const asked: string[][] = [];
-    const api = {
-      actsById: async () => [], actsCutting: async () => [],
-      effectStates: async () => ({}),
-      characters: async (ids: readonly string[]) => { asked.push([...ids]); return ids.map((id) => ({ id, name: id === 'g1' ? 'Gloomba' : 'Gizmo' })); },
-      thread: async () => null,
-      board: async () => null,
-    } as unknown as KayfaApi;
-    const own = data({ log, mine, acts: new Map([...posts, set].map((a) => [a.id, a])), names: new Map() });
-    const read = await around(api, log, own);
-    expect(asked.flat()).toEqual(expect.arrayContaining(['g1', 'g2']));
-    expect(text(logRows(read, w, 600, null)[0]!)).toBe('Whoops! set face down on your post #3. It waits to spring when Gloomba or Gizmo quotes it, and ends by itself if none comes.');
   });
 
   /* A spring's `for` is the quoting character's id (public as the quote's author, kept as a fallback for the Lens alone); no line, alert or toast prints it. */
@@ -1673,17 +1656,6 @@ describe('the log of a surface', () => {
     const [lost] = logRows(data({ log: { ...empty, draws: [draw()] }, mine: [pipewrench], acts: new Map(), names: new Map() }), wallWords, 600, null);
     expect(text(lost!)).toBe('You drew on a post (6% of the surface).');
   });
-  test('useLog reads the names of a drawer and a washer the page did not carry, so the lines name them', async () => {
-    const log = { ...empty, wallsDrawn: [draw({ act: 'd2', play: 'k3', post: 'post3', character: 'g', mine: 'p', cells: 600 })], draws: [draw({ act: 'w3', kind: 'cut', character: 'x', mine: 'p', cells: 300 })] };
-    const asked: string[][] = [];
-    const api = {
-      actsById: async () => [], actsCutting: async () => [], effectStates: async () => ({}), thread: async () => null, board: async () => null,
-      characters: async (ids: readonly string[]) => { asked.push([...ids]); return ids.map((id) => ({ id, name: id === 'g' ? 'Gloomba' : 'Xavier' })); },
-    } as unknown as KayfaApi;
-    const read = await around(api, log, data({ log, mine: [pipewrench], acts, names: new Map() }));
-    expect(asked.flat().sort()).toEqual(['g', 's', 'x']);
-    expect(logRows(read, wallWords, 600, null).map(text).sort()).toEqual(['Gloomba tagged your post #3 (6% of the wall).', 'Xavier washed your tag on their post #4.']);
-  });
   test('actsNamed names each row\'s play and post, never its own Act, whose strokes the page would carry', () => {
     const ids = actsNamed({ ...empty, draws: [draw()], wallsDrawn: [draw({ act: 'w1', kind: 'wash', play: 'k3', post: 'post3' })] }, null, []);
     expect(ids).toEqual(expect.arrayContaining(['k4', 'post4', 'k3', 'post3']));
@@ -2350,47 +2322,38 @@ describe('a cutting card in the Gimmick\'s player\'s and the cutter\'s logs', ()
     });
   });
 
-  test('around reads the cutting Acts of the page\'s own plays, once, and the row says it ended at the cut', async () => {
+  const olderPage = (log: LogData['log'], acts: readonly Act[] = []) => Promise.resolve({ log, acts } as unknown as LogPage);
+
+  test('a page is read with the cutting Acts of its own plays, once, and the row says it ended at the cut', async () => {
     const asked: (readonly string[])[] = [];
-    const api = {
-      actsById: async () => [], effectStates: async () => ({}), characters: async () => [], thread: async () => null, board: async () => null,
-      actsCutting: async (plays: readonly string[]) => { asked.push(plays); return [cutter]; },
-    } as unknown as KayfaApi;
+    const api = { actsById: async () => [], actsCutting: async (plays: readonly string[]) => { asked.push(plays); return [cutter]; } } as unknown as KayfaApi;
     const log = { ...empty, cards: [{ card: 'gm', kind: 'played' as const, act: 'g1', price: 0, at: gimmickAt }] };
-    const own = data({ log: empty, mine: [char('p', 'Pipewrench', 'heel')], acts: new Map([post, gimmick('2026-10-31T10:00:00.000Z')].map((a) => [a.id, a])) });
-    const read = await around(api, log, own);
+    const read = await readLogWhole(api, olderPage(log, [post, gimmick('2026-10-31T10:00:00.000Z')]), { log: empty, acts: [] });
     expect(asked).toEqual([['g1']]);
-    const ended = row(logRows(read, w, 600, null), 'gimmickEnded');
+    const ended = row(logRows(data({ log: read.log, mine: [char('p', 'Pipewrench', 'heel')], acts: new Map(read.acts.map((a) => [a.id, a])) }), w, 600, null), 'gimmickEnded');
     expect([ended.at, text(ended)]).toEqual([cutAt, 'Some Card on your post #3. A Cutter ended it early.']);
   });
 
   test('a later page asks for the cutting Acts of its own plays only, and a failed read fails the page', async () => {
     const asked: (readonly string[])[] = [];
     let fail = false;
-    const api = {
-      actsById: async () => [], effectStates: async () => ({}), characters: async () => [], thread: async () => null, board: async () => null,
-      actsCutting: async (plays: readonly string[]) => { asked.push(plays); if (fail) throw new Error('down'); return []; },
-    } as unknown as KayfaApi;
+    const api = { actsById: async () => [], actsCutting: async (plays: readonly string[]) => { asked.push(plays); if (fail) throw new Error('down'); return []; } } as unknown as KayfaApi;
     const played = (act: string) => ({ card: 'gm', kind: 'played' as const, act, price: 0, at: gimmickAt });
     const held = { ...empty, cards: [played('g1')] };
-    const own = data({ log: held, mine: [char('p', 'Pipewrench', 'heel')], acts: new Map([post, gimmick('2026-10-31T10:00:00.000Z')].map((a) => [a.id, a])) });
-    await around(api, { ...empty, cards: [played('g1'), played('g2')] }, own);
+    const own = { log: held, acts: [post, gimmick('2026-10-31T10:00:00.000Z')] };
+    await readLogWhole(api, olderPage({ ...empty, cards: [played('g1'), played('g2')] }), own);
     expect(asked).toEqual([['g2']]);
-    await around(api, held, own);
+    await readLogWhole(api, olderPage(held), own);
     expect(asked).toEqual([['g2']]);
     fail = true;
-    await expect(around(api, { ...empty, cards: [played('g1'), played('g3')] }, own)).rejects.toThrow('down');
+    await expect(readLogWhole(api, olderPage({ ...empty, cards: [played('g1'), played('g3')] }), own)).rejects.toThrow('down');
   });
 
   test('a later page asks for the play a cut it reads names, so an ended cutter\'s row knows whether another still holds it', async () => {
     const asked: (readonly string[])[] = [];
     const reversed = act('c9', 'card', 'r', { targetActId: 'post3', createdAt: '2026-10-28T09:30:00.000Z', payload: { card: 'bk', cut: { play: 'g9', card: 'gm' } } });
-    const api = {
-      actsById: async (ids: readonly string[]) => (ids.includes('c9') ? [reversed] : []), effectStates: async () => ({}), characters: async () => [], thread: async () => null, board: async () => null,
-      actsCutting: async (plays: readonly string[]) => { asked.push(plays); return []; },
-    } as unknown as KayfaApi;
-    const ended = [{ cardEnd: 'e-c9', play: 'c9', card: 'bk', at: '2026-10-29T10:00:00.000Z', side: 'onMine' as const, reach: 'post' as const, targetName: null, postAuthorName: 'Pipewrench', casterName: 'Quill', character: 'p' }];
-    await around(api, { ...empty, ended }, data({ mine: [char('p', 'Pipewrench', 'heel')] }));
+    const api = { actsById: async () => [], actsCutting: async (plays: readonly string[]) => { asked.push(plays); return []; } } as unknown as KayfaApi;
+    await readLogWhole(api, olderPage(empty, [reversed]), { log: empty, acts: [] });
     expect(asked).toEqual([['g9']]);
   });
 
@@ -2961,4 +2924,12 @@ describe('a duel in the log', () => {
     expect(said(on)).toContain(ADMIN);
     expect(said(on)).not.toContain('Whichever earns less');
   });
+});
+
+test('mergeLogs keeps every crowd row of a settlement, one for each Act, and puts a settlement only the older page holds after the newer\'s', () => {
+  const crowd = (act: string) => ({ settlement: 3, act, most: 10, startsAt: '2026-10-01T00:00:00Z', endsAt: '2026-10-02T00:00:00Z' });
+  const settlement = (id: number) => ({ id, startsAt: '2026-10-01T00:00:00Z', endsAt: '2026-10-02T00:00:00Z', sharesKept: true, lines: [] });
+  const merged = mergeLogs({ ...empty, settlements: [settlement(3)], crowd: [crowd('a'), crowd('b')] }, { ...empty, settlements: [settlement(2)], crowd: [crowd('b'), crowd('c')] });
+  expect(merged.crowd?.map((c) => c.act)).toEqual(['a', 'b', 'c']);
+  expect(merged.settlements.map((s) => s.id)).toEqual([3, 2]);
 });

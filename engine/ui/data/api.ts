@@ -3285,6 +3285,8 @@ export interface LogPage {
   readonly gives?: readonly LogGive[];
   /** Since when the caller has held each character of theirs that was ever away (`log_page`'s `heldSince`); one held from the beginning is not named. Absent from a payload older than the field; read it as none. */
   readonly heldSince?: readonly { readonly character: Id; readonly at: string }[];
+  /** The newest settlement that holds a line of the player's, whatever page was asked for: its end, and the cursor a page holding it is read from. Null where none does. */
+  readonly newestSettlement?: { readonly endsAt: string; readonly from: string } | null;
 }
 
 export interface KayfaApi {

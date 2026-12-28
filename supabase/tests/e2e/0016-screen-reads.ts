@@ -24,11 +24,11 @@ import { ALLOWED_READS, ALLOWED_RPCS, SCREEN_HELPERS } from '../../../tools/chec
 
 export type { Query };
 
-/** Screen functions built ahead of their grant: 0690's paged read of the log, which Task 3 of docs/plans/2026-12-27-log-page-reads-plan.md grants. That task's change deletes the entry. */
-const UNGRANTED = ['log_page(timestamp with time zone,integer)'];
+/** Screen functions built ahead of their grant, as `regprocedure` writes them: none now. A plan that builds one before its grant names it here, and the change that grants it deletes the entry. */
+const UNGRANTED: string[] = [];
 
 /** One line per fault, `function: predicate`, over every screen function visible to the session `db` runs in. */
-export async function screenFaults(db: Query): Promise<string[]> {
+export async function screenFaults(db: Query, ungranted: readonly string[] = UNGRANTED): Promise<string[]> {
   const out = db(`
     with screens as (
       select p.oid, p.proname, p.prosqlbody, p.prosecdef, p.provolatile
@@ -52,9 +52,9 @@ export async function screenFaults(db: Query): Promise<string[]> {
       union all select s.proname, 'it depends on function ' || f.proname || ', which is volatile and may write'
         from deps d join screens s on s.oid = d.screen join pg_proc f on d.kind = 'pg_proc' and f.oid = d.refobjid
         where f.pronamespace = 'public'::regnamespace and f.oid <> s.oid and f.provolatile = 'v'
-      union all select proname, 'authenticated cannot execute it' from screens where not has_function_privilege('authenticated', oid, 'execute') and oid::regprocedure::text <> all (${lit(UNGRANTED)})
-      union all select proname, 'it is granted, and still listed in UNGRANTED' from screens where has_function_privilege('authenticated', oid, 'execute') and oid::regprocedure::text = any (${lit(UNGRANTED)})
-      union all select u, 'it is listed in UNGRANTED and is no screen function' from unnest(${lit(UNGRANTED)}) u where not exists (select 1 from screens where oid::regprocedure::text = u)
+      union all select proname, 'authenticated cannot execute it' from screens where not has_function_privilege('authenticated', oid, 'execute') and oid::regprocedure::text <> all (${lit(ungranted)})
+      union all select proname, 'it is granted, and still listed in UNGRANTED' from screens where has_function_privilege('authenticated', oid, 'execute') and oid::regprocedure::text = any (${lit(ungranted)})
+      union all select u, 'it is listed in UNGRANTED and is no screen function' from unnest(${lit(ungranted)}) u where not exists (select 1 from screens where oid::regprocedure::text = u)
       union all select proname, 'anon can execute it' from screens where has_function_privilege('anon', oid, 'execute')
     )
     select proname || ': ' || why from faults order by 1;`);
@@ -67,7 +67,10 @@ const real: Query = (text) => sql(text);
 /** A transaction that creates the poison, asks the question and rolls back, in one session, so nothing is left behind. */
 const inPoison = (create: string): Query => (text) => sql(`begin;\n${create}\n${text}\nrollback;`);
 
-const poisons: { name: string; create: string; why: RegExp }[] = [
+/** The list the two UNGRANTED poisons hand the guard, so that the mechanism is still driven red while the list itself is empty. */
+const LISTED = ['log_page(timestamp with time zone,integer)'];
+
+const poisons: { name: string; create: string; why: RegExp; ungranted?: string[] }[] = [
   { name: 'reads a private table', why: /poison_page: it depends on relation public\.characters/,
     create: `create function public.poison_page() returns jsonb language sql stable begin atomic select to_jsonb(count(*)) from public.characters; end;
       grant execute on function public.poison_page() to authenticated; revoke execute on function public.poison_page() from public, anon;` },
@@ -81,9 +84,9 @@ const poisons: { name: string; create: string; why: RegExp }[] = [
   { name: 'is not granted to a player', why: /pound_page: authenticated cannot execute it/,
     create: `revoke execute on function public.pound_page(timestamptz, uuid) from authenticated;` },
   { name: 'is granted while it is listed as ungranted', why: /log_page: it is granted, and still listed in UNGRANTED/,
-    create: `grant execute on function public.log_page(timestamptz, integer) to authenticated;` },
+    create: `grant execute on function public.log_page(timestamptz, integer) to authenticated;`, ungranted: LISTED },
   { name: 'is listed as ungranted and gone', why: /log_page\(timestamp with time zone,integer\): it is listed in UNGRANTED and is no screen function/,
-    create: `drop function public.log_page(timestamptz, integer);` },
+    create: `drop function public.log_page(timestamptz, integer);`, ungranted: LISTED },
   { name: 'is granted to anon', why: /poison_page: anon can execute it/,
     create: `create function public.poison_page() returns jsonb language sql stable begin atomic select to_jsonb(1); end;
       grant execute on function public.poison_page() to authenticated, anon;` },
@@ -104,7 +107,7 @@ test('the guard reads the search functions as screens, and they write nothing', 
 
 for (const p of poisons) {
   test(`the guard answers a fault for a screen function that ${p.name}`, async () => {
-    const faults = await screenFaults(inPoison(p.create));
+    const faults = await screenFaults(inPoison(p.create), p.ungranted);
     assert.ok(faults.some((f) => p.why.test(f)), `no fault matching ${p.why} among: ${JSON.stringify(faults)}`);
     assert.deepEqual(await screenFaults(real), [], 'the poison was rolled back');
   });
