@@ -498,6 +498,7 @@ export interface ChatterInput extends DiaryRead {
   /** The office the persona holds now: its prompt is set in that office's frame. */
   readonly office: PostingOffice;
   readonly offices: SystemContent['offices'];
+  readonly realWorld?: readonly string[];
   /** The persona's own pronouns: its file's, else `Settings.pronouns`, else the engine's it-set. Told to it after its persona. */
   readonly pronouns: PronounSet;
   readonly career: Career;
