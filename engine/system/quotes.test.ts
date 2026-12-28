@@ -414,7 +414,7 @@ test('the cost stays small on long posts of hostile shapes and an answer full of
   const markers = [...shapes.map((s, i) => `[quote #${i + 1}]${s.slice(0, 40)}[/quote]`), '[quote]ab ab[/quote]', '[quote]Ab, ab[/quote]', '[quote]nothing[/quote]', '[quote [', '[/quote [', '[quote #1]', '[[[['];
   let words = `[quote #3]${'ab ab '.repeat(300)}[/quote]`;
   for (let i = 0; words.length < 6000; i++) words += `${markers[i % markers.length]} ok `;
-  for (const answerWords of [words, '[quote '.repeat(900), '[quote #1]'.repeat(600), `[quote ${'a'.repeat(6000)}`, `[quote #1]${'z\n'.repeat(3000)}[/quote]`, `[quote]${'[b]\n'.repeat(1500)}[/quote]`]) {
+  for (const answerWords of [words, '[quote '.repeat(900), '[quote #1]'.repeat(600), `[quote ${'a'.repeat(6000)}`, `[quote #1]${'z\n'.repeat(3000)}[/quote]`, `[quote]${'[b]\n'.repeat(1500)}[/quote]`, `[quote=${' '.repeat(4000)}more`, `[quote:${' '.repeat(4000)}more`, `[quote=${' '.repeat(78)}x`.repeat(70)]) {
     const started = performance.now();
     place(answerWords, posts);
     const ms = performance.now() - started;

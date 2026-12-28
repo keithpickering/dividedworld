@@ -41,9 +41,11 @@ interface Token {
 }
 
 function opener(words: string, from: number, at: number): Token {
-  const full = OPENER_REST.exec(words.slice(at, at + 81));
+  // A window for both: over a long run of blanks HEAD tries every way to share them out.
+  const rest = words.slice(at, at + 81);
+  const full = OPENER_REST.exec(rest);
   if (full === null) {
-    const head = HEAD.exec(words.slice(at))![0];
+    const head = HEAD.exec(rest)![0];
     const digits = /\d+/.exec(head);
     return { from, to: at + head.length, close: false, seq: digits === null ? null : Number(digits[0]), spare: '' };
   }
