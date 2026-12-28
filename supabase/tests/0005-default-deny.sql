@@ -394,6 +394,17 @@ begin
   end if;
 end $$;
 
+-- The log's read by pages and its two helpers (0690) are granted to nobody: the plan's Task 3 is what gives a player log_page.
+do $$
+declare f text; r text;
+begin
+  foreach f in array array['log_page(timestamp with time zone,integer)', 'log_keys(timestamp with time zone,integer)', 'log_reached(uuid[])'] loop
+    foreach r in array array['anon', 'authenticated', 'service_role'] loop
+      if has_function_privilege(r, f, 'execute') then raise exception '% can call % before it is granted', r, f; end if;
+    end loop;
+  end loop;
+end $$;
+
 -- How many effects a post draws (0411) is the service role's alone: the chatter function reads it to offer no drawing cast on a full post. The helpers under it are no role's.
 do $$
 begin
