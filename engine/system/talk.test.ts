@@ -238,6 +238,7 @@ test('an id nobody can name falls to a plain stand-in, and one in a why is taken
   assert.equal(lines.length, 5);
   assert.match(lines[4]!, / to a board an earlier beat made\. Why/);
   for (const line of lines) assert.doesNotMatch(line, UUID_ANYWHERE, line);
+  assert.match(lines[2]!, /Move a thread to a board\. Why/);
   assert.ok(lines[3]!.endsWith('Why: For now.'), lines[3]);
 });
 
