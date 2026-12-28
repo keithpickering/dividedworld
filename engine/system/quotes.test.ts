@@ -63,6 +63,10 @@ test('an unclosed opener keeps the words written in its attribute, and only thos
   for (const open of ['[quote #12]', '[quote post #12]', '[quote=Some Name]', '[quote=#12]', '[quote Spritey]']) assert.equal(place(`Yes ${open} no`, ALPHA).said, 'Yes no', open);
 });
 
+test('a marker inside an unclosed opener\'s attribute goes, and the words around it stay', () => {
+  for (const inner of ['[quote=Bob]', `[quote=${act(12)}]`, '[ Quote #12 ]']) assert.equal(place(`[quote he said ${inner} loudly] ok`, ALPHA).body, 'he said loudly ok', inner);
+});
+
 test('a missing closer before a later quote keeps the answer and quotes the later one', () => {
   const r = place('[quote #12]Alpha bravo\nMy answer.\n[quote #13]echo foxtrot[/quote] more', ALPHA);
   assert.equal(r.body, `Alpha bravo\nMy answer.\n\n${quote(13, 'echo foxtrot')}\nmore`);

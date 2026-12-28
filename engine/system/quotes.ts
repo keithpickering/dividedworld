@@ -26,6 +26,8 @@ const MARKER = /\[[^\S\n]*(\/[^\S\n]*)?quote(?!\p{L})/giu;
 const CLOSER_REST = /^(?:=[^[\]\n]*|[^\S\n]*(?:post[^\S\n]*)?#?\d*[^\S\n]*)\]/i;
 /** The rest of an opener, read from a window of 81 characters: its attribute, which may hold one `[…]`, and its bracket. */
 const OPENER_REST = /^([^[\]\n]*(?:\[(?!\/)[^[\]\n]*\][^[\]\n]*)?)\]/;
+/** A marker inside an opener's own brackets, and the space before it: no part of the words written there. */
+const NESTED = /\s*\[[^\S\n]*quote(?!\p{L})[^[\]]*\]/giu;
 /** An opener's number where it stands at the start: all of an opener with no bracket. */
 const HEAD = /^[^\S\n]*[=:]?(?:[^\S\n]*(?:post(?!\p{L}))?[^\S\n]*#?[^\S\n]*\d+)?/iu;
 /** An attribute that is a post's number and nothing else, brackets and quotation marks aside. */
@@ -53,7 +55,7 @@ function opener(words: string, from: number, at: number): Token {
   const attribute = full[1]!;
   const number = NUMBER.exec(attribute.replace(/[[\]"'“”‘’]/g, ''));
   const spoken = number === null && !/^\s*=/.test(attribute) && /\S\s+\S/.test(attribute);
-  const spare = spoken ? attribute.slice(HEAD.exec(attribute)![0].length).replace(/^[\s:,=–—-]+/, '') : '';
+  const spare = spoken ? attribute.slice(HEAD.exec(attribute)![0].length).replace(NESTED, '').replace(/^[\s:,=–—-]+/, '') : '';
   return { from, to: at + full[0].length, close: false, seq: number === null ? null : Number(number[1]), spare };
 }
 

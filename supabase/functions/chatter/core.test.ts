@@ -3323,6 +3323,18 @@ test('a passage two posts hold is given to neither when another quote goes stale
   assert.equal(d.state.turns[0]!.body, `[quote=${R1}]I like ham[/quote]\nOk.\n\nNo.\n\nBye.`);
 });
 
+test('words left inside a marker are kept where the quoted post goes stale', async () => {
+  const d = quoteTurn({ reread: { [R1]: { body: 'I take it all back.' } } });
+  await run(d, quoting(`Right.\n[quote #3]${SAID}\nMy point.[/quote]`));
+  assert.equal(d.state.turns[0]!.body, 'Right.\n\nMy point.');
+});
+
+test('the second read has no ceiling: a quoted post edited to be very long keeps its quote', async () => {
+  const d = quoteTurn({ reread: { [R1]: { body: `${SAID} ${'And ham. '.repeat(20_000)}` } } });
+  await run(d, quoting(TURN_QUOTE));
+  assert.equal(d.state.turns[0]!.body, `[quote=${R1}]Pineapple on pizza is correct[/quote]\nIt is not.`);
+});
+
 test('a stale quote is never moved to a post that was not read again', async () => {
   const d = threeSay(['Nothing here.', 'Gone soon words, I say too.', 'Gone soon words.']);
   await run(d, quoting('[quote #5]Gone soon words[/quote]\nBye.'));

@@ -88,8 +88,8 @@ begin
       end if;
       left_ := head || tail;
     end loop;
-    -- Words of its own: anything but tags and blanks.
-    exit when bare or regexp_replace(left_, '\[/?[a-zA-Z*]+(=[^\[\]]*)?\]', '', 'g') ~ '\S';
+    -- Words of its own: anything but tags and blanks. An [hr] draws a line, so it is not blank.
+    exit when bare or regexp_replace(left_, '\[(?!hr\])/?[a-z*]+(=[^\[\]]*)?\]', '', 'gi') ~ '\S';
     bare := true;
   end loop;
   return left_;

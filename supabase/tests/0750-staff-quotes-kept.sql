@@ -1,5 +1,5 @@
 -- Staff quote (supabase/migrations/0750_staff_quotes_kept.sql; docs/plans/2026-12-28-staff-quotes-plan.md, Task 6), beside the acceptance file: without_unquotable held to acts_quote_guard, its words kept whatever it takes, the time a
--- staff quote is judged at (#2759), that staff quoting staff ends, and what a staff turn whose words quote does. Its races are in e2e/0059-staff-quotes-races.ts.
+-- staff quote is judged at (#2759), that staff quoting staff ends, and what a staff turn whose words quote does. Its races are in e2e/0060-staff-quotes-races.ts.
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
 begin if ok is not true then raise exception '%', what; end if; end $$;
@@ -84,6 +84,8 @@ begin
     ('one' || E'\n\n' || '[quote={S}]x[/quote]' || E'\n\n' || 'two', 'one' || E'\n\n' || 'two'),
     ('one' || E'\n\n' || '[quote={S}]x[/quote]' || E'\n\n', 'one'),
     ('one [quote={S}]x[/quote] two', 'one  two'),
+    -- A line drawn is the post's own, though it has no word: the stopped words do not stay for it.
+    ('[quote={S}]x[/quote]' || E'\n' || '[HR]', '[HR]'),
     -- Never closed, or closed by an outer tag's closer: the tag goes and the words stay.
     ('mine [quote={S}]and more', 'mine and more'),
     ('[b][quote={S}]x[/b] y', '[b]x[/b] y'),

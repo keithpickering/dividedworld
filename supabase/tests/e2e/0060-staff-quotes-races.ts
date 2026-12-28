@@ -24,18 +24,18 @@ function open(): Session {
 /** psql's errors come on their own pipe, which can lag the echo that `done` waits for. */
 const errorsIn = () => new Promise((r) => setTimeout(r, 200));
 
-sql(`insert into card_kinds (key, name, alignment, rarity, play, trap, reaches, lasts, gimmick) values ('e59nq${tag}', 'E59 Last Word ${tag}', 'salty', 'uncommon', 'use', null, '{post}', interval '7 days', '{"kind": "noQuote"}')`);
+sql(`insert into card_kinds (key, name, alignment, rarity, play, trap, reaches, lasts, gimmick) values ('e60nq${tag}', 'E60 Last Word ${tag}', 'salty', 'uncommon', 'use', null, '{post}', interval '7 days', '{"kind": "noQuote"}')`);
 
 /** A staff persona, a thread it answers in, another thread with a player's post for it to quote, and that player's No quote card in hand. */
 function scene(label: string) {
-  const name = `e59-${tag}-${label}-${++made}`;
-  const bot = sql(`insert into characters (name, staff, staff_kind, debuted_at) values ('E59 Bot ${tag} ${label}', '${name}', 'persona', now()) returning id`);
+  const name = `e60-${tag}-${label}-${++made}`;
+  const bot = sql(`insert into characters (name, staff, staff_kind, debuted_at) values ('E60 Bot ${tag} ${label}', '${name}', 'persona', now()) returning id`);
   const account = sql(`select tests.account('${name}')`);
   const character = sql(`select tests.character('${account}', '${name}')`);
-  const here = sql(`select tests.thread('E59 ${tag} ${label} here')`), there = sql(`select tests.thread('E59 ${tag} ${label} there')`);
+  const here = sql(`select tests.thread('E60 ${tag} ${label} here')`), there = sql(`select tests.thread('E60 ${tag} ${label} there')`);
   const post = sql(`select tests.post('${character}', '${there}', 'Words to stop.', now() - interval '1 hour')`);
-  sql(`insert into card_ledger (account, card, kind, price) values ('${account}', 'e59nq${tag}', 'bought', 0)`);
-  const cast = `select play_card('${account}', 'e59nq${tag}', '${character}', '${post}', '{}', 0, '')`;
+  sql(`insert into card_ledger (account, card, kind, price) values ('${account}', 'e60nq${tag}', 'bought', 0)`);
+  const cast = `select play_card('${account}', 'e60nq${tag}', '${character}', '${post}', '{}', 0, '')`;
   const write = (mark: string) => `select /* ${mark} */ write_staff_act('${name}', 'post', '${here}', null, jsonb_build_object('body', E'[quote=${post}]Words to stop.[/quote]\\nAnswered.')) ->> 'id'`;
   const bodies = () => sql(`select coalesce(string_agg(payload ->> 'body', '|'), '') from acts where character = '${bot}' and kind = 'post'`);
   return { bot, character, here, post, cast, write, bodies };
@@ -48,7 +48,7 @@ test('a No quote still being cast is not waited for: the post is written with it
     card.send(`begin; ${s.cast};`);
     await card.done();
     assert.doesNotMatch(card.err, /ERROR/, card.err);
-    staff.send(`${s.write('e59-w')};`);
+    staff.send(`${s.write('e60-w')};`);
     // Settles only if it takes no lock the open cast holds.
     await staff.done(5_000);
     assert.equal(s.bodies(), `[quote=${s.post}]Words to stop.[/quote]\nAnswered.`);
@@ -70,8 +70,8 @@ test('a No quote that lands after the words were looked at has its quote taken o
   try {
     hold.send(`begin; select 1 from character_post_counts_base where character = '${s.bot}' for update;`);
     await hold.done();
-    staff.send(`${s.write('e59-x')};`);
-    await until(`the staff post waits at its count row; err ${staff.err}`, () => blocked('e59-x') === 1);
+    staff.send(`${s.write('e60-x')};`);
+    await until(`the staff post waits at its count row; err ${staff.err}`, () => blocked('e60-x') === 1);
     sql(s.cast);
     hold.send('commit;');
     await hold.done(20_000);
@@ -90,11 +90,11 @@ test('a lockout that lands on the persona while its quoting reply waits for a lo
   try {
     hold.send(`begin; select 1 from threads where id = '${s.here}' for no key update;`);
     await hold.done();
-    staff.send(`begin; ${s.write('e59-l')};`);
-    await until(`the staff post waits for the thread; err ${staff.err}`, () => blocked('e59-l') === 1);
+    staff.send(`begin; ${s.write('e60-l')};`);
+    await until(`the staff post waits for the thread; err ${staff.err}`, () => blocked('e60-l') === 1);
     // A sprung lockout as locked_out_until reads one; written with the triggers off, since what a back and a cast need to make one is not what is tested.
     hold.send(`set local session_replication_role = replica;
-      insert into acts (character, kind, thread, target_act_id, seq, payload) values ('${s.character}', 'spring', '${s.here}', '${s.post}', 1000, jsonb_build_object('card', 'e59', 'trigger', 'cast', 'did', 'lockedOut', 'set', gen_random_uuid()::text, 'locks', '${s.bot}', 'until', now() + interval '1 day'));
+      insert into acts (character, kind, thread, target_act_id, seq, payload) values ('${s.character}', 'spring', '${s.here}', '${s.post}', 1000, jsonb_build_object('card', 'e60', 'trigger', 'cast', 'did', 'lockedOut', 'set', gen_random_uuid()::text, 'locks', '${s.bot}', 'until', now() + interval '1 day'));
       commit;`);
     await hold.done(20_000);
     staff.send('commit;');
