@@ -330,6 +330,25 @@ describe('A sign-out that fails (the account menu plan, Task 1)', () => {
     expect(spy).toHaveBeenCalledTimes(2);
   });
 
+  test.each([
+    ['the open-account screen', linked],
+    ['the code of conduct', async () => barredWorld(null, { unaccepted: true })],
+  ] as const)('takes the old words down on %s as soon as Sign out is pressed again, while that press is out', async (_, world) => {
+    const fake = await world();
+    let release!: () => void;
+    const spy = vi.spyOn(fake, 'signOut').mockRejectedValueOnce(new Error('no answer')).mockImplementation(() => new Promise<void>((resolve) => { release = resolve; }));
+    renderIn(fake, <AccountGate><p>The page</p></AccountGate>, { path: '/' });
+    const out = await screen.findByRole('button', { name: 'Sign out' });
+    await userEvent.click(out);
+    expect(await screen.findByRole('alert')).toHaveTextContent(WORDS);
+    await userEvent.click(out);
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(out).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('alert')).toBeNull();
+    release();
+    await waitFor(() => expect(out).not.toHaveAttribute('aria-busy'));
+  });
+
   test('a signed-out bar does not leave the Barred screen, and a new press clears the old words', async () => {
     const fake = buildWorld();
     vi.spyOn(fake, 'session').mockResolvedValue({ signedIn: false, account: null, bar: { until: null, unknown: true }, conductAccepted: true });

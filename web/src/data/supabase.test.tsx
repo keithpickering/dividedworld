@@ -4654,6 +4654,32 @@ describe('signing out ends this device\'s session alone, and says when it could 
     expect((await h.api.session()).signedIn).toBe(false);
   });
 
+  it('rejects where the session reads as stored again by the time it asks: another tab refreshed it as this one gave up', async () => {
+    vi.useFakeTimers();
+    const h = await signedIn();
+    const key = Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))!;
+    const fresh = JSON.stringify({ ...(JSON.parse(localStorage.getItem(key)!) as object), refresh_token: 'refresh-other-tab', expires_at: Math.floor(Date.now() / 1000) + 10 * HOUR });
+    h.net.down = true;
+    vi.setSystemTime(Date.now() + 2 * HOUR * 1000);
+    /* The other tab writes just after this client's last look at storage in the failing sign-out: the look that follows the eighth and last try of the refresh
+     * (waits of 200ms doubling, inside the client's 30s). Any later read, so the one that asks whether the session is still held, sees the new session. */
+    const real = Storage.prototype.getItem;
+    let written = false;
+    const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, k: string) {
+      const held = real.call(this, k);
+      if (!written && k === key && h.log.filter((r) => r.url.pathname === '/auth/v1/token').length === 8) { written = true; this.setItem(k, fresh); }
+      return held;
+    });
+    try {
+      expect(await signOutNow(h.api)).toBe('rejected');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(written).toBe(true);
+    expect(h.logouts()).toHaveLength(0);
+    expect(localStorage.getItem(key)).toBe(fresh);
+  });
+
   it('keeps the bar where it could not sign out: the session is still on the device', async () => {
     vi.useFakeTimers();
     /* A token inside the client's refresh margin and not yet expired: the refused refresh sets the bar and leaves the session stored. */
