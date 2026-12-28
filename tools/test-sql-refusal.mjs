@@ -337,6 +337,8 @@ await prelaunch(Object.values(runs).flat());
   check('a drifted play_post and a drifted landed are told apart', /play_post or post_kinds differs from the Acts[^\n]*\np1  why one\nlanded differs from the Acts[^\n]*\nlanded play p2  why two/.test(both) && !/play_post/.test(runner.driftFailure?.([{ name: 'landed play p2', calls: 'why two' }]) ?? ''), both);
   const sum = typeof runner.sumCalls === 'function' ? runner.sumCalls([[{ name: 'a', calls: '2' }, { name: 'b', calls: '0' }], [{ name: 'a', calls: '1' }, { name: 'c', calls: '0' }]]) : null;
   check('sumCalls adds each name\'s calls over every clone and keeps names that nobody called', JSON.stringify(sum) === JSON.stringify([{ name: 'a', calls: 3 }, { name: 'b', calls: 0 }, { name: 'c', calls: 0 }]), JSON.stringify(sum));
+  const plain = runner.plainIndexes?.("-- create index concurrently, in prose\ncreate index concurrently a on t (x);\ncreate unique index concurrently b on t (y);\ndrop index concurrently if exists c;\nselect 1;");
+  check('plainIndexes builds and drops plainly what a migration does concurrently, and changes nothing else', plain === "-- create index concurrently, in prose\ncreate index a on t (x);\ncreate unique index b on t (y);\ndrop index if exists c;\nselect 1;", String(plain));
   check('VACUUM_STATEMENT is gone', !('VACUUM_STATEMENT' in runner));
   check('and no mention of it is left in the runner', !/VACUUM_STATEMENT/.test(fs.readFileSync('tools/test-sql.mjs', 'utf8')));
 }

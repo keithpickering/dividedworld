@@ -135,6 +135,14 @@ export function migrationFiles() {
   return [shim, ...names.map((m) => path.join(migrationsDir, m))];
 }
 
+/**
+ * A migration's text, to be sent as one query or run inside one transaction: an index it builds or drops `concurrently`, which
+ * no transaction can hold and Postgres refuses in a query of several statements, is built or dropped plainly. The schema left is
+ * the same. Only a tool with a database of its own, that nobody else is writing, may do this; a release sends each statement by itself.
+ * @param {string} sql
+ */
+export const plainIndexes = (sql) => sql.replace(/^((?:create|drop)(?: unique)? index) concurrently\b/gm, '$1');
+
 export const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 const SAFE_PARAMETERS = new Set(['sslmode', 'connect_timeout', 'application_name']);
 

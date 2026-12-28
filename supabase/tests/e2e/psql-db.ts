@@ -16,7 +16,7 @@ import type { Instance } from '../../../engine/rules/types.ts';
 
 // A variable specifier: TypeScript does not resolve it, so the .mjs needs no declaration file.
 const runnerFile = '../../../tools/test-sql.mjs';
-const { FILE_TIMEOUT_MS, cloneSql, cloneSuffixError, migrationFiles } = (await import(runnerFile)) as { FILE_TIMEOUT_MS: number; cloneSql(template: string, clone: string, url: string): string; cloneSuffixError(clone: string, suffix: string): string | null; migrationFiles(): string[] };
+const { FILE_TIMEOUT_MS, cloneSql, cloneSuffixError, migrationFiles, plainIndexes } = (await import(runnerFile)) as { FILE_TIMEOUT_MS: number; cloneSql(template: string, clone: string, url: string): string; cloneSuffixError(clone: string, suffix: string): string | null; migrationFiles(): string[]; plainIndexes(sql: string): string };
 
 export function scratchUrl(): string {
   const url = process.env.KAYFABB_SCRATCH_URL;
@@ -68,9 +68,8 @@ export function databaseBefore(migration: string, suffix = `before${++made}`): {
   return { ...cloneOfSnapshot(migration, suffix), remaining: names.slice(at).map((f) => fs.readFileSync(f, 'utf8')), crossing: path.basename(names[at]!), before: names.slice(0, at).map((f) => path.basename(f)) };
 }
 
-/** `databaseBefore`'s `remaining`, to be applied inside a transaction of the file's own: a migration's own `begin;` and `commit;` lines are left out, so that its commit does not end the file's, and an index built or dropped
- * `concurrently`, which no transaction can hold, is built or dropped plainly: the schema left is the same. */
-export const insideOne = (remaining: string[]) => remaining.join('\n').replace(/^(begin|commit);$/gm, '').replace(/^((?:create|drop)(?: unique)? index) concurrently\b/gm, '$1');
+/** `databaseBefore`'s `remaining`, to be applied inside a transaction of the file's own: a migration's own `begin;` and `commit;` lines are left out, so that its commit does not end the file's, and its `concurrently` too (plainIndexes). */
+export const insideOne = (remaining: string[]) => plainIndexes(remaining.join('\n').replace(/^(begin|commit);$/gm, ''));
 
 /** A database with every migration and no fixtures, as a fresh instance is before an import: a clone of the runner's `migrated` snapshot. */
 export function migratedDatabase(suffix = `migrated${++made}`): { url: string; drop: () => void } {
