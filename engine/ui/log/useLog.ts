@@ -87,12 +87,10 @@ export function useFill({ of, tab, own, seeking, older, onOlder, scope }: {
   readonly scope: RefObject<Element | null>;
 }): void {
   const opening = useRef({ of, tab, reads: 0, failed: false });
-  const was = useRef(older);
   useEffect(() => {
     if (opening.current.of !== of || opening.current.tab !== tab) opening.current = { of, tab, reads: 0, failed: false };
-    /* A read that failed while the tab was open, whoever started it, ends this opening's filling; the button is there. A failure from before the tab was opened does not hold it. */
-    else if (older === 'failed' && was.current !== 'failed') opening.current.failed = true;
-    was.current = older;
+    /* A read that failed while the tab was open, whoever started it, ends this opening's filling; the button is there. A failure from before the tab was opened does not hold it: the render that opens it takes the line above. */
+    else if (older === 'failed') opening.current.failed = true;
     const now = opening.current;
     if (!onOlder || !(seeking || (tab !== null && own < OWN_LINES)) || older === 'loading') return;
     if (now.reads >= FILL_READS || now.failed || isLeaving(scope.current)) return;

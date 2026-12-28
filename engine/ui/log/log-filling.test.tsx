@@ -359,6 +359,13 @@ describe('what an older page\'s lines name past the page', () => {
     expect(r.actsById.mock.calls.map(([ids]) => ids)).toEqual([['sp1'], ['post1']]);
   });
 
+  test('no Act that is on the page already is asked for', async () => {
+    const w = await world();
+    const r = await read(w, { acts: [deed('p1', 'card', w.quiet, { payload: { card: 'whoops', lockedOut: 'sp1' } }), deed('post1', 'post', w.busy, { seq: 3 })] }, { cards: [play('p1')] },
+      [deed('sp1', 'spring', w.busy, { targetActId: 'post1', payload: { did: 'lockedOut' } })]);
+    expect(r.actsById.mock.calls.map(([ids]) => ids)).toEqual([['sp1']]);
+  });
+
   test('the Gimmick a cut names and the open that landed a gift', async () => {
     const w = await world();
     const r = await read(w, { acts: [deed('c1', 'card', 'ana', { payload: { card: 'whoops', cut: { play: 'g1', card: 'whoops' } } }), deed('gift', 'card', 'ana', { payload: { card: 'whoops', opened: 'open1' } })] }, {},
