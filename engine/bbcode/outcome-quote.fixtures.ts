@@ -195,6 +195,24 @@ export const OUTCOME_QUOTE_FIXTURES: readonly OutcomeQuoteFixture[] = [
     "words": "a [ispoiler]b[/ispoiler]"
   },
   {
+    "name": "a title in double quotes keeps them",
+    "body": "a [spoiler=\"\"Rosebud\"\"]sled[/spoiler] [spoiler= \"It\"]x[/spoiler] [spoiler=\"]y[/spoiler]",
+    "room": 200,
+    "words": "a [spoiler=\"\"Rosebud\"\"]sled[/spoiler] [spoiler=\"\"It\"\"]x[/spoiler] [spoiler=\"]y[/spoiler]"
+  },
+  {
+    "name": "a long run of one character with a spoiler's edge in it",
+    "body": "hello Wow!!!!![ispoiler]!!!!! no[/ispoiler]",
+    "room": 200,
+    "words": "hello Wow!!!!![ispoiler]!!! no[/ispoiler]"
+  },
+  {
+    "name": "a long run across spoilers, one of them nothing but the run",
+    "body": "a zzzzzz[ispoiler]zz[/ispoiler]z[ispoiler]zzz[/ispoiler]zz b",
+    "room": 200,
+    "words": "a zzzzzz[ispoiler]zz[/ispoiler] b"
+  },
+  {
     "name": "a letter and its accent with a spoiler's edge between them: no quote",
     "body": "e[ispoiler]\u0301x[/ispoiler]",
     "room": 200,

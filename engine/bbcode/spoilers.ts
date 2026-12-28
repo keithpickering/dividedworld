@@ -35,6 +35,19 @@ export function readMarks(marked: string): Spoiled {
   return { text, spans };
 }
 
+/** The words after `last` without the part of their leading run that takes it, with the run `last` ends on, past eight. */
+function pastRun(last: string, words: string): string {
+  const lead = /^(.)\1*/su.exec(words);
+  if (!lead) return words;
+  const c = lead[1]!;
+  let run = 0;
+  while (last.endsWith(c.repeat(run + 1))) run++;
+  return words.slice(Math.max(0, run * c.length + lead[0].length - 8 * c.length));
+}
+
+/** A title as its tag holds it: the parser takes one pair of double quotes off a tag's value, so a title that stands in a pair gets another. */
+const titleValue = (title: string): string => (/^".*"$/su.test(title) ? `"${title}"` : title);
+
 /**
  * The marked words normalized as `quoteNorm` normalizes them, the marks standing where their spoilers' words start and end. A space beside a mark goes outside the spoiler, and a spoiler that shows no words goes.
  */
@@ -44,18 +57,22 @@ function markedNorm(marked: string): string {
   let started = false;
   let led = false;
   let opening: string[] = [];
+  // The last eight characters: a run of one character is squashed to eight across a mark as it is within a part.
+  let last = '';
   for (const part of marked.split(MARK)) {
     if (part === BLOCK_SPOILER || part === INLINE_SPOILER) { opening.push(part); continue; }
     if (part === SPOILER_END && opening.length > 0) { opening.pop(); continue; }
     if (part === SPOILER_END || part === SPOILER_TITLED) { out += opening.join('') + part; opening = []; continue; }
     // A cut mark at both ends keeps `quoteNorm` from trimming: the ends of a part are not the ends of the text.
     let words = quoteNorm(`${CUT}${part}${CUT}`).slice(1, -1);
+    if (!gap) words = pastRun(last, words);
     if (words.startsWith(' ')) { gap = true; words = words.slice(1); }
     if (words !== '' && !led) { led = true; words = words.replace(/^(?:\.{3,}|…) ?/, ''); }
     if (words === '') continue;
     const after = words.endsWith(' ');
     out += (gap && started ? ' ' : '') + opening.join('') + (after ? words.slice(0, -1) : words);
     opening = [];
+    last = Array.from(gap ? words : last + words).slice(-8).join('');
     started = true;
     gap = after;
   }
@@ -63,7 +80,7 @@ function markedNorm(marked: string): string {
 }
 
 /**
- * A version's source (`quoteSource`) and the spoilers in it, or null where the two cannot be laid together: a letter and its accent, or a long run of one character, with a spoiler's edge inside it. Such a post is not
+ * A version's source (`quoteSource`) and the spoilers in it, or null where the two cannot be laid together: a letter and its accent with a spoiler's edge between them, say. Such a post is not
  * quoted in part by a persona or an outcome post, since which of its words are hidden cannot be said.
  */
 export function spoiled(nodes: readonly BbNode[]): Spoiled | null {
@@ -120,7 +137,7 @@ export function keepSpoilers({ text, spans }: Spoiled, from: number, to: number,
         partway = true;
       }
       write(Math.max(s.from, from));
-      out += title === DEFAULT_SPOILER_TITLE ? '[spoiler]' : `[spoiler=${title === '' ? PARTWAY : title}]`;
+      out += title === DEFAULT_SPOILER_TITLE ? '[spoiler]' : `[spoiler=${title === '' ? PARTWAY : titleValue(title)}]`;
       at = Math.max(at, s.words);
       while (/\s/u.test(text.charAt(at))) at++;
     }

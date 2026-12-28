@@ -66,6 +66,26 @@ test('a title that was cut away with the post\'s leading dots is `…`', () => {
   assert.equal(kept('a [ispoiler]x ...[/ispoiler]', 'x'), '[ispoiler]x[/ispoiler]');
 });
 
+test('a title in double quotes is written in a second pair, since the parser takes one off', () => {
+  assert.equal(kept('[spoiler=""Rosebud""]a sled[/spoiler]', 'a sled'), '[spoiler=""Rosebud""]a sled[/spoiler]');
+  assert.equal(kept('[spoiler= "Rosebud"]a sled[/spoiler]', 'a sled'), '[spoiler=""Rosebud""]a sled[/spoiler]');
+  assert.equal(kept('[spoiler= ""]a sled[/spoiler]', 'a sled'), '[spoiler=""""]a sled[/spoiler]');
+  assert.equal(kept('[spoiler="]a sled[/spoiler]', 'a sled'), '[spoiler="]a sled[/spoiler]');
+  assert.equal(kept('[spoiler="Rosebud" x]a sled[/spoiler]', 'a sled'), '[spoiler="Rosebud" x]a sled[/spoiler]');
+  assert.equal(selectionTyped(`${B}"t"${T}\nx\n${C}`), '[spoiler=""t""]x[/spoiler]');
+});
+
+test('a long run of one character is squashed across a spoiler\'s edge as it is in the source', () => {
+  const post = 'hello Wow!!!!![ispoiler]!!!!! no[/ispoiler]';
+  assert.equal(kept(post, 'hello'), 'hello');
+  assert.equal(kept(post, 'Wow!!!!!!!! no'), 'Wow!!!!![ispoiler]!!! no[/ispoiler]');
+  assert.equal(kept('zzzzzz[ispoiler]zz[/ispoiler]z[ispoiler]zzz[/ispoiler]zz b', 'zzzzzzzz b'), 'zzzzzz[ispoiler]zz[/ispoiler] b');
+  assert.equal(kept('zzzzzzzz[ispoiler]z x[/ispoiler]', 'zzzzzzzz x'), 'zzzzzzzz [ispoiler]x[/ispoiler]');
+  assert.equal(kept('zzzzzzzz[ispoiler]z [/ispoiler]x', 'zzzzzzzz x'), 'zzzzzzzz x');
+  assert.equal(kept('zzzzz [ispoiler]zzzzz[/ispoiler]', 'zzzzz zzzzz'), 'zzzzz [ispoiler]zzzzz[/ispoiler]');
+  assert.equal(kept('😀😀😀😀😀[ispoiler]😀😀😀😀😀[/ispoiler]', '😀'.repeat(8)), '😀😀😀😀😀[ispoiler]😀😀😀[/ispoiler]');
+});
+
 test('titles that may not be written are `…`', () => {
   const read = spoiled(parse('a [spoiler=Big plot]x y[/spoiler]'))!;
   const x = read.text.indexOf('x');
@@ -87,7 +107,6 @@ test('every fixture\'s spoilers are laid on its own source, and a post whose are
     assert.ok(real(keepSpoilers(read!, 0, read!.text.length), f.body) || quoteSource(tree).includes('\ufdd0'), f.name);
   }
   assert.equal(spoiled(parse('e[ispoiler]\u0301x[/ispoiler]')), null);
-  assert.equal(spoiled(parse('zzzzz[ispoiler]zzzzz[/ispoiler]')), null);
 });
 
 test('a marked selection is read back as its words and spoilers', () => {

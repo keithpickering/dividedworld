@@ -44,6 +44,9 @@ world[/b]$f$, 100, $f$Hello big world$f$),
     ($f$a spoiler never closed ends with the post$f$, $f$a [spoiler=T]b [b]c$f$, 200, $f$a [spoiler=T]b c[/spoiler]$f$),
     ($f$a title of dots the post opens with$f$, $f$[spoiler=...]a b[/spoiler]$f$, 200, $f$[spoiler=…]a b[/spoiler]$f$),
     ($f$a post that ends on dots inside a spoiler$f$, $f$a [ispoiler]b ...[/ispoiler]$f$, 200, $f$a [ispoiler]b[/ispoiler]$f$),
+    ($f$a title in double quotes keeps them$f$, $f$a [spoiler=""Rosebud""]sled[/spoiler] [spoiler= "It"]x[/spoiler] [spoiler="]y[/spoiler]$f$, 200, $f$a [spoiler=""Rosebud""]sled[/spoiler] [spoiler=""It""]x[/spoiler] [spoiler="]y[/spoiler]$f$),
+    ($f$a long run of one character with a spoiler's edge in it$f$, $f$hello Wow!!!!![ispoiler]!!!!! no[/ispoiler]$f$, 200, $f$hello Wow!!!!![ispoiler]!!! no[/ispoiler]$f$),
+    ($f$a long run across spoilers, one of them nothing but the run$f$, $f$a zzzzzz[ispoiler]zz[/ispoiler]z[ispoiler]zzz[/ispoiler]zz b$f$, 200, $f$a zzzzzz[ispoiler]zz[/ispoiler] b$f$),
     ($f$a letter and its accent with a spoiler's edge between them: no quote$f$, $f$e[ispoiler]́x[/ispoiler]$f$, 200, null),
     ($f$a spoiler nested to the parser's cap$f$, $f$[spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s]x[/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler]$f$, 2000, $f$[spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s]s x[/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler]$f$)
     ) as v (name, body, room, words)

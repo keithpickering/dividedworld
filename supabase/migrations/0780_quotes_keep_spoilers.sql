@@ -496,7 +496,7 @@ grant execute on function bbcode_walk(text, uuid, uuid[], boolean, boolean) to a
 -- ---- 2. The spoilers of a source ----
 
 -- The marked words normalized as quote_norm normalizes them, as the spoilers in them: a jsonb array in the order they open, each [from, words, to, inline] in characters from 0 (a block's `from` is its title's, `words` its hidden
--- words'). A space beside a mark goes outside the spoiler, and a spoiler that shows no words goes. Null where the words so read are not the source: a letter and its accent, or a long run of one character, with a spoiler's edge in it.
+-- words'). A space beside a mark goes outside the spoiler, and a spoiler that shows no words goes. Null where the words so read are not the source: a letter and its accent with a spoiler's edge between them, say.
 create function public.spoiler_spans(marked text) returns jsonb
 language plpgsql immutable parallel safe set search_path = public, pg_temp as $$
 declare
@@ -509,6 +509,8 @@ declare
   gap boolean := false;
   led boolean := false;
   after_ boolean;
+  last_ text := '';                            -- the last eight characters: a run of one character is squashed to eight across a mark as it is within a part
+  c text;
   opening boolean[] := '{}';                   -- opened with no word since: whether each is inline
   s_from integer[] := '{}';
   s_words integer[] := '{}';
@@ -530,6 +532,10 @@ begin
     else
       w := quote_norm(cutc || part || cutc);
       w := substr(w, 2, length(w) - 2);
+      if not gap and w <> '' then
+        c := left(w, 1);
+        w := substr(w, 1 + greatest(0, length(last_) - length(rtrim(last_, c)) + length(w) - length(ltrim(w, c)) - 8));
+      end if;
       if left(w, 1) = ' ' then gap := true; w := substr(w, 2); end if;
       if w <> '' and not led then led := true; w := regexp_replace(w, '^' || dots || ' ?', ''); end if;
       continue when w = '';
@@ -549,6 +555,7 @@ begin
       after_ := right(w, 1) = ' ';
       if after_ then w := left(w, -1); end if;
       text_ := text_ || w;
+      last_ := right(case when gap then w else last_ || w end, 8);
       n := n + length(w);
       gap := after_;
     end if;
@@ -604,8 +611,9 @@ begin
     if s.i then
       made := made || '[ispoiler]';
     else
+      -- The parser takes one pair of double quotes off a tag's value, so a title that stands in a pair gets another.
       title := btrim(substr(source, s.f + 1, s.h - s.f), ' ');
-      made := made || case title when 'Spoiler' then '[spoiler]' when '' then '[spoiler=…]' else '[spoiler=' || title || ']' end;
+      made := made || case title when 'Spoiler' then '[spoiler]' when '' then '[spoiler=…]' else '[spoiler=' || case when title like '"%"' then '"' || title || '"' else title end || ']' end;
       at_ := greatest(at_, s.h);
       while substr(source, at_ + 1, 1) = ' ' loop at_ := at_ + 1; end loop;
     end if;

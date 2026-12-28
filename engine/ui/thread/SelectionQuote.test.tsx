@@ -634,6 +634,7 @@ describe('a selection inside an open spoiler is quoted in it', () => {
     expect(quoted(PLOT, 'butler', 'did')).toBe('[spoiler=…]butler did[/spoiler]');
     expect(quoted(PLOT, 'did', 'yes')).toBe('[spoiler=…]did it.[/spoiler]\nyes');
     expect(quoted(PLOT, 'plot', 'The')).toBe('[spoiler=Big plot]The[/spoiler]');
+    expect(quoted('[spoiler=""Rosebud""]a sled[/spoiler]', 'a', 'sled')).toBe('[spoiler=""Rosebud""]a sled[/spoiler]');
   });
 
   test('from outside into one: only the part that was hidden is', () => {
