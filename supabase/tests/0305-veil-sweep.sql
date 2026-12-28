@@ -545,6 +545,8 @@ from (values
   ('my_falls_taken', array['mod_name'], 'no author', 'the name of the Mod Bot that ruled: a staff persona, public as it signs its rulings'),
   ('my_falls_taken', array['taker_name'], 'no author', 'the name of the character that took the fall: public, as its fall play is its own public Act on the post'),
   ('my_posts_played_on', array['play', 'post', 'reach'], 'no author', 'a play on the caller''s own post: the play''s id, the post''s id and the reach'),
+  ('my_caught', array['play', 'card', 'post', 'trap', 'spring'], 'no author', 'the caller''s own card a trap caught: ids and card keys; who set the trap is not read'),
+  ('my_scored_as', array['play', 'card', 'named_class'], 'no author', 'the caller''s own character''s scored-as play: its id, a card''s key and a class''s key'),
   ('my_effects_saved', array['play', 'post'], 'no author', 'an effect saved on the caller''s own post: the play''s id and the post''s id'),
   ('my_posts_played_on', array['target_name'], 'no author', 'the name of the character played on, which the view''s own filter makes the caller''s'),
   ('my_posts_written_on', array['play', 'post', 'version'], 'no author', 'a text written on the caller''s own post: ids'),
@@ -578,7 +580,9 @@ create function pg_temp.reads_character(rel oid) returns boolean language sql as
     join pg_depend d on d.classid = 'pg_rewrite'::regclass and d.objid = r.oid and d.refclassid = 'pg_class'::regclass
     join pg_class c on c.oid = d.refobjid
     join pg_attribute a on a.attrelid = c.oid and a.attnum = d.refobjsubid
-    where c.relnamespace = 'public'::regnamespace and ((c.relname = 'characters' and a.attname in ('name', 'id')) or (c.relname = 'acts' and a.attname = 'character')))
+    where c.relnamespace = 'public'::regnamespace and ((c.relname = 'characters' and a.attname in ('name', 'id')) or (c.relname = 'acts' and a.attname = 'character')
+      -- landed (0685) keeps the characters of lines, a veiled caster's `by` among them, and views read it from 0690.
+      or (c.relname = 'landed' and a.attname in ('character', 'by'))))
 $$;
 create function pg_temp.name_like(rel_kind "char", col text, col_type oid, rel oid, att smallint) returns boolean language sql as $$
   select (rel_kind in ('r', 'p') and col_type = 'uuid'::regtype and exists (select 1 from pg_constraint k where k.conrelid = rel and k.contype = 'f' and k.confrelid = 'public.characters'::regclass and att = any (k.conkey)))
