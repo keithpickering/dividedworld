@@ -171,6 +171,18 @@ export const OUTCOME_QUOTE_FIXTURES: readonly OutcomeQuoteFixture[] = [
     "words": "so [spoiler=T]hid[/spoiler]"
   },
   {
+    "name": "a leading quote whose own spoiler cannot be laid on its words is dropped",
+    "body": "[quote={Q}]e[ispoiler]\u0301x[/ispoiler][/quote] so [ispoiler]hid[/ispoiler]",
+    "room": 200,
+    "words": "so [ispoiler]hid[/ispoiler]"
+  },
+  {
+    "name": "a spoiler after a leading quote whose closer is in code: the whole post, its spoiler kept",
+    "body": "[quote={Q}]a [code][/quote] x[/code] [ispoiler]hid[/ispoiler]",
+    "room": 200,
+    "words": "[noparse]a [/quote] x [/noparse][ispoiler]hid[/ispoiler]"
+  },
+  {
     "name": "a spoiler written in code is words",
     "body": "[code][spoiler=T]x[/spoiler][/code] y",
     "room": 200,

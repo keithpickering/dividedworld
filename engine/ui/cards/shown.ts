@@ -38,17 +38,18 @@ const BLOCKS = new Set(['P', 'DIV', 'LI', 'UL', 'OL', 'BLOCKQUOTE', 'PRE', 'HR',
 export function shownWords(body: HTMLElement, range: Range, judge?: CoveredAt, reader: 'quote' | 'copy' = 'quote'): string {
   const read = wordsIn(body, range, judge, reader, true);
   if (!judge || !read.titled) return read.words;
-  /* The title a selection takes on stands right before the words selected. Where a cover took the first of them, or the title, it does not. */
+  /* The title a selection takes on stands right before the words selected. Where a cover took the first of them, it does not. A cover on the title itself is judged as it is read (`wordsIn`). */
   const whole = readMarks(wordsIn(body, range, undefined, reader, true).words).text;
-  return whole.startsWith(readMarks(read.words).text) ? read.words : wordsIn(body, range, judge, reader, false).words;
+  return !read.covered && whole.startsWith(readMarks(read.words).text) ? read.words : wordsIn(body, range, judge, reader, false).words;
 }
 
-/** `titles`: whether a selection that starts at an open spoiler's first word takes its title on; `titled` says one did. */
-function wordsIn(body: HTMLElement, range: Range, judge: CoveredAt | undefined, reader: 'quote' | 'copy', titles: boolean): { readonly words: string; readonly titled: boolean } {
+/** `titles`: whether a selection that starts at an open spoiler's first word takes its title on; `titled` says one did, and `covered` that a cover took a word of it. */
+function wordsIn(body: HTMLElement, range: Range, judge: CoveredAt | undefined, reader: 'quote' | 'copy', titles: boolean): { readonly words: string; readonly titled: boolean; readonly covered: boolean } {
   let out = '';
   /* True once words of the post are written: a spoiler's edges, and a title it brings, are none. */
   let said = false;
   let titled = false;
+  let covered = false;
   let partway = false;
   /* True while the last thing written is a line break the walk made itself (a block edge), not one the player typed. */
   let fresh = false;
@@ -65,7 +66,15 @@ function wordsIn(body: HTMLElement, range: Range, judge: CoveredAt | undefined, 
       before.setStartAfter(title);
       before.setEnd(range.startContainer, range.startOffset);
       const first = before.toString().trim() === '';
-      if (first && titles) { out += `${BLOCK_SPOILER}${title.textContent}${SPOILER_TITLED}`; titled = true; }
+      if (first && titles) {
+        out += `${BLOCK_SPOILER}${title.textContent}${SPOILER_TITLED}`;
+        titled = true;
+        if (judge) {
+          const own = document.createRange();
+          own.selectNodeContents(title);
+          covered ||= wordsIn(body, own, judge, reader, false).words !== wordsIn(body, own, undefined, reader, false).words;
+        }
+      }
       else if (partway) marked = false;
       else { out += `${BLOCK_SPOILER}${PARTWAY}${SPOILER_TITLED}`; partway = true; }
     } else {
@@ -136,6 +145,6 @@ function wordsIn(body: HTMLElement, range: Range, judge: CoveredAt | undefined, 
   };
   /* Judged with the row laid flat, as the words' covers are (judge.ts): a copy made while a fold swings the post open is of the words clear of the cover once it is open. */
   if (judge) unturned(body, () => walk(body)); else walk(body);
-  return { words: said ? out.replace(/^\n+/u, '').trimEnd() : '', titled };
+  return { words: said ? out.replace(/^\n+/u, '').trimEnd() : '', titled, covered };
 }
 

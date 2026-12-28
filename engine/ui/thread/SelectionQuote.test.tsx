@@ -661,4 +661,11 @@ describe('a selection inside an open spoiler is quoted in it', () => {
     expect(quoted(PLOT, 'The', 'did', 'The')).toBe('[spoiler=…]butler did[/spoiler]');
     expect(quoted(PLOT, 'The', 'did', 'none')).toBe('[spoiler=Big plot]The butler did[/spoiler]');
   });
+
+  test('a title with a word under a cover is not quoted, and the words after it are', () => {
+    for (const word of ['Big', 'plot']) expect(quoted(PLOT, 'The', 'did', word)).toBe('[spoiler=…]The butler did[/spoiler]');
+    const nest = '[spoiler=Out][spoiler=In]x y[/spoiler][/spoiler]';
+    expect(quoted(nest, 'x', 'y', 'In')).toBe('[spoiler=…]x y[/spoiler]');
+    expect(quoted(nest, 'x', 'y', 'Out'), 'the outer title is never taken on').toBe('[spoiler=…][spoiler=In]x y[/spoiler][/spoiler]');
+  });
 });

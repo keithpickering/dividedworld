@@ -41,11 +41,11 @@ begin
   perform pg_temp.expect(q = '[quote=' || p || E']Look: [spoiler=Plot]The butler did it.[/spoiler] ok[/quote]\n', 'the outcome quote lost the spoiler: ' || q);
   perform pg_temp.expect(quote_forged(q, clock_timestamp()) = '{}', 'the outcome quote is forged');
 
-  -- A target whose own quote is forged: its spoilers are read with that verdict, as its source is.
+  -- A target whose own quote is forged: its spoilers are read with that verdict, as its source is. At the parser's cap a quote of a post forged elsewhere in the words is text, and any other is cut, so the two read apart.
   other := tests.post(c, t, 'said so');
-  p := tests.post(c, t, 'I say [quote=' || other || ']never said[/quote] [ispoiler]hid[/ispoiler]');
+  p := tests.post(c, t, 'I say [quote=' || other || ']never said[/quote] ' || repeat('[b]', 16) || '[quote=' || other || ']never said[/quote]' || repeat('[/b]', 16) || ' [ispoiler]hid[/ispoiler]');
   q := outcome_quote(p, 200);
-  perform pg_temp.expect(q = '[quote=' || p || E']I say never said [ispoiler]hid[/ispoiler][/quote]\n', 'beside a forged quote the spoiler is lost: ' || coalesce(q, 'none'));
+  perform pg_temp.expect(q = '[quote=' || p || '][noparse]I say never said [quote=' || other || E']never said[/quote] [/noparse][ispoiler]hid[/ispoiler][/quote]\n', 'beside a forged quote the spoiler is lost: ' || coalesce(q, 'none'));
 
   -- Nobody but the functions that need them runs the new ones, and the walk is granted as it was.
   foreach f in array array['spoiler_spans(text)', 'quote_as_typed(text)', 'spoiler_kept(text,jsonb,integer,text)'] loop
