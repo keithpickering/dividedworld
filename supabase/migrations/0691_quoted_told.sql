@@ -3,7 +3,7 @@
 --
 --   1. quote_alerts(written, acting, answered)  new: the one writer of `quote` alerts. In order: the posts `written` quotes (sub null), then the target of a `post` a staff character wrote, then `answered` in the order given (both
 --                                               sub `reply`). One alert a character, at its first place, so a character quoted is never `reply`. The first five characters, counted before anyone is skipped and
---                                               only from what anyone can see: a post under a live author veil takes a place of its own, whoever wrote it. write_alert then skips one with no owner or on the acting account.
+--                                               only from what anyone can see: an Act acts_public serves without its real character (under a live author veil, or a ballot in a secret poll) takes a place of its own, whosever it is. write_alert then skips one with no owner or on the acting account.
 --   2. post (0402)             quote_alerts in place of the one `quote` alert to its target's author, before write_framed.
 --   3. start_thread (0395)     quote_alerts added, before write_framed.
 --   4. spin_written (0444)     the same. A spin's target is its origin, which it does not answer: its words alone count.
@@ -16,7 +16,7 @@
 -- The failure policy (acts_post_quotes', 0689): a player's words, or a paid staff turn, are never lost because an alert could not be written. quote_alerts catches every error, writes the Act and the SQLSTATE to the server's log
 -- (`raise log` never goes to a client) and lets the post land. Then nobody is told by this kind for that post, and a character it also tags still gets the `mention`.
 -- Masks: it discloses nothing. A post's answer does not say who was told, or that a sixth was not; an alert is the account's own, and its live event goes to that account's own topic. The five places are counted by character,
--- never by account, and a post whose author a veil hides is never counted as its author's: merged with another post by that character it would leave room for a sixth, whose alert would then say who wrote it.
+-- never by account, and an Act whose character acts_public hides is never counted as that character's: merged with a post of theirs it would leave room for a sixth, whose alert would then say whose it is.
 -- Grants: none new. A replaced function keeps the grants it had, and no API role can run quote_alerts or staff_post_alerts. Ways out: no state is added.
 -- Cost at a busy instance's scale: a read of the post's own post_quotes rows and of its target, a probe for each character told, and a probe of alerts_by_act for each tag, whatever the instance holds.
 
@@ -33,7 +33,8 @@ begin
     for told in
       with named as (
         select a.character, c.sub, row_number() over (order by c.part, c.n) as o,
-               case when author_veiled(a.id) then a.id else a.character end as place
+               -- acts_public's own test for an Act it serves without its real character: author_veil_covers leaves every secret ballot out, so both halves are needed.
+               case when author_veil_covers(a.id) or (a.kind = 'ballot' and ballot_secret(a.target_act_id)) then a.id else a.character end as place
         from (
           select q.quoted as id, null::text as sub, 1 as part, q.n::bigint as n from post_quotes q where q.act = quote_alerts.written
           union all

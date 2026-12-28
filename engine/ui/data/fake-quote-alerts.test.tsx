@@ -164,4 +164,20 @@ describe('a post under an author veil', () => {
     w.fake.clock.advance(4 * 86_400_000);
     expect(await w.told(made)).toEqual(told);
   });
+  test.each([0, 4])('and so does its author\'s poll on it, or a ballot in a secret poll (character %i)', async (who) => {
+    const w = world([hood]);
+    const draft = { question: 'Which?', options: ['This', 'That'], pick: 1, secret: true, lasts: { unit: 'day' as const, count: 1 } };
+    const hidden = w.fake.seed.post(w.thread, w.faces[who]!, 'Whose is this?');
+    const polled = w.fake.seed.poll(hidden, draft);
+    const ballot = w.fake.seed.ballot(w.faces[who]!, w.fake.seed.poll(w.opener, draft), [0]);
+    w.fake.seed.cards(w.writer, { hood: 1 });
+    w.fake.signInAs(w.writer);
+    must(await w.fake.playCard('hood', w.me, hidden, {}, ''));
+    const told = ['One:quote:-', 'Two:quote:-', 'Three:quote:-', 'Four:quote:-', ...(who === 4 ? ['Five:quote:-'] : [])];
+    for (const target of [polled, ballot]) {
+      const made = await w.post([0, 1, 2, 3, 5].map(w.quote).join(''), target);
+      expect(await w.told(made)).toEqual(told);
+      expect(await w.live(made)).toEqual(told);
+    }
+  });
 });

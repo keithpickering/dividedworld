@@ -205,6 +205,38 @@ begin
   end loop;
 end $$;
 
+-- Every Act acts_public serves without its real character, as the target of a player's post: the veiled post, its author's poll on it and card on it (author_veil_covers), and a ballot in a secret poll, on that post or on any other. Whose it
+-- is never shows in who else is told: once it is the first character's, once the fifth's, and everybody but those two hears the same.
+do $$
+declare
+  t uuid := tests.thread('Qx hidden hands');
+  w uuid := pg_temp.mk('Qx Handw');
+  c uuid[] := array[pg_temp.mk('Qx Handa'), pg_temp.mk('Qx Handb'), pg_temp.mk('Qx Handc'), pg_temp.mk('Qx Handd'), pg_temp.mk('Qx Hande'), pg_temp.mk('Qx Handz')];
+  p uuid[] := '{}'; mine uuid; polled uuid; hidden uuid; play uuid; who int; i int; said uuid; body text := ''; others text; seen jsonb := '{}'; what text; hands jsonb;
+  asked jsonb := jsonb_build_object('question', 'Qx which?', 'options', '["Qx one", "Qx two"]'::jsonb, 'pick', 1, 'secret', true, 'closes_at', now() + interval '2 days');
+begin
+  for i in 1..6 loop p := p || tests.post(c[i], t, 'Qx hand ' || i || '.'); end loop;
+  foreach i in array array[1, 2, 3, 4, 6] loop body := body || pg_temp.q(p[i]); end loop;
+  mine := tests.act(w, 'poll', t, asked, tests.post(w, t, 'Qx my own poll.'));
+  foreach who in array array[1, 5] loop
+    hidden := tests.post(c[who], t, 'Qx whose hand, ' || who || '?');
+    play := tests.act(w, 'card', t, '{"card": "qxhood", "reach": "post"}', hidden);
+    insert into post_veils (play, post, veil, author, caster_account, ends_at, post_kind) values (play, hidden, 'author', c[who], pg_temp.owner_of(w), now() + interval '1 day', 'post');
+    polled := tests.act(c[who], 'poll', t, asked, hidden);
+    hands := jsonb_build_object('the veiled post', hidden, 'its poll', polled, 'its author''s card on it', tests.act(c[who], 'card', t, '{"card": "qxhood", "reach": "post"}', hidden),
+                                'its author''s secret ballot there', tests.act(c[who], 'ballot', t, '{"picks": [0]}', polled), 'a secret ballot', tests.act(c[who], 'ballot', t, '{"picks": [0]}', mine));
+    for what in select k from jsonb_object_keys(hands) k loop
+      perform pg_temp.expect((select x."character" is distinct from c[who] from acts_public x where x.id = (hands ->> what)::uuid), what || ': the case is wrong, its character is shown');
+      said := (pg_temp.reply(w, t, body || ' Well?', (hands ->> what)::uuid) ->> 'id')::uuid;
+      perform pg_temp.expect((select count(*) from alerts a where a.act = said and a.kind = 'quote' and a."character" = c[who]) = 1, what || ': its own character was not told once (' || who || ')');
+      others := (select string_agg(k.name, ', ' order by k.name) from alerts a join characters k on k.id = a."character" where a.act = said and a."character" not in (c[1], c[5]));
+      if who = 1 then seen := seen || jsonb_build_object(what, others);
+      else perform pg_temp.expect(seen ->> what = others, what || ': who else is told says whose it is: ' || (seen ->> what) || ' / ' || others); end if;
+      perform pg_temp.expect(others = 'Qx Handb, Qx Handc, Qx Handd', what || ': not the first five places: ' || others);
+    end loop;
+  end loop;
+end $$;
+
 -- The same pair for a staff post whose target, or another reply it answers, is veiled, and for a tag beside a quote of the veiled post.
 do $$
 declare

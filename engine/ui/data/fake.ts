@@ -872,29 +872,42 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   }
   /** The posts a staff post answers beside its target (`seed.staffPost`): the server's Act does not carry them. */
   const alsoAnswered = new Map<Id, readonly Id[]>();
-  /** The posts that were under a live author veil as a post or a spin was written: `quoteAlerts` counts them as they stood then. */
-  const veiledThen = new Map<Id, ReadonlySet<Id>>();
-  /**
-   * quote_alerts (0691), for a post or a spin: who its words tell by `quote`, in its order. First the posts it quotes (post_quotes_of, 0689: the real quotes of Acts there are that stand in no other, a forged one never, and a
-   * player's post's target before them where they do not quote it), then what a staff post answers, its target first (`reply`). Each character once, at its first place; the first five, whoever they are, a
-   * post under an author veil counted apart from its author's others; then none for a staff or unowned character, or one of the writer's own account.
-   */
-  function quoteAlerts(a: ActRec): { account: Id; kind: 'quote'; sub: 'reply' | null; character: Id }[] {
+  /** For a post or a spin, the Acts it quotes or answers whose real character no reader was shown as it was written (an author veil, a secret ballot): `quoteAlerts` counts them as they stood then. */
+  const hiddenThen = new Map<Id, ReadonlySet<Id>>();
+  /** Whether acts_public serves an Act without its real character now. */
+  const handHidden = (id: Id): boolean => {
+    const a = acts.get(id);
+    return a !== undefined && (shownAuthor(a) !== a.character || (a.kind === 'ballot' && a.target !== null && pollOf(a.target)?.payload.secret === true));
+  };
+  /** What a post or a spin quotes (`post_quotes_of`), and what a staff post answers, its target first. */
+  function quotedAndAnswered(a: ActRec): { readonly quoted: readonly Id[]; readonly answered: readonly Id[] } {
     const forged = forgedSet(forgedList(a.payload));
     const there = (id: Id) => !forged?.has(id) && acts.has(id);
     const body = typeof a.payload.body === 'string' ? a.payload.body : '';
     const quoted: Id[] = /\[quote=/i.test(body) ? outerQuotes(parse(body, undefined, forged)).filter(there) : [];
     const staff = !!characters.get(a.character!)?.staff;
     if (a.kind === 'post' && !staff && a.target !== null && there(a.target) && !quoted.includes(a.target)) quoted.unshift(a.target);
-    const answered = a.kind === 'post' && staff ? [...(a.target === null ? [] : [a.target]), ...(alsoAnswered.get(a.id) ?? [])] : [];
-    const veiled = veiledThen.get(a.id);
+    return { quoted, answered: a.kind === 'post' && staff ? [...(a.target === null ? [] : [a.target]), ...(alsoAnswered.get(a.id) ?? [])] : [] };
+  }
+  function noteHidden(a: ActRec): void {
+    const { quoted, answered } = quotedAndAnswered(a);
+    hiddenThen.set(a.id, new Set([...quoted, ...answered].filter(handHidden)));
+  }
+  /**
+   * quote_alerts (0691), for a post or a spin: who its words tell by `quote`, in its order. First the posts it quotes (post_quotes_of, 0689: the real quotes of Acts there are that stand in no other, a forged one never, and a
+   * player's post's target before them where they do not quote it), then what a staff post answers, its target first (`reply`). Each character once, at its first place; the first five, whoever they are, a
+   * post or other Act whose character no reader is shown counted apart from that character's others; then none for a staff or unowned character, or one of the writer's own account.
+   */
+  function quoteAlerts(a: ActRec): { account: Id; kind: 'quote'; sub: 'reply' | null; character: Id }[] {
+    const { quoted, answered } = quotedAndAnswered(a);
+    const hidden = hiddenThen.get(a.id);
     const places = new Set<Id>();
     const told = new Map<Id, 'reply' | null>();
     for (const [ids, sub] of [[quoted, null], [answered, 'reply']] as const) {
       for (const id of ids) {
         const c = acts.get(id)?.character;
         if (c == null) continue;
-        const place = veiled?.has(id) ? id : c;
+        const place = hidden?.has(id) ? id : c;
         if (!places.has(place) && places.size === 5) continue;
         places.add(place);
         if (!told.has(c)) told.set(c, sub);
@@ -1885,7 +1898,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       at: a.at ?? stamp ?? now(), payload,
     };
     acts.set(rec.id, rec);
-    if ((rec.kind === 'post' || rec.kind === 'spin') && veils.size > 0) veiledThen.set(rec.id, new Set([...veils].filter(([play, v]) => v.veil === 'author' && veilLive(play, v)).map(([, v]) => v.post)));
+    if (rec.kind === 'post' || rec.kind === 'spin') noteHidden(rec);
     if (rec.seq !== null) {
       const list = placedIndex.get(rec.thread);
       if (list === undefined) placedIndex.set(rec.thread, [rec]); else list.push(rec);
@@ -7795,7 +7808,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (!characters.get(staff)?.staff) throw new Error('only a staff character posts as staff');
       const [target, ...also] = typeof o?.answers === 'string' ? [o.answers] : o?.answers ?? [];
       const written = write({ character: staff, kind: 'post', thread, ...(target === undefined ? {} : { target }), payload: { body, ...(o?.ruling ? { ruling: o.ruling.verdict, apology: o.ruling.apology } : {}) }, at: o?.at });
-      if (also.length > 0) alsoAnswered.set(written.id, also);
+      if (also.length > 0) {
+        alsoAnswered.set(written.id, also);
+        noteHidden(written);
+      }
       return written.id;
     },
     setOffice(staff, office) {
