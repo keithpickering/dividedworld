@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { psqlDb, sql, scratchSeed } from './psql-db.ts';
+import { psqlDb, sql, scratchSeed, atOne } from './psql-db.ts';
 import { runSettlement } from '../../functions/settle/core.ts';
 import { instance } from '../../functions/_shared/instance.ts';
 import { SPAN_MOST } from '../../../engine/rules/instance.ts';
@@ -28,7 +28,7 @@ test('a span\'s largest count is one number in the code\'s settings and the data
 
 test('a day on the board settles into wallets and standings, once', async () => {
   const db = psqlDb();
-  await db.rpc('seed_instance', { payload: scratchSeed(instance) });
+  await db.rpc('seed_instance', { payload: scratchSeed(atOne(instance)) });
 
   // The day starts where the history ends; on a database with no settlement yet, that is the first season's start, since the settlement's windows run
   // from there (a day written at now() would sit beyond the windows one run settles, which stop short of it).
@@ -204,7 +204,7 @@ test('the settlement of a season\'s last window announces its old Turns and ends
 // post and the same two fans vote on each card; one card is reversed by an admin (a card_end, written as reverse_card writes it,
 // at an instant the test chooses), the other never is, so the control proves the setup pays at all.
 async function reversedPlays(db: ReturnType<typeof psqlDb>) {
-  await db.rpc('seed_instance', { payload: scratchSeed(instance) });
+  await db.rpc('seed_instance', { payload: scratchSeed(atOne(instance)) });
   const start = sql(`select to_jsonb(coalesce(max(ends_at), now()))#>>'{}' from settlements`);
   const at = (hours: number) => new Date(Date.parse(start) + hours * 3_600_000).toISOString();
   const tag = Math.random().toString(36).slice(2, 8);
@@ -310,7 +310,7 @@ test('a window in which an Earn Gimmick boosts a Heel\'s post is applied, and th
 // The card payouts (plan Task 5): a Mooch, a Toll, a 4D Chess spring and an Off Day settle through runSettlement, minted into the paid player's own ledger and never taken from anyone, and a
 // control run without the plays is the same for everyone they do not pay.
 async function payoutWorld(db: ReturnType<typeof psqlDb>, label: string, plays: boolean) {
-  await db.rpc('seed_instance', { payload: scratchSeed(instance) });
+  await db.rpc('seed_instance', { payload: scratchSeed(atOne(instance)) });
   const start = sql(`select to_jsonb(coalesce(max(ends_at), now()))#>>'{}' from settlements`);
   const at = (hours: number) => new Date(Date.parse(start) + hours * 3_600_000).toISOString();
   const who = ['poster', 'mooch', 'author', 'setter', 'caster', 'target', 'offcaster', 'f1', 'f2', 'f3'] as const;
@@ -376,7 +376,7 @@ test('Mooch, Toll, 4D Chess and Off Day settle: minted into the paid player\'s l
   const db = psqlDb();
   const tag = Math.random().toString(36).slice(2, 7);
   // Where no earlier file has settled a window, one is settled first, so that both worlds start where the history ends (not at now).
-  await db.rpc('seed_instance', { payload: scratchSeed(instance) });
+  await db.rpc('seed_instance', { payload: scratchSeed(atOne(instance)) });
   if (sql(`select count(*) from settlements`) === '0') {
     const first = await runSettlement(db, instance, sql(`select to_jsonb(min(starts_at) + interval '1 day')#>>'{}' from seasons`));
     assert.equal(first.status, 'applied', JSON.stringify(first));
@@ -420,7 +420,7 @@ test('Mooch, Toll, 4D Chess and Off Day settle: minted into the paid player\'s l
 // A duel is decided by the real engine's sums (0513): the window it names settles first of two missed ones, the side the engine paid less is banned, and the window after decides nothing more.
 test('a duel over two missed windows is decided once, by the first window in its time, on the sums the engine settled', async () => {
   const db = psqlDb();
-  await db.rpc('seed_instance', { payload: scratchSeed(instance) });
+  await db.rpc('seed_instance', { payload: scratchSeed(atOne(instance)) });
   const start = sql(`select to_jsonb(coalesce(max(ends_at), now()))#>>'{}' from settlements`);
   const at = (hours: number) => new Date(Date.parse(start) + hours * 3_600_000).toISOString();
   const ids = JSON.parse(sql(`
@@ -475,4 +475,59 @@ test('a duel whose card lost its duel is a warning, and the settlement is applie
   const play = /applied true the duel of play ([0-9a-f-]{36})/.exec(ran.stderr)?.[1];
   assert.ok(play, ran.stderr);
   assert.match(ran.stderr, new RegExp(`WARNING:  apply_settlement: the duel of play ${play} was not decided: a play's ban is at least 1 day, not nothing`));
+});
+
+test('windows at other multipliers, through the real migrations: a window counts by what the one before set, and a vote that moves later is taken back and paid at the multiplier it was first paid at', async () => {
+  const db = psqlDb();
+  // Numbers that give the most for any week with posts and few reactions, so that each window's multiplier is the `most` in force when the one before it was applied. The file's other tests are held at 1.
+  const rule = (most: number) => ({ reactionsPerPost: 100, days: 7, typicalPosts: 1, least: 0.25, most });
+  await db.rpc('seed_instance', { payload: scratchSeed({ ...instance, settings: { ...instance.settings, auraMultiplier: rule(2) } }) });
+  const hold = (most: number) => sql(`update settings set value = '${JSON.stringify(rule(most))}' where key = 'auraMultiplier'`);
+  const start = sql(`select to_jsonb(coalesce(max(ends_at), (select min(starts_at) from seasons)))#>>'{}' from settlements`);
+  const at = (hours: number) => new Date(Date.parse(start) + hours * 3_600_000).toISOString();
+  const ids = JSON.parse(sql(`
+    with u as (insert into auth.users (email) select 'e2e-mult-' || x || '@test.invalid' from unnest(array['heel', 'fan', 'late']) x returning id, email),
+    a as (insert into accounts (id) select id from u returning id)
+    select json_object_agg(split_part(split_part(email, '@', 1), '-', 3), id) from u`)) as Record<string, string>;
+  const characters = JSON.parse(sql(`
+    with c as (insert into characters (owner, name, created_at, debuted_at) values
+      ('${ids.heel}', 'Mult Heel', '${at(-1)}', '${at(-1)}'), ('${ids.fan}', 'Mult Fan', '${at(-1)}', '${at(-1)}'), ('${ids.late}', 'Mult Late', '${at(-1)}', '${at(-1)}') returning id, name),
+    h as (insert into class_history (character, class_key, started_at)
+      select id, case name when 'Mult Heel' then 'heel' else 'face' end, '${at(-1)}' from c returning 1)
+    select json_object_agg(substr(name, 6), id) from c`)) as Record<string, string>;
+  const post = sql(`
+    with t as (insert into threads (board, title) select id, 'Multiplied' from boards where slug = 'general' returning id)
+    insert into acts (character, kind, thread, payload, created_at)
+    select '${characters.Heel}', 'post', t.id, '{"body": "Cereal is soup."}', '${at(1)}' from t returning id`);
+  const react = (name: 'Fan' | 'Late', kind: string, slot: number, hours: number) => sql(`insert into reactions (act, reactor_character, reactor_account, kind, slot, created_at)
+    values ('${post}', '${characters[name]}', '${ids[name.toLowerCase()]}', '${kind}', ${slot}, '${at(hours)}')`);
+  const settledAt = (hours: number) => sql(`select coalesce(trim_scale(multiplier)::text, 'none') || ' then ' || trim_scale(next_multiplier) from settlements where ends_at = '${at(hours)}'`);
+  const heat = (hours: number) => Number(sql(`select coalesce(sum(l.amount), 0) from ledger l join settlements s on s.id = l.settlement where l.character = '${characters.Heel}' and l.reason = 'heel.drewHeat' and s.ends_at = '${at(hours)}'`));
+
+  // The first window counts at 1 (the file's earlier windows set that) and sets 2.
+  assert.equal((await runSettlement(db, instance, at(24))).status, 'applied');
+  assert.equal(settledAt(24), '1 then 2');
+
+  // The second counts at 2: one vote of heat, worth 20 at 1, pays 40. It sets 3.
+  react('Fan', 'tomato', 1, 26);
+  hold(3);
+  assert.equal((await runSettlement(db, instance, at(48))).status, 'applied');
+  assert.equal(settledAt(48), '2 then 3');
+  assert.equal(heat(48), 40, 'one vote of heat at twice over');
+
+  // The third counts at 3. The Fan's second reaction is a shrug, which moves half of the vote off the heat: half of the 40 is taken back, never half of 60. Another player's first vote there is paid at 3. It sets 2.
+  react('Fan', 'folded-hands', 2, 50);
+  react('Late', 'tomato', 1, 51);
+  hold(2);
+  assert.equal((await runSettlement(db, instance, at(72))).status, 'applied');
+  assert.equal(settledAt(72), '3 then 2');
+  assert.equal(heat(72), 60 - 20, 'the new vote at three times over, and half of the old one taken back as it was paid');
+
+  // The log: the Heel reads each line with its window's multiplier.
+  const read = JSON.parse(sql(`begin; do $$ begin perform tests.become('${ids.heel}'); end $$;
+    select coalesce(jsonb_agg(distinct trim_scale(multiplier)::float8), '[]') from my_ledger where character = '${characters.Heel}'; rollback;`)) as number[];
+  assert.deepEqual(read.sort(), [2, 3]);
+
+  // A run again settles nothing.
+  assert.equal((await runSettlement(db, instance, at(72))).status, 'nothing to settle');
 });

@@ -6,7 +6,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { psqlDb, sql, scratchSeed } from './psql-db.ts';
+import { psqlDb, sql, scratchSeed, atOne } from './psql-db.ts';
 import { instance } from '../../functions/_shared/instance.ts';
 import { estimateForOwner } from '../../../engine/rules/settle.ts';
 import { runEstimate } from '../../functions/estimate/core.ts';
@@ -16,7 +16,7 @@ import type { SettlementInput } from '../../../engine/rules/types.ts';
 
 test('the scoped estimate is the whole window\'s, filtered to the player, and names nobody else', async () => {
   const db = psqlDb();
-  await db.rpc('seed_instance', { payload: scratchSeed(instance) });
+  await db.rpc('seed_instance', { payload: scratchSeed(atOne(instance)) });
   // The window opens where the history ends (earlier files commit settlements).
   const start = sql(`select to_jsonb(coalesce(max(ends_at), (select min(starts_at) from seasons)))#>>'{}' from settlements`);
   const at = (hours: number) => new Date(Date.parse(start) + hours * 3_600_000).toISOString();
@@ -124,7 +124,7 @@ test('the scoped estimate is the whole window\'s, filtered to the player, and na
 
 test('a reaction to another\'s card on a third player\'s post is estimated, through the estimate function (#137)', async () => {
   const db = psqlDb();
-  await db.rpc('seed_instance', { payload: scratchSeed(instance) });
+  await db.rpc('seed_instance', { payload: scratchSeed(atOne(instance)) });
   // The window opens where the history ends, which an earlier file's settlement can put anywhere: the function's read of the
   // window is asked up to a day past it, as the first test asks it, and everything else is the function's own.
   const start = Date.parse(sql(`select to_jsonb(coalesce(max(ends_at), (select min(starts_at) from seasons)))#>>'{}' from settlements`));
@@ -160,7 +160,7 @@ test('a reaction to another\'s card on a third player\'s post is estimated, thro
 
 test('a card an admin reversed before the estimate\'s end is not estimated, nor the votes on it; one reversed at that instant still is', async () => {
   const db = psqlDb();
-  await db.rpc('seed_instance', { payload: scratchSeed(instance) });
+  await db.rpc('seed_instance', { payload: scratchSeed(atOne(instance)) });
   // The twin of 0001-settlement.ts's reversed-play cases (bot-card-options plan, Task 3), read through estimate_input.
   const start = sql(`select to_jsonb(coalesce(max(ends_at), (select min(starts_at) from seasons)))#>>'{}' from settlements`);
   const at = (hours: number) => new Date(Date.parse(start) + hours * 3_600_000).toISOString();
@@ -213,7 +213,7 @@ test('a card an admin reversed before the estimate\'s end is not estimated, nor 
 // The card payouts, read live (plan Task 5): the caster of a Mooch sees a skim line for another player's reaction and none for their own, and a character named an Off Day's class is estimated under that class.
 test('the caster\'s estimate shows a skim line for another\'s reaction and none for their own; the target\'s is under the named class', async () => {
   const db = psqlDb();
-  await db.rpc('seed_instance', { payload: scratchSeed(instance) });
+  await db.rpc('seed_instance', { payload: scratchSeed(atOne(instance)) });
   if (sql(`select count(*) from settlements`) === '0') {
     const first = await runSettlement(db, instance, sql(`select to_jsonb(min(starts_at) + interval '1 day')#>>'{}' from seasons`));
     assert.equal(first.status, 'applied', JSON.stringify(first));
@@ -269,4 +269,41 @@ test('the caster\'s estimate shows a skim line for another\'s reaction and none 
   const bystander = JSON.stringify(read('f2').scoped);
   assert.ok(!bystander.includes('"card":"mooch"'), 'a bystander\'s estimate holds no skim play');
   assert.deepEqual(read('f2').scoped.scoredAs, []);
+});
+
+test('at another multiplier the estimate of unmoved votes is what the settlement then pays', async () => {
+  const db = psqlDb();
+  // Numbers that give 2 for any week with posts and few reactions: the window before the one estimated sets it (the file's other tests are held at 1).
+  const rule = { reactionsPerPost: 100, days: 7, typicalPosts: 1, least: 0.25, most: 2 };
+  const twice = { ...instance, settings: { ...instance.settings, auraMultiplier: rule } };
+  await db.rpc('seed_instance', { payload: scratchSeed(twice) });
+  const start = sql(`select to_jsonb(coalesce(max(ends_at), (select min(starts_at) from seasons)))#>>'{}' from settlements`);
+  const at = (hours: number) => new Date(Date.parse(start) + hours * 3_600_000).toISOString();
+  const ids = JSON.parse(sql(`
+    with u as (insert into auth.users (email) values ('est-mult-heel@test.invalid'), ('est-mult-fan@test.invalid') returning id, email),
+    a as (insert into accounts (id) select id from u returning id)
+    select json_object_agg(split_part(split_part(email, '@', 1), '-', 3), id) from u`)) as Record<string, string>;
+  const c = JSON.parse(sql(`
+    with c as (insert into characters (owner, name, created_at, debuted_at) values
+      ('${ids.heel}', 'Est Mult Heel', '${at(-48)}', '${at(-48)}'), ('${ids.fan}', 'Est Mult Fan', '${at(-48)}', '${at(-48)}') returning id, name),
+    h as (insert into class_history (character, class_key, started_at) select id, case name when 'Est Mult Heel' then 'heel' else 'face' end, '${at(-48)}' from c returning 1)
+    select json_object_agg(substr(name, 10), id) from c`)) as Record<string, string>;
+  const thread = sql(`insert into threads (board, title) select id, 'Estimated twice over' from boards where slug = 'general' returning id`);
+  const post = (hours: number) => sql(`insert into acts (character, kind, thread, payload, created_at) values ('${c.Heel}', 'post', '${thread}', '{"body": "x"}', '${at(hours)}') returning id`);
+  const react = (act: string, hours: number) => sql(`insert into reactions (act, reactor_character, reactor_account, kind, slot, created_at) values ('${act}', '${c.Fan}', '${ids.fan}', 'tomato', 1, '${at(hours)}')`);
+
+  // The window before, which sets 2.
+  post(1);
+  assert.equal((await runSettlement(db, twice, at(24))).status, 'applied');
+  assert.equal(Number(sql(`select next_multiplier from settlements where ends_at = '${at(24)}'`)), 2);
+
+  react(post(25), 26);
+  const scoped = JSON.parse(sql(`select estimate_input('${ids.heel}', '${at(48)}')`)) as SettlementInput & { player: string };
+  assert.equal(scoped.multiplier, 2);
+  const estimate = estimateForOwner(scoped, twice, scoped.player);
+  const told = estimate.entries.reduce((n, e) => n + e.amount, 0);
+  assert.equal((await runSettlement(db, twice, at(48))).status, 'applied');
+  const paid = Number(sql(`select coalesce(sum(l.amount), 0) from ledger l join settlements s on s.id = l.settlement where l.account = '${ids.heel}' and s.ends_at = '${at(48)}'`));
+  assert.equal(paid, 40, 'one vote of heat at twice over');
+  assert.equal(told, paid, JSON.stringify(estimate));
 });

@@ -18,7 +18,7 @@ test.use({
  * Chromium on a software GPU (SwiftShader through ANGLE, GPU rasterization on) given 256 MB to work in (`--force-gpu-mem-available-mb`) draws the same frames: with the haze as it was
  * (a paused animation keeps each layer on the GPU, so the modal's own window asked for four full-size layers and four masks as it opened) every run of the first open dropped them,
  * and without it, none. Each run is a fresh page, since it is the first open that fails. The frames are the screencast's; each region of each frame, once the dialog is on the
- * screen, is held against the same region of the last frame, which has nothing moving in it that the pointer's moves change.
+ * screen, is held against the same region of the last frame; all that the pointer's moves change is where the light falls on the one card it is on.
  */
 test.describe('the first open of the Turn modal on a GPU with little tile memory', () => {
   const RUNS = 3;
@@ -29,17 +29,20 @@ test.describe('the first open of the Turn modal on a GPU with little tile memory
       await page.goto('/characters');
       await page.getByRole('navigation', { name: 'Menu' }).waitFor();
       await page.getByRole('tablist', { name: /^Roster, /u }).getByRole('tab', { name: /^Pipewrench/u }).click();
+      /* The pointer waits where one class's card will be and stays on it: a card lights under the pointer, so a path that came to one late, or left it, would make some frames differ from the last (#2367). */
+      await page.mouse.move(600, 500);
+      await page.getByRole('button', { name: 'Turn Pipewrench' }).focus();
       await page.waitForTimeout(1500);
       const cdp = await page.context().newCDPSession(page);
       const frames: string[] = [];
       cdp.on('Page.screencastFrame', (f: { data: string; sessionId: number }) => { frames.push(f.data); void cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }); });
       await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 40, everyNthFrame: 1 });
-      await page.getByRole('button', { name: 'Turn Pipewrench' }).click();
+      await page.keyboard.press('Enter');
       await page.getByRole('dialog', { name: 'Turn Pipewrench' }).waitFor();
-      for (let i = 0; i < 20; i++) { await page.mouse.move(700 + i * 5, 500 + (i % 3) * 7); await page.waitForTimeout(60); }
+      for (let i = 0; i < 20; i++) { await page.mouse.move(600 + i * 5, 500 + (i % 3) * 7); await page.waitForTimeout(60); }
       await cdp.send('Page.stopScreencast');
       expect(frames.length, 'screencast frames').toBeGreaterThan(8);
-      const dropped = await page.evaluate(async (jpegs) => {
+      const { dropped, judged } = await page.evaluate(async (jpegs) => {
         const W = 190, H = 95;
         const canvas = new OffscreenCanvas(W, H);
         const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
@@ -68,8 +71,9 @@ test.describe('the first open of the Turn modal on a GPU with little tile memory
         for (let i = open + 1; i < small.length; i++) {
           for (const [name, box] of Object.entries(regions)) { const d = away(small[i]!, box); if (d > 8) out.push(`frame ${i}: ${name} (${d.toFixed(1)})`); }
         }
-        return out;
+        return { dropped: out, judged: small.length - open - 1 };
       }, frames);
+      expect(judged, 'frames judged after the dialog was open').toBeGreaterThan(frames.length / 2);
       expect(dropped, 'regions that were missing from a frame').toEqual([]);
     });
   }
@@ -105,7 +109,7 @@ test.describe('the first open of the React picker over a windowed board', () => 
     expect(await hazeSeen(), 'the desktop\'s haze layers are hidden while the dialog is open').toEqual(before.map(() => 'hidden'));
     const box = (await dialog.boundingBox())!;
     expect(frames.length, 'screencast frames').toBeGreaterThan(8);
-    const dropped = await page.evaluate(async ({ jpegs, box, view }) => {
+    const { dropped, judged } = await page.evaluate(async ({ jpegs, box, view }) => {
       const W = 192, H = 108;
       const canvas = new OffscreenCanvas(W, H);
       const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
@@ -127,8 +131,9 @@ test.describe('the first open of the React picker over a windowed board', () => 
       const open = face.findIndex((d) => d < 8);
       const out: string[] = [];
       for (let i = open + 1; i < small.length; i++) if (face[i]! > 8) out.push(`frame ${i}: the dialog (${face[i]!.toFixed(1)})`);
-      return out;
+      return { dropped: out, judged: small.length - open - 1 };
     }, { jpegs: frames, box, view: { w: 1920, h: 1080 } });
+    expect(judged, 'frames judged after the dialog was open').toBeGreaterThan(frames.length / 2);
     expect(dropped, 'frames where the dialog was missing').toEqual([]);
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);

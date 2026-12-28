@@ -97,6 +97,12 @@ export function openSeasonAhead(): () => void {
 }
 
 /**
+ * The instance with its Aura multiplier held at 1 (both limits at 1, docs/plans/2026-12-27-aura-multiplier-design.md, section 1), for a file whose subject is what is paid and not how many times over: every
+ * settlement then sets 1, and its amounts are the classes' own.
+ */
+export const atOne = (instance: Instance): Instance => ({ ...instance, settings: { ...instance.settings, auraMultiplier: { ...instance.settings.auraMultiplier!, least: 1, most: 1 } } });
+
+/**
  * The instance's seed, for this scratch database. The clone holds the SQL suite's own test
  * instance (supabase/tests/setup/fixtures.sql) and its reaction kinds, and
  * seed_instance takes a payload's reactions as the instance's whole set and refuses to drop a kind that

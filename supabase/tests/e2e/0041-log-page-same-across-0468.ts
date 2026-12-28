@@ -132,6 +132,10 @@ test('log_page answers the same document after 0468 as before it, for an empty l
           j := jsonb_set(j, '{sources,bans}', coalesce((select jsonb_agg(b.value - array['play', 'card', 'against', 'against_name', 'own_amount', 'against_amount'] order by b.ord)
             from jsonb_array_elements(j #> '{sources,bans}') with ordinality b(value, ord)), '[]'::jsonb));
         end if;
+        -- The multiplier a ledger row counted at (0705) is a later part too.
+        if jsonb_typeof(j #> '{sources,ledger}') = 'array' then
+          j := jsonb_set(j, '{sources,ledger}', coalesce((select jsonb_agg(l.value - 'multiplier' order by l.ord) from jsonb_array_elements(j #> '{sources,ledger}') with ordinality l(value, ord)), '[]'::jsonb));
+        end if;
         return j;
       end $f$;`;
     const final = `

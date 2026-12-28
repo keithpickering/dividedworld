@@ -5,7 +5,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openSeasonAhead, psqlDb, sql, scratchSeed } from './psql-db.ts';
+import { openSeasonAhead, psqlDb, sql, scratchSeed, atOne } from './psql-db.ts';
 import { runSettlement } from '../../functions/settle/core.ts';
 import { runEstimate } from '../../functions/estimate/core.ts';
 import { instance } from '../../functions/_shared/instance.ts';
@@ -14,7 +14,7 @@ import type { SettlementInput } from '../../../engine/rules/types.ts';
 
 test('an adopted mask pays its next player from the adoption on, its first player nothing after, and no one for its time in the Pound', async () => {
   const db = psqlDb();
-  await db.rpc('seed_instance', { payload: scratchSeed(instance) });
+  await db.rpc('seed_instance', { payload: scratchSeed(atOne(instance)) });
   const putBack = openSeasonAhead();
   try {
     const start = sql(`select to_jsonb(coalesce(max(ends_at), (select min(starts_at) from seasons)))#>>'{}' from settlements`);
