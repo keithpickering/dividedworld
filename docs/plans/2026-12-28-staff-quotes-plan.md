@@ -95,6 +95,8 @@ Spec: an alert here is a row of `alerts` with the Act, the character it is about
 - Two posts by one character, quoted in one post, write one alert.
 - A post that quotes six characters writes alerts for the first five, in the order they are quoted.
 - A quote of the writer's own post, of another character of the same account, or of a staff character writes no alert. Each still takes one of the five places, so that being told never says who plays the others.
+  *Added 2026-12-28, in the build:* a post under a live author veil takes a place of its own, never its author's. Merged with another post by that character it would leave room for a sixth, whose alert would say who wrote
+  the veiled post. Its author is still told once.
 - A character quoted and tagged in one post has the `quote` alert and no `mention` alert. A character only tagged has the `mention` alert as before.
 - A quote inside a quote tells nobody. A forged quote tells nobody by this kind (its `framed` alert is as before).
 - A staff post with a target it does not quote writes `quote` with `sub` `reply` to the target's author. One that quotes its target writes `sub` null, once.

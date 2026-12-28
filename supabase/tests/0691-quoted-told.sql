@@ -177,6 +177,40 @@ begin
   end loop;
 end $$;
 
+-- The same pair for a staff post whose target, or another reply it answers, is veiled, and for a tag beside a quote of the veiled post.
+do $$
+declare
+  t uuid := tests.thread('Qx veiled answers');
+  w uuid := pg_temp.mk('Qx Uw');
+  c uuid[] := array[pg_temp.mk('Qx Ua'), pg_temp.mk('Qx Ub'), pg_temp.mk('Qx Uc'), pg_temp.mk('Qx Ud'), pg_temp.mk('Qx Ue'), pg_temp.mk('Qx Uz')];
+  p uuid[] := '{}'; hidden uuid; play uuid; who int; i int; said uuid; others text; tags text; seen jsonb := '{}'; what text;
+begin
+  perform pg_temp.persona('qx-veil', 'Qx Veiler');
+  for i in 1..6 loop p := p || tests.post(c[i], t, 'Qx answer ' || i || '.'); end loop;
+  select string_agg(format('@[x](%s)', k), ' ' order by n) into tags from unnest(c[1:5]) with ordinality x(k, n);
+  foreach who in array array[1, 5] loop
+    hidden := tests.post(c[who], t, 'Qx whose answer, ' || who || '?');
+    play := tests.act(w, 'card', t, '{"card": "qxhood", "reach": "post"}', hidden);
+    insert into post_veils (play, post, veil, author, caster_account, ends_at, post_kind) values (play, hidden, 'author', c[who], pg_temp.owner_of(w), now() + interval '1 day', 'post');
+    foreach what in array array['target', 'answered', 'tagged'] loop
+      if what = 'tagged' then
+        said := (pg_temp.reply(w, t, pg_temp.q(hidden) || ' ' || tags) ->> 'id')::uuid;
+      else
+        said := (write_staff_act('qx-veil', 'post', t, case what when 'target' then hidden else p[1] end, jsonb_build_object('body', 'Qx heard.')) ->> 'id')::uuid;
+        perform quote_alerts(said, null, case what when 'target' then array[p[1], p[2], p[3], p[4], p[6]] else array[p[2], hidden, p[3], p[4], p[6]] end);
+      end if;
+      -- The author of the veiled post hears of it by a quote alert of their own, and by nothing else.
+      perform pg_temp.expect((select string_agg(a.kind || ':' || coalesce(a.sub, '-'), ',') from alerts a where a.act = said and a."character" = c[who]) = case what when 'tagged' then 'quote:-' else 'quote:reply' end,
+        what || ': the author of the veiled post was not told once (' || who || ')');
+      -- Everybody but the two who may have written it is told the same in both worlds.
+      others := (select string_agg(k.name || ':' || a.kind || ':' || coalesce(a.sub, '-'), ', ' order by k.name) from alerts a join characters k on k.id = a."character" where a.act = said and a."character" not in (c[1], c[5]));
+      if who = 1 then seen := seen || jsonb_build_object(what, others);
+      else perform pg_temp.expect(seen ->> what = others, what || ': who else is told says who wrote the veiled post: ' || (seen ->> what) || ' / ' || others); end if;
+      perform pg_temp.expect(others is not null and others not like '%Qx Uz%', what || ': the sixth was told: ' || others);
+    end loop;
+  end loop;
+end $$;
+
 -- ---- No API role runs the helpers, and the one-shot quote alert is gone ----
 do $$
 declare r text; f text;
