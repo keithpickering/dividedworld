@@ -1093,6 +1093,30 @@ test('an instance exported and imported into a fresh database is the same instan
       assert.equal(psqlOn(fresh.toString(), 'select count(*) from public.post_quotes'), '0', 'a drifting import left rows behind');
       fs.rmSync(unlisted, { recursive: true, force: true });
     }
+    // The columns 0694 added are set by triggers a replica's write skips: each is held to what it is set from, and an export without one is refused by the table and column.
+    for (const [table, column, wrong, refusal] of [['public.post_quotes', 'at', '2001-01-01T00:00:00+00:00', /post_quotes\.at is not the time of its Act/], ['public.pool_answered', 'staff', 'exp-nobody', /pool_answered\.staff is not its turn's/]] as const) {
+      const lines = fs.readFileSync(path.join(dir, `${table}.jsonl`), 'utf8').split('\n').filter(Boolean);
+      assert.ok(lines.length > 0, `the fixture holds a row of ${table}`);
+      const [first, ...others] = lines;
+      for (const what of ['a wrong value', 'no column'] as const) {
+        const bad = fs.mkdtempSync(path.join(os.tmpdir(), 'kayfabb-column-'));
+        fs.cpSync(dir, bad, { recursive: true });
+        const badManifest = JSON.parse(fs.readFileSync(path.join(bad, 'manifest.json'), 'utf8'));
+        if (what === 'a wrong value') {
+          fs.writeFileSync(path.join(bad, `${table}.jsonl`), [JSON.stringify({ ...JSON.parse(first!), [column]: wrong }), ...others].map((l) => `${l}\n`).join(''));
+        } else {
+          const t = badManifest.tables.find((x: { name: string }) => x.name === table);
+          t.columns = t.columns.filter(([c]: [string]) => c !== column);
+          fs.writeFileSync(path.join(bad, `${table}.jsonl`), lines.map((l) => { const row = JSON.parse(l); delete row[column]; return `${JSON.stringify(row)}\n`; }).join(''));
+        }
+        fs.writeFileSync(path.join(bad, 'manifest.json'), JSON.stringify(badManifest));
+        const refused = await run('import-instance.mjs', ['--from', bad, '--to', fresh.toString(), '--storage', newStore.url]);
+        assert.notEqual(refused.status, 0, `an export of ${table} with ${what} is refused`);
+        assert.match(refused.stderr, what === 'a wrong value' ? refusal : new RegExp(`${table.replace('.', '\\.')}'s columns differ from the export's \\(${column}\\)`), refused.stderr);
+        assert.equal(psqlOn(fresh.toString(), `select count(*) from ${table}`), '0', 'a refused import left rows behind');
+        fs.rmSync(bad, { recursive: true, force: true });
+      }
+    }
     // A file the manifest names outside the export is refused.
     manifest.tables.find((t: { name: string }) => t.name === 'public.accounts').file = '../elsewhere.jsonl';
     fs.writeFileSync(path.join(short, 'manifest.json'), JSON.stringify(manifest));

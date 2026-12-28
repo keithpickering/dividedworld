@@ -76,6 +76,9 @@ waiting replies all read it, so they cannot disagree.
   target as its first quote. A staff post's target counts only if it is really quoted (D7).
 - An edit adds nothing to it (D10).
 
+*Added 2026-12-28, in PR 4's build (the coordinating session's ruling):* the list also holds `at`, the quoting post's own time, set from the Act. The waiting read asks only for quotes inside its 48 hours, so its cost does not grow with
+a persona's past.
+
 `quote_refs` (0340) is not this list. It holds every id a body names, in a code block or a forged quote too, on purpose, so that
 hiding a post never misses one.
 

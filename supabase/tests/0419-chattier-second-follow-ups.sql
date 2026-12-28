@@ -197,7 +197,10 @@ begin
   select a.id, r.id from a join r on r.n = a.n where r.n <= 40000
   union all
   select a.id, r.id from a join r on r.n = a.n + 20000 where r.n <= 40000;
+  -- A reply quotes its post, which is how the read finds it (0694).
+  insert into post_quotes (act, n, quoted, at) select x.id, 1, x.target_act_id, x.created_at from acts x where x.thread = any (th) and x.target_act_id is not null;
   set local session_replication_role = origin;
+  analyze post_quotes;
   analyze pool_attempts;
   analyze pool_attempt_replies;
   analyze acts;
