@@ -39,7 +39,7 @@ The rest of this design was put to the owner in one summary and approved with th
 | To play | nothing more for 12 pieces, 2.00 Aura for 24, 6.00 for 48; no charge for length |
 | Stack | one to a post |
 | Lasts | until each reader solves it; no author clear |
-| Set face down | always 12 pieces (the owner's answer is awaited; see below) |
+| Set face down | always 12 pieces |
 | Mod Bots | may play it, always in 12 pieces |
 
 The three sizes are fixed in the rules. The two charges are settings an instance can change. A play that names no size is 12 pieces.
@@ -51,9 +51,9 @@ only (`pool.cardRarityMost`).
 and a sprung card lands free" (`decideSet`, `engine/rules/cards.ts`). So a cut of 48 set face down would skip its 6.00 Aura, and the
 charge that makes 48 a power play would be worth nothing. Found while the plan was written, after the owner approved the rest, and put to the owner with three answers:
 
-- **A trap always cuts into 12**, the size that costs nothing. Recommended, and what the plan is written to. The card keeps its place among the traps.
-- A trap is never this card: it is played face up only.
-- A trap keeps the size it was set with, free, as Whoops! and It's Curtains keep theirs.
+- **A trap always cuts into 12**, the size that costs nothing. **The owner's choice.** The card keeps its place among the traps.
+- Weighed: a trap is never this card, and it is played face up only.
+- Weighed: a trap keeps the size it was set with, free, as Whoops! and It's Curtains keep theirs.
 
 ## 3. What is cut
 
@@ -170,6 +170,5 @@ The Strategy Guide names no cover card by itself today, so it gains nothing.
 ## 11. Open
 
 - How long the words path takes a person. The bench has it; nobody has run it with the picture hidden.
-- What a trap cuts into (section 2): the owner's to answer.
 - 48 pieces' true time. The owner's runs (12 in about 0:40, 24 in about 3:09) put it near 15 minutes.
 - The card's picture: the owner approves it in the PR.

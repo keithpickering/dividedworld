@@ -16,7 +16,7 @@ Every task goes test first: the builder's own failing test, its red run, then th
 **The layers.** Task 5 is the engine's, and names no card. Everything else is Divided World's, under `instances/divided-world/ui/cut-to-pieces/`,
 `instances/divided-world/cards/` and `instances/divided-world/ui/cards/cut-to-pieces/`.
 
-**Waits on the owner:** what a trap cuts into (design, section 2) before PR 5 is built; the amendments and the card's picture in PR 6.
+**Waits on the owner:** the amendments and the card's picture in PR 6.
 
 ## Task 1. The puzzle, with no screen
 
