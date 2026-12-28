@@ -373,8 +373,7 @@ function poundWaitsRule(v: unknown): string | null {
   return null;
 }
 
-/** The Aura multiplier's numbers (`Settings.auraMultiplier`): exactly the five fields, each in its bounds. Mirrors the `auraMultiplier` branch of `settings_held`. */
-// A multiple of 0.05 is the double its two-decimal writing parses to: `n % 0.05` is off for most of them, and an epsilon would take what SQL's exact numeric refuses.
+/** A multiple of 0.05 is the double its two-decimal writing parses to: `n % 0.05` is off for most of them, and an epsilon would take what SQL's exact numeric refuses. */
 const isTwentieth = (n: unknown, least: number, most: number): boolean => typeof n === 'number' && n >= least && n <= most && Math.round(n * 20) / 20 === n;
 const AURA_MULTIPLIER_FIELDS: { readonly [field: string]: (n: unknown) => boolean } = {
   reactionsPerPost: (n) => typeof n === 'number' && n > 0 && n <= 100,
@@ -383,6 +382,7 @@ const AURA_MULTIPLIER_FIELDS: { readonly [field: string]: (n: unknown) => boolea
   least: (n) => isTwentieth(n, 0.05, 1),
   most: (n) => isTwentieth(n, 1, 10),
 };
+/** The Aura multiplier's numbers (`Settings.auraMultiplier`): exactly the five fields, each in its bounds. Mirrors the `auraMultiplier` branch of `settings_held`. */
 function auraMultiplierRule(v: unknown): string | null {
   const shape = 'an object giving reactionsPerPost (the average reactions a post at which the multiplier is 1, above 0 and at most 100), days (how many days are averaged, a whole number from 1 to 90), typicalPosts (how many posts at that average are mixed in, a whole number from 1 to 1000), least (a multiple of 0.05 from 0.05 to 1) and most (a multiple of 0.05 from 1 to 10), and no other field';
   if (!isPlain(v)) return shape;
