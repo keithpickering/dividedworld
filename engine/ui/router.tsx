@@ -29,7 +29,7 @@ import { failureKind } from './data/api.ts';
 import { LOAD_LIMIT_MS, readAhead } from './ahead.ts';
 import { draftsOnlyHere } from './composer/draft.ts';
 import { pressesOnlyHere } from './data/unanswered.ts';
-import { codeFileFailed, releasedSince, reloadPage } from './release.ts';
+import { asksToLeave, codeFileFailed, openPage, releasedSince, reloadPage } from './release.ts';
 import { clearRecent, safeStorage } from './frame/recent.ts';
 import { SPLASH_BOARD_KEY } from './frame/splash/stored.ts';
 
@@ -367,11 +367,15 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
   /*
    * The whole page is loaded at the address moved to. The entry is made first and that is what reloads, so Back, and what the move carried,
    * are as after any move. The wait stays shown until the page goes. Work begun while the load was out is the guard's to ask about, as it
-   * would be at the press: the move is then stopped, and Leave makes it again.
+   * would be at the press: the move is then stopped, and Leave makes it again. Work that only the browser's question stands for is asked
+   * about with nothing moved yet, so Stay leaves the page and its address as they were. A Back that is stopped leaves the shown address on
+   * the entry it went to (`cancelPending`), so what is made in its place replaces that one.
    */
   const reopen = useCallback((req: Request) => {
     const state = req.popped ? unwrap(w.history.state).state : req.state;
-    if (!req.afterAccountChange && guardRef.current?.(() => goRef.current(req.full, { replace: req.replace, state, source: req.source }, null))) { cancelPending(); return; }
+    const replace = req.popped || !!req.replace;
+    if (!req.afterAccountChange && guardRef.current?.(() => goRef.current(req.full, { replace, state, source: req.source }, null))) { cancelPending(); return; }
+    if (asksToLeave(w)) { cancelPending(); openPage(w, req.full, replace); return; }
     pendingRef.current = null;
     startedBy.current = undefined;
     enter(req);

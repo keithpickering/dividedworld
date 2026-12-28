@@ -27,5 +27,11 @@ export async function releasedSince(w: Window, signal: AbortSignal): Promise<boo
   } catch { return false; }
 }
 
+/** Whether the page holds work the browser would ask about before it left. */
+export const asksToLeave = (w: Window): boolean => !w.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+/** Opens an address as a whole page. Where the page asks first, a reader who stays has everything as it was. */
+export const openPage = (w: Window, to: string, replace: boolean): void => { if (replace) w.location.replace(to); else w.location.assign(to); };
+
 /** Loads the page again at the address and history entry it is at. */
 export const reloadPage = (w: Window): void => { w.location.reload(); };

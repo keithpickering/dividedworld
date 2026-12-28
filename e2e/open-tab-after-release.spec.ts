@@ -84,3 +84,30 @@ test('a reply being written is there again after the whole new page', async ({ p
   await page.goBack();
   await expect(box).toHaveValue('half a thought');
 });
+
+for (const stay of [true, false]) {
+  test(`work only the browser asks about: ${stay ? 'Stay leaves the page, its address and its history as they were' : 'Leave opens the screen'}`, async ({ page }) => {
+    await page.goto('/b/general');
+    await expect(avatar(page)).toBeVisible();
+    await page.evaluate(() => { window.addEventListener('beforeunload', (e) => { e.preventDefault(); }); });
+    await release(page);
+    const before = await page.evaluate(() => history.length);
+    const asked = page.waitForEvent('dialog');
+    const press = avatar(page).click();
+    const dialog = await asked;
+    expect(dialog.type()).toBe('beforeunload');
+    if (stay) {
+      await dialog.dismiss();
+      await press;
+      await expect(avatar(page).locator('.kb-spinner')).toHaveCount(0);
+      await expect(page.locator('.kb-thread-list')).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe('/b/general');
+      expect(await page.evaluate(() => history.length)).toBe(before);
+    } else {
+      await dialog.accept();
+      await press;
+      await expect(page.locator('.kb-roster-card').first()).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe('/characters');
+    }
+  });
+}

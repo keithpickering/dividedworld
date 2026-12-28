@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { codeFileFailed, releasedSince } from './release.ts';
+import { asksToLeave, codeFileFailed, releasedSince } from './release.ts';
 
 describe('a failed import of a code file, by each browser\'s own words', () => {
   test.each([
@@ -49,4 +49,13 @@ describe('whether the site has been released since this page opened', () => {
     answers(page('/assets/index-new.js'));
     expect(await ask()).toBe(false);
   });
+});
+
+test('whether the page holds work the browser would ask about', () => {
+  expect(asksToLeave(window)).toBe(false);
+  const warn = (e: Event) => { e.preventDefault(); };
+  window.addEventListener('beforeunload', warn);
+  expect(asksToLeave(window)).toBe(true);
+  window.removeEventListener('beforeunload', warn);
+  expect(asksToLeave(window)).toBe(false);
 });

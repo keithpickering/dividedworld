@@ -11,10 +11,11 @@ import { ReadFailure } from './data/api.ts';
 import { LOAD_LIMIT_MS, RouterProvider, useNavigate, useNavigation, useNavigationGuard, usePrefetch, useRouterAccount, useRouterInternals, useStop, type NavigationGuard, type OnMove } from './router.tsx';
 import { Routes, type Route } from './routes.tsx';
 
-const site = vi.hoisted(() => ({ released: true as boolean | Promise<boolean>, asked: 0, reloads: [] as { at: string; state: unknown }[] }));
+const site = vi.hoisted(() => ({ released: true as boolean | Promise<boolean>, asked: 0, reloads: [] as { at: string; state: unknown }[], opened: [] as { to: string; replace: boolean; from: string }[] }));
 vi.mock('./release.ts', async (original) => ({
   ...(await original<typeof import('./release.ts')>()),
   releasedSince: async () => { site.asked += 1; return site.released; },
+  openPage: (w: Window, to: string, replace: boolean) => { site.opened.push({ to, replace, from: w.location.pathname }); },
   reloadPage: (w: Window) => { site.reloads.push({ at: w.location.pathname + w.location.search + w.location.hash, state: w.history.state }); },
 }));
 
@@ -46,7 +47,7 @@ const go = (to: string, options?: Parameters<typeof nav>[1]) => act(async () => 
 /* The error screen, as a reader sees it. */
 const failed = () => screen.queryByRole('button', { name: /try again|refresh/i }) !== null || screen.queryByText(/cannot be displayed/i) !== null;
 
-beforeEach(() => { site.released = true; site.asked = 0; site.reloads = []; guard = null; account = null; moved.mockClear(); load = vi.fn(async () => { throw MISSING; }); resetReadAhead(); });
+beforeEach(() => { site.released = true; site.asked = 0; site.reloads = []; site.opened = []; guard = null; account = null; moved.mockClear(); load = vi.fn(async () => { throw MISSING; }); resetReadAhead(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('the reader\'s own move to a screen whose code file is gone', () => {
@@ -195,6 +196,47 @@ describe('what the reader has written', () => {
     guard = null;
     await act(async () => { leave(); });
     expect(site.reloads.map((r) => r.at)).toEqual(['/jobs']);
+  });
+  test('the same on a Back: Leave opens it on the entry Back named, so the history is as it was', async () => {
+    mount('/jobs');
+    await waitFor(() => expect(failed()).toBe(true));
+    await go('/plain');
+    await go('/plain?x=2');
+    const length = window.history.length;
+    let fail!: (e: unknown) => void;
+    load.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    act(() => window.history.go(-2));
+    await waitFor(() => expect(fail).toBeTypeOf('function'));
+    let leave!: () => void;
+    guard = (p) => { leave = p; return true; };
+    await act(async () => { fail(MISSING); });
+    expect(at()).toBe('/plain?x=2');
+    guard = null;
+    await act(async () => { leave(); });
+    expect(site.reloads.map((r) => r.at)).toEqual(['/jobs']);
+    expect(window.history.length).toBe(length);
+    act(() => window.history.forward());
+    await waitFor(() => expect(at()).toBe('/plain'));
+  });
+  describe('work only the browser\'s own question stands for (a drawing on a wall)', () => {
+    const warn = (e: Event) => { e.preventDefault(); };
+    beforeEach(() => { window.addEventListener('beforeunload', warn); });
+    afterEach(() => { window.removeEventListener('beforeunload', warn); });
+    test('the browser asks before anything has moved, so Stay is the page as it was', async () => {
+      mount();
+      const before = window.history.length;
+      await go('/jobs?x=1');
+      expect(site.opened).toEqual([{ to: '/jobs?x=1', replace: false, from: '/' }]);
+      expect(site.reloads).toEqual([]);
+      expect(window.history.length).toBe(before);
+      expect(screen.getByText('index')).toBeTruthy();
+      expect(navigation.pending).toBeNull();
+    });
+    test('a move that replaces asks to replace', async () => {
+      mount();
+      await go('/jobs', { replace: true });
+      expect(site.opened).toEqual([{ to: '/jobs', replace: true, from: '/' }]);
+    });
   });
   test('a move that follows a change of account is not asked about', async () => {
     let fail!: (e: unknown) => void;
