@@ -51,6 +51,18 @@ begin
   perform pg_temp.expect((select x.payload -> 'forged' from acts x where x.id = w) = to_jsonb(array[q]), 'the case is wrong: the doctored quote has no verdict');
   perform pg_temp.expect(pg_temp.rows(w) = '1:' || p || ' 2:' || r, 'a forged quote between two real ones is not left out with n closed up: ' || pg_temp.rows(w));
 
+  -- A tag in capitals, written with no target: the trigger's own test of the words lets it through.
+  w := tests.post(b, t, format('[QUOTE=%s]Alpha words.[/QUOTE]', upper(p::text)));
+  perform pg_temp.expect(pg_temp.rows(w) = '1:' || p, 'a written post whose tag is in capitals has no row: ' || pg_temp.rows(w));
+
+  -- An Act the service role inserts itself is listed, though that role cannot reach the list.
+  w := gen_random_uuid();
+  perform set_config('role', 'service_role', true);
+  insert into acts (id, character, kind, thread, payload) values (w, b, 'post', t, '{"body": "A plain reply."}');
+  insert into acts (id, character, kind, thread, target_act_id, payload) values (ghost, b, 'post', t, w, '{"body": "Another."}');
+  perform tests.unbecome();
+  perform pg_temp.expect(pg_temp.rows(ghost) = '1:' || w, 'a post the service role inserted has no row: ' || pg_temp.rows(ghost));
+
   -- A staff spin, as 0393's staff rows are inserted: its words alone, though it names a target.
   insert into characters (name, staff, staff_kind, debuted_at) values ('Pqo Bot', 'pqo-bot', 'persona', now()) returning id into bot;
   perform set_config('kayfabb.staff_writer', 'on', true);
@@ -105,9 +117,9 @@ begin
   set local session_replication_role = origin;
 end $$;
 
--- A writer that fails never loses a player's words.
+-- A writer that fails never loses a player's words, whatever the error.
 create or replace function write_post_quotes(a acts) returns void language plpgsql as $$
-begin raise exception 'boom'; end $$;
+begin raise exception 'boom' using errcode = 'division_by_zero'; end $$;
 do $$
 declare
   ann uuid := tests.account('pqo-dee');

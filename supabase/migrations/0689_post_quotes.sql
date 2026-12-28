@@ -555,6 +555,12 @@ from post_quotes_listed l join public.acts a on a.id = l.id
 where a.payload ->> 'body' ilike '%[quote=%' or (a.kind = 'post' and a.target_act_id is not null);
 analyze public.post_quotes;
 
+-- The catch-up's own read, once before the lock, so that the pages of the index it reads come from a slow disk now and not while writes wait. Both plan settings are for that read: a sequential scan would read the whole table, and
+-- its price is past jit_above_cost, where compiling it takes longer than running it.
+set local enable_seqscan = off;
+set local jit = off;
+select count(*) from public.acts p where p.kind in ('post', 'spin') and not exists (select 1 from post_quotes_listed l where l.id = p.id);
+
 lock table public.acts in share row exclusive mode;
 
 -- It runs after the insert, so the verdict acts_forged_quotes (0393) wrote is in the row's payload.
@@ -575,8 +581,6 @@ create trigger acts_post_quotes after insert on public.acts for each row
   execute function public.acts_post_quotes();
 
 -- The catch-up, while writes wait. The posts' ids come from an index without reading the table (the partial index acts_patrol_posts, 0110, once it is the smaller), and each late one is then fetched by its key, so the wait does not grow with the words the instance holds.
-set local enable_seqscan = off;
-set local jit = off;                -- the plan above is priced past jit_above_cost, and compiling it would take longer than running it, while writes wait
 with late as materialized (
   select p.id from public.acts p where p.kind in ('post', 'spin') and not exists (select 1 from post_quotes_listed l where l.id = p.id)
 )

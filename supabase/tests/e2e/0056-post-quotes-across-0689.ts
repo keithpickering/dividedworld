@@ -33,6 +33,7 @@ const SEED = `
     w := tests.act(b, 'post', t, '{"body": "A plain reply."}', p); insert into pq_seed values ('targeted', w, '{p}');
     w := tests.act(b, 'post', t, jsonb_build_object('body', format('[quote=%s]Bravo words.[/quote]', q)), p); insert into pq_seed values ('targeted quoting', w, '{p,q}');
     w := tests.act(b, 'edit', t, jsonb_build_object('body', format('[quote=%s]Charlie words.[/quote]', r)), w); insert into pq_seed values ('edit', w, '{}');
+    w := tests.post(b, t, format('[QUOTE=%s]Alpha words.[/QUOTE]', upper(p::text))); insert into pq_seed values ('capitals', w, '{p}');
     w := tests.act(b, 'spin', tests.thread('Pqx spun'), jsonb_build_object('body', format('[quote=%s]Alpha words.[/quote]', p)), r); insert into pq_seed values ('spin', w, '{p}');
     perform set_config('kayfabb.staff_writer', 'on', true);
     w := tests.act(bot, 'post', t, jsonb_build_object('body', format('[quote=%s]Bravo words.[/quote]', q)), p); insert into pq_seed values ('staff', w, '{q}');
@@ -42,6 +43,10 @@ const SEED = `
 
 /** A post quoting `p`, named; committed or left open by whoever runs it. */
 const POST = (name: string) => `insert into pq_seed select '${name}', tests.post((select id from characters where name = 'Pqx Bob'), x.thread, format('[quote=%s]Alpha words.[/quote]', x.id)), '{p}'
+  from acts x where x.id = (select act from pq_seed where name = 'p');`;
+
+/** The same of a spin. */
+const SPIN = (name: string) => `insert into pq_seed select '${name}', tests.act((select id from characters where name = 'Pqx Bob'), 'spin', tests.thread('${name}'), jsonb_build_object('body', format('[quote=%s]Alpha words.[/quote]', x.id)), x.id), '{p}'
   from acts x where x.id = (select act from pq_seed where name = 'p');`;
 
 /** The psql sessions a test opened, each ended when it is over. */
@@ -101,6 +106,7 @@ test('0689 lists what the posts an instance holds quote, and catches up what is 
     await m.settled();
     // The fill holds no writer: a lock the file had taken by now would fail this at the lock timeout.
     psqlOn(old.url, POST('during'));
+    psqlOn(old.url, SPIN('spun during'));
     const inFlight = held(old.url);
     inFlight.send(`begin;\n${POST('in flight')}`);
     await inFlight.settled();
@@ -120,7 +126,7 @@ test('0689 lists what the posts an instance holds quote, and catches up what is 
     const got = psqlOn(old.url, `select s.name || ': ' || coalesce((select string_agg(coalesce(k.name, p.quoted::text), ',' order by p.n) from post_quotes p left join pq_seed k on k.act = p.quoted where p.act = s.act), '') from pq_seed s order by s.name`);
     const want = psqlOn(old.url, `select s.name || ': ' || array_to_string(s.want, ',') from pq_seed s order by s.name`);
     assert.equal(got, want);
-    assert.equal(psqlOn(old.url, "select count(*) from pq_seed where name in ('during', 'in flight', 'after')"), '3');
+    assert.equal(psqlOn(old.url, "select count(*) from pq_seed where name in ('during', 'spun during', 'in flight', 'after')"), '4');
     assert.equal(psqlOn(old.url, 'select count(*) from post_quotes p where not exists (select 1 from pq_seed s where s.act = p.act)'), '0');
     assert.equal(psqlOn(old.url, GRANTS), grants, 'bbcode_walk\'s grants are as they were');
   } finally {
