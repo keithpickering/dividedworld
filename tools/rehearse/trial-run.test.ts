@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { callKey } from '../../engine/rehearsal/cassette.ts';
@@ -10,9 +10,10 @@ import type { ChatRequest, Models, Tier } from '../../engine/system/model.ts';
 import { instance } from '../../instances/divided-world/index.ts';
 import { situations } from '../../instances/divided-world/rehearsal/situations.ts';
 import { AnswerLost, AnswerRejected, models as realModels } from '../../supabase/functions/_shared/models/index.ts';
+import { ProviderRefusal } from '../../supabase/functions/_shared/models/transport.ts';
 import { main, parseArgs } from './meetings.ts';
 import { rehearsalModels } from './models.ts';
-import { agreedOf, CALL_TIMEOUT_MS, runTrial, writtenIn, scoreTrial, spentBefore, type TrialInput, type TrialReport } from './trial-run.ts';
+import { agreedOf, CALL_TIMEOUT_MS, droppedIn, runTrial, writtenIn, scoreTrial, spentBefore, type TrialInput, type TrialReport } from './trial-run.ts';
 import { stubModels } from './trial-stub.ts';
 import { SETUPS, writePicks, type Pick } from './trial.ts';
 
@@ -302,4 +303,145 @@ test('the words looked through for leaks are all the meeting wrote: a board it n
   for (const w of ['Aperture Annex', 'Tests.', 'Because.', 'A bundle', 'cake', 'Part.', 'Keep it.', 'Say it.', 'No.', 'Valves.']) assert.ok(words.includes(w), w);
   for (const w of ['Closing.', 'noted', 'feed', 'A headline nobody here wrote', 'somewhere else']) assert.ok(!words.includes(w), w);
   assert.deepEqual(writtenIn({}), []);
+});
+
+const isClosing = (r: Asked): boolean => 'post' in (r.schema['properties'] as object);
+const refused = async (r: Asked, record: Parameters<typeof stubModels>[1], cost = 5): Promise<never> => {
+  await record({ duty: r.duty, staff: null, provider: 'stub', model: 'm', serviceTier: null, inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWrite5mTokens: null, cacheWrite1hTokens: null, gpuSeconds: null, costMicrodollars: cost, outcome: 'rejected', predicate: 'validJson', trims: [], retries: 0, meeting: null, play: null });
+  throw new AnswerRejected('the answer was cut off by its token cap', 'validJson');
+};
+
+test('a second trial on the same cassette is refused while the first is running, and a lock left by a killed one is not', async () => {
+  const d = dirs();
+  let second: Promise<TrialReport> | undefined;
+  const other = fake();
+  const f = fake({ before: () => { second ??= runTrial(input(d, { live: other.live })); second.catch(() => {}); } });
+  const report = await runTrial(input(d, { live: f.live }));
+  await assert.rejects(second!, /already running/);
+  assert.equal(other.asked.length, 0);
+  assert.equal(report.held, 16);
+  assert.ok(!existsSync(join(d.dir, 'lock')), 'let go at the end');
+  d.end();
+
+  const e = dirs();
+  mkdirSync(e.dir, { recursive: true });
+  writeFileSync(join(e.dir, 'lock'), '2147483646');
+  assert.equal((await runTrial(input(e))).held, 16);
+  e.end();
+});
+
+test('a request the provider turns away is not asked again: the same request would be turned away the same', async () => {
+  const d = dirs();
+  const f = fake({ before: (r) => { if (target(r)) throw new ProviderRefusal('HTTP 401 bad key', 401); } });
+  const waits: number[] = [];
+  const report = await runTrial(input(d, { live: f.live, sleep: async (ms) => { waits.push(ms); } }));
+  assert.deepEqual([report.lost, f.asked.filter(target).length, waits.length], [1, 1, 0]);
+  d.end();
+});
+
+test('a setup of the old prompts is asked the old words, and each of the others the new', async () => {
+  const d = dirs();
+  const f = fake();
+  await runTrial(input(d, { live: f.live }));
+  const first = (setup: string): string => f.asked.find((r) => r.trial.setup === setup && r.trial.situation === two[0]!.key && 'moves' in (r.schema['properties'] as object))!.system;
+  assert.notEqual(first('opus'), first('opus-old'));
+  assert.equal(first('opus'), first('sonnet'));
+  const talked = (setup: string): string => f.asked.find((r) => r.trial.setup === setup && r.trial.situation === two[0]!.key && isTalk(r))!.system;
+  assert.notEqual(talked('haiku-talk'), talked('haiku-talk-old'));
+  d.end();
+});
+
+test('a talk post or a closing post the model could not give is counted among the parts that failed', async () => {
+  const d = dirs();
+  const mine = (r: Asked): boolean => r.trial.setup === 'haiku-talk' && r.trial.situation === two[0]!.key && r.trial.repeat === 0;
+  let once = true;
+  const f = fake({ before: async (r, record) => {
+    if (!mine(r)) return;
+    if (isClosing(r) || (isTalk(r) && once)) { if (isTalk(r)) once = false; await refused(r, record); }
+  } });
+  const report = await runTrial(input(d, { live: f.live }));
+  const { runs } = results(report);
+  const run = runs.find((r: any) => r.setup === 'haiku-talk' && r.situation === two[0]!.key && r.repeat === 0);
+  assert.deepEqual(run.failedParts, ['talk post: the answer was cut off by its token cap', 'closing post: not written']);
+  const others = runs.filter((r: any) => r !== run);
+  assert.deepEqual(others.flatMap((r: any) => r.failedParts), [], 'a part that was skipped or went well is no failure');
+  d.end();
+});
+
+test('a list of what a talk settled on that was lost holds the pages back and says why, one the model spoiled does not, and a cap met there stops the trial', async () => {
+  const mine = (r: Asked): boolean => isSettled(r) && r.trial.setup === 'haiku-talk' && r.trial.situation === two[0]!.key && r.trial.repeat === 0;
+  const d = dirs();
+  const f = fake({ before: (r) => { if (mine(r)) throw new Error('fetch failed'); } });
+  const i = input(d, { live: f.live });
+  const report = await runTrial(i);
+  assert.deepEqual([report.code, report.held], [1, 16]);
+  assert.ok(!existsSync(join(report.dir, 'judge.html')));
+  assert.ok(i.lines.some((l) => /talk settled on/.test(l) && /fetch failed/.test(l)), i.lines.join('\n'));
+  assert.equal((await runTrial(input(d))).code, 0, 'had the second time');
+  d.end();
+
+  const e = dirs();
+  const own = fake({ before: async (r, record) => { if (mine(r)) await refused(r, record); } });
+  const kept = await runTrial(input(e, { live: own.live }));
+  assert.equal(kept.code, 0);
+  assert.equal(results(kept).runs.find((r: any) => r.setup === 'haiku-talk' && r.situation === two[0]!.key && r.repeat === 0).settled, null);
+  e.end();
+
+  // Everything is held but one talk's list, and the cap has no room for it: that is a stop at the cap, not a line that dropped.
+  const c = dirs();
+  await runTrial(input(c));
+  const list = readdirSync(c.dir).filter((n) => /^[0-9a-f]{64}\.json$/.test(n)).find((n) => 'agreed' in (JSON.parse(readFileSync(join(c.dir, n), 'utf8')).result?.value ?? {}))!;
+  rmSync(join(c.dir, list));
+  const full = input(c, { capDollars: 0.1 });
+  const capped = await runTrial(full);
+  assert.deepEqual([capped.code, capped.stopped], [1, true]);
+  assert.ok(full.lines.some((l) => /Stopped at the cap/.test(l)));
+  c.end();
+});
+
+test('a meeting that threw for a reason of its own is lost, never shown as one that decided nothing', async () => {
+  const d = dirs();
+  const broken = { ...two[0]!, digest: null } as unknown as (typeof two)[number];
+  const report = await runTrial(input(d, { situations: [broken, two[1]!] }));
+  assert.deepEqual([report.code, report.held, report.lost], [1, 8, 8]);
+  d.end();
+});
+
+test('a talk\'s dice are its run\'s own, so a trial held again from nothing holds the same talks', async () => {
+  // Everybody always wants more, so every talk ends on a roll.
+  const eager = ((env, record, options) => {
+    const inner = stubModels(env, record, options);
+    return { ...inner, chat: async (r: ChatRequest) => { const a = await inner.chat(r); return isTalk(r as Asked) ? { ...a, value: { ...(a.value as object), floor: 'more', with: '' } } : a; } } as Models;
+  }) as typeof stubModels;
+  const lengths = async (): Promise<number[]> => {
+    const d = dirs();
+    const report = await runTrial(input(d, { live: eager }));
+    const out = results(report).runs.flatMap((r: any) => (r.talk ? [r.talk.turns.length] : []));
+    d.end();
+    return out;
+  };
+  const once = await lengths();
+  assert.ok(new Set(once).size > 1, 'the dice were rolled');
+  assert.deepEqual(await lengths(), once);
+});
+
+test('an answer missing from the cassette offline is not waited for', async () => {
+  const d = dirs();
+  const waits: number[] = [];
+  const report = await runTrial(input(d, { mode: 'offline', sleep: async (ms) => { waits.push(ms); } }));
+  assert.deepEqual([report.held, report.lost, waits.length], [0, 16, 0]);
+  d.end();
+});
+
+test('what is dropped counts a move thrown out and a list cut to its most, and not a text trimmed to fit', () => {
+  const trims = [{ predicate: 'heldBack', before: 1, after: 0 }, { predicate: 'atMost(6)', before: 8, after: 6 }, { predicate: 'maxLength(600)', before: 700, after: 600 }];
+  assert.deepEqual(droppedIn(trims), ['heldBack', 'atMost(6)']);
+});
+
+test('the list of what a talk settled on leaves the model room to think before it answers', async () => {
+  const d = dirs();
+  const f = fake();
+  await runTrial(input(d, { live: f.live }));
+  assert.ok(f.asked.filter(isSettled).every((r) => r.maxTokens! >= 8_000));
+  d.end();
 });

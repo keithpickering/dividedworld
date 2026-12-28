@@ -23,7 +23,7 @@ export interface ReadingData {
   readonly pretend: boolean;
   readonly deadlineMs: number;
   readonly talkStop: number;
-  /** The repeats every setup held, over which sameness is measured. */
+  /** The repeats every setup held, over which everything is counted. */
   readonly repeats: number;
   readonly counts: readonly SetupCounts[];
   readonly runs: readonly RunResult[];
@@ -55,7 +55,7 @@ const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
 const table = (head: readonly string[], rows: readonly (readonly string[])[]): string =>
   `<div class="scroll"><table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c, i) => (i === 0 ? `<th>${c}</th>` : `<td>${c}</td>`)).join('')}</tr>`).join('')}</table></div>`;
 
-/** Setups did not all hold the same number of meetings, so what grows with that number is given a meeting, or as a share. */
+/** What grows with the number of meetings is given a meeting, or as a share. */
 function countsTable(d: ReadingData): string {
   const rate = (n: number, of: number): string => (of ? (n / of).toFixed(2) : '0.00');
   const share = (n: number, of: number): string => (of ? `${Math.round((n / of) * 100)}%` : '0%');
@@ -63,12 +63,12 @@ function countsTable(d: ReadingData): string {
     Object.entries(of).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, n]) => `${esc(k)}: ${rate(n, over)}`).join('<br>') || 'none';
   const talking = (c: SetupCounts, value: () => string): string => (c.talks ? value() : 'no talk');
   const rows: readonly (readonly [string, (c: SetupCounts) => string])[] = [
-    ['Meetings held', (c) => String(c.meetings)],
+    [`Meetings counted (the first ${d.repeats} meetings of each situation, which every setup held)`, (c) => String(c.meetings)],
     ['Closed ok', (c) => share(c.ok, c.meetings)],
     ['Moves made a meeting, by kind', (c) => each(c.moves, c.meetings)],
     ['Dropped a meeting, by predicate', (c) => each(c.dropped, c.meetings)],
     ['Parts that failed, a meeting', (c) => each(c.failedParts, c.meetings)],
-    [`Sameness of closing posts (first ${d.repeats} meetings of each situation)`, (c) => `${Math.round(c.sameness * 100)}%`],
+    ['Sameness of closing posts', (c) => `${Math.round(c.sameness * 100)}%`],
     ['Talks, by how they ended', (c) => talking(c, () => Object.entries(c.ended).map(([k, n]) => `${esc(k)}: ${share(n, c.talks)}`).join('<br>'))],
     ['Posts a talk', (c) => talking(c, () => (c.posts / c.talks).toFixed(1))],
     [`Talks that reached ${d.talkStop} posts`, (c) => talking(c, () => share(c.atStop, c.talks))],

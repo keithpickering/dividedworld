@@ -38,7 +38,7 @@ export interface RunResult {
 
 export interface SetupCounts {
   readonly setup: string;
-  /** The meetings the setup held; the counts below that grow with it are read against this, since setups did not all hold the same number. */
+  /** The meetings counted: those of the repeats every setup held. */
   readonly meetings: number;
   readonly ok: number;
   readonly moves: Readonly<Record<string, number>>;
@@ -65,15 +65,14 @@ export interface SetupCounts {
 const tally = (of: readonly string[]): Record<string, number> => of.reduce<Record<string, number>>((out, k) => ({ ...out, [k]: (out[k] ?? 0) + 1 }), {});
 const sum = (of: readonly number[]): number => of.reduce((a, b) => a + b, 0);
 
+/** A repeat past `repeats` is left out of every count: the rivals held theirs in different situations, so it would weigh one setup with a harder or dearer one. */
 export function countBySetup(runs: readonly RunResult[], o: { readonly setups: readonly Setup[]; readonly deadlineMs: number; readonly talkStop: number; readonly leakWords: readonly string[]; readonly repeats: number }): SetupCounts[] {
   return o.setups.map(({ key }) => {
-    const mine = runs.filter((r) => r.setup === key);
+    const mine = runs.filter((r) => r.setup === key && r.repeat < o.repeats);
     const n = mine.length;
     const talks = mine.flatMap((r) => (r.talk && r.talk.turns.length ? [r.talk] : []));
     const agreed = mine.flatMap((r) => r.settled ?? []);
     const closings = mine.flatMap((r) => (r.shown.closing === null ? [] : [r.shown.closing]));
-    // More meetings of a situation share more words: alike is measured over the first repeats alone, which every setup held.
-    const alike = mine.flatMap((r) => (r.repeat < o.repeats && r.shown.closing !== null ? [r.shown.closing] : []));
     const texts = [...closings, ...talks.flatMap((t) => t.turns.map((x) => x.body)), ...mine.flatMap((r) => r.said)];
     const mean = (of: (r: RunResult) => number): number => (n ? Math.round(sum(mine.map(of)) / n) : 0);
     return {
@@ -83,7 +82,7 @@ export function countBySetup(runs: readonly RunResult[], o: { readonly setups: r
       moves: tally(mine.flatMap((r) => r.moves)),
       dropped: tally(mine.flatMap((r) => r.dropped)),
       failedParts: tally(mine.flatMap((r) => r.failedParts)),
-      sameness: sameness(alike),
+      sameness: sameness(closings),
       talks: talks.length,
       ended: tally(talks.map((t) => t.ended ?? 'cut off')),
       posts: sum(talks.map((t) => t.turns.length)),

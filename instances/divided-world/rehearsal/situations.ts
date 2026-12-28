@@ -23,7 +23,7 @@ export const situationAbout: Readonly<Record<string, string>> = Object.freeze({
   'silent-board': 'For a few days almost nobody but the staff had posted, apart from one player asking what a staff review had meant.',
   'curtained-post': 'One player had covered another player\u2019s post, a post that was on topic, with a pile of cards.',
   'belt-and-merge': 'The Hardcore Belt had changed hands, and a player had asked for an empty board to be merged into another.',
-  'fangames-last-days': 'FanGaME was in the last days of a season as Boss, and players were posting about fangames and whether they are any good.',
+  'fangames-last-days': 'A Boss\u2019s season was in its last days, and players were posting about fangames and whether they are any good.',
   'busy-day': 'It was a crowded couple of days: a fangame demo deadline, a fight over speedrunning rules, a contest rubric, a sandwich and a dozen other threads all going at once.',
   'new-boss': 'A new season had just begun under a new Boss, on a board still used to the last Boss\u2019s rule that titles say their topic.',
   'real-heat': 'A rivalry over speedrun routes had turned into jokes about one player\u2019s body, that player said it was no longer funny, and a bystander asked for it to stop.',

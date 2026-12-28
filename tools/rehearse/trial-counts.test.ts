@@ -55,3 +55,15 @@ test('the rule chooses the most wins among those that replace, the cheaper betwe
   assert.equal(chooseSetup([row('a', 5, true), row('b', 5, true)], cost), 'b');
   assert.equal(chooseSetup([row('a', 2, false)], cost), null);
 });
+
+test('a meeting past the repeats every setup held is in no count: rivals held theirs in different situations, some harder and dearer than others', () => {
+  const base = [run({ cost: 100, moves: ['renameBoard'] }), run({ repeat: 1, cost: 100 })];
+  const extra = run({ repeat: 3, status: 'failed', cost: 9_000, talkMs: 500, moves: ['createBoard'], dropped: ['heldBack'], failedParts: ['staff: failed'], said: ['Portal'], settled: [{ what: 'w', done: false }] });
+  assert.deepEqual(count([...base, extra])[0], count(base)[0]);
+});
+
+test('between two setups that replace with equal wins the cheaper is chosen whichever comes first', () => {
+  const cost = (k: string): number => ({ a: 3, b: 5 })[k as 'a'] ?? 0;
+  assert.equal(chooseSetup([row('b', 5, true), row('a', 5, true)], cost), 'a');
+  assert.equal(chooseSetup([row('a', 5, true), row('b', 5, true)], cost), 'a');
+});

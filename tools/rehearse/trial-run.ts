@@ -10,7 +10,7 @@
  *
  * **The cap** counts everything ever paid from this cassette directory: the spend ledger holds each live call as its row is written, a paid answer that was lost among them.
  */
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BoardFacts, Situation } from '../../engine/rehearsal/situation.ts';
 import type { Instance } from '../../engine/rules/types.ts';
@@ -27,6 +27,7 @@ import { withOldPrompts } from '../../instances/divided-world/rehearsal/old-prom
 import { boardFacts, situationAbout, situations as savedSituations } from '../../instances/divided-world/rehearsal/situations.ts';
 import { MEETING_DEADLINE_MS } from '../../supabase/functions/meet/core.ts';
 import { AnswerLost, AnswerRejected, SchemaRefused, type models as realModels } from '../../supabase/functions/_shared/models/index.ts';
+import { ProviderRefusal } from '../../supabase/functions/_shared/models/transport.ts';
 import { CassetteMiss, rehearsalModels, type KeptCall, type Mode, type RehearsalModels } from './models.ts';
 import { readingPage } from './reading-page.ts';
 import { playMeeting, type HeldMeeting } from './situation.ts';
@@ -43,6 +44,7 @@ const TRIES = 3;
 /** The wait before a lost run's second try, and twice it before the third: together past a rate limit counted by the minute. The adapter's own retries wait under two seconds. */
 const LOST_WAIT_MS = 25_000;
 const LEDGER = 'spend.jsonl';
+const LOCK = 'lock';
 
 export interface TrialInput {
   readonly mode: Mode;
@@ -88,6 +90,25 @@ export function spentBefore(dir: string): number {
   const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')) : [];
   const cassette = files.reduce((sum, f) => sum + cost(readText(join(dir, f)), (v) => v.row?.costMicrodollars), 0);
   return Math.max(ledger, cassette);
+}
+
+const running = (pid: number): boolean => {
+  try { process.kill(pid, 0); return true; } catch (e) { return (e as { code?: string }).code === 'EPERM'; }
+};
+
+/** Lets one trial at a time use the cassette: two would each count only their own calls against the cap, and pay twice for the same answers. Gives back what lets it go. */
+function lock(dir: string): () => void {
+  const file = join(dir, LOCK);
+  const pid = Number(readText(file));
+  // One a killed trial left behind names a process that is gone.
+  if (pid && !running(pid)) rmSync(file, { force: true });
+  try {
+    writeFileSync(file, String(process.pid), { flag: 'wx' });
+  } catch (e) {
+    if ((e as { code?: string }).code !== 'EEXIST') throw e;
+    throw new Error(`a trial is already running on ${dir} (process ${readText(file) || 'unknown'}); wait for it, or delete ${file} if it is not`);
+  }
+  return () => rmSync(file, { force: true });
 }
 
 /** The seed of the pairs, drawn once and kept, so that a resumed or replayed trial shows the same pairs. */
@@ -176,6 +197,10 @@ export function writtenIn(payload: unknown): string[] {
   return Object.entries(payload).flatMap(([k, v]) => (k === 'record' || k === 'minutes' || k.startsWith('source_') ? [] : writtenIn(v)));
 }
 
+/** The predicate of each move or ruling dropped and of each list cut to its most. A text trimmed to its length is neither. */
+export const droppedIn = (trims: readonly { readonly predicate: string; readonly after: number }[]): string[] =>
+  trims.filter((t) => t.after === 0 || t.predicate.startsWith('atMost(')).map((t) => t.predicate);
+
 type Move = StandingMove & { readonly demand?: { readonly kind: string; readonly params: Readonly<Record<string, unknown>> }; readonly line?: string | null };
 
 /** One held meeting as it is shown, counted and kept: the same for every setup, from what apply_meeting was given. No id reaches what is shown. */
@@ -202,13 +227,17 @@ function resultOf(run: Run, held: HeldMeeting, s: Situation, facts: BoardFacts, 
   });
   const shown: Shown = { moves: [...lines, ...rulings], closing: payload['minutes'] ?? null };
   const talk = record['talk'] as TalkKept | undefined;
+  const failedParts: string[] = [
+    ...(record['parts'] ?? []).filter((p: any) => p.outcome !== 'ok' && p.outcome !== 'skipped').map((p: any) => `${p.part}: ${p.outcome}`),
+    ...(talk?.failed ?? []).map((f) => `talk post: ${f.error}`),
+    ...(talk && shown.closing === null ? ['closing post: not written'] : []),
+  ];
   const sum = (of: Try['calls'], n: 'cost' | 'ms'): number => of.reduce((a, c) => a + c[n], 0);
   return {
     setup: run.setup, situation: run.situation, repeat: run.repeat, boss: run.boss, status: held.status, error: held.error, shown,
     moves: [...known, ...bundles.flat()].map((m) => m.kind),
-    // A move or a ruling dropped, and a list cut to its most.
-    dropped: (record['trims'] ?? []).filter((t: any) => t.after === 0 || String(t.predicate).startsWith('atMost(')).map((t: any) => String(t.predicate)),
-    failedParts: (record['parts'] ?? []).filter((p: any) => p.outcome !== 'ok' && p.outcome !== 'skipped').map((p: any) => `${p.part}: ${p.outcome}`),
+    dropped: droppedIn(record['trims'] ?? []),
+    failedParts,
     said: writtenIn(payload),
     talk: talk ? { turns: talk.turns.map((t) => ({ staff: t.staff, body: t.body })), failed: talk.failed, ...(talk.ended ? { ended: talk.ended } : {}) } : null,
     settled: null,
@@ -224,6 +253,8 @@ const SETTLED_SCHEMA = {
   properties: { agreed: { type: 'array', items: { type: 'object', properties: { what: { type: 'string' }, done: { type: 'boolean' } }, required: ['what', 'done'], additionalProperties: false } } },
   required: ['agreed'], additionalProperties: false,
 };
+/** The list is a few hundred tokens; the rest is room to think, as for a talk's post (talk.ts). */
+const SETTLED_TOKENS = 8_000;
 const AGREED_MOST = 20;
 const WHAT_MOST = 200;
 
@@ -238,7 +269,7 @@ function settledRequest(result: RunResult, names: Readonly<Record<string, string
   const talk = result.talk!.turns.map((t) => `${names[t.staff] ?? t.staff}: ${t.body.replace(/\s+/g, ' ')}`);
   const moves = result.shown.moves.map((m) => `- ${m}`);
   return {
-    duty: 'meeting', tier: 'light', system: SETTLED_SYSTEM, schema: SETTLED_SCHEMA, rules: { type: 'any', optional: true }, maxTokens: 2_000,
+    duty: 'meeting', tier: 'light', system: SETTLED_SYSTEM, schema: SETTLED_SCHEMA, rules: { type: 'any', optional: true }, maxTokens: SETTLED_TOKENS,
     messages: [{ role: 'user', content: ['# The talk', ...talk, '', '# The moves that stand', ...(moves.length ? moves : ['No move stands.'])].join('\n') }],
   };
 }
@@ -246,6 +277,16 @@ function settledRequest(result: RunResult, names: Readonly<Record<string, string
 /* ------------------------------------------------------------------------------------------------ the trial --------- */
 
 export async function runTrial(i: TrialInput): Promise<TrialReport> {
+  mkdirSync(i.dir, { recursive: true });
+  const letGo = lock(i.dir);
+  try {
+    return await holdTrial(i);
+  } finally {
+    letGo();
+  }
+}
+
+async function holdTrial(i: TrialInput): Promise<TrialReport> {
   const instance = i.instance ?? dividedWorld;
   const saved = i.situations ?? savedSituations;
   const facts = i.facts ?? boardFacts;
@@ -261,7 +302,6 @@ export async function runTrial(i: TrialInput): Promise<TrialReport> {
   // The extra meetings (a fourth of the yardstick and of one rival in each situation) are what let no meeting be shown in two pairs.
   const runs = [...trialRuns({ setups: SETUPS, ...planned }), ...extraRuns(planned)];
 
-  mkdirSync(i.dir, { recursive: true });
   const ledger = join(i.dir, LEDGER);
   // A line cut short by a killed run is closed, so the next one does not run into it.
   if (readText(ledger) && !readText(ledger).endsWith('\n')) appendFileSync(ledger, '\n');
@@ -291,6 +331,9 @@ export async function runTrial(i: TrialInput): Promise<TrialReport> {
   let unlisted = 0;
   let stopped = false;
 
+  // A provider's error can carry a model's id, and a log line names none.
+  const named = (e: string): string => e.replaceAll(/claude-[a-z0-9.-]*[a-z0-9]/g, 'a model');
+
   async function hold(run: Run): Promise<RunResult | 'capped' | 'lost'> {
     const setup = SETUPS.find((s) => s.key === run.setup)!;
     const situation = saved.find((s) => s.key === run.situation)!;
@@ -306,10 +349,11 @@ export async function runTrial(i: TrialInput): Promise<TrialReport> {
       if (at.capped) return 'capped';
       if (!at.dead && !meeting.threw) return resultOf(run, meeting, situation, facts, own, at);
       why = at.dead?.message ?? meeting.error ?? '';
-      if (at.missed) break;
+      // Neither is mended by asking the same again: an answer the cassette lacks, or a request the provider turned away (a bad key, no credit).
+      if (at.missed || at.dead instanceof ProviderRefusal) break;
       if (tries < TRIES) await sleep(LOST_WAIT_MS * tries);
     }
-    i.log(`A run was not held: ${why.replaceAll(/claude-[a-z0-9.-]*[a-z0-9]/g, 'a model')}`);
+    i.log(`A run was not held: ${named(why)}`);
     return 'lost';
   }
 
@@ -324,6 +368,7 @@ export async function runTrial(i: TrialInput): Promise<TrialReport> {
       if (!itsOwn(e)) {
         unlisted++;
         stopped ||= at.capped;
+        i.log(`The list of what a talk settled on could not be had: ${named(e instanceof Error ? e.message : String(e))}`);
       }
       return result;
     }

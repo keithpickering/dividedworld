@@ -128,3 +128,11 @@ test('a closing call that fails with a long error is noted with only the start o
   assert.equal(out.post, null);
   assert.equal(out.note, `The closing post could not be written (${'z'.repeat(200)}); the meeting has no minutes.`);
 });
+
+test('every post\'s call leaves the model room to think before it writes, since what it thinks counts against the same cap', async () => {
+  const m = fake((r) => ('body' in ((r.schema as any).properties ?? {}) ? settled : { post: 'Words.' }));
+  await hold(m.models);
+  await close(m.models);
+  assert.equal(m.calls.length, 4);
+  for (const r of m.calls) assert.ok(r.maxTokens! >= 8_000, String(r.maxTokens));
+});

@@ -32,7 +32,7 @@ test('six talks: two of each talking setup, in different situations, the same fo
 
 test('the page holds the score, the counts, the settled lists and whole talks, escaped, and says what may have hinted', () => {
   const page = readingPage(data(), instance);
-  for (const words of ['sonnet', 'renameBoard', 'heldBack', 'rename &lt;it&gt; (haiku-talk)', 'OnTopic', '&lt;post&gt; of haiku-talk', 'as we discussed', 'Meetings held', '100%', 'renameBoard: 1.00', 'first 2 meetings', 'four meetings', 'standing order', '3 pair']) assert.ok(page.includes(words), words);
+  for (const words of ['sonnet', 'renameBoard', 'heldBack', 'rename &lt;it&gt; (haiku-talk)', 'OnTopic', '&lt;post&gt; of haiku-talk', 'as we discussed', 'Meetings counted', '100%', 'renameBoard: 1.00', 'first 2 meetings', 'four meetings', 'standing order', '3 pair']) assert.ok(page.includes(words), words);
   for (const t of pickTalks(runs, 7)) assert.ok(page.includes(data().about[t.situation]!.replace('<quiet>', '&lt;quiet&gt;')), t.situation);
   assert.ok(!page.includes('two pairs'));
   assert.ok(!page.includes('<post>'));
