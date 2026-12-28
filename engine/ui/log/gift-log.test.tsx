@@ -190,12 +190,13 @@ describe('a present in the log', () => {
     await wrapGift(fake, anaFace, opener, { kind: 'gear', gear: 'hat' });
     const { act: other } = fake.seed.thread('general', fake.seed.character(bo, 'Bo Alt', 'face'), 'Again', 'y'.repeat(30));
     await wrapGift(fake, anaFace, other, { kind: 'card', card: 'blot', config: {}, how: 'give' });
-    /* The first page as the document holds it, with the boxes left for the next page; the older page is read by `log(before)` and brings what the boxes hold with it. */
+    /* The first page as the document holds it, with the boxes left for the next page; the older page brings what the boxes hold with it. */
     const page = await fake.logPage(null);
-    vi.spyOn(fake, 'logPage').mockResolvedValue({ ...page, gives: [], log: { ...page.log, cards: [], playsOnMine: [], before: '2999-01-01T00:00:00.000Z' } });
+    vi.spyOn(fake, 'logPage').mockImplementation(async (before) => (before === null ? { ...page, gives: [], log: { ...page.log, cards: [], playsOnMine: [], before: '2999-01-01T00:00:00.000Z' } } : page));
     const boot = await fake.boot();
     const doc = await loadLog({ api: fake, signedIn: () => true }, () => Promise.resolve());
-    renderIn(fake, <LogScreen doc={doc as LogDoc} />, { path: '/log', boot, instance: world });
+    /* On All, where the older page is read by a press and not by the tab itself. */
+    renderIn(fake, <LogScreen doc={doc as LogDoc} />, { path: '/log', state: { character: 'all' }, boot, instance: world });
     await userEvent.click(await screen.findByRole('button', { name: 'Show older lines' }));
     await screen.findByText('You wrapped Top Hat in Present For You');
     expect(row('You wrapped Top Hat in Present For You')).toContain('comes back to your wardrobe');

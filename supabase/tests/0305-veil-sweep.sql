@@ -303,6 +303,8 @@ select 'function', n, m, w from (values
   ('intercept', 'no author', 'a write: the caller''s own answer to a Mod Bot'),
   ('is_admin', 'no author', 'whether the caller is an admin'),
   ('log_page', 'swept', 'the caller''s log and the Acts it names'),
+  ('log_keys', 'no author', 'the names of the caller''s own lines (a source, an id of an Act or row, a time) and never a character'),
+  ('log_reached', 'no author', 'ids of the Acts given and of those they point at, by target and payload pointers acts_public shows as they are: no character'),
   ('mark_read', 'no author', 'a write: the caller''s own reading place'),
   ('open_pack', 'no author', 'a write: the caller''s own sealed pack opened (0377); a pack that is not the caller''s is refused as one that does not exist'),
   ('close_cue', 'no author', 'a write: the caller''s own closed cue'),

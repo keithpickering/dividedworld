@@ -7,6 +7,7 @@
  *
  * Nothing here writes: a loader runs on a hover as well as a press, and a hover is not a visit.
  */
+import { micros } from './data/log-page.ts';
 import { createElement, lazy, useState, type ComponentProps, type ComponentType } from 'react';
 import type { KayfaApi, Act, AlertsPage, ConductLogRow, ContactLink, Estimate, Id, LogPage, MyCharactersPage, MyInvite, PoundPage, QueuePage, ReportsPage, SeasonPage, TradeCursor, TradedOffer, TradeOffer, UpdatesPage } from './data/api.ts';
 import { SIGNED_OUT_DOC, type LoadEnv, type ScreenDoc } from './screen-docs.ts';
@@ -235,6 +236,27 @@ export function playsCutAsked(log: Pick<LogPage['log'], 'cards'>, acts: Iterable
 /** My log and the settlement summary are one document, so a move between them loads nothing. */
 export const logKey = (): string => '/log';
 
+/**
+ * A page of the log with what its lines need beside it, for the document and for every older page. `held` is what the pages read before hold,
+ * so what was asked for them is not asked again.
+ */
+export async function readLogWhole(api: KayfaApi, reading: Promise<LogPage>, held: { readonly log: Pick<LogPage['log'], 'cards'>; readonly acts: Iterable<Act> }): Promise<LogPage> {
+  const read = await reading;
+  const before = [...held.acts];
+  const have = new Set([...before, ...read.acts].map((a) => a.id));
+  /* The Acts that cut a page's plays (actsCutting): a Gimmick's row says when it really ended, and the row that names its cut may be on no
+     page read. It decides a fact, not a decoration, so its failure fails the page as the page's own read does. */
+  const asked = new Set(playsCutAsked(held.log, before));
+  const plays = playsCutAsked(read.log, [...before, ...read.acts]).filter((play) => !asked.has(play));
+  const cuttingRead = plays.length === 0 ? [] : api.actsCutting(plays);
+  /* The Acts the Pound's lines link, which the server's page does not name (0555); a failed read leaves those lines in plain words. */
+  const linked = [...new Set((read.log.pound ?? []).flatMap((p) => (p.act && !have.has(p.act) ? [p.act] : [])))];
+  const poundRead = linked.length === 0 ? [] : api.actsById(linked).catch((): readonly Act[] => []);
+  const [cutting, pound] = await Promise.all([cuttingRead, poundRead]);
+  const extra = [...cutting.filter((a) => !have.has(a.id)), ...pound];
+  return extra.length === 0 ? read : { ...read, acts: [...read.acts, ...extra] };
+}
+
 export function loadLog(env: GlassEnv, preload: Preload): Promise<ScreenDoc<LogDoc>> {
   return beside(preload, async () => {
     if (!(await env.signedIn())) return SIGNED_OUT_DOC;
@@ -263,25 +285,19 @@ export function loadLog(env: GlassEnv, preload: Preload): Promise<ScreenDoc<LogD
       },
       () => null,
     ).catch(() => null);
-    /* The Acts that cut the page's plays (actsCutting): a Gimmick's row says when it really ended, and the row that names its cut may be on no
-       page read. It decides a fact, not a decoration, so its failure fails the page as the page's own read does. */
-    const read = await paged;
-    const held = new Set(read.acts.map((a) => a.id));
-    const plays = playsCutAsked(read.log, read.acts);
-    const cuttingRead = plays.length === 0 ? [] : env.api.actsCutting(plays);
-    /* The Acts the Pound's lines link, which the server's page does not name (0555); a failed read leaves those lines in plain words. */
-    const linked = [...new Set((read.log.pound ?? []).flatMap((p) => (p.act && !held.has(p.act) ? [p.act] : [])))];
-    const poundRead = linked.length === 0 ? [] : env.api.actsById(linked).catch((): readonly Act[] => []);
-    const [cutting, pound] = await Promise.all([cuttingRead, poundRead]);
-    const extra = [...cutting.filter((a) => !held.has(a.id)), ...pound];
-    const page = extra.length === 0 ? read : { ...read, acts: [...read.acts, ...extra] };
+    const page = await readLogWhole(env.api, paged, { log: { cards: [] }, acts: [] });
+    /* A very busy day's page can stop short of the newest settlement. The summary is of that settlement, so the page holding it is read too;
+       a failed read fails the load, as the summary would otherwise say something untrue. */
+    const newest = page.newestSettlement;
+    const short = newest && page.log.before !== null && micros(page.log.before) >= micros(newest.endsAt);
+    const settled = short ? { settled: await readLogWhole(env.api, env.api.logPage(newest.from), page) } : {};
     const conduct = await conductRead;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const waited = await Promise.race([withActs, new Promise<'late'>((resolve) => { timer = setTimeout(() => resolve('late'), ESTIMATE_WAIT_MS); })]);
     clearTimeout(timer);
-    if (waited === 'late') return { page, estimate: null, ...(conduct ? { conduct } : {}), estimateLater: withActs.then((r) => r?.estimate ?? null) };
-    if (waited === null) return { page, estimate: null, ...(conduct ? { conduct } : {}) };
-    return { page, estimate: waited.estimate, estimateActs: waited.acts, ...(conduct ? { conduct } : {}) };
+    if (waited === 'late') return { page, ...settled, estimate: null, ...(conduct ? { conduct } : {}), estimateLater: withActs.then((r) => r?.estimate ?? null) };
+    if (waited === null) return { page, ...settled, estimate: null, ...(conduct ? { conduct } : {}) };
+    return { page, ...settled, estimate: waited.estimate, estimateActs: waited.acts, ...(conduct ? { conduct } : {}) };
   });
 }
 

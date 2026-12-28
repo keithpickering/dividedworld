@@ -101,6 +101,8 @@ declare
                            'updates_page(uuid,timestampwithtimezone,integer)', 'queue_page()',
                            -- The player's own log (0123): a page of each of its sources and what the lines name.
                            'log_page(timestampwithtimezone)',
+                           -- The same log by pages (0690, granted 0695), the names of its lines (a definer for auth.uid() alone) and the walk of the pointers its lines follow.
+                           'log_page(timestampwithtimezone,integer)', 'log_keys(timestampwithtimezone,integer)', 'log_reached(uuid[])',
                            -- The refusal a SQL-standard screen function raises through (0094).
                            'screen_refusal(text)',
                            -- Cards beyond a post (0055): a target's effects for the act function, and a page's plays above its posts and its board's pins.
@@ -410,13 +412,14 @@ begin
   end if;
 end $$;
 
--- The log's read by pages and its two helpers (0690) are granted to nobody: the plan's Task 3 is what gives a player log_page.
+-- The log's read by pages and its two helpers (0690, granted 0695) are a signed-in player's alone.
 do $$
 declare f text; r text;
 begin
   foreach f in array array['log_page(timestamp with time zone,integer)', 'log_keys(timestamp with time zone,integer)', 'log_reached(uuid[])'] loop
-    foreach r in array array['anon', 'authenticated', 'service_role'] loop
-      if has_function_privilege(r, f, 'execute') then raise exception '% can call % before it is granted', r, f; end if;
+    if not has_function_privilege('authenticated', f, 'execute') then raise exception 'authenticated cannot call %', f; end if;
+    foreach r in array array['anon', 'service_role'] loop
+      if has_function_privilege(r, f, 'execute') then raise exception '% can call %', r, f; end if;
     end loop;
   end loop;
 end $$;

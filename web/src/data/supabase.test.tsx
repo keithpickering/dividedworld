@@ -4149,7 +4149,7 @@ describe('a screen in one call', () => {
       });
       const h = once('log_page', answer);
       const page = await h.api.logPage('2026-10-31T00:00:00+00:00');
-      expect(only(h, 'log_page')).toEqual({ in_before: '2026-10-31T00:00:00+00:00' });
+      expect(only(h, 'log_page')).toEqual({ in_before: '2026-10-31T00:00:00+00:00', in_most: 200 });
       expect(page.log.settlements).toEqual([{
         id: 9, startsAt: LEDGER_ROW.starts_at, endsAt: LEDGER_ROW.ends_at, sharesKept: true,
         lines: [{ character: B, reason: 'heel.drewHeat', amount: 20, params: { n: 2 }, shares: [{ act: A, quadrant: 'excitedNegative', amount: 20 }] }],
@@ -4178,28 +4178,6 @@ describe('a screen in one call', () => {
       expect(page.season).toMatchObject({ number: 2 });
     });
 
-    it('reads a page that would not move its cursor again at its one instant by the views, and never when the document moves', async () => {
-      const full = Array.from({ length: 200 }, (_, i) => ({ ...LEDGER_ROW, character: `${B.slice(0, -4)}${String(i).padStart(4, '0')}` }));
-      const stuck = harness((r) => {
-        if (r.url.pathname.endsWith('/rpc/log_page')) return json(doc(SRC({ ledger: full })));
-        const name = r.url.pathname.replace(`${REST}/`, '');
-        if (name === 'my_ledger') return rows([...full, { ...LEDGER_ROW, character: C }]);
-        if (name.startsWith('my_')) return rows([]);
-        return undefined;
-      });
-      const page = await stuck.api.logPage(LEDGER_ROW.ends_at);
-      expect(page.log.before).toBe('2026-10-30T08:16:59.999999+00:00');
-      expect(page.log.settlements.map((x) => [x.id, x.lines.length])).toEqual([[9, 201]]);
-      expect(stuck.to('rpc/log_page')).toHaveLength(1);
-      const whole = stuck.to('my_ledger');
-      expect(whole).toHaveLength(1);
-      expect(whole[0]?.url.searchParams.get('ends_at')).toBe(`eq.${LEDGER_ROW.ends_at}`);
-      for (const name of ['my_wallet_events', 'my_card_ledger', 'my_posts_played_on', 'my_group_moves', 'my_appeals']) expect(stuck.to(name).length, name).toBeGreaterThan(0);
-      /* A page that does move reads nothing but the document. */
-      const moves = once('log_page', doc(SRC({ ledger: [LEDGER_ROW] })));
-      await moves.api.logPage(null);
-      only(moves, 'log_page');
-    });
   });
 
   it('finished_seasons, results_page and result_place: send their names and keys, and map what they answer', async () => {

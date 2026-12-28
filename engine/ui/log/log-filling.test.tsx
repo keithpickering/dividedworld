@@ -1,0 +1,278 @@
+/**
+ * The log's older pages and the tab that fills itself (docs/plans/2026-12-27-log-page-reads-plan.md, Task 3), past what its acceptance tests
+ * hold: a tab changed or a page left while a read is out, StrictMode, focus and motion as lines arrive by themselves, a failure per opening
+ * of a tab, what an older page's lines name, and the in-memory backend's newest settlement where crowd pay alone holds it.
+ */
+import { act, cleanup, configure, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import type { Log, LogPage } from '../data/api.ts';
+import type { Fake } from '../data/fake.ts';
+import { buildWorld, renderIn } from '../test-world.tsx';
+import { LogScreen } from './Log.tsx';
+import type { LogData } from './lines.ts';
+import { useLog } from './useLog.ts';
+
+const entered = vi.hoisted(() => ({ calls: [] as Element[] }));
+vi.mock('motion/react', async (orig) => ({
+  ...(await orig<typeof import('motion/react')>()),
+  animate: (el: Element) => { entered.calls.push(el); return { then: () => {}, stop: () => {} }; },
+}));
+
+afterEach(() => { cleanup(); entered.calls.length = 0; });
+
+const DAY = (d: number, m = 0) => Date.UTC(2026, 9, d, 12, m);
+const iso = (ms: number) => new Date(ms).toISOString();
+const cursor = (n: number) => iso(DAY(25 - n));
+const empty: Log = { settlements: [], wallet: [], cards: [], packs: [], playsOnMine: [], writes: [], saves: [], setEnds: [], caught: [], ended: [], infractions: [], bans: [], falls: [], groupMoves: [], reports: [], appeals: [], cosmetics: [], before: null };
+
+let serial = 0;
+const closes = (character: string, n: number, word: string) => Array.from({ length: n }, (_, i) => ({
+  act: `close-${++serial}`, character, at: iso(DAY(20, 600 - serial)), place: { kind: 'post' as const, thread: 'th', seq: 3, title: 'A thread' }, poll: `poll-${serial}`, question: `${word} ${i + 1}?`,
+}));
+const grant = () => [{ settlement: null, kind: 'grant' as const, change: 100, overflow: 0, floored: 0, balanceAfter: 100, ref: null, at: iso(DAY(19, 900 - ++serial)) }];
+
+async function world() {
+  const fake = buildWorld();
+  const { seed } = fake;
+  seed.season({ number: 1, startsAt: iso(DAY(1)) });
+  const me = seed.account('me');
+  const busy = seed.character(me, 'Busy', 'heel', { at: DAY(2) });
+  const quiet = seed.character(me, 'Quiet', 'face', { at: DAY(3) });
+  const mute = seed.character(me, 'Mute', 'face', { at: DAY(4) });
+  fake.signInAs(me);
+  const base = await fake.logPage(null);
+  const page = (rows: Partial<Log>, before: string | null, more: Partial<LogPage> = {}): LogPage =>
+    ({ ...base, log: { ...empty, ...rows, before }, acts: [], states: {}, people: [], threads: [], boards: [], turns: [], newestSettlement: null, ...more });
+  /** `n` pages after a first with twenty of Busy's lines, each holding one line of no character. */
+  const thin = (n: number) => [page({ pollCloses: closes(busy, 20, 'Busy') }, cursor(0)), ...Array.from({ length: n }, (_, i) => page({ wallet: grant() }, i + 1 === n ? null : cursor(i + 1)))];
+  return { fake, me, busy, quiet, mute, page, thin };
+}
+
+/** The fake with `logPage` answering `pages` by cursor; `held` answers wait until `release(n)`. */
+function paged(fake: Fake, pages: readonly LogPage[], held: (n: number) => boolean = () => false) {
+  const waiting = new Map<number, (fail?: boolean) => void>();
+  const logPage = vi.fn(async (before?: string | null) => {
+    const n = before == null ? 0 : pages.findIndex((_, i) => cursor(i) === before) + 1;
+    if (held(n)) await new Promise<void>((resolve, reject) => waiting.set(n, (fail) => (fail ? reject(new Error('down')) : resolve())));
+    return pages[n]!;
+  });
+  return {
+    api: { ...fake, logPage } as unknown as Fake, logPage,
+    asked: () => logPage.mock.calls.map(([b]) => b),
+    release: (n: number, fail = false) => act(async () => { waiting.get(n)!(fail); }),
+  };
+}
+
+async function show(fake: Fake, api: Fake, first: LogPage, state?: unknown, wrap: (el: ReactElement) => ReactElement = (el) => el) {
+  const view = renderIn(api, wrap(<LogScreen doc={{ page: first, estimate: null }} />), { path: '/log', boot: await fake.boot(), state });
+  await screen.findByRole('table');
+  return view;
+}
+const tab = (name: string) => within(screen.getByRole('navigation', { name: 'Whose log' })).getByRole('button', { name });
+const older = () => screen.queryByRole('button', { name: 'Show older lines' });
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 100)); });
+const cursors = (from: number, n: number) => Array.from({ length: n }, (_, i) => cursor(from + i));
+const reads = async (b: { asked: () => unknown[] }, n: number) => { await waitFor(() => expect(b.asked()).toHaveLength(n)); await settle(); expect(b.asked()).toHaveLength(n); };
+
+describe('a tab changed or a page left while a read is out', () => {
+  test('the read is kept, and the new tab counts five reads of its own', async () => {
+    const w = await world();
+    const pages = w.thin(9);
+    const b = paged(w.fake, pages, (n) => n === 1);
+    await show(w.fake, b.api, pages[0]!);
+    fireEvent.click(tab('Quiet'));
+    await reads(b, 1);
+    fireEvent.click(tab('Mute'));
+    await reads(b, 1);
+    await b.release(1);
+    await reads(b, 6);
+    expect(b.asked()).toEqual(cursors(0, 6));
+    expect(screen.getByRole('table').querySelectorAll('tbody tr[data-kb-kind="grant"]')).toHaveLength(6);
+  });
+
+  test('a page unmounted while a read is out starts no more', async () => {
+    const w = await world();
+    const pages = w.thin(5);
+    const b = paged(w.fake, pages, (n) => n === 1);
+    const view = await show(w.fake, b.api, pages[0]!);
+    fireEvent.click(tab('Quiet'));
+    await reads(b, 1);
+    view.unmount();
+    await b.release(1);
+    await reads(b, 1);
+  });
+
+  test('a page on its way out, inert, reads nothing by itself', async () => {
+    const w = await world();
+    const pages = w.thin(5);
+    const b = paged(w.fake, pages);
+    await show(w.fake, b.api, pages[0]!, { character: w.quiet }, (el) => <div inert>{el}</div>);
+    await reads(b, 0);
+  });
+
+  test('under StrictMode each read is made once, five in all', async () => {
+    const w = await world();
+    const pages = w.thin(8);
+    const b = paged(w.fake, pages);
+    /* A settlement to open wants a read at the first effect, which StrictMode runs twice before anything has rendered again. */
+    /* At the root, where StrictMode doubles effects: a nested one does not. */
+    configure({ reactStrictMode: true });
+    try {
+      await show(w.fake, b.api, pages[0]!, { open: 7 });
+      await reads(b, 5);
+    } finally {
+      configure({ reactStrictMode: false });
+    }
+    expect(b.asked()).toEqual(cursors(0, 5));
+  });
+});
+
+describe('focus and motion while a tab fills', () => {
+  test('a fill moves no focus and plays no entrance on its lines', async () => {
+    const w = await world();
+    const pages = w.thin(2);
+    const b = paged(w.fake, pages, (n) => n === 2);
+    await show(w.fake, b.api, pages[0]!);
+    fireEvent.click(tab('Quiet'));
+    await reads(b, 2);
+    act(() => tab('Quiet').focus());
+    entered.calls.length = 0;
+    await b.release(2);
+    await waitFor(() => expect(older()).toBeNull());
+    expect(document.activeElement).toBe(tab('Quiet'));
+    expect(entered.calls.filter((el) => el.tagName === 'TR')).toEqual([]);
+    expect(document.querySelector('[data-kb-entering]')).toBeNull();
+  });
+
+  test('where Show older lines holds focus as the last page takes it away, focus moves to the table', async () => {
+    const w = await world();
+    const pages = w.thin(2);
+    const b = paged(w.fake, pages, (n) => n === 2);
+    await show(w.fake, b.api, pages[0]!);
+    fireEvent.click(tab('Quiet'));
+    await reads(b, 2);
+    expect(older()).toHaveAttribute('aria-busy', 'true');
+    act(() => older()!.focus());
+    await b.release(2);
+    await waitFor(() => expect(screen.getByRole('table')).toHaveFocus());
+  });
+
+  test('a press that leaves more to read does not move the focus a later fill finds elsewhere', async () => {
+    const w = await world();
+    const pages = w.thin(3);
+    const b = paged(w.fake, pages);
+    await show(w.fake, b.api, pages[0]!, { character: w.busy });
+    fireEvent.click(older()!);
+    await waitFor(() => expect(older()).not.toHaveAttribute('aria-busy'));
+    act(() => tab('Quiet').focus());
+    fireEvent.click(tab('Quiet'));
+    await waitFor(() => expect(older()).toBeNull());
+    expect(screen.getByRole('table')).not.toHaveFocus();
+  });
+});
+
+describe('a read that fails', () => {
+  test('stops that opening of the tab only: another tab, and the same one opened anew, each try again once', async () => {
+    const w = await world();
+    const pages = w.thin(5);
+    const logPage = vi.fn(async (before?: string | null) => { if (before != null) throw new Error('down'); return pages[0]!; });
+    await show(w.fake, { ...w.fake, logPage } as unknown as Fake, pages[0]!);
+    const asked = () => logPage.mock.calls.length;
+    for (const [name, n] of [['Quiet', 1], ['Mute', 2], ['Quiet', 3]] as const) {
+      fireEvent.click(tab(name));
+      await waitFor(() => expect(asked()).toBe(n));
+      await settle();
+      expect(asked()).toBe(n);
+    }
+    expect(screen.getByText(/The older lines could not be read\. Try again\./)).toBeInTheDocument();
+  });
+
+  test('a press that fails after the filling\'s five reads is not tried again', async () => {
+    const w = await world();
+    const pages = w.thin(8);
+    const b = paged(w.fake, pages, (n) => n === 6);
+    await show(w.fake, b.api, pages[0]!, { character: w.quiet });
+    await reads(b, 5);
+    fireEvent.click(older()!);
+    await b.release(6, true);
+    await reads(b, 6);
+  });
+});
+
+describe('the settlement the navigation asked to open', () => {
+  /** Settlement 7, ended on the 18th, known by its crowd pay alone: no lines. */
+  const copy = { id: 7, startsAt: iso(DAY(17)), endsAt: iso(DAY(18)), sharesKept: true, lines: [] };
+
+  test('is read on to past a copy with no lines, until the pages read reach past its end', async () => {
+    const w = await world();
+    const pages = w.thin(8).map((p, n) => (n === 0 ? { ...p, log: { ...p.log, settlements: [copy] } } : p));
+    const b = paged(w.fake, pages);
+    await show(w.fake, b.api, pages[0]!, { open: 7, character: w.busy });
+    await reads(b, 5);
+  });
+
+  test('a copy with no lines counts once the pages read reach past its end', async () => {
+    const w = await world();
+    const first = w.page({ settlements: [copy], pollCloses: closes(w.busy, 20, 'Busy') }, iso(DAY(17)));
+    const b = paged(w.fake, [first]);
+    await show(w.fake, b.api, first, { open: 7 });
+    await reads(b, 0);
+  });
+});
+
+describe('what an older page names', () => {
+  test('its people, staff among them, thread and board titles, saves\' states and boxes join what is held', async () => {
+    const w = await world();
+    const first = w.page({}, cursor(0), {
+      people: [{ id: 'a', name: 'Ana' }] as unknown as LogPage['people'], threads: [{ id: 't0', title: 'First thread' }] as unknown as LogPage['threads'],
+      states: { p0: { state: 1, savedAt: iso(DAY(20)) } }, gives: [{ box: 'b0', how: 'give', card: 'blot', gear: null }],
+    });
+    const next = w.page({}, null, {
+      people: [{ id: 'g', name: 'Gloomba', staff: 'mod' }, { id: w.busy, name: 'Never taken' }] as unknown as LogPage['people'],
+      threads: [{ id: 't1', title: 'Old thread' }] as unknown as LogPage['threads'], boards: [{ id: 'bd', name: 'Karts' }] as unknown as LogPage['boards'],
+      states: { p1: { state: 2, savedAt: iso(DAY(19)) } }, gives: [{ box: 'b1', how: 'spring', card: null, gear: 'hat' }],
+      acts: [{ id: 'x1' }] as unknown as LogPage['acts'],
+    });
+    const b = paged(w.fake, [first, next]);
+    const mine = await w.fake.myCharacters();
+    const doc = { page: first, estimate: null };
+    let read!: () => unknown;
+    let data!: LogData;
+    function Probe() {
+      const log = useLog(b.api, doc, mine, null);
+      data = log.data;
+      read = log.older;
+      return null;
+    }
+    renderIn(b.api, <Probe />, { path: '/log' });
+    await act(async () => { expect(read()).toBe(true); expect(read()).toBe(false); });
+    expect(b.asked()).toEqual([cursor(0)]);
+    expect([...data.names]).toEqual([['a', 'Ana'], ['g', 'Gloomba']]);
+    expect([...data.staff!]).toEqual(['g']);
+    expect([...data.titles]).toEqual([['t0', 'First thread'], ['t1', 'Old thread'], ['bd', 'Karts']]);
+    expect([...data.states]).toEqual([['p0', 1], ['p1', 2]]);
+    expect([...data.gives!.keys()]).toEqual(['b0', 'b1']);
+    expect(data.acts.has('x1')).toBe(true);
+    /* Nothing older is left, so there is no read to start. */
+    expect(read()).toBe(false);
+  });
+});
+
+describe('the in-memory backend\'s newest settlement', () => {
+  test('crowd pay alone holds one: its end, and the pay\'s own wallet row after it', async () => {
+    const w = await world();
+    w.fake.seed.settle({ at: DAY(10), ledger: [{ character: w.busy, reason: 'heel.drewHeat', amount: 1 }] });
+    w.fake.seed.settle({ at: DAY(11), ledger: [], crowd: { [w.me]: 4 } });
+    const got = (await w.fake.logPage(null)).newestSettlement!;
+    expect(Object.fromEntries(Object.entries(got).map(([key, at]) => [key, Date.parse(at)]))).toEqual({ endsAt: DAY(11), from: DAY(11) + 1000 });
+  });
+
+  test('another account\'s settlement is none of the caller\'s', async () => {
+    const w = await world();
+    const other = w.fake.seed.account('other');
+    const glo = w.fake.seed.character(other, 'Gloomba', 'heel');
+    w.fake.seed.settle({ at: DAY(10), ledger: [{ character: glo, reason: 'heel.drewHeat', amount: 1 }], crowd: { [other]: 4 } });
+    expect((await w.fake.logPage(null)).newestSettlement).toBeNull();
+  });
+});

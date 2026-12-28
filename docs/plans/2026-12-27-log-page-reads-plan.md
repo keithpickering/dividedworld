@@ -213,6 +213,13 @@ interface LogDoc { /* as today, and: */ readonly settled?: LogPage }
 
 **The grant.** `authenticated` can call `log_page(null, 200)` and `anon` is refused it (42501).
 
+**Note, 2026-12-28 (a gap this plan left, settled in PR 3 on the coordinating session's word, #2752).** `log_keys` as Task 2 made it
+answered a wallet row's, a card row's and a granted gear's own id as `ref`. Each is a counter the whole instance shares, so two of a
+player's own would count the rows written between them. 0695 makes `log_keys` again before the grant, with a null `ref` for those three:
+`log_page` asks only whether such a key is there, or how many. The rest of what the three functions answer was read for the same fault. One
+stays: a granted gear's `id` in `log_page`'s cosmetics rows, which `cosmetic_log_rows` and today's `log_page` already answer. It and a
+check for the kind wait with #2752's other two boxes.
+
 **`newestLines(read, limit)`**, where `read` holds every row at or before a cursor, follows Task 2's page rule, with a settlement's ledger rows one line, and shares and crowd rows none.
 
 - With `limit` lines or fewer it keeps every row and `before` is null. With more, it keeps the rows newer than the `(limit + 1)`th newest line's time, and `before` is that time.
