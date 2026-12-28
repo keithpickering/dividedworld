@@ -6,7 +6,10 @@
  * talk, its decision and its closing post. An attempt is given CALL_TIMEOUT_MS, well past the adapter's default, so that a long answer is not cut off either.
  *
  * **A call lost to transport is not the model's answer.** `runMeeting` goes on without a part whose call failed, which would cost one setup a part for a dropped line. So
- * any failure but an answer the model gave and the repair refused marks the run lost: it asks nothing more and is held again from the start, its finished calls replayed.
+ * a transport failure, or an answer that broke off, marks the run lost: it asks nothing more and is held again from the start, its finished calls replayed.
+ *
+ * **Anything else that is not the model's own answer stops the whole trial**, on every worker: an answer that came and cannot be priced, a spend line or a cassette file that
+ * cannot be written, a request the provider turns away. The cap cannot see what was not priced or not written down, so asking again could spend without end.
  *
  * **The cap** counts everything ever paid from this cassette directory: the spend ledger holds each live call as its row is written, a paid answer that was lost among them.
  */
@@ -27,7 +30,8 @@ import { withOldPrompts } from '../../instances/divided-world/rehearsal/old-prom
 import { boardFacts, situationAbout, situations as savedSituations } from '../../instances/divided-world/rehearsal/situations.ts';
 import { MEETING_DEADLINE_MS } from '../../supabase/functions/meet/core.ts';
 import { AnswerLost, AnswerRejected, SchemaRefused, type models as realModels } from '../../supabase/functions/_shared/models/index.ts';
-import { ProviderRefusal } from '../../supabase/functions/_shared/models/transport.ts';
+import { TransportFailure } from '../../supabase/functions/_shared/models/transport.ts';
+import type { ModelCallRow } from '../../supabase/functions/_shared/models/ledger.ts';
 import { CassetteMiss, rehearsalModels, type KeptCall, type Mode, type RehearsalModels } from './models.ts';
 import { readingPage } from './reading-page.ts';
 import { playMeeting, type HeldMeeting } from './situation.ts';
@@ -79,7 +83,10 @@ export interface TrialReport {
   readonly held: number;
   readonly lost: number;
   readonly spentMicrodollars: number;
+  /** Stopped at the cap. */
   readonly stopped: boolean;
+  /** Stopped by a failure that no retry mends and the cap might not see. */
+  readonly halted: boolean;
 }
 
 /* ------------------------------------------------------------------------------------------------ the spend --------- */
@@ -127,6 +134,15 @@ class CapRefused extends Error {
   constructor() { super('not asked: the trial is at its cost cap'); }
 }
 
+class Halted extends Error {
+  constructor() { super('not asked: the whole trial has stopped'); }
+}
+
+/** Refuses a row for an answer that came and was given no price: one that is not JSON has no usage block, so its row says $0. What broke off on the way is the one exception, since it is asked again. */
+const pricedOnly = async (row: ModelCallRow): Promise<void> => {
+  if (row.outcome !== 'failed' && row.costMicrodollars === 0 && row.predicate !== 'answerArrived') throw new Error('an answer came that could not be priced');
+};
+
 /* ------------------------------------------------------------------------------------------------ one run ----------- */
 
 /** What one try at a run has asked, and why it can no longer be held. */
@@ -134,18 +150,23 @@ interface Try {
   dead: Error | null;
   capped: boolean;
   missed: boolean;
+  halted: boolean;
   readonly calls: { readonly talk: boolean; readonly cost: number; readonly ms: number }[];
 }
-const newTry = (): Try => ({ dead: null, capped: false, missed: false, calls: [] });
+const newTry = (): Try => ({ dead: null, capped: false, missed: false, halted: false, calls: [] });
+
+/** What asking again may mend: no answer, or one that broke off on the way. */
+const passing = (e: unknown): boolean => e instanceof TransportFailure || e instanceof AnswerLost;
 
 /** An answer the model gave and the repair refused, which the cassette keeps: the model's own failure, not a lost call. */
 const itsOwn = (e: unknown): boolean => e instanceof AnswerRejected && !(e instanceof AnswerLost) && !(e instanceof SchemaRefused);
 
 /**
  * The models of one try of one run. The run's identity rides on each request, where the cassette's key takes it and the provider's body does not, so three repeats are three
- * answers and two setups that would ask the same thing neither share one nor race for it. Whatever the meeting asks on its own tier goes to the setup's.
+ * answers and two setups that would ask the same thing neither share one nor race for it. Whatever the meeting asks on its own tier goes to the setup's. `halt` is called the
+ * moment a call fails in a way that stops the whole trial, so no other worker begins another.
  */
-function runModels(factory: RehearsalModels, base: Models, setup: Setup, run: Run, at: Try): Models {
+function runModels(factory: RehearsalModels, base: Models, setup: Setup, run: Run, at: Try, halt: (why: Error) => void): Models {
   return {
     async chat(request: ChatRequest) {
       if (at.dead) throw at.dead;
@@ -165,6 +186,8 @@ function runModels(factory: RehearsalModels, base: Models, setup: Setup, run: Ru
           at.dead = e instanceof Error ? e : new Error(String(e));
           at.capped = e instanceof CapRefused;
           at.missed = e instanceof CassetteMiss;
+          at.halted = !at.capped && !at.missed && !passing(e);
+          if (at.halted && !(e instanceof Halted)) halt(at.dead);
         }
         throw e;
       }
@@ -202,9 +225,19 @@ export function writtenIn(payload: unknown): string[] {
   return Object.entries(payload).flatMap(([k, v]) => (k === 'record' || k === 'minutes' || k.startsWith('source_') ? [] : writtenIn(v)));
 }
 
-/** The predicate of each move or ruling dropped and of each list cut to its most. A text trimmed to its length is neither. */
-export const droppedIn = (trims: readonly { readonly predicate: string; readonly after: number }[]): string[] =>
-  trims.filter((t) => t.after === 0 || t.predicate.startsWith('atMost(')).map((t) => t.predicate);
+/** A setting taken off a move that has no use for it: the move stands whole. */
+const NEEDLESS: readonly string[] = ['noExpiry', 'noDemand', 'favorBarsNoBoard', 'punishmentHasNoCheck'];
+
+/**
+ * The predicate of each thing dropped and of each list cut, to its most or to what the bank could pay. A text trimmed to its length, a setting its move had no use for and a
+ * number brought to its bound are none of these. A move refused for its number has `after` 0, as every refusal does; an allowance is only ever brought to a bound, which can be 0.
+ */
+export const droppedIn = (trims: readonly { readonly path: string; readonly predicate: string; readonly before: number; readonly after: number }[]): string[] =>
+  trims.filter((t) => {
+    if (NEEDLESS.includes(t.predicate) || t.path.endsWith('.allowance')) return false;
+    if (t.after === 0) return true;
+    return t.after < t.before && !/\.(percent|hours)$/.test(t.path) && (t.predicate.startsWith('atMost(') || t.predicate === 'withinBank');
+  }).map((t) => t.predicate);
 
 type Move = StandingMove & { readonly demand?: { readonly kind: string; readonly params: Readonly<Record<string, unknown>> }; readonly line?: string | null };
 
@@ -311,18 +344,20 @@ async function holdTrial(i: TrialInput): Promise<TrialReport> {
   const before = spentBefore(i.dir);
   const cap = i.capDollars * 1e6;
   let inFlight = 0;
+  let halted = false;
   const factory: RehearsalModels = rehearsalModels({
     mode: i.mode, dir: i.dir, cap: { dollars: i.capDollars }, spendLedger: ledger, now,
     ...(i.live ? { live: i.live } : {}),
     ...(i.pretend ? { transport: (async () => { throw new Error('a stand-in run makes no request'); }) as typeof fetch } : {}),
     admit: () => {
+      if (halted) throw new Halted();
       if (spent() + CALL_HOLD_MICRODOLLARS * (inFlight + 1) > cap) throw new CapRefused();
       inFlight++;
       return () => { inFlight--; };
     },
   });
   const spent = (): number => before + factory.cap.liveMicrodollars();
-  const models = factory((name) => (name === 'ANTHROPIC_API_KEY' ? i.apiKey : undefined), async () => {}, {
+  const models = factory((name) => (name === 'ANTHROPIC_API_KEY' ? i.apiKey : undefined), pricedOnly, {
     tiers: instance.settings.modelTiers, oldVoice: { window: instance.settings.oldVoiceWindow, count: tokenCounter(instance.settings.oldVoiceTokenizer) }, timeoutMs: CALL_TIMEOUT_MS,
   });
   const money = (): string => `$${(spent() / 1e6).toFixed(2)} of $${i.capDollars.toFixed(2)} ${i.pretend ? 'pretend dollars ' : ''}spent`;
@@ -337,7 +372,12 @@ async function holdTrial(i: TrialInput): Promise<TrialReport> {
   // A provider's error can carry a model's id, and a log line names none.
   const named = (e: string): string => e.replaceAll(/claude-[a-z0-9.-]*[a-z0-9]/g, 'a model');
 
-  async function hold(run: Run): Promise<RunResult | 'capped' | 'lost'> {
+  const halt = (why: Error): void => {
+    halted = true;
+    i.log(`The whole trial stopped, and nothing more is asked: ${named(why.message)}`);
+  };
+
+  async function hold(run: Run): Promise<RunResult | 'capped' | 'lost' | 'halted'> {
     const setup = SETUPS.find((s) => s.key === run.setup)!;
     const situation = saved.find((s) => s.key === run.situation)!;
     const own = setup.prompts === 'old' ? old : instance;
@@ -345,15 +385,16 @@ async function holdTrial(i: TrialInput): Promise<TrialReport> {
     for (let tries = 1; tries <= TRIES; tries++) {
       const at = newTry();
       const meeting = await playMeeting({
-        situation, facts, instance: own, boss: run.boss, models: runModels(factory, models, setup, run, at),
+        situation, facts, instance: own, boss: run.boss, models: runModels(factory, models, setup, run, at, halt),
         // Seeded by the run, so a resumed talk rolls the same dice and asks what the cassette holds.
         ...(setup.talk ? { talk: { rng: seededRng(JSON.stringify(['trial-talk', run.setup, run.situation, run.repeat])) } } : {}),
       });
       if (at.capped) return 'capped';
+      if (at.halted) return 'halted';
       if (!at.dead && !meeting.threw) return resultOf(run, meeting, situation, facts, own, at);
       why = at.dead?.message ?? meeting.error ?? '';
-      // Neither is mended by asking the same again: an answer the cassette lacks, or a request the provider turned away (a bad key, no credit).
-      if (at.missed || at.dead instanceof ProviderRefusal) break;
+      // Neither is mended by holding it again: an answer the cassette lacks, or a meeting that threw for a reason of its own.
+      if (at.missed || !at.dead) break;
       if (tries < TRIES) await sleep(LOST_WAIT_MS * tries);
     }
     i.log(`A run was not held: ${named(why)}`);
@@ -363,7 +404,7 @@ async function holdTrial(i: TrialInput): Promise<TrialReport> {
   async function settle(run: Run, result: RunResult): Promise<RunResult> {
     if (!result.talk?.turns.length) return result;
     const at = newTry();
-    const asking = runModels(factory, models, SETUPS.find((s) => s.key === run.setup)!, run, at);
+    const asking = runModels(factory, models, SETUPS.find((s) => s.key === run.setup)!, run, at, halt);
     try {
       return { ...result, settled: agreedOf((await asking.chat(settledRequest(result, names))).value) };
     } catch (e) {
@@ -378,10 +419,11 @@ async function holdTrial(i: TrialInput): Promise<TrialReport> {
   }
 
   await Promise.all(Array.from({ length: WORKERS }, async () => {
-    while (!stopped && next < runs.length) {
+    while (!stopped && !halted && next < runs.length) {
       const n = next++;
       const run = runs[n]!;
       const got = await hold(run);
+      if (got === 'halted') return;
       if (got === 'capped') stopped = true;
       else if (got === 'lost') lost++;
       else {
@@ -406,11 +448,12 @@ async function holdTrial(i: TrialInput): Promise<TrialReport> {
 
   i.log(dir);
   i.log(`held ${held} of ${runs.length}, ${lost} lost; ${money()}`);
-  if (stopped) i.log(`Stopped at the cap. ${i.capDollars < TRIAL_CAP_DOLLARS ? `Run it again without --cap, or with a higher one (at most $${TRIAL_CAP_DOLLARS}), to resume.` : `$${TRIAL_CAP_DOLLARS} is the trial's cap in all.`}`);
+  if (halted) i.log('The whole trial was stopped by the failure above, which running it again does not mend. Find its cause first: what was paid for is replayed after.');
+  else if (stopped) i.log(`Stopped at the cap. ${i.capDollars < TRIAL_CAP_DOLLARS ? `Run it again without --cap, or with a higher one (at most $${TRIAL_CAP_DOLLARS}), to resume.` : `$${TRIAL_CAP_DOLLARS} is the trial's cap in all.`}`);
   else if (!complete) i.log('Run the same command again to hold what is missing: what was paid for is replayed.');
   if (!complete) i.log('No judge.html was written: a page with pairs missing would be judged for nothing. results.json holds what was held.');
   else i.log('judge.html is ready. Do not show the judge results.json or any counts before the picks are in.');
-  return { code: complete ? 0 : 1, dir, planned: runs.length, held, lost, spentMicrodollars: spent(), stopped };
+  return { code: complete ? 0 : 1, dir, planned: runs.length, held, lost, spentMicrodollars: spent(), stopped, halted };
 }
 
 /* ------------------------------------------------------------------------------------------------ the score --------- */
