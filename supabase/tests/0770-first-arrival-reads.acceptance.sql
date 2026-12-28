@@ -15,7 +15,7 @@ begin
     where a.attrelid = 'public.thread_last'::regclass and a.attnum > 0 and not a.attisdropped;
   if got is distinct from 'board,id,title,last_at,last_character' then raise exception 'thread_last''s columns, in order: %', got; end if;
   if (select c.relkind from pg_class c where c.oid = 'public.thread_last'::regclass) is distinct from 'v' then raise exception 'thread_last is a view'; end if;
-  if not has_table_privilege('anon', 'public.thread_last', 'select') then raise exception 'anon may not select from thread_last'; end if;
+  if has_table_privilege('anon', 'public.thread_last', 'select') then raise exception 'anon may select from thread_last, which thread_list never let it'; end if;
   if not has_table_privilege('authenticated', 'public.thread_last', 'select') then raise exception 'authenticated may not select from thread_last'; end if;
 end $$;
 
@@ -57,11 +57,8 @@ begin
   if extra is not null then raise exception 'rows of thread_last that thread_list lacks: %', extra; end if;
   if exists (select 1 from thread_last where id in (updates, unlisted)) then raise exception 'thread_last lists the Updates thread or an unlisted one'; end if;
 
-  -- each reader may in fact read it
+  -- a signed-in player may in fact read it
   perform tests.become(bob);
-  perform count(*) from thread_last;
-  perform tests.unbecome();
-  perform tests.become_anon();
   perform count(*) from thread_last;
   perform tests.unbecome();
 end $$;
