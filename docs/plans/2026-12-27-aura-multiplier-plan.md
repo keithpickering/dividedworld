@@ -31,11 +31,11 @@ PR: 1
 
 **Files:** `engine/rules/types.ts` (`Settings.auraMultiplier`, an `AuraMultiplier` interface); `engine/rules/instance.ts` (`auraMultiplierRule`
 beside `poundWaitsRule`; `SETTING_FIELDS`, `SETTINGS`, `OPTIONAL_SETTINGS`); `engine/rules/instance.test.ts` where it lists the optional settings;
-`instances/divided-world/settings.ts`; `supabase/migrations/0700_aura_multiplier_setting.sql` (`settings_held`, copied whole, with one branch); its SQL test.
+`instances/divided-world/settings.ts`; `supabase/migrations/0688_aura_multiplier_setting.sql` (`settings_held`, copied whole, with one branch); its SQL test.
 
 `screen_settings` does not gain it: no screen reads the numbers.
 
-Boundary: engine/rules/instance.ts, engine/rules/test-instance.ts, instances/divided-world/index.ts, supabase/migrations/0700_aura_multiplier_setting.sql, supabase/tests/setup/fixtures.sql
+Boundary: engine/rules/instance.ts, engine/rules/test-instance.ts, instances/divided-world/index.ts, supabase/migrations/0688_aura_multiplier_setting.sql, supabase/tests/setup/fixtures.sql
 
 Spec:
 
@@ -59,7 +59,7 @@ interface AuraMultiplier {
 - The database takes and refuses the same values in the settings row `auraMultiplier` (its trigger, `settings_held`), and refuses with SQLSTATE 23514, naming the key, as for the other settings.
 - Divided World has `{ reactionsPerPost: 4, days: 7, typicalPosts: 10, least: 0.25, most: 3 }`, and `instanceProblems` lists nothing for it.
 
-Acceptance: `engine/rules/aura-multiplier-setting.acceptance.test.ts`, `instances/divided-world/aura-multiplier-numbers.acceptance.test.ts`, `supabase/tests/0700-aura-multiplier-setting.acceptance.sql`
+Acceptance: `engine/rules/aura-multiplier-setting.acceptance.test.ts`, `instances/divided-world/aura-multiplier-numbers.acceptance.test.ts`, `supabase/tests/0688-aura-multiplier-setting.acceptance.sql`
 
 ## Task 2. The settlement counts by it
 
@@ -202,7 +202,7 @@ PR: 4, after 1, 2, 3
 - `my_ledger` gains `multiplier` as its last column, and every `log_page` on main hands it on in `ledger`. `boot` gains `auraMultiplier`.
 - `runSettlement` passes the input's `multiplier` to `apply_settlement`, and leaves it out where the input has none.
 
-Boundary: supabase/migrations/0700_aura_multiplier_setting.sql, supabase/migrations/0705_aura_multiplier.sql, supabase/tests/setup/fixtures.sql, supabase/functions/settle/core.ts, supabase/functions/_shared/rpc.ts, instances/divided-world/index.ts
+Boundary: supabase/migrations/0688_aura_multiplier_setting.sql, supabase/migrations/0705_aura_multiplier.sql, supabase/tests/setup/fixtures.sql, supabase/functions/settle/core.ts, supabase/functions/_shared/rpc.ts, instances/divided-world/index.ts
 
 Spec:
 
