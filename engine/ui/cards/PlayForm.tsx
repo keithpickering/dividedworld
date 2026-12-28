@@ -484,7 +484,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   useEffect(() => {
     if (!toField.current) return;
     toField.current = false;
-    const shownFirst = (which: string) => [...formEl.current?.querySelectorAll<HTMLElement>(which) ?? []].find((e) => e.closest('[hidden]') === null);
+    const shownFirst = (which: string) => [...formEl.current!.querySelectorAll<HTMLElement>(which)].find((e) => e.closest('[hidden]') === null);
     (shownFirst('input:not([type=radio]):not(:disabled), textarea:not(:disabled)') ?? shownFirst('input[type=radio]:checked, button:not(:disabled)'))?.focus();
   }, [cleared]);
 
