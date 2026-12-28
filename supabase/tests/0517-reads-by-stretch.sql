@@ -266,6 +266,8 @@ begin
     end loop;
   end loop;
   perform set_config('session_replication_role', 'origin', true);
+  -- The triggers that keep `landed` (0685) did not run for rows planted as a replica, so it is filled from its definition; the views read it from 0690.
+  insert into landed select l.* from landed_refs() r cross join lateral landed_rows(r.what, r.ref) l on conflict do nothing;
 end $$;
 
 -- ---- Each read: $1 is the masks asked about, $2 every row planted for that read. Read in this order, the views before log_page, which reads them. ----
@@ -502,7 +504,8 @@ begin
   perform pg_temp.act(mine, 'ballot', now() - interval '2 days', '{"picks": [0]}', post, t);
   perform pg_temp.act(mine, 'appeal', now() - interval '2 days', '{"plea": "No."}', x, t);
   perform set_config('session_replication_role', 'origin', true);
-  analyze acts; analyze character_owners; analyze play_reach;
+  insert into landed select l.* from landed_refs() r cross join lateral landed_rows(r.what, r.ref) l on conflict do nothing;
+  analyze acts; analyze character_owners; analyze play_reach; analyze landed;
 
   foreach read in array array['my_cards_ended', 'my_ballots', 'my_appeals'] loop
     select coalesce(sum(entries + fetched), 0) into rows0 from tests.xstats() where rel = 'acts';
