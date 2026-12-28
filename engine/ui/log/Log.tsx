@@ -179,7 +179,7 @@ function Readout({ multiplier }: { readonly multiplier: number }) {
     <CalmRegion as="section" className="kb-log-pays" aria-label="Aura multiplier">
       <div className="kb-log-pays-figure">
         <p className="kb-log-pays-label">Aura pays</p>
-        <p className="kb-log-pays-times kb-glass-display-face" data-kb-enter="figure">{timesWords(multiplier)}</p>
+        <p className="kb-log-pays-times kb-glass-display-face">{timesWords(multiplier)}</p>
       </div>
       <p className="kb-log-pays-words">{multiplierWords(multiplier)}</p>
     </CalmRegion>
