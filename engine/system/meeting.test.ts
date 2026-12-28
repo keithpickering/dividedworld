@@ -2097,7 +2097,7 @@ test('the prompt names an announced beat\'s sticky thread, title hint and bounds
 test('a beat shown with no announce block is named to the minutes, and its brief never is', () => {
   const prompt = meetingSystemPrompt(promptFacts({ beats: shownAnn, heldBack: [] }));
   const minutes = prompt.slice(prompt.indexOf('minutes: a few lines'), prompt.indexOf('minutes: a few lines') + 900);
-  assert.ok(minutes.includes('If you play picking-apart today, your minutes may say so, in your own words.'), minutes);
+  assert.ok(minutes.includes(`At most ${MINUTES_MOST} characters.\nIf you play picking-apart today, your minutes may say so, in your own words.`), minutes);
   assert.ok(!minutes.includes('If you play split today'), 'an announced beat opens its own thread');
   assert.ok(!minutes.includes('APART-BRIEF'));
   assert.ok(!meetingSystemPrompt(promptFacts({ beats: [], heldBack: [] })).includes('If you play'));
@@ -2433,4 +2433,36 @@ test('the meeting\'s prompt holds the Boss\'s announcing once, as the paragraph 
   assert.equal(paragraphs.filter((p) => p === framed).length, 1);
   assert.ok(paragraphs[paragraphs.indexOf(framed) + 1]!.startsWith('How you answer.'), paragraphs.join('\n---\n'));
   assert.ok(!meetingSystemPrompt({ ...facts, boss: testSystem.roster[0]! }).includes('Announcing your own acts.'));
+});
+
+const paragraphsGone = (a: string, b: string) => a.split('\n\n').filter((p) => !b.split('\n\n').includes(p));
+
+test('where the staff talked, the minutes paragraph says to leave them blank, and nothing else differs', () => {
+  // A beat with no announce block, so the minutes have a line that names it.
+  const facts = promptFacts({ beats: shownAnn, heldBack: [] });
+  const plain = meetingSystemPrompt(facts);
+  assert.equal(meetingSystemPrompt({ ...facts, talked: false }), plain);
+  const talked = meetingSystemPrompt({ ...facts, talked: true });
+  assert.deepEqual(paragraphsGone(talked, plain), ['minutes: leave this blank. You write the closing post after the meeting, once what stands is known.']);
+  assert.equal(paragraphsGone(plain, talked).length, 1);
+  assert.match(paragraphsGone(plain, talked)[0]!, /^minutes: a few lines/);
+  assert.ok(plain.includes('If you play picking-apart today') && !talked.includes('If you play'));
+});
+
+test('where the staff talked, the self turn\'s ask does not ask for the minutes, and no other ask changes', () => {
+  for (const successor of [false, true]) {
+    for (const bundle of [false, true]) {
+      for (const { key } of MEETING_PARTS) {
+        if (key === 'bundle' && !bundle && !successor) continue;
+        const plain = partAsk(key, { successor, bundle });
+        assert.equal(partAsk(key, { successor, bundle, talked: false }), plain);
+        const talked = partAsk(key, { successor, bundle, talked: true });
+        if (key !== 'self') assert.equal(talked, plain, key);
+        else {
+          assert.doesNotMatch(talked, /the minutes of the meeting/);
+          assert.equal(talked, plain.replace('answer the minutes of the meeting you just held, and beats, farewell, handoff and recap if you were given beats to play or told to write a farewell.', 'leave minutes blank, and answer beats, farewell, handoff and recap if you were given beats to play or told to write a farewell.'));
+        }
+      }
+    }
+  }
 });

@@ -131,6 +131,7 @@ test('meet: a provider that never answers is cut off inside the run: the recaps 
   assert.ok(at.fail_meeting! <= MEETING_DEADLINE_MS);
   const record = d.calls.find((c) => c.fn === 'fail_meeting')!.args.record;
   assert.deepEqual(record.recaps.map((r: { outcome: string }) => r.outcome), ['failed', 'deferred']);
+  assert.ok(!('talk' in record), 'a deployed meeting has no talk, though a Mod is here to talk to');
   assert.ok(record.parts.every((p: { outcome: string }) => p.outcome === 'failed' || p.outcome === 'skipped'), JSON.stringify(record.parts));
 });
 
