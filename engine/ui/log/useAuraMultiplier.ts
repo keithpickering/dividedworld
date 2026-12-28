@@ -17,10 +17,12 @@ function closed(boot: Boot, now: number): boolean {
   return until !== null && Date.parse(until) <= now;
 }
 
-/** Whether the log holds a settlement the boot was read before, whatever the device's clock says of its window: one on its first page, or the newest, which the page names where newer lines have pushed it off. */
+/** Whether the log holds a settlement the boot was read before, whatever the device's clock says of its window: one on its
+ *  first page, or the newest, which the page names where newer lines have pushed it off. */
 function behind(boot: Boot, doc: LogDoc): boolean {
   const { lastSettledAt } = boot;
-  return [doc.page.log.settlements[0]?.endsAt, doc.page.newestSettlement?.endsAt].some((end) => end !== undefined && (lastSettledAt === null || micros(end) > micros(lastSettledAt)));
+  const later = (end: string | undefined) => end !== undefined && (lastSettledAt === null || micros(end) > micros(lastSettledAt));
+  return later(doc.page.log.settlements[0]?.endsAt) || later(doc.page.newestSettlement?.endsAt);
 }
 
 /** `doc` is the log's document: each one is judged by the time it is first drawn at. */
