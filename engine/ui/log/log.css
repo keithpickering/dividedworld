@@ -49,23 +49,29 @@
   color: var(--kb-glass-text);
 }
 
-/* The row that holds the lead and, beside or under it, the multiplier's readout. The lead's margin is the row's, so the lead stands where it stands with neither. */
+/*
+ * The row that holds the lead and the multiplier's readout. The lead's margin is the row's, so the lead stands where it stands without a readout. The readout stands at
+ * the row's right end where the lead's 680px and 24rem fit on one line, and wraps under the lead where they do not (a narrow column, large text), so the lead is never narrowed for it.
+ */
 .kb-log-top {
-  container: kb-log-top / inline-size;
-  display: grid;
-  grid-template-columns: minmax(0, 680px);
-  align-items: start;
-  row-gap: var(--kb-glass-space-l);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--kb-glass-space-l);
   margin-top: var(--kb-glass-space-m);
 }
 
 .kb-log-top > .kb-log-lead {
+  flex: 0 1 680px;
   margin: 0;
 }
 
 /* An edge line in the neon, the label over the figure in the display face, then the sentence; the sentence goes under the figure where it would be narrower than 9rem. */
 .kb-log-pays {
   box-sizing: border-box;
+  flex: 1 1 24rem;
+  max-width: max-content;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -108,20 +114,6 @@
   font-weight: var(--kb-glass-weight-quiet);
   line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
-}
-
-/* Beside the lead, at the row's right end, on the main layout where the row holds the lead's 680px and the readout; under it on the phone, and where the text is large or the column narrow. The readout's share is in rem, so the size of the player's text counts. */
-@container kb-log-top (min-width: calc(680px + 24rem)) {
-  :where(:root:not([data-kb-layout='phone'])) .kb-log-top > .kb-log-pays {
-    grid-column: 2;
-    grid-row: 1;
-    justify-self: end;
-  }
-
-  :where(:root:not([data-kb-layout='phone'])) .kb-log-top:has(> .kb-log-pays) {
-    grid-template-columns: 680px minmax(0, 1fr);
-    column-gap: var(--kb-glass-space-l);
-  }
 }
 
 .kb-log-board {
@@ -363,6 +355,11 @@
 /* 48px of the display role's 64 on the phone. */
 :where(:root[data-kb-layout='phone']) .kb-log-pays-times {
   font-size: calc(var(--kb-glass-type-display-size) * 3 / 4);
+}
+
+/* Under the lead on the phone's layout, however wide the page is. */
+:where(:root[data-kb-layout='phone']) .kb-log-top {
+  display: grid;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-log-pays {
