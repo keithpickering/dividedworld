@@ -39,7 +39,9 @@ import { feedLink } from './feed.ts';
 import { parse, type BbNode } from '../bbcode/parse.ts';
 import { cardWordsLine, diarySections, type DiaryRead } from './recap.ts';
 import { readLines, READ_WORDS, type ReadPost, type ThreadReadResult } from './read.ts';
-// judgment.ts imports this module back (cutAtSentence, the thread fit, memoryLines), and so does beats.ts (cutAtSentence), which meeting.ts imports, which this module imports: cycles, and safe, because each side uses the other only inside functions, never while its module loads.
+import { placeQuotes, QUOTE_WORDS_MOST, QUOTES_MOST, type QuotablePost } from './quotes.ts';
+// judgment.ts imports this module back (cutAtSentence, the thread fit, memoryLines), and so does beats.ts (cutAtSentence), which meeting.ts imports, which this module imports: cycles, and safe, because each side uses the other only inside functions, never while its module loads. quotes.ts is
+// another: it imports cutAtSentence, and this module its placeQuotes and bounds (chatter.test.ts loads each of the two first).
 import { MOD_PLACE_WORDS, predicateCatalogLines, punishmentList, punishmentsOf, repairBossMove, repairModMove, requestKinds, ruleParamsText, type BossMoveContext, type Dropped, type ModMove, type ModMoveContext, type RepairedMove, withPlace } from './judgment.ts';
 
 /** A card the persona may play today: a Cast lands on the post it replies to, a Set on its own post. */
@@ -99,11 +101,12 @@ export interface RulingFacts {
 
 /**
  * The most characters a chatter post is asked for and cut to, and the structured call's output cap in tokens. They are written
- * side by side because chatter.test.ts holds their relation: the cap holds the stated words (at two characters a token), the note
- * and the title, with the JSON around them.
+ * side by side because chatter.test.ts holds their relation: the cap holds the stated words (at two characters a token), the
+ * quotes a reply may write beside them (`QUOTES_MOST` of `QUOTE_WORDS_MOST` each, with their markers), the note and the title,
+ * with the JSON around them.
  */
 export const CHATTER_WORDS_MOST = 2000;
-export const CHATTER_TOKENS = 1500;
+export const CHATTER_TOKENS = 2300;
 
 /* ---------------------------------------------------------------------------------------------------- the rule ---- */
 
@@ -215,10 +218,13 @@ export interface RepairFacts {
   readonly ruling?: RulingFacts;
   /** The persona's own most characters of a reply (`Persona.length.most`); a post that was asked a title keeps the engine's bound. Not a whole number of at least 1, it is ignored. */
   readonly wordsMost?: number;
+  /** The posts a reply may quote (`placeQuotes`): those the persona was shown. Absent, or with `askedTitle`, no marker of a quote reaches the board. */
+  readonly quotable?: readonly QuotablePost[];
 }
 
+/** `said`: the answer's words without their quotes. `quoted`: the Acts they quote. */
 export type RepairedChatter =
-  | { readonly ok: true; readonly answer: ChatterAnswer; readonly trims: readonly Trim[] }
+  | { readonly ok: true; readonly answer: ChatterAnswer; readonly said: string; readonly quoted: readonly string[]; readonly trims: readonly Trim[] }
   | { readonly ok: false; readonly path: string; readonly predicate: string; readonly trims: readonly Trim[] };
 
 /** The first `most` UTF-16 units, without a high surrogate the cut would leave alone (Postgres jsonb refuses it). */
@@ -245,6 +251,9 @@ export function cutAtSentence(text: string, most: number): string {
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+/** A line posted where no quote is offered, with no marker of one left in it: words with none are as they were. */
+const unmarked = (line: string): string => placeQuotes(line, { posts: [], wordsMost: line.length, postMaxLength: line.length }).said;
 
 /**
  * A ruling after every bound: `reply` is one of the replies this turn answers and `ruling` one of the three, else the block is dropped (`answering`, `oneOf(fulfill, reject, confer)`)
@@ -279,13 +288,17 @@ export function repairRuling(raw: unknown, ruling: RulingFacts): { readonly requ
         : repairModMove(given['move'], { ...ruling.mod, here: ruling.thread })
       : ruling.boss ? withPlace(repairBossMove(given['move'], ruling.boss), given['move'], ruling.thread) : { move: null, trims: [], dropped: { path: 'move', predicate: 'bank' } };
   trims.push(...repaired.trims.map((t) => ({ ...t, path: `request.${t.path}` })));
+  // The line a move lands with is posted by itself, with no post offered to quote; one that was only a quote leaves the speaker's stock line.
+  const line = repaired.move?.line;
+  const clean = typeof line === 'string' ? unmarked(line) : line;
+  if (clean !== line) trims.push({ path: 'request.move.line', predicate: 'quoteFound', before: line!.length, after: clean!.length });
   if (repaired.move === null) {
     const why = repaired.dropped ?? { path: 'move', predicate: 'required' };
     const path = `request.${why.path}`;
     trims.push({ path: 'request.ruling', predicate: 'fulfillToConfer', before: 1, after: 0 }, { path, predicate: why.predicate, before: 1, after: 0 });
     return { request: { reply: asked, ruling: 'confer' }, trims, dropped: { path, predicate: why.predicate } };
   }
-  return { request: { reply: asked, ruling: 'fulfill', move: repaired.move }, trims, dropped: null };
+  return { request: { reply: asked, ruling: 'fulfill', move: clean === line ? repaired.move : { ...repaired.move, line: clean || null } }, trims, dropped: null };
 }
 
 /**
@@ -363,11 +376,11 @@ export function repairChatter(raw: unknown, f: RepairFacts): RepairedChatter {
   // A reply is held to its persona's own most as well; a post that was asked a title (a thread start, a spin, a pitch) keeps the engine's bound.
   const own = !f.askedTitle && f.wordsMost !== undefined && Number.isSafeInteger(f.wordsMost) && f.wordsMost >= 1 ? f.wordsMost : Infinity;
   const wordsMost = Math.min(wordsBound(f.postMaxLength), own);
-  if (words.length > wordsMost) {
-    const cut = cutAtSentence(words, wordsMost);
-    trim('words', `maxLength(${wordsMost})`, words.length, cut.length);
-    words = cut;
-  }
+  // Every answer's words go through placeQuotes: a reply's markers become quotes of what it was shown, and elsewhere no post is offered, so a marker goes. `wordsMost` bounds the persona's own words, not its quotes.
+  const placed = placeQuotes(words, { posts: f.askedTitle ? [] : f.quotable ?? [], wordsMost, postMaxLength: f.postMaxLength });
+  trims.push(...placed.trims);
+  if (placed.said.trim() === '') return no('words', 'nonEmpty');
+  words = placed.body;
 
   // The title: asked for by a thread start only. A thread start without one cannot be repaired without inventing a title.
   let title: string | undefined;
@@ -452,7 +465,7 @@ export function repairChatter(raw: unknown, f: RepairFacts): RepairedChatter {
     }
   }
 
-  return { ok: true, answer: { words, ...(title !== undefined ? { title } : {}), ...(card ? { card } : {}), ...(note !== undefined ? { note } : {}), ...(request ? { request } : {}) }, trims };
+  return { ok: true, answer: { words, ...(title !== undefined ? { title } : {}), ...(card ? { card } : {}), ...(note !== undefined ? { note } : {}), ...(request ? { request } : {}) }, said: placed.said, quoted: placed.quoted, trims };
 }
 
 /* ------------------------------------------------------------------------------------------------ the prompt ---- */
@@ -709,6 +722,10 @@ export function chatterPrompt(i: ChatterInput): { readonly system: string; reado
       wordsLine(i),
       ...roomLine(i),
       'To tag a character, write @ and their exact name; they are told.',
+      // Only where there is something to quote: a reply to a thread it is shown.
+      ...(!i.startThread && !i.pitch && i.read !== null && i.read.posts.length > 0
+        ? [`To quote a post you are shown, write [quote #12]their exact words[/quote], with the post's own number, and your answer on the line under it. Copy only the words you are answering, exactly as they stand, at most ${QUOTE_WORDS_MOST} characters. Quote when different parts of your post answer different characters or different points: each quote goes right before the part that answers it, at most ${QUOTES_MOST} in one post. When you speak to everyone at once, or your whole post makes one point, quote nobody; a tag is enough.`]
+        : []),
       'You cannot know who is playing any character; do not guess aloud at who plays one.',
       ...(i.pitch ? [] : i.startThread
         ? [`You are ${i.spinning ? 'spinning a new thread off the post shown below' : 'starting a thread'}. Give it a title, one line of at most ${l.titleMaxLength} characters.`]
@@ -915,11 +932,11 @@ export function repairPitch(raw: unknown, limits: { readonly titleMaxLength: num
   const wordsMost = wordsBound(limits.postMaxLength) - reserve;
   // A reserve that takes the whole post leaves nothing to cut to: a write with no words cannot be repaired without inventing them, so it is refused, and the caller chooses whether to ask for less room.
   if (wordsMost < 1) return no('words has no room left beside the reserve');
-  if (words.length > wordsMost) {
-    const cut = cutAtSentence(words, wordsMost);
-    trim('words', `maxLength(${wordsMost})`, words.length, cut.length);
-    words = cut;
-  }
+  // An opening post is offered no quote, so no marker of one is posted.
+  const placed = placeQuotes(words, { posts: [], wordsMost, postMaxLength: wordsMost });
+  trims.push(...placed.trims);
+  if (placed.said === '') return no('words is missing or blank');
+  words = placed.body;
   let note: string | undefined;
   if (given['note'] !== undefined && given['note'] !== null) {
     if (typeof given['note'] !== 'string') trim('note', 'isString', 1, 0);

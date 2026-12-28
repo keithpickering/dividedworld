@@ -342,17 +342,16 @@ end $$;
 -- ---- Staff posts ----
 do $$
 declare
-  a uuid := pg_temp.mk('Qo Ta'); t uuid := tests.thread('Qo staff'); spun uuid; p1 uuid; p2 uuid; o uuid; s1 uuid; so uuid; made jsonb; code text; before_n bigint;
+  a uuid := pg_temp.mk('Qo Ta'); t uuid := tests.thread('Qo staff'); spun uuid; p1 uuid; p2 uuid; o uuid; s1 uuid; so uuid; made jsonb;
 begin
   insert into characters (name, staff, staff_kind, debuted_at) values ('Qo Bot', 'qo-bot', 'persona', now());
   p1 := tests.post(a, t, 'Stopped words.'); p2 := tests.post(a, t, 'Armed words.'); s1 := pg_temp.back(a, p2, 'qoa');
   insert into card_ledger (account, card, kind, price) values (pg_temp.owner_of(a), 'qonq', 'bought', 0);
   perform play_card(pg_temp.owner_of(a), 'qonq', a, p1, '{}', 0, '');
-  before_n := (select count(*) from acts);
-  begin
-    perform write_staff_act('qo-bot', 'post', t, p2, jsonb_build_object('body', pg_temp.q(p2) || pg_temp.q(p1)));
-  exception when others then code := sqlstate; end;
-  perform pg_temp.expect(code = '42501' and (select count(*) from acts) = before_n and not pg_temp.sprung(s1), 'a staff post quoting a stopped post: ' || coalesce(code, 'written'));
+  -- A staff post's quote of a stopped post is taken out and the post is written (0750); what it quotes besides still springs.
+  o := tests.post(a, t, 'Armed too.'); so := pg_temp.back(a, o, 'qob');
+  made := write_staff_act('qo-bot', 'post', t, o, jsonb_build_object('body', pg_temp.q(o) || pg_temp.q(p1)));
+  perform pg_temp.expect((select payload ->> 'body' from acts where id = (made ->> 'id')::uuid) = pg_temp.q(o) and pg_temp.sprung(so), 'a staff post quoting a stopped post: ' || (made -> 'payload')::text);
   -- A stopped target that the words do not quote does not stop a reply that quotes something else.
   made := write_staff_act('qo-bot', 'post', t, p1, jsonb_build_object('body', pg_temp.q(p2)));
   perform pg_temp.expect((made ->> 'target_act_id')::uuid = p1 and pg_temp.sprung(s1) and made -> 'sprung' -> 'payload' ->> 'set' = s1::text, 'a staff reply to a stopped post that quotes another did not land and spring');

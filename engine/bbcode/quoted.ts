@@ -10,7 +10,7 @@
  *
  * The cut mark is U+FDD0, a noncharacter no text holds: a Postgres text cannot hold U+0000, and the walk strips the cut mark from every word it reads so nothing but a cut can put one in.
  */
-import type { BbNode } from './parse.ts';
+import { mentionIds, type BbNode } from './parse.ts';
 
 /** What stands for a block edge, an image, a video and a mention. */
 export const SEPARATOR = '\n';
@@ -154,11 +154,11 @@ export function forgedList(payload: Readonly<Record<string, unknown>> | null | u
 export const forgedSet = (list: readonly string[] | undefined): ReadonlySet<string> | undefined => (list && list.length > 0 ? new Set(list) : undefined);
 
 /**
- * A selection's words as a quote keeps them: as typed. Words that would read as a tag (`[b]`, `[/quote]`, `[url=...]`; the parser's tag names are letters or `*`) go in `[noparse]`, so the quote holds
- * no markup the post did not show. The cover ends at the first `[/noparse]`, so one inside the words is cut in two there (its `]` goes to a cover of its own),
+ * A selection's words as a quote keeps them: as typed. Words that would read as a tag (`[b]`, `[/quote]`, `[url=...]`; the parser's tag names are letters or `*`) or as a mention (`@[Name](id)`, by the parser's
+ * own grammar, `mentionIds`: a post shows one as text from inside `[noparse]` or `[code]`) go in `[noparse]`, so the quote holds no markup the post did not show. A bare web address is left to link as it does in the post. The cover ends at the first `[/noparse]`, so one inside the words is cut in two there (its `]` goes to a cover of its own),
  * which reads back as the same characters and can never end the cover early.
  */
 export function asTyped(words: string): string {
-  if (!/\[\/?[a-z*]/iu.test(words)) return words;
+  if (!/\[\/?[a-z*]/iu.test(words) && mentionIds(words).length === 0) return words;
   return `[noparse]${words.replace(/\[\/noparse\]/giu, (closer) => `${closer.slice(0, -1)}[/noparse][noparse]]`)}[/noparse]`;
 }
