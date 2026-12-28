@@ -51,7 +51,7 @@ test('a sentence that ends at 800 with more after a space is kept whole, and one
   assert.equal(body(`Short. ${'x'.repeat(793)}. More.`), 'Short.');
 });
 
-test('a sentence end that is the end of the whole text fits', () => {
+test('the space around a body is trimmed before the bound is measured', () => {
   assert.equal(body(`  ${'x'.repeat(799)}.   `), `${'x'.repeat(799)}.`);
 });
 
