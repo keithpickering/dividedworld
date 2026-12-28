@@ -361,6 +361,8 @@ test('the prompt shows each Mod: its name, career, beat preferences, pet rules, 
   assert.match(meetingSystemPrompt({ ...facts, mods: [] }), /You have no Mod Bots on staff\. Do not answer with orders or patrols\./);
   const fresh = meetingSystemPrompt({ ...facts, mods: [{ ...mod, granted: null, unspent: 0, memory: null, order: null, boards: [], day: null, mood: null }] });
   assert.match(fresh, /You have never handed them an allowance/);
+  assert.match(text, /Likes boards of: games, general\. Lobbies for rules: noDoublePost\./);
+  assert.match(meetingSystemPrompt({ ...facts, mods: [{ ...mod, beats: [], petRules: [] }] }), /Likes boards of: no kind in particular\. Lobbies for rules: none\./);
   assert.match(fresh, /They have no memory yet\./);
   assert.match(fresh, /Their beat is empty now/);
 });

@@ -73,6 +73,12 @@ describe('the seats', () => {
     expect(container.querySelector('.kb-mini-none')).toHaveTextContent('H');
   });
 
+  test('QC-1000 holds the title its persona holds', async () => {
+    const { fake, made } = await stage();
+    const [qc] = await fake.characters([made.staff['qc']!]);
+    expect(qc?.title).toBe(instance.system.roster.find((p) => p.key === 'quality-control')!.title);
+  });
+
   test('a name the cast has not is refused, naming the cast', async () => {
     const fake = createFake({ instance });
     expect(() => buildStage(fake, instance, { skin: 'default', as: 'Nobody', view: 'thread', sheet: false })).toThrow(/no character named "Nobody"[\s\S]*D-Guy/);
