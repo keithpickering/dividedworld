@@ -245,6 +245,11 @@ export const defaults: Settings = deepFreeze<Settings>({
    * of the Pound can't be given up again for a week.
    */
   poundWaits: { takeBack: { unit: 'day', count: 3 }, giveUp: { unit: 'day', count: 7 } },
+  /**
+   * The Aura multiplier (`docs/plans/2026-12-27-aura-multiplier-design.md`): Aura counts once over when a week's posts average four reactions, more when they draw fewer and less when
+   * they draw more, from a quarter to three times. Ten posts at the average are mixed in, so a quiet week's few posts move it little.
+   */
+  auraMultiplier: { reactionsPerPost: 4, days: 7, typicalPosts: 10, least: 0.25, most: 3 },
   /** A board's name is at most 60 characters, whoever proposes it. */
   boardNameMaxLength: 60,
   /** A starting point: no move runs longer than six weeks. */

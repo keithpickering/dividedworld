@@ -373,6 +373,25 @@ function poundWaitsRule(v: unknown): string | null {
   return null;
 }
 
+/** The Aura multiplier's numbers (`Settings.auraMultiplier`): exactly the five fields, each in its bounds. Mirrors the `auraMultiplier` branch of `settings_held`. */
+// A multiple of 0.05 is the double its two-decimal writing parses to: `n % 0.05` is off for most of them, and an epsilon would take what SQL's exact numeric refuses.
+const isTwentieth = (n: unknown, least: number, most: number): boolean => typeof n === 'number' && n >= least && n <= most && Math.round(n * 20) / 20 === n;
+const AURA_MULTIPLIER_FIELDS: { readonly [field: string]: (n: unknown) => boolean } = {
+  reactionsPerPost: (n) => typeof n === 'number' && n > 0 && n <= 100,
+  days: (n) => isWhole(n, 1) && n <= 90,
+  typicalPosts: (n) => isWhole(n, 1) && n <= 1000,
+  least: (n) => isTwentieth(n, 0.05, 1),
+  most: (n) => isTwentieth(n, 1, 10),
+};
+function auraMultiplierRule(v: unknown): string | null {
+  const shape = 'an object giving reactionsPerPost (the average reactions a post at which the multiplier is 1, above 0 and at most 100), days (how many days are averaged, a whole number from 1 to 90), typicalPosts (how many posts at that average are mixed in, a whole number from 1 to 1000), least (a multiple of 0.05 from 0.05 to 1) and most (a multiple of 0.05 from 1 to 10), and no other field';
+  if (!isPlain(v)) return shape;
+  const extra = strayAt(v, 'auraMultiplier');
+  if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
+  for (const [k, holds] of Object.entries(AURA_MULTIPLIER_FIELDS)) if (!holds(v[k])) return `${shape}; "${k}" is not`;
+  return null;
+}
+
 /**
  * The cosmetics' settings (`Settings.cosmetics`): exactly the fields of CosmeticsSettings, each held as its own words say. Every
  * weight is a positive whole number, and only an event's `none` may be 0.
@@ -490,6 +509,7 @@ export const SETTING_FIELDS: { readonly [path: string]: readonly string[] } = {
   trading: Object.keys(TRADING_BOUNDS),
   pound: Object.keys(POUND_BOUNDS),
   poundWaits: ['takeBack', 'giveUp'],
+  auraMultiplier: Object.keys(AURA_MULTIPLIER_FIELDS),
   cosmetics: ['gear', 'trophies', 'events'],
   'cosmetics.gear': ['wornMost', 'reach'],
   'cosmetics.trophies': ['shownMost'],
@@ -649,6 +669,7 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   trading: tradingRule,
   pound: poundRule,
   poundWaits: poundWaitsRule,
+  auraMultiplier: auraMultiplierRule,
 };
 
 /**
@@ -696,7 +717,7 @@ export function settingsProblems(settings: Settings): string[] {
 }
 
 /** The settings an instance may leave out: their readers give the default, and a missing one is no problem. */
-export const OPTIONAL_SETTINGS: readonly string[] = Object.freeze(['door', 'linkSignals', 'poundWaits', 'cardWritePieceTokens', 'cardWriteQuietSeconds']);
+export const OPTIONAL_SETTINGS: readonly string[] = Object.freeze(['door', 'linkSignals', 'poundWaits', 'cardWritePieceTokens', 'cardWriteQuietSeconds', 'auraMultiplier']);
 
 /** Every setting's key, the optional ones included: the one list the checks and settings_held's tests read. */
 export const SETTING_KEYS: readonly string[] = Object.freeze(Object.keys(SETTINGS));
