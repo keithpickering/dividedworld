@@ -1,8 +1,8 @@
 -- alert_line_refs looks each Act an alert's line names up by its id (supabase/migrations/0706_alert_lines_by_id.sql; #2717).
 --
--- 1. The same answers as before: it is held to a copy of its old definition (0507's, below), for every line it reads (a warning, a fall taken, a ban with a match and without, a moved thread, a gift, a card that drew), each about
---    a plain post, an edited one, a hidden one, one shown again, one under a live author veil, one whose veil ended, the reader's own, and a secret ballot; for lines that name nothing, a malformed id or an id no Act has; one
---    alert at a time, the whole page, and a page that already holds some of the Acts; read by four players. The old answers are checked to hold each of those, so that no comparison is of two empty lists.
+-- 1. The same answers as before: it is held to a copy of its old definition (0507's, below). For a warning, a fall taken, a gift and a card that drew, each about a plain post, an edited one, a hidden one, one shown again,
+--    one under a live author veil, one whose veil ended, the reader's own, and a secret ballot; for a ban from a match and one from the bar, and a moved thread; and for lines that name nothing, a malformed id or an id no Act
+--    has. One alert at a time, the whole page, no alert, and a page that already holds some of the Acts, read by four players. The old answers are checked to hold each of those, so that no comparison is of two empty lists.
 -- 2. The cost, in rows of `acts` and entries of its indexes read (never in seconds), for a page of 30 alerts, with true statistics and with none: one ceiling, far under the history, holds with 6,000 posts and with 12,000.
 --    alerts_page, which calls it, is held the same way.
 -- 3. The poison: on the same meter the old definition reads the whole of `acts` twice, in both regimes, so the ceiling can fail.
