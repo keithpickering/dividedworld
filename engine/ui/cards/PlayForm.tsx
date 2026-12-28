@@ -479,13 +479,13 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const gearGone = restored && shownPresses.current.size === 0 && gift?.kind === 'gear' && typeof wardrobe !== 'string' && !wardrobe.some((w) => w.gear === gift.gear);
   useEffect(() => { if (gearGone) setGift(null); }, [gearGone]);
   const formEl = useRef<HTMLFormElement>(null);
-  /* Clear is gone once it is pressed, so focus goes to the first field the player can see that it emptied, past the choice of how to play it, or to that choice where there is none. */
+  /* Clear is gone once it is pressed, so focus goes to the first field the player can see that it emptied, past the choice of how to play it; where there is none, to that choice, or the first button left. */
   const toField = useRef(false);
   useEffect(() => {
     if (!toField.current) return;
     toField.current = false;
-    const seen = (which: string) => [...formEl.current?.querySelectorAll<HTMLElement>(which) ?? []].find((e) => e.closest('[hidden]') === null);
-    (seen('input:not([type=radio]):not(:disabled), textarea:not(:disabled)') ?? seen('input[type=radio]:checked'))?.focus();
+    const shownFirst = (which: string) => [...formEl.current?.querySelectorAll<HTMLElement>(which) ?? []].find((e) => e.closest('[hidden]') === null);
+    (shownFirst('input:not([type=radio]):not(:disabled), textarea:not(:disabled)') ?? shownFirst('input[type=radio]:checked, button:not(:disabled)'))?.focus();
   }, [cleared]);
 
   /* The page's asking reaches the form as it is now, through this. */

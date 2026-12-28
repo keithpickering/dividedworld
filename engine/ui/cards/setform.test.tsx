@@ -4,7 +4,7 @@
  * the set does and keeps the card's own settings; a set card opens as Set with no choice and says what it does, from its rules. The cards are
  * the engine's test set; none is a Divided World card.
  */
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -362,6 +362,8 @@ describe('a card with setAs', () => {
   const sized: CardRules = { ...blot, key: 'sized', name: 'Sized', validateConfig: (c) => (sizeOf(c) <= 3 ? ok({ size: sizeOf(c) }) : refuse('a size up to 3')), setAs: () => ({ size: 1 }), setPhrase: (c) => `size ${sizeOf(c)}` };
   /** As `sized`, with no default its validator takes. */
   const picky: CardRules = { ...sized, key: 'picky', name: 'Picky', setPhrase: undefined, validateConfig: (c) => ((c as { size?: number } | undefined)?.size === undefined ? refuse('choose a size') : ok(c)) };
+  /** As `sized`, and never cast on a post, so its form there only sets it. */
+  const setOnly: CardRules = { ...sized, key: 'set-only', name: 'Set Only', setPhrase: undefined, reaches: ['character'], canApply: spark.canApply };
   const Size = ({ config, onChange, id }: ConfigFormProps) => (
     <fieldset>
       <legend>Size</legend>
@@ -370,15 +372,15 @@ describe('a card with setAs', () => {
   );
   /** As `Size`, putting its default in as it mounts, as the instance's card forms do. */
   const Defaulted = (p: ConfigFormProps) => { useEffect(() => { if (p.config?.size === undefined) p.onChange({ size: 2 }); }, []); return <Size {...p} />; };
-  const played: Instance = { ...instance, cards: [...instance.cards, sized, picky] };
+  const played: Instance = { ...instance, cards: [...instance.cards, sized, picky, setOnly] };
   async function form(card: CardRules, Config = Size) {
     const user = userEvent.setup();
     const w = world({ [card.key]: 1 }, played);
-    const ui: CardUi[] = [...cards, ...[sized, picky].map((c) => ({ key: c.key, art: art('gray'), summary: 'x', lasts: () => 'Until it ends', effect: () => `${c.name}.`, ConfigForm: Config }))];
+    const ui: CardUi[] = [...cards, ...[sized, picky, setOnly].map((c) => ({ key: c.key, art: art('gray'), summary: 'x', lasts: () => 'Until it ends', effect: () => `${c.name}.`, ConfigForm: Config }))];
     renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: played, cards: ui, settings: { postMaxLength: 1000 } });
     await screen.findByRole('article', { name: /^Post 4 /u });
     await screen.findByRole('button', { name: /^Hand, \d+ postcards?/u });
-    const dialog = await armAndOpen(user, card.name, `Play ${card.name} on post 3`, 3);
+    const dialog = await armAndOpen(user, card.name, `${card === setOnly ? 'Set' : 'Play'} ${card.name}${card === setOnly ? ' face down' : ''} on post 3`, 3);
     const press = async (name: string, on = dialog) => { await user.click(within(on).getByRole('radio', { name }).closest('label')!); };
     return { user, w, dialog, press };
   }
@@ -444,29 +446,39 @@ describe('a card with setAs', () => {
     expect(Object.keys(localStorage).filter((k) => k.startsWith('kb-draft:') && !k.includes(':press:'))).toEqual([]);
   });
 
-  test('after Clear, focus goes to a field the player can see, or to the way it is played where there is none', async () => {
+  test('sends none of it with conditions either', async () => {
+    const { user, w, dialog, press } = await form(sized);
+    const setCard = vi.spyOn(w.fake, 'setCard');
+    await press('Size 9');
+    await press('Set face down');
+    await user.click(within(dialog).getByRole('button', { name: /^Only when/u }));
+    await user.type(within(dialog).getByRole('textbox', { name: 'They quote…' }), 'post');
+    await user.click(within(dialog).getByRole('button', { name: 'Set face down as Pipewrench' }));
+    await waitFor(() => expect(setCard).toHaveBeenCalledWith('sized', w.pipe, expect.any(String), {}, { passage: 'post' }));
+  });
+
+  test.each([
+    ['a field the player can see', sized, true, (again: HTMLElement) => within(again).getByRole('textbox', { name: 'They say…' })],
+    ['the way it is played, where there is no such field', sized, false, (again: HTMLElement) => within(again).getByRole('radio', { name: 'Set face down' })],
+    ['the first button left, where there is no such choice', setOnly, false, (again: HTMLElement) => within(again).getByRole('button', { name: /^Only when/u })],
+  ])('after Clear, focus goes to %s', async (_, card, conditions, where) => {
     const Typed = (p: ConfigFormProps) => <><Size {...p} /><input aria-label="Tag" /></>;
-    for (const passage of [true, false]) {
-      const { user, w, dialog, press } = await form(sized, Typed);
-      vi.spyOn(w.fake, 'setCard').mockResolvedValueOnce({ ok: false, error: 'the server says no' });
+    const { user, w, dialog, press } = await form(card, Typed);
+    vi.spyOn(w.fake, 'setCard').mockResolvedValueOnce({ ok: false, error: 'the server says no' });
+    if (card !== setOnly) {
       await press('Size 3');
       await press('Set face down');
-      if (passage) {
-        await user.click(within(dialog).getByRole('button', { name: /^Only when/u }));
-        await user.type(within(dialog).getByRole('textbox', { name: 'They quote…' }), 'post');
-      }
-      await user.click(within(dialog).getByRole('button', { name: 'Set face down as Pipewrench' }));
-      await within(dialog).findByRole('alert');
-      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-      await user.click(await within(post(3)).findByRole('button', { name: 'Set Sized face down on post 3' }));
-      const again = await screen.findByRole('dialog', { name: 'Sized' });
-      if (passage) await user.click(within(again).getByRole('button', { name: /^Only when/u }));
-      await user.click(within(again).getByRole('button', { name: 'Clear' }));
-      if (passage) expect(within(again).getByRole('textbox', { name: 'They quote…' })).toHaveFocus();
-      else expect(within(again).getByRole('radio', { name: 'Set face down' })).toHaveFocus();
-      cleanup();
-      localStorage.clear();
     }
+    await user.click(within(dialog).getByRole('button', { name: /^Only when/u }));
+    await user.type(within(dialog).getByRole('textbox', { name: 'They quote…' }), 'post');
+    await user.click(within(dialog).getByRole('button', { name: 'Set face down as Pipewrench' }));
+    await within(dialog).findByRole('alert');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await user.click(await within(post(3)).findByRole('button', { name: `Set ${card.name} face down on post 3` }));
+    const again = await screen.findByRole('dialog', { name: card.name });
+    if (conditions) await user.click(within(again).getByRole('button', { name: /^Only when/u }));
+    await user.click(within(again).getByRole('button', { name: 'Clear' }));
+    expect(where(again)).toHaveFocus();
   });
 
   test('keeps its form while set where its validator takes no default, since the set needs a choice', async () => {
