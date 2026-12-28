@@ -2543,8 +2543,7 @@ describe('the log', () => {
     expect(h.to('my_reports')[0]?.url.searchParams.get('select')).toBe('report,character,at,post,post_seq,thread,verdict,verdict_at,mod_name,refund,verdict_act,visit_opened');
     const [ledger] = h.to('my_ledger');
     expect(ledger?.url.searchParams.get('order')).toBe('ends_at.desc,character.asc,reason.asc');
-    /* Not `multiplier`: a web build that names a column the view lacks has its read refused (the Aura multiplier plan, Task 6 adds it with the column). */
-    expect(ledger?.url.searchParams.get('select')).toBe('settlement,starts_at,ends_at,character,reason,amount,shares_kept,params');
+    expect(ledger?.url.searchParams.get('select')).toBe('settlement,starts_at,ends_at,character,reason,amount,shares_kept,params,multiplier');
     expect(ledger?.url.searchParams.get('limit')).toBe('200');
     expect(ledger?.url.searchParams.get('ends_at')).toBeNull();
     const [shares] = h.to('my_ledger_shares');

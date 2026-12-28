@@ -1641,7 +1641,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return every((start, end) => whole.reduce((q: Q, c) => q.order(c, { ascending: true }), from().eq(column, range.at)).range(start, end));
     };
     const [ledgerRows, walletRows, cardRows, packRows, playRows, writeRows, drawRows, wallRows, saveRows, endRows, caughtRows, endedRows, infractionRows, banRows, duelRows, fallRows, groupMoveRows, reportRows, appealRows, cosmeticRows, letterRows, poundViewRows] = await Promise.all([
-      rows(() => client.from('my_ledger').select('settlement,starts_at,ends_at,character,reason,amount,shares_kept,params'), 'ends_at',
+      rows(() => client.from('my_ledger').select('settlement,starts_at,ends_at,character,reason,amount,shares_kept,params,multiplier'), 'ends_at',
         (q) => q.order('character', { ascending: true }).order('reason', { ascending: true }), ['settlement', 'character', 'reason']),
       rows(() => client.from('my_wallet_events').select('settlement,kind,change,overflow,floored,balance_after,ref,at'), 'at', (q) => q, ['settlement', 'kind', 'ref', 'change', 'overflow', 'floored', 'balance_after']),
       rows(() => client.from('my_card_ledger').select('card,kind,act,price,at,springs,pack,repriced,pack_kind,pack_source'), 'at', (q) => q, ['card', 'kind', 'act', 'price', 'pack']),
