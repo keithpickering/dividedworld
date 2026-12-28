@@ -14,6 +14,13 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# A built file that is not there (a page opened before a release asks for the old names) is a 404, never the app's page.
+# A file that is there is served as it is: neither rule is forced. The first rule that matches is the one used.
+[[redirects]]
+  from = "/assets/*"
+  to = "/missing-asset.txt"
+  status = 404
+
 # Any path that is not a built file is the app's own route (/b/general, /t/<id>, /c/<id>).
 [[redirects]]
   from = "/*"

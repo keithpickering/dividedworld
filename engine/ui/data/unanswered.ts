@@ -98,14 +98,22 @@ function onDevice(account: Id): Map<string, Kept> {
   return found;
 }
 
+/* The keys of the presses the device would not take. */
+const refused = new Set<string>();
+/** Whether this page alone holds a press, or its latest words, so a reload would lose them. */
+export const pressesOnlyHere = (): boolean => refused.size > 0;
+
 function write(account: Id, kept: Kept): boolean {
+  const key = prefix(account) + kept.press.request;
   try {
-    globalThis.localStorage.setItem(prefix(account) + kept.press.request, JSON.stringify(kept));
+    globalThis.localStorage.setItem(key, JSON.stringify(kept));
+    refused.delete(key);
     return true;
-  } catch { return false; }
+  } catch { refused.add(key); return false; }
 }
 
 function erase(account: Id, request: string): void {
+  refused.delete(prefix(account) + request);
   try { globalThis.localStorage.removeItem(prefix(account) + request); } catch { /* nothing kept */ }
 }
 
@@ -422,6 +430,7 @@ function createPresses(api: KayfaApi): Presses {
       const asking = askings.get(account);
       if (asking && asking.timer !== null) clearTimeout(asking.timer);
       askings.delete(account);
+      for (const request of own.get(account)?.keys() ?? []) refused.delete(prefix(account) + request);
       own.delete(account);
       followed.delete(account);
       for (const id of places.keys()) if (id.startsWith(`${account} `)) places.delete(id);

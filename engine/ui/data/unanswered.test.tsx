@@ -9,7 +9,7 @@ import { clearDrafts } from '../composer/draft.ts';
 import { renderInWorld } from '../test-world.tsx';
 import { LOST_ANSWER, type Answer, type KayfaApi, type Unanswered } from './api.ts';
 import { createFake, type Fake } from './fake.ts';
-import { presses, useAsking, useUnanswered, type Kept, type Outcome } from './unanswered.ts';
+import { presses, pressesOnlyHere, useAsking, useUnanswered, type Kept, type Outcome } from './unanswered.ts';
 
 function world() {
   const fake = createFake({ instance: testInstance });
@@ -534,6 +534,27 @@ describe('a device that keeps nothing', () => {
     presses(w.fake).forget(w.me);
     presses(w.fake).on(w.me);
     expect(listed(w.fake, w.me)).toEqual([]);
+  });
+
+  it('says this page alone holds it, until it is settled, signed out of or taken by the device', async () => {
+    const w = world();
+    await lose(w, true, 'kept');
+    expect(pressesOnlyHere()).toBe(false);
+    full();
+    await lose(w, true, 'settled', w.fake, 'u');
+    expect(pressesOnlyHere()).toBe(true);
+    await presses(w.fake).settle(w.me, presses(w.fake).unanswered(w.me, 'reply', 'u')[0]!);
+    expect(pressesOnlyHere()).toBe(false);
+    await lose(w, true, 'left', w.fake, 'v');
+    expect(pressesOnlyHere()).toBe(true);
+    presses(w.fake).forget(w.me);
+    expect(pressesOnlyHere()).toBe(false);
+    presses(w.fake).on(w.me);
+    await lose(w, true, 'saved later', w.fake, 'x');
+    expect(pressesOnlyHere()).toBe(true);
+    vi.restoreAllMocks();
+    presses(w.fake).renote(w.me, presses(w.fake).unanswered(w.me, 'reply', 'x')[0]!, {});
+    expect(pressesOnlyHere()).toBe(false);
   });
 });
 

@@ -20,10 +20,16 @@
  * (there was nowhere to go), so the browser's own next Back is silent. A guarded popstate carries its mark with it into `proceed`.
  * A move is told in one place only, so a press that also prefetched, a navigate that joined a prefetch and a reload that falls back to
  * `navigate` on a page that failed are each told once; `retry`, a landing, `stop`, a prefetch and an account change tell nothing.
+ *
+ * A move whose screen's code file a release has taken away (release.ts) loads its address as a whole page. Only a move does: the address a
+ * page opens on, a read ahead and a silent re-read never reload it, so a fresh page that fails too shows the error screen and cannot loop.
  */
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type AnchorHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { failureKind } from './data/api.ts';
 import { LOAD_LIMIT_MS, readAhead } from './ahead.ts';
+import { draftsOnlyHere } from './composer/draft.ts';
+import { pressesOnlyHere } from './data/unanswered.ts';
+import { codeFileFailed, releasedSince, reloadPage } from './release.ts';
 import { clearRecent, safeStorage } from './frame/recent.ts';
 import { SPLASH_BOARD_KEY } from './frame/splash/stored.ts';
 
@@ -198,7 +204,7 @@ const PREFETCHES_MAX = 20;
 interface Pending { readonly id: number; readonly to: string; readonly controller: AbortController; readonly startedAt: number; account: string | null | undefined; readonly popped: boolean; readonly initial: boolean; readonly silent: boolean; readonly joined: string | null; readonly source: string | null; readonly req: Request }
 interface Prefetched { readonly promise: Promise<unknown>; readonly controller: AbortController; readonly timer: ReturnType<typeof setTimeout>; settledAt: number | null }
 interface Entry { doc: unknown; scrollY: number; at: number }
-type Outcome = { readonly kind: 'doc'; readonly doc: unknown } | { readonly kind: 'failure'; readonly failure: Failure } | { readonly kind: 'aborted' };
+type Outcome = { readonly kind: 'doc'; readonly doc: unknown } | { readonly kind: 'failure'; readonly failure: Failure } | { readonly kind: 'aborted' } | { readonly kind: 'released' };
 interface Request { readonly full: string; readonly replace?: boolean; readonly state?: unknown; readonly popped: boolean; readonly kb: string | null; readonly initial?: boolean; readonly silent?: boolean; readonly afterAccountChange?: boolean; readonly source?: string }
 
 /** The same route, or two that share one loader (My characters and Edit profile): with the same key they are one document. */
@@ -334,14 +340,20 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
     return null;
   }, []);
 
-  /* A load lands: the history entry first, then the new location and its document in one state update. */
-  const land = useCallback((req: Request, found: { readonly route: RouteLike; readonly params: Params }, outcome: Outcome & { readonly kind: 'doc' | 'failure' }) => {
+  /* The history entry a load ends on: the one the browser is at for a Back or a first load, else its own. */
+  const enter = useCallback((req: Request): string => {
     const entry = req.kb ?? newEntry();
     const url = new URL(req.full, w.location.href);
     const state = req.popped || req.initial ? unwrap(w.history.state).state : req.state;
     if (req.popped || req.initial) w.history.replaceState(wrap(entry, state), '', req.full);
     else if (req.replace || url.pathname + url.search + url.hash === w.location.pathname + w.location.search + w.location.hash) { w.history.replaceState(wrap(entry, state), '', req.full); placed(entry, false); }
     else { w.history.pushState(wrap(entry, state), '', req.full); placed(entry, true); }
+    return entry;
+  }, [w]);
+
+  /* A load lands: the history entry first, then the new location and its document in one state update. */
+  const land = useCallback((req: Request, found: { readonly route: RouteLike; readonly params: Params }, outcome: Outcome & { readonly kind: 'doc' | 'failure' }) => {
+    const entry = enter(req);
     leave();
     const location = read(w, req.popped);
     const ok = outcome.kind === 'doc';
@@ -350,7 +362,22 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
     if (ok) remember(entry, outcome.doc);
     if (before !== undefined) restore.current = before;
     commit({ location, doc: ok ? outcome.doc : undefined, ready: true, failure: ok ? null : outcome.failure, route: found.route, key: ok ? keyOf(found.route, found.params, location.query, location.path) : null }, entry, !req.initial && !req.silent);
-  }, [w, leave, remember, commit]);
+  }, [w, enter, leave, remember, commit]);
+
+  /*
+   * The whole page is loaded at the address moved to. The entry is made first and that is what reloads, so Back, and what the move carried,
+   * are as after any move. The wait stays shown until the page goes. Work begun while the load was out is the guard's to ask about, as it
+   * would be at the press: the move is then stopped, and Leave makes it again.
+   */
+  const reopen = useCallback((req: Request) => {
+    const state = req.popped ? unwrap(w.history.state).state : req.state;
+    if (!req.afterAccountChange && guardRef.current?.(() => goRef.current(req.full, { replace: req.replace, state, source: req.source }, null))) { cancelPending(); return; }
+    pendingRef.current = null;
+    startedBy.current = undefined;
+    enter(req);
+    moved.current?.(shownRef.current.location, read(w, req.popped));
+    reloadPage(w);
+  }, [w, enter, cancelPending]);
 
   const startLoad = useCallback((req: Request, found: { readonly route: RouteLike; readonly params: Params }) => {
     cancelPending();
@@ -368,19 +395,25 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
     const outcome = new Promise<Outcome>((resolve) => {
       controller.signal.addEventListener('abort', () => resolve({ kind: 'aborted' }));
       timer = setTimeout(() => { resolve({ kind: 'failure', failure: 'silent' }); controller.abort(); }, LOAD_LIMIT_MS);
-      promise.then((doc) => resolve(doc === null ? { kind: 'failure', failure: 'find' } : { kind: 'doc', doc }), (error: unknown) => resolve({ kind: 'failure', failure: failureKind(error) }));
+      promise.then((doc) => resolve(doc === null ? { kind: 'failure', failure: 'find' } : { kind: 'doc', doc }), (error: unknown) => {
+        const failed: Outcome = { kind: 'failure', failure: failureKind(error) };
+        if (req.initial || req.silent || !codeFileFailed(error)) { resolve(failed); return; }
+        /* Words the device would not keep are on this page alone: it keeps them, and shows the error screen. */
+        void releasedSince(w, controller.signal).then((released) => resolve(released && !draftsOnlyHere() && !pressesOnlyHere() ? { kind: 'released' } : failed));
+      });
     });
     void outcome.then((o) => {
       clearTimeout(timer);
       const p = pendingRef.current;
       if (p?.id !== id || o.kind === 'aborted' || p.account !== accountRef.current) return;
+      if (o.kind === 'released') { reopen(req); return; }
       pendingRef.current = null;
       startedBy.current = undefined;
       setPending(null);
       report(o.kind === 'doc' ? 'landed' : 'failed');
       land(req, found, o);
     });
-  }, [w, cancelPending, takePrefetch, land, report]);
+  }, [w, cancelPending, takePrefetch, land, reopen, report]);
 
   /*
    * The document's first move is told in a layout effect: a parent's passive effect runs after its

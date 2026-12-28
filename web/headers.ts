@@ -39,6 +39,12 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 export const ASSET_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 
 /**
+ * What a built file that is not there answers with, under status 404: an empty file at the site's root. The app's page in its place would be
+ * taken for the script (issue #2760). Netlify puts a path's headers on its 404s too, so a browser may keep this answer as it keeps a file.
+ */
+export const MISSING_ASSET = '/missing-asset.txt';
+
+/**
  * The email's fonts and images (engine/mail/, docs/plans/2026-11-07-glass-mail-design.md), under
  * /mail/. A mail client that checks CORS before it loads a web font may, so the origin is any. The
  * names are stable rather than hashed, since mail already sent names them, so they are cached for a
