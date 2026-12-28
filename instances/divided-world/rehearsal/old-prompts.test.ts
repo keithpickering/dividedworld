@@ -28,7 +28,7 @@ test('each office and each of the four personas gets the words it had', () => {
   for (const key of ['fangame', 'ontopic', 'quality-control', 'coolguy']) {
     assert.ok(of(key).selfPrompt.length > 200, `${key}: selfPrompt`);
   }
-  for (const key of ['fangame', 'ontopic', 'coolguy']) assert.ok((of(key).officeLines?.boss ?? '').length > 0, `${key}: officeLines`);
+  for (const key of ['fangame', 'ontopic', 'coolguy']) assert.ok(((of(key).officeLines as { boss?: string } | undefined)?.boss ?? '').length > 0, `${key}: officeLines`);
   // QC-1000 had no line for any office, so it gets none, whatever its file says now.
   assert.equal(of('quality-control').officeLines, undefined);
   assert.ok(of('fangame').selfPrompt.includes('FanGaME'));
