@@ -26,7 +26,7 @@
  * replica skipped would have scheduled it (supabase/migrations/0004_schedule.sql), and so is the
  * view count's (0018_reading.sql). Last of the checks, with the role back to origin: play_post, post_kinds and landed, which triggers
  * keep and a replica skipped (supabase/migrations/0408_play_post.sql, 0409_post_kinds.sql, 0685_landed.sql), are held to the Acts by
- * play_post_drift() and landed_drift(), and a row either names refuses the import. Each character's owner, whose agreement with
+ * play_post_drift() and landed_drift(), and a row either names refuses the import; post_quotes (0689_post_quotes.sql) is held to post_quotes_of the same way. Each character's owner, whose agreement with
  * character_owners a replica does not check either (0514_character_owners.sql), is held to its latest row's, its first row is there, it has at most one open stay, and pound_stays_open (0555_pound_reads.sql) holds exactly the open ones. Any failure rolls all of it back.
  */
 import fs from 'node:fs';
@@ -169,6 +169,21 @@ async function load(db, dir, manifest) {
     -- landed likewise (0685).
     select count(*), string_agg(what || ' ' || ref || ' (' || why || ')', '; ') into n, named from (select * from public.landed_drift() order by what, ref, why limit 5) d;
     if n > 0 then raise exception 'landed differs from the Acts (landed_drift() names): %: the export was edited after it was made', named; end if;
+    -- post_quotes likewise (0689), against post_quotes_of, read as write_post_quotes reads it. Its trigger lets a post land unlisted when it fails, so a difference may also be the source's own, and the refusal says how it is mended there.
+    with said as (
+      select a.id as act, q.n::integer as n, q.quoted
+      from public.acts a cross join lateral unnest(public.post_quotes_of(
+          case when jsonb_typeof(a.payload -> 'body') = 'string' then a.payload ->> 'body' end,
+          case when a.kind = 'post' then a.target_act_id end,
+          public.act_forged(a.payload),
+          exists (select 1 from public.characters c where c.id = a."character" and c.staff is not null))) with ordinality q (quoted, n)
+      where a.kind in ('post', 'spin') and (a.payload ->> 'body' ilike '%[quote=%' or (a.kind = 'post' and a.target_act_id is not null))
+    ), differs as (
+      select coalesce(s.act, k.act) as act from said s full join public.post_quotes k on k.act = s.act and k.n = s.n and k.quoted = s.quoted
+      where s.act is null or k.act is null group by 1 order by 1 limit 5
+    )
+    select count(*), string_agg(act::text, '; ') into n, named from differs;
+    if n > 0 then raise exception 'post_quotes differs from what these posts quote: %: the export was edited after it was made, or the source never listed them (there, run write_post_quotes on each and export again)', named; end if;
   end $$;
   select schedule_settlement() where exists (select 1 from settings where key = 'settlementCron');
   select schedule_view_counts() where exists (select 1 from settings where key = 'viewCountCron');

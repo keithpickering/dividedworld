@@ -46,10 +46,19 @@ begin
   perform pg_temp.expect(post_quotes_of(format('[quote=%s]%s[/quote]', q, format('[quote=%s]Alpha words.[/quote]', p)), p, '{}', false) = array[p, q], 'a target quoted only inside another quote is not first');
   perform pg_temp.expect(post_quotes_of('[QUOTE=' || upper(p::text) || ']x[/QUOTE]', null, '{}', false) = array[p], 'a tag and id in capitals are not read');
 
+  -- The walk's column where the walk is also asked for an excerpt, and of no words.
+  perform pg_temp.expect((select w.outer_quotes from bbcode_walk(both_quotes, q) w) = array[p, q]::text[], 'asked for an excerpt, the walk lists other outer quotes');
+  perform pg_temp.expect((select w.outer_quotes from bbcode_walk('', null) w) = '{}', 'no words do not give an empty list of outer quotes');
+
   -- A forged quote between two real ones, on a written post.
   w := tests.post(b, t, pg_temp.q(p) || format(' [quote=%s]words nobody wrote[/quote] ', q) || pg_temp.q(r));
   perform pg_temp.expect((select x.payload -> 'forged' from acts x where x.id = w) = to_jsonb(array[q]), 'the case is wrong: the doctored quote has no verdict');
   perform pg_temp.expect(pg_temp.rows(w) = '1:' || p || ' 2:' || r, 'a forged quote between two real ones is not left out with n closed up: ' || pg_temp.rows(w));
+
+  -- A real quote inside a doctored one, on a written post: the doctored one is no quote, so the real one stands in none.
+  w := tests.post(b, t, format('[quote=%s]words nobody wrote %s[/quote]', q, pg_temp.q(p)));
+  perform pg_temp.expect((select x.payload -> 'forged' from acts x where x.id = w) = to_jsonb(array[q]), 'the case is wrong: the outer quote is not the one doctored');
+  perform pg_temp.expect(pg_temp.rows(w) = '1:' || p, 'a real quote inside a doctored one is not row 1: ' || pg_temp.rows(w));
 
   -- A tag in capitals, written with no target: the trigger's own test of the words lets it through.
   w := tests.post(b, t, format('[QUOTE=%s]Alpha words.[/QUOTE]', upper(p::text)));
@@ -72,6 +81,8 @@ begin
   -- A body that is not a string is none.
   w := tests.act(b, 'post', t, '{"body": 7}', p);
   perform pg_temp.expect(pg_temp.rows(w) = '1:' || p, 'a body that is not a string did not read as none: ' || pg_temp.rows(w));
+  w := tests.act(b, 'post', t, jsonb_build_object('body', jsonb_build_object('words', pg_temp.q(q))), p);
+  perform pg_temp.expect(pg_temp.rows(w) = '1:' || p, 'the quote in a body that is an object was listed: ' || pg_temp.rows(w));
   -- Another kind of Act writes nothing.
   w := tests.act(b, 'card', t, jsonb_build_object('card', 'sweetie', 'body', both_quotes), p);
   perform pg_temp.expect(pg_temp.rows(w) = '', 'a card wrote rows: ' || pg_temp.rows(w));
@@ -80,6 +91,37 @@ begin
   -- Run again it writes nothing more: that is how a row missed is mended.
   perform write_post_quotes(x) from acts x where x.id = st;
   perform pg_temp.expect(pg_temp.rows(st) = '1:' || q, 'a second run changed the rows');
+end $$;
+
+-- The table's own rules: an Act quotes a post once, at one place, and the places count from 1.
+do $$
+declare
+  a uuid := tests.character(tests.account('pqo-eve'), 'Pqo Eve');
+  t uuid := tests.thread('Pqo keys');
+  p uuid := tests.post(a, t, 'Keyed words.'); q uuid := tests.post(a, t, 'Other words.');
+  w uuid := tests.post(a, t, format('[quote=%s]Keyed words.[/quote]', p));
+  rule text;
+begin
+  perform pg_temp.expect(pg_temp.rows(w) = '1:' || p, 'the case is wrong: ' || pg_temp.rows(w));
+  begin
+    insert into post_quotes (act, n, quoted) values (w, 2, p);
+    raise exception 'guard';
+  exception when unique_violation then
+    get stacked diagnostics rule = constraint_name;
+    perform pg_temp.expect(rule = 'post_quotes_quoted_act_key', 'a post quoted twice is stopped by ' || rule);
+  end;
+  begin
+    insert into post_quotes (act, n, quoted) values (w, 1, q);
+    raise exception 'guard';
+  exception when unique_violation then
+    get stacked diagnostics rule = constraint_name;
+    perform pg_temp.expect(rule = 'post_quotes_pkey', 'two posts in one place are stopped by ' || rule);
+  end;
+  begin
+    insert into post_quotes (act, n, quoted) values (w, 0, q);
+    raise exception 'guard';
+  exception when check_violation then null;
+  end;
 end $$;
 
 -- A restore with triggers disabled: the trigger does not run, rows go in as given, and they are still held.
