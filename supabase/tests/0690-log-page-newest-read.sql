@@ -1,26 +1,8 @@
 -- log_page(in_before, in_most), the new read (supabase/migrations/0690_log_page_newest.sql): what its acceptance files do not hold. Times of '-infinity', the caught play with a gift card, the masks (a play and a wash by a veiled author,
--- a secret ballot, log_keys and log_reached called straight), who may call the three, the ballots' `changed` beside a poll of thousands (#2720), and costs in shared buffers (never time). The views under the read are 0690's too.
+-- a secret ballot, log_keys and log_reached called straight), the ballots' `changed` beside a poll of thousands (#2720), and costs in shared buffers (never time). The views under the read are 0690's too.
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
 begin if ok is not true then raise exception '%', what; end if; end $$;
-
--- ---- 1. nobody may call the three before Task 3 grants them ----
-do $$
-declare f text; r text;
-begin
-  foreach f in array array['log_page(timestamptz, integer)', 'log_keys(timestamptz, integer)', 'log_reached(uuid[])'] loop
-    foreach r in array array['anon', 'authenticated', 'service_role'] loop
-      perform pg_temp.expect(not has_function_privilege(r, f::regprocedure, 'execute'), format('%s can call %s before it is granted', r, f));
-    end loop;
-  end loop;
-end $$;
-do $$
-declare f regprocedure;
-begin
-  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('log_page', 'log_keys', 'log_reached') loop
-    execute format('grant execute on function %s to authenticated', f);
-  end loop;
-end $$;
 
 create temp table lr (name text primary key, id uuid not null);
 create function pg_temp.f(name text) returns uuid language sql as $$ select id from pg_temp.lr where lr.name = f.name $$;

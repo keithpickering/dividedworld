@@ -383,7 +383,7 @@ begin
   perform tests.unbecome();
 end $$;
 
--- The cost: each waiting read's posts branch still probes acts_thread_posts (thread, character, created_at) for the persona's posts in its thread, with a branch of spins beside it, and the target index for replies.
+-- The cost: each waiting read's posts branch still probes acts_thread_posts (thread, character, created_at) for the persona's posts in its thread, with a branch of spins beside it, and post_quotes by the quoted post for replies (0694).
 -- A busy instance in miniature, as supabase/tests/0415-chattier-staff.sql seeds it: 40000 posts, a persona with 300 posts and 40 spins of its own.
 do $$
 declare
@@ -402,8 +402,10 @@ begin
   insert into acts (character, kind, thread, payload, target_act_id, seq, created_at)
   select chars[1 + (row_number() over ())::int % 400], 'post', p.thread, '{"body": "A reply."}', p.id, 200000 + row_number() over (), now() - interval '10 minutes'
   from (select id, thread from acts where character = boss and kind in ('post', 'spin') and thread = any (th) order by created_at desc limit 40) p;
+  insert into post_quotes (act, n, quoted, at) select x.id, 1, x.target_act_id, x.created_at from acts x where x.thread = any (th) and x.kind = 'post' and x.target_act_id is not null;
   set local session_replication_role = origin;
   analyze acts;
+  analyze post_quotes;
   analyze characters;
   -- As 0304-post-veils.sql does: with seq scans priced out, a Seq Scan on acts in a plan means no index can serve that part, which is what this asks; a planner's choice of a scan over an index it could use (as CI's made
   -- for acts_public's latest-edit probe, over a table seeded with no edits) is not.
@@ -421,7 +423,7 @@ begin
     plan := '';
     for ln in execute 'explain ' || q loop plan := plan || E'\n' || ln."QUERY PLAN"; end loop;
     if plan ~ 'Seq Scan on acts\M' or plan ~ 'Merge Join' then raise exception 'a read scans or merges acts (%): %', q, plan; end if;
-    if q like '%pool_waiting%' and (plan !~ 'acts_target' or plan !~ 'target_act_id = ') then raise exception 'a waiting read does not probe the target index for replies (%): %', q, plan; end if;
+    if q like '%pool_waiting%' and (plan !~ 'post_quotes_quoted_at' or plan !~ 'quoted = [^)]*\.id') then raise exception 'a waiting read does not probe post_quotes by the quoted post for replies (%): %', q, plan; end if;
     if q like '%pool_waiting_in_thread%' and (plan !~ 'acts_thread_posts' or plan !~ format('thread = ''%s''', th[2])) then raise exception 'the thread read does not probe acts_thread_posts for the posts branch: %', plan; end if;
     -- The spin branch of every read is a probe of an opener index (the unique (thread, seq) one when the thread is named, the persona's openers (character, thread) where seq = 1 otherwise) and never acts_patrol_posts, which a
     -- thread-keyed spin branch without seq = 1 is served by, scanning the thread's whole window to filter it by character.

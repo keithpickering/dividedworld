@@ -5,7 +5,7 @@
 -- own column, a column that references one, and a view's column that shows one, through any views between. An entry that nothing readable needs any more fails too, and a counter allowed as public
 -- must be of a table whose policy shows a player every row.
 -- What it cannot see: a number a function answers, one a view computes with (a cast, a sum, a coalesce, an array), or a union's column inside a subquery that the view both moves and renames. The two functions 0697 changed are held by
--- what they answer, below; log_keys answers such numbers too and is not granted (#2755 takes them out as it grants it).
+-- what they answer, below, and log_keys, which names a player's own lines, by 0695-log-page-newest-granted.sql.
 --
 -- The poisons, each applied and taken back in this file, so the check is driven red on every run: class_history.id granted (the issue's), the same to anon and to everyone, a whole table granted, a serial column's default,
 -- a column that references a private counter, a view that shows one under another name, a view over that view, a union that shows one, a union inside a subquery, an allowed table whose rows

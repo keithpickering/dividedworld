@@ -68,11 +68,14 @@ function world() {
 }
 
 /* Boot is read as the app's first load reads it: the player's characters and the next settlement are the frame's when the page is drawn. */
-async function open(fake: Fake, me: string, hud: string | null, path = '/log') {
+async function open(fake: Fake, me: string, hud: string | null, path = '/log', state?: unknown) {
   localStorage.clear();
   if (hud) localStorage.setItem(hudKey(me), hud);
-  return renderIn(fake, <LoadedLog />, { path, boot: await fake.boot() });
+  return renderIn(fake, <LoadedLog />, { path, state, boot: await fake.boot() });
 }
+
+/** A navigation that opens the log on All: a tab that is none of the player's characters. All reads no older page by itself. */
+const ON_ALL = { character: 'all' };
 
 const bodyRows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
 const cells = (row: HTMLElement) => within(row).getAllByRole('cell').map((c) => c.textContent?.replace(/\s+/gu, ' ').trim());
@@ -336,40 +339,47 @@ describe('My log', () => {
     expect(Object.keys(doc.standings).sort()).toEqual([pipe, hoo].sort());
   });
 
-  /** The first page cut to its newest settlement, as the document holds it; an older page is read by `log(before)` as before. */
+  /** The first page cut to its newest settlement, as the document holds it, with an older page from the settlement before it. */
   async function pagedAfterFirst(fake: Fake, older: (first: Awaited<ReturnType<Fake['log']>>) => Awaited<ReturnType<Fake['log']>> | Error) {
     const page = await fake.logPage(null);
     const first = page.log;
-    vi.spyOn(fake, 'logPage').mockResolvedValue({ ...page, log: { ...first, settlements: first.settlements.slice(0, 1), wallet: first.wallet.filter((e) => e.settlement === first.settlements[0]!.id), before: first.settlements[0]!.endsAt } });
-    const spy = vi.spyOn(fake, 'log').mockImplementation(async () => { const got = older(first); if (got instanceof Error) throw got; return got; });
+    const cut = { ...page, log: { ...first, settlements: first.settlements.slice(0, 1), wallet: first.wallet.filter((e) => e.settlement === first.settlements[0]!.id), before: first.settlements[1]!.endsAt } };
+    const spy = vi.spyOn(fake, 'logPage').mockImplementation(async (before) => {
+      if (before === null) return cut;
+      const got = older(first);
+      if (got instanceof Error) throw got;
+      return { ...page, log: got };
+    });
     return { first, page, spy };
   }
 
   test('reads an older page from the last one\'s cursor, and adds its lines below', async () => {
     const { fake, me, pipe } = world();
     const { first, spy } = await pagedAfterFirst(fake, (f) => ({ ...f, settlements: f.settlements.slice(1), wallet: f.wallet.filter((e) => e.settlement === f.settlements[1]!.id), before: null }));
-    await open(fake, me, pipe);
+    await open(fake, me, pipe, '/log', ON_ALL);
     await screen.findByRole('table');
     expect(bodyRows().map(cells).filter((r) => r[1] === 'Settlement').map((r) => r[0])).toEqual(['Oct 29 · 08:17']);
     fireEvent.click(screen.getByRole('button', { name: 'Show older lines' }));
     await waitFor(() => expect(bodyRows().map(cells).filter((r) => r[1] === 'Settlement').map((r) => r[0])).toEqual(['Oct 29 · 08:17', 'Oct 28 · 08:17']));
-    expect(spy).toHaveBeenLastCalledWith(first.settlements[0]!.endsAt);
+    expect(spy).toHaveBeenLastCalledWith(first.settlements[1]!.endsAt);
     expect(screen.queryByRole('button', { name: 'Show older lines' })).toBeNull();
   });
 
-  test('an older page reads only what is new to it: nothing of the player\'s own, and no Act the document named', async () => {
+  test('an older page is one logPage: nothing of the player\'s own is read again, and no Act by its id', async () => {
     const { fake, me, pipe } = world();
-    const { page } = await pagedAfterFirst(fake, (f) => ({ ...f, settlements: f.settlements.slice(1), wallet: [], before: null }));
+    const { spy } = await pagedAfterFirst(fake, (f) => ({ ...f, settlements: f.settlements.slice(1), wallet: [], before: null }));
     const mine = vi.spyOn(fake, 'myCharacters');
     const acts = vi.spyOn(fake, 'actsById');
-    await open(fake, me, pipe);
+    await open(fake, me, pipe, '/log', ON_ALL);
     await screen.findByRole('table');
-    const asked = new Set([...page.acts.map((a) => a.id), ...acts.mock.calls.flatMap(([ids]) => [...ids])]);
     acts.mockClear();
+    spy.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Show older lines' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Show older lines' })).toBeNull());
+    expect(spy).toHaveBeenCalledTimes(1);
     expect(mine).not.toHaveBeenCalled();
-    for (const [ids] of acts.mock.calls) for (const id of ids) expect(asked.has(id)).toBe(false);
+    /* The fake's own logPage reads Acts inside itself, never through the api the screen holds. */
+    expect(acts).not.toHaveBeenCalled();
     /* Show older lines is gone, so focus is on the table it filled, not lost to the page. */
     await waitFor(() => expect(screen.getByRole('table')).toHaveFocus());
   });
@@ -379,8 +389,8 @@ describe('My log', () => {
     let land!: () => void;
     const { spy } = await pagedAfterFirst(fake, (f) => ({ ...f, settlements: f.settlements.slice(1), wallet: f.wallet.filter((e) => e.settlement === f.settlements[1]!.id), before: null }));
     const answer = spy.getMockImplementation()!;
-    spy.mockImplementation((...a) => new Promise((resolve) => { land = () => resolve(answer(...a)); }));
-    await open(fake, me, pipe);
+    spy.mockImplementation((at) => (at === null ? answer(at) : new Promise((resolve) => { land = () => resolve(answer(at)); })));
+    await open(fake, me, pipe, '/log', ON_ALL);
     await screen.findByRole('table');
     const before = bodyRows().length;
     entered.calls.length = 0;
@@ -399,14 +409,20 @@ describe('My log', () => {
   });
 
   test('lines that appear while the read is out (another tab) do not enter; only the read\'s own lines do', async () => {
-    const { fake, me, pipe } = world();
+    const { fake, me, hoo } = world();
     let land!: () => void;
     const { spy } = await pagedAfterFirst(fake, (f) => ({ ...f, settlements: f.settlements.slice(1), wallet: f.wallet.filter((e) => e.settlement === f.settlements[1]!.id), before: null }));
     const answer = spy.getMockImplementation()!;
-    spy.mockImplementation((...a) => new Promise((resolve) => { land = () => resolve(answer(...a)); }));
-    await open(fake, me, pipe);
+    /* Her tab holds few lines of its own, so it reads by itself as it opens; that read fails, which leaves the button to press. */
+    let reads = 0;
+    spy.mockImplementation((at) => {
+      if (at === null) return answer(at);
+      reads += 1;
+      return reads === 1 ? Promise.reject(new Error('lost')) : new Promise((resolve) => { land = () => resolve(answer(at)); });
+    });
+    await open(fake, me, hoo);
     await screen.findByRole('table');
-    fireEvent.click(tab('Mrs. Hooligan'));
+    await screen.findByText(/The older lines could not be read/u);
     const had = bodyRows().length;
     entered.calls.length = 0;
     fireEvent.click(screen.getByRole('button', { name: 'Show older lines' }));
@@ -423,7 +439,7 @@ describe('My log', () => {
     const { fake, me, pipe } = world();
     await pagedAfterFirst(fake, () => new Error('lost'));
     vi.spyOn(fake, 'estimate').mockRejectedValue(new Error('lost'));
-    await open(fake, me, pipe);
+    await open(fake, me, pipe, '/log', ON_ALL);
     await screen.findByRole('table');
     expect(bodyRows().map(cells)[0]![1]).toBe('Settlement');
     fireEvent.click(screen.getByRole('button', { name: 'Show older lines' }));

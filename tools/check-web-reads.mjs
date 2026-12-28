@@ -82,7 +82,7 @@ export const ALLOWED_READS = Object.freeze([
   'account_preferences', 'effect_releases',
   // The player's own cards set face down and plays a trap caught (0054_card_plays.sql), and the card plays an admin ended (0092_card_end.sql): each filtered to the caller's own characters on the server.
   'my_face_down', 'my_caught', 'my_cards_ended',
-  // What the caller's own boxes hold (0463): the giver's own gift_box rows by box, read for the boxes on a page of the log older than the first (log_page carries the first page's).
+  // What the caller's own boxes hold (0463): the giver's own gift_box rows by box, read for the boxes on a page `log` reads (log_page carries its own).
   'my_gives',
   // The player's own veiled posts (0357_post_veils.sql): the live author veils on posts of the caller's own characters, filtered on the server; thread_page reads it for its `veiled`, and the author's player learns a post is theirs from it alone.
   'my_veiled_posts',
@@ -128,6 +128,9 @@ export const ALLOWED_FIELD_READS = Object.freeze(/** @type {readonly { file: str
   { file: 'engine/ui/router.move-start.acceptance.test.tsx', receiver: 's', member: 'from', why: 'a move start\'s from is the location shown when the board started a move (engine/ui/router.tsx MoveStart), a plain object the router makes, not a client member' },
   { file: 'engine/ui/router.move-start.acceptance.test.tsx', receiver: 't', member: 'from', why: 'a move start\'s from is the location shown when the board started a move (engine/ui/router.tsx MoveStart), a plain object the router makes, not a client member' },
   { file: 'engine/ui/router.test.tsx', receiver: 'first', member: 'from', why: 'a move start\'s from is the location shown when the board started a move (engine/ui/router.tsx MoveStart), a plain object the router makes, not a client member' },
+  { file: 'engine/ui/glass-docs.ts', receiver: 'newest', member: 'from', why: 'the newest settlement\'s from is the instant its page of the log is read from (engine/ui/data/api.ts LogPage), a string, not a client member' },
+  { file: 'web/src/data/supabase.ts', receiver: 'newest', member: 'from', why: 'the newest settlement\'s from is the instant its page of the log is read from (engine/ui/data/api.ts LogPage), a string, not a client member' },
+  { file: 'engine/ui/log/older-pages.acceptance.test.tsx', receiver: 'got', member: 'from', why: 'the newest settlement\'s from is the instant its page of the log is read from (engine/ui/data/api.ts LogPage), a string, not a client member' },
 ]));
 
 /** The SQL functions a screen may call directly; every other write goes through the `act` function. */

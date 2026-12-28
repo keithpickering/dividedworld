@@ -334,6 +334,29 @@ describe('the alerts, updates, queue and log loaders', () => {
     expect(cutting).not.toHaveBeenCalled();
   });
 
+  test('the second page is read with its own cutting and pound Acts, asking for no play the first asked and no Act the first holds', async () => {
+    const since = '2026-10-18T12:00:01.000Z';
+    const newest = { endsAt: '2026-10-18T12:00:00.000Z', from: since };
+    const first = { newestSettlement: newest, acts: [{ id: 'a1' }], log: { before: '2026-10-19T12:00:00.000Z', cards: [{ act: 'k1' }] } };
+    const second = { newestSettlement: newest, acts: [{ id: 'k2' }], log: { before: null, cards: [{ act: 'k1' }, { act: 'k2' }], pound: [{ act: 'a2' }] } };
+    const logPage = vi.fn((before: string | null) => Promise.resolve(before === null ? first : second));
+    const actsCutting = vi.fn((plays: readonly string[]) => Promise.resolve(plays.map((p) => ({ id: `cut-${p}` }))));
+    const actsById = vi.fn((ids: readonly string[]) => Promise.resolve(ids.map((id) => ({ id }))));
+    const api = apiOf({ logPage, actsCutting, actsById, estimate: () => Promise.resolve({ lines: [] }) });
+    const doc = await loadLog({ api, signedIn: signed(true) }, chunk) as unknown as { settled: { acts: readonly { id: string }[] } };
+    expect(logPage.mock.calls).toEqual([[null], [since]]);
+    expect(actsCutting.mock.calls).toEqual([[['k1']], [['k2']]]);
+    expect(actsById.mock.calls).toEqual([[['a2']]]);
+    expect(doc.settled.acts.map((a) => a.id)).toEqual(['k2', 'cut-k2', 'a2']);
+  });
+
+  test('a second page that cannot be read fails the load, as the summary would otherwise say something untrue', async () => {
+    const since = '2026-10-18T12:00:01.000Z';
+    const newest = { endsAt: '2026-10-18T12:00:00.000Z', from: since };
+    const logPage = vi.fn((before: string | null) => (before === null ? Promise.resolve({ newestSettlement: newest, acts: [], log: { before: since, cards: [] } }) : Promise.reject(new Error('down'))));
+    await expect(loadLog({ api: apiOf({ logPage, estimate: () => Promise.resolve({ lines: [] }) }), signedIn: signed(true) }, chunk)).rejects.toThrow('down');
+  });
+
   test('a failed estimate leaves the log without one, and a slow one is not waited for past its bound', async () => {
     const logPage = () => Promise.resolve({ acts: [], log: { cards: [] } });
     expect(await loadLog({ api: apiOf({ logPage, estimate: () => Promise.reject(new Error('lost')) }), signedIn: signed(true) }, chunk)).toEqual({ page: { acts: [], log: { cards: [] } }, estimate: null });
