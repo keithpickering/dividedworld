@@ -19,21 +19,22 @@
 --   * a walk over landed itself in the key's order, which finds a row that is wrong, or that nothing says.
 -- The walks turn about, each to its share of the night, and stop where they are 60 seconds after the run began; each takes one part at least. A share is a twenty-fifth of the whole, and 20,000 Acts and 10,000 rows at least, so a pass of the whole
 -- is meant to take at most 30 nights, and fewer on a smaller instance: ceil(Acts / 20,000) and ceil(rows / 10,000), 19 and 12 for 368,000 Acts and 118,000 rows that do not grow. From the thirtieth night of a pass a walk has no share and goes on to
--- its end. Only the ceiling can stop it then, and the Jobs page says how many nights the pass has taken. So a row the walk has yet to come to is looked at within its pass, and one it has just gone by within the next: 60 nights at most, unless the page
+-- its end. Only the ceiling, or a name a player is writing, can stop it then, and the Jobs page says how many nights the pass has taken. So a row the walk has yet to come to is looked at within its pass, and one it has just gone by within the next: 60 nights at most, unless the page
 -- says it is behind.
 -- A night's cost is that of the new part, then of a twenty-fifth of the instance, and no more than about a minute of walking.
 -- What waits for a walk though it is new: what lies past the newest 50,000 Acts, and a save or a writing on a card played over two days before the last good run (neither table can be asked for its newest).
 --
 -- The parts and the time limit. Each part is committed as it is done, so a run that is cut off or fails keeps what it had mended and how far each walk had come, and loses one part at most. A CALL is one statement to the server, so all the parts of a run
 -- share one statement_timeout. The next run goes on with what is new from where a run that was cut off had come to. Where the limit is shorter than the run, the run is cut off each night, what is new is mended all the same, the walks still come on, and the Jobs page and tools/check-job-health.mjs read the job stopped.
--- One run at a time: a second is refused while the first goes on, and fails.
+-- One run at a time: a second is refused while the first goes on, and fails. The lock is let go when the work ends, fails or is cut off. A limit that lands in the very commit cannot be caught, and the lock then goes with the session: pg_cron's ends after
+-- each run, and where the job was called by hand, closing that session is the way out.
 --
 -- Beside a player's write. The looking takes no lock, and is one statement on one snapshot for each part; an act and its row commit together, so a write under way is never taken for drift. Only a name that differed is then locked and mended:
 --   * each mend looks again first, and once more after refresh_landed, in statements of their own (READ COMMITTED: each sees what has committed by then). If a write landed in between, what refresh_landed wrote is undone.
 --   * the two sources that can change under a name are held first: a save's effect_state row, and a belt's trophy by the lock its writers take (kayfabb.landed_belt). A name of any other kind only ever gains its rows.
 --   * a name a player is writing is left and the next one taken. The one wait there can be in a part, for a row being written on the very key, lasts a tenth of a second and ends the part's mending, so the job is in a ring of waits with a player's act no longer than that.
 --     A part's mending ends after a second whatever is left, and the locks go with the part's commit just after. Until then a write waits only where it writes a name just mended, or gives or takes back a belt one of whose names was: about a second at most.
--- A part that ran out of its second is gone on with at once. What was left to a writer is looked at again: by the walk that found it, which stays where it was for the night, and while it is new by the next nights' new part; after that the walk comes to it.
+-- A part that ran out of its second is gone on with at once: what is new whatever the time, a walk until the ceiling. What was left to a writer is looked at again: by the walk that found it, which stays where it was for the night, and while it is new by the next nights' new part; after that the walk comes to it.
 --
 -- A failure (a definition that raises, a time limit) undoes the part under way and records no good run, so the Jobs page and tools/check-job-health.mjs read the job stopped. The message carries the SQLSTATE alone: the database's own could quote a reference.
 -- A row whose ref is no name at all (a word where an id belongs) is such a failure, each night until it is taken out by hand: only a hand's edit can write one, and landed_rows (0685) raises on it.
@@ -52,6 +53,8 @@ create table public.landed_check (
   key_began timestamptz,
   walk_took integer,
   key_took integer,
+  -- When the last run began, however it ended.
+  last_run timestamptz,
   -- The last run that found something.
   found_at timestamptz,
   found integer,
@@ -156,7 +159,7 @@ begin
     exception when lock_not_available or serialization_failure then
       -- A player is writing it. Their own trigger keeps it, and the next run looks again.
       finished := false;
-      exit when may_wait;  -- its lock was waited for: one wait a night
+      exit when may_wait;  -- its lock was waited for: one wait to a part
     end;
   end loop;
 end $$;
@@ -178,6 +181,7 @@ begin
   insert into landed_check default values on conflict do nothing;
   update landed_check c set
     run_began = began,
+    last_run = began,
     new_at = coalesce(greatest(
       (select r.last_ok_at - interval '2 days' from job_runs r where r.job = 'kayfabb-log-check'),
       (select a.created_at from acts a order by a.created_at desc offset newest_acts - 1 limit 1),
@@ -188,7 +192,8 @@ begin
                     else greatest(least_acts, ceil((select t.reltuples from pg_class t where t.oid = 'public.acts'::regclass) / 25)) end,
     key_due = case when landed_nights(c.key_began, began) >= pass_nights then null
                    else greatest(least_rows, ceil((select t.reltuples from pg_class t where t.oid = 'public.landed'::regclass) / 25)) end,
-    walk_parts = 0, key_parts = 0, run_mended = 0, left_whats = '{}', left_refs = '{}'
+    -- The walk over landed goes first after a run that was cut off with the other's part the last.
+    walk_parts = case when c.run_began is not null and c.walk_parts > c.key_parts then 1 else 0 end, key_parts = 0, run_mended = 0, left_whats = '{}', left_refs = '{}'
   where c.one;
 exception when others then
   raise exception 'the check of the log''s list did not finish (%)', sqlstate using errcode = sqlstate;
@@ -248,8 +253,8 @@ begin
 
   select m.mended, m.finished into part_mended, all_done from mend_landed(coalesce(whats, '{}'), coalesce(refs, '{}')) m;
   c.run_mended := c.run_mended + part_mended;
-  -- A part that ran out of its second is gone on with at once. One whose names are being written is left: a walk stays there for the night, and what is new is looked at again the next.
-  again := not all_done and part_mended > 0 and not late;
+  -- A part that ran out of its second is gone on with at once: what is new whatever the time, a walk until the ceiling. One whose names are being written is left: a walk stays there for the night, and what is new is looked at again the next.
+  again := not all_done and part_mended > 0 and (phase = 'new' or not late);
   if not all_done and not again then
     c.left_whats := c.left_whats || whats;
     c.left_refs := c.left_refs || refs;
@@ -372,7 +377,7 @@ begin
     order by d.jobid, d.start_time desc nulls last, d.runid desc
   ) l on l.jobid = c.jobid
   left join landed_check k on s.job = 'kayfabb-log-check'
-  left join lateral (select greatest(k.walk_took, k.key_took) as last, landed_nights(least(k.walk_began, k.key_began), now()) as now_at) b on k.one
+  left join lateral (select greatest(k.walk_took, k.key_took) as last, landed_nights(least(k.walk_began, k.key_began), k.last_run) as now_at) b on k.one
   order by s.job;
 end $$;
 revoke execute on function admin_jobs() from public, anon;

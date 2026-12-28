@@ -230,6 +230,20 @@ begin
   update job_runs set last_ok_at = now() where job = 'kayfabb-log-check';
 end $$;
 
+-- Runs that are always cut off after one part of a walk take the walks in turn, so that neither stands still.
+do $$
+declare r landed_check%rowtype;
+begin
+  update landed_check set walk_from = '-infinity', after_what = '', after_ref = '' where one;
+  for n in 1..2 loop
+    perform start_landed_check(1, 7, 4);
+    update landed_check set new_at = null where one;
+    perform check_landed_part(7, 4);
+  end loop;
+  select * into r from landed_check;
+  perform pg_temp.expect(r.walk_from > '-infinity' and r.after_what > '', 'after two runs cut off in their first walk, the walks stand at ' || to_jsonb(r)::text);
+end $$;
+
 -- ---- 4. The record ----
 do $$
 declare r landed_check%rowtype; was landed_check%rowtype; seen integer := 0; n integer;
@@ -276,10 +290,16 @@ begin
   perform pg_temp.expect(r.run_mended = 2 and r.found = 2 and r.new_at is not null and pg_temp.drift() is not null, 'a part past its second left ' || to_jsonb(r)::text);
   perform pg_temp.expect(pg_temp.night() = 1 and pg_temp.drift() is null, 'the names a part left were not gone on with');
   execute broken;
+  -- What is new is gone on with whatever the time; a walk past the night's ceiling is not.
   perform start_landed_check();
   perform check_landed_part(ceiling => '0');
   select * into r from landed_check;
-  perform pg_temp.expect(r.found = 3 and r.mended = 2 and cardinality(r.left_refs) = 2 and r.new_at is null, 'a part past its second and the night''s ceiling left ' || to_jsonb(r)::text);
+  perform pg_temp.expect(r.run_mended = 2 and r.new_at is not null, 'a new part past its second and the night''s ceiling left ' || to_jsonb(r)::text);
+  update landed_check set new_at = null, walk_from = '-infinity' where one;
+  execute broken;
+  perform check_landed_part(ceiling => '0');
+  select * into r from landed_check;
+  perform pg_temp.expect(r.walk_due = 0 and r.walk_from = '-infinity' and cardinality(r.left_refs) = 2, 'a walk past its second and the night''s ceiling left ' || to_jsonb(r)::text);
   execute body;
   perform pg_temp.night();
   perform pg_temp.expect(pg_temp.drift() is null, 'the next night did not mend what was left');
@@ -408,7 +428,12 @@ begin
   end loop;
   perform pg_temp.expect(seen_now and r.walk_took > 30, 'the pass took ' || r.walk_took || ' nights: too few to show anything');
   perform pg_temp.expect(j.behind = greatest(r.walk_took, r.key_took) and not j.behind_now, 'after a pass of ' || r.walk_took || ' nights the page says ' || to_jsonb(j)::text);
-  update landed_check set walk_took = 30, key_took = 30 where one;
+  -- Nothing is behind for the time of day: the night a pass is on is that of its last run.
+  update landed_check set walk_took = null, key_took = null, key_began = null, walk_began = now() - interval '29 days 14 hours', last_run = now() - interval '14 hours' where one;
+  perform tests.become(boss);
+  perform pg_temp.expect((select x.behind is null from admin_jobs() x where x.job = 'kayfabb-log-check'), 'fourteen hours after a pass''s thirtieth night it is behind');
+  perform tests.unbecome();
+  update landed_check set walk_began = null, walk_took = 30, key_took = 30 where one;
   perform tests.become(boss);
   perform pg_temp.expect((select x.behind is null from admin_jobs() x where x.job = 'kayfabb-log-check'), 'a pass of 30 nights is behind');
   perform tests.unbecome();
