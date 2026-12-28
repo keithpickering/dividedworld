@@ -636,6 +636,10 @@ test('every spring of a post, a new thread, a spin and an apology goes out live,
   const { dbs } = pair({ post: { id: 'a', thread, sprung: springs[0], sprungMore: 'no' } });
   const out = await runAction(dbs, instance, { action: 'post', thread: id, character: id, body: 'x' });
   assert.deepEqual(out.broadcasts, [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'a', thread } }, { topic: `thread:${thread}`, event: 'act', payload: springs[0] }]);
+  // Nor is an entry that is no spring: the others are still heard.
+  const odd = pair({ post: { id: 'a', thread, sprung: springs[0], sprungMore: [null, 'no', springs[1]] } });
+  const some = await runAction(odd.dbs, instance, { action: 'post', thread: id, character: id, body: 'x' });
+  assert.deepEqual(some.broadcasts, [{ id: 'a', thread }, springs[0], springs[1]].map((payload) => ({ topic: `thread:${payload!.thread}`, event: 'act', payload })));
 });
 
 // A card beyond a post (docs/plans/2026-11-01-card-reach-plan.md, Task 3): the engine's test card, beside the instance's.
