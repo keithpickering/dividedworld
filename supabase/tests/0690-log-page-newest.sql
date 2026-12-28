@@ -60,10 +60,16 @@ create function pg_temp.fill() returns void language sql as $$
   insert into landed select w.* from landed_refs() n cross join lateral landed_rows(n.what, n.ref) w on conflict do nothing
 $$;
 
+-- The statistics of every table of the game's own, by name. A bare `analyze` takes the server's shared catalogs too and keeps them locked until this file's transaction ends, over a minute, so another file's would fail at its lock timeout.
+create function pg_temp.fresh() returns void language plpgsql as $$
+begin
+  execute (select 'analyze ' || string_agg(c.oid::regclass::text, ', ' order by c.oid) from pg_class c where c.relkind = 'r' and c.relnamespace in ('public'::regnamespace, 'auth'::regnamespace));
+end $$;
+
 -- The reads. `mode`: 'all', 'new' (the newest 200), 'by' (200 by name, given as the argument) or 'top' (the newest 200 with enable_bitmapscan off).
 -- Why 'top': Postgres finds a player's lines in `landed_line` by a bitmap scan or a plain index scan, and the two can differ by a fifth of the read (my_posts_played_on: 25,586 buffers or 31,446). It picks by how far the table's
--- characters lie in the order of their ids, and that follows where the busy player's random id falls among the 2,000 others', so it changes from run to run however fresh the statistics are (#2770). With no bitmap scan the pick is
--- always the plain one, which costs as much or more. Each mode has a prepared statement of its own, so the plan 'top' keeps is never another mode's.
+-- characters lie in the order of their ids, and that follows where the random ids of the two with most of the rows (the busy player's and the foe's) fall among the others', so it changes from run to run however fresh the statistics
+-- are (#2770). With no bitmap scan the pick is the plain one, which costs as much or more. my_caught alone can find `landed` another way, by its key from the caller's card rows; its bound holds both ways. Each mode has a prepared statement of its own, so the plan 'top' keeps is never another mode's.
 create temp table reads (view text, id text, at text, type text);
 insert into reads values ('my_posts_played_on', 'play', 'at', 'uuid[]'), ('my_effects_saved', 'play', 'saved_at', 'uuid[]'), ('my_posts_written_on', 'play', 'at', 'uuid[]'),
   ('my_cards_ended', 'card_end', 'at', 'uuid[]'), ('my_caught', 'play', 'at', 'uuid[]'), ('my_duels', 'play', 'ends_at', 'uuid[]'), ('my_scored_as', 'settlement', 'ends_at', 'bigint[]'),
@@ -112,7 +118,7 @@ begin
   perform pg_temp.lines('bus', b, o, 3000);
   perform pg_temp.fill();
 end $$;
-analyze;
+select pg_temp.fresh();
 select pg_temp.measure('before', 'quiet');
 select pg_temp.measure('before', 'busy');
 
@@ -127,7 +133,7 @@ begin
   end loop;
   perform pg_temp.fill();
 end $$;
-analyze;
+select pg_temp.fresh();
 select pg_temp.measure('after', 'quiet');
 select pg_temp.measure('after', 'busy');
 
