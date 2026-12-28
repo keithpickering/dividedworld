@@ -221,7 +221,7 @@ export function buildStage(fake: Fake, instance: Instance, options: StageOptions
    */
   const fangame = fake.seed.staff('fangame', 'FanGaME', 'boss', { title: 'Boss, Mario Fangame Expert, Level Designer (self-appointed)', signature: '[i]Demo releasing soon. Per my documentation, it is ninety percent done.[/i]', at: now - 60 * 24 * HOUR });
   fake.seed.avatar(fangame, { square: fangameSquare, portrait: fangamePortrait });
-  const qc = fake.seed.staff('quality-control', 'QC-1000', 'mod', { title: 'Mod Bot: Submissions Desk', at: now - 60 * 24 * HOUR });
+  const qc = fake.seed.staff('quality-control', 'QC-1000', 'mod', { title: 'Submissions Desk', at: now - 60 * 24 * HOUR });
   const argued = fake.seed.thread('general', who('Serious Deer'), 'is a fangame a video game', 'I say it is a mod. A mod is not a game. I have a list.', { at: now - 30 * HOUR });
   fake.seed.post(argued.thread, who('D-Guy'), 'It has a title screen. Games have title screens. Next question.', { at: now - 29.6 * HOUR });
   fake.seed.post(argued.thread, who('Serious Deer'), 'A DVD menu has a title screen.', { at: now - 29.3 * HOUR });

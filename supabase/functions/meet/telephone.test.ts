@@ -29,6 +29,7 @@ import type { Db } from '../_shared/rpc.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 import type { DayRecord } from '../../../engine/system/recap.ts';
+import { withoutPremise } from '../_shared/test-premise.ts';
 
 const base: Instance = placeholderWorld(realInstance);
 /** The instance with the test system's tail card on its shelf (a rarity given, which the meeting's whole-instance check wants): what `seeOf` reads a play's sentence from. */
@@ -373,13 +374,12 @@ async function telephone(who: Player): Promise<void> {
   assert.ok(beside!.endsWith(`Its answer to your last word: ignored: ${WORD_REASON}`), 'day 2\'s answer, beside the persona');
 
   // Fact 3: the meeting asks the Boss for the persona's stance or memory nowhere. Its ask for the word says the stance, moods and grudges are the persona's own, and no part's schema has a stance or a memory to fill.
-  const text = four.map((c) => `${c.system}\n${c.messages.map((x) => x.content).join('\n')}`).join('\n');
+  const text = four.map((c) => `${withoutPremise(c.system, world.system.offices.boss.premise)}\n${c.messages.map((x) => x.content).join('\n')}`).join('\n');
   const ALLOWED = 'Its stance, its moods and its grudges are its own; do not write them for it.';
   assert.ok(text.includes(ALLOWED));
-  // Every instruction line of every part (system and message alike) but the board's two standing paragraphs that open every system prompt (which speak of grudges for every Mod) and the Boss's own memory line and the per-persona listing lines (which show "its stance and reason" legitimately) never asks for a stance, a memory, a needle or a grudge, outside that one sentence.
-  const preamble = new Set(four[0]!.system.split('\n').filter((l) => l.startsWith('Kayfabe. ') || l.startsWith('What you cannot know.')));
+  // Every instruction line of every part (system and message alike) but the office's premise (which speaks of memory for every Boss and is taken out above), the Boss's own memory line and the per-persona listing lines (which show "its stance and reason" legitimately) never asks for a stance, a memory, a needle or a grudge, outside that one sentence.
   const listing = world.system.roster.map((p) => `- ${p.key}: `);
-  const instruction = text.split('\n').filter((l) => !listing.some((p) => l.startsWith(p)) && !preamble.has(l) && l !== 'You are new to this board. You have no memory yet.').join('\n').split(ALLOWED).join('');
+  const instruction = text.split('\n').filter((l) => !listing.some((p) => l.startsWith(p)) && l !== 'You are new to this board. You have no memory yet.').join('\n').split(ALLOWED).join('');
   assert.deepEqual(instruction.match(/.*(?:stance|memory|needl|grudge).*/gi) ?? [], [], 'the meeting asks the Boss for no stance, memory, needling or grudge');
   const keys = (v: unknown): string[] => (v !== null && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => [k, ...keys(x)]) : []);
   for (const c of four) assert.ok(!keys(c.schema).some((k) => k === 'stance' || k === 'memory'), 'no part of the meeting has a field for a stance or a memory');

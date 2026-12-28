@@ -5,6 +5,7 @@ import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
+import { withoutPremise } from '../_shared/test-premise.ts';
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
@@ -282,7 +283,8 @@ test('no judgment reads who owns a mask: no owner, class or reactor is read, and
   await go(d, m);
   assert.deepEqual([...new Set(d.calls.map((c) => c.fn))].filter((fn) => /owner|class|reactor|reaction|account/.test(fn)), []);
   const text = JSON.stringify(m.chats[0]);
-  assert.ok(!/\bowner|\breactor|\bclass\b|\bclasses\b|\baccount\b/i.test(text), text.slice(0, 200));
+  const searched = withoutPremise(text, dividedWorld.system.offices.mod.premise);
+  assert.ok(!/\bowner|\breactor|\bclass\b|\bclasses\b|\baccount\b/i.test(searched), searched.slice(0, 200));
   assert.ok(text.includes('Ann') && text.includes('This one bumps.') && text.includes('Odyssey. Odyssey.') && text.includes('Talk about games.') && text.includes('Rule 2: no double posting'));
   // The player's session never reaches the model or its prompt, and the service never calls open_report.
   assert.ok(!text.includes(THROUGH), 'the reporter\'s character id is not told to the model');

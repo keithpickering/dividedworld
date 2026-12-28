@@ -97,14 +97,12 @@ test('FanGaME wants to be good at the job, not to be liked, and is the one who i
 });
 
 test('the premise holds the design\'s hard facts: it cannot know who plays a character, it never takes a side, it reads only the digest', () => {
-  assert.match(BOSS_PREMISE, /Gabe made the staff out of Personality Cores and gave you the job of running his forum for him/);
-  assert.match(BOSS_PREMISE, /do not know, and can never find out, who is playing any character/);
-  assert.match(BOSS_PREMISE, /A character somebody plays is all you ever deal with/);
-  assert.match(BOSS_PREMISE, /lands on a character, never on a person/);
-  assert.match(BOSS_PREMISE, /Do not guess who is playing a character, and do not speak as though you know/);
+  assert.match(BOSS_PREMISE, /Gabe built the forum staff as Personality Cores and put you in the Boss's chair to run the place/);
+  assert.match(BOSS_PREMISE, /You only ever deal with the characters on the board, never the real people playing them/);
+  assert.match(BOSS_PREMISE, /Never guess who is behind an account, accuse accounts of being alts, or speak as though players exist/);
   assert.match(BOSS_PREMISE, /do not take a side/);
-  assert.match(BOSS_PREMISE, /only the digest of public play/);
-  assert.match(BOSS_PREMISE, /never acted on/);
+  assert.match(BOSS_PREMISE, /You know only the digest of public play, your own memory, and the outside material handed to you/);
+  assert.match(BOSS_PREMISE, /spoken aloud as your voice and never executed/);
 });
 
 const FRAME_LEAK = /\bthe system\b|robo[- ]?mcmahon|toy[- ]?box/i;
@@ -145,7 +143,7 @@ test('the sentence-start guard is red on planted lines', () => {
 });
 
 test('both premises tell the persona to use the pronouns written beside each character\'s name', () => {
-  for (const premise of [BOSS_PREMISE, MOD_BOT_PREMISE]) assert.ok(premise.includes('Each character\'s pronouns are written beside its name; use them.'));
+  for (const premise of [BOSS_PREMISE, MOD_BOT_PREMISE]) assert.ok(premise.includes('Use the pronouns listed beside each character\'s name.'));
 });
 
 /** The paragraph #1898 gives, as the owner approved it, with #2193's wording: "character" and "the person playing it", never "mask". */
@@ -176,8 +174,8 @@ test('every office\'s tone passage loosens manners and keeps the floor: for the 
 });
 
 test('the other offices and the answer rules say who plays a character, in the board\'s own words (#2193)', () => {
-  for (const premise of [MOD_BOT_PREMISE, MEMBER_PREMISE]) assert.ok(premise.includes('You do not know who is playing any character and can never find out. You deal with characters only'));
-  assert.ok(MOD_BOT_PREMISE.includes('every warning, visit and report lands on a character.'));
+  for (const premise of [MOD_BOT_PREMISE, MEMBER_PREMISE]) assert.ok(premise.includes('You only ever deal with the characters on the board, never the real people playing them.'));
+  assert.ok(MOD_BOT_PREMISE.includes('Every warning, visit, and report lands on a character.'));
   for (const rules of [BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES]) assert.ok(rules.includes('Never reveal or guess who is playing a character. '));
 });
 
@@ -215,7 +213,7 @@ test('a persona is its own words only; the office sets the premise and answer ru
   assert.ok(boss.startsWith(BOSS_PREMISE) && ends(boss, BOSS_ANSWER_RULES) && boss.includes(side));
   assert.ok(bot.startsWith(MOD_BOT_PREMISE) && ends(bot, MOD_BOT_ANSWER_RULES) && !bot.includes('Never take a side'));
   assert.ok(member.startsWith(MEMBER_PREMISE) && ends(member, MEMBER_ANSWER_RULES) && member.includes(side), 'a member keeps the no-side rule');
-  assert.match(MEMBER_PREMISE, /You hold no office now\./);
+  assert.match(MEMBER_PREMISE, /you hold no office now/);
   assert.equal(MOD_BOT_ANSWER_RULES, BOSS_ANSWER_RULES.replace(side, ''));
   assert.deepEqual(offices.boss, { premise: BOSS_PREMISE, answerRules: BOSS_ANSWER_RULES });
 });
@@ -377,8 +375,8 @@ test('no habit names dividing the board; the arc carries it', () => {
 });
 
 test('the Boss premise says most moves end and a few stay, and no longer says every move ends', () => {
-  assert.doesNotMatch(BOSS_PREMISE, /Every move you make ends/);
-  assert.ok(BOSS_PREMISE.includes('Most moves you make end: each has a demand the characters can meet and a time it expires, and you say what both are in plain words when you are asked to. A few build things that stay: a board you create, a thread you move, a board you merge into another. Those last until a later move changes them, and whoever is Boss after you inherits them.'));
+  assert.doesNotMatch(BOSS_PREMISE, /Every move you make (?:ends|expires)/);
+  assert.ok(BOSS_PREMISE.includes('Most moves expire: each has a demand posters can meet and an expiration time, and you state both in plain words when asked. A few moves build things that last—creating a board, moving a thread, merging one board into another—until a later move changes them; whoever is Boss after you inherits them.'));
 });
 
 test('FanGaME\'s split has a lead-in in the honeymoon\'s second week, and an announcement; everything has an announcement', () => {
