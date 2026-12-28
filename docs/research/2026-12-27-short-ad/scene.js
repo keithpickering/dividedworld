@@ -81,18 +81,37 @@ const ARROW = ['X           ', 'XX          ', 'X.X         ', 'X..X        ', '
 /* A 7-row capital face, one pixel to the stroke, for the two labels. */
 const FACE = { D: ['####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'], I: ['###', '.#.', '.#.', '.#.', '.#.', '.#.', '###'], V: ['#...#', '#...#', '#...#', '.#.#.', '.#.#.', '..#..', '..#..'], E: ['####', '#...', '#...', '###.', '#...', '#...', '####'], W: ['#..#..#', '#..#..#', '#..#..#', '#..#..#', '.#.#.#.', '.#.#.#.', '..#.#..'], O: ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'], R: ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'], L: ['#...', '#...', '#...', '#...', '#...', '#...', '####'], G: ['.####', '#....', '#....', '#.###', '#...#', '#...#', '.####'], N: ['#...#', '##..#', '##..#', '#.#.#', '#..##', '#..##', '#...#'], C: ['.####', '#....', '#....', '#....', '#....', '#....', '.####'], A: ['..#..', '..#..', '.#.#.', '.#.#.', '#####', '#...#', '#...#'], ' ': ['...', '...', '...', '...', '...', '...', '...'] };
 const label = (s, on) => { const w = [...s].reduce((n, c) => n + FACE[c][0].length + 1, -1); return pix(w + 7, 13, (x) => { if (on) { x.fillStyle = '#2f62c8'; x.fillRect(0, 0, w + 6, 12); } for (const [dx, dy, col] of on ? [[0, 0, '#fff']] : [[1, 1, 'rgba(0,0,0,.85)'], [0, 1, 'rgba(0,0,0,.35)'], [0, 0, '#fff']]) { let at = 3 + dx; for (const c of s) { put(x, FACE[c], { '#': col }, at, 3 + dy); at += FACE[c][0].length + 1; } } }); };
-/* A manila folder, three quarters on, a sheet of paper showing. Ours. */
-const folder = () => pix(32, 32, (x) => {
-  const row = (y, a, b, c) => { x.fillStyle = c; x.fillRect(a, y, b - a, 1); };
-  x.fillStyle = 'rgba(0,0,0,.28)'; x.fillRect(4, 28, 26, 1); x.fillStyle = 'rgba(0,0,0,.14)'; x.fillRect(6, 29, 23, 1);
-  for (let y = 5; y < 8; y++) row(y, 4, 13 - (y === 5 ? 1 : 0), '#e9b93c'); row(4, 5, 12, '#8a5f10');
-  for (let y = 8; y < 27; y++) row(y, 3, 28, y < 10 ? '#f3cf62' : '#e2ae33'); row(7, 13, 27, '#8a5f10');
-  x.fillStyle = '#8a5f10'; x.fillRect(2, 6, 1, 21); x.fillRect(28, 8, 1, 5); x.fillRect(3, 5, 1, 1); x.fillRect(12, 5, 1, 3);
-  for (let y = 9; y < 14; y++) row(y, 7 + (y > 11 ? 1 : 0), 26, '#ffffff'); row(9, 7, 26, '#b9c6dd'); row(11, 10, 22, '#c9d3e6');
-  for (let y = 12; y < 28; y++) { const s = Math.round((27 - y) * 0.22); row(y, 3 + s - 1, 28 + s, y === 12 ? '#fff3b8' : y < 15 ? '#ffe183' : y < 20 ? '#fbd465' : y < 24 ? '#f5c74f' : '#eab93f'); x.fillStyle = '#8a5f10'; x.fillRect(2 + s - 1, y, 1, 1); x.fillRect(28 + s, y, 1, 1); }
-  row(11, 7, 32, '#8a5f10'); row(28, 2, 28, '#8a5f10');
-  for (let y = 9; y < 11; y++) row(y, 8, 26, '#ffffff');
-});
+/* A manila folder, three quarters on, a sheet of paper showing. Ours: the owner's own pixels, a letter to a color, from its fifth row down. */
+const INK = { X: '#8a5f10', x: '#c7951e', w: '#ffffff', g: '#d4d4d4', a: '#fff3b8', b: '#ffe183', c: '#fbd465', d: '#f3cf62', e: '#f5c74f', f: '#eab93f', h: '#e9b93c', s: 'rgba(16,16,16,.18)', S: 'rgba(7,7,7,.33)' };
+const MANILA = [
+  '..xxxxxxxxx.....................',
+  '.xbbbbbbbbhx....................',
+  '.xbddddddddxs...................',
+  '.xbddddddddxxxxxxxxxxxxxxxx.....',
+  '.xbddddddddbbbbbbbbbbbbbbbhx....',
+  '.xbddwwwwwwwwwwwwwwwwwwwwghXs...',
+  '.xbddwwwwwwwwwwwwwwwwwwwwghXs...',
+  '.xbhxxxxxxxxxxxxxxxxxxxxxxxxxx..',
+  '.xbxcaaaaaaaaaaaaaaaaaaaaaaaafxs',
+  '.xbxabbbbbbbbbbbbbbbbbbbbbbbbcXs',
+  '.xdxabbbbbbbbbbbbbbbbbbbbbbbbcXs',
+  '.xhxabbbbbbbbbbbbbbbbbbbbbbbbfXs',
+  '.xxbcccccccccccccccccccccccceXSs',
+  '.xXbcccccccccccccccccccccccceXs.',
+  '.xXbcccccccccccccccccccccccceXs.',
+  '.xXbcccccccccccccccccccccccceXs.',
+  '.XxeeeeeeeeeeeeeeeeeeeeeeeefxXs.',
+  '.XceeeeeeeeeeeeeeeeeeeeeeeefXSs.',
+  '.XceeeeeeeeeeeeeeeeeeeeeeeefXs..',
+  '.XceeeeeeeeeeeeeeeeeeeeeeeefXs..',
+  'XxfffffffffffffffffffffffffxXs..',
+  'XffffffffffffffffffffffffffXSs..',
+  'XffffffffffffffffffffffffffXs...',
+  'XxffffffffffffffffffffffffxXs...',
+  '.XXXXXXXXXXXXXXXXXXXXXXXXXXSs...',
+  '..ssssssssssssssssssssssssss....',
+];
+const folder = () => pix(32, 32, (x) => put(x, MANILA, INK, 0, 4));
 const image = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(`no picture at ${src}`)); i.src = src; });
 const S = {}; let boards;
 /** The six boards as one texture of six layers, so a pixel looks up only the one it shows. */
