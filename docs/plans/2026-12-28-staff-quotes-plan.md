@@ -126,6 +126,8 @@ PR: 3
 - `spring_traps` (0540) lands a card on a `post` alone today. A spun thread's opening post is a `spin`, which a cast already lands on, so its `lands` asks `post_kind(f.by_kind)`.
 - `write_staff_act` does the same from the body's quotes. Its target alone locks nothing and springs nothing. A target with a live No quote is kept, since a reply that quotes nothing breaks no rule, and `acts_quote_guard` asks about a staff post's target only where the words quote it.
 
+*Added 2026-12-28, in PR 2's build:* this migration also drops `staff_quote_alert(uuid)` (0691 kept it, Task 2), and `supabase/tests/0691-quoted-told.sql` stops calling it.
+
 The builder's own tests also cover: two posts that quote the same two trapped posts in opposite orders, at once, with no deadlock; a quote racing a take-back of one of three backs; and a post of several hundred quotes with no back, held to a budget.
 
 Boundary: supabase/migrations/0730_quotes_spring.sql, supabase/tests/setup/fixtures.sql
