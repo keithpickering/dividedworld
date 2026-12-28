@@ -11,7 +11,7 @@
 -- To mend it: `select write_post_quotes(a) from acts a where a.id = '<that Act>'`. A statement_timeout is not caught by `others` and cancels the post, as it does the post's own work today.
 --
 -- On a live, slow server, in one transaction: the table and functions; the first fill (it only reads acts, so players write on); `share row exclusive` on acts, so reads go on and writes wait; the trigger; and the catch-up of what was
--- written during the fill; the key to acts is validated after the commit (READ COMMITTED: each statement sees every commit up to the lock). No post is missed: one committed before the fill listed the Acts is in that list; one committed after it and before the lock is found by the
+-- written during the fill (READ COMMITTED: each statement sees every commit up to the lock). No post is missed: one committed before the fill listed the Acts is in that list; one committed after it and before the lock is found by the
 -- catch-up; one in flight at the lock is waited for, and so found too; one that starts later waits for the commit and meets the trigger.
 --
 -- Cost at a busy instance's scale: a post with no `[quote=` and no target runs nothing; any other is one walk of its own words and an index probe for each post it quotes, whatever the instance holds. The catch-up reads the ids of every post
@@ -23,9 +23,10 @@ set local statement_timeout = 0;
 
 -- ---- 1. post_quotes ----
 
--- The unique key holds "an Act quotes a post once", and is the index a read by quoted post uses. No foreign key on `quoted`: the writer checks that the Act exists, acts are never deleted, and a key check would lock each quoted Act's row, a player's post among them, on every quote.
+-- The unique key holds "an Act quotes a post once", and is the index a read by quoted post uses. No foreign keys, as `landed` has none (0685): every row is made from
+-- an Act in hand, the writer checks that the quoted Act exists, and Acts are never deleted. A key on `quoted` would lock each quoted Act's row on every quote, and adding one to acts here would hold its writers for the whole fill.
 create table public.post_quotes (
-  act uuid not null,                      -- its key to acts is added under the lock below: adding one here would hold acts' writers for the whole fill
+  act uuid not null,
   n integer not null check (n >= 1),
   quoted uuid not null,
   primary key (act, n),
@@ -556,9 +557,6 @@ analyze public.post_quotes;
 
 lock table public.acts in share row exclusive mode;
 
--- The key to acts, not validated yet: every row written from here on is checked, and the ones the fill wrote are validated after the commit, while writes go on.
-alter table public.post_quotes add constraint post_quotes_act_fkey foreign key (act) references public.acts (id) not valid;
-
 -- It runs after the insert, so the verdict acts_forged_quotes (0393) wrote is in the row's payload.
 create function public.acts_post_quotes() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
@@ -587,5 +585,3 @@ set local enable_seqscan to default;
 set local jit to default;
 
 commit;
-
-alter table public.post_quotes validate constraint post_quotes_act_fkey;
