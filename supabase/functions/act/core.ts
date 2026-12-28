@@ -29,6 +29,7 @@ import { frameProblem } from '../../../engine/rules/frame.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 import { DatabaseError, TransportError, UnreadableAnswer, barredAnswer, postgrest, sessionRefused, type Db } from '../_shared/rpc.ts';
 import type { Broadcast } from '../_shared/broadcast.ts';
+import { act, unsprung, withSprung, without } from '../_shared/live.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 
 export interface ActionAnswer {
@@ -53,23 +54,6 @@ export interface ActionAnswer {
 const SIGN_IN: ActionAnswer = { status: 401, body: { error: 'sign in to act' }, nobodyNamed: true };
 
 type Row = Record<string, unknown>;
-const act = (a: unknown): Broadcast[] => (a && typeof a === 'object' && (a as Row).thread ? [{ topic: `thread:${(a as Row).thread}`, event: 'act', payload: a }] : []);
-/**
- * A write that sprang a trap answers with the spring (`sprung`, 0054_card_plays.sql), and a strike's card play under it
- * (`struck`): each goes out as an Act of its own, after the write's own, so a reader sees the back revealed in place. A write that quotes
- * several posts can spring several (0698_quotes_spring.sql): the rest are in `sprungMore`, in the order quoted, and go out the same way, each
- * on its own Act's thread. A spring is public; it carries no amount and no account.
- */
-const withSprung = (a: Row, own: Broadcast[]): Broadcast[] => {
-  const sprung = a.sprung as Row | undefined;
-  if (!sprung || typeof sprung !== 'object') return own;
-  const all = [sprung, ...(Array.isArray(a.sprungMore) ? a.sprungMore as unknown[] : [])];
-  return [...own, ...all.flatMap((s) => {
-    if (!s || typeof s !== 'object') return [];
-    const { struck, ...spring } = s as Row;
-    return [...act(spring), ...act(struck)];
-  })];
-};
 /**
  * A play beyond a post (a character, a thread or a board; 0055) is also heard on `reach`, which every signed-in player hears
  * (0061_account_channel.sql): a page that shows the character, or a board's banner, is on another thread's topic. It is the same
@@ -81,9 +65,6 @@ const onReach = (a: Row): Broadcast[] => {
   return payload && typeof payload === 'object' && (payload.reach === 'character' || payload.reach === 'thread' || payload.reach === 'board')
     ? [{ topic: 'reach', event: 'effect', payload: a }] : [];
 };
-const without = (a: Row, key: string): Row => { const { [key]: _gone, ...rest } = a; return rest; };
-/** A write's own Act, without the springs its answer carries. */
-const unsprung = (a: Row): Row => without(without(a, 'sprung'), 'sprungMore');
 const thread = (t: unknown): Broadcast[] => (t && typeof t === 'object' && (t as Row).board ? [{ topic: `board:${(t as Row).board}`, event: 'thread', payload: t }] : []);
 
 /** A reply a play carried, on the play's thread: `{ parent, play, act }`, two ids and the reply's public projection. */
