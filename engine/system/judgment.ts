@@ -461,6 +461,7 @@ export interface ModPromptInput extends DiaryRead {
   /** The office it holds as it does this duty: a Mod's, or the Boss's when the Boss hears an appeal. */
   readonly office: 'mod' | 'boss';
   readonly offices: SystemContent['offices'];
+  readonly realWorld?: SystemContent['realWorld'];
   /** The Mod's own pronouns: its file's, else `Settings.pronouns`, else the engine's it-set. Told to it after its persona. */
   readonly pronouns: PronounSet;
   /** The Boss's one line to this Mod, until the next meeting; null: none yet. Shown, never acted on. */
@@ -552,7 +553,7 @@ export function modPrompt(i: ModPromptInput): string {
     ].join('\n')
     : 'You have no allowance left from the Boss, so you make no move this time: do not answer with a move.';
   return [
-    personaPrompt({ offices: i.offices }, i.persona, i.office),
+    personaPrompt({ offices: i.offices, realWorld: i.realWorld }, i.persona, i.office),
     selfPronounLine(i.pronouns),
     career.length ? ['Your career, as plain facts (newest first):', ...career.map((c) => `- ${c}`)].join('\n') : 'You have held no office before.',
     ...(memory.length ? [['What you remember:', ...memory.map((m) => `- ${m}`)].join('\n')] : []),

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COMMENTARY_MOST, COMMENTARY_RULE, DEFAULT_ROSTER_COPY, ITEMS_MOST, postHref, rosterBodies, rosterCopyOf, rosterIsEmpty, rosterPrompt, rosterCommentary, type RosterCopy, type RosterFacts, type RosterItem } from './roster.ts';
 import { repair } from './validate.ts';
+import { personaPrompt } from './prompt.ts';
 import { parse, type BbNode } from '../bbcode/parse.ts';
 import { threadHref, pageOf } from '../ui/thread/pages.ts';
 
@@ -179,4 +180,14 @@ test('the prompt counts the facts\' own left-out items, as the posts do', () => 
 test('the report\'s copy is the instance\'s headings and stock heading, with the default verbs and count', () => {
   const headings = { newcomers: 'N', announced: 'A', landed: 'L', reveals: 'R' };
   assert.deepEqual(rosterCopyOf({ rosterHeadings: headings, rosterStockHeading: 'Stock.' }), { headings, stockHeading: 'Stock.', verbs: DEFAULT_ROSTER_COPY.verbs, more: DEFAULT_ROSTER_COPY.more });
+});
+
+const NEVER = 'The never-amplify list. Leave these subjects alone, in play and out of it:';
+
+test('rosterPrompt holds the never-amplify list at the end of the persona part, once, and none when none is given', () => {
+  const realWorld = ['turnip elections', 'anybody\'s dentist'];
+  const sent = rosterPrompt({ ...system, realWorld }, persona, empty).system;
+  assert.ok(sent.includes(personaPrompt({ ...system, realWorld }, persona, 'boss')));
+  for (const needle of [NEVER, ...realWorld]) assert.equal(sent.split(needle).length - 1, 1, needle);
+  assert.ok(!rosterPrompt(system, persona, empty).system.includes(NEVER));
 });

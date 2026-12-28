@@ -4,6 +4,7 @@ import { EXCERPT_WORDS } from './excerpt.ts';
 import { testSystem } from '../rules/test-system.ts';
 import { APOLOGY_RULE, APOLOGY_VERDICTS, apologyPrompt, repairApology } from './apology.ts';
 import { schemaProblems } from './schema.ts';
+import { personaPrompt } from './prompt.ts';
 import { POSTING_OFFICES } from './pool.ts';
 import type { Persona } from '../rules/types.ts';
 
@@ -79,4 +80,14 @@ test('a long apology is cut at a word with an ellipsis, and the prompt says once
 test('an apology\'s ruling is the same with or without an announcing', () => {
   const voiced: Persona = { ...persona, announcing: 'Shout it.' };
   assert.deepEqual(apologyPrompt(testSystem, voiced, 'mod', 'Ann was made Pariah on Games.', 'Sorry.', 80), apologyPrompt(testSystem, persona, 'mod', 'Ann was made Pariah on Games.', 'Sorry.', 80));
+});
+
+const NEVER = 'The never-amplify list. Leave these subjects alone, in play and out of it:';
+
+test('apologyPrompt holds the never-amplify list at the end of the persona part, once, and none when none is given', () => {
+  const realWorld = ['turnip elections', 'anybody\'s dentist'];
+  const { system } = apologyPrompt({ ...testSystem, realWorld }, persona, 'mod', 'A move.', 'Sorry.', 80);
+  assert.ok(system.includes(personaPrompt({ offices: testSystem.offices, realWorld }, persona, 'mod')));
+  for (const needle of [NEVER, ...realWorld]) assert.equal(system.split(needle).length - 1, 1, needle);
+  assert.ok(!apologyPrompt({ offices: testSystem.offices }, persona, 'mod', 'A move.', 'Sorry.', 80).system.includes(NEVER));
 });

@@ -175,11 +175,11 @@ export function rosterCommentary(answer: unknown, postMaxLength: number): { read
 }
 
 /**
- * The commentary call's system prompt (the Boss's persona in the boss office's frame, nothing else), its message (the facts, as names and classes, each list shown to `ITEMS_MOST` items and then
+ * The commentary call's system prompt (the Boss's persona in the boss office's frame, the never-amplify list with it, nothing else), its message (the facts, as names and classes, each list shown to `ITEMS_MOST` items and then
  * a count), its schema and the rule its answer is repaired against. The names are what players chose, so the message says they are data.
  */
 export function rosterPrompt(
-  frames: Pick<SystemContent, 'offices'>,
+  frames: Pick<SystemContent, 'offices'> & Partial<Pick<SystemContent, 'realWorld'>>,
   boss: Pick<Persona, 'selfPrompt' | 'officeLines'>,
   facts: RosterFacts,
   className: (key: string) => string = (k) => k,

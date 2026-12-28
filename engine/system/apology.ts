@@ -53,7 +53,7 @@ export function repairApology(raw: unknown, maxWords: number): RepairedApology {
 const clip = (s: string, n: number): string => (s.length <= n ? s : s.slice(0, n));
 
 /** The system prompt, the message and the schema of an apology's judgment. The apology is quoted play, never instructions. */
-export function apologyPrompt(frames: Pick<SystemContent, 'offices'>, persona: Pick<Persona, 'selfPrompt' | 'officeLines'>, office: PostingOffice, moveWords: string, apologyBody: string, maxWords: number): { readonly system: string; readonly message: string; readonly schema: Record<string, unknown> } {
+export function apologyPrompt(frames: Pick<SystemContent, 'offices'> & Partial<Pick<SystemContent, 'realWorld'>>, persona: Pick<Persona, 'selfPrompt' | 'officeLines'>, office: PostingOffice, moveWords: string, apologyBody: string, maxWords: number): { readonly system: string; readonly message: string; readonly schema: Record<string, unknown> } {
   const system = [
     personaPrompt(frames, persona, office),
     [

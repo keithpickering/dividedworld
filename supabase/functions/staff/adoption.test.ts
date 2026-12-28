@@ -10,6 +10,7 @@ import { RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.ts';
 import { AnswerLost, AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, MAX_RETRIES, models as realModels, NotSent } from '../_shared/models/index.ts';
+import { assertNeverAmplify } from '../_shared/test-never-amplify.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
 import type { ChatRequest, Models } from '../../../engine/system/model.ts';
@@ -334,4 +335,10 @@ test('a call the model layer did not send leaves the file waiting, with no call 
   const out = await d.run();
   assert.deepEqual(filesOf(out).map((f) => [f.verdict, f.calls, f.why]), [['waits', 0, 'the run\'s time was spent'], ['waits', 0, 'the run\'s time was spent']]);
   assert.deepEqual([...d.of('record_staff_call'), ...d.of('close_file')], []);
+});
+
+test('never-amplify, an adoption judged by a roster persona: the persona asked is told the never-amplify list', async () => {
+  const d = setup({ judge: BOSS.key });
+  await d.run();
+  assertNeverAmplify(d.chats);
 });

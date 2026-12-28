@@ -7,7 +7,7 @@ import { qualityControl } from './personas/quality-control.ts';
 import { beefCoach } from './personas/beef-coach.ts';
 import { placeholderBosses } from './fixtures/index.ts';
 import { BOSS_PREMISE, MOD_BOT_PREMISE, MEMBER_PREMISE, TONE, BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES, persona, offices } from './persona.ts';
-import { personaPrompt } from '../../../engine/system/prompt.ts';
+import { neverAmplify, personaPrompt } from '../../../engine/system/prompt.ts';
 import { sourceLine } from '../../../engine/system/chatter.ts';
 import { BRIBE_BOUNDS, habitsProblem, instanceProblems, QUIZ_BRIEF_MOST } from '../../../engine/rules/instance.ts';
 import { instance } from '../index.ts';
@@ -210,9 +210,11 @@ test('a persona is its own words only; the office sets the premise and answer ru
   const boss = personaPrompt(system, { selfPrompt: own }, 'boss');
   const bot = personaPrompt(system, { selfPrompt: own }, 'mod');
   const member = personaPrompt(system, { selfPrompt: own }, 'member');
-  assert.ok(boss.startsWith(BOSS_PREMISE) && boss.endsWith(BOSS_ANSWER_RULES) && boss.includes(side));
-  assert.ok(bot.startsWith(MOD_BOT_PREMISE) && bot.endsWith(MOD_BOT_ANSWER_RULES) && !bot.includes('Never take a side'));
-  assert.ok(member.startsWith(MEMBER_PREMISE) && member.endsWith(MEMBER_ANSWER_RULES) && member.includes(side), 'a member keeps the no-side rule');
+  // The never-amplify list follows the answer rules.
+  const ends = (prompt: string, rules: string) => prompt.endsWith(`${rules}\n\n${neverAmplify(system.realWorld)[0]}`);
+  assert.ok(boss.startsWith(BOSS_PREMISE) && ends(boss, BOSS_ANSWER_RULES) && boss.includes(side));
+  assert.ok(bot.startsWith(MOD_BOT_PREMISE) && ends(bot, MOD_BOT_ANSWER_RULES) && !bot.includes('Never take a side'));
+  assert.ok(member.startsWith(MEMBER_PREMISE) && ends(member, MEMBER_ANSWER_RULES) && member.includes(side), 'a member keeps the no-side rule');
   assert.match(MEMBER_PREMISE, /You hold no office now\./);
   assert.equal(MOD_BOT_ANSWER_RULES, BOSS_ANSWER_RULES.replace(side, ''));
   assert.deepEqual(offices.boss, { premise: BOSS_PREMISE, answerRules: BOSS_ANSWER_RULES });

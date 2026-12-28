@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { personaPrompt } from './prompt.ts';
 import { systemSettings, testSystem, testTailCard } from '../rules/test-system.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
 import type { ReadPlay } from './extras.ts';
@@ -654,4 +655,14 @@ test('recapPrompt asks what was done with a standing word', () => {
 test('a diary is the same with or without an announcing', () => {
   const voiced = { ...persona, announcing: 'Shout it.' };
   assert.deepEqual(recapPrompt({ ...input(), persona: voiced }), recapPrompt(input()));
+});
+
+const NEVER = 'The never-amplify list. Leave these subjects alone, in play and out of it:';
+
+test('recapPrompt holds the never-amplify list at the end of the persona part, once, and none when none is given', () => {
+  const realWorld = ['turnip elections', 'anybody\'s dentist'];
+  const { system } = recapPrompt({ ...input(), realWorld });
+  assert.ok(system.includes(personaPrompt({ offices: testSystem.offices, realWorld }, persona, 'boss')));
+  for (const needle of [NEVER, ...realWorld]) assert.equal(system.split(needle).length - 1, 1, needle);
+  assert.ok(!recapPrompt(input()).system.includes(NEVER));
 });
