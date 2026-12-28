@@ -240,6 +240,7 @@ test('vowel points a reader may leave out are not part of an Arabic or Hebrew wo
     assert.equal(place(`[quote #1]${passage}[/quote]`, [p]).body, quote(1, real), 'the post has them');
     assert.equal(place(`[quote #1]${own}[/quote]`, [post(1, `${passage} ok`)]).body, quote(1, passage), 'the passage has them');
   }
+  assert.equal(place('[quote #1]\u05e2\u05dc[/quote]', [post(1, '\u05e2\u05dc\u05be\u05e4\u05e0\u05d9')]).body, quote(1, '\u05e2\u05dc'), 'a hyphen is not a point');
 });
 
 test('a long number is not taken for one with another digit, and a run in mixed capitals is one run', () => {

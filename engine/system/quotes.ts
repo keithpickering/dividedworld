@@ -3,8 +3,9 @@
  * `[quote #12]their words[/quote]` in its words, and this writes the board's own quote of that post. Pure, and it never throws: a mistake in a marker costs that marker, never the paid answer.
  *
  * The words written are a slice of the quoted post's own source (`quoteSource` of `own`), so the board draws the quote as real, and they stand in what the persona was shown (`body`), so a word a card
- * covers is never quoted out from under it. A passage is found by its letters, digits and combining marks, capitals aside, from a word's edge to a word's edge. What is written is checked again by
- * parsing the finished body: a quote the board would not draw as a real one of those words (the marker stood in `[code]`, say) is left out.
+ * covers is never quoted out from under it. Words the post itself quotes are not its own and are not found in it. A passage is found by its letters, digits and combining marks, capitals aside, from a
+ * word's edge to a word's edge; one copied with its tags is read as BBCode, and one whose closer stands after the answer is cut back to the opening lines a post holds. What is written is checked again
+ * by parsing the finished body: a quote the board would not draw as a real one of those words (the marker stood in `[code]`, say) is left out.
  */
 import { parse, type BbNode } from '../bbcode/parse.ts';
 import { asTyped, CUT, holds, quoteHeld, quoteNorm, quoteSource } from '../bbcode/quoted.ts';
@@ -71,7 +72,7 @@ function tokens(words: string): Token[] {
 const WORD = /[\p{L}\p{N}\p{M}]/u;
 const MARK = /\p{M}/u;
 /** Marks a writer may leave out of the same word: variation selectors and the keycap, and the points of Hebrew and Arabic. Any other mark (a vowel sign in Hindi or Thai) makes another word. */
-const OPTIONAL = /[\ufe00-\ufe0f\u20e3\u0591-\u05c7\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed]/u;
+const OPTIONAL = /[\ufe00-\ufe0f\u20e3\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06dc\u06df-\u06e4\u06e7\u06e8\u06ea-\u06ed]/u;
 /** The scripts written with no spaces between words, where a match may start and end between any two letters. */
 const UNSPACED = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Bopomofo}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}\p{scx=Yi}\p{scx=Tai_Le}\p{scx=New_Tai_Lue}\p{scx=Tai_Tham}\p{scx=Javanese}\p{scx=Balinese}]/u;
 /** Closing punctuation, which takes no space before it. */
