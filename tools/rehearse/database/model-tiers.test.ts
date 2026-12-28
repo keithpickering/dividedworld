@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 // @ts-expect-error test-sql.mjs is untyped JavaScript
-import { LOCAL_HOSTS, migrationFiles } from '../../test-sql.mjs';
+import { LOCAL_HOSTS, migrationFiles, plainIndexes } from '../../test-sql.mjs';
 import { readFileSync } from 'node:fs';
 import { connectUrl, type Connection } from '../db.ts';
 import { writeModelTiers } from '../setup.ts';
@@ -29,7 +29,7 @@ before(async () => {
   await admin.connect();
   await admin.query(`create database ${name}`);
   conn = await connectUrl(scratch.toString());
-  for (const file of migrationFiles() as string[]) await conn.sql(readFileSync(file, 'utf8'));
+  for (const file of migrationFiles() as string[]) await conn.sql(plainIndexes(readFileSync(file, 'utf8')));
 });
 after(async () => {
   await conn?.end();

@@ -24,9 +24,9 @@
  * refused by name: a lost line never imports quietly. Then each identity's next value is set past
  * its rows, and the settlement's job is scheduled from the imported settings, as the trigger the
  * replica skipped would have scheduled it (supabase/migrations/0004_schedule.sql), and so is the
- * view count's (0018_reading.sql). Last of the checks, with the role back to origin: play_post and post_kinds, which triggers
- * keep and a replica skipped (supabase/migrations/0408_play_post.sql, 0409_post_kinds.sql), are held to the Acts by
- * play_post_drift(), and a row it names refuses the import. Each character's owner, whose agreement with
+ * view count's (0018_reading.sql). Last of the checks, with the role back to origin: play_post, post_kinds and landed, which triggers
+ * keep and a replica skipped (supabase/migrations/0408_play_post.sql, 0409_post_kinds.sql, 0685_landed.sql), are held to the Acts by
+ * play_post_drift() and landed_drift(), and a row either names refuses the import. Each character's owner, whose agreement with
  * character_owners a replica does not check either (0514_character_owners.sql), is held to its latest row's, its first row is there, it has at most one open stay, and pound_stays_open (0555_pound_reads.sql) holds exactly the open ones. Any failure rolls all of it back.
  */
 import fs from 'node:fs';
@@ -166,6 +166,9 @@ async function load(db, dir, manifest) {
     -- (0408, 0409): a file edited or shortened is refused by name, never imported as a board that counts wrong.
     select count(*), string_agg(play::text || ' (' || why || ')', '; ') into n, named from (select * from public.play_post_drift() order by play, why limit 5) d;
     if n > 0 then raise exception 'play_post or post_kinds differs from the Acts (play_post_drift() names): %: the export was edited after it was made', named; end if;
+    -- landed likewise (0685).
+    select count(*), string_agg(what || ' ' || ref || ' (' || why || ')', '; ') into n, named from (select * from public.landed_drift() order by what, ref, why limit 5) d;
+    if n > 0 then raise exception 'landed differs from the Acts (landed_drift() names): %: the export was edited after it was made', named; end if;
   end $$;
   select schedule_settlement() where exists (select 1 from settings where key = 'settlementCron');
   select schedule_view_counts() where exists (select 1 from settings where key = 'viewCountCron');

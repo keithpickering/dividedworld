@@ -382,6 +382,18 @@ begin
   end if;
 end $$;
 
+-- The kept list of what landed on a character (0685) likewise: no API role's table, and its drift check the service role's alone.
+do $$
+begin
+  if not exists (select 1 from pg_class c where c.relname = 'landed' and c.relnamespace = 'public'::regnamespace and c.relrowsecurity) then raise exception 'landed has no row-level security'; end if;
+  if has_table_privilege('anon', 'landed', 'select,insert,update,delete') or has_table_privilege('authenticated', 'landed', 'select,insert,update,delete') or has_table_privilege('service_role', 'landed', 'select,insert,update,delete') then
+    raise exception 'an API role can reach landed';
+  end if;
+  if has_function_privilege('anon', 'landed_drift()', 'execute') or has_function_privilege('authenticated', 'landed_drift()', 'execute') or not has_function_privilege('service_role', 'landed_drift()', 'execute') then
+    raise exception 'landed_drift is not the service role''s alone';
+  end if;
+end $$;
+
 -- How many effects a post draws (0411) is the service role's alone: the chatter function reads it to offer no drawing cast on a full post. The helpers under it are no role's.
 do $$
 begin
