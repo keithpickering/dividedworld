@@ -70,7 +70,7 @@ describe('the jobs page', () => {
     const fake = healthy();
     const { unmount } = open(fake);
     const row = await rowOf('log-check');
-    expect(row).toHaveTextContent("Checks the lists behind players' logs, and mends any entry that is missing or wrong");
+    expect(row).toHaveTextContent("Checks the list kept for players' logs, and mends any entry that is missing or wrong");
     expect(row).toHaveTextContent('daily at 09:13');
     expect(row).toHaveTextContent('Nothing to mend so far');
     expect(screen.getAllByText(/mend so far/u)).toHaveLength(1);
@@ -89,7 +89,11 @@ describe('the jobs page', () => {
 
     fake.seed.jobFind('kayfabb-log-check', { found: 5, mended: 2, at: fake.clock.now() - 20 * MINUTE });
     open(fake);
-    expect(await rowOf('log-check')).toHaveTextContent(`Mended 2 of 5 entries · ${timeAgo(fake, 20)}. The rest wait for the next run.`);
+    expect(await rowOf('log-check')).toHaveTextContent(`Found 5 entries and mended 2 · ${timeAgo(fake, 20)}. Later runs check the rest again.`);
+    fake.seed.jobFind('kayfabb-log-check', { found: 1, mended: 0, at: fake.clock.now() - 20 * MINUTE });
+    cleanup();
+    open(fake);
+    expect(await rowOf('log-check')).toHaveTextContent(`Found 1 entry and mended 0 · ${timeAgo(fake, 20)}. Later runs check the rest again.`);
   });
 
   test('a log check that has never run well says nothing of what it found, and a stopped one keeps its last find', async () => {

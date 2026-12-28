@@ -180,6 +180,16 @@ begin
   delete from landed where what = 'play' and ref = (select ref from lc_one where what = 'play');
   update landed_check set walk_from = 'infinity', after_what = 'zz' where one;
   perform pg_temp.expect(check_landed(1000, 1, 1) = 0, 'an old row was read as new');
+  -- However long ago the good run was, no more than the newest Acts.
+  update job_runs set last_ok_at = '2020-01-01Z' where job = 'kayfabb-log-check';
+  update landed_check set walk_from = 'infinity', after_what = 'zz', after_ref = '' where one;
+  perform pg_temp.expect(check_landed(5, 1, 1) = 0, 'after a long stop, a night read past the newest Acts');
+  -- And the two days before the good run: the card is a day older than this one.
+  update job_runs set last_ok_at = now() + interval '1 day' where job = 'kayfabb-log-check';
+  delete from landed where what = 'play' and ref = k::text;
+  update landed_check set walk_from = 'infinity', after_what = 'zz', after_ref = '' where one;
+  perform pg_temp.expect(check_landed(1000, 1, 1) = 1, 'drift of the day before the last good run was not found');
+  update job_runs set last_ok_at = now() where job = 'kayfabb-log-check';
   perform refresh_landed('play', (select ref from lc_one where what = 'play'));
 end $$;
 
@@ -210,6 +220,24 @@ begin
     if r.after_what = '' then seen := seen | 2; end if;
   end loop;
   perform pg_temp.expect(seen = 3, 'a walk never started over');
+end $$;
+
+-- A night's mending ends after its second: with a mend that takes longer, the first name is mended and the next is left, the walks stay, and the next night mends it.
+do $$
+declare was landed_check%rowtype; r landed_check%rowtype; body text := pg_get_functiondef('refresh_landed(text, text)'::regprocedure); slow text := replace(body, '  delete from landed l', E'  perform pg_sleep(1.05);\n  delete from landed l');
+begin
+  perform pg_temp.expect(slow <> body, 'refresh_landed has no place for the pause');
+  perform check_landed(1, 7, 4);
+  select * into was from landed_check;
+  delete from landed where what = 'duel' or (what = 'save' and ref = (select e.play::text from effect_state e order by e.saved_at desc limit 1));  -- today's save; an older one lies behind the walk
+  execute slow;
+  perform pg_temp.expect(check_landed() = 3, 'the duel and the save were not found');
+  select * into r from landed_check;
+  perform pg_temp.expect(r.found = 3 and r.mended = 2, 'a night past its second left the record ' || to_jsonb(r)::text);
+  perform pg_temp.expect((r.walk_from, r.after_what, r.after_ref) = (was.walk_from, was.after_what, was.after_ref), 'a night past its second moved a walk');
+  execute body;
+  perform pg_temp.expect(check_landed() = 1, 'the next night did not find what was left');
+  perform pg_temp.expect(pg_temp.drift() is null, 'the next night did not mend what was left');
 end $$;
 
 -- ---- 5. A failure ----

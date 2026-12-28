@@ -54,12 +54,14 @@ function stateWords(h: JobHealth, at: (iso: string) => string): string {
   return `Stopped since ${at(h.since)}${h.missedRuns > 0 ? ` (${missedWords(h.missedRuns)})` : ''}`;
 }
 
+const entries = (n: number): string => `${n} ${n === 1 ? 'entry' : 'entries'}`;
+
 /** What the log check last found and mended, in words; nothing before its first good run. */
 function findWords(job: AdminJob | undefined, at: (iso: string) => string): string | null {
   const f = job?.lastFind ?? null;
   if (f === null) return typeof job?.lastOkAt === 'string' ? 'Nothing to mend so far' : null;
-  if (f.mended < f.found) return `Mended ${f.mended} of ${f.found} entries · ${at(f.at)}. The rest wait for the next run.`;
-  return `Last mended ${f.mended} ${f.mended === 1 ? 'entry' : 'entries'} · ${at(f.at)}`;
+  if (f.mended < f.found) return `Found ${entries(f.found)} and mended ${f.mended} · ${at(f.at)}. Later runs check the rest again.`;
+  return `Last mended ${entries(f.mended)} · ${at(f.at)}`;
 }
 
 /** The diagnosis line of a stopped job, and the one sentence of where to look next. */
