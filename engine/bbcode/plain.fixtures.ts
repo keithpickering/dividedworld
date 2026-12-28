@@ -22,6 +22,8 @@ export interface PlainFixture {
   readonly excerpt?: string;
   /** Every real quote's Act in the body, lowercase, in the order they open, each once: `quotedActs(parse(body))`, and the database's list (Task 3 of the Part 4 plan holds it to the same). */
   readonly quotes?: readonly string[];
+  /** The Acts of the real quotes that stand in no other real quote, lowercase, in the order they open, each once: `outerQuotes(parse(body))`, and the database's `bbcode_walk(body, null).outer_quotes`. */
+  readonly outer?: readonly string[];
   /** For each Act a real quote in the body names (not a cut's Acts), the pieces of each of its quotes in the order their openers stand: `quoteHeld(parse(body))` (engine/bbcode/quoted.ts), and the database's `bbcode_walk(body, null).held`. */
   readonly held?: Readonly<Record<string, readonly (readonly string[])[]>>;
   /** The version source of the body: `quoteSource(parse(body))`, and the database's `bbcode_walk(body, null).source`. */
@@ -2191,5 +2193,119 @@ export const PLAIN_FIXTURES: readonly PlainFixture[] = [
     "plain": ".@ab",
     "source": ". b",
     "held": {}
+  },
+  {
+    "name": "outer: a quote inside a quote",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote] more[/quote]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"],
+    "outer": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "outer: an Act quoted inside a quote and then on its own",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote][/quote] [quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"],
+    "outer": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "outer: inside bold, a list and a spoiler",
+    "body": "[b][quote=0f8fad5b-d9cb-469f-a165-70867728950e]w[/quote][/b] [list][*][quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote][/list] [spoiler][quote=1a2b3c4d-1111-4222-8333-444455556666]w[/quote][/spoiler]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8","1a2b3c4d-1111-4222-8333-444455556666"],
+    "outer": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8","1a2b3c4d-1111-4222-8333-444455556666"]
+  },
+  {
+    "name": "outer: inside inline tags",
+    "body": "[i][u][color=red][quote=0f8fad5b-d9cb-469f-a165-70867728950e]w[/quote][/color][/u][/i] [ispoiler][s]x[/s][/ispoiler] [size=3][quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote][/size]",
+    "plain": "x",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"],
+    "outer": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "outer: inside a link",
+    "body": "[url=https://a.example/x][quote=0f8fad5b-d9cb-469f-a165-70867728950e]w[/quote][/url] [quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"],
+    "outer": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "outer: code and noparse are none",
+    "body": "[code][quote=0f8fad5b-d9cb-469f-a165-70867728950e]w[/quote][/code] [noparse][quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote][/noparse] [quote=1a2b3c4d-1111-4222-8333-444455556666]w[/quote]",
+    "plain": "[quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote]",
+    "quotes": ["1a2b3c4d-1111-4222-8333-444455556666"],
+    "outer": ["1a2b3c4d-1111-4222-8333-444455556666"]
+  },
+  {
+    "name": "outer: an unclosed quote holds what follows it",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]x [quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"],
+    "outer": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "outer: stray closers change nothing",
+    "body": "[/quote] [quote=0f8fad5b-d9cb-469f-a165-70867728950e]w[/quote] [/quote] [quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote][/quote]",
+    "plain": "[/quote] [/quote] [/quote]",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"],
+    "outer": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "outer: a closer that closes an outer frame closes the quote",
+    "body": "[b][quote=0f8fad5b-d9cb-469f-a165-70867728950e]x[/b] [quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote][/quote]",
+    "plain": "[/quote]",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"],
+    "outer": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "outer: a forged quote between two real ones",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]w[/quote] [quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote] [quote=1a2b3c4d-1111-4222-8333-444455556666]w[/quote]",
+    "plain": "w",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e","1a2b3c4d-1111-4222-8333-444455556666"],
+    "outer": ["0f8fad5b-d9cb-469f-a165-70867728950e","1a2b3c4d-1111-4222-8333-444455556666"],
+    "forged": ["6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "outer: a real quote inside a forged one",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote][/quote] [quote=1a2b3c4d-1111-4222-8333-444455556666]w[/quote]",
+    "plain": "",
+    "quotes": ["6ba7b810-9dad-41d1-80b4-00c04fd430c8","1a2b3c4d-1111-4222-8333-444455556666"],
+    "outer": ["6ba7b810-9dad-41d1-80b4-00c04fd430c8","1a2b3c4d-1111-4222-8333-444455556666"],
+    "forged": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "outer: a cut holding two nested quotes",
+    "body": "[b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8][quote=1a2b3c4d-1111-4222-8333-444455556666]w[/quote][/quote] x[/quote][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8","1a2b3c4d-1111-4222-8333-444455556666"],
+    "outer": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "outer: a cut inside real quotes",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8][quote=1a2b3c4d-1111-4222-8333-444455556666]w[/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote] [quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8","1a2b3c4d-1111-4222-8333-444455556666"],
+    "outer": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "outer: two cuts side by side",
+    "body": "[b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=1a2b3c4d-1111-4222-8333-444455556666]w[/quote][/quote][quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e","1a2b3c4d-1111-4222-8333-444455556666","6ba7b810-9dad-41d1-80b4-00c04fd430c8"],
+    "outer": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "outer: a head that is no quote",
+    "body": "[quote=Somebody]a[/quote] [quote=]b[/quote] [quote=0f8fad5b-d9cb-469f-a165-70867728950e junk]c[/quote] [quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]w[/quote]",
+    "plain": "a [quote=]b[/quote] c",
+    "quotes": ["6ba7b810-9dad-41d1-80b4-00c04fd430c8"],
+    "outer": ["6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "outer: an uppercase id is lowercased and listed once",
+    "body": "[quote=0F8FAD5B-D9CB-469F-A165-70867728950E]w[/quote] [quote=0f8fad5b-d9cb-469f-a165-70867728950e]w[/quote]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"],
+    "outer": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
   }
 ];

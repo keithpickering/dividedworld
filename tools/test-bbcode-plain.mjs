@@ -31,7 +31,7 @@ check('the poisons have a fixture row to work on', row > 0);
   check('a fixture dropped from the SQL test fires', plainFaults(fixturesText, dropped).length > 0);
 }
 {
-  const changed = [...rows.slice(0, row), rows[row].replace(/\$f\$, null, null, null, null, null, null\)(,?)$/, ' changed$f$, null, null, null, null, null, null)$1'), ...rows.slice(row + 1)].join('\n');
+  const changed = [...rows.slice(0, row), rows[row].replace(/\$f\$, null, null, null, null, null, null, null\)(,?)$/, ' changed$f$, null, null, null, null, null, null, null)$1'), ...rows.slice(row + 1)].join('\n');
   check('the poison for a changed plain really changed the row', changed !== sqlText);
   check('a fixture\'s plain words changed in the SQL test only fires', plainFaults(fixturesText, changed).length > 0);
 }
@@ -51,11 +51,11 @@ check('the poisons have a fixture row to work on', row > 0);
 {
   // The excerpt lines: one fixture row that holds an excerpt, changed in the SQL test only, dropped to none, or made of an Act id that is not one.
   const exRow = rows.findIndex((l) => /^ {4}\(\$f\$the excerpt: one quote of the act\$f\$/.test(l));
-  check('the poisons have an excerpt row to work on', exRow > 0 && /\$f\$cats in a quote\$f\$, null, null, null, null\),?$/.test(rows[exRow]), rows[exRow]);
-  const wrongWords = [...rows.slice(0, exRow), rows[exRow].replace(/\$f\$cats in a quote\$f\$, null, null, null, null\)(,?)$/, '$f$cats in a quote and more$f$, null, null, null, null)$1'), ...rows.slice(exRow + 1)].join('\n');
+  check('the poisons have an excerpt row to work on', exRow > 0 && /\$f\$cats in a quote\$f\$, null, null, null, null, null\),?$/.test(rows[exRow]), rows[exRow]);
+  const wrongWords = [...rows.slice(0, exRow), rows[exRow].replace(/\$f\$cats in a quote\$f\$, null, null, null, null, null\)(,?)$/, '$f$cats in a quote and more$f$, null, null, null, null, null)$1'), ...rows.slice(exRow + 1)].join('\n');
   check('the poison for a changed excerpt really changed the row', wrongWords !== sqlText);
   check('an excerpt changed in the SQL test only fires', plainFaults(fixturesText, wrongWords).length > 0);
-  const noExcerpt = [...rows.slice(0, exRow), rows[exRow].replace(/, \$f\$[^$]*\$f\$, \$f\$cats in a quote\$f\$, null, null, null, null\)(,?)$/, ', null, null, null, null, null, null)$1'), ...rows.slice(exRow + 1)].join('\n');
+  const noExcerpt = [...rows.slice(0, exRow), rows[exRow].replace(/, \$f\$[^$]*\$f\$, \$f\$cats in a quote\$f\$, null, null, null, null, null\)(,?)$/, ', null, null, null, null, null, null, null)$1'), ...rows.slice(exRow + 1)].join('\n');
   check('the poison for a dropped excerpt really dropped it', noExcerpt !== sqlText);
   check('an excerpt dropped from the SQL test only fires', plainFaults(fixturesText, noExcerpt).length > 0);
   const list = readFixtures(fixturesText);
@@ -83,6 +83,23 @@ check('the poisons have a fixture row to work on', row > 0);
   const notAList = fixturesText.replace('"quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]', '"quotes": "0f8fad5b-d9cb-469f-a165-70867728950e"');
   check('quotes that are not a list is a sentence, never a throw', (() => { try { const fs = plainFaults(notAList, sqlText); return fs.length === 1 && /quotes/.test(fs[0]); } catch { return false; } })());
   check('the real list has fixtures with quotes', readFixtures(fixturesText).filter((f) => f.quotes !== undefined).length >= 12);
+}
+{
+  // The outer lines (staff quotes, Task 1): a fixture's list of the quotes in no other real quote, held in the SQL test as an array the database's outer_quotes must give.
+  const oRow = rows.findIndex((l) => /^ {4}\(\$f\$outer: a quote inside a quote\$f\$/.test(l));
+  const oList = 'array[$f$0f8fad5b-d9cb-469f-a165-70867728950e$f$]::text[], array[';
+  check('the poisons have an outer row to work on', oRow > 0 && rows[oRow].includes(oList), rows[oRow]);
+  const wrongOuter = [...rows.slice(0, oRow), rows[oRow].replace(oList, oList.replace('70867728950e', '70867728950f')), ...rows.slice(oRow + 1)].join('\n');
+  check('the poison for a changed outer really changed the row', wrongOuter !== sqlText);
+  check('a fixture\'s outer changed in the SQL test only fires', plainFaults(fixturesText, wrongOuter).length > 0);
+  const noOuter = [...rows.slice(0, oRow), rows[oRow].replace(oList, 'null, array['), ...rows.slice(oRow + 1)].join('\n');
+  check('the poison for a dropped outer really dropped it', noOuter !== sqlText);
+  check('an outer dropped from the SQL test only fires', plainFaults(fixturesText, noOuter).length > 0);
+  check('the SQL test asserts bbcode_walk\'s outer_quotes', sqlText.includes('w.outer_quotes from bbcode_walk(f.body, null, coalesce(f.forged,') && sqlText.includes('f.outerq'));
+  const notAnOuter = fixturesText.replace('"outer": ["0f8fad5b-d9cb-469f-a165-70867728950e"]', '"outer": ["nope"]');
+  check('the poison for an outer that is not an Act id really changed the list', notAnOuter !== fixturesText);
+  check('an outer entry that is not an Act id is a sentence, never a throw', (() => { try { const fs = plainFaults(notAnOuter, sqlText); return fs.length === 1 && /outer/.test(fs[0]); } catch { return false; } })());
+  check('the real list has fixtures with outer', readFixtures(fixturesText).filter((f) => f.outer !== undefined).length >= 14);
 }
 {
   // The held and source lines (forged quotes, Task 1): a fixture's quote texts and version source, held in the SQL test as the jsonb and the text the database's bbcode_walk must give.

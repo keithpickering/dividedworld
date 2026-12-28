@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { collapse, PLAIN_FIXTURES, type PlainFixture } from './plain.fixtures.ts';
 import { MAX_DEPTH, parse } from './parse.ts';
-import { excerptText, plainText, quotedActs } from './visible.ts';
+import { excerptText, outerQuotes, plainText, quotedActs } from './visible.ts';
 import { quoteHeld, quoteSource } from './quoted.ts';
 
 test('the fixtures that spell out the nesting cap were written for the cap of 16', () => {
@@ -54,6 +54,13 @@ for (const f of PLAIN_FIXTURES) {
   if (f.quotes === undefined) continue;
   test(`quotes: ${f.name}`, () => {
     assert.deepEqual(quotedActs(parse(f.body, undefined, forgedOf(f))), f.quotes);
+  });
+}
+
+for (const f of PLAIN_FIXTURES) {
+  if (f.outer === undefined) continue;
+  test(`outer quotes: ${f.name}`, () => {
+    assert.deepEqual(outerQuotes(parse(f.body, undefined, forgedOf(f))), f.outer);
   });
 }
 

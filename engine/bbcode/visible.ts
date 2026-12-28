@@ -172,7 +172,40 @@ export function quotedActs(nodes: readonly BbNode[]): string[] {
   return acts;
 }
 
-/** A stub for the acceptance tests, answering wrongly. */
-export function outerQuotes(_nodes: readonly BbNode[]): string[] {
-  return ['STUB'];
+/**
+ * The Act of each real quote that stands inside no other real quote, in the order the quotes open, each once: who a post quotes. It is quotedActs' walk (explicit stack, lowercase Acts, nothing in code or
+ * noparse, a counterfeit's children read as any words are) that never goes into a real quote. Of a `cut` it takes the first Act alone, the outermost, since the others stand inside it.
+ * The database's `bbcode_walk(...).outer_quotes` is held to it by engine/bbcode/plain.fixtures.ts and supabase/tests/e2e/0055-outer-quotes-same.ts.
+ */
+export function outerQuotes(nodes: readonly BbNode[]): string[] {
+  const acts: string[] = [];
+  const seen = new Set<string>();
+  const add = (act: string) => { if (!seen.has(act)) { seen.add(act); acts.push(act); } };
+  const stack: BbNode[] = [];
+  const pushAll = (list: readonly BbNode[]) => { for (let i = list.length - 1; i >= 0; i--) stack.push(list[i]!); };
+  pushAll(nodes);
+  while (stack.length) {
+    const n = stack.pop()!;
+    switch (n.type) {
+      case 'quote':
+        add(n.act);
+        break;
+      case 'cut':
+        add(n.acts[0]!);
+        break;
+      case 'bold': case 'italic': case 'underline': case 'strike': case 'color': case 'size': case 'counterfeit': case 'spoiler': case 'ispoiler':
+      case 'align': case 'sub': case 'sup': case 'font': case 'marquee': case 'glow': case 'shadow': case 'rainbow': case 'highlight': case 'url':
+        pushAll(n.children);
+        break;
+      case 'list': {
+        const flat: BbNode[] = [];
+        for (const item of n.items) for (const node of item) flat.push(node);
+        pushAll(flat);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return acts;
 }
