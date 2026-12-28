@@ -139,11 +139,12 @@ test('a part of a meeting that fails is shown, though the meeting goes on', asyn
 test('a move\'s post is shown, and a bundle\'s parts are said in words like any move', () => {
   const situation = { ...situations[0]!, digest: { boards: { list: [{ id: BOARD, name: 'Sheds' }] } } };
   const move = { kind: 'createBoard', params: { name: 'Docks', premise: 'Boats.' }, line: 'Behold the docks.' };
-  const held = { situation: 'x', boss: 'ontopic', status: 'ok', error: null, payload: { moves: [move], bundles: [{ name: 'Harbor', beat: null, parts: [{ kind: 'createBoard', params: { name: 'Piers', premise: 'Planks.' } }] }] } };
+  const held = { situation: 'x', boss: 'ontopic', status: 'ok', error: null, payload: { moves: [move], bundles: [{ name: 'Harbor', beat: null, parts: [{ kind: 'createBoard', params: { name: 'Piers', premise: 'Planks.' }, demand: { kind: 'postsOnBoard', params: { count: 5 } }, why: 'Boats need piers.' }] }] } };
   const side = { held: true as const, value: held, error: null };
   const page = checkPage({ meetings: [{ situation, facts: { machine: [], conferred: [], pitchBoards: [], careers: {} }, boss: 'ontopic', old: side, new: side }], posts: [] }, instance);
   assert.ok(page.includes('Posts: Behold the docks.'), 'the post');
   assert.ok(page.includes('Harbor') && page.includes('The Boss made a board named &quot;Piers&quot;. Its subject is: Planks.'), 'the part, in words');
+  assert.ok(page.includes('Why: Boats need piers.') && page.includes('Demand: kind: postsOnBoard'), 'the part\'s reason and demand, as a move\'s');
   assert.ok(!page.includes('kind: createBoard'), 'not as raw fields');
 });
 
@@ -157,6 +158,10 @@ test('a model id the settings do not name is left off the page too', async () =>
 test('the page says what neither side is shown', () => {
   const page = checkPage({ meetings: [], posts: [] }, instance);
   for (const said of ['public record', 'talking points', 'cards', 'notes', 'ruling', 'saved career', 'reactions to its posts', 'today&#39;s engine']) assert.ok(page.includes(said), said);
+  // The meetings do show the cards played and the machine, so the page does not say they are left out; what the stand-in answers empty, it says.
+  const meetings = page.slice(page.indexOf('The meetings leave out'), page.indexOf('</p>', page.indexOf('The meetings leave out')));
+  assert.ok(!meetings.includes('card'), meetings);
+  for (const said of ['season\'s plot', 'handoff', 'nomination', 'rules in force', 'groups', 'moods', 'last word']) assert.ok(meetings.includes(said.replace("'", '&#39;')), said);
 });
 
 const ran = (...sides: CheckResult['posts'][number]['old'][]): CheckResult => ({ meetings: [], posts: sides.map((side, i) => ({ key: `${i}`, staff: 'ontopic', about: 'x', old: side, new: side })) });

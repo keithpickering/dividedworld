@@ -194,7 +194,7 @@ const AS_GIVEN: readonly (readonly [string, string])[] = [
 
 function meetingHtml(held: HeldMeeting, instance: Instance, n: Named): string {
   const payload = (held.payload ?? {}) as Payload;
-  const moves = (payload.moves ?? []).map((m) => {
+  const inWords = (m: Move): string => {
     const lines = [
       esc(sentence(m, instance, n)),
       `Details: ${esc(plain(m.params, n))}`,
@@ -204,8 +204,9 @@ function meetingHtml(held: HeldMeeting, instance: Instance, n: Named): string {
       ...(m.go_live_at ? [`Lands ${esc(m.go_live_at)}${m.expires_in_hours ? `, for ${esc(m.expires_in_hours)} hours` : ''}`] : []),
     ];
     return lines.join('<br>');
-  });
-  const bundles = (payload.bundles ?? []).map((b) => `${esc(b.name || b.beat || 'A bundle')}${list(b.parts.map((part) => esc(sentence(part, instance, n))))}`);
+  };
+  const moves = (payload.moves ?? []).map(inWords);
+  const bundles = (payload.bundles ?? []).map((b) => `${esc(b.name || b.beat || 'A bundle')}${list(b.parts.map(inWords))}`);
   const failed = (payload.record?.parts ?? []).filter((p) => p.outcome !== 'ok' && p.outcome !== 'skipped').map((p) => `<li class="bad">${esc(`${p.part}: ${p.outcome}${p.error ? `, ${p.error}` : ''}`)}</li>`);
   const dropped = [
     ...(payload.record?.trims ?? []).map((t) => `${t.path}: ${t.predicate}`),
@@ -229,7 +230,7 @@ function cell<T>(side: Side<T>, show: (value: T) => string): string {
 }
 
 /** What a reader must know before comparing: what neither side is given. */
-const LEFT_OUT = 'Both sides run on today\'s engine; only the prompts differ. The saved meetings do not hold everything the game would show. The chatter prompts leave out the public record, talking points, cards on offer, notes and any ruling. The meetings leave out the public record, earlier talking points, cards, notes and any ruling, and a swapped Boss keeps its saved career and has no reactions to its posts.';
+const LEFT_OUT = 'Both sides run on today\'s engine; only the prompts differ. The saved meetings do not hold everything the game would show. The chatter prompts leave out the public record, talking points, cards on offer, notes and any ruling. The meetings leave out the season\'s plot and planned beats, any handoff or standing nomination, the rules in force, the characters\' groups, the staff\'s moods and their answers to the Boss\'s last word, and a swapped Boss keeps its saved career and has no reactions to its posts.';
 
 const table = (old: string, now: string): string => `<table><tr><th>Old prompts</th><th>New prompts</th></tr><tr>${old}${now}</tr></table>`;
 
@@ -276,14 +277,15 @@ async function live(mode: Mode, env: NodeJS.ProcessEnv): Promise<Ran> {
 export async function main(argv: readonly string[], o: { readonly env?: NodeJS.ProcessEnv; readonly out?: string; readonly log?: (line: string) => void; readonly run?: typeof live } = {}): Promise<number> {
   const env = o.env ?? process.env;
   const log = o.log ?? ((line: string) => console.log(line));
+  const complain = o.log ?? ((line: string) => console.error(line));
   const parsed = parseArgs(argv);
   if (!parsed.ok) {
-    log(parsed.error);
+    complain(parsed.error);
     return 2;
   }
   const { mode } = parsed;
   if ((mode === 'record' || mode === 'fresh') && !env['ANTHROPIC_API_KEY']?.trim()) {
-    log(`ANTHROPIC_API_KEY is not set, and ${mode} mode makes paid calls; nothing was asked. Where a network proxy holds the key, set it to "placeholder".\n${USAGE}`);
+    complain(`ANTHROPIC_API_KEY is not set, and ${mode} mode makes paid calls; nothing was asked. Where a network proxy holds the key, set it to "placeholder".\n${USAGE}`);
     return 2;
   }
   const result = await (o.run ?? live)(mode, env);
