@@ -213,6 +213,43 @@ describe('the presence box', () => {
       expect(box).not.toHaveTextContent('Mabel');
     });
 
+    /** Mabel and Boris in session, each having posted in the thread before; a player's post an hour old, its words written from their two posts' Acts. `listed` answers who the thread's box names. */
+    async function twoQuoted(body: (mabels: string, boriss: string, aside: string) => string) {
+      const w = inSession();
+      const { fake, seeded } = w;
+      const boris = fake.seed.staff('boris', 'Boris', 'member');
+      fake.seed.staffSession('boris', { startsAt: fake.clock.now() - 60_000, endsAt: fake.clock.now() + 3_600_000 });
+      const player = fake.seed.character(fake.seed.account('quoter'), 'Quoter', 'face');
+      const mabels = fake.seed.staffPost(w.mabel, seeded.thread, 'Hello.', { at: fake.clock.now() - 5 * 86_400_000 });
+      const boriss = fake.seed.staffPost(boris, seeded.thread, 'Morning.', { at: fake.clock.now() - 5 * 86_400_000 });
+      /* A post older than the wait that quotes Boris: quoting it again puts his words inside another quote. */
+      const aside = fake.seed.post(seeded.thread, player, `[quote=${boriss}]Morning.[/quote] Aside.`, { at: fake.clock.now() - 4 * 86_400_000 });
+      fake.seed.post(seeded.thread, player, body(mabels, boriss, aside), { at: fake.clock.now() - 3_600_000 });
+      const listed = async () => (await fake.presenceBox({ kind: 'thread', thread: seeded.thread })).names.map((n) => n.name);
+      return { ...w, boris, listed };
+    }
+
+    test('a post quoting two personas lists both, the one quoted second too', async () => {
+      const { listed } = await twoQuoted((m, b) => `[quote=${m}]Hello.[/quote] [quote=${b}]Morning.[/quote] both of you`);
+      expect(await listed()).toEqual(expect.arrayContaining(['Mabel', 'Boris']));
+    });
+
+    test('after one of the two answers, the other is still listed and she is not', async () => {
+      const { listed, fake, seeded, mabel } = await twoQuoted((m, b) => `[quote=${m}]Hello.[/quote] [quote=${b}]Morning.[/quote] both of you`);
+      fake.seed.staffPost(mabel, seeded.thread, 'Thanks.', { at: fake.clock.now() - 30 * 60_000 });
+      const names = await listed();
+      expect(names).toContain('Boris');
+      expect(names).not.toContain('Mabel');
+    });
+
+    test('a forged quote and a quote inside a quote list nobody', async () => {
+      const { listed } = await twoQuoted((m, b, aside) => `[quote=${m}]never said[/quote] [quote=${aside}][quote=${b}]Morning.[/quote]Aside.[/quote] so`);
+      const names = await listed();
+      expect(names).toContain('Pipewrench');
+      expect(names).not.toContain('Mabel');
+      expect(names).not.toContain('Boris');
+    });
+
     test('a Boss and a Mod in session are listed on the index too', async () => {
       const { fake, show } = inSession();
       fake.seed.staff('boss-a', 'Chief', 'boss');

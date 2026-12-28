@@ -136,7 +136,8 @@ begin
   -- (a replica's insert carries the seq and id that the source instance gave)
   insert into acts (character, kind, thread, payload, seq) values (a, 'post', t, jsonb_build_object('body', format('[quote=%s]Restored words.[/quote]', p)), 2) returning id into w;
   perform pg_temp.expect(pg_temp.rows(w) = '', 'the trigger ran in a restore: ' || pg_temp.rows(w));
-  insert into post_quotes (act, n, quoted) values (w, 1, p);
+  -- (and a restored row its time, which no trigger sets in a restore: 0694)
+  insert into post_quotes (act, n, quoted, at) select w, 1, p, x.created_at from acts x where x.id = w;
   perform pg_temp.expect(pg_temp.rows(w) = '1:' || p, 'a restored row did not go in');
   begin
     update post_quotes set n = 2 where act = w;

@@ -26,7 +26,7 @@
  * replica skipped would have scheduled it (supabase/migrations/0004_schedule.sql), and so is the
  * view count's (0018_reading.sql). Last of the checks, with the role back to origin: play_post, post_kinds and landed, which triggers
  * keep and a replica skipped (supabase/migrations/0408_play_post.sql, 0409_post_kinds.sql, 0685_landed.sql), are held to the Acts by
- * play_post_drift() and landed_drift(), and a row either names refuses the import; post_quotes (0689_post_quotes.sql) is held to post_quotes_of the same way. Each character's owner, whose agreement with
+ * play_post_drift() and landed_drift(), and a row either names refuses the import; post_quotes (0689_post_quotes.sql) is held to post_quotes_of the same way, and its `at` to its Act's time, as pool_answered.staff is to its turn's (0694_quotes_wait.sql). Each character's owner, whose agreement with
  * character_owners a replica does not check either (0514_character_owners.sql), is held to its latest row's, its first row is there, it has at most one open stay, and pound_stays_open (0555_pound_reads.sql) holds exactly the open ones. Any failure rolls all of it back.
  */
 import fs from 'node:fs';
@@ -49,7 +49,10 @@ function check(db, manifest) {
     if (!Number.isSafeInteger(t.rows) || t.rows < 0) throw new Error(`the manifest's row count for ${t.name} is not a count`);
     const mine = here.get(t.name);
     if (!mine) throw new Error(`the export has ${t.name}, which this database does not: apply the migrations the export was made with`);
-    if (JSON.stringify(mine.columns) !== JSON.stringify(t.columns)) throw new Error(`${t.name}'s columns differ from the export's: apply the migrations the export was made with`);
+    if (JSON.stringify(mine.columns) !== JSON.stringify(t.columns)) {
+      const differ = [...mine.columns, ...t.columns].map(([c]) => c).filter((c) => JSON.stringify(mine.columns.find(([m]) => m === c)) !== JSON.stringify(t.columns.find(([x]) => x === c)));
+      throw new Error(`${t.name}'s columns differ from the export's (${[...new Set(differ)].join(', ')}): apply the migrations the export was made with`);
+    }
   }
   for (const name of here.keys()) {
     if (!theirs.has(name)) throw new Error(`this database has ${name}, which the export does not: the export is from other migrations or another Auth`);
@@ -184,6 +187,11 @@ async function load(db, dir, manifest) {
     )
     select count(*), string_agg(act::text, '; ') into n, named from differs;
     if n > 0 then raise exception 'post_quotes differs from what these posts quote: %: the export was edited after it was made, or the source never listed them (there, run write_post_quotes on each and export again)', named; end if;
+    -- Nor does a replica's write fire the triggers that set post_quotes.at and pool_answered.staff (0694), so each is held to what it is set from.
+    select count(*), string_agg(act::text, '; ') into n, named from (select distinct k.act from public.post_quotes k join public.acts a on a.id = k.act where k.at is distinct from a.created_at order by 1 limit 5) d;
+    if n > 0 then raise exception 'post_quotes.at is not the time of its Act: %: the export was edited after it was made', named; end if;
+    select count(*), string_agg(reply::text, '; ') into n, named from (select p.reply from public.pool_answered p join public.pool_turns t on t.id = p.turn where p.staff is distinct from t.staff order by 1 limit 5) d;
+    if n > 0 then raise exception 'pool_answered.staff is not its turn''s: %: the export was edited after it was made', named; end if;
   end $$;
   select schedule_settlement() where exists (select 1 from settings where key = 'settlementCron');
   select schedule_view_counts() where exists (select 1 from settings where key = 'viewCountCron');

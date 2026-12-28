@@ -159,6 +159,13 @@ PR: 4, after 2
 - A given-up attempt counts for the persona whose attempt it was: `pool_attempts.staff`.
 - `write_staff_turn` refuses a reply this persona answered already.
 
+*Added 2026-12-28, in the build (the coordinating session's rulings on two gaps):*
+
+- `post_quotes` gains `at`, the quoting Act's own `created_at`, and the index `(quoted, at, act)`. Without the time, each read fetched every quote a persona's post ever had to see its date, where the read by target it
+  replaces stopped at the wait's 48 hours. A trigger sets it from the Act on every insert, so every writer goes on naming `(act, n, quoted)`.
+- `pool_answered.staff` is set by a trigger from the row's own turn. A `write_staff_turn` already running as the migration commits names no staff, and its paid answer would be lost without one.
+- The three waiting reads answer a row for each of the persona's posts a reply quotes, so that the presence box can stop at the first; `pool_waiting` lists a reply once, and `write_staff_turn` and `record_turn_attempt` count replies.
+
 The builder's own tests also cover the plan of the waiting read on an instance with many quotes of one persona's post, and a turn of each of two personas for one reply at once.
 
 Boundary: supabase/migrations/0694_quotes_wait.sql, supabase/tests/setup/fixtures.sql

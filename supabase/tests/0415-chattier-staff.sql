@@ -1,6 +1,6 @@
 -- Chattier staff, the database (supabase/migrations/0415_chattier_staff.sql; docs/plans/2026-11-22-chattier-staff-plan.md, Task 4; the design's sections 2, 3, 4 and 7).
 -- The six tables are append-only and no client's; the day's sessions are written once and read open at [start, end); a persona's waiting replies are a player's public replies to its posts, not a staff
--- character's, not older than `since`, not answered, not in a locked-out thread, read through the target index (an explain on a seeded large table); a turn is one transaction (the post, the turn, the answers) and refuses,
+-- character's, not older than `since`, not answered, not in a locked-out thread, read through the quotes of them (an explain on a seeded large table); a turn is one transaction (the post, the turn, the answers) and refuses,
 -- writing nothing, a closed session, another persona's, a quote outside the answers and an answered reply; the conversation and the record are bounded; presence lists a persona in session on its threads and in the
 -- index and not once the session ends; and no function this migration creates reads an account, a reactor's account, an owner or a class (a check over `pg_proc.prosrc`, driven red on a planted function).
 
@@ -571,10 +571,10 @@ begin
   perform tests.unbecome();
 end $$;
 
--- ---- pool_waiting reads through the persona's own posts and the target index, never a scan of the window's posts ----
+-- ---- pool_waiting reads through the persona's own posts and the quotes of them, never a scan of the window's posts ----
 -- A busy instance in miniature: 40000 posts by 400 players in 80 threads, a persona with 300 posts of its own and 20 replies to the newest of them. The plan is that of `pool_waiting_rows`, which pool_waiting and
--- presence read; it must probe the target index once for each post of the persona (`Index Cond: (target_act_id = p.id)`, an index or a bitmap scan inside a nested loop), not read the window's posts (a scan) or every reply there is (a merge by the index).
--- The bulk rows are written with triggers off (a restore does it); the counters they would keep are not what is read.
+-- presence read; it must probe post_quotes by the quoted post once for each post of the persona (0694: an index condition on `quoted`, by either index of a list this short; 0694-quotes-wait.sql holds the wait's bound), not read the window's posts (a scan) or every reply there is (a merge).
+-- The bulk rows are written with triggers off (a restore does it), so their post_quotes rows are written by hand; the counters they would keep are not what is read.
 do $$
 declare
   boss uuid := (select id from characters where staff = 'cs-boss');
@@ -596,22 +596,24 @@ begin
   select (select id from characters where staff = 'cs-mod'), 'post', (select thread from acts where id = capped), '{"body": "A colleague."}', capped, 300000 + i, now() - interval '1 minute' from generate_series(1, 210) i;
   insert into acts (character, kind, thread, payload, target_act_id, seq, created_at)
   select chars[i], 'post', (select thread from acts where id = capped), '{"body": "An older player reply."}', capped, 400000 + i, now() - interval '1 hour' from generate_series(1, 3) i;
+  insert into post_quotes (act, n, quoted, at) select x.id, 1, x.target_act_id, x.created_at from acts x where x.thread = any (th) and x.target_act_id is not null;
   set local session_replication_role = origin;
   analyze acts;
+  analyze post_quotes;
   analyze characters;
   plan := '';
   for ln in execute format('explain select * from pool_waiting_rows(array[%L], now() - interval ''2 days'')', 'cs-boss') loop plan := plan || E'\n' || ln."QUERY PLAN"; end loop;
-  if plan not like '%acts_target%' or plan !~ 'Index Cond: \(+target_act_id = p\.id\)' then raise exception 'the waiting replies are not probed by the target index, once for each post of the persona: %', plan; end if;
+  if plan !~ 'post_quotes_quoted_(at|act_key)' or plan !~ 'Index Cond: \(+quoted = [^)]*\.id' then raise exception 'the waiting replies are not probed by the quoted post, once for each post of the persona: %', plan; end if;
   if plan ~ 'Seq Scan on acts\M' or plan ~ 'Merge Join' then raise exception 'the waiting replies scan or merge the posts: %', plan; end if;
-  -- A thread's presence read starts from the persona's own posts in that thread and probes the target index from them; a board's, from its posts in that board's threads. Neither reads other places.
+  -- A thread's presence read starts from the persona's own posts in that thread and probes their quotes; a board's, from its posts in that board's threads. Neither reads other places.
   plan := '';
   for ln in execute format('explain select * from pool_waiting_in_thread(%L, array[%L], now() - interval ''2 days'')', th[1], 'cs-boss') loop plan := plan || E'\n' || ln."QUERY PLAN"; end loop;
-  if plan !~ format('Index Cond:[^\n]*thread = ''%s''', th[1]) or plan !~ 'target_act_id = p.id' or plan ~ 'Seq Scan on acts p\M' or plan ~ 'acts_created' or plan ~ 'Merge Join' then
+  if plan !~ format('Index Cond:[^\n]*thread = ''%s''', th[1]) or plan !~ 'quoted = [^)]*\.id' or plan ~ 'Seq Scan on acts p\M' or plan ~ 'acts_created' or plan ~ 'Merge Join' then
     raise exception 'a thread''s presence read does not probe that thread alone: %', plan;
   end if;
   plan := '';
   for ln in execute format('explain select * from pool_waiting_in_board(%L, array[%L], now() - interval ''2 days'')', (select board from threads where id = th[1]), 'cs-boss') loop plan := plan || E'\n' || ln."QUERY PLAN"; end loop;
-  if plan !~ 'target_act_id = p.id' or plan ~ 'Seq Scan on acts p\M' or plan ~ 'acts_created' or plan ~ 'Merge Join' then
+  if plan !~ 'quoted = [^)]*\.id' or plan ~ 'Seq Scan on acts p\M' or plan ~ 'acts_created' or plan ~ 'Merge Join' then
     raise exception 'a board''s presence read does not probe its own posts: %', plan;
   end if;
   select count(*) into hits from pool_waiting_rows(array['cs-boss'], now() - interval '2 days') w where w.thread = any (th);

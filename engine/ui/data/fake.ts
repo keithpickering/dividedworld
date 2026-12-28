@@ -4991,22 +4991,26 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return open.length === 0 ? null : Math.min(...open.map((x) => x.startsAt));
   };
   /**
-   * Whether a player's reply to a persona's post waits in a thread or a board (pool_waiting_in_thread, pool_waiting_in_board, 0415): a public post by a non-staff character, aimed at the
-   * persona's own public post (one of the last `priorityDays`, 28), younger than `pool.turns.waitHours` (48, the SQL's default: the fake holds no pool setting), answered by no turn, in a thread
-   * the persona is not locked out of. The fake keeps no `pool_answered` rows, so a turn is the persona's own later post in the thread: it answers every reply that came before it.
+   * Whether a player's reply to a persona waits in a thread or a board (pool_waiting_in_thread, pool_waiting_in_board, 0694): a public post by a non-staff character that quotes (post_quotes_of) a public post of the
+   * persona's (one of the last `priorityDays`, 28) in the same thread, younger than `pool.turns.waitHours` (48, the SQL's default: the fake holds no pool setting), in a thread the persona is not locked out of, and
+   * not answered by it. The fake keeps no `pool_answered` rows, so a persona's turn is its own later post in the thread: it answers every reply that came before it, for that persona alone, as the server's (reply,
+   * staff) rows do.
    */
   const replyWaiting = (c: CharRec, where: { thread: Id } | { board: Id }): boolean => {
     const at = now();
     const wait = 48 * 3_600_000;
     const inPlace = (a: ActRec) => ('thread' in where ? a.thread === where.thread : threads.get(a.thread)?.board === where.board);
-    const mine = [...acts.values()].filter((a) => a.kind === 'post' && a.character === c.id && inPlace(a));
-    return mine.some((p) => p.at >= at - wait - 28 * 86_400_000 && !liveVeils(p.id, 'author').length
-      && [...acts.values()].some((r) => {
-        if (r.kind !== 'post' || r.target !== p.id || r.at < at - wait || r.character === null) return false;
-        const who = characters.get(r.character);
-        return who !== undefined && !who.staff && liveVeils(r.id, 'author').length === 0
-          && !mine.some((t) => t.thread === r.thread && t.at >= r.at && t.id !== r.id) && lockedOutUntil(c.id, r.thread) === null;
-      }));
+    const posted = [...acts.values()].filter((a) => a.kind === 'post' && a.character === c.id && inPlace(a));
+    const mine = new Map(posted.filter((p) => p.at >= at - wait - 28 * 86_400_000 && !liveVeils(p.id, 'author').length).map((p) => [p.id, p.thread]));
+    const threadsOfMine = new Set(mine.values());
+    return [...acts.values()].some((r) => {
+      /* The cheap conditions first: only a reply that passes them has its words parsed. */
+      if (r.kind !== 'post' || r.at < at - wait || r.character === null || !threadsOfMine.has(r.thread)) return false;
+      const who = characters.get(r.character);
+      if (who === undefined || who.staff || liveVeils(r.id, 'author').length > 0 || lockedOutUntil(c.id, r.thread) !== null) return false;
+      if (posted.some((t) => t.thread === r.thread && t.at >= r.at && t.id !== r.id)) return false;
+      return quotedAndAnswered(r).quoted.some((id) => mine.get(id) === r.thread);
+    });
   };
   /** A place's presence box (presence_box, 0093): the characters present within the window, longest there first. It marks no one present. */
   function presenceAt(where: PresencePlace): Presence {

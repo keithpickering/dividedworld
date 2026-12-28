@@ -202,6 +202,10 @@ test('cards land on a spun thread\'s opening post and on the spun thread, settle
     do $$ declare d interval; begin
       select '${at(1)}'::timestamptz - min(created_at) into d from acts where thread in ('${S}', '${originThread}');
       update acts set created_at = created_at + d, payload = case when payload ? 'ends' then jsonb_set(payload, '{ends}', to_jsonb(to_char(((payload ->> 'ends')::timestamptz + d) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))) else payload end where thread in ('${S}', '${originThread}');
+      -- post_quotes (0694) keeps each quoting Act's time too; it is append-only as acts is, so its trigger is off beside acts'.
+      alter table post_quotes disable trigger post_quotes_no_update;
+      update post_quotes q set at = x.created_at from acts x where x.id = q.act and x.thread in ('${S}', '${originThread}');
+      alter table post_quotes enable always trigger post_quotes_no_update;
       update reactions set created_at = created_at + d where act in (${mine});
       update threads set created_at = created_at + d where id in ('${S}', '${originThread}');
       -- Replica mode skipped play_post's triggers too, so each play's kept row still holds the unmoved time (play_post_drift names it, and the import's drift check refuses). This is the one writer that moves an Act's time; the rows follow it.

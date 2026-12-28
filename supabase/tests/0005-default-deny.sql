@@ -401,7 +401,7 @@ begin
   if not exists (select 1 from pg_class c where c.relname = 'post_quotes' and c.relnamespace = 'public'::regnamespace and c.relrowsecurity) then raise exception 'post_quotes has no row-level security'; end if;
   foreach who in array array['anon', 'authenticated', 'service_role'] loop
     if has_table_privilege(who, 'post_quotes', 'select,insert,update,delete,truncate') then raise exception '% can reach post_quotes', who; end if;
-    foreach f in array array['post_quotes_of(text,uuid,uuid[],boolean)', 'write_post_quotes(acts)', 'acts_post_quotes()', 'post_quotes_append_only()'] loop
+    foreach f in array array['post_quotes_of(text,uuid,uuid[],boolean)', 'write_post_quotes(acts)', 'acts_post_quotes()', 'post_quotes_append_only()', 'post_quotes_at()', 'pool_answered_staff()'] loop
       if has_function_privilege(who, f, 'execute') then raise exception '% can execute %', who, f; end if;
     end loop;
   end loop;
