@@ -3220,9 +3220,13 @@ export interface ReportsPage {
   readonly addressSet: boolean;
 }
 
+/** What a run of the log check found and mended, and when: counts alone. */
+export interface JobFind { readonly at: string; readonly found: number; readonly mended: number }
 /** One job on the Jobs page (`admin_jobs`): its `job_status` columns and pg_cron's last run of it, null where the newest 20,000 runs of all jobs hold none of it. */
 export interface AdminJob extends JobRow {
   readonly lastRun: { readonly status: string; readonly message: string | null; readonly at: string } | null;
+  /** The last run that found entries to mend, for the job that mends (kayfabb-log-check): how many it found and how many it mended. Null when none has, and for every other job. */
+  readonly lastFind: JobFind | null;
 }
 /** The Jobs page's read (`admin_jobs`); null for a caller who is not an admin. */
 export interface AdminJobs {

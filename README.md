@@ -308,7 +308,7 @@ a module is not found, stop there and file what it printed.
    `kayfabb_jobs_key` with the `kayfabb_jobs` secret key, which the jobs send in `apikey`. The Vault screen keeps the
    key out of the SQL editor's history. The next scheduled minute after both exist runs.
 3. **Check the schedules.** The admin **Jobs** page (`/admin/jobs`, from the strip's Jobs button or the Admin tab) reads
-   all thirteen jobs, each running or stopped since a time: `kayfabb-chatter`, `kayfabb-conceal`, `kayfabb-mail`,
+   all fourteen jobs, each running or stopped since a time: `kayfabb-chatter`, `kayfabb-conceal`, `kayfabb-log-check`, `kayfabb-mail`,
    `kayfabb-meet`, `kayfabb-outbox`, `kayfabb-requests`, `kayfabb-search-rebuild`, `kayfabb-settle`, `kayfabb-staff`, `kayfabb-system-tick`, `kayfabb-trade-expiry`,
    `kayfabb-view-counts` and `kayfabb-write`. The seed's settings schedule them, so every one should read running within
    its grace after the seed, and the two Vault entries of step 2 are what let the Edge Function jobs call out. The same
@@ -323,6 +323,9 @@ a module is not found, stop there and file what it printed.
    `select * from cron.job_run_details order by runid desc limit 10;` shows pg_cron's own record of what it
    started. The engine keeps a week of its own jobs' runs, and each job's latest: `kayfabb-trade-expiry` clears older
    ones a few pages at a time. If it cannot, the database's log has a warning that starts `prune_job_history`.
+   `kayfabb-log-check` runs at 09:13 UTC each day. It holds `landed`, the kept list players' logs are read from, to the
+   Acts a part at a time, and mends what differs; its row on the Jobs page says when it last mended something and how many
+   entries. `select * from landed_drift();` checks the whole list at once, and reads every Act to do it.
 
 ### 7. Netlify: the site
 
@@ -462,11 +465,11 @@ and step 5 releases the site while it still points at the test project.
       ```
 
    3. Do step 6 of the first deploy against the new project: seed it, add its two Vault secrets, and check the
-      schedules. Season 1 opens at the seed. The Jobs page should list all thirteen jobs, `kayfabb-meet` at `0 11 * * *` and
+      schedules. Season 1 opens at the seed. The Jobs page should list all fourteen jobs, `kayfabb-meet` at `0 11 * * *` and
       `kayfabb-settle` at `0 10 * * *` among them. The seed's schedule calls begin each job's row, so the check prints
       "stopped, since <seed time>" (never "never run") for any job whose due time has passed its grace without a good
-      run. The hourly **Job health** workflow, now reading the new project, goes red then. The five SQL jobs
-      (`system-tick`, `search-rebuild`, `view-counts`, `trade-expiry`, `requests`) need no Vault entries. `chatter`, `meet`,
+      run. The hourly **Job health** workflow, now reading the new project, goes red then. The six SQL jobs
+      (`system-tick`, `search-rebuild`, `view-counts`, `trade-expiry`, `requests`, `log-check`) need no Vault entries. `chatter`, `meet`,
       `settle` and `staff` stay red until both exist. `outbox`, `write`, `mail` and `conceal` call out only when something
       waits, so they read running until then, and their green says nothing about the Vault.
       Dispatch it once and read it green before counting the relaunch done.
