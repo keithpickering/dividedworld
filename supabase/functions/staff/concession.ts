@@ -156,7 +156,7 @@ export async function runConcessions(db: Db, models: Models, instance: Instance,
     budget.take();
     callsMade = 1;
     const made = await callConcession(models, settings, persona, {
-      persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: mod.standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, ...mod.read, rules,
+      persona, office: 'mod', offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: mod.pronouns, order: mod.standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, ...mod.read, rules,
       allowance: mod.standing.allowance, beat: mod.standing.beat, ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, names: (id) => mod.names[id] ?? 'a character',
       board: { name: v.board_name, premise: v.board_premise ?? '' }, thread: v.thread, title: heard.title, read: heard.read,
       charges: v.charges.map((c) => ({ rule: c.rule ?? 'a breach of the rules', band: c.band, cause: c.cause })),

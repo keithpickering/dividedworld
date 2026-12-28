@@ -1230,3 +1230,13 @@ test('an appeal, and a filing, report or patrol with no move to spend, are the s
   assert.deepEqual(reportPrompt(report({ ...spent, persona: voiced })), reportPrompt(report(spent)), 'a report');
   assert.deepEqual(patrolPrompt(patrol({ ...spent, persona: voiced })), patrolPrompt(patrol(spent)), 'a patrol');
 });
+
+const NEVER = 'The never-amplify list. Leave these subjects alone, in play and out of it:';
+
+test('every Mod prompt holds the never-amplify list at the end of the persona part, once, and none when none is given', () => {
+  const realWorld = ['turnip elections', 'anybody\'s dentist'];
+  const system = modPrompt({ ...base, realWorld });
+  assert.ok(system.startsWith(personaPrompt({ offices: testSystem.offices, realWorld }, persona, 'mod')));
+  for (const needle of [NEVER, ...realWorld]) assert.equal(system.split(needle).length - 1, 1, needle);
+  assert.ok(!modPrompt(base).includes(NEVER));
+});

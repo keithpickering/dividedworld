@@ -1499,3 +1499,13 @@ test('a tagged persona is told a post tagged it', () => {
   const system = chatterPrompt({ ...base, trigger: 'mentioned' }).system;
   assert.ok(system.includes('Why you are posting: a post tagged you.'), system);
 });
+
+const NEVER = 'The never-amplify list. Leave these subjects alone, in play and out of it:';
+
+test('a pool post\'s prompt holds the never-amplify list at the end of the persona part, once, and none when none is given', () => {
+  const realWorld = ['turnip elections', 'anybody\'s dentist'];
+  const { system } = chatterPrompt({ ...base, realWorld });
+  assert.ok(system.includes(personaPrompt({ offices: testSystem.offices, realWorld }, persona, 'boss')));
+  for (const needle of [NEVER, ...realWorld]) assert.equal(system.split(needle).length - 1, 1, needle);
+  assert.ok(!chatterPrompt(base).system.includes(NEVER));
+});

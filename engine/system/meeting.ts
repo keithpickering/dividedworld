@@ -20,8 +20,8 @@
  *
  * `successor` and `inherited` are the handover's (Task 12b) and are repaired here and carried in the result; the database acts
  * on them (apply_meeting, 0051): a successor is queued as a structural move, and each inherited move is kept or ended. A
- * successor named before the meltdown's last week is dropped and recorded; an inheritance answer naming a move the meeting was
- * not shown is too. `inheritedText` is what the Boss is shown to answer them.
+ * successor named before the meltdown's last week is dropped and recorded, as is one that names nobody; one named with no reason stands with `NO_REASON`, recorded;
+ * an inheritance answer naming a move the meeting was not shown is dropped and recorded. `inheritedText` is what the Boss is shown to answer them.
  *
  * Pure: nothing here reads a clock or a database; the caller passes `now`.
  */
@@ -62,7 +62,7 @@ export const INHERITED_MOST = 20;
 export const WHY_MOST = 200;
 /** Characters of a bundle's name: queued_moves.bundle_name. */
 export const BUNDLE_NAME_MOST = 120;
-/** A reason the Boss left out of a bundle's part: queued_moves.why is never empty. */
+/** A reason the Boss left out of a bundle's part, or of its successor: queued_moves.why is never empty. */
 export const NO_REASON = 'No reason given.';
 /** Characters of a Mod's order, one line in the Boss's voice: queued by `apply_meeting` into staff_orders.order_line. */
 export const ORDER_MOST = 200;
@@ -262,8 +262,9 @@ function fieldRules(asked: boolean): Record<string, Rule> {
       ...(asked ? {} : { optional: true as const }),
       of: { type: 'object', fields: { move_act: { type: 'string', maxLength: 64 }, decision: { type: 'enum', values: ['keep', 'end'] } } },
     },
-    // Optional in both: a blank successor has no convention (its `why` must be non-empty), so no successor is said by leaving it out.
-    successor: { type: 'object', optional: true, fields: { boss: { type: 'string', maxLength: 80 }, why: { type: 'string', maxLength: WHY_MOST, minLength: 1 } } },
+    // Optional in both forms, so no successor is said by leaving it out. Asked, it holds both fields; in the rule each is optional and `why` has no least length, so a blank or a missing one
+    // never costs the part it came in: `repairAnswer` settles it.
+    successor: { type: 'object', optional: true, fields: { boss: opt({ type: 'string', maxLength: 80 }, !asked), why: opt({ type: 'string', maxLength: WHY_MOST }, !asked) } },
     // Where the Boss's own bundle lands, named with the staff (the move places design): optional in both forms, so a Boss with no bundle says nothing, and `repairAnswer` keeps a shown thread and records any other.
     bundle_place: { type: 'string', maxLength: 64, optional: true },
     // One order for each Mod on staff (Mod Bots design, section 2). Optional: an answer that leaves a Mod out leaves its beat and order as they were
@@ -1897,16 +1898,21 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     inherited.push({ move_act: act, decision: e['decision'] as 'keep' | 'end' });
   });
 
-  // A successor: only in the meltdown's last week, one of the database's candidates, which leave out the outgoing one.
+  // A successor: only in the meltdown's last week, one of the database's candidates, which leave out the outgoing one. A blank boss or why is one left out, empty or only spaces:
+  // a blank boss names nobody and is dropped; a candidate with a blank why is named with NO_REASON.
   let successor: RepairedAnswer['successor'] = null;
   if (a['successor'] !== undefined) {
-    const given = a['successor'] as { boss: string; why: string };
+    const given = a['successor'] as { boss?: string; why?: string };
     if (!c.successorAllowed) drop('successor', 'inMeltdownLastWeek');
+    else if (given.boss === undefined || given.boss.trim() === '') drop('successor.boss', 'named');
     else if (!c.successors.has(given.boss)) drop('successor.boss', 'rosterBoss');
     else if (c.nomination && given.boss === c.nomination.boss) drop('successor.boss', 'newNominee');
     else if (given.boss === c.boss) drop('successor.boss', 'notTheOutgoingBoss');
     else if (c.seasonEndsAt !== undefined && c.now + s.structuralHoldHours * HOUR >= c.seasonEndsAt) drop('successor', 'landsBeforeSeasonEnd');
-    else successor = given;
+    else if (given.why === undefined || given.why.trim() === '') {
+      successor = { boss: given.boss, why: NO_REASON };
+      trims.push({ path: 'successor.why', predicate: 'reasonGiven', before: 0, after: NO_REASON.length });
+    } else successor = { boss: given.boss, why: given.why };
   }
 
   // The farewell and the handoff: only from a meeting that was told to write them. One from any other is dropped and recorded; a blank one is none; the farewell is trimmed to postMaxLength (the

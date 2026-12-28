@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ANNOUNCING_MOST, announcingText, personaPrompt } from './prompt.ts';
+import { ANNOUNCING_MOST, announcingText, neverAmplify, personaPrompt } from './prompt.ts';
 import { POSTING_OFFICES } from './pool.ts';
 
 const offices = {
@@ -34,4 +34,13 @@ test('an announcing voice is trimmed into the engine\'s frame, and its most is 1
   assert.equal(ANNOUNCING_MOST, 1000);
   assert.deepEqual(announcingText({ announcing: ' \n Shout it. \t' }), announcingText({ announcing: 'Shout it.' }));
   assert.ok(announcingText({ announcing: 'Shout it.' })[0]!.startsWith('Announcing your own acts. Shout it. This is only for words about'));
+});
+
+const NEVER = 'The never-amplify list. Leave these subjects alone, in play and out of it:';
+
+test('the never-amplify list is one paragraph, an entry to a line, or none, and the persona\'s prompt ends with it', () => {
+  assert.deepEqual(neverAmplify(['turnips', 'dentists']), [`${NEVER}\n- turnips\n- dentists`]);
+  assert.deepEqual(neverAmplify([]), []);
+  assert.deepEqual(neverAmplify(undefined), []);
+  assert.equal(personaPrompt({ offices, realWorld: ['turnips'] }, { selfPrompt: 'x' }, 'mod'), `Mod premise.\n\nx\n\nMod rules.\n\n${NEVER}\n- turnips`);
 });

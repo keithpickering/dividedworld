@@ -9,6 +9,7 @@ import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent } from '../_sh
 import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { outcomePostMost } from '../../../engine/system/judgment.ts';
 import { OLD_VOICE_POST_TOKENS, RUN_BUDGET_MS } from './core.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance, Persona } from '../../../engine/rules/types.ts';
 
@@ -256,4 +257,11 @@ test('a call the model layer did not send leaves the talk-down pending: nothing 
   const out = await run(d, fakeModels(() => new NotSent()));
   assert.deepEqual(out.concessions, [{ visit: V1, staff: MON, status: 'left', why: 'the run\'s time was spent', trims: [], calls: 0 }]);
   assert.deepEqual([d.count('post_visit_concession'), d.records.length], [0, 0]);
+});
+
+test('never-amplify, the concession: the persona asked is told the never-amplify list', async () => {
+  const d = fakeDb();
+  const m = fakeModels();
+  await run(d, m, realStaff({ [MON]: 'coolguy' }));
+  assertNeverAmplify(m.chats);
 });

@@ -494,6 +494,7 @@ export interface RecapInput extends SeeOptions {
   readonly persona: Pick<Persona, 'selfPrompt' | 'officeLines' | 'takesTheCrowd' | 'takesACard'>;
   readonly office: PostingOffice;
   readonly offices: SystemContent['offices'];
+  readonly realWorld?: SystemContent['realWorld'];
   readonly pronouns: PronounSet;
   readonly career: Career;
   readonly record: DayRecord;
@@ -533,7 +534,7 @@ export function recapPrompt(i: RecapInput): { readonly system: string; readonly 
   const career = careerText(i.career);
   const l = i.limits;
   const system = [
-    personaPrompt({ offices: i.offices }, i.persona, i.office),
+    personaPrompt({ offices: i.offices, realWorld: i.realWorld }, i.persona, i.office),
     selfPronounLine(i.pronouns),
     career.length ? ['Your career, as plain facts (newest first):', ...career.map((c) => `- ${c}`)].join('\n') : 'You have held no office before.',
     `How you take the crowd: ${i.persona.takesTheCrowd}`,

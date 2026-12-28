@@ -7,6 +7,7 @@ import { placeholderWorld } from '../../../instances/divided-world/system/fixtur
 import { AnswerRejected, LedgerWriteFailed, NotSent, PromptTooLong, SchemaRefused } from '../_shared/models/index.ts';
 import { TransportFailure } from '../_shared/models/transport.ts';
 import { phaseAt } from '../../../engine/system/phases.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 import type { DayRecord } from '../../../engine/system/recap.ts';
@@ -502,4 +503,11 @@ test('what the Boss did alone makes the day more than quiet: a persona that did 
   assert.equal(out[0]!.weight === 'quiet', false, JSON.stringify(out));
   assert.equal(m.chats.length, 1);
   assert.match(m.chats[0]!.messages[0]!.content, /took Food off your beat/);
+});
+
+test('never-amplify, the recap: the persona asked is told the never-amplify list', async () => {
+  const d = fakeDb({ records: { [MOD!]: busy() } });
+  const m = fakeModels(() => written());
+  await runRecaps(d.db, m.models, realStaff(), args({ offices: { [MOD!]: 'mod' } }), []);
+  assertNeverAmplify(m.chats);
 });

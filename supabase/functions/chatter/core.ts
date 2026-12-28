@@ -829,7 +829,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
         raw = { words: out.value };
       } else {
         const frame = chatterPrompt({
-          premise: ruling ? STAFF_TURN_PREMISE : TURN_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title: pooled.title, read,
+          premise: ruling ? STAFF_TURN_PREMISE : TURN_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title: pooled.title, read,
           trigger: 'answered', record: extra.record, points: extra.points, now,
           // A turn offers no card: the ceiling counts characters and nothing else.
           offeredCards: [], startThread: false, limits, names: namesOf(faces, instanceSet), ...(persona.length ? { length: persona.length } : {}), ...(ruling ? { ruling: ruling.words } : {}),
@@ -985,7 +985,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
         raw = { words: out.value };
       } else {
         const frame = chatterPrompt({
-          premise: POOL_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title, read,
+          premise: POOL_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title, read,
           record: extra?.record ?? null, points, now,
           trigger: p.trigger, reaimed: p.reaimed, subject: p.subject && faces[p.subject] ? p.subject : null, offeredCards: offered, startThread: startsThread, spinning: spins, limits, names: namesOf(faces, instanceSet), ...(persona.length ? { length: persona.length } : {}),
         });
@@ -1217,7 +1217,7 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
     const limits = line === null ? limitsOf(settings) : { ...limitsOf(settings), postMaxLength: room };
     const office = (context.offices[pitch.staff] ?? 'member') as PostingOffice;
     const frame = chatterPrompt({
-      premise: POOL_PREMISE, persona, callerKey: persona.key, office: isPosting(office) ? office : 'member', offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds,
+      premise: POOL_PREMISE, persona, callerKey: persona.key, office: isPosting(office) ? office : 'member', offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds,
       takesACard: persona.takesACard, see: seeOf(tuned, now), title: null, read: null, record: null, points, now, trigger: 'named', subject: null, offeredCards: [], startThread: true, limits,
       names: namesOf(faces, instanceSet), pitch: facts, ...(persona.length ? { length: persona.length } : {}),
     });

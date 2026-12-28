@@ -292,7 +292,7 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
         ...(groups ? { groups: groups.facts } : {}),
       });
       const input = (): FilingInput => ({
-        persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: standing.order, career: mod.career!, memory: mod.memory, notes: mod.notes, ...mod.read, rules, allowance: standing.allowance, beat: standing.beat,
+        persona, office: 'mod', offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: mod.pronouns, order: standing.order, career: mod.career!, memory: mod.memory, notes: mod.notes, ...mod.read, rules, allowance: standing.allowance, beat: standing.beat,
         ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, names: (id) => mod.names[id] ?? 'a character',
         ...(groups ? { conferred: groups.conferred } : {}),
         board: v.board, thread: v.thread, title: heard.title, read: heard.read, charges,

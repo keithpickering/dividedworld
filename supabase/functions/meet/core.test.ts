@@ -6,6 +6,7 @@ import { runMeeting } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
@@ -2220,4 +2221,12 @@ test('the meeting sends the Boss\'s announcing voice from its roster entry', asy
   const m = fakeModels(answer());
   await run(d.db, m.models, world, SLOT, clock, noFeeds);
   assert.ok(m.chats[0]!.system.includes('Announcing your own acts. Shout it from the roof. This is only'), m.chats[0]!.system);
+});
+
+test('never-amplify, the meeting: the persona asked is told the never-amplify list', async () => {
+  const d = fakeDb();
+  const m = fakeModels(answer());
+  const real = realStaff();
+  await run(d.db, m.models, { ...real, system: { ...real.system, feeds: [] } }, SLOT, clock, noFeeds);
+  assertNeverAmplify(m.chats.filter((c) => c.duty === 'meeting'));
 });

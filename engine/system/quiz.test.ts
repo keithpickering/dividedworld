@@ -152,3 +152,11 @@ test('a closer typed in another case or with spaces inside the body is broken to
 test('a quiz question is the same with or without an announcing', () => {
   assert.deepEqual(quizPrompt(input({ persona: { ...input().persona, announcing: 'Shout it.' } as QuizInput['persona'] })), quizPrompt(input()));
 });
+
+const NEVER = 'The never-amplify list. Leave these subjects alone, in play and out of it:';
+
+test('the quiz\'s system prompt ends with the never-amplify list, and says none when none is given', () => {
+  const { system } = quizPrompt(input({ realWorld: ['turnip elections', 'anybody\'s dentist'] }));
+  assert.ok(system.endsWith(`Answer only in the structure you are asked for.\n\n${NEVER}\n- turnip elections\n- anybody's dentist`), system);
+  assert.ok(!quizPrompt(input()).system.includes(NEVER));
+});

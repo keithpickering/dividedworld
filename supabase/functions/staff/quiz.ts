@@ -120,7 +120,7 @@ export async function runQuizzes(db: Db, models: Models, instance: Instance, slo
       else {
         const brief = persona.weakness.kind === 'quiz' ? persona.weakness.quizBrief ?? null : null;
         const frame = quizPrompt({
-          persona, brief, board: { name: v.board_name }, title: heard.title,
+          persona, realWorld: tuned.system.realWorld, brief, board: { name: v.board_name }, title: heard.title,
           author: post.pronouns === null ? post.name : taggedName(post.name, post.pronouns),
           body: post.body, lines: [...(post.originLines ?? []), ...(post.before ?? []), ...(post.after ?? [])],
           charges: v.charges.map((c) => ({ rule: c.rule ?? 'a breach of the rules', band: c.band, cause: c.cause })),

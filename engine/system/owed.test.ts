@@ -131,3 +131,13 @@ test('the announcing voice is its own paragraph after the persona\'s prompt, and
   assert.equal(owedLinePrompt(testSystem, voiced, 'boss', fixture('bossArrival')).system, `${personaPrompt(testSystem, persona, 'boss')}\n\n${announcingText(voiced)[0]}`);
   assert.ok(!owedLineCompletion({ name: 'Boss', owed: fixture('moveMet') }).prompt.includes('Say which move'));
 });
+
+const NEVER = 'The never-amplify list. Leave these subjects alone, in play and out of it:';
+
+test('owedLinePrompt holds the never-amplify list at the end of the persona part, once, and none when none is given', () => {
+  const realWorld = ['turnip elections', 'anybody\'s dentist'];
+  const { system } = owedLinePrompt({ ...testSystem, realWorld }, persona, 'boss', fixture('moveMet'));
+  assert.ok(system.includes(personaPrompt({ offices: testSystem.offices, realWorld }, persona, 'boss')));
+  for (const needle of [NEVER, ...realWorld]) assert.equal(system.split(needle).length - 1, 1, needle);
+  assert.ok(!owedLinePrompt({ offices: testSystem.offices }, persona, 'boss', fixture('moveMet')).system.includes(NEVER));
+});
