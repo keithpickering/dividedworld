@@ -1,0 +1,214 @@
+-- Everyone quoted is told (supabase/migrations/0691_quoted_told.sql; docs/plans/2026-12-28-staff-quotes-plan.md, Task 2), beside its acceptance file: what the writer learns, what goes out live, whom a quote or a reply never
+-- reaches, the places of five, who runs the new helpers, and the failure policy, under which a post is never lost to an alert.
+
+create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
+begin if ok is not true then raise exception '%', what; end if; end $$;
+create function pg_temp.mk(name text) returns uuid language sql as $$ select tests.character(tests.account(replace(lower(name), ' ', '-')), name) $$;
+create function pg_temp.owner_of(c uuid) returns uuid language sql as $$ select owner from characters where id = c $$;
+create function pg_temp.q(of_act uuid) returns text language sql as $$
+  select format('[quote=%s]%s[/quote]', a.id, a.payload ->> 'body') from acts a where a.id = of_act
+$$;
+-- The alerts of one kind about an Act: `<character>:<sub or ->`, by name.
+create function pg_temp.told(act_id uuid, of_kind text default 'quote') returns text language sql as $$
+  select coalesce(string_agg(c.name || ':' || coalesce(a.sub, '-'), ', ' order by c.name), '') from alerts a join characters c on c.id = a.character where a.act = act_id and a.kind = of_kind
+$$;
+create function pg_temp.reply(through uuid, in_thread uuid, body text, quoting uuid default null) returns jsonb language plpgsql as $$
+declare r jsonb;
+begin
+  perform tests.become(pg_temp.owner_of(through));
+  r := post(in_thread, through, body, quoting);
+  perform tests.unbecome();
+  return r;
+end $$;
+create function pg_temp.persona(key text, name text) returns uuid language sql as $$
+  insert into characters (name, staff, staff_kind, debuted_at) values (name, key, 'persona', now()) returning id
+$$;
+-- The answer without what differs by construction: the Act's id, seq and times, and its words.
+create function pg_temp.shape(projection jsonb) returns jsonb language sql as $$
+  select (projection - array['id', 'created_at', 'seq', 'target_act_id'])
+         || jsonb_build_object('payload', (projection -> 'payload') - 'body', 'current_payload', (projection -> 'current_payload') - 'body')
+$$;
+
+-- ---- The writer learns nothing, and what goes out live names only its own account's character ----
+do $$
+declare
+  t uuid := tests.thread('Qx shape');
+  w uuid := pg_temp.mk('Qx Writer');
+  c uuid[] := array[pg_temp.mk('Qx One'), pg_temp.mk('Qx Two'), pg_temp.mk('Qx Three'), pg_temp.mk('Qx Four'), pg_temp.mk('Qx Five'), pg_temp.mk('Qx Six')];
+  p uuid[] := '{}'; own uuid; staffed uuid; bot uuid; control jsonb; got jsonb; i int; body text; said uuid; five text;
+begin
+  for i in 1..6 loop p := p || tests.post(c[i], t, 'Qx words ' || i || '.'); end loop;
+  own := tests.post(w, t, 'Qx mine.');
+  bot := pg_temp.persona('qx-bot', 'Qx Bot');
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  staffed := tests.post(bot, t, 'Qx staff words.');
+  perform set_config('kayfabb.staff_writer', '', true);
+
+  control := pg_temp.shape(pg_temp.reply(w, t, pg_temp.q(p[1])));
+  got := pg_temp.shape(pg_temp.reply(w, t, pg_temp.q(own)));
+  perform pg_temp.expect(got = control, 'quoting the writer''s own post changed the answer: ' || got::text || ' vs ' || control::text);
+  got := pg_temp.shape(pg_temp.reply(w, t, pg_temp.q(staffed)));
+  perform pg_temp.expect(got = control, 'quoting a staff post changed the answer: ' || got::text);
+  five := '';
+  for i in 1..5 loop five := five || pg_temp.q(p[i]) || ' '; end loop;
+  got := pg_temp.shape(pg_temp.reply(w, t, five || pg_temp.q(p[6])));
+  perform pg_temp.expect(got = control, 'a sixth quoted changed the answer: ' || got::text);
+
+  said := (pg_temp.reply(w, t, pg_temp.q(p[1]) || pg_temp.q(own) || pg_temp.q(p[2])) ->> 'id')::uuid;
+  perform pg_temp.expect(
+    (select string_agg(b.topic || ' ' || (b.payload ->> 'character'), ',' order by b.topic) from broadcasts_due b where b.event = 'alert' and b.payload ->> 'act' = said::text)
+    = (select string_agg(x.line, ',' order by x.line) from (select 'account:' || pg_temp.owner_of(k) || ' ' || k as line from unnest(c[1:2]) k) x),
+    'the live alerts: ' || (select string_agg(b.topic || ' ' || b.payload::text, ',') from broadcasts_due b where b.payload ->> 'act' = said::text));
+  perform pg_temp.expect(not exists (select 1 from broadcasts_due b where b.event = 'alert' and b.payload ->> 'act' = said::text and b.payload::text like '%' || w::text || '%'), 'a live alert names the writer');
+end $$;
+
+-- ---- Staff posts: what tells nobody ----
+do $$
+declare
+  t uuid := tests.thread('Qx staff');
+  ann uuid := pg_temp.mk('Qx Ann'); bea uuid := pg_temp.mk('Qx Bea');
+  pa uuid := tests.post(ann, t, 'Qx Ann says.'); pa2 uuid := tests.post(ann, t, 'Qx Ann says more.'); pb uuid := tests.post(bea, t, 'Qx Bea says.');
+  made jsonb; said uuid;
+begin
+  perform pg_temp.persona('qx-judge', 'Qx Judge');
+  -- A spin's target is its origin, which it does not answer.
+  made := write_staff_spin('qx-judge', pa, 'Qx spun', 'Moved here.', '{"pool": "2041-03-01"}');
+  said := (made -> 'act' ->> 'id')::uuid;
+  perform pg_temp.expect(said is not null and pg_temp.told(said) = '', 'a staff spin told its origin''s author: ' || pg_temp.told(said));
+  -- A doctored target is dropped, and nobody is told of it.
+  made := write_staff_act('qx-judge', 'post', t, pa, jsonb_build_object('body', format('[quote=%s]never said[/quote] So.', pa), 'pool', '2041-03-01'));
+  said := (made ->> 'id')::uuid;
+  perform pg_temp.expect((select a.target_act_id is null from acts a where a.id = said) and pg_temp.told(said) = '', 'a doctored staff target: ' || pg_temp.told(said));
+  -- Two posts of one character, the target only answered and the other quoted: one alert, the quote's.
+  made := write_staff_act('qx-judge', 'post', t, pa, jsonb_build_object('body', pg_temp.q(pa2) || ' Yes.', 'pool', '2041-03-01'));
+  said := (made ->> 'id')::uuid;
+  perform pg_temp.expect(pg_temp.told(said) = 'Qx Ann:-' and (select count(*) from alerts where act = said and kind = 'quote') = 1, 'answered on one post and quoted on another: ' || pg_temp.told(said));
+  -- Quoted and tagged by a staff post: the quote alert alone.
+  made := write_staff_act('qx-judge', 'post', t, pa, jsonb_build_object('body', pg_temp.q(pb) || format(' @[Qx Bea](%s)', bea), 'pool', '2041-03-01'));
+  said := (made ->> 'id')::uuid;
+  perform pg_temp.expect(pg_temp.told(said) = 'Qx Ann:reply, Qx Bea:-' and pg_temp.told(said, 'mention') = '', 'a staff post quoting and tagging one character: ' || pg_temp.told(said) || ' / ' || pg_temp.told(said, 'mention'));
+end $$;
+
+-- ---- A player's doctored quote tells nobody by this kind, even of the post being answered ----
+do $$
+declare
+  t uuid := tests.thread('Qx doctored');
+  w uuid := pg_temp.mk('Qx Dw'); o uuid := pg_temp.mk('Qx Do');
+  po uuid := tests.post(o, t, 'Qx real words.'); said uuid;
+begin
+  said := (pg_temp.reply(w, t, format('[quote=%s]never said[/quote] So.', po), po) ->> 'id')::uuid;
+  perform pg_temp.expect(pg_temp.told(said) = '', 'a doctored quote of the target told: ' || pg_temp.told(said));
+  perform pg_temp.expect(pg_temp.told(said, 'framed') <> '' or exists (select 1 from acts a where a.id = said and a.target_act_id is null), 'fixture: the quote was not held doctored');
+end $$;
+
+-- ---- A tag left out for a quote alert still takes its place of five ----
+do $$
+declare
+  t uuid := tests.thread('Qx mentions');
+  w uuid := pg_temp.mk('Qx Mw');
+  c uuid[] := array[pg_temp.mk('Qx Ma'), pg_temp.mk('Qx Mb'), pg_temp.mk('Qx Mc'), pg_temp.mk('Qx Md'), pg_temp.mk('Qx Me'), pg_temp.mk('Qx Mf')];
+  p uuid := tests.post(c[1], t, 'Qx quotable.'); said uuid; tags text;
+begin
+  select string_agg(format('@[x](%s)', k), ' ' order by n) into tags from unnest(c) with ordinality x(k, n);
+  said := (pg_temp.reply(w, t, pg_temp.q(p) || ' ' || tags) ->> 'id')::uuid;
+  perform pg_temp.expect(pg_temp.told(said) = 'Qx Ma:-', 'the quoted: ' || pg_temp.told(said));
+  perform pg_temp.expect(pg_temp.told(said, 'mention') = 'Qx Mb:-, Qx Mc:-, Qx Md:-, Qx Me:-', 'the tags: ' || pg_temp.told(said, 'mention'));
+end $$;
+
+-- ---- A turn: duplicate answers and two replies of one character are one alert; a Boss's own line; a veiled author ----
+do $$
+declare
+  t uuid := tests.thread('Qx turns');
+  cy uuid := pg_temp.mk('Qx Cy'); di uuid := pg_temp.mk('Qx Di');
+  today date := (now() at time zone 'utc')::date;
+  opener uuid; a1 uuid; a2 uuid; sid bigint; made jsonb; said uuid; req uuid; other uuid; play uuid;
+begin
+  perform pg_temp.persona('qx-turner', 'Qx Turner');
+  opener := (write_staff_act('qx-turner', 'post', t, null, jsonb_build_object('body', 'Qx opens.')) ->> 'id')::uuid;
+  a1 := (pg_temp.reply(cy, t, 'Qx Cy one.', opener) ->> 'id')::uuid;
+  a2 := (pg_temp.reply(cy, t, 'Qx Cy two.', opener) ->> 'id')::uuid;
+  perform tests.become_service();
+  perform write_sessions(today, '[{"staff": "qx-turner", "start": 0, "end": 1440}]');
+  perform tests.unbecome();
+  sid := (select id from staff_sessions where staff = 'qx-turner' and day = today);
+  perform tests.become_service();
+  made := write_staff_turn('qx-turner', sid, t, a2, array[a1, a2, a1, a2], 'Heard.', 0);
+  perform tests.unbecome();
+  said := (made -> 'post' ->> 'id')::uuid;
+  perform pg_temp.expect((select count(*) from alerts where act = said and kind = 'quote') = 1 and pg_temp.told(said) = 'Qx Cy:reply', 'duplicate answers: ' || pg_temp.told(said));
+
+  -- A quote in a Boss's own line tells the quoted, and the asker hears a reply.
+  perform pg_temp.persona('qx-boss', 'Qx Boss');
+  req := tests.post(cy, t, 'Qx please?');
+  other := tests.post(di, t, 'Qx Di said.');
+  said := boss_request_reply('qx-boss', t, req, 'requestRefused', pg_temp.q(other) || ' No.');
+  perform pg_temp.expect(pg_temp.told(said) = 'Qx Cy:reply, Qx Di:-', 'a quote in a Boss''s own line: ' || pg_temp.told(said));
+
+  -- The author of a veiled post is told, as before.
+  insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, veil, stack) values ('qxveil', 'Qx Veil', 'salty', 'rare', 'cast', '{post}', interval '3 days', 'author', 1);
+  req := tests.post(cy, t, 'Qx who asks?');
+  play := tests.act(di, 'card', t, '{"card": "qxveil", "reach": "post"}', req);
+  insert into post_veils (play, post, veil, author, caster_account, ends_at, post_kind) values (play, req, 'author', cy, pg_temp.owner_of(di), now() + interval '1 day', 'post');
+  said := (pg_temp.reply(di, t, pg_temp.q(req), req) ->> 'id')::uuid;
+  perform pg_temp.expect((select string_agg(a.account::text, ',') from alerts a where a.act = said and a.kind = 'quote') = pg_temp.owner_of(cy)::text, 'the veiled author: ' || pg_temp.told(said));
+end $$;
+
+-- ---- No API role runs the helpers, and the one-shot quote alert is gone ----
+do $$
+declare r text; f text;
+begin
+  foreach f in array array['quote_alerts(uuid,uuid,uuid[])', 'staff_post_alerts(uuid,uuid[])'] loop
+    perform pg_temp.expect(to_regprocedure(f) is not null, 'there is no ' || f);
+    foreach r in array array['anon', 'authenticated', 'service_role'] loop
+      perform pg_temp.expect(not has_function_privilege(r, f, 'execute'), r || ' can run ' || f);
+    end loop;
+    perform pg_temp.expect(not (select prosecdef from pg_proc where oid = f::regprocedure), f || ' is security definer');
+  end loop;
+  perform pg_temp.expect(to_regprocedure('staff_quote_alert(uuid)') is null and to_regprocedure('staff_post_alerts(uuid)') is null, 'a replaced helper is still there');
+end $$;
+
+-- ---- The failure policy: an alert that cannot be written loses no post and no paid turn, and the tag is still told ----
+create or replace function write_alert(of_character uuid, kind text, sub text, about uuid, acting uuid default null) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  owner_of uuid;
+begin
+  if kind = 'quote' then raise exception 'no quote alert can be written' using errcode = 'XX000'; end if;
+  if of_character is null then return; end if;
+  select c.owner into owner_of from characters c where c.id = of_character;
+  perform write_alert_to(owner_of, of_character, kind, sub, about, acting);
+end $$;
+
+do $$
+declare
+  t uuid := tests.thread('Qx failing');
+  w uuid := pg_temp.mk('Qx Fw'); o uuid := pg_temp.mk('Qx Fo');
+  today date := (now() at time zone 'utc')::date;
+  po uuid := tests.post(o, t, 'Qx failing words.'); words text; said uuid; made jsonb; opener uuid; a1 uuid; sid bigint;
+begin
+  words := pg_temp.q(po) || format(' @[x](%s)', o);
+  said := (pg_temp.reply(w, t, words, po) ->> 'id')::uuid;
+  perform pg_temp.expect(exists (select 1 from acts where id = said) and pg_temp.told(said) = '' and pg_temp.told(said, 'mention') = 'Qx Fo:-', 'post under a failing alert: ' || pg_temp.told(said, 'mention'));
+  perform tests.become(pg_temp.owner_of(w));
+  made := start_thread('general', w, 'Qx failing start', words);
+  perform tests.unbecome();
+  perform pg_temp.expect(pg_temp.told((made -> 'act' ->> 'id')::uuid, 'mention') = 'Qx Fo:-', 'start_thread under a failing alert');
+  perform tests.become(pg_temp.owner_of(w));
+  made := spin(po, w, 'Qx failing spin', words);
+  perform tests.unbecome();
+  perform pg_temp.expect(pg_temp.told((made -> 'act' ->> 'id')::uuid, 'mention') = 'Qx Fo:-', 'spin under a failing alert');
+
+  perform pg_temp.persona('qx-fail', 'Qx Fail');
+  opener := (write_staff_act('qx-fail', 'post', t, null, jsonb_build_object('body', 'Qx opens.')) ->> 'id')::uuid;
+  a1 := (pg_temp.reply(o, t, 'Qx answer me.', opener) ->> 'id')::uuid;
+  perform tests.become_service();
+  perform write_sessions(today, '[{"staff": "qx-fail", "start": 0, "end": 1440}]');
+  perform tests.unbecome();
+  sid := (select id from staff_sessions where staff = 'qx-fail' and day = today);
+  perform tests.become_service();
+  made := write_staff_turn('qx-fail', sid, t, a1, array[a1], 'Heard.', 0);
+  perform tests.unbecome();
+  said := (made -> 'post' ->> 'id')::uuid;
+  perform pg_temp.expect(exists (select 1 from acts where id = said) and exists (select 1 from pool_turns where post_act = said)
+    and exists (select 1 from pool_answered p join pool_turns x on x.id = p.turn where p.reply = a1 and x.post_act = said), 'a paid turn was lost to a failing alert');
+end $$;
