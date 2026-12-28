@@ -625,7 +625,8 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const S = (method, params) => cdp.send(method, params, sessionId);
   await S('Page.enable'); await S('Runtime.enable');
-  await S('Emulation.setDeviceMetricsOverride', { width: css.width, height: css.height, deviceScaleFactor: scale, mobile: false, scale, dontSetVisibleSize: true });
+  const metrics = { width: css.width, height: css.height, deviceScaleFactor: scale, mobile: false, scale, dontSetVisibleSize: true };
+  await S('Emulation.setDeviceMetricsOverride', metrics);
   await S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }, { name: 'prefers-reduced-motion', value: 'no-preference' }] });
   if (Object.keys(serve).length > 0) {
     await S('Fetch.enable', { patterns: Object.keys(serve).map((urlPattern) => ({ urlPattern })) });
@@ -872,6 +873,23 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
         addEventListener('pointerdown', () => { a.style.opacity = '0'; }, { capture: true, passive: true });
         for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { a.style.opacity = '1'; }, { capture: true, passive: true });
       })()`);
+    },
+    /**
+     * The next frames show only the part of the view around (`x`, `y`), in the page's CSS px, `zoom` times its size, filling the picture; null is the whole view
+     * again. The page is drawn again at that size, so words stay sharp, and nothing on it moves: its size, its ratio, its scroll and the pointer's coordinates are
+     * as they were. A part past the view's edge stops at the edge. Returns the look as framed. Ask again on every frame of a move, and after a scroll: the
+     * place is kept from the document's top, not the view's.
+     */
+    async look(at) {
+      if (at === null) { await S('Emulation.setDeviceMetricsOverride', metrics); return null; }
+      const { zoom } = at;
+      if (!(zoom >= 1)) throw new Error(`a look's zoom is 1 or more, not ${zoom}`);
+      const width = css.width / zoom, height = css.height / zoom;
+      const x = Math.max(0, Math.min(css.width - width, at.x - width / 2)), y = Math.max(0, Math.min(css.height - height, at.y - height / 2));
+      /* The part is given in the window's px from the document's top, but the browser adds the scroll in the page's own: so the place is scaled and the scroll is not. */
+      const down = await evaluate('scrollY'), across = await evaluate('scrollX');
+      await S('Emulation.setDeviceMetricsOverride', { ...metrics, viewport: { x: x * scale + across, y: y * scale + down, width, height, scale: zoom / scale } });
+      return { x: x + width / 2, y: y + height / 2, zoom };
     },
     /* Input is delivered with a frame, so its answer comes only once the next frame is asked for: none of these waits for it. */
     async move(x, y) {
