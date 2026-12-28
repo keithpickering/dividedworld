@@ -580,6 +580,15 @@ test('the cost stays small where a long passage could stand at every word of lon
   }
 });
 
+test('an answer whose searches have read all they may still finds a copy near, and gives up on one far behind covered copies', () => {
+  const a = 'a '.repeat(10_000);
+  const spent = Array.from({ length: 120 }, (_, i) => `[quote #1]${'a '.repeat(20 + i)}\nzz[/quote]`).join('');
+  const posts = [post(1, a, a.replaceAll('a ', 'a, ')), post(2, `${'So, it goes. '.repeat(1500)}So it goes.`, 'Covered. So it goes.'), post(3, 'Alpha bravo charlie.')];
+  assert.deepEqual(written(place('[quote #2]so it goes[/quote]', posts).body), ['So it goes'], 'alone');
+  assert.deepEqual(written(place(`${spent}[quote #2]so it goes[/quote]`, posts).body), []);
+  assert.deepEqual(written(place(`${spent}[quote #3]alpha bravo[/quote]`, posts).body), ['Alpha bravo']);
+});
+
 test('a copy shown after many covered copies of a short passage is still found', () => {
   const own = 'So it goes. '.repeat(1600);
   const body = `${'Xx xx xxxx. '.repeat(1500)}${'So it goes. '.repeat(100)}`;

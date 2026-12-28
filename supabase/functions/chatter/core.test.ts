@@ -3275,6 +3275,8 @@ test('a pick\'s marker is written as a real quote, after one more read', async (
   assert.deepEqual(d.of('pool_read')[1]!.named, [Q1]);
 });
 
+/** What the call's record says of a quote dropped after the second read. */
+const dropped = (trims: readonly { predicate: string }[] | undefined) => (trims ?? []).map((t) => t.predicate).filter((x) => x === 'quoteRead' || x === 'quoteStale' || x === 'quoteFound');
 const GONE: [string, World, World, Instance?][] = [
   ['edited so the words are gone', { reread: { [R1]: { body: 'I take it all back.' } } }, { reread: { [Q1]: { body: 'Goodbye.' } } }],
   ['hidden since', { reread: { [R1]: null } }, { reread: { [Q1]: null } }],
@@ -3289,6 +3291,7 @@ for (const [what, turn, pick, instance] of GONE) {
     assert.ok(out.status === 'ok');
     assert.deepEqual(out.turns.map((t) => t.status), ['taken']);
     assert.equal(d.state.turns[0]!.body, 'It is not.');
+    assert.deepEqual(dropped(out.turns[0]!.trims), [turn.rereadFails ? 'quoteRead' : 'quoteFound']);
   });
   test(`a pick quoting a post ${what} is written with its words and no quote`, async () => {
     const d = quotePick(pick);
@@ -3325,8 +3328,10 @@ test('a passage two posts hold is given to neither when another quote goes stale
 
 test('words left inside a marker are kept where the quoted post goes stale', async () => {
   const d = quoteTurn({ reread: { [R1]: { body: 'I take it all back.' } } });
-  await run(d, quoting(`Right.\n[quote #3]${SAID}\nMy point.[/quote]`));
+  const out = await run(d, quoting(`Right.\n[quote #3]${SAID}\nMy point.[/quote]`));
   assert.equal(d.state.turns[0]!.body, 'Right.\n\nMy point.');
+  assert.ok(out.status === 'ok');
+  assert.ok(dropped(out.turns[0]!.trims).includes('quoteStale'));
 });
 
 test('the second read has no ceiling: a quoted post edited to be very long keeps its quote', async () => {

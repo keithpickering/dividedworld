@@ -143,7 +143,7 @@ export function quoteCases(instance: Instance): QuoteCase[] {
       pronouns: pronounsOr(persona.pronouns, instanceSet),
       career: { led: [], offices: [] }, memory: null, notes: [], diary: [], looseEnds: [],
       takesACard: persona.takesACard,
-      see: { now, seen: (card, p) => (card === null ? null : cards.get(card)?.seen?.(p) ?? null), cardName: (key) => cards.get(key)?.name, cutAt: settings.digestExcerptChars },
+      see: { now, seen: (card, p) => cards.get(card ?? '')?.seen?.(p) ?? null, cardName: (key) => cards.get(key)?.name, cutAt: settings.digestExcerptChars },
       title: o.title, read, record: null, points: null, now,
       trigger: o.trigger,
       offeredCards: [], startThread: false,
