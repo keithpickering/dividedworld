@@ -12,7 +12,7 @@ import { situations } from '../../instances/divided-world/rehearsal/situations.t
 import { AnswerLost, AnswerRejected, models as realModels } from '../../supabase/functions/_shared/models/index.ts';
 import { main, parseArgs } from './meetings.ts';
 import { rehearsalModels } from './models.ts';
-import { agreedOf, CALL_TIMEOUT_MS, runTrial, scoreTrial, spentBefore, type TrialInput, type TrialReport } from './trial-run.ts';
+import { agreedOf, CALL_TIMEOUT_MS, runTrial, writtenIn, scoreTrial, spentBefore, type TrialInput, type TrialReport } from './trial-run.ts';
 import { stubModels } from './trial-stub.ts';
 import { SETUPS, writePicks, type Pick } from './trial.ts';
 
@@ -45,7 +45,7 @@ function dirs() {
 let clock = Date.parse('2027-01-01T00:00:00Z');
 const input = (d: ReturnType<typeof dirs>, over: Partial<TrialInput> = {}): TrialInput & { lines: string[] } => {
   const lines: string[] = [];
-  return { mode: 'record', capDollars: 40, dir: d.dir, out: d.out, pretend: true, live: stubModels, situations: two, about, repeats: 1, log: (l) => lines.push(l), now: () => clock++, lines, ...over };
+  return { mode: 'record', capDollars: 40, dir: d.dir, out: d.out, pretend: true, live: stubModels, situations: two, about, repeats: 1, log: (l) => lines.push(l), now: () => clock++, sleep: async () => {}, lines, ...over };
 };
 const results = (r: TrialReport) => JSON.parse(readFileSync(join(r.dir, 'results.json'), 'utf8'));
 const isTalk = (r: Asked): boolean => 'body' in (r.schema['properties'] as object);
@@ -114,10 +114,13 @@ test('a call lost to transport holds the run again, and after three tries the ru
 
   const e = dirs();
   const down = fake({ before: (r) => { if (target(r)) throw new Error('fetch failed'); } });
-  const i = input(e, { live: down.live });
+  const waits: number[] = [];
+  const i = input(e, { live: down.live, sleep: async (ms) => { waits.push(ms); } });
   const report = await runTrial(i);
   assert.deepEqual([report.code, report.held, report.lost], [1, 15, 1]);
   assert.equal(down.asked.filter(target).length, 3, 'three tries, one call each: the rest of a lost run is refused at once');
+  assert.equal(waits.length, 2, 'a wait between tries, and none after the last');
+  assert.ok(waits[0]! + waits[1]! >= 60_000, 'longer than a rate limit by the minute');
   assert.ok(!existsSync(join(report.dir, 'judge.html')));
   assert.equal(results(report).runs.length, 15);
   assert.ok(i.lines.some((l) => /again/.test(l)), i.lines.join('\n'));
@@ -249,7 +252,7 @@ test('the command takes trial with a mode and a lower cap, and score with a dire
   assert.deepEqual(parseArgs(['trial']), { ok: true, command: 'trial', mode: 'record', cap: 40 });
   assert.deepEqual(parseArgs(['trial', '--stub', '--cap', '5']), { ok: true, command: 'trial', mode: 'stub', cap: 5 });
   assert.deepEqual(parseArgs(['score', 'dir', 'a=left b=tie']), { ok: true, command: 'score', dir: 'dir', picks: 'a=left b=tie' });
-  for (const [argv, says] of [[['trial', '--fresh'], /pay twice/], [['trial', '--cap', '41'], /only lower/], [['trial', '--cap'], /only lower/], [['trial', '--stub', '--offline'], /not several/], [['score', 'dir'], /line of picks/], [['check', '--cap', '1'], /Unknown flag --cap/]] as const) {
+  for (const [argv, says] of [[['trial', '--fresh'], /pay twice for what the cassette holds\.\n/], [['trial', '--cap', '41'], /only lower/], [['trial', '--cap'], /only lower/], [['trial', '--stub', '--offline'], /not several/], [['score', 'dir'], /line of picks/], [['check', '--cap', '1'], /Unknown flag --cap/]] as const) {
     const parsed = parseArgs(argv);
     assert.match(parsed.ok ? '' : parsed.error, says, argv.join(' '));
   }
@@ -287,4 +290,16 @@ test('offline writes the pages again from what was paid for, asks nothing, and s
   assert.equal(silent.asked.length, 0);
   assert.ok(!existsSync(join(short.dir, 'judge.html')));
   d.end();
+});
+
+test('the words looked through for leaks are all the meeting wrote: a board it named, an order and a pitch, and not its record or its closing post, which is counted apart', () => {
+  const payload = {
+    moves: [{ kind: 'createBoard', params: { name: 'Aperture Annex', premise: 'Tests.' }, why: 'Because.', line: null }],
+    bundles: [{ name: 'A bundle', parts: [{ kind: 'setRule', params: { value: 'cake' }, why: 'Part.' }] }], orders: [{ mod: 'm', order: 'Keep it.' }], points: [{ staff: 's', line: 'Say it.' }],
+    requests: [{ id: 1, line: 'No.' }], pitch: { subject: 'Valves.', source: { title: 'A headline nobody here wrote' } }, minutes: 'Closing.', record: { notes: ['noted'] },
+  };
+  const words = writtenIn(payload);
+  for (const w of ['Aperture Annex', 'Tests.', 'Because.', 'A bundle', 'cake', 'Part.', 'Keep it.', 'Say it.', 'No.', 'Valves.']) assert.ok(words.includes(w), w);
+  for (const w of ['Closing.', 'noted', 'A headline nobody here wrote']) assert.ok(!words.includes(w), w);
+  assert.deepEqual(writtenIn({}), []);
 });

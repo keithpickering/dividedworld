@@ -40,6 +40,8 @@ export const CALL_HOLD_MICRODOLLARS = 500_000;
 export const CALL_TIMEOUT_MS = 5 * 60_000;
 const WORKERS = 4;
 const TRIES = 3;
+/** The wait before a lost run's second try, and twice it before the third: together past a rate limit counted by the minute. The adapter's own retries wait under two seconds. */
+const LOST_WAIT_MS = 25_000;
 const LEDGER = 'spend.jsonl';
 
 export interface TrialInput {
@@ -60,6 +62,7 @@ export interface TrialInput {
   readonly about?: Readonly<Record<string, string>>;
   readonly repeats?: number;
   readonly now?: () => number;
+  readonly sleep?: (ms: number) => Promise<void>;
 }
 
 export interface TrialReport {
@@ -166,6 +169,13 @@ function namesOf(s: Situation, facts: BoardFacts, instance: Instance): StandingN
   };
 }
 
+/** Every text the meeting wrote: names, premises, reasons, lines, orders, a pitch. Its closing post is counted by itself, its record is the code's, and a pitch's source is somebody else's. */
+export function writtenIn(payload: unknown): string[] {
+  if (typeof payload === 'string') return payload ? [payload] : [];
+  if (payload === null || typeof payload !== 'object') return [];
+  return Object.entries(payload).flatMap(([k, v]) => (k === 'record' || k === 'minutes' || k === 'source' ? [] : writtenIn(v)));
+}
+
 type Move = StandingMove & { readonly demand?: { readonly kind: string; readonly params: Readonly<Record<string, unknown>> }; readonly line?: string | null };
 
 /** One held meeting as it is shown, counted and kept: the same for every setup, from what apply_meeting was given. No id reaches what is shown. */
@@ -199,7 +209,7 @@ function resultOf(run: Run, held: HeldMeeting, s: Situation, facts: BoardFacts, 
     // A move or a ruling dropped, and a list cut to its most.
     dropped: (record['trims'] ?? []).filter((t: any) => t.after === 0 || String(t.predicate).startsWith('atMost(')).map((t: any) => String(t.predicate)),
     failedParts: (record['parts'] ?? []).filter((p: any) => p.outcome !== 'ok' && p.outcome !== 'skipped').map((p: any) => `${p.part}: ${p.outcome}`),
-    said: [...[...loose, ...bundles.flat()].flatMap((m) => [m.why, m.line ?? '']), ...(payload['requests'] ?? []).map((r: any) => r.line ?? '')].filter(Boolean),
+    said: writtenIn(payload),
     talk: talk ? { turns: talk.turns.map((t) => ({ staff: t.staff, body: t.body })), failed: talk.failed, ...(talk.ended ? { ended: talk.ended } : {}) } : null,
     settled: null,
     cost: sum(at.calls, 'cost'), talkMs: sum(at.calls.filter((c) => c.talk), 'ms'), restMs: sum(at.calls.filter((c) => !c.talk), 'ms'),
@@ -241,6 +251,7 @@ export async function runTrial(i: TrialInput): Promise<TrialReport> {
   const facts = i.facts ?? boardFacts;
   const about = i.about ?? situationAbout;
   const now = i.now ?? Date.now;
+  const sleep = i.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const roster = instance.system.roster.map((p) => p.key);
   if (roster.length !== 4) throw new Error(`the trial seats four Bosses in turn, and the roster has ${roster.length}`);
   const names = Object.fromEntries(instance.system.roster.map((p) => [p.key, p.name]));
@@ -296,6 +307,7 @@ export async function runTrial(i: TrialInput): Promise<TrialReport> {
       if (!at.dead && !meeting.threw) return resultOf(run, meeting, situation, facts, own, at);
       why = at.dead?.message ?? meeting.error ?? '';
       if (at.missed) break;
+      if (tries < TRIES) await sleep(LOST_WAIT_MS * tries);
     }
     i.log(`A run was not held: ${why.replaceAll(/claude-[a-z0-9.-]*[a-z0-9]/g, 'a model')}`);
     return 'lost';

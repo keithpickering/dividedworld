@@ -156,3 +156,10 @@ test('an invented meeting names nobody as the Boss, since the trial puts each pe
   const pile = situations.find((s) => s.key === 'request-pile')!.digest['requests'] as { list: { body: string; staffName: string }[] };
   for (const r of pile.list) assert.ok(r.body.startsWith(`@${r.staffName} `), r.body);
 });
+
+test('an invented meeting is shown no move that ended outside its window, as the digest would not show one', () => {
+  for (const s of added()) for (const m of (s.digest['moves'] as { list: { kind: string; landedAt: string | null; ended: { at: string } | null }[] }).list) {
+    if (m.landedAt !== null) assert.ok(Date.parse(m.landedAt) < Date.parse(s.slot), `${s.key}: ${m.kind} landed`);
+    if (m.ended) assert.ok(Date.parse(m.ended.at) >= Date.parse(s.since) && Date.parse(m.ended.at) < Date.parse(s.slot), `${s.key}: ${m.kind} ended ${m.ended.at}`);
+  }
+});

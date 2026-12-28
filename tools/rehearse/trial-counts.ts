@@ -25,7 +25,7 @@ export interface RunResult {
   /** The predicate of each thing the repair dropped. */
   readonly dropped: readonly string[];
   readonly failedParts: readonly string[];
-  /** The moves' reasons and the lines written for them and for requests. */
+  /** Every text the meeting wrote but its closing post: names, premises, reasons, lines, orders, a pitch. */
   readonly said: readonly string[];
   readonly talk: TalkKept | null;
   /** What the talk settled on; null where there was no talk or the list could not be had. */

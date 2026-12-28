@@ -68,7 +68,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
       if (given === undefined || !(dollars > 0 && dollars <= TRIAL_CAP_DOLLARS)) return refuse(`--cap takes a number of dollars up to ${TRIAL_CAP_DOLLARS}: it may only lower the cap.`);
       cap = dollars;
     } else if (trial && arg === '--fresh') {
-      return refuse('The trial takes no --fresh: it would pay twice for what the cassette holds. Move the cassette folder away instead.');
+      return refuse('The trial takes no --fresh: it would pay twice for what the cassette holds.');
     } else if (Object.hasOwn(MODES, arg)) {
       if (mode) return refuse(`Give one of ${trial ? '--stub, --offline' : '--stub, --offline, --fresh'}, not several.`);
       mode = MODES[arg];
