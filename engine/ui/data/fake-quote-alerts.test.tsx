@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'vitest';
 import { createFake } from './fake.ts';
 import type { Answer, Id, LiveAlert } from './api.ts';
+import type { CardRules } from '../../rules/cards.ts';
 import { testInstance } from '../test-world.tsx';
 
 const instance = { ...testInstance, settings: { ...testInstance.settings, postMaxLength: 2000 } };
@@ -16,8 +17,8 @@ const flush = () => new Promise<void>((done) => setTimeout(done, 0));
 const q = (act: Id, words: string) => `[quote=${act}]${words}[/quote] `;
 
 /** A writer with a second mask, and six other players, each with one post in the writer's thread. */
-function world() {
-  const fake = createFake({ instance });
+function world(cards: readonly CardRules[] = instance.cards) {
+  const fake = createFake({ instance: { ...instance, cards } });
   const writer = fake.seed.account('writer');
   const me = fake.seed.character(writer, 'Writer', 'face');
   const alt = fake.seed.character(writer, 'Alt', 'heel');
@@ -141,5 +142,26 @@ describe('a staff post', () => {
     const said = w.fake.seed.staffPost(w.bot, w.thread, 'Staff words.');
     const made = await w.post(q(said, 'Staff words.') + [0, 1, 2, 3, 4].map(w.quote).join(''));
     expect(await w.told(made)).toEqual(['One:quote:-', 'Two:quote:-', 'Three:quote:-', 'Four:quote:-']);
+  });
+});
+
+describe('a post under an author veil', () => {
+  /* Whose post it is must not show in who else is told: merged with another post by its author it would leave room for a sixth. */
+  const hood = {
+    key: 'hood', name: 'Hood', alignment: 'pepperoni' as const, rarity: 'rare' as const, reaches: ['post' as const], lasts: { unit: 'day' as const, count: 3 }, veil: 'author' as const,
+    playPrice: () => 0, validateConfig: (c: unknown) => ({ ok: true as const, value: c ?? {} }), canApply: () => ({ ok: true as const, value: undefined }),
+  } as unknown as CardRules;
+  test.each([0, 4])('takes a place of its own, whoever wrote it (character %i), while the veil lasts and after', async (who) => {
+    const w = world([hood]);
+    const hidden = w.fake.seed.post(w.thread, w.faces[who]!, 'Whose is this?');
+    w.fake.seed.cards(w.writer, { hood: 1 });
+    w.fake.signInAs(w.writer);
+    must(await w.fake.playCard('hood', w.me, hidden, {}, ''));
+    const made = await w.post(q(hidden, 'Whose is this?') + [0, 1, 2, 3, 5].map(w.quote).join(''));
+    const told = ['One:quote:-', 'Two:quote:-', 'Three:quote:-', 'Four:quote:-', ...(who === 4 ? ['Five:quote:-'] : [])];
+    expect(await w.told(made)).toEqual(told);
+    expect(await w.live(made)).toEqual(told);
+    w.fake.clock.advance(4 * 86_400_000);
+    expect(await w.told(made)).toEqual(told);
   });
 });

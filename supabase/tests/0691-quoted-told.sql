@@ -153,6 +153,30 @@ begin
   perform pg_temp.expect((select string_agg(a.account::text, ',') from alerts a where a.act = said and a.kind = 'quote') = pg_temp.owner_of(cy)::text, 'the veiled author: ' || pg_temp.told(said));
 end $$;
 
+-- ---- The five places are counted from what anyone can see: whose post an author veil hides never shows in who else is told ----
+do $$
+declare
+  t uuid := tests.thread('Qx veiled places');
+  w uuid := pg_temp.mk('Qx Vw');
+  c uuid[] := array[pg_temp.mk('Qx Va'), pg_temp.mk('Qx Vb'), pg_temp.mk('Qx Vc'), pg_temp.mk('Qx Vd'), pg_temp.mk('Qx Ve'), pg_temp.mk('Qx Vz')];
+  p uuid[] := '{}'; hidden uuid; play uuid; who int; i int; body text; said uuid;
+begin
+  insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, veil, stack) values ('qxhood', 'Qx Hood', 'salty', 'rare', 'cast', '{post}', interval '3 days', 'author', 1);
+  for i in 1..6 loop p := p || tests.post(c[i], t, 'Qx place ' || i || '.'); end loop;
+  -- The veiled post, then five others: once the veiled one is by the first of them, once by somebody else (the fifth place is then taken by the veil either way).
+  foreach who in array array[1, 5] loop
+    hidden := tests.post(c[who], t, 'Qx whose is this, ' || who || '?');
+    play := tests.act(w, 'card', t, '{"card": "qxhood", "reach": "post"}', hidden);
+    insert into post_veils (play, post, veil, author, caster_account, ends_at, post_kind) values (play, hidden, 'author', c[who], pg_temp.owner_of(w), now() + interval '1 day', 'post');
+    body := pg_temp.q(hidden);
+    foreach i in array array[1, 2, 3, 4, 6] loop body := body || pg_temp.q(p[i]); end loop;
+    said := (pg_temp.reply(w, t, body || ' Well?') ->> 'id')::uuid;
+    -- The hidden author is told in the veil's own place, once, and the last quoted never is.
+    perform pg_temp.expect(pg_temp.told(said) = case who when 1 then 'Qx Va:-, Qx Vb:-, Qx Vc:-, Qx Vd:-' else 'Qx Va:-, Qx Vb:-, Qx Vc:-, Qx Vd:-, Qx Ve:-' end,
+      'who is told says who wrote the veiled post (' || who || '): ' || pg_temp.told(said));
+  end loop;
+end $$;
+
 -- ---- No API role runs the helpers, and the one-shot quote alert is gone ----
 do $$
 declare r text; f text;

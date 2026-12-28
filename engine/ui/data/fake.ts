@@ -872,10 +872,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   }
   /** The posts a staff post answers beside its target (`seed.staffPost`): the server's Act does not carry them. */
   const alsoAnswered = new Map<Id, readonly Id[]>();
+  /** The posts that were under a live author veil as a post or a spin was written: `quoteAlerts` counts them as they stood then. */
+  const veiledThen = new Map<Id, ReadonlySet<Id>>();
   /**
    * quote_alerts (0691), for a post or a spin: who its words tell by `quote`, in its order. First the posts it quotes (post_quotes_of, 0689: the real quotes of Acts there are that stand in no other, a forged one never, and a
-   * player's post's target before them where they do not quote it), then what a staff post answers, its target first (`reply`). Each character once, at its first place; the first five, whoever they are; then none for a
-   * staff or unowned character, or one of the writer's own account.
+   * player's post's target before them where they do not quote it), then what a staff post answers, its target first (`reply`). Each character once, at its first place; the first five, whoever they are, a
+   * post under an author veil counted apart from its author's others; then none for a staff or unowned character, or one of the writer's own account.
    */
   function quoteAlerts(a: ActRec): { account: Id; kind: 'quote'; sub: 'reply' | null; character: Id }[] {
     const forged = forgedSet(forgedList(a.payload));
@@ -885,15 +887,21 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const staff = !!characters.get(a.character!)?.staff;
     if (a.kind === 'post' && !staff && a.target !== null && there(a.target) && !quoted.includes(a.target)) quoted.unshift(a.target);
     const answered = a.kind === 'post' && staff ? [...(a.target === null ? [] : [a.target]), ...(alsoAnswered.get(a.id) ?? [])] : [];
-    const places = new Map<Id, 'reply' | null>();
+    const veiled = veiledThen.get(a.id);
+    const places = new Set<Id>();
+    const told = new Map<Id, 'reply' | null>();
     for (const [ids, sub] of [[quoted, null], [answered, 'reply']] as const) {
       for (const id of ids) {
         const c = acts.get(id)?.character;
-        if (c != null && !places.has(c)) places.set(c, sub);
+        if (c == null) continue;
+        const place = veiled?.has(id) ? id : c;
+        if (!places.has(place) && places.size === 5) continue;
+        places.add(place);
+        if (!told.has(c)) told.set(c, sub);
       }
     }
     const writer = ownerAt(a.character!, a.at, a.order);
-    return [...places].slice(0, 5).flatMap(([character, sub]) => {
+    return [...told].flatMap(([character, sub]) => {
       const owner = ownerAt(character, a.at, a.order);
       return owner == null || owner === writer ? [] : [{ account: owner, kind: 'quote' as const, sub, character }];
     });
@@ -1877,6 +1885,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       at: a.at ?? stamp ?? now(), payload,
     };
     acts.set(rec.id, rec);
+    if ((rec.kind === 'post' || rec.kind === 'spin') && veils.size > 0) veiledThen.set(rec.id, new Set([...veils].filter(([play, v]) => v.veil === 'author' && veilLive(play, v)).map(([, v]) => v.post)));
     if (rec.seq !== null) {
       const list = placedIndex.get(rec.thread);
       if (list === undefined) placedIndex.set(rec.thread, [rec]); else list.push(rec);
