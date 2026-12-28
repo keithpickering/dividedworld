@@ -48,7 +48,7 @@ const cutTrim = (path: string, given: string, most: number, kept: string): Trim[
  */
 export async function holdTalk(
   models: Models,
-  o: { meeting: number; seats: readonly string[]; rng: () => number; ask: (next: Extract<Next, { staff: string }>, turns: readonly TalkTurn[]) => Ask },
+  o: { meeting: number; seats: readonly string[]; rng: () => number; ask: (next: Extract<Next, { staff: string }>, turns: readonly TalkTurn[], here: readonly string[]) => Ask },
   record: TalkRecord,
 ): Promise<{ trims: Trim[] }> {
   let seats = [...o.seats];
@@ -61,7 +61,7 @@ export async function holdTalk(
       return { trims };
     }
     const { staff } = next;
-    const ask = o.ask(next, turns);
+    const ask = o.ask(next, turns, seats);
     let turn: TalkTurn | null = null;
     let error = 'the answer was blank';
     try {

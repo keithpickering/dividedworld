@@ -467,8 +467,8 @@ export function renderDigest(digest: Digest, memory: Memory | null, feed: readon
   if (win && spanMs > 36 * 3_600_000) {
     const lastMs = win.lastMeetingAt === null ? null : Date.parse(win.lastMeetingAt);
     const daysSince = (ms: number) => Math.round((Date.parse(digest.until) - ms) / 86_400_000);
-    if (lastMs !== null && lastMs === sinceMs) out.push(`Your last meeting was ${daysSince(lastMs)} days ago; the meetings since did not happen.`);
-    else if (lastMs !== null && lastMs < sinceMs && sinceMs !== win.seasonStartsAt) out.push(`Your last meeting was ${daysSince(lastMs)} days ago; the meetings since did not happen. This digest covers only the last ${CATCH_UP_DAYS} days.`);
+    if (lastMs !== null && lastMs === sinceMs) out.push(`${words.notTheBoss ? 'The last staff meeting' : 'Your last meeting'} was ${daysSince(lastMs)} days ago; the meetings since did not happen.`);
+    else if (lastMs !== null && lastMs < sinceMs && sinceMs !== win.seasonStartsAt) out.push(`${words.notTheBoss ? 'The last staff meeting' : 'Your last meeting'} was ${daysSince(lastMs)} days ago; the meetings since did not happen. This digest covers only the last ${CATCH_UP_DAYS} days.`);
     else if (sinceMs === win.seasonStartsAt) out.push(`This digest covers the ${Math.round(spanMs / 86_400_000)} days since the season began.`);
   }
   // A part that could not be read is said, in `DIGEST_PARTS`' order and in plain words, so its empty section is never taken for a quiet board.

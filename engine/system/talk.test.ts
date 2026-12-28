@@ -110,7 +110,7 @@ const said = (staff: string, body: string): TalkTurn => ({ staff, body, floor: '
 const settings = systemSettings;
 const phase = phaseAt({ startsAt: 0, endsAt: 90 * 86_400_000 }, 30 * 86_400_000, settings, persona);
 const input = (o: Partial<TalkPromptInput> = {}): TalkPromptInput => ({
-  system: testSystem, persona, speaker: 'mod-x', seats, career: { led: [], offices: [] }, boss: { phase, bank: 7.37, heldBack: [] }, turns: [], next: { staff: 'mod-x', because: 'opens', from: null }, ...o,
+  system: testSystem, persona, speaker: 'mod-x', seats, here: seats.map((x) => x.key), career: { led: [], offices: [] }, boss: { phase, bank: 7.37, heldBack: [] }, turns: [], next: { staff: 'mod-x', because: 'opens', from: null }, ...o,
 });
 
 test('the moves in brief: the phase, the bank and every listed kind by its label, with no key, id or param', () => {
