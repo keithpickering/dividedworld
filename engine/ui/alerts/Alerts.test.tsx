@@ -205,6 +205,21 @@ describe('a staff reply that quotes nothing', () => {
   });
 });
 
+describe('a post that quotes several', () => {
+  test('one post that quotes two of the player\'s characters has a row for each, each its own', async () => {
+    const w = world();
+    const hers = w.fake.seed.post(w.thread, w.hoo, 'her words', { at: T0 + 10 * H });
+    w.fake.seed.post(w.thread, w.boFace, `[quote=${w.opener}]opening[/quote]one [quote=${hers}]her words[/quote]two`, { quote: w.opener, at: T0 + 11 * H });
+    const complaints = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await show(w);
+    await screen.findByText(/Mrs\. Hooligan's post was quoted/);
+    const quoted = rows().flatMap((r) => /(\S+)'s post was quoted/.exec(r.textContent!)?.[1] ?? []);
+    expect(quoted.slice(0, 2).sort()).toEqual(['Hooligan', 'Pipewrench']);
+    /* React draws or drops a row at random when two share a key, and says so. */
+    expect(complaints.mock.calls.filter((c) => String(c[0]).includes('same key'))).toEqual([]);
+  });
+});
+
 describe('the divider', () => {
   test('sits at the account\'s mark: what arrived after it above, Earlier below', async () => {
     const w = world();

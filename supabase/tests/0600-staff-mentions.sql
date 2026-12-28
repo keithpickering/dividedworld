@@ -70,14 +70,14 @@ do $$
 declare
   f text; r text;
 begin
-  foreach f in array array['mention_ids(text)', 'resolve_tags(text,uuid)', 'staff_post_alerts(uuid)', 'pool_mentioned(timestamptz,timestamptz)'] loop
+  foreach f in array array['mention_ids(text)', 'resolve_tags(text,uuid)', 'staff_post_alerts(uuid,uuid[])', 'pool_mentioned(timestamptz,timestamptz)'] loop
     perform pg_temp.expect(to_regprocedure(f) is not null, 'there is no ' || f);
     foreach r in array array['public', 'anon', 'authenticated', 'service_role'] loop
       perform pg_temp.expect(not has_function_privilege(r, f, 'execute'), r || ' can run ' || f);
     end loop;
   end loop;
   perform pg_temp.expect(has_function_privilege('kayfabb_digest', 'mention_ids(text)', 'execute'), 'the digest role cannot read mentions');
-  perform pg_temp.expect(not (select prosecdef from pg_proc where oid = 'resolve_tags(text,uuid)'::regprocedure) and not (select prosecdef from pg_proc where oid = 'staff_post_alerts(uuid)'::regprocedure), 'a helper is security definer');
+  perform pg_temp.expect(not (select prosecdef from pg_proc where oid = 'resolve_tags(text,uuid)'::regprocedure) and not (select prosecdef from pg_proc where oid = 'staff_post_alerts(uuid,uuid[])'::regprocedure), 'a helper is security definer');
   perform pg_temp.expect((select prosecdef and proowner = 'kayfabb_digest'::regrole from pg_proc where oid = 'pool_mentioned(timestamptz,timestamptz)'::regprocedure), 'pool_mentioned is not the digest role''s definer function');
   foreach f in array array['write_staff_act(text,text,uuid,uuid,jsonb)', 'write_staff_turn(text,bigint,uuid,uuid,uuid[],text,integer,jsonb)', 'write_staff_spin(text,uuid,text,text,jsonb,text)', 'write_staff_thread(text,text,text,text,jsonb)'] loop
     perform pg_temp.expect(has_function_privilege('service_role', f, 'execute'), 'service_role lost ' || f);
@@ -272,7 +272,7 @@ begin
   perform pg_temp.expect(not exists (select 1 from alerts where act in ((made -> 'act' ->> 'id')::uuid, (q -> 'act' ->> 'id')::uuid) and kind = 'quote'), 'a spin or a start wrote a quote alert');
 end $$;
 
--- A turn answering several replies: resolved, one quote alert for the quoted post only, and the mention's.
+-- A turn answering several replies: resolved, a quote alert for the author of each reply it answers (0691), and the mention's.
 do $$
 declare
   th uuid := tests.thread('Sm turn');
@@ -288,7 +288,8 @@ begin
   perform tests.unbecome();
   written := (made -> 'post' ->> 'id')::uuid;
   perform pg_temp.expect((select payload ->> 'body' from acts where id = written) = format('Both of you, and @[Sm Cat](%s).', cat), 'the turn was not resolved: ' || made::text);
-  perform pg_temp.expect(pg_temp.alerts_of(written, 'quote') = 'sm-bob@test.invalid:Pipewrench II', 'the turn''s quote alert: ' || pg_temp.alerts_of(written, 'quote'));
+  perform pg_temp.expect((select string_agg(k.name || ':' || coalesce(x.sub, '-'), ', ' order by k.name) from alerts x join characters k on k.id = x."character" where x.act = written and x.kind = 'quote')
+    = 'Pipewrench:reply, Pipewrench II:reply', 'the turn''s quote alerts: ' || pg_temp.alerts_of(written, 'quote'));
   perform pg_temp.expect(pg_temp.alerts_of(written, 'mention') = 'sm-cat@test.invalid:Sm Cat', 'the turn''s mention alert: ' || pg_temp.alerts_of(written, 'mention'));
   perform pg_temp.expect((select chars from pool_turns where post_act = written) = 25, 'in_chars changed');
 end $$;

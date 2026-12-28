@@ -1073,6 +1073,24 @@ test('an instance exported and imported into a fresh database is the same instan
     assert.ok(notLanded.stderr.includes(`${gone.what} ${gone.ref}`), `the refusal names the row ${gone.what} ${gone.ref}: ${notLanded.stderr}`);
     assert.equal(psqlOn(fresh.toString(), 'select count(*) from public.landed'), '0', 'a drifting import left rows behind');
     fs.rmSync(unlanded, { recursive: true, force: true });
+    // The same for post_quotes (0689), held to post_quotes_of: a row removed, and one that quotes another post, each refuse the import and name the post.
+    const quoteLines = fs.readFileSync(path.join(dir, 'public.post_quotes.jsonl'), 'utf8').split('\n').filter(Boolean);
+    assert.ok(quoteLines.length > 0, 'the fixture holds a post_quotes row');
+    const listed = JSON.parse(quoteLines[0]!) as { act: string; n: number; quoted: string };
+    for (const [what, kept] of [['lacks a row', quoteLines.slice(1)], ['names another post', [JSON.stringify({ ...listed, quoted: listed.act }), ...quoteLines.slice(1)]]] as const) {
+      const unlisted = fs.mkdtempSync(path.join(os.tmpdir(), 'kayfabb-unlisted-'));
+      fs.cpSync(dir, unlisted, { recursive: true });
+      fs.writeFileSync(path.join(unlisted, 'public.post_quotes.jsonl'), kept.map((l) => `${l}\n`).join(''));
+      const unlistedManifest = JSON.parse(fs.readFileSync(path.join(unlisted, 'manifest.json'), 'utf8'));
+      unlistedManifest.tables.find((t: { name: string }) => t.name === 'public.post_quotes').rows = kept.length;
+      fs.writeFileSync(path.join(unlisted, 'manifest.json'), JSON.stringify(unlistedManifest));
+      const notListed = await run('import-instance.mjs', ['--from', unlisted, '--to', fresh.toString(), '--storage', newStore.url]);
+      assert.notEqual(notListed.status, 0, `an export whose post_quotes ${what} is refused`);
+      assert.match(notListed.stderr, /post_quotes differs from what these posts quote/, what);
+      assert.ok(notListed.stderr.includes(listed.act), `the refusal names the post ${listed.act}: ${notListed.stderr}`);
+      assert.equal(psqlOn(fresh.toString(), 'select count(*) from public.post_quotes'), '0', 'a drifting import left rows behind');
+      fs.rmSync(unlisted, { recursive: true, force: true });
+    }
     // A file the manifest names outside the export is refused.
     manifest.tables.find((t: { name: string }) => t.name === 'public.accounts').file = '../elsewhere.jsonl';
     fs.writeFileSync(path.join(short, 'manifest.json'), JSON.stringify(manifest));

@@ -2006,7 +2006,7 @@ export type { AlertKind };
 /**
  * One line of the player's Alerts (`my_alerts`, supabase/migrations/0060_alerts_read.sql): the kind, and the inputs of the words a
  * screen says. Never a caster, a reactor, an account or a class. `at` is when it arrived: a written alert's time, a followed
- * thread's newest new post, the time a settlement was applied. `sub` is a ruling's sub-key, or a settlement's id as text. `act` is
+ * thread's newest new post, the time a settlement was applied. `sub` is a ruling's sub-key, a settlement's id as text, or `reply` on a `quote` to a character a staff post answered and did not quote. `act` is
  * the public Act a written alert is about (null for a followed thread and a settlement), `character` the player's character it
  * concerns, `thread` and `title` the thread to open and its title, `name` that character's public name, `count` the new posts of a
  * followed thread (to `FOLLOWED_COUNT_CAP`) or the characters a settlement moved. Any of them is null where it does not apply.

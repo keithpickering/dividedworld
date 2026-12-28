@@ -3,7 +3,7 @@
 -- A post, a thread start or a spin whose body holds `@[NAME](UUID)` writes one `mention` alert for the owner of each debuted character the UUIDs name (at most five distinct, in
 -- order of first appearance), about the new Act, by write_mentions, called by write_framed. A mention after a letter or digit (`me@[x](...)`) is text. An id that is no debuted
 -- character, a staff character, the poster's own other mask and a malformed id each write nothing and change nothing `post` answers. An edit writes none. A post that quotes a
--- character and mentions it writes both a `quote` and a `mention` alert. The kind is one a toast choice and the toastDefaults setting may name, and no API role can run write_mentions.
+-- character and mentions it writes the `quote` alert alone (0691). The kind is one a toast choice and the toastDefaults setting may name, and no API role can run write_mentions.
 
 create function pg_temp.shape(projection jsonb) returns jsonb language sql as $$
   select (projection - array['id', 'created_at', 'thread', 'seq', 'target_act_id'])
@@ -143,14 +143,14 @@ begin
   perform tests.unbecome();
   if pg_temp.mentioned((plain ->> 'id')::uuid) is distinct from 0 then raise exception 'mentions: a name out of bounds alerted'; end if;
 
-  -- A post that quotes a character's post and mentions the same character writes both a quote and a mention alert.
+  -- A post that quotes a character's post and mentions the same character writes the quote alert and no mention alert (0691).
   theirs := tests.post(b1, t, 'Their words.');
   perform tests.become(ann);
   quoting := post(t, a1, '[quote=' || theirs || ']Their words.[/quote] @[Bob](' || b1 || ')', theirs);
   perform tests.unbecome();
   if not exists (select 1 from alerts where kind = 'quote' and act = (quoting ->> 'id')::uuid and account = bob)
-     or not exists (select 1 from alerts where kind = 'mention' and act = (quoting ->> 'id')::uuid and account = bob) then
-    raise exception 'mentions: a quote and a mention of the same character did not write both: %', (select array_agg(kind) from alerts where act = (quoting ->> 'id')::uuid);
+     or exists (select 1 from alerts where kind = 'mention' and act = (quoting ->> 'id')::uuid and account = bob) then
+    raise exception 'mentions: a quote and a mention of the same character did not write the quote alone: %', (select array_agg(kind) from alerts where act = (quoting ->> 'id')::uuid);
   end if;
 
   -- An edit adding a mention writes none.
