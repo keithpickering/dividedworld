@@ -17,7 +17,7 @@
  * slot is left out, and one that ends after it is still open). The meeting is held whatever its cause was (`meeting_cause_facts` says no earlier meeting closed). Feeds and
  * the calendar answer nothing, and the clock stands at the slot.
  */
-import type { BoardFacts, Situation } from '../../engine/rehearsal/situation.ts';
+import { careerAt, type BoardFacts, type Situation } from '../../engine/rehearsal/situation.ts';
 import type { Instance } from '../../engine/rules/types.ts';
 import type { Career } from '../../engine/system/career.ts';
 import { DIGEST_PARTS } from '../../engine/system/digest.ts';
@@ -66,13 +66,6 @@ function seated(situation: Situation, boss: string): { offices: Record<string, s
     }
   }
   return { offices, orders };
-}
-
-/** A career as `staff_career` answered it at `at`. */
-function careerAt(career: Career | undefined, at: number): Career {
-  const then = <R extends { readonly since: string; readonly until: string | null }>(rows: readonly R[]): R[] =>
-    rows.filter((r) => Date.parse(r.since) < at).map((r) => (r.until !== null && Date.parse(r.until) >= at ? { ...r, until: null } : r));
-  return { led: then(career?.led ?? []), offices: then(career?.offices ?? []) };
 }
 
 /** Monday 00:00 UTC of the week `at` falls in, as `pitches_left` counts a week. */
