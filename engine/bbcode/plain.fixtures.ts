@@ -2307,5 +2307,12 @@ export const PLAIN_FIXTURES: readonly PlainFixture[] = [
     "plain": "",
     "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"],
     "outer": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "outer: inside each of the other tags that holds words",
+    "body": "[i][quote=0f8fad5b-d9cb-469f-a165-708677289500]w[/quote][/i] [u][quote=0f8fad5b-d9cb-469f-a165-708677289501]w[/quote][/u] [s][quote=0f8fad5b-d9cb-469f-a165-708677289502]w[/quote][/s] [color=red][quote=0f8fad5b-d9cb-469f-a165-708677289503]w[/quote][/color] [size=3][quote=0f8fad5b-d9cb-469f-a165-708677289504]w[/quote][/size] [quote=Somebody][quote=0f8fad5b-d9cb-469f-a165-708677289505]w[/quote][/quote] [center][quote=0f8fad5b-d9cb-469f-a165-708677289506]w[/quote][/center] [sub][quote=0f8fad5b-d9cb-469f-a165-708677289507]w[/quote][/sub] [sup][quote=0f8fad5b-d9cb-469f-a165-708677289508]w[/quote][/sup] [font=arial][quote=0f8fad5b-d9cb-469f-a165-708677289509]w[/quote][/font] [marquee][quote=0f8fad5b-d9cb-469f-a165-70867728950a]w[/quote][/marquee] [glow=red][quote=0f8fad5b-d9cb-469f-a165-70867728950b]w[/quote][/glow] [shadow=red][quote=0f8fad5b-d9cb-469f-a165-70867728950c]w[/quote][/shadow] [rainbow][quote=0f8fad5b-d9cb-469f-a165-70867728950d]w[/quote][/rainbow] [highlight=red][quote=0f8fad5b-d9cb-469f-a165-70867728950e]w[/quote][/highlight]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-708677289500","0f8fad5b-d9cb-469f-a165-708677289501","0f8fad5b-d9cb-469f-a165-708677289502","0f8fad5b-d9cb-469f-a165-708677289503","0f8fad5b-d9cb-469f-a165-708677289504","0f8fad5b-d9cb-469f-a165-708677289505","0f8fad5b-d9cb-469f-a165-708677289506","0f8fad5b-d9cb-469f-a165-708677289507","0f8fad5b-d9cb-469f-a165-708677289508","0f8fad5b-d9cb-469f-a165-708677289509","0f8fad5b-d9cb-469f-a165-70867728950a","0f8fad5b-d9cb-469f-a165-70867728950b","0f8fad5b-d9cb-469f-a165-70867728950c","0f8fad5b-d9cb-469f-a165-70867728950d","0f8fad5b-d9cb-469f-a165-70867728950e"],
+    "outer": ["0f8fad5b-d9cb-469f-a165-708677289500","0f8fad5b-d9cb-469f-a165-708677289501","0f8fad5b-d9cb-469f-a165-708677289502","0f8fad5b-d9cb-469f-a165-708677289503","0f8fad5b-d9cb-469f-a165-708677289504","0f8fad5b-d9cb-469f-a165-708677289505","0f8fad5b-d9cb-469f-a165-708677289506","0f8fad5b-d9cb-469f-a165-708677289507","0f8fad5b-d9cb-469f-a165-708677289508","0f8fad5b-d9cb-469f-a165-708677289509","0f8fad5b-d9cb-469f-a165-70867728950a","0f8fad5b-d9cb-469f-a165-70867728950b","0f8fad5b-d9cb-469f-a165-70867728950c","0f8fad5b-d9cb-469f-a165-70867728950d","0f8fad5b-d9cb-469f-a165-70867728950e"]
   }
 ];
