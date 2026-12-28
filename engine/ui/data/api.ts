@@ -1332,7 +1332,8 @@ export interface MoveInForce {
 
 /**
  * What an admin did to a post of the player's own, under the code of conduct (`my_conduct_log`, 0340): the decision, its outcome, the version (an Act) and the post it was about,
- * its thread and when. Never the admin, never the note (that is in the mail), never who reported, and never another player's.
+ * its thread and when. `decision` is its place among the player's own, from the oldest (0697):
+ * a line's key, and never a number shared with other players. Never the admin, never the note (that is in the mail), never who reported, and never another player's.
  */
 export interface ConductLogRow {
   readonly decision: number;
