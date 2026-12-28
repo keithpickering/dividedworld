@@ -4,9 +4,9 @@
 --   1. lock_for_quotes, lock_for_quote   0512's lock order for a list of quoted posts, each step one statement over all of them; lock_for_quote calls it with one.
 --   2. bbcode_walk (0689)               asked for `every_quoted`, one more column, `excerpts`: each quoted Act's excerpt, from one walk.
 --   3. staged_quotes, spring_quotes      new: the list a player's post will quote, known before the insert; and the springs after it, in the order quoted: `sprung`, and `sprungMore` where more than one did. One walk for every back.
+--                                       A quoted author veil (Whodunnit?) that springs goes off alone, wherever it is quoted (the owner's choice, #2780).
 --   4. post, start_thread, spin_written  lock the list, insert, spring. A new thread's and a spin's opening post spring too.
 --   5. spring_facts, spring_traps        take that walk (`walked`; none, and they walk as before); a card lands on a `spin` as on a `post` (post_kind, 0540's spring_traps).
---                                       and no spring ties a post that a spring of the same write veiled to its author, whichever comes first.
 --   6. write_staff_act                   springs come from the body's quotes, never the target; a target with a live No quote is kept.
 --   7. acts_quote_guard                  a staff post's target is asked about only where the words quote it.
 --   8. staff_quote_alert                 dropped (0691 kept it for one deploy).
@@ -14,7 +14,8 @@
 -- Locks: the quoted posts that hold a live back, their author veils' plays, the characters, the board, the backs, the thread, the count rows, each in id order (backs by play). A start takes them before lock_board_start: that key is tried and
 -- never waited for, but lock_board_closing waits for every shared holder, so a start that held it while it waited for a row the tick holds (a staff setter's count row) would deadlock with the tick. With the locks first, a start holds the key
 -- only once its waits are over, and a start then refused writes and springs nothing.
--- Masks: a veiled post's setter's row is left alone, as before. spring_traps is asked only of posts whose back was locked, which every caller of a quote already learns from the springs it answers. Grants: none new; no API role runs the new functions.
+-- Masks: a veiled post's setter's row is left alone, as before. spring_traps is asked only of posts whose back was locked, which every caller of a quote already learns from the springs it answers.
+-- A back's conditions and its setter are weighed against the quoting post's author, so beside a veil that post had just taken, which backs sprang would say who wrote it: a veil springs alone, and the others stay set whoever wrote it. Grants: none new; no API role runs the new functions.
 -- Ways out: no state is added; a sprung card ends as a card does, and a back that stays set stays until its time or a take-back.
 -- Cost at a busy instance's scale: a probe of face_down for each quoted post (at most a few hundred, a post's length), and locks and springs only for those that hold a back. A post with no quote and no target runs no walk. A write that springs walks its words once, however many backs it springs. Each back that lands costs about 35 ms on a developer's machine, so the cards' own stacks and the post's room bound it.
 
@@ -580,9 +581,13 @@ begin
   -- The written words are walked once, for every back's Says and Quotes (spring_facts, 7): a walk for each back would cost the body's length times the backs.
   select jsonb_build_object('plain', w.plain, 'unquoted', w.unquoted, 'excerpts', w.excerpts) into walked
   from acts a, bbcode_walk(a.payload ->> 'body', null, act_forged(a.payload), every_quoted => true) w where a.id = written;
-  for q in select p.quoted from post_quotes p where p.act = spring_quotes.written and p.quoted in (select f.post from face_down f where f.play = any (spring_quotes.held)) order by p.n loop
+  -- The author veils first, in the order quoted, and one that springs ends the write's springs: the rest stay set for a later quote. One that does not spring changes nothing, and the rest are asked in order.
+  for q in select p.quoted, b.veils from post_quotes p
+      join lateral (select bool_or(coalesce(k.veil = 'author', false)) as veils from face_down f left join card_kinds k on k.key = f.card where f.post = p.quoted and f.play = any (spring_quotes.held) having count(*) > 0) b on true
+      where p.act = spring_quotes.written order by b.veils desc, p.n loop
     got := spring_traps('quote', q.quoted, spring_quotes.written, held => spring_quotes.held, walked => walked);
     if got is null then continue; end if;
+    if q.veils then return jsonb_build_object('sprung', got); end if;
     if first_one is null then first_one := got; else more := more || jsonb_build_array(got); end if;
   end loop;
   if first_one is null then return '{}'; end if;
@@ -892,9 +897,6 @@ declare
   back_trigger text;
   springs boolean;
   lands boolean;
-  veiled_quote boolean;
-  veiled_back boolean;
-  tied boolean;
   did text;
   sprung uuid;
   laid uuid;
@@ -915,13 +917,6 @@ begin
   if exists (select 1 from acts tb where tb.kind = 'take_back' and (tb.payload ->> 'set') = fd.play::text) then return null; end if;
   -- The same reads for every back, before anything is decided.
   f := spring_facts(fd, trigger, by_act, incoming_card, walked);
-  -- Whether the quoting post's author is hidden now: an earlier back of this write may have just veiled it, and then nothing of this spring names them. Read for every back, so its time says nothing of the card;
-  -- false where by_act holds no post (a cast's Act, or a visit's, not yet written).
-  veiled_quote := coalesce(author_veiled(by_act), false);
-  -- The back's own post under a live author veil hides who set it, so what is decided on its setter below is decided alike for every setter there: which backs stay set would say who wrote that post otherwise.
-  veiled_back := coalesce(author_veiled(fd.post), false);
-  -- Whether an earlier spring of this write is the quoter's own, or one whose setter is hidden (alike, whoever that is): its Act is, or will be when that veil ends, under the author's name. The veil is asked first, so the time taken does not say whose the spring is either.
-  tied := exists (select 1 from acts s where s.kind = 'spring' and s.payload ->> 'by' = by_act::text and (author_veiled(s.target_act_id) or s.character = f.by_character));
   -- The decision, from the locals. A Move springs on a quote that meets every condition its back holds; a Gimmick on its own trigger, or never (a Bluff).
   back_trigger := case f.kind_play when 'cast' then 'quote' else f.kind_trap #>> '{trigger,on}' end;
   springs := back_trigger is not distinct from trigger
@@ -929,15 +924,12 @@ begin
                      when 'cast' then f.caught when 'visit' then true else false end;
   -- A Move lands on what quoted it, at its first reach, if it can: its stack there has room, a board has no live card, the thread has its first post and a board card the board it lands on, which holds the thread that met it.
   -- A skim card's stack is one live play per quadrant (its quadrant is a quadrant and free); a scored-as card lands only when its class is one, its window can be named and has no other; a duel card only where a cast
-  -- of it on the quoting character would land (spring_facts, 6c). A character card lands on no one from a veiled post (its Act would name the author there, as place_cast says of a cast): its back stays set.
+  -- of it on the quoting character would land (spring_facts, 6c).
   lands := coalesce(post_kind(f.by_kind) and case f.reach
       when 'post' then case when f.kind_skim then f.quadrant_ok and f.quadrant_up = 0 else f.up < f.kind_stack end and not f.warded and f.land_why is null and f.room
-      when 'character' then f.by_character is not null and not veiled_quote and f.reach_up < f.kind_stack and (not f.kind_scores or (f.class_ok and f.window_why is null and not f.class_taken)) and (not f.kind_duel or f.duel_ok)
+      when 'character' then f.by_character is not null and f.reach_up < f.kind_stack and (not f.kind_scores or (f.class_ok and f.window_why is null and not f.class_taken)) and (not f.kind_duel or f.duel_ok)
       when 'thread' then f.first_post is not null and f.reach_up < f.kind_stack
-      else f.by_board is not null and f.live_board is null and f.reach_up < f.kind_stack end
-    -- The quoter's own back, on their veiled post: its spring is under their name, and its card would lie on the post under the stand-in's. And the other way round, no veil after such a spring.
-    and not (veiled_quote and (f.setter_character = f.by_character or veiled_back))
-    and not (f.kind_veil is not distinct from 'author' and tied), false);
+      else f.by_board is not null and f.live_board is null and f.reach_up < f.kind_stack end, false);
   if not springs then return null; end if;
   -- A staff cast has no hand to hand a card back to, so a refund back passes over it and stays set; the caster's staff flag is public.
   if back_trigger = 'cast' and f.kind_trap #>> '{outcome,kind}' = 'refund' and actor is null then return null; end if;
@@ -969,7 +961,7 @@ begin
     'when', held_when,
     -- `for` is the quoter where the Who was Only these: a clue the setter chose, public as the quote's author. A landed author veil hides that author, so its spring never names the quoter (the screens read the quote's
     -- own character, which is the stand-in while the veil is up, and `for` only where the quote could not be read).
-    'for', case when trigger = 'quote' and fd.who is not null and not fd.who_except and f.kind_veil is distinct from 'author' and not veiled_quote then f.by_character::text end))) returning id into sprung;
+    'for', case when trigger = 'quote' and fd.who is not null and not fd.who_except and f.kind_veil is distinct from 'author' then f.by_character::text end))) returning id into sprung;
   if f.setter_staff then perform set_config('kayfabb.staff_writer', flag, true); end if;
   perform write_alert_to(fd.account, f.setter_character, 'trapSprang', null, sprung, coalesce(actor, auth.uid()));
   if back_trigger = 'quote' then

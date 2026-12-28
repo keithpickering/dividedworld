@@ -150,7 +150,7 @@ begin
   perform pg_temp.expect((select count(*) from duel_sides where "character" = b) = 1, 'the duel was not fought');
 end $$;
 
--- ---- A quoting post a Whodunnit? has landed on: no later spring of the write ties it to its author ----
+-- ---- A quoted Whodunnit? that springs goes off alone (#2780): which backs spring beside a veiled post never depends on who wrote it ----
 -- The answer and every Act that leads to `q` (itself, what targets it, what names it by `by`, its springs' cards and backs), as another signed-in player reads them, that holds the quoter's id or name anywhere.
 create function pg_temp.ties(q uuid, quoter uuid, reader uuid) returns text language plpgsql as $$
 declare got text; named text;
@@ -165,78 +165,85 @@ begin
   perform tests.unbecome();
   return got;
 end $$;
+-- Five backs quoted at once, the veil first, in the middle or last: it alone springs, nothing ties the post to its author, and the others spring on a later quote.
 do $$
 declare
-  t uuid := tests.thread('Qo masked'); other uuid := pg_temp.mk('Qo Mo'); i integer; b uuid; later uuid; a uuid[]; p uuid[]; s uuid[]; k text; x uuid; got jsonb; q uuid; words text; answer text; tied text;
+  t uuid := tests.thread('Qo masked'); other uuid := pg_temp.mk('Qo Mo'); i integer; b uuid; later uuid; a uuid; p uuid[]; s uuid[]; k text; x uuid; got jsonb; q uuid; words text; tied text; at_veil integer;
   cards text[];
 begin
-  -- 1: the veil first; 2: the veil last.
-  for i in 1..2 loop
-    b := pg_temp.mk('Qo Masked Quoter ' || i); a := '{}'; p := '{}'; s := '{}'; words := '';
-    cards := case i when 1 then array['qoveil', 'qob', 'qoch', 'qodu', 'qoa'] else array['qob', 'qoch', 'qodu', 'qoa', 'qoveil'] end;
+  for i in 1..3 loop
+    b := pg_temp.mk('Qo Masked Quoter ' || i); p := '{}'; s := '{}'; words := '';
+    cards := case i when 1 then array['qoveil', 'qob', 'qoch', 'qodu', 'qoa'] when 2 then array['qob', 'qoch', 'qoveil', 'qodu', 'qoa'] else array['qob', 'qoch', 'qodu', 'qoa', 'qoveil'] end;
+    at_veil := array_position(cards, 'qoveil');
     foreach k in array cards loop
-      a := a || pg_temp.mk(format('Qo M%s %s', i, k)); x := tests.post(a[cardinality(a)], t, format('Masked %s %s.', i, k)); p := p || x;
+      a := pg_temp.mk(format('Qo M%s %s', i, k)); x := tests.post(a, t, format('Masked %s %s.', i, k)); p := p || x;
       if k = 'qob' then
-        insert into card_ledger (account, card, kind, price) values (pg_temp.owner_of(a[cardinality(a)]), k, 'bought', 0);
-        s := s || (set_card(pg_temp.owner_of(a[cardinality(a)]), k, a[cardinality(a)], x, '{}', 0, null, null, null, array[b], false) ->> 'id')::uuid;
-      else s := s || pg_temp.back(a[cardinality(a)], x, k);
+        insert into card_ledger (account, card, kind, price) values (pg_temp.owner_of(a), k, 'bought', 0);
+        s := s || (set_card(pg_temp.owner_of(a), k, a, x, '{}', 0, null, null, null, array[b], false) ->> 'id')::uuid;
+      else s := s || pg_temp.back(a, x, k);
       end if;
       words := words || pg_temp.q(x);
     end loop;
     got := pg_temp.reply(b, t, words);
     q := (got ->> 'id')::uuid;
-    answer := concat(got -> 'sprung', got -> 'sprungMore');
-    if i = 1 then
-      perform pg_temp.expect(author_veiled(q), 'the veil did not land first');
-      tied := pg_temp.ties(q, b, other);
-      perform pg_temp.expect(tied is null, 'veil first: these name the veiled post''s author: ' || tied);
-      perform pg_temp.expect(position(b::text in answer) = 0 and position('Qo Masked Quoter' in answer) = 0, 'veil first: the write''s answer names the veiled post''s author');
-      perform pg_temp.expect(pg_temp.landed(q) = 'qoa qob qoveil' and not pg_temp.sprung(s[3]) and not pg_temp.sprung(s[4]), 'veil first: the post cards did not all land, or a character card or a duel did not stay set: ' || pg_temp.landed(q));
-      -- The character and duel backs spring on a later quote by a post with no veil.
-      later := (pg_temp.reply(b, t, pg_temp.q(p[3]) || pg_temp.q(p[4])) ->> 'id')::uuid;
-      perform pg_temp.expect(pg_temp.sprung(s[3]) and pg_temp.sprung(s[4]) and pg_temp.landed(later) = 'qoch qodu', 'a character card and a duel kept back did not spring on a later quote: ' || pg_temp.landed(later));
-    else
-      perform pg_temp.expect(not author_veiled(q) and not pg_temp.sprung(s[5]), 'the veil landed after springs that name the author');
-      perform pg_temp.expect(pg_temp.landed(q) = 'qoa qob qoch qodu', 'veil last: the others did not all land: ' || pg_temp.landed(q));
-      perform pg_temp.expect(got -> 'sprung' -> 'payload' ->> 'for' = b::text, 'an Only these spring on a post with no veil does not say who');
-    end if;
+    perform pg_temp.expect(author_veiled(q) and pg_temp.landed(q) = 'qoveil' and (select count(*) from acts where kind = 'spring' and payload ->> 'by' = q::text) = 1, format('order %s: the veil did not go off alone: %s', i, pg_temp.landed(q)));
+    perform pg_temp.expect(got -> 'sprung' -> 'payload' ->> 'set' = s[at_veil]::text and not got ? 'sprungMore', format('order %s: the answer is not the veil''s spring alone', i));
+    tied := pg_temp.ties(q, b, other);
+    perform pg_temp.expect(tied is null and position(b::text in (got -> 'sprung')::text) = 0 and position('Qo Masked Quoter' in (got -> 'sprung')::text) = 0, format('order %s: these name the veiled post''s author: %s', i, coalesce(tied, 'the answer')));
+    got := pg_temp.reply(b, t, words); later := (got ->> 'id')::uuid;
+    perform pg_temp.expect(pg_temp.landed(later) = 'qoa qob qoch qodu', format('order %s: the backs kept set did not all spring on a later quote: %s', i, pg_temp.landed(later)));
+    perform pg_temp.expect(exists (select 1 from acts where kind = 'spring' and payload ->> 'by' = later::text and payload ->> 'for' = b::text), 'an Only these spring on a post with no veil does not say who');
   end loop;
 end $$;
 
--- The quoter's own back, quoted after the veil: its card would lie on the veiled post beside a spring under the quoter's name, so it stays set, and springs on a later quote.
+-- What springs, and who is told, is the same whoever wrote the quoting post: beside a veil, a back of its author's own, and one set for only that author or for anyone but them, on a post with a veil or none, in both orders.
 do $$
-declare t uuid := tests.thread('Qo own back'); other uuid := pg_temp.mk('Qo Own Reader'); b uuid := pg_temp.mk('Qo Own Quoter'); a uuid := pg_temp.mk('Qo Own Veiler'); p uuid; mine uuid; s uuid; v uuid; q uuid; tied text;
+declare
+  t uuid := tests.thread('Qo same outcome'); w uuid := pg_temp.mk('Qo So Writer'); e uuid := pg_temp.mk('Qo So Else'); v uuid := pg_temp.mk('Qo So Veiler'); setter uuid; b uuid; kind text; hidden boolean; first_veil boolean; p uuid; x uuid; s uuid; q uuid; seen text[]; wrong text := '';
 begin
-  p := tests.post(a, t, 'Veil here.'); mine := tests.post(b, t, 'My own trap.');
-  perform pg_temp.back(a, p, 'qoveil'); s := pg_temp.back(b, mine, 'qoa');
-  q := (pg_temp.reply(b, t, pg_temp.q(p) || pg_temp.q(mine)) ->> 'id')::uuid;
-  perform pg_temp.expect(author_veiled(q), 'the veil did not land before the quoter''s own back');
-  tied := pg_temp.ties(q, b, other);
-  perform pg_temp.expect(tied is null and not pg_temp.sprung(s), 'the quoter''s own back sprang on their veiled post: ' || coalesce(tied, 'none'));
-  q := (pg_temp.reply(b, t, pg_temp.q(mine)) ->> 'id')::uuid;
-  perform pg_temp.expect(pg_temp.sprung(s) and pg_temp.landed(q) = 'qoa', 'the quoter''s own back did not spring on a later quote');
-  -- The own back first: the veil, quoted after it, does not land.
-  p := tests.post(a, t, 'Veil after.'); mine := tests.post(b, t, 'My other trap.');
-  v := pg_temp.back(a, p, 'qoveil'); perform pg_temp.back(b, mine, 'qoa');
-  q := (pg_temp.reply(b, t, pg_temp.q(mine) || pg_temp.q(p)) ->> 'id')::uuid;
-  perform pg_temp.expect(pg_temp.landed(q) = 'qoa' and not pg_temp.sprung(v) and not author_veiled(q), 'a veil landed after the quoter''s own back');
-end $$;
-
--- A back on a post that is itself veiled: whether it springs, and whether a veil lands beside it, is the same whoever wrote that post, the quoter or another.
-do $$
-declare t uuid := tests.thread('Qo hidden setter'); w uuid := pg_temp.mk('Qo Hs Writer'); e uuid := pg_temp.mk('Qo Hs Else'); v uuid := pg_temp.mk('Qo Hs Veiler'); i integer; first_veil boolean; p uuid; x uuid; s uuid; q uuid; got text; seen text[] := '{}';
-begin
-  foreach first_veil in array array[true, false] loop
-    for i in 1..2 loop
-      p := tests.post(case i when 1 then w else e end, t, 'Hidden words.'); s := pg_temp.back(case i when 1 then w else e end, p, 'qoa');
-      insert into card_ledger (account, card, kind, price) values (pg_temp.owner_of(v), 'qoveil', 'bought', 0);
-      perform play_card(pg_temp.owner_of(v), 'qoveil', v, p, '{}', 0, '');
+  foreach kind in array array['own', 'only', 'but'] loop foreach hidden in array array[false, true] loop foreach first_veil in array array[true, false] loop
+    seen := '{}';
+    foreach b in array array[w, e] loop
+      setter := case kind when 'own' then w else v end;
+      p := tests.post(setter, t, 'A back.');
+      if kind = 'own' then s := pg_temp.back(setter, p, 'qoa');
+      else
+        insert into card_ledger (account, card, kind, price) values (pg_temp.owner_of(v), 'qoa', 'bought', 0);
+        s := (set_card(pg_temp.owner_of(v), 'qoa', v, p, '{}', 0, null, null, null, array[w], kind = 'but') ->> 'id')::uuid;
+      end if;
+      if hidden then
+        insert into card_ledger (account, card, kind, price) values (pg_temp.owner_of(v), 'qoveil', 'bought', 0);
+        perform play_card(pg_temp.owner_of(v), 'qoveil', v, p, '{}', 0, '');
+      end if;
       x := tests.post(v, t, 'A veil waits.'); perform pg_temp.back(v, x, 'qoveil');
-      q := (pg_temp.reply(w, t, case when first_veil then pg_temp.q(x) || pg_temp.q(p) else pg_temp.q(p) || pg_temp.q(x) end) ->> 'id')::uuid;
-      seen := seen || format('back %s, veil %s', pg_temp.sprung(s), author_veiled(q));
+      q := (pg_temp.reply(b, t, case when first_veil then pg_temp.q(x) || pg_temp.q(p) else pg_temp.q(p) || pg_temp.q(x) end) ->> 'id')::uuid;
+      seen := seen || format('back %s, veil %s, told %s', pg_temp.sprung(s), author_veiled(q),
+        (select count(*) from alerts al join acts sp on sp.id = al.act where al.kind = 'trapSprang' and sp.payload ->> 'set' = s::text));
     end loop;
-  end loop;
-  perform pg_temp.expect(seen = array['back f, veil t', 'back f, veil t', 'back t, veil f', 'back t, veil f'], 'what springs tells who wrote a veiled post: ' || array_to_string(seen, '; '));
+    if seen <> array['back f, veil t, told 0', 'back f, veil t, told 0'] then wrong := wrong || format(E'\n  %s, hidden %s, veil first %s: %s', kind, hidden, first_veil, array_to_string(seen, ' | ')); end if;
+  end loop; end loop; end loop;
+  perform pg_temp.expect(wrong = '', 'what springs beside a veil tells who wrote the post:' || wrong);
+end $$;
+
+-- A Whodunnit? whose own conditions are not met changes nothing, and of two the earliest that can springs.
+do $$
+declare t uuid := tests.thread('Qo two veils'); b uuid := pg_temp.mk('Qo Tv Quoter'); a uuid := pg_temp.mk('Qo Tv A'); a2 uuid := pg_temp.mk('Qo Tv B'); p uuid; p2 uuid; p3 uuid; s uuid; s2 uuid; s3 uuid; q uuid;
+begin
+  p := tests.post(a, t, 'Says.'); p2 := tests.post(a2, t, 'Plain one.'); p3 := tests.post(a, t, 'Plain two.');
+  s := pg_temp.back(a, p, 'qoveil', 'open sesame'); s2 := pg_temp.back(a2, p2, 'qoa'); s3 := pg_temp.back(a, p3, 'qob');
+  q := (pg_temp.reply(b, t, pg_temp.q(p) || pg_temp.q(p2) || pg_temp.q(p3)) ->> 'id')::uuid;
+  perform pg_temp.expect(pg_temp.landed(q) = 'qoa qob' and not pg_temp.sprung(s) and not author_veiled(q), 'a veil whose phrase was not said kept the others from springing: ' || pg_temp.landed(q));
+  p2 := tests.post(a2, t, 'A second veil.'); s2 := pg_temp.back(a2, p2, 'qoveil'); p3 := tests.post(a, t, 'Plain three.'); s3 := pg_temp.back(a, p3, 'qob');
+  q := (pg_temp.reply(b, t, pg_temp.q(p3) || pg_temp.q(p) || pg_temp.q(p2)) ->> 'id')::uuid;
+  perform pg_temp.expect(pg_temp.landed(q) = 'qoveil' and pg_temp.sprung(s2) and not pg_temp.sprung(s) and not pg_temp.sprung(s3), 'the second veil did not go off where the first could not: ' || pg_temp.landed(q));
+  p2 := tests.post(a2, t, 'A third veil.'); s2 := pg_temp.back(a2, p2, 'qoveil');
+  q := (pg_temp.reply(b, t, pg_temp.q(p) || pg_temp.q(p2) || ' open sesame') ->> 'id')::uuid;
+  perform pg_temp.expect(pg_temp.landed(q) = 'qoveil' and pg_temp.sprung(s) and not pg_temp.sprung(s2), 'of two veils the earliest quoted did not spring alone: ' || pg_temp.landed(q));
+  -- A card that hides a post's reaction totals hides no author, so it springs beside the others.
+  insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, veil) values ('qototals', 'Qo Totals', 'salty', 'legendary', 'cast', '{post}', interval '3 days', 'totals');
+  p2 := tests.post(a2, t, 'Totals.'); perform pg_temp.back(a2, p2, 'qototals'); p3 := tests.post(a, t, 'Beside them.'); perform pg_temp.back(a, p3, 'qoa');
+  q := (pg_temp.reply(b, t, pg_temp.q(p2) || pg_temp.q(p3)) ->> 'id')::uuid;
+  perform pg_temp.expect(pg_temp.landed(q) = 'qoa qototals', 'a card that hides totals kept the others from springing: ' || pg_temp.landed(q));
 end $$;
 
 -- ---- The post's room runs out part way through ----

@@ -138,9 +138,9 @@ PR: 3
   both are out, a reader sees the other springs on the next load.
 - **The body is walked once for the write.** Each back reads its quote's words out of the quoting body, and a walk for each made a post that quotes many backed posts cost their number times its own length: 13.5 s for 300. The walk is now made once and handed to each back: `bbcode_walk` answers
   every quoted Act's excerpt when asked (`every_quoted`, `excerpts`), and `spring_traps` and `spring_facts` take the walk as an optional last argument. 300 now takes 2.7 s, most of it `phrase_probe`, which still folds the body once for each back.
-- **A veil that one spring lands holds for the springs after it.** A quoted Whodunnit? veils the quoting post, and a later spring of the write could then name its author. On a veiled post a spring now leaves out `for`, and a character card, a duel and the author's own back stay
-  set. The other way round, a quoted Whodunnit? stays set once the author's own back has sprung on the post. Where a quoted post is itself veiled, its back is treated as the author's own whoever set it, so nothing here says who wrote it. Two paths on main are left (#2769): an
-  author who springs their own Whodunnit? alone, and a veil cast later on a post where the author's own back sprang.
+- **A quoted Whodunnit? goes off alone** (the owner's choice, #2780). When a post quotes one that can spring, it springs, wherever in the post it is quoted, and every other quoted card stays set for a later quote. Of two, the earliest quoted springs and the other stays set. One whose own
+  conditions are not met changes nothing, and the others spring as usual. The other cards' conditions and setters are weighed against the quoting post's author, so which of them sprang beside the veil said who that author was. Two paths on main are left (#2769): an author
+  who springs their own Whodunnit? alone, and a veil cast later on a post where the author's own back sprang.
 - **A forged quote in a staff post is judged at the clock's time**, not the transaction's, since a staff Act is dated by the clock: at the transaction's, a post written after the tick began read as forged, and sprang nothing.
 
 The builder's own tests also cover: two posts that quote the same two trapped posts in opposite orders, at once, with no deadlock; a quote racing a take-back of one of three backs; and a post of several hundred quotes with no back, held to a budget.
