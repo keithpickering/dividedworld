@@ -16,10 +16,11 @@ export interface JobSpec {
 
 const job = <const S extends JobSpec>(spec: S): S => Object.freeze(spec);
 
-/** The thirteen jobs, in name order. */
+/** The fourteen jobs, in name order. */
 export const JOBS = Object.freeze([
   job({ name: 'kayfabb-chatter', fn: 'chatter', about: "Posts the Mod Bots' chatter", defaultGraceMinutes: 30 }),
   job({ name: 'kayfabb-conceal', fn: 'conceal', about: 'Hides quotes of hidden posts', defaultGraceMinutes: 10 }),
+  job({ name: 'kayfabb-log-check', fn: null, about: "Repairs missing or wrong lines in players' logs", defaultGraceMinutes: 30 }),
   job({ name: 'kayfabb-mail', fn: 'mail', about: 'Sends moderation mail', defaultGraceMinutes: 10 }),
   job({ name: 'kayfabb-meet', fn: 'meet', about: "Holds the Boss's daily meeting", defaultGraceMinutes: 30 }),
   job({ name: 'kayfabb-outbox', fn: 'outbox', about: 'Sends the live updates waiting in the outbox', defaultGraceMinutes: 10 }),
@@ -32,6 +33,9 @@ export const JOBS = Object.freeze([
   job({ name: 'kayfabb-view-counts', fn: null, about: 'Counts thread views', defaultGraceMinutes: 30 }),
   job({ name: 'kayfabb-write', fn: 'write', about: 'Writes the words of cards that write', defaultGraceMinutes: 10 }),
 ] as const);
+
+/** The most nights a full pass of the log check should take before the Jobs page says it is behind: the server's `landed_pass_nights()` (0692), which a test holds it to. */
+export const LOG_CHECK_NIGHTS = 30;
 
 export type JobName = (typeof JOBS)[number]['name'];
 

@@ -1,11 +1,11 @@
-// The outbox job is one of the jobs the engine knows (docs/plans/2026-12-13-outbox-kick-plan.md, Task 2): thirteen now, in name order (kayfabb-requests joined them: docs/plans/2026-12-24-one-press-plan.md, Task 1),
+// The outbox job is one of the jobs the engine knows (docs/plans/2026-12-13-outbox-kick-plan.md, Task 2): fourteen now, in name order (kayfabb-requests joined them: docs/plans/2026-12-24-one-press-plan.md, Task 1; and kayfabb-log-check: #2735),
 // and the new one posts to the `outbox` Edge Function.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOBS } from './jobs.ts';
 
-test('JOBS holds thirteen jobs in name order', () => {
-  assert.equal(JOBS.length, 13);
+test('JOBS holds fourteen jobs in name order', () => {
+  assert.equal(JOBS.length, 14);
   assert.deepEqual(JOBS.map((j) => j.name), [...JOBS.map((j) => j.name)].sort());
 });
 

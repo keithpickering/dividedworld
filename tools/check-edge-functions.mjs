@@ -25,7 +25,8 @@
  *       platform's check off, a function a job calls and that never asks for the key runs for any caller.
  *   E6  every function job's function calls `asJob('<the job that posts to it>', ...)` in a non-test `.ts` of its
  *       own folder, and every SQL job's command calls `record_job_run('<its own name>')` after its first
- *       statement and no other job's. A job that never records reads stopped for ever (issue #653,
+ *       statement and no other job's. A job whose whole command is `call public.<procedure>()` (one that commits as it
+ *       goes, which a second statement would refuse) does so in that procedure, after its first commit. A job that never records reads stopped for ever (issue #653,
  *       docs/plans/2026-11-20-job-health-design.md): pg_cron's `succeeded` only says a request was queued.
  *   E7  every scheduled job is in the engine's `JOBS` (engine/rules/jobs.ts), has a `jobGraceMinutes` key
  *       (instances/divided-world/settings.ts) and has its row begun, and every `JOBS` entry is scheduled. A job
@@ -231,11 +232,15 @@ function recordsAs(files, fn, job) {
 
 /**
  * E6 for a SQL job: its command calls `record_job_run('<job>')`, after the first statement, and no other job's name.
- * @param {string} job @param {string} command @returns {string[]}
+ * @param {string} job @param {string} command @param {string} sql every migration, comments gone @returns {string[]}
  */
-function sqlRecordProblems(job, command) {
+function sqlRecordProblems(job, command, sql) {
+  const called = /(?:^|')\s*call\s+public\.(\w+)\(\s*\)\s*;?\s*'?\s*\)?\s*$/i.exec(command)?.[1];
+  // The procedure as the last migration that makes it leaves it.
+  const work = called === undefined ? command : [...sql.matchAll(/\bcreate\s+(?:or\s+replace\s+)?procedure\s+(?:public\.)?(\w+)\(\s*\)[^$]*\$\$([\s\S]*?)\$\$/gi)].filter((m) => m[1] === called).at(-1)?.[2];
+  if (work === undefined) return [`${MIGRATIONS}: E6 SQL job ${job} calls the procedure ${called}, which no migration makes`];
   const out = [];
-  const calls = [...command.matchAll(/\brecord_job_run\(\s*'([^']*)'\s*\)/g)];
+  const calls = [...work.matchAll(/\brecord_job_run\(\s*'([^']*)'\s*\)/g)];
   const own = calls.find((m) => m[1] === job);
   for (const m of calls) {
     if (m[1] !== job) out.push(`${MIGRATIONS}: E6 SQL job ${job} records as another job (record_job_run('${m[1]}')); record its own name`);
@@ -244,7 +249,7 @@ function sqlRecordProblems(job, command) {
     if (!calls.length) out.push(`${MIGRATIONS}: E6 SQL job ${job}'s command never calls record_job_run('${job}'); with no heartbeat it reads stopped for ever`);
     return out;
   }
-  const first = command.indexOf(';');
+  const first = called === undefined ? work.indexOf(';') : work.search(/\bcommit\s*;/i);
   if (first < 0 || own.index < first) out.push(`${MIGRATIONS}: E6 SQL job ${job} records before its work; call record_job_run('${job}') after the first statement, so a run that throws records nothing`);
   return out;
 }
@@ -296,7 +301,7 @@ export function problems(files, context) {
   const scheduled = scheduledOf(files);
   const allSql = Object.entries(files).filter(([p]) => /^supabase\/migrations\/[^/]+\.sql$/.test(p)).map(([, t]) => t.replace(/(^|\s)--[^\n]*|\/\*[\s\S]*?\*\//g, '$1')).join('\n');
   for (const { job, command, after } of scheduled) {
-    if (!/\/functions\/v1\/[\w-]+/.test(command)) out.push(...sqlRecordProblems(job, command));
+    if (!/\/functions\/v1\/[\w-]+/.test(command)) out.push(...sqlRecordProblems(job, command, allSql));
     if (!jobs.includes(job)) out.push(`${MIGRATIONS}: E7 job ${job} is scheduled but is not in JOBS (engine/rules/jobs.ts), so nothing watches it; add it there`);
     if (!Object.hasOwn(grace, job)) out.push(`${MIGRATIONS}: E7 job ${job} has no jobGraceMinutes entry in the instance's settings; add one`);
     const name = job.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
