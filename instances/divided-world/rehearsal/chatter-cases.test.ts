@@ -110,3 +110,10 @@ test('a post by the persona\'s own character is marked as its own, and no other 
   const posts = chatterCases(instance, from).find((c) => c.key === 'boss-merge-motion')!.input.read!.posts;
   assert.deepEqual(posts.map((p) => p.marks.you), [false, true]);
 });
+
+test('a card the instance no longer has, in a saved diary, is still told and stops nothing', () => {
+  const from = planted();
+  for (const s of from.situations) for (const d of Object.values(s.days) as { day: { items: { act: { play: { card: string } } | null }[] }[] }[]) for (const day of d.day) for (const item of day.items) if (item.act) item.act.play.card = 'a-card-since-gone';
+  const cases = chatterCases(instance, from);
+  for (const c of cases) assert.ok(/\[A card was played, [^\]]+\]/.test(told(c)), c.key);
+});
