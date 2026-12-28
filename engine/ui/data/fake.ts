@@ -144,6 +144,8 @@ export interface Seed {
   settle(options: {
     at?: number; wallet?: Readonly<Record<Id, number>>; standings?: Readonly<Record<Id, number>>; turns?: boolean;
     ledger?: readonly SeedLine[]; sharesKept?: boolean;
+    /** What this settlement counted by (left out: by none), and what it set for the next, which `boot` answers from then on (left out: null). */
+    multiplier?: number; nextMultiplier?: number;
     /** Crowd pay, by account: each one's wallet event of kind `crowd` for this settlement. It needs `ledger`, which makes the settlement (empty will do). */
     crowd?: Readonly<Record<Id, number>>;
   }): void;
@@ -741,6 +743,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const results = new Map<number, { at: number; rows: readonly StoredResultRow[] }>();
   const seasons: Season[] = [{ id: 1, number: 1, startsAt: iso(START), endsAt: null, turnsThread: null, revealAct: null }];
   let lastSettled: number | null = null;
+  /* What the last seeded settlement set for the window now open (`seed.settle`'s `nextMultiplier`), which boot answers. */
+  let auraMultiplier: number | null = null;
   let nextSettlement: number | null = null;
   const boards: Board[] = options.instance.boards.map((b) => ({ id: boardUuid(), slug: b.slug, name: b.name, description: b.description, isSystem: b.system === true, moveAct: null }));
   /* Moves: how each landed move ended, the staff profiles (versions, newest read), and the admin queue's own rows. */
@@ -3220,7 +3224,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   }));
 
   /* The player's log: the settlements' ledger with its shares, every wallet event and the card ledger, each by account (0003, 0006, 0034). */
-  interface SettlementRec { readonly id: number; readonly startsAt: number; readonly endsAt: number; readonly sharesKept: boolean; readonly lines: readonly (LedgerLine & { readonly account: Id })[] }
+  interface SettlementRec { readonly id: number; readonly startsAt: number; readonly endsAt: number; readonly sharesKept: boolean; readonly multiplier?: number; readonly lines: readonly (LedgerLine & { readonly account: Id })[] }
   interface LedgerLine { readonly character: Id; readonly reason: string; readonly amount: number; readonly params?: Readonly<Record<string, number | string>>; readonly shares: readonly LogShare[] }
   const settlements: SettlementRec[] = [];
   const walletEvents: { readonly account: Id; readonly order: number; readonly event: WalletEvent; readonly ms: number }[] = [];
@@ -5390,7 +5394,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const cap = <T,>(rows: T[]) => ('at' in range ? rows : rows.slice(0, range.limit));
     const newest = <T extends { readonly ms: number; readonly order: number }>(rows: T[]) => cap(rows.sort((a, b) => b.ms - a.ms || b.order - a.order));
     const ledger: LedgerRow[] = cap([...settlements].sort((a, b) => b.endsAt - a.endsAt).filter((x) => fits(x.endsAt))
-      .flatMap((x) => x.lines.filter((l) => l.account === account).map((l) => ({ settlement: x.id, startsAt: iso(x.startsAt), endsAt: iso(x.endsAt), sharesKept: x.sharesKept, character: l.character, reason: l.reason, amount: l.amount, ...(l.params ? { params: l.params } : {}) }))));
+      .flatMap((x) => x.lines.filter((l) => l.account === account).map((l) => ({ settlement: x.id, startsAt: iso(x.startsAt), endsAt: iso(x.endsAt), sharesKept: x.sharesKept, ...(x.multiplier === undefined ? {} : { multiplier: x.multiplier }), character: l.character, reason: l.reason, amount: l.amount, ...(l.params ? { params: l.params } : {}) }))));
     const read = new Set(ledger.map((l) => l.settlement));
     const shares: ShareRow[] = settlements.filter((x) => read.has(x.id))
       .flatMap((x) => x.lines.filter((l) => l.account === account).flatMap((l) => l.shares.map((sh) => ({ settlement: x.id, character: l.character, reason: l.reason, card: typeof l.params?.card === 'string' ? l.params.card : null, ...sh }))));
@@ -6457,6 +6461,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         settings: core.settings(), account: session.account, preferences: core.preferences(), characters: mine, faces: core.characters(mine.map((c) => c.id)),
         wallet: core.wallet(), cards: core.myCards(), boards: core.boards(), unread: me() ? core.alertsUnread() : 0, admin: me()?.admin ?? false,
         nextSettlementAt: core.nextSettlementAt(), lastSettledAt: core.lastSettledAt(), newestSettlement: core.log().settlements[0]?.endsAt ?? null,
+        auraMultiplier,
       };
     },
     indexPage(): IndexPage {
@@ -7345,7 +7350,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
    * lines' sum through wallet_move (held to the cap and the floor, the event saying what each cut off), each character's standing moved.
    * A seed that breaks what the server refuses throws in the server's words.
    */
-  function settleLedger(at: number, lines: readonly SeedLine[], sharesKept: boolean, setOutright: Readonly<Record<Id, number>>) {
+  function settleLedger(at: number, lines: readonly SeedLine[], sharesKept: boolean, setOutright: Readonly<Record<Id, number>>, multiplier?: number) {
     const last = settlements[settlements.length - 1];
     const startsAt = last ? last.endsAt : at - span(settings.settlementLength);
     if (at <= startsAt) throw new Error('a window ends after it starts');
@@ -7361,7 +7366,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return { account: c.owner, character: l.character, reason: l.reason, amount: l.amount, ...(l.params ? { params: l.params } : {}), shares };
     });
     const id = settlements.length + 1;
-    settlements.push({ id, startsAt, endsAt: at, sharesKept, lines: written });
+    settlements.push({ id, startsAt, endsAt: at, sharesKept, ...(multiplier === undefined ? {} : { multiplier }), lines: written });
     sendSettled(id, at);
     const credits = new Map<Id, number>();
     for (const l of written) {
@@ -7627,11 +7632,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           c.pending = null;
         }
       }
-      if (o.ledger !== undefined) settleLedger(at, o.ledger, o.sharesKept ?? true, o.wallet ?? {});
+      if (o.ledger !== undefined) settleLedger(at, o.ledger, o.sharesKept ?? true, o.wallet ?? {}, o.multiplier);
       for (const [account, change] of Object.entries(o.crowd ?? {})) recordWallet(account, at + APPLIED_AFTER, { settlement: settlements.length, kind: 'crowd', change, overflow: 0, floored: 0, balanceAfter: seeded(account).wallet, ref: null });
       for (const [account, balance] of Object.entries(o.wallet ?? {})) setWallet(account, balance);
       for (const [character, amount] of Object.entries(o.standings ?? {})) standingOf.set(character, amount);
       lastSettled = at;
+      auraMultiplier = o.nextMultiplier ?? null;
     },
     season(s) {
       const number = s.number ?? Math.max(...seasons.map((x) => x.number)) + (seasons.some((x) => x.number === s.number) ? 0 : 1);

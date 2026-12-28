@@ -49,6 +49,8 @@ export interface LedgerRow {
   readonly startsAt: string;
   readonly endsAt: string;
   readonly sharesKept: boolean;
+  /** What its settlement counted by; absent where it counted by none. */
+  readonly multiplier?: number;
   readonly character: string;
   readonly reason: string;
   readonly amount: number;
@@ -143,7 +145,7 @@ function file(read: LogRead, keep: (iso: string) => boolean, keepStub: (iso: str
   const out: LogSettlement[] = [...settlements.values()]
     .sort((a, b) => micros(b.row.endsAt) - micros(a.row.endsAt))
     .map(({ row, lines, order }) => ({
-      id: row.settlement, startsAt: row.startsAt, endsAt: row.endsAt, sharesKept: row.sharesKept,
+      id: row.settlement, startsAt: row.startsAt, endsAt: row.endsAt, sharesKept: row.sharesKept, ...(row.multiplier === undefined ? {} : { multiplier: row.multiplier }),
       /* By character, then reason, then card (none first): ordered here, whatever order the read handed its rows in, so both backends hand the screens one order. */
       lines: [...order].sort((a, b) => cmp(a.character, b.character) || cmp(a.reason, b.reason) || cmp(cardOf(a), cardOf(b))).map((l): LogLine => ({ character: l.character, reason: l.reason, amount: l.amount, ...(l.params ? { params: l.params } : {}), shares: [...lines.get(lineKey(l.character, l.reason, l.params?.card))!].sort(byShare) })),
     }));

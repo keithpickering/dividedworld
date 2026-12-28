@@ -1889,6 +1889,8 @@ export interface LogSettlement {
   readonly endsAt: string;
   /** False for a settlement made before its shares were kept, which has none and never will. */
   readonly sharesKept: boolean;
+  /** What this settlement counted by (the Aura multiplier's design, section 7); absent or null where it counted by none. */
+  readonly multiplier?: number | null;
   readonly lines: readonly LogLine[];
 }
 
@@ -2831,6 +2833,8 @@ export interface Boot {
   readonly lastSettledAt: Awaited<ReturnType<KayfaApi['lastSettledAt']>>;
   /** The end of the newest settlement the caller has ledger lines in: `log().settlements[0]?.endsAt`. */
   readonly newestSettlement: string | null;
+  /** What the open window counts by, the same for every player: a public number (the Aura multiplier's design, section 5); null or absent where there is none. */
+  readonly auraMultiplier?: number | null;
 }
 
 /** The index (index_page, 0095): the boards, the characters who posted last on them, and who is online. */

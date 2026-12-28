@@ -918,6 +918,7 @@ function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' 
   const ledger = src['ledger'].map((r): LedgerRow => ({
     settlement: num(r['settlement']), startsAt: r['starts_at'], endsAt: r['ends_at'], sharesKept: r['shares_kept'] !== false,
     character: r['character'], reason: r['reason'], amount: num(r['amount']), ...((p) => (p ? { params: p } : {}))(numbers(r['params'])),
+    ...(typeof r['multiplier'] === 'number' ? { multiplier: r['multiplier'] } : {}),
   }));
   const shares: ShareRow[] = [...shareRows].sort((a, b) => num(b['settlement']) - num(a['settlement']))
     .map((r) => ({ settlement: num(r['settlement']), character: r['character'], reason: r['reason'], card: r['card'] ?? null, act: r['act'], quadrant: r['quadrant'] ?? null, amount: num(r['amount']) }));
@@ -2451,6 +2452,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         nextSettlementAt: str(d['nextSettlementAt']),
         lastSettledAt: str(d['lastSettledAt']),
         newestSettlement: str(d['newestSettlement']),
+        auraMultiplier: typeof d['auraMultiplier'] === 'number' ? d['auraMultiplier'] : null,
       };
     },
     async indexPage(): Promise<IndexPage> {
