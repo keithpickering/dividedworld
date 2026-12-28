@@ -31,8 +31,8 @@ the edge function calls changes its arguments. Until PR 6 deploys, staff replies
 Model: sonnet
 PR: 1
 
-**Files:** `supabase/migrations/0710_post_quotes.sql`; `engine/bbcode/visible.ts` (`outerQuotes`, beside `quotedActs`); `engine/bbcode/plain.fixtures.ts` (a new optional
-`outer` field) and `engine/bbcode/plain.test.ts`; `tools/bbcode-plain.mjs` with `tools/test-bbcode-plain.mjs`, and the `supabase/tests/0117-bbcode-plain.sql` they make; `supabase/tests/0710-post-quotes.sql`;
+**Files:** `supabase/migrations/0689_post_quotes.sql`; `engine/bbcode/visible.ts` (`outerQuotes`, beside `quotedActs`); `engine/bbcode/plain.fixtures.ts` (a new optional
+`outer` field) and `engine/bbcode/plain.test.ts`; `tools/bbcode-plain.mjs` with `tools/test-bbcode-plain.mjs`, and the `supabase/tests/0117-bbcode-plain.sql` they make; `supabase/tests/0689-post-quotes.sql`;
 `supabase/tests/0005-default-deny.sql`; `supabase/tests/e2e/0003-export.ts`.
 
 - `bbcode_walk` (newest 0480) gains a last column, `outer_quotes text[]`: the Acts of the real quotes that stand in no other real quote, in the order they open, each once. Its frames already know when they are inside a quote. The type of
@@ -45,7 +45,7 @@ PR: 1
 
 The builder's own tests also cover: the backfill, on a database built from the migrations before this one with rows written there; a post at the length limit with several hundred quotes, held to a budget; and a restore with triggers disabled.
 
-Boundary: supabase/migrations/0710_post_quotes.sql, supabase/tests/setup/fixtures.sql, engine/bbcode/visible.ts, engine/bbcode/parse.ts
+Boundary: supabase/migrations/0689_post_quotes.sql, supabase/tests/setup/fixtures.sql, engine/bbcode/visible.ts, engine/bbcode/parse.ts
 
 Spec:
 
@@ -69,7 +69,7 @@ export function outerQuotes(nodes: readonly BbNode[]): string[]
 - No row is updated, deleted or truncated: each raises.
 - `anon`, `authenticated` and `service_role` cannot read or write it.
 
-Acceptance: `supabase/tests/0710-post-quotes.acceptance.sql`, `engine/bbcode/outer-quotes.acceptance.test.ts`
+Acceptance: `supabase/tests/0689-post-quotes.acceptance.sql`, `engine/bbcode/outer-quotes.acceptance.test.ts`
 
 ## Task 2. Everyone quoted is told
 

@@ -394,6 +394,22 @@ begin
   end if;
 end $$;
 
+-- What a post quotes (0689) is no API role's to read or write, and nor is any function of it. bbcode_walk stays as it was, listed above.
+do $$
+declare who text; f text;
+begin
+  if not exists (select 1 from pg_class c where c.relname = 'post_quotes' and c.relnamespace = 'public'::regnamespace and c.relrowsecurity) then raise exception 'post_quotes has no row-level security'; end if;
+  foreach who in array array['anon', 'authenticated', 'service_role'] loop
+    if has_table_privilege(who, 'post_quotes', 'select,insert,update,delete,truncate') then raise exception '% can reach post_quotes', who; end if;
+    foreach f in array array['post_quotes_of(text,uuid,uuid[],boolean)', 'write_post_quotes(acts)', 'acts_post_quotes()', 'post_quotes_append_only()'] loop
+      if has_function_privilege(who, f, 'execute') then raise exception '% can execute %', who, f; end if;
+    end loop;
+  end loop;
+  if has_function_privilege('anon', 'bbcode_walk(text,uuid,uuid[],boolean)', 'execute') or not has_function_privilege('authenticated', 'bbcode_walk(text,uuid,uuid[],boolean)', 'execute') or not has_function_privilege('service_role', 'bbcode_walk(text,uuid,uuid[],boolean)', 'execute') then
+    raise exception 'bbcode_walk''s grants changed';
+  end if;
+end $$;
+
 -- How many effects a post draws (0411) is the service role's alone: the chatter function reads it to offer no drawing cast on a full post. The helpers under it are no role's.
 do $$
 begin
