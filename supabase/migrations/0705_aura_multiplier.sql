@@ -5,7 +5,7 @@
 --                             both are public.
 --   settlement_multiplier     the formula over the seven days (the setting's `days`) before a time: the posts and spun threads of players' characters, and their reactions from before it, a live totals veil's posts left out. Granted to
 --                             no role.
---   acts_spins_by_time        the spun threads by time, beside acts_posts_by_time, so that the count is read by index.
+--                             Its index of the spun threads by time is 0706's, a file of its own.
 --   multiplier_in_force       what a window opening at a time counts by: the latest settlement's next_multiplier, else 1 with the setting and null without. `boot` runs as the caller, so authenticated calls it.
 --   apply_settlement          (0524) takes `multiplier` last (dropped and made again, the service role's alone as before), refuses one that is not in force at the window's start, and writes both columns. A call that leaves it
 --                             out is refused too where the one in force is neither null nor 1; where it is, the window is applied and records none.
@@ -26,8 +26,6 @@
 begin;
 
 alter table settlements add column multiplier numeric check (multiplier > 0), add column next_multiplier numeric check (next_multiplier > 0);
-
-create index acts_spins_by_time on acts (created_at) where kind = 'spin';
 
 -- The setting's reactionsPerPost over the average of `reactions + reactionsPerPost * typicalPosts` across `posts + typicalPosts`, to the nearest 0.05 (half up, numeric throughout and multiplied before divided, so that a half
 -- step is exact), held between the setting's least and most. Null without the setting. The veils are read as reaction_tallies_open reads them (live when this runs), and a reaction counts by its own time.
