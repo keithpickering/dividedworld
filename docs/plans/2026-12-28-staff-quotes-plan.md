@@ -151,7 +151,7 @@ Acceptance: `supabase/tests/0730-quotes-spring.acceptance.sql`
 Model: sonnet
 PR: 4, after 2
 
-**Files:** `supabase/migrations/0740_quotes_wait.sql`; `supabase/tests/0740-quotes-wait.sql`; `supabase/tests/0415-chattier-staff.sql`, `0419-chattier-second-follow-ups.sql`, `0420-hot-posts.sql`; `supabase/tests/fixtures/digest-busy-week.sql` and `tools/measure-digest.mjs` where they write `pool_answered`;
+**Files:** `supabase/migrations/0694_quotes_wait.sql`; `supabase/tests/0694-quotes-wait.sql`; `supabase/tests/0415-chattier-staff.sql`, `0419-chattier-second-follow-ups.sql`, `0420-hot-posts.sql`; `supabase/tests/fixtures/digest-busy-week.sql` and `tools/measure-digest.mjs` where they write `pool_answered`;
 `engine/ui/data/fake.ts` (the waiting replies the presence box reads).
 
 - `pool_waiting_rows`, `pool_waiting_in_thread` and `pool_waiting_in_board` (0420) find the replies to a persona's post through `post_quotes (quoted, act)` in place of `target_act_id`. The cap of 200 stays inside, after every filter. The persona's post and the reply are in one thread, which the write already asks, and a row that a turn could never answer is no longer listed.
@@ -161,7 +161,7 @@ PR: 4, after 2
 
 The builder's own tests also cover the plan of the waiting read on an instance with many quotes of one persona's post, and a turn of each of two personas for one reply at once.
 
-Boundary: supabase/migrations/0740_quotes_wait.sql, supabase/tests/setup/fixtures.sql
+Boundary: supabase/migrations/0694_quotes_wait.sql, supabase/tests/setup/fixtures.sql
 
 Spec: `pool_waiting(staff_keys text[], since timestamptz)` answers an entry for each persona and thread, `{staff, thread, heat, replies: [{act, author, at}]}`.
 
@@ -173,7 +173,7 @@ Spec: `pool_waiting(staff_keys text[], since timestamptz)` answers an entry for 
 - A quote inside a quote, and a forged quote, wait on nobody. A post in another thread than the one it quotes waits on nobody.
 - A staff character's post waits on nobody.
 
-Acceptance: `supabase/tests/0740-quotes-wait.acceptance.sql`
+Acceptance: `supabase/tests/0694-quotes-wait.acceptance.sql`
 
 ## Task 5. The marker becomes a quote
 

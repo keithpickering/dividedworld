@@ -18,7 +18,7 @@
       "supabase/tests/setup/fixtures.sql"
     ],
     "4": [
-      "supabase/migrations/0740_quotes_wait.sql",
+      "supabase/migrations/0694_quotes_wait.sql",
       "supabase/tests/setup/fixtures.sql"
     ],
     "5": [
@@ -80,7 +80,7 @@
     },
     {
       "source": "files/supabase/tests/0740-quotes-wait.acceptance.sql",
-      "target": "supabase/tests/0740-quotes-wait.acceptance.sql",
+      "target": "supabase/tests/0694-quotes-wait.acceptance.sql",
       "task": "4",
       "kind": "test"
     },
