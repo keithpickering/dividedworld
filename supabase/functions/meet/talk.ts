@@ -10,11 +10,8 @@ import { cutBody, nextSpeaker, repairTurn, talkSchema, TALK_POST_MOST, type Next
 import type { Trim } from '../../../engine/system/validate.ts';
 import { isInfrastructure } from './recaps.ts';
 
-/**
- * The most tokens a post, the talk's or the closing one, may answer with. The post itself is a few hundred, and its length is cut by the code here; the rest is room for
- * the model to think, which every tier does unasked and which the provider counts against the same cap. A cap near the post's own size would lose posts to it.
- */
-const POST_TOKENS = 8_000;
+/** The most tokens a post, the talk's or the closing one, may answer with. */
+const POST_TOKENS = 1_000;
 
 /** An error as a record keeps it: a provider's can carry a response body. */
 export const said = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);

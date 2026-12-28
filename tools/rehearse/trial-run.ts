@@ -36,8 +36,13 @@ import { judgingPage } from './trial-page.ts';
 import { blindPairs, extraRuns, readPicks, score, SETUPS, trialRuns, type PairKey, type Run, type Setup, type Shown } from './trial.ts';
 
 export const TRIAL_CAP_DOLLARS = 40;
-/** What is held back for each call in flight and the next, well above the dearest call (a strong-tier part with a full digest and 6,000 tokens of answer), so calls in flight never pass the cap. */
+/** What is held back for each call in flight and the next, well above the dearest call (a strong-tier part with a full digest and ANSWER_TOKENS of answer), so calls in flight never pass the cap. */
 export const CALL_HOLD_MICRODOLLARS = 500_000;
+/**
+ * The most tokens any call of the trial may answer with, in place of the game's own caps. A model thinks before it answers when nothing is said of it, on every tier, and the
+ * provider counts that against the cap, so the game's caps, sized to the answers, could cut off one setup's parts and not another's. Every setup has the same room.
+ */
+export const ANSWER_TOKENS = 12_000;
 export const CALL_TIMEOUT_MS = 5 * 60_000;
 const WORKERS = 4;
 const TRIES = 3;
@@ -145,7 +150,7 @@ function runModels(factory: RehearsalModels, base: Models, setup: Setup, run: Ru
     async chat(request: ChatRequest) {
       if (at.dead) throw at.dead;
       const meetings = request.tier === DUTY_SPECS.meeting.tier;
-      const asked = { ...request, tier: meetings ? setup.decides : request.tier, trial: { setup: run.setup, situation: run.situation, repeat: run.repeat } };
+      const asked = { ...request, tier: meetings ? setup.decides : request.tier, maxTokens: ANSWER_TOKENS, trial: { setup: run.setup, situation: run.situation, repeat: run.repeat } };
       const note = (): void => {
         const kept = factory.calls.find((c: KeptCall) => c.request === asked);
         if (kept) at.calls.push({ talk: !meetings, cost: kept.cost, ms: kept.ms ?? 0 });
@@ -230,7 +235,7 @@ function resultOf(run: Run, held: HeldMeeting, s: Situation, facts: BoardFacts, 
   const failedParts: string[] = [
     ...(record['parts'] ?? []).filter((p: any) => p.outcome !== 'ok' && p.outcome !== 'skipped').map((p: any) => `${p.part}: ${p.outcome}`),
     ...(talk?.failed ?? []).map((f) => `talk post: ${f.error}`),
-    ...(talk && shown.closing === null ? ['closing post: not written'] : []),
+    ...(talk?.turns.length && held.payload && shown.closing === null ? ['closing post: not written'] : []),
   ];
   const sum = (of: Try['calls'], n: 'cost' | 'ms'): number => of.reduce((a, c) => a + c[n], 0);
   return {
@@ -253,8 +258,6 @@ const SETTLED_SCHEMA = {
   properties: { agreed: { type: 'array', items: { type: 'object', properties: { what: { type: 'string' }, done: { type: 'boolean' } }, required: ['what', 'done'], additionalProperties: false } } },
   required: ['agreed'], additionalProperties: false,
 };
-/** The list is a few hundred tokens; the rest is room to think, as for a talk's post (talk.ts). */
-const SETTLED_TOKENS = 8_000;
 const AGREED_MOST = 20;
 const WHAT_MOST = 200;
 
@@ -269,7 +272,7 @@ function settledRequest(result: RunResult, names: Readonly<Record<string, string
   const talk = result.talk!.turns.map((t) => `${names[t.staff] ?? t.staff}: ${t.body.replace(/\s+/g, ' ')}`);
   const moves = result.shown.moves.map((m) => `- ${m}`);
   return {
-    duty: 'meeting', tier: 'light', system: SETTLED_SYSTEM, schema: SETTLED_SCHEMA, rules: { type: 'any', optional: true }, maxTokens: SETTLED_TOKENS,
+    duty: 'meeting', tier: 'light', system: SETTLED_SYSTEM, schema: SETTLED_SCHEMA, rules: { type: 'any', optional: true }, maxTokens: ANSWER_TOKENS,
     messages: [{ role: 'user', content: ['# The talk', ...talk, '', '# The moves that stand', ...(moves.length ? moves : ['No move stands.'])].join('\n') }],
   };
 }

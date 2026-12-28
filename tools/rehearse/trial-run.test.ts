@@ -13,7 +13,7 @@ import { AnswerLost, AnswerRejected, models as realModels } from '../../supabase
 import { ProviderRefusal } from '../../supabase/functions/_shared/models/transport.ts';
 import { main, parseArgs } from './meetings.ts';
 import { rehearsalModels } from './models.ts';
-import { agreedOf, CALL_TIMEOUT_MS, droppedIn, runTrial, writtenIn, scoreTrial, spentBefore, type TrialInput, type TrialReport } from './trial-run.ts';
+import { agreedOf, ANSWER_TOKENS, CALL_TIMEOUT_MS, droppedIn, runTrial, writtenIn, scoreTrial, spentBefore, type TrialInput, type TrialReport } from './trial-run.ts';
 import { stubModels } from './trial-stub.ts';
 import { SETUPS, writePicks, type Pick } from './trial.ts';
 
@@ -438,10 +438,34 @@ test('what is dropped counts a move thrown out and a list cut to its most, and n
   assert.deepEqual(droppedIn(trims), ['heldBack', 'atMost(6)']);
 });
 
-test('the list of what a talk settled on leaves the model room to think before it answers', async () => {
+test('every call of every setup, the talk\'s, the parts\', the closing post\'s and the list\'s, has the same room to think before it answers', async () => {
   const d = dirs();
   const f = fake();
   await runTrial(input(d, { live: f.live }));
-  assert.ok(f.asked.filter(isSettled).every((r) => r.maxTokens! >= 8_000));
+  assert.ok(f.asked.some(isTalk) && f.asked.some(isClosing) && f.asked.some(isSettled) && f.asked.some((r) => 'moves' in (r.schema['properties'] as object)));
+  assert.deepEqual([...new Set(f.asked.map((r) => r.maxTokens))], [ANSWER_TOKENS]);
+  assert.ok(ANSWER_TOKENS >= 12_000);
+  d.end();
+});
+
+test('a part of the meeting the model spoiled is counted by its name, a text only trimmed is not counted as dropped, and no closing post is missed where nobody talked', async () => {
+  const d = dirs();
+  const at = (setup: string) => (r: Asked): boolean => r.trial.setup === setup && r.trial.situation === two[0]!.key && r.trial.repeat === 0;
+  const long = fake({ before: async (r, record) => {
+    if (at('opus')(r) && 'patrols' in (r.schema['properties'] as object)) await refused(r, record);
+    if (at('haiku-talk')(r) && (isTalk(r) || 'minutes' in (r.schema['properties'] as object))) await refused(r, record);
+  } });
+  // One closing post runs past its most, so its trim is on the record.
+  const live = ((env, record, options) => {
+    const inner = long.live(env, record, options);
+    return { ...inner, chat: async (r: ChatRequest) => { const a = await inner.chat(r); return isClosing(r as Asked) ? { ...a, value: { post: 'A sentence. '.repeat(200) } } : a; } } as Models;
+  }) as typeof stubModels;
+  const { runs } = results(await runTrial(input(d, { live })));
+  const run = (setup: string) => runs.find((r: any) => r.setup === setup && r.situation === two[0]!.key && r.repeat === 0);
+  assert.deepEqual(run('opus').failedParts, ['staff: rejected']);
+  assert.equal(run('haiku-talk').talk.turns.length, 0);
+  assert.equal(run('haiku-talk').shown.closing, null);
+  assert.ok(run('haiku-talk').failedParts.some((p: string) => p.startsWith('talk post: ')) && !run('haiku-talk').failedParts.some((p: string) => p.startsWith('closing post')));
+  assert.ok(runs.every((r: any) => r.dropped.every((p: string) => !p.startsWith('maxLength'))));
   d.end();
 });
