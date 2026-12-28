@@ -4,7 +4,7 @@
  *
  * The words written are a slice of the quoted post's own source (`quoteSource` of `own`), so the board draws the quote as real, and they stand in what the persona was shown (`body`), so a word a card
  * covers is never quoted out from under it. Words the post itself quotes are not its own and are not found in it. A passage is found by its letters, digits and combining marks, capitals aside, from a
- * word's edge to a word's edge; one copied with its tags is read as BBCode, and one whose closer stands after the answer is cut back to the opening lines a post holds. What is written is checked again
+ * word's edge to a word's edge; one copied with its tags is read as BBCode, and one whose closer stands after the answer, with no words behind it, is cut back to the opening lines a post holds. What is written is checked again
  * by parsing the finished body: a quote the board would not draw as a real one of those words (the marker stood in `[code]`, say) is left out.
  */
 import { parse, type BbNode } from '../bbcode/parse.ts';
@@ -234,23 +234,26 @@ function pair(words: string, find: Find, trims: Trim[]): (string | Found)[] {
   const loose = (list: readonly Token[]): void => {
     for (const o of list) { items.push(words.slice(at, o.from), o.spare); at = o.to; }
   };
-  for (const t of tokens(words)) {
+  const all = tokens(words);
+  for (const [i, t] of all.entries()) {
     if (!t.close) { open.push(t); continue; }
     if (open.length === 0) { items.push(words.slice(at, t.from)); at = t.to; continue; }
     // An opener inside a passage is no part of it.
-    const passage = (i: number): string => open.slice(i).map((o, j, list) => words.slice(o.to, list[j + 1]?.from ?? t.from)).join(' ');
+    const passage = (first: number): string => open.slice(first).map((o, j, list) => words.slice(o.to, list[j + 1]?.from ?? t.from)).join(' ');
     let start = 0;
     let found = find(open[0]!.seq, passage(0));
     // Not found: the innermost opener is the marker meant, and those before it were never closed. With one opener this asks again, and is answered from what was found before.
     if (found === null) { start = open.length - 1; found = find(open[start]!.seq, passage(start)); }
-    // Still not found: the closer may stand after the answer. The longest run of opening lines a post holds is the quote, and the rest is the answer.
+    // Still not found, and no words before the next marker: the closer stands after the answer. The longest run of opening lines a post holds is the quote, and the rest is the answer. Where words do
+    // follow, they are the answer and the passage was misquoted, so none of it is posted as the persona's own.
     const last = words.slice(open[start]!.to, t.from);
     const lines = last.split('\n');
+    const answered = words.slice(t.to, all[i + 1]?.from).trim() !== '';
     let rest = '';
-    for (let n = Math.min(lines.length - 1, LINES_MOST); found === null && n > 0; n--) {
+    for (let n = answered ? 0 : Math.min(lines.length - 1, LINES_MOST); found === null && n > 0; n--) {
       const head = lines.slice(0, n).join('\n');
       found = find(open[start]!.seq, head);
-      if (found !== null) rest = last.slice(head.length);
+      if (found !== null) { rest = last.slice(head.length); trims.push({ path: 'words', predicate: 'quoteClosed', before: last.length, after: head.length }); }
     }
     if (found === null) trims.push({ path: 'words', predicate: 'quoteFound', before: last.length, after: 0 });
     loose(open.slice(0, start));

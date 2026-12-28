@@ -216,7 +216,7 @@ export function placeQuotes(words: string, o: { readonly posts: readonly Quotabl
 
 - **A passage copied with its BBCode.** The persona is shown a post's tags and told to copy exactly. A passage that is not found as it stands is read as BBCode, `quoteSource(parse(passage))`, and looked for again. What is written is still a slice of the post's own words.
 - **Words a post itself quotes.** They are not found in that post, nor is a passage that runs into or across an inner quote: quoting it for them would put them in the wrong mouth. Where exactly one other shown post holds them, the wrong-number rule quotes that one. A passage may run across an image.
-- **A closer after the answer.** A passage not found that has a line break in it is cut back to the longest run of its opening lines that a post holds. That run is quoted, and the rest stays as the answer. The cut is only at a line break, among the first 50. Where no opening line is held, the passage goes as before.
+- **A closer after the answer.** A passage not found that has a line break in it, with nothing but blank space between its closer and the next marker or the end of the words, is cut back to the longest run of its opening lines that a post holds. That run is quoted, and the rest stays as the answer. The cut is only at a line break, among the first 50. The trim is `quoteClosed`, so it can be counted. Where words follow the closer, they are the answer and the passage was misquoted, so it goes whole, as it does where no opening line is held.
 
 Acceptance: `engine/system/quotes.acceptance.test.ts`
 

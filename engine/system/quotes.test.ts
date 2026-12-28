@@ -271,16 +271,22 @@ test('words a post quotes are not its own: they are quoted from the post that sa
 
 test('a closer put after the answer: the opening lines the post holds are the quote, and the rest stays', () => {
   const p = post(1, 'Alpha bravo charlie.\n\nDelta echo foxtrot.\nGolf hotel.');
-  const kept = (words: string, body: string, posts = [p]) => { const r = place(words, posts); assert.equal(r.body, body, words); assert.deepEqual(r.trims, [], words); };
+  const kept = (words: string, body: string, posts = [p]) => { const r = place(words, posts); assert.equal(r.body, body, words); assert.deepEqual(predicates(r), ['quoteClosed'], words); };
   kept('[quote #1]Alpha bravo\nMy answer.[/quote]', `${quote(1, 'Alpha bravo')}\nMy answer.`);
-  kept('Hm.\n[quote #1]alpha bravo charlie\n\ndelta ECHO\n\nMy answer.\nMore.[/quote] End.', `Hm.\n\n${quote(1, 'Alpha bravo charlie. Delta echo')}\nMy answer.\nMore. End.`);
+  kept('Hm.\n[quote #1]alpha bravo charlie\n\ndelta ECHO\n\nMy answer.\nMore.[/quote]\n ', `Hm.\n\n${quote(1, 'Alpha bravo charlie. Delta echo')}\nMy answer.\nMore.`);
   kept('[quote #1]Alpha [i]bravo[/i]\nAlpha is wrong.[/quote]', `${quote(1, 'Alpha bravo')}\nAlpha is wrong.`);
   kept('[quote #7]Golf hotel.\nMy answer.[/quote]', `${quote(1, 'Golf hotel.')}\nMy answer.`);
-  assert.deepEqual(predicates(place('[quote #1]Alpha bravo my answer.[/quote] ok', [p])), ['quoteFound'], 'never in the middle of a line');
-  assert.deepEqual(predicates(place('[quote #1]My answer.\nAlpha bravo[/quote] ok', [p])), ['quoteFound'], 'opening lines alone');
-  assert.deepEqual(predicates(place('[quote #1]\nMy answer.[/quote] ok', [p])), ['quoteFound'], 'a blank line is no words');
+  assert.deepEqual(place('[quote #1]Alpha bravo\nMine.[/quote]', [p]).trims, [{ path: 'words', predicate: 'quoteClosed', before: 'Alpha bravo\nMine.'.length, after: 'Alpha bravo'.length }]);
+  const two = place('[quote #1]Alpha bravo\nMy answer.[/quote]\n\n[quote #1]Golf hotel[/quote] Yes.', [p]);
+  assert.equal(two.body, `${quote(1, 'Alpha bravo')}\nMy answer.\n\n${quote(1, 'Golf hotel')}\nYes.`, 'the next marker straight after it');
+  const wrong = place('[quote #1]Alpha bravo charlie.\nDelta said awful things.[/quote] I agree.\n[quote #1]Golf hotel[/quote]', [p]);
+  assert.equal(wrong.body, `I agree.\n\n${quote(1, 'Golf hotel')}`, 'an answer after the closer: the passage was misquoted, and none of it is the answer');
+  assert.deepEqual(predicates(wrong), ['quoteFound']);
+  assert.deepEqual(predicates(place('[quote #1]Alpha bravo my answer.[/quote]', [p])), ['quoteFound'], 'never in the middle of a line');
+  assert.deepEqual(predicates(place('[quote #1]My answer.\nAlpha bravo[/quote]', [p])), ['quoteFound'], 'opening lines alone');
+  assert.deepEqual(predicates(place('[quote #1]\nMy answer.[/quote]', [p])), ['quoteFound'], 'a blank line is no words');
   const long = 'word '.repeat(80).trim();
-  assert.deepEqual(predicates(place(`[quote #1]${long}\nMy answer.[/quote]`, [post(1, long)])), ['quoteLength(280)']);
+  assert.deepEqual(predicates(place(`[quote #1]${long}\nMy answer.[/quote]`, [post(1, long)])), ['quoteClosed', 'quoteLength(280)']);
 });
 
 test('silly bounds do not throw', () => {
@@ -345,6 +351,7 @@ function passageOf(r: Rng, p: QuotablePost): string {
 /** The persona's words, and the tokens planted in its own answers (never inside a marker or a passage). */
 function answer(r: Rng, posts: readonly QuotablePost[]): { words: string; tokens: string[] } {
   const tokens: string[] = [];
+  const late: string[] = [];
   const parts: string[] = [];
   const token = (): string => { const t = `zq${tokens.length}qz`; tokens.push(t); return t; };
   const tagged = (t: string): string => r.pick([t, t, t, `[b]${t}[/b]`, `[code]${t}[/code]`, `[noparse]${t}`, `[ispoiler] ${t} `, `[spoiler] ${t}`, `[i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i]${t}`]);
@@ -354,10 +361,10 @@ function answer(r: Rng, posts: readonly QuotablePost[]): { words: string; tokens
     const opener = r.pick(OPENERS).replace('N', String(r.next() < 0.85 ? p.seq : r.int(9)));
     const kind = r.next();
     if (kind < 0.12) {
-      // The closer after the answer: where the passage alone is found, the answer stays.
+      // The closer after the answer: where the passage alone is found, the answer stays, if nothing but blanks comes before the next marker.
       const passage = passageOf(r, p);
       const t = `late${n}etal`;
-      if (written(place(`${opener}${passage}[/quote]`, posts).body).length > 0) tokens.push(t);
+      if (written(place(`${opener}${passage}[/quote]`, posts).body).length > 0) late.push(t);
       parts.push(`${opener}${passage}\n${t}[/quote]`);
       open = false;
     } else if (kind < 0.55) { const marker = `${opener}${passageOf(r, p)}${r.pick(['[/quote]', '[/quote]', '[/Quote #1]', '[ /quote ]'])}`; parts.push(r.next() < 0.06 ? `[${r.pick(['code', 'noparse', 'ispoiler'])}]${marker}` : marker); open = false; }
@@ -366,7 +373,9 @@ function answer(r: Rng, posts: readonly QuotablePost[]): { words: string; tokens
     else parts.push(tagged(token()));
     parts.push(r.pick([' ', '\n', '\n\n', '', '. ']));
   }
-  return { words: parts.join(''), tokens };
+  const words = parts.join('');
+  const last = (t: string): boolean => /^\s*($|\[\s*\/?\s*quote(?!\p{L}))/iu.test(words.slice(words.indexOf(`${t}[/quote]`) + `${t}[/quote]`.length));
+  return { words, tokens: [...tokens, ...late.filter(last)] };
 }
 
 const types = (nodes: readonly BbNode[]): string[] => nodes.flatMap((n) => [n.type, ...('children' in n ? types(n.children) : n.type === 'list' ? n.items.flatMap(types) : [])]);
