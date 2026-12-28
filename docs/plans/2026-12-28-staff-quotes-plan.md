@@ -128,6 +128,17 @@ PR: 3
 
 *Added 2026-12-28, in PR 2's build:* this migration also drops `staff_quote_alert(uuid)` (0691 kept it, Task 2), and `supabase/tests/0691-quoted-told.sql` stops calling it.
 
+*Added 2026-12-28, in this task's build:* four things differ from the lines above.
+
+- **The locks come before `lock_board_start`.** That key is tried and never waited for, but `lock_board_closing`, which `system_tick` calls to land a move that closes a board, waits for everyone who holds it. A start that held the key while it waited for a row the tick
+  holds (the count row of a persona that set a back, say) would deadlock with the tick, and a player's thread could be lost. With the locks first, a start holds the key only once its waits are over. One refused then has written and sprung nothing.
+  `supabase/tests/e2e/0057-quotes-spring-race.ts` holds it, and deadlocks in the plan's order.
+- **The answer carries every spring.** `sprung` is the first, as before, and `sprungMore` is the rest, in the order quoted, where more than one sprang. `supabase/functions/act/core.ts` sends each to its thread, for a post, a new thread, a spin and an apology. The function and the
+  migration may be released in either order: the older function sends the first spring, and the rest ride unread on the post's own Act (a spring is public), and the newer one finds no `sprungMore` on an older database. Until
+  both are out, a reader sees the other springs on the next load.
+- **The body is walked once for the write.** Each back reads its quote's words out of the quoting body, and a walk for each made a post that quotes many backed posts cost their number times its own length: 13.5 s for 300. The walk is now made once and handed to each back.
+- **A forged quote in a staff post is judged at the clock's time**, not the transaction's, since a staff Act is dated by the clock: at the transaction's, a post written after the tick began read as forged, and sprang nothing.
+
 The builder's own tests also cover: two posts that quote the same two trapped posts in opposite orders, at once, with no deadlock; a quote racing a take-back of one of three backs; and a post of several hundred quotes with no back, held to a budget.
 
 Boundary: supabase/migrations/0693_quotes_spring.sql, supabase/tests/setup/fixtures.sql
