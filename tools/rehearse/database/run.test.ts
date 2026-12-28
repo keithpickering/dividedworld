@@ -133,6 +133,25 @@ test("a run that ends with play_post or post_kinds differing from the Acts fails
   );
 });
 
+test("a run that ends with landed differing from what the tables say fails, naming the row", async () => {
+  const out = mkdtempSync(join(tmpdir(), "rehearsal-run-"));
+  await assert.rejects(
+    rehearse({
+      scenario: tiny, mode: "stub", cassetteDir: join(out, "cassette"), runsDir: out,
+      // The poison: a kept row gone, as a missed trigger would leave it. A run this short lands nothing on anyone, so a cup is awarded and
+      // taken back first, and the trigger's `reversed` row is removed.
+      onFinish: async (ctx: RunContext) => {
+        await ctx.conn.sql("insert into trophy_kinds (key, name) values ('poison', 'Poison')");
+        const award = await ctx.conn.sql("insert into trophy_awards (trophy, character, by) select 'poison', id, 'admin' from characters where owner is not null order by id limit 1 returning id");
+        await ctx.conn.sql("insert into trophy_reversals (award, by) select $1, owner from characters where owner is not null order by id limit 1", [award[0]!.id]);
+        const gone = await ctx.conn.sql("delete from landed where what = 'reversed' and ref = $1 returning ref", [String(award[0]!.id)]);
+        assert.equal(gone.length, 1, "no landed row to remove");
+      },
+    }),
+    /ended with landed differing.*landed_drift\(\) names.*the row is missing/,
+  );
+});
+
 test("a filler action that makes runAction answer 500 stops the run with its error", async () => {
   const out = mkdtempSync(join(tmpdir(), "rehearsal-run-"));
   await assert.rejects(
