@@ -4,7 +4,7 @@
  * of a tab, what an older page's lines name, and the in-memory backend's newest settlement where crowd pay alone holds it.
  */
 import { act, cleanup, configure, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Act, Log, LogPage } from '../data/api.ts';
 import type { Fake } from '../data/fake.ts';
@@ -172,6 +172,46 @@ describe('focus and motion while a tab fills', () => {
   });
 });
 
+describe('a document that changes', () => {
+  /** The log's page over a document the test can change. */
+  async function changing(w: Awaited<ReturnType<typeof world>>, api: Fake, first: LogPage, state: unknown) {
+    let change!: (page: LogPage) => void;
+    function Page() {
+      const [doc, setDoc] = useState({ page: first, estimate: null });
+      change = (page) => setDoc({ page, estimate: null });
+      return <LogScreen doc={doc} />;
+    }
+    renderIn(api, <Page />, { path: '/log', boot: await w.fake.boot(), state });
+    await screen.findByRole('table');
+    return (page: LogPage) => act(async () => { change(page); });
+  }
+
+  test('while an older page is out: the old document\'s lines never join the new one', async () => {
+    const w = await world();
+    const first = w.page({ pollCloses: closes(w.busy, 20, 'First') }, cursor(0));
+    const b = paged(w.fake, [first, w.page({ pollCloses: closes(w.busy, 1, 'Stale') }, null)], (n) => n === 1);
+    const change = await changing(w, b.api, first, { character: w.busy });
+    fireEvent.click(older()!);
+    await reads(b, 1);
+    await change(w.page({ pollCloses: closes(w.busy, 20, 'Second') }, cursor(1)));
+    await b.release(1);
+    await settle();
+    expect(screen.getByText(/Second 1\?/)).toBeInTheDocument();
+    expect(screen.queryByText(/Stale/)).toBeNull();
+    expect(older()).not.toHaveAttribute('aria-busy', 'true');
+  });
+
+  test('starts the open tab\'s filling anew, after its five reads', async () => {
+    const w = await world();
+    const pages = w.thin(12);
+    const b = paged(w.fake, pages);
+    const change = await changing(w, b.api, pages[0]!, { character: w.quiet });
+    await reads(b, 5);
+    await change({ ...pages[0]! });
+    await reads(b, 10);
+  });
+});
+
 describe('a read that fails', () => {
   test('stops that opening of the tab only: another tab, and the same one opened anew, each try again once', async () => {
     const w = await world();
@@ -293,11 +333,11 @@ describe('what an older page\'s lines name past the page', () => {
     ({ id, kind, character, thread: 'th', targetActId: null, seq: null, createdAt: at, payload: {}, currentPayload: {}, editedAt: null, shownEditedAt: null, ...over });
   const play = (act: string, more: object = {}) => ({ card: 'whoops', kind: 'played' as const, act, price: 0, at, ...more });
   /** The older page `next` after a first with no lines, read through a backend that holds `held` and the names `ids` have. */
-  async function read(w: Awaited<ReturnType<typeof world>>, next: Partial<LogPage>, log: Partial<Log>, held: readonly Act[]) {
+  async function read(w: Awaited<ReturnType<typeof world>>, next: Partial<LogPage>, log: Partial<Log>, held: readonly Act[], unnamed = false) {
     const first = w.page({}, cursor(0));
     const b = paged(w.fake, [first, w.page(log, null, next)]);
     const actsById = vi.fn(async (ids: readonly string[]) => held.filter((a) => ids.includes(a.id)));
-    const characters = vi.fn(async (ids: readonly string[]) => ids.map((id) => ({ id, name: `Name of ${id}`, ...(id === 'mod' ? { staff: 'mod' } : {}) })));
+    const characters = vi.fn(async (ids: readonly string[]) => unnamed ? Promise.reject(new Error('down')) : ids.map((id) => ({ id, name: `Name of ${id}`, ...(id === 'mod' ? { staff: 'mod' } : {}) })));
     const api = { ...b.api, actsById, characters, actsCutting: async () => [] } as unknown as Fake;
     const mine = await w.fake.myCharacters();
     const doc = { page: first, estimate: null };
@@ -332,6 +372,12 @@ describe('what an older page\'s lines name past the page', () => {
     expect(r.characters.mock.calls).toEqual([[['bo']]]);
     expect(r.log.data.names.get('bo')).toBe('Name of bo');
     expect(r.actsById).not.toHaveBeenCalled();
+  });
+
+  test('a name that cannot be read leaves the page read, in plain words', async () => {
+    const w = await world();
+    const r = await read(w, {}, { cards: [play('s1', { who: ['bo'] })] }, [], true);
+    expect([r.log.olderState, r.log.data.log.cards.length, r.log.data.names.has('bo')]).toEqual(['idle', 1, false]);
   });
 
   test('over a hundred of them are asked for a hundred at a time', async () => {
