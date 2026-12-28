@@ -10,6 +10,7 @@
 --   4. pool_waiting_rows, pool_waiting_in_thread, pool_waiting_in_board   found through post_quotes in place of target_act_id; the reply is in the persona's post's thread; answers and attempts count for the persona
 --                            whose they are. pool_waiting lists a reply once however many of a persona's posts it quotes.
 --   5. record_turn_attempt, write_staff_turn   count the replies named, not the rows the read lists; write_staff_turn refuses what this persona answered, not what another did.
+--   6. rule_request (0424)   also takes a reply with no target that quotes a post of the one who rules, since such a post waits now; without this the turn would stand and its ruling be lost.
 --
 -- On a live server, in one transaction. What is locked, in this order: nothing while the new post_quotes is filled, keyed and indexed (it only reads); pool_answered, `access exclusive`, from step 2 to the commit,
 -- which holds staff turns, pool_waiting and the presence box; then post_quotes, `access exclusive`, from the catch-up to the commit, which holds posts that quote and reads of the list. The time under lock is one
@@ -315,6 +316,67 @@ begin
     end;
   end if;
   return out;
+end $function$;
+
+-- ---- 6. rule_request ----
+
+CREATE OR REPLACE FUNCTION public.rule_request(staff_key text, request_act uuid, turn_act uuid, ruling text, move jsonb, weekly_moves numeric DEFAULT NULL::numeric, bank_cap numeric DEFAULT NULL::numeric)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  who uuid;
+  office text;
+  req record;
+  turn record;
+  prior staff_requests%rowtype;
+  result jsonb;
+  final text := rule_request.ruling;
+  why text;
+  made bigint;
+  written bigint;
+begin
+  if rule_request.ruling is null or rule_request.ruling not in ('fulfill', 'reject', 'confer') then
+    raise exception 'a request is ruled fulfill, reject or confer' using errcode = '22023';
+  end if;
+  select c.id into who from characters c where c.staff = rule_request.staff_key;
+  if not found then raise exception 'there is no staff member "%"', rule_request.staff_key using errcode = '22023'; end if;
+  select o.office into office from staff_office_now o where o.staff = rule_request.staff_key;
+  if office is null or office not in ('boss', 'mod') then raise exception 'only the Boss and a Mod Bot rule on a request' using errcode = '22023'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('kayfabb.request-ask.' || rule_request.staff_key || '.' || rule_request.request_act::text, 0));
+  select * into prior from staff_requests q where q.staff = rule_request.staff_key and q.request_act = rule_request.request_act;
+  if found then return jsonb_build_object('request', prior.id, 'ruling', prior.ruling, 'move', prior.move, 'existing', true); end if;
+  select a.thread, a.kind, a.target_act_id, a.character into req from acts a where a.id = rule_request.request_act;
+  if not found or req.kind <> 'post' or req.thread is null then raise exception 'a request is a reply' using errcode = '22023'; end if;
+  -- A reply names its target, or, with none, quotes a post of the one who rules in this thread: how pool_waiting_in_thread finds what waits on a persona (0694).
+  if req.target_act_id is null and not exists (select 1 from post_quotes q join acts m on m.id = q.quoted
+      where q.act = rule_request.request_act and m.character = who and m.thread = req.thread and (m.kind = 'post' or m.kind = 'spin' and m.seq = 1)) then
+    raise exception 'a request is a reply' using errcode = '22023';
+  end if;
+  select a.thread, a.kind, a.character into turn from acts a where a.id = rule_request.turn_act;
+  if not found or turn.kind <> 'post' or turn.character is distinct from who then raise exception 'the turn is the persona''s own post' using errcode = '22023'; end if;
+  if turn.thread is distinct from req.thread then raise exception 'the request and the turn are in one thread' using errcode = '22023'; end if;
+  if req.character = who then raise exception 'a persona does not rule on its own post' using errcode = '22023'; end if;
+
+  if rule_request.ruling = 'fulfill' then
+    if office = 'boss' then
+      result := apply_boss_move(rule_request.staff_key, rule_request.move, rule_request.request_act, rule_request.weekly_moves, rule_request.bank_cap);
+    else
+      result := apply_mod_move(rule_request.staff_key, rule_request.move, rule_request.request_act);
+    end if;
+    if (result ->> 'queued')::boolean or (result ->> 'existing')::boolean then
+      made := (result ->> 'move')::bigint;
+    else
+      final := 'confer';
+      why := coalesce(result ->> 'reason', 'the move was not made');
+    end if;
+  end if;
+  insert into staff_requests (request_act, thread, asker, staff, turn_act, ruling, move, office)
+  values (rule_request.request_act, req.thread, req.character, rule_request.staff_key, rule_request.turn_act, final, made, office) returning id into written;
+  return jsonb_build_object('request', written, 'ruling', final, 'move', made, 'existing', false)
+    || case when why is not null then jsonb_build_object('asked', 'fulfill', 'reason', why) else '{}'::jsonb end;
 end $function$;
 
 commit;

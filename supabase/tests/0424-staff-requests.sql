@@ -11,6 +11,7 @@
 -- 6. apply_boss_move: its refusals, one debit however often a cause is retried (also with the bank empty, which only the early lookup of the cause answers), a structural move held for admins, the bank's weekly accrual
 --    counted, the locks a meeting also takes held before the bank is read, and a moveThread to the board its thread is on refused with its words and no debit.
 -- 7. rule_request: its refusals; a reject, a confer and a Mod's fulfill written once and replayed as written; a fulfill the guard refuses is a confer with the reason, the same whoever asked; a Boss's fulfill debits once.
+-- 7b. A request that quotes the staff member only in its words is ruled on (0694), and nothing that does not wait on them is; two staff who both rule on one post each pay, and each has its own true row in the log.
 -- 8. requests_waiting: oldest first, bounded, whole bodies, a hidden post and a ruled request left out.
 -- 8b. What waits is read from the queue and not from the history: with many ruled requests behind, requests_waiting and the tick read a bounded number of rows of the record tables.
 -- 9. requests_ruled: a meeting's answers, the bank's room, a refused fulfill as a reject with its reason, a request ruled once.
@@ -589,6 +590,68 @@ begin
     raise exception 'a Boss fulfill to the thread''s own board was not a confer with its reason and no debit: % (bank %)', r, (select balance from move_bank where staff = 'mm-boss');
   end if;
 end $$;
+
+-- ---- 7b. A request that waits by its words alone, and two staff on one request (0694) ----
+-- A reply that names no target and quotes a staff member's post in the same thread waits on them (0694), so they can rule on it. What quotes nobody, somebody else, or their post in another thread is still no request of theirs.
+-- Rolled back to here, so what the sections below count is theirs alone.
+savepoint words_alone;
+create function pg_temp.quoting(of_act uuid) returns text language sql as $$
+  select format('[quote=%s]%s[/quote]', a.id, a.payload ->> 'body') from acts a where a.id = of_act
+$$;
+create function pg_temp.earlier(staff text, in_thread uuid, body text) returns uuid language plpgsql as $$
+declare made jsonb;
+begin
+  perform set_config('kayfabb.staff_act_at', (now() - interval '1 hour')::text, true);
+  made := write_staff_act(staff, 'post', in_thread, null, jsonb_build_object('body', body));
+  perform set_config('kayfabb.staff_act_at', '', true);
+  return (made ->> 'id')::uuid;
+end $$;
+
+do $$
+declare
+  t uuid; elsewhere uuid; m1 uuid; bo uuid; away uuid; r uuid; tn uuid; tb uuid; got jsonb; boss jsonb; seen text; words text; i integer; allowance integer; bank numeric; rows_n bigint;
+begin
+  perform pg_temp.meet('2031-02-15T09:00:00Z', jsonb_build_array(pg_temp.order_for('mm-m1', jsonb_build_array(pg_temp.board('mm-games'), pg_temp.board('mm-offtopic')), 3)));
+  perform pg_temp.bank(12);
+  t := pg_temp.thread_on('mm-games', 'Words alone'); elsewhere := pg_temp.thread_on('mm-games', 'Elsewhere');
+  m1 := pg_temp.earlier('mm-m1', t, 'Mod One is here.'); bo := pg_temp.earlier('mm-boss', t, 'The Boss is here.'); away := pg_temp.earlier('mm-m1', elsewhere, 'Mod One is away.');
+
+  rows_n := (select count(*) from staff_requests);
+  foreach words in array array['', pg_temp.quoting(bo), pg_temp.quoting(away)] loop
+    r := tests.act(pg_temp.poster(), 'post', t, jsonb_build_object('body', words || 'Move it, please.'), null);
+    if words <> '' and not exists (select 1 from post_quotes q where q.act = r) then raise exception 'the world: the post quotes nothing: %', words; end if;
+    tn := (write_staff_act('mm-m1', 'post', t, r, '{"body": "No."}') ->> 'id')::uuid;
+    seen := pg_temp.refusal(format('select rule_request(%L, %L, %L, %L, null)', 'mm-m1', r, tn, 'reject'));
+    if seen is distinct from '22023: a request is a reply' then raise exception 'a post that does not quote this staff member in its thread was ruled on (%): %', words, seen; end if;
+  end loop;
+  if (select count(*) from staff_requests) is distinct from rows_n then raise exception 'a refused request was written'; end if;
+
+  -- Both quoted, and no target: the Mod grants and the Boss refuses. Each ruling is a row of its own, paid from its own purse, and each one's log says what that one did.
+  -- Then both grant the same move: each pays once, the thread ends where both sent it, and no move fails.
+  for i in 1..2 loop
+    r := tests.act(pg_temp.poster(), 'post', t, jsonb_build_object('body', pg_temp.quoting(m1) || pg_temp.quoting(bo) || 'Move it, please.'), null);
+    if (select a.target_act_id from acts a where a.id = r) is not null then raise exception 'the world: the request has a target'; end if;
+    tn := (write_staff_act('mm-m1', 'post', t, r, '{"body": "Granted."}') ->> 'id')::uuid;
+    tb := (write_staff_act('mm-boss', 'post', t, r, '{"body": "The Boss has spoken."}') ->> 'id')::uuid;
+    allowance := mod_allowance('mm-m1'); bank := (select b.balance from move_bank b where b.staff = 'mm-boss');
+    got := rule_request('mm-m1', r, tn, 'fulfill', pg_temp.mt(t, pg_temp.board('mm-offtopic')));
+    if got ->> 'ruling' is distinct from 'fulfill' or got ->> 'move' is null then raise exception 'a request quoted only in its words was not granted: %', got; end if;
+    boss := rule_request('mm-boss', r, tb, case i when 1 then 'reject' else 'fulfill' end, case i when 2 then pg_temp.mt(t, pg_temp.board('mm-offtopic')) end, 0, 20);
+    if boss ->> 'ruling' is distinct from (case i when 1 then 'reject' else 'fulfill' end) or (boss ->> 'existing')::boolean is not false then raise exception 'the second staff member''s ruling is not its own (%): %', i, boss; end if;
+    if mod_allowance('mm-m1') is distinct from allowance - 1 or (select b.balance from move_bank b where b.staff = 'mm-boss') is distinct from bank - (i - 1) then
+      raise exception 'two rulings on one post were not each paid from their own purse (%): allowance % to %, bank % to %', i, allowance, mod_allowance('mm-m1'), bank, (select b.balance from move_bank b where b.staff = 'mm-boss');
+    end if;
+    if (select jsonb_object_agg(l.staff, l.params ->> 'ruling') from moves_log l where l.id = r and l.kind = 'request')
+       is distinct from jsonb_build_object('mm-m1', 'fulfill', 'mm-boss', case i when 1 then 'reject' else 'fulfill' end) then
+      raise exception 'the log does not say what each did with the request (%): %', i, (select jsonb_agg(to_jsonb(l)) from moves_log l where l.id = r);
+    end if;
+  end loop;
+  perform system_tick(); perform system_tick();
+  if thread_place(t) is distinct from pg_temp.board('mm-offtopic') or exists (select 1 from queued_moves q where q.cause_act = r and (q.landed_act is null or q.refused_at is not null)) then
+    raise exception 'two moves of one thread for one request did not both land: %', (select jsonb_agg(to_jsonb(q)) from queued_moves q where q.cause_act = r);
+  end if;
+end $$;
+rollback to savepoint words_alone;
 
 -- ---- 8. requests_waiting ----
 do $$

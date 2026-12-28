@@ -165,6 +165,10 @@ PR: 4, after 2
   replaces stopped at the wait's 48 hours. A trigger sets it from the Act on every insert, so every writer goes on naming `(act, n, quoted)`.
 - `pool_answered.staff` is set by a trigger from the row's own turn. A `write_staff_turn` already running as the migration commits names no staff, and its paid answer would be lost without one.
 - The three waiting reads answer a row for each of the persona's posts a reply quotes, so that the presence box can stop at the first; `pool_waiting` lists a reply once, and `write_staff_turn` and `record_turn_attempt` count replies.
+- `rule_request` (0424) refused any request with no target. A post that quotes the Boss or a Mod only in its words now waits on them, so their turn would have posted and its ruling been refused: a player told yes in
+  words, and nothing done. It now also takes a post with no target that quotes a post of the staff member who rules, in the same thread. Every request it took before it still takes.
+- Two staff may each rule on one post that quotes both. That was already so and is left as it is: each ruling is a row of its own, paid from its own allowance or bank, and each one's log says what that one did. Run with
+  one granting and one refusing, and with both granting the same move: neither failed. Whether one post should be ruled on once is the owner's to say.
 
 The builder's own tests also cover the plan of the waiting read on an instance with many quotes of one persona's post, and a turn of each of two personas for one reply at once.
 
