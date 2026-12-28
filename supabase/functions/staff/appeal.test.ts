@@ -4,7 +4,7 @@ import { appealDoor, runAppeal } from './appeal.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
-import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);

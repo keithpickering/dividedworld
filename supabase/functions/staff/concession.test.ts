@@ -9,7 +9,7 @@ import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent } from '../_sh
 import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { outcomePostMost } from '../../../engine/system/judgment.ts';
 import { OLD_VOICE_POST_TOKENS, RUN_BUDGET_MS } from './core.ts';
-import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance, Persona } from '../../../engine/rules/types.ts';
 

@@ -9,7 +9,7 @@ import { placeholderMonitor } from '../../../instances/divided-world/system/fixt
 import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
-import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 

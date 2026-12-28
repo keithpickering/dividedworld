@@ -10,7 +10,7 @@ import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent, OUT_OF_TIME, 
 import { ProviderRefusal } from '../_shared/models/transport.ts';
 import { VARS, fakeDeps, hangingProvider, post, ran } from '../_shared/handler-test-kit.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
-import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
@@ -3219,4 +3219,17 @@ test('never-amplify, chatter pitch: the persona asked is told the never-amplify 
   const m = writesPitch();
   await run(d, m, realStaff());
   assertNeverAmplify(m.chats.filter((c) => (c.schema as { required: string[] }).required.includes('decision')));
+});
+
+test('a pitch by a persona whose office does not post is asked in the member\'s frame', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION] });
+  const rpc = d.db.rpc.bind(d.db);
+  const benched = { ...d, db: { ...d.db, rpc: async (fn: string, args: Record<string, unknown>) => {
+    const out = await rpc(fn, args) as any;
+    return fn === 'pool_context' ? { ...out, offices: { ...out.offices, [CLERK]: 'waiting' } } : out;
+  } } } as typeof d;
+  const m = writesPitch();
+  await run(benched, m);
+  const asked = m.chats.find((c) => (c.schema as { required: string[] }).required.includes('decision'));
+  assert.ok(asked?.system.startsWith(dividedWorld.system.offices.member.premise));
 });

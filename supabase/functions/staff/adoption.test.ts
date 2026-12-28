@@ -10,7 +10,7 @@ import { RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.ts';
 import { AnswerLost, AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, MAX_RETRIES, models as realModels, NotSent } from '../_shared/models/index.ts';
-import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
+import { assertNeverAmplify } from '../_shared/test-never-amplify.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
 import type { ChatRequest, Models } from '../../../engine/system/model.ts';

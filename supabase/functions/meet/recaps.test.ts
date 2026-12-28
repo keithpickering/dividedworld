@@ -7,7 +7,7 @@ import { placeholderWorld } from '../../../instances/divided-world/system/fixtur
 import { AnswerRejected, LedgerWriteFailed, NotSent, PromptTooLong, SchemaRefused } from '../_shared/models/index.ts';
 import { TransportFailure } from '../_shared/models/transport.ts';
 import { phaseAt } from '../../../engine/system/phases.ts';
-import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 import type { DayRecord } from '../../../engine/system/recap.ts';

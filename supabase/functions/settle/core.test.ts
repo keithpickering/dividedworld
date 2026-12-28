@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MOST_RUN_MS, MOST_WINDOWS_PER_RUN, runSettlement } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance } from '../_shared/instance.ts';
-import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
+import { assertNeverAmplify } from '../_shared/test-never-amplify.ts';
 import type { SettlementInput } from '../../../engine/rules/types.ts';
 
 const H = 3_600_000;
