@@ -80,6 +80,8 @@ export interface ReadMarks {
 /** A candidate with its body as marked (quotes of whole posts replaced). */
 export interface ReadPost extends ReadCandidate {
   readonly marks: ReadMarks;
+  /** The post's body as written, before its cards' covers and its quotes' markers: what a quote of it is taken from. */
+  readonly own: string;
   /** `body` marked as for a reader who is no one in the thread: the persona's own posts are named like anyone's (`[quoting Name, post #3]`, never `your post`). For a frame that has no "you" (the old voice). */
   readonly thirdPerson: string;
   /** The post's tier, 1 (must) to 5 (everyone else), as the module doc lists them; a fitter that must drop whole posts drops the highest number first. */
@@ -254,6 +256,7 @@ export function readThread(all: readonly ReadCandidate[], focus: ReadFocus, o: R
   const posts: ReadPost[] = shown.map((c) => ({
     ...c,
     body: bodies.get(c.act)!,
+    own: c.body,
     thirdPerson: thirds.get(c.act)!,
     marks: { you: mine(c), answering: answeredActs.has(c.act), repliesToYou: repliesToYou(c), quotesYou: quotesYou(c) },
     tier: (answeredActs.has(c.act) ? 1 : rank.get(c.act)!) as ReadPost['tier'],
