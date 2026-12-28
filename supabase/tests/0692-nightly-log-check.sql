@@ -227,6 +227,7 @@ do $$
 declare was landed_check%rowtype; r landed_check%rowtype; body text := pg_get_functiondef('refresh_landed(text, text)'::regprocedure); slow text := replace(body, '  delete from landed l', E'  perform pg_sleep(1.05);\n  delete from landed l');
 begin
   perform pg_temp.expect(slow <> body, 'refresh_landed has no place for the pause');
+  update landed_check set walk_from = '-infinity', after_what = '', after_ref = '' where one;
   perform check_landed(1, 7, 4);
   select * into was from landed_check;
   delete from landed where what = 'duel' or (what = 'save' and ref = (select e.play::text from effect_state e order by e.saved_at desc limit 1));  -- today's save; an older one lies behind the walk
