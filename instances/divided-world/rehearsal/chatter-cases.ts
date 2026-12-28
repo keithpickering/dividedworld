@@ -121,11 +121,9 @@ export function chatterCases(instance: Instance): ChatterCase[] {
       names,
       ...(persona.length ? { length: persona.length } : {}),
     };
-    // The never-amplify list goes beside it, for the engine's prompt to carry as it does in the game.
-    const withList = { ...input, realWorld: system.realWorld };
     return {
       key: spec.key, staff: spec.staff, situation: spec.situation, duty: spec.answering ? 'conversation' : 'chatter',
-      ...(spec.answering ? { answers: spec.answering.is } : {}), about: spec.about, input: withList,
+      ...(spec.answering ? { answers: spec.answering.is } : {}), about: spec.about, input,
     };
   });
 }
