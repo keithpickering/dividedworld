@@ -76,7 +76,7 @@ Acceptance: `supabase/tests/0689-post-quotes.acceptance.sql`, `engine/bbcode/out
 Model: sonnet
 PR: 2
 
-**Files:** `supabase/migrations/0720_quoted_told.sql`; `supabase/tests/0720-quoted-told.sql`, and the suites that count one alert for a quote (`supabase/tests/0600-staff-mentions.sql`, `0610`'s, `0480-mentions.sql`);
+**Files:** `supabase/migrations/0691_quoted_told.sql`; `supabase/tests/0691-quoted-told.sql`, and the suites that count one alert for a quote (`supabase/tests/0600-staff-mentions.sql`, `0610`'s, `0480-mentions.sql`);
 `engine/ui/alerts/words.ts` (`plainReply`); `engine/ui/data/fake.ts` (`derivedAlert`, and `seed.staffPost`'s `answers`, which takes one id or a list); `engine/ui/alerts/words.test.tsx`.
 
 - `quote_alerts(written uuid, acting uuid, answered uuid[] default '{}')`: the one writer. It reads `post_quotes` in order, then the Act's target if a staff character wrote it, then `answered`. Each author is told once, the first five characters, counted by character and never by account. A character
@@ -87,7 +87,7 @@ PR: 2
 - `plainReply`: `sub` is `reply`, or the post has a target and its words hold no real quote at all. `replierOf` follows it, so the page asks for the writer's name on every such row.
 - In the fake, an answered character that the post does not quote has `sub` `reply`. The Settings sentence for Quotes is true as it stands.
 
-Boundary: supabase/migrations/0720_quoted_told.sql, supabase/tests/setup/fixtures.sql, engine/ui/alerts/words.ts, engine/ui/data/api.ts
+Boundary: supabase/migrations/0691_quoted_told.sql, supabase/tests/setup/fixtures.sql, engine/ui/alerts/words.ts, engine/ui/data/api.ts
 
 Spec: an alert here is a row of `alerts` with the Act, the character it is about and that character's owner.
 
@@ -106,7 +106,7 @@ Spec: an alert here is a row of `alerts` with the Act, the character it is about
 - `wordsFor`, for a row of kind `quote`: with `sub` `reply`, "Thwomp replied to Spritey's post" where the page's names hold the writer, and "Spritey's post got a reply" where they do not. With `sub` null, "Spritey's post was quoted" where the post's words hold any real quote, whichever post its target is. With `sub` null and a target and no real quote, the `reply` words.
 - `replierOf(row, act)` is the post's `character` for every row that says the `reply` words, a `sub` `reply` row of a post that quotes its target or has none among them, and undefined for the others.
 
-Acceptance: `supabase/tests/0720-quoted-told.acceptance.sql`, `engine/ui/alerts/quoted-words.acceptance.test.ts`
+Acceptance: `supabase/tests/0691-quoted-told.acceptance.sql`, `engine/ui/alerts/quoted-words.acceptance.test.ts`
 
 ## Task 3. Every quoted post's card can spring
 
