@@ -112,11 +112,11 @@ begin
   perform tests.unbecome();
 end $$;
 
--- ---- The count is found by index: the week's posts and spins by their indexes by time, their reactions by reactions_window, and never a pass over acts or reactions. ----
+-- ---- The count is found by index: the week's posts and spins by acts_created, their reactions by reactions_window, and never a pass over acts or reactions. ----
 do $$
 declare
   mask uuid; who uuid; other uuid; t uuid := tests.thread('Am4 Plan'); old timestamptz := '2001-01-01 00:00:00+00';
-  at timestamptz := '2040-06-10 00:00:00+00'; seq_before bigint; posts_before bigint; spins_before bigint; window_before bigint; got numeric;
+  at timestamptz := '2040-06-10 00:00:00+00'; seq_before bigint; acts_before bigint; window_before bigint; got numeric;
 begin
   delete from settings where key = 'auraMultiplier';
   insert into settings (key, value) values ('auraMultiplier', '{"reactionsPerPost": 4, "days": 7, "typicalPosts": 10, "least": 0.25, "most": 3}');
@@ -136,14 +136,12 @@ begin
   analyze acts; analyze reactions; analyze characters; analyze post_veils;
 
   select sum(seq_scan) into seq_before from pg_stat_xact_all_tables where relname in ('acts', 'reactions');
-  posts_before := pg_stat_get_xact_numscans('acts_posts_by_time'::regclass);
-  spins_before := pg_stat_get_xact_numscans('acts_spins_by_time'::regclass);
+  acts_before := pg_stat_get_xact_numscans('acts_created'::regclass);
   window_before := pg_stat_get_xact_numscans('reactions_window'::regclass);
   got := settlement_multiplier(at);
   -- 60 posts and spins with a reaction each: 4 * 70 / (60 + 40) = 2.8.
   perform pg_temp.says(got, 2.8, 'the count over the fixture');
   perform pg_temp.says((select sum(seq_scan) from pg_stat_xact_all_tables where relname in ('acts', 'reactions'))::bigint, seq_before, 'sequential scans of acts and reactions');
-  if pg_stat_get_xact_numscans('acts_posts_by_time'::regclass) <= posts_before then raise exception 'the posts were not read by acts_posts_by_time'; end if;
-  if pg_stat_get_xact_numscans('acts_spins_by_time'::regclass) <= spins_before then raise exception 'the spins were not read by acts_spins_by_time'; end if;
+  if pg_stat_get_xact_numscans('acts_created'::regclass) <= acts_before then raise exception 'the posts and spins were not read by acts_created'; end if;
   if pg_stat_get_xact_numscans('reactions_window'::regclass) <= window_before then raise exception 'the reactions were not read by reactions_window'; end if;
 end $$;

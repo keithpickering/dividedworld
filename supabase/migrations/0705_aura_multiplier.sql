@@ -5,7 +5,6 @@
 --                             both are public.
 --   settlement_multiplier     the formula over the seven days (the setting's `days`) before a time: the posts and spun threads of players' characters, and their reactions from before it, a live totals veil's posts left out. Granted to
 --                             no role.
---                             Its index of the spun threads by time is 0706's, a file of its own.
 --   multiplier_in_force       what a window opening at a time counts by: the latest settlement's next_multiplier, else 1 with the setting and null without. `boot` runs as the caller, so authenticated calls it.
 --   apply_settlement          (0524) takes `multiplier` last (dropped and made again, the service role's alone as before), refuses one that is not in force at the window's start, and writes both columns. A call that leaves it
 --                             out is refused too where the one in force is neither null nor 1; where it is, the window is applied and records none.
@@ -21,7 +20,7 @@
 -- it. It still sets the next one. Where that is not 1, the old settle's next call is refused and nothing is written, since it would count at 2 and record none, and its votes would later be taken back at 1; the window stays
 -- unsettled and the next run of the new settle settles it, and every one after. An old page ignores the columns and keys it does not know. Votes paid before this have no multiplier and move at 1.
 --
--- Cost: a settlement adds one count, the week's posts by their two indexes by time and one probe of reactions_window for each, and one setting read. The inputs add one read of settlements, a row a day.
+-- Cost: a settlement adds one count, the week's posts and spun threads by acts_created and one probe of reactions_window for each, and one setting read. The inputs add one read of settlements, a row a day.
 
 begin;
 
@@ -43,15 +42,12 @@ begin
   per := (rule ->> 'reactionsPerPost')::numeric;
   mixed := (rule ->> 'typicalPosts')::numeric;
   since := settlement_multiplier.at - make_interval(days => (rule ->> 'days')::integer);
-  -- Two reads, so that each kind is found by its own index by time, and one probe of reactions_window for each post.
+  -- The week's posts and spins by acts_created, so that the count needs no index of its own, and one probe of reactions_window for each.
   select count(*), coalesce(sum(r.n), 0) into posts, reacted
-  from (select a.id from acts a join characters c on c.id = a."character" and c.staff is null
-         where a.kind = 'post' and a.created_at >= since and a.created_at < settlement_multiplier.at
-        union all
-        select a.id from acts a join characters c on c.id = a."character" and c.staff is null
-         where a.kind = 'spin' and a.created_at >= since and a.created_at < settlement_multiplier.at) p
-  cross join lateral (select count(*) as n from reactions r where r.act = p.id and r.created_at < settlement_multiplier.at) r
-  where not exists (select 1 from post_veils_live v where v.post = p.id and v.veil = 'totals');
+  from acts a join characters c on c.id = a."character" and c.staff is null
+  cross join lateral (select count(*) as n from reactions r where r.act = a.id and r.created_at < settlement_multiplier.at) r
+  where a.kind in ('post', 'spin') and a.created_at >= since and a.created_at < settlement_multiplier.at
+    and not exists (select 1 from post_veils_live v where v.post = a.id and v.veil = 'totals');
   return trim_scale(greatest((rule ->> 'least')::numeric,
     least((rule ->> 'most')::numeric, round(per * (posts + mixed) * 20 / (reacted + per * mixed)) / 20)));
 end $$;
