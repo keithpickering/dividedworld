@@ -11,10 +11,12 @@
 -- 6. apply_boss_move: its refusals, one debit however often a cause is retried (also with the bank empty, which only the early lookup of the cause answers), a structural move held for admins, the bank's weekly accrual
 --    counted, the locks a meeting also takes held before the bank is read, and a moveThread to the board its thread is on refused with its words and no debit.
 -- 7. rule_request: its refusals; a reject, a confer and a Mod's fulfill written once and replayed as written; a fulfill the guard refuses is a confer with the reason, the same whoever asked; a Boss's fulfill debits once.
--- 7b. A request that quotes the staff member only in its words is ruled on (0694), and nothing that does not wait on them is; two staff who both rule on one post each pay, and each has its own true row in the log.
+-- 7b. A request that quotes the staff member only in its words is ruled on (0694), and nothing that does not wait on them is; of two staff who both rule on one post, each has its own true row in the log.
 -- 8. requests_waiting: oldest first, bounded, whole bodies, a hidden post and a ruled request left out.
 -- 8b. What waits is read from the queue and not from the history: with many ruled requests behind, requests_waiting and the tick read a bounded number of rows of the record tables.
 -- 9. requests_ruled: a meeting's answers, the bank's room, a refused fulfill as a reject with its reason, a request ruled once.
+-- 9b. A move already made for a request is granted once: a second grant of it, in a turn or by a meeting, names it and queues, spends and posts nothing; another kind of move, or one that ended or was held, is refused; a lapse says
+--     nothing to an asker who was given the move.
 -- 10. system_tick lapses a waiting request at lapses_at and not a minute before, writes one reply, lapses a hidden request with no reply, and lapses with no reply while The System is off.
 -- 10b. A request the tick cannot lapse goes behind the others, so one that keeps failing never holds the pass's one slot from the rest, and lapses when it can.
 -- 11. The setting staffRequests and its poisons.
@@ -640,7 +642,7 @@ begin
   end loop;
 
   -- Both quoted, and no target: the Mod grants and the Boss refuses. Each ruling is a row of its own, paid from its own purse, and each one's log says what that one did.
-  -- Then both grant the same move: each pays once, the thread ends where both sent it, and no move fails.
+  -- Then both grant the same move: the first to grant pays, the second is recorded as a grant of that move and pays nothing (section 9b), and the thread ends where both sent it.
   for i in 1..2 loop
     r := tests.act(pg_temp.poster(), 'post', t, jsonb_build_object('body', pg_temp.quoting(m1) || pg_temp.quoting(bo) || 'Move it, please.'), null);
     if (select a.target_act_id from acts a where a.id = r) is not null then raise exception 'the world: the request has a target'; end if;
@@ -651,8 +653,8 @@ begin
     if got ->> 'ruling' is distinct from 'fulfill' or got ->> 'move' is null then raise exception 'a request quoted only in its words was not granted: %', got; end if;
     boss := rule_request('mm-boss', r, tb, case i when 1 then 'reject' else 'fulfill' end, case i when 2 then pg_temp.mt(t, pg_temp.board('mm-offtopic')) end, 0, 20);
     if boss ->> 'ruling' is distinct from (case i when 1 then 'reject' else 'fulfill' end) or (boss ->> 'existing')::boolean is not false then raise exception 'the second staff member''s ruling is not its own (%): %', i, boss; end if;
-    if mod_allowance('mm-m1') is distinct from allowance - 1 or (select b.balance from move_bank b where b.staff = 'mm-boss') is distinct from bank - (i - 1) then
-      raise exception 'two rulings on one post were not each paid from their own purse (%): allowance % to %, bank % to %', i, allowance, mod_allowance('mm-m1'), bank, (select b.balance from move_bank b where b.staff = 'mm-boss');
+    if mod_allowance('mm-m1') is distinct from allowance - 1 or (select b.balance from move_bank b where b.staff = 'mm-boss') is distinct from bank or (i = 2 and boss ->> 'move' is distinct from got ->> 'move') then
+      raise exception 'one move for one request was not paid for once, by who granted it first (%): allowance % to %, bank % to %', i, allowance, mod_allowance('mm-m1'), bank, (select b.balance from move_bank b where b.staff = 'mm-boss');
     end if;
     if (select jsonb_object_agg(l.staff, l.params ->> 'ruling') from moves_log l where l.id = r and l.kind = 'request')
        is distinct from jsonb_build_object('mm-m1', 'fulfill', 'mm-boss', case i when 1 then 'reject' else 'fulfill' end) then
@@ -661,7 +663,7 @@ begin
   end loop;
   perform system_tick(); perform system_tick();
   if thread_place(t) is distinct from pg_temp.board('mm-offtopic') or exists (select 1 from queued_moves q where q.cause_act = r and (q.landed_act is null or q.refused_at is not null)) then
-    raise exception 'two moves of one thread for one request did not both land: %', (select jsonb_agg(to_jsonb(q)) from queued_moves q where q.cause_act = r);
+    raise exception 'the one move of the thread for the request did not land: %', (select jsonb_agg(to_jsonb(q)) from queued_moves q where q.cause_act = r);
   end if;
 end $$;
 rollback to savepoint words_alone;
@@ -960,6 +962,129 @@ begin
   if jsonb_array_length(again -> 'rulings') is distinct from 1 or (select a.payload ->> 'body' from acts a where a.id = (again #>> '{rulings,0,postAct}')::uuid) is distinct from 'First.' or jsonb_array_length(again -> 'skipped') is distinct from 2 then raise exception 'the answers are not read as one ruling and two skips: %', again; end if;
   if requests_ruled(m, '[]'::jsonb, 5) is distinct from jsonb_build_object('spent', 0, 'rulings', '[]'::jsonb, 'skipped', '[]'::jsonb) then raise exception 'no answers are not a quiet result'; end if;
 end $$;
+
+-- ---- 9b. Two staff on one request: a move already made for it is granted once (0694) ----
+-- A post that quotes two staff members is a request of each. Once a move made for it stands, a second grant of that kind of move, by anyone on staff or by a meeting, is recorded as a grant of the same move: it queues, spends and posts nothing.
+-- A grant of another kind of move, and one whose move has ended or was held, is refused as before, since no such move stands. Rolled back to here, so what the sections below count is theirs alone.
+savepoint granted_once;
+create function pg_temp.asked(sc jsonb, by_staff text, first_turn uuid, office text, waited interval default '0') returns bigint language sql as $$
+  insert into staff_requests (request_act, thread, asker, staff, turn_act, ruling, office, at)
+  values ((sc ->> 'request')::uuid, (sc ->> 'thread')::uuid, pg_temp.poster(), by_staff, first_turn, 'confer', office, now() - waited) returning id
+$$;
+create function pg_temp.boss_turn(sc jsonb, words text) returns uuid language sql as $$
+  select (write_staff_act('mm-boss', 'post', (sc ->> 'thread')::uuid, (sc ->> 'request')::uuid, jsonb_build_object('body', words)) ->> 'id')::uuid
+$$;
+-- What a ruling may not change when the move is already made: the moves queued, the Boss's bank, the Mod's allowance, and the posts in the thread.
+create function pg_temp.tally(sc jsonb) returns text language sql as $$
+  select format('moves %s bank %s allowance %s posts %s', (select count(*) from queued_moves), (select b.balance from move_bank b where b.staff = 'mm-boss'), mod_allowance('mm-m1'),
+    (select count(*) from acts a where a.thread = (sc ->> 'thread')::uuid and a.kind = 'post'))
+$$;
+create function pg_temp.answer(rid bigint, move jsonb, line text) returns jsonb language sql as $$
+  select jsonb_build_array(jsonb_build_object('id', rid, 'ruling', 'fulfill', 'move', move, 'line', line))
+$$;
+create function pg_temp.logged(sc jsonb) returns jsonb language sql as $$
+  select jsonb_object_agg(l.staff, jsonb_build_array(l.params ->> 'ruled', l.params ->> 'move_kind')) from moves_log l where l.id = (sc ->> 'request')::uuid and l.kind = 'request'
+$$;
+
+do $$
+declare
+  m bigint := (begin_meeting('2031-03-09T09:00:00Z'::timestamptz) ->> 'meeting')::bigint;
+  off_ uuid := pg_temp.board('mm-offtopic');
+  gen uuid := pg_temp.board('mm-general');
+  both_ jsonb := '{"mm-m1": ["fulfill", "moveThread"], "mm-boss": ["fulfill", "moveThread"]}';
+  sc jsonb; x1 bigint; x2 bigint; r jsonb; one jsonb; two jsonb; turn uuid; was text; seen text; made bigint; i integer; admin_ uuid := tests.account('mm-admin9b');
+begin
+  insert into admins (account) values (admin_);
+  insert into staff_request_rulings (request, ruling) select v.id, 'reject' from staff_requests_now v where v.waiting;
+  update settings set value = value || '{"requestRefused": ["{boss} says no."], "requestGranted": ["{boss} says yes."]}' where key = 'systemLines';
+  perform pg_temp.bank(5);
+
+  -- A meeting that grants both copies, with room to pay for one: one move, one reply, and the second copy names both. Its board differs, and the move that was made stands.
+  sc := pg_temp.scene('mm-m1', 'mm-games', 'once1'); turn := pg_temp.boss_turn(sc, 'Hm.');
+  x1 := pg_temp.asked(sc, 'mm-m1', (sc ->> 'turn')::uuid, 'mod'); x2 := pg_temp.asked(sc, 'mm-boss', turn, 'boss');
+  r := requests_ruled(m, pg_temp.answer(x1, pg_temp.mt((sc ->> 'thread')::uuid, off_), 'Moved.') || pg_temp.answer(x2, pg_temp.mt((sc ->> 'thread')::uuid, gen), 'Moved, again.'), 1);
+  one := r #> '{rulings,0}'; two := r #> '{rulings,1}';
+  if one ->> 'ruling' is distinct from 'fulfill' or two ->> 'ruling' is distinct from 'fulfill' or two ->> 'move' is distinct from one ->> 'move' or two ->> 'reason' is not null then
+    raise exception 'a meeting that granted both copies of one request did not record one move twice: %', r;
+  end if;
+  if (r ->> 'spent')::integer is distinct from 1 then raise exception 'the second grant of one move was charged: %', r; end if;
+  if two ->> 'postAct' is distinct from one ->> 'postAct' or (select count(*) from acts a where a.thread = (sc ->> 'thread')::uuid and a.payload ->> 'body' in ('Moved.', 'Moved, again.', 'Move Boss says no.', 'Move Boss says yes.')) is distinct from 1 then
+    raise exception 'the asker was told twice: %', (select jsonb_agg(a.payload ->> 'body' order by a.seq) from acts a where a.thread = (sc ->> 'thread')::uuid);
+  end if;
+  if pg_temp.logged(sc) is distinct from both_ then raise exception 'the log does not say both granted the move: %', pg_temp.logged(sc); end if;
+  -- A meeting run again after a crash finds both ruled.
+  was := pg_temp.tally(sc);
+  r := requests_ruled(m, pg_temp.answer(x1, pg_temp.mt((sc ->> 'thread')::uuid, off_), 'Moved.') || pg_temp.answer(x2, pg_temp.mt((sc ->> 'thread')::uuid, off_), 'Moved, again.'), 5);
+  if jsonb_array_length(r -> 'skipped') is distinct from 2 or pg_temp.tally(sc) is distinct from was then raise exception 'a retried meeting ruled again: % (% then %)', r, was, pg_temp.tally(sc); end if;
+
+  -- Granted in a turn, by the Boss (1) or by the Mod (2), landed, and then granted by a meeting for the other, with no room left in the bank.
+  for i in 1..2 loop
+    sc := pg_temp.scene('mm-m1', 'mm-games', 'once2' || i); turn := pg_temp.boss_turn(sc, 'It is done.');
+    if i = 1 then
+      x1 := pg_temp.asked(sc, 'mm-m1', (sc ->> 'turn')::uuid, 'mod');
+      one := rule_request('mm-boss', (sc ->> 'request')::uuid, turn, 'fulfill', pg_temp.mt((sc ->> 'thread')::uuid, off_), 0, 20);
+    else
+      x1 := pg_temp.asked(sc, 'mm-boss', turn, 'boss'); turn := (sc ->> 'turn')::uuid;
+      one := rule_request('mm-m1', (sc ->> 'request')::uuid, turn, 'fulfill', pg_temp.mt((sc ->> 'thread')::uuid, off_));
+    end if;
+    if one ->> 'move' is null then raise exception 'the world: the first grant was refused (%): %', i, one; end if;
+    if i = 2 then perform system_tick(); if thread_place((sc ->> 'thread')::uuid) is distinct from off_ then raise exception 'the world: the move did not land'; end if; end if;
+    was := pg_temp.tally(sc);
+    r := requests_ruled(m, pg_temp.answer(x1, pg_temp.mt((sc ->> 'thread')::uuid, off_), 'Moved, again.'), 0);
+    two := r #> '{rulings,0}';
+    if two ->> 'ruling' is distinct from 'fulfill' or two ->> 'move' is distinct from one ->> 'move' or (r ->> 'spent')::integer is distinct from 0 or two ->> 'postAct' is distinct from turn::text then
+      raise exception 'a meeting did not record the move a turn had made (%): %', i, r;
+    end if;
+    if pg_temp.tally(sc) is distinct from was then raise exception 'a second grant changed something (%): % then %', i, was, pg_temp.tally(sc); end if;
+    if pg_temp.logged(sc) is distinct from both_ then raise exception 'the log does not say both granted the move (%): %', i, pg_temp.logged(sc); end if;
+  end loop;
+
+  -- The other order: a meeting grants the Mod's copy, the move lands, and the Boss's own turn grants it after.
+  sc := pg_temp.scene('mm-m1', 'mm-games', 'once3'); x1 := pg_temp.asked(sc, 'mm-m1', (sc ->> 'turn')::uuid, 'mod');
+  one := requests_ruled(m, pg_temp.answer(x1, pg_temp.mt((sc ->> 'thread')::uuid, off_), 'Moved.'), 1) #> '{rulings,0}';
+  perform system_tick();
+  turn := pg_temp.boss_turn(sc, 'It is done.'); was := pg_temp.tally(sc);
+  two := rule_request('mm-boss', (sc ->> 'request')::uuid, turn, 'fulfill', pg_temp.mt((sc ->> 'thread')::uuid, off_), 0, 20);
+  if two ->> 'ruling' is distinct from 'fulfill' or two ->> 'move' is distinct from one ->> 'move' or pg_temp.tally(sc) is distinct from was then
+    raise exception 'a turn did not record the move a meeting had made: % (% then %)', two, was, pg_temp.tally(sc);
+  end if;
+
+  -- Another kind of move for the same request is not the one that was made: a meeting refuses it, and a turn passes it up, as each does with any grant that is refused.
+  for i in 1..2 loop
+    sc := pg_temp.scene('mm-m1', 'mm-games', 'other' || i); x1 := pg_temp.asked(sc, 'mm-m1', (sc ->> 'turn')::uuid, 'mod'); turn := pg_temp.boss_turn(sc, 'It is done.');
+    if i = 1 then
+      one := rule_request('mm-boss', (sc ->> 'request')::uuid, turn, 'fulfill', pg_temp.mt((sc ->> 'thread')::uuid, off_), 0, 20);
+      two := requests_ruled(m, pg_temp.answer(x1, pg_temp.mv(gen), 'A rule.'), 5) #> '{rulings,0}'; seen := 'reject';
+    else
+      one := requests_ruled(m, pg_temp.answer(x1, pg_temp.mt((sc ->> 'thread')::uuid, off_), 'Moved.'), 1) #> '{rulings,0}';
+      two := rule_request('mm-boss', (sc ->> 'request')::uuid, turn, 'fulfill', pg_temp.mv(gen), 0, 20); seen := 'confer';
+    end if;
+    if one ->> 'move' is null then raise exception 'the world: the first grant was refused (%): %', i, one; end if;
+    if two ->> 'ruling' is distinct from seen or two ->> 'move' is not null or two ->> 'reason' is distinct from 'the Boss has already made a move for that request' then
+      raise exception 'a grant of another kind of move was not refused (%): %', i, two;
+    end if;
+  end loop;
+
+  -- A move that ended, or that an admin held before it landed, no longer stands: a second grant of it is refused.
+  for i in 1..2 loop
+    sc := pg_temp.scene('mm-m1', 'mm-games', 'ended' || i); x1 := pg_temp.asked(sc, 'mm-m1', (sc ->> 'turn')::uuid, 'mod'); turn := pg_temp.boss_turn(sc, 'It is done.');
+    made := (rule_request('mm-boss', (sc ->> 'request')::uuid, turn, 'fulfill', pg_temp.mt((sc ->> 'thread')::uuid, off_), 0, 20) ->> 'move')::bigint;
+    if i = 1 then perform system_tick(); perform end_move((select q.landed_act from queued_moves q where q.id = made), 'reversed', 'admin');
+    else perform tests.become(admin_); perform hold_move(made); perform tests.unbecome(); end if;
+    two := requests_ruled(m, pg_temp.answer(x1, pg_temp.mt((sc ->> 'thread')::uuid, off_), 'Moved.'), 5) #> '{rulings,0}';
+    if two ->> 'ruling' is distinct from 'reject' or two ->> 'reason' is distinct from 'the Boss has already made a move for that request' then raise exception 'a move that no longer stands was recorded as granted (%): %', i, two; end if;
+  end loop;
+
+  -- A copy no meeting rules on lapses, and the log says so; the asker, who was given the move, is not told that the request lapsed. One with no move made is told, as before.
+  sc := pg_temp.scene('mm-m1', 'mm-games', 'lapse1'); x1 := pg_temp.asked(sc, 'mm-m1', (sc ->> 'turn')::uuid, 'mod', interval '4 days'); turn := pg_temp.boss_turn(sc, 'It is done.');
+  perform rule_request('mm-boss', (sc ->> 'request')::uuid, turn, 'fulfill', pg_temp.mt((sc ->> 'thread')::uuid, off_), 0, 20);
+  one := pg_temp.scene('mm-m1', 'mm-games', 'lapse2'); x2 := pg_temp.asked(one, 'mm-m1', (one ->> 'turn')::uuid, 'mod', interval '4 days');
+  perform system_tick();
+  if (select array_agg(g.ruling) from staff_request_rulings g where g.request in (x1, x2)) is distinct from array['lapsed', 'lapsed'] then raise exception 'the two copies did not lapse'; end if;
+  if exists (select 1 from lines_owed w where w.request = x1) then raise exception 'the asker of a granted request is owed the line that it lapsed'; end if;
+  if not exists (select 1 from lines_owed w where w.request = x2) then raise exception 'the asker of a request nobody ruled on is not told that it lapsed'; end if;
+end $$;
+rollback to savepoint granted_once;
 
 -- ---- 10. The tick ----
 do $$

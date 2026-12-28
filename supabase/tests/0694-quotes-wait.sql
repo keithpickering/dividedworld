@@ -132,6 +132,18 @@ begin
   perform pg_temp.expect(exists (select 1 from post_quotes where act = r and quoted = spin_), 'the world: the player''s spin quotes nothing');
   perform pg_temp.expect(pg_temp.none(r, 'qz-three'), 'a player''s spin waits: ' || pg_temp.seen(r, 'qz-three'));
 
+  -- A persona's own post is looked at while it is no older than priorityDays (28 where the instance sets none) before the wait's start: a quote of an older one waits on nobody.
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  one := tests.act(boss, 'post', t, '{"body": "Twenty-nine days old."}', null, now() - interval '29 days');
+  two := tests.act(boss, 'post', t, '{"body": "Thirty-one days old."}', null, now() - interval '31 days');
+  perform set_config('kayfabb.staff_writer', '', true);
+  r := pg_temp.reply(a, t, pg_temp.q(one) || ' still going');
+  perform pg_temp.expect(pg_temp.waits(r, 'qz-three'), 'a quote of a persona''s post of 29 days ago does not wait: ' || pg_temp.seen(r, 'qz-three'));
+  r := pg_temp.reply(a, t, pg_temp.q(two) || ' dug up');
+  perform pg_temp.expect(exists (select 1 from post_quotes where act = r and quoted = two), 'the world: the post does not quote the old one');
+  perform pg_temp.expect(pg_temp.none(r, 'qz-three'), 'a quote of a persona''s post of 31 days ago waits: ' || pg_temp.seen(r, 'qz-three'));
+  select id into one from acts where character = boss and payload ->> 'body' = 'Three speaks.'; select id into two from acts where payload ->> 'body' = 'Four speaks.' and thread = t;
+
   -- A target its words do not quote is its first quote (0689).
   theirs := tests.act(a, 'post', t, '{"body": "Targeted."}', two);
   perform pg_temp.expect(pg_temp.waits(theirs, 'qz-four') and pg_temp.none(theirs, 'qz-three'), 'an unquoted target: ' || pg_temp.seen(theirs, 'qz-four'));
