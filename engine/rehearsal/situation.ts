@@ -1,4 +1,8 @@
-/** Stub for the acceptance tests: the shapes of a saved meeting (Task 2). Types only. */
+/**
+ * A saved staff meeting: what one meeting was shown, kept so it can be held again with other prompts or another model (docs/plans/2026-12-28-staff-meeting-plan.md, Task 2).
+ * An instance holds the material; tools/rehearse/situation.ts answers the meeting's database calls from it. It holds public play and the staff's own memories, orders and
+ * diaries: counts of reactions, never who reacted, and no owner, account or player character's class. Types only.
+ */
 export interface Situation {
   readonly key: string;
   readonly source: 'real' | 'rehearsal' | 'written';
@@ -22,6 +26,7 @@ export interface Situation {
   readonly cause?: string;
 }
 
+/** What the saved meetings share, as of the day they were saved. */
 export interface BoardFacts {
   readonly machine: readonly unknown[];
   readonly conferred: readonly unknown[];

@@ -7,6 +7,8 @@ meeting was shown, so each file here is that meeting's input rebuilt: the same d
 same window. Read with the owner's go-ahead on 2026-12-28, by read-only queries; nothing was written. The owner plays every character
 in them.
 
+The five JSON files moved to `instances/divided-world/rehearsal/situations/` with the build of the plan's Task 2.
+
 | File | Meeting | Why it was chosen |
 |---|---|---|
 | `silent-board.json` | 31, 2026-12-12 | Almost nobody but staff had posted |
