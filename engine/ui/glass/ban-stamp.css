@@ -30,12 +30,12 @@
   box-sizing: border-box;
   transform: rotate(-16deg);
   /* The frame, its padding and the letters' spacing grow with the letters, so the stamp is one shape at every size. */
-  border: 0.096em solid var(--kb-glass-ban);
+  border: 0.101em solid var(--kb-glass-ban);
   border-radius: 0.115em;
   padding: 0.077em 0.27em;
   font-family: var(--kb-glass-font-display);
   font-weight: 400;
-  /* Turned, the stamp is 4.27 times its letters' size across: at 22.5cqi that is 96% of the portrait's width. */
+  /* Turned, the stamp is about 4.3 times its letters' size across in a condensed display face (Anton's measure): at 22.5cqi that is 96% of the portrait's width. A wider face would need a smaller share. */
   font-size: min(var(--kb-glass-type-headline-size-main), 22.5cqi);
   line-height: 1;
   letter-spacing: 0.077em;
