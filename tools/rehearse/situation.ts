@@ -13,8 +13,15 @@
  *   - `instance_settings`: the instance's own numbers, not what an admin has tuned on the deployed board.
  *   - `order_unspent`: not saved. A Mod is taken to have spent none of its last allowance.
  *
+ *   - `trophy_award_facts`: who has a given trophy. The files name a holder only in `trophies[].holder` (a belt's, today), so a trophy is answered as already given only to
+ *     that character; the bare keys in `given` name nobody and bar nobody.
+ *   - `digest_boss_reactions` with a swapped Boss: the saved ones are on the saved Boss's posts, and the new one's are not saved, so none are answered.
+ *
+ * **A swapped Boss keeps the careers as saved**: nothing adds the chair to the new Boss's or takes it from the old one's, so each reads of its own past as it did. **A Mod's
+ * allowance is taken as unspent** (above), so the prompt says it returns to the Boss's bank.
+ *
  * Read as of the meeting's slot, as the real functions were then: the diary's days, and the careers, which were saved after all four meetings (a record that begins after the
- * slot is left out, and one that ends after it is still open). The meeting is held whatever its cause was (`meeting_cause_facts` says no earlier meeting closed). Feeds and
+ * slot is left out, and one that ends after it is still open). A persona whose saved career begins after the slot is not offered as a successor. The meeting is held whatever its cause was (`meeting_cause_facts` says no earlier meeting closed). Feeds and
  * the calendar answer nothing, and the clock stands at the slot.
  */
 import { careerAt, type BoardFacts, type Situation } from '../../engine/rehearsal/situation.ts';
@@ -87,6 +94,13 @@ export function standIn(o: { situation: Situation; facts: BoardFacts; instance: 
   const ids = (given: unknown): string[] => (Array.isArray(given) ? given.map((x) => String(x).toLowerCase()) : []);
   const characters = new Map(s.characters.map((c) => [c.id.toLowerCase(), c]));
 
+  /** Whether a persona had a seat or had led by the slot, as far as its saved career says; one with no saved career is taken to have. */
+  const onStaff = (key: string): boolean => {
+    const career = facts.careers[key] as Career | undefined;
+    const since = [...(career?.led ?? []), ...(career?.offices ?? [])].map((r) => Date.parse(r.since));
+    return since.length === 0 || since.some((at) => at < slot);
+  };
+
   /** `meeting_context`: the boards are the digest's own (the same open boards that are not The System's), by name; the Mods are the personas in the mod office, by key. */
   const context = () => ({
     season: s.season,
@@ -99,8 +113,8 @@ export function standIn(o: { situation: Situation; facts: BoardFacts; instance: 
     nomination: null,
     lastSlot: s.since,
     boards: list<Board>('boards').map((b) => ({ id: b.id, name: b.name })).sort((a, b) => a.name.localeCompare(b.name, 'en') || a.id.localeCompare(b.id, 'en')).slice(0, 50),
-    // boss_roster's order is the instance's roster.
-    successors: instance.system.roster.map((p) => p.key).filter((key) => key !== boss),
+    // boss_roster's order is the instance's roster, and it lists only who is on staff.
+    successors: instance.system.roster.map((p) => p.key).filter((key) => key !== boss && onStaff(key)),
     inheritanceDue: [],
     mods: Object.keys(offices).filter((key) => offices[key] === 'mod').sort().map((key) => {
       const row = orders[key] as Order | undefined;
@@ -139,13 +153,13 @@ export function standIn(o: { situation: Situation; facts: BoardFacts; instance: 
     character_groups: () => [],
     boss_trophies: () => [...(s.trophies as readonly { key: string }[])].sort((a, b) => a.key.localeCompare(b.key, 'en')),
     public_characters: (a) => ids(a['ids']).filter((id) => characters.has(id)).sort(),
-    // `given` names a trophy the season has given, or a trophy and the character it went to (`trophy:character`).
+    // The real `given` is the pairs that already hold a trophy the Boss gives that is no belt.
     trophy_award_facts: (a) => {
       const named = (a['awards'] as readonly { trophy: string; character: string }[]).map((x) => ({ trophy: x.trophy.toLowerCase(), character: x.character.toLowerCase() }));
-      const belts = new Set((s.trophies as readonly { key: string; belt: boolean }[]).filter((t) => t.belt).map((t) => t.key));
+      const holders = new Set((s.trophies as readonly { key: string; belt: boolean; holder: { id: string } | null }[]).flatMap((t) => (!t.belt && t.holder ? [`${t.key}:${t.holder.id}`.toLowerCase()] : [])));
       return {
         barred: named.filter((x) => characters.get(x.character)?.staff !== false).map((x) => x.character),
-        given: named.filter((x) => !belts.has(x.trophy) && (s.given.includes(x.trophy) || s.given.includes(`${x.trophy}:${x.character}`))).map((x) => `${x.trophy}:${x.character}`),
+        given: named.map((x) => `${x.trophy}:${x.character}`).filter((pair) => holders.has(pair)),
       };
     },
     apply_meeting: (a) => {
@@ -155,7 +169,7 @@ export function standIn(o: { situation: Situation; facts: BoardFacts; instance: 
   };
   for (const part of DIGEST_PARTS) {
     (answers as Record<string, () => unknown>)[part.fn] = () => {
-      const saved = s.digest[part.key];
+      const saved = part.fn === 'digest_boss_reactions' && boss !== s.boss ? { list: [], named: [] } : s.digest[part.key];
       if (saved === undefined) throw new Error(`the saved meeting "${s.key}" has no digest part "${part.key}"`);
       return saved;
     };

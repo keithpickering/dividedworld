@@ -169,3 +169,37 @@ test('each real meeting shows its hobbies, its Mods\' orders, its belt holder an
     assert.ok(prompt.includes((boardFacts.machine[1] as { id: string }).id), `${s.key}: the machine`);
   }
 });
+
+test('the reactions saved for the Boss are its own: a swapped Boss is shown none', async () => {
+  const saved = { ...invented, digest: { ...invented.digest, bossReactions: part([{ act: BEAT, thread: THREAD, total: 9, tally: { agree: 9 }, text: 'The old chair spoke of anchovies.', cut: false }]) } };
+  assert.ok((await play(saved)).prompt.includes('The old chair spoke of anchovies.'), 'as saved');
+  const swapped = await play(saved, { boss: 'ontopic' });
+  assert.equal(swapped.held.status, 'ok', JSON.stringify(swapped.held));
+  assert.ok(!swapped.prompt.includes('anchovies'), 'the new Boss did not write it');
+});
+
+test('a trophy the season has given is barred only for the character the files name as holding it', async () => {
+  const situation: Situation = {
+    ...invented,
+    trophies: [{ key: 'bosss-pet', name: "Boss's Pet", belt: false, holder: { id: ANN, name: 'Ann the Great' } }],
+    given: ['bosss-pet'],
+    digest: { ...invented.digest, excerpts: part([{ act: ACT, character: BOB, thread: THREAD, text: 'Hello.', cut: false, origin: null, extras: null, reactions: 1 }]), standings: part([], { named: [ANN, BOB] }) },
+  };
+  const award = (character: string) => ({ kind: 'awardTrophy', params: { trophy: 'bosss-pet', character }, demand: { kind: '', params: {} }, go_live_at: '2026-12-21T00:00:00Z', expires_in_hours: 24, why: 'Good.', line: '' });
+  const awarded = async (character: string) => {
+    const models: Models = { async chat() { return { value: { ...ANSWER, moves: [award(character)] }, usage: {}, provider: 'fake', model: 'fake', trims: [], retries: 0, costMicrodollars: 0 }; }, async complete() { throw new Error('none'); } };
+    const held = await playMeeting({ situation, facts, instance: dividedWorld, models });
+    assert.equal(held.status, 'ok', JSON.stringify(held));
+    return (held.payload!['moves'] as { kind: string }[]).map((m) => m.kind);
+  };
+  assert.deepEqual(await awarded(BOB), ['awardTrophy'], 'another character may have it');
+  assert.deepEqual(await awarded(ANN), [], 'its holder may not be given it again');
+});
+
+test('a persona not yet on staff at the slot is not offered as a successor; one with no saved career is', async () => {
+  const late: BoardFacts = { ...facts, careers: { ...facts.careers, coolguy: { led: [], offices: [{ office: 'member', cause: 'seed', since: '2026-12-22T00:00:00.000000Z', until: null }] } } };
+  const { db } = standIn({ situation: invented, facts: late, instance: dividedWorld });
+  const successors = (await db.rpc<{ successors: string[] }>('meeting_context', {})).successors;
+  assert.ok(!successors.includes('coolguy'), 'seated two days after the slot');
+  assert.ok(successors.includes('quality-control'), 'no saved career');
+});

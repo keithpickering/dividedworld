@@ -4,7 +4,8 @@
  * handed in, so the same six can be asked with the old prompts and the new.
  *
  * A thread is the posts the meeting saved, in the order each case names them. What was not saved is not made up: a post the database had cut to its excerpt length ends in
- * an ellipsis, and no card, reaction, talking point or public record is shown. No ruling is offered to a Boss or a Mod that answers. Nothing here reads an owner, a class or a reactor.
+ * an ellipsis, and no card, reaction, talking point or public record is shown. When each post was made is not saved: every post carries the last meeting's slot (`since`), an
+ * invented time, which the prompt does not show for a post (it reads a time only to age a card, and none is shown here), so nothing in the prompt is computed from it. No ruling is offered to a Boss or a Mod that answers. Nothing here reads an owner, a class or a reactor.
  */
 import type { Instance } from '../../../engine/rules/types.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName } from '../../../engine/rules/pronouns.ts';
