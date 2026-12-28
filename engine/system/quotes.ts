@@ -4,11 +4,12 @@
  *
  * The words written are a slice of the quoted post's own source (`quoteSource` of `own`), so the board draws the quote as real, and they stand in what the persona was shown (`body`), so a word a card
  * covers is never quoted out from under it. Words the post itself quotes are not its own and are not found in it. A passage is found by its letters, digits and combining marks, capitals aside, from a
- * word's edge to a word's edge; one copied with its tags is read as BBCode, and one whose closer stands after the answer, with no words behind it, is cut back to the opening lines a post holds. What is written is checked again
+ * word's edge to a word's edge; a mention is found by its name, as a persona copies it off the page or as it is stored, and is written as the post stores it; a passage copied with its tags is read as BBCode, and one whose closer stands after the answer, with no words behind it, is cut back to the opening lines a post holds. What is written is checked again
  * by parsing the finished body: a quote the board would not draw as a real one of those words (the marker stood in `[code]`, say) is left out.
  */
 import { parse, type BbNode } from '../bbcode/parse.ts';
 import { asTyped, CUT, holds, quoteHeld, quoteNorm, quoteSource } from '../bbcode/quoted.ts';
+// chatter.ts imports this file too: what comes from it is used inside functions only, never as this module loads.
 import { cutAtSentence } from './chatter.ts';
 import type { Trim } from './validate.ts';
 
@@ -25,6 +26,8 @@ const MARKER = /\[[^\S\n]*(\/[^\S\n]*)?quote(?!\p{L})/giu;
 const CLOSER_REST = /^(?:=[^[\]\n]*|[^\S\n]*(?:post[^\S\n]*)?#?\d*[^\S\n]*)\]/i;
 /** The rest of an opener, read from a window of 81 characters: its attribute, which may hold one `[…]`, and its bracket. */
 const OPENER_REST = /^([^[\]\n]*(?:\[(?!\/)[^[\]\n]*\][^[\]\n]*)?)\]/;
+/** A marker inside an opener's own brackets, and the space before it: no part of the words written there. */
+const NESTED = /\s*\[[^\S\n]*quote(?!\p{L})[^[\]]*\]/giu;
 /** An opener's number where it stands at the start: all of an opener with no bracket. */
 const HEAD = /^[^\S\n]*[=:]?(?:[^\S\n]*(?:post(?!\p{L}))?[^\S\n]*#?[^\S\n]*\d+)?/iu;
 /** An attribute that is a post's number and nothing else, brackets and quotation marks aside. */
@@ -52,7 +55,7 @@ function opener(words: string, from: number, at: number): Token {
   const attribute = full[1]!;
   const number = NUMBER.exec(attribute.replace(/[[\]"'“”‘’]/g, ''));
   const spoken = number === null && !/^\s*=/.test(attribute) && /\S\s+\S/.test(attribute);
-  const spare = spoken ? attribute.slice(HEAD.exec(attribute)![0].length).replace(/^[\s:,=–—-]+/, '') : '';
+  const spare = spoken ? attribute.slice(HEAD.exec(attribute)![0].length).replace(NESTED, '').replace(/^[\s:,=–—-]+/, '') : '';
   return { from, to: at + full[0].length, close: false, seq: number === null ? null : Number(number[1]), spare };
 }
 
@@ -91,11 +94,48 @@ function inside(s: string, i: number): boolean {
   return WORD.test(a) && WORD.test(b) && (MARK.test(b) || !(UNSPACED.test(a) || UNSPACED.test(b)));
 }
 
+/**
+ * A mention, while a passage is looked for: one private-use character for each distinct one of a post, in its own words and in what was shown alike, so that the two compare by the character named and no
+ * passage matches inside a name or an id. The character folds to the name's letters as one unit (`fold`), and the quote is written with the mention as the post stores it.
+ */
+interface Mention { readonly id: string; readonly name: string; readonly stored: string }
+const MENTIONS_FROM = 0x10f000;
+const mentionOf = (names: readonly Mention[], c: string): Mention | undefined => names[c.codePointAt(0)! - MENTIONS_FROM];
+
+/** A tree with each mention as its character, registered in `names`. `ids`: each id as it was written, which the tree holds in lowercase. */
+const placed = (nodes: readonly BbNode[], names: Mention[], ids: ReadonlyMap<string, string>): BbNode[] => nodes.map((n): BbNode => {
+  if (n.type === 'mention') {
+    let at = names.findIndex((m) => m.id === n.id && m.name === n.name);
+    if (at < 0) at = names.push({ id: n.id, name: n.name, stored: `@[${n.name}](${ids.get(n.id) ?? n.id})` }) - 1;
+    return { type: 'noparse', text: String.fromCodePoint(MENTIONS_FROM + at) };
+  }
+  if (n.type === 'list') return { ...n, items: n.items.map((i) => placed(i, names, ids)) };
+  return 'children' in n ? { ...n, children: placed(n.children, names, ids) } : n;
+});
+const idsOf = (body: string): Map<string, string> => new Map([...body.matchAll(/\]\(([0-9a-f-]{36})\)/gi)].map((m) => [m[1]!.toLowerCase(), m[1]!]));
+
+/** A stretch of the words as drawn that is one mention. */
+interface Span { readonly from: number; readonly to: number; readonly mention: Mention }
+/** The words as the board draws them, each mention `@` and its name. */
+function drawn(words: string, names: readonly Mention[]): { readonly text: string; readonly spans: readonly Span[] } {
+  const spans: Span[] = [];
+  if (names.length === 0) return { text: words, spans };
+  let text = '';
+  for (const c of words) {
+    const mention = mentionOf(names, c);
+    if (mention === undefined) { text += c; continue; }
+    const name = `@${mention.name.normalize('NFC').replace(/\s+/g, ' ')}`;
+    spans.push({ from: text.length, to: text.length + name.length, mention });
+    text += name;
+  }
+  return { text, spans };
+}
+
 /** A text's letters, digits and marks with capitals folded away, and for each unit the stretch of the text it came from. */
 interface Folded { readonly text: string; readonly from: readonly number[]; readonly to: readonly number[] }
 
 /** An unbroken run of more than eight of one letter is eight, as `quoteNorm` has it, the eighth standing for the rest. A mark left out goes with its letter. The cut mark stays, so no match crosses it. */
-function fold(s: string): Folded {
+function fold(s: string, names: readonly Mention[] = []): Folded {
   let text = '';
   const from: number[] = [];
   const to: number[] = [];
@@ -104,6 +144,16 @@ function fold(s: string): Folded {
   let run = 0;
   for (const c of s) {
     const end = at + c.length;
+    const mention = mentionOf(names, c);
+    if (mention !== undefined) {
+      // All its units come from the one character, so a match starts at the name's first and ends at its last or takes none of it.
+      const name = fold(mention.name).text;
+      for (let u = 0; u < name.length; u++) { from.push(at); to.push(end); }
+      text += name;
+      last = '';
+      at = end;
+      continue;
+    }
     const piece = c === CUT ? c : WORD.test(c) && !OPTIONAL.test(c) ? c.toUpperCase().toLowerCase() : '';
     if (piece !== '') {
       run = piece === last && at === to[to.length - 1] ? run + 1 : 1;
@@ -120,10 +170,10 @@ function fold(s: string): Folded {
 }
 
 /**
- * A post's texts: `whole`, which the board holds a quote against; `src`, its own words without what it quotes, folded too; and `shown`, those the persona was shown. `starts` and `ends`: for each folded unit, whether a match may start or end there (on a whole letter, since ß folds to two
+ * A post's texts: `whole`, which the board holds a quote against; `src`, its own words without what it quotes, folded too; and `shown`, those the persona was shown, with `seenText`, the same folded (in the last two a mention of `names` is its character). `starts` and `ends`: for each folded unit, whether a match may start or end there (on a whole letter, since ß folds to two
  * units, and at a word's edge), worked out once so that a place that cannot be a match costs a lookup however many markers try it.
  */
-interface Sources { readonly whole: string; readonly src: string; readonly folded: Folded; readonly shown: string; readonly starts: Uint8Array; readonly ends: Uint8Array }
+interface Sources { readonly whole: string; readonly src: string; readonly folded: Folded; readonly shown: string; readonly seenText: string; readonly starts: Uint8Array; readonly ends: Uint8Array; readonly names: readonly Mention[] }
 
 /** A post without what it quotes: a cut in place of each real quote, so no match is found in one or runs across it. Quoting a post for words it was itself quoting would put them in the wrong mouth. */
 const unquoted = (nodes: readonly BbNode[]): BbNode[] => nodes.map((n): BbNode => {
@@ -134,11 +184,14 @@ const unquoted = (nodes: readonly BbNode[]): BbNode[] => nodes.map((n): BbNode =
 
 function sourcesOf(own: string, body: string): Sources {
   const tree = parse(own);
-  const src = quoteSource(unquoted(tree));
-  const folded = fold(src);
+  const names: Mention[] = [];
+  const ids = idsOf(own);
+  const src = quoteSource(placed(unquoted(tree), names, ids));
+  const folded = fold(src, names);
   const starts = Uint8Array.from(folded.from, (at, i) => (folded.from[i - 1] !== at && !inside(src, at) ? 1 : 0));
   const ends = Uint8Array.from(folded.to, (at, i) => (folded.from[i + 1] !== folded.from[i] && !inside(src, at) ? 1 : 0));
-  return { whole: quoteSource(tree), src, folded, shown: quoteSource(unquoted(parse(body))), starts, ends };
+  const shown = quoteSource(placed(unquoted(parse(body)), names, ids));
+  return { whole: quoteSource(tree), src, folded, shown, seenText: fold(shown, names).text, starts, ends, names };
 }
 
 /** Whether `words` stand in `shown` from a word's edge to a word's edge. */
@@ -147,53 +200,88 @@ function stands(shown: string, words: string): boolean {
   return false;
 }
 
-/** The words of the post that the passage is, or null. Of several places, one written exactly as the passage, else the first. */
-function locate({ src, folded, shown, starts, ends }: Sources, passage: string): string | null {
+/**
+ * Trying a place costs its words' length, and a long passage can stand at every word of a long post. So one search of one post reads at most `SEARCH_MOST` characters of places, and once an answer's searches
+ * have read `ANSWER_MOST` between them, `SEARCH_LEAST` each. A passage of ordinary length in an ordinary post comes nowhere near any of them.
+ */
+const SEARCH_MOST = 100_000;
+const SEARCH_LEAST = 2_000;
+const ANSWER_MOST = 10_000_000;
+
+/** A mention a passage writes as it is stored: the unit of the folded passage its name starts at, and the character it names. */
+interface Named { readonly unit: number; readonly id: string }
+
+/** The words of the post that the passage is (a mention its character), or null. Of several places, one written exactly as the passage, else the first. `work`: what the answer's searches have left to read. */
+function locate({ src, folded, shown, seenText, starts, ends, names }: Sources, passage: string, named: readonly Named[], work: { left: number }): string | null {
   const needle = fold(passage);
   const n = needle.text.length;
   if (n === 0) return src.includes(passage) && shown.includes(passage) ? passage : null;
+  // Words that stand in what was shown hold the passage's letters there too, so where those are absent no place is tried.
+  if (!seenText.includes(needle.text)) return null;
   // The passage's own marks before its first letter and after its last: an exact copy keeps them.
   const lead = [...passage.slice(0, needle.from[0])];
   const tail = [...passage.slice(needle.to[n - 1])];
   const seen = new Map<string, boolean>();
   let first: string | null = null;
-  for (let i = folded.text.indexOf(needle.text); i >= 0; i = folded.text.indexOf(needle.text, i + 1)) {
+  let allowed = Math.max(SEARCH_LEAST, Math.min(SEARCH_MOST, work.left));
+  for (let i = folded.text.indexOf(needle.text); i >= 0 && allowed > 0; i = folded.text.indexOf(needle.text, i + 1)) {
     const j = i + n - 1;
     if (starts[i] !== 1 || ends[j] !== 1) continue;
+    // A passage that says which character it names is that mention and no other.
+    if (!named.every((m) => mentionOf(names, after(src, folded.from[i + m.unit]!))?.id === m.id)) continue;
     let a = folded.from[i]!;
     let b = folded.to[j]!;
     for (let k = lead.length - 1; k >= 0 && src.slice(a - lead[k]!.length, a) === lead[k]; k--) a -= lead[k]!.length;
     for (const c of tail) { if (!src.startsWith(c, b)) break; b += c.length; }
+    const read = Math.max(b - a, n); // a mention is one character of `src` and a whole name to read
+    allowed -= read;
+    work.left -= read;
     const words = src.slice(a, b).trim();
-    if (words !== passage && first !== null) continue;
+    const exact = drawn(words, names).text === passage;
+    if (!exact && first !== null) continue;
     let ok = seen.get(words);
     if (ok === undefined) { ok = stands(shown, words); seen.set(words, ok); }
     if (!ok) continue;
-    if (words === passage) return words;
+    if (exact) return words;
     first = words;
   }
   return first;
 }
 
-interface Found { readonly post: QuotablePost; readonly src: string; readonly words: string }
+interface Found { readonly post: QuotablePost; readonly src: string; readonly words: string; readonly names: readonly Mention[] }
 type Find = (seq: number | null, raw: string) => Found | null;
+
+/** A passage read as BBCode: its words as drawn, and the characters its stored mentions name. */
+function asRead(passage: string): { readonly text: string; readonly named: readonly Named[] } {
+  const names: Mention[] = [];
+  const { text, spans } = drawn(quoteSource(placed(parse(passage), names, new Map())), names);
+  if (spans.length === 0) return { text, named: [] };
+  const { from } = fold(text);
+  let unit = 0;
+  const named = spans.flatMap((s) => {
+    while (unit < from.length && from[unit]! < s.from) unit++;
+    return unit < from.length && from[unit]! < s.to ? [{ unit, id: s.mention.id }] : []; // a name with no letter has no unit to hold to
+  });
+  return { text, named };
+}
 
 /** The named post's words for a passage, else those of the one post that holds it. */
 function finder(posts: readonly QuotablePost[]): Find {
   const cache = new Map<QuotablePost, Sources>();
+  const work = { left: ANSWER_MOST };
   const sources = (p: QuotablePost): Sources => {
     let s = cache.get(p);
     if (s === undefined) { s = sourcesOf(p.own, p.body); cache.set(p, s); }
     return s;
   };
-  const search = (seq: number | null, passage: string): Found | null => {
+  const search = (seq: number | null, passage: string, named: readonly Named[]): Found | null => {
     const look = (post: QuotablePost): Found | null => {
       const s = sources(post);
-      const words = locate(s, passage);
-      return words === null ? null : { post, src: s.whole, words };
+      const words = locate(s, passage, named, work);
+      return words === null ? null : { post, src: s.whole, words, names: s.names };
     };
-    const named = posts.find((p) => p.seq === seq);
-    const there = named === undefined ? null : look(named);
+    const stated = posts.find((p) => p.seq === seq);
+    const there = stated === undefined ? null : look(stated);
     if (there !== null) return there;
     let only: Found | null = null;
     for (const p of posts) {
@@ -206,17 +294,20 @@ function finder(posts: readonly QuotablePost[]): Find {
   };
   // An answer may hold the same marker hundreds of times: each is looked for once.
   const known = new Map<string, Found | null>();
-  const ask = (seq: number | null, passage: string): Found | null => {
+  const ask = (seq: number | null, passage: string, named: readonly Named[] = []): Found | null => {
     if (passage === '') return null;
-    const key = `${seq} ${passage}`;
+    const key = `${seq} ${named.map((m) => `${m.unit}:${m.id}`).join()} ${passage}`;
     let found = known.get(key);
-    if (found === undefined) { found = search(seq, passage); known.set(key, found); }
+    if (found === undefined) { found = search(seq, passage, named); known.set(key, found); }
     return found;
   };
   // As it stands first; then read as BBCode, since a persona copies a post's tags with its words.
   return (seq, raw) => {
     const clean = raw.replace(/[\ufdd0\p{Cs}]/gu, '');
-    return ask(seq, quoteNorm(clean)) ?? ask(seq, quoteSource(parse(clean)));
+    const first = ask(seq, quoteNorm(clean));
+    if (first !== null) return first;
+    const read = asRead(clean);
+    return ask(seq, read.text, read.named);
   };
 }
 
@@ -244,11 +335,18 @@ function pair(words: string, find: Find, trims: Trim[]): (string | Found)[] {
     let found = find(open[0]!.seq, passage(0));
     // Not found: the innermost opener is the marker meant, and those before it were never closed. With one opener this asks again, and is answered from what was found before.
     if (found === null) { start = open.length - 1; found = find(open[start]!.seq, passage(start)); }
-    // Still not found, and no words before the next marker: the closer stands after the answer. The longest run of opening lines a post holds is the quote, and the rest is the answer. Where words do
+    // Still not found, and no words before the next opener: the closer stands after the answer. The longest run of opening lines a post holds is the quote, and the rest is the answer. Where words do
     // follow, they are the answer and the passage was misquoted, so none of it is posted as the persona's own.
     const last = words.slice(open[start]!.to, t.from);
     const lines = last.split('\n');
-    const answered = words.slice(t.to, all[i + 1]?.from).trim() !== '';
+    // A stray closer on the way is no words and hides none: a doubled closer would otherwise end the measure at once.
+    let answered = false;
+    for (let k = i + 1, from = t.to; !answered; k++) {
+      const next = all[k];
+      answered = words.slice(from, next?.from).trim() !== '';
+      if (next === undefined || !next.close) break;
+      from = next.to;
+    }
     let rest = '';
     for (let n = answered ? 0 : Math.min(lines.length - 1, LINES_MOST); found === null && n > 0; n--) {
       const head = lines.slice(0, n).join('\n');
@@ -279,17 +377,33 @@ function joint(space: string, left: string, right: string): string {
   return CLOSING.test(right) || UNSPACED.test(before(left, left.length)) || UNSPACED.test(after(right, 0)) ? '' : ' ';
 }
 
-/** The words cut to `QUOTE_WORDS_MOST` at the last word's end that fits, or between characters where there is none. */
-function shorten(words: string): string {
+/** The words as drawn, cut to `QUOTE_WORDS_MOST` at the last word's end that fits, or between characters where there is none; never inside a mention. */
+function shorten(words: string, spans: readonly Span[]): string {
+  const within = (i: number): Span | undefined => spans.find((s) => s.from < i && i < s.to);
   let end = 0;
   for (let i = 1; i <= QUOTE_WORDS_MOST; i++) {
     const a = before(words, i);
     const b = after(words, i);
-    if (b === ' ' || ((UNSPACED.test(a) || UNSPACED.test(b)) && !MARK.test(b))) end = i;
+    if ((b === ' ' || ((UNSPACED.test(a) || UNSPACED.test(b)) && !MARK.test(b))) && !within(i)) end = i;
   }
   if (end === 0) end = /[\ud800-\udbff]/.test(words.charAt(QUOTE_WORDS_MOST - 1)) ? QUOTE_WORDS_MOST - 1 : QUOTE_WORDS_MOST;
+  end = within(end)?.from ?? end;
   const cut = words.slice(0, end);
-  return cut.replace(/[\s,;:\-–—]+$/, '') || cut.trimEnd();
+  const bare = cut.replace(/[\s,;:\-–—]+$/, '') || cut.trimEnd();
+  // A name may end in one of those marks: it stays whole.
+  return words.slice(0, Math.max(bare.length, spans.filter((s) => s.to <= end).at(-1)?.to ?? 0));
+}
+
+/** The words as a quote's: each mention as stored, so the board draws it as the post does, and what stands between them as typed. */
+function inQuote(words: string, spans: readonly Span[]): string {
+  let out = '';
+  let at = 0;
+  for (const s of spans) {
+    if (s.to > words.length) break;
+    out += asTyped(words.slice(at, s.from)) + s.mention.stored;
+    at = s.to;
+  }
+  return out + asTyped(words.slice(at));
 }
 
 /** The persona's words with each quote on a line of its own. */
@@ -323,9 +437,9 @@ function undrawn(said: string, quotes: readonly Quote[]): readonly Quote[] {
 
 /**
  * `body` is what is posted: `words` with each marker made a quote of one of `posts`, at most `QUOTES_MOST` of them. `said` is the persona's own words alone, at most `wordsMost`; `body` is at most
- * `postMaxLength`. Every trim's path is `words`.
+ * `postMaxLength`. `quoted`: the Acts `body` quotes, each once. Every trim's path is `words`.
  */
-export function placeQuotes(words: string, o: { readonly posts: readonly QuotablePost[]; readonly wordsMost: number; readonly postMaxLength: number }): { readonly body: string; readonly said: string; readonly trims: readonly Trim[] } {
+export function placeQuotes(words: string, o: { readonly posts: readonly QuotablePost[]; readonly wordsMost: number; readonly postMaxLength: number }): { readonly body: string; readonly said: string; readonly quoted: readonly string[]; readonly trims: readonly Trim[] } {
   const trims: Trim[] = [];
   const trim = (predicate: string, was: number, is: number): void => { trims.push({ path: 'words', predicate, before: was, after: is }); };
   let said = '';
@@ -336,11 +450,12 @@ export function placeQuotes(words: string, o: { readonly posts: readonly Quotabl
   for (const item of pair(words, finder(o.posts), trims)) {
     if (typeof item !== 'string') {
       if (++found > QUOTES_MOST) continue;
-      let text = asTyped(item.words);
-      if (item.words.length > QUOTE_WORDS_MOST) {
-        const kept = shorten(item.words);
-        trim(`quoteLength(${QUOTE_WORDS_MOST})`, item.words.length, kept.length);
-        text = `${asTyped(kept)}…`;
+      const all = drawn(item.words, item.names);
+      let text = inQuote(all.text, all.spans);
+      if (all.text.length > QUOTE_WORDS_MOST) {
+        const kept = shorten(all.text, all.spans);
+        trim(`quoteLength(${QUOTE_WORDS_MOST})`, all.text.length, kept.length);
+        text = `${inQuote(kept, all.spans)}…`;
       }
       const quote: Quote = { act: item.post.act, src: item.src, text, left: said.length, right: 0 };
       quotes.push(quote);
@@ -382,5 +497,5 @@ export function placeQuotes(words: string, o: { readonly posts: readonly Quotabl
     body = render(said, quotes);
   }
   if (long !== null) trim(`maxLength(${o.postMaxLength})`, long, body.length);
-  return { body, said, trims };
+  return { body, said, quoted: [...new Set(quotes.map((q) => q.act))], trims };
 }

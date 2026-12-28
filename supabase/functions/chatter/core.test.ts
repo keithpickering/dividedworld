@@ -107,6 +107,12 @@ interface World {
   effectsUp?: number;
   /** `pool_read` does not report the pick's Act among the thread's posts (the Act is a move's end, keep or arrival, not a post). */
   originNotPost?: boolean;
+  /** What `pool_read` answers from its second call on: each post named here is changed to what is given, or left out where null (hidden since). */
+  reread?: Record<string, Record<string, unknown> | null>;
+  /** `pool_read` fails from its second call on. */
+  rereadFails?: 'database' | 'transport';
+  /** What the staff writers answer with their post: the springs it set off (0698). */
+  springs?: Record<string, unknown>;
   /** What `pool_read` adds (0426): the first post's poll, plays and reactions, and the thread's origin. */
   extras?: { post?: Record<string, unknown>; origin?: Record<string, unknown> };
   /** A Mod's `mod_standing` (allowance and beat); none: no move to spend and an empty beat. */
@@ -250,7 +256,7 @@ function fakeDb(w: World = {}) {
             catch (e) { if (!(e instanceof DatabaseError)) throw e; ruled = { refused: { code: e.code, message: e.reason } }; }
           }
           if (state.lost) { state.lost = false; throw new TransportError('the answer was lost'); }
-          return { turn: state.turns.length, post: { id: post }, ...ruled } as T;
+          return { turn: state.turns.length, post: w.springs ? { id: post, kind: 'post', thread: args.in_thread, ...w.springs } : { id: post }, ...ruled } as T;
         }
         case 'thread_place': return GENERAL as T;
         // A queued move spends one of the allowance (and of the bank), as the database counts it.
@@ -316,7 +322,11 @@ function fakeDb(w: World = {}) {
           }
           const extraPost = w.extras?.post;
           const shown = extraPost ? posts.map((p, i) => (i === 0 ? { ...p, ...extraPost } : p)) : posts;
-          return { title: `Thread ${at}`, self: `self-${staff}`, posts: shown, ...(w.extras?.origin ? { origin: w.extras.origin } : {}) } as T;
+          const again = calls.filter((c) => c.fn === 'pool_read' && c.args.in_thread === args.in_thread && c.args.staff_key === args.staff_key).length > 1;
+          if (again && w.rereadFails === 'transport') throw new TransportError('the connection dropped');
+          if (again && w.rereadFails === 'database') throw new DatabaseError('pool_read: failed', '22000', 400);
+          const now = again && w.reread ? shown.flatMap((p) => (w.reread![p.act] === null ? [] : [{ ...p, ...w.reread![p.act] }])) : shown;
+          return { title: `Thread ${at}`, self: `self-${staff}`, posts: now, ...(w.extras?.origin ? { origin: w.extras.origin } : {}) } as T;
         }
         case 'pool_orphans': {
           // Every marked post of the week up to `through` that no spend names (the earliest for a persona and a day), with the card marked
@@ -340,7 +350,7 @@ function fakeDb(w: World = {}) {
         case 'write_staff_act': {
           const a = { id: nextId('act'), staff: String(args.staff_key), kind: 'post', thread: args.thread as string, target: args.target as string | null, payload: args.payload };
           state.acts.push(a);
-          return { id: a.id } as T;
+          return (w.springs ? { id: a.id, kind: 'post', thread: args.thread, ...w.springs } : { id: a.id }) as T;
         }
         case 'write_staff_thread': {
           const a = { id: nextId('act'), staff: String(args.staff_key), kind: 'thread', thread: nextId('thread'), target: null, payload: { body: args.body, title: args.title, board: args.board, ...(args.marker as object) } };
@@ -3022,7 +3032,8 @@ test('words that leave a tag open are closed before the source line, which stays
     const p = await pitched(linked(), words);
     assert.equal(p.status, 'written', words);
     assert.deepEqual(bbParse(p.body).at(-1), { type: 'autolink', href: SOURCE_URL, text: SOURCE_URL }, `${words}: the parsed body ends in a top-level link to the pitch's own address`);
-    assert.equal(p.body, `${words}${closers}\n\n${SOURCE_LINE}`, words);
+    // A pitch is offered no quote, so a `[quote]` it wrote goes, its words staying (the staff quotes design).
+    assert.equal(p.body, `${words === '[quote]hm' ? 'hm' : `${words}${closers}`}\n\n${SOURCE_LINE}`, words);
   }
 });
 
@@ -3232,4 +3243,242 @@ test('a pitch by a persona whose office does not post is asked in the member\'s 
   await run(benched, m);
   const asked = m.chats.find((c) => (c.schema as { required: string[] }).required.includes('decision'));
   assert.ok(asked?.system.startsWith(dividedWorld.system.offices.member.premise));
+});
+
+/* ---------------------------------------------------------------------------------------- staff quote (the staff quotes plan, Task 6) ---- */
+
+const SAID = 'Pineapple on pizza is correct.';
+const quoting = (words: string) => fakeModels(() => ({ words }));
+const quoteTurn = (w: World = {}) => fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], bodies: { [R1]: SAID }, ...w });
+const quotePick = (w: World = {}) => fakeDb({ sessions: [SIGH_EARLIER], kept: [keptPick(SIGH)], ...w });
+/** A card that covers the first nine letters of the post it is on. */
+const covering: Instance = { ...dividedWorld, cards: [...dividedWorld.cards, { ...dividedWorld.cards[0]!, key: 'test-cover', covers: () => [{ from: 0, to: 9, words: '#########' }] }] };
+const coveredBy = { plays: [{ play: 'k', card: 'test-cover', at: at('17:00'), by: null, config: {}, state: null, text: null, covered: null }] };
+
+const TURN_QUOTE = '[quote #3]pineapple on pizza is correct[/quote] It is not.';
+const PICK_QUOTE = '[quote #1]hello there[/quote] It is not.';
+
+test('a turn\'s marker is written as a real quote, after one more read of the thread that names the quoted post', async () => {
+  const d = quoteTurn();
+  const out = await run(d, quoting(TURN_QUOTE));
+  assert.ok(out.status === 'ok');
+  assert.equal(d.state.turns[0]!.body, `[quote=${R1}]Pineapple on pizza is correct[/quote]\nIt is not.`);
+  assert.equal(d.count('pool_read'), 2);
+  assert.deepEqual(d.of('pool_read')[1], { in_thread: T1, staff_key: SIGH, named: [R1], window: 60 });
+  assert.deepEqual(out.turns[0]!.trims, []);
+});
+
+test('a pick\'s marker is written as a real quote, after one more read', async () => {
+  const d = quotePick();
+  await run(d, quoting(PICK_QUOTE));
+  assert.equal((d.of('write_staff_act')[0]!.payload as { body: string }).body, `[quote=${Q1}]Hello there[/quote]\nIt is not.`);
+  assert.deepEqual(d.of('pool_read')[1]!.named, [Q1]);
+});
+
+/** What the call's record says of a quote dropped after the second read. */
+const dropped = (trims: readonly { predicate: string }[] | undefined) => (trims ?? []).map((t) => t.predicate).filter((x) => x === 'quoteRead' || x === 'quoteStale' || x === 'quoteFound');
+const GONE: [string, World, World, Instance?][] = [
+  ['edited so the words are gone', { reread: { [R1]: { body: 'I take it all back.' } } }, { reread: { [Q1]: { body: 'Goodbye.' } } }],
+  ['hidden since', { reread: { [R1]: null } }, { reread: { [Q1]: null } }],
+  ['covered by a card since', { reread: { [R1]: coveredBy } }, { reread: { [Q1]: coveredBy } }, covering],
+  ['that cannot be read again (the database)', { rereadFails: 'database' }, { rereadFails: 'database' }],
+  ['that cannot be read again (the transport)', { rereadFails: 'transport' }, { rereadFails: 'transport' }],
+];
+for (const [what, turn, pick, instance] of GONE) {
+  test(`a turn quoting a post ${what} is written with its words and no quote`, async () => {
+    const d = quoteTurn(turn);
+    const out = await run(d, quoting(TURN_QUOTE), instance);
+    assert.ok(out.status === 'ok');
+    assert.deepEqual(out.turns.map((t) => t.status), ['taken']);
+    assert.equal(d.state.turns[0]!.body, 'It is not.');
+    assert.deepEqual(dropped(out.turns[0]!.trims), [turn.rereadFails ? 'quoteRead' : 'quoteFound']);
+  });
+  test(`a pick quoting a post ${what} is written with its words and no quote`, async () => {
+    const d = quotePick(pick);
+    const out = await run(d, quoting(PICK_QUOTE), instance);
+    assert.ok(out.status === 'ok');
+    assert.deepEqual(out.picks.map((p) => p.status), ['posted']);
+    assert.equal((d.of('write_staff_act')[0]!.payload as { body: string }).body, 'It is not.');
+  });
+}
+
+const CLOSER = 'Never type [noparse][/quote][/noparse] in a secret plan.';
+test('a dropped quote goes whole where its words show a closer, tags and all', async () => {
+  const marker = '[quote #3]Never type quote in a secret plan[/quote] My answer.';
+  const kept = quoteTurn({ bodies: { [R1]: CLOSER } });
+  await run(kept, quoting(marker));
+  assert.match(kept.state.turns[0]!.body, /^\[quote=.*\[noparse\].*\[\/quote\]\nMy answer\.$/, 'the quote holds a closer shown as text');
+  for (const w of [{ reread: { [R1]: null } }, { rereadFails: 'database' as const }]) {
+    const d = quoteTurn({ bodies: { [R1]: CLOSER }, ...w });
+    await run(d, quoting(marker));
+    assert.equal(d.state.turns[0]!.body, 'My answer.');
+  }
+  const r = refusing(quoteTurn({ bodies: { [R1]: CLOSER } }), 'write_staff_turn', deadlock);
+  await run(r.d, quoting(marker));
+  assert.equal(r.tried[1], 'My answer.');
+});
+
+const threeSay = (bodies: [string, string, string], w: World = {}) => quoteTurn({ waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1), reply(R2), reply(R3)] }], bodies: { [R1]: bodies[0], [R2]: bodies[1], [R3]: bodies[2] }, reread: { [R3]: null }, ...w });
+
+test('a passage two posts hold is given to neither when another quote goes stale', async () => {
+  const d = threeSay(['I like ham. Cheese is fine.', 'Cheese is fine.', 'Gone soon words.']);
+  await run(d, quoting('[quote #3]I like ham[/quote]\nOk.\n[quote #9]Cheese is fine[/quote]\nNo.\n[quote #5]Gone soon words[/quote]\nBye.'));
+  assert.equal(d.state.turns[0]!.body, `[quote=${R1}]I like ham[/quote]\nOk.\n\nNo.\n\nBye.`);
+});
+
+test('words left inside a marker are kept where the quoted post goes stale', async () => {
+  const d = quoteTurn({ reread: { [R1]: { body: 'I take it all back.' } } });
+  const out = await run(d, quoting(`Right.\n[quote #3]${SAID}\nMy point.[/quote]`));
+  assert.equal(d.state.turns[0]!.body, 'Right.\n\nMy point.');
+  assert.ok(out.status === 'ok');
+  assert.ok(dropped(out.turns[0]!.trims).includes('quoteStale'));
+});
+
+test('the second read has no ceiling: a quoted post edited to be very long keeps its quote', async () => {
+  const d = quoteTurn({ reread: { [R1]: { body: `${SAID} ${'And ham. '.repeat(20_000)}` } } });
+  await run(d, quoting(TURN_QUOTE));
+  assert.equal(d.state.turns[0]!.body, `[quote=${R1}]Pineapple on pizza is correct[/quote]\nIt is not.`);
+});
+
+test('a stale quote is never moved to a post that was not read again', async () => {
+  const d = threeSay(['Nothing here.', 'Gone soon words, I say too.', 'Gone soon words.']);
+  await run(d, quoting('[quote #5]Gone soon words[/quote]\nBye.'));
+  assert.equal(d.state.turns[0]!.body, 'Bye.');
+});
+
+/** The run's database, whose writes that hold a quote (or, with `every`, all of them) are refused with `error`. */
+const refusing = (d: ReturnType<typeof fakeDb>, write: string, error: () => DatabaseError, every = false) => {
+  const rpc = d.db.rpc.bind(d.db);
+  const tried: string[] = [];
+  const db = { ...d.db, rpc: async (fn: string, args: Record<string, unknown>) => {
+    if (fn === write) {
+      const body = (fn === 'write_staff_turn' ? args.body : (args.payload as { body: string }).body) as string;
+      tried.push(body);
+      if (every || body.includes('[quote=')) throw error();
+    }
+    return rpc(fn, args);
+  } } as typeof d.db;
+  return { d: { ...d, db } as typeof d, tried };
+};
+const deadlock = () => new DatabaseError('deadlock detected', '40P01', 500);
+for (const [what, make, marker, write, act] of [['turn', quoteTurn, TURN_QUOTE, 'write_staff_turn', `[quote=${R1}]Pineapple on pizza is correct[/quote]\nIt is not.`], ['pick', quotePick, PICK_QUOTE, 'write_staff_act', `[quote=${Q1}]Hello there[/quote]\nIt is not.`]] as const) {
+  const statusOf = (out: Awaited<ReturnType<typeof run>>) => { assert.ok(out.status === 'ok'); return what === 'turn' ? out.turns[0]! : out.picks[0]!; };
+  test(`a ${what} whose quote's locks deadlock is written again with its words and no quote`, async () => {
+    const r = refusing(make(), write, deadlock);
+    const record = statusOf(await run(r.d, quoting(marker)));
+    assert.deepEqual(r.tried, [act, 'It is not.']);
+    assert.equal(record.status, what === 'turn' ? 'taken' : 'posted');
+    assert.deepEqual(record.trims, [{ path: 'words', predicate: 'quoteDeadlock', before: 1, after: 0 }]);
+  });
+  test(`a ${what}'s write is not made twice for any other error, for one that holds no quote, or where an earlier try may have been written`, async () => {
+    const other = refusing(make(), write, () => new DatabaseError('no such column', '42703', 400));
+    assert.equal(statusOf(await run(other.d, quoting(marker))).status, 'failed');
+    assert.equal(other.tried.length, 1);
+    const bare = refusing(make(), write, deadlock, true);
+    assert.equal(statusOf(await run(bare.d, quoting('It is not.'))).status, 'failed');
+    assert.equal(bare.tried.length, 1);
+    const maybe = refusing(make(), write, () => Object.assign(deadlock(), { mayHaveRunBefore: true }));
+    assert.equal(statusOf(await run(maybe.d, quoting(marker))).status, 'failed');
+    assert.equal(maybe.tried.length, 1);
+  });
+}
+
+test('a misquoted passage is written as its words and no quote, with no second read', async () => {
+  const d = quoteTurn();
+  await run(d, quoting('[quote #3]nobody ever said this[/quote] It is not.'));
+  assert.equal(d.state.turns[0]!.body, 'It is not.');
+  assert.equal(d.count('pool_read'), 1);
+  const e = quotePick();
+  await run(e, quoting('[quote #1]nobody ever said this[/quote] It is not.'));
+  assert.equal((e.of('write_staff_act')[0]!.payload as { body: string }).body, 'It is not.');
+});
+
+test('an answer whose closer stands after it keeps its words when the quoted post is gone', async () => {
+  const d = quoteTurn({ reread: { [R1]: null } });
+  const out = await run(d, quoting(`[quote #3]${SAID}\nIt is not.[/quote]`));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.turns.map((t) => t.status), ['taken']);
+  assert.equal(d.state.turns[0]!.body, 'It is not.');
+});
+
+test('a quoted post edited with its words still there keeps its quote', async () => {
+  const d = quoteTurn({ reread: { [R1]: { body: `${SAID} Edited: and ham.` } } });
+  await run(d, quoting(TURN_QUOTE));
+  assert.equal(d.state.turns[0]!.body, `[quote=${R1}]Pineapple on pizza is correct[/quote]\nIt is not.`);
+});
+
+test('an answer with no marker reads the thread once', async () => {
+  const d = quoteTurn();
+  await run(d, turnModels());
+  assert.equal(d.count('pool_read'), 1);
+});
+
+test('no quote is written where none is offered: a thread start, and the old voice', async () => {
+  const start = fakeDb({ sessions: [SIGH_EARLIER], kept: [keptPick(SIGH, T1, Q1, { quoting: null, thread: null, act: null, startThread: true })], pool: { threadsWeekly: 1 } });
+  await run(start, fakeModels(() => ({ words: '[quote #1]hello there[/quote] Opening.', title: 'A title' })));
+  assert.equal(start.of('write_staff_thread')[0]!.body, 'Opening.');
+  const old: Instance = { ...dividedWorld, system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => ({ ...p, voice: 'oldVoice' as const })) } };
+  const d = quoteTurn();
+  await run(d, fakeModels(normal, PICK_QUOTE.replace('#1', '#3')), old);
+  assert.equal(d.state.turns[0]!.body, 'It is not.');
+  assert.equal(d.count('pool_read'), 1);
+});
+
+const SPRING = { id: 'spring-1', kind: 'spring', thread: T2, payload: { card: 'test-snare' } };
+const CARD = { id: 'card-1', kind: 'card', thread: T2 };
+const MORE = { id: 'spring-2', kind: 'spring', thread: T1 };
+const SPRINGS = { sprung: { ...SPRING, struck: CARD }, sprungMore: [MORE] };
+const heard = (id: string) => [
+  { topic: `thread:${T1}`, event: 'act', payload: { id, kind: 'post', thread: T1 } },
+  { topic: `thread:${T2}`, event: 'act', payload: SPRING }, { topic: `thread:${T2}`, event: 'act', payload: CARD }, { topic: `thread:${T1}`, event: 'act', payload: MORE },
+];
+const runSending = async (d: ReturnType<typeof fakeDb>, m: { models: Models }, send: (messages: readonly unknown[]) => Promise<unknown>) => runChatter(d.db, m.models, dividedWorld, SLOT, Date.now, Date.now(), send);
+
+test('a turn or a pick that sprang cards is heard live: its post, then each spring and what it struck (#2759)', async () => {
+  for (const make of [quoteTurn, quotePick]) {
+    const d = make({ springs: SPRINGS });
+    const sent: unknown[] = [];
+    const out = await runSending(d, turnModels(), async (messages) => { sent.push(messages); });
+    assert.ok(out.status === 'ok');
+    assert.deepEqual(sent, [heard(d.state.acts[0]!.id)]);
+  }
+});
+
+test('a turn that sprang nothing sends nothing', async () => {
+  const sent: unknown[] = [];
+  await runSending(quoteTurn(), turnModels(), async (messages) => { sent.push(messages); });
+  assert.deepEqual(sent, []);
+});
+
+test('a broadcast that fails loses nothing, and one that hangs holds up no write but is waited for before the run ends', async () => {
+  const d = quoteTurn({ springs: SPRINGS });
+  const out = await runSending(d, turnModels(), async () => { throw new Error('realtime is down'); });
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.turns.map((t) => t.status), ['taken']);
+  assert.equal(d.count('write_staff_turn'), 1);
+  const e = quoteTurn({ springs: SPRINGS });
+  let release!: () => void;
+  let ended = false;
+  const running = runSending(e, turnModels(), () => new Promise<void>((resolve) => { release = resolve; })).then(() => { ended = true; });
+  for (let i = 0; i < 200 && e.state.notes.length === 0; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(e.state.notes.length, 1, 'the note is written while the broadcast still waits');
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(ended, false, 'the run waits for it');
+  release();
+  await running;
+});
+
+test('the handler sends what sprang through the broadcaster, with the secret key', async () => {
+  const d = quoteTurn({ springs: SPRINGS });
+  const built: unknown[] = [];
+  const sent: unknown[] = [];
+  const f = fakeDeps((fn, args) => d.db.rpc(fn, args), {
+    models: (() => turnModels().models) as never,
+    broadcaster: ((o: unknown) => { built.push(o); return { send: async (m: unknown) => { sent.push(m); return true; }, deliver: async () => 'sent' }; }) as never,
+  });
+  const res = await handle(post({ slot: SLOT }), f.deps, () => dividedWorld);
+  assert.equal(res.status, 200);
+  assert.equal(sent.length, 1);
+  assert.equal((built[0] as { url: string }).url, VARS['SUPABASE_URL']);
+  assert.equal((built[0] as { key: string }).key, VARS['SUPABASE_SECRET_KEY']);
 });

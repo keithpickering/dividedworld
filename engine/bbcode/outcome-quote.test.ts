@@ -124,6 +124,15 @@ test('asTyped covers what reads as a tag only: a lone bracket that no tag name f
   assert.equal(outcomeQuote('a1', 'item [1] done'), '[quote=a1]item [1] done[/quote]\n');
 });
 
+test('asTyped covers a mention too, by the parser\'s own grammar; what the parser leaves as text is left alone', () => {
+  const id = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
+  for (const words of [`@[1ce](${id})`, `hi @[1ce](${id.toUpperCase()}) there`, `é@[x](${id})`, `@[[1](${id})`]) {
+    assert.equal(asTyped(words), `[noparse]${words}[/noparse]`, words);
+    assert.ok(!JSON.stringify(parse(`[quote=${id}]${asTyped(words)}[/quote]`)).includes('"mention"'), words);
+  }
+  for (const words of [`me@[1](${id})`, 'me@[1]', 'write ann@example.com', '@[1](not-an-id)', `[1](${id})`, `@ [1](${id})`, 'see [1], @Ann']) assert.equal(asTyped(words), words, words);
+});
+
 test('a quote opens at the target\'s own words: a leading quote is skipped, a post that is only a quote quotes its words', () => {
   const q = '11111111-2222-3333-4444-555555555555';
   assert.equal(outcomeQuote('a1', `[quote=${q}]x[/quote] my reply`), '[quote=a1]my reply[/quote]\n');

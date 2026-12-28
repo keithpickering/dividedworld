@@ -1,0 +1,14 @@
+{
+  "plan": "docs/plans/2026-12-28-account-menu-plan.md",
+  "boundary": {
+    "1": ["web/src/data/supabase.ts", "engine/ui/data/api.ts"],
+    "2": ["engine/ui/account/Settings.tsx", "engine/ui/loaded.tsx", "engine/ui/test-world.tsx", "engine/ui/composer/draft.ts", "engine/ui/cards/left-form.ts", "engine/ui/data/unanswered.ts"],
+    "3": ["engine/ui/frame/Frame.tsx", "engine/ui/test-world.tsx", "engine/ui/composer/draft.ts"]
+  },
+  "files": [
+    { "source": "files/web/src/data/supabase.sign-out.acceptance.test.tsx", "target": "web/src/data/supabase.sign-out.acceptance.test.tsx", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/account/Settings.sign-out.acceptance.test.tsx", "target": "engine/ui/account/Settings.sign-out.acceptance.test.tsx", "task": "2", "kind": "test" },
+    { "source": "files/engine/ui/frame/account-menu.acceptance.test.tsx", "target": "engine/ui/frame/account-menu.acceptance.test.tsx", "task": "3", "kind": "test" },
+    { "source": "files/e2e/account-menu.acceptance.spec.ts", "target": "e2e/account-menu.acceptance.spec.ts", "task": "3", "kind": "test" }
+  ]
+}

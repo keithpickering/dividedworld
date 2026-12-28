@@ -1,0 +1,85 @@
+{
+  "plan": "docs/plans/2026-12-28-first-arrival-plan.md",
+  "boundary": {
+    "1": [
+      "supabase/migrations/0770_first_arrival_reads.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "2": [
+      "engine/rules/instance.ts",
+      "engine/rules/test-instance.ts",
+      "instances/divided-world/index.ts",
+      "instances/divided-world/data-api.json",
+      "supabase/migrations/0775_warm_connections_setting.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "3": [
+      "supabase/migrations/0775_warm_connections_setting.sql",
+      "supabase/migrations/0780_warm_reads.sql",
+      "supabase/tests/setup/fixtures.sql",
+      "engine/rules/jobs.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/migrations/0770_first_arrival_reads.sql",
+      "target": "supabase/migrations/0770_first_arrival_reads.sql",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0770-first-arrival-reads.acceptance.sql",
+      "target": "supabase/tests/0770-first-arrival-reads.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0770-first-arrival-reads.holds.acceptance.sql",
+      "target": "supabase/tests/0770-first-arrival-reads.holds.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0775_warm_connections_setting.sql",
+      "target": "supabase/migrations/0775_warm_connections_setting.sql",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/rules/warm-connections-setting.acceptance.test.ts",
+      "target": "engine/rules/warm-connections-setting.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/warm-connections.acceptance.test.ts",
+      "target": "instances/divided-world/warm-connections.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0775-warm-connections-setting.acceptance.sql",
+      "target": "supabase/tests/0775-warm-connections-setting.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0780_warm_reads.sql",
+      "target": "supabase/migrations/0780_warm_reads.sql",
+      "task": "3",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/rules/warm-reads-job.acceptance.test.ts",
+      "target": "engine/rules/warm-reads-job.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0780-warm-reads.acceptance.sql",
+      "target": "supabase/tests/0780-warm-reads.acceptance.sql",
+      "task": "3",
+      "kind": "test"
+    }
+  ]
+}
