@@ -13,21 +13,23 @@
 --   8. settings_held         copied whole from 0688_aura_multiplier_setting.sql, with `kayfabb-log-check` among the jobs jobGraceMinutes may name.
 --
 -- What a night looks at, three parts:
---   * what is new: everything written since two days before the last good run, or the newest 50,000 Acts where that is more. So a row a trigger failed to keep is mended the next night.
+--   * what is new: everything written since two days before the last good run, and never more than the newest 50,000 Acts. So a row a trigger failed to keep is mended the next night.
 --   * a walk over the sources in time order, 20,000 Acts a night (all that share the last one's time with it), which finds a row that is missing, however old.
 --   * a walk over landed itself in the key's order, 10,000 rows a night, which finds a row that is wrong, or that nothing says.
 -- Each walk starts over when it reaches the end, so any row is looked at within ceil(Acts / 20,000) + 1 nights if it is missing, and ceil(rows of landed / 10,000) + 1 if it is wrong or extra: for 368,000 Acts and 118,000 rows, 20 and 13.
 -- A night's cost has a ceiling whatever the instance holds; only the number of nights grows. The walks move on only when the run ends well and left nothing, so a night missed is not a part missed.
--- What waits for a walk though it is new: a save or a writing on a card played over two days before the last good run (neither table can be asked for its newest).
+-- So the numbers of nights are of nights that finished: where so much differs that a night's second of mending leaves some, the walks wait until the rest is mended, and the Jobs page says how many were left.
+-- What waits for a walk though it is new: what lies past the newest 50,000 Acts, and a save or a writing on a card played over two days before the last good run (neither table can be asked for its newest).
 --
 -- Beside a player's write. The looking is one statement on one snapshot and takes no lock, and an act and its row commit together, so a write under way is never taken for drift. Only a name that differed is then locked and mended:
 --   * each mend looks again first, and once more after refresh_landed, in statements of their own (READ COMMITTED: each sees what has committed by then). If a write landed in between, what refresh_landed wrote is undone.
 --   * the two sources that can change under a name are held first: a save's effect_state row, and a belt's trophy by the lock its writers take (kayfabb.landed_belt). A name of any other kind only ever gains its rows.
---   * a write that is waited for is waited for a tenth of a second, and the first one ends the night's mending: well inside deadlock_timeout, so no player's act is the one a deadlock cancels. The mending ends after a second whatever is left,
---     and the locks go with the job's commit just after, so a player's write to one of the very names being mended waits about that long at most, and no other write waits at all.
--- What was left is looked at again the next night, since the walks then stay where they were.
+--   * a name a player is writing is left and the next one taken. A write that is waited for is waited for a tenth of a second, so a ring of waits between the job and a player's act lasts no longer than that before the job lets go.
+--     The mending ends after a second whatever is left, and the locks go with the job's commit just after. Until then a write waits only where it writes a name just mended, or gives or takes back a belt one of whose names was: about a second at most.
+-- What was left is looked at again: by the walk that found it, which stays where it was, and while it is new by the next nights' new part; after that the walk comes to it.
 --
 -- A failure (a definition that raises, a time limit) undoes the run and records none, so the Jobs page and tools/check-job-health.mjs read the job stopped. The message carries the SQLSTATE alone: the database's own could quote a reference.
+-- A row whose ref is no name at all (a word where an id belongs) is such a failure, each night until it is taken out by hand: only a hand's edit can write one, and landed_rows (0685) raises on it.
 -- Masks: nothing here is granted to any API role, and what an admin is shown is a time and two counts.
 
 -- ---- 1. landed_check ----
@@ -127,7 +129,6 @@ begin
     exception when lock_not_available or serialization_failure then
       -- A player is writing it. Their own trigger keeps it, and the next run looks again.
       finished := false;
-      exit;
     end;
   end loop;
 end $$;

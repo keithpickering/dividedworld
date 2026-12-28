@@ -1,6 +1,6 @@
 -- The nightly check beside players' writes (supabase/migrations/0692_nightly_log_check.sql; #2735). Each case holds one side open by the test's own hand, so the order is not the scheduler's:
 --   1. a save under way when the check runs: the check does not wait for it, writes nothing under it and leaves its walks where they were; the next night finds nothing wrong;
---   2. a belt's trophy held by an award under way: the same;
+--   2. a belt's trophy held by an award under way: the same, and a name that comes after the belt's is mended that night all the same;
 --   3. a save sent while its name is being mended waits for the check's commit alone, and its own time is what stays;
 --   4. a take-back that commits in the middle of a mend of its back's name: what the mend wrote over it is undone;
 --   5. a row that a writer has under way on the very key being mended: the check gives up on it in a tenth of a second and not at the writer's pleasure.
@@ -77,13 +77,15 @@ begin
 
   -- ---- 2. An award under way. ----
   perform tests.commit($q$delete from landed where what = 'lost'$q$);
+  perform tests.commit(format($q$update landed set at = at - interval '1 day' where what = 'save' and ref = %L$q$, k));
   perform extensions.dblink_exec('lcr_player', 'begin');
   perform extensions.dblink_exec('lcr_player', format($q$insert into trophy_awards (trophy, character, by, at) values ('lcr-belt', %L, 'admin', now())$q$, a));
   began := clock_timestamp();
-  perform pg_temp.expect(pg_temp.ask('lcr_check', 'select check_landed()') = '1', 'the lost belt was not found beside an award');
+  perform pg_temp.expect(pg_temp.ask('lcr_check', 'select check_landed()') = '2', 'the lost belt and the wrong save were not both found beside an award');
   took := clock_timestamp() - began;
   perform pg_temp.expect(took < interval '5 seconds', 'the check waited for an award: ' || took);
-  perform pg_temp.expect(pg_temp.ask('lcr_look', 'select mended::text from landed_check') = '0', 'the check mended a belt an award was writing');
+  perform pg_temp.expect(pg_temp.ask('lcr_look', $q$select count(*)::text from landed where what = 'lost'$q$) = '0', 'the check mended a belt an award was writing');
+  perform pg_temp.expect(pg_temp.ask('lcr_look', 'select mended::text from landed_check') = '1', 'the name after the busy belt was not mended');
   perform extensions.dblink_exec('lcr_player', 'commit');
   perform pg_temp.expect(pg_temp.ask('lcr_check', 'select check_landed()') = '1' and pg_temp.ask('lcr_look', 'select mended::text from landed_check') = '1', 'the next night did not mend the belt');
   perform pg_temp.expect(pg_temp.drift() is null, 'after the award: ' || pg_temp.drift());
