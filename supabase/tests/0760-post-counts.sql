@@ -187,7 +187,7 @@ end $$;
 -- ---------------------------------------------------------------------------------------------------- cost and plans ----
 do $$
 declare
-  -- The most pages a call may read at 20,000 posts; the bodies before 0760 read tens of thousands.
+  -- The most pages a call may read at 20,000 posts; the bodies before 0760 read 30,440 (site_activity), 3,900 (digest_boards) and 7,958 (handoff_facts).
   page_cap constant bigint := 3000;
   today timestamptz := date_trunc('day', now() at time zone 'UTC') at time zone 'UTC';
   season_at timestamptz;

@@ -16,8 +16,8 @@
 -- The one edge that differs: with no `anonymous` character seeded, the two board counts used to drop a post under a live author veil; they now count it (every seeded instance has the character).
 -- The masks ("A response never proves a private fact"): nothing new reaches a player. The counts are of public posts by day and by board, the same whoever wrote them; no owner, class, reaction or account is read.
 --
--- Costs, a call: the index's range of the stretch (about one page for each 200 posts, and a look at the post's page for each one the visibility map does not yet cover, until a vacuum), one lookup of each decided post
--- and its newest edit, and one probe of the post's thread. No write changes.
+-- Costs, a call: the index's range of the stretch, about one page for each 200 posts, and a look at a post's own page where the visibility map does not yet cover it, until a vacuum. The two board counts add one probe of
+-- `threads` for each thread posted in. site_activity adds a read of conduct_decisions (whole: it has no index by time, and holds only what admins decided) and about 12 pages for each post a decision hid. No write changes.
 -- Latest definitions copied: site_activity (0473), digest_boards (0464), handoff_facts (0337).
 
 create function posts_by_board(since timestamptz, until timestamptz) returns table (board uuid, posts integer)
