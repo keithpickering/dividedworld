@@ -38,7 +38,7 @@
  * and even then it is that player's own rows at that instant, never more than their whole history.
  */
 import { lineKey } from '../../rules/settle.ts';
-import type { LetterRow, LogBallot, PoundRow, LogPollClose, LogThreadMoved, CardEnded, CardEvent, CaughtPlay, CrowdPaid, EffectSaved, FaceDownEnd, Log, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogDuel, LogInfraction, LogLine, LogReport, LogSettlement, LogShare, PackEvent, PlayOnMine, ScoredAs, SurfaceLogRow, TradeLogRow, WalletEvent, WrittenOnMine } from './api.ts';
+import type { LetterRow, LogBallot, PoundRow, LogPollClose, LogThreadMoved, CardEnded, CardEvent, CaughtPlay, CrowdPaid, EffectSaved, FaceDownEnd, Log, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogDuel, LogInfraction, LogLine, LogPage, LogReport, LogSettlement, LogShare, PackEvent, PlayOnMine, ScoredAs, SurfaceLogRow, TradeLogRow, WalletEvent, WrittenOnMine } from './api.ts';
 
 /** The most rows a page reads from each source. */
 export const LOG_ROWS = 200;
@@ -273,4 +273,62 @@ export async function readLogPage(read: (range: LogRange) => LogRead | Promise<L
 export function readLogPageNow(read: (range: LogRange) => LogRead, before: string | null, limit: number = LOG_ROWS): Log {
   const page = cutLog(read({ before, limit }), limit);
   return moves(page, before) ? page : atInstant(read({ at: before! }), before!);
+}
+
+/** Two pages as one: every row of both, the newer's first, each settlement and crowd row once, and the older page's cursor. */
+export function mergeLogs(newer: Log, older: Log): Log {
+  const rows = <T,>(a: readonly T[], b: readonly T[]) => [...a, ...b];
+  /* A field neither page has stays absent. */
+  const some = <T,>(a: readonly T[] | undefined, b: readonly T[] | undefined) => (a === undefined && b === undefined ? undefined : rows(a ?? [], b ?? []));
+  /* A settlement can be on both: known by its crowd row on the newer page, with its lines on the older. The copy with lines is kept. */
+  const settlements = new Map(newer.settlements.map((s) => [s.id, s]));
+  for (const s of older.settlements) if (!settlements.get(s.id)?.lines.length) settlements.set(s.id, s);
+  const crowd = some(newer.crowd, older.crowd);
+  /* Every field of a Log is named here, so one added later fails the type check instead of being dropped from the screen. */
+  const merged: { readonly [K in keyof Required<Log>]: Log[K] } = {
+    settlements: [...settlements.values()],
+    wallet: rows(newer.wallet, older.wallet),
+    crowd: crowd && [...new Map(crowd.map((c) => [`${c.settlement} ${c.act}`, c])).values()],
+    cards: rows(newer.cards, older.cards),
+    packs: rows(newer.packs, older.packs),
+    playsOnMine: rows(newer.playsOnMine, older.playsOnMine),
+    writes: rows(newer.writes, older.writes),
+    draws: some(newer.draws, older.draws),
+    wallsDrawn: some(newer.wallsDrawn, older.wallsDrawn),
+    ballots: some(newer.ballots, older.ballots),
+    pollCloses: some(newer.pollCloses, older.pollCloses),
+    moved: some(newer.moved, older.moved),
+    saves: rows(newer.saves, older.saves),
+    setEnds: rows(newer.setEnds, older.setEnds),
+    caught: rows(newer.caught, older.caught),
+    scoredAs: some(newer.scoredAs, older.scoredAs),
+    ended: rows(newer.ended, older.ended),
+    infractions: rows(newer.infractions, older.infractions),
+    bans: rows(newer.bans, older.bans),
+    duels: some(newer.duels, older.duels),
+    groupMoves: rows(newer.groupMoves, older.groupMoves),
+    reports: rows(newer.reports, older.reports),
+    appeals: rows(newer.appeals, older.appeals),
+    cosmetics: rows(newer.cosmetics, older.cosmetics),
+    trades: some(newer.trades, older.trades),
+    letters: some(newer.letters, older.letters),
+    pound: some(newer.pound, older.pound),
+    gives: some(newer.gives, older.gives),
+    falls: rows(newer.falls, older.falls),
+    before: older.before,
+  };
+  return Object.fromEntries(Object.entries(merged).filter(([, field]) => field !== undefined)) as unknown as Log;
+}
+
+/**
+ * Two pages of the log as one, with what the lines of both name: the newer's rows first, each Act, character, thread and board once, and the
+ * rest (the standings, the season) the newer's. For the summary (`loadLog`), which draws one settlement of the pages and none of the lines a gap between them leaves out.
+ */
+export function joinPages(newer: LogPage, older: LogPage): LogPage {
+  const once = <T extends { readonly id: string }>(a: readonly T[], b: readonly T[]): T[] => { const have = new Set(a.map((x) => x.id)); return [...a, ...b.filter((x) => !have.has(x.id))]; };
+  return {
+    ...newer, log: mergeLogs(newer.log, older.log), acts: once(newer.acts, older.acts), people: once(newer.people, older.people),
+    threads: once(newer.threads, older.threads), boards: once(newer.boards, older.boards), states: { ...older.states, ...newer.states },
+    ...(newer.gives === undefined && older.gives === undefined ? {} : { gives: [...(newer.gives ?? []), ...(older.gives ?? [])] }),
+  };
 }

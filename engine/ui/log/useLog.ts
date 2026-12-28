@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Act, Estimate, EffectState, Id, KayfaApi, Log, LogPage, MyCharacter } from '../data/api.ts';
+import { mergeLogs } from '../data/log-page.ts';
 import { estimateActIds, readLogWhole, type LogDoc } from '../glass-docs.ts';
 import { useKayfa } from '../context.tsx';
 import { isLeaving } from '../glass/Held.tsx';
@@ -15,54 +16,11 @@ import { useNavigation } from '../router.tsx';
 import { useBoxOpens } from './useBoxOpens.ts';
 import { actsFollowed, type LogData } from './lines.ts';
 
+export { mergeLogs };
+
 /** The own lines a character's tab reads on for, and the most reads it makes for them. */
 export const OWN_LINES = 20;
 export const FILL_READS = 5;
-
-/** Two pages as one: every row of both, the newer's first, each settlement and crowd row once, and the older page's cursor. */
-export function mergeLogs(newer: Log, older: Log): Log {
-  const rows = <T,>(a: readonly T[], b: readonly T[]) => [...a, ...b];
-  /* A field neither page has stays absent. */
-  const some = <T,>(a: readonly T[] | undefined, b: readonly T[] | undefined) => (a === undefined && b === undefined ? undefined : rows(a ?? [], b ?? []));
-  /* A settlement can be on both: known by its crowd row on the newer page, with its lines on the older. The copy with lines is kept. */
-  const settlements = new Map(newer.settlements.map((s) => [s.id, s]));
-  for (const s of older.settlements) if (!settlements.get(s.id)?.lines.length) settlements.set(s.id, s);
-  const crowd = some(newer.crowd, older.crowd);
-  /* Every field of a Log is named here, so one added later fails the type check instead of being dropped from the screen. */
-  const merged: { readonly [K in keyof Required<Log>]: Log[K] } = {
-    settlements: [...settlements.values()],
-    wallet: rows(newer.wallet, older.wallet),
-    crowd: crowd && [...new Map(crowd.map((c) => [`${c.settlement} ${c.act}`, c])).values()],
-    cards: rows(newer.cards, older.cards),
-    packs: rows(newer.packs, older.packs),
-    playsOnMine: rows(newer.playsOnMine, older.playsOnMine),
-    writes: rows(newer.writes, older.writes),
-    draws: some(newer.draws, older.draws),
-    wallsDrawn: some(newer.wallsDrawn, older.wallsDrawn),
-    ballots: some(newer.ballots, older.ballots),
-    pollCloses: some(newer.pollCloses, older.pollCloses),
-    moved: some(newer.moved, older.moved),
-    saves: rows(newer.saves, older.saves),
-    setEnds: rows(newer.setEnds, older.setEnds),
-    caught: rows(newer.caught, older.caught),
-    scoredAs: some(newer.scoredAs, older.scoredAs),
-    ended: rows(newer.ended, older.ended),
-    infractions: rows(newer.infractions, older.infractions),
-    bans: rows(newer.bans, older.bans),
-    duels: some(newer.duels, older.duels),
-    groupMoves: rows(newer.groupMoves, older.groupMoves),
-    reports: rows(newer.reports, older.reports),
-    appeals: rows(newer.appeals, older.appeals),
-    cosmetics: rows(newer.cosmetics, older.cosmetics),
-    trades: some(newer.trades, older.trades),
-    letters: some(newer.letters, older.letters),
-    pound: some(newer.pound, older.pound),
-    gives: some(newer.gives, older.gives),
-    falls: rows(newer.falls, older.falls),
-    before: older.before,
-  };
-  return Object.fromEntries(Object.entries(merged).filter(([, field]) => field !== undefined)) as unknown as Log;
-}
 
 /** A read that only decorates a line: its failure leaves the line in plain words, never the page unread. */
 const orElse = <T,>(read: Promise<T>, fallback: T) => read.catch(() => fallback);

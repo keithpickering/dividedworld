@@ -7,7 +7,7 @@
  *
  * Nothing here writes: a loader runs on a hover as well as a press, and a hover is not a visit.
  */
-import { micros } from './data/log-page.ts';
+import { joinPages, micros } from './data/log-page.ts';
 import { createElement, lazy, useState, type ComponentProps, type ComponentType } from 'react';
 import type { KayfaApi, Act, AlertsPage, ConductLogRow, ContactLink, Estimate, Id, LogPage, MyCharactersPage, MyInvite, PoundPage, QueuePage, ReportsPage, SeasonPage, TradeCursor, TradedOffer, TradeOffer, UpdatesPage } from './data/api.ts';
 import { SIGNED_OUT_DOC, type LoadEnv, type ScreenDoc } from './screen-docs.ts';
@@ -286,11 +286,18 @@ export function loadLog(env: GlassEnv, preload: Preload): Promise<ScreenDoc<LogD
       () => null,
     ).catch(() => null);
     const page = await readLogWhole(env.api, paged, { log: { cards: [] }, acts: [] });
-    /* A very busy day's page can stop short of the newest settlement. The summary is of that settlement, so the page holding it is read too;
-       a failed read fails the load, as the summary would otherwise say something untrue. */
+    /* A very busy day's page can stop short of the newest settlement. The summary is of that settlement, so the page holding it is read too.
+       `from` is when its pay was written, so a settlement applied late can have a page of lines between its end and its pay: that page stops
+       short as well, and one more is read from the end, which holds it, and joined to the pay. A failed read of either fails the load, as the
+       summary would otherwise say something untrue. */
     const newest = page.newestSettlement;
-    const short = newest && page.log.before !== null && micros(page.log.before) >= micros(newest.endsAt);
-    const settled = short ? { settled: await readLogWhole(env.api, env.api.logPage(newest.from), page) } : {};
+    const short = (p: LogPage) => !!newest && p.log.before !== null && micros(p.log.before) >= micros(newest.endsAt);
+    let second: LogPage | undefined;
+    if (newest && short(page)) {
+      second = await readLogWhole(env.api, env.api.logPage(newest.from), page);
+      if (short(second)) second = joinPages(second, await readLogWhole(env.api, env.api.logPage(newest.endsAt), { log: { cards: [...page.log.cards, ...second.log.cards] }, acts: [...page.acts, ...second.acts] }));
+    }
+    const settled = second ? { settled: second } : {};
     const conduct = await conductRead;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const waited = await Promise.race([withActs, new Promise<'late'>((resolve) => { timer = setTimeout(() => resolve('late'), ESTIMATE_WAIT_MS); })]);

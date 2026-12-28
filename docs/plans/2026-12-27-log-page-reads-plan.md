@@ -253,6 +253,12 @@ Where `newestSettlement` is set and no settlement is read, a tab with no lines s
 **The summary.** Where the first page's `before` is at or after `newestSettlement.endsAt`, `loadLog` calls `logPage` once more with `from`, and its document has that page as `settled`. Otherwise it makes no second call and has no `settled`.
 `SettlementScreen` draws the newest settlement of `settled` where the document has one, else the page's. `LogScreen` draws the page.
 
+**Note, 2026-12-28 (found by PR 3's final review, #2767; the coordinating session asked for it in PR 3).** `from` is when the settlement's
+pay was written. A settlement applied late can have over a page of the player's lines between its end and its pay, so the page from `from`
+stops short of it too, and the summary said "Nothing has settled for you yet." Only there, `loadLog` makes a third call, `logPage` with
+`newestSettlement.endsAt`, and `settled` is the two pages joined: the settlement's lines from the third, its pay from the second. A failed
+second or third read fails the load, so the player reads "This screen didn't load" with Try again, never the wrong words.
+
 **The fake.** `logPage(before)` answers `newestSettlement` by Task 2's rule, and pages by `newestLines`.
 
 Acceptance: `supabase/tests/0695-log-page-newest-granted.acceptance.sql`, `engine/ui/data/newest-lines.acceptance.test.ts`, `engine/ui/log/older-pages.acceptance.test.tsx`, `web/src/data/log-page-newest.acceptance.test.tsx`, and by eye: a quiet character's tab filling in on a phone and a desktop, and the summary after a very busy day

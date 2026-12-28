@@ -8,8 +8,11 @@ import { useState, type ReactElement } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Act, Log, LogPage } from '../data/api.ts';
 import type { Fake } from '../data/fake.ts';
+import { joinPages } from '../data/log-page.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
+import { loadLog } from '../glass-docs.ts';
 import { LogScreen } from './Log.tsx';
+import { SettlementScreen } from './Settlement.tsx';
 import type { LogData } from './lines.ts';
 import { useLog } from './useLog.ts';
 
@@ -398,6 +401,78 @@ describe('what an older page\'s lines name past the page', () => {
     const w = await world();
     const r = await read(w, {}, { wallet: grant() }, []);
     expect([r.actsById.mock.calls.length, r.characters.mock.calls.length, r.log.olderState]).toEqual([0, 0, 'idle']);
+  });
+});
+
+describe('the summary of a settlement applied late, with a page of lines since its end', () => {
+  const E = iso(DAY(18));
+  const FROM = iso(DAY(19));
+  const newest = { endsAt: E, from: FROM };
+  const copy = { id: 9, startsAt: iso(DAY(17)), endsAt: E, sharesKept: true, lines: [] };
+  const pay = { settlement: 9, kind: 'settlement' as const, change: 40, overflow: 0, floored: 0, balanceAfter: 140, ref: null, at: FROM };
+  /** The document over a first page of lines newer than the settlement's pay, a second from the pay that ends at `before`, and a third from the settlement's end. */
+  async function load(before: string | null, third: 'reads' | 'fails' = 'reads') {
+    const w = await world();
+    const lines = [{ character: w.busy, reason: 'heel.drewHeat', amount: 50, shares: [] }];
+    const logPage = vi.fn(async (at: string | null) => {
+      if (at === null) return w.page({ pollCloses: closes(w.busy, 1, 'New') }, iso(DAY(20)), { newestSettlement: newest });
+      if (at === FROM) {
+        return w.page({ settlements: [copy], wallet: [pay], crowd: [{ settlement: 9, act: 'posted', amount: 40 }] as unknown as NonNullable<Log['crowd']>, pollCloses: closes(w.busy, 1, 'Between') }, before,
+          { newestSettlement: newest, acts: [{ id: 'posted' }] as unknown as LogPage['acts'], people: [{ id: 'ana', name: 'Ana' }] as unknown as LogPage['people'] });
+      }
+      if (third === 'fails') throw new Error('down');
+      return w.page({ settlements: [{ ...copy, lines }] }, null, { newestSettlement: newest, acts: [{ id: 'posted' }, { id: 'older' }] as unknown as LogPage['acts'], people: [{ id: 'bo', name: 'Bo' }] as unknown as LogPage['people'] });
+    });
+    const api = { ...w.fake, logPage, actsById: async () => [], actsCutting: async () => [] } as unknown as Fake;
+    return { w, logPage, api, doc: loadLog({ api, signedIn: () => true }, () => Promise.resolve()) };
+  }
+  type Doc = { readonly page: LogPage; readonly settled: LogPage; readonly estimate: null };
+
+  test('is read once more from the settlement\'s end, and says what it scored and the crowd\'s pay', async () => {
+    const got = await load(iso(DAY(18, 30)));
+    const doc = await got.doc as Doc;
+    expect(got.logPage.mock.calls).toEqual([[null], [FROM], [E]]);
+    expect(doc.settled.log.settlements.map((s) => [s.id, s.lines.length])).toEqual([[9, 1]]);
+    expect([doc.settled.log.wallet.map((r) => r.settlement), doc.settled.log.crowd?.length, doc.settled.log.before]).toEqual([[9], 1, null]);
+    expect([doc.settled.acts.map((a) => a.id), doc.settled.people.map((c) => c.id)]).toEqual([['posted', 'older'], ['ana', 'bo']]);
+    /* My log draws the first page alone, as ever. */
+    expect(doc.page.log.settlements).toEqual([]);
+    renderIn(got.w.fake, <SettlementScreen doc={doc} />, { path: '/log/settlement', boot: await got.w.fake.boot() });
+    await screen.findByRole('link', { name: 'Open my log' });
+    expect(document.body.textContent).not.toMatch(/Nothing has settled|Nothing was settled for Busy/);
+  });
+
+  test('is read again where the second page stops at the settlement\'s very end, and not where it goes past it', async () => {
+    const at = await load(E);
+    await at.doc;
+    expect(at.logPage.mock.calls).toEqual([[null], [FROM], [E]]);
+    const past = await load(iso(DAY(17)));
+    await past.doc;
+    expect(past.logPage.mock.calls).toEqual([[null], [FROM]]);
+  });
+
+  test('does not load where that read fails, so it never says that nothing settled', async () => {
+    await expect((await load(iso(DAY(18, 30)), 'fails')).doc).rejects.toThrow('down');
+  });
+});
+
+describe('two pages joined for the summary', () => {
+  test('hold what the lines of both name, each once and the newer\'s copy kept', async () => {
+    const w = await world();
+    const named = (id: string, name: string) => ({ id, name });
+    const page = (who: string, only: string, before: string | null): LogPage => w.page({}, before, {
+      people: [named('both', who), named(only, who)], threads: [named('both', who), named(only, who)], boards: [named('both', who), named(only, who)],
+      acts: [named('both', who), named(only, who)], states: { both: { state: who === 'new' ? 1 : 2 }, [only]: { state: 3 } }, gives: [{ box: only, how: 'give', card: 'blot', gear: null }],
+    } as unknown as Partial<LogPage>);
+    const newer = page('new', 'n', cursor(1));
+    const both = joinPages(newer, page('old', 'o', cursor(2)));
+    for (const field of ['people', 'threads', 'boards', 'acts'] as const) expect(both[field], field).toEqual([named('both', 'new'), named('n', 'new'), named('o', 'old')]);
+    expect(both.states).toEqual({ both: { state: 1 }, n: { state: 3 }, o: { state: 3 } });
+    expect([both.gives!.map((g) => g.box), both.log.before]).toEqual([['n', 'o'], cursor(2)]);
+    const { gives: _a, ...bare } = newer;
+    expect('gives' in joinPages(bare, bare)).toBe(false);
+    expect(joinPages(newer, bare).gives).toHaveLength(1);
+    expect(joinPages(bare, newer).gives).toHaveLength(1);
   });
 });
 

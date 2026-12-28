@@ -230,6 +230,11 @@ const EDGES_SEED = `
     insert into packs (account, pack, price, contents, source, bought_at)
       values (gen.holder(cast_[1], now()), 'own-pack', 5, array['sweetie'], 'bought', (date_trunc('month', (now() - interval '25 days') at time zone 'UTC') + interval '20 days') at time zone 'UTC') returning id into pk;
     insert into pack_moves (pack, offer, kind, to_account) select pk, (select id from trade_offers limit 1), 'traded', id from accounts where id in (select owner from characters where id = any (cast_)) and id <> gen.holder(cast_[1], now()) order by accounts.id limit 1;
+    -- A pack bought at the same time, traded away and got back in trade: one line, at its purchase, and none at its month.
+    insert into packs (account, pack, price, contents, source, bought_at)
+      values (gen.holder(cast_[1], now()), 'own-pack', 5, array['sweetie'], 'bought', (date_trunc('month', (now() - interval '25 days') at time zone 'UTC') + interval '20 days') at time zone 'UTC') returning id into pk;
+    insert into pack_moves (pack, offer, kind, to_account, at) select pk, (select id from trade_offers limit 1), 'traded', id, now() - 3 * h from accounts where id in (select owner from characters where id = any (cast_)) and id <> gen.holder(cast_[1], now()) order by accounts.id limit 1;
+    insert into pack_moves (pack, offer, kind, to_account, at) values (pk, (select id from trade_offers limit 1), 'traded', gen.holder(cast_[1], now()), now() - 2 * h);
     set local session_replication_role = origin;
 
     -- Acts a line reaches only by one pointer each, named by a share of the settlement: what a walk that dropped the pointer, or stopped a step short, would leave off every page.
