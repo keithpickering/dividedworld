@@ -446,6 +446,8 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into ledger (settlement, account, character, reason, amount, params) select max(id), ann, a, 'lurker.postedTooMuch', -10, '{"lurker.postsAllowed": 3}' from settlements;
       -- The first settlement made with its shares kept (0037): every one here.
       insert into ledger_shares_kept (from_settlement) values (1);
+      -- What a settlement counted by and what it set (0705), both on one row.
+      update settlements set multiplier = 1.5, next_multiplier = 2.35 where id = (select max(id) from settlements);
       -- A model call in the ledger (0042): the instance's own bookkeeping, carried across with the rest.
       -- A meeting, the Boss's memory and profile from it, and its move bank (0044); the call above names the meeting.
       insert into meetings (started_at, slot, finished_at, outcome, bank_before, bank_after, record) values (now() - interval '1 minute', now() - interval '1 minute', now(), 'ok', 1, 0, '{"trims": []}');
@@ -843,6 +845,8 @@ test('an instance exported and imported into a fresh database is the same instan
   }
   // The net crowd floor paid on a vote (0415) is in the fixture's paid_votes, so the comparison below carries it across.
   assert.match(before.get('public.paid_votes')!, /"floored": \{"calmPositive": 2\}/, 'a paid vote holds the floor paid on it in the fixture');
+  // A settlement holds both multipliers (0705), so the comparison below carries the two columns across.
+  assert.match(before.get('public.settlements')!, /"multiplier": 1\.5,[^}]*"next_multiplier": 2\.35|"next_multiplier": 2\.35,[^}]*"multiplier": 1\.5/, 'a settlement holds both multipliers in the fixture');
   // The payout cards' own rows, each asserted by what it holds (the table lists above are satisfied by any row): the ledger row naming the skim card, a scored-as row for the scored-as play,
   // that play's `starts`, and the rode spring's quadrant.
   const payouts = (url: string) => psqlOn(url, `select

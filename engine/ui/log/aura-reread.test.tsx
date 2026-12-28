@@ -17,7 +17,10 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const HOUR = 3_600_000;
 
 /** A page that can draw the log, leave it, and read it again, over a boot read earlier; `next` answers each read of boot after that. */
-async function app(held: Partial<Boot>, ...next: readonly (Partial<Boot> | 'fails')[]) {
+const app = (held: Partial<Boot>, ...next: readonly (Partial<Boot> | 'fails')[]) => appOver((doc) => doc, held, ...next);
+
+/** The same, over a log whose first page is `page` of the one read. */
+async function appOver(page: (doc: LogDoc) => LogDoc, held: Partial<Boot>, ...next: readonly (Partial<Boot> | 'fails')[]) {
   const fake = buildWorld();
   fake.seed.season({ number: 1, startsAt: iso(Date.UTC(2026, 9, 1)) });
   const me = fake.seed.account('me');
@@ -36,7 +39,7 @@ async function app(held: Partial<Boot>, ...next: readonly (Partial<Boot> | 'fail
     return { ...real, ...answer };
   });
   const api = { ...fake, boot: reads } as unknown as typeof fake;
-  const read = () => loadLog({ api: fake, signedIn: () => true }, () => Promise.resolve()) as Promise<LogDoc>;
+  const read = async () => page(await loadLog({ api: fake, signedIn: () => true }, () => Promise.resolve()) as LogDoc);
   const docs = [await read(), await read(), await read()];
   let show = (_: number | null) => {};
   const frame = { renders: [] as (Boot | null)[] };
@@ -189,6 +192,35 @@ describe('a boot older than the log beside it', () => {
     await p.show(1);
     expect(readout()).toContain('0.6×');
     expect(p.reads).toHaveBeenCalledTimes(1);
+  });
+
+  /* A busy day: newer lines fill the first page, and the page only names the settlement (#2786). */
+  const pushedOff = (doc: LogDoc): LogDoc => ({ ...doc, page: { ...doc.page, log: { ...doc.page.log, settlements: [],
+    wallet: [{ settlement: null, kind: 'grant', change: 5, overflow: 0, floored: 0, balanceAfter: 5, ref: null, at: iso(now()) }] } } });
+  test('is read again when that settlement is off the log\'s first page, which names it', async () => {
+    const p = await appOver(pushedOff, { auraMultiplier: 1.5, auraMultiplierUntil: LATER(), lastSettledAt: iso(now() - 25 * HOUR) }, { auraMultiplier: 0.6, auraMultiplierUntil: LATER() });
+    expect(readout()).toBeNull();
+    await p.lands();
+    expect(readout()).toContain('0.6×');
+  });
+
+  test('is read again for a settlement on the first page of an answer that names no newest one', async () => {
+    const p = await appOver((doc) => { const { newestSettlement: _, ...page } = doc.page; return { ...doc, page }; }, { auraMultiplier: 1.5, auraMultiplierUntil: LATER(), lastSettledAt: iso(now() - 25 * HOUR) }, { auraMultiplier: 0.6, auraMultiplierUntil: LATER() });
+    expect(readout()).toBeNull();
+    await p.lands();
+    expect(readout()).toContain('0.6×');
+  });
+
+  test('is not read again when the settlement off the first page is the one it knows', async () => {
+    const p = await appOver(pushedOff, { auraMultiplier: 1.5, auraMultiplierUntil: LATER() });
+    expect(readout()).toContain('1.5×');
+    expect(p.reads).not.toHaveBeenCalled();
+  });
+
+  test('is not read again for a log with no settlement at all', async () => {
+    const p = await appOver((doc) => { const d = pushedOff(doc); return { ...d, page: { ...d.page, newestSettlement: null } }; }, { auraMultiplier: 1.5, auraMultiplierUntil: LATER(), lastSettledAt: null });
+    expect(readout()).toContain('1.5×');
+    expect(p.reads).not.toHaveBeenCalled();
   });
 
   test('costs nothing with no multiplier', async () => {
