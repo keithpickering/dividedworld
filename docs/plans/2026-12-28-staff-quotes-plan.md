@@ -31,8 +31,8 @@ the edge function calls changes its arguments. Until PR 6 deploys, staff replies
 Model: sonnet
 PR: 1
 
-**Files:** `supabase/migrations/0710_post_quotes.sql`; `engine/bbcode/visible.ts` (`outerQuotes`, beside `quotedActs`); `engine/bbcode/plain.fixtures.ts` (a new optional
-`outer` field) and `engine/bbcode/plain.test.ts`; `tools/bbcode-plain.mjs` with `tools/test-bbcode-plain.mjs`, and the `supabase/tests/0117-bbcode-plain.sql` they make; `supabase/tests/0710-post-quotes.sql`;
+**Files:** `supabase/migrations/0689_post_quotes.sql`; `engine/bbcode/visible.ts` (`outerQuotes`, beside `quotedActs`); `engine/bbcode/plain.fixtures.ts` (a new optional
+`outer` field) and `engine/bbcode/plain.test.ts`; `tools/bbcode-plain.mjs` with `tools/test-bbcode-plain.mjs`, and the `supabase/tests/0117-bbcode-plain.sql` they make; `supabase/tests/0689-post-quotes.sql`;
 `supabase/tests/0005-default-deny.sql`; `supabase/tests/e2e/0003-export.ts`.
 
 - `bbcode_walk` (newest 0480) gains a last column, `outer_quotes text[]`: the Acts of the real quotes that stand in no other real quote, in the order they open, each once. Its frames already know when they are inside a quote. The type of
@@ -45,7 +45,7 @@ PR: 1
 
 The builder's own tests also cover: the backfill, on a database built from the migrations before this one with rows written there; a post at the length limit with several hundred quotes, held to a budget; and a restore with triggers disabled.
 
-Boundary: supabase/migrations/0710_post_quotes.sql, supabase/tests/setup/fixtures.sql, engine/bbcode/visible.ts, engine/bbcode/parse.ts
+Boundary: supabase/migrations/0689_post_quotes.sql, supabase/tests/setup/fixtures.sql, engine/bbcode/visible.ts, engine/bbcode/parse.ts
 
 Spec:
 
@@ -69,7 +69,7 @@ export function outerQuotes(nodes: readonly BbNode[]): string[]
 - No row is updated, deleted or truncated: each raises.
 - `anon`, `authenticated` and `service_role` cannot read or write it.
 
-Acceptance: `supabase/tests/0710-post-quotes.acceptance.sql`, `engine/bbcode/outer-quotes.acceptance.test.ts`
+Acceptance: `supabase/tests/0689-post-quotes.acceptance.sql`, `engine/bbcode/outer-quotes.acceptance.test.ts`
 
 ## Task 2. Everyone quoted is told
 
@@ -211,6 +211,12 @@ export function placeQuotes(words: string, o: { readonly posts: readonly Quotabl
 - A quote may end the post where nothing was cut.
 - Words that would read as a tag are written so that they show as typed.
 - The input is not changed, and the same input gives the same answer.
+
+**Note, 2026-12-28 (PR 5, the coordinating session's rulings on three gaps the build found).** The words above stand as written; these add to them.
+
+- **A passage copied with its BBCode.** The persona is shown a post's tags and told to copy exactly. A passage that is not found as it stands is read as BBCode, `quoteSource(parse(passage))`, and looked for again. What is written is still a slice of the post's own words.
+- **Words a post itself quotes.** They are not found in that post, nor is a passage that runs into or across an inner quote: quoting it for them would put them in the wrong mouth. Where exactly one other shown post holds them, the wrong-number rule quotes that one. A passage may run across an image.
+- **A closer after the answer.** A passage not found that has a line break in it, with nothing but blank space between its closer and the next marker or the end of the words, is cut back to the longest run of its opening lines that a post holds. That run is quoted, and the rest stays as the answer. The cut is only at a line break, among the first 50. The trim is `quoteClosed`, so it can be counted. Where words follow the closer, they are the answer and the passage was misquoted, so it goes whole, as it does where no opening line is held.
 
 Acceptance: `engine/system/quotes.acceptance.test.ts`
 
