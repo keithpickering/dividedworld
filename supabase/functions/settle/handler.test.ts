@@ -4,6 +4,7 @@ import { handle as deployed } from './handler.ts';
 import { ROSTER_DEADLINE_MS } from './core.ts';
 import { DEFAULT_ROSTER_COPY } from '../../../engine/system/roster.ts';
 import { instance as dividedWorld } from '../_shared/instance.ts';
+import { DatabaseError } from '../_shared/rpc.ts';
 import { KEY, SLOT, TIERS, fakeDeps, hangingProvider, heldByAnother, post, ran, refusals } from '../_shared/handler-test-kit.ts';
 
 /** The handler with the run it leaves for after its answer (answers-first.test.ts holds the answer itself). */
@@ -120,4 +121,25 @@ test('settle: a run beside another still settles, and leaves the Roster Report\'
   assert.equal((await handle(post({ until: SLOT }), heldByAnother(d.deps))).status, 200);
   assert.deepEqual(d.calls.map((c) => c.fn), ['claim_job_run', 'next_settlement_window', 'record_job_run']);
   assert.equal(d.calls[0]!.args.job, 'kayfabb-settle');
+});
+
+test('settle: a run the database refuses (the old function\'s call, 0705) ends failed: a 500, no heartbeat, and the refusal\'s words in the function\'s log', async (t) => {
+  const why = 'apply_settlement: this window counts at 2 and the call sends no multiplier: the settle function is older than the database, and the next run of the new one settles it';
+  const logged = t.mock.method(console, 'error', () => {});
+  const d = fakeDeps((fn) => {
+    switch (fn) {
+      case 'next_settlement_window': return { start: '2026-11-01T08:17:00.000Z', end: '2026-11-02T08:17:00.000Z' };
+      case 'claim_settlement_window': return null;
+      case 'instance_settings': return {};
+      case 'settlement_input': return { window: { id: 'w', from: Date.parse('2026-11-01T08:17:00Z'), to: Date.parse('2026-11-02T08:17:00Z') }, characters: [], acts: [], reactions: [] };
+      case 'claim_job_run': return true;
+      case 'release_job_run': return null;
+      case 'apply_settlement': throw new DatabaseError(why, '22023', 400);
+      default: throw new Error(`the fake database has no ${fn}`);
+    }
+  });
+  const res = await handle(post({ until: SLOT }), d.deps);
+  assert.equal(res.status, 500);
+  assert.ok(!d.calls.some((c) => c.fn === 'record_job_run'), 'no heartbeat, so the Jobs page reads the job as not run since its last good run');
+  assert.ok(logged.mock.calls.some((c) => c.arguments.some((a) => a instanceof Error && a.message === why)), 'the words are logged');
 });

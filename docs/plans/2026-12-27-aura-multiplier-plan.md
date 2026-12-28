@@ -249,6 +249,15 @@ function apply_settlement(window_start, window_end, entries, class_totals, paid,
 opened by the last settlement is due to close (null where `next_settlement_at` says null). `nextSettlementAt` cannot say it: from a settlement's due time until the run that applies it, it
 already names the window after, beside the old window's figure. The builder's own SQL test holds it at a due and unapplied settlement: it is past, and `nextSettlementAt` is not.
 
+**Noted 2026-12-28, the coordinating session's ruling as PR 4 was built (#2787).** A call that leaves `multiplier` out is refused (22023, nothing written) where the one in force at
+`window_start` is neither null nor 1. This departs from "`multiplier` as given (null where it is left out)" and "With no `multiplier` given, everything else is as today" above, from
+"Until the functions, an old `settle` sends none: that window is recorded as counted without one" at the top, and from the words "though 1 or any other is in force" of a comment in
+`0705-aura-multiplier-applied.acceptance.sql`, whose cases all hold as they are.
+
+- Those lines took it that a `settle` which sends none counts at 1. The one deployed when this was built does not: it has PR 2's rules and the setting, so it counts by the input's `multiplier` and never says so to
+  `apply_settlement`. A second window it settled during the release would have been paid at, say, 2 and recorded as none, and its votes later taken back at 1.
+- The first window after the migration has 1 in force, so the old function settles it as before. A later one waits for the new function, whose next run settles every missed window in order.
+
 **`runSettlement`** sends `apply_settlement` the input's `multiplier`, and the entries it sends are at that multiplier. With none in the input, or null, it sends none or null.
 
 Acceptance: `supabase/tests/0705-aura-multiplier.acceptance.sql`, `supabase/tests/0705-aura-multiplier-applied.acceptance.sql`, `supabase/functions/settle/settle-sends-multiplier.acceptance.test.ts`

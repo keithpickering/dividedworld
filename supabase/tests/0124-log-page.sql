@@ -123,7 +123,7 @@ begin
 
   -- ---- The twenty-five sources: each its view's rows, newest first, at most 200, the same columns ----
   if doc -> 'sources' -> 'ledger' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
-       select settlement, starts_at, ends_at, character, reason, amount, shares_kept, params from my_ledger order by ends_at desc, settlement, character, reason limit 200) r))
+       select settlement, starts_at, ends_at, character, reason, amount, shares_kept, params, multiplier from my_ledger order by ends_at desc, settlement, character, reason limit 200) r))
      or jsonb_array_length(doc -> 'sources' -> 'ledger') is distinct from 2 then raise exception 'ledger: %', doc -> 'sources' -> 'ledger'; end if;
   if doc -> 'sources' -> 'wallet' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
        select settlement, kind, change, overflow, floored, balance_after, ref, at from my_wallet_events order by at desc, settlement, kind, ref, change, overflow, floored, balance_after limit 200) r))
@@ -224,7 +224,7 @@ begin
   cut := (select ends_at from settlements where id = s1);
   later := log_page(cut);
   if jsonb_array_length(later -> 'sources' -> 'ledger') is distinct from 1 or later -> 'sources' -> 'ledger' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
-       select settlement, starts_at, ends_at, character, reason, amount, shares_kept, params from my_ledger where ends_at <= cut order by ends_at desc, settlement, character, reason limit 200) r)) then
+       select settlement, starts_at, ends_at, character, reason, amount, shares_kept, params, multiplier from my_ledger where ends_at <= cut order by ends_at desc, settlement, character, reason limit 200) r)) then
     raise exception 'ledger before the cursor: %', later -> 'sources' -> 'ledger';
   end if;
   if later -> 'shares' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (

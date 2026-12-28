@@ -59,6 +59,8 @@ export interface DigestWords {
   readonly coveredMost?: number;
   /** Where the window came from, for the catch-up line: the last good meeting's slot (null before the first) and the season's start in ms. Absent, the digest says nothing about past meetings. */
   readonly window?: { readonly lastMeetingAt: string | null; readonly seasonStartsAt: number };
+  /** The reader is staff who is not the Boss (a speaker at the talk): the Boss's posts and the requests it rules on are said to be the Boss's, never the reader's. */
+  readonly notTheBoss?: boolean;
 }
 
 export interface DigestThread {
@@ -416,6 +418,7 @@ export function renderDigest(digest: Digest, memory: Memory | null, feed: readon
   const now = words.now ?? Date.parse(digest.until);
   const seen = words.seen ?? (() => null);
   const cardName = words.cardName ?? (() => undefined);
+  const ruler = words.notTheBoss ? 'the Boss\'s' : 'your';
   const playText = (p: ReadPlay, elsewhere = false): string => clip(line(playLine(p, { now, elsewhere, seen: seen(p.card, { config: p.config, state: p.state, text: p.text ?? null, covered: p.covered ?? null, by: p.by, ago: ago(p.at, now), amountWords }), cardName })), CLIPS.play);
   // A poll with its free strings and option list bounded, before any renderer sees it.
   const tame = (p: ReadPoll): ReadPoll => ({ ...p, question: clip(line(p.question ?? ''), CLIPS.question), options: (p.options ?? []).slice(0, DIGEST_MOST.pollOptions).map((o) => clip(line(o), CLIPS.option)) });
@@ -464,12 +467,12 @@ export function renderDigest(digest: Digest, memory: Memory | null, feed: readon
   if (win && spanMs > 36 * 3_600_000) {
     const lastMs = win.lastMeetingAt === null ? null : Date.parse(win.lastMeetingAt);
     const daysSince = (ms: number) => Math.round((Date.parse(digest.until) - ms) / 86_400_000);
-    if (lastMs !== null && lastMs === sinceMs) out.push(`Your last meeting was ${daysSince(lastMs)} days ago; the meetings since did not happen.`);
-    else if (lastMs !== null && lastMs < sinceMs && sinceMs !== win.seasonStartsAt) out.push(`Your last meeting was ${daysSince(lastMs)} days ago; the meetings since did not happen. This digest covers only the last ${CATCH_UP_DAYS} days.`);
+    if (lastMs !== null && lastMs === sinceMs) out.push(`${words.notTheBoss ? 'The last staff meeting' : 'Your last meeting'} was ${daysSince(lastMs)} days ago; the meetings since did not happen.`);
+    else if (lastMs !== null && lastMs < sinceMs && sinceMs !== win.seasonStartsAt) out.push(`${words.notTheBoss ? 'The last staff meeting' : 'Your last meeting'} was ${daysSince(lastMs)} days ago; the meetings since did not happen. This digest covers only the last ${CATCH_UP_DAYS} days.`);
     else if (sinceMs === win.seasonStartsAt) out.push(`This digest covers the ${Math.round(spanMs / 86_400_000)} days since the season began.`);
   }
   // A part that could not be read is said, in `DIGEST_PARTS`' order and in plain words, so its empty section is never taken for a quiet board.
-  const unread = DIGEST_PARTS.filter((p) => (digest.missing ?? []).includes(p.key)).map((p) => DIGEST_PART_WORDS[p.key] ?? p.key);
+  const unread = DIGEST_PARTS.filter((p) => (digest.missing ?? []).includes(p.key)).map((p) => (DIGEST_PART_WORDS[p.key] ?? p.key).replace('your', ruler));
   if (unread.length > 0) out.push(`These parts of the board could not be read today: ${unread.join(', ')}. Do not take them as empty.`);
   section('What you remember', memoryText(memory, name), '');
   section(
@@ -501,7 +504,7 @@ export function renderDigest(digest: Digest, memory: Memory | null, feed: readon
     'Nobody quoted anybody.',
   );
   section(
-    'Reactions to your own posts',
+    words.notTheBoss ? 'Reactions to the Boss\'s own posts' : 'Reactions to your own posts',
     digest.bossReactions.slice(0, E).map(
       (r) =>
         `${r.total} in all: ${Object.entries(r.tally)
@@ -510,7 +513,7 @@ export function renderDigest(digest: Digest, memory: Memory | null, feed: readon
           .map(([kind, n]) => `${clip(kind, CLIPS.kind)} ${n}`)
           .join(', ')}.${typeof r.text === 'string' ? ` The post: ${excerpt(shownText(r.text, r), C, r.cut === true)}` : ''}${extrasOf(r)}`,
     ),
-    'Your posts drew nothing.',
+    words.notTheBoss ? 'The Boss\'s posts drew nothing.' : 'Your posts drew nothing.',
   );
   section(
     'Top posts',
@@ -568,10 +571,10 @@ export function renderDigest(digest: Digest, memory: Memory | null, feed: readon
   // that it cannot be told apart from the digest's own words, and the whole-posts line is said once.
   const waiting = shownRequests(digest.requests ?? [], limits, digest.requestsWaiting);
   if (waiting.shown.length > 0) {
-    out.push('', '## Requests waiting for your ruling', READ_WORDS);
+    out.push('', `## Requests waiting for ${ruler} ruling`, READ_WORDS);
     for (const r of waiting.shown) {
       out.push(
-        `Request ${r.id} in "${unquote(clip(line(r.title), CLIPS.title))}" on ${clip(line(r.boardName), CLIPS.board)}: ${clip(line(r.askerName), CLIPS.name)} asked, and ${clip(line(r.staffName), CLIPS.name)} passed it to you; waiting ${waited(r.at, digest.until)}, lapses ${clip(r.lapsesAt, 40)}. The post, whole:`,
+        `Request ${r.id} in "${unquote(clip(line(r.title), CLIPS.title))}" on ${clip(line(r.boardName), CLIPS.board)}: ${clip(line(r.askerName), CLIPS.name)} asked, and ${clip(line(r.staffName), CLIPS.name)} passed it to ${words.notTheBoss ? 'the Boss' : 'you'}; waiting ${waited(r.at, digest.until)}, lapses ${clip(r.lapsesAt, 40)}. The post, whole:`,
         ...r.body.split('\n').map((l) => `> ${l}`),
       );
     }

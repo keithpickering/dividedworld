@@ -311,6 +311,7 @@ select 'function', n, m, w from (values
   ('follow_cue', 'no author', 'a write: the caller''s own followed cue'),
   ('move_expires_at', 'no author', 'a move''s time'),
   ('move_progress', 'no author', 'a move''s progress, computed from public Acts'),
+  ('multiplier_in_force', 'no author', 'one number for everybody, what a window counts by'),
   ('move_slot', 'no author', 'an admin''s write'),
   ('my_account_opened', 'no author', 'the caller''s own account'),
   ('my_alerts', 'no author', 'the caller''s own alerts: the character alerted is the caller''s own'),

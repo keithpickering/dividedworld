@@ -310,7 +310,7 @@ begin
 
   -- A row of a source has the columns it has today.
   cols := jsonb_build_object(
-    'ledger', 'amount character ends_at params reason settlement shares_kept starts_at',
+    'ledger', 'amount character ends_at multiplier params reason settlement shares_kept starts_at',
     'wallet', 'at balance_after change floored kind overflow ref settlement',
     'cards', 'act at card kind pack pack_kind pack_source price repriced springs',
     'packs', 'bought_at contents id pack price repriced source',

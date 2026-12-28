@@ -372,17 +372,20 @@ export function movesAsk(o: { readonly inherited: boolean }): string {
  * `inherited` only where moves were inherited. Where the meeting has no bundle (`bundle: false`, the bundle turn design), the bundle turn asks for the successor alone,
  * and throws without one, since there is no turn to ask; the staff and self turns say there is no bundle. Every other turn's ask is its part's own.
  */
-export function partAsk(key: (typeof MEETING_PARTS)[number]['key'], o: { readonly successor: boolean; readonly bundle?: boolean }): string {
+export function partAsk(key: (typeof MEETING_PARTS)[number]['key'], o: { readonly successor: boolean; readonly bundle?: boolean; readonly talked?: boolean }): string {
   const part = MEETING_PARTS.find((p) => p.key === key)!;
   if (key === 'moves') return part.ask;
+  // Where the staff talked, the closing post is written after the meeting (talk.ts), so the self turn asks for no minutes.
+  const self = o.talked ? SELF_ASK.replace('answer the minutes of the meeting you just held, and', 'leave minutes blank, and answer') : SELF_ASK;
   if (o.bundle === false) {
     if (key === 'bundle') {
       if (!o.successor) throw new Error('partAsk: there is no bundle turn without a bundle or a successor');
       return 'Your moves stand as you answered them. There is no bundle this meeting. This turn is your successor: answer successor if you name one, and leave it out if you do not.';
     }
     const stands = 'What you answered stands, and there is no bundle this meeting.';
-    return key === 'staff' ? `${stands} ${STAFF_ASK}, and pitch if a persona has a thread worth pitching.` : `${stands} ${SELF_ASK}`;
+    return key === 'staff' ? `${stands} ${STAFF_ASK}, and pitch if a persona has a thread worth pitching.` : `${stands} ${self}`;
   }
+  if (key === 'self') return part.ask.replace(SELF_ASK, self);
   if (key !== 'bundle' || o.successor) return part.ask;
   return 'Your moves stand as you answered them. This turn is your bundle: answer bundle if you compose one, and leave it out if you do not.';
 }
@@ -497,6 +500,8 @@ export interface PostingFacts {
 }
 
 interface PromptBase {
+  /** The staff talked before this meeting, so its closing post is written after it: no minutes are asked for. */
+  readonly talked?: boolean;
   readonly boss: Persona;
   /** The Boss's own pronouns: the persona file's, else `Settings.pronouns`, else the engine's it-set. Told to the Boss after its persona. */
   readonly bossPronouns: PronounSet;
@@ -670,10 +675,12 @@ export function meetingSystemPrompt(f: PromptFacts): string {
     ...(listed('renameBoard') || listed('createBoard')
       ? [boardNamesText(f.system.nameStyleBrief, s.boardNameMaxLength, listed('renameBoard'))]
       : []),
-    [
-      `minutes: a few lines, in your voice, on the meeting you just held, for the board to read. Say what was argued and decided as you see it. It is posted as written, and decides nothing. At most ${MINUTES_MOST} characters.`,
-      ...minutesNaming(f.beats ?? []),
-    ].join('\n'),
+    f.talked
+      ? 'minutes: leave this blank. You write the closing post after the meeting, once what stands is known.'
+      : [
+        `minutes: a few lines, in your voice, on the meeting you just held, for the board to read. Say what was argued and decided as you see it. It is posted as written, and decides nothing. At most ${MINUTES_MOST} characters.`,
+        ...minutesNaming(f.beats ?? []),
+      ].join('\n'),
     modsText(f),
     pointsText(f, s.talkingPointsHours),
     ...((f.requestsWaiting ?? 0) > 0 ? [requestsText(f)] : []),
@@ -687,6 +694,21 @@ export function meetingSystemPrompt(f: PromptFacts): string {
     ...announcingText(f.boss),
     howYouAnswer(f, offered),
   ].join('\n\n');
+}
+
+/**
+ * What the Boss knows of its moves while it talks: the phase, the bank and what each kind does, by its label. No key, id or param, since the Boss fills none here and
+ * players read what it says. A kind held back is left out, as the meeting's own list leaves it out.
+ */
+export function movesBrief(o: { readonly phase: PhaseAt; readonly bank: number; readonly heldBack: readonly string[] }): string {
+  const whole = Math.floor(o.bank);
+  return [
+    'The moves you may make.',
+    `Phase: ${o.phase.phase}. A move of this phase runs at most ${o.phase.numbers.moveExpiryMostDays} days.`,
+    `Your bank is ${o.bank.toFixed(2)}, so you may make ${whole} move${whole === 1 ? '' : 's'}. Unspent moves keep.`,
+    ...ASKABLE_MOVE_KINDS.filter((k) => !o.heldBack.includes(k.key)).map((k) => `- ${k.label.replace('{role}', 'The Boss')}`),
+    'You decide alone, after the talk: nothing said in it makes a move.',
+  ].join('\n');
 }
 
 /**
@@ -734,6 +756,9 @@ function modDayLines(d: DiaryDay, w: ReturnType<typeof pronounWords>): string[] 
   ];
 }
 
+/** The most of a persona's `temperament` the Boss's prompt holds, for a Mod and for a posting persona alike. */
+const TEMPERAMENT_MOST = 400;
+
 /**
  * Your Mods (Mod Bots design, sections 2 and 3): each Mod on staff with what the Boss needs to order it, and how to answer `orders` and
  * `patrols`. Everything shown is public or the Mod's own record; nothing here reads who owns a mask, a class or a reactor.
@@ -757,7 +782,7 @@ function modsText(f: PromptFacts): string {
     out.push(
       '',
       `## ${oneLineText(mod.name, 64)} (${pronounLabel(mod.pronouns)}, key ${mod.key})`,
-      `Temperament: ${oneLineText(mod.temperament, 200)}. Likes boards of: ${mod.beats.length ? mod.beats.map((b) => oneLineText(b, 40)).join(', ') : 'no kind in particular'}. Lobbies for rules: ${mod.petRules.length ? mod.petRules.map((r) => oneLineText(r, 40)).join(', ') : 'none'}.`,
+      `Temperament: ${oneLineText(mod.temperament, TEMPERAMENT_MOST)}. Likes boards of: ${mod.beats.length ? mod.beats.map((b) => oneLineText(b, 40)).join(', ') : 'no kind in particular'}. Lobbies for rules: ${mod.petRules.length ? mod.petRules.map((r) => oneLineText(r, 40)).join(', ') : 'none'}.`,
       career.length ? `Career: ${career.join(' ')}` : `${w.They} ${w.has} held no office before.`,
       mod.granted === null
         ? `You have never handed ${w.them} an allowance.`
@@ -788,7 +813,7 @@ function pointsText(f: PromptFacts, talkingPointsHours: number): string {
   if (f.posting.length === 0) return 'No persona posts today. Do not answer with points.';
   return [
     `Your word to each persona that posts. One line in your voice, at most ${POINTS_MOST} characters, on what you want of it: your plot, an initiative you have announced, a board to watch. Its stance, its moods and its grudges are its own; do not write them for it. It stands until your next meeting, which may be days off. Whether it follows is up to it. It lapses by itself after ${talkingPointsHours} hours. Give it in "points": {staff (its key), line}. One line for each key; a persona you leave out has no talking points today. A point must never mention a move you are proposing or one still waiting on admins, unless it is part of an initiative you have announced (the plot so far); otherwise points speak only of what has landed. The personas that post:`,
-    ...f.posting.map((p) => `- ${p.key}: ${oneLineText(p.name, 64)} (${pronounLabel(p.pronouns)}, ${oneLineText(p.office, 20)}). Temperament: ${oneLineText(p.temperament, 200)}${p.day ? `. ${dayAbout(p.day)}` : ''}${p.mood ? `. Its mood: ${oneLineText(p.mood, PROFILE_MOST.mood)}` : ''}${p.word ? `. Its answer to your last word: ${p.word.answer === null ? 'gave no answer' : `${p.word.answer}${p.word.reason ? `: ${oneLineText(p.word.reason, REASON_MOST)}` : ''}`}` : ''}`),
+    ...f.posting.map((p) => `- ${p.key}: ${oneLineText(p.name, 64)} (${pronounLabel(p.pronouns)}, ${oneLineText(p.office, 20)}). Temperament: ${oneLineText(p.temperament, TEMPERAMENT_MOST)}${p.day ? `. ${dayAbout(p.day)}` : ''}${p.mood ? `. Its mood: ${oneLineText(p.mood, PROFILE_MOST.mood)}` : ''}${p.word ? `. Its answer to your last word: ${p.word.answer === null ? 'gave no answer' : `${p.word.answer}${p.word.reason ? `: ${oneLineText(p.word.reason, REASON_MOST)}` : ''}`}` : ''}`),
   ].join('\n');
 }
 

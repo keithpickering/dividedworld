@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { instanceProblems, settingsProblems } from '../../engine/rules/instance.ts';
 import { instance, playtestInstance } from './index.ts';
 import { defaults, playtest, playtestOverrides } from './settings.ts';
@@ -258,4 +259,10 @@ test('Divided World sets no strengths.chain, and its settings hold with one set'
   const withChain = (chain: number) => ({ ...instance.settings, pool: { ...instance.settings.pool, strengths: { ...instance.settings.pool.strengths, chain } } });
   assert.deepEqual(settingsProblems(withChain(3)), []);
   assert.equal(settingsProblems(withChain(0)).filter((p) => p.includes('strengths.chain')).length, 1);
+});
+
+test('the Strategy Guide\'s "the last week" is what the Aura multiplier averages', () => {
+  const guide = readFileSync(new URL('./guide/strategy-guide.md', import.meta.url), 'utf8');
+  assert.ok(guide.includes('an Aura multiplier for each received Reaction based on the last week of board activity'), 'the sentence this test holds to the setting');
+  for (const settings of [defaults, playtest]) assert.equal(settings.auraMultiplier?.days, 7, 'the guide says "the last week" (### The settlement): its words are the owner\'s, so a new number of days is asked about');
 });
