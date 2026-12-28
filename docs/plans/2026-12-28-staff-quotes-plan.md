@@ -116,7 +116,7 @@ Acceptance: `supabase/tests/0691-quoted-told.acceptance.sql`, `engine/ui/alerts/
 Model: sonnet
 PR: 3
 
-**Files:** `supabase/migrations/0730_quotes_spring.sql`; `supabase/tests/0730-quotes-spring.sql`; an e2e race beside `supabase/tests/e2e/0033-staff-turn-race.ts`; the suites whose staff reply springs a back with no quote in its words (`supabase/tests/0135-face-down-moves.sql`,
+**Files:** `supabase/migrations/0693_quotes_spring.sql`; `supabase/tests/0693-quotes-spring.sql`; an e2e race beside `supabase/tests/e2e/0033-staff-turn-race.ts`; the suites whose staff reply springs a back with no quote in its words (`supabase/tests/0135-face-down-moves.sql`,
 `0162-no-quote.sql`, `0304-post-veils.sql`, `0413-rewind.sql`, `0512-duel-face-down.sql`), each given a real quote where the case is about a quote.
 
 - `lock_for_quotes(poster uuid, in_thread uuid, in_board uuid, quoted uuid[]) returns uuid[]` is `lock_for_quote` (0512) for a list, taking each step's rows for every quoted post in one statement, in id order: the quoted posts that hold a live back, the plays of their author veils, the characters, the board, the
@@ -130,7 +130,7 @@ PR: 3
 
 The builder's own tests also cover: two posts that quote the same two trapped posts in opposite orders, at once, with no deadlock; a quote racing a take-back of one of three backs; and a post of several hundred quotes with no back, held to a budget.
 
-Boundary: supabase/migrations/0730_quotes_spring.sql, supabase/tests/setup/fixtures.sql
+Boundary: supabase/migrations/0693_quotes_spring.sql, supabase/tests/setup/fixtures.sql
 
 Spec: a back that waits for a quote is a Move set face down (`face_down`). It "springs" when a `spring` Act names it.
 
@@ -144,7 +144,7 @@ Spec: a back that waits for a quote is a Move set face down (`face_down`). It "s
 - A player's post that quotes a post with a live No quote is refused as before, whichever quote of the post it is, and nothing is written or sprung.
 - Two backs whose cards both take the quoting post's last place: the first quoted lands, and the second stays set.
 
-Acceptance: `supabase/tests/0730-quotes-spring.acceptance.sql`
+Acceptance: `supabase/tests/0693-quotes-spring.acceptance.sql`
 
 ## Task 4. A reply waits on every staff character it quotes
 
