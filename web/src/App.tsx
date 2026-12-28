@@ -67,7 +67,7 @@ const screens: GlassScreens = {
   pound: lazyScreen(() => import('../../engine/ui/pound/PoundPage.tsx').then((m) => ({ default: m.PoundScreen }))),
   alerts: lazyScreen(() => import('../../engine/ui/alerts/Alerts.tsx').then((m) => ({ default: m.AlertsScreen }))),
   updates: lazyScreen(() => import('../../engine/ui/updates/Updates.tsx').then((m) => ({ default: m.UpdatesScreen }))),
-  guide: withPreload(lazyScreen(() => import('../../engine/ui/guide/Guide.tsx').then((m) => ({ default: m.GuideScreen }))), instanceUi.guide.preload),
+  guide: withPreload(lazyScreen(() => import('../../engine/ui/guide/Guide.tsx').then((m) => ({ default: m.Guide }))), instanceUi.guide.preload),
   cards: lazyScreen(() => import('../../engine/ui/guide/CardBrowser.tsx').then((m) => ({ default: m.CardBrowser }))),
   contact: lazyScreen(() => import('../../engine/ui/contact/Contact.tsx').then((m) => ({ default: m.ContactScreen }))),
   conduct: lazyScreen(() => import('../../engine/ui/conduct/Conduct.tsx').then((m) => ({ default: m.ConductScreen }))),

@@ -1,7 +1,7 @@
 /**
  * The menu bar on every glass page (the web plan's glass amendment to Task 3; the glass plan,
  * section 7, boards 02 and 07): Back to the board first, with Esc as its key, then the tabs `menuEntries` lists (menu.ts), the current one marked with
- * aria-current. Signed out, the bar holds Back alone, since every page on it needs an account. A tab that groups pages has a strip under the bar on each
+ * aria-current. Signed out, the bar holds Back alone, since its tabs are a player's. A tab that groups pages has a strip under the bar on each
  * of them (`GroupStrip`). The arrow and the ESC key cap the boards draw on Back are empty, hidden elements the stylesheet writes into (`data-kb-key`), so the
  * link's name and text are its words alone.
  *

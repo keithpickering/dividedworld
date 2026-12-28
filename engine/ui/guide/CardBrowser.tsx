@@ -21,7 +21,7 @@
  * shown list. Escape or Close shuts it and the focus goes back to the button of the card it stood at. Nothing here is computed from what the
  * reader holds or from any private fact: the page reads the instance's cards and packs and the machine's public slots.
  *
- * Signed out the board is hidden, and so is this page, as the guide is: the sign-in prompt stands in its place.
+ * It is open to a signed-out visitor, as the guide is (#2731).
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { ALIGNMENTS } from '../../rules/types.ts';
@@ -46,9 +46,7 @@ import { Overlay } from '../glass/Overlay.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { useBoard } from '../glass/useBoard.ts';
-import { SignInPrompt, useSignedIn } from '../mini.tsx';
 import { useLocation, useNavigate } from '../router.tsx';
-import { PageTitle } from '../title.ts';
 import '../characters/characters.css';
 import './card-browser.css';
 
@@ -283,7 +281,8 @@ function Steps({ at, count, onPrevious, onNext }: { readonly at: number; readonl
   );
 }
 
-function Cards() {
+/** The Cards page at /guide/cards. */
+export function CardBrowser() {
   const { instance, ui, settings } = useKayfa();
   const { board } = useBoard();
   const location = useLocation();
@@ -441,13 +440,4 @@ function Cards() {
       </Layers>
     </div>
   );
-}
-
-/** The Cards page at /guide/cards. */
-export function CardBrowser() {
-  const { api } = useKayfa();
-  const signedIn = useSignedIn(api);
-  if (signedIn === false) return <div className="kb-cb"><CalmRegion className="kb-cb-empty"><PageTitle page="Cards" /><SignInPrompt /></CalmRegion></div>;
-  if (signedIn === null) return <div className="kb-cb" aria-busy="true" />;
-  return <Cards />;
 }

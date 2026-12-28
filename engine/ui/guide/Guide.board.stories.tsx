@@ -1,7 +1,7 @@
 /**
  * The Strategy Guide, drawn as stories against the boards `docs/research/2026-11-02-onboarding/02-guide.html` (the guide scrolled to
  * Classes, at 1440 wide) and `04-phone.html` (the same section on the Phone board's layout at 390 by 844, the contents folded into a menu).
- * The page is the screen itself (`GuideScreen`) in the glass's page shell, as the route /guide puts it (web/src/App.tsx), signed in, and
+ * The page is the screen itself (`Guide`) in the glass's page shell, as the route /guide puts it (web/src/App.tsx), signed in, and
  * opened at the Classes anchor as the board is. Every word on it is the instance's own Markdown and its live classes, cards and settings
  * (the preview builds the backend from the instance, which names them), so the board's five classes (the instance's six), their marks and hints are the
  * instance's, not this story's.
@@ -10,15 +10,15 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { KayfaProvider, useKayfa } from '../context.tsx';
 import { Page } from '../glass/Page.tsx';
 import type { World } from '../story.tsx';
-import { GuideScreen } from './Guide.tsx';
+import { Guide } from './Guide.tsx';
 
-/** A signed-in player: the guide is the board's, and a signed-out visitor sees the sign-in prompt in its place. */
+/** A signed-in player, as the board is: the menu bar has its tabs. A signed-out visitor reads the same guide under a bar with Back alone. */
 const player: World = (fake) => { fake.signInAs(fake.seed.account('player')); };
 
 /** `systemEnabled` lays the instance's switch over the live settings, so the guide's conditional passages show as they do with the staff on or off. */
 function GuideStory({ systemEnabled }: { readonly systemEnabled?: boolean }) {
   const kayfa = useKayfa();
-  const page = <Page surface="settings"><GuideScreen /></Page>;
+  const page = <Page surface="settings"><Guide /></Page>;
   return systemEnabled === undefined ? page : <KayfaProvider value={{ ...kayfa, settings: { ...kayfa.settings, systemEnabled } }}>{page}</KayfaProvider>;
 }
 
@@ -66,7 +66,7 @@ const BLOCK_ASIDE = { draw: <div style={{ height: 260, background: 'var(--kb-gla
 function AsideStory() {
   const kayfa = useKayfa();
   const ui = { ...kayfa.ui, guide: { ...kayfa.ui.guide, markdown: ASIDE_MARKDOWN, asides: { block: BLOCK_ASIDE } } };
-  return <KayfaProvider value={{ ...kayfa, ui }}><Page surface="settings"><GuideScreen /></Page></KayfaProvider>;
+  return <KayfaProvider value={{ ...kayfa, ui }}><Page surface="settings"><Guide /></Page></KayfaProvider>;
 }
 
 /** The aside as a block of color at its desktop width, floated right of the Introduction's words. */

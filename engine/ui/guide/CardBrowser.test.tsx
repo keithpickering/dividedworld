@@ -545,6 +545,29 @@ describe('where the browser has view timelines, the phone\'s row poses like the 
   });
 });
 
+describe('signed out', () => {
+  const visit = (query = '') => renderIn(buildWorld(undefined, crowd), <CardBrowser />, { instance: crowd, cards: manyUi as never, packs: packsUi as never, path: `/guide/cards${query}` });
+
+  test('it is every card, with no sign-in prompt, and the title is the page\'s own', async () => {
+    document.title = 'Some other page - Test';
+    visit();
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(within(list()).getAllByRole('button')).toHaveLength(40);
+    expect(screen.queryByText(/The board is for players\./u)).toBeNull();
+    expect(document.title).toBe('Cards - Test');
+  });
+
+  test('On sale narrows by the machine, and a card opens with what it does and its price', async () => {
+    visit('?sale=1');
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(within(list()).getAllByRole('button')).toHaveLength(13);
+    await userEvent.click(screen.getByRole('button', { name: /^Card 03,/u }));
+    const dialog = await screen.findByRole('dialog', { name: 'Card 03' });
+    expect(dialog).toHaveTextContent('The words of Card 03.');
+    expect(dialog).toHaveTextContent('1.00');
+  });
+});
+
 describe('the page\'s place in the menu', () => {
   test('/guide/cards is on the Guide tab, at its second page', () => {
     const entries = menuEntries({ market: 'Market', vending: 'Vending', trading: 'Trading' }, false);
