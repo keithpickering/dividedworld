@@ -20,8 +20,8 @@ export interface QuotablePost { readonly act: string; readonly seq: number; read
 
 /** The start of an opener or a closer. `[quoted …]` and `[quoting …]` are words. */
 const MARKER = /\[[^\S\n]*(\/[^\S\n]*)?quote(?!\p{L})/giu;
-/** The rest of a closer: whatever attribute, and its bracket. One with neither is a closer all the same. */
-const CLOSER_REST = /^[^[\]\n]{0,80}\]/;
+/** The rest of a closer: a name or a number, and its bracket. One that lost its bracket ends at the word, so that no answer goes with it. */
+const CLOSER_REST = /^(?:=[^[\]\n]*|[^\S\n]*(?:post[^\S\n]*)?#?\d*[^\S\n]*)\]/i;
 /** The rest of an opener, read from a window of 81 characters: its attribute, which may hold one `[…]`, and its bracket. */
 const OPENER_REST = /^([^[\]\n]*(?:\[(?!\/)[^[\]\n]*\][^[\]\n]*)?)\]/;
 /** An opener's number where it stands at the start: all of an opener with no bracket. */
@@ -70,8 +70,8 @@ function tokens(words: string): Token[] {
 
 const WORD = /[\p{L}\p{N}\p{M}]/u;
 const MARK = /\p{M}/u;
-/** Variation selectors and the keycap: marks that only say how a character is drawn. */
-const DRAWING = /[\ufe00-\ufe0f\u20e3]/u;
+/** Marks a writer may leave out of the same word: variation selectors and the keycap, and the points of Hebrew and Arabic. Any other mark (a vowel sign in Hindi or Thai) makes another word. */
+const OPTIONAL = /[\ufe00-\ufe0f\u20e3\u0591-\u05c7\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed]/u;
 /** The scripts written with no spaces between words, where a match may start and end between any two letters. */
 const UNSPACED = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Bopomofo}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}\p{scx=Yi}\p{scx=Tai_Le}\p{scx=New_Tai_Lue}\p{scx=Tai_Tham}\p{scx=Javanese}\p{scx=Balinese}]/u;
 /** Closing punctuation, which takes no space before it. */
@@ -91,7 +91,7 @@ function inside(s: string, i: number): boolean {
 /** A text's letters, digits and marks with capitals folded away, and for each unit the stretch of the text it came from. */
 interface Folded { readonly text: string; readonly from: readonly number[]; readonly to: readonly number[] }
 
-/** A run of more than eight of one letter is eight, as `quoteNorm` has it, the eighth standing for the rest. The cut mark stays, so no match crosses it. */
+/** An unbroken run of more than eight of one letter is eight, as `quoteNorm` has it, the eighth standing for the rest. A mark left out goes with its letter. The cut mark stays, so no match crosses it. */
 function fold(s: string): Folded {
   let text = '';
   const from: number[] = [];
@@ -101,16 +101,16 @@ function fold(s: string): Folded {
   let run = 0;
   for (const c of s) {
     const end = at + c.length;
-    const piece = c === CUT ? c : WORD.test(c) && !DRAWING.test(c) ? c.toUpperCase().toLowerCase() : '';
+    const piece = c === CUT ? c : WORD.test(c) && !OPTIONAL.test(c) ? c.toUpperCase().toLowerCase() : '';
     if (piece !== '') {
-      run = piece === last ? run + 1 : 1;
+      run = piece === last && at === to[to.length - 1] ? run + 1 : 1;
       last = piece;
       if (run > 8) to.fill(end, to.length - piece.length);
       else {
         for (let u = 0; u < piece.length; u++) { from.push(at); to.push(end); }
         text += piece;
       }
-    }
+    } else if (OPTIONAL.test(c) && at === to[to.length - 1]) to.fill(end, to.length - last.length);
     at = end;
   }
   return { text, from, to };

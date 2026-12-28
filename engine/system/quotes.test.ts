@@ -133,7 +133,7 @@ test('capitals that change length agree', () => {
 });
 
 test('a long run of one letter is found however long either side wrote it', () => {
-  for (const [own, passage] of [['so o o o o o o o o o o o good', 'so oooooooooooooooo good'], ['Nooooooooooooo way', 'no o o o o o o o o o o o o way']] as const) {
+  for (const [own, passage] of [['so OOOOOoooooooo good', 'so oooooooooooooooo good'], ['Nooooooooooooo way', 'nOOOOOOOOOoooooooooooooo way']] as const) {
     assert.equal(written(place(`[quote #1]${passage}[/quote]`, [post(1, own)]).body).length, 1, own);
   }
 });
@@ -221,6 +221,24 @@ test('a match may start on a capital that folds to two units, and a noncharacter
 test('a quote straight after a quote goes on the next line, and an Act id with letters is matched in any case', () => {
   assert.equal(place('[quote #12]Alpha[/quote]\n\n[quote #13]Delta[/quote]', ALPHA).body, `${quote(12, 'Alpha')}\n${quote(13, 'Delta')}`);
   for (const id of [NAMED, NAMED.toUpperCase()]) assert.equal(place('[quote #1]words[/quote]', [{ act: id, seq: 1, own: 'words', body: 'words' }]).body, `[quote=${id}]words[/quote]`);
+});
+
+test('a closer that lost its bracket takes none of the answer with it', () => {
+  for (const closer of ['[/quote', '[/quote #12]', '[/quote=Spritey]', '[/QUOTE post #12 ]']) assert.equal(place(`[quote #12]Alpha${closer} I disagree, strongly :-]`, ALPHA).body, `${quote(12, 'Alpha')}\nI disagree, strongly :-]`, closer);
+});
+
+test('vowel points a reader may leave out are not part of an Arabic or Hebrew word', () => {
+  for (const [own, passage] of [['\u0645\u064e\u0631\u0652\u062d\u064e\u0628\u064b\u0627 \u0628\u0650\u0643\u064f\u0645\u0652', '\u0645\u0631\u062d\u0628\u0627 \u0628\u0643\u0645'], ['\u05e9\u05b8\u05c1\u05dc\u05d5\u05b9\u05dd \u05dc\u05b8\u05da\u05b0', '\u05e9\u05dc\u05d5\u05dd \u05dc\u05da']] as const) {
+    const p = post(1, `${own} ok`);
+    const real = quoteSource(parse(own));
+    assert.equal(place(`[quote #1]${passage}[/quote]`, [p]).body, quote(1, real), 'the post has them');
+    assert.equal(place(`[quote #1]${own}[/quote]`, [post(1, `${passage} ok`)]).body, quote(1, passage), 'the passage has them');
+  }
+});
+
+test('a long number is not taken for one with another digit, and a run in mixed capitals is one run', () => {
+  assert.deepEqual(predicates(place('[quote #1]100,000,000 dollars[/quote] ok', [post(1, 'I owe 1,000,000,000 dollars')])), ['quoteFound']);
+  assert.equal(place('[quote #1]nooooooooooo[/quote]', [post(1, 'Well, NOooooooooo.')]).body, quote(1, 'NOoooooooo'));
 });
 
 test('silly bounds do not throw', () => {
