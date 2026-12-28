@@ -160,6 +160,12 @@ const WALK = `
 /** Rows of `key` (a path into the document) joined over a walk's pages, in page order. */
 const joined = (path: string) => `(select coalesce(jsonb_agg(e.value order by w.page, e.ordinality), '[]') from walk w cross join lateral jsonb_array_elements(coalesce(w.doc ${path}, '[]')) with ordinality e where w.who = o.who and w.most = m.most)`;
 
+/** A granted gear's id is another since 0697 (the caller's own count, supabase/tests/0697-shared-counters.sql), so it is left out of both sides; the row and its place in the order are held. */
+const GRANT_IDS = ['old_docs', 'walk'].map((t) => `
+  update ${t} set doc = jsonb_set(doc, '{sources,cosmetics}', (
+    select coalesce(jsonb_agg(case when e.x ->> 'kind' = 'granted' then e.x - 'id' else e.x end order by e.o), '[]') from jsonb_array_elements(doc -> 'sources' -> 'cosmetics') with ordinality e(x, o)))
+  where jsonb_typeof(doc -> 'sources' -> 'cosmetics') = 'array';`).join('');
+
 test('every account\'s pages of 1, 7 and 200 lines join to every line of its log, once', () => {
   const old = databaseBefore('0686', 'pages');
   assert.equal(old.crossing, '0686_log_line_indexes.sql');
@@ -193,6 +199,7 @@ test('every account\'s pages of 1, 7 and 200 lines join to every line of its log
       ${insideOne(old.remaining)}
       grant execute on function public.log_page(timestamptz, integer), public.log_keys(timestamptz, integer), public.log_reached(uuid[]) to authenticated;
       ${WALK}
+      ${GRANT_IDS}
       with m as (select unnest(array[1, 7, 200]) as most),
       s as (
         select o.who, m.most, k.key, o.doc -> 'sources' -> k.key as want, ${joined(`-> 'sources' -> k.key`)} as got
