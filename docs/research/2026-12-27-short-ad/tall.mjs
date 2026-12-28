@@ -143,18 +143,19 @@ export const TALL = {
     },
   },
 
-  /* Off the words and down to what they earn. */
+  /* The joke is new here, so here it is read: along its line, then out, so the words are still there as the cheers come in under them. Half a bar longer than the wide film's (`cuts.mjs`). */
   cheers: {
+    length: BAR * 1.5,
     async run({ cam, box, scrollTo, roll, pathOf, tick }) {
       await away(cam);
       await scrollTo(6, 34);
       await cam.evaluate(`window.__adStage.react('crowd:1', 6, 'heart')`);
       await tick(50);
       const row = await box(`${post(6)}.querySelector('.kb-reactions')`), what = await lines(cam, 6), kinds = ['fire', 'heart', 'fire', 'hundred-points', 'heart', 'fire', 'heart'];
-      const read = { x: what.left + 92, y: what.top + 24, zoom: 1.9 }, earn = { x: row.left + 91, y: row.y + 14, zoom: 1.75 };
-      await roll(pathOf([[0, read], [0.4, { ...read, x: read.x + 34 }, 'drift'], [0.95, earn, 'glide'], [BAR, by(earn, 1.07), 'drift']]), async (_t, i) => {
+      const zoom = 1.3, half = 180 / zoom, y = what.top + 60, all = { x: 180, y: Math.max(320, row.y - 230), zoom: 1 };
+      await roll(pathOf([[0, { x: what.left + half - 8, y, zoom }], [0.25, { x: what.left + half - 8, y, zoom }, 'drift'], [1.15, { x: what.right - half + 8, y, zoom }, 'over'], [1.7, all, 'glide'], [2.25, by(all, 1.02), 'drift']]), async (_t, i) => {
         /* They come as the camera does. */
-        const n = (i - 36) / 7;
+        const n = (i - 72) / 8;
         if (kinds[n]) await cam.evaluate(`void window.__adStage.react('crowd:${2 + n}', 6, ${Q(kinds[n])})`);
       });
     },
@@ -219,8 +220,8 @@ export const TALL = {
       await play(cam, 'Reply Guy', 6, 'feelin-fab'); await wait(HIT(6), 'the first foil landed'); await wait(GONE(6), 'its landing over');
       await play(cam, 'Snuckles', 6, 'feelin-fab'); await wait(HIT(6), 'the second foil landed'); await tick(3);
       const card = await box(LANDING(6)), all = await box(main(6)), what = await lines(cam, 6), [, near] = on(6, all, 1, 1.04);
-      const close = { x: card.x, y: card.y, zoom: 1.45 }, read = (x) => ({ x, y: what.top + 50, zoom: 1.9 }), sweep = glide({ x: all.left + 20, y: what.bottom + 30 }, { x: all.right - 20, y: what.bottom + 60 }, 2.9, { seed: 21 });
-      await roll(pathOf([[0, close], [0.5, by(close, 1.06), 'drift'], [1.1, read(what.left + 90), 'glide'], [2.05, read(what.right - 90), 'over'], [3, { ...near, zoom: 1 }, 'glide']]), async (t) => along(cam, sweep, t, 0));
+      const close = { x: card.x, y: card.y, zoom: 1.45 }, sweep = glide({ x: all.left + 20, y: what.bottom + 30 }, { x: all.right - 20, y: what.bottom + 60 }, 2.9, { seed: 21 });
+      await roll(pathOf([[0, close], [0.5, by(close, 1.06), 'drift'], [1.15, { x: 180, y: what.top + 130, zoom: 1.32 }, 'glide'], [3, { ...near, zoom: 1 }, 'drift']]), async (t) => along(cam, sweep, t, 0));
     },
   },
   glam: {

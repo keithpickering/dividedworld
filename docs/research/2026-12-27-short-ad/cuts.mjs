@@ -19,9 +19,15 @@ const SHORT = [
 let clock = 0;
 const short = SHORT.map(([id, length, from = 0]) => { const piece = { id, at: clock, from, length }; clock += length; return piece; });
 
+/** The portrait film gives the seven hotels half a bar more to be read, from the front of the payout after them: its orbs still fill on the bar. */
+const HALF = 0.75, tall = whole.map((p) => (p.id === 'cheers' ? { ...p, length: p.length + HALF } : p.id === 'paid' ? { ...p, at: p.at + HALF, from: HALF, length: p.length - HALF } : p));
+const WHOLE = { opening: 0, song: [[0, 84], [0, 8]], fade: [86.2, 91.7] };
+
 export const CUTS = {
   /** 1:44. The whole opening and the whole song, which comes round again on the name. */
-  whole: { opening: 0, song: [[0, 84], [0, 8]], fade: [86.2, 91.7], pieces: whole },
+  whole: { ...WHOLE, pieces: whole },
+  /** The same for a phone. */
+  tall: { ...WHOLE, pieces: tall },
   /** 0:40. The cursor already between the two icons; the song's first 12 s, then the 12 s that lead back round to its beginning. They meet on a crash. */
   short: { opening: 3, song: [[0, 12], [72, 84], [0, 7]], fade: [26, 30.7], pieces: short },
 };

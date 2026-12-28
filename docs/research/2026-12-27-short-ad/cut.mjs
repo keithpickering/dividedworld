@@ -21,7 +21,7 @@ import { SHOTS } from './shots.mjs';
 import { CUTS } from './cuts.mjs';
 
 const flag = (name) => { const i = process.argv.indexOf(`--${name}`); if (i < 0) throw new Error(`say --${name}`); return process.argv[i + 1]; };
-const CUT = CUTS[process.argv.includes('--short') ? 'short' : 'whole'];
+const CUT = CUTS[process.argv.includes('--short') ? 'short' : process.argv.includes('--tall') ? 'tall' : 'whole'];
 const [W, H] = process.argv.includes('--tall') ? [1080, 1920] : [1920, 1080];
 const FPS = 60, OPEN = 12 - CUT.opening, FADE = CUT.fade;
 /** Whether the song's stretch `i` ends anywhere but where the next begins (its own end runs on into its beginning): there its last 4 ms are let down, so the jump cannot click. */
