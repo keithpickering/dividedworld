@@ -213,7 +213,7 @@ begin
       insert into acts (id, character, kind, thread, payload) values (%1$L, %2$L, 'post', %3$L, '{"body": "A Trap Card under this."}');
       do $d$ begin perform set_card(%4$L, 'spxtrap', %2$L, %1$L, '{"card": "spxrare"}', 0, 'spxrare'); end $d$;
     $sql$, x, s, t, setter));
-    said := tests.race_service(format('select write_staff_act(%L, ''post'', %L, %L, ''{"body": "A pool post, quoting."}'')', 'spx-race-mod', t, x),
+    said := tests.race_service(format('select write_staff_act(%L, ''post'', %L, %L, ''{"body": "[quote=%s]A Trap Card under this.[/quote] A pool post, quoting."}'')', 'spx-race-mod', t, x, x),
                                format('select play_card(%L, %L, %L, %L, %L, 0, %L)', caster, 'spxrare', c, x, '{}', ''));
     if said[1] is not null or said[2] is not null then raise exception 'a pool post and a cast on one trapped post, round %: %', round, said; end if;
     if (select count(*) from acts where kind = 'post' and target_act_id = x) is distinct from 1::bigint or (select count(*) from acts where kind = 'card' and target_act_id = x and payload ? 'caught') is distinct from 1::bigint then
@@ -247,7 +247,7 @@ begin
     perform extensions.dblink_exec('sp_holder', format('do $h$ begin perform 1 from face_down where post = %L for update; end $h$', x));
     perform set_config('lock_timeout', '300ms', true);
     begin
-      perform write_staff_act('spx-race-mod', 'post', t, x, '{"body": "A pool post, quoting."}');
+      perform write_staff_act('spx-race-mod', 'post', t, x, jsonb_build_object('body', format('[quote=%s]Backed for a Mod Bot.[/quote] A pool post, quoting.', x)));
       why := null;
     exception when others then
       why := sqlerrm;
@@ -261,7 +261,7 @@ begin
   perform extensions.dblink_disconnect('sp_holder');
   if why is null or why not like '%lock timeout%' then raise exception 'a pool post did not wait for the back it quotes: %', why; end if;
   if exists (select 1 from acts where kind = 'post' and target_act_id = x) then raise exception 'a pool post wrote before it held the back'; end if;
-  made := write_staff_act('spx-race-mod', 'post', t, x, '{"body": "A pool post, quoting."}');
+  made := write_staff_act('spx-race-mod', 'post', t, x, jsonb_build_object('body', format('[quote=%s]Backed for a Mod Bot.[/quote] A pool post, quoting.', x)));
   if made -> 'sprung' is null then raise exception 'a pool post quoting a trapped post did not spring it: %', made; end if;
   if (select count(*) from acts where kind = 'spring' and target_act_id = x) is distinct from 1::bigint then raise exception 'the back did not spring once'; end if;
   if not exists (select 1 from acts k where k.kind = 'card' and k.character = s and k.target_act_id = (made ->> 'id')::uuid and k.payload ->> 'card' = 'spxwhoops' and k.payload ->> 'spring' = (made -> 'sprung' ->> 'id')) then
@@ -825,7 +825,7 @@ declare
 begin
   perform pg_temp.hand(ann, 'spxbomb');
   the_set := (set_card(ann, 'spxbomb', a, p, '{}', 0) ->> 'id')::uuid;
-  made := write_staff_act('fdm-mod', 'post', t, p, '{"body": "A pool post quoting."}');
+  made := write_staff_act('fdm-mod', 'post', t, p, jsonb_build_object('body', format('[quote=%s]A bomb under this.[/quote] A pool post quoting.', p)));
   if made -> 'sprung' is null or pg_temp.sprung_of(the_set) is null then raise exception 'a pool post did not spring the back it quotes: %', made; end if;
   select k.id into laid from acts k where k.kind = 'card' and k.payload ->> 'spring' = (made -> 'sprung' ->> 'id');
   if (select (k.character, k.payload ->> 'reach', k.payload ->> 'character') from acts k where k.id = laid) is distinct from (a, 'character'::text, staff_char::text) then

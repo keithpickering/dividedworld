@@ -32,6 +32,8 @@ same reply." In #1205 they had already turned down a rendered quote of the one p
   staff reply answers and does not quote hears that it replied to them. *Rejected:* staff posts only. *Rejected:* one alert.
 - **D5. Every quoted post's card can spring**, for players and staff alike. *Rejected:* only the first that can. *Rejected:* as
   today.
+  *Added 2026-12-28 (the owner's choice, #2780):* one exception. A quoted Whodunnit? that can spring goes off alone, wherever in the
+  post it is quoted, and the other quoted cards stay set. Which of them sprang would tell who wrote the post it hides.
 - **D6. Each staff character a player quotes sees a reply waiting**, and each may answer it. *Rejected:* only the first owing an
   answer.
 - **D7. Only a real quote springs a card that waits for one.** A staff reply that quotes nothing springs none. The log then never

@@ -370,9 +370,9 @@ begin
   select prosrc into src from pg_proc where proname = 'pool_context';
   if src not like '%payload ->> ''locks'' = c.id::text and (s.payload ->> ''until'')::timestamptz > now()%' then raise exception 'pool_context does not filter the cheap until before lockout_ends'; end if;
   if pg_get_viewdef('my_characters'::regclass) not like '%((s.payload ->> ''until''::text))::timestamp with time zone > now()%' then raise exception 'my_characters does not filter the cheap until before lockout_ends: %', pg_get_viewdef('my_characters'::regclass); end if;
-  -- post() asks not_locked_out again once lock_for_quote has returned: a reply quoting the post a lockout sprang on waits on its row lock, and the spring is committed when it gets it.
+  -- post() asks not_locked_out again once lock_for_quotes has returned: a reply quoting the post a lockout sprang on waits on its row lock, and the spring is committed when it gets it.
   select prosrc into src from pg_proc where proname = 'post' and pronargs = 6;
-  if src not like '%lock_for_quote(through, in_thread, quoting);%not_locked_out(through, in_thread)%' then raise exception 'post() does not ask not_locked_out again after lock_for_quote'; end if;
+  if src not like '%lock_for_quotes(through, in_thread, on_board, quotes);%not_locked_out(through, in_thread)%' then raise exception 'post() does not ask not_locked_out again after lock_for_quotes'; end if;
 end $$;
 
 create function pg_temp.entry_of(input jsonb, id uuid) returns jsonb language sql as $$

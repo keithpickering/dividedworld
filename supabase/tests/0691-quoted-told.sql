@@ -271,11 +271,11 @@ begin
   end loop;
 end $$;
 
--- ---- No API role runs the helpers, and staff_quote_alert, kept for a line being paid as 0691 lands, is quote_alerts ----
+-- ---- No API role runs the helpers ----
 do $$
 declare r text; f text;
 begin
-  foreach f in array array['quote_alerts(uuid,uuid,uuid[])', 'staff_post_alerts(uuid,uuid[])', 'staff_quote_alert(uuid)'] loop
+  foreach f in array array['quote_alerts(uuid,uuid,uuid[])', 'staff_post_alerts(uuid,uuid[])'] loop
     perform pg_temp.expect(to_regprocedure(f) is not null, 'there is no ' || f);
     foreach r in array array['anon', 'authenticated', 'service_role'] loop
       perform pg_temp.expect(not has_function_privilege(r, f, 'execute'), r || ' can run ' || f);
@@ -284,18 +284,6 @@ begin
   end loop;
   perform pg_temp.expect(to_regprocedure('staff_post_alerts(uuid)') is null, 'the one-argument staff_post_alerts is still there');
 end $$;
-do $$
-declare
-  t uuid := tests.thread('Qx old body');
-  a uuid := pg_temp.mk('Qx Oa'); b uuid := pg_temp.mk('Qx Ob');
-  pa uuid := tests.post(a, t, 'Qx old a.'); pb uuid := tests.post(b, t, 'Qx old b.'); said uuid;
-begin
-  perform pg_temp.persona('qx-old', 'Qx Old');
-  said := (write_staff_act('qx-old', 'post', t, pa, jsonb_build_object('body', pg_temp.q(pb) || ' Late.')) ->> 'id')::uuid;
-  perform staff_quote_alert(said);
-  perform pg_temp.expect(pg_temp.told(said) = 'Qx Oa:reply, Qx Ob:-', 'a line paid by the old body told: ' || pg_temp.told(said));
-end $$;
-
 -- ---- The failure policy: an alert that cannot be written loses no post and no paid turn, and the tag is still told ----
 create or replace function write_alert(of_character uuid, kind text, sub text, about uuid, acting uuid default null) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$

@@ -12,7 +12,7 @@ import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.t
 import { AnswerLost, AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, MAX_RETRIES, models as realModels, NotSent } from '../_shared/models/index.ts';
 import { assertNeverAmplify } from '../_shared/test-never-amplify.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
-import { personaPrompt } from '../../../engine/system/prompt.ts';
+import { neverAmplify, personaPrompt } from '../../../engine/system/prompt.ts';
 import type { ChatRequest, Models } from '../../../engine/system/model.ts';
 
 mock.method(console, 'warn', () => {});
@@ -109,7 +109,7 @@ const filesOf = (out: Awaited<ReturnType<typeof runAdoptions>>) => {
 };
 const brief = (out: Awaited<ReturnType<typeof runAdoptions>>) => filesOf(out).map((f) => [f.verdict, f.calls]);
 
-test('the agency speaks in its own prompt alone, and a Boss with its office\'s premise', async () => {
+test('the agency speaks in its own prompt with no office premise, and a Boss with its office\'s premise', async () => {
   const agency = setup();
   await agency.run();
   assert.ok(agency.chats[0]!.system.startsWith(AGENCY.selfPrompt));
@@ -341,4 +341,11 @@ test('never-amplify, an adoption judged by a roster persona: the persona asked i
   const d = setup({ judge: BOSS.key });
   await d.run();
   assertNeverAmplify(d.chats);
+});
+
+test('never-amplify, an adoption judged by the agency: it is told the never-amplify list, after its own words (#2792)', async () => {
+  const d = setup();
+  await d.run();
+  assertNeverAmplify(d.chats);
+  assert.ok(d.chats[0]!.system.startsWith([AGENCY.selfPrompt, ...neverAmplify(instance.system.realWorld)].join('\n\n') + '\n\n'));
 });
