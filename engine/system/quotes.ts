@@ -1,9 +1,352 @@
-// A stub for the acceptance tests: the shapes, answering wrongly. The build replaces this file.
+/**
+ * A persona's quote marker made into a real quote (docs/plans/2026-12-28-staff-quotes-design.md, section 3). A persona is shown posts headed `[post #12]` and never an Act's id, so it writes
+ * `[quote #12]their words[/quote]` in its words, and this writes the board's own quote of that post. Pure, and it never throws: a mistake in a marker costs that marker, never the paid answer.
+ *
+ * The words written are a slice of the quoted post's own source (`quoteSource` of `own`), so the board draws the quote as real, and they stand in what the persona was shown (`body`), so a word a card
+ * covers is never quoted out from under it. A passage is found by its letters, digits and combining marks, capitals aside, from a word's edge to a word's edge. What is written is checked again by
+ * parsing the finished body: a quote the board would not draw as a real one of those words (the marker stood in `[code]`, say) is left out.
+ */
+import { parse } from '../bbcode/parse.ts';
+import { asTyped, CUT, holds, quoteHeld, quoteNorm, quoteSource } from '../bbcode/quoted.ts';
+import { cutAtSentence } from './chatter.ts';
 import type { Trim } from './validate.ts';
 
-export const QUOTES_MOST: number = 0;
-export const QUOTE_WORDS_MOST: number = 0;
+export const QUOTES_MOST = 5;
+export const QUOTE_WORDS_MOST = 280;
+/** A post the persona was shown. `own`: its body as written. `body`: its body as shown (covers and quote markers in it). */
 export interface QuotablePost { readonly act: string; readonly seq: number; readonly own: string; readonly body: string }
-export function placeQuotes(_words: string, _o: { readonly posts: readonly QuotablePost[]; readonly wordsMost: number; readonly postMaxLength: number }): { readonly body: string; readonly said: string; readonly trims: readonly Trim[] } {
-  return { body: 'STUB', said: 'STUB', trims: [{ path: 'stub', predicate: 'stub', before: 0, after: 0 }] };
+
+/* ------------------------------------------------------------------------------------------------- the markers ---- */
+
+/** The start of an opener or a closer. `[quoted …]` and `[quoting …]` are words. */
+const MARKER = /\[[^\S\n]*(\/[^\S\n]*)?quote(?!\p{L})/giu;
+/** The rest of a closer: whatever attribute, and its bracket. One with neither is a closer all the same. */
+const CLOSER_REST = /^[^[\]\n]{0,80}\]/;
+/** The rest of an opener, read from a window of 81 characters: its attribute, which may hold one `[…]`, and its bracket. */
+const OPENER_REST = /^([^[\]\n]*(?:\[(?!\/)[^[\]\n]*\][^[\]\n]*)?)\]/;
+/** An opener's number where it stands at the start: all of an opener with no bracket. */
+const HEAD = /^[^\S\n]*[=:]?(?:[^\S\n]*(?:post(?!\p{L}))?[^\S\n]*#?[^\S\n]*\d+)?/iu;
+/** An attribute that is a post's number and nothing else, brackets and quotation marks aside. */
+const NUMBER = /^\s*[=:]?\s*(?:post\s*)?#?\s*(\d+)\s*$/i;
+
+interface Token {
+  readonly from: number;
+  readonly to: number;
+  readonly close: boolean;
+  /** The post an opener names. */
+  readonly seq: number | null;
+  /** Words written inside an opener's brackets, which stay where nothing closes it. */
+  readonly spare: string;
+}
+
+function opener(words: string, from: number, at: number): Token {
+  const full = OPENER_REST.exec(words.slice(at, at + 81));
+  if (full === null) {
+    const head = HEAD.exec(words.slice(at))![0];
+    const digits = /\d+/.exec(head);
+    return { from, to: at + head.length, close: false, seq: digits === null ? null : Number(digits[0]), spare: '' };
+  }
+  const attribute = full[1]!;
+  const number = NUMBER.exec(attribute.replace(/[[\]"'“”‘’]/g, ''));
+  const spoken = number === null && !/^\s*=/.test(attribute) && /\S\s+\S/.test(attribute);
+  const spare = spoken ? attribute.slice(HEAD.exec(attribute)![0].length).replace(/^[\s:,=–—-]+/, '') : '';
+  return { from, to: at + full[0].length, close: false, seq: number === null ? null : Number(number[1]), spare };
+}
+
+function tokens(words: string): Token[] {
+  const out: Token[] = [];
+  let end = 0;
+  for (const m of words.matchAll(MARKER)) {
+    if (m.index < end) continue;
+    const at = m.index + m[0].length;
+    const token: Token = m[1] === undefined ? opener(words, m.index, at) : { from: m.index, to: at + (CLOSER_REST.exec(words.slice(at, at + 81))?.[0].length ?? 0), close: true, seq: null, spare: '' };
+    end = token.to;
+    out.push(token);
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------------------------------------- the finding ---- */
+
+const WORD = /[\p{L}\p{N}\p{M}]/u;
+const MARK = /\p{M}/u;
+/** Variation selectors and the keycap: marks that only say how a character is drawn. */
+const DRAWING = /[\ufe00-\ufe0f\u20e3]/u;
+/** The scripts written with no spaces between words, where a match may start and end between any two letters. */
+const UNSPACED = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Bopomofo}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}\p{scx=Yi}\p{scx=Tai_Le}\p{scx=New_Tai_Lue}\p{scx=Tai_Tham}\p{scx=Javanese}\p{scx=Balinese}]/u;
+/** Closing punctuation, which takes no space before it. */
+const CLOSING = /^[.,;:!?…\p{Pe}]/u;
+
+/** The code point that ends at `i`, and the one that starts there; empty past either end. */
+const before = (s: string, i: number): string => (i >= 2 && s.codePointAt(i - 2)! > 0xffff ? s.slice(i - 2, i) : s.charAt(i - 1));
+const after = (s: string, i: number): string => (i < s.length ? String.fromCodePoint(s.codePointAt(i)!) : '');
+
+/** Whether position `i` of `s` is inside a word, where no match starts or ends. */
+function inside(s: string, i: number): boolean {
+  const a = before(s, i);
+  const b = after(s, i);
+  return WORD.test(a) && WORD.test(b) && (MARK.test(b) || !(UNSPACED.test(a) || UNSPACED.test(b)));
+}
+
+/** A text's letters, digits and marks with capitals folded away, and for each unit the stretch of the text it came from. */
+interface Folded { readonly text: string; readonly from: readonly number[]; readonly to: readonly number[] }
+
+/** A run of more than eight of one letter is eight, as `quoteNorm` has it, the eighth standing for the rest. The cut mark stays, so no match crosses it. */
+function fold(s: string): Folded {
+  let text = '';
+  const from: number[] = [];
+  const to: number[] = [];
+  let at = 0;
+  let last = '';
+  let run = 0;
+  for (const c of s) {
+    const end = at + c.length;
+    const piece = c === CUT ? c : WORD.test(c) && !DRAWING.test(c) ? c.toUpperCase().toLowerCase() : '';
+    if (piece !== '') {
+      run = piece === last ? run + 1 : 1;
+      last = piece;
+      if (run > 8) to.fill(end, to.length - piece.length);
+      else {
+        for (let u = 0; u < piece.length; u++) { from.push(at); to.push(end); }
+        text += piece;
+      }
+    }
+    at = end;
+  }
+  return { text, from, to };
+}
+
+/**
+ * A post's two texts: its own words, folded too, and what the persona was shown. `starts` and `ends`: for each folded unit, whether a match may start or end there (on a whole letter, since ß folds to two
+ * units, and at a word's edge), worked out once so that a place that cannot be a match costs a lookup however many markers try it.
+ */
+interface Sources { readonly src: string; readonly folded: Folded; readonly shown: string; readonly starts: Uint8Array; readonly ends: Uint8Array }
+
+function sourcesOf(own: string, body: string): Sources {
+  const src = quoteSource(parse(own));
+  const folded = fold(src);
+  const starts = Uint8Array.from(folded.from, (at, i) => (folded.from[i - 1] !== at && !inside(src, at) ? 1 : 0));
+  const ends = Uint8Array.from(folded.to, (at, i) => (folded.from[i + 1] !== folded.from[i] && !inside(src, at) ? 1 : 0));
+  return { src, folded, shown: quoteSource(parse(body)), starts, ends };
+}
+
+/** Whether `words` stand in `shown` from a word's edge to a word's edge. */
+function stands(shown: string, words: string): boolean {
+  for (let i = shown.indexOf(words); i >= 0; i = shown.indexOf(words, i + 1)) if (!inside(shown, i) && !inside(shown, i + words.length)) return true;
+  return false;
+}
+
+/** The words of the post that the passage is, or null. Of several places, one written exactly as the passage, else the first. */
+function locate({ src, folded, shown, starts, ends }: Sources, passage: string): string | null {
+  const needle = fold(passage);
+  const n = needle.text.length;
+  if (n === 0) return src.includes(passage) && shown.includes(passage) ? passage : null;
+  // The passage's own marks before its first letter and after its last: an exact copy keeps them.
+  const lead = [...passage.slice(0, needle.from[0])];
+  const tail = [...passage.slice(needle.to[n - 1])];
+  const seen = new Map<string, boolean>();
+  let first: string | null = null;
+  for (let i = folded.text.indexOf(needle.text); i >= 0; i = folded.text.indexOf(needle.text, i + 1)) {
+    const j = i + n - 1;
+    if (starts[i] !== 1 || ends[j] !== 1) continue;
+    let a = folded.from[i]!;
+    let b = folded.to[j]!;
+    for (let k = lead.length - 1; k >= 0 && src.slice(a - lead[k]!.length, a) === lead[k]; k--) a -= lead[k]!.length;
+    for (const c of tail) { if (!src.startsWith(c, b)) break; b += c.length; }
+    const words = src.slice(a, b).trim();
+    if (words !== passage && first !== null) continue;
+    let ok = seen.get(words);
+    if (ok === undefined) { ok = stands(shown, words); seen.set(words, ok); }
+    if (!ok) continue;
+    if (words === passage) return words;
+    first = words;
+  }
+  return first;
+}
+
+interface Found { readonly post: QuotablePost; readonly src: string; readonly words: string }
+type Find = (seq: number | null, raw: string) => Found | null;
+
+/** The named post's words for a passage, else those of the one post that holds it. */
+function finder(posts: readonly QuotablePost[]): Find {
+  const cache = new Map<QuotablePost, Sources>();
+  const sources = (p: QuotablePost): Sources => {
+    let s = cache.get(p);
+    if (s === undefined) { s = sourcesOf(p.own, p.body); cache.set(p, s); }
+    return s;
+  };
+  const search = (seq: number | null, passage: string): Found | null => {
+    const look = (post: QuotablePost): Found | null => {
+      const s = sources(post);
+      const words = locate(s, passage);
+      return words === null ? null : { post, src: s.src, words };
+    };
+    const named = posts.find((p) => p.seq === seq);
+    const there = named === undefined ? null : look(named);
+    if (there !== null) return there;
+    let only: Found | null = null;
+    for (const p of posts) {
+      const found = look(p);
+      if (found === null) continue;
+      if (only !== null) return null;
+      only = found;
+    }
+    return only;
+  };
+  // An answer may hold the same marker hundreds of times: each is looked for once.
+  const known = new Map<string, Found | null>();
+  return (seq, raw) => {
+    const passage = quoteNorm(raw.replace(/[\ufdd0\p{Cs}]/gu, ''));
+    if (passage === '') return null;
+    const key = `${seq} ${passage}`;
+    let found = known.get(key);
+    if (found === undefined) { found = search(seq, passage); known.set(key, found); }
+    return found;
+  };
+}
+
+/* ------------------------------------------------------------------------------------------------- the pairing ---- */
+
+/** The words with every marker and passage taken out: the stretches between them in order, a found quote standing where its marker did. */
+function pair(words: string, find: Find, trims: Trim[]): (string | Found)[] {
+  const items: (string | Found)[] = [];
+  let open: Token[] = [];
+  let at = 0;
+  // An opener nothing closes goes, and the words after it stay.
+  const loose = (list: readonly Token[]): void => {
+    for (const o of list) { items.push(words.slice(at, o.from), o.spare); at = o.to; }
+  };
+  for (const t of tokens(words)) {
+    if (!t.close) { open.push(t); continue; }
+    if (open.length === 0) { items.push(words.slice(at, t.from)); at = t.to; continue; }
+    // An opener inside a passage is no part of it.
+    const passage = (i: number): string => open.slice(i).map((o, j, list) => words.slice(o.to, list[j + 1]?.from ?? t.from)).join(' ');
+    let start = 0;
+    let found = find(open[0]!.seq, passage(0));
+    // Not found: the innermost opener is the marker meant, and those before it were never closed. With one opener this asks again, and is answered from what was found before.
+    if (found === null) { start = open.length - 1; found = find(open[start]!.seq, passage(start)); }
+    if (found === null) trims.push({ path: 'words', predicate: 'quoteFound', before: passage(start).length, after: 0 });
+    loose(open.slice(0, start));
+    items.push(words.slice(at, open[start]!.from), ...(found === null ? [] : [found]));
+    at = t.to;
+    open = [];
+  }
+  loose(open);
+  items.push(words.slice(at));
+  return items;
+}
+
+/* ------------------------------------------------------------------------------------------------- the writing ---- */
+
+/** A quote to write, and the place it has in the persona's words: `left` ends the text before it, `right` starts the text after. */
+interface Quote { readonly act: string; readonly src: string; readonly text: string; readonly left: number; right: number }
+
+/** What joins the two sides of a gap: the blank space that stood there, at most one blank line, and never nothing where it could join two halves of a tag. */
+function joint(space: string, left: string, right: string): string {
+  const lines = space.split('\n').length - 1;
+  if (lines > 0) return lines > 1 ? '\n\n' : '\n';
+  if (space !== '') return ' ';
+  return CLOSING.test(right) || UNSPACED.test(before(left, left.length)) || UNSPACED.test(after(right, 0)) ? '' : ' ';
+}
+
+/** The words cut to `QUOTE_WORDS_MOST` at the last word's end that fits, or between characters where there is none. */
+function shorten(words: string): string {
+  let end = 0;
+  for (let i = 1; i <= QUOTE_WORDS_MOST; i++) {
+    const a = before(words, i);
+    const b = after(words, i);
+    if (b === ' ' || ((UNSPACED.test(a) || UNSPACED.test(b)) && !MARK.test(b))) end = i;
+  }
+  if (end === 0) end = /[\ud800-\udbff]/.test(words.charAt(QUOTE_WORDS_MOST - 1)) ? QUOTE_WORDS_MOST - 1 : QUOTE_WORDS_MOST;
+  const cut = words.slice(0, end);
+  return cut.replace(/[\s,;:\-–—]+$/, '') || cut.trimEnd();
+}
+
+/** The persona's words with each quote on a line of its own. */
+function render(said: string, quotes: readonly Quote[]): string {
+  let out = '';
+  let at = 0;
+  for (const q of quotes) {
+    const words = said.slice(at, q.left);
+    if (words !== '') out += `${out === '' ? '' : '\n'}${words}\n\n`;
+    else if (out !== '') out += '\n';
+    out += `[quote=${q.act}]${q.text}[/quote]`;
+    at = q.right;
+  }
+  const rest = said.slice(at);
+  return rest === '' || out === '' ? out + rest : `${out}\n${rest}`;
+}
+
+/** The Acts whose quotes the board would not draw in `body` as real ones of the words written. */
+function undrawn(body: string, quotes: readonly Quote[]): string | undefined {
+  const held = quoteHeld(parse(body));
+  return quotes.find((q) => {
+    const drawn = held.get(q.act.toLowerCase()) ?? [];
+    return drawn.length !== quotes.filter((o) => o.act === q.act).length || !drawn.every((pieces) => holds(q.src, pieces));
+  })?.act;
+}
+
+/**
+ * `body` is what is posted: `words` with each marker made a quote of one of `posts`, at most `QUOTES_MOST` of them. `said` is the persona's own words alone, at most `wordsMost`; `body` is at most
+ * `postMaxLength`. Every trim's path is `words`.
+ */
+export function placeQuotes(words: string, o: { readonly posts: readonly QuotablePost[]; readonly wordsMost: number; readonly postMaxLength: number }): { readonly body: string; readonly said: string; readonly trims: readonly Trim[] } {
+  const trims: Trim[] = [];
+  const trim = (predicate: string, was: number, is: number): void => { trims.push({ path: 'words', predicate, before: was, after: is }); };
+  let said = '';
+  let space = '';
+  let found = 0;
+  let quotes: Quote[] = [];
+  let waiting: Quote[] = [];
+  for (const item of pair(words, finder(o.posts), trims)) {
+    if (typeof item !== 'string') {
+      if (++found > QUOTES_MOST) continue;
+      let text = asTyped(item.words);
+      if (item.words.length > QUOTE_WORDS_MOST) {
+        const kept = shorten(item.words);
+        trim(`quoteLength(${QUOTE_WORDS_MOST})`, item.words.length, kept.length);
+        text = `${asTyped(kept)}…`;
+      }
+      const quote: Quote = { act: item.post.act, src: item.src, text, left: said.length, right: 0 };
+      quotes.push(quote);
+      waiting.push(quote);
+      continue;
+    }
+    const core = item.trim();
+    if (core === '') { space += item; continue; }
+    const lead = item.indexOf(core);
+    if (said !== '') said += joint(space + item.slice(0, lead), said, core);
+    for (const q of waiting) q.right = said.length;
+    waiting = [];
+    said += core;
+    space = item.slice(lead + core.length);
+  }
+  for (const q of waiting) q.right = said.length;
+  if (found > QUOTES_MOST) trim(`quotes(${QUOTES_MOST})`, found, QUOTES_MOST);
+
+  if (said.length > o.wordsMost) {
+    const cut = cutAtSentence(said, o.wordsMost);
+    trim(`maxLength(${o.wordsMost})`, said.length, cut.length);
+    said = cut;
+    quotes = quotes.filter((q) => q.right < cut.length);
+  }
+
+  const most = Math.max(o.postMaxLength, 0);
+  let body = render(said, quotes);
+  let long: number | null = null;
+  for (;;) {
+    const bad = undrawn(body, quotes);
+    if (bad !== undefined) {
+      const rest = quotes.filter((q) => q.act !== bad);
+      trim('quoteDrawn', quotes.length - rest.length, 0);
+      quotes = rest;
+    } else if (body.length > most) {
+      long ??= body.length;
+      if (quotes.length > 0) quotes.pop();
+      else said = cutAtSentence(said, most);
+    } else break;
+    body = render(said, quotes);
+  }
+  if (long !== null) trim(`maxLength(${o.postMaxLength})`, long, body.length);
+  return { body, said, trims };
 }

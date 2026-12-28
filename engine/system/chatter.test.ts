@@ -167,7 +167,7 @@ test('the provider schema asks for a title only for a thread start, and offers o
 function post(seq: number, name: string, body: string, o: { tier?: ReadPost['tier']; answering?: boolean; you?: boolean; pronouns?: PronounSet } = {}): ReadPost {
   return {
     act: `act-${seq}`, seq, at: '2026-11-01T00:00:00Z', author: `char-${name}`, name, pronouns: o.pronouns ?? null, body, replyTo: null, quotes: [], poll: null, plays: [], reactions: {}, rewoundTo: null,
-    thirdPerson: body, marks: { you: o.you === true, answering: o.answering === true, repliesToYou: false, quotesYou: false }, tier: o.answering ? 1 : o.tier ?? 5,
+    own: body, thirdPerson: body, marks: { you: o.you === true, answering: o.answering === true, repliesToYou: false, quotesYou: false }, tier: o.answering ? 1 : o.tier ?? 5,
   };
 }
 const readOf = (posts: readonly ReadPost[]): ThreadReadResult => ({ posts, omitted: 0, answered: posts.filter((p) => p.marks.answering).map((p) => p.act), through: posts.reduce((m, p) => Math.max(m, p.seq), 0) });
