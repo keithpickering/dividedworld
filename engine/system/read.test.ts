@@ -55,6 +55,16 @@ test('a partial quote, a changed (forged) quote, counterfeits and a non-candidat
   for (const c of cases) assert.equal(markQuotes(c, map, ME), c);
 });
 
+test('a post read keeps its own body, before its cards\' covers and its quotes\' markers', () => {
+  const a = cand(1, 'x', 'the whole words', { name: 'Ann' });
+  const body = `${q(a.act, a.body)} and more`;
+  const b = cand(2, 'y', body, { quotes: [a.act], plays: [{ card: 'c', config: {}, state: {}, by: null, at: '2026-11-01T00:00:00Z' }] as unknown as ReadCandidate['plays'] });
+  const r = rt([a, b], { self: null, must: [] }, 10_000, { covers: () => [{ from: 0, to: 3, words: 'xyz' }], coveredMost: 10_000 });
+  assert.notEqual(r.posts[1]!.body, body);
+  assert.equal(r.posts[1]!.own, body);
+  assert.equal(r.posts[0]!.own, a.body);
+});
+
 test('a concealed quote of a hidden post is a hidden-post marker; a concealed quote of a candidate is not', () => {
   const a = cand(2, 'x', 'words');
   assert.equal(markQuotes(`a [quote=${uuid(777)}][/quote] b`, index([a]), ME), 'a [quoting a hidden post] b');
