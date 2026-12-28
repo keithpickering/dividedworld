@@ -36,3 +36,4 @@ loose ones alone, with the way through by words. What they have settled so far:
   HTML box cut to its outline, never on an SVG path, where `touch-action` does nothing; and a piece lands where the finger left, not
   where the last move was reported. In simulated touch all 46 drags landed on a quiet machine, and 182 of 184 with nine pages run at
   once on four cores; the two that fell short were not traced.
+- **The cut is shown, after a glimpse of 0.8 seconds** ("A works"): the whole post, then the slices, then the burst, once for each reader.
