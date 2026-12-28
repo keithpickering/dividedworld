@@ -162,7 +162,7 @@ begin
   stopped := replace(body, E'  elsif phase = \'key\' then\n    size', E'  elsif phase = \'key\' then\n    perform pg_advisory_xact_lock(692693);\n    size');
   perform pg_temp.expect(stopped <> body, 'check_landed_part has no place for the gate');
   perform tests.commit(stopped);
-  perform tests.commit(format($q$insert into job_runs (job, last_ok_at) values ('kayfabb-log-check', '2020-01-01Z') on conflict (job) do update set last_ok_at = excluded.last_ok_at; delete from landed where what = 'play' and ref = %L; update landed_check set walk_from = '-infinity', walk_took = null, walk_began = null where one$q$, k));
+  perform tests.commit(format($q$insert into job_runs (job, last_ok_at) values ('kayfabb-log-check', '2020-01-01Z') on conflict (job) do update set last_ok_at = excluded.last_ok_at; delete from landed where what = 'play' and ref = %L; update landed_check set walk_from = '-infinity', walk_took = null, walk_began = null, key_first = true where one$q$, k));
   perform extensions.dblink_exec('lcr_gate', 'begin'); perform * from extensions.dblink('lcr_gate', 'select pg_advisory_xact_lock(692693)::text') as x(n text);
   perform extensions.dblink_exec('lcr_check', 'set statement_timeout = ''2s''');
   begin

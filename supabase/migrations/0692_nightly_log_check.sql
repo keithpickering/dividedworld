@@ -17,7 +17,7 @@
 --   * what is new, all of it and first: everything written since two days before the last good run, and never more than the newest 50,000 Acts. So a row a trigger failed to keep is mended the next night, whatever becomes of the walks.
 --   * a walk over the sources in time order (all that share the last one's time with it), which finds a row that is missing, however old.
 --   * a walk over landed itself in the key's order, which finds a row that is wrong, or that nothing says.
--- The walks turn about, each to its share of the night, and stop where they are 60 seconds after the run began; each takes one part at least. A share is a twenty-fifth of the whole, and 20,000 Acts and 10,000 rows at least, so a pass of the whole
+-- The walks turn about, and take turns to go first, each to its share of the night, and stop where they are 60 seconds after the run began; each takes one part at least. A share is a twenty-fifth of the whole, and 20,000 Acts and 10,000 rows at least, so a pass of the whole
 -- is meant to take at most 30 nights, and fewer on a smaller instance: ceil(Acts / 20,000) and ceil(rows / 10,000), 19 and 12 for 368,000 Acts and 118,000 rows that do not grow. From the thirtieth night of a pass a walk has no share and goes on to
 -- its end. Only the ceiling, or a name a player is writing, can stop it then, and the Jobs page says how many nights the pass has taken. So a row the walk has yet to come to is looked at within its pass, and one it has just gone by within the next: 60 nights at most, unless the page
 -- says it is behind.
@@ -55,6 +55,8 @@ create table public.landed_check (
   key_took integer,
   -- When the last run began, however it ended.
   last_run timestamptz,
+  -- Which walk goes first, turned about each run: so runs that are always cut off, or fail in one walk, do not stop the other.
+  key_first boolean not null default true,
   -- The last run that found something.
   found_at timestamptz,
   found integer,
@@ -192,8 +194,8 @@ begin
                     else greatest(least_acts, ceil((select t.reltuples from pg_class t where t.oid = 'public.acts'::regclass) / 25)) end,
     key_due = case when landed_nights(c.key_began, began) >= pass_nights then null
                    else greatest(least_rows, ceil((select t.reltuples from pg_class t where t.oid = 'public.landed'::regclass) / 25)) end,
-    -- The walk over landed goes first after a run that was cut off with the other's part the last.
-    walk_parts = case when c.run_began is not null and c.walk_parts > c.key_parts then 1 else 0 end, key_parts = 0, run_mended = 0, left_whats = '{}', left_refs = '{}'
+    key_first = not c.key_first,
+    walk_parts = 0, key_parts = 0, run_mended = 0, left_whats = '{}', left_refs = '{}'
   where c.one;
 exception when others then
   raise exception 'the check of the log''s list did not finish (%)', sqlstate using errcode = sqlstate;
@@ -231,7 +233,7 @@ begin
   -- What is new first, all of it; then the walks turn about, each at least once and neither past the ceiling.
   phase := case
     when c.new_at is not null then 'new'
-    when c.walk_due is distinct from 0 and (not late or c.walk_parts = 0) and (c.walk_parts <= c.key_parts or c.key_due is not distinct from 0) then 'walk'
+    when c.walk_due is distinct from 0 and (not late or c.walk_parts = 0) and (c.walk_parts < c.key_parts or (c.walk_parts = c.key_parts and not c.key_first) or c.key_due is not distinct from 0) then 'walk'
     when c.key_due is distinct from 0 and (not late or c.key_parts = 0) then 'key' end;
 
   if phase in ('new', 'walk') then

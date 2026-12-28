@@ -244,6 +244,39 @@ begin
   perform pg_temp.expect(r.walk_from > '-infinity' and r.after_what > '', 'after two runs cut off in their first walk, the walks stand at ' || to_jsonb(r)::text);
 end $$;
 
+-- A walk that fails every time does not stop the other: a row whose ref is no name, which landed_rows raises on, and the walk over the sources comes on all the same.
+do $$
+declare r landed_check%rowtype; n integer; was timestamptz; came integer := 0;
+begin
+  insert into landed values ('caught', 'oops', (select id from characters where name = 'Lc Ann'), now(), now(), null, null);
+  update landed_check set walk_from = '-infinity', walk_began = null, after_what = '', after_ref = '' where one;
+  for n in 1..6 loop
+    was := (select walk_from from landed_check);
+    perform start_landed_check(1, 7, 1000);
+    update landed_check set new_at = null where one;
+    -- What a run commits before it fails: its first part, or nothing where that is the one that fails.
+    begin
+      perform check_landed_part(7, 1000);
+    exception when invalid_text_representation then null; end;
+    if (select walk_from from landed_check) > was then came := came + 1; end if;
+  end loop;
+  perform pg_temp.expect(came >= 3, 'beside a walk that always fails, the other came on in ' || came || ' of 6 runs');
+  -- A run past its ceiling, after one that was cut off, takes a part of each still.
+  delete from landed where ref = 'oops';
+  for n in 1..2 loop
+    perform start_landed_check(1, 7, 4);
+    update landed_check set new_at = null, walk_from = '-infinity', walk_began = now(), after_what = '', after_ref = '' where one;
+    perform check_landed_part(7, 4);
+    perform start_landed_check(1, 7, 4);
+    update landed_check set new_at = null, walk_from = '-infinity', walk_began = now(), after_what = '', after_ref = '' where one;
+    while check_landed_part(7, 4, '0') loop null; end loop;
+    select * into r from landed_check;
+    perform pg_temp.expect(r.walk_from > '-infinity' and r.after_what > '', 'a run past its ceiling, after one cut off, took no part of a walk: ' || to_jsonb(r)::text);
+    perform start_landed_check(1, 7, 4);
+    while check_landed_part() loop null; end loop;
+  end loop;
+end $$;
+
 -- ---- 4. The record ----
 do $$
 declare r landed_check%rowtype; was landed_check%rowtype; seen integer := 0; n integer;
