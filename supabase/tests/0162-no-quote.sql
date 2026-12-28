@@ -2,7 +2,7 @@
 -- While a use card whose gimmick is `noQuote` is live on a post, a post, a thread's first post, a spin or an edit that quotes it is refused before it is written, in the same words for every writer (the quoted
 -- post's author and a staff character included): its quoting target, or any real quote of it in the body at any depth. A counterfeit quote, copied words and a spin or an edit OF the post are not quotes. An edit
 -- is refused only for a quote it adds. When the play's time has passed, or an admin has ended it, quotes are written again. The card is refused on a post with a live back and no card is set face down on a post with
--- the card live, each in its own words. A Mod Bot's reply to a stopped post lands as a plain reply. The cards are this file's own (nq...).
+-- the card live, each in its own words. A Mod Bot's reply to a stopped post that quotes nothing is written with its target (0698). The cards are this file's own (nq...).
 
 create function pg_temp.coded(stmt text) returns text language plpgsql as $$
 begin
@@ -250,7 +250,7 @@ begin
 
   made := write_staff_act('nq-bot', 'post', t, p, '{"body": "A pool reply."}');
   reply := (made ->> 'id')::uuid;
-  if (select (a2.character, a2.kind, a2.target_act_id, a2.payload ->> 'body') from acts a2 where a2.id = reply) is distinct from (bot, 'post'::text, null::uuid, 'A pool reply.'::text) then
+  if (select (a2.character, a2.kind, a2.target_act_id, a2.payload ->> 'body') from acts a2 where a2.id = reply) is distinct from (bot, 'post'::text, p, 'A pool reply.'::text) then
     raise exception 'a pool reply to a stopped post: %', (select to_jsonb(a2) from acts a2 where a2.id = reply);
   end if;
   if made ? 'sprung' or exists (select 1 from acts where kind = 'spring' and target_act_id = p) then raise exception 'a pool reply to a stopped post sprang something: %', made; end if;
