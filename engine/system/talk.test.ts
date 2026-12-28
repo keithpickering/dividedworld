@@ -115,8 +115,8 @@ const input = (o: Partial<TalkPromptInput> = {}): TalkPromptInput => ({
 
 test('the moves in brief: the phase, the bank and every listed kind by its label, with no key, id or param', () => {
   const text = movesBrief({ phase, bank: 7.37, heldBack: ['mergeBoard'] });
-  assert.ok(text.includes(`Phase: ${phase.phase}.`), text);
-  assert.ok(text.includes('Your bank is 7.37'), text);
+  assert.ok(text.startsWith(`The moves you may make.\nPhase: ${phase.phase}. A move of this phase runs at most ${phase.numbers.moveExpiryMostDays} days.\nYour bank is 7.37, so you may make 7 moves. Unspent moves keep.\n- `), text);
+  assert.match(movesBrief({ phase, bank: 1.5, heldBack: [] }), /you may make 1 move\./);
   for (const k of ASKABLE_MOVE_KINDS) {
     const label = k.label.replace('{role}', 'The Boss');
     assert.equal(text.includes(label), k.key !== 'mergeBoard', label);
@@ -233,8 +233,10 @@ test('an id nobody can name falls to a plain stand-in, and one in a why is taken
     move('awardTrophy', { trophy: 'belt', character: U(9) }),
     move('moveThread', { thread: U(9), board: U(9) }),
     { ...move('flashSale', { slot: U(9), hours: 3 }), why: `For\n${U(3)} now.` },
+    move('moveThread', { thread: U(4), board: { role: 'minus', beat: 'opening' } }),
   ], [], names);
-  assert.equal(lines.length, 4);
+  assert.equal(lines.length, 5);
+  assert.match(lines[4]!, / to a board an earlier beat made\. Why/);
   for (const line of lines) assert.doesNotMatch(line, UUID_ANYWHERE, line);
   assert.ok(lines[3]!.endsWith('Why: For now.'), lines[3]);
 });

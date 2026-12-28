@@ -257,7 +257,7 @@ const request = (n: number, body: string, at = '2026-10-30T12:00:00Z'): import('
 test('the requests section reads each waiting request with its id, where, who asked, who passed it, how long it waited and when it lapses, and the post whole', () => {
   const body = 'Please move this thread to Off Topic.\n\nIt is not about games, and it never was.';
   const text = renderDigest({ ...small, requests: [request(12, body)] }, null, []);
-  assert.ok(text.includes('## Requests waiting for your ruling'), text);
+  assert.match(text, /[^\n]\n\n## Requests waiting for your ruling\n/);
   assert.ok(text.includes('Request 12 in "Who ate the pie" on General: Asker 12 asked, and Sigh Bot passed it to you'), text);
   assert.ok(text.includes('waiting 12 hours'), 'the wait is the window\'s end less when it was conferred (2026-10-31T00:00 less 2026-10-30T12:00)');
   assert.ok(text.includes('lapses 2026-11-02T12:00:00Z'));

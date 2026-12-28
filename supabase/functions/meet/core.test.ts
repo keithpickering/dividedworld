@@ -2254,6 +2254,7 @@ test('each speaker reads the digest with its own memory, and nothing is read twi
   assert.match(readBy(MOD_A), /birdwatching/);
   assert.doesNotMatch(readBy(MOD_A), /origami/);
   assert.match(readBy(MOD_B), /You have no memory yet/);
+  assert.match(readBy(BOSS), /[^\n]\n\n# The talk so far\n/);
   assert.equal(d.count('staff_memory_latest'), 3);
   assert.equal(d.count('staff_career'), 3);
 });

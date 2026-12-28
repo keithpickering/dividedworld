@@ -2095,7 +2095,7 @@ test('the prompt names an announced beat\'s sticky thread, title hint and bounds
 test('a beat shown with no announce block is named to the minutes, and its brief never is', () => {
   const prompt = meetingSystemPrompt(promptFacts({ beats: shownAnn, heldBack: [] }));
   const minutes = prompt.slice(prompt.indexOf('minutes: a few lines'), prompt.indexOf('minutes: a few lines') + 900);
-  assert.ok(minutes.includes('If you play picking-apart today, your minutes may say so, in your own words.'), minutes);
+  assert.ok(minutes.includes(`At most ${MINUTES_MOST} characters.\nIf you play picking-apart today, your minutes may say so, in your own words.`), minutes);
   assert.ok(!minutes.includes('If you play split today'), 'an announced beat opens its own thread');
   assert.ok(!minutes.includes('APART-BRIEF'));
   assert.ok(!meetingSystemPrompt(promptFacts({ beats: [], heldBack: [] })).includes('If you play'));

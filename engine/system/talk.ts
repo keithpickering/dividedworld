@@ -149,7 +149,8 @@ export interface TalkPromptInput {
 /** One talk call's system prompt, and the end of its message: the talk so far, then why the speaker has the floor. */
 export function talkPrompt(i: TalkPromptInput): { readonly system: string; readonly tail: string } {
   const me = i.seats.find((x) => x.key === i.speaker)!;
-  const nameOf = (key: string | null) => fold(i.seats.find((x) => x.key === key)?.name ?? 'Someone');
+  // Only a claim of a seat still here gives the floor, so its `from` is always found.
+  const claimant = () => fold(i.seats.find((x) => x.key === from)!.name);
   const career = careerText(i.career);
   const system = [
     personaPrompt(i.system, i.persona, me.office),
@@ -167,8 +168,8 @@ export function talkPrompt(i: TalkPromptInput): { readonly system: string; reado
   const { because, from } = i.next;
   const why = because === 'opens' ? 'You open the talk.'
     : because === 'round' ? 'Everyone here speaks once, and it is your turn.'
-    : because === 'disagree' ? `${nameOf(from)} still disagrees with you.`
-    : `${nameOf(from)} wants to hear more from you.`;
+    : because === 'disagree' ? `${claimant()} still disagrees with you.`
+    : `${claimant()} wants to hear more from you.`;
   return { system, tail: ['# The talk so far', i.turns.length ? talkText(i.turns, i.seats) : 'Nobody has spoken yet.', '', why].join('\n') };
 }
 

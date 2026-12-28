@@ -122,3 +122,9 @@ test('an infrastructure error at the close is thrown', async () => {
   const error = new DatabaseError('x: gone', '08006', 500);
   await assert.rejects(close(fake(() => error).models), (e) => e === error);
 });
+
+test('a closing call that fails with a long error is noted with only the start of it', async () => {
+  const out = await close(fake(() => new AnswerRejected('z'.repeat(400), 'refusal')).models);
+  assert.equal(out.post, null);
+  assert.equal(out.note, `The closing post could not be written (${'z'.repeat(200)}); the meeting has no minutes.`);
+});
