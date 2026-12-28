@@ -64,6 +64,7 @@ export function outerQuotes(nodes: readonly BbNode[]): string[]
 - A post by a staff character has rows for its words alone. Its target makes none.
 - A spin has rows for its words alone. Its origin makes none.
 - A post in which one Act is quoted twice has one row for it, at the first place.
+- `n` runs 1, 2, 3 with no gap, whatever was left out.
 - An edit writes no row, and changes none.
 - No row is updated, deleted or truncated: each raises.
 - `anon`, `authenticated` and `service_role` cannot read or write it.
@@ -83,7 +84,7 @@ PR: 2
   call this.
 - `write_mentions` (0600) leaves out a character that has a `quote` alert for the same Act (`alerts_by_act`), so the quote's alert is written before the tags are read: before `write_framed` in the three player writers, and first in `staff_post_alerts`.
 - `write_staff_turn` (0600) tells every reply it answers. Its arguments stay as they are.
-- `plainReply`: `sub` is `reply`, or the post has a target and its words hold no real quote at all.
+- `plainReply`: `sub` is `reply`, or the post has a target and its words hold no real quote at all. `replierOf` follows it, so the page asks for the writer's name on every such row.
 - In the fake, an answered character that the post does not quote has `sub` `reply`. The Settings sentence for Quotes is true as it stands.
 
 Boundary: supabase/migrations/0720_quoted_told.sql, supabase/tests/setup/fixtures.sql, engine/ui/alerts/words.ts, engine/ui/data/api.ts
@@ -98,8 +99,12 @@ Spec: an alert here is a row of `alerts` with the Act, the character it is about
 - A quote inside a quote tells nobody. A forged quote tells nobody by this kind (its `framed` alert is as before).
 - A staff post with a target it does not quote writes `quote` with `sub` `reply` to the target's author. One that quotes its target writes `sub` null, once.
 - `write_staff_turn` that answers replies by two characters and quotes one of them writes `sub` null to that one and `reply` to the other.
+- A turn that quotes nobody writes `reply` to the author of every reply it answers.
+- The characters quoted, then the target's, then the other answered replies' in the order given, share the five places: a turn that quotes four and answers three others tells the four and the target's author.
+- A tagged character with no `quote` alert for the post has the `mention` alert as before: one quoted sixth, only inside another quote, or only by a forged quote.
 - An outcome post still writes none.
 - `wordsFor`, for a row of kind `quote`: with `sub` `reply`, "Thwomp replied to Spritey's post" where the page's names hold the writer, and "Spritey's post got a reply" where they do not. With `sub` null, "Spritey's post was quoted" where the post's words hold any real quote, whichever post its target is. With `sub` null and a target and no real quote, the `reply` words.
+- `replierOf(row, act)` is the post's `character` for every row that says the `reply` words, a `sub` `reply` row of a post that quotes its target or has none among them, and undefined for the others.
 
 Acceptance: `supabase/tests/0720-quoted-told.acceptance.sql`, `engine/ui/alerts/quoted-words.acceptance.test.ts`
 
@@ -115,6 +120,7 @@ PR: 3
   backs by `play`, the thread, the count rows by character. `in_thread` is null for a thread not made yet. The setter's character row is left alone for a post under a live author veil, as now. `lock_for_quote` calls it with one, since the gift writers (0463) use it.
 - `spring_quotes(written uuid, held uuid[]) returns jsonb` asks `spring_traps('quote', …)` for each row of `post_quotes`, in order, and answers the first that sprang. Each spring reads what the one before it did, so the room on the post and a card's stack are held as they are for any two plays.
 - `post`, `start_thread` and `spin_written` ask `post_quotes_of` for the list before they insert, lock it, and spring after. The verdict is staged first (`forged_verdict_stage`), as `post` does now. In `start_thread` and `spin_written` the locks come after `lock_board_start` (an advisory lock that is tried, never waited for) and before the thread is made.
+- `spring_traps` (0540) lands a card on a `post` alone today. A spun thread's opening post is a `spin`, which a cast already lands on, so its `lands` asks `post_kind(f.by_kind)`.
 - `write_staff_act` does the same from the body's quotes. Its target alone locks nothing and springs nothing. A target with a live No quote is kept, since a reply that quotes nothing breaks no rule, and `acts_quote_guard` asks about a staff post's target only where the words quote it.
 
 The builder's own tests also cover: two posts that quote the same two trapped posts in opposite orders, at once, with no deadlock; a quote racing a take-back of one of three backs; and a post of several hundred quotes with no back, held to a budget.
@@ -126,7 +132,7 @@ Spec: a back that waits for a quote is a Move set face down (`face_down`). It "s
 - A player's post that quotes three posts, each with such a back whose conditions it meets, springs all three, and each lands its card.
 - A post that quotes a post with no back and then one with a back springs that back.
 - A back whose conditions the post does not meet stays set, and the others spring.
-- The opening post of a new thread, and of a spun one, springs the backs of the posts it quotes. A spin's origin is not quoted by being spun: its back stays set.
+- The opening post of a new thread, and of a spun one, springs the backs of the posts it quotes, and their cards land on it. A spin's origin is not quoted by being spun: its back stays set.
 - A quote inside a quote springs nothing. A forged quote springs nothing.
 - A staff post with a target and no quote in its words springs nothing on the target. One that quotes the target, or any other post, springs that post's back.
 - A staff post with no quote whose target has a live No quote is written, with its target.
@@ -158,7 +164,7 @@ Spec: `pool_waiting(staff_keys text[], since timestamptz)` answers an entry for 
 - When one of them answers it by `write_staff_turn`, it is no longer waiting on that one and still waits on the other, who may then answer it.
 - The same persona answering it again is refused, and nothing is written.
 - A post that quotes one persona's two posts is waiting once.
-- A reply the provider refused once for one persona (`record_turn_attempt` with `refused`) stops waiting on that one and still waits on the other.
+- A reply the provider refused once for one persona (`record_turn_attempt` with `refused`) stops waiting on that one and still waits on the other. So does one rejected twice for one persona (`rejected`).
 - A quote inside a quote, and a forged quote, wait on nobody. A post in another thread than the one it quotes waits on nobody.
 - A staff character's post waits on nobody.
 
@@ -171,8 +177,8 @@ PR: 5, after none
 
 **Files:** `engine/system/quotes.ts` and its test; `engine/system/read.ts` (`ReadPost` gains `own`: the post's body before its cards' covers and its quotes' markers).
 
-`placeQuotes` finds a passage by its letters and digits: both sides are folded (NFC, lowercase, everything that is neither a letter nor a digit left out), with the place of each kept, so a match gives the slice of the source. A passage with no letter or digit is matched as `quoteNorm` leaves it. The source is `quoteSource(parse(own))`. The words
-go through `asTyped`. `Trim` is `chatter.ts`'s, imported as a type.
+`placeQuotes` finds a passage by its letters and digits: both sides are folded (NFC, lowercase, everything that is neither a letter nor a digit left out), with the place of each kept, so a match gives the slice of the source. The source is `quoteSource(parse(own))`. The words
+go through `asTyped`. `Trim` is `engine/system/validate.ts`'s, imported as a type. `quoteSource` cuts a run of one letter to eight, so the passage is cut the same way before it is looked for.
 
 Boundary: engine/system/quotes.ts, engine/bbcode/parse.ts, engine/bbcode/quoted.ts
 
@@ -191,15 +197,16 @@ export function placeQuotes(words: string, o: { readonly posts: readonly Quotabl
 
 - **The marker.** `[quote #12]passage[/quote]` names the post with `seq` 12. `[quote=12]`, `[quote=#12]`, `[quote post #12]` and `[QUOTE #12]` read the same. Any other opener (`[quote]`, `[quote=Spritey]`, one with an Act's id) names no number.
 - **What is written.** `[quote=<act>]<words>[/quote]` on a line of its own: a blank line before it where words come before, and the words after it on the next line. Words with no marker come back as they were, trimmed, with no trims.
-- **The words.** Where the passage differs from the post in capitals, punctuation or spacing alone, the post's own words are written. A match begins and ends at a word's edge: `cat` is not found in `concatenate`. The words written hold against `quoteSource(parse(own))` (`holds`, `quotePieces`, `quoteNorm`), so the board draws them as real.
+- **The words.** Where the passage differs from the post in capitals, punctuation or spacing alone, the post's own words are written. A match begins and ends at a word's edge: `cat` is not found in `concatenate`. A passage with no letter or digit in it is matched as `quoteNorm` leaves it. The words written hold against `quoteSource(parse(own))` (`holds`, `quotePieces`, `quoteNorm`), so the board draws them as real.
 - **Both places.** The passage must be in `own` and in `body`. Words a card covers, and the words a card wrote over them, are not found.
 - **Not found.** The marker and its passage go, and the words around it stay, with the trim `quoteFound`.
 - **The wrong number.** Where the named post does not hold the passage, or no post is named, and exactly one of `posts` holds it, that one is quoted. Where none or several do, it is not found.
 - **Too long.** A passage past 280 characters is cut at a word to 280 or fewer and followed by `…`, with the trim `quoteLength(280)`.
 - **Too many.** The sixth quote found and those after it go, their answers staying, with the trim `quotes(5)`.
-- **The length.** `wordsMost` bounds `said`, never the quotes. Past it the words are cut at a sentence as `cutAtSentence` cuts, and every quote after the cut goes, one with no words left under it among them. The trim is `maxLength(<wordsMost>)`.
-- **The board's limit.** `body` is never past `postMaxLength`: the last quote goes, then the one before, until it fits.
+- **The length.** `wordsMost` bounds `said`, never the quotes. Past it the words are cut at a sentence as `cutAtSentence` cuts, and every quote after the cut goes, one with no words left under it among them. The trim is `maxLength(<wordsMost>)`. Its `before` and `after` are the lengths of `said`.
+- **The board's limit.** `body` is never past `postMaxLength`: the last quote goes, then the one before, until it fits, with the trim `maxLength(<postMaxLength>)`.
 - **A broken marker.** An opener with no closer goes and the words after it stay. A closer with no opener goes. An opener inside a passage goes and is no part of it.
+- **What is left.** Where a marker or a quote is taken out, no more than one blank line stands in its place.
 - **No posts.** With `posts` empty no quote is written.
 - A quote may end the post where nothing was cut.
 - Words that would read as a tag are written so that they show as typed.
@@ -234,7 +241,7 @@ The numbers come from `QUOTE_WORDS_MOST` and `QUOTES_MOST`.
 
 **No quote.** `without_unquotable(body text) returns text` takes out each `[quote=<act>]…[/quote]` of a post with a live No quote, and the line break after it. `write_staff_act` asks it about a post's body before it reads the quotes. It is needed at the write because the card may land while the model answers.
 
-Boundary: engine/system/chatter.ts, engine/system/quotes.ts, supabase/migrations/0750_staff_quotes_kept.sql, supabase/tests/setup/fixtures.sql, instances/divided-world/index.ts
+Boundary: engine/system/chatter.ts, engine/system/quotes.ts, supabase/migrations/0750_staff_quotes_kept.sql, supabase/tests/setup/fixtures.sql, instances/divided-world/index.ts, instances/divided-world/system/personas/beef-coach.ts
 
 Spec:
 
@@ -242,8 +249,8 @@ Spec:
 - `repairChatter({words}, {…, quotable})` for a reply answers `answer.words` as `placeQuotes` makes its `body`, bound to the persona's `wordsMost`, with its trims in `trims`.
 - With `askedTitle`, or with no `quotable`, `answer.words` holds no `[quote`, whatever was written.
 - Words that are only a quote answer `ok: false`, path `words`, predicate `nonEmpty`.
-- Each of the five personas' `selfPrompt` in `instances/divided-world` holds its own line above.
-- `write_staff_act`, for a post whose body quotes two posts of which one has a live No quote, writes the post with the other quote and the words, and the first quote gone. Where every quote goes, the words alone are written. A body with no such quote is written as given.
+- Each of the five personas' `selfPrompt` holds its own line above. BEEF COACH is not in the roster yet, so its file is read.
+- `write_staff_act`, for a post whose body quotes two posts of which one has a live No quote, writes the post with the other quote and the words, and the first quote gone. Where every quote goes, the words alone are written. A body with no such quote is written as given. The post keeps its target.
 
 Acceptance: `engine/system/chatter-quotes.acceptance.test.ts`, `supabase/tests/0750-staff-quotes-kept.acceptance.sql`, `instances/divided-world/quote-habits.acceptance.test.ts`, and by eye: the rehearsal's replies by each persona, for whether each quotes as its line says, a reply to the group quotes nobody, and ONTOPIC 5.0 still reviews the whole post
 
