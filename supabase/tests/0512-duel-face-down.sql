@@ -492,8 +492,8 @@ end $$;
 do $$
 declare calls integer;
 begin
-  select count(*) into calls from regexp_matches(pg_get_functiondef('spring_facts(face_down, text, uuid, text)'::regprocedure), '(ward_refusal|wards_against)\s*\(', 'g');
-  perform pg_temp.expect(calls = 1 and pg_get_functiondef('spring_facts(face_down, text, uuid, text)'::regprocedure) like '%ward_refusal(''post'', by_act, k)%', format('spring_facts asks after Wards %s times', calls));
+  select count(*) into calls from regexp_matches(pg_get_functiondef('spring_facts(face_down, text, uuid, text, jsonb)'::regprocedure), '(ward_refusal|wards_against)\s*\(', 'g');
+  perform pg_temp.expect(calls = 1 and pg_get_functiondef('spring_facts(face_down, text, uuid, text, jsonb)'::regprocedure) like '%ward_refusal(''post'', by_act, k)%', format('spring_facts asks after Wards %s times', calls));
 end $$;
 
 -- ---- What the sprung card holds, under two accounts and under one ----
@@ -569,7 +569,7 @@ begin
   a := pg_temp.fresh('Dv Staff A');
   back := pg_temp.back(a);
   sides := pg_temp.sides();
-  made := write_staff_act('dv-modbot', 'post', (select thread from acts where id = back), pg_temp.post_of(back), '{"body": "A staff quote."}');
+  made := write_staff_act('dv-modbot', 'post', (select thread from acts where id = back), pg_temp.post_of(back), (select jsonb_build_object('body', format('[quote=%s]%s[/quote] A staff quote.', x.id, x.payload ->> 'body')) from acts x where x.id = pg_temp.post_of(back)));
   perform pg_temp.expect(not made ? 'sprung' and not pg_temp.sprang(back) and pg_temp.sides() = sides, 'a staff quote sprang a duel back');
 
   a := pg_temp.fresh('Dv Ret A'); b := pg_temp.fresh('Dv Ret B');

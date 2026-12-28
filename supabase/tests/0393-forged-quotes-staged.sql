@@ -68,12 +68,12 @@ begin
   insert into acts (character, kind, thread, payload) values (ch, 'post', th, jsonb_build_object('body', fails)) returning id into id1;
   if (select a.payload -> 'forged' from acts a where a.id = id1) is distinct from to_jsonb(array[real_post]) then raise exception 'garbage: a malformed setting changed the verdict'; end if;
 
-  -- lock: wrap lock_for_quote so that it records what was staged when post() reached it
-  alter function lock_for_quote(uuid, uuid, uuid) rename to lock_for_quote_real;
-  create function lock_for_quote(a uuid, b uuid, c uuid) returns uuid[] language plpgsql as $f$
+  -- lock: wrap lock_for_quotes so that it records what was staged when post() reached it
+  alter function lock_for_quotes(uuid, uuid, uuid, uuid[]) rename to lock_for_quotes_real;
+  create function lock_for_quotes(a uuid, b uuid, c uuid, d uuid[]) returns uuid[] language plpgsql as $f$
   begin
     perform set_config('kayfabb.test_saw', coalesce(current_setting('kayfabb.forged_verdict', true), '<none>'), true);
-    return lock_for_quote_real(a, b, c);
+    return lock_for_quotes_real(a, b, c, d);
   end $f$;
   perform set_config('kayfabb.forged_verdict', '', true);
   perform tests.become(au);
@@ -81,7 +81,7 @@ begin
   p := post(th, ch, fails);
   perform tests.unbecome();
   saw := current_setting('kayfabb.test_saw', true);
-  if saw is null or saw = '<none>' or saw = '' then raise exception 'lock: post() reached lock_for_quote with no verdict staged: %', saw; end if;
+  if saw is null or saw = '<none>' or saw = '' then raise exception 'lock: post() reached lock_for_quotes with no verdict staged: %', saw; end if;
   if split_part(saw, '|', 2) is distinct from md5(fails) or split_part(saw, '|', 4) is distinct from real_post::text then raise exception 'lock: the staged verdict is not this body''s: %', saw; end if;
   if pg_temp.searches() <> before_calls + 1 then raise exception 'lock: post() searched % times, not once', pg_temp.searches() - before_calls; end if;
   if (select a.payload -> 'forged' from acts a where a.id = (p ->> 'id')::uuid) is distinct from to_jsonb(array[real_post]) then raise exception 'lock: the forged quote was not written forged by post()'; end if;

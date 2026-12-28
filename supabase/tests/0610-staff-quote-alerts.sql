@@ -132,12 +132,13 @@ begin
   paid := pay_owed_line(pg_temp.lapse(th, req), 'No.');
   perform pg_temp.expect(paid ->> 'how' = 'voiced' and pg_temp.told((paid ->> 'act')::uuid) = '', 'a staff author: ' || paid::text || pg_temp.told((paid ->> 'act')::uuid));
 
-  -- A quote that No quote turned into a plain reply quotes nobody.
+  -- A line No quote left with no quote keeps its target (0698), so its author is told of the reply, as of any staff reply (0691).
   insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, gimmick) values ('sqnq', 'Sq No Quote', 'salty', 'uncommon', 'use', '{post}', interval '7 days', '{"kind": "noQuote"}');
   req := tests.post(ann, th, 'Unquotable.');
   perform tests.act(bob, 'card', th, jsonb_build_object('card', 'sqnq', 'message', '', 'config', '{}'::jsonb, 'layer', 1, 'ends', now() + interval '2 days'), req);
   paid := pay_owed_line(pg_temp.lapse(th, req), 'No.');
-  perform pg_temp.expect((select a.target_act_id is null from acts a where a.id = (paid ->> 'act')::uuid) and pg_temp.told((paid ->> 'act')::uuid) = '', 'a No-quoted lapse: ' || paid::text || pg_temp.told((paid ->> 'act')::uuid));
+  perform pg_temp.expect((select a.target_act_id = req and a.payload ->> 'body' = 'No.' from acts a where a.id = (paid ->> 'act')::uuid) and pg_temp.told((paid ->> 'act')::uuid) = 'quote sq-ann@test.invalid:Sq Ann'
+    and (select x.sub from alerts x where x.act = (paid ->> 'act')::uuid) = 'reply', 'a No-quoted lapse: ' || paid::text || pg_temp.told((paid ->> 'act')::uuid));
 
   -- Given up: the account that gave it up until it moves, then the one it moved to.
   req := tests.post(bob, th, 'Before I go?');

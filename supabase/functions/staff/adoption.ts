@@ -6,7 +6,7 @@
  * First, whether The System is on or off, stale files are refunded (`refund_stale_files`): a file nothing has ruled on hands its letters' prices back. With The System off each due file is then closed `off`. With it
  * on, each is ruled on while the day's calls are under `pound.rulingsPerDay`: the letters are read, then the character's public record and the names a line may not repeat (both before the call, so a read that fails
  * costs nothing), one light-tier call is made in the judge's voice and ledgered with `staff` set, it is recorded against the file's Act (duty `adoption`), and `close_file` takes the choice and the line. A file with
- * no letter to read, a dropped or rejected answer, and a call the provider refused or that failed for any reason but an outage each close it `failed`. The judge is the agency in its own prompt, or the season's Boss in its persona's words with the office's premise around them.
+ * no letter to read, a dropped or rejected answer, and a call the provider refused or that failed for any reason but an outage each close it `failed`. The judge is the agency in its own prompt with the instance's never-amplify list after it, or the season's Boss in its persona's words with the office's premise around them.
  *
  * An outage is the model layer's `TransportFailure` (the provider could not be reached, timed out or was overloaded: a 5xx or a 429, once the layer's own retries are spent) or its `AnswerLost` (an answer that broke off
  * partway, which may be billed and so is not retried there), and nothing else (issue #2592). It closes nothing:
@@ -27,7 +27,7 @@ import type { Instance } from '../../../engine/rules/types.ts';
 import { adoptionPrompt, repairAdoption, type AdoptionInput } from '../../../engine/system/adoption.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import type { Models } from '../../../engine/system/model.ts';
-import { personaPrompt } from '../../../engine/system/prompt.ts';
+import { neverAmplify, personaPrompt } from '../../../engine/system/prompt.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import { AnswerLost, AnswerRejected, NotSent, OUT_OF_TIME } from '../_shared/models/index.ts';
 import { ProviderRefusal, TransportFailure } from '../_shared/models/transport.ts';
@@ -85,9 +85,9 @@ async function refundStale(db: Db): Promise<number> {
   return refunded;
 }
 
-/** The judge's self-prompt: the agency's alone, since it holds no office, or a roster persona's with the Boss's premise. Null for a key that is neither. */
+/** The judge's self-prompt: the agency's words and the never-amplify list, with no premise since it holds no office, or a roster persona's prompt as the Boss, which ends with that list already. Null for a key that is neither. */
 function judgeSelfPrompt(system: Instance['system'], judge: string | null): string | null {
-  if (system.agency && system.agency.key === judge) return system.agency.selfPrompt;
+  if (system.agency && system.agency.key === judge) return [system.agency.selfPrompt, ...neverAmplify(system.realWorld)].join('\n\n');
   const persona = system.roster.find((p) => p.key === judge);
   return persona ? personaPrompt(system, persona, 'boss') : null;
 }
