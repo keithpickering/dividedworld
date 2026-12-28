@@ -128,7 +128,7 @@ PR: 3
 
 *Added 2026-12-28, in PR 2's build:* this migration also drops `staff_quote_alert(uuid)` (0691 kept it, Task 2), and `supabase/tests/0691-quoted-told.sql` stops calling it.
 
-*Added 2026-12-28, in this task's build:* four things differ from the lines above.
+*Added 2026-12-28, in this task's build:* five things differ from the lines above.
 
 - **The locks come before `lock_board_start`.** That key is tried and never waited for, but `lock_board_closing`, which `system_tick` calls to land a move that closes a board, waits for everyone who holds it. A start that held the key while it waited for a row the tick
   holds (the count row of a persona that set a back, say) would deadlock with the tick, and a player's thread could be lost. With the locks first, a start holds the key only once its waits are over. One refused then has written and sprung nothing.
@@ -138,6 +138,8 @@ PR: 3
   both are out, a reader sees the other springs on the next load.
 - **The body is walked once for the write.** Each back reads its quote's words out of the quoting body, and a walk for each made a post that quotes many backed posts cost their number times its own length: 13.5 s for 300. The walk is now made once and handed to each back: `bbcode_walk` answers
   every quoted Act's excerpt when asked (`every_quoted`, `excerpts`), and `spring_traps` and `spring_facts` take the walk as an optional last argument. 300 now takes 2.7 s, most of it `phrase_probe`, which still folds the body once for each back.
+- **A veil that one spring lands holds for the springs after it.** A quoted Whodunnit? veils the quoting post, and a later spring of the write could then name its author. On a veiled post a spring now leaves out `for`, and a character card, a duel and the author's own back stay
+  set. For the other order, `land_refusal` (0359) refuses a veil on a post that its author's own back has sprung on. An author who springs their own Whodunnit? alone is still named, as on main today (#2769).
 - **A forged quote in a staff post is judged at the clock's time**, not the transaction's, since a staff Act is dated by the clock: at the transaction's, a post written after the tick began read as forged, and sprang nothing.
 
 The builder's own tests also cover: two posts that quote the same two trapped posts in opposite orders, at once, with no deadlock; a quote racing a take-back of one of three backs; and a post of several hundred quotes with no back, held to a budget.

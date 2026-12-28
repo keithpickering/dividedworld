@@ -150,6 +150,79 @@ begin
   perform pg_temp.expect((select count(*) from duel_sides where "character" = b) = 1, 'the duel was not fought');
 end $$;
 
+-- ---- A quoting post a Whodunnit? has landed on: no later spring of the write ties it to its author ----
+-- The answer and every Act that leads to `q` (itself, what targets it, what names it by `by`, its springs' cards and backs), as another signed-in player reads them, that holds the quoter's id or name anywhere.
+create function pg_temp.ties(q uuid, quoter uuid, reader uuid) returns text language plpgsql as $$
+declare got text; named text;
+begin
+  select name into named from characters where id = quoter;
+  perform tests.become(pg_temp.owner_of(reader));
+  with springs as (select id, payload ->> 'set' as back from acts_public where kind = 'spring' and payload ->> 'by' = q::text)
+  select string_agg(x.kind || coalesce(' ' || (x.payload ->> 'card'), ''), ', ' order by x.kind, x.payload ->> 'card') into got from acts_public x
+  where (x.id = q or x.target_act_id = q or x.payload ->> 'by' = q::text or x.payload ->> 'spring' in (select id::text from springs) or x.id::text in (select back from springs)
+      or x.target_act_id in (select id from springs))
+    and (position(quoter::text in x::text) > 0 or position(named in x::text) > 0);
+  perform tests.unbecome();
+  return got;
+end $$;
+do $$
+declare
+  t uuid := tests.thread('Qo masked'); other uuid := pg_temp.mk('Qo Mo'); i integer; b uuid; later uuid; a uuid[]; p uuid[]; s uuid[]; k text; x uuid; got jsonb; q uuid; words text; answer text; tied text;
+  cards text[];
+begin
+  -- 1: the veil first; 2: the veil last.
+  for i in 1..2 loop
+    b := pg_temp.mk('Qo Masked Quoter ' || i); a := '{}'; p := '{}'; s := '{}'; words := '';
+    cards := case i when 1 then array['qoveil', 'qob', 'qoch', 'qodu', 'qoa'] else array['qob', 'qoch', 'qodu', 'qoa', 'qoveil'] end;
+    foreach k in array cards loop
+      a := a || pg_temp.mk(format('Qo M%s %s', i, k)); x := tests.post(a[cardinality(a)], t, format('Masked %s %s.', i, k)); p := p || x;
+      if k = 'qob' then
+        insert into card_ledger (account, card, kind, price) values (pg_temp.owner_of(a[cardinality(a)]), k, 'bought', 0);
+        s := s || (set_card(pg_temp.owner_of(a[cardinality(a)]), k, a[cardinality(a)], x, '{}', 0, null, null, null, array[b], false) ->> 'id')::uuid;
+      else s := s || pg_temp.back(a[cardinality(a)], x, k);
+      end if;
+      words := words || pg_temp.q(x);
+    end loop;
+    got := pg_temp.reply(b, t, words);
+    q := (got ->> 'id')::uuid;
+    answer := concat(got -> 'sprung', got -> 'sprungMore');
+    if i = 1 then
+      perform pg_temp.expect(author_veiled(q), 'the veil did not land first');
+      tied := pg_temp.ties(q, b, other);
+      perform pg_temp.expect(tied is null, 'veil first: these name the veiled post''s author: ' || tied);
+      perform pg_temp.expect(position(b::text in answer) = 0 and position('Qo Masked Quoter' in answer) = 0, 'veil first: the write''s answer names the veiled post''s author');
+      perform pg_temp.expect(pg_temp.landed(q) = 'qoa qob qoveil' and not pg_temp.sprung(s[3]) and not pg_temp.sprung(s[4]), 'veil first: the post cards did not all land, or a character card or a duel did not stay set: ' || pg_temp.landed(q));
+      -- The character and duel backs spring on a later quote by a post with no veil.
+      later := (pg_temp.reply(b, t, pg_temp.q(p[3]) || pg_temp.q(p[4])) ->> 'id')::uuid;
+      perform pg_temp.expect(pg_temp.sprung(s[3]) and pg_temp.sprung(s[4]) and pg_temp.landed(later) = 'qoch qodu', 'a character card and a duel kept back did not spring on a later quote: ' || pg_temp.landed(later));
+    else
+      perform pg_temp.expect(not author_veiled(q) and not pg_temp.sprung(s[5]), 'the veil landed after springs that name the author');
+      perform pg_temp.expect(pg_temp.landed(q) = 'qoa qob qoch qodu', 'veil last: the others did not all land: ' || pg_temp.landed(q));
+      perform pg_temp.expect(got -> 'sprung' -> 'payload' ->> 'for' = b::text, 'an Only these spring on a post with no veil does not say who');
+    end if;
+  end loop;
+end $$;
+
+-- The quoter's own back, quoted after the veil: its card would lie on the veiled post beside a spring under the quoter's name, so it stays set, and springs on a later quote.
+do $$
+declare t uuid := tests.thread('Qo own back'); other uuid := pg_temp.mk('Qo Own Reader'); b uuid := pg_temp.mk('Qo Own Quoter'); a uuid := pg_temp.mk('Qo Own Veiler'); p uuid; mine uuid; s uuid; v uuid; q uuid; tied text;
+begin
+  p := tests.post(a, t, 'Veil here.'); mine := tests.post(b, t, 'My own trap.');
+  perform pg_temp.back(a, p, 'qoveil'); s := pg_temp.back(b, mine, 'qoa');
+  q := (pg_temp.reply(b, t, pg_temp.q(p) || pg_temp.q(mine)) ->> 'id')::uuid;
+  perform pg_temp.expect(author_veiled(q), 'the veil did not land before the quoter''s own back');
+  tied := pg_temp.ties(q, b, other);
+  perform pg_temp.expect(tied is null and not pg_temp.sprung(s), 'the quoter''s own back sprang on their veiled post: ' || coalesce(tied, 'none'));
+  q := (pg_temp.reply(b, t, pg_temp.q(mine)) ->> 'id')::uuid;
+  perform pg_temp.expect(pg_temp.sprung(s) and pg_temp.landed(q) = 'qoa', 'the quoter''s own back did not spring on a later quote');
+  perform pg_temp.expect(land_refusal((select k from card_kinds k where k.key = 'qoveil'), q, '{}') = 'a card that sprang on this post names its author, so the author is on the record', 'a veil may be cast where the author''s own back sprang');
+  -- The own back first: the veil, quoted after it, does not land.
+  p := tests.post(a, t, 'Veil after.'); mine := tests.post(b, t, 'My other trap.');
+  v := pg_temp.back(a, p, 'qoveil'); perform pg_temp.back(b, mine, 'qoa');
+  q := (pg_temp.reply(b, t, pg_temp.q(mine) || pg_temp.q(p)) ->> 'id')::uuid;
+  perform pg_temp.expect(pg_temp.landed(q) = 'qoa' and not pg_temp.sprung(v) and not author_veiled(q), 'a veil landed after the quoter''s own back');
+end $$;
+
 -- ---- The post's room runs out part way through ----
 update settings set value = '2' where key = 'postEffects';
 do $$
