@@ -10,7 +10,7 @@
  *   3. every relation it depends on, and every `public` function, is one a screen may read (ALLOWED_READS, ALLOWED_RPCS and SCREEN_HELPERS in
  *      tools/check-web-reads.mjs, the list the web app's own reads answer to), and every such function is itself stable or
  *      immutable, so a screen function never reaches a write (`here`, `mark_read`);
- *   4. `authenticated` can execute it and `anon` cannot.
+ *   4. `authenticated` can execute it and `anon` cannot. A screen function a plan has built and not yet granted is named in UNGRANTED: no one can execute it, and its entry is a fault once a grant lands.
  * `screenFaults` is that detection, and each poison below is a screen function broken in exactly one of those ways, created in a
  * transaction that is rolled back: the guard is trusted because it has been seen to answer a fault for each. With no screen
  * function yet the real check passes; later tasks add functions it then holds. Run by tools/test-sql.mjs, like its neighbors.
@@ -23,6 +23,9 @@ import { DEFINER_SCREENS, lit, screenPredicate, SEARCH_READS, type Query } from 
 import { ALLOWED_READS, ALLOWED_RPCS, SCREEN_HELPERS } from '../../../tools/check-web-reads.mjs';
 
 export type { Query };
+
+/** Screen functions built ahead of their grant: 0690's paged read of the log, which Task 3 of docs/plans/2026-12-27-log-page-reads-plan.md grants. That task's change deletes the entry. */
+const UNGRANTED = ['log_page(timestamp with time zone,integer)'];
 
 /** One line per fault, `function: predicate`, over every screen function visible to the session `db` runs in. */
 export async function screenFaults(db: Query): Promise<string[]> {
@@ -49,7 +52,9 @@ export async function screenFaults(db: Query): Promise<string[]> {
       union all select s.proname, 'it depends on function ' || f.proname || ', which is volatile and may write'
         from deps d join screens s on s.oid = d.screen join pg_proc f on d.kind = 'pg_proc' and f.oid = d.refobjid
         where f.pronamespace = 'public'::regnamespace and f.oid <> s.oid and f.provolatile = 'v'
-      union all select proname, 'authenticated cannot execute it' from screens where not has_function_privilege('authenticated', oid, 'execute')
+      union all select proname, 'authenticated cannot execute it' from screens where not has_function_privilege('authenticated', oid, 'execute') and oid::regprocedure::text <> all (${lit(UNGRANTED)})
+      union all select proname, 'it is granted, and still listed in UNGRANTED' from screens where has_function_privilege('authenticated', oid, 'execute') and oid::regprocedure::text = any (${lit(UNGRANTED)})
+      union all select u, 'it is listed in UNGRANTED and is no screen function' from unnest(${lit(UNGRANTED)}) u where not exists (select 1 from screens where oid::regprocedure::text = u)
       union all select proname, 'anon can execute it' from screens where has_function_privilege('anon', oid, 'execute')
     )
     select proname || ': ' || why from faults order by 1;`);
@@ -75,6 +80,10 @@ const poisons: { name: string; create: string; why: RegExp }[] = [
       grant execute on function public.poison_page() to authenticated; revoke execute on function public.poison_page() from public, anon;` },
   { name: 'is not granted to a player', why: /pound_page: authenticated cannot execute it/,
     create: `revoke execute on function public.pound_page(timestamptz, uuid) from authenticated;` },
+  { name: 'is granted while it is listed as ungranted', why: /log_page: it is granted, and still listed in UNGRANTED/,
+    create: `grant execute on function public.log_page(timestamptz, integer) to authenticated;` },
+  { name: 'is listed as ungranted and gone', why: /log_page\(timestamp with time zone,integer\): it is listed in UNGRANTED and is no screen function/,
+    create: `drop function public.log_page(timestamptz, integer);` },
   { name: 'is granted to anon', why: /poison_page: anon can execute it/,
     create: `create function public.poison_page() returns jsonb language sql stable begin atomic select to_jsonb(1); end;
       grant execute on function public.poison_page() to authenticated, anon;` },
