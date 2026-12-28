@@ -134,6 +134,8 @@ test('click is a double tick: the second, lower, 25 ms after the first', () => {
 });
 
 test('drop is one knock, clearly lower and duller than the click', () => {
+  const starts = onsets(samples('drop'), 0.01, 0.5, 0.3);
+  assert.equal(starts.length, 1, `onsets at ${starts.join(', ')}`);
   assert.ok(centroid(samples('drop')) < 0.4 * centroid(samples('click')), `drop ${centroid(samples('drop'))} Hz, click ${centroid(samples('click'))} Hz`);
   assert.ok(loudestHz(samples('drop')) < 300);
 });
