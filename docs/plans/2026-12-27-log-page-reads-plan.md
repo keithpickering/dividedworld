@@ -213,6 +213,13 @@ interface LogDoc { /* as today, and: */ readonly settled?: LogPage }
 
 **The grant.** `authenticated` can call `log_page(null, 200)` and `anon` is refused it (42501).
 
+**Note, 2026-12-28 (a gap this plan left, settled in PR 3 on the coordinating session's word, #2752).** `log_keys` as Task 2 made it
+answered a wallet row's, a card row's and a granted gear's own id as `ref`. Each is a counter the whole instance shares, so two of a
+player's own would count the rows written between them. 0695 makes `log_keys` again before the grant, with a null `ref` for those three:
+`log_page` asks only whether such a key is there, or how many. The rest of what the three functions answer was read for the same fault. One
+stays: a granted gear's `id` in `log_page`'s cosmetics rows, which `cosmetic_log_rows` and today's `log_page` already answer. It and a
+check for the kind wait with #2752's other two boxes.
+
 **`newestLines(read, limit)`**, where `read` holds every row at or before a cursor, follows Task 2's page rule, with a settlement's ledger rows one line, and shares and crowd rows none.
 
 - With `limit` lines or fewer it keeps every row and `before` is null. With more, it keeps the rows newer than the `(limit + 1)`th newest line's time, and `before` is that time.
@@ -245,6 +252,12 @@ Where `newestSettlement` is set and no settlement is read, a tab with no lines s
 
 **The summary.** Where the first page's `before` is at or after `newestSettlement.endsAt`, `loadLog` calls `logPage` once more with `from`, and its document has that page as `settled`. Otherwise it makes no second call and has no `settled`.
 `SettlementScreen` draws the newest settlement of `settled` where the document has one, else the page's. `LogScreen` draws the page.
+
+**Note, 2026-12-28 (found by PR 3's final review, #2767; the coordinating session asked for it in PR 3).** `from` is when the settlement's
+pay was written. A settlement applied late can have over a page of the player's lines between its end and its pay, so the page from `from`
+stops short of it too, and the summary said "Nothing has settled for you yet." Only there, `loadLog` makes a third call, `logPage` with
+`newestSettlement.endsAt`, and `settled` is the two pages joined: the settlement's lines from the third, its pay from the second. A failed
+second or third read fails the load, so the player reads "This screen didn't load" with Try again, never the wrong words.
 
 **The fake.** `logPage(before)` answers `newestSettlement` by Task 2's rule, and pages by `newestLines`.
 

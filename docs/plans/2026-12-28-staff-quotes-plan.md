@@ -166,7 +166,7 @@ Acceptance: `supabase/tests/0698-quotes-spring.acceptance.sql`
 Model: sonnet
 PR: 4, after 2
 
-**Files:** `supabase/migrations/0740_quotes_wait.sql`; `supabase/tests/0740-quotes-wait.sql`; `supabase/tests/0415-chattier-staff.sql`, `0419-chattier-second-follow-ups.sql`, `0420-hot-posts.sql`; `supabase/tests/fixtures/digest-busy-week.sql` and `tools/measure-digest.mjs` where they write `pool_answered`;
+**Files:** `supabase/migrations/0694_quotes_wait.sql`; `supabase/tests/0694-quotes-wait.sql`; `supabase/tests/0415-chattier-staff.sql`, `0419-chattier-second-follow-ups.sql`, `0420-hot-posts.sql`; `supabase/tests/fixtures/digest-busy-week.sql` and `tools/measure-digest.mjs` where they write `pool_answered`;
 `engine/ui/data/fake.ts` (the waiting replies the presence box reads).
 
 - `pool_waiting_rows`, `pool_waiting_in_thread` and `pool_waiting_in_board` (0420) find the replies to a persona's post through `post_quotes (quoted, act)` in place of `target_act_id`. The cap of 200 stays inside, after every filter. The persona's post and the reply are in one thread, which the write already asks, and a row that a turn could never answer is no longer listed.
@@ -174,9 +174,23 @@ PR: 4, after 2
 - A given-up attempt counts for the persona whose attempt it was: `pool_attempts.staff`.
 - `write_staff_turn` refuses a reply this persona answered already.
 
+*Added 2026-12-28, in the build (the coordinating session's rulings on two gaps):*
+
+- `post_quotes` gains `at`, the quoting Act's own `created_at`, and the index `(quoted, at, act)`. Without the time, each read fetched every quote a persona's post ever had to see its date, where the read by target it
+  replaces stopped at the wait's 48 hours. A trigger sets it from the Act on every insert, so every writer goes on naming `(act, n, quoted)`.
+- `pool_answered.staff` is set by a trigger from the row's own turn. A `write_staff_turn` already running as the migration commits names no staff, and its paid answer would be lost without one.
+- The three waiting reads answer a row for each of the persona's posts a reply quotes, so that the presence box can stop at the first; `pool_waiting` lists a reply once, and `write_staff_turn` and `record_turn_attempt` count replies.
+- `rule_request` (0424) refused any request with no target. A post that quotes the Boss or a Mod only in its words now waits on them, so their turn would have posted and its ruling been refused: a player told yes in
+  words, and nothing done. It now also takes a post with no target that quotes a post of the staff member who rules, in the same thread. Every request it took before it still takes.
+- Two staff may each rule on one post that quotes both. `rule_request` always allowed it, but nothing in play reached it before this task, since a reply waited on one of them. Each ruling is a row of its own. A move already
+  made for the request, by either of them or by a meeting, is granted once: a second grant of the same move names it, and queues, spends and posts nothing. It is the same move when it is of the same kind and about the same thing
+  (the thread, the rule and its board, the member and the group and its board, the board, or a new board's name); the first stands whatever length, band or destination the second named. Before, a meeting wrote the second grant as a refusal and the Boss told the player no. Another move of the Boss's, or one that ended, was held or was refused as it landed, is still
+  refused, and another Mod's other move is made and paid for as its own. A copy no meeting rules on still lapses in the log, and
+  the player who was given the move is not told that it lapsed (#2765). This changes `rule_request`, `requests_ruled` and `system_tick`, and adds `move_about` and `request_granted`.
+
 The builder's own tests also cover the plan of the waiting read on an instance with many quotes of one persona's post, and a turn of each of two personas for one reply at once.
 
-Boundary: supabase/migrations/0740_quotes_wait.sql, supabase/tests/setup/fixtures.sql
+Boundary: supabase/migrations/0694_quotes_wait.sql, supabase/tests/setup/fixtures.sql
 
 Spec: `pool_waiting(staff_keys text[], since timestamptz)` answers an entry for each persona and thread, `{staff, thread, heat, replies: [{act, author, at}]}`.
 
@@ -188,7 +202,7 @@ Spec: `pool_waiting(staff_keys text[], since timestamptz)` answers an entry for 
 - A quote inside a quote, and a forged quote, wait on nobody. A post in another thread than the one it quotes waits on nobody.
 - A staff character's post waits on nobody.
 
-Acceptance: `supabase/tests/0740-quotes-wait.acceptance.sql`
+Acceptance: `supabase/tests/0694-quotes-wait.acceptance.sql`
 
 ## Task 5. The marker becomes a quote
 

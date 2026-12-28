@@ -16,16 +16,18 @@
  * `Log`, read as the route's loader reads it, in the glass's page shell.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useKayfa } from '../context.tsx';
+import type { KayfaApi, LogPage } from '../data/api.ts';
 import { Page } from '../glass/Page.tsx';
 import { loadLog, type LogDoc } from '../glass-docs.ts';
 import { usePlayer } from '../player.tsx';
 import { isSignedOutDoc } from '../screen-docs.ts';
 import { Log } from './Log.tsx';
+import { SettlementScreen } from './Settlement.tsx';
 import type { LogData } from './lines.ts';
 import { useLog } from './useLog.ts';
-import { storyWork } from '../story-moves.ts';
+import { storyWait, storyWork } from '../story-moves.ts';
 
 /** The boards' count down to the settlement: 7 h 42 min, from when the story is drawn. */
 const SETTLEMENT_IN = (7 * 60 + 42) * 60_000;
@@ -75,7 +77,7 @@ function LogEmptyView({ doc }: { readonly doc: LogDoc }) {
   const bare: LogData = {
     ...data,
     log: { settlements: [], wallet: [], cards: [], packs: [], playsOnMine: [], writes: [], saves: [], setEnds: [], caught: [], ended: [], infractions: [], bans: [], groupMoves: [], reports: [], appeals: [], cosmetics: [], falls: [], before: null },
-    estimate: null, turns: [], nextSettlement: new Date(Date.now() + SETTLEMENT_IN).toISOString(),
+    estimate: null, turns: [], newestSettlement: null, nextSettlement: new Date(Date.now() + SETTLEMENT_IN).toISOString(),
   };
   const hooligan = bare.mine.find((c) => c.name === 'Mrs. Hooligan')?.id ?? null;
   return <Log data={bare} tab={tab !== undefined ? tab : hooligan} onTab={setTab} open={new Set()} onToggle={() => {}} />;
@@ -108,9 +110,74 @@ function LogPollsView({ doc }: { readonly doc: LogDoc }) {
       ],
       pollCloses: [{ act: 'k1', poll: 'p1', character: a.id, at: minutes(1), question: 'Best kart part?', place }],
     },
-    estimate: null, turns: [], nextSettlement: null,
+    estimate: null, turns: [], newestSettlement: null, nextSettlement: null,
   };
   return <Log data={shown} tab={tab !== undefined ? tab : null} onTab={setTab} open={new Set()} onToggle={() => {}} />;
+}
+
+/** How long each older read takes in the filling story: slow enough for a person to watch the lines arrive. */
+const READ_TAKES = 1500;
+
+/** No lines at all, for a story's own pages to be made from. */
+const NO_LINES: LogPage['log'] = { settlements: [], wallet: [], cards: [], packs: [], playsOnMine: [], writes: [], saves: [], setEnds: [], caught: [], ended: [], infractions: [], bans: [], groupMoves: [], reports: [], appeals: [], cosmetics: [], falls: [], before: null };
+
+/** `n` polls an admin closed, one character's own lines, the newest `from` minutes before noon. */
+const closedPolls = (character: string, n: number, from: number): NonNullable<LogPage['log']['pollCloses']> => Array.from({ length: n }, (_, i) => ({
+  act: `story-close-${from + i}`, poll: `story-poll-${from + i}`, character, at: new Date(Date.parse('2026-10-30T12:00:00.000Z') - (from + i) * 60_000).toISOString(),
+  question: `Best kart part, round ${from + i}?`, place: { kind: 'post' as const, thread: 'story-thread', title: 'Best kart part?', seq: 12 },
+}));
+
+/** A quiet character's tab: the first page holds only another character's lines, and each older one, slowed, four of the quiet one's, so the tab reads on five times. The player's newest settlement is older than all of them. */
+function LogFilling() {
+  const doc = useDoc();
+  const { characters } = usePlayer();
+  const [busy, quiet] = characters;
+  return doc === null || busy === undefined || quiet === undefined ? <div className="kb-log" aria-busy="true" /> : <LogFillingView doc={doc} busy={busy.id} quiet={quiet.id} />;
+}
+
+function LogFillingView({ doc, busy, quiet }: { readonly doc: LogDoc; readonly busy: string; readonly quiet: string }) {
+  const { api } = useKayfa();
+  const { characters } = usePlayer();
+  const [{ first, slow }] = useState(() => {
+    const page = (n: number, log: LogPage['log']): LogPage => ({ ...doc.page, log: { ...log, before: `story-page-${n}` }, newestSettlement: { endsAt: '2026-10-28T08:17:00.000Z', from: '2026-10-28T08:17:00.000Z' } });
+    const logPage: KayfaApi['logPage'] = async (before) => {
+      await storyWait(READ_TAKES);
+      const n = Number(before!.slice('story-page-'.length)) + 1;
+      return page(n, { ...NO_LINES, pollCloses: closedPolls(quiet, 4, n * 100) });
+    };
+    return { first: { page: page(0, { ...NO_LINES, pollCloses: closedPolls(busy, 8, 1) }), estimate: null } satisfies LogDoc, slow: { ...api, logPage } };
+  });
+  const { data, older, olderState } = useLog(slow, first, characters, null);
+  const [tab, setTab] = useState<string | null>(quiet);
+  return <Log data={data} tab={tab} onTab={setTab} open={new Set()} onToggle={() => {}} onOlder={older} older={olderState} of={first} />;
+}
+
+/** The summary after a very busy day: the first page holds only lines newer than the settlement, so the summary draws from the second (`settled`). */
+function BusyDay() {
+  const doc = useDoc();
+  const { characters } = usePlayer();
+  const busy = characters[0];
+  return doc === null || busy === undefined ? <div className="kb-settled" aria-busy="true" /> : <BusyDayView doc={doc} busy={busy.id} />;
+}
+
+function BusyDayView({ doc, busy }: { readonly doc: LogDoc; readonly busy: string }) {
+  const shown = useMemo<LogDoc>(() => {
+    const endsAt = doc.page.log.settlements[0]?.endsAt ?? '2026-10-30T08:17:00.000Z';
+    return {
+      estimate: null,
+      page: { ...doc.page, log: { ...NO_LINES, pollCloses: closedPolls(busy, 8, 1), before: endsAt }, newestSettlement: { endsAt, from: endsAt } },
+      settled: doc.page,
+    };
+  }, [doc, busy]);
+  return <SettlementScreen doc={shown} />;
+}
+
+function LogFillingStory() {
+  return <Page surface="log"><LogFilling /></Page>;
+}
+
+function BusyDayStory() {
+  return <Page surface="log"><BusyDay /></Page>;
 }
 
 function LogPollsStory() {
@@ -152,3 +219,13 @@ export const EmptyPhone: StoryObj<typeof LogEmptyStory> = {
 
 /** The log's poll lines: a ballot cast, changed, withdrawn and secret, and an admin's close of the player's poll, on All. */
 export const Polls: StoryObj<typeof LogPollsStory> = { name: '12 Log, poll lines', render: () => <LogPollsStory /> };
+
+/** A quiet character's tab filling itself in over five slowed reads, then offering Show older lines. */
+export const Filling: StoryObj<typeof LogFillingStory> = { name: '12 Log, a quiet tab filling in', render: () => <LogFillingStory /> };
+/** The same on the Phone board's layout, at 390 by 844. */
+export const FillingPhone: StoryObj<typeof LogFillingStory> = {
+  name: '12 Log, a quiet tab filling in, phone 390 × 844', render: () => <LogFillingStory />,
+  globals: { viewport: { value: 'glassPhone390', isRotated: false } },
+};
+/** The settlement's summary where the first page holds no settlement: it is drawn from the document's second page. */
+export const AfterABusyDay: StoryObj<typeof BusyDayStory> = { name: '12 Log, summary after a very busy day', render: () => <BusyDayStory /> };

@@ -1,7 +1,13 @@
 /**
- * One page of the player's log, cut from what a backend read: `KayfaApi.log`'s paging, shared by the
- * Supabase adapter (web/src/data/supabase.ts) and the in-memory backend (fake.ts), so both cut a page
- * the same way.
+ * One page of the player's log, from what a backend read, shared by the Supabase adapter (web/src/data/supabase.ts) and the
+ * in-memory backend (fake.ts).
+ *
+ * `logPage` pages by lines (docs/plans/2026-12-27-log-page-reads-plan.md, Task 3): a page is the newest `LOG_ROWS` lines of every
+ * source together, which the server cuts itself (`log_page`, 0690), so the adapter only files its rows (`assembleLog`) and the
+ * in-memory backend cuts by the same rule (`newestLines`). A line is one row of a source; a settlement's ledger rows are one line,
+ * shares and crowd rows are none, and a back whose time passed is one though it gives a card row and a set-end row.
+ *
+ * The rest of this header is `KayfaApi.log`'s paging (`cutLog`), which no screen calls and Task 4 of that plan leaves to the tests.
  *
  * A backend reads each source of the log newest first, at or before the cursor, at most `LOG_ROWS`
  * rows: the ledger's lines by their settlement's end, the wallet's events, the card ledger, the packs and the
@@ -32,7 +38,7 @@
  * and even then it is that player's own rows at that instant, never more than their whole history.
  */
 import { lineKey } from '../../rules/settle.ts';
-import type { LetterRow, LogBallot, PoundRow, LogPollClose, LogThreadMoved, CardEnded, CardEvent, CaughtPlay, CrowdPaid, EffectSaved, FaceDownEnd, Log, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogDuel, LogInfraction, LogLine, LogReport, LogSettlement, LogShare, PackEvent, PlayOnMine, ScoredAs, SurfaceLogRow, TradeLogRow, WalletEvent, WrittenOnMine } from './api.ts';
+import type { LetterRow, LogBallot, PoundRow, LogPollClose, LogThreadMoved, CardEnded, CardEvent, CaughtPlay, CrowdPaid, EffectSaved, FaceDownEnd, Log, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogDuel, LogInfraction, LogLine, LogPage, LogReport, LogSettlement, LogShare, PackEvent, PlayOnMine, ScoredAs, SurfaceLogRow, TradeLogRow, WalletEvent, WrittenOnMine } from './api.ts';
 
 /** The most rows a page reads from each source. */
 export const LOG_ROWS = 200;
@@ -110,43 +116,8 @@ export function micros(iso: string): number {
   return Math.floor(Date.parse(iso) / 1000) * 1_000_000 + Number(fraction.slice(0, 6).padEnd(6, '0'));
 }
 
-/** The page: whatever is newer than the oldest time a full source reached, and that time as the next cursor. */
-export function cutLog(read: LogRead, limit: number = LOG_ROWS): Log {
-  const reached = (rows: readonly unknown[], oldest: () => string) => (rows.length >= limit ? [oldest()] : []);
-  const edges = [
-    ...reached(read.ledger, () => read.ledger[read.ledger.length - 1]!.endsAt),
-    ...reached(read.wallet, () => read.wallet[read.wallet.length - 1]!.at),
-    ...reached(read.cards, () => read.cards[read.cards.length - 1]!.at),
-    ...reached(read.packs, () => read.packs[read.packs.length - 1]!.at),
-    ...reached(read.playsOnMine, () => read.playsOnMine[read.playsOnMine.length - 1]!.at),
-    ...reached(read.writes, () => read.writes[read.writes.length - 1]!.at),
-    ...reached(read.draws ?? [], () => read.draws![read.draws!.length - 1]!.at),
-    ...reached(read.wallsDrawn ?? [], () => read.wallsDrawn![read.wallsDrawn!.length - 1]!.at),
-    ...reached(read.ballots ?? [], () => read.ballots![read.ballots!.length - 1]!.at),
-    ...reached(read.pollCloses ?? [], () => read.pollCloses![read.pollCloses!.length - 1]!.at),
-    ...reached(read.moved ?? [], () => read.moved![read.moved!.length - 1]!.at),
-    ...reached(read.saves, () => read.saves[read.saves.length - 1]!.savedAt),
-    ...reached(read.setEnds, () => read.setEnds[read.setEnds.length - 1]!.endedAt),
-    ...reached(read.caught, () => read.caught[read.caught.length - 1]!.at),
-    ...reached(read.scoredAs ?? [], () => read.scoredAs![read.scoredAs!.length - 1]!.endsAt),
-    ...reached(read.ended, () => read.ended[read.ended.length - 1]!.at),
-    ...reached(read.infractions, () => read.infractions[read.infractions.length - 1]!.at),
-    ...reached(read.bans, () => read.bans[read.bans.length - 1]!.at),
-    ...reached(read.duels ?? [], () => read.duels![read.duels!.length - 1]!.endsAt),
-    ...reached(read.falls ?? [], () => read.falls![read.falls!.length - 1]!.at),
-    ...reached(read.groupMoves, () => read.groupMoves[read.groupMoves.length - 1]!.at),
-    ...reached(read.reports, () => read.reports[read.reports.length - 1]!.at),
-    ...reached(read.appeals, () => read.appeals[read.appeals.length - 1]!.at),
-    ...reached(read.cosmetics, () => read.cosmetics[read.cosmetics.length - 1]!.at),
-    ...reached(read.trades ?? [], () => read.trades![read.trades!.length - 1]!.at),
-    ...reached(read.letters ?? [], () => read.letters![read.letters!.length - 1]!.at),
-    ...reached(read.pound ?? [], () => read.pound![read.pound!.length - 1]!.at),
-  ];
-  /* The newest of the times a full source reached, as that source wrote it, so the next read starts exactly there. */
-  const after = edges.length === 0 ? null : edges.reduce((a, b) => (micros(b) > micros(a) ? b : a));
-  const cut = after === null ? null : micros(after);
-  const keep = (iso: string) => cut === null || micros(iso) > cut;
-
+/** Every row `keep` takes of what was read, filed as the screens draw it: the ledger's rows by settlement with their shares. `keepStub` takes the end of a settlement known by a crowd row alone. */
+function file(read: LogRead, keep: (iso: string) => boolean, keepStub: (iso: string) => boolean): Omit<Log, 'before'> {
   const settlements = new Map<number, { readonly row: LedgerRow; readonly lines: Map<string, LogShare[]>; readonly order: LedgerRow[] }>();
   for (const row of read.ledger) {
     if (!keep(row.endsAt)) continue;
@@ -160,11 +131,11 @@ export function cutLog(read: LogRead, limit: number = LOG_ROWS): Log {
     line?.push({ act: share.act, quadrant: share.quadrant, amount: share.amount });
   }
   /* Crowd pay follows the wallet rows kept, as the shares follow the ledger's: the rows of a settlement whose crowd event the page holds. A settlement whose only line of the player's is crowd pay has no ledger row,
-     so it is a settlement here with no lines, where the ledger would have held it (it ended after the page's cut); a settlement the ledger does hold is never replaced. */
+     so it is a settlement here with no lines, where `keepStub` takes its end; a settlement the ledger does hold is never replaced. */
   const crowdKept = new Set(read.wallet.filter((e) => e.kind === 'crowd' && e.settlement !== null && keep(e.at)).map((e) => e.settlement));
   const crowd = (read.crowd ?? []).filter((c) => crowdKept.has(c.settlement));
   for (const c of crowd) {
-    if (!settlements.has(c.settlement) && keep(c.endsAt)) settlements.set(c.settlement, { row: { settlement: c.settlement, startsAt: c.startsAt, endsAt: c.endsAt, sharesKept: true, character: '', reason: '', amount: 0 }, lines: new Map(), order: [] });
+    if (!settlements.has(c.settlement) && keepStub(c.endsAt)) settlements.set(c.settlement, { row: { settlement: c.settlement, startsAt: c.startsAt, endsAt: c.endsAt, sharesKept: true, character: '', reason: '', amount: 0 }, lines: new Map(), order: [] });
   }
   const byShare = (a: LogShare, b: LogShare) => Math.abs(b.amount) - Math.abs(a.amount) || (a.act < b.act ? -1 : a.act > b.act ? 1 : 0) || String(a.quadrant).localeCompare(String(b.quadrant));
   const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -205,8 +176,67 @@ export function cutLog(read: LogRead, limit: number = LOG_ROWS): Log {
     ...(read.trades === undefined ? {} : { trades: read.trades.filter((e) => keep(e.at)) }),
     ...(read.letters === undefined ? {} : { letters: read.letters.filter((e) => keep(e.at)) }),
     ...(read.pound === undefined ? {} : { pound: read.pound.filter((e) => keep(e.at)) }),
-    before: after,
   };
+}
+
+/** The times of each source's rows, in the order read: newest first. The ledger's are its settlements' ends. */
+function sourceTimes(read: LogRead, setEnds: LogRead['setEnds'] = read.setEnds): readonly (readonly string[])[] {
+  const at = (rows: readonly { readonly at: string }[] = []) => rows.map((r) => r.at);
+  return [
+    read.ledger.map((r) => r.endsAt), at(read.wallet), at(read.cards), at(read.packs), at(read.playsOnMine), at(read.writes), at(read.draws), at(read.wallsDrawn),
+    at(read.ballots), at(read.pollCloses), at(read.moved), read.saves.map((r) => r.savedAt), setEnds.map((r) => r.endedAt), at(read.caught),
+    (read.scoredAs ?? []).map((r) => r.endsAt), at(read.ended), at(read.infractions), at(read.bans), (read.duels ?? []).map((r) => r.endsAt), at(read.falls),
+    at(read.groupMoves), at(read.reports), at(read.appeals), at(read.cosmetics), at(read.trades), at(read.letters), at(read.pound),
+  ];
+}
+
+/** The time of every line read, as the server's page rule counts them (`log_page`): a settlement once, and a back whose time passed once. */
+function lineTimes(read: LogRead): string[] {
+  /* A lapsed back's returned card and its set-end row are written at one instant, and each pair there is one line. */
+  const returned = new Map<number, number>();
+  for (const c of read.cards) if (c.kind === 'returned') returned.set(micros(c.at), (returned.get(micros(c.at)) ?? 0) + 1);
+  const alone = read.setEnds.filter((e) => {
+    const n = e.endedBy === 'time' ? returned.get(micros(e.endedAt)) ?? 0 : 0;
+    if (n > 0) returned.set(micros(e.endedAt), n - 1);
+    return n === 0;
+  });
+  const [, ...rest] = sourceTimes(read, alone);
+  return [...new Map(read.ledger.map((r) => [r.settlement, r.endsAt])).values(), ...rest.flat()];
+}
+
+/*
+ * In the two pages below, a settlement known by a crowd row alone is always made, whatever its end is against the cursor: the crowd row
+ * follows its wallet row and comes on no other page. Where its ledger lines are on an older one, `mergeLogs` keeps the copy with lines.
+ */
+const always = () => true;
+
+/** Every row of `read`, uncut, with `before` as given: a page the server has already cut. */
+export function assembleLog(read: LogRead, before: string | null): Log {
+  return { ...file(read, always, always), before };
+}
+
+/**
+ * The newest `limit` lines of `read`, which holds every row at or before a cursor: `log_page`'s own page rule, for the in-memory backend.
+ * With more lines than that, the page is what is newer than the next line, and `before` is its time; where the newest `limit + 1` are one
+ * instant there is nothing newer, so the page is that instant whole and `before` the microsecond before it.
+ */
+export function newestLines(read: LogRead, limit: number = LOG_ROWS): Log {
+  const times = lineTimes(read).sort((a, b) => micros(b) - micros(a));
+  const next = times[limit];
+  if (next === undefined) return assembleLog(read, null);
+  const edge = micros(next);
+  if (micros(times[0]!) > edge) return { ...file(read, (iso) => micros(iso) > edge, always), before: next };
+  return { ...file(read, (iso) => micros(iso) >= edge, always), before: times.some((t) => micros(t) < edge) ? justBefore(next) : null };
+}
+
+/** The page: whatever is newer than the oldest time a full source reached, and that time as the next cursor. */
+export function cutLog(read: LogRead, limit: number = LOG_ROWS): Log {
+  const edges = sourceTimes(read).flatMap((times) => (times.length >= limit ? [times[times.length - 1]!] : []));
+  /* The newest of the times a full source reached, as that source wrote it, so the next read starts exactly there. */
+  const after = edges.length === 0 ? null : edges.reduce((a, b) => (micros(b) > micros(a) ? b : a));
+  const cut = after === null ? null : micros(after);
+  const keep = (iso: string) => cut === null || micros(iso) > cut;
+  return { ...file(read, keep, keep), before: after };
 }
 
 /** What a page reads from each source: newest first at or before `before`, at most `limit` rows; or every row at exactly `at`. */
@@ -243,4 +273,62 @@ export async function readLogPage(read: (range: LogRange) => LogRead | Promise<L
 export function readLogPageNow(read: (range: LogRange) => LogRead, before: string | null, limit: number = LOG_ROWS): Log {
   const page = cutLog(read({ before, limit }), limit);
   return moves(page, before) ? page : atInstant(read({ at: before! }), before!);
+}
+
+/** Two pages as one: every row of both, the newer's first, each settlement and crowd row once, and the older page's cursor. */
+export function mergeLogs(newer: Log, older: Log): Log {
+  const rows = <T,>(a: readonly T[], b: readonly T[]) => [...a, ...b];
+  /* A field neither page has stays absent. */
+  const some = <T,>(a: readonly T[] | undefined, b: readonly T[] | undefined) => (a === undefined && b === undefined ? undefined : rows(a ?? [], b ?? []));
+  /* A settlement can be on both: known by its crowd row on the newer page, with its lines on the older. The copy with lines is kept. */
+  const settlements = new Map(newer.settlements.map((s) => [s.id, s]));
+  for (const s of older.settlements) if (!settlements.get(s.id)?.lines.length) settlements.set(s.id, s);
+  const crowd = some(newer.crowd, older.crowd);
+  /* Every field of a Log is named here, so one added later fails the type check instead of being dropped from the screen. */
+  const merged: { readonly [K in keyof Required<Log>]: Log[K] } = {
+    settlements: [...settlements.values()],
+    wallet: rows(newer.wallet, older.wallet),
+    crowd: crowd && [...new Map(crowd.map((c) => [`${c.settlement} ${c.act}`, c])).values()],
+    cards: rows(newer.cards, older.cards),
+    packs: rows(newer.packs, older.packs),
+    playsOnMine: rows(newer.playsOnMine, older.playsOnMine),
+    writes: rows(newer.writes, older.writes),
+    draws: some(newer.draws, older.draws),
+    wallsDrawn: some(newer.wallsDrawn, older.wallsDrawn),
+    ballots: some(newer.ballots, older.ballots),
+    pollCloses: some(newer.pollCloses, older.pollCloses),
+    moved: some(newer.moved, older.moved),
+    saves: rows(newer.saves, older.saves),
+    setEnds: rows(newer.setEnds, older.setEnds),
+    caught: rows(newer.caught, older.caught),
+    scoredAs: some(newer.scoredAs, older.scoredAs),
+    ended: rows(newer.ended, older.ended),
+    infractions: rows(newer.infractions, older.infractions),
+    bans: rows(newer.bans, older.bans),
+    duels: some(newer.duels, older.duels),
+    groupMoves: rows(newer.groupMoves, older.groupMoves),
+    reports: rows(newer.reports, older.reports),
+    appeals: rows(newer.appeals, older.appeals),
+    cosmetics: rows(newer.cosmetics, older.cosmetics),
+    trades: some(newer.trades, older.trades),
+    letters: some(newer.letters, older.letters),
+    pound: some(newer.pound, older.pound),
+    gives: some(newer.gives, older.gives),
+    falls: rows(newer.falls, older.falls),
+    before: older.before,
+  };
+  return Object.fromEntries(Object.entries(merged).filter(([, field]) => field !== undefined)) as unknown as Log;
+}
+
+/**
+ * Two pages of the log as one, with what the lines of both name: the newer's rows first, each Act, character, thread and board once, and the
+ * rest (the standings, the season) the newer's. For the summary (`loadLog`), which draws one settlement of the pages and none of the lines a gap between them leaves out.
+ */
+export function joinPages(newer: LogPage, older: LogPage): LogPage {
+  const once = <T extends { readonly id: string }>(a: readonly T[], b: readonly T[]): T[] => { const have = new Set(a.map((x) => x.id)); return [...a, ...b.filter((x) => !have.has(x.id))]; };
+  return {
+    ...newer, log: mergeLogs(newer.log, older.log), acts: once(newer.acts, older.acts), people: once(newer.people, older.people),
+    threads: once(newer.threads, older.threads), boards: once(newer.boards, older.boards), states: { ...older.states, ...newer.states },
+    ...(newer.gives === undefined && older.gives === undefined ? {} : { gives: [...(newer.gives ?? []), ...(older.gives ?? [])] }),
+  };
 }

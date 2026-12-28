@@ -23,7 +23,7 @@ import { matchWords, playOf as playKindOf, reachesOf } from '../../rules/cards.t
 import { cardNameOf } from '../../rules/card-names.ts';
 import { rankIndex } from '../../rules/ranks.ts';
 import type { Instance, Quadrant } from '../../rules/types.ts';
-import type { Act, CardEvent, FaceDownEnd, TradeShown, ConductLogRow, LogCosmetic, LogGive, LogPlace, MyBan, SurfaceLogRow, Estimate, EstimateLine, Id, Log, LogBan, LogLine, LogSettlement, MyCharacter, ScoredAs, Season, TurnAnnounced, WalletEvent } from '../data/api.ts';
+import type { Act, CardEvent, FaceDownEnd, TradeShown, ConductLogRow, LogCosmetic, LogGive, LogPlace, MyBan, SurfaceLogRow, Estimate, EstimateLine, Id, Log, LogBan, LogLine, LogSettlement, MyCharacter, ScoredAs, Season, TurnAnnounced, WalletEvent, LogPage } from '../data/api.ts';
 import { micros } from '../data/log-page.ts';
 import { officeRole } from '../board/move-words.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
@@ -124,6 +124,8 @@ export interface LogData {
   readonly conductAuthors?: ReadonlySet<Id>;
   /** Since when the player has held each of their characters that was ever away (`log_page`'s `heldSince`). A character it does not name has been theirs from the beginning; absent, all have. */
   readonly heldSince?: ReadonlyMap<Id, string>;
+  /** The newest settlement that holds a line or crowd pay of the player's, on whatever page (the document's `newestSettlement`); absent where none does. */
+  readonly newestSettlement?: LogPage['newestSettlement'];
 }
 
 export interface Words {

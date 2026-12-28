@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CardEvent, LetterRow, PoundRow, WalletEvent } from './api.ts';
-import { cutLog, justBefore, LOG_ROWS, micros, readLogPage, type LedgerRow, type LogRange, type LogRead, type ShareRow } from './log-page.ts';
+import { cutLog, justBefore, newestLines, LOG_ROWS, micros, readLogPage, type LedgerRow, type LogRange, type LogRead, type ShareRow } from './log-page.ts';
 
 const none: LogRead = { ledger: [], shares: [], wallet: [], cards: [], packs: [], playsOnMine: [], writes: [], saves: [], setEnds: [], caught: [], ended: [], infractions: [], bans: [], groupMoves: [], reports: [], appeals: [], cosmetics: [] };
 const line = (settlement: number, endsAt: string, character: string, reason: string, amount: number): LedgerRow =>
@@ -206,4 +206,19 @@ test('letters to the Pound and what became of a character given up page by when 
   const short = cutLog({ ...none, letters: [letter('a', early)], pound: [pound('gaveUp', early)] }, 2);
   assert.deepEqual([short.before, short.letters?.length, short.pound?.length], [null, 1, 1]);
   assert.ok(!('letters' in cutLog(none)) && !('pound' in cutLog(none)));
+});
+
+test('newestLines pairs each lapsed back with one card row: a taken back card, and a back with no card returned, are lines of their own', () => {
+  const at = '2026-10-30T10:00:00+00:00';
+  const older = '2026-10-29T10:00:00+00:00';
+  const back = (kind: 'returned' | 'bought') => ({ card: 'whoops', kind, act: null, price: 0, at });
+  const end = (endedBy: 'time' | 'taken back') => ({ play: endedBy, card: 'whoops', post: 'p', spring: null, endedAt: at, endedBy });
+  const lines = (read: LogRead) => {
+    /* With one older line, the page at a limit of n keeps everything exactly when there are fewer than n + 1 lines. */
+    const all = { ...read, packs: [{ pack: 'x', kind: 'starter', price: 0, repriced: false, contents: [], at: older, source: 'bought' as const, openedAt: null }] };
+    for (let n = 1; ; n++) if (newestLines(all, n).before === null) return n - 1;
+  };
+  assert.equal(lines({ ...none, cards: [back('returned'), back('returned')], setEnds: [end('time'), end('time'), end('time')] }), 3);
+  assert.equal(lines({ ...none, cards: [back('returned')], setEnds: [end('taken back')] }), 2);
+  assert.equal(lines({ ...none, cards: [back('bought')], setEnds: [end('time')] }), 2);
 });

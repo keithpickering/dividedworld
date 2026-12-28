@@ -145,12 +145,14 @@ describe('a staff post', () => {
   });
 });
 
+/* An author veil: while it is up its post is shown as the stand-in's. */
+const hood = {
+  key: 'hood', name: 'Hood', alignment: 'pepperoni' as const, rarity: 'rare' as const, reaches: ['post' as const], lasts: { unit: 'day' as const, count: 3 }, veil: 'author' as const,
+  playPrice: () => 0, validateConfig: (c: unknown) => ({ ok: true as const, value: c ?? {} }), canApply: () => ({ ok: true as const, value: undefined }),
+} as unknown as CardRules;
+
 describe('a post under an author veil', () => {
   /* Whose post it is must not show in who else is told: merged with another post by its author it would leave room for a sixth. */
-  const hood = {
-    key: 'hood', name: 'Hood', alignment: 'pepperoni' as const, rarity: 'rare' as const, reaches: ['post' as const], lasts: { unit: 'day' as const, count: 3 }, veil: 'author' as const,
-    playPrice: () => 0, validateConfig: (c: unknown) => ({ ok: true as const, value: c ?? {} }), canApply: () => ({ ok: true as const, value: undefined }),
-  } as unknown as CardRules;
   test.each([0, 4])('takes a place of its own, whoever wrote it (character %i), while the veil lasts and after', async (who) => {
     const w = world([hood]);
     const hidden = w.fake.seed.post(w.thread, w.faces[who]!, 'Whose is this?');
@@ -179,5 +181,49 @@ describe('a post under an author veil', () => {
       expect(await w.told(made)).toEqual(told);
       expect(await w.live(made)).toEqual(told);
     }
+  });
+});
+
+describe('a doctored quote of a post under an author veil', () => {
+  /* write_forged_framed (0696): the most five told are counted by what anyone can see, so who else is told is the same whoever wrote the veiled post. */
+  const framed = async (w: ReturnType<typeof world>, act: Id) => {
+    const out: string[] = [];
+    for (const [i, a] of w.accounts.entries()) {
+      w.fake.signInAs(a);
+      for (const r of await w.fake.alerts()) if (r.act === act && r.kind === 'framed') out.push(w.names[i]!);
+    }
+    w.fake.signInAs(w.writer);
+    return out;
+  };
+  const forge = (...posts: readonly Id[]) => posts.map((p) => q(p, 'words nobody wrote')).join('');
+  /** A veiled post by a character, and after it one more by each of the six: a verdict lists posts by id, and the fake's ids only grow. */
+  async function veiled(who: number) {
+    const w = world([hood]);
+    const hidden = w.fake.seed.post(w.thread, w.faces[who]!, 'Whose is this?');
+    const later = w.faces.map((f) => w.fake.seed.post(w.thread, f, 'More words.'));
+    expect([hidden, ...later].sort()).toEqual([hidden, ...later]);
+    w.fake.seed.cards(w.writer, { hood: 1 });
+    w.fake.signInAs(w.writer);
+    must(await w.fake.playCard('hood', w.me, hidden, {}, ''));
+    return { ...w, hidden, later };
+  }
+  test.each([0, 5])('takes a place of its own, whoever wrote it (character %i), in a post, a started thread and a spun one', async (who) => {
+    const w = await veiled(who);
+    const words = forge(w.hidden, ...w.later.slice(0, 5));
+    const told = ['One', 'Two', 'Three', 'Four', ...(who === 5 ? ['Six'] : [])];
+    expect(await framed(w, await w.post(words))).toEqual(told);
+    expect(await framed(w, must(await w.fake.startThread('general', w.me, 'Started', words)).act.id)).toEqual(told);
+    expect(await framed(w, must(await w.fake.spin(w.opener, w.me, 'Spun', words)).act.id)).toEqual(told);
+  });
+  test.each([0, 5])('and takes it though the post names a character that may be its author (character %i)', async (who) => {
+    const w = await veiled(who);
+    const named = `[quote=Someone user=${w.faces[0]}]x[/quote]`;
+    const made = must(await w.fake.post(w.thread, w.me, named + forge(w.hidden, ...w.later.slice(1, 5)), null, [w.faces[0]!])).id;
+    expect(await framed(w, made)).toEqual(['One', 'Two', 'Three', 'Four', ...(who === 5 ? ['Six'] : [])]);
+  });
+  test('is counted with its author\'s others once the veil is over', async () => {
+    const w = await veiled(0);
+    w.fake.clock.advance(4 * 86_400_000);
+    expect(await framed(w, await w.post(forge(w.hidden, ...w.later.slice(0, 5))))).toEqual(['One', 'Two', 'Three', 'Four', 'Five']);
   });
 });

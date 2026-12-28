@@ -461,9 +461,7 @@ describe('crowd pay in the summary', () => {
     const other = fake.seed.account('other');
     const glo = fake.seed.character(other, 'Gloomba', 'heel');
     fake.seed.settle({ at: at(30, 8, 17), turns: false, ledger: [{ character: glo, reason: 'heel.drewHeat', amount: 10 }] });
-    const real = fake.log.bind(fake);
     const endsAt = new Date(at(30, 8, 17)).toISOString();
-    vi.spyOn(fake, 'log').mockImplementation(async (before) => crowdLog(await real(before), 77, endsAt, ['x'], { stub: true }));
     /* The first load's own path: boot names the settlement (the database's newestSettlement counts crowd pay), and no log is read to decide. */
     const page = fake.logPage.bind(fake);
     vi.spyOn(fake, 'logPage').mockImplementation(async (before) => ({ ...(await page(before)), log: crowdLog((await page(before)).log, 77, endsAt, ['x'], { stub: true }) }));
@@ -493,6 +491,16 @@ describe('the summary on the first load after a settlement', () => {
     load(fake);
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     expect(where.path).toBe('/');
+  });
+
+  test('with no boot, a page that stops short of the newest settlement still opens its summary: the page says when it was', async () => {
+    const { fake } = world();
+    localStorage.clear();
+    startLoad();
+    const page = fake.logPage.bind(fake);
+    vi.spyOn(fake, 'logPage').mockImplementationOnce(async (before) => { const got = await page(before); return { ...got, log: { ...got.log, settlements: [] } }; });
+    load(fake);
+    await waitFor(() => expect(where.path).toBe('/log/settlement'));
   });
 
   test('a summary seen on one device is not shown on a second: the mark is the account\'s', async () => {
@@ -553,8 +561,8 @@ describe('the summary on the first load after a settlement', () => {
       localStorage.clear();
       startLoad();
       let release: () => void = () => {};
-      const real = fake.log.bind(fake);
-      const held = vi.spyOn(fake, 'log').mockImplementationOnce(async (before) => { await new Promise<void>((r) => { release = r; }); return real(before); });
+      const real = fake.logPage.bind(fake);
+      const held = vi.spyOn(fake, 'logPage').mockImplementationOnce(async (before) => { await new Promise<void>((r) => { release = r; }); return real(before); });
       let setActive: (on: boolean) => void = () => {};
       function Board() {
         const [on, set] = useState(true);

@@ -40,7 +40,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { SignedIn } from '../../../engine/ui/data/api.ts';
 import { forgedList } from '../../../engine/bbcode/quoted.ts';
 import { DEFAULT_PREFERENCES, LOST_ANSWER, pollHeard, NOT_SENT, PLAY_FROM, ReadFailure, REPORT_LIMIT, REPORT_REFUNDS, SPUN_FROM_MAX } from '../../../engine/ui/data/api.ts';
-import { readLogPage, type LedgerRow, type LogRange, type LogRead, type ShareRow } from '../../../engine/ui/data/log-page.ts';
+import { assembleLog, LOG_ROWS, readLogPage, type LedgerRow, type LogRange, type LogRead, type ShareRow } from '../../../engine/ui/data/log-page.ts';
 import { buildMoveNotice, toDemand, toProgress } from '../../../engine/ui/data/moves.ts';
 import { ADMIN_AWARDS_PAGE, ALERTS_PAGE, ALERTS_UNREAD_BOUND, MOVES_LOG_PAGE, REIGNS_PAGE, SEASON_NEWS_PAGE, TROPHIES_PAGE, TROPHY_FAILURES_PAGE, UPDATES_PAGE } from '../../../engine/ui/data/api.ts';
 import { RECORD_PAGE } from '../../../engine/ui/profile/record.ts';
@@ -910,7 +910,7 @@ const toTradesRecent = (d: unknown): TradesRecent => {
   }), next: toTradeCursor(d['next']) };
 };
 
-/** The log's rows as `readLogPage` reads them, from the rows of the player's views (`log`) or of `log_page`'s sources: both name their columns the same. */
+/** The log's rows as a page is made from them, from the rows of the player's views (`log`) or of `log_page`'s sources: both name their columns the same. */
 /** Where a pack came from, as my_packs and my_card_ledger say it (0486 adds `traded`, a pack the caller did not buy); anything else is a purchase, as before. */
 const packSource = (v: unknown): 'bought' | 'welcome' | 'traded' => (v === 'welcome' || v === 'traded' ? v : 'bought');
 
@@ -1625,7 +1625,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     return isObject(d) ? d : {};
   };
 
-  /* The views the log is read from, one range of them: what `log` reads, and what `logPage` reads again for a page that would not move. */
+  /* The views `log` is read from, one range of them. */
   const readLogViews = async (range: LogRange): Promise<LogRead> => {
     /*
      * One view's rows: a page long at or before the cursor, newest first by `column` then `page`'s order; or every row at one
@@ -2973,9 +2973,9 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
           ? [{ decision: num(r['decision']), outcome, versionAct: String(r['version_act']), post: String(r['post']), thread: String(r['thread']), at: String(r['at']) }] : [];
       });
     },
-    /* The log page in one read (`log_page`, 0123): the first range of the views comes from the document, and a page that would not move reads its one instant by the views as `log` does. */
+    /* A page of the log in one read (`log_page`, 0690): the server cuts it to the newest lines, older pages alike, so nothing is cut here. */
     async logPage(before): Promise<LogPage> {
-      const d = (await read(() => client.rpc('log_page', { in_before: before ?? null }))).data as Row | null;
+      const d = (await read(() => client.rpc('log_page', { in_before: before, in_most: LOG_ROWS }))).data as Row | null;
       if (!isObject(d)) throw new ReadFailure('server');
       const sources: Row = isObject(d['sources']) ? d['sources'] : {};
       const first = toLogRead({
@@ -2989,8 +2989,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const firstRead: LogRead = Array.isArray(d['scoredAs'])
         ? { ...first, scoredAs: rowsOf(d['scoredAs']).map((r): ScoredAs => ({ settlement: num(r['settlement']), character: r['character'], classKey: String(r['named_class'] ?? ''), play: r['play'], card: r['card'], startsAt: r['starts_at'], endsAt: r['ends_at'] })) }
         : first;
-      const log = await readLogPage((range) => ('at' in range ? readLogViews(range) : firstRead), before ?? null);
+      const log = assembleLog(firstRead, str(d['before']));
+      const newest = d['newestSettlement'];
       return {
+        newestSettlement: isObject(newest) ? { endsAt: String(newest['ends_at']), from: String(newest['from']) } : null,
         log, acts: rowsOf(d['acts']).map(toAct), states: toStates(rowsOf(d['states'])), people: rowsOf(d['people']).map(faceOf),
         threads: rowsOf(d['threads']).map(toThread), boards: rowsOf(d['boards']).map(toBoard), standings: Object.fromEntries(rowsOf(d['standings']).map((r) => [r['character'], num(r['standing'])])),
         turns: rowsOf(d['turns']).map(toTurn), season: isObject(d['season']) ? toSeason(d['season']) : null,
