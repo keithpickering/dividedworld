@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { PLAYER_HOSTS } from '../engine/bbcode/video.ts';
-import { ASSET_CACHE_CONTROL, MAIL_HEADERS, SECURITY_HEADERS } from './headers.ts';
+import { ASSET_CACHE_CONTROL, MAIL_HEADERS, MISSING_ASSET, SECURITY_HEADERS } from './headers.ts';
 
 const toml = readFileSync(join(process.cwd(), 'netlify.toml'), 'utf8');
 const block = (path: string): string => {
@@ -19,6 +19,16 @@ describe('netlify.toml and web/headers.ts are one list', () => {
 
   test('built assets are cached as immutable', () => {
     expect(block('/assets/*')).toContain(`Cache-Control = ${JSON.stringify(ASSET_CACHE_CONTROL)}`);
+  });
+
+  test('a built file that is not there answers 404, by a rule read before the one that answers every address with the app', () => {
+    const rules = toml.split('[[redirects]]').slice(1).map((r) => ({ from: /from = "([^"]*)"/u.exec(r)?.[1], to: /to = "([^"]*)"/u.exec(r)?.[1], status: /status = (\d+)/u.exec(r)?.[1], force: /force = true/u.test(r.split('[[')[0]!) }));
+    expect(rules).toEqual([
+      { from: '/assets/*', to: MISSING_ASSET, status: '404', force: false },
+      { from: '/*', to: '/index.html', status: '200', force: false },
+    ]);
+    /* Netlify answers with a file of the site, so it has to be one. */
+    expect(existsSync(join(process.cwd(), 'instances/divided-world/ui/public', MISSING_ASSET))).toBe(true);
   });
 
   test.each(Object.entries(MAIL_HEADERS))('the mail\'s files under /mail/* carry %s', (name, value) => {

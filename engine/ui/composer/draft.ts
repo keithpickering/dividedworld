@@ -44,6 +44,8 @@ function pollOf(v: unknown): PollDraft | null {
 
 /* What the device would not take (a private window, a full disk), kept while the page lives: a form closed over an unanswered press opens again on its words. */
 const refused = new Map<string, Draft>();
+/** Whether this page alone holds words, so a reload would lose them. */
+export const draftsOnlyHere = (): boolean => refused.size > 0;
 
 /** Every access is guarded: a private window or a full disk keeps nothing past the page, and the reply still goes. */
 export function readDraft(key: string): Draft | null {
