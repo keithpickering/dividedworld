@@ -4,7 +4,7 @@
 --   1. lock_for_quotes, lock_for_quote   0512's lock order for a list of quoted posts, each step one statement over all of them; lock_for_quote calls it with one.
 --   2. bbcode_walk (0689)               asked for `every_quoted`, one more column, `excerpts`: each quoted Act's excerpt, from one walk.
 --   3. staged_quotes, spring_quotes      new: the list a player's post will quote, known before the insert; and the springs after it, in the order quoted: `sprung`, and `sprungMore` where more than one did. One walk for every back.
---                                       A quoted author veil (Whodunnit?) that springs goes off alone, wherever it is quoted (the owner's choice, #2780).
+--                                       A quoted author veil (Whodunnit?) that springs goes off alone, wherever it is quoted (the owner's choice, #2780); of two, only the earliest quoted is asked.
 --   4. post, start_thread, spin_written  lock the list, insert, spring. A new thread's and a spin's opening post spring too.
 --   5. spring_facts, spring_traps        take that walk (`walked`; none, and they walk as before); a card lands on a `spin` as on a `post` (post_kind, 0540's spring_traps).
 --   6. write_staff_act                   springs come from the body's quotes, never the target; a target with a live No quote is kept.
@@ -576,15 +576,21 @@ declare
   first_one jsonb;
   more jsonb := '[]';
   walked jsonb;
+  veil_asked boolean := false;
 begin
   if coalesce(cardinality(held), 0) = 0 then return '{}'; end if;
   -- The written words are walked once, for every back's Says and Quotes (spring_facts, 7): a walk for each back would cost the body's length times the backs.
   select jsonb_build_object('plain', w.plain, 'unquoted', w.unquoted, 'excerpts', w.excerpts) into walked
   from acts a, bbcode_walk(a.payload ->> 'body', null, act_forged(a.payload), every_quoted => true) w where a.id = written;
-  -- The author veils first, in the order quoted, and one that springs ends the write's springs: the rest stay set for a later quote. One that does not spring changes nothing, and the rest are asked in order.
+  -- The first quoted author veil is asked before the rest, and if it springs it ends the write's springs: the rest stay set for a later quote. If it does not, the other cards are asked in order, but no second veil:
+  -- its own Who may have kept the first from springing, and the second landing in its place would tell the first one's setter who wrote the post it hides.
   for q in select p.quoted, b.veils from post_quotes p
       join lateral (select bool_or(coalesce(k.veil = 'author', false)) as veils from face_down f left join card_kinds k on k.key = f.card where f.post = p.quoted and f.play = any (spring_quotes.held) having count(*) > 0) b on true
       where p.act = spring_quotes.written order by b.veils desc, p.n loop
+    if q.veils then
+      if veil_asked then continue; end if;
+      veil_asked := true;
+    end if;
     got := spring_traps('quote', q.quoted, spring_quotes.written, held => spring_quotes.held, walked => walked);
     if got is null then continue; end if;
     if q.veils then return jsonb_build_object('sprung', got); end if;

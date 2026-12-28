@@ -225,7 +225,30 @@ begin
   perform pg_temp.expect(wrong = '', 'what springs beside a veil tells who wrote the post:' || wrong);
 end $$;
 
--- A Whodunnit? whose own conditions are not met changes nothing, and of two the earliest that can springs.
+-- Two veils, each set for anyone, for only one writer or for anyone but them: where both writers' posts are hidden, the same veil sprang, so neither setter learns who wrote it.
+do $$
+declare
+  t uuid := tests.thread('Qo two whos'); w uuid := pg_temp.mk('Qo Tw Writer'); e uuid := pg_temp.mk('Qo Tw Else'); a uuid := pg_temp.mk('Qo Tw A'); a2 uuid := pg_temp.mk('Qo Tw B'); k1 text; k2 text; k text; b uuid; v uuid; x uuid; s uuid[]; q uuid; words text; seen text[]; hidden integer; compared integer := 0; wrong text := '';
+begin
+  foreach k1 in array array['any', 'only', 'but'] loop foreach k2 in array array['any', 'only', 'but'] loop
+    seen := '{}'; hidden := 0;
+    foreach b in array array[w, e] loop
+      s := '{}'; words := '';
+      foreach k in array array[k1, k2] loop
+        v := case when words = '' then a else a2 end; x := tests.post(v, t, 'A veil waits.');
+        insert into card_ledger (account, card, kind, price) values (pg_temp.owner_of(v), 'qoveil', 'bought', 0);
+        s := s || (set_card(pg_temp.owner_of(v), 'qoveil', v, x, '{}', 0, null, null, null, case when k = 'any' then null else array[w] end, case when k = 'any' then null else k = 'but' end) ->> 'id')::uuid;
+        words := words || pg_temp.q(x);
+      end loop;
+      q := (pg_temp.reply(b, t, words) ->> 'id')::uuid;
+      hidden := hidden + author_veiled(q)::integer; seen := seen || format('first %s, second %s', pg_temp.sprung(s[1]), pg_temp.sprung(s[2]));
+    end loop;
+    if hidden = 2 then compared := compared + 1; if seen[1] <> seen[2] then wrong := wrong || format(E'\n  %s then %s: %s', k1, k2, array_to_string(seen, ' | ')); end if; end if;
+  end loop; end loop;
+  perform pg_temp.expect(wrong = '' and compared >= 3, format('which of two veils springs tells who wrote the post (%s compared):%s', compared, wrong));
+end $$;
+
+-- A Whodunnit? whose own conditions are not met changes nothing for the other cards. Of two, only the earliest quoted is ever asked: the other stays set, whether or not the first springs.
 do $$
 declare t uuid := tests.thread('Qo two veils'); b uuid := pg_temp.mk('Qo Tv Quoter'); a uuid := pg_temp.mk('Qo Tv A'); a2 uuid := pg_temp.mk('Qo Tv B'); p uuid; p2 uuid; p3 uuid; s uuid; s2 uuid; s3 uuid; q uuid;
 begin
@@ -235,7 +258,7 @@ begin
   perform pg_temp.expect(pg_temp.landed(q) = 'qoa qob' and not pg_temp.sprung(s) and not author_veiled(q), 'a veil whose phrase was not said kept the others from springing: ' || pg_temp.landed(q));
   p2 := tests.post(a2, t, 'A second veil.'); s2 := pg_temp.back(a2, p2, 'qoveil'); p3 := tests.post(a, t, 'Plain three.'); s3 := pg_temp.back(a, p3, 'qob');
   q := (pg_temp.reply(b, t, pg_temp.q(p3) || pg_temp.q(p) || pg_temp.q(p2)) ->> 'id')::uuid;
-  perform pg_temp.expect(pg_temp.landed(q) = 'qoveil' and pg_temp.sprung(s2) and not pg_temp.sprung(s) and not pg_temp.sprung(s3), 'the second veil did not go off where the first could not: ' || pg_temp.landed(q));
+  perform pg_temp.expect(pg_temp.landed(q) = 'qob' and not pg_temp.sprung(s) and not pg_temp.sprung(s2), 'a second veil was asked where the first could not spring: ' || pg_temp.landed(q));
   p2 := tests.post(a2, t, 'A third veil.'); s2 := pg_temp.back(a2, p2, 'qoveil');
   q := (pg_temp.reply(b, t, pg_temp.q(p) || pg_temp.q(p2) || ' open sesame') ->> 'id')::uuid;
   perform pg_temp.expect(pg_temp.landed(q) = 'qoveil' and pg_temp.sprung(s) and not pg_temp.sprung(s2), 'of two veils the earliest quoted did not spring alone: ' || pg_temp.landed(q));
