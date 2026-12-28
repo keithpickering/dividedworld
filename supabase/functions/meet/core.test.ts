@@ -2397,3 +2397,19 @@ test('the closing call is told a named successor by name', async () => {
   const name = dividedWorld.system.roster.find((b) => b.key === OTHER_BOSS)!.name;
   assert.ok(m.chats.find(isClosingCall)!.messages[0]!.content.includes(`Name ${name} as the next Boss. Why: HEIR-WHY`), m.chats.find(isClosingCall)!.messages[0]!.content);
 });
+
+test('the meeting and each speaker at the talk read a post under a card as the card\'s own sentence says it and covers it, and a play of no card as it is', async () => {
+  const base = dividedWorld.cards[0]!;
+  const world = { ...quiet, cards: [{ ...base, seen: () => 'THE CARD SAYS SO', covers: () => [{ from: 0, to: 2, words: 'Not' }] }, ...dividedWorld.cards.slice(1)] } as unknown as Instance;
+  const play = (card: string | null) => ({ play: ANN, card, at: '2026-10-31T10:00:00Z', by: 'Wario', config: null, state: null, text: null, covered: null });
+  const post = (card: string | null, text: string) => ({ act: ANN, thread: HOT, character: ANN, reactions: 7, text, extras: { poll: null, plays: [play(card)], reactions: {}, rewoundTo: null } });
+  const d = fakeDb(talkWorld({ digest: { excerpts: [post(base.key, 'It was me'), post(null, 'It was him')] } }));
+  const m = talking(answer());
+  assert.equal((await talked(d, m, world)).status, 'ok');
+  const reads = m.chats.filter((c) => !isClosingCall(c));
+  assert.ok(reads.length > SEATED_MODS.length + 1);
+  for (const { messages: [first] } of reads) {
+    assert.match(first!.content, /Not was me \[THE CARD SAYS SO\]/);
+    assert.match(first!.content, /It was him \[A card/);
+  }
+});
