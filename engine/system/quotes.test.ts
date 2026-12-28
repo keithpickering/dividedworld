@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, type BbNode } from '../bbcode/parse.ts';
+import { parse, type BbNode, type QuoteSpan } from '../bbcode/parse.ts';
 import { holds, quoteHeld, quoteSource } from '../bbcode/quoted.ts';
 import { coveredBody } from './cover.ts';
 import type { ReadPlay } from './extras.ts';
@@ -247,6 +247,41 @@ test('a long number is not taken for one with another digit, and a run in mixed 
   assert.equal(place('[quote #1]nooooooooooo[/quote]', [post(1, 'Well, NOooooooooo.')]).body, quote(1, 'NOoooooooo'));
 });
 
+test('a passage copied with its tags is found, and written in the post\'s own words', () => {
+  const p = post(1, 'This is [b]really[/b] bad, [url=https://a.example/]see here[/url]. Press [noparse][b][/noparse] twice.');
+  assert.equal(place('[quote #1]This is [b]really[/b] bad, [url=https://a.example/]see here[/url][/quote] ok', [p]).body, `${quote(1, 'This is really bad, see here')}\nok`);
+  assert.equal(place('[quote #1]Press [noparse][b][/noparse] twice[/quote] ok', [p]).body, `${quote(1, '[noparse]Press [b] twice[/noparse]')}\nok`);
+  assert.equal(place('[quote #1]Press [b] twice[/quote] ok', [p]).body, `${quote(1, '[noparse]Press [b] twice[/noparse]')}\nok`, 'as it stands comes first');
+  assert.deepEqual(predicates(place('[quote #1]This is [b]really[/b] good[/quote] ok', [p])), ['quoteFound']);
+});
+
+test('words a post quotes are not its own: they are quoted from the post that said them, or not at all', () => {
+  const said = post(1, 'I love water levels, honestly.');
+  for (const [open, close] of [['', ''], ['[b]', '[/b]'], ['[list][*]', '[/list]'], ['[spoiler=s]', '[/spoiler]']]) {
+    const answered = post(2, `So. ${open}[quote=${act(1)}]I love water levels[/quote]${close} You are wrong.`);
+    assert.equal(place('[quote #2]I love water levels[/quote] ok', [said, answered]).body, `${quote(1, 'I love water levels')}\nok`, open);
+    assert.deepEqual(predicates(place('[quote #2]I love water levels[/quote] ok', [answered])), ['quoteFound'], open);
+    assert.deepEqual(predicates(place('[quote #2]water levels You are wrong[/quote] ok', [said, answered])), ['quoteFound'], `${open}: across its edge`);
+    assert.deepEqual(predicates(place('[quote #2]So. You are wrong[/quote] ok', [said, answered])), ['quoteFound'], `${open}: over it`);
+    assert.equal(place('[quote #2]You are wrong[/quote] ok', [said, answered]).body, `${quote(2, 'You are wrong')}\nok`, `${open}: beside it`);
+  }
+  assert.deepEqual(predicates(place('[quote #2]secret[/quote] ok', [post(2, `secret [quote=${act(1)}]secret[/quote]`, `[covered] [quote=${act(1)}]secret[/quote]`)])), ['quoteFound'], 'an inner quote does not show what a card covers');
+});
+
+test('a closer put after the answer: the opening lines the post holds are the quote, and the rest stays', () => {
+  const p = post(1, 'Alpha bravo charlie.\n\nDelta echo foxtrot.\nGolf hotel.');
+  const kept = (words: string, body: string, posts = [p]) => { const r = place(words, posts); assert.equal(r.body, body, words); assert.deepEqual(r.trims, [], words); };
+  kept('[quote #1]Alpha bravo\nMy answer.[/quote]', `${quote(1, 'Alpha bravo')}\nMy answer.`);
+  kept('Hm.\n[quote #1]alpha bravo charlie\n\ndelta ECHO\n\nMy answer.\nMore.[/quote] End.', `Hm.\n\n${quote(1, 'Alpha bravo charlie. Delta echo')}\nMy answer.\nMore. End.`);
+  kept('[quote #1]Alpha [i]bravo[/i]\nAlpha is wrong.[/quote]', `${quote(1, 'Alpha bravo')}\nAlpha is wrong.`);
+  kept('[quote #7]Golf hotel.\nMy answer.[/quote]', `${quote(1, 'Golf hotel.')}\nMy answer.`);
+  assert.deepEqual(predicates(place('[quote #1]Alpha bravo my answer.[/quote] ok', [p])), ['quoteFound'], 'never in the middle of a line');
+  assert.deepEqual(predicates(place('[quote #1]My answer.\nAlpha bravo[/quote] ok', [p])), ['quoteFound'], 'opening lines alone');
+  assert.deepEqual(predicates(place('[quote #1]\nMy answer.[/quote] ok', [p])), ['quoteFound'], 'a blank line is no words');
+  const long = 'word '.repeat(80).trim();
+  assert.deepEqual(predicates(place(`[quote #1]${long}\nMy answer.[/quote]`, [post(1, long)])), ['quoteLength(280)']);
+});
+
 test('silly bounds do not throw', () => {
   for (const wordsMost of [0, Number.NaN, -1]) for (const postMaxLength of [0, 1, -1, Number.NaN]) {
     const r = place('[quote #12]Alpha[/quote] words here', ALPHA, { wordsMost, postMaxLength });
@@ -284,8 +319,19 @@ function thread(r: Rng): QuotablePost[] {
   });
 }
 
+/** A body with a private-use character for the words of each real quote in it: what is left is the post's own. */
+function ownWords(body: string): string {
+  const spans: QuoteSpan[] = [];
+  parse(body, spans);
+  let out = '';
+  let at = 0;
+  for (const s of spans.sort((a, b) => a.from - b.from)) if (s.from >= at) { out += `${body.slice(at, s.from)}\ue001`; at = s.to; }
+  return out + body.slice(at);
+}
+
 const OPENERS = ['[quote #N]', '[quote=N]', '[QUOTE post #N]', '[quote=[post #N]]', '[quote #N ', '[quote]', '[quote=Spritey]', '[ quote: N ]'];
 function passageOf(r: Rng, p: QuotablePost): string {
+  if (r.next() < 0.2) { const from = r.int(p.body.length); return p.body.slice(from, from + r.int(60)).replace(/\[\s*\/?\s*quote/gi, ''); }
   const src = quoteSource(parse(p.own));
   const from = r.int(src.length + 1);
   const space = src.indexOf(' ', from);
@@ -306,7 +352,14 @@ function answer(r: Rng, posts: readonly QuotablePost[]): { words: string; tokens
     const p = r.pick(posts);
     const opener = r.pick(OPENERS).replace('N', String(r.next() < 0.85 ? p.seq : r.int(9)));
     const kind = r.next();
-    if (kind < 0.55) { const marker = `${opener}${passageOf(r, p)}${r.pick(['[/quote]', '[/quote]', '[/Quote #1]', '[ /quote ]'])}`; parts.push(r.next() < 0.06 ? `[${r.pick(['code', 'noparse', 'ispoiler'])}]${marker}` : marker); open = false; }
+    if (kind < 0.12) {
+      // The closer after the answer: where the passage alone is found, the answer stays.
+      const passage = passageOf(r, p);
+      const t = `late${n}etal`;
+      if (written(place(`${opener}${passage}[/quote]`, posts).body).length > 0) tokens.push(t);
+      parts.push(`${opener}${passage}\n${t}[/quote]`);
+      open = false;
+    } else if (kind < 0.55) { const marker = `${opener}${passageOf(r, p)}${r.pick(['[/quote]', '[/quote]', '[/Quote #1]', '[ /quote ]'])}`; parts.push(r.next() < 0.06 ? `[${r.pick(['code', 'noparse', 'ispoiler'])}]${marker}` : marker); open = false; }
     else if (kind < 0.65) { parts.push(opener.trimEnd()); open = true; }
     else if (kind < 0.72 && !open) parts.push(r.pick(['[/quote]', '[/quote', '[/quot]']));
     else parts.push(tagged(token()));
@@ -337,7 +390,8 @@ test('generated threads and answers: every quote written is real and was shown, 
       for (const pieces of list) {
         drawn++;
         assert.ok(holds(quoteSource(parse(p.own)), pieces), why(`forged: ${pieces.join('|')}`));
-        assert.ok(holds(quoteSource(parse(p.body)), pieces), why(`not shown: ${pieces.join('|')}`));
+        assert.ok(holds(quoteSource(parse(ownWords(p.own))), pieces), why(`not the post's own words: ${pieces.join('|')}`));
+        assert.ok(holds(quoteSource(parse(ownWords(p.body))), pieces), why(`not shown: ${pieces.join('|')}`));
       }
     }
     if (drawn > 0) quoted++;
@@ -359,7 +413,7 @@ test('the cost stays small on long posts of hostile shapes and an answer full of
   const markers = [...shapes.map((s, i) => `[quote #${i + 1}]${s.slice(0, 40)}[/quote]`), '[quote]ab ab[/quote]', '[quote]Ab, ab[/quote]', '[quote]nothing[/quote]', '[quote [', '[/quote [', '[quote #1]', '[[[['];
   let words = `[quote #3]${'ab ab '.repeat(300)}[/quote]`;
   for (let i = 0; words.length < 6000; i++) words += `${markers[i % markers.length]} ok `;
-  for (const answerWords of [words, '[quote '.repeat(900), '[quote #1]'.repeat(600), `[quote ${'a'.repeat(6000)}`]) {
+  for (const answerWords of [words, '[quote '.repeat(900), '[quote #1]'.repeat(600), `[quote ${'a'.repeat(6000)}`, `[quote #1]${'z\n'.repeat(3000)}[/quote]`, `[quote]${'[b]\n'.repeat(1500)}[/quote]`]) {
     const started = performance.now();
     place(answerWords, posts);
     const ms = performance.now() - started;

@@ -6,7 +6,7 @@
  * covers is never quoted out from under it. A passage is found by its letters, digits and combining marks, capitals aside, from a word's edge to a word's edge. What is written is checked again by
  * parsing the finished body: a quote the board would not draw as a real one of those words (the marker stood in `[code]`, say) is left out.
  */
-import { parse } from '../bbcode/parse.ts';
+import { parse, type BbNode } from '../bbcode/parse.ts';
 import { asTyped, CUT, holds, quoteHeld, quoteNorm, quoteSource } from '../bbcode/quoted.ts';
 import { cutAtSentence } from './chatter.ts';
 import type { Trim } from './validate.ts';
@@ -117,17 +117,25 @@ function fold(s: string): Folded {
 }
 
 /**
- * A post's two texts: its own words, folded too, and what the persona was shown. `starts` and `ends`: for each folded unit, whether a match may start or end there (on a whole letter, since ß folds to two
+ * A post's texts: `whole`, which the board holds a quote against; `src`, its own words without what it quotes, folded too; and `shown`, those the persona was shown. `starts` and `ends`: for each folded unit, whether a match may start or end there (on a whole letter, since ß folds to two
  * units, and at a word's edge), worked out once so that a place that cannot be a match costs a lookup however many markers try it.
  */
-interface Sources { readonly src: string; readonly folded: Folded; readonly shown: string; readonly starts: Uint8Array; readonly ends: Uint8Array }
+interface Sources { readonly whole: string; readonly src: string; readonly folded: Folded; readonly shown: string; readonly starts: Uint8Array; readonly ends: Uint8Array }
+
+/** A post without what it quotes: a cut in place of each real quote, so no match is found in one or runs across it. Quoting a post for words it was itself quoting would put them in the wrong mouth. */
+const unquoted = (nodes: readonly BbNode[]): BbNode[] => nodes.map((n): BbNode => {
+  if (n.type === 'quote') return { type: 'cut', acts: [] };
+  if (n.type === 'list') return { ...n, items: n.items.map(unquoted) };
+  return 'children' in n ? { ...n, children: unquoted(n.children) } : n;
+});
 
 function sourcesOf(own: string, body: string): Sources {
-  const src = quoteSource(parse(own));
+  const tree = parse(own);
+  const src = quoteSource(unquoted(tree));
   const folded = fold(src);
   const starts = Uint8Array.from(folded.from, (at, i) => (folded.from[i - 1] !== at && !inside(src, at) ? 1 : 0));
   const ends = Uint8Array.from(folded.to, (at, i) => (folded.from[i + 1] !== folded.from[i] && !inside(src, at) ? 1 : 0));
-  return { src, folded, shown: quoteSource(parse(body)), starts, ends };
+  return { whole: quoteSource(tree), src, folded, shown: quoteSource(unquoted(parse(body))), starts, ends };
 }
 
 /** Whether `words` stand in `shown` from a word's edge to a word's edge. */
@@ -179,7 +187,7 @@ function finder(posts: readonly QuotablePost[]): Find {
     const look = (post: QuotablePost): Found | null => {
       const s = sources(post);
       const words = locate(s, passage);
-      return words === null ? null : { post, src: s.src, words };
+      return words === null ? null : { post, src: s.whole, words };
     };
     const named = posts.find((p) => p.seq === seq);
     const there = named === undefined ? null : look(named);
@@ -195,17 +203,24 @@ function finder(posts: readonly QuotablePost[]): Find {
   };
   // An answer may hold the same marker hundreds of times: each is looked for once.
   const known = new Map<string, Found | null>();
-  return (seq, raw) => {
-    const passage = quoteNorm(raw.replace(/[\ufdd0\p{Cs}]/gu, ''));
+  const ask = (seq: number | null, passage: string): Found | null => {
     if (passage === '') return null;
     const key = `${seq} ${passage}`;
     let found = known.get(key);
     if (found === undefined) { found = search(seq, passage); known.set(key, found); }
     return found;
   };
+  // As it stands first; then read as BBCode, since a persona copies a post's tags with its words.
+  return (seq, raw) => {
+    const clean = raw.replace(/[\ufdd0\p{Cs}]/gu, '');
+    return ask(seq, quoteNorm(clean)) ?? ask(seq, quoteSource(parse(clean)));
+  };
 }
 
 /* ------------------------------------------------------------------------------------------------- the pairing ---- */
+
+/** The most opening lines tried where a closer stands after the answer: far more than a quote holds, and a bound on the work. */
+const LINES_MOST = 50;
 
 /** The words with every marker and passage taken out: the stretches between them in order, a found quote standing where its marker did. */
 function pair(words: string, find: Find, trims: Trim[]): (string | Found)[] {
@@ -225,9 +240,18 @@ function pair(words: string, find: Find, trims: Trim[]): (string | Found)[] {
     let found = find(open[0]!.seq, passage(0));
     // Not found: the innermost opener is the marker meant, and those before it were never closed. With one opener this asks again, and is answered from what was found before.
     if (found === null) { start = open.length - 1; found = find(open[start]!.seq, passage(start)); }
-    if (found === null) trims.push({ path: 'words', predicate: 'quoteFound', before: passage(start).length, after: 0 });
+    // Still not found: the closer may stand after the answer. The longest run of opening lines a post holds is the quote, and the rest is the answer.
+    const last = words.slice(open[start]!.to, t.from);
+    const lines = last.split('\n');
+    let rest = '';
+    for (let n = Math.min(lines.length - 1, LINES_MOST); found === null && n > 0; n--) {
+      const head = lines.slice(0, n).join('\n');
+      found = find(open[start]!.seq, head);
+      if (found !== null) rest = last.slice(head.length);
+    }
+    if (found === null) trims.push({ path: 'words', predicate: 'quoteFound', before: last.length, after: 0 });
     loose(open.slice(0, start));
-    items.push(words.slice(at, open[start]!.from), ...(found === null ? [] : [found]));
+    items.push(words.slice(at, open[start]!.from), ...(found === null ? [] : [found, rest]));
     at = t.to;
     open = [];
   }
