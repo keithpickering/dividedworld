@@ -2,7 +2,7 @@
  * The ban stamp (BanStamp.tsx; docs/plans/2026-11-27-ban-stamp-design.md, sections 2 and 3, drawn as docs/research/2026-11-27-ban-stamp/mock2.html):
  * neon red ink at -16deg, the ink broken up like a rubber stamp's by a repeating radial mask, a hard drop shadow and a soft one under it so it
  * stands out on any picture. It fills the positioned parent that holds the portrait, border to border, and takes no press. The caller grays
- * its own portrait with `.kb-banned`. The large stamp is sized from the width of what it is on, so its word is whole on a phone's portrait too (#2799).
+ * its own portrait with `.kb-banned`. The large stamp is sized from the width of what it is on, so its word is whole on a phone's portrait too (#2799), in a condensed display face.
  *
  * The slam is the reactions' thud curve (reactions.css, `kb-stamp-thud`) over the same beat the feel gives that stamp, the impact at 32% of
  * it: the stamp drops from large and transparent onto the portrait, and the portrait is nudged a few pixels at impact. Scale is its own

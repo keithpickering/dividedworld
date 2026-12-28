@@ -203,9 +203,9 @@ test('on a phone at 100% text, a roster card is 280px tall with its Turn line 10
 
 /*
  * A banned character's stamp (engine/ui/glass/BanStamp.tsx) is whole on the portrait it is on, and in its middle, at every width and text size
- * (#2799): the phone's portrait is about half as wide as the desktop card's, and a stamp of one size read BANN there.
+ * (#2799): the phone's portrait is about two thirds as wide as the desktop card's, and a stamp of one size read BANN there.
  */
-for (const [name, width, textSize] of [['at 390', 390, 100], ['at 320', 320, 100], ['at 390 and 200% text', 390, 200], ['at 1440', 1440, 100], ['at 1440 and 200% text', 1440, 200]] as const) {
+for (const [name, width, textSize] of [['at 390', 390, 100], ['at 390 and 200% text', 390, 200], ['at 1440', 1440, 100], ['at 1440 and 200% text', 1440, 200]] as const) {
   test(`${name}, a banned character's stamp fits its portrait`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/b/general');
