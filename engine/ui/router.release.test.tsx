@@ -37,11 +37,11 @@ let guard: NavigationGuard | null = null;
 function Guard() { useNavigationGuard(askGuard); return null; }
 const askGuard: NavigationGuard = (p) => guard?.(p) ?? false;
 const moved = vi.fn<OnMove>();
-const tree = () => {
+const tree = (onMove?: OnMove) => {
   const routes: Route[] = [{ path: '/', render: () => <p>index</p> }, { path: '/jobs', load, render: () => <p>jobs</p> }, { path: '/plain', render: () => <p>plain</p> }];
-  return <KayfaProvider value={kayfa}><RouterProvider onMove={moved}><Probe /><Guard /><Routes routes={routes} /></RouterProvider></KayfaProvider>;
+  return <KayfaProvider value={kayfa}><RouterProvider onMove={onMove}><Probe /><Guard /><Routes routes={routes} /></RouterProvider></KayfaProvider>;
 };
-const mount = (path = '/') => { window.history.replaceState(null, '', path); return render(tree()); };
+const mount = (path = '/') => { window.history.replaceState(null, '', path); return render(tree(moved)); };
 const at = () => window.location.pathname + window.location.search + window.location.hash;
 const go = (to: string, options?: Parameters<typeof nav>[1]) => act(async () => { nav(to, options); });
 /* The error screen, as a reader sees it. */
@@ -66,6 +66,12 @@ describe('the reader\'s own move to a screen whose code file is gone', () => {
     moved.mockClear();
     await go('/jobs');
     expect(moved.mock.calls.map(([from, to]) => [from?.path, to.path])).toEqual([['/', '/jobs']]);
+  });
+  test('a router that tells nobody of its moves does the same', async () => {
+    window.history.replaceState(null, '', '/');
+    render(tree());
+    await go('/jobs');
+    expect(site.reloads.map((r) => r.at)).toEqual(['/jobs']);
   });
   test('the control pressed goes on waiting until the page goes', async () => {
     mount();

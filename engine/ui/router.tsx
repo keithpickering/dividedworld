@@ -368,7 +368,8 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
    * The whole page is loaded at the address moved to. The entry is made first and that is what reloads, so Back, and what the move carried,
    * are as after any move. The wait stays shown until the page goes. Work begun while the load was out is the guard's to ask about, as it
    * would be at the press: the move is then stopped, and Leave makes it again. Work that only the browser's question stands for is asked
-   * about with nothing moved yet, so Stay leaves the page and its address as they were. A Back that is stopped leaves the shown address on
+   * about with nothing moved yet, so Stay leaves the page and its address as they were; Leave opens the bare address, so what the move carried
+   * and the glass's board place are not kept there (the browser's Back is). A Back that is stopped leaves the shown address on
    * the entry it went to (`cancelPending`), so what is made in its place replaces that one.
    */
   const reopen = useCallback((req: Request) => {

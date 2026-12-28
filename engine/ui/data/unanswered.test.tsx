@@ -556,6 +556,15 @@ describe('a device that keeps nothing', () => {
     presses(w.fake).renote(w.me, presses(w.fake).unanswered(w.me, 'reply', 'x')[0]!, {});
     expect(pressesOnlyHere()).toBe(false);
   });
+
+  it('says nothing of a press the device already holds for another page: a note it would not take is not the press', async () => {
+    const w = world();
+    const kept = await lose(w, true);
+    const later = another(w.fake);
+    full();
+    presses(later).renote(w.me, kept, {});
+    expect(pressesOnlyHere()).toBe(false);
+  });
 });
 
 describe('what the device holds wrong', () => {

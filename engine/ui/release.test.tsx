@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { asksToLeave, codeFileFailed, releasedSince } from './release.ts';
+import { asksToLeave, codeFileFailed, openPage, releasedSince, reloadPage } from './release.ts';
 
 describe('a failed import of a code file, by each browser\'s own words', () => {
   test.each([
@@ -58,4 +58,14 @@ test('whether the page holds work the browser would ask about', () => {
   expect(asksToLeave(window)).toBe(true);
   window.removeEventListener('beforeunload', warn);
   expect(asksToLeave(window)).toBe(false);
+});
+
+/* jsdom loads no page, so the window's own three ways to load one are stood in for. */
+test('each way to load a page is the window\'s own', () => {
+  const did: string[] = [];
+  const w = { location: { assign: (to: string) => did.push(`assign ${to}`), replace: (to: string) => did.push(`replace ${to}`), reload: () => did.push('reload') } } as unknown as Window;
+  openPage(w, '/jobs', false);
+  openPage(w, '/jobs', true);
+  reloadPage(w);
+  expect(did).toEqual(['assign /jobs', 'replace /jobs', 'reload']);
 });
