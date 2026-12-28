@@ -2,7 +2,7 @@
 --
 -- 1. The same answers as before: it is held to a copy of its old definition (0507's, below). For a warning, a fall taken, a gift and a card that drew, each about a plain post, an edited one, a hidden one, one shown again,
 --    one under a live author veil, one whose veil ended, the reader's own, and a secret ballot; for a ban from a match and one from the bar, and a moved thread; and for lines that name nothing, a malformed id or an id no Act
---    has. One alert at a time, the whole page, no alert, and a page that already holds some of the Acts, read by four players. The old answers are checked to hold each of those, so that no comparison is of two empty lists.
+--    has. One alert at a time, the whole page, no alert, and a page that already holds some of the Acts, read by four players. The old answers are checked to hold each of those, so that the Acts, the people, the board and the thread compared are never two empty lists.
 --    An infraction with a malformed about_act or character is not among them: acts_infraction_payload refuses the row, so the function's guards against one meet none.
 -- 2. The cost, in rows of `acts` and entries of its indexes read (never in seconds), for a page of 30 alerts, with true statistics and with none: one ceiling, far under the history, holds with 6,000 posts and with 12,000.
 --    alerts_page, which calls it, is held so with true statistics alone (#2802).
@@ -191,7 +191,7 @@ begin
     ('gift, a missing Act', jsonb_build_object('kind', 'gift', 'act', gen_random_uuid())),
     ('a card, not a draw', jsonb_build_object('kind', 'cardOnYours', 'act', wall)), ('hint', '{"kind": "hint"}');
   -- The reader's own alerts, for alerts_page.
-  insert into alerts (account, kind, sub, act, character, at) select reader, l.alert ->> 'kind', l.alert ->> 'sub', (l.alert ->> 'act')::uuid, mine, at + l.n * interval '1 minute' from lines l where l.n <= 32;
+  insert into alerts (account, kind, sub, act, character, at) select reader, l.alert ->> 'kind', l.alert ->> 'sub', (l.alert ->> 'act')::uuid, mine, at + l.n * interval '1 minute' from lines l where l.n <= 30;
   set local session_replication_role = origin;
 end $$;
 
