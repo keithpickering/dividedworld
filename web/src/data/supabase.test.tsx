@@ -3541,6 +3541,13 @@ describe('a screen in one call', () => {
     expect(odd.preferences.tilt).toBe('off');
   });
 
+  it('boot: answers when the figure\'s window is due to close, null where the server does not know, and leaves it out where the payload does', async () => {
+    const until = async (over: Record<string, unknown>) => once('boot', { settings: {}, account: A, ...over }).api.boot();
+    expect((await until({ auraMultiplierUntil: '2026-10-30T08:17:00+00:00' })).auraMultiplierUntil).toBe('2026-10-30T08:17:00+00:00');
+    expect((await until({ auraMultiplierUntil: null })).auraMultiplierUntil).toBeNull();
+    expect(await until({})).not.toHaveProperty('auraMultiplierUntil');
+  });
+
   it('boot: a caller with no account has none, and a refused boot throws', async () => {
     const boot = await once('boot', { settings: {}, account: null, preferences: null, characters: [], faces: [], wallet: null, cards: [], boards: [], unread: 0, nextSettlementAt: null, lastSettledAt: null, newestSettlement: null }).api.boot();
     expect(boot).toMatchObject({ account: null, characters: [], cards: [], boards: [], unread: 0, newestSettlement: null, wallet: { balance: 0, cap: FALLBACK.walletCap } });

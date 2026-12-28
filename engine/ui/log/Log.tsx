@@ -6,7 +6,7 @@
  * own amount at its own time, labeled as an estimate.
  *
  * Beside the lead, or under it where they cannot stand side by side (log.css), what the open window counts by, where it counts by a multiplier
- * (`Boot.auraMultiplier`). Each settlement's row says what it counted by.
+ * (`useAuraMultiplier`). Each settlement's row says what it counted by.
  *
  * A settlement's row carries one Show posts control (the design, section 4) that opens a breakdown
  * under the row, inside the table: each reason with its exact total, its shares beneath it with the
@@ -43,6 +43,7 @@ import { CharactersFailed } from '../characters/CharactersFailed.tsx';
 import { useLocation } from '../router.tsx';
 import { GlassLink } from '../glass/Link.tsx';
 import { actLink, inOrder, logRows, MOVES_ARE, multiplierWords, NO_SHARES, plain, reasonName, SHARES_ARE, signed, timesWords, utcWhen, type LogData, type LogRow, type Segment, type Words } from './lines.ts';
+import { useAuraMultiplier } from './useAuraMultiplier.ts';
 import { useFill, useLog } from './useLog.ts';
 import { micros } from '../data/log-page.ts';
 import { ENTERING, useEnterAdded } from '../glass/enter.ts';
@@ -227,7 +228,7 @@ export interface LogProps {
   readonly seek?: number;
   /** The document the pages were read from: a new one starts the tab's filling anew. */
   readonly of?: object;
-  /** What the open window counts by (`Boot.auraMultiplier`): a readout beside the lead where it is a number. */
+  /** What the open window counts by (`useAuraMultiplier`): a readout beside the lead where it is a number. */
   readonly auraMultiplier?: number | null;
 }
 
@@ -341,6 +342,7 @@ function LogPageView({ doc }: { readonly doc: LogDoc }) {
   const { api } = useKayfa();
   const { hudCharacter, characters } = usePlayer();
   const boot = useBoot();
+  const auraMultiplier = useAuraMultiplier(doc);
   const { state: carried } = useLocation();
   const opening = openingOf(carried);
   const { data, older, olderState } = useLog(api, doc, characters, boot?.nextSettlementAt ?? null, boot?.lastSettledAt ?? null);
@@ -353,5 +355,5 @@ function LogPageView({ doc }: { readonly doc: LogDoc }) {
     if (to ?? !now.has(id)) next.add(id); else next.delete(id);
     return next;
   });
-  return <Log data={data} tab={tab} onTab={setPicked} open={open} onToggle={toggle} onOlder={older} older={olderState} seek={opening.open} of={doc} auraMultiplier={boot?.auraMultiplier} />;
+  return <Log data={data} tab={tab} onTab={setPicked} open={open} onToggle={toggle} onOlder={older} older={olderState} seek={opening.open} of={doc} auraMultiplier={auraMultiplier} />;
 }

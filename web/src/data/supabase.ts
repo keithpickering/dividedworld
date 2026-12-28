@@ -2453,6 +2453,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         lastSettledAt: str(d['lastSettledAt']),
         newestSettlement: str(d['newestSettlement']),
         auraMultiplier: typeof d['auraMultiplier'] === 'number' ? d['auraMultiplier'] : null,
+        ...(d['auraMultiplierUntil'] === undefined ? {} : { auraMultiplierUntil: str(d['auraMultiplierUntil']) }),
       };
     },
     async indexPage(): Promise<IndexPage> {

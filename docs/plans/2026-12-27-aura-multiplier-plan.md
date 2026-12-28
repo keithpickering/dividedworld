@@ -173,6 +173,16 @@ A multiplier is said with no trailing zero and "×": 1.85×, 1.5×, 1×, 0.6×.
 
 With null, or a payload with no such field, there is no readout.
 
+**Noted 2026-12-28, the coordinating session's ruling as PR 3 was built (#2781).** The app reads `boot` once for each load of the page, so a log opened after a settlement would
+have shown the window before's figure. This departs from "the log has a region" above:
+
+- `Boot` gains `auraMultiplierUntil?: string | null`: when the window that `auraMultiplier` counts for is due to close, null where that is not known (a season's first window). The web
+  client answers it from the payload's `auraMultiplierUntil`, and leaves it out where the payload has none; `nextSettlementAt` then stands in for it.
+- When My log is read (opened, or read again while open) with a figure whose window was due to close by then, `boot` is read again, and there is no readout until it answers. The answer
+  is the readout's alone: nothing else on the page is drawn from it. It is kept for the next time the log is opened. Where the end is null, `boot` is read again each time the log is read.
+- An answer whose own window was already due to close is a settlement not yet applied. There is no readout, and the next read of the log asks again. A read that fails is the same.
+- A `boot` with no figure is never read again.
+
 **A settlement's row.**
 
 - On a character's tab: "Scored as a Heel for Oct 29, at 1.5×: …", and with no class to name, "Scored for Oct 29, at 1.5×: …".
@@ -234,6 +244,10 @@ function apply_settlement(window_start, window_end, entries, class_totals, paid,
 **The inputs.** `settlement_input` has `multiplier`, the one in force at its start, and `multipliers`: `{from, to, multiplier}` for each settlement that ended by then with a `multiplier` that is neither null nor 1, oldest first, in whole epoch milliseconds. `estimate_input` has the same two for the open window. Where none is in force, `multiplier` is null or left out. Where there is nothing to list, `multipliers` is empty or left out. The times are rounded as `unsettled`'s are.
 
 **The reads.** `my_ledger.multiplier` is the row's settlement's. `log_page(null)`'s ledger rows have it. `boot()` has `auraMultiplier`, the one in force for the open window (null where there is none), the same for every player. `anon`, `authenticated` and `service_role` cannot call `settlement_multiplier`. `authenticated` may call `multiplier_in_force`, and `anon` may not.
+
+**Noted 2026-12-28, as PR 3 was built (#2781).** `boot()` also has `auraMultiplierUntil`: `next_settlement_at((select max(ends_at) from settlements))`, which is when the window
+opened by the last settlement is due to close (null where `next_settlement_at` says null). `nextSettlementAt` cannot say it: from a settlement's due time until the run that applies it, it
+already names the window after, beside the old window's figure. The builder's own SQL test holds it at a due and unapplied settlement: it is past, and `nextSettlementAt` is not.
 
 **`runSettlement`** sends `apply_settlement` the input's `multiplier`, and the entries it sends are at that multiplier. With none in the input, or null, it sends none or null.
 

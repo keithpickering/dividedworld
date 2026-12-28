@@ -2835,6 +2835,11 @@ export interface Boot {
   readonly newestSettlement: string | null;
   /** What the open window counts by, the same for every player: a public number (the Aura multiplier's design, section 5); null or absent where there is none. */
   readonly auraMultiplier?: number | null;
+  /**
+   * When the window that figure counts for is due to close: a settlement length after the last settled one. Unlike `nextSettlementAt` it does not step past a
+   * settlement that is due and not yet applied, so a time already past says that the figure is an old window's. Null: the end is not known (a season's first window). Absent: not said.
+   */
+  readonly auraMultiplierUntil?: string | null;
 }
 
 /** The index (index_page, 0095): the boards, the characters who posted last on them, and who is online. */

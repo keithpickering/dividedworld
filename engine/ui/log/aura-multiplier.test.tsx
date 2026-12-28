@@ -53,18 +53,17 @@ const scored = () => within(screen.getByRole('table')).queryAllByRole('row').map
 describe('a settlement on an older page', () => {
   test('says what it counted by when Show older lines reads it', async () => {
     const w = world();
-    aPageDown(w);
-    await open(w, w.busy);
-    await tab('All');
-    expect(scored().join(' ')).not.toContain('at 1.5×');
-    /* A settlement is two lines of a page, its ledger row and its wallet event, so the old one is a few pages down. */
-    for (let presses = 0; presses < 4 && screen.queryByRole('button', { name: 'Show older lines' }); presses++) {
-      const before = scored().length;
-      await userEvent.click(screen.getByRole('button', { name: 'Show older lines' }));
-      await waitFor(() => expect(scored().length).toBeGreaterThan(before), { timeout: 10_000 });
-    }
-    expect(scored().at(-1)).toContain('at 1.5×. Quiet');
-  }, 30_000);
+    settle(w, { at: DAY(5), multiplier: 1.5, ledger: [line(w.quiet)] });
+    const older = await w.fake.logPage(null);
+    const newest: LogPage = { ...older, log: { ...older.log, settlements: [], wallet: [], before: iso(DAY(6)) } };
+    const api = { ...w.fake, logPage: async (before?: string | null) => (before == null ? newest : older) } as unknown as Fake;
+    /* With no character of the player's read, the log opens on All, which fills itself with nothing: the press alone reads the older page. */
+    renderIn(api, <LogScreen doc={{ page: newest, estimate: null }} />, { path: '/log', boot: { ...await w.fake.boot(), characters: [] } });
+    await screen.findByRole('table');
+    expect(scored()).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Show older lines' }));
+    await waitFor(() => expect(scored()[0]).toContain('Scored for Oct 4, at 1.5×. '));
+  });
 
   test('says what it counted by when a tab fills itself', async () => {
     const w = world();
