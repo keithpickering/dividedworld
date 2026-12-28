@@ -110,6 +110,17 @@ export function micros(iso: string): number {
   return Math.floor(Date.parse(iso) / 1000) * 1_000_000 + Number(fraction.slice(0, 6).padEnd(6, '0'));
 }
 
+/** Stub: the newest `limit` lines of everything read. */
+export function newestLines(read: LogRead, limit: number = LOG_ROWS): Log {
+  return cutLog(read, limit);
+}
+
+/** Stub: every row of `read`, uncut, with `before` as given. */
+export function assembleLog(read: LogRead, before: string | null): Log {
+  void before;
+  return cutLog(read);
+}
+
 /** The page: whatever is newer than the oldest time a full source reached, and that time as the next cursor. */
 export function cutLog(read: LogRead, limit: number = LOG_ROWS): Log {
   const reached = (rows: readonly unknown[], oldest: () => string) => (rows.length >= limit ? [oldest()] : []);

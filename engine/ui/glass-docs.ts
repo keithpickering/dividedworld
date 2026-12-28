@@ -211,6 +211,8 @@ export interface LogDoc {
   /** What admins did to the player's posts (`conductLog`), the versions' Acts and the threads' titles the lines name: the page's log is not asked about them. */
   readonly conduct?: { readonly rows: readonly ConductLogRow[]; readonly acts: readonly Act[]; readonly titles: ReadonlyMap<Id, string>; /** The versions' characters known to be real ones, never a veil's stand-in. */ readonly authors?: readonly Id[] };
   readonly estimateLater?: Promise<Estimate | null>;
+  /** A second page, where the first stops short of the newest settlement: the summary draws from it. */
+  readonly settled?: LogPage;
 }
 
 /** The Acts an estimate's lines name beyond those held. */

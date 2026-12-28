@@ -14,6 +14,10 @@ import { useNavigation } from '../router.tsx';
 import { useBoxOpens } from './useBoxOpens.ts';
 import { actsFollowed, actsNamed, type LogData } from './lines.ts';
 
+/** The own lines a character's tab reads on for, and the most reads it makes for them. */
+export const OWN_LINES = 20;
+export const FILL_READS = 5;
+
 /** Two pages as one: the older page's rows after the newer's, each settlement once, and the older page's cursor. */
 export function mergeLogs(newer: Log, older: Log): Log {
   const have = new Set(newer.settlements.map((s) => s.id));
