@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { EXCERPT_WORDS } from './excerpt.ts';
 import { READ_WORDS, readThread, type ReadCandidate, type ReadPost, type ThreadReadResult } from './read.ts';
 import { testSystem } from '../rules/test-system.ts';
@@ -7,6 +8,7 @@ import { parse } from '../bbcode/parse.ts';
 import { PITCH_PREMISE, PITCH_RULE, pitchSchema, repairPitch, chatterCompletion, chatterPrompt, pointsAge, chatterSchema, repairChatter, repairRuling, rulingWords, STAFF_TURN_PREMISE, TURN_PREMISE, CHATTER_RULE, CHATTER_WORDS_MOST, CHATTER_TOKENS, SOURCE_LINE_MOST, sourceLine, withSourceLine, type OfferedCard, type RepairFacts, type ChatterInput } from './chatter.ts';
 import { announcingText, MOVE_LINE_WORDS, personaPrompt } from './prompt.ts';
 import { noteMost } from './memory.ts';
+import { QUOTES_MOST, QUOTE_WORDS_MOST } from './quotes.ts';
 import { PRONOUN_PRESETS, type PronounSet } from '../rules/pronouns.ts';
 import { repair } from './validate.ts';
 import { schemaProblems } from './schema.ts';
@@ -518,7 +520,8 @@ test('words over CHATTER_WORDS_MOST are cut at a sentence and the cut is recorde
   const r = ok({ words }, { postMaxLength: 20000 });
   assert.ok(r.answer.words.length <= CHATTER_WORDS_MOST && r.answer.words.length > CHATTER_WORDS_MOST - 100);
   assert.deepEqual(r.trims, [{ path: 'words', predicate: `maxLength(${CHATTER_WORDS_MOST})`, before: words.length, after: r.answer.words.length }]);
-  assert.ok(CHATTER_TOKENS * 2 >= CHATTER_WORDS_MOST + noteMost + 400, 'the cap holds the words at two characters a token, the note, and the JSON around them');
+  // A reply's quotes are written beside its words and counted in neither: each its passage and about 20 characters of marker.
+  assert.ok(CHATTER_TOKENS * 2 >= CHATTER_WORDS_MOST + QUOTES_MOST * (QUOTE_WORDS_MOST + 20) + noteMost + 400, 'the cap holds the words and the quotes at two characters a token, the note, and the JSON around them');
 });
 
 test('the prompt says once that every post is whole, only when it shows a read, and never the excerpt sentence', () => {
@@ -1491,7 +1494,10 @@ test('every prompt says once how to tag a character, among the rules for the wor
     assert.equal(lines.filter((l) => l === TAG_LINE).length, 1, kind);
     const at = lines.indexOf(TAG_LINE);
     assert.match(lines[at - 1]!, /^(Your words are a post on the board|The newest post you are answering)/, kind);
-    assert.match(lines[at + 1]!, /^You cannot know who is playing/, kind);
+    // A reply that is shown a post is told how to quote between the two (the staff quotes design).
+    const quoting = kind === 'post' || kind === 'turn';
+    assert.equal(lines[at + 1]!.startsWith('To quote a post you are shown'), quoting, kind);
+    assert.match(lines[at + (quoting ? 2 : 1)]!, /^You cannot know who is playing/, kind);
   }
 });
 
@@ -1508,4 +1514,42 @@ test('a pool post\'s prompt holds the never-amplify list at the end of the perso
   assert.ok(system.includes(personaPrompt({ offices: testSystem.offices, realWorld }, persona, 'boss')));
   for (const needle of [NEVER, ...realWorld]) assert.equal(system.split(needle).length - 1, 1, needle);
   assert.ok(!chatterPrompt(base).system.includes(NEVER));
+});
+
+/* ------------------------------------------------------------------------------------- staff quote (the staff quotes plan, Task 6) ---- */
+
+test('the line on how to quote stands right after the line on tags, for a reply that is shown a post', () => {
+  const lines = chatterPrompt({ ...base, read: readOf([post(1, 'Ann', 'A post.')]) }).system.split('\n');
+  const tags = lines.indexOf('To tag a character, write @ and their exact name; they are told.');
+  assert.ok(tags >= 0);
+  assert.ok(lines[tags + 1]!.startsWith('To quote a post you are shown, write [quote #12]their exact words[/quote]'), lines[tags + 1]);
+});
+
+test('words with no marker come out as they did, under the same trim name', () => {
+  const r = ok({ words: '  A first sentence here.\n\n\nAnd a second one that runs well past the length.  ' }, { postMaxLength: 40 });
+  assert.equal(r.answer.words, 'A first sentence here.');
+  assert.deepEqual(r.trims.map((t) => `${t.path}:${t.predicate}`), ['words:maxLength(40)']);
+  assert.equal(ok({ words: 'One.\n\n\n\nTwo.' }).answer.words, 'One.\n\n\n\nTwo.');
+});
+
+test('a pitch holds no quote, and one that is only a quote has no words', () => {
+  const r = repairPitch({ decision: 'write', title: 'T', words: 'Well. [quote #1]hi[/quote] No. [quote=Spritey]ho[/quote]', reason: '' }, PITCH_LIMITS);
+  assert.ok(r.ok && r.answer.decision === 'write');
+  assert.ok(!/\[\/?quote/i.test(r.answer.words), r.answer.words);
+  assert.ok(r.answer.words.startsWith('Well.') && r.answer.words.includes('No.'));
+  const only = repairPitch({ decision: 'write', title: 'T', words: '[quote #1]hi[/quote]', reason: '' }, PITCH_LIMITS);
+  assert.deepEqual(only.ok ? only.answer : only.why, 'words is missing or blank');
+});
+
+test('the line a granted move lands with holds no quote: it is a post of its own, where none is offered', () => {
+  const r = repairRuling(rule('fulfill', { move: { ...moveThread, line: 'Done. [quote=Spritey]more rules[/quote] So be it.' } }), modRuling());
+  assert.equal(r.request?.ruling, 'fulfill', JSON.stringify(r));
+  assert.equal(r.request!.move!.line, 'Done. So be it.');
+});
+
+test('quotes.ts and chatter.ts each load whichever is imported first: they use one another only inside functions', () => {
+  for (const order of [['quotes', 'chatter'], ['chatter', 'quotes']]) {
+    const code = order.map((m) => `await import(${JSON.stringify(new URL(`./${m}.ts`, import.meta.url).href)});`).join('');
+    execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings=ExperimentalWarning', '--input-type=module', '-e', code], { stdio: 'pipe' });
+  }
 });

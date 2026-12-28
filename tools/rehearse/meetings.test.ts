@@ -107,7 +107,7 @@ test('a machine move names what the slot sells, and the threads and boards a mov
 test('only the real meetings are held, however many others the list has', async () => {
   const written = { ...situations[0]!, key: 'written-one', source: 'written' as const };
   const result = await runCheck({ instance, models: fake().models, capReached: never, situations: [written, ...situations, { ...written, key: 'written-two' }] });
-  assert.deepEqual(result.meetings.map((m) => m.situation.key), situations.map((s) => s.key));
+  assert.deepEqual(result.meetings.map((m) => m.situation.key), situations.filter((s) => s.source === 'real').map((s) => s.key));
 });
 
 test('each meeting is chaired by the Boss it is shown under', async () => {

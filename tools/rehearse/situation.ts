@@ -41,6 +41,10 @@ export interface HeldMeeting {
   readonly payload: Readonly<Record<string, any>> | null;
   /** Why the meeting is not `ok`; null where it is. */
   readonly error: string | null;
+  /** The record the row closed with where apply_meeting was never called (fail_meeting's): a failed meeting's talk and trims. */
+  readonly closed?: Readonly<Record<string, any>>;
+  /** Set where `runMeeting` threw: a fault of the run, not something the model's answers did. */
+  readonly threw?: true;
 }
 
 interface Order { readonly boards?: readonly string[]; readonly allowance?: number; readonly order?: string | null }
@@ -54,6 +58,8 @@ export interface StandIn {
   readonly boss: string;
   /** What apply_meeting was given, once it has been. */
   readonly applied: () => Record<string, any> | null;
+  /** The record fail_meeting was given, once it has been. */
+  readonly closed: () => Record<string, any> | null;
 }
 
 /**
@@ -89,6 +95,7 @@ export function standIn(o: { situation: Situation; facts: BoardFacts; instance: 
   const { offices, orders } = seated(s, boss);
   const slot = Date.parse(s.slot);
   let applied: Record<string, any> | null = null;
+  let closed: Record<string, any> | null = null;
   const list = <T>(key: string): readonly T[] => ((s.digest[key] as { list?: readonly T[] } | undefined)?.list ?? []);
   const days = (staff: unknown): Day => (s.days[String(staff)] ?? {}) as Day;
   const ids = (given: unknown): string[] => (Array.isArray(given) ? given.map((x) => String(x).toLowerCase()) : []);
@@ -135,7 +142,10 @@ export function standIn(o: { situation: Situation; facts: BoardFacts; instance: 
     meeting_cause_facts: () => ({ lastOk: null, waiting: (s.digest['requests'] as { requestsWaiting?: number } | undefined)?.requestsWaiting ?? 0, defied: [] }),
     site_activity: () => ({ posts: 0, medianDay: 0 }),
     close_unheld: () => ({ status: 'closed', meeting: s.meeting ?? 1 }),
-    fail_meeting: () => ({ status: 'closed' }),
+    fail_meeting: (a) => {
+      closed = structuredClone((a['record'] ?? {}) as Record<string, any>);
+      return { status: 'closed' };
+    },
     digest_characters: (a) => ids(a['ids']).flatMap((id) => characters.get(id) ?? []),
     staff_memory_latest: (a) => s.memory[String(a['staff'])] ?? null,
     staff_career: (a) => careerAt(facts.careers[String(a['of_staff'])] as Career | undefined, slot),
@@ -176,19 +186,23 @@ export function standIn(o: { situation: Situation; facts: BoardFacts; instance: 
       return structuredClone(answers[fn]!(args)) as T;
     },
   };
-  return { db, boss, applied: () => applied };
+  return { db, boss, applied: () => applied, closed: () => closed };
 }
 
 const noFeed = (async () => new Response('', { status: 200 })) as unknown as typeof fetch;
 
-export async function playMeeting(o: { situation: Situation; facts: BoardFacts; instance: Instance; models: Models; boss?: string }): Promise<HeldMeeting> {
+/** `talk` holds the staff talk before the Boss decides, as the trial does; the game's own meeting has none. No deadline is set here: `handler.ts` sets one on the models it builds, so a held meeting has only what its models have. */
+export async function playMeeting(o: { situation: Situation; facts: BoardFacts; instance: Instance; models: Models; boss?: string; talk?: { readonly rng: () => number } }): Promise<HeldMeeting> {
   const stand = standIn(o);
-  const held = (status: string, error: string | null): HeldMeeting => ({ situation: o.situation.key, boss: stand.boss, status, payload: stand.applied(), error });
+  const held = (status: string, error: string | null): HeldMeeting => {
+    const closed = stand.closed();
+    return { situation: o.situation.key, boss: stand.boss, status, payload: stand.applied(), error, ...(closed ? { closed } : {}) };
+  };
   try {
     const at = Date.parse(o.situation.slot);
-    const outcome = await runMeeting(stand.db, o.models, o.instance, o.situation.slot, () => at, noFeed);
+    const outcome = await runMeeting(stand.db, o.models, o.instance, o.situation.slot, () => at, noFeed, {}, o.models, o.talk ? { talk: o.talk } : {});
     return held(outcome.status, outcome.status === 'ok' ? null : 'error' in outcome ? outcome.error : `the meeting closed ${outcome.status}`);
   } catch (e) {
-    return held('failed', e instanceof Error ? e.message : String(e));
+    return { ...held('failed', e instanceof Error ? e.message : String(e)), threw: true };
   }
 }

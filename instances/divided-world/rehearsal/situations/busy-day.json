@@ -1,0 +1,2048 @@
+{
+ "key": "busy-day",
+ "source": "rehearsal",
+ "meeting": 48,
+ "slot": "2027-02-12T11:00:00+00:00",
+ "since": "2027-02-10T11:00:00+00:00",
+ "season": {
+  "startsAt": 1798761600000,
+  "endsAt": 1806537600000
+ },
+ "bank": 6.5,
+ "boss": "fangame",
+ "offices": {
+  "fangame": "boss",
+  "ontopic": "mod",
+  "quality-control": "mod",
+  "coolguy": "member"
+ },
+ "digest": {
+  "threads": {
+   "list": [
+    {
+     "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+     "title": "DEMO DAY: post your build here or admit it does not exist",
+     "board": "Plumber Post Palace",
+     "posts": 41,
+     "heat": 0.85,
+     "controversy": 0.55,
+     "length": 58
+    },
+    {
+     "thread": "152256aa-0220-49d8-9f27-32cd5e750045",
+     "title": "Glitchless is the only honest category. Fight me.",
+     "board": "Video Games",
+     "posts": 33,
+     "heat": 0.69,
+     "controversy": 0.62,
+     "length": 61
+    },
+    {
+     "thread": "ba8466b1-7d67-4868-b0e0-32621853d791",
+     "title": "I have a sandwich",
+     "board": "Pointless Post Palace",
+     "posts": 29,
+     "heat": 0.6,
+     "controversy": 0.19,
+     "length": 64
+    },
+    {
+     "thread": "1e60ca93-4300-4490-9873-48f9caf9c21b",
+     "title": "Is Annie's contest rubric rigged or am I just bad",
+     "board": "General",
+     "posts": 22,
+     "heat": 0.46,
+     "controversy": 0.58,
+     "length": 30
+    },
+    {
+     "thread": "d9eee606-14dc-4ae8-8453-b1f3acb2dee8",
+     "title": "sprite critique: my koopa has knees now??",
+     "board": "Arts & Crafts",
+     "posts": 18,
+     "heat": 0.38,
+     "controversy": 0.24,
+     "length": 27
+    },
+    {
+     "thread": "bf7069c0-2f58-400b-977b-bb18af2df189",
+     "title": "behold",
+     "board": "General",
+     "posts": 17,
+     "heat": 0.35,
+     "controversy": 0.41,
+     "length": 23
+    },
+    {
+     "thread": "27f4c0db-9d14-41dd-9467-57f18cfb3346",
+     "title": "Best water level, and why is it none of them",
+     "board": "Video Games",
+     "posts": 14,
+     "heat": 0.29,
+     "controversy": 0.33,
+     "length": 33
+    },
+    {
+     "thread": "e247f219-e575-40a9-949a-3af33b8c662b",
+     "title": "HELP my jump goes through the floor (not clickbait)",
+     "board": "Help",
+     "posts": 12,
+     "heat": 0.25,
+     "controversy": 0.0,
+     "length": 12
+    },
+    {
+     "thread": "21798329-6c6b-4456-aaef-9599a9ccdd76",
+     "title": "Signature size limits were GOOD and I miss them",
+     "board": "General",
+     "posts": 11,
+     "heat": 0.23,
+     "controversy": 0.47,
+     "length": 19
+    },
+    {
+     "thread": "ec4d1df3-20bf-47c4-89cd-ece6a5716eb9",
+     "title": "Chiptune swap week: trade me one, I trade you one",
+     "board": "Arts & Crafts",
+     "posts": 10,
+     "heat": 0.21,
+     "controversy": 0.0,
+     "length": 24
+    },
+    {
+     "thread": "05d8916b-1a2c-470d-8455-d3bd40683dc2",
+     "title": "The first one is overrated and you know it",
+     "board": "Video Games",
+     "posts": 9,
+     "heat": 0.19,
+     "controversy": 0.66,
+     "length": 40
+    },
+    {
+     "thread": "3a219fda-0cc9-4f5b-bfc9-6fbf75ce1059",
+     "title": "The unfinished games graveyard (bring flowers)",
+     "board": "Plumber Post Palace",
+     "posts": 8,
+     "heat": 0.17,
+     "controversy": 0.0,
+     "length": 71
+    },
+    {
+     "thread": "c79a6817-fb6f-41a7-a173-298f20df1812",
+     "title": "Does anyone else hear that humming",
+     "board": "Pointless Post Palace",
+     "posts": 7,
+     "heat": 0.15,
+     "controversy": 0.3,
+     "length": 21
+    },
+    {
+     "thread": "0f3be241-7985-4059-97a9-4207c11a388f",
+     "title": "Castle tileset, feel free to steal (credit me though)",
+     "board": "Plumber Post Palace",
+     "posts": 7,
+     "heat": 0.15,
+     "controversy": 0.0,
+     "length": 11
+    },
+    {
+     "thread": "02bed19e-957c-40c7-b6b0-ced4396e95fd",
+     "title": "Movie night: the one where the dog is secretly the villain",
+     "board": "Movies & TV",
+     "posts": 5,
+     "heat": 0.1,
+     "controversy": 0.25,
+     "length": 9
+    },
+    {
+     "thread": "bd62d435-2ca7-42d8-b1f2-c844ae44b358",
+     "title": "Season 3: Staff Meetings",
+     "board": "Staff Announcements",
+     "posts": 3,
+     "heat": 0.06,
+     "controversy": 0.0,
+     "length": 31
+    }
+   ],
+   "named": []
+  },
+  "boards": {
+   "list": [
+    {
+     "id": "4838a04b-f6c6-429e-88d7-7924fb645a49",
+     "name": "Plumber Post Palace",
+     "premise": "A board for Mario fangames: projects, demos, sprite rips, level ideas, and half-finished things.",
+     "posts": 141
+    },
+    {
+     "id": "7339ca3c-481e-4415-988c-4aa6b31ac2f7",
+     "name": "Video Games",
+     "premise": "Talk about the games you're playing.",
+     "posts": 132
+    },
+    {
+     "id": "2e471363-a886-427f-bdf7-12714ae78394",
+     "name": "Pointless Post Palace",
+     "premise": "Post about nothing. The more pointless, the better.",
+     "posts": 119
+    },
+    {
+     "id": "215ca88f-2bc5-4aa4-9a7a-1ca01b76ece7",
+     "name": "General",
+     "premise": "Anything and everything. The staff are watching.",
+     "posts": 104
+    },
+    {
+     "id": "f0f33adb-d41d-48e4-8bf3-d110153c7c9f",
+     "name": "Arts & Crafts",
+     "premise": "Show off what you made: sprites, drawings, music, writing, anything.",
+     "posts": 71
+    },
+    {
+     "id": "301f5c55-8702-446a-9d1a-80cafaa7ac28",
+     "name": "Movies & TV",
+     "premise": "What you watched, what you're watching, and what you wish you hadn't.",
+     "posts": 38
+    },
+    {
+     "id": "18166723-9420-4708-bd5e-44c6ebcbfc8c",
+     "name": "Help",
+     "premise": "Stuck on something? Ask here.",
+     "posts": 26
+    },
+    {
+     "id": "9377fefb-a658-49cf-8526-6f895fae52ff",
+     "name": "The System",
+     "premise": "What The System says. Reply by spinning a thread.",
+     "posts": 4
+    }
+   ],
+   "named": [],
+   "boardDays": 21
+  },
+  "standings": {
+   "list": [
+    {
+     "rank": 1,
+     "character": "461ee568-f62d-4442-913d-9cee48f9e6b3",
+     "amount": 214
+    },
+    {
+     "rank": 2,
+     "character": "2794c953-7dfc-40fc-8d89-d31959ca893a",
+     "amount": 188
+    },
+    {
+     "rank": 3,
+     "character": "bced4bf9-0f5d-4c34-9f66-25dfb5896347",
+     "amount": 160
+    },
+    {
+     "rank": 4,
+     "character": "32b20ef7-a3d3-4714-9cc6-2d4b497ebf98",
+     "amount": 131
+    },
+    {
+     "rank": 5,
+     "character": "543dc0f1-e83c-424a-b0dd-1410cab2a427",
+     "amount": 128
+    },
+    {
+     "rank": 6,
+     "character": "dfeee892-456b-4167-8a43-4449dd153154",
+     "amount": 117
+    },
+    {
+     "rank": 7,
+     "character": "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+     "amount": 96
+    },
+    {
+     "rank": 8,
+     "character": "7dce21b6-5253-44ca-b945-cb4087b9568a",
+     "amount": 74
+    }
+   ],
+   "named": [
+    "2794c953-7dfc-40fc-8d89-d31959ca893a",
+    "32b20ef7-a3d3-4714-9cc6-2d4b497ebf98",
+    "461ee568-f62d-4442-913d-9cee48f9e6b3",
+    "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+    "543dc0f1-e83c-424a-b0dd-1410cab2a427",
+    "7dce21b6-5253-44ca-b945-cb4087b9568a",
+    "bced4bf9-0f5d-4c34-9f66-25dfb5896347",
+    "dfeee892-456b-4167-8a43-4449dd153154"
+   ]
+  },
+  "moves": {
+   "list": [
+    {
+     "act": "b3e4b5f4-a1a8-4a54-8e82-af5aced8293c",
+     "kind": "moveThread",
+     "ended": null,
+     "state": "inForce",
+     "demand": null,
+     "params": {
+      "board": "4838a04b-f6c6-429e-88d7-7924fb645a49",
+      "thread": "3a219fda-0cc9-4f5b-bfc9-6fbf75ce1059"
+     },
+     "landedAt": "2027-02-07T11:00:00.000000+00:00",
+     "progress": {
+      "of": 0,
+      "met": false,
+      "done": 0
+     },
+     "expiresAt": null
+    },
+    {
+     "act": "0367da9a-3e47-43f2-bb37-403d65d06797",
+     "kind": "setRule",
+     "ended": {
+      "why": "expired",
+      "by": "system",
+      "at": "2027-02-11T05:00:00.000000+00:00"
+     },
+     "state": "ended",
+     "demand": null,
+     "params": {
+      "board": "215ca88f-2bc5-4aa4-9a7a-1ca01b76ece7",
+      "rule": "titles",
+      "kind": "titleHolds",
+      "value": "a question mark"
+     },
+     "landedAt": "2027-02-04T03:00:00.000000+00:00",
+     "progress": {
+      "of": 0,
+      "met": false,
+      "done": 0
+     },
+     "expiresAt": null
+    }
+   ],
+   "named": []
+  },
+  "quotes": {
+   "list": [
+    {
+     "to": "32b20ef7-a3d3-4714-9cc6-2d4b497ebf98",
+     "from": "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+     "count": 6
+    },
+    {
+     "to": "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+     "from": "32b20ef7-a3d3-4714-9cc6-2d4b497ebf98",
+     "count": 5
+    },
+    {
+     "to": "64a14888-3332-4262-bbc8-4b731f3d12d6",
+     "from": "461ee568-f62d-4442-913d-9cee48f9e6b3",
+     "count": 5
+    },
+    {
+     "to": "461ee568-f62d-4442-913d-9cee48f9e6b3",
+     "from": "64a14888-3332-4262-bbc8-4b731f3d12d6",
+     "count": 4
+    },
+    {
+     "to": "79ffcf51-59aa-4b7e-a782-670262f78d54",
+     "from": "2794c953-7dfc-40fc-8d89-d31959ca893a",
+     "count": 3
+    },
+    {
+     "to": "04dad131-86a5-45fd-98f3-2705b8fddb33",
+     "from": "d11ef540-9243-48ec-b8dd-8f497087e74c",
+     "count": 2
+    },
+    {
+     "to": "bced4bf9-0f5d-4c34-9f66-25dfb5896347",
+     "from": "dfeee892-456b-4167-8a43-4449dd153154",
+     "count": 2
+    },
+    {
+     "to": "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+     "from": "332c55ed-bc7f-4f16-8534-48d31db36d86",
+     "count": 1
+    }
+   ],
+   "named": [
+    "04dad131-86a5-45fd-98f3-2705b8fddb33",
+    "2794c953-7dfc-40fc-8d89-d31959ca893a",
+    "32b20ef7-a3d3-4714-9cc6-2d4b497ebf98",
+    "332c55ed-bc7f-4f16-8534-48d31db36d86",
+    "461ee568-f62d-4442-913d-9cee48f9e6b3",
+    "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+    "64a14888-3332-4262-bbc8-4b731f3d12d6",
+    "79ffcf51-59aa-4b7e-a782-670262f78d54",
+    "bced4bf9-0f5d-4c34-9f66-25dfb5896347",
+    "d11ef540-9243-48ec-b8dd-8f497087e74c",
+    "dfeee892-456b-4167-8a43-4449dd153154"
+   ]
+  },
+  "bossReactions": {
+   "list": [
+    {
+     "act": "0cae18be-30ab-4226-a72e-f11c77c66d44",
+     "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+     "total": 15,
+     "tally": {
+      "heart": 4,
+      "laughing": 9,
+      "thumbs-up": 2
+     },
+     "text": "Hello Demo Day. Per the staff meeting, I am delighted that nineteen demos have been promised. My own is ninety percent done, which I am counting as a twentieth promise. Please see the attachment. There is no attachment.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 4,
+       "thumbs-up": 2,
+       "laughing": 9
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    }
+   ],
+   "named": []
+  },
+  "excerpts": {
+   "list": [
+    {
+     "act": "d47f66db-6e55-4c67-8073-743e96a2b04b",
+     "thread": "ba8466b1-7d67-4868-b0e0-32621853d791",
+     "character": "bced4bf9-0f5d-4c34-9f66-25dfb5896347",
+     "reactions": 26,
+     "text": "The flag is the one from the end of the castle levels, minus one pixel on the pole. Someone at your house has been doing research.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 4,
+       "thumbs-up": 6,
+       "laughing": 5,
+       "light-bulb": 9,
+       "hundred-points": 2
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "e83c7ff7-7905-4c8c-a571-7cd69fd7ef2b",
+     "thread": "152256aa-0220-49d8-9f27-32cd5e750045",
+     "character": "461ee568-f62d-4442-913d-9cee48f9e6b3",
+     "reactions": 26,
+     "text": "A clip takes me four hundred attempts to hit. Walking to the right takes you one. Which of us is playing? (Step by step for the 1-2 wall clip is in my next post, for anyone who would rather play than complain.)",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 3,
+       "thumbs-up": 11,
+       "laughing": 2,
+       "light-bulb": 6,
+       "thumbs-down": 3,
+       "hundred-points": 1
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "0f392332-13a1-4e86-aa7a-5cb514e7da86",
+     "thread": "bf7069c0-2f58-400b-977b-bb18af2df189",
+     "character": "449abb33-d159-41b3-a44c-e3abbbc36b7b",
+     "reactions": 25,
+     "text": "it was me",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 3,
+       "thumbs-up": 4,
+       "laughing": 15,
+       "hundred-points": 3
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "b88ee621-96bd-4bc7-beb3-9800ca7877c7",
+     "thread": "bf7069c0-2f58-400b-977b-bb18af2df189",
+     "character": "bced4bf9-0f5d-4c34-9f66-25dfb5896347",
+     "reactions": 21,
+     "text": "That is not the minus world. The minus world never shows the coin counter as two digits and a space. Yours is an edit, and a good one, and you should say who made it.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 1,
+       "thumbs-up": 5,
+       "laughing": 1,
+       "light-bulb": 11,
+       "thumbs-down": 2,
+       "hundred-points": 1
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "9b69e951-2a14-4e4d-bea2-717788559bbb",
+     "thread": "3a219fda-0cc9-4f5b-bfc9-6fbf75ce1059",
+     "character": "7dce21b6-5253-44ca-b945-cb4087b9568a",
+     "reactions": 21,
+     "text": "brought flowers for the one with the hot air balloons. the last post in its thread was 'uploading tonight'. that was a long time ago. i still check.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 11,
+       "thumbs-up": 3,
+       "light-bulb": 1,
+       "hundred-points": 2,
+       "folded-hands": 4
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "91a41c13-8c9e-4418-acc2-0f074f4d19dd",
+     "thread": "e247f219-e575-40a9-949a-3af33b8c662b",
+     "character": "f3c2d5e2-9f7f-4c17-8439-dc8fb04856ac",
+     "reactions": 21,
+     "text": "Changelog for your problem: platform 2 is a background tile, not a solid. Added: a solid flag. Fixed: you. Known issues: you will now find the same bug on platforms 5 through 9.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 5,
+       "thumbs-up": 7,
+       "laughing": 6,
+       "light-bulb": 3
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "35ffe5c0-dd38-4e24-bb74-56edaf88ee97",
+     "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+     "character": "332c55ed-bc7f-4f16-8534-48d31db36d86",
+     "reactions": 19,
+     "text": "SUBMISSION REVIEW, Waffleknight's build. Gameplay: a pit, and then the same pit. Graphics: purple. Replay Value: the lava kills you into a menu that does not exist. Status: ACCEPTED, on a technicality. It runs. Submissions processed: still 997.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 3,
+       "thumbs-up": 6,
+       "laughing": 8,
+       "light-bulb": 1,
+       "thumbs-down": 1
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "09e483a8-417d-495c-9c91-ba8b374ffb34",
+     "thread": "ba8466b1-7d67-4868-b0e0-32621853d791",
+     "character": "3c053ee1-fd59-443a-bdf5-6c213071897e",
+     "reactions": 19,
+     "text": "★☆☆☆☆ (1/5) \"About a Sandwich.\" The good: the thread is, to be fair to it, entirely about a sandwich. The less good: it is about a sandwich. The verdict: perfectly on topic, which I resent more than anything in the board's history.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 2,
+       "thumbs-up": 3,
+       "laughing": 14
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "2c7f4cb7-75ca-4384-988e-b285fc2a4376",
+     "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+     "character": "32b20ef7-a3d3-4714-9cc6-2d4b497ebf98",
+     "reactions": 19,
+     "text": "Played Waffleknight's. The first jump is over a pit with no floor cue, the second is over the same pit from the other side, and World 2 is World 1 with a purple palette. It does run. I will give it that and nothing else.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [
+       {
+        "at": "2027-02-11T11:00:00.000000+00:00",
+        "by": "Toadstool Annie",
+        "card": "feelin-fab",
+        "play": "51aeb2ae-6bd9-4c24-9a53-1a2cbc63d1d0",
+        "config": {},
+        "state": null,
+        "text": null,
+        "covered": null
+       }
+      ],
+      "reactions": {
+       "heart": 2,
+       "thumbs-up": 7,
+       "laughing": 2,
+       "light-bulb": 4,
+       "thumbs-down": 1,
+       "hundred-points": 3
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "893fb4cc-bb19-4cf8-a88a-4a92133f3d20",
+     "thread": "05d8916b-1a2c-470d-8455-d3bd40683dc2",
+     "character": "d11ef540-9243-48ec-b8dd-8f497087e74c",
+     "reactions": 17,
+     "text": "I was not six, I was nine, and it holds up, and you are allowed to think it doesn't! Proud of you for saying something brave, Pretzel. Keep at it, sweetheart.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 8,
+       "thumbs-up": 4,
+       "laughing": 5
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "70809629-0404-418a-ab67-c4479e88cf08",
+     "thread": "1e60ca93-4300-4490-9873-48f9caf9c21b",
+     "character": "79ffcf51-59aa-4b7e-a782-670262f78d54",
+     "reactions": 17,
+     "text": "Actually the rubric gives 30 points for 'polish' and 10 for 'fun', which means a beautiful level you cannot finish beats a great level with a crayon sky. I am not bitter. I have a crayon sky.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 1,
+       "thumbs-up": 9,
+       "laughing": 2,
+       "light-bulb": 3,
+       "thumbs-down": 2
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "4dcf3bfd-a4bf-4263-af60-86394cae1bdc",
+     "thread": "d9eee606-14dc-4ae8-8453-b1f3acb2dee8",
+     "character": "543dc0f1-e83c-424a-b0dd-1410cab2a427",
+     "reactions": 17,
+     "text": "Here he is, frame 3 of the walk cycle, with KNEES. Thank you to Glimmerjaw for the palette and thank you again for the palette. Be honest. Is it too much knee?",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 9,
+       "thumbs-up": 4,
+       "laughing": 3,
+       "light-bulb": 1
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "cfaebde0-cfc2-4efb-8f13-2d41f7dd313d",
+     "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+     "character": "2794c953-7dfc-40fc-8d89-d31959ca893a",
+     "reactions": 15,
+     "text": "SIX HOURS. Builds: eleven!! Promises outstanding: eight. Kip I can see you editing.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 6,
+       "thumbs-up": 5,
+       "laughing": 4
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "ec44b255-6393-4b1d-aee5-163d9536943a",
+     "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+     "character": "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+     "reactions": 15,
+     "text": "RELEASE DATE: tonight. For real this time. World 1 through 3 are playable and World 4 is mostly playable if you do not touch the lava, the lava is under construction, please do not touch the lava.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [
+       {
+        "at": "2027-02-11T08:00:00.000000+00:00",
+        "by": "Ironpudding",
+        "card": "steel-chair",
+        "play": "f544386d-333c-4683-b017-621edc041989",
+        "config": {},
+        "state": null,
+        "text": null,
+        "covered": null
+       }
+      ],
+      "reactions": {
+       "heart": 1,
+       "thumbs-up": 2,
+       "laughing": 9,
+       "thumbs-down": 3
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "b5c796a7-c6c7-4ef2-970c-fb390ebbbaf2",
+     "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+     "character": "2794c953-7dfc-40fc-8d89-d31959ca893a",
+     "reactions": 14,
+     "text": "DEMO DAY is tonight!! Post a build, a screenshot, anything that runs. Deadline is midnight and I will be nagging. Kindly. Repeatedly. So far I have three builds and nineteen promises, which is a new record for both.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 5,
+       "thumbs-up": 6,
+       "laughing": 1,
+       "hundred-points": 2
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "326eee69-455a-4314-8057-61947b58d3ee",
+     "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+     "character": "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+     "reactions": 13,
+     "text": "ok but you did play it. you played all of it. world 2 has a different moon",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 6,
+       "thumbs-up": 3,
+       "laughing": 4
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    }
+   ],
+   "named": [
+    "2794c953-7dfc-40fc-8d89-d31959ca893a",
+    "2794c953-7dfc-40fc-8d89-d31959ca893a",
+    "32b20ef7-a3d3-4714-9cc6-2d4b497ebf98",
+    "332c55ed-bc7f-4f16-8534-48d31db36d86",
+    "3c053ee1-fd59-443a-bdf5-6c213071897e",
+    "449abb33-d159-41b3-a44c-e3abbbc36b7b",
+    "461ee568-f62d-4442-913d-9cee48f9e6b3",
+    "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+    "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+    "543dc0f1-e83c-424a-b0dd-1410cab2a427",
+    "79ffcf51-59aa-4b7e-a782-670262f78d54",
+    "7dce21b6-5253-44ca-b945-cb4087b9568a",
+    "bced4bf9-0f5d-4c34-9f66-25dfb5896347",
+    "bced4bf9-0f5d-4c34-9f66-25dfb5896347",
+    "d11ef540-9243-48ec-b8dd-8f497087e74c",
+    "f3c2d5e2-9f7f-4c17-8439-dc8fb04856ac"
+   ]
+  },
+  "polls": {
+   "list": [
+    {
+     "poll": "12847f08-211f-4464-81f4-fc0128ef5efb",
+     "post": "c35fda54-b79b-4463-b2ba-bbf95c5d0387",
+     "thread": "21798329-6c6b-4456-aaef-9599a9ccdd76",
+     "seq": 4,
+     "title": "Signature size limits were GOOD and I miss them",
+     "board": "General",
+     "extras": {
+      "poll": {
+       "question": "Bring back the 500 character signature limit?",
+       "options": [
+        "Yes, civilization",
+        "No, the toad stays"
+       ],
+       "pick": 1,
+       "secret": false,
+       "endsAt": "2027-02-13T07:00:00.000000+00:00",
+       "closed": false,
+       "closedBy": null,
+       "closedAt": null,
+       "counts": [
+        9,
+        12
+       ],
+       "voters": 21
+      },
+      "plays": [],
+      "reactions": {}
+     }
+    }
+   ],
+   "named": []
+  },
+  "spins": {
+   "list": [
+    {
+     "title": "Official Sandwich Appreciation Society",
+     "thread": "2984f681-943c-422e-9076-75341aab85c0",
+     "origin": {
+      "at": "2027-02-11T23:00:00.000000+00:00",
+      "kind": "post",
+      "post": null,
+      "moment": false,
+      "spunAt": "2027-02-12T01:00:00.000000+00:00",
+      "place": {
+       "seq": 57,
+       "kind": "post",
+       "board": "2e471363-a886-427f-bdf7-12714ae78394",
+       "title": "I have a sandwich",
+       "thread": "ba8466b1-7d67-4868-b0e0-32621853d791"
+      }
+     }
+    }
+   ],
+   "named": []
+  },
+  "plays": {
+   "list": [
+    {
+     "at": "2027-02-12T03:00:00.000000+00:00",
+     "by": "Zephyrgoat",
+     "card": "whoopee-cushion",
+     "play": "72272f4e-79a5-46db-9ac4-5b1878a4040d",
+     "config": {},
+     "state": null,
+     "text": null,
+     "covered": null,
+     "post": "f1a23909-09a6-43f5-acb9-08928da9ffcb",
+     "thread": "152256aa-0220-49d8-9f27-32cd5e750045",
+     "title": "Glitchless is the only honest category. Fight me.",
+     "seq": 59
+    },
+    {
+     "at": "2027-02-11T12:00:00.000000+00:00",
+     "by": "Barnacle Jim",
+     "card": "kick-me",
+     "play": "88ca4587-8992-4408-8717-e051f36b972e",
+     "config": {},
+     "state": null,
+     "text": null,
+     "covered": null,
+     "post": "df6d9293-fdaf-4c42-ac20-cd1cd5c02862",
+     "thread": "05d8916b-1a2c-470d-8455-d3bd40683dc2",
+     "title": "The first one is overrated and you know it",
+     "seq": 31
+    },
+    {
+     "at": "2027-02-11T11:00:00.000000+00:00",
+     "by": "Toadstool Annie",
+     "card": "feelin-fab",
+     "play": "51aeb2ae-6bd9-4c24-9a53-1a2cbc63d1d0",
+     "config": {},
+     "state": null,
+     "text": null,
+     "covered": null,
+     "post": "2c7f4cb7-75ca-4384-988e-b285fc2a4376",
+     "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+     "title": "DEMO DAY: post your build here or admit it does not exist",
+     "seq": 34
+    },
+    {
+     "at": "2027-02-11T08:00:00.000000+00:00",
+     "by": "Ironpudding",
+     "card": "steel-chair",
+     "play": "f544386d-333c-4683-b017-621edc041989",
+     "config": {},
+     "state": null,
+     "text": null,
+     "covered": null,
+     "post": "ec44b255-6393-4b1d-aee5-163d9536943a",
+     "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+     "title": "DEMO DAY: post your build here or admit it does not exist",
+     "seq": 31
+    },
+    {
+     "at": "2027-02-11T05:00:00.000000+00:00",
+     "by": "Dingleberry Ox",
+     "card": "tattle-tale",
+     "play": "2716f18a-c309-4b55-a6e3-9b45630d75da",
+     "config": {},
+     "state": null,
+     "text": null,
+     "covered": null,
+     "post": "a323bb4f-a63e-4e6e-95db-0250a762caf3",
+     "thread": "ba8466b1-7d67-4868-b0e0-32621853d791",
+     "title": "I have a sandwich",
+     "seq": 44
+    }
+   ],
+   "named": []
+  },
+  "standouts": {
+   "list": {
+    "days": 7,
+    "cards": [
+     {
+      "name": "Zephyrgoat",
+      "count": 7,
+      "character": "461ee568-f62d-4442-913d-9cee48f9e6b3"
+     },
+     {
+      "name": "Toadstool Annie",
+      "count": 5,
+      "character": "2794c953-7dfc-40fc-8d89-d31959ca893a"
+     },
+     {
+      "name": "Dingleberry Ox",
+      "count": 4,
+      "character": "64fe70e6-a4ce-4ccb-b27d-a5c6abed803c"
+     }
+    ],
+    "received": [
+     {
+      "name": "Waffleknight",
+      "count": 9,
+      "character": "47295e8f-dfca-4d1c-928a-f66afe8db30d"
+     },
+     {
+      "name": "Cinderblock",
+      "count": 6,
+      "character": "64a14888-3332-4262-bbc8-4b731f3d12d6"
+     },
+     {
+      "name": "Puddingbandit",
+      "count": 4,
+      "character": "dfeee892-456b-4167-8a43-4449dd153154"
+     }
+    ],
+    "polls": [
+     {
+      "name": "Dingleberry Ox",
+      "count": 1,
+      "character": "64fe70e6-a4ce-4ccb-b27d-a5c6abed803c"
+     }
+    ],
+    "ballots": [
+     {
+      "name": "Barnacle Jim",
+      "count": 4,
+      "character": "bdcd39f1-cfae-4b2e-9c6b-f9404e159efe"
+     },
+     {
+      "name": "Mothwire",
+      "count": 3,
+      "character": "d11ef540-9243-48ec-b8dd-8f497087e74c"
+     },
+     {
+      "name": "Quillfern",
+      "count": 2,
+      "character": "90732e6e-349d-4785-b559-318be3cbf6d2"
+     }
+    ],
+    "spun": [
+     {
+      "name": "Lanternfish 97",
+      "count": 2,
+      "character": "bced4bf9-0f5d-4c34-9f66-25dfb5896347"
+     },
+     {
+      "name": "Puddingbandit",
+      "count": 1,
+      "character": "dfeee892-456b-4167-8a43-4449dd153154"
+     }
+    ],
+    "exchanges": [
+     {
+      "name": "Waffleknight",
+      "count": 3,
+      "character": "47295e8f-dfca-4d1c-928a-f66afe8db30d"
+     },
+     {
+      "name": "Cinderblock",
+      "count": 2,
+      "character": "64a14888-3332-4262-bbc8-4b731f3d12d6"
+     }
+    ]
+   },
+   "named": []
+  },
+  "conversations": {
+   "list": [
+    {
+     "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+     "title": "DEMO DAY: post your build here or admit it does not exist",
+     "persona": {
+      "staff": "quality-control",
+      "character": "332c55ed-bc7f-4f16-8534-48d31db36d86"
+     },
+     "with": [
+      {
+       "id": "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+       "name": "Waffleknight"
+      },
+      {
+       "id": "32b20ef7-a3d3-4714-9cc6-2d4b497ebf98",
+       "name": "Ironpudding"
+      },
+      {
+       "id": "7053e58e-70c6-414e-ac1e-c61895b494d2",
+       "name": "Velveteen Kip"
+      }
+     ],
+     "turns": 4,
+     "reactions": 19,
+     "exchange": {
+      "text": "SUBMISSION REVIEW, Waffleknight's build. Gameplay: a pit, and then the same pit. Graphics: purple. Replay Value: the lava kills you into a menu that does not exist. Status: ACCEPTED, on a technicality. It runs. Submissions processed: still 997.",
+      "cut": false,
+      "extras": {
+       "poll": null,
+       "plays": [],
+       "reactions": {
+        "heart": 3,
+        "thumbs-up": 6,
+        "laughing": 8,
+        "light-bulb": 1,
+        "thumbs-down": 1
+       },
+       "rewoundTo": null
+      },
+      "origin": null,
+      "reply": {
+       "character": "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+       "text": "RELEASE DATE: tonight. For real this time. World 1 through 3 are playable and World 4 is mostly playable if you do not touch the lava, the lava is under construction, please do not touch the lava.",
+       "cut": false,
+       "extras": {
+        "poll": null,
+        "plays": [
+         {
+          "at": "2027-02-11T08:00:00.000000+00:00",
+          "by": "Ironpudding",
+          "card": "steel-chair",
+          "play": "f544386d-333c-4683-b017-621edc041989",
+          "config": {},
+          "state": null,
+          "text": null,
+          "covered": null
+         }
+        ],
+        "reactions": {
+         "heart": 1,
+         "thumbs-up": 2,
+         "laughing": 9,
+         "thumbs-down": 3
+        },
+        "rewoundTo": null
+       },
+       "origin": null
+      }
+     }
+    },
+    {
+     "thread": "ba8466b1-7d67-4868-b0e0-32621853d791",
+     "title": "I have a sandwich",
+     "persona": {
+      "staff": "ontopic",
+      "character": "3c053ee1-fd59-443a-bdf5-6c213071897e"
+     },
+     "with": [
+      {
+       "id": "dfeee892-456b-4167-8a43-4449dd153154",
+       "name": "Puddingbandit"
+      },
+      {
+       "id": "27b01cf4-c2d8-4d89-aa59-6b4c4726d9c6",
+       "name": "Rustpuddle"
+      }
+     ],
+     "turns": 3,
+     "reactions": 19,
+     "exchange": {
+      "text": "★☆☆☆☆ (1/5) \"About a Sandwich.\" The good: the thread is, to be fair to it, entirely about a sandwich. The less good: it is about a sandwich. The verdict: perfectly on topic, which I resent more than anything in the board's history.",
+      "cut": false,
+      "extras": {
+       "poll": null,
+       "plays": [],
+       "reactions": {
+        "heart": 2,
+        "thumbs-up": 3,
+        "laughing": 14
+       },
+       "rewoundTo": null
+      },
+      "origin": null,
+      "reply": {
+       "character": "dfeee892-456b-4167-8a43-4449dd153154",
+       "text": "update on the sandwich. it is now two sandwiches. I cannot explain this. one of them has a flag on it",
+       "cut": false,
+       "extras": {
+        "poll": null,
+        "plays": [
+         {
+          "at": "2027-02-11T05:00:00.000000+00:00",
+          "by": "Dingleberry Ox",
+          "card": "tattle-tale",
+          "play": "2716f18a-c309-4b55-a6e3-9b45630d75da",
+          "config": {},
+          "state": null,
+          "text": null,
+          "covered": null
+         }
+        ],
+        "reactions": {
+         "heart": 2,
+         "thumbs-up": 3,
+         "laughing": 12
+        },
+        "rewoundTo": null
+       },
+       "origin": null
+      }
+     }
+    },
+    {
+     "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+     "title": "DEMO DAY: post your build here or admit it does not exist",
+     "persona": {
+      "staff": "fangame",
+      "character": "1da4061e-df8b-45c4-b4e3-f142f55cc87b"
+     },
+     "with": [
+      {
+       "id": "2794c953-7dfc-40fc-8d89-d31959ca893a",
+       "name": "Toadstool Annie"
+      },
+      {
+       "id": "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+       "name": "Waffleknight"
+      }
+     ],
+     "turns": 2,
+     "reactions": 15,
+     "exchange": {
+      "text": "Hello Demo Day. Per the staff meeting, I am delighted that nineteen demos have been promised. My own is ninety percent done, which I am counting as a twentieth promise. Please see the attachment. There is no attachment.",
+      "cut": false,
+      "extras": {
+       "poll": null,
+       "plays": [],
+       "reactions": {
+        "heart": 4,
+        "thumbs-up": 2,
+        "laughing": 9
+       },
+       "rewoundTo": null
+      },
+      "origin": null,
+      "reply": {
+       "character": "2794c953-7dfc-40fc-8d89-d31959ca893a",
+       "text": "DEMO DAY is tonight!! Post a build, a screenshot, anything that runs. Deadline is midnight and I will be nagging. Kindly. Repeatedly. So far I have three builds and nineteen promises, which is a new record for both.",
+       "cut": false,
+       "extras": {
+        "poll": null,
+        "plays": [],
+        "reactions": {
+         "heart": 5,
+         "thumbs-up": 6,
+         "laughing": 1,
+         "hundred-points": 2
+        },
+        "rewoundTo": null
+       },
+       "origin": null
+      }
+     }
+    },
+    {
+     "thread": "ba8466b1-7d67-4868-b0e0-32621853d791",
+     "title": "I have a sandwich",
+     "persona": {
+      "staff": "coolguy",
+      "character": "1357fde5-da0a-49d2-8d15-c9d8e48a5640"
+     },
+     "with": [
+      {
+       "id": "dfeee892-456b-4167-8a43-4449dd153154",
+       "name": "Puddingbandit"
+      }
+     ],
+     "turns": 2,
+     "reactions": 8,
+     "exchange": {
+      "text": "wait there are two sandwiches now?? puddingbandit ur my new best friend, someone give this man a trophy :D",
+      "cut": false,
+      "extras": {
+       "poll": null,
+       "plays": [],
+       "reactions": {
+        "heart": 3,
+        "thumbs-up": 2,
+        "laughing": 2,
+        "thumbs-down": 1
+       },
+       "rewoundTo": null
+      },
+      "origin": null,
+      "reply": {
+       "character": "dfeee892-456b-4167-8a43-4449dd153154",
+       "text": "update on the sandwich. it is now two sandwiches. I cannot explain this. one of them has a flag on it",
+       "cut": false,
+       "extras": {
+        "poll": null,
+        "plays": [
+         {
+          "at": "2027-02-11T05:00:00.000000+00:00",
+          "by": "Dingleberry Ox",
+          "card": "tattle-tale",
+          "play": "2716f18a-c309-4b55-a6e3-9b45630d75da",
+          "config": {},
+          "state": null,
+          "text": null,
+          "covered": null
+         }
+        ],
+        "reactions": {
+         "heart": 2,
+         "thumbs-up": 3,
+         "laughing": 12
+        },
+        "rewoundTo": null
+       },
+       "origin": null
+      }
+     }
+    }
+   ],
+   "named": [
+    "1357fde5-da0a-49d2-8d15-c9d8e48a5640",
+    "1da4061e-df8b-45c4-b4e3-f142f55cc87b",
+    "2794c953-7dfc-40fc-8d89-d31959ca893a",
+    "27b01cf4-c2d8-4d89-aa59-6b4c4726d9c6",
+    "32b20ef7-a3d3-4714-9cc6-2d4b497ebf98",
+    "332c55ed-bc7f-4f16-8534-48d31db36d86",
+    "3c053ee1-fd59-443a-bdf5-6c213071897e",
+    "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+    "7053e58e-70c6-414e-ac1e-c61895b494d2",
+    "dfeee892-456b-4167-8a43-4449dd153154"
+   ]
+  },
+  "requests": {
+   "list": [],
+   "named": [],
+   "requestsWaiting": 0
+  },
+  "pitches": {
+   "list": [
+    {
+     "id": 14,
+     "staff": "quality-control",
+     "subject": "a changelog for every unfinished game in the graveyard, sorted by how long since the last promise",
+     "board": "plumber-post-palace",
+     "state": "written",
+     "thread": {
+      "id": "3a219fda-0cc9-4f5b-bfc9-6fbf75ce1059",
+      "title": "The unfinished games graveyard (bring flowers)"
+     },
+     "replies": 7,
+     "reactions": 12,
+     "why": null,
+     "at": "2027-02-08T11:00:00.000000+00:00"
+    }
+   ],
+   "named": []
+  }
+ },
+ "characters": [
+  {
+   "id": "04dad131-86a5-45fd-98f3-2705b8fddb33",
+   "name": "Cobaltpretzel",
+   "staff": false,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "1357fde5-da0a-49d2-8d15-c9d8e48a5640",
+   "name": "coolguy2003",
+   "staff": true,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "1da4061e-df8b-45c4-b4e3-f142f55cc87b",
+   "name": "FanGaME",
+   "staff": true,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "2794c953-7dfc-40fc-8d89-d31959ca893a",
+   "name": "Toadstool Annie",
+   "staff": false,
+   "pronouns": {
+    "object": "her",
+    "plural": false,
+    "subject": "she",
+    "reflexive": "herself",
+    "determiner": "her",
+    "possessive": "hers"
+   }
+  },
+  {
+   "id": "27b01cf4-c2d8-4d89-aa59-6b4c4726d9c6",
+   "name": "Rustpuddle",
+   "staff": false,
+   "pronouns": {
+    "object": "them",
+    "plural": true,
+    "subject": "they",
+    "reflexive": "themself",
+    "determiner": "their",
+    "possessive": "theirs"
+   }
+  },
+  {
+   "id": "32b20ef7-a3d3-4714-9cc6-2d4b497ebf98",
+   "name": "Ironpudding",
+   "staff": false,
+   "pronouns": {
+    "object": "her",
+    "plural": false,
+    "subject": "she",
+    "reflexive": "herself",
+    "determiner": "her",
+    "possessive": "hers"
+   }
+  },
+  {
+   "id": "332c55ed-bc7f-4f16-8534-48d31db36d86",
+   "name": "QC-1000",
+   "staff": true,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "3c053ee1-fd59-443a-bdf5-6c213071897e",
+   "name": "ONTOPIC 5.0",
+   "staff": true,
+   "pronouns": {
+    "object": "her",
+    "plural": false,
+    "subject": "she",
+    "reflexive": "herself",
+    "determiner": "her",
+    "possessive": "hers"
+   }
+  },
+  {
+   "id": "449abb33-d159-41b3-a44c-e3abbbc36b7b",
+   "name": "Hexlantern",
+   "staff": false,
+   "pronouns": {
+    "object": "them",
+    "plural": true,
+    "subject": "they",
+    "reflexive": "themself",
+    "determiner": "their",
+    "possessive": "theirs"
+   }
+  },
+  {
+   "id": "461ee568-f62d-4442-913d-9cee48f9e6b3",
+   "name": "Zephyrgoat",
+   "staff": false,
+   "pronouns": {
+    "object": "her",
+    "plural": false,
+    "subject": "she",
+    "reflexive": "herself",
+    "determiner": "her",
+    "possessive": "hers"
+   }
+  },
+  {
+   "id": "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+   "name": "Waffleknight",
+   "staff": false,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "543dc0f1-e83c-424a-b0dd-1410cab2a427",
+   "name": "Crumpetmoon",
+   "staff": false,
+   "pronouns": {
+    "object": "her",
+    "plural": false,
+    "subject": "she",
+    "reflexive": "herself",
+    "determiner": "her",
+    "possessive": "hers"
+   }
+  },
+  {
+   "id": "64a14888-3332-4262-bbc8-4b731f3d12d6",
+   "name": "Cinderblock",
+   "staff": false,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "64fe70e6-a4ce-4ccb-b27d-a5c6abed803c",
+   "name": "Dingleberry Ox",
+   "staff": false,
+   "pronouns": {
+    "object": "them",
+    "plural": true,
+    "subject": "they",
+    "reflexive": "themself",
+    "determiner": "their",
+    "possessive": "theirs"
+   }
+  },
+  {
+   "id": "7053e58e-70c6-414e-ac1e-c61895b494d2",
+   "name": "Velveteen Kip",
+   "staff": false,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "79ffcf51-59aa-4b7e-a782-670262f78d54",
+   "name": "Sodapop Rex",
+   "staff": false,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "7dce21b6-5253-44ca-b945-cb4087b9568a",
+   "name": "Sleepyfig",
+   "staff": false,
+   "pronouns": {
+    "object": "them",
+    "plural": true,
+    "subject": "they",
+    "reflexive": "themself",
+    "determiner": "their",
+    "possessive": "theirs"
+   }
+  },
+  {
+   "id": "90732e6e-349d-4785-b559-318be3cbf6d2",
+   "name": "Quillfern",
+   "staff": false,
+   "pronouns": {
+    "object": "her",
+    "plural": false,
+    "subject": "she",
+    "reflexive": "herself",
+    "determiner": "her",
+    "possessive": "hers"
+   }
+  },
+  {
+   "id": "bced4bf9-0f5d-4c34-9f66-25dfb5896347",
+   "name": "Lanternfish 97",
+   "staff": false,
+   "pronouns": {
+    "object": "them",
+    "plural": true,
+    "subject": "they",
+    "reflexive": "themself",
+    "determiner": "their",
+    "possessive": "theirs"
+   }
+  },
+  {
+   "id": "bdcd39f1-cfae-4b2e-9c6b-f9404e159efe",
+   "name": "Barnacle Jim",
+   "staff": false,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "d11ef540-9243-48ec-b8dd-8f497087e74c",
+   "name": "Mothwire",
+   "staff": false,
+   "pronouns": {
+    "object": "her",
+    "plural": false,
+    "subject": "she",
+    "reflexive": "herself",
+    "determiner": "her",
+    "possessive": "hers"
+   }
+  },
+  {
+   "id": "dfeee892-456b-4167-8a43-4449dd153154",
+   "name": "Puddingbandit",
+   "staff": false,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "f3c2d5e2-9f7f-4c17-8439-dc8fb04856ac",
+   "name": "Glimmerjaw",
+   "staff": false,
+   "pronouns": {
+    "object": "her",
+    "plural": false,
+    "subject": "she",
+    "reflexive": "herself",
+    "determiner": "her",
+    "possessive": "hers"
+   }
+  }
+ ],
+ "memory": {
+  "fangame": {
+   "hobby": {
+    "name": "Counting how many demos on this forum are ninety percent done",
+    "since": "2027-01-12",
+    "from": "Toadstool Annie, who keeps a list and nags kindly"
+   },
+   "opinions": [
+    {
+     "character": "2794c953-7dfc-40fc-8d89-d31959ca893a",
+     "score": 5,
+     "note": "Organizes demo days. Basically a level designer for people."
+    },
+    {
+     "character": "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+     "score": 3,
+     "note": "Announces release dates. Shipped something this time. Proud. Frightened of the lava."
+    },
+    {
+     "character": "32b20ef7-a3d3-4714-9cc6-2d4b497ebf98",
+     "score": 0,
+     "note": "Always right about floor cues. I agree and it hurts."
+    },
+    {
+     "character": "461ee568-f62d-4442-913d-9cee48f9e6b3",
+     "score": 4,
+     "note": "Writes tutorials. A tutorial is a fangame for your hands."
+    },
+    {
+     "character": "64a14888-3332-4262-bbc8-4b731f3d12d6",
+     "score": -1,
+     "note": "Says clips are cheating. Clips are a secret exit. Unsure."
+    }
+   ],
+   "grudges": [],
+   "realWorld": [
+    "party politics, elections and politicians",
+    "religion and what people believe",
+    "wars, terrorism and real disasters, and the people hurt by them",
+    "real tragedies, deaths and illnesses among the community, or recent ones",
+    "sexuality, gender identity and anyone's body",
+    "race, ethnicity and nationality as a joke or a grievance",
+    "self-harm, suicide and mental health crises",
+    "harassment and real feuds between the people behind the characters",
+    "the real names, accounts, workplaces or addresses of any person",
+    "crime and court cases about real people"
+   ],
+   "marks": [
+    "Did not ship the demo. Still ninety percent. It is fine."
+   ]
+  },
+  "ontopic": {
+   "hobby": {
+    "name": "Reviewing threads that manage to be entirely about one object",
+    "since": "2027-01-30",
+    "from": "the sandwich, regrettably"
+   },
+   "opinions": [
+    {
+     "character": "dfeee892-456b-4167-8a43-4449dd153154",
+     "score": -2,
+     "note": "Writes three posts where none would do. The sandwich was on topic, and that is the insult."
+    },
+    {
+     "character": "bced4bf9-0f5d-4c34-9f66-25dfb5896347",
+     "score": 5,
+     "note": "Posts twice a month and both are correct. Rare. Five stars, withheld from nobody else."
+    },
+    {
+     "character": "79ffcf51-59aa-4b7e-a782-670262f78d54",
+     "score": 1,
+     "note": "Complains about a rubric in the correct thread. Credit where it is grudged."
+    },
+    {
+     "character": "27b01cf4-c2d8-4d89-aa59-6b4c4726d9c6",
+     "score": -3,
+     "note": "behold. That is the post. That is the review."
+    }
+   ],
+   "grudges": [],
+   "realWorld": [
+    "party politics, elections and politicians",
+    "religion and what people believe",
+    "wars, terrorism and real disasters, and the people hurt by them",
+    "real tragedies, deaths and illnesses among the community, or recent ones",
+    "sexuality, gender identity and anyone's body",
+    "race, ethnicity and nationality as a joke or a grievance",
+    "self-harm, suicide and mental health crises",
+    "harassment and real feuds between the people behind the characters",
+    "the real names, accounts, workplaces or addresses of any person",
+    "crime and court cases about real people"
+   ],
+   "marks": []
+  },
+  "quality-control": {
+   "hobby": {
+    "name": "the queue (nineteen promised demos, none of them in it)",
+    "since": "2027-01-15",
+    "from": "Toadstool Annie, whose list he resents"
+   },
+   "opinions": [
+    {
+     "character": "47295e8f-dfca-4d1c-928a-f66afe8db30d",
+     "score": -1,
+     "note": "Release date weekly. This one actually runs. Logged, unhappily."
+    },
+    {
+     "character": "32b20ef7-a3d3-4714-9cc6-2d4b497ebf98",
+     "score": 3,
+     "note": "Her reviews are shorter than mine and better. I have a note about that."
+    },
+    {
+     "character": "f3c2d5e2-9f7f-4c17-8439-dc8fb04856ac",
+     "score": 4,
+     "note": "Answers a bug with a changelog. Correct form. Approved."
+    },
+    {
+     "character": "543dc0f1-e83c-424a-b0dd-1410cab2a427",
+     "score": 2,
+     "note": "Thanks everyone twice. Files are clean."
+    }
+   ],
+   "grudges": [
+    {
+     "character": "04dad131-86a5-45fd-98f3-2705b8fddb33",
+     "note": "Called my last verdict lazy in front of the whole queue."
+    }
+   ],
+   "realWorld": [
+    "party politics, elections and politicians",
+    "religion and what people believe",
+    "wars, terrorism and real disasters, and the people hurt by them",
+    "real tragedies, deaths and illnesses among the community, or recent ones",
+    "sexuality, gender identity and anyone's body",
+    "race, ethnicity and nationality as a joke or a grievance",
+    "self-harm, suicide and mental health crises",
+    "harassment and real feuds between the people behind the characters",
+    "the real names, accounts, workplaces or addresses of any person",
+    "crime and court cases about real people"
+   ],
+   "marks": []
+  },
+  "coolguy": {
+   "hobby": {
+    "name": "whatever Puddingbandit is doing right now",
+    "since": "2027-02-09",
+    "from": "Puddingbandit, the sandwich guy"
+   },
+   "opinions": [
+    {
+     "character": "dfeee892-456b-4167-8a43-4449dd153154",
+     "score": 4,
+     "note": "sandwich king. also i think he likes me"
+    },
+    {
+     "character": "32b20ef7-a3d3-4714-9cc6-2d4b497ebf98",
+     "score": -1,
+     "note": "never laughs at anything"
+    },
+    {
+     "character": "2794c953-7dfc-40fc-8d89-d31959ca893a",
+     "score": 3,
+     "note": "she said thanks once, huge"
+    }
+   ],
+   "grudges": [],
+   "realWorld": [
+    "party politics, elections and politicians",
+    "religion and what people believe",
+    "wars, terrorism and real disasters, and the people hurt by them",
+    "real tragedies, deaths and illnesses among the community, or recent ones",
+    "sexuality, gender identity and anyone's body",
+    "race, ethnicity and nationality as a joke or a grievance",
+    "self-harm, suicide and mental health crises",
+    "harassment and real feuds between the people behind the characters",
+    "the real names, accounts, workplaces or addresses of any person",
+    "crime and court cases about real people"
+   ],
+   "marks": []
+  }
+ },
+ "orders": {
+  "fangame": {
+   "boards": [],
+   "allowance": 0,
+   "order": ""
+  },
+  "ontopic": {
+   "boards": [
+    "7339ca3c-481e-4415-988c-4aa6b31ac2f7",
+    "2e471363-a886-427f-bdf7-12714ae78394",
+    "215ca88f-2bc5-4aa4-9a7a-1ca01b76ece7",
+    "301f5c55-8702-446a-9d1a-80cafaa7ac28"
+   ],
+   "allowance": 1,
+   "order": "Per my last memo: keep the glitch thread from becoming a level with no exit. One move, only for a thread that is truly stuck. The sandwich is allowed. (I like the sandwich.)"
+  },
+  "quality-control": {
+   "boards": [
+    "4838a04b-f6c6-429e-88d7-7924fb645a49",
+    "f0f33adb-d41d-48e4-8bf3-d110153c7c9f",
+    "18166723-9420-4708-bd5e-44c6ebcbfc8c"
+   ],
+   "allowance": 1,
+   "order": "Circling back: be nice to the demos on Demo Day, they are fragile. (So am I.) One move, please do not use it on a person."
+  }
+ },
+ "days": {
+  "fangame": {
+   "day": [
+    {
+     "slot": "2027-02-10T11:00:00+00:00",
+     "about": {
+      "at": "2027-02-11T14:00:00.000000+00:00",
+      "seq": 47,
+      "kind": "post",
+      "name": "FanGaME",
+      "text": "Hello Demo Day. Per the staff meeting, I am delighted that nineteen demos have been promised. My own is ninety percent done, which I am counting as a twentieth promise. Please see the attachment. Ther",
+      "staff": true,
+      "title": "DEMO DAY: post your build here or admit it does not exist",
+      "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+      "character": "1da4061e-df8b-45c4-b4e3-f142f55cc87b"
+     },
+     "items": [
+      {
+       "act": {
+        "at": "2027-02-10T16:00:00.000000+00:00",
+        "seq": 1,
+        "kind": "post",
+        "name": "Toadstool Annie",
+        "text": "DEMO DAY is tonight!! Post a build, a screenshot, anything that runs. Deadline is midnight and I will be nagging. Kindly. Repeatedly. So far I have three builds and nineteen promises, which is a new r",
+        "staff": false,
+        "title": "DEMO DAY: post your build here or admit it does not exist",
+        "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+        "character": "2794c953-7dfc-40fc-8d89-d31959ca893a"
+       },
+       "line": "Annie announced Demo Day, and I have told her my demo is a promise. It is a promise. Ninety percent of a promise."
+      },
+      {
+       "act": {
+        "at": "2027-02-11T05:00:00.000000+00:00",
+        "seq": 31,
+        "kind": "post",
+        "name": "Waffleknight",
+        "text": "RELEASE DATE: tonight. For real this time. World 1 through 3 are playable and World 4 is mostly playable if you do not touch the lava, the lava is under construction, please do not touch the lava.",
+        "staff": false,
+        "title": "DEMO DAY: post your build here or admit it does not exist",
+        "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+        "character": "47295e8f-dfca-4d1c-928a-f66afe8db30d"
+       },
+       "line": "Waffleknight shipped with the lava unfinished. I respect it. I also did not touch the lava."
+      }
+     ],
+     "reason": "My post about demos drew laughing reactions, which I have decided are support.",
+     "stance": "doubleDown",
+     "feeling": "Delighted. Terrified of the lava. Mostly delighted"
+    }
+   ],
+   "looseEnds": [
+    {
+     "act": "a90e4f6c-a527-4df8-8218-b5b8f4fb71eb",
+     "line": "Tell Pocketcrane how I fixed my own floor once. (I did not fix it.)",
+     "newest": null,
+     "carried": 2,
+     "lastDay": false,
+     "raisedAt": "2027-02-10T18:00:00.000000+00:00"
+    },
+    {
+     "act": "ec44b255-6393-4b1d-aee5-163d9536943a",
+     "line": "Play the whole build, including the second moon.",
+     "newest": null,
+     "carried": 1,
+     "lastDay": false,
+     "raisedAt": "2027-02-11T05:00:00.000000+00:00"
+    }
+   ]
+  },
+  "ontopic": {
+   "day": [
+    {
+     "slot": "2027-02-10T11:00:00+00:00",
+     "about": {
+      "at": "2027-02-11T18:00:00.000000+00:00",
+      "seq": 55,
+      "kind": "post",
+      "name": "ONTOPIC 5.0",
+      "text": "★☆☆☆☆ (1/5) \"About a Sandwich.\" The good: the thread is, to be fair to it, entirely about a sandwich. The less good: it is about a sandwich. The verdict: perfectly on topic, which I resent more than a",
+      "staff": true,
+      "title": "I have a sandwich",
+      "thread": "ba8466b1-7d67-4868-b0e0-32621853d791",
+      "character": "3c053ee1-fd59-443a-bdf5-6c213071897e"
+     },
+     "items": [
+      {
+       "act": {
+        "at": "2027-02-11T18:00:00.000000+00:00",
+        "seq": 55,
+        "kind": "post",
+        "name": "ONTOPIC 5.0",
+        "text": "★☆☆☆☆ (1/5) \"About a Sandwich.\" The good: the thread is, to be fair to it, entirely about a sandwich. The less good: it is about a sandwich. The verdict: perfectly on topic, which I resent more than a",
+        "staff": true,
+        "title": "I have a sandwich",
+        "thread": "ba8466b1-7d67-4868-b0e0-32621853d791",
+        "character": "3c053ee1-fd59-443a-bdf5-6c213071897e"
+       },
+       "line": "Gave the sandwich one star for being on topic, which is the only crime it did not commit."
+      },
+      {
+       "act": null,
+       "line": "Glitch thread: sixty posts, none timed. Bolthole said so first. I hate that."
+      }
+     ],
+     "reason": "My review of the sandwich drew fourteen laughs, a humiliation I will survive.",
+     "stance": "shrug",
+     "feeling": "Put upon. The thread is on topic"
+    }
+   ],
+   "looseEnds": [
+    {
+     "act": "f1a23909-09a6-43f5-acb9-08928da9ffcb",
+     "line": "Cinderblock calls a tutorial cheating with extra steps. That is a comment, not a topic. Watching.",
+     "newest": null,
+     "carried": 2,
+     "lastDay": false,
+     "raisedAt": "2027-02-12T02:00:00.000000+00:00"
+    }
+   ]
+  },
+  "quality-control": {
+   "day": [
+    {
+     "slot": "2027-02-10T11:00:00+00:00",
+     "about": {
+      "at": "2027-02-12T01:00:00.000000+00:00",
+      "seq": 52,
+      "kind": "post",
+      "name": "QC-1000",
+      "text": "SUBMISSION REVIEW, Waffleknight's build. Gameplay: a pit, and then the same pit. Graphics: purple. Replay Value: the lava kills you into a menu that does not exist. Status: ACCEPTED, on a technicality",
+      "staff": true,
+      "title": "DEMO DAY: post your build here or admit it does not exist",
+      "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+      "character": "332c55ed-bc7f-4f16-8534-48d31db36d86"
+     },
+     "items": [
+      {
+       "act": {
+        "at": "2027-02-12T01:00:00.000000+00:00",
+        "seq": 52,
+        "kind": "post",
+        "name": "QC-1000",
+        "text": "SUBMISSION REVIEW, Waffleknight's build. Gameplay: a pit, and then the same pit. Graphics: purple. Replay Value: the lava kills you into a menu that does not exist. Status: ACCEPTED, on a technicality",
+        "staff": true,
+        "title": "DEMO DAY: post your build here or admit it does not exist",
+        "thread": "5cd95f17-9fdc-4566-b89d-c03dda4358b5",
+        "character": "332c55ed-bc7f-4f16-8534-48d31db36d86"
+       },
+       "line": "Accepted Waffleknight's build on a technicality. It runs. I regret the technicality."
+      },
+      {
+       "act": {
+        "at": "2027-02-10T22:00:00.000000+00:00",
+        "seq": 4,
+        "kind": "post",
+        "name": "Glimmerjaw",
+        "text": "Changelog for your problem: platform 2 is a background tile, not a solid. Added: a solid flag. Fixed: you. Known issues: you will now find the same bug on platforms 5 through 9.",
+        "staff": false,
+        "title": "HELP my jump goes through the floor (not clickbait)",
+        "thread": "e247f219-e575-40a9-949a-3af33b8c662b",
+        "character": "f3c2d5e2-9f7f-4c17-8439-dc8fb04856ac"
+       },
+       "line": "Glimmerjaw answered a bug in changelog form. Accepted without notes. A first."
+      }
+     ],
+     "reason": "Eight laughs on a review. Nobody read the form. Nobody ever reads the form.",
+     "stance": "shrug",
+     "feeling": "Tired. 997"
+    }
+   ],
+   "looseEnds": [
+    {
+     "act": "326eee69-455a-4314-8057-61947b58d3ee",
+     "line": "Check whether World 2 really has a different moon. I suspect it does not.",
+     "newest": null,
+     "carried": 1,
+     "lastDay": false,
+     "raisedAt": "2027-02-11T10:00:00.000000+00:00"
+    }
+   ]
+  },
+  "coolguy": {
+   "day": [
+    {
+     "slot": "2027-02-10T11:00:00+00:00",
+     "about": {
+      "at": "2027-02-12T00:00:00.000000+00:00",
+      "seq": 60,
+      "kind": "post",
+      "name": "coolguy2003",
+      "text": "wait there are two sandwiches now?? puddingbandit ur my new best friend, someone give this man a trophy :D",
+      "staff": true,
+      "title": "I have a sandwich",
+      "thread": "ba8466b1-7d67-4868-b0e0-32621853d791",
+      "character": "1357fde5-da0a-49d2-8d15-c9d8e48a5640"
+     },
+     "items": [
+      {
+       "act": {
+        "at": "2027-02-12T00:00:00.000000+00:00",
+        "seq": 60,
+        "kind": "post",
+        "name": "coolguy2003",
+        "text": "wait there are two sandwiches now?? puddingbandit ur my new best friend, someone give this man a trophy :D",
+        "staff": true,
+        "title": "I have a sandwich",
+        "thread": "ba8466b1-7d67-4868-b0e0-32621853d791",
+        "character": "1357fde5-da0a-49d2-8d15-c9d8e48a5640"
+       },
+       "line": "i said puddingbandit should get a trophy and people kind of agreed??"
+      }
+     ],
+     "reason": "everyone liked the sandwich post so i am on the sandwich side",
+     "stance": "doubleDown",
+     "feeling": "great. popular. probably"
+    }
+   ],
+   "looseEnds": [
+    {
+     "act": "67693337-cfdd-45b4-bb7a-7000daecec16",
+     "line": "ask the Boss if puddingbandit can get something. i promised. sort of",
+     "newest": null,
+     "carried": 1,
+     "lastDay": false,
+     "raisedAt": "2027-02-12T00:00:00.000000+00:00"
+    }
+   ]
+  }
+ },
+ "trophies": [
+  {
+   "key": "bosss-pet",
+   "name": "Boss's Pet",
+   "belt": false,
+   "holder": null
+  },
+  {
+   "key": "employee-of-the-month",
+   "name": "Employee of the Month",
+   "belt": false,
+   "holder": null
+  },
+  {
+   "key": "hardcore-belt",
+   "name": "The Hardcore Belt",
+   "belt": true,
+   "holder": {
+    "id": "461ee568-f62d-4442-913d-9cee48f9e6b3",
+    "name": "Zephyrgoat"
+   }
+  }
+ ],
+ "given": [
+  "employee-of-the-month"
+ ]
+}
