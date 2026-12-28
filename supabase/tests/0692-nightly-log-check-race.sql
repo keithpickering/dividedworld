@@ -3,7 +3,7 @@
 --   2. a belt's trophy held by an award under way: the same, and a name that comes after the belt's is mended that night all the same;
 --   3. a save sent while its name is being mended waits for the check's commit alone, and its own time is what stays;
 --   4. a take-back that commits in the middle of a mend of its back's name: what the mend wrote over it is undone;
---   5. a row that a writer has under way on the very key being mended: the check gives up on it in a tenth of a second and not at the writer's pleasure.
+--   5. a row that a writer has under way on the very key being mended: the check gives up on it in a tenth of a second and not at the writer's pleasure, and ends the night there, so that it waits once at most.
 -- For 3 and 4 the mend is stopped half way: refresh_landed is given a stop after it has read the definition (its own text, with one statement more), and is put back at the end.
 -- Committed rows, so every name is this file's (lcr...). A run that waits for a writer waits for as long as the test holds it, so its time is bounded:
 -- kayfabb-sql: alone
@@ -128,13 +128,16 @@ begin
 
   -- ---- 5. A row under way on the very key. ----
   perform tests.commit(format($q$delete from landed where what = 'setEnd' and ref = %L$q$, s));
+  perform tests.commit(format($q$insert into landed values ('write', '692692692', %L, now(), now(), null, null)$q$, a));  -- a name after it
   perform extensions.dblink_exec('lcr_player', 'begin');
   perform pg_temp.ask('lcr_player', format($q$select refresh_landed('setEnd', %L)::text$q$, s));
   began := clock_timestamp();
-  perform pg_temp.expect(pg_temp.ask('lcr_check', 'select check_landed()') = '1', 'the missing setEnd was not found');
+  perform pg_temp.expect(pg_temp.ask('lcr_check', 'select check_landed()') = '2', 'the missing setEnd and the extra writing were not both found');
   took := clock_timestamp() - began;
   perform pg_temp.expect(took < interval '5 seconds', 'the check waited on another''s row: ' || took);
+  perform pg_temp.expect(pg_temp.ask('lcr_look', 'select mended::text from landed_check') = '0', 'the check went on to a name after one it had waited for');
   perform extensions.dblink_exec('lcr_player', 'commit');
+  perform pg_temp.expect(pg_temp.ask('lcr_check', 'select check_landed()') = '1', 'the night after a wait did not find the extra writing alone');
   perform pg_temp.expect(pg_temp.drift() is null, 'after another''s row committed: ' || pg_temp.drift());
 
   perform extensions.dblink_disconnect('lcr_look'); perform extensions.dblink_disconnect('lcr_check'); perform extensions.dblink_disconnect('lcr_player'); perform extensions.dblink_disconnect('lcr_gate');

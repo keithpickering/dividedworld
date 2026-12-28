@@ -24,7 +24,7 @@
 -- Beside a player's write. The looking is one statement on one snapshot and takes no lock, and an act and its row commit together, so a write under way is never taken for drift. Only a name that differed is then locked and mended:
 --   * each mend looks again first, and once more after refresh_landed, in statements of their own (READ COMMITTED: each sees what has committed by then). If a write landed in between, what refresh_landed wrote is undone.
 --   * the two sources that can change under a name are held first: a save's effect_state row, and a belt's trophy by the lock its writers take (kayfabb.landed_belt). A name of any other kind only ever gains its rows.
---   * a name a player is writing is left and the next one taken. A write that is waited for is waited for a tenth of a second, so a ring of waits between the job and a player's act lasts no longer than that before the job lets go.
+--   * a name a player is writing is left and the next one taken. The one wait there can be, for a row being written on the very key, lasts a tenth of a second and ends the night's mending, so the job is in a ring of waits with a player's act no longer than that.
 --     The mending ends after a second whatever is left, and the locks go with the job's commit just after. Until then a write waits only where it writes a name just mended, or gives or takes back a belt one of whose names was: about a second at most.
 -- What was left is looked at again: by the walk that found it, which stays where it was, and while it is new by the next nights' new part; after that the walk comes to it.
 --
@@ -106,11 +106,13 @@ declare
   w text;
   r text;
   n integer;
+  may_wait boolean;
 begin
   mended := 0;
   finished := true;
   for w, r in select u.what, u.ref from unnest(whats, refs) u(what, ref) order by u.what, u.ref loop
     if clock_timestamp() > ends_at then finished := false; exit; end if;
+    may_wait := false;
     begin
       if w in ('lost', 'beltBack') then
         if exists (select 1 from trophy_awards a where a.id = r::uuid and not pg_try_advisory_xact_lock(hashtext('kayfabb.landed_belt'), hashtext(a.trophy))) then
@@ -122,13 +124,16 @@ begin
       -- Again, now that the sources are held: a player's write may have put it right since.
       select d.differs into n from landed_drift_in(array[w], array[r]) d;
       if n is not null then
+        may_wait := true;
         perform refresh_landed(w, r);
+        may_wait := false;
         if exists (select 1 from landed_drift_in(array[w], array[r])) then raise serialization_failure; end if;
         mended := mended + n;
       end if;
     exception when lock_not_available or serialization_failure then
       -- A player is writing it. Their own trigger keeps it, and the next run looks again.
       finished := false;
+      exit when may_wait;  -- its lock was waited for: one wait a night
     end;
   end loop;
 end $$;
