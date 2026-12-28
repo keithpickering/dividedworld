@@ -178,7 +178,7 @@ have shown the window before's figure. This departs from "the log has a region" 
 
 - `Boot` gains `auraMultiplierUntil?: string | null`: when the window that `auraMultiplier` counts for is due to close, null where that is not known (a season's first window). The web
   client answers it from the payload's `auraMultiplierUntil`, and leaves it out where the payload has none; `nextSettlementAt` then stands in for it.
-- When My log is read (opened, or read again while open) with a figure whose window was due to close by then, `boot` is read again, and there is no readout until it answers. The answer
+- When My log is read (opened, or read again while open) with a figure whose window was due to close by then, or with a settlement in it that ended after the `boot`'s `lastSettledAt`, `boot` is read again, and there is no readout until it answers. The answer
   is the readout's alone: nothing else on the page is drawn from it. It is kept for the next time the log is opened. Where the end is null, `boot` is read again each time the log is read.
 - An answer whose own window was already due to close is a settlement not yet applied. There is no readout, and the next read of the log asks again. A read that fails is the same.
 - A `boot` with no figure is never read again.

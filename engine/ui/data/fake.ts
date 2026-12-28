@@ -6461,6 +6461,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         settings: core.settings(), account: session.account, preferences: core.preferences(), characters: mine, faces: core.characters(mine.map((c) => c.id)),
         wallet: core.wallet(), cards: core.myCards(), boards: core.boards(), unread: me() ? core.alertsUnread() : 0, admin: me()?.admin ?? false,
         nextSettlementAt: core.nextSettlementAt(), lastSettledAt: core.lastSettledAt(), newestSettlement: core.log().settlements[0]?.endsAt ?? null,
+        /* With no next settlement seeded the end is left out, as not said, and not null: null would have every log read boot again. */
         auraMultiplier, ...(auraMultiplier === null || core.nextSettlementAt() === null ? {} : { auraMultiplierUntil: core.nextSettlementAt() }),
       };
     },

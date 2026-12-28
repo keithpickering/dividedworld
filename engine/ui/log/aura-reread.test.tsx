@@ -6,7 +6,7 @@ import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Boot } from '../data/api.ts';
-import { useBoot } from '../boot.tsx';
+import { BootProvider, useBoot } from '../boot.tsx';
 import { loadLog, type LogDoc } from '../glass-docs.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { LogScreen } from './Log.tsx';
@@ -23,6 +23,9 @@ async function app(held: Partial<Boot>, ...next: readonly (Partial<Boot> | 'fail
   const me = fake.seed.account('me');
   fake.seed.character(me, 'Pipewrench', 'heel');
   fake.signInAs(me);
+  const pipe = (await fake.myCharacters())[0]!.id;
+  /* The log's newest line is of a settlement that ended an hour ago; the boot the page holds knows of it unless a test says otherwise. */
+  fake.seed.settle({ at: fake.now() - HOUR, ledger: [{ character: pipe, reason: 'heel.drewHeat', amount: 20 }] });
   const real = await fake.boot();
   const answers = [...next];
   const waiting: (() => void)[] = [];
@@ -45,12 +48,20 @@ async function app(held: Partial<Boot>, ...next: readonly (Partial<Boot> | 'fail
     return n === null ? null : <LogScreen doc={docs[n]!} />;
   }
   const boot: Boot = { ...real, ...held };
-  renderIn(api, <><Frame /><Page /></>, { path: '/log', boot });
+  let swap = (_: Partial<Boot>) => {};
+  function Swapped() {
+    const [now, setNow] = useState(boot);
+    swap = (b) => setNow({ ...real, ...b });
+    return <BootProvider boot={now}><Frame /><Page /></BootProvider>;
+  }
+  renderIn(api, <Swapped />, { path: '/log', boot });
   await screen.findByRole('table');
   return {
     fake, boot, reads, frame,
     /** The log read again while it is open (`n`), or left (null). */
     show: (n: number | null) => act(async () => { show(n); }),
+    /** The app's own boot read again, as after a sign-out and a sign-in. */
+    boots: (b: Partial<Boot>) => act(async () => { swap(b); }),
     /** The oldest read still out answers, or the `n`th after it. */
     lands: (n = 0) => act(async () => { waiting.splice(n, 1)[0]!(); }),
   };
@@ -165,6 +176,50 @@ describe('a boot whose window was due to close', () => {
     expect(readout()).toContain('0.6×');
     await p.show(2);
     expect(readout()).toContain('0.6×');
+  });
+});
+
+describe('a boot older than the log beside it', () => {
+  /* The device's clock is slow, or a season ended before its time: by the clock the window is open, and the log already has its settlement. */
+  test.each([['before it', () => iso(now() - 25 * HOUR)], ['never', () => null]])('is read again when the log holds a settlement it does not know of, though its window looks open: it last knew of one %s', async (_, lastSettledAt) => {
+    const p = await app({ auraMultiplier: 1.5, auraMultiplierUntil: LATER(), lastSettledAt: lastSettledAt() }, { auraMultiplier: 0.6, auraMultiplierUntil: LATER() });
+    expect(readout()).toBeNull();
+    await p.lands();
+    expect(readout()).toContain('0.6×');
+    await p.show(1);
+    expect(readout()).toContain('0.6×');
+    expect(p.reads).toHaveBeenCalledTimes(1);
+  });
+
+  test('costs nothing with no multiplier', async () => {
+    const p = await app({ lastSettledAt: null });
+    expect(p.reads).not.toHaveBeenCalled();
+  });
+});
+
+describe('the app\'s own boot read again', () => {
+  test('the answer to the boot before is dropped with it, on the open log and when it is opened again', async () => {
+    const p = await app({ auraMultiplier: 1.5, auraMultiplierUntil: PAST() }, { auraMultiplier: 0.6, auraMultiplierUntil: LATER() }, { auraMultiplier: 3, auraMultiplierUntil: LATER() });
+    await p.lands();
+    expect(readout()).toContain('0.6×');
+    await p.boots({ auraMultiplier: 2, auraMultiplierUntil: PAST() });
+    expect(readout()).toBeNull();
+    await p.lands();
+    expect(readout()).toContain('3×');
+    await p.boots({ auraMultiplier: 2.5, auraMultiplierUntil: LATER() });
+    expect(readout()).toContain('2.5×');
+  });
+});
+
+describe('the in-memory backend', () => {
+  test('says when the window its figure counts for closes, where it knows', async () => {
+    const fake = buildWorld();
+    const me = fake.seed.account('me');
+    fake.signInAs(me);
+    fake.seed.nextSettlementAt(now() + HOUR);
+    expect(await fake.boot()).not.toHaveProperty('auraMultiplierUntil');
+    fake.seed.settle({ at: now() - HOUR, nextMultiplier: 1.5 });
+    expect((await fake.boot()).auraMultiplierUntil).toBe(iso(now() + HOUR));
   });
 });
 
