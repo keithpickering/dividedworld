@@ -3,8 +3,9 @@
 -- 1. The same answers as before: it is held to a copy of its old definition (0507's, below). For a warning, a fall taken, a gift and a card that drew, each about a plain post, an edited one, a hidden one, one shown again,
 --    one under a live author veil, one whose veil ended, the reader's own, and a secret ballot; for a ban from a match and one from the bar, and a moved thread; and for lines that name nothing, a malformed id or an id no Act
 --    has. One alert at a time, the whole page, no alert, and a page that already holds some of the Acts, read by four players. The old answers are checked to hold each of those, so that no comparison is of two empty lists.
+--    An infraction with a malformed about_act or character is not among them: acts_infraction_payload refuses the row, so the function's guards against one meet none.
 -- 2. The cost, in rows of `acts` and entries of its indexes read (never in seconds), for a page of 30 alerts, with true statistics and with none: one ceiling, far under the history, holds with 6,000 posts and with 12,000.
---    alerts_page, which calls it, is held the same way.
+--    alerts_page, which calls it, is held so with true statistics alone (#2802).
 -- 3. The poison: on the same meter the old definition reads the whole of `acts` twice, in both regimes, so the ceiling can fail.
 
 CREATE OR REPLACE FUNCTION public.alert_line_refs_before(doc jsonb)
@@ -277,7 +278,7 @@ select pg_temp.measure(6000);
 select pg_temp.history(6000, interval '400 days');
 select pg_temp.measure(12000);
 
--- The ceilings, for 30 alerts and whatever the history. Measured on Postgres 16: alert_line_refs 441 to 465, alerts_page 987 to 990 with true statistics; the old definition 12,502 to 24,545.
+-- The ceilings, for 30 alerts and whatever the history. Measured on Postgres 16: alert_line_refs 330 to 490 from run to run, alerts_page about 1,000 with true statistics; the old definition 12,500 to 24,550.
 do $$
 declare m record; line text := ''; most bigint;
 begin
