@@ -530,7 +530,7 @@ revoke all on function public.post_quotes_of(text, uuid, uuid[], boolean) from p
 
 -- The rows of one post or spin; any other Act writes none. Run again it adds nothing, so it also mends a post the trigger could not list.
 create function public.write_post_quotes(a public.acts) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security invoker set search_path = public, pg_temp as $$
 begin
   if a.kind not in ('post', 'spin') then return; end if;
   insert into post_quotes (act, n, quoted)
