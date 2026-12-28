@@ -385,7 +385,9 @@ export const TALL = {
       await cam.evaluate(`(() => { const c = document.querySelector('.kb-roster-card'); document.scrollingElement.scrollTop += c.getBoundingClientRect().top - 250; document.querySelector('.kb-class-grid').style.scrollSnapType = 'none'; })()`); await tick(20);
       const card = (n) => box(`document.querySelectorAll('.kb-roster-card')[${n}]`), one = await card(0), three = await card(2), step = three.left - one.left;
       const flick = (t, from) => { const u = Math.max(0, Math.min(1, (t - from) / 0.42)); return 1 - (1 - u) ** 3; };
-      await roll(pathOf([[0, { x: 200, y: one.y - 20, zoom: 1.08 }], [3, { x: 200, y: one.y - 20, zoom: 1.16 }, 'drift']]), async (t) => { await cam.evaluate(`document.querySelector('.kb-class-grid').scrollLeft = ${step * (flick(t, 0.75) + flick(t, 1.65))}`); });
+      /* The row ends short of the last pair's place, so the camera goes the rest of the way with the swipe, and the last stamp is whole in the picture. */
+      const view = pathOf([[0, { x: 200, y: one.y - 20, zoom: 1.08 }], [3, { x: 200, y: one.y - 20, zoom: 1.16 }, 'drift']]);
+      await roll((t) => { const at = view(t); return { ...at, x: at.x + 32 * flick(t, 1.65) }; }, async (t) => { await cam.evaluate(`document.querySelector('.kb-class-grid').scrollLeft = ${step * (flick(t, 0.75) + flick(t, 1.65))}`); });
     },
   },
   choice: { picker: { zoom: 1, to: 1.08, lean: 0.12, top: 0 } },
