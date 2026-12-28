@@ -27,7 +27,7 @@ import { Log } from './Log.tsx';
 import { SettlementScreen } from './Settlement.tsx';
 import type { LogData } from './lines.ts';
 import { useLog } from './useLog.ts';
-import { storyWork } from '../story-moves.ts';
+import { storyWait, storyWork } from '../story-moves.ts';
 
 /** The boards' count down to the settlement: 7 h 42 min, from when the story is drawn. */
 const SETTLEMENT_IN = (7 * 60 + 42) * 60_000;
@@ -141,7 +141,7 @@ function LogFillingView({ doc, busy, quiet }: { readonly doc: LogDoc; readonly b
   const [{ first, slow }] = useState(() => {
     const page = (n: number, log: LogPage['log']): LogPage => ({ ...doc.page, log: { ...log, before: `story-page-${n}` }, newestSettlement: { endsAt: '2026-10-28T08:17:00.000Z', from: '2026-10-28T08:17:00.000Z' } });
     const logPage: KayfaApi['logPage'] = async (before) => {
-      await new Promise((resolve) => { setTimeout(resolve, READ_TAKES); });
+      await storyWait(READ_TAKES);
       const n = Number(before!.slice('story-page-'.length)) + 1;
       return page(n, { ...NO_LINES, pollCloses: closedPolls(quiet, 4, n * 100) });
     };
