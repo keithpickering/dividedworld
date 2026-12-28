@@ -127,7 +127,7 @@ const closedPolls = (character: string, n: number, from: number): NonNullable<Lo
   question: `Best kart part, round ${from + i}?`, place: { kind: 'post' as const, thread: 'story-thread', title: 'Best kart part?', seq: 12 },
 }));
 
-/** A quiet character's tab: the first page holds only another character's lines, and each older one, slowed, four of the quiet one's, so the tab reads on five times. */
+/** A quiet character's tab: the first page holds only another character's lines, and each older one, slowed, four of the quiet one's, so the tab reads on five times. The player's newest settlement is older than all of them. */
 function LogFilling() {
   const doc = useDoc();
   const { characters } = usePlayer();
@@ -139,7 +139,7 @@ function LogFillingView({ doc, busy, quiet }: { readonly doc: LogDoc; readonly b
   const { api } = useKayfa();
   const { characters } = usePlayer();
   const [{ first, slow }] = useState(() => {
-    const page = (n: number, log: LogPage['log']): LogPage => ({ ...doc.page, log: { ...log, before: `story-page-${n}` }, newestSettlement: null });
+    const page = (n: number, log: LogPage['log']): LogPage => ({ ...doc.page, log: { ...log, before: `story-page-${n}` }, newestSettlement: { endsAt: '2026-10-28T08:17:00.000Z', from: '2026-10-28T08:17:00.000Z' } });
     const logPage: KayfaApi['logPage'] = async (before) => {
       await new Promise((resolve) => { setTimeout(resolve, READ_TAKES); });
       const n = Number(before!.slice('story-page-'.length)) + 1;
