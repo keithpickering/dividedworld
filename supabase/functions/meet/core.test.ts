@@ -2370,6 +2370,16 @@ test('the closing call is shown a bundle\'s parts and a granted request by name,
   assert.doesNotMatch(text, /[0-9a-f]{8}-[0-9a-f]{4}-/i, text);
 });
 
+test('the closing call names a thread the Boss knows only from the request it granted', async () => {
+  const quietThread = '44444444-4444-4444-8444-444444444444';
+  const request = { id: 3, requestAct: ANN, thread: quietThread, title: 'A Quiet Corner', board: BOARD, boardName: 'Mario Fan Games', askerName: 'Ann', staff: BOSS, staffName: 'Boss', body: 'Move it.', at: '2026-10-31T10:00:00Z', lapsesAt: '2026-11-07T10:00:00Z' };
+  const d = fakeDb(talkWorld({ requests: [request] }));
+  const m = talking(answer([], { requests: [{ id: 3, ruling: 'fulfill', line: 'Done.', move: { kind: 'moveThread', params: { thread: quietThread, board: BOARD2 }, expires_in_hours: 72, why: 'ASKED-WHY' } }] }));
+  assert.equal((await talked(d, m)).status, 'ok');
+  const text = m.chats.find(isClosingCall)!.messages[0]!.content;
+  assert.ok(text.includes('Move A Quiet Corner from Mario Fan Games to Off Topic. Why: ASKED-WHY'), text);
+});
+
 test('the closing call is told a named successor by name', async () => {
   const d = fakeDb(talkWorld({ endsIn: 3 * DAY }));
   const m = talking(answer([], { successor: { boss: OTHER_BOSS, why: 'HEIR-WHY' } }));

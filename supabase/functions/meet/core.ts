@@ -713,7 +713,10 @@ export async function runMeeting(
       const names: StandingNames = {
         boards: byId(context.boards),
         characters: byId(digest.characters),
-        threads: new Map(digest.threads.map((t) => [t.thread.toLowerCase(), { title: t.title, board: t.board }])),
+        threads: new Map([
+          ...digest.threads.map((t) => [t.thread.toLowerCase(), { title: t.title, board: t.board }] as const),
+          ...shownReqs.map((r) => [r.thread.toLowerCase(), { title: r.title, board: r.boardName }] as const),
+        ]),
         groups: new Map((context.groups?.conferred ?? []).map((g) => [g.key, g.name])),
         trophies: new Map(bossList.map((t) => [t.key, t.name])),
         slots: new Map((context.machine ?? []).map((x) => [x.id.toLowerCase(), (x.card === null ? x.pack : cardsByKey.get(x.card)?.name ?? x.card) ?? 'a slot'])),
