@@ -2213,21 +2213,19 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   /**
    * write_framed (0118): for each distinct id among the first 5 of `framing`, a debuted character whose id the body holds as `user=<id>` (case ignored)
-   * is told through write_alert's rules, which skip a staff character (no owner) and the acting account's own masks. Any other id is skipped silently.
+   * is told through write_alert's rules, which skip a staff character (no owner) and the acting account's own masks. Any other id is skipped silently. Answers the ids it counted.
    */
-  function writeFramed(body: string, framing: readonly Id[] | undefined, act: ActRec): { readonly counted: number; readonly told: ReadonlySet<Id>; readonly named: ReadonlySet<Id> } {
+  function writeFramed(body: string, framing: readonly Id[] | undefined, act: ActRec): ReadonlySet<Id> {
     const mine = me()?.id;
     const lowered = body.toLowerCase();
     const ids = new Set((framing ?? []).slice(0, 5));
-    const told = new Set<Id>();
     for (const named of ids) {
       const c = characters.get(named);
       if (!c || c.debutedAt === null || !lowered.includes(`user=${named.toLowerCase()}`)) continue;
       if (!c.owner || c.owner === mine) continue;
       frame(c.owner, named, act);
-      told.add(named);
     }
-    return { counted: ids.size, told, named: ids };
+    return ids;
   }
   /**
    * write_mentions (0480, called at the end of write_framed): for each of the first 5 distinct ids a body mentions (`@[name](id)`, as mentionIds reads them, lowercase, in order of first appearance)
@@ -2250,23 +2248,27 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     send(`account:${owner}`, 'alert', () => { for (const l of [...(accountListeners.get(owner) ?? [])]) l.onAlert?.(live); });
   }
   /**
-   * write_forged_framed (Task 4): the author of each post a forged quote names in the Act (its verdict, `payload.forged`) is told, as write_framed tells a character a counterfeit names, and the two lists count
-   * together toward the most 5: `framed` is what write_framed returned (the ids it counted, the characters it told), each character is told once, and an author who has not debuted, has no owner or is the acting
-   * account's own is skipped as there. Called for a post, a thread start and a spin, never an edit or a pool post.
+   * write_forged_framed (0696): the author of each post a forged quote names in the Act (its verdict, `payload.forged`) is told, as write_framed tells a character a counterfeit names, and the two lists count
+   * together toward the most 5: `named` is what write_framed returned (the ids it counted), each character is told once, and an author who has not debuted, has no owner or is the acting
+   * account's own is skipped as there. A post whose author no reader is shown takes a place of its own, whoever wrote it and whoever is named. Called for a post, a thread start and a spin, never an edit or a pool post.
    */
-  function writeForgedFramed(act: ActRec, framed: { readonly counted: number; readonly told: ReadonlySet<Id>; readonly named: ReadonlySet<Id> }) {
+  function writeForgedFramed(act: ActRec, named: ReadonlySet<Id>) {
     const mine = me()?.id;
-    let counted = framed.counted;
-    const told = new Set(framed.told);
+    const places = new Set<Id>();
+    const told = new Set(named);
     for (const quoted of forgedList(act.payload) ?? []) {
       const rec = acts.get(quoted);
-      if (!rec || (rec.kind !== 'post' && rec.kind !== 'spin') || rec.character === null || told.has(rec.character) || framed.named.has(rec.character)) continue;
-      if (counted >= 5) break;
-      counted += 1;
+      if (!rec || (rec.kind !== 'post' && rec.kind !== 'spin') || rec.character === null) continue;
+      const hidden = handHidden(quoted);
+      if (!hidden && named.has(rec.character)) continue;
+      const place = hidden ? quoted : rec.character;
+      if (!places.has(place) && named.size + places.size >= 5) break;
+      places.add(place);
+      if (told.has(rec.character)) continue;
+      told.add(rec.character);
       const c = characters.get(rec.character);
       if (!c || c.debutedAt === null || !c.owner || c.owner === mine) continue;
       frame(c.owner, rec.character, act);
-      told.add(rec.character);
     }
   }
 
