@@ -14,7 +14,7 @@ import { PageTitle } from '../title.ts';
  * The count is drawn in the strip and read with the heading: the heading is named by its title and the count (`aria-labelledby`), and the strip's
  * copy of it is hidden from the reading order, so a screen reader hears it once, where it always has. Both panes register with the light.
  */
-export function PageHead({ title, eyebrow, lead, leadUnder, actions, count, tabs, inset }: {
+export function PageHead({ title, eyebrow, lead, leadUnder, actions, count, tabs, inset, bare }: {
   readonly title: ReactNode;
   readonly eyebrow?: ReactNode;
   readonly lead?: ReactNode;
@@ -30,19 +30,25 @@ export function PageHead({ title, eyebrow, lead, leadUnder, actions, count, tabs
    * column's left edge, flush with the menu bar, wherever the page's wrapper has it as its first child.
    */
   readonly inset?: boolean;
+  /**
+   * The title stands with no slab behind it: the same heading, in the display role and at the slab's size, with no pane, edge or spill (the error screens,
+   * whose panel is the frame the title needs; the owner's answer on #1977). The fact strip, where a page gives one, still stands under it.
+   */
+  readonly bare?: boolean;
 }) {
   const id = useId();
   const strip = eyebrow !== undefined || count !== undefined;
+  const heading = (
+    <h1 className="kb-page-head-title kb-glass-display" aria-labelledby={count !== undefined ? `${id}-title ${id}-count` : undefined}>
+      <span id={count !== undefined ? `${id}-title` : undefined} className="kb-page-head-title-text">{title}</span>
+    </h1>
+  );
   return (
     <div className="kb-page-head" data-kb-lead={lead !== undefined && leadUnder ? 'under' : undefined} data-kb-inset={inset ? '' : undefined}>
       {/* A title that is not a string sets no page title: a caller passing a node calls PageTitle itself. */}
       {typeof title === 'string' && <PageTitle page={title} />}
       <div className="kb-page-head-lockup">
-        <Pane kind="slab" cut="none" className="kb-page-head-slab">
-          <h1 className="kb-page-head-title kb-glass-display" aria-labelledby={count !== undefined ? `${id}-title ${id}-count` : undefined}>
-            <span id={count !== undefined ? `${id}-title` : undefined} className="kb-page-head-title-text">{title}</span>
-          </h1>
-        </Pane>
+        {bare ? <div className="kb-page-head-bare">{heading}</div> : <Pane kind="slab" cut="none" className="kb-page-head-slab">{heading}</Pane>}
         {strip && (
           <Pane kind="bar" cut="none" className="kb-page-head-strip">
             {eyebrow !== undefined && <p className="kb-page-head-eyebrow">{eyebrow}</p>}
