@@ -560,6 +560,7 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   crowdPayEach: (v) => (isWhole(v, 0) ? null : 'a whole number of hundredths, at least 0'),
   crowdFloor: (v) => (isWhole(v, 0) ? null : 'a whole number of hundredths, at least 0'),
   crowdPayMost: (v) => (isWhole(v, 1) ? null : 'a whole number, at least 1'),
+  warmConnections: (v) => (isWhole(v, 0) && v <= 10 ? null : 'a whole number from 0 to 10'),
   charactersPerPlayer: (v) => (isWhole(v, 1) ? null : 'a whole number, at least 1'),
   settlementCron: (v) => (isCron(v) ? null : 'a five-field cron expression, each field inside its range'),
   viewCountCron: (v) => (isCron(v) ? null : 'a five-field cron expression, each field inside its range'),
@@ -717,7 +718,7 @@ export function settingsProblems(settings: Settings): string[] {
 }
 
 /** The settings an instance may leave out: their readers give the default, and a missing one is no problem. */
-export const OPTIONAL_SETTINGS: readonly string[] = Object.freeze(['door', 'linkSignals', 'poundWaits', 'cardWritePieceTokens', 'cardWriteQuietSeconds', 'auraMultiplier']);
+export const OPTIONAL_SETTINGS: readonly string[] = Object.freeze(['door', 'linkSignals', 'poundWaits', 'cardWritePieceTokens', 'cardWriteQuietSeconds', 'auraMultiplier', 'warmConnections']);
 
 /** Every setting's key, the optional ones included: the one list the checks and settings_held's tests read. */
 export const SETTING_KEYS: readonly string[] = Object.freeze(Object.keys(SETTINGS));
