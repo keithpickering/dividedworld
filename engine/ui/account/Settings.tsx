@@ -37,7 +37,7 @@ import { Pane } from '../glass/Pane.tsx';
 import { Tabs } from '../glass/Tabs.tsx';
 import { ScreenBody } from '../glass/ScreenBody.tsx';
 import { ReachAPerson } from '../contact/Contact.tsx';
-import { useLocation, useNavigate } from '../router.tsx';
+import { useLocation } from '../router.tsx';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { settingsSection, type AccountDoc } from '../glass-docs.ts';
 import { useBoot } from '../boot.tsx';
@@ -47,6 +47,7 @@ import { ModeRow, ThemeRow } from './ThemePicker.tsx';
 import { Invites } from './Invites.tsx';
 import { usePreferenceSaves, type TipsChange } from './preferences.ts';
 import { useSession } from './session.ts';
+import { useSignOut } from './sign-out.tsx';
 import './account.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
@@ -183,15 +184,15 @@ function Frame({ section, children }: { readonly section: Section | null; readon
  * and is drawn from boot and the player's session. The session is the player's, and the preferences are boot's while it has them.
  */
 export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }) {
-  const { api, settings } = useKayfa();
+  const { settings } = useKayfa();
   const session = useSession();
   const boot = useBoot();
-  const navigate = useNavigate();
   const { query } = useLocation();
   const section: Section = settingsSection(query);
   const account = session?.account ?? null;
   /* The preferences, saved as the welcome page's rows save them too (preferences.ts); boot's are the page's start, so none is read for them. */
-  const { prefs, refusal, saved, change, changeTips, refuse } = usePreferenceSaves(account, boot ? boot.preferences : undefined);
+  const { prefs, refusal, saved, change, changeTips } = usePreferenceSaves(account, boot ? boot.preferences : undefined);
+  const signOut = useSignOut();
 
   if (session === null) return <div className="kb-acct" aria-busy="true" />;
   if (!session.signedIn || !account) {
@@ -201,20 +202,12 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
     return <Frame section={section}><Pane className="kb-settings-section" aria-busy="true">{refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}</Pane></Frame>;
   }
 
-  const signOut = async () => {
-    try {
-      await api.signOut();
-      /* The move to the index is the signed-out session's: the router may hear of the account's end after this call (engine/ui/router.tsx). */
-      navigate('/', { afterAccountChange: true });
-    } catch {
-      refuse('Signing out could not be done right now; try again.');
-    }
-  };
-
+  /* A sign-out's failure is told in the same place, on the section its button is on. */
+  const failed = refusal ?? (section === 'account' ? signOut.refusal : null);
   const said = (
     <>
-      {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
-      <p role="status" className="kb-acct-note" data-kb-enter="none">{saved && !refusal ? 'Saved to your account.' : ''}</p>
+      {failed && <RefusalLine className="kb-acct-refusal">{failed}</RefusalLine>}
+      <p role="status" className="kb-acct-note" data-kb-enter="none">{saved && !failed ? 'Saved to your account.' : ''}</p>
     </>
   );
 
@@ -231,9 +224,10 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
           <Row label="Invites">{doc === undefined || isSignedOutDoc(doc) ? <div className="kb-invites" aria-busy="true" /> : <Invites invites={doc.invites} />}</Row>
           {said}
           <Row label="Sign out" sentence="Ends this session on this device. Your characters and settings stay with your account.">
-            <ButtonRow><GlassButton onClick={() => void signOut()}>Sign out</GlassButton></ButtonRow>
+            <ButtonRow><GlassButton busy={signOut.busy} onClick={signOut.press}>Sign out</GlassButton></ButtonRow>
           </Row>
         </Pane>
+        {signOut.question}
       </Frame>
     );
   }

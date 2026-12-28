@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { landsOn, ok, refuse, type CardEffect, type CardRules, type CardTarget } from '../../rules/cards.ts';
 import { clearDrafts } from '../composer/draft.ts';
 import { testInstance } from '../test-world.tsx';
-import { asItFits, clearLanded, clearLeft, holds, keepLeft, leftKey, readLeft, sameSettings, saysOf, writeLeft, type LeftForm, type Now } from './left-form.ts';
+import { asItFits, clearLanded, clearLeft, hasLeft, holds, keepLeft, leftKey, readLeft, sameSettings, saysOf, writeLeft, type LeftForm, type Now } from './left-form.ts';
 import { noConditions } from './SetConditions.tsx';
 import type { CardPlay } from './types.ts';
 
@@ -27,6 +27,24 @@ const KEY = leftKey('a1', 'm1', 'note', 'p1');
 
 beforeEach(() => localStorage.clear());
 afterEach(() => localStorage.clear());
+
+describe('whether an account keeps words from a card\'s form', () => {
+  test('one as the draft does, one that holds nothing and another account\'s do not', () => {
+    expect(hasLeft('a1')).toBe(false);
+    localStorage.setItem(KEY, JSON.stringify(empty));
+    writeLeft(leftKey('a2', 'm1', 'note', 'p1'), { ...empty, message: 'a' });
+    localStorage.setItem('kb-draft:a1:t1', JSON.stringify({ text: 'a reply', as: null }));
+    expect(hasLeft('a1')).toBe(false);
+    writeLeft(KEY, { ...empty, message: 'a' });
+    expect(hasLeft('a1')).toBe(true);
+  });
+
+  test('a list under the draft counts alone', () => {
+    localStorage.setItem(`${KEY}:under`, JSON.stringify([{ ...empty, message: 'waiting' }]));
+    expect(readLeft(KEY)).toBeNull();
+    expect(hasLeft('a1')).toBe(true);
+  });
+});
 
 describe('kept on the device', () => {
   test('all of it comes back as it was', () => {

@@ -60,6 +60,36 @@ describe('one store for each api', () => {
   });
 });
 
+describe('whether an account has any press held', () => {
+  it('has none, then one still being sent, then one with no answer, and none once the account left the device', async () => {
+    const w = world();
+    const store = presses(w.fake);
+    expect(store.any(w.me)).toBe(false);
+    const m = midPress(w);
+    expect(store.any(w.me)).toBe(true);
+    m.free(lost);
+    await m.made;
+    expect(store.any(w.me)).toBe(true);
+    expect(store.any('somebody-else')).toBe(false);
+    store.forget(w.me);
+    expect(store.any(w.me)).toBe(false);
+  });
+
+  it('asks nothing of the server, settles nothing and drops nothing, however old the press', async () => {
+    const w = world();
+    await lose(w, true);
+    const calls = spy(w.fake);
+    const { got, hear } = heard();
+    presses(w.fake).listen('reply', hear);
+    vi.setSystemTime(Date.now() + 8 * 86_400_000);
+    expect(presses(w.fake).any(w.me)).toBe(true);
+    expect(stored()).toHaveLength(1);
+    expect(got).toEqual([]);
+    expect(calls.settle).not.toHaveBeenCalled();
+    expect(calls.post).not.toHaveBeenCalled();
+  });
+});
+
 describe('a press is kept from the moment it is made', () => {
   it('is on the device while it is out, and is not one of the unanswered of this page', async () => {
     const w = world();
