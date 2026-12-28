@@ -7,6 +7,7 @@
  *   - the rows of each source, joined page by page, are exactly log_page_all's: none missed, none twice, in today's order;
  *   - `shares` and `scoredAs` are too (as sets), and so is the list of card Acts that ended a set;
  *   - the threads, boards, states, gives and Turns the pages name, as distinct sets, are log_page_all's, and each has at least one;
+ *   - every page by itself holds all of the Turns and their Acts, and the title of each thread and board that a card among its Acts reached with no name of its own;
  *   - every Act a page answers is one log_page_all answers, the same document, and no Act of log_page_all's is left off every page;
  *   - the walk ends, and each cursor is earlier than the one before.
  */
@@ -203,7 +204,7 @@ test('every account\'s pages of 1, 7 and 200 lines join to every line of its log
                (select coalesce(jsonb_agg(e.value order by e.value::text), '[]') from jsonb_array_elements(${joined(`-> k.key`)}) e) as got
           from old_docs o cross join m cross join (values ('shares'), ('scoredAs')) k(key)
         union all
-        -- what a page looks up for its lines: a thread or a board is on every page that names it, so these are held as distinct sets
+        -- what a page looks up for its lines: a thread or a board can be on more than one page, so these are held as distinct sets
         select o.who, m.most, k.key,
                (select coalesce(jsonb_agg(distinct e.value), '[]') from jsonb_array_elements(o.doc -> k.key) e),
                (select coalesce(jsonb_agg(distinct e.value), '[]') from jsonb_array_elements(${joined(`-> k.key`)}) e)
@@ -215,6 +216,19 @@ test('every account\'s pages of 1, 7 and 200 lines join to every line of its log
                   and not exists (select 1 from jsonb_array_elements(o.doc -> 'acts') y where y = x)) as strange,
                (select count(*) from jsonb_array_elements(o.doc -> 'acts') y where not exists (select 1 from walk w cross join lateral jsonb_array_elements(w.doc -> 'acts') x where w.who = o.who and w.most = m.most and x = y)) as left_out
           from old_docs o cross join m
+      ),
+      -- what each page must hold by itself, whatever the pages before it held
+      alone as (
+        select w.who, w.most, w.page, x.lacks
+          from walk w join old_docs o on o.who = w.who
+          cross join lateral (
+            select 'turns' as lacks where w.doc -> 'turns' is distinct from o.doc -> 'turns'
+            union all
+            select 'the Act of a Turn' from jsonb_array_elements(w.doc -> 'turns') t where not exists (select 1 from jsonb_array_elements(w.doc -> 'acts') a where a -> 'id' = t -> 'act')
+            union all
+            select 'a ' || (a #>> '{payload,reach}') from jsonb_array_elements(w.doc -> 'acts') a
+             where a ->> 'kind' = 'card' and a #>> '{payload,reach}' in ('thread', 'board') and jsonb_typeof(a #> '{payload,targetName}') is distinct from 'string'
+               and not exists (select 1 from jsonb_array_elements(w.doc -> ((a #>> '{payload,reach}') || 's')) n where n ->> 'id' = a -> 'payload' ->> (a #>> '{payload,reach}'))) x
       )
       select jsonb_build_object(
         'accounts', (select count(*) from old_docs),
@@ -228,10 +242,11 @@ test('every account\'s pages of 1, 7 and 200 lines join to every line of its log
         'pages', (select jsonb_object_agg(most, n) from (select most, count(*) n from walk group by most) z),
         'differ', (select coalesce(jsonb_agg(format('%s in_most %s %s: want %s got %s', u.email, z.most, z.key, left(z.want::text, 300), left(z.got::text, 300))), '[]')
                      from (select * from s union all select * from sets) z join auth.users u on u.id = z.who where z.want is distinct from z.got),
+        'alone', (select coalesce(jsonb_agg(distinct format('%s in_most %s: a page lacks %s', u.email, l.most, l.lacks)), '[]') from alone l join auth.users u on u.id = l.who),
         'acts', (select coalesce(jsonb_agg(format('%s in_most %s: %s not in log_page_all, %s left out', u.email, a.most, a.strange, a.left_out)), '[]')
                    from a join auth.users u on u.id = a.who where a.strange > 0 or a.left_out > 0))::text;
       rollback;`);
-    const got = JSON.parse(out.split('\n').pop()!) as { accounts: number; lines: number; sources: Record<string, number>; empty: string[]; trades: string[]; packs: string[]; cosmetics: string[]; beside: Record<string, number>; pages: Record<string, number>; differ: string[]; acts: string[] };
+    const got = JSON.parse(out.split('\n').pop()!) as { accounts: number; lines: number; sources: Record<string, number>; empty: string[]; trades: string[]; packs: string[]; cosmetics: string[]; beside: Record<string, number>; pages: Record<string, number>; differ: string[]; alone: string[]; acts: string[] };
     assert.ok(got.accounts > 5 && got.lines > 50, `the shapes were planted: ${got.accounts} accounts, ${got.lines} lines`);
     // Every source the answer has is held against at least one row, so a kind that stops being planted fails by name.
     // `setPasses` alone can hold none: my_face_down's passed_at is null by definition, and the plan keeps the key, empty.
@@ -241,6 +256,7 @@ test('every account\'s pages of 1, 7 and 200 lines join to every line of its log
     const bare = ['shares', 'scoredAs', 'threads', 'boards', 'states', 'gives', 'turns'].filter((k) => !((got.beside[k] ?? 0) > 0));
     assert.deepEqual(bare, [], `no account has any of: ${bare.join(', ')}`);
     assert.deepEqual(got.differ, [], `${got.differ.length} sources differ:\n${got.differ.slice(0, 20).join('\n')}`);
+    assert.deepEqual(got.alone, [], got.alone.join('\n'));
     assert.deepEqual(got.acts, [], got.acts.join('\n'));
     console.log(`0690 pages: ${got.accounts} accounts, ${got.lines} lines; pages by in_most ${JSON.stringify(got.pages)}; lines by source ${JSON.stringify(got.sources)}`);
   } finally {
