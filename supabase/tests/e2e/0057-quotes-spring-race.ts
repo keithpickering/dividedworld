@@ -1,7 +1,7 @@
 /**
  * End to end: writers that quote several backed posts at once (supabase/migrations/0693_quotes_spring.sql; docs/plans/2026-12-28-staff-quotes-plan.md, Task 3). Two connections to the scratch database, each holding a transaction of
- * its own, with a third where one is needed to hold a row until both are waiting. No two of them deadlock: two posts quoting the same two posts in opposite orders, a new thread against a post, a quote racing a take-back of one of
- * three backs, and a start (or a spin) on a board that the tick then closes, while the tick holds a row the start waits for. Rows are committed under keys of their own and left. Run by tools/test-sql.mjs.
+ * its own, with a third where one is needed to hold a row until both are waiting. No two of them deadlock, and a quote springs only the backs it saw before it waited: two posts quoting the same two posts in opposite orders, a new thread against a post, a quote racing a take-back of one of
+ * three backs, a back set while a quote waits, and a start (or a spin) on a board that the tick then closes, while the tick holds a row the start waits for. Rows are committed under keys of their own and left. Run by tools/test-sql.mjs.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -36,14 +36,22 @@ function player(label: string) {
   const account = sql(`select tests.account('${name}')`);
   return { account, character: sql(`select tests.character('${account}', '${name}')`) };
 }
+/** A post by a player of its own, with no back on it yet. */
+function posted(thread: string) {
+  const setter = player('set');
+  const post = sql(`select tests.post('${setter.character}', '${thread}', 'Trapped ${made}.')`);
+  return { ...setter, post };
+}
+/** Sets a back on a post of `posted`, by its author, and answers the back. */
+function back(on: ReturnType<typeof posted>) {
+  const card = newCard();
+  sql(`insert into card_ledger (account, card, kind, price) values ('${on.account}', '${card}', 'bought', 0)`);
+  return sql(`select set_card('${on.account}', '${card}', '${on.character}', '${on.post}', '{}', 0) ->> 'id'`);
+}
 /** A post by a player of its own, with a back on it. */
 function trapped(thread: string) {
-  const setter = player('set');
-  const card = newCard();
-  const post = sql(`select tests.post('${setter.character}', '${thread}', 'Trapped ${made}.')`);
-  sql(`insert into card_ledger (account, card, kind, price) values ('${setter.account}', '${card}', 'bought', 0)`);
-  const set = sql(`select set_card('${setter.account}', '${card}', '${setter.character}', '${post}', '{}', 0) ->> 'id'`);
-  return { ...setter, post, set };
+  const on = posted(thread);
+  return { ...on, set: back(on) };
 }
 const words = (...posts: string[]) => posts.map((p) => sql(`select format('[quote=%s]%s[/quote]', id, payload ->> 'body') from acts where id = '${p}'`)).join('');
 const springs = (set: string) => Number(sql(`select count(*) from acts where kind = 'spring' and payload ->> 'set' = '${set}'`));
@@ -138,6 +146,33 @@ test('the same race with the quote first: all three spring, and the take-back wa
     a.close(); b.close();
   }
   assert.deepEqual(backs.map((k) => springs(k.set)), [1, 1, 1], 'all three sprang');
+});
+
+test('a back set while a quote waits for a setter row does not spring on that write, and springs on a later quote', async () => {
+  const t = thread('set while waiting');
+  const one = trapped(t), two = posted(t), x = player('x'), y = player('y');
+  let late = '';
+  const h = open(), a = open();
+  try {
+    h.send(`begin; select 1 from characters where id = '${one.character}' for no key update;`);
+    await h.done();
+    a.send(as(x.account, `select /* q57-w */ post('${t}', '${x.character}', '${words(one.post, two.post)}')`));
+    await until(`the quote waits for the setter's row; err ${a.err}`, () => blocked('q57-w') === 1);
+    late = back(two);
+    assert.equal(blocked('q57-w'), 1, 'the quote still waits once the back is set');
+    h.send('commit;');
+    a.send('commit;');
+    await h.done(20_000);
+    await a.done(20_000);
+    await errorsIn();
+    assert.doesNotMatch(h.err + a.err, /ERROR/, `neither fails: ${h.err} / ${a.err}`);
+  } finally {
+    h.close(); a.close();
+  }
+  assert.equal(written(x.character), 1, 'the post is written');
+  assert.deepEqual([springs(one.set), springs(late)], [1, 0], 'the back seen before the wait sprang, and the one set during it stays set');
+  sql(as(y.account, `select post('${t}', '${y.character}', '${words(two.post)}'); commit`));
+  assert.equal(springs(late), 1, 'a later quote springs it');
 });
 
 for (const how of ['start', 'spin'] as const) {

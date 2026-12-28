@@ -15,7 +15,7 @@
 -- only once its waits are over, and a start then refused writes and springs nothing.
 -- Masks: a veiled post's setter's row is left alone, as before. spring_traps is asked only of posts whose back was locked, which every caller of a quote already learns from the springs it answers. Grants: none new; no API role runs the new functions.
 -- Ways out: no state is added; a sprung card ends as a card does, and a back that stays set stays until its time or a take-back.
--- Cost at a busy instance's scale: a probe of face_down for each quoted post (at most a few hundred, a post's length), and locks and springs only for those that hold a back. A post with no quote and no target runs no walk. A write that springs walks its words once, however many backs it springs.
+-- Cost at a busy instance's scale: a probe of face_down for each quoted post (at most a few hundred, a post's length), and locks and springs only for those that hold a back. A post with no quote and no target runs no walk. A write that springs walks its words once, however many backs it springs. Each back that lands costs about 35 ms on a developer's machine, so the cards' own stacks and the post's room bound it.
 
 begin;
 

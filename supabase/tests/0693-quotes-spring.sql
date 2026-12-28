@@ -1,5 +1,5 @@
 -- Every quoted post's card can spring (supabase/migrations/0693_quotes_spring.sql; docs/plans/2026-12-28-staff-quotes-plan.md, Task 3), beside its acceptance file: a skipped back among several, the answer and the spring
--- Acts, other reaches, the post's room, a thread's and a spin's opening post, the veil's row left alone, the staff guard, who runs the helpers, and a post of hundreds of quotes. The cards are this file's own (qo...).
+-- Acts, a forged quote's words read by Says, other reaches, the post's room, a thread's and a spin's opening post, the veil's row left alone, the staff guard, who runs the helpers, and a post of hundreds of quotes. The cards are this file's own (qo...).
 -- kayfabb-sql: alone
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
@@ -125,6 +125,16 @@ begin
   -- lock_for_quote, with one post, answers as before.
   p1 := tests.post(a, t, 'One more.'); s1 := pg_temp.back(a, p1, 'qoa');
   perform pg_temp.expect(lock_for_quote(b, t, p1) = array[s1] and lock_for_quote(b, t, null) = '{}' and lock_for_quote(b, t, p3) = '{}', 'lock_for_quote answers otherwise');
+end $$;
+
+-- ---- A forged quote's words are the writer's own, for Says ----
+do $$
+declare
+  a uuid := pg_temp.mk('Qo Fa'); b uuid := pg_temp.mk('Qo Fq'); t uuid := tests.thread('Qo forged says'); p uuid; o uuid; s uuid;
+begin
+  p := tests.post(a, t, 'Trapped words.'); o := tests.post(a, t, 'Other words.'); s := pg_temp.back(a, p, 'qoa', 'open sesame');
+  perform pg_temp.reply(b, t, pg_temp.q(p) || format('[quote=%s]open sesame[/quote]', o));
+  perform pg_temp.expect(pg_temp.sprung(s), 'a Says back did not spring on words the writer put in a forged quote');
 end $$;
 
 -- ---- A duel, a character-reach card and a post-reach card from separate quoted posts ----
