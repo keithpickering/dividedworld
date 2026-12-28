@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { systemSettings, testSystem } from '../rules/test-system.ts';
 import { DEMAND_KINDS } from './demands.ts';
-import { DEMAND_ID_ROLES, MOVE_PLACE_WORDS, MOVE_PLACE_WORDS_NO_BUNDLE, BUNDLE_TURN_WORDS, SUCCESSOR_RULE, bundleLeft, bundleOffered, bundleTurn, movesAnswered, successorSchema, HANDOFF_MOST, MINUTES_MOST, POINTS_MOST, MEETING_FIELDS, MEETING_PARTS, MEETING_RULE, handoffFactsText, inFarewellWindow, inheritedText, meetingSystemPrompt, movesAsk, partAsk, PROFILE_MOST, namedCharacters, partRule, partSchema, predecessorText, referenceText, repairAnswer, repairProfile, ruleSchema, type HandoffFacts, type InheritedMove, type MachineSlotFacts, type RepairContext } from './meeting.ts';
+import { DEMAND_ID_ROLES, MOVE_PLACE_WORDS, MOVE_PLACE_WORDS_NO_BUNDLE, BUNDLE_TURN_WORDS, SUCCESSOR_RULE, bundleLeft, bundleOffered, bundleTurn, movesAnswered, successorSchema, HANDOFF_MOST, MINUTES_MOST, POINTS_MOST, NO_REASON, MEETING_FIELDS, MEETING_PARTS, MEETING_RULE, handoffFactsText, inFarewellWindow, inheritedText, meetingSystemPrompt, movesAsk, partAsk, PROFILE_MOST, namedCharacters, partRule, partSchema, predecessorText, referenceText, repairAnswer, repairProfile, ruleSchema, type HandoffFacts, type InheritedMove, type MachineSlotFacts, type RepairContext } from './meeting.ts';
 import { MEMORY_MOST, noteMost } from './memory.ts';
 import type { TrophyFacts } from './moves.ts';
 import { schemaProblems } from './schema.ts';
@@ -1390,6 +1390,24 @@ test('a successor naming the Boss\'s standing nominee is dropped as no new nomin
   assert.deepEqual(other.successor, { boss: 'other-boss', why: 'Changed my mind.' });
   const unnamed = repairAnswer({ ...answer(undefined), moves: [], successor: { boss: 'quality-control', why: 'First.' } }, { ...c, nomination: undefined });
   assert.ok(unnamed.ok && unnamed.successor !== null, 'with none standing, naming it stands');
+});
+
+test('a moves answer beside a blank successor is kept, its move included, in the last week and outside it (#510)', () => {
+  const raw = { ...answer({ kind: 'postsOnBoard', params: { board: BOARD, count: 5 } }), successor: { boss: '', why: '' } };
+  for (const [successorAllowed, path, predicate] of [[false, 'successor', 'inMeltdownLastWeek'], [true, 'successor.boss', 'named']] as const) {
+    const r = repairAnswer(raw, { ...ctx(), successorAllowed });
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.deepEqual(r.moves.map((m) => m.kind), ['renameBoard']);
+    assert.equal(r.successor, null);
+    assert.deepEqual(r.trims.filter((t) => t.path.startsWith('successor')).map((t) => [t.path, t.predicate]), [[path, predicate]]);
+  }
+});
+
+test('a successor named with a blank why stands with the stock reason, and the fill is recorded', () => {
+  const r = repairAnswer({ moves: [], successor: { boss: 'some-boss', why: '  ' } }, { ...ctx(), successorAllowed: true });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(r.successor, { boss: 'some-boss', why: NO_REASON });
+  assert.deepEqual(r.trims, [{ path: 'successor.why', predicate: 'reasonGiven', before: 0, after: NO_REASON.length }]);
 });
 
 // The moves part is 38 of the provider's 40 (each move's line, the fangame split's three kinds and awardTrophy's trophy param included: properties: the fangame split's kinds added their params (into, fallback, a thread's board) to the loose object every move carries, so a field added to any kind's params now needs a part of its own). The successor (three properties) moved to the bundle part to make room for the line: the bundle part is 37 and its successor 3, so 40 of 40.
