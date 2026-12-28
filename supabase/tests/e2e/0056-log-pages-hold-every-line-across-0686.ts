@@ -384,7 +384,10 @@ test('every account\'s pages join to every line of its log, once, each with the 
       ${LINES}
       with m as (select who, most from size),
       s as (
-        select o.who, m.most, k.key, o.doc -> 'sources' -> k.key as want, ${joined(`-> 'sources' -> k.key`)} as got
+        select o.who, m.most, k.key, o.doc -> 'sources' -> k.key as want,
+               -- The multiplier a ledger row counted at (0705) is a later part than the answer held against.
+               case when k.key = 'ledger' then (select coalesce(jsonb_agg(e.value - 'multiplier' order by e.ord), '[]') from jsonb_array_elements(${joined(`-> 'sources' -> k.key`)}) with ordinality e(value, ord))
+                    else ${joined(`-> 'sources' -> k.key`)} end as got
           from old_docs o join m using (who) cross join lateral jsonb_object_keys(o.doc -> 'sources') k(key)
       ),
       sets as (

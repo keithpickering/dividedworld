@@ -89,6 +89,16 @@ test('a claim that cannot be written fails the run before it reads or applies th
   assert.deepEqual(calls.map((c) => c.fn), ['next_settlement_window', 'claim_settlement_window']);
 });
 
+test('apply_settlement is sent the input\'s multiplier, and no `multiplier` argument where the input has none or null, so an old database takes the call', async () => {
+  for (const [held, sent] of [[{}, false], [{ multiplier: null }, false], [{ multiplier: 2 }, true]] as const) {
+    const { db, calls } = fakeDb({ ...day, ...held } as SettlementInput);
+    await runSettlement(db, instance, new Date(TO).toISOString());
+    const args = calls.find((c) => c.fn === 'apply_settlement')!.args;
+    assert.equal('multiplier' in args, sent, JSON.stringify(held));
+    if (sent) assert.equal(args.multiplier, 2);
+  }
+});
+
 test('each entry whose reason states a number is applied with the numbers it was settled under (#57)', async () => {
   const lurking: SettlementInput = { ...day, acts: [...day.acts, ...[1, 2, 3, 4].map((n) => ({ id: `lp${n}`, character: 'de', kind: 'post' as const, at: FROM + (6 + n) * H, thread: 't' }))] };
   const { db, calls } = fakeDb(lurking, { economy: { ...instance.settings.economy, 'lurker.postsAllowed': 2 } });

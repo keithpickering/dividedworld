@@ -126,6 +126,8 @@ export async function runSettlement(db: Db, instance: Instance, until: string, o
       shares: shares.map((s) => ({ character: s.character, reason: s.reason, ...(typeof s.params?.card === 'string' ? { card: s.params.card } : {}), act: s.act, ...(s.quadrant ? { quadrant: s.quadrant } : {}), amount: s.amount })),
       // This window's sums of the earnings a class marked `tally`, by Act and reason: written with the settlement in the same transaction, and read back by the next window's input as `tallied`.
       tallied: result.tallied,
+      // What the window counted by, as the input said and the entries are at: apply_settlement refuses one that is not in force (0705). Left out where the input has none.
+      ...(input.multiplier == null ? {} : { multiplier: input.multiplier }),
     });
     // A tally or a reveal that could not be written leaves what waited for the next settlement;
     // said in the log, so an admin sees what to seed, and in the outcome.
