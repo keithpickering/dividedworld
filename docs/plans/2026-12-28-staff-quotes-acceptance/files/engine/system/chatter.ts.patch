@@ -1,0 +1,11 @@
+--- a/engine/system/chatter.ts
++++ b/engine/system/chatter.ts
+@@ -215,6 +215,8 @@
+   readonly ruling?: RulingFacts;
+   /** The persona's own most characters of a reply (`Persona.length.most`); a post that was asked a title keeps the engine's bound. Not a whole number of at least 1, it is ignored. */
+   readonly wordsMost?: number;
++  /** A stub for the acceptance tests: the posts a reply may quote. */
++  readonly quotable?: readonly import('./quotes.ts').QuotablePost[];
+ }
+ 
+ export type RepairedChatter =
