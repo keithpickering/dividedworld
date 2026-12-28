@@ -6,7 +6,7 @@
 --   3. staged_quotes, spring_quotes      new: the list a player's post will quote, known before the insert; and the springs after it, in the order quoted: `sprung`, and `sprungMore` where more than one did. One walk for every back.
 --   4. post, start_thread, spin_written  lock the list, insert, spring. A new thread's and a spin's opening post spring too.
 --   5. spring_facts, spring_traps        take that walk (`walked`; none, and they walk as before); a card lands on a `spin` as on a `post` (post_kind, 0540's spring_traps).
---   5b. land_refusal (0359)             no veil on a post its author's own back sprang on; and spring_traps ties no author to a post that an earlier spring of the write veiled.
+--                                       and no spring ties a post that a spring of the same write veiled to its author, whichever comes first.
 --   6. write_staff_act                   springs come from the body's quotes, never the target; a target with a live No quote is kept.
 --   7. acts_quote_guard                  a staff post's target is asked about only where the words quote it.
 --   8. staff_quote_alert                 dropped (0691 kept it for one deploy).
@@ -893,6 +893,8 @@ declare
   springs boolean;
   lands boolean;
   veiled_quote boolean;
+  veiled_back boolean;
+  tied boolean;
   did text;
   sprung uuid;
   laid uuid;
@@ -916,6 +918,10 @@ begin
   -- Whether the quoting post's author is hidden now: an earlier back of this write may have just veiled it, and then nothing of this spring names them. Read for every back, so its time says nothing of the card;
   -- false where by_act holds no post (a cast's Act, or a visit's, not yet written).
   veiled_quote := coalesce(author_veiled(by_act), false);
+  -- The back's own post under a live author veil hides who set it, so what is decided on its setter below is decided alike for every setter there: which backs stay set would say who wrote that post otherwise.
+  veiled_back := coalesce(author_veiled(fd.post), false);
+  -- Whether an earlier spring of this write is the quoter's own, or one whose setter is hidden (alike, whoever that is): its Act is, or will be when that veil ends, under the author's name. The veil is asked first, so the time taken does not say whose the spring is either.
+  tied := exists (select 1 from acts s where s.kind = 'spring' and s.payload ->> 'by' = by_act::text and (author_veiled(s.target_act_id) or s.character = f.by_character));
   -- The decision, from the locals. A Move springs on a quote that meets every condition its back holds; a Gimmick on its own trigger, or never (a Bluff).
   back_trigger := case f.kind_play when 'cast' then 'quote' else f.kind_trap #>> '{trigger,on}' end;
   springs := back_trigger is not distinct from trigger
@@ -929,8 +935,9 @@ begin
       when 'character' then f.by_character is not null and not veiled_quote and f.reach_up < f.kind_stack and (not f.kind_scores or (f.class_ok and f.window_why is null and not f.class_taken)) and (not f.kind_duel or f.duel_ok)
       when 'thread' then f.first_post is not null and f.reach_up < f.kind_stack
       else f.by_board is not null and f.live_board is null and f.reach_up < f.kind_stack end
-    -- The quoter's own back, on their veiled post: its spring is under their name, and its card would lie on the post under the stand-in's.
-    and not (veiled_quote and f.setter_character = f.by_character), false);
+    -- The quoter's own back, on their veiled post: its spring is under their name, and its card would lie on the post under the stand-in's. And the other way round, no veil after such a spring.
+    and not (veiled_quote and (f.setter_character = f.by_character or veiled_back))
+    and not (f.kind_veil is not distinct from 'author' and tied), false);
   if not springs then return null; end if;
   -- A staff cast has no hand to hand a card back to, so a refund back passes over it and stays set; the caster's staff flag is public.
   if back_trigger = 'cast' and f.kind_trap #>> '{outcome,kind}' = 'refund' and actor is null then return null; end if;
@@ -978,77 +985,6 @@ begin
   return act_projection(sprung);
 end $function$;
 revoke all on function public.spring_traps(text, uuid, uuid, text, uuid[], uuid, text, uuid, jsonb) from public, anon, authenticated, service_role;
-
--- ---- 5b. No veil on a post its author's own back sprang on ----
-
--- 0359's; only `named` is changed.
-create or replace function land_refusal(kind_of card_kinds, post uuid, config jsonb) returns text
-language plpgsql stable security definer set search_path = public, pg_temp as $$
-declare
-  by_staff boolean;
-  visited boolean;
-  played boolean;
-  named boolean;
-  sprung boolean;
-  cut boolean;
-  cut_own boolean;
-  pressed boolean;
-  stood uuid;
-  e text := local_emoji(land_refusal.config);
-  lkey text;
-  instance_has boolean;
-  post_has boolean;
-begin
-  select c.staff is not null into by_staff from acts a join characters c on c.id = a.character where a.id = land_refusal.post;
-  visited := exists (select 1 from acts v where v.kind = 'visit' and v.target_act_id = land_refusal.post);
-  -- A card at character reach is stored with target_act_id = the post it was played from, and its payload and its play_reach row name that post's author: a public Act that points at the post and names its
-  -- author, made by any character (the author's own too, whose `character` the projection changes and whose payload it does not). One probe of acts_target, which holds a post's few targeting Acts.
-  played := exists (select 1 from acts k where k.kind = 'card' and k.target_act_id = land_refusal.post and k.payload ->> 'reach' = 'character');
-  -- A spring Act that carries the quoter (`for`) and names this post as the quote it sprang on (`by`): one probe of acts_spring_by.
-  -- Or a spring of a back this post's own author set on another post: it is under the author's name, and its card lies on this post, where the derived veil would show that card under the stand-in's.
-  named := exists (select 1 from acts s where s.kind = 'spring' and s.payload ->> 'by' = land_refusal.post::text
-                   and (s.payload ? 'for' or s.character = (select a.character from acts a where a.id = land_refusal.post)));
-  -- A back of the post's own author that sprang on a quote laid a card of the author's on that quote, and that card's payload names the spring, which targets this post: a public Act that ties the author to the post, and
-  -- one the derived veil cannot reach (the card is on the quote). The post's backs by the key (post, round) of face_down, and for each its spring by acts_one_spring (the unique index on the spring's `set`): a few probes of
-  -- two keys, never the post's targeting Acts or the instance's springs. `landed` is a back that laid a card: a caught or an ended one lays none.
-  sprung := exists (select 1 from face_down f join acts s on s.kind = 'spring' and s.payload ->> 'set' = f.play::text where f.post = land_refusal.post and s.payload ->> 'did' = 'landed');
-  -- A reply a Line Cutter play cut in under a post (post_under, 0348): its card Act is the caster's (`character`), on the parent (its target, so no derived veil reaches it), and its payload names the reply, so the record says
-  -- whose reply it is: a public Act that names the author of the post it names. One probe of the unique index on `reply`; a row stays when the play ends, as the Act does.
-  cut := exists (select 1 from post_under u where u.reply = land_refusal.post);
-  -- The same record for the parent: where its own author cut a reply in under it, the derived veil would show that card Act under the stand-in and the reply (a post, which the derived veil never covers) under its true
-  -- author, and say they are one. One probe of post_under_parent, the post's few replies, and the authors of the two posts (public, as the posts are).
-  cut_own := exists (select 1 from post_under u join acts r on r.id = u.reply join acts q on q.id = u.parent where u.parent = land_refusal.post and r.character = q.character);
-  -- A spin pressed at the post (0351): the spin's thread shows the play's character and the post, and the spin went through only because the post is that character's, so the record names its author. One probe of
-  -- acts_spin_at, a post's few spins.
-  pressed := exists (select 1 from acts s where s.kind = 'spin' and s.payload ? 'at' and s.payload ->> 'at' = land_refusal.post::text);
-  stood := stand_in();
-  -- A reaction card's reads, whatever the card is: whether an instance kind has this emoji (by its base), and whether the post holds this key.
-  lkey := local_reaction_key(e);
-  instance_has := exists (select 1 from reaction_kinds k where emoji_base(k.emoji) = emoji_base(e));
-  post_has := exists (select 1 from post_reaction_kinds p where p.post = land_refusal.post and p.key = lkey);
-  if kind_of.replies and author_veiled(land_refusal.post) then
-    -- For every caster alike: a post whose author is hidden takes no reply cut in under it (the author's own would be the leak above, and a refusal that told the author from anyone else would be one too).
-    return 'this post''s author is hidden until ' || refusal_time(author_veil_ends(land_refusal.post)) || '; no reply is cut in under it before then';
-  end if;
-  if kind_of.veil = 'author' then
-    if by_staff then return 'a post by the staff keeps its name'; end if;
-    if visited then return 'a Mod Bot has been to this post, so its author is on the record'; end if;
-    if played then return 'a card played from this post names its author, so the author is on the record'; end if;
-    if named then return 'a card that sprang on this post names its author, so the author is on the record'; end if;
-    if sprung then return 'a card set on this post has sprung, so its author is on the record'; end if;
-    if cut then return 'a card cut this post in under another, so its author is on the record'; end if;
-    if cut_own then return 'its author cut a reply in under this post, so the author is on the record'; end if;
-    if pressed then return 'a spin was pressed at this post, so its author is on the record'; end if;
-    if stood is null then return 'this forum has no one to stand in for an author'; end if;
-  end if;
-  if kind_of.adds_reaction then
-    if e is null or char_length(e) > 16 or e ~ '\s' then return 'choose one emoji'; end if;
-    if instance_has then return 'this forum already has that reaction'; end if;
-    if land_refusal.config ->> 'quadrant' is null or not (land_refusal.config ->> 'quadrant' = any (array['excitedPositive', 'excitedNegative', 'calmPositive', 'boredNegative'])) then return 'choose the quadrant it scores in'; end if;
-    if post_has then return 'this post already has that reaction'; end if;
-  end if;
-  return null;
-end $$;
 
 -- ---- 6. A staff post ----
 
