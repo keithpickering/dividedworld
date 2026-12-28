@@ -197,6 +197,7 @@ async function load(db, dir, manifest) {
   select schedule_search_rebuild();
   select schedule_trade_expiry();
   select schedule_requests();
+  select schedule_log_check();
   commit;\n`);
   if (!exited) child.stdin.end();
   const code = await done;
