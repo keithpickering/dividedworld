@@ -744,6 +744,7 @@ end $$;
 select tests.unbecome();
 do $$
 declare
+  quoting_held2 text;
   ann uuid := tests.account('vb-ann'); bob uuid := tests.account('vb-bob'); cy uuid := tests.account('vb-cy');
   a uuid := tests.character(ann, 'Vb Ann'); b uuid := tests.character(bob, 'Vb Bob'); c uuid := tests.character(cy, 'Vb Cy');
   t uuid := tests.thread('Vb backs');
@@ -773,11 +774,12 @@ begin
   if pg_temp.veils_in(t) <> 1 then raise exception 'the spring wrote % veil rows', pg_temp.veils_in(t); end if;
 
   -- A staff post that quotes it does not carry the card: the back stays set, and the quote is written as any is.
+  quoting_held2 := (select format('[quote=%s]%s[/quote]', x.id, x.payload ->> 'body') from acts x where x.id = held2);
   back := null;
   perform tests.become_service();
   back := (set_card(ann, 'vlauthor', a, held2, '{}', 0) ->> 'id')::uuid;
   insert into characters (name, staff, staff_kind, debuted_at) values ('Vb Bot', 'vb-bot', 'persona', now()) returning characters.id into bot;
-  made := write_staff_act('vb-bot', 'post', t, held2, '{"body": "A pool reply."}');
+  made := write_staff_act('vb-bot', 'post', t, held2, jsonb_build_object('body', quoting_held2 || ' A pool reply.'));
   perform tests.unbecome();
   botq := (made ->> 'id')::uuid;
   if botq is null or exists (select 1 from post_veils v where v.post = botq) or exists (select 1 from acts s where s.kind = 'spring' and (s.payload ->> 'set') = back::text) then raise exception 'a staff post took a veil: %', made; end if;

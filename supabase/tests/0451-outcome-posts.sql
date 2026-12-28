@@ -949,7 +949,7 @@ begin
 end $$;
 
 -- ---- 10. The post is refused, or sprung on, and the outcome stands ----
--- (a) The visited post carries a live No quote: the Mod's post lands as a plain reply (write_staff_act drops the target), springs nothing, and the outcome is recorded with it.
+-- (a) The visited post carries a live No quote: the Mod's post lands quoting nothing, with its target (0693), springs nothing, and the outcome is recorded with it.
 do $$
 declare
   setacc uuid := tests.account('op-nq-ann');
@@ -970,7 +970,7 @@ begin
   select * into o from outcome_posts where about_act = (pg_temp.end_of(v)).id;
   perform pg_temp.expect(o.kind = 'filed' and o.post_act is not null and o.error is null, 'the outcome is not recorded with its post: ' || to_jsonb(o)::text);
   select * into posted from acts where id = o.post_act;
-  perform pg_temp.expect(posted.thread = t and posted.target_act_id is null and posted.character = pg_temp.modchar('op-m1'), 'the post under No quote is not a plain reply: ' || to_jsonb(posted)::text);
+  perform pg_temp.expect(posted.thread = t and posted.target_act_id = p and posted.character = pg_temp.modchar('op-m1'), 'the post under No quote is not a reply that quotes nothing, with its target: ' || to_jsonb(posted)::text);
   perform pg_temp.expect((select count(*) from acts where kind = 'spring') = n_spring, 'a post under No quote sprang something');
   perform pg_temp.expect(exists (select 1 from alerts a where a.act = (got ->> 'infraction')::uuid and a.sub = 'warning'), 'the filing''s alert did not stand');
 end $$;

@@ -56,14 +56,19 @@ type Row = Record<string, unknown>;
 const act = (a: unknown): Broadcast[] => (a && typeof a === 'object' && (a as Row).thread ? [{ topic: `thread:${(a as Row).thread}`, event: 'act', payload: a }] : []);
 /**
  * A write that sprang a trap answers with the spring (`sprung`, 0054_card_plays.sql), and a strike's card play under it
- * (`struck`): each goes out as an Act of its own, after the write's own, so a reader sees the back revealed in place. The
- * spring is public; it carries no amount and no account.
+ * (`struck`): each goes out as an Act of its own, after the write's own, so a reader sees the back revealed in place. A write that quotes
+ * several posts can spring several (0693_quotes_spring.sql): the rest are in `sprungMore`, in the order quoted, and go out the same way, each
+ * on its own Act's thread. A spring is public; it carries no amount and no account.
  */
 const withSprung = (a: Row, own: Broadcast[]): Broadcast[] => {
   const sprung = a.sprung as Row | undefined;
   if (!sprung || typeof sprung !== 'object') return own;
-  const { struck, ...spring } = sprung;
-  return [...own, ...act(spring), ...act(struck)];
+  const all = [sprung, ...(Array.isArray(a.sprungMore) ? a.sprungMore as unknown[] : [])];
+  return [...own, ...all.flatMap((s) => {
+    if (!s || typeof s !== 'object') return [];
+    const { struck, ...spring } = s as Row;
+    return [...act(spring), ...act(struck)];
+  })];
 };
 /**
  * A play beyond a post (a character, a thread or a board; 0055) is also heard on `reach`, which every signed-in player hears
@@ -77,6 +82,8 @@ const onReach = (a: Row): Broadcast[] => {
     ? [{ topic: 'reach', event: 'effect', payload: a }] : [];
 };
 const without = (a: Row, key: string): Row => { const { [key]: _gone, ...rest } = a; return rest; };
+/** A write's own Act, without the springs its answer carries. */
+const unsprung = (a: Row): Row => without(without(a, 'sprung'), 'sprungMore');
 const thread = (t: unknown): Broadcast[] => (t && typeof t === 'object' && (t as Row).board ? [{ topic: `board:${(t as Row).board}`, event: 'thread', payload: t }] : []);
 
 /** A reply a play carried, on the play's thread: `{ parent, play, act }`, two ids and the reply's public projection. */
@@ -109,11 +116,11 @@ const polled = (a: Row): Broadcast[] => [
  * saved_at wins.
  */
 const BROADCASTS: Record<string, (answer: Row, args: Row) => Broadcast[]> = {
-  post: (a) => withSprung(a, act(without(a, 'sprung'))),
+  post: (a) => withSprung(a, act(unsprung(a))),
   edit_post: (a) => act(a),
   // A card that replies answers with its reply `under` its post (play_card, post_under): the card Act goes out without it, and the reply is heard as `under`,
   // never as an `act` of its own, so no screen draws it at the thread's tail before it is drawn under its post.
-  play_card: (a) => { const card = without(without(a, 'sprung'), 'under'); return withSprung(a, [...act(card), ...onReach(card), ...under(card, a.under)]); },
+  play_card: (a) => { const card = without(unsprung(a), 'under'); return withSprung(a, [...act(card), ...onReach(card), ...under(card, a.under)]); },
   // An admin's end of a card: the card_end is an Act of the play's thread. For a play beyond a post the answer also names its `reach`
   // (reverse_card), and the end is heard on `reach` too, as the play was; neither the `play` nor the `reach` is sent on.
   // A present opened: the open Act is the post's author's, and the gift landed (or none) is the giver's play; both are Acts of the box's thread, heard as any are. The answer's `why` and `did` ride in the open Act's own payload.
@@ -134,14 +141,14 @@ const BROADCASTS: Record<string, (answer: Row, args: Row) => Broadcast[]> = {
   set_card: (a) => act(a),
   // A take-back is an Act of the back's post's author, on that post, naming the set and no card.
   take_back: (a) => act(a),
-  start_thread: (a) => [...thread(a.thread), ...act(a.act)],
-  spin: (a) => [...thread(a.thread), ...act(a.act)],
+  start_thread: (a) => withSprung(a, [...thread(a.thread), ...act(a.act)]),
+  spin: (a) => withSprung(a, [...thread(a.thread), ...act(a.act)]),
   // The Pound (0540, 0545): a give-up and a take-back are Acts of the Pound's thread, whose board hears the thread where this one made it; a take-back that waits on a file writes no Act yet. A letter is its writer's alone: nothing of one is ever sent.
   give_up: (a) => [...thread(a.thread), ...act(a.act)],
   reclaim: (a) => [...thread(a.thread), ...act(a.act)],
   write_letter: () => [],
   // An apology is the spin of a move's Act (0130), and is heard as one.
-  apologize: (a) => [...thread(a.thread), ...act(a.act)],
+  apologize: (a) => withSprung(a, [...thread(a.thread), ...act(a.act)]),
   unmask: (a) => act(a),
   // A silent Turn waits for the settlement and is posted nowhere; an announced one writes its announcement Act at once (0435), heard in its thread as a reveal is.
   turn: (a) => act(a.announcement),

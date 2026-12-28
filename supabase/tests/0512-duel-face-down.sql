@@ -569,7 +569,7 @@ begin
   a := pg_temp.fresh('Dv Staff A');
   back := pg_temp.back(a);
   sides := pg_temp.sides();
-  made := write_staff_act('dv-modbot', 'post', (select thread from acts where id = back), pg_temp.post_of(back), '{"body": "A staff quote."}');
+  made := write_staff_act('dv-modbot', 'post', (select thread from acts where id = back), pg_temp.post_of(back), (select jsonb_build_object('body', format('[quote=%s]%s[/quote] A staff quote.', x.id, x.payload ->> 'body')) from acts x where x.id = pg_temp.post_of(back)));
   perform pg_temp.expect(not made ? 'sprung' and not pg_temp.sprang(back) and pg_temp.sides() = sides, 'a staff quote sprang a duel back');
 
   a := pg_temp.fresh('Dv Ret A'); b := pg_temp.fresh('Dv Ret B');

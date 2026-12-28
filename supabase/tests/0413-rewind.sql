@@ -589,9 +589,9 @@ begin
   -- A staff quote: the control is a post of its own, since the quote above spent the first back.
   q := pg_temp.edited(a, t, 'Control for staff.');
   mv := (pg_temp.back(ann, 'rwcommon', a, q)).id;
-  made := write_staff_act('rw-staff', 'post', t, q, jsonb_build_object('body', 'Staff quotes the control.'));
+  made := write_staff_act('rw-staff', 'post', t, q, (select jsonb_build_object('body', format('[quote=%s]%s[/quote] Staff quotes the control.', x.id, x.payload ->> 'body')) from acts x where x.id = q));
   perform pg_temp.expect(made ? 'sprung' and exists (select 1 from acts s where s.kind = 'spring' and (s.payload ->> 'set') = mv::text), format('the control: a staff quote did not spring the Move: %s', made));
-  made := write_staff_act('rw-staff', 'post', t, qr, jsonb_build_object('body', 'Staff quotes the rewound post.'));
+  made := write_staff_act('rw-staff', 'post', t, qr, (select jsonb_build_object('body', format('[quote=%s]%s[/quote] Staff quotes the rewound post.', x.id, x.payload ->> 'body')) from acts x where x.id = qr));
   perform pg_temp.expect(not made ? 'sprung' and pg_temp.still_down(mv_r), format('a staff quote sprang a back under a rewind: %s', made));
   -- A visit that starts on the post: the Idle back's trigger.
   -- A post holds one back at a time, so each visit gets a post of its own.

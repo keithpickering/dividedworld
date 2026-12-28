@@ -610,6 +610,34 @@ test('a spring, and a strike\'s card, go out live as Acts of their own', async (
   }
 });
 
+// A write that quotes several trapped posts (0693_quotes_spring.sql) answers `sprung`, the first spring, and `sprungMore`, the rest, in the order quoted.
+test('every spring of a post, a new thread, a spin and an apology goes out live, each on its own thread, after the write\'s own Act', async () => {
+  const thread = '44444444-4444-4444-8444-444444444444';
+  const elsewhere = '55555555-5555-4555-8555-555555555555';
+  const springs = [{ id: 's1', kind: 'spring', thread }, { id: 's2', kind: 'spring', thread: elsewhere }, { id: 's3', kind: 'spring', thread }];
+  const cards = [{ id: 'k1', kind: 'card', thread }, { id: 'k2', kind: 'card', thread }, { id: 'k3', kind: 'card', thread }];
+  const answer = { sprung: { ...springs[0], struck: cards[0] }, sprungMore: [{ ...springs[1], struck: cards[1] }, { ...springs[2], struck: cards[2] }] };
+  const heard = [0, 1, 2].flatMap((i) => [{ topic: `thread:${springs[i]!.thread}`, event: 'act', payload: springs[i] }, { topic: `thread:${thread}`, event: 'act', payload: cards[i] }]);
+  const made = { thread: { id: thread, board: 'b' }, act: { id: 'a', thread } };
+  const opened = [{ topic: 'board:b', event: 'thread', payload: made.thread }, { topic: `thread:${thread}`, event: 'act', payload: made.act }];
+  const cases: [Record<string, unknown>, Record<string, unknown>, unknown[]][] = [
+    [{ action: 'post', thread: id, character: id, body: 'x' }, { post: { id: 'a', thread, ...answer } }, [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'a', thread } }, ...heard]],
+    [{ action: 'startThread', board: 'general', character: id, title: 't', body: 'x' }, { start_thread: { ...made, ...answer } }, [...opened, ...heard]],
+    [{ action: 'spin', origin: id, character: id, title: 't', body: 'x' }, { spin: { ...made, ...answer } }, [...opened, ...heard]],
+    [{ action: 'apologize', move: id, character: id, title: 't', body: 'x' }, { apologize: { ...made, ...answer } }, [...opened, ...heard]],
+  ];
+  for (const [request, answers, broadcasts] of cases) {
+    const { dbs } = pair(answers);
+    const out = await runAction(dbs, instance, request);
+    assert.equal(out.status, 200, JSON.stringify([request, out.body]));
+    assert.deepEqual(out.broadcasts, broadcasts, String(request.action));
+  }
+  // A `sprungMore` that is no list is no more springs: the write is heard as with one.
+  const { dbs } = pair({ post: { id: 'a', thread, sprung: springs[0], sprungMore: 'no' } });
+  const out = await runAction(dbs, instance, { action: 'post', thread: id, character: id, body: 'x' });
+  assert.deepEqual(out.broadcasts, [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'a', thread } }, { topic: `thread:${thread}`, event: 'act', payload: springs[0] }]);
+});
+
 // A card beyond a post (docs/plans/2026-11-01-card-reach-plan.md, Task 3): the engine's test card, beside the instance's.
 const sparkle = { ...instance.cards.find((c) => c.key === 'stick-around')!, key: 'sparkle', name: 'Sparkle', rarity: 'uncommon' as const, play: 'cast' as const,
   reaches: ['character' as const], lasts: { unit: 'day' as const, count: 7 }, drawsEffect: undefined,
