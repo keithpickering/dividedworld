@@ -49,7 +49,7 @@ begin
     insert into characters (id, owner, name, created_at, debuted_at) values (%3$L, %1$L, 'Lcr Ann', now(), now()), (%4$L, %2$L, 'Lcr Bob', now(), now());
     insert into class_history (character, class_key, started_at) values (%3$L, 'alpha', now()), (%4$L, 'alpha', now());
     insert into threads (id, board, title) select %5$L, bd.id, 'Lcr' from boards bd where bd.slug = 'general';
-    insert into acts (id, character, kind, thread, payload) values (%6$L, %3$L, 'post', %5$L, '{"body": "Saved on."}');
+    insert into acts (id, character, kind, thread, payload, created_at) values (%6$L, %3$L, 'post', %5$L, '{"body": "Saved on."}', now() - interval '1 hour');  -- a time of its own, so that a walk of one Act has more to come
     insert into acts (id, character, kind, thread, target_act_id, payload) values (%7$L, %4$L, 'card', %5$L, %6$L, '{"card": "splat"}'), (%8$L, %3$L, 'set', %5$L, %6$L, '{}');
     insert into settlements (starts_at, ends_at, season, applied_at) select '2020-01-01Z', '2020-01-02Z', min(id), '2020-01-02Z' from seasons;
     insert into face_down (play, account, card, post, thread, round, ends_at) select %8$L, %1$L, 'sweetie', %6$L, %5$L, max(id), '2099-01-01Z' from settlements;
@@ -69,8 +69,8 @@ begin
   took := clock_timestamp() - began;
   perform pg_temp.expect(n = '1', 'beside a save under way the check found ' || n);
   perform pg_temp.expect(took < interval '5 seconds', 'the check waited for a save: ' || took);
-  walk := pg_temp.ask('lcr_look', $q$select concat_ws(' ', walk_from, after_what || after_ref, found, mended) from landed_check$q$);
-  perform pg_temp.expect(walk = '-infinity  1 0', 'the check beside a save left ' || walk);
+  walk := pg_temp.ask('lcr_look', $q$select concat_ws(' ', walk_from, walk_nights, after_what || after_ref, key_nights, found, mended) from landed_check$q$);
+  perform pg_temp.expect(walk = '-infinity 0  0 1 0', 'the check beside a save left ' || walk);
   perform extensions.dblink_exec('lcr_player', 'commit');
   perform pg_temp.expect(pg_temp.drift() is null, 'after the save committed: ' || pg_temp.drift());
   perform pg_temp.expect(pg_temp.ask('lcr_check', 'select check_landed()') = '0', 'the next night found something');

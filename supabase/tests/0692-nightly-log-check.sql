@@ -5,8 +5,9 @@
 --  3. drift in what is new is mended the next night, wherever the walks are; so is a settlement's, on an old card
 --  4. the record: a night that finds something keeps when and how many; one that finds none keeps the last that did; the walks turn over
 --  5. a failure raises with the SQLSTATE alone, and moves no walk
---  6. a night's reads do not grow with the instance
---  7. the job: scheduled daily, its heartbeat, its grace; the Jobs page's read shows the record to an admin alone; no API role reaches any of it
+--  6. an instance that grows by more than a night's least part: a pass ends in its nights all the same
+--  7. a night's reads are its part's, and not the instance's
+--  8. the job: scheduled daily, its heartbeat, its grace; the Jobs page's read shows the record to an admin alone; no API role reaches any of it
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
 begin
@@ -265,7 +266,49 @@ begin
   perform pg_temp.expect(pg_temp.drift() is null, 'the test left drift');
 end $$;
 
--- ---- 6. A night's cost ----
+-- ---- 6. An instance that grows faster than a night's least part ----
+-- 5 Acts and 4 rows a night at least, a pass of 6 nights, and 9 plays (18 Acts, 9 rows) more every night: a walk of 5 falls 13 further behind each time. What is broken lies past both walks, and past what is new.
+do $$
+declare
+  a uuid := (select id from characters where name = 'Lc Ann'); b uuid := (select id from characters where name = 'Lc Bob'); t uuid := tests.thread('Lc growth');
+  old_save uuid; p uuid; n integer := 0; i integer; turned integer := 0; r landed_check%rowtype;
+begin
+  for i in 1..60 loop
+    p := tests.post(a, t, 'Before ' || i, now() - interval '90 days' + i * interval '1 minute');
+    old_save := tests.act(b, 'card', t, '{"card": "splat"}', p, now() - interval '90 days' + i * interval '1 minute' + interval '1 second');
+  end loop;
+  insert into effect_state (play, state, saved_by) values (old_save, '{"scrub": 1}', a);
+  perform pg_temp.expect(pg_temp.drift() is null, 'the growing instance drifts before it starts');
+  delete from landed_check where true;
+  delete from landed where what = 'save';
+  insert into landed values ('write', '999999999', a, now(), now(), null, null);
+  while pg_temp.drift() is not null loop
+    perform pg_temp.expect(n < 6, 'with more Acts a night than its least part, after a pass of 6 nights: ' || pg_temp.drift());
+    for i in 1..9 loop
+      p := tests.post(a, t, 'Grown ' || n || ' ' || i, now() - interval '80 days' + n * interval '1 day' + i * interval '1 minute');
+      perform tests.act(b, 'card', t, '{"card": "splat"}', p, now() - interval '80 days' + n * interval '1 day' + i * interval '1 minute' + interval '1 second');
+    end loop;
+    perform check_landed(1, 5, 4, 6);
+    n := n + 1;
+  end loop;
+  perform pg_temp.expect(n > 2, 'the growing instance was mended in ' || n || ' nights: the walks were not what found it');
+  -- And every pass after it ends in its nights too.
+  update landed_check set walk_from = '-infinity', walk_nights = 0, after_what = '', after_ref = '', key_nights = 0 where one;
+  for n in 1..18 loop
+    for i in 1..9 loop
+      p := tests.post(a, t, 'More ' || n || ' ' || i, now() - interval '60 days' + n * interval '1 day' + i * interval '1 minute');
+      perform tests.act(b, 'card', t, '{"card": "splat"}', p, now() - interval '60 days' + n * interval '1 day' + i * interval '1 minute' + interval '1 second');
+    end loop;
+    perform check_landed(1, 5, 4, 6);
+    select * into r from landed_check;
+    perform pg_temp.expect(r.walk_nights < 6 and r.key_nights < 6 and (r.walk_nights = 0) = (r.walk_from = '-infinity') and (r.key_nights = 0) = (r.after_what = ''), 'after night ' || n || ' the walks stand at ' || to_jsonb(r)::text);
+    if r.walk_nights = 0 then turned := turned | 1; end if;
+    if r.key_nights = 0 then turned := turned | 2; end if;
+  end loop;
+  perform pg_temp.expect(turned = 3, 'a walk never ended a pass in 18 nights');
+end $$;
+
+-- ---- 7. A night's cost ----
 
 -- The rows of a table read so far in this transaction (by index or in sequence), as 0655-jobs-page-read.sql counts them.
 create function pg_temp.reads(t regclass) returns bigint language sql as $$
@@ -283,17 +326,22 @@ begin
   analyze acts; analyze landed;
 end $$;
 do $$
-declare size integer; before bigint[]; cost bigint[]; costs jsonb := '[]'; whole bigint;
+declare size integer; before bigint[]; cost bigint[]; ahead bigint[]; part numeric[]; whole bigint; r landed_check%rowtype;
 begin
   foreach size in array array[4000, 12000] loop
     perform pg_temp.grow(size, case size when 4000 then 100 else 50 end);
-    update landed_check set walk_from = '-infinity', after_what = '', after_ref = '' where one;
+    update landed_check set walk_from = '-infinity', walk_nights = 0, after_what = '', after_ref = '', key_nights = 0 where one;
     perform check_landed(200, 300, 100);  -- past the fixture's own rows, onto the grown ones
+    -- What each walk has ahead of it, counted once a night, and the night's part of it.
+    select * into r from landed_check;
+    ahead := array[(select count(*) from acts x where x.created_at >= r.walk_from), (select count(*) from landed l where (l.what, l.ref) > (r.after_what, r.after_ref))];
+    part := array[greatest(300, ceil(ahead[1] / 29.0)), greatest(100, ceil(ahead[2] / 29.0))];
     before := array[pg_temp.reads('acts'), pg_temp.reads('landed')];
     perform pg_temp.expect(check_landed(200, 300, 100) = 0, 'the grown list drifts');
     cost := array[pg_temp.reads('acts') - before[1], pg_temp.reads('landed') - before[2]];
-    costs := costs || to_jsonb(cost);
-    perform pg_temp.expect(cost[1] between 300 and 8000 and cost[2] between 100 and 3000, 'BOUND a night read ' || cost[1] || ' entries of acts and ' || cost[2] || ' of landed, with ' || size || ' more cards');
+    cost := array[cost[1] - ahead[1], cost[2] - ahead[2]];
+    perform pg_temp.expect(cost[1] between part[1] and 12 * (part[1] + 200) and cost[2] between part[2] and 8 * (part[1] + part[2] + 200), 'BOUND beside the count, a night read ' || cost[1] || ' entries of acts for a part of ' || part[1] || ', and ' || cost[2] || ' of landed for a part of ' || part[2] || ', with ' || size || ' more cards');
+    raise notice 'NIGHT % % %', cost, part, ahead;
   end loop;
   before := array[pg_temp.reads('acts')];
   perform count(*) from landed_drift();
@@ -301,7 +349,7 @@ begin
   perform pg_temp.expect(whole > 30000, 'the meter saw the whole check read ' || whole || ' entries: it cannot tell a bound');
 end $$;
 
--- ---- 7. The job, its read and who reaches it ----
+-- ---- 8. The job, its read and who reaches it ----
 do $$
 declare c record; r record; f record; who text; boss uuid := tests.account('lc-boss-two'); ann uuid := tests.account('lc-player'); said text;
 begin
