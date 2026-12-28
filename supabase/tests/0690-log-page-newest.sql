@@ -1,6 +1,6 @@
 -- The log's reads after 0690 (docs/plans/2026-12-27-log-page-reads-plan.md, Task 2), beside the plan's acceptance files and e2e/0055 (the same rows as before). This part is "views": what the nine views over `landed` cost.
--- Shared buffers are counted (EXPLAIN (ANALYZE, BUFFERS)), never time, under the generic plan log_page asks with (a prepared statement with plan_cache_mode = force_generic_plan). Three reads of each view: all of the caller's rows, the
--- newest 200, and 200 by name. A quiet player's reads take no more buffers (but for 60, an index a level deeper) once 20,000 other players' plays and saves (and their texts, ends, catches, closes, moves, duels and named classes) are
+-- Shared buffers are counted (EXPLAIN (ANALYZE, BUFFERS)), never time, under the generic plan log_page asks with (a prepared statement with plan_cache_mode = force_generic_plan). Four reads of each view: all of the caller's rows, the
+-- newest 200, 200 by name, and the newest 200 again with no bitmap scan, which is what the busy player's stated bounds are held to. A quiet player's reads take no more buffers (but for 60, an index a level deeper) once 20,000 other players' plays and saves (and their texts, ends, catches, closes, moves, duels and named classes) are
 -- planted over 2,000 of their characters, and no more than a stated number;
 -- a busy player's read by name is bounded too, and takes the index of the view's id (the plays and the lines under them are not walked).
 
@@ -60,7 +60,16 @@ create function pg_temp.fill() returns void language sql as $$
   insert into landed select w.* from landed_refs() n cross join lateral landed_rows(n.what, n.ref) w on conflict do nothing
 $$;
 
--- The reads. `mode`: 'all', 'new' (the newest 200) or 'by' (200 by name, given as the argument).
+-- The statistics of every table of the game's own, by name. A bare `analyze` takes the server's shared catalogs too and keeps them locked until this file's transaction ends, over a minute, so another file's would fail at its lock timeout.
+create function pg_temp.fresh() returns void language plpgsql as $$
+begin
+  execute (select 'analyze ' || string_agg(c.oid::regclass::text, ', ' order by c.oid) from pg_class c where c.relkind = 'r' and c.relnamespace in ('public'::regnamespace, 'auth'::regnamespace));
+end $$;
+
+-- The reads. `mode`: 'all', 'new' (the newest 200), 'by' (200 by name, given as the argument) or 'top' (the newest 200 with enable_bitmapscan off).
+-- Why 'top': Postgres finds a player's lines in `landed_line` by a bitmap scan or a plain index scan, and the two can differ by a fifth of the read (my_posts_played_on: 25,586 buffers or 31,446). It picks by how far the table's
+-- characters lie in the order of their ids, and that follows where the random ids of the two with most of the rows (the busy player's and the foe's) fall among the others', so it changes from run to run however fresh the statistics
+-- are (#2770). With no bitmap scan the pick is the plain one, which costs as much or more. my_caught alone can find `landed` another way, by its key from the caller's card rows; its bound holds both ways. Each mode has a prepared statement of its own, so the plan 'top' keeps is never another mode's.
 create temp table reads (view text, id text, at text, type text);
 insert into reads values ('my_posts_played_on', 'play', 'at', 'uuid[]'), ('my_effects_saved', 'play', 'saved_at', 'uuid[]'), ('my_posts_written_on', 'play', 'at', 'uuid[]'),
   ('my_cards_ended', 'card_end', 'at', 'uuid[]'), ('my_caught', 'play', 'at', 'uuid[]'), ('my_duels', 'play', 'ends_at', 'uuid[]'), ('my_scored_as', 'settlement', 'ends_at', 'bigint[]'),
@@ -74,6 +83,7 @@ begin
   for r in select * from reads loop
     execute format('prepare %I as select * from %I', r.view || '_all', r.view);
     execute format('prepare %I as select * from %I order by %I desc limit 200', r.view || '_new', r.view, r.at);
+    execute format('prepare %I as select * from %I order by %I desc limit 200', r.view || '_top', r.view, r.at);
     execute format('prepare %I(%s) as select * from %I where %I = any($1) order by %I desc', r.view || '_by', r.type, r.view, r.id, r.at);
   end loop;
 end $$;
@@ -84,12 +94,14 @@ begin
   for r in select * from reads loop
     perform tests.become(account);
     execute format('select coalesce(array_agg(x), array[]::%s)::text from (select distinct %I as x from %I order by 1 limit 200) q', r.type, r.id, r.view) into names;
-    foreach m in array array['all', 'new', 'by'] loop
+    foreach m in array array['all', 'new', 'by', 'top'] loop
+      perform set_config('enable_bitmapscan', case when m = 'top' then 'off' else 'on' end, true);
       execute format('explain (analyze, buffers, format json) execute %I%s', r.view || '_' || m, case when m = 'by' then format('(%L)', names) else '' end) into j;
       perform tests.unbecome();
       insert into cost values (state, who, r.view, m, (j -> 0 -> 'Plan' ->> 'Shared Hit Blocks')::bigint + (j -> 0 -> 'Plan' ->> 'Shared Read Blocks')::bigint, (j -> 0 -> 'Plan' ->> 'Actual Rows')::bigint);
       perform tests.become(account);
     end loop;
+    perform set_config('enable_bitmapscan', 'on', true);
     perform tests.unbecome();
   end loop;
 end $$;
@@ -106,7 +118,7 @@ begin
   perform pg_temp.lines('bus', b, o, 3000);
   perform pg_temp.fill();
 end $$;
-analyze;
+select pg_temp.fresh();
 select pg_temp.measure('before', 'quiet');
 select pg_temp.measure('before', 'busy');
 
@@ -121,7 +133,7 @@ begin
   end loop;
   perform pg_temp.fill();
 end $$;
-analyze;
+select pg_temp.fresh();
 select pg_temp.measure('after', 'quiet');
 select pg_temp.measure('after', 'busy');
 
@@ -144,13 +156,13 @@ do $$
 declare r record; bad text := '';
 begin
   for r in select c.view, c.buffers, c.rows, b.most from cost c
-      join (values ('my_posts_played_on', 30000), ('my_effects_saved', 16000), ('my_posts_written_on', 16000), ('my_cards_ended', 43000), ('my_caught', 40000), ('my_duels', 35000),
+      join (values ('my_posts_played_on', 35000), ('my_effects_saved', 16000), ('my_posts_written_on', 16000), ('my_cards_ended', 43000), ('my_caught', 40000), ('my_duels', 35000),
                    ('my_scored_as', 24000), ('my_poll_closes', 15000), ('my_threads_moved', 34000)) b(view, most) on b.view = c.view
-      where c.state = 'after' and c.who = 'busy' and c.mode = 'new' order by c.view loop
+      where c.state = 'after' and c.who = 'busy' and c.mode = 'top' order by c.view loop
     raise notice 'a busy player''s newest 200 of %: % buffers (at most %)', r.view, r.buffers, r.most;
     if r.buffers > r.most or r.rows <> 200 then bad := bad || format(E'\n  %s: %s buffers for %s rows, over %s', r.view, r.buffers, r.rows, r.most); end if;
   end loop;
-  perform pg_temp.expect((select count(*) from cost where state = 'after' and who = 'busy' and mode = 'new') = 9 and bad = '', 'a busy player''s newest 200 cost more than stated:' || bad);
+  perform pg_temp.expect((select count(*) from cost where state = 'after' and who = 'busy' and mode = 'top') = 9 and bad = '', 'a busy player''s newest 200 cost more than stated:' || bad);
 end $$;
 
 -- A played row of another account on a caught card of the quiet player's (no game writes one): the holder of the caster does not read it, as today's `account = auth.uid()` kept it.
