@@ -171,3 +171,8 @@ export function quotedActs(nodes: readonly BbNode[]): string[] {
   }
   return acts;
 }
+
+/** A stub for the acceptance tests, answering wrongly. */
+export function outerQuotes(_nodes: readonly BbNode[]): string[] {
+  return ['STUB'];
+}
