@@ -277,13 +277,18 @@ function render(said: string, quotes: readonly Quote[]): string {
   return rest === '' || out === '' ? out + rest : `${out}\n${rest}`;
 }
 
-/** The Acts whose quotes the board would not draw in `body` as real ones of the words written. */
-function undrawn(body: string, quotes: readonly Quote[]): string | undefined {
-  const held = quoteHeld(parse(body));
-  return quotes.find((q) => {
+/** Quotes of one post that the board would not draw in `said` as real ones of the words written: those that fail with no other quote beside them, or all that post's where each alone would do. */
+function undrawn(said: string, quotes: readonly Quote[]): readonly Quote[] {
+  const held = quoteHeld(parse(render(said, quotes)));
+  const ofAct = (act: string): Quote[] => quotes.filter((q) => q.act === act);
+  const bad = quotes.find((q) => {
     const drawn = held.get(q.act.toLowerCase()) ?? [];
-    return drawn.length !== quotes.filter((o) => o.act === q.act).length || !drawn.every((pieces) => holds(q.src, pieces));
-  })?.act;
+    return drawn.length !== ofAct(q.act).length || !drawn.every((pieces) => holds(q.src, pieces));
+  });
+  if (bad === undefined) return [];
+  const same = ofAct(bad.act);
+  const alone = same.length > 1 ? same.filter((q) => undrawn(said, [q]).length > 0) : [];
+  return alone.length > 0 ? alone : same;
 }
 
 /**
@@ -335,11 +340,10 @@ export function placeQuotes(words: string, o: { readonly posts: readonly Quotabl
   let body = render(said, quotes);
   let long: number | null = null;
   for (;;) {
-    const bad = undrawn(body, quotes);
-    if (bad !== undefined) {
-      const rest = quotes.filter((q) => q.act !== bad);
-      trim('quoteDrawn', quotes.length - rest.length, 0);
-      quotes = rest;
+    const bad = undrawn(said, quotes);
+    if (bad.length > 0) {
+      trim('quoteDrawn', bad.length, 0);
+      quotes = quotes.filter((q) => !bad.includes(q));
     } else if (body.length > most) {
       long ??= body.length;
       if (quotes.length > 0) quotes.pop();

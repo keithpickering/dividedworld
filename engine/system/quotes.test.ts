@@ -125,7 +125,7 @@ test('passages with no letter: emoji, private use, nothing, dots and half an emo
 });
 
 test('capitals that change length agree', () => {
-  assert.equal(place('[quote #1]STRASSE ΟΔΟΣ[/quote]', [post(1, 'Die Straße, οδός? οδος.')]).body.includes('Straße'), false);
+  assert.deepEqual(predicates(place('[quote #1]STRASSE ΟΔΟΣ[/quote]', [post(1, 'Die Straße, οδός')])), ['quoteFound'], 'an accent is not a capital');
   assert.equal(place('[quote #1]DIE STRASSE[/quote]', [post(1, 'Die Straße.')]).body, quote(1, 'Die Straße'));
   assert.equal(place('[quote #1]ΟΔΟΣ[/quote]', [post(1, 'η οδος εδώ')]).body, quote(1, 'οδος'));
   assert.deepEqual(predicates(place('[quote #1]stras[/quote]', [post(1, 'Die Straße.')])), ['quoteFound'], 'a match does not end inside one letter');
@@ -145,6 +145,12 @@ test('a marker inside code, noparse or an inline spoiler writes no quote', () =>
     assert.deepEqual(written(r.body), ['Delta'], tag);
     assert.deepEqual(r.trims, [{ path: 'words', predicate: 'quoteDrawn', before: 1, after: 0 }], tag);
   }
+});
+
+test('a quote the board would not draw takes no good quote of the same post with it', () => {
+  const r = place('Look [code][quote #12]Alpha[/quote][/code] ok\n[quote #12]charlie[/quote] yes', ALPHA);
+  assert.deepEqual(written(r.body), ['charlie'], r.body);
+  assert.deepEqual(r.trims, [{ path: 'words', predicate: 'quoteDrawn', before: 1, after: 0 }]);
 });
 
 test('quoted words that would end the quote or a noparse early are written as typed', () => {
