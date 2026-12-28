@@ -43,12 +43,10 @@ export type Next =
 /**
  * Who speaks next: the first seat opens, each other seat speaks once in seat order, and then the floor is open to claims. A seat's claim is its latest turn where
  * that is not `settled`, of the seat it named (else the first other seat), until that one has spoken after it. The oldest disagreement is taken first and does not
- * fade; else the oldest wish for more, with `keepOdds` of the turns since the round, rolled once.
+ * fade; else the oldest wish for more, with `keepOdds` of the turns since the round, rolled once. With no seat left nobody claims anything, so the talk is settled.
  */
 export function nextSpeaker(turns: readonly TalkTurn[], seats: readonly string[], rng: () => number, o: { keep?: number; stop?: number } = {}): Next {
   if (turns.length >= (o.stop ?? TALK_STOP)) return { staff: null, because: 'stopped' };
-  // Every seat may have been dropped (a call that failed), leaving nobody to ask.
-  if (seats.length === 0) return { staff: null, because: 'settled' };
   const unheard = seats.find((seat) => !turns.some((turn) => turn.staff === seat));
   if (unheard !== undefined) return { staff: unheard, because: turns.length === 0 ? 'opens' : 'round', from: null };
 
