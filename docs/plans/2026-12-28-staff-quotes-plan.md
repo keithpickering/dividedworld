@@ -136,7 +136,8 @@ PR: 3
 - **The answer carries every spring.** `sprung` is the first, as before, and `sprungMore` is the rest, in the order quoted, where more than one sprang. `supabase/functions/act/core.ts` sends each to its thread, for a post, a new thread, a spin and an apology. The function and the
   migration may be released in either order: the older function sends the first spring, and the rest ride unread on the post's own Act (a spring is public), and the newer one finds no `sprungMore` on an older database. Until
   both are out, a reader sees the other springs on the next load.
-- **The body is walked once for the write.** Each back reads its quote's words out of the quoting body, and a walk for each made a post that quotes many backed posts cost their number times its own length: 13.5 s for 300. The walk is now made once and handed to each back.
+- **The body is walked once for the write.** Each back reads its quote's words out of the quoting body, and a walk for each made a post that quotes many backed posts cost their number times its own length: 13.5 s for 300. The walk is now made once and handed to each back: `bbcode_walk` answers
+  every quoted Act's excerpt when asked (`every_quoted`, `excerpts`), and `spring_traps` and `spring_facts` take the walk as an optional last argument. 300 now takes 2.7 s, most of it `phrase_probe`, which still folds the body once for each back.
 - **A forged quote in a staff post is judged at the clock's time**, not the transaction's, since a staff Act is dated by the clock: at the transaction's, a post written after the tick began read as forged, and sprang nothing.
 
 The builder's own tests also cover: two posts that quote the same two trapped posts in opposite orders, at once, with no deadlock; a quote racing a take-back of one of three backs; and a post of several hundred quotes with no back, held to a budget.

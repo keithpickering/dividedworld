@@ -492,8 +492,8 @@ end $$;
 do $$
 declare calls integer;
 begin
-  select count(*) into calls from regexp_matches(pg_get_functiondef('spring_facts(face_down, text, uuid, text)'::regprocedure), '(ward_refusal|wards_against)\s*\(', 'g');
-  perform pg_temp.expect(calls = 1 and pg_get_functiondef('spring_facts(face_down, text, uuid, text)'::regprocedure) like '%ward_refusal(''post'', by_act, k)%', format('spring_facts asks after Wards %s times', calls));
+  select count(*) into calls from regexp_matches(pg_get_functiondef('spring_facts(face_down, text, uuid, text, jsonb)'::regprocedure), '(ward_refusal|wards_against)\s*\(', 'g');
+  perform pg_temp.expect(calls = 1 and pg_get_functiondef('spring_facts(face_down, text, uuid, text, jsonb)'::regprocedure) like '%ward_refusal(''post'', by_act, k)%', format('spring_facts asks after Wards %s times', calls));
 end $$;
 
 -- ---- What the sprung card holds, under two accounts and under one ----

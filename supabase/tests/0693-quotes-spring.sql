@@ -243,13 +243,30 @@ end $$;
 do $$
 declare r text; f text;
 begin
-  foreach f in array array['lock_for_quotes(uuid,uuid,uuid,uuid[])', 'staged_quotes(text,uuid)', 'spring_quotes(uuid,uuid[])'] loop
+  foreach f in array array['lock_for_quotes(uuid,uuid,uuid,uuid[])', 'staged_quotes(text,uuid)', 'spring_quotes(uuid,uuid[])', 'spring_facts(face_down,text,uuid,text,jsonb)', 'spring_traps(text,uuid,uuid,text,uuid[],uuid,text,uuid,jsonb)'] loop
     perform pg_temp.expect(to_regprocedure(f) is not null, 'there is no ' || f);
     foreach r in array array['anon', 'authenticated', 'service_role'] loop
       perform pg_temp.expect(not has_function_privilege(r, f, 'execute'), r || ' can run ' || f);
     end loop;
   end loop;
   perform pg_temp.expect(to_regprocedure('staff_quote_alert(uuid)') is null, 'staff_quote_alert is still there');
+end $$;
+
+-- ---- A post of several hundred quotes, none of a post with a back ----
+do $$
+declare
+  b uuid := pg_temp.mk('Qo Nq'); t uuid := tests.thread('Qo none'); words text; started timestamptz; took interval; springs bigint; w uuid; a uuid := pg_temp.mk('Qo Na300');
+begin
+  perform tests.post(a, t, 'w' || i) from generate_series(1, 300) i;
+  words := (select string_agg(pg_temp.q(x.id), '') from acts x where x.thread = t);
+  analyze acts;
+  springs := coalesce((select calls from pg_stat_xact_user_functions where funcname = 'spring_traps'), 0);
+  started := clock_timestamp();
+  w := (pg_temp.reply(b, t, words) ->> 'id')::uuid;
+  took := clock_timestamp() - started;
+  perform pg_temp.expect((select count(*) from post_quotes where act = w) = 300, 'the post does not list its 300 quotes');
+  perform pg_temp.expect(coalesce((select calls from pg_stat_xact_user_functions where funcname = 'spring_traps'), 0) = springs, 'spring_traps was asked for a post with no back');
+  perform pg_temp.expect(took < interval '3 seconds', 'a post of 300 quotes of posts with no back took ' || took);
 end $$;
 
 -- ---- A post of several hundred quotes, one of them of a post with a back ----
@@ -268,4 +285,92 @@ begin
   perform pg_temp.expect((select count(*) from post_quotes where act = w) = 300, 'the post does not list its 300 quotes');
   perform pg_temp.expect(coalesce((select calls from pg_stat_xact_user_functions where funcname = 'spring_traps'), 0) = springs + 1 and pg_temp.sprung(s), 'spring_traps was asked other than once, for the one post with a back');
   perform pg_temp.expect(took < interval '3 seconds', 'a post of 300 quotes took ' || took);
+end $$;
+
+-- ---- One walk answers every quoted post's excerpt, and each is the excerpt a walk for that post alone gives ----
+-- The bodies are made up by md5 of the case's number, the same every run: quotes of four posts (in either case, forged or not), tags odd and unclosed, links, spoilers, code, noparse, mentions.
+create function pg_temp.pick(seed text, among integer) returns integer language sql immutable as $$ select (('x' || substr(md5(seed), 1, 7))::bit(28)::integer % among) + 1 $$;
+create function pg_temp.body_of(case_n integer) returns text language sql immutable as $$
+  with pieces as (select array[
+    '[quote=aaaaaaaa-0000-4000-8000-000000000001]', '[quote=aaaaaaaa-0000-4000-8000-000000000001 user=Ann]', '[quote="bbbbbbbb-0000-4000-8000-000000000002"]', '[QUOTE=BBBBBBBB-0000-4000-8000-000000000002]',
+    '[quote=cccccccc-0000-4000-8000-000000000003]', '[quote=dddddddd-0000-4000-8000-000000000004]', '[quote=somebody]', '[quote]', '[quote user=x]', '[quote=]',
+    '[/quote]', '[/quote]', '[/quote]', '[/quote]', '[/QUOTE]',
+    '[url]', '[url=http://a.example/x]', '[/url]', 'http://a.example/y', '[spoiler]', '[spoiler=Title]', '[/spoiler]', '[ispoiler]', '[/ispoiler]', '[code]', '[/code]', '[noparse]', '[/noparse]',
+    '[list]', '[*]', '[/list]', '[b]', '[/b]', '[center]', '[/center]', '[img]', '[/img]', '[hr]', '[color=red]', '[/color]', '[', ']', '[/', E'\n', ' ', 'alpha', 'bravo ', ' charlie', 'déjà vu 🎭', chr(64976), chr(64977), '@', '@[Ann](eeeeeeee-0000-4000-8000-000000000005)', '[Bo](eeeeeeee-0000-4000-8000-000000000005)'
+  ] as p)
+  select coalesce(string_agg(p[pg_temp.pick(case_n || ':' || k, cardinality(p))], '' order by k), '') from pieces, generate_series(1, pg_temp.pick('n' || case_n, 40)) k
+$$;
+
+do $$
+declare
+  ids constant uuid[] := array['aaaaaaaa-0000-4000-8000-000000000001', 'bbbbbbbb-0000-4000-8000-000000000002', 'cccccccc-0000-4000-8000-000000000003', 'dddddddd-0000-4000-8000-000000000004', 'ffffffff-0000-4000-8000-000000000006'];
+  a text := '[quote=' || ids[1] || ']'; b text := '[quote=' || ids[2] || ']'; e text := '[/quote]';
+  hand text[] := array[
+    '', 'no quote at all', a || e, a || e || a || e, a || 'one' || e || ' between ' || a || 'two' || e, a || b || 'inner' || e || 'outer' || e, b || a || 'inner' || e || e || a || 'bare' || e,
+    a || 'never closed', 'stray' || e || a || 'x', '[url=http://a.example]' || a || 'linked' || e || '[/url]' || a || 'free' || e, a || '[url]http://a.example[/url] [b]bold' || e || '[/b]',
+    '[spoiler]' || a || 'hidden' || e || '[/spoiler][ispoiler]' || a || 'inline' || e || '[/ispoiler]', '[code]' || a || 'code' || e || '[/code][noparse]' || b || 'np' || e || '[/noparse]',
+    a || '[code]' || b || 'c' || e || '[/code]' || e, a || 'hi @[Ann](eeeeeeee-0000-4000-8000-000000000005)!' || e, '[quote=' || upper(ids[1]::text) || ']caps' || e,
+    repeat(a, 15) || b || 'sixteenth' || e || repeat(e, 15), repeat(b, 16) || a || 'past the cap' || e || repeat(e, 16) || a || 'after' || e, repeat('[b]', 16) || a || 'cut' || e,
+    a || repeat('déjà vu 🎭 ', 2000) || e || b || repeat('漢', 9000) || e, repeat(a || 'many' || e, 400), a || '   ' || e || b || E'\n\n' || e || a || e];
+  body text; forged uuid[]; every record; one record; plain record; act uuid; n integer; compared integer := 0; filled integer := 0;
+begin
+  for n in 1 .. 3000 + cardinality(hand) loop
+    body := case when n <= cardinality(hand) then hand[n] else pg_temp.body_of(n) end;
+    -- Every third case reads one or two of the posts' quotes as forged.
+    forged := case n % 6 when 0 then ids[1:1] when 3 then ids[2:3] else '{}' end;
+    select * into every from bbcode_walk(body, null, forged, true, true);
+    select * into plain from bbcode_walk(body, null, forged, true);
+    perform pg_temp.expect(plain.excerpts is null and (every.plain, every.excerpt, every.quotes, every.unquoted, every.held, every.source, every.outer_quotes) is not distinct from (plain.plain, plain.excerpt, plain.quotes, plain.unquoted, plain.held, plain.source, plain.outer_quotes),
+      format('case %s: asking for every excerpt changed another column', n));
+    perform pg_temp.expect(not exists (select 1 from jsonb_object_keys(every.excerpts) k where not k = any (every.quotes)), format('case %s: an excerpt of a post it does not quote: %s', n, every.excerpts));
+    foreach act in array ids loop
+      select w.excerpt into one from bbcode_walk(body, act, forged) w;
+      perform pg_temp.expect(coalesce(every.excerpts ->> act::text, '') = one.excerpt, format('case %s, post %s: %L in one walk, %L alone, in %L', n, act, every.excerpts ->> act::text, one.excerpt, body));
+      compared := compared + 1; if one.excerpt <> '' then filled := filled + 1; end if;
+    end loop;
+    -- One post asked for beside every post: its own column is as it is alone.
+    select * into one from bbcode_walk(body, ids[1], forged, false, true);
+    perform pg_temp.expect(one.excerpt = coalesce(every.excerpts ->> ids[1]::text, '') and one.excerpts = every.excerpts, format('case %s: a post asked for beside every post', n));
+  end loop;
+  perform pg_temp.expect(compared > 15000 and filled > 1000, format('the cases compare too little: %s, %s with words', compared, filled));
+end $$;
+
+-- ---- A passage is read in the quotes of its own post ----
+do $$
+declare
+  a uuid := pg_temp.mk('Qo Pa'); b uuid := pg_temp.mk('Qo Pq'); t uuid := tests.thread('Qo passages'); p uuid[] := '{}'; s uuid[] := '{}'; words text; x uuid; w uuid; i integer;
+  said text[] := array['Alpha words.', 'Bravo words.', 'Charlie words. Second half.', 'Delta words, charlie words.', 'Echo words. Foxtrot words.'];
+  wanted text[] := array['alpha', 'bravo', 'charlie', null, 'foxtrot'];
+begin
+  foreach x in array array[a, a, a, a, a] loop
+    i := cardinality(p) + 1;
+    p := p || tests.post(a, t, said[i]);
+    insert into card_ledger (account, card, kind, price) values (pg_temp.owner_of(a), (array['qoa', 'qob', 'qoc', 'qod', 'qoe'])[i], 'bought', 0);
+    s := s || (set_card(pg_temp.owner_of(a), (array['qoa', 'qob', 'qoc', 'qod', 'qoe'])[i], a, p[i], '{}', 0, null, null, wanted[i]) ->> 'id')::uuid;
+  end loop;
+  -- The post's own words say every passage; the third's stands only in the quote of the fourth, not in its own; the fifth's only in its second quote.
+  words := 'alpha bravo charlie foxtrot ' || pg_temp.q(p[1]) || pg_temp.q(p[2]) || format('[quote=%s]Second half.[/quote]', p[3]) || pg_temp.q(p[4]) || format('[quote=%s]Echo words.[/quote][quote=%s]Foxtrot words.[/quote]', p[5], p[5]);
+  w := (pg_temp.reply(b, t, words, p[1]) ->> 'id')::uuid;
+  perform pg_temp.expect(pg_temp.sprung(s[1]) and pg_temp.sprung(s[2]) and pg_temp.sprung(s[4]) and pg_temp.sprung(s[5]), 'a back whose own quote holds its passage did not spring: ' || pg_temp.landed(w));
+  perform pg_temp.expect(not pg_temp.sprung(s[3]), 'a back sprang on a passage quoted from another post');
+end $$;
+
+-- ---- The quoting post's words are walked once, however many backs ----
+do $$
+declare
+  a uuid := pg_temp.mk('Qo Wa'); b uuid := pg_temp.mk('Qo Wq'); t uuid := tests.thread('Qo walks'); p uuid; words text; before_n bigint; walks bigint[] := '{}'; backed integer; i integer; w uuid;
+begin
+  foreach backed in array array[1, 5] loop
+    words := '';
+    for i in 1 .. 5 loop
+      p := tests.post(a, t, format('Walked %s %s.', backed, i));
+      if i <= backed then perform pg_temp.back(a, p, (array['qoa', 'qob', 'qoc', 'qod', 'qoe'])[i]); end if;
+      words := words || pg_temp.q(p);
+    end loop;
+    before_n := coalesce((select sum(calls) from pg_stat_xact_user_functions where funcname = 'bbcode_walk'), 0);
+    w := (pg_temp.reply(b, t, words) ->> 'id')::uuid;
+    walks := walks || (coalesce((select sum(calls) from pg_stat_xact_user_functions where funcname = 'bbcode_walk'), 0)::bigint - before_n);
+    perform pg_temp.expect((select count(*) from acts where kind = 'spring' and payload ->> 'by' = w::text) = backed, format('%s backs did not all spring', backed));
+  end loop;
+  perform pg_temp.expect(walks[1] > 0 and walks[1] = walks[2], 'bbcode_walk ran more for more backs (calls for one back, for five): ' || walks::text);
 end $$;

@@ -2,19 +2,20 @@
 -- target's alone, and the write answers each spring. No Act is touched ("Append-only").
 --
 --   1. lock_for_quotes, lock_for_quote   0512's lock order for a list of quoted posts, each step one statement over all of them; lock_for_quote calls it with one.
---   2. staged_quotes, spring_quotes      new: the list a player's post will quote, known before the insert; and the springs after it, in the order quoted: `sprung`, and `sprungMore` where more than one did.
---   3. post, start_thread, spin_written  lock the list, insert, spring. A new thread's and a spin's opening post spring too.
---   4. spring_traps (0540)               a card lands on a `spin` as on a `post` (post_kind).
---   5. write_staff_act                   springs come from the body's quotes, never the target; a target with a live No quote is kept.
---   6. acts_quote_guard                  a staff post's target is asked about only where the words quote it.
---   7. staff_quote_alert                 dropped (0691 kept it for one deploy).
+--   2. bbcode_walk (0689)               asked for `every_quoted`, one more column, `excerpts`: each quoted Act's excerpt, from one walk.
+--   3. staged_quotes, spring_quotes      new: the list a player's post will quote, known before the insert; and the springs after it, in the order quoted: `sprung`, and `sprungMore` where more than one did. One walk for every back.
+--   4. post, start_thread, spin_written  lock the list, insert, spring. A new thread's and a spin's opening post spring too.
+--   5. spring_facts, spring_traps        take that walk (`walked`; none, and they walk as before); a card lands on a `spin` as on a `post` (post_kind, 0540's spring_traps).
+--   6. write_staff_act                   springs come from the body's quotes, never the target; a target with a live No quote is kept.
+--   7. acts_quote_guard                  a staff post's target is asked about only where the words quote it.
+--   8. staff_quote_alert                 dropped (0691 kept it for one deploy).
 --
 -- Locks: the quoted posts that hold a live back, their author veils' plays, the characters, the board, the backs, the thread, the count rows, each in id order (backs by play). A start takes them before lock_board_start: that key is tried and
 -- never waited for, but lock_board_closing waits for every shared holder, so a start that held it while it waited for a row the tick holds (a staff setter's count row) would deadlock with the tick. With the locks first, a start holds the key
 -- only once its waits are over, and a start then refused writes and springs nothing.
 -- Masks: a veiled post's setter's row is left alone, as before. spring_traps is asked only of posts whose back was locked, which every caller of a quote already learns from the springs it answers. Grants: none new; no API role runs the new functions.
 -- Ways out: no state is added; a sprung card ends as a card does, and a back that stays set stays until its time or a take-back.
--- Cost at a busy instance's scale: a probe of face_down for each quoted post (at most a few hundred, a post's length), and locks and springs only for those that hold a back. A post with no quote and no target runs no walk.
+-- Cost at a busy instance's scale: a probe of face_down for each quoted post (at most a few hundred, a post's length), and locks and springs only for those that hold a back. A post with no quote and no target runs no walk. A write that springs walks its words once, however many backs it springs.
 
 begin;
 
@@ -74,7 +75,479 @@ begin
   return lock_for_quotes(poster, in_thread, on_board, case when quoting is null then '{}'::uuid[] else array[quoting] end);
 end $$;
 
--- ---- 2. The list, and the springs ----
+-- ---- 2. bbcode_walk: every quoted post's excerpt in one walk ----
+
+-- The type of its answer changes, so it is dropped and made again, with the same grants. Every caller reads its columns by name, and a call with four arguments resolves to it as before. It is 0689's definition with `every_quoted` and `excerpts`:
+-- asked for, `excerpts` maps each Act the body quotes to the `excerpt` a call with that Act as `quoted` answers (an Act with no quote that such a call would keep has no key, which reads as ''). Not asked, it is null and the walk is as before.
+drop function bbcode_walk(text, uuid, uuid[], boolean);
+
+create function bbcode_walk(body text, quoted uuid, forged uuid[] default '{}', want_held boolean default false, every_quoted boolean default false)
+returns table(plain text, excerpt text, quotes text[], unquoted text, held jsonb, source text, outer_quotes text[], excerpts jsonb)
+language plpgsql immutable parallel safe set search_path = public, pg_temp as $$
+declare
+  -- The tag names of engine/bbcode/parse.ts: BBCODE_TAGS (openers), its closers, the ones that keep a count of how many are open (every tag that makes a frame),
+  -- the block tags (BLOCK) that are text inside an inline spoiler, and the fonts (FONTS).
+  openers constant text[] := array['b','i','u','s','color','size','url','img','code','quote','list','spoiler','ispoiler','video','youtube','center','left','right','hr','sub','sup','font','marquee','glow','shadow','rainbow','highlight','noparse'];
+  closers constant text[] := array['b','i','u','s','color','size','url','quote','list','spoiler','ispoiler','video','youtube','center','left','right','sub','sup','font','marquee','glow','shadow','rainbow','highlight'];
+  counted constant text[] := array['b','i','u','s','color','size','url','quote','list','spoiler','ispoiler','center','left','right','sub','sup','font','marquee','glow','shadow','rainbow','highlight'];
+  blocks constant text[] := array['quote','code','list','spoiler','center','left','right','hr','video','youtube','marquee'];
+  fonts constant text[] := array['verdana','arial','tahoma','trebuchet ms','georgia','times new roman','courier new','comic sans ms','impact'];
+  named constant text[] := array['black','silver','gray','grey','white','maroon','red','purple','fuchsia','green','lime','olive','yellow','navy','blue','teal','aqua','orange','pink','brown','gold','cyan','magenta','violet','indigo','crimson','coral','salmon','turquoise','tan','khaki','beige'];
+  max_depth constant int := 16;       -- MAX_DEPTH
+  max_tag constant int := 2064;       -- MAX_TAG: MAX_URL_LENGTH (2048) + 16
+  max_raw constant int := 2112;       -- the longest image or video contents the parser checks: MAX_URL_LENGTH + 64
+  toks text[];
+  n int;
+  nxt_code int[];                     -- per token, the next token after it that is [/code], or 0
+  nxt_img int[];                      -- the same for [/img]
+  nxt_video int[];                    -- [/video]
+  nxt_youtube int[];                  -- [/youtube]
+  nxt_noparse int[];                  -- [/noparse]
+  cum int[];                          -- characters up to and including each token
+  seen_code int := 0;
+  seen_img int := 0;
+  seen_video int := 0;
+  seen_youtube int := 0;
+  seen_noparse int := 0;
+  -- The output: out[1..oc] are the pieces written so far (a piece past oc is stale and is overwritten). The stack: frame 1 is the root. A frame that is not literal
+  -- began at piece f_start, so its words are out[f_start + 1..oc]. A literal frame is an opener that became text, kept so its closer is text too; it owns nothing.
+  out text[] := array[]::text[];
+  oc int := 0;
+  f_kind text[] := array['root'];     -- root, pass (words go up), sep (words dropped, one separator goes up), keep (a sep whose words also go to the excerpt), list, bareurl, literal
+  f_name text[] := array[''];
+  f_start int[] := array[0];
+  f_depth int[] := array[0];
+  f_home int[] := array[1];
+  f_nodey boolean[] := array[false];  -- a node other than text and noparse was placed in this frame (a bare link is a link only around text alone, or one noparse alone)
+  f_np int[] := array[0];             -- how many noparse nodes were placed in this frame
+  f_npp int[] := array[0];            -- and how many pieces of out they took (a noparse's contents go in a token at a time)
+  sp int := 1;
+  cnt int[] := array_fill(0, array[22]);
+  open_urls int := 0;
+  open_isp int := 0;                  -- inline spoilers that are open and real
+  t int := 1;
+  unw int := 0;                       -- unwinding: 1 to a closer's name, 2 until no link is open, 3 to the end
+  unw_name text;
+  unw_raw text;
+  links_closed boolean := false;
+  tok text;
+  b text;
+  nm text;
+  val text;
+  qrest text;
+  eq int;
+  idx int;
+  j int;
+  k text;
+  fname text;
+  fstart int;
+  matched boolean;
+  cl text;
+  want text;                          -- how a tag that opens is opened: pass, sep, list, bareurl; null when it is text
+  contents text;
+  vid text;
+  piece text;
+  core int;                          -- the length of contents up to its last character that is not a blank
+  tail_len int;
+  -- The excerpt (this migration): ex[1..xc] are the pieces of the quotes of `quoted`, kept = how many such quotes have closed, open_sep = real quotes and real links open (a quote
+  -- is kept only with none open, so a quote inside another quote, or inside a link, is not found, as engine/bbcode/visible.ts excerptText does not find it).
+  ex text[] := array[]::text[];
+  xc int := 0;
+  kept int := 0;
+  open_sep int := 0;
+  quoted_text text := lower(quoted::text);
+  -- Every post's excerpt at once (0693, `every_quoted`): each kept quote is a '\n' and then its words, each piece beside the Act it quotes, ea[1..ec] and ew[1..ec]; a post's excerpt is its pieces joined, less the first '\n'.
+  ea text[] := array[]::text[];
+  ew text[] := array[]::text[];
+  ec int := 0;
+  -- Every real quote the walk makes a frame for, the Act it names (lowercase), in the order they open: qs[1..qc], written by index as out[] is, never appended to in the loop; the list is made distinct once, at the end.
+  qs text[] := array[]::text[];
+  qc int := 0;
+  qact text;
+  -- Who a post quotes (0689): the real quotes open, counted apart from open_sep, which also counts links; os[1..osc] are the Acts of those that open with none open, outer_quotes once made distinct.
+  quote_open int := 0;
+  os text[] := array[]::text[];
+  osc int := 0;
+  -- The body as written with every real quote cut out, from its opener to its closer (and to the end of the body when it never closes): dd is a difference array over the tokens,
+  -- +1 at a dropped quote's opener and -1 after its last token, so the running sum says which tokens are inside a quote. Nested quotes sum, and the nesting costs nothing more.
+  f_tok int[] := array[0];            -- per frame, the token its opener was
+  dd int[];
+  dn int := 0;
+  ftok int;
+  dend int;
+  cut boolean;                        -- the quote being opened is a real one at the cap
+  -- The version source and the quote texts (this migration): sr[1..sc] are the pieces of every word a reader sees, in the order the renderer draws them, as engine/bbcode/quoted.ts quoteWords reads them: no frame drops its
+  -- words here (a quote's, a link's and code's all stay), a block edge is one '\n', and a cut (a real quote past the cap, not shown) is '\n' || cutc || '\n' with its words dropped. A piece past sc is stale and is overwritten.
+  -- A real quote's words are the pieces of sr from where its frame began, nested quotes' words included, so each is joined once at its close and the walk stays one pass; hq[i] are the pieces of the i-th real quote
+  -- (qs[i]), as a jsonb array, null for a cut. cutc is U+FDD0: a Postgres text cannot hold U+0000, and every word has it stripped, so only a cut puts one in the text.
+  cutc constant text := chr(64976);
+  sr text[] := array[]::text[];
+  sc int := 0;
+  hq jsonb[] := array[]::jsonb[];
+  f_sstart int[] := array[0];         -- per frame, sc at its first word (a link's opener, or a quote's leading separator, is the piece at it or before it)
+  f_q int[] := array[0];              -- per frame, its index in qs when it is a real quote with an Act, else 0
+  f_cut boolean[] := array[false];    -- per frame, a cut
+  fsstart int;
+  fq int;
+  fcut boolean;
+  stitle text;
+  qnorm text;
+  qw text[] := array[]::text[];
+  xn int;
+  -- A mention (this migration): mentc marks a mention's piece of out (U+FDD1, a noncharacter, stripped from the body first as cutc is from every word) so the excerpt can give it as one separator as
+  -- engine/bbcode/visible.ts excerptText does while the plain words give `@` and the typed name; mp is where its `[` stands, mm the match, me its last character, mu the token that character is in.
+  mentc constant text := chr(64977);
+  mp int;
+  mm text[];
+  me int;
+  mu int;
+  mrest text;
+begin
+  if body is null or body = '' then plain := ''; excerpt := ''; quotes := '{}'; unquoted := ''; held := '{}'::jsonb; source := case when want_held then '' end; outer_quotes := '{}'; excerpts := case when every_quoted then '{}'::jsonb end; return next; return; end if;
+  if strpos(body, mentc) > 0 then body := replace(body, mentc, ''); end if;
+  -- Tokens: a tag (`[`, no bracket, `]`), a lone `[`, or a run of text with no `[`.
+  select array_agg(coalesce(m[1], m[2]) order by o) into toks
+    from regexp_matches(body, '(\[[^\[\]]*\])|([^\[]+|\[)', 'g') with ordinality as r (m, o);
+  n := coalesce(array_length(toks, 1), 0);
+  nxt_code := array_fill(0, array[n]);
+  nxt_img := array_fill(0, array[n]);
+  nxt_video := array_fill(0, array[n]);
+  nxt_youtube := array_fill(0, array[n]);
+  nxt_noparse := array_fill(0, array[n]);
+  cum := array_fill(0, array[n]);
+  dd := array_fill(0, array[n + 2]);
+  for j in reverse n..1 loop
+    nxt_code[j] := seen_code;
+    nxt_img[j] := seen_img;
+    nxt_video[j] := seen_video;
+    nxt_youtube[j] := seen_youtube;
+    nxt_noparse[j] := seen_noparse;
+    if length(toks[j]) between 6 and 10 and left(toks[j], 2) = '[/' then
+      case lower(toks[j])
+        when '[/code]' then seen_code := j;
+        when '[/img]' then seen_img := j;
+        when '[/video]' then seen_video := j;
+        when '[/youtube]' then seen_youtube := j;
+        when '[/noparse]' then seen_noparse := j;
+        else null;
+      end case;
+    end if;
+  end loop;
+  for j in 1..n loop
+    cum[j] := coalesce(cum[j - 1], 0) + length(toks[j]);
+  end loop;
+
+  loop
+    -- Closing frames, one a pass.
+    if unw <> 0 then
+      if unw = 3 and sp = 1 then exit; end if;
+      if unw = 2 and open_urls = 0 then unw := 0; links_closed := true; continue; end if;
+      k := f_kind[sp]; fname := f_name[sp]; fstart := f_start[sp]; ftok := f_tok[sp]; fsstart := f_sstart[sp]; fq := f_q[sp]; fcut := f_cut[sp];
+      matched := unw = 1 and fname = unw_name;
+      idx := array_position(counted, fname);
+      if idx is not null then cnt[idx] := cnt[idx] - 1; end if;
+      if k <> 'literal' and fname = 'url' then open_urls := open_urls - 1; end if;
+      if k <> 'literal' and fname = 'ispoiler' then open_isp := open_isp - 1; end if;
+      if k = 'sep' or k = 'keep' then open_sep := open_sep - 1; end if;
+      if (k = 'sep' or k = 'keep') and fname = 'quote' then quote_open := quote_open - 1; end if;
+      sp := sp - 1;
+      cl := case when matched then unw_raw end;
+      if k = 'literal' then
+        if matched then oc := oc + 1; out[oc] := unw_raw; if want_held then sc := sc + 1; sr[sc] := replace(unw_raw, cutc, ''); end if; end if;
+      else
+        if k = 'pass' then
+          -- its words are already in place; a block edge closes with a separator
+          if fname in ('center', 'left', 'right', 'marquee', 'spoiler', 'quote') then if want_held then sc := sc + 1; sr[sc] := E'\n'; end if; end if;
+        elsif k = 'list' then
+          oc := oc + 1; out[oc] := E'\n';
+          if want_held then sc := sc + 1; sr[sc] := E'\n'; end if;
+        elsif k = 'sep' or k = 'keep' then
+          -- A kept quote's words go to the excerpt first (nested real quotes and links in them are already one separator each, as in the plain output), one separator before each after the first.
+          -- Kept quotes never nest, so each piece of out is copied at most once and the cost stays linear.
+          if k = 'keep' and every_quoted and fq > 0 then
+            ec := ec + 1; ea[ec] := qs[fq]; ew[ec] := E'\n';
+            for j in fstart + 1..oc loop ec := ec + 1; ea[ec] := qs[fq]; ew[ec] := case when left(out[j], 1) = mentc then E'\n' else out[j] end; end loop;
+          end if;
+          if k = 'keep' and (not every_quoted or qs[fq] = quoted_text) then
+            if kept > 0 then xc := xc + 1; ex[xc] := E'\n'; end if;
+            kept := kept + 1;
+            for j in fstart + 1..oc loop xc := xc + 1; ex[xc] := case when left(out[j], 1) = mentc then E'\n' else out[j] end; end loop;
+          end if;
+          oc := fstart + 1; out[oc] := E'\n';         -- drop its words, back to where it began
+          if fname = 'quote' then
+            -- its tokens, opener to the last one read (a closer that closed an outer frame to close this one is the outer frame's, so it stays)
+            dend := case when unw = 1 and not matched then t - 2 else t - 1 end;
+            dd[ftok] := dd[ftok] + 1; dd[dend + 1] := dd[dend + 1] - 1;
+            if fcut then
+              -- a cut is not shown: its words (and the cuts inside it) go, one cut mark stays between two separators
+              if want_held then sc := fsstart; sc := sc + 1; sr[sc] := cutc; sc := sc + 1; sr[sc] := E'\n'; end if;
+            else
+              -- a real quote's words, normalized and split at each cut mark: its pieces
+              if fq > 0 and want_held then
+                -- Its pieces are copied out one at a time: a slice of sr would flatten the whole array at every close (quadratic in the quotes of a post), and this costs the quote's own size.
+                xn := 0;
+                for j in fsstart + 1..sc loop xn := xn + 1; qw[xn] := sr[j]; end loop;
+                qnorm := quote_norm(array_to_string(qw[1 : xn], ''));
+                hq[fq] := case when qnorm = '' then '[]'::jsonb
+                  else to_jsonb(string_to_array(replace(replace(qnorm, ' ' || cutc, cutc), cutc || ' ', cutc), cutc)) end;   -- each piece trimmed: the blanks beside a cut mark go
+              end if;
+              if want_held then sc := sc + 1; sr[sc] := E'\n'; end if;
+            end if;
+          end if;
+        else -- bareurl: a link only when closed, around nothing but text that is one good address (or one noparse alone); its opener is the piece before its start
+          -- Its words are joined piece by piece and given up past the longest address: a slice of out would copy the whole array each time, and the words past that length cannot be an address.
+          -- The parser trims the words before it checks their length, so the blanks that lead are not joined and a piece's trailing blanks do not count: it stops only once the words up to the last character that is not a blank pass the longest address, and then the trimmed words are too long whatever follows. Each piece is trimmed once, so the join stays bounded and linear.
+          -- One noparse is a node, so it is the whole target only when nothing else was written in the frame: its pieces are the only ones after the opener.
+          contents := ''; core := 0;
+          if cl is not null and not f_nodey[sp + 1] and (f_np[sp + 1] = 0 or (f_np[sp + 1] = 1 and oc - fstart = f_npp[sp + 1])) then
+            for j in fstart + 1..oc loop
+              piece := out[j];
+              if contents = '' then piece := regexp_replace(piece, '^[\u0009-\u000d    -     　﻿]+', ''); end if;
+              if piece = '' then continue; end if;
+              tail_len := length(regexp_replace(piece, '[\u0009-\u000d    -     　﻿]+$', ''));
+              if tail_len > 0 then core := length(contents) + tail_len; end if;
+              contents := contents || piece;
+              if core > 2048 then exit; end if;
+            end loop;
+          end if;
+          if cl is not null and not f_nodey[sp + 1] and (f_np[sp + 1] = 0 or (f_np[sp + 1] = 1 and oc - fstart = f_npp[sp + 1])) and bbcode_plain_url_ok(contents, array['http','https','mailto'], true) then
+            oc := fstart; out[oc] := E'\n';
+            if want_held then sr[fsstart] := ''; end if;   -- a link's words stay, its opener does not
+          elsif cl is not null then
+            oc := oc + 1; out[oc] := cl;
+            if want_held then sc := sc + 1; sr[sc] := replace(cl, cutc, ''); end if;
+          end if;
+        end if;
+        f_nodey[f_home[sp]] := true;
+      end if;
+      if matched then unw := 0; end if;
+      continue;
+    end if;
+    if t > n then unw := 3; continue; end if;
+
+    tok := toks[t];
+    -- A mention (design section 1; engine/bbcode/parse.ts, where it is read in the main pass first, before this `[` is a tag opener or Markdown shorthand): a `[` whose `@` is the last character of the text just before it (the
+    -- previous token, text), no ASCII letter or digit before that `@`, no link or inline spoiler open, and `[NAME](UUID)` from here by the grammar: NAME 1 to 40 characters with no `]`, line break or carriage return, UUID well formed in any
+    -- case. The raw tags never reach this point, as they never reach the parser's. The match reads at most 85 characters (2 + 40 + 2 + 36 + 1) and only at a `[` that follows an `@`, so no body makes it quadratic. The `@` was
+    -- written as text, so it is taken back from the piece before and the mention is one piece of its own: `@` and the typed name, marked so the excerpt gives a separator in its place; the source (every word a reader
+    -- sees, engine/bbcode/quoted.ts) gives it one separator and none of its words, as quoteWords does: the drawn name is the character's current name, which the source cannot know. The tokens the mention spans are skipped, and what follows its `)` in the last of them is text.
+    if t > 1 and left(tok, 1) = '[' and open_urls = 0 and open_isp = 0 and right(toks[t - 1], 1) = '@' then
+      mp := cum[t - 1] + 1;
+      if mp < 3 or substr(body, mp - 2, 1) !~ '[A-Za-z0-9]' then
+        mm := regexp_match(substr(body, mp, 85), '^\[([^]\n\r]{1,40})\]\(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\)');
+        if mm is not null then
+          out[oc] := left(out[oc], -1);
+          if want_held then sr[sc] := left(sr[sc], -1); sc := sc + 1; sr[sc] := E'\n'; end if;
+          oc := oc + 1; out[oc] := mentc || '@' || mm[1];
+          f_nodey[f_home[sp]] := true;
+          me := mp + length(mm[1]) + 39;                 -- the `)`: [ name ] ( uuid ) is length(name) + 40 characters from the `[`
+          mu := t;
+          while cum[mu] < me loop mu := mu + 1; end loop;
+          mrest := substr(toks[mu], me - cum[mu - 1] + 1);
+          if mrest <> '' then oc := oc + 1; out[oc] := mrest; if want_held then sc := sc + 1; sr[sc] := replace(mrest, cutc, ''); end if; end if;
+          t := mu + 1;
+          continue;
+        end if;
+      end if;
+    end if;
+    -- Text, a lone `[`, and a tag the parser does not read: the words as written.
+    if length(tok) < 2 or left(tok, 1) <> '[' then oc := oc + 1; out[oc] := tok; if want_held then sc := sc + 1; sr[sc] := replace(tok, cutc, ''); end if; t := t + 1; continue; end if;
+    b := substr(tok, 2, length(tok) - 2);
+    if b = '' or length(b) > max_tag or (length(b) > max_tag / 2 and bbcode_plain_u16len(b) > max_tag) then
+      oc := oc + 1; out[oc] := tok; if want_held then sc := sc + 1; sr[sc] := replace(tok, cutc, ''); end if; t := t + 1; continue;
+    end if;
+    val := null;
+    qrest := null;
+    if b = '*' then
+      nm := '*';
+    elsif left(b, 1) = '/' then
+      nm := lower(substr(b, 2));
+      if not (nm = any (closers)) then oc := oc + 1; out[oc] := tok; if want_held then sc := sc + 1; sr[sc] := replace(tok, cutc, ''); end if; t := t + 1; continue; end if;
+      -- A closer with nothing open to close is text; otherwise it closes the nearest opener of its name and what was opened inside it. Inside an inline spoiler the closer of a block tag
+      -- or a link is text, and a [/video] or [/youtube] is always text (no frame of either is ever open).
+      t := t + 1;
+      if (open_isp > 0 and (nm = any (blocks) or nm = 'url')) or nm in ('video', 'youtube') or cnt[array_position(counted, nm)] = 0 then
+        oc := oc + 1; out[oc] := tok; if want_held then sc := sc + 1; sr[sc] := replace(tok, cutc, ''); end if;
+      else
+        unw := 1; unw_name := nm; unw_raw := tok;
+      end if;
+      continue;
+    elsif left(b, 5) ~ '^[qQ][uU][oO][tT][eE]$' and (length(b) = 5 or substr(b, 6, 1) = '=' or substr(b, 6, 1) ~ '^[\u0009-\u000d    -     　﻿]$') then
+      nm := 'quote';
+      qrest := substr(b, 6);
+    else
+      eq := strpos(b, '=');
+      nm := lower(case when eq = 0 then b else left(b, eq - 1) end);
+      if not (nm = any (openers)) then oc := oc + 1; out[oc] := tok; if want_held then sc := sc + 1; sr[sc] := replace(tok, cutc, ''); end if; t := t + 1; continue; end if;
+      if eq > 0 then
+        val := substr(b, eq + 1);
+        if length(val) >= 2 and left(val, 1) = '"' and right(val, 1) = '"' then val := substr(val, 2, length(val) - 2); end if;
+      end if;
+    end if;
+
+    if open_isp > 0 and nm <> '*' and (nm = any (blocks) or nm = 'url' or nm = 'ispoiler') then
+      -- A block tag, a link or another inline spoiler inside an inline spoiler is the words as written (the spoiler is a button, and a button holds nothing interactive).
+      oc := oc + 1; out[oc] := tok; if want_held then sc := sc + 1; sr[sc] := replace(tok, cutc, ''); end if; t := t + 1; continue;
+    end if;
+
+    if nm = '*' then
+      -- An item marker is one only directly inside a list; elsewhere it is text.
+      oc := oc + 1;
+      if f_kind[f_home[sp]] = 'list' then out[oc] := E'\n'; if want_held then sc := sc + 1; sr[sc] := E'\n'; end if; else out[oc] := tok; if want_held then sc := sc + 1; sr[sc] := replace(tok, cutc, ''); end if; end if;
+      t := t + 1; continue;
+    elsif nm = 'hr' then
+      -- A rule is a leaf with no closer; with an attribute it is text.
+      oc := oc + 1;
+      if val is null then out[oc] := E'\n'; if want_held then sc := sc + 1; sr[sc] := E'\n'; end if; f_nodey[f_home[sp]] := true; else out[oc] := tok; if want_held then sc := sc + 1; sr[sc] := replace(tok, cutc, ''); end if; end if;
+      t := t + 1; continue;
+    elsif nm = 'code' then
+      -- Raw up to the closing tag; with none, or an attribute, only the opener is text.
+      if val is null and nxt_code[t] > 0 then
+        oc := oc + 1; out[oc] := E'\n'; f_nodey[f_home[sp]] := true;
+        if want_held then sc := sc + 1; sr[sc] := E'\n'; end if;
+        for idx in t + 1..nxt_code[t] - 1 loop if want_held then sc := sc + 1; sr[sc] := replace(toks[idx], cutc, ''); end if; end loop;
+        if want_held then sc := sc + 1; sr[sc] := E'\n'; end if;
+        t := nxt_code[t] + 1; continue;
+      end if;
+      oc := oc + 1; out[oc] := tok; if want_held then sc := sc + 1; sr[sc] := replace(tok, cutc, ''); end if; t := t + 1; continue;
+    elsif nm = 'noparse' then
+      -- Raw up to the closing tag, its contents one node of the post's own words as written (none at all when empty); with no closer, or an attribute, only the opener is text.
+      j := nxt_noparse[t];
+      if val is null and j > 0 then
+        if j > t + 1 then
+          -- Its tokens go in piece by piece (a substr of the body would walk to its offset each time, and a slice of toks would copy it), and are joined once at the end.
+          for idx in t + 1..j - 1 loop oc := oc + 1; out[oc] := toks[idx]; if want_held then sc := sc + 1; sr[sc] := replace(toks[idx], cutc, ''); end if; end loop;
+          f_np[f_home[sp]] := f_np[f_home[sp]] + 1;
+          f_npp[f_home[sp]] := f_npp[f_home[sp]] + (j - t - 1);
+        end if;
+        t := j + 1; continue;
+      end if;
+      oc := oc + 1; out[oc] := tok; if want_held then sc := sc + 1; sr[sc] := replace(tok, cutc, ''); end if; t := t + 1; continue;
+    elsif nm = 'img' then
+      j := nxt_img[t];
+      if val is null and j > 0 and cum[j - 1] - cum[t] <= max_raw then
+        contents := '';                               -- joined token by token, since a slice of toks would copy the whole array each time; the check above bounds it
+        for idx in t + 1..j - 1 loop contents := contents || toks[idx]; end loop;
+        if bbcode_plain_u16len(contents) <= max_raw and bbcode_plain_url_ok(contents, array['http','https'], false) then
+          oc := oc + 1; out[oc] := E'\n'; if want_held then sc := sc + 1; sr[sc] := E'\n'; end if; f_nodey[f_home[sp]] := true; t := j + 1; continue;
+        end if;
+      end if;
+      oc := oc + 1; out[oc] := tok; if want_held then sc := sc + 1; sr[sc] := replace(tok, cutc, ''); end if; t := t + 1; continue;
+    elsif nm = 'video' or nm = 'youtube' then
+      -- Taken as an image is; the contents (trimmed) must be an address videoOf has a player for, or for [youtube] a bare id. Otherwise only the opener is text.
+      j := case when nm = 'video' then nxt_video[t] else nxt_youtube[t] end;
+      if val is null and j > 0 and cum[j - 1] - cum[t] <= max_raw then
+        contents := '';
+        for idx in t + 1..j - 1 loop contents := contents || toks[idx]; end loop;
+        if bbcode_plain_u16len(contents) <= max_raw then
+          vid := bbcode_plain_trim(contents);
+          if vid <> '' and ((nm = 'youtube' and vid ~ '^[A-Za-z0-9_-]{11}$') or bbcode_plain_video_ok(vid) is true) then
+            oc := oc + 1; out[oc] := E'\n'; if want_held then sc := sc + 1; sr[sc] := E'\n'; end if; f_nodey[f_home[sp]] := true; t := j + 1; continue;
+          end if;
+        end if;
+      end if;
+      oc := oc + 1; out[oc] := tok; if want_held then sc := sc + 1; sr[sc] := replace(tok, cutc, ''); end if; t := t + 1; continue;
+    end if;
+
+    want := null;
+    if nm in ('b','i','u','s','ispoiler','center','left','right','sub','sup','marquee','rainbow') then
+      if val is null then want := 'pass'; end if;
+    elsif nm = 'color' then
+      if val is not null and (lower(val) = any (named) or lower(val) ~ '^#([0-9a-f]{3}|[0-9a-f]{6})$') then want := 'pass'; end if;
+    elsif nm = 'size' then
+      if val is not null and val ~ '^[1-7]$' then want := 'pass'; end if;
+    elsif nm = 'quote' then
+      want := case bbcode_plain_quote_head(qrest) when 'real' then 'sep' when 'counterfeit' then 'pass' end;
+      -- A real quote of a forged post (the Act's verdict, `forged`) is a counterfeit, parse.ts's `forged`: its words are the post's own, in plain and in unquoted and in the source, and it is no real quote, so it is
+      -- never in quotes, the excerpt or held, and past the cap it is text as any counterfeit is. A forged post's every quote in the body is one, each by its Act id in any letters.
+      if want = 'sep' and coalesce(bbcode_plain_quote_act(qrest)::uuid = any (forged), false) then want := 'pass'; end if;
+      -- A real quote of the Act asked for (of any Act, where every excerpt is asked for), with no real quote or real link open, is kept: cut from the plain output as any real quote is, and its words go to the excerpt.
+      if want = 'sep' and open_sep = 0 and (every_quoted or (quoted is not null and bbcode_plain_quote_act(qrest) = quoted_text)) then want := 'keep'; end if;
+    elsif nm = 'spoiler' then
+      if val is null or bbcode_plain_u16len(bbcode_plain_trim(val)) <= 80 then want := 'pass'; end if;
+    elsif nm = 'font' then
+      if val is not null and lower(bbcode_plain_trim(val)) = any (fonts) then want := 'pass'; end if;
+    elsif nm in ('glow','shadow','highlight') then
+      if val is null or lower(val) = any (named) or lower(val) ~ '^#([0-9a-f]{3}|[0-9a-f]{6})$' then want := 'pass'; end if;
+    elsif nm = 'list' then
+      if val is null or val = '1' then want := 'list'; end if;
+    elsif nm = 'url' then
+      if val is null then
+        want := 'bareurl';
+      elsif bbcode_plain_url_ok(val, array['http','https','mailto'], true) then
+        want := 'sep';
+      end if;
+      -- A link opened while another is open closes the open one first, with whatever was opened inside it.
+      if want is not null and open_urls > 0 and not links_closed then unw := 2; continue; end if;
+    end if;
+    links_closed := false;
+
+    -- A real quote whose home is at the cap is cut, not text (parse.ts openCut): a frame like any real quote's, a sep and never the excerpt's keep (what is not shown is not excerpted), so its Act is in
+    -- quotes, its words are dropped from plain and from unquoted, and a real quote inside it is a frame the same way. Every other opener past the cap, a counterfeit quote included, is text.
+    cut := nm = 'quote' and want in ('sep', 'keep') and f_depth[f_home[sp]] >= max_depth;
+    if cut then want := 'sep'; end if;
+
+    if want is null or (f_depth[f_home[sp]] >= max_depth and not cut) then
+      -- An opener that is text, kept on the stack so its closer is text too.
+      oc := oc + 1; out[oc] := tok; if want_held then sc := sc + 1; sr[sc] := replace(tok, cutc, ''); end if;
+      sp := sp + 1;
+      f_kind[sp] := 'literal'; f_name[sp] := nm; f_start[sp] := 0;
+      f_depth[sp] := f_depth[sp - 1]; f_home[sp] := f_home[sp - 1]; f_nodey[sp] := false; f_np[sp] := 0; f_npp[sp] := 0; f_tok[sp] := t; f_q[sp] := 0;
+    else
+      -- A list puts a separator before its words, and a bare link its opener (given back as text if it is not a link), so each is the piece before the frame's start.
+      if want = 'list' then oc := oc + 1; out[oc] := E'\n'; if want_held then sc := sc + 1; sr[sc] := E'\n'; end if; elsif want = 'bareurl' then oc := oc + 1; out[oc] := tok; if want_held then sc := sc + 1; sr[sc] := replace(tok, cutc, ''); end if; end if;
+      sp := sp + 1;
+      f_kind[sp] := want; f_name[sp] := nm; f_start[sp] := oc;
+      f_depth[sp] := f_depth[f_home[sp - 1]] + 1; f_home[sp] := sp; f_nodey[sp] := false; f_np[sp] := 0; f_npp[sp] := 0; f_tok[sp] := t; f_q[sp] := 0;
+      -- a block edge opens with a separator in the source, a spoiler with its title between two (the default title when it has none, as the parser shows it)
+      if nm in ('center', 'left', 'right', 'marquee', 'quote') then
+        if want_held then sc := sc + 1; sr[sc] := E'\n'; end if;
+      elsif nm = 'spoiler' then
+        stitle := coalesce(nullif(bbcode_plain_trim(val), ''), 'Spoiler');
+        if want_held then sc := sc + 1; sr[sc] := E'\n'; end if; if want_held then sc := sc + 1; sr[sc] := replace(stitle, cutc, ''); end if; if want_held then sc := sc + 1; sr[sc] := E'\n'; end if;
+      end if;
+      if nm = 'url' then open_urls := open_urls + 1; end if;
+      if nm = 'ispoiler' then open_isp := open_isp + 1; end if;
+      if want = 'sep' or want = 'keep' then open_sep := open_sep + 1; end if;
+      -- A real quote that made a frame (one past max_depth is a cut, and is here): its Act.
+      if nm = 'quote' and (want = 'sep' or want = 'keep') then
+        qact := bbcode_plain_quote_act(qrest);
+        if qact is not null then qc := qc + 1; qs[qc] := qact; f_q[sp] := qc; end if;
+        if qact is not null and quote_open = 0 then osc := osc + 1; os[osc] := qact; end if;
+        quote_open := quote_open + 1;
+      end if;
+    end if;
+    f_sstart[sp] := sc; f_cut[sp] := coalesce(cut, false);
+    cnt[array_position(counted, nm)] := cnt[array_position(counted, nm)] + 1;
+    t := t + 1;
+  end loop;
+  plain := replace(array_to_string(out[1 : oc], ''), mentc, '');
+  excerpt := array_to_string(ex[1 : xc], '');
+  oc := 0;
+  for j in 1..n loop
+    dn := dn + dd[j];
+    if dn <= 0 then oc := oc + 1; out[oc] := toks[j]; end if;
+  end loop;
+  unquoted := array_to_string(out[1 : oc], '');
+  -- Each Act once, at the place it first opens.
+  quotes := coalesce((select array_agg(d.x order by d.o) from (select distinct on (u.x) u.x, u.o from unnest(qs[1 : qc]) with ordinality u(x, o) order by u.x, u.o) d), '{}');
+  outer_quotes := coalesce((select array_agg(d.x order by d.o) from (select distinct on (u.x) u.x, u.o from unnest(os[1 : osc]) with ordinality u(x, o) order by u.x, u.o) d), '{}');
+  source := case when want_held then quote_norm(array_to_string(sr[1 : sc], '')) end;
+  -- Each Act's quotes, in the order their openers stand. A cut's Acts are not shown and have no pieces: its slot in hq stays null (a gap, when a real quote opens after it), and the filter drops it.
+  held := case when want_held then coalesce((select jsonb_object_agg(g.a, g.q) from (
+    select u.a, jsonb_agg(h.p order by u.o) q from unnest(qs[1 : qc]) with ordinality u(a, o) join unnest(hq) with ordinality h(p, o) on h.o = u.o where h.p is not null group by u.a
+  ) g), '{}'::jsonb) else '{}'::jsonb end;
+  if every_quoted then
+    excerpts := coalesce((select jsonb_object_agg(g.a, substr(g.e, 2)) from (select u.a, string_agg(u.w, '' order by u.o) e from unnest(ea[1 : ec], ew[1 : ec]) with ordinality u(a, w, o) group by u.a) g), '{}'::jsonb);
+  end if;
+  return next;
+  return;
+end
+$$;
+revoke execute on function bbcode_walk(text, uuid, uuid[], boolean, boolean) from public, anon;
+grant execute on function bbcode_walk(text, uuid, uuid[], boolean, boolean) to authenticated, service_role;
+
+-- ---- 3. The list, and the springs ----
 
 -- What a player's post will quote (post_quotes_of), asked before the insert. The verdict on its quotes is staged here for acts_forged_quotes, so the search, up to a tenth of a second, runs once and before any lock. The setting is read only where
 -- the body has a quote, as forged_verdict_stage returns early otherwise and an older value could be there.
@@ -100,10 +573,14 @@ declare
   got jsonb;
   first_one jsonb;
   more jsonb := '[]';
+  walked jsonb;
 begin
   if coalesce(cardinality(held), 0) = 0 then return '{}'; end if;
+  -- The written words are walked once, for every back's Says and Quotes (spring_facts, 7): a walk for each back would cost the body's length times the backs.
+  select jsonb_build_object('plain', w.plain, 'unquoted', w.unquoted, 'excerpts', w.excerpts) into walked
+  from acts a, bbcode_walk(a.payload ->> 'body', null, act_forged(a.payload), every_quoted => true) w where a.id = written;
   for q in select p.quoted from post_quotes p where p.act = spring_quotes.written and p.quoted in (select f.post from face_down f where f.play = any (spring_quotes.held)) order by p.n loop
-    got := spring_traps('quote', q.quoted, spring_quotes.written, held => spring_quotes.held);
+    got := spring_traps('quote', q.quoted, spring_quotes.written, held => spring_quotes.held, walked => walked);
     if got is null then continue; end if;
     if first_one is null then first_one := got; else more := more || jsonb_build_array(got); end if;
   end loop;
@@ -112,7 +589,7 @@ begin
 end $$;
 revoke all on function public.spring_quotes(uuid, uuid[]) from public, anon, authenticated, service_role;
 
--- ---- 3. The player's writers ----
+-- ---- 4. The player's writers ----
 
 CREATE OR REPLACE FUNCTION public.post(in_thread uuid, through uuid, body text, quoting uuid DEFAULT NULL::uuid, framing uuid[] DEFAULT '{}'::uuid[], poll jsonb DEFAULT NULL::jsonb)
  RETURNS jsonb
@@ -258,9 +735,151 @@ begin
   return jsonb_build_object('thread', thread_projection(made), 'act', act_projection(written)) || sprung;
 end $function$;
 
--- ---- 4. A card lands on a spin ----
+-- ---- 5. A card lands on a spin, and the walk handed down ----
 
-CREATE OR REPLACE FUNCTION public.spring_traps(trigger text, post uuid, by_act uuid, incoming_card text DEFAULT NULL::text, held uuid[] DEFAULT NULL::uuid[], actor uuid DEFAULT NULL::uuid, passing text DEFAULT NULL::text, locking uuid DEFAULT NULL::uuid)
+-- spring_facts takes the walk spring_quotes made, and spring_traps hands it through. Each gains a last argument, so the old one is dropped (two would be ambiguous); neither has a grant, and every call of the old shape resolves to the new.
+drop function public.spring_facts(face_down, text, uuid, text);
+
+CREATE FUNCTION public.spring_facts(fd face_down, trigger text, by_act uuid, incoming_card text, walked jsonb DEFAULT NULL::jsonb)
+ RETURNS spring_facts
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  f spring_facts;
+  k card_kinds%rowtype;
+  named text;
+  in_character integer;
+  in_thread integer;
+  in_board integer;
+  walked_plain text;
+  raw_body text;
+  raw_forged uuid[];
+  walked_excerpt text;
+  ic card_kinds%rowtype;
+  m jsonb;
+  ic_rank integer;
+  up_rank integer;
+  own_rank integer;
+  flavor_ok boolean;
+  matched boolean;
+  quoter_staff boolean;
+  setter_banned timestamptz;
+  quoter_banned timestamptz;
+  setter_busy boolean;
+  quoter_busy boolean;
+  veiled boolean;
+  wards integer;
+  quoter_waiting boolean;
+begin
+  -- 1. The setter's character, and what decides whether it can act (retired, not debuted) and whether it is staff.
+  select a.character into f.setter_character from acts a where a.id = fd.play;
+  select c.retired_at, c.debuted_at, c.staff is not null into f.setter_retired, f.setter_debuted, f.setter_staff from characters c where c.id = f.setter_character;
+  -- 2. The back's card kind.
+  select * into k from card_kinds x where x.key = fd.card;
+  f.kind_play := case when k.gone_at is null then k.play end; f.kind_trap := case when k.gone_at is null then k.trap end; f.kind_stack := k.stack; f.kind_seeded := k.seeded;
+  f.kind_skim := k.skim is not null; f.kind_scores := k.scores_as; f.kind_veil := k.veil; f.kind_duel := k.duel is not null;
+  f.reach := coalesce(k.reaches[1], 'post');
+  -- 3. The Act that met the back: its kind, character, thread, board and words, and the thread's first post (a board card is written in a thread on the board, which a Act on it always has). For a cast
+  -- or a visit by_act is not a post, or not yet written, and these find what they find.
+  select a.kind, a.character, a.thread, case when coalesce(version_hidden(a.id), false) then null else a.payload ->> 'body' end, act_forged(a.payload), t.board into f.by_kind, f.by_character, f.by_thread, raw_body, raw_forged, f.by_board
+  from acts a left join threads t on t.id = a.thread where a.id = by_act;
+  select a.id into f.first_post from acts a where a.thread = f.by_thread and a.seq = 1 and post_kind(a.kind);
+  -- 4. The stack at the would-be target and reach, for every reach: the plays of the card still up on the Act (a post's), the layer to go on from, and the plays of it still up on
+  -- the Act's character, thread and board (a play beyond a post's), counted as place_cast counts them. Which reach the card takes is then a choice among values already read.
+  f.target := case f.reach when 'post' then by_act when 'character' then f.by_character when 'thread' then f.by_thread else f.by_board end;
+  -- Each play found is asked whether an admin ended it, whatever card it is (card_ended is a read of its own, and the subquery cannot be flattened away, so it is made for every play found and not only
+  -- for the ones of this back's card): which card is counted is chosen after the reads.
+  select count(*) filter (where l.card is not distinct from fd.card and (l.ends is null or l.ends > now()) and not l.ended and not l.cleared_for_good),
+         greatest(coalesce(max(l.layer) filter (where l.card is not distinct from fd.card), 0), count(*) filter (where l.card is not distinct from fd.card)) + 1,
+         count(*) filter (where l.card is not distinct from fd.card and (l.ends is null or l.ends > now()) and not l.ended and not l.cleared_for_good and l.quadrant is not distinct from (fd.config ->> 'quadrant'))
+    into f.up, f.layer, f.quadrant_up
+  from (select k2.payload ->> 'card' as card, (k2.payload ->> 'ends')::timestamptz as ends, (k2.payload ->> 'layer')::integer as layer, card_ended(k2.id) as ended,
+               k2.payload #>> '{config,quadrant}' as quadrant,
+               -- A play of a card that clears for good, cleared for every version of the post, holds no place in the stack (place_cast counts it the same way); the layer still counts it. Asked only of plays of the card counted (fd.card), so the probe is not run for the post's other plays.
+               coalesce(ck.clears_for_good, false) and k2.payload ->> 'card' = fd.card and effect_cleared(k2.id, null) as cleared_for_good
+        from acts k2 left join card_kinds ck on ck.key = k2.payload ->> 'card' where k2.kind = 'card' and k2.target_act_id = by_act and not (k2.payload ? 'caught') and coalesce(k2.payload ->> 'reach', 'post') = 'post' offset 0) l;
+  f.quadrant_ok := (fd.config ->> 'quadrant') = any (array['excitedPositive', 'excitedNegative', 'calmPositive', 'boredNegative']);
+  -- The window a scored-as play would name, and whether the quoting character already has a class named for it: a play of any scored-as card made at or after the last settled window's end, not ended.
+  select w.opens, w.closes, w.why into f.window_opens, f.window_closes, f.window_why from scored_as_window(now()) w;
+  f.class_ok := exists (select 1 from class_kinds ck where ck.key = fd.config ->> 'class');
+  select count(*) filter (where l.card = fd.card and not l.ended and l.character = f.by_character), count(*) filter (where l.card = fd.card and not l.ended and l.thread = f.by_thread),
+         count(*) filter (where l.card = fd.card and not l.ended and l.board = f.by_board),
+         count(*) filter (where l.scores and not l.ended and l.character = f.by_character and l.at >= (select max(x.ends_at) from settlements x)) > 0,
+         -- The live Wards on the quoting character that would turn this card away, counted here (for 6c) and not asked of ward_refusal: it asks card_ended only of a Ward that covers the card, so how long it
+         -- took would say what the card is. Here every play found is asked already. What covers is wards_against's test (0400), and 0512's test holds the two to one answer.
+         count(*) filter (where l.ward and not l.ended and l.character = f.by_character)
+    into in_character, in_thread, in_board, f.class_taken, wards
+  from (select k2.payload ->> 'card' as card, r.character, r.thread, r.board, card_ended(r.play) as ended, k2.created_at as at, coalesce(ck.scores_as, false) as scores,
+               coalesce(ck.gimmick ->> 'kind' = 'ward' and (rarity_rank(k.rarity) <= rarity_rank(ck.gimmick ->> 'upTo') or coalesce(ck.gimmick -> 'flavors' ? k.alignment, false) or coalesce(ck.gimmick -> 'cards' ? k.key, false)), false) as ward
+        from play_reach r join acts k2 on k2.id = r.play left join card_kinds ck on ck.key = k2.payload ->> 'card'
+        where r.ends_at > now() and (r.character = f.by_character or r.thread = f.by_thread or r.board = f.by_board) offset 0) l;
+  f.reach_up := case f.reach when 'character' then in_character when 'thread' then in_thread else in_board end;
+  -- 4b. Whether a live ward Gimmick on the Act turns the card away: place_cast turns a cast away by the same test (ward_refusal), and a Move does not land through it either.
+  f.warded := ward_refusal('post', by_act, k) is not null;
+  -- 4c. What the card's landing refuses on the Act (land_refusal): the same reads, from public facts, for every back whatever it holds. A Move that is refused here does not land and its back stays set.
+  f.land_why := land_refusal(k, by_act, fd.config);
+  -- 4d. Whether the Act has room for the card's effect: a card that draws takes a slot there, as place_cast asks of any play (post_room_words). A card that draws nothing always has room. The Act's room is read
+  -- for every back whatever it holds, first and on its own, so that whether the probe runs (and how long the read takes) never turns on whether the hidden card draws; only the answer does, as the design accepts.
+  f.room := post_room_words(by_act) is null;
+  f.room := f.room or not coalesce(k.draws_effect, false);
+  -- 5. A board's live card, whatever the card's reach.
+  select max(r.ends_at) into f.live_board from play_reach r where r.board = f.by_board and r.ends_at > now() and not card_ended(r.play);
+  -- 6. The named catch (a back with none reads its own card's row, so the read finds one row either way: a null key would be a read of nothing), compared with the incoming card.
+  select x.key into named from card_kinds x where x.key = coalesce(fd.catches, fd.card);
+  -- 6b. The back's match, and the incoming card's printed row, for every back whatever it holds (a back with no match reads the same row and asks the same questions of an empty one): the card's
+  -- flavor in the match's `flavors`, its rarity at or below the match's `upTo` and at or below the back's own card's. A cast back springs on the card it names or on one its match holds.
+  select * into ic from card_kinds x where x.key = incoming_card;
+  m := case when jsonb_typeof(k.trap -> 'match') = 'object' then k.trap -> 'match' else '{}'::jsonb end;
+  ic_rank := rarity_rank(ic.rarity); up_rank := rarity_rank(coalesce(m ->> 'upTo', 'legendary')); own_rank := rarity_rank(k.rarity);
+  flavor_ok := case when jsonb_typeof(m -> 'flavors') = 'array' then (m -> 'flavors') ? ic.alignment else true end;
+  matched := jsonb_typeof(k.trap -> 'match') = 'object' and ic.key is not null and flavor_ok and ic_rank <= up_rank and ic_rank <= own_rank;
+  f.caught := (fd.catches is not null and fd.catches = incoming_card and named is not null) or coalesce(matched, false);
+  -- 6c. Whether a duel card may land on the quoting character, as a cast by the setter's character on it would (place_cast, 0511). Every read is made for every back, whatever it holds and whatever met it, each into
+  -- its own local before anything is decided, so how long a quote takes says nothing of what is under the back. The window is read already (step 4) and so are the Wards (step 4). No owner is read.
+  select c.staff is not null into quoter_staff from characters c where c.id = f.by_character;
+  setter_banned := banned_until(f.setter_character);
+  quoter_banned := banned_until(f.by_character);
+  select d.closes > now() or d.rests_until > now() into setter_busy from duel_last(f.setter_character) d;
+  select d.closes > now() or d.rests_until > now() into quoter_busy from duel_last(f.by_character) d;
+  veiled := author_veiled(fd.post);
+  -- Whether either side waits in the Pound (0540): read for every back, beside the other reads, so how long a quote takes says nothing of what is under it.
+  f.setter_waiting := waiting(f.setter_character);
+  quoter_waiting := waiting(f.by_character);
+  f.duel_ok := coalesce(f.window_why is null and f.window_closes is not null
+    and not coalesce(setter_busy, false) and not coalesce(quoter_busy, false)
+    and setter_banned is null and quoter_banned is null
+    and not f.setter_staff and not quoter_staff
+    and f.setter_character <> f.by_character
+    and not veiled and wards = 0
+    and not f.setter_waiting and not quoter_waiting, false);
+  -- 7. ONE walk of the Act's words for every back: its own visible words, and the excerpt of the quotes of the back's post (null for a cast or a visit, whose by_act holds no words). A write that springs the back of each post it
+  -- quotes walks once for them all and hands that walk down as `walked` (spring_quotes); with none handed, and for a hidden body, the walk is made here. A function in a FROM clause runs once however many columns are taken
+  -- from it, and both are taken here, so the walk costs the same whatever the back holds; a handed walk is read the same way for every back, by the back's post, which is public.
+  if walked is null or raw_body is null then
+    select w.plain, w.excerpt, w.unquoted into walked_plain, walked_excerpt, f.by_body from bbcode_walk(raw_body, fd.post, raw_forged) w;
+  else
+    walked_plain := walked ->> 'plain';
+    walked_excerpt := coalesce(walked -> 'excerpts' ->> fd.post::text, '');
+    f.by_body := walked ->> 'unquoted';
+  end if;
+  -- A quote of a post an admin hid carries its words, so the Quotes condition does not read them (the Act's own words, with every quote cut out, are all `by_body` and Says read).
+  if coalesce(quote_hidden(fd.post), false) then walked_excerpt := ''; end if;
+  if raw_body is null then f.by_body := null; end if;
+  -- 8. Both probes, for every back, whatever it holds: phrase_probe folds the text and compiles and runs a pattern of one shape (a back with no such condition has a pattern built around its own id, which
+  -- cannot match), the Says over the Act's own words and the Quotes, on a token of its own, over the excerpt. And the Who check, against an empty list for Anyone.
+  f.phrase_hit := coalesce(phrase_probe(walked_plain, fd.phrase, fd.play::text), false);
+  f.passage_hit := coalesce(phrase_probe(walked_excerpt, fd.passage, fd.play::text || 'p'), false);
+  f.who_hit := coalesce(f.by_character = any (coalesce(fd.who, '{}')), false);
+  return f;
+end $function$;
+revoke all on function public.spring_facts(face_down, text, uuid, text, jsonb) from public, anon, authenticated, service_role;
+
+drop function public.spring_traps(text, uuid, uuid, text, uuid[], uuid, text, uuid);
+
+
+CREATE FUNCTION public.spring_traps(trigger text, post uuid, by_act uuid, incoming_card text DEFAULT NULL::text, held uuid[] DEFAULT NULL::uuid[], actor uuid DEFAULT NULL::uuid, passing text DEFAULT NULL::text, locking uuid DEFAULT NULL::uuid, walked jsonb DEFAULT NULL::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -291,7 +910,7 @@ begin
   if exists (select 1 from acts s where s.kind = 'spring' and (s.payload ->> 'set') = fd.play::text) then return null; end if;
   if exists (select 1 from acts tb where tb.kind = 'take_back' and (tb.payload ->> 'set') = fd.play::text) then return null; end if;
   -- The same reads for every back, before anything is decided.
-  f := spring_facts(fd, trigger, by_act, incoming_card);
+  f := spring_facts(fd, trigger, by_act, incoming_card, walked);
   -- The decision, from the locals. A Move springs on a quote that meets every condition its back holds; a Gimmick on its own trigger, or never (a Bluff).
   back_trigger := case f.kind_play when 'cast' then 'quote' else f.kind_trap #>> '{trigger,on}' end;
   springs := back_trigger is not distinct from trigger
@@ -351,8 +970,9 @@ begin
   end if;
   return act_projection(sprung);
 end $function$;
+revoke all on function public.spring_traps(text, uuid, uuid, text, uuid[], uuid, text, uuid, jsonb) from public, anon, authenticated, service_role;
 
--- ---- 5. A staff post ----
+-- ---- 6. A staff post ----
 
 CREATE OR REPLACE FUNCTION public.write_staff_act(staff_key text, kind text, thread uuid, target uuid, payload jsonb)
  RETURNS jsonb
@@ -430,7 +1050,7 @@ begin
   return act_projection(written) || sprung;
 end $function$;
 
--- ---- 6. The No quote guard ----
+-- ---- 7. The No quote guard ----
 
 CREATE OR REPLACE FUNCTION public.acts_quote_guard()
  RETURNS trigger
@@ -481,7 +1101,7 @@ begin
   return new;
 end $function$;
 
--- ---- 7. The one-argument alert ----
+-- ---- 8. The one-argument alert ----
 
 drop function public.staff_quote_alert(uuid);
 
