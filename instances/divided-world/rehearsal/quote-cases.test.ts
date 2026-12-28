@@ -64,11 +64,14 @@ test('each prompt names its persona, carries its own words and shows every post,
 test('every post has an act of its own, every author but the persona a name, and each later post answers the first', () => {
   const all = quoteCases(instance);
   const acts = all.flatMap((c) => c.posts.map((p) => p.act));
+  const plain = instance.cards.find((c) => c.seen === undefined)!;
   assert.equal(new Set(acts).size, acts.length);
   for (const c of all) {
     const posts = c.input.read!.posts;
-    for (const p of posts.filter((x) => !x.marks.you)) assert.equal(c.input.names(p.author), c.posts.find((x) => x.act === p.act)!.name, c.key);
-    assert.equal(c.input.names('nobody'), 'a character', c.key);
+    for (const p of posts.filter((x) => !x.marks.you)) assert.equal(c.input.names!(p.author), c.posts.find((x) => x.act === p.act)!.name, c.key);
+    assert.equal(c.input.names!('nobody'), 'a character', c.key);
+    assert.deepEqual(c.posts.map((p) => p.act), c.posts.map((p) => p.act).sort(), `${c.key}: acts in the thread's order`);
+    for (const card of [null, 'no-such-card', plain.key]) assert.equal(c.input.see.seen(card, {} as never), null, `${c.key}: ${card} says nothing of a play`);
     assert.deepEqual(posts.map((p) => p.replyTo), posts.map((_, i) => (i === 0 ? null : c.posts[0]!.act)), c.key);
   }
 });
