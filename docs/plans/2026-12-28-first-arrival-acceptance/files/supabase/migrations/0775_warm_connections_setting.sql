@@ -1,0 +1,2 @@
+-- Acceptance stub (docs/plans/2026-12-28-first-arrival-plan.md, Task 2): the setting `warmConnections` is not yet held by settings_held.
+-- The build replaces this file.
