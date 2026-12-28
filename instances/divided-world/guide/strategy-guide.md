@@ -79,6 +79,8 @@ To encourage reacting, you'll also earn a tiny bit of Aura simply by leaving rea
 
 Aura doesn't land the moment somebody reacts. It waits until each **settlement**, exactly {{setting:settlementLength}} apart. In between, your orbs show a hatched ghost: an estimate of where the reactions so far are taking you. Think of the ghost as a gut check for your crowd response: tomorrow, the real reviews come in.
 
+The settlement also sets an Aura multiplier for each received Reaction based on the last week of board activity. A light week will make each Reaction worth more, and a crowded week will make each one worth less. This applies to Aura both gained and lost. You can always find the current multiplier in your log.
+
 ### Your log
 
 [My log](/log) contains a chronological record of every time you ever gained or lost Aura, which character it happened to, and why. Plan to spend some time there if you want to understand how your performance is going.
