@@ -1817,7 +1817,15 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     openAccount: (invite) => act({ action: 'openAccount', invite }, (r) => ({ opened: r['opened'] === true })),
     async signOut() {
       lastEstimate = null;
-      await client.auth.signOut();
+      /* This device's session alone ('local'): the library's default ends every one the player has. It answers with an error and does not throw. */
+      const { error } = await client.auth.signOut({ scope: 'local' });
+      if (error) {
+        /* It takes the session off the device for some errors (a 500 from the server) and not others (a refresh with no answer), so the device is
+         * asked. A null session with an error is not signed out: an expired token that could not be refreshed reads so while it is still stored.
+         * Thrown before the bar is touched: a player who stays signed in keeps it. */
+        const held = await client.auth.getSession();
+        if (held.data.session || held.error) throw error;
+      }
       if (bannedByRefresh) { bannedByRefresh = false; await reloadSession(); }
     },
     /* Reads the client's own session for its address, which is not signing in, up or a reset, so it is outside Task 11's rule that those go through the account function; no table is read. */

@@ -12,7 +12,9 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { useKayfa } from '../context.tsx';
 import { ReachAPerson } from '../contact/Contact.tsx';
+import { SIGN_OUT_FAILED } from '../data/api.ts';
 import { PageHead } from '../glass/PageHead.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './account.css';
 
 /** The moment as the email names it ("November 12, 2026 at 14:00 UTC", 0237_conduct_mail.sql), and as the server's refusal does: UTC, so the screen and the email name the same moment. */
@@ -29,13 +31,15 @@ export const barHolds = <B extends { readonly until: string | null }>(bar: B | n
 export function Barred({ until, signedIn = true, onLeave }: { readonly until: string | null | undefined; readonly signedIn?: boolean; readonly onLeave?: () => void }) {
   const { api } = useKayfa();
   const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
   const page = useRef<HTMLDivElement>(null);
   /* The page's heading takes the focus on arrival: it is the lockup's own h1, so it is found in the page and made focusable here. */
   useEffect(() => { const heading = page.current?.querySelector<HTMLElement>('h1'); heading?.setAttribute('tabindex', '-1'); heading?.focus(); }, []);
   const leave = async () => {
     if (busy) return;
     setBusy(true);
-    try { await api.signOut(); onLeave?.(); } finally { setBusy(false); }
+    setRefusal(null);
+    try { await api.signOut(); onLeave?.(); } catch { setRefusal(SIGN_OUT_FAILED); } finally { setBusy(false); }
   };
   const lead = until === undefined ? 'This account is locked.' : until === null ? 'This account is banned.' : `This account is suspended until ${dateOf(until)}.`;
   const title = until === undefined ? 'This account is locked' : until === null ? 'This account is banned' : 'This account is suspended';
@@ -45,6 +49,7 @@ export function Barred({ until, signedIn = true, onLeave }: { readonly until: st
       <CalmRegion className="kb-acct-panel">
         <section aria-label={title}>
           <p className="kb-acct-text">{lead} An admin may have emailed you the details. To appeal, reply to that email, or reach a person through Contact.</p>
+          {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
           <ButtonRow><ReachAPerson /><GlassButton busy={busy} onClick={() => void leave()}>{signedIn ? 'Sign out' : 'Use another address'}</GlassButton></ButtonRow>
         </section>
       </CalmRegion>

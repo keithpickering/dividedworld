@@ -5,6 +5,7 @@ import { Frame } from '../frame/Frame.tsx';
 import { TEST_CODE } from '../data/fake.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { AccountGate } from './OpenAccount.tsx';
+import { Barred } from './Barred.tsx';
 import { safeNext, signInHref } from './next.ts';
 import { clearWhy } from './session.ts';
 import { LoadedSettings } from '../loaded.tsx';
@@ -114,6 +115,8 @@ describe('Signing out', () => {
     await waitFor(() => expect(within(screen.getByRole('region', { name: 'Game HUD' })).getByRole('combobox', { name: 'Swap mask' })).toBeInTheDocument());
     localStorage.setItem(`kb-draft:${me}:thread-1`, JSON.stringify({ text: 'half a thought', as: null }));
     await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    /* A draft holds words, so Settings asks first (the account menu plan, Task 2). */
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Sign out?' })).getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(within(screen.getByRole('region', { name: 'Game HUD' })).getByRole('link', { name: 'Sign in' })).toBeInTheDocument());
     expect(localStorage.getItem(`kb-draft:${me}:thread-1`)).toBeNull();
   });
@@ -296,5 +299,51 @@ describe('An account that has not accepted the code (the conduct plan, Task 4)',
     await userEvent.click(await screen.findByRole('button', { name: 'I agree' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('That is not the current code');
     expect(screen.getByRole('button', { name: 'I agree' })).toBeInTheDocument();
+  });
+});
+
+describe('A sign-out that fails (the account menu plan, Task 1)', () => {
+  const WORDS = 'Signing out could not be done right now; try again.';
+  /** The first sign-out rejects, as the client does where the device still holds the session; the next goes through. */
+  const failingOnce = (fake: ReturnType<typeof buildWorld>) => {
+    const real = fake.signOut.bind(fake);
+    return vi.spyOn(fake, 'signOut').mockRejectedValueOnce(new Error('no answer')).mockImplementation(() => real());
+  };
+
+  test.each([
+    ['the open-account screen, Sign out', linked, 'Sign out'],
+    ['the open-account screen, Use another address', linked, 'Use another address'],
+    ['the Barred screen', async () => barredWorld({ until: null }), 'Sign out'],
+    ['the code of conduct', async () => barredWorld(null, { unaccepted: true }), 'Sign out'],
+  ] as const)('is told on %s, which stays, and the button can be pressed again', async (_, world, button) => {
+    const fake = await world();
+    const spy = failingOnce(fake);
+    renderIn(fake, <AccountGate><p>The page</p></AccountGate>, { path: '/' });
+    await userEvent.click(await screen.findByRole('button', { name: button }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(WORDS);
+    expect(window.location.pathname).toBe('/');
+    expect((await fake.session()).signedIn).toBe(true);
+    const again = screen.getByRole('button', { name: button });
+    await waitFor(() => expect(again).not.toHaveAttribute('aria-busy'));
+    await userEvent.click(again);
+    await waitFor(async () => expect((await fake.session()).signedIn).toBe(false));
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
+  test('a signed-out bar does not leave the Barred screen, and a new press clears the old words', async () => {
+    const fake = buildWorld();
+    vi.spyOn(fake, 'session').mockResolvedValue({ signedIn: false, account: null, bar: { until: null, unknown: true }, conductAccepted: true });
+    const onLeave = vi.fn();
+    let release!: () => void;
+    vi.spyOn(fake, 'signOut').mockRejectedValueOnce(new Error('no answer')).mockImplementation(() => new Promise<void>((resolve) => { release = resolve; }));
+    renderIn(fake, <Barred until={undefined} signedIn={false} onLeave={onLeave} />, { path: '/sign-in' });
+    const out = await screen.findByRole('button', { name: 'Use another address' });
+    await userEvent.click(out);
+    expect(await screen.findByRole('alert')).toHaveTextContent(WORDS);
+    expect(onLeave).not.toHaveBeenCalled();
+    await userEvent.click(out);
+    expect(screen.queryByRole('alert')).toBeNull();
+    release();
+    await waitFor(() => expect(onLeave).toHaveBeenCalledTimes(1));
   });
 });

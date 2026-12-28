@@ -5,7 +5,7 @@
  * itself is not driven (the channel the adapter opens, how it authorizes it and what it does with
  * a broadcast are).
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ALLOWED_READS, ALLOWED_RPCS as GUARD_RPCS } from '../../../tools/check-web-reads.mjs';
 import { failureKind, LOST_ANSWER, NOT_RUN, NOT_SENT } from '../../../engine/ui/data/api.ts';
 import { ONCE } from '../../../engine/rules/actions.ts';
@@ -87,7 +87,7 @@ function rows(list: unknown[], total?: number): Response {
   return json(list, 200, total === undefined ? {} : { 'content-range': list.length ? `0-${list.length - 1}/${total}` : `*/${total}` });
 }
 
-function harness(router: Router) {
+function harness(router: Router, url: string = URL_) {
   const log: Rec[] = [];
   const fetchFake = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const req = new Request(input as string, init);
@@ -100,7 +100,7 @@ function harness(router: Router) {
     if (reply instanceof Error) throw reply;
     return reply;
   }) as typeof fetch;
-  const api = createSupabaseApi({ url: URL_, publishableKey: PUBLISHABLE, settingsFallback: FALLBACK, fetch: fetchFake, wait: async () => {} });
+  const api = createSupabaseApi({ url, publishableKey: PUBLISHABLE, settingsFallback: FALLBACK, fetch: fetchFake, wait: async () => {} });
   const rest = () => log.filter((r) => r.url.pathname.startsWith(`${REST}/`));
   const to = (name: string) => log.filter((r) => r.url.pathname === `${REST}/${name}`);
   return { api, log, rest, to };
@@ -4588,6 +4588,82 @@ describe('a refresh Auth refuses as banned (a barred player whose stored session
     expect((await h.api.session()).bar).toEqual({ until: null, unknown: true });
     await h.api.signOut();
     expect(await h.api.session()).toEqual({ signedIn: false, account: null, bar: null, conductAccepted: true });
+  });
+});
+
+describe('signing out ends this device\'s session alone, and says when it could not (the account menu plan, Task 1)', () => {
+  const HOUR = 3600;
+  /* Each case its own address, so its own storage key: the clients earlier cases made are still alive, and one that shares the key refreshes the session this case is holding back. */
+  let project = 0;
+  /** A sign-in whose access token lasts `seconds` from now, over a network the case can take down and a refresh it can answer. */
+  const signedIn = async (o: { readonly seconds?: number; readonly logout?: () => Response; readonly refresh?: () => Response } = {}) => {
+    const net = { down: false };
+    const exp = Math.floor(Date.now() / 1000) + (o.seconds ?? HOUR);
+    const access_token = `${B64({ alg: 'HS256', typ: 'JWT' })}.${B64({ sub: 'u-1', aud: 'authenticated', role: 'authenticated', exp })}.sig`;
+    const fresh = (): Response => json({ ...SESSION, access_token: `${B64({ alg: 'HS256', typ: 'JWT' })}.${B64({ sub: 'u-1', aud: 'authenticated', role: 'authenticated', exp: Math.floor(Date.now() / 1000) + HOUR })}.sig`, refresh_token: 'refresh-2' });
+    const h = harness((r) => {
+      if (net.down) return new TypeError('Failed to fetch');
+      if (r.url.pathname === '/functions/v1/account') return json({ session: { ...SESSION, access_token }, account: true });
+      if (r.url.pathname === '/auth/v1/user') return json(SESSION.user);
+      if (r.url.pathname === '/auth/v1/token') return (o.refresh ?? fresh)();
+      if (r.url.pathname === '/auth/v1/logout') return (o.logout ?? (() => new Response(null, { status: 204 })))();
+      if (r.url.pathname === `${REST}/rpc/whoami`) return json(A);
+      return json(null);
+    }, `https://signout${(project += 1)}.supabase.co`);
+    await h.api.verifyCode('a@b.c', '123456');
+    return { ...h, net, logouts: () => h.log.filter((r) => r.url.pathname === '/auth/v1/logout') };
+  };
+  /** What `signOut` came to, with the clock run past the auth client's own retries. */
+  const signOutNow = async (api: KayfaApi): Promise<'resolved' | 'rejected'> => {
+    const came = api.signOut().then(() => 'resolved' as const, () => 'rejected' as const);
+    await vi.advanceTimersByTimeAsync(180_000);
+    return came;
+  };
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('asks Auth to end this session and no other', async () => {
+    const h = await signedIn();
+    await h.api.signOut();
+    expect(h.logouts().map((r) => r.url.searchParams.get('scope'))).toEqual(['local']);
+  });
+
+  it('a 500 from logout is signed out here all the same', async () => {
+    const h = await signedIn({ logout: () => json({ msg: 'boom' }, 500) });
+    await expect(h.api.signOut()).resolves.toBeUndefined();
+    expect((await h.api.session()).signedIn).toBe(false);
+  });
+
+  it('a refresh with no answer keeps the session, so it rejects, and a later press signs out once the network is back', async () => {
+    vi.useFakeTimers();
+    const h = await signedIn();
+    h.net.down = true;
+    vi.setSystemTime(Date.now() + 2 * HOUR * 1000);
+    expect(await signOutNow(h.api)).toBe('rejected');
+    h.net.down = false;
+    /* Past the auth client's cooldown on a refresh that just failed. */
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(await signOutNow(h.api)).toBe('resolved');
+    expect((await h.api.session()).signedIn).toBe(false);
+  });
+
+  it('a refresh the server refuses takes the session off the device, so it resolves', async () => {
+    vi.useFakeTimers();
+    const h = await signedIn({ refresh: () => json({ code: 400, error_code: 'refresh_token_not_found', msg: 'gone' }, 400) });
+    vi.setSystemTime(Date.now() + 2 * HOUR * 1000);
+    expect(await signOutNow(h.api)).toBe('resolved');
+    expect((await h.api.session()).signedIn).toBe(false);
+  });
+
+  it('keeps the bar where it could not sign out: the session is still on the device', async () => {
+    vi.useFakeTimers();
+    /* A token inside the client's refresh margin and not yet expired: the refused refresh sets the bar and leaves the session stored. */
+    const h = await signedIn({ seconds: 60, refresh: () => json({ code: 400, error_code: 'user_banned', msg: 'User is banned' }, 400) });
+    await h.api.session();
+    await vi.advanceTimersByTimeAsync(0);
+    h.net.down = true;
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(await signOutNow(h.api)).toBe('rejected');
+    expect((await h.api.session()).bar).toEqual({ until: null, unknown: true });
   });
 });
 
