@@ -46,7 +46,7 @@ import { usePlayer } from '../player.tsx';
 import { useNavigate } from '../router.tsx';
 import { GlassLink } from '../glass/Link.tsx';
 import { pageOf, threadHref } from '../thread/pages.ts';
-import { crowdRows, heldBack, inOrder, plain, rankChanges, scoredAs, signed, turnsTaken, utcDay, utcWhen, type LogData, type Words } from './lines.ts';
+import { crowdRows, heldBack, inOrder, plain, rankChanges, scoredAs, signed, timesWords, turnsTaken, utcDay, utcWhen, type LogData, type Words } from './lines.ts';
 import { Said, tabsOf, type LogOpening } from './Log.tsx';
 import { useLog } from './useLog.ts';
 import { economyNow, paramsOf } from '../economy.ts';
@@ -80,7 +80,7 @@ export function Summary({ data, tab, onTab }: { readonly data: LogData; readonly
   const turn = (turnsTaken(data, instance).get(s.id) ?? []).find((t) => t.character === current?.id);
   const held = heldBack(settlementEvent, settings.walletCap);
   const className = (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key;
-  const why = `Why, in plain words${cls ? ` · scored as ${withArticle(className(cls))}` : ''}`;
+  const why = `Why, in plain words${cls ? ` · scored as ${withArticle(className(cls))}` : ''}${typeof s.multiplier === 'number' ? ` · at ${timesWords(s.multiplier)}` : ''}`;
   const turnAct = turn?.announced ? data.acts.get(turn.announced.act) : undefined;
   const turnTitle = turnAct ? data.titles.get(turnAct.thread) : undefined;
   return (
