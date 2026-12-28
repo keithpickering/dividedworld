@@ -109,7 +109,7 @@ const filesOf = (out: Awaited<ReturnType<typeof runAdoptions>>) => {
 };
 const brief = (out: Awaited<ReturnType<typeof runAdoptions>>) => filesOf(out).map((f) => [f.verdict, f.calls]);
 
-test('the agency speaks in its own prompt alone, and a Boss with its office\'s premise', async () => {
+test('the agency speaks in its own prompt with no office premise, and a Boss with its office\'s premise', async () => {
   const agency = setup();
   await agency.run();
   assert.ok(agency.chats[0]!.system.startsWith(AGENCY.selfPrompt));
