@@ -2,6 +2,7 @@
 -- kind over rows written by hand. This file holds what that one leaves open:
 --   * every writer the game has for a kind leaves the row it should, and no drift: play_card (a post, a character, a thread, a board), a back set and sprung by a real trigger (caught, and locked out), take_back, save_effect_state twice,
 --     finish_card_write, reverse_card (a play and a lockout), apply_settlement deciding a duel and naming a class, close_poll_as_admin, a staff move of a thread, award_trophy and reverse_award, a belt changed after, and an award dated earlier;
+--   * the three reversals that give a belt back to nobody, and a wrong `held_at`, `by` or `by_at` alone named by the drift check and mended;
 --   * the failure policy: a definition that raises stops no player's act, the drift check names what is missing and refresh_landed mends it;
 --   * a post, a reaction and a ballot run none of the table's triggers (the calls of the trigger functions are counted);
 --   * each new index is the one EXPLAIN takes for its source's read;
@@ -235,6 +236,28 @@ begin
   perform pg_temp.row_is('a belt come back past a later-dated award', 'beltBack', aw2::text, c, now(), now());
   perform pg_temp.nodrift('an award between a reversal and its own award');
 
+  -- A belt's reversal that gives it back to nobody, by each of beltBack's three exclusions, each on a belt of its own. The `reversed` row beside each shows the reversal was kept.
+  insert into trophy_kinds (key, name, belt) values ('ld-later', 'Ld Later', true), ('ld-gone', 'Ld Gone', true), ('ld-same', 'Ld Same', true);
+  -- A later award stands: c holds the belt, so taking back b's gives a nothing.
+  insert into trophy_awards (trophy, character, by, at) values ('ld-later', a, 'admin', now() - interval '30 days'), ('ld-later', c, 'admin', now() - interval '10 days');
+  insert into trophy_awards (trophy, character, by, at) values ('ld-later', b, 'admin', now() - interval '20 days') returning id into aw;
+  insert into trophy_reversals (award, at, by) values (aw, now(), boss);
+  perform pg_temp.row_is('a belt taken back under a later award', 'reversed', aw::text, b, now(), now());
+  perform pg_temp.expect(not exists (select 1 from landed where what = 'beltBack' and ref = aw::text), 'a belt came back past a later award that stands');
+  -- The earlier award was itself taken back, and there is none before it.
+  insert into trophy_awards (trophy, character, by, at) values ('ld-gone', a, 'admin', now() - interval '30 days') returning id into aw2;
+  insert into trophy_awards (trophy, character, by, at) values ('ld-gone', b, 'admin', now() - interval '20 days') returning id into aw;
+  insert into trophy_reversals (award, at, by) values (aw2, now() - interval '1 day', boss);
+  insert into trophy_reversals (award, at, by) values (aw, now(), boss);
+  perform pg_temp.row_is('a belt taken back after the one before it', 'reversed', aw::text, b, now(), now());
+  perform pg_temp.expect(not exists (select 1 from landed where what = 'beltBack' and ref = aw::text), 'a belt came back to an award itself taken back');
+  -- The holder before is the same character.
+  insert into trophy_awards (trophy, character, by, at) values ('ld-same', a, 'admin', now() - interval '30 days');
+  insert into trophy_awards (trophy, character, by, at) values ('ld-same', a, 'admin', now() - interval '20 days') returning id into aw;
+  insert into trophy_reversals (award, at, by) values (aw, now(), boss);
+  perform pg_temp.row_is('a belt taken back from its holder before', 'reversed', aw::text, a, now(), now());
+  perform pg_temp.expect(not exists (select 1 from landed where what = 'beltBack' and ref = aw::text), 'a belt came back to the character it was taken from');
+
   -- A play_reach written after an end of its play. No writer of the game does that (place_cast writes the reach with the play, before anyone can end it), so it is written by hand; the trigger names the end's rows all the same.
   k := tests.act(b, 'card', t, '{"card": "splat", "reach": "thread"}', pa);
   perform set_config('kayfabb.card_end_writer', 'on', true);
@@ -257,6 +280,19 @@ begin
   perform pg_temp.expect((select count(*) from landed_drift() d where d.what = 'write' and d.ref = w::text) = 1, 'a moved row is not named');
   perform refresh_landed(d.what, d.ref) from (select distinct what, ref from landed_drift()) d;
   perform pg_temp.nodrift('refreshed');
+
+  -- A wrong held_at, by or by_at alone, `at` right: the drift check names the row and refresh_landed mends it. held_at decides whose line it is.
+  declare was jsonb; wrong record; begin
+    select to_jsonb(l) into was from landed l where l.what = 'play' and l.ref = chr::text;
+    perform pg_temp.expect(was ->> 'by' is not null, 'the play on a character has no row with a by');
+    for wrong in select * from (values ('held_at', 'held_at = held_at + interval ''1 second'''), ('by', format('by = %L', c)), ('by_at', 'by_at = by_at + interval ''1 second''')) v(col, change) loop
+      execute format('update landed set %s where what = ''play'' and ref = %L', wrong.change, chr);
+      perform pg_temp.expect((select count(*) from landed_drift() d where d.what = 'play' and d.ref = chr::text) = 1, format('a wrong %s is not named', wrong.col));
+      perform refresh_landed('play', chr::text);
+      perform pg_temp.expect((select to_jsonb(l) from landed l where l.what = 'play' and l.ref = chr::text) = was, format('refresh_landed did not mend a wrong %s', wrong.col));
+      perform pg_temp.nodrift(format('a wrong %s mended', wrong.col));
+    end loop;
+  end;
 
   -- ---- An unchanged row is not written again. ----
   declare was xid; begin

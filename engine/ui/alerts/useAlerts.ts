@@ -65,8 +65,8 @@ interface Held {
   readonly older: 'idle' | 'loading' | 'failed';
 }
 
-/** A row's identity: what it is about and when, so a row read twice is one. */
-export const rowKey = (a: Alert): string => `${a.kind}|${a.sub ?? ''}|${a.act ?? ''}|${a.thread ?? ''}|${a.at}`;
+/** A row's identity: what it is about, whom and when, so a row read twice is one, and two of the player's characters quoted in one post are two. */
+export const rowKey = (a: Alert): string => `${a.kind}|${a.sub ?? ''}|${a.act ?? ''}|${a.character ?? ''}|${a.thread ?? ''}|${a.at}`;
 
 const CHUNK = 100;
 const inChunks = <T,>(xs: readonly T[]) => Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) => xs.slice(i * CHUNK, (i + 1) * CHUNK));
@@ -87,7 +87,7 @@ const heldFrom = (doc: AlertsPage): Held => ({
   older: 'idle',
 });
 
-/** The writers of the plain replies among the rows (a staff reply quotes nothing), whom their lines name. */
+/** The writers of the replies among the rows (`replierOf`), whom their lines name. */
 const repliers = (rows: readonly Alert[], acts: ReadonlyMap<Id, Act>): Id[] => rows.flatMap((r) => { const c = r.act === null ? undefined : replierOf(r, acts.get(r.act)); return c === undefined ? [] : [c]; });
 
 /** The Acts the rows name, and the posts those Acts landed on (a card's, a trap's), beyond those already held; used for an older page. */

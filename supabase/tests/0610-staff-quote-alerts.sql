@@ -1,4 +1,4 @@
--- Staff quote alerts (supabase/migrations/0610_staff_quote_alerts.sql; #2641): an owed line and a Boss's answer to a request that quote a post tell its author, once, as a chatter reply does (0600). An outcome post tells nobody of the
+-- Staff quote alerts (supabase/migrations/0610_staff_quote_alerts.sql; #2641): an owed line and a Boss's answer to a request that quote a post tell its author, once, as a chatter reply does (0600). Since 0691 quote_alerts writes it. An outcome post tells nobody of the
 -- quote, no line's tags are resolved or alerted, and a line that quotes nothing, or is not posted, alerts nobody.
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
@@ -168,6 +168,6 @@ do $$
 declare r text;
 begin
   foreach r in array array['anon', 'authenticated', 'service_role'] loop
-    perform pg_temp.expect(not has_function_privilege(r, 'staff_quote_alert(uuid)', 'execute'), r || ' can run staff_quote_alert');
+    perform pg_temp.expect(not has_function_privilege(r, 'quote_alerts(uuid,uuid,uuid[])', 'execute'), r || ' can run quote_alerts');
   end loop;
 end $$;

@@ -5,6 +5,14 @@ create function pg_temp.expect(ok boolean, what text) returns void language plpg
 begin if ok is not true then raise exception '%', what; end if; end $$;
 
 -- ---- as they were: the ballots and the poll closes of log_page (0555), as its sources gave them ----
+-- my_poll_closes as it was then (0517). 0690 wrote the view again to start at `landed`; these steps over that one are no longer the old ones, and too cheap to tell from the new.
+create temp view poll_closes_before as
+  select k.id as act, k.target_act_id as poll, p."character", k.created_at
+    from acts k
+    join acts p on p.id = k.target_act_id and p.kind = 'poll'
+    join my_stretches() s on s."character" = p."character"
+   where k.kind = 'poll_close' and k.payload ->> 'by' = 'admin' and (k.created_at >= s.from_at and k.created_at < s.until) is true;
+grant select on poll_closes_before to authenticated;
 create function pg_temp.lists_before(in_before timestamptz) returns jsonb
 language plpgsql stable set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
 #variable_conflict use_column
@@ -21,7 +29,7 @@ begin
     ), pcl as materialized (
       select k.act, k.poll, k."character", k.created_at as at, p.payload ->> 'question' as question,
         jsonb_build_object('kind', 'post', 'thread', pp.thread, 'title', t.title, 'seq', pp.seq) as place
-      from my_poll_closes k join acts_public p on p.id = k.poll join acts_public pp on pp.id = p.target_act_id join threads t on t.id = pp.thread
+      from poll_closes_before k join acts_public p on p.id = k.poll join acts_public pp on pp.id = p.target_act_id join threads t on t.id = pp.thread
       where k.created_at <= coalesce(lists_before.in_before, 'infinity'::timestamptz)
       order by k.created_at desc, k.act limit 200
     )

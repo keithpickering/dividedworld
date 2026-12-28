@@ -41,7 +41,7 @@ describe('a quote', () => {
   });
 });
 
-describe('a quote alert whose post quotes nothing of the post it answers: a staff reply', () => {
+describe('a quote alert that says the writer replied: a `reply` row, or a post that holds no quote', () => {
   const r = row({ kind: 'quote', act: 'q', character: 'c1', name: 'Pipewrench', title: 'who keeps splatting my posts' });
   const MINE = '11111111-aaaa-4aaa-8aaa-111111111111';
   const OTHER = '22222222-bbbb-4bbb-8bbb-222222222222';
@@ -59,15 +59,23 @@ describe('a quote alert whose post quotes nothing of the post it answers: a staf
     expect(line(reply('Reviewed.'), {})).toBe('Pipewrench\'s post got a reply');
     expect(line(reply('Reviewed.', { character: null }))).toBe('Pipewrench\'s post got a reply');
   });
-  test('a post that quotes the post it answers was a quote, however the id is typed and wherever the quote stands', () => {
+  test('a post that holds a real quote was a quote, however the id is typed, wherever the quote stands and whichever post it is', () => {
     expect(line(reply(`[quote=${MINE}]words[/quote]No.`))).toBe('Pipewrench\'s post was quoted');
     expect(line(reply(`[quote=${MINE.toUpperCase()}]words[/quote]No.`))).toBe('Pipewrench\'s post was quoted');
     expect(line(reply(`[b]See: [quote=${MINE}]words[/quote][/b]`))).toBe('Pipewrench\'s post was quoted');
+    expect(line(reply(`[quote=${OTHER}]words[/quote]No.`))).toBe('Pipewrench\'s post was quoted');
   });
-  test('a quote of another post, a quote by name and a quote shown as code are none of this post', () => {
-    expect(line(reply(`[quote=${OTHER}]words[/quote]No.`))).toBe('QC-1000 replied to Pipewrench\'s post');
+  test('a quote by name and a quote shown as code are no real quote', () => {
     expect(line(reply('[quote=Pipewrench]words[/quote]No.'))).toBe('QC-1000 replied to Pipewrench\'s post');
     expect(line(reply(`[code][quote=${MINE}]words[/quote][/code]`))).toBe('QC-1000 replied to Pipewrench\'s post');
+  });
+  test('a `reply` row says so whatever the post quotes, whether or not it names a target, and with its words withheld or unread', () => {
+    const answered = { ...r, sub: 'reply' };
+    for (const a of [reply(`[quote=${OTHER}]words[/quote]No.`), reply(`[quote=${MINE}]words[/quote]No.`), reply('Reviewed.', { targetActId: null }), reply(null)]) {
+      expect(plainText(wordsFor(answered, ctx([a], { names })).line)).toBe('QC-1000 replied to Pipewrench\'s post');
+    }
+    expect(plainText(wordsFor(answered, ctx()).line)).toBe('Pipewrench\'s post got a reply');
+    expect(replierOf(answered, reply(`[quote=${MINE}]words[/quote]`))).toBe('cQc');
   });
   test('reads the post as it was written, not as it was edited since', () => {
     expect(line(reply(`[quote=${MINE}]words[/quote]No.`, { currentPayload: { body: 'No.' } }))).toBe('Pipewrench\'s post was quoted');

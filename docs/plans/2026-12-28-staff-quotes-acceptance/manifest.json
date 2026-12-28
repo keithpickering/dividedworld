@@ -8,7 +8,7 @@
       "engine/bbcode/parse.ts"
     ],
     "2": [
-      "supabase/migrations/0720_quoted_told.sql",
+      "supabase/migrations/0691_quoted_told.sql",
       "supabase/tests/setup/fixtures.sql",
       "engine/ui/alerts/words.ts",
       "engine/ui/data/api.ts"
@@ -62,7 +62,7 @@
     },
     {
       "source": "files/supabase/tests/0720-quoted-told.acceptance.sql",
-      "target": "supabase/tests/0720-quoted-told.acceptance.sql",
+      "target": "supabase/tests/0691-quoted-told.acceptance.sql",
       "task": "2",
       "kind": "test"
     },

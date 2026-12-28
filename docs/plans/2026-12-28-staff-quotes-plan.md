@@ -76,18 +76,19 @@ Acceptance: `supabase/tests/0689-post-quotes.acceptance.sql`, `engine/bbcode/out
 Model: sonnet
 PR: 2
 
-**Files:** `supabase/migrations/0720_quoted_told.sql`; `supabase/tests/0720-quoted-told.sql`, and the suites that count one alert for a quote (`supabase/tests/0600-staff-mentions.sql`, `0610`'s, `0480-mentions.sql`);
+**Files:** `supabase/migrations/0691_quoted_told.sql`; `supabase/tests/0691-quoted-told.sql`, and the suites that count one alert for a quote (`supabase/tests/0600-staff-mentions.sql`, `0610`'s, `0480-mentions.sql`);
 `engine/ui/alerts/words.ts` (`plainReply`); `engine/ui/data/fake.ts` (`derivedAlert`, and `seed.staffPost`'s `answers`, which takes one id or a list); `engine/ui/alerts/words.test.tsx`.
 
 - `quote_alerts(written uuid, acting uuid, answered uuid[] default '{}')`: the one writer. It reads `post_quotes` in order, then the Act's target if a staff character wrote it, then `answered`. Each author is told once, the first five characters, counted by character and never by account. A character
   quoted has `sub` null; one answered and not quoted has `reply`. `post` (0402), `start_thread` (0395), `spin_written` (0444) and `staff_post_alerts` (0610) call it. `staff_quote_alert` (0610) goes, and its two callers (`boss_request_reply`, `pay_owed_line`)
   call this.
+  *Added 2026-12-28, in the build:* `staff_quote_alert` stays as a call of `quote_alerts`, since a line being paid by the old body as the migration commits would be settled unsaid on a dropped function. Task 3's migration drops it.
 - `write_mentions` (0600) leaves out a character that has a `quote` alert for the same Act (`alerts_by_act`), so the quote's alert is written before the tags are read: before `write_framed` in the three player writers, and first in `staff_post_alerts`.
 - `write_staff_turn` (0600) tells every reply it answers. Its arguments stay as they are.
 - `plainReply`: `sub` is `reply`, or the post has a target and its words hold no real quote at all. `replierOf` follows it, so the page asks for the writer's name on every such row.
 - In the fake, an answered character that the post does not quote has `sub` `reply`. The Settings sentence for Quotes is true as it stands.
 
-Boundary: supabase/migrations/0720_quoted_told.sql, supabase/tests/setup/fixtures.sql, engine/ui/alerts/words.ts, engine/ui/data/api.ts
+Boundary: supabase/migrations/0691_quoted_told.sql, supabase/tests/setup/fixtures.sql, engine/ui/alerts/words.ts, engine/ui/data/api.ts
 
 Spec: an alert here is a row of `alerts` with the Act, the character it is about and that character's owner.
 
@@ -95,6 +96,8 @@ Spec: an alert here is a row of `alerts` with the Act, the character it is about
 - Two posts by one character, quoted in one post, write one alert.
 - A post that quotes six characters writes alerts for the first five, in the order they are quoted.
 - A quote of the writer's own post, of another character of the same account, or of a staff character writes no alert. Each still takes one of the five places, so that being told never says who plays the others.
+  *Added 2026-12-28, in the build:* an Act `acts_public` serves without its real character (a post under a live author veil, its author's other Acts on it, a ballot in a secret poll) takes a place of its own, never its
+  character's. Merged with a post by that character it would leave room for a sixth, whose alert would say whose the hidden Act is. Its character is still told once.
 - A character quoted and tagged in one post has the `quote` alert and no `mention` alert. A character only tagged has the `mention` alert as before.
 - A quote inside a quote tells nobody. A forged quote tells nobody by this kind (its `framed` alert is as before).
 - A staff post with a target it does not quote writes `quote` with `sub` `reply` to the target's author. One that quotes its target writes `sub` null, once.
@@ -106,7 +109,7 @@ Spec: an alert here is a row of `alerts` with the Act, the character it is about
 - `wordsFor`, for a row of kind `quote`: with `sub` `reply`, "Thwomp replied to Spritey's post" where the page's names hold the writer, and "Spritey's post got a reply" where they do not. With `sub` null, "Spritey's post was quoted" where the post's words hold any real quote, whichever post its target is. With `sub` null and a target and no real quote, the `reply` words.
 - `replierOf(row, act)` is the post's `character` for every row that says the `reply` words, a `sub` `reply` row of a post that quotes its target or has none among them, and undefined for the others.
 
-Acceptance: `supabase/tests/0720-quoted-told.acceptance.sql`, `engine/ui/alerts/quoted-words.acceptance.test.ts`
+Acceptance: `supabase/tests/0691-quoted-told.acceptance.sql`, `engine/ui/alerts/quoted-words.acceptance.test.ts`
 
 ## Task 3. Every quoted post's card can spring
 
@@ -122,6 +125,8 @@ PR: 3
 - `post`, `start_thread` and `spin_written` ask `post_quotes_of` for the list before they insert, lock it, and spring after. The verdict is staged first (`forged_verdict_stage`), as `post` does now. In `start_thread` and `spin_written` the locks come after `lock_board_start` (an advisory lock that is tried, never waited for) and before the thread is made.
 - `spring_traps` (0540) lands a card on a `post` alone today. A spun thread's opening post is a `spin`, which a cast already lands on, so its `lands` asks `post_kind(f.by_kind)`.
 - `write_staff_act` does the same from the body's quotes. Its target alone locks nothing and springs nothing. A target with a live No quote is kept, since a reply that quotes nothing breaks no rule, and `acts_quote_guard` asks about a staff post's target only where the words quote it.
+
+*Added 2026-12-28, in PR 2's build:* this migration also drops `staff_quote_alert(uuid)` (0691 kept it, Task 2), and `supabase/tests/0691-quoted-told.sql` stops calling it.
 
 The builder's own tests also cover: two posts that quote the same two trapped posts in opposite orders, at once, with no deadlock; a quote racing a take-back of one of three backs; and a post of several hundred quotes with no back, held to a budget.
 

@@ -49,7 +49,7 @@ import { buildMoveNotice, toDemand, toProgress } from './moves.ts';
 import { lastDue } from '../../rules/cron.ts';
 import { JOBS, type JobRow } from '../../rules/jobs.ts';
 import { TIP_KEYS, TOUR_KEYS } from '../tips/keys.ts';
-import { quotedActs, visibleText } from '../../bbcode/visible.ts';
+import { outerQuotes, quotedActs, visibleText } from '../../bbcode/visible.ts';
 import { forgedList, forgedSet, holds, quoteHeld, quoteSource } from '../../bbcode/quoted.ts';
 import { mentionIds, parse } from '../../bbcode/parse.ts';
 import { outcomeQuote } from '../../bbcode/outcome-quote.ts';
@@ -290,8 +290,11 @@ export interface Seed {
   staffProfile(key: string, profile: { interests?: readonly string[]; favorites?: readonly Id[]; mood?: string; signature?: string; at?: number }): void;
   /** A staff thread pinned as a sticky (what an announcement writes, 0448), at `at` (default now): the staff board's page 1 lists it first, and the admin's Machine screen lists it with an Unpin. */
   stickyPin(thread: Id, options?: { at?: number }): void;
-  /** A staff character's post in a thread (The System's board for the Boss; any board for a persona's pool post, which presence lists it for). `answers` is the post a staff reply targets, whether or not its body quotes it. */
-  staffPost(staff: Id, thread: Id, body: string, options?: { at?: number; answers?: Id; ruling?: { readonly verdict: 'accepted' | 'rejected'; readonly apology: Id } }): Id;
+  /**
+   * A staff character's post in a thread (The System's board for the Boss; any board for a persona's pool post, which presence lists it for). `answers` is the post a staff reply targets, whether or not its body quotes it; of a
+   * list, the first is targeted and the rest are answered beside it, as a turn's reply answers several: their authors are told, and the Act carries the target alone.
+   */
+  staffPost(staff: Id, thread: Id, body: string, options?: { at?: number; answers?: Id | readonly Id[]; ruling?: { readonly verdict: 'accepted' | 'rejected'; readonly apology: Id } }): Id;
   /**
    * A conferGroup move that has landed (what `apply_mod_move`/`apply_meeting` write): `staff` moved `character` into `group` (a key of the instance's groups), barring it from `board` (a
    * slug; absent: no bar). It asks for an accepted apology (`apologyAccepted`) and runs to `expiresAt` (default three days on; null: it has no end date). Returns the move's Act.
@@ -871,12 +874,61 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return giftsLanded.get(String(play.payload.opened))
       ?? (from.character === null ? undefined : ownerAt(from.character, from.at, from.order));
   }
+  /** The posts a staff post answers beside its target (`seed.staffPost`): the server's Act does not carry them. */
+  const alsoAnswered = new Map<Id, readonly Id[]>();
+  /** For a post or a spin, the Acts it quotes or answers whose real character no reader was shown as it was written (an author veil, a secret ballot): `quoteAlerts` counts them as they stood then. */
+  const hiddenThen = new Map<Id, ReadonlySet<Id>>();
+  /** Whether acts_public serves an Act without its real character now. */
+  const handHidden = (id: Id): boolean => {
+    const a = acts.get(id);
+    return a !== undefined && (shownAuthor(a) !== a.character || (a.kind === 'ballot' && a.target !== null && pollOf(a.target)?.payload.secret === true));
+  };
+  /** What a post or a spin quotes (`post_quotes_of`), and what a staff post answers, its target first. */
+  function quotedAndAnswered(a: ActRec): { readonly quoted: readonly Id[]; readonly answered: readonly Id[] } {
+    const forged = forgedSet(forgedList(a.payload));
+    const there = (id: Id) => !forged?.has(id) && acts.has(id);
+    const body = typeof a.payload.body === 'string' ? a.payload.body : '';
+    const quoted: Id[] = /\[quote=/i.test(body) ? outerQuotes(parse(body, undefined, forged)).filter(there) : [];
+    const staff = !!characters.get(a.character!)?.staff;
+    if (a.kind === 'post' && !staff && a.target !== null && there(a.target) && !quoted.includes(a.target)) quoted.unshift(a.target);
+    return { quoted, answered: a.kind === 'post' && staff ? [...(a.target === null ? [] : [a.target]), ...(alsoAnswered.get(a.id) ?? [])] : [] };
+  }
+  function noteHidden(a: ActRec): void {
+    const { quoted, answered } = quotedAndAnswered(a);
+    hiddenThen.set(a.id, new Set([...quoted, ...answered].filter(handHidden)));
+  }
+  /**
+   * quote_alerts (0691), for a post or a spin: who its words tell by `quote`, in its order. First the posts it quotes (post_quotes_of, 0689: the real quotes of Acts there are that stand in no other, a forged one never, and a
+   * player's post's target before them where they do not quote it), then what a staff post answers, its target first (`reply`). Each character once, at its first place; the first five, whoever they are, a
+   * post or other Act whose character no reader is shown counted apart from that character's others; then none for a staff or unowned character, or one of the writer's own account.
+   */
+  function quoteAlerts(a: ActRec): { account: Id; kind: 'quote'; sub: 'reply' | null; character: Id }[] {
+    const { quoted, answered } = quotedAndAnswered(a);
+    const hidden = hiddenThen.get(a.id);
+    const places = new Set<Id>();
+    const told = new Map<Id, 'reply' | null>();
+    for (const [ids, sub] of [[quoted, null], [answered, 'reply']] as const) {
+      for (const id of ids) {
+        const c = acts.get(id)?.character;
+        if (c == null) continue;
+        const place = hidden?.has(id) ? id : c;
+        if (!places.has(place) && places.size === 5) continue;
+        places.add(place);
+        if (!told.has(c)) told.set(c, sub);
+      }
+    }
+    const writer = ownerAt(a.character!, a.at, a.order);
+    return [...told].flatMap(([character, sub]) => {
+      const owner = ownerAt(character, a.at, a.order);
+      return owner == null || owner === writer ? [] : [{ account: owner, kind: 'quote' as const, sub, character }];
+    });
+  }
   /**
    * The alerts an Act writes, read from the Act as `write_alert`'s callers do: a quote of a post, a card on a post, a character or a
    * thread, a gift to a drive's post, a drawing on a wall, and a card an admin ended, for the owner of what it landed on (the caster's player too, for the card ended).
    * Empty for a staff target, a spring, and a target of the Act's own account (a card's caster's, for the end of one).
    */
-  function derivedAlert(a: ActRec): { account: Id; kind: 'quote' | 'cardOnYours' | 'cardEnded' | 'gift'; sub: 'drew' | 'onYours' | null; character: Id }[] {
+  function derivedAlert(a: ActRec): { account: Id; kind: 'quote' | 'cardOnYours' | 'cardEnded' | 'gift'; sub: 'drew' | 'onYours' | 'reply' | null; character: Id }[] {
     /* Written to whoever held the character as the Act landed. */
     const ownerOf = (c: Id | null | undefined) => (c == null ? undefined : ownerAt(c, a.at, a.order));
     /* An admin ended a card: the alert is the caster's own player's, about the card_end (reverse_card's write_alert; none for a staff
@@ -907,22 +959,15 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return [{ account: owner, kind: a.kind === 'donation' ? 'gift' : 'cardOnYours', sub: a.kind === 'draw' ? 'drew' : null, character: author }];
     }
     if (a.character === null) return [];
-    let kind: 'quote' | 'cardOnYours';
-    let target: Id | null | undefined;
-    if (a.kind === 'post' && a.target !== null) {
-      const quoted = acts.get(a.target);
-      if (quoted?.kind !== 'post') return [];
-      kind = 'quote'; target = quoted.character;
-    } else if (a.kind === 'card' && a.target !== null && a.payload.spring === undefined) {
-      const reach = (a.payload.reach ?? 'post') as string;
-      kind = 'cardOnYours';
-      target = reach === 'post' ? acts.get(a.target)?.character
-        : reach === 'character' ? String(a.payload.character)
-        : reach === 'thread' ? [...acts.values()].find((x) => x.thread === a.payload.thread && x.seq === 1)?.character : null;
-    } else return [];
+    if (a.kind === 'post' || a.kind === 'spin') return quoteAlerts(a);
+    if (a.kind !== 'card' || a.target === null || a.payload.spring !== undefined) return [];
+    const reach = (a.payload.reach ?? 'post') as string;
+    const target = reach === 'post' ? acts.get(a.target)?.character
+      : reach === 'character' ? String(a.payload.character)
+      : reach === 'thread' ? [...acts.values()].find((x) => x.thread === a.payload.thread && x.seq === 1)?.character : null;
     const owner = ownerOf(target);
     if (owner == null || owner === ownerOf(a.character)) return [];
-    return [{ account: owner, kind, sub: null, character: target! }];
+    return [{ account: owner, kind: 'cardOnYours', sub: null, character: target! }];
   }
   /* A play beyond a post is also heard on `reach` by every signed-in page (act/core.ts's BROADCASTS.play_card). */
   const sendReach = (act: ActRec) => {
@@ -1859,6 +1904,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       at: a.at ?? stamp ?? now(), payload,
     };
     acts.set(rec.id, rec);
+    if (rec.kind === 'post' || rec.kind === 'spin') noteHidden(rec);
     if (rec.seq !== null) {
       const list = placedIndex.get(rec.thread);
       if (list === undefined) placedIndex.set(rec.thread, [rec]); else list.push(rec);
@@ -2192,12 +2238,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /**
    * write_mentions (0480, called at the end of write_framed): for each of the first 5 distinct ids a body mentions (`@[name](id)`, as mentionIds reads them, lowercase, in order of first appearance)
    * that is a debuted character, its owner is told a `mention` through write_alert's rules, which skip a staff character (no owner) and the acting account's own masks. Any other id is skipped silently.
+   * A character the Act tells by `quote` has that alert alone (0691).
    */
   function writeMentions(body: string, act: ActRec): void {
     const mine = me()?.id;
+    const quoted = new Set(derivedAlert(act).flatMap((a) => (a.kind === 'quote' ? [a.character] : [])));
     for (const id of mentionIds(body).slice(0, 5)) {
       const c = characters.get(id);
-      if (!c || c.debutedAt === null || !c.owner || c.owner === mine) continue;
+      if (!c || c.debutedAt === null || !c.owner || c.owner === mine || quoted.has(id)) continue;
       frame(c.owner, id, act, 'mention');
     }
   }
@@ -7766,7 +7814,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     staffPost(staff, thread, body, o) {
       if (!threads.has(thread)) throw new Error(`no such thread ${thread}`);
       if (!characters.get(staff)?.staff) throw new Error('only a staff character posts as staff');
-      return write({ character: staff, kind: 'post', thread, ...(o?.answers === undefined ? {} : { target: o.answers }), payload: { body, ...(o?.ruling ? { ruling: o.ruling.verdict, apology: o.ruling.apology } : {}) }, at: o?.at }).id;
+      const [target, ...also] = typeof o?.answers === 'string' ? [o.answers] : o?.answers ?? [];
+      const written = write({ character: staff, kind: 'post', thread, ...(target === undefined ? {} : { target }), payload: { body, ...(o?.ruling ? { ruling: o.ruling.verdict, apology: o.ruling.apology } : {}) }, at: o?.at });
+      if (also.length > 0) {
+        alsoAnswered.set(written.id, also);
+        noteHidden(written);
+      }
+      return written.id;
     },
     setOffice(staff, office) {
       const c = characters.get(staffId(staff));
