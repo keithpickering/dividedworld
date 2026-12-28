@@ -1225,6 +1225,7 @@ test('the facts the handoff is written from are plain, and name boards, beats, m
 
 test('the moves are in force now for a season still open, and at the handover for one handed over', () => {
   const farewell = farewellFactsText(handoffFacts);
+  assert.equal(farewell[1], 'The code counted these, so they are true. Write your handoff from them and from what you remember.');
   assert.ok(farewell.includes('Moves in force now:') && !farewell.includes('Moves in force at the handover:'), farewell.join('\n'));
   const handed = predecessorText({ note: null, facts: handoffFacts });
   assert.ok(handed.includes('Moves in force at the handover:') && !handed.includes('Moves in force now:'), handed.join('\n'));
