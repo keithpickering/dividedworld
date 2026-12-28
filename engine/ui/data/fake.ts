@@ -57,7 +57,7 @@ import { concealQuotes } from '../../bbcode/conceal.ts';
 import { pageOf } from '../thread/pages.ts';
 import { PROFILE_ROWS, RECORD_PAGE, type RecordKind } from '../profile/record.ts';
 import { actsFollowed, actsNamed } from '../log/lines.ts';
-import { micros, readLogPageNow, type LedgerRow, type ShareRow } from './log-page.ts';
+import { micros, newestLines, readLogPageNow, type LedgerRow, type LogRange, type LogRead, type ShareRow } from './log-page.ts';
 import type {
   SurfaceLogRow,
   AdminReport, AdminReview, ConductLogRow, DecideOutcome, FailedMail, PastDecision, ReportOutcome, ReportsPage,
@@ -144,6 +144,8 @@ export interface Seed {
   settle(options: {
     at?: number; wallet?: Readonly<Record<Id, number>>; standings?: Readonly<Record<Id, number>>; turns?: boolean;
     ledger?: readonly SeedLine[]; sharesKept?: boolean;
+    /** Crowd pay, by account: each one's wallet event of kind `crowd` for this settlement. It needs `ledger`, which makes the settlement (empty will do). */
+    crowd?: Readonly<Record<Id, number>>;
   }): void;
   season(season: Partial<Season>): void;
   nextSettlementAt(at: number | null): void;
@@ -2219,21 +2221,19 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   /**
    * write_framed (0118): for each distinct id among the first 5 of `framing`, a debuted character whose id the body holds as `user=<id>` (case ignored)
-   * is told through write_alert's rules, which skip a staff character (no owner) and the acting account's own masks. Any other id is skipped silently.
+   * is told through write_alert's rules, which skip a staff character (no owner) and the acting account's own masks. Any other id is skipped silently. Answers the ids it counted.
    */
-  function writeFramed(body: string, framing: readonly Id[] | undefined, act: ActRec): { readonly counted: number; readonly told: ReadonlySet<Id>; readonly named: ReadonlySet<Id> } {
+  function writeFramed(body: string, framing: readonly Id[] | undefined, act: ActRec): ReadonlySet<Id> {
     const mine = me()?.id;
     const lowered = body.toLowerCase();
     const ids = new Set((framing ?? []).slice(0, 5));
-    const told = new Set<Id>();
     for (const named of ids) {
       const c = characters.get(named);
       if (!c || c.debutedAt === null || !lowered.includes(`user=${named.toLowerCase()}`)) continue;
       if (!c.owner || c.owner === mine) continue;
       frame(c.owner, named, act);
-      told.add(named);
     }
-    return { counted: ids.size, told, named: ids };
+    return ids;
   }
   /**
    * write_mentions (0480, called at the end of write_framed): for each of the first 5 distinct ids a body mentions (`@[name](id)`, as mentionIds reads them, lowercase, in order of first appearance)
@@ -2256,23 +2256,27 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     send(`account:${owner}`, 'alert', () => { for (const l of [...(accountListeners.get(owner) ?? [])]) l.onAlert?.(live); });
   }
   /**
-   * write_forged_framed (Task 4): the author of each post a forged quote names in the Act (its verdict, `payload.forged`) is told, as write_framed tells a character a counterfeit names, and the two lists count
-   * together toward the most 5: `framed` is what write_framed returned (the ids it counted, the characters it told), each character is told once, and an author who has not debuted, has no owner or is the acting
-   * account's own is skipped as there. Called for a post, a thread start and a spin, never an edit or a pool post.
+   * write_forged_framed (0696): the author of each post a forged quote names in the Act (its verdict, `payload.forged`) is told, as write_framed tells a character a counterfeit names, and the two lists count
+   * together toward the most 5: `named` is what write_framed returned (the ids it counted), each character is told once, and an author who has not debuted, has no owner or is the acting
+   * account's own is skipped as there. A post whose author no reader is shown takes a place of its own, whoever wrote it and whoever is named. Called for a post, a thread start and a spin, never an edit or a pool post.
    */
-  function writeForgedFramed(act: ActRec, framed: { readonly counted: number; readonly told: ReadonlySet<Id>; readonly named: ReadonlySet<Id> }) {
+  function writeForgedFramed(act: ActRec, named: ReadonlySet<Id>) {
     const mine = me()?.id;
-    let counted = framed.counted;
-    const told = new Set(framed.told);
+    const places = new Set<Id>();
+    const told = new Set(named);
     for (const quoted of forgedList(act.payload) ?? []) {
       const rec = acts.get(quoted);
-      if (!rec || (rec.kind !== 'post' && rec.kind !== 'spin') || rec.character === null || told.has(rec.character) || framed.named.has(rec.character)) continue;
-      if (counted >= 5) break;
-      counted += 1;
+      if (!rec || (rec.kind !== 'post' && rec.kind !== 'spin') || rec.character === null) continue;
+      const hidden = handHidden(quoted);
+      if (!hidden && named.has(rec.character)) continue;
+      const place = hidden ? quoted : rec.character;
+      if (!places.has(place) && named.size + places.size >= 5) break;
+      places.add(place);
+      if (told.has(rec.character)) continue;
+      told.add(rec.character);
       const c = characters.get(rec.character);
       if (!c || c.debutedAt === null || !c.owner || c.owner === mine) continue;
       frame(c.owner, rec.character, act);
-      told.add(rec.character);
     }
   }
 
@@ -4997,22 +5001,26 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return open.length === 0 ? null : Math.min(...open.map((x) => x.startsAt));
   };
   /**
-   * Whether a player's reply to a persona's post waits in a thread or a board (pool_waiting_in_thread, pool_waiting_in_board, 0415): a public post by a non-staff character, aimed at the
-   * persona's own public post (one of the last `priorityDays`, 28), younger than `pool.turns.waitHours` (48, the SQL's default: the fake holds no pool setting), answered by no turn, in a thread
-   * the persona is not locked out of. The fake keeps no `pool_answered` rows, so a turn is the persona's own later post in the thread: it answers every reply that came before it.
+   * Whether a player's reply to a persona waits in a thread or a board (pool_waiting_in_thread, pool_waiting_in_board, 0694): a public post by a non-staff character that quotes (post_quotes_of) a public post of the
+   * persona's (one of the last `priorityDays`, 28) in the same thread, younger than `pool.turns.waitHours` (48, the SQL's default: the fake holds no pool setting), in a thread the persona is not locked out of, and
+   * not answered by it. The fake keeps no `pool_answered` rows, so a persona's turn is its own later post in the thread: it answers every reply that came before it, for that persona alone, as the server's (reply,
+   * staff) rows do.
    */
   const replyWaiting = (c: CharRec, where: { thread: Id } | { board: Id }): boolean => {
     const at = now();
     const wait = 48 * 3_600_000;
     const inPlace = (a: ActRec) => ('thread' in where ? a.thread === where.thread : threads.get(a.thread)?.board === where.board);
-    const mine = [...acts.values()].filter((a) => a.kind === 'post' && a.character === c.id && inPlace(a));
-    return mine.some((p) => p.at >= at - wait - 28 * 86_400_000 && !liveVeils(p.id, 'author').length
-      && [...acts.values()].some((r) => {
-        if (r.kind !== 'post' || r.target !== p.id || r.at < at - wait || r.character === null) return false;
-        const who = characters.get(r.character);
-        return who !== undefined && !who.staff && liveVeils(r.id, 'author').length === 0
-          && !mine.some((t) => t.thread === r.thread && t.at >= r.at && t.id !== r.id) && lockedOutUntil(c.id, r.thread) === null;
-      }));
+    const posted = [...acts.values()].filter((a) => a.kind === 'post' && a.character === c.id && inPlace(a));
+    const mine = new Map(posted.filter((p) => p.at >= at - wait - 28 * 86_400_000 && !liveVeils(p.id, 'author').length).map((p) => [p.id, p.thread]));
+    const threadsOfMine = new Set(mine.values());
+    return [...acts.values()].some((r) => {
+      /* The cheap conditions first: only a reply that passes them has its words parsed. */
+      if (r.kind !== 'post' || r.at < at - wait || r.character === null || !threadsOfMine.has(r.thread)) return false;
+      const who = characters.get(r.character);
+      if (who === undefined || who.staff || liveVeils(r.id, 'author').length > 0 || lockedOutUntil(c.id, r.thread) !== null) return false;
+      if (posted.some((t) => t.thread === r.thread && t.at >= r.at && t.id !== r.id)) return false;
+      return quotedAndAnswered(r).quoted.some((id) => mine.get(id) === r.thread);
+    });
   };
   /** A place's presence box (presence_box, 0093): the characters present within the window, longest there first. It marks no one present. */
   function presenceAt(where: PresencePlace): Presence {
@@ -5371,6 +5379,124 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if ('account' in opened) { setSession({ email: address, account: opened.account }); return ok({ account: true }); }
     setSession({ email: address, account: null });
     return ok({ account: false, why: `${opened.why}; ${opened.way}` });
+  }
+
+  /** The log's rows as a backend reads them, for the caller: each source newest first at or before the cursor, at most `limit` rows, or all at one instant. */
+  function logRead(range: LogRange): LogRead {
+    const account = me()?.id;
+    const until = 'at' in range || range.before === null ? Infinity : micros(range.before);
+    const at = 'at' in range ? micros(range.at) : null;
+    const fits = (ms: number) => account !== undefined && (at === null ? ms * 1000 <= until : ms * 1000 === at);
+    const cap = <T,>(rows: T[]) => ('at' in range ? rows : rows.slice(0, range.limit));
+    const newest = <T extends { readonly ms: number; readonly order: number }>(rows: T[]) => cap(rows.sort((a, b) => b.ms - a.ms || b.order - a.order));
+    const ledger: LedgerRow[] = cap([...settlements].sort((a, b) => b.endsAt - a.endsAt).filter((x) => fits(x.endsAt))
+      .flatMap((x) => x.lines.filter((l) => l.account === account).map((l) => ({ settlement: x.id, startsAt: iso(x.startsAt), endsAt: iso(x.endsAt), sharesKept: x.sharesKept, character: l.character, reason: l.reason, amount: l.amount, ...(l.params ? { params: l.params } : {}) }))));
+    const read = new Set(ledger.map((l) => l.settlement));
+    const shares: ShareRow[] = settlements.filter((x) => read.has(x.id))
+      .flatMap((x) => x.lines.filter((l) => l.account === account).flatMap((l) => l.shares.map((sh) => ({ settlement: x.id, character: l.character, reason: l.reason, card: typeof l.params?.card === 'string' ? l.params.card : null, ...sh }))));
+    /* my_posts_played_on: the plays other players landed on the player's posts, characters, and threads their characters started (0056).
+       A board has no owner, so a board play is no one's row. */
+    const reachOf = (a: ActRec): 'post' | 'character' | 'thread' | 'board' => (a.payload.reach ?? 'post') as 'post' | 'character' | 'thread' | 'board';
+    /* Who held what the play landed on, at the play's moment or at `when`. */
+    const targetOwner = (a: ActRec, when: ActRec = a): Id | undefined => {
+      const holder = (id: Id | null | undefined) => (id == null ? undefined : ownerAt(id, when.at, when.order));
+      switch (reachOf(a)) {
+        case 'post': return holder(acts.get(a.target ?? '')?.character);
+        case 'character': return holder(String(a.payload.character));
+        case 'thread': return holder([...acts.values()].find((x) => x.thread === a.payload.thread && x.seq === 1)?.character);
+        default: return undefined;
+      }
+    };
+    const targetCharacter = (a: ActRec): Id | null => reachOf(a) === 'post' ? acts.get(a.target ?? '')?.character ?? null
+      : reachOf(a) === 'character' ? String(a.payload.character) : [...acts.values()].find((x) => x.thread === a.payload.thread && x.seq === 1)?.character ?? null;
+    const targetName = (a: ActRec): string | null => reachOf(a) === 'character' ? characters.get(String(a.payload.character))?.name ?? null
+      : reachOf(a) === 'thread' ? threads.get(String(a.payload.thread))?.title ?? null : null;
+    const onMine = [...acts.values()].filter((a) => a.kind === 'card' && a.target !== null && a.character !== null
+      && targetOwner(a) === account && !heldThen(account, a.character, a));
+    return {
+      cosmetics: cosmeticLogOf(account, fits, cap),
+      ...((rows) => (rows.length === 0 ? {} : { letters: rows }))(newest(letterRows(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
+      ...((rows) => (rows.length === 0 ? {} : { pound: rows }))(newest(poundRows(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
+      ...((rows) => (rows.length === 0 ? {} : { trades: rows }))(newest(tradeLog(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
+      ledger,
+      shares,
+      wallet: newest(walletEvents.filter((e) => e.account === account && fits(e.ms))).map((e) => e.event),
+      cards: newest([...cardLedger, ...endedLedger()].filter((e) => e.account === account && fits(e.ms))).map((e) => e.event),
+      packs: newest(packLedger.flatMap((e) => { const seen = account === undefined ? undefined : packAs(e, account); return seen !== undefined && fits(seen.ms) ? [seen] : []; })).map((e) => e.event),
+      playsOnMine: newest(onMine.filter((a) => fits(a.at)).map((a) => ({ ms: a.at, order: a.order, a }))).map(({ a }) => ({ play: a.id, post: a.target!, at: iso(a.at), reach: reachOf(a) as 'post' | 'character' | 'thread', targetName: targetName(a), targetCharacter: targetCharacter(a) })),
+      /* my_draws and my_walls_drawn_on (0317): what was drawn on surfaces by the player's characters and washed off them, and what was drawn on and washed off the player's own posts. */
+      ...((surfaces) => ({
+        draws: newest(surfaces.draws.filter((x) => fits(x.ms))).map(({ r }) => r),
+        wallsDrawn: newest(surfaces.walls.filter((x) => fits(x.ms))).map(({ r }) => r),
+      }))(account === undefined ? { draws: [], walls: [] } : surfaceLog(account)),
+      /* my_ballots and my_poll_closes (0395, 0396), as log_page's `ballots` and `pollCloses` read them: the caller's own ballots (a secret one's character and picks too, a withdrawal's picks empty, `changed` where the character's previous ballot on the poll picked something) and an admin's closes of the polls their characters wrote. */
+      ...((rows) => ({
+        ballots: newest(rows.ballots.filter((x) => fits(x.ms))).map(({ r }) => r),
+        pollCloses: newest(rows.closes.filter((x) => fits(x.ms))).map(({ r }) => r),
+      }))(account === undefined ? { ballots: [], closes: [] } : pollLog(account)),
+      /* my_posts_written_on (0149): each text or failure of a card that writes on a post one of the player's characters wrote, whoever played it. */
+      writes: newest(texts.flatMap((t) => {
+        const play = acts.get(t.play);
+        const post = play?.kind === 'card' && play.target !== null ? acts.get(play.target) : undefined;
+        if (!play || !post || (play.payload.reach ?? 'post') !== 'post' || !heldThen(account, post.character, t) || !fits(t.at)) return [];
+        const mine = texts.filter((x) => x.play === t.play);
+        /* `opening`: no earlier text of the play; `over`: the failure that ended it (refunded, and no row after it). */
+        const opening = !mine.some((x) => x.text !== null && x.order < t.order);
+        const over = t.text === null && untakenPlays.has(t.play) && !mine.some((x) => x.order > t.order);
+        return [{ ms: t.at, order: t.order, w: { play: t.play, post: post.id, version: t.version, failed: t.text === null, opening, over, at: iso(t.at) } }];
+      })).map(({ w }) => w),
+      /* my_effects_saved (0519): by who held the post's mask when the effect was saved, without the plays of a mask the caller held as they landed. */
+      saves: newest([...effects].flatMap(([play, saved]) => {
+        const a = acts.get(play)!;
+        const post = a.kind === 'card' && a.target !== null && reachOf(a) === 'post' ? acts.get(a.target) : undefined;
+        if (!post || a.character === null || !heldThen(account, post.character, { at: saved.at }) || heldThen(account, a.character, a) || !fits(saved.at)) return [];
+        return [{ ms: saved.at, order: a.order, a }];
+      })).map(({ a, ms }) => ({ play: a.id, post: a.target!, savedAt: iso(ms) })),
+      /* The in-memory backend springs no trap, so a back ends here by its setter taking it back or by its time (my_face_down.ended_by); the caster's caught lines are the adapter's (my_caught). */
+      setEnds: newest([...faceDown].filter(([, f]) => f.account === account && f.sprung === null && (f.takenBack !== undefined || f.endsAt <= now()))
+        .map(([play, f]) => ({ ms: f.takenBack !== undefined ? acts.get(f.takenBack)!.at : f.endsAt, order: acts.get(play)!.order, f, play }))
+        .filter((x) => fits(x.ms)))
+        .map(({ f, play, ms }) => ({ play, card: f.card, post: f.post, spring: null, endedAt: iso(ms), endedBy: f.takenBack !== undefined ? 'taken back' as const : 'time' as const })),
+      caught: [],
+      /* my_cards_ended (0092): an admin's end of a play the player cast (`cast`, its own post's too) or of one that landed on theirs
+         (`onMine`); a reversal between two other players is in neither's view. */
+      ended: newest([...acts.values()].filter((e) => e.kind === 'card_end' && e.target !== null && fits(e.at)).flatMap((e) => {
+        const play = acts.get(e.target!);
+        /* A lockedOut spring an admin ended (my_cards_ended, 0402): the setter's player reads it as 'cast', the locked character's player as 'onMine'; no one else does. */
+        if (play?.kind === 'spring' && play.payload.did === 'lockedOut') {
+          const setter = heldThen(account, play.character, setOf(play) ?? play);
+          const locked = typeof play.payload.locks === 'string' ? play.payload.locks : '';
+          if (!setter && !heldThen(account, locked, e)) return [];
+          const targetPost = acts.get(play.target ?? '');
+          const targetAuthor = targetPost ? shownAuthor(targetPost, false) : undefined;
+          return [{ ms: e.at, order: e.order, e: {
+            cardEnd: e.id, play: play.id, card: String(play.payload.card), at: iso(e.at), side: setter ? 'cast' as const : 'onMine' as const, reach: 'post' as const, targetName: null,
+            postAuthorName: targetAuthor == null ? null : charOf(targetAuthor)?.name ?? null,
+            casterName: characters.get(play.character ?? '')?.name ?? null,
+            character: (setter ? play.character : locked) as Id,
+          } }];
+        }
+        if (!play || play.kind !== 'card') return [];
+        const cast = heldThen(account, play.character, play);
+        if (!cast && targetOwner(play, e) !== account) return [];
+        const reach = reachOf(play);
+        /* A play beyond a post without its play_reach row is in no one's view (the view joins it); a board is only ever the caster's. */
+        if (reach !== 'post' && !reachPlays.has(play.id)) return [];
+        if (!cast && reach === 'board') return [];
+        const targetPost = reach === 'post' ? acts.get(play.target ?? '') : undefined;
+        const targetAuthor = targetPost ? shownAuthor(targetPost, false) : undefined;
+        return [{ ms: e.at, order: e.order, e: {
+          cardEnd: e.id, play: play.id, card: String(play.payload.card), at: iso(e.at), side: cast ? 'cast' as const : 'onMine' as const, reach,
+          targetName: reach === 'board' ? boards.find((b) => b.id === play.payload.board)?.name ?? null : targetName(play),
+          postAuthorName: targetAuthor == null ? null : charOf(targetAuthor)?.name ?? null,
+          /* The caller's own play keeps its own character; one on the caller's post is named as acts_public shows it (the stand-in for a card a veiled post's own back laid, while the veil is up). */
+          casterName: cast ? characters.get(play.character ?? '')?.name ?? null : charOf(shownAuthor(play) ?? '')?.name ?? null,
+          character: (cast ? play.character : targetCharacter(play)) as Id,
+        } }];
+      })).map(({ e }) => e),
+      ...modLogOf(account, newest, fits),
+      ...((rows) => (rows.length === 0 ? {} : { duels: rows }))(cap(duelLog(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
+    };
   }
 
   const core: Sync<KayfaApi> = {
@@ -6048,122 +6174,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     log(before) {
       sweepOffers();
       const account = me()?.id;
-      /* Each source as the adapter reads its view (web/src/data/supabase.ts): newest first at or before the cursor, a page long, or all at one instant. */
-      const page = readLogPageNow((range) => {
-        const until = 'at' in range || range.before === null ? Infinity : micros(range.before);
-        const at = 'at' in range ? micros(range.at) : null;
-        const fits = (ms: number) => account !== undefined && (at === null ? ms * 1000 <= until : ms * 1000 === at);
-        const cap = <T,>(rows: T[]) => ('at' in range ? rows : rows.slice(0, range.limit));
-        const newest = <T extends { readonly ms: number; readonly order: number }>(rows: T[]) => cap(rows.sort((a, b) => b.ms - a.ms || b.order - a.order));
-        const ledger: LedgerRow[] = cap([...settlements].sort((a, b) => b.endsAt - a.endsAt).filter((x) => fits(x.endsAt))
-          .flatMap((x) => x.lines.filter((l) => l.account === account).map((l) => ({ settlement: x.id, startsAt: iso(x.startsAt), endsAt: iso(x.endsAt), sharesKept: x.sharesKept, character: l.character, reason: l.reason, amount: l.amount, ...(l.params ? { params: l.params } : {}) }))));
-        const read = new Set(ledger.map((l) => l.settlement));
-        const shares: ShareRow[] = settlements.filter((x) => read.has(x.id))
-          .flatMap((x) => x.lines.filter((l) => l.account === account).flatMap((l) => l.shares.map((sh) => ({ settlement: x.id, character: l.character, reason: l.reason, card: typeof l.params?.card === 'string' ? l.params.card : null, ...sh }))));
-        /* my_posts_played_on: the plays other players landed on the player's posts, characters, and threads their characters started (0056).
-           A board has no owner, so a board play is no one's row. */
-        const reachOf = (a: ActRec): 'post' | 'character' | 'thread' | 'board' => (a.payload.reach ?? 'post') as 'post' | 'character' | 'thread' | 'board';
-        /* Who held what the play landed on, at the play's moment or at `when`. */
-        const targetOwner = (a: ActRec, when: ActRec = a): Id | undefined => {
-          const holder = (id: Id | null | undefined) => (id == null ? undefined : ownerAt(id, when.at, when.order));
-          switch (reachOf(a)) {
-            case 'post': return holder(acts.get(a.target ?? '')?.character);
-            case 'character': return holder(String(a.payload.character));
-            case 'thread': return holder([...acts.values()].find((x) => x.thread === a.payload.thread && x.seq === 1)?.character);
-            default: return undefined;
-          }
-        };
-        const targetCharacter = (a: ActRec): Id | null => reachOf(a) === 'post' ? acts.get(a.target ?? '')?.character ?? null
-          : reachOf(a) === 'character' ? String(a.payload.character) : [...acts.values()].find((x) => x.thread === a.payload.thread && x.seq === 1)?.character ?? null;
-        const targetName = (a: ActRec): string | null => reachOf(a) === 'character' ? characters.get(String(a.payload.character))?.name ?? null
-          : reachOf(a) === 'thread' ? threads.get(String(a.payload.thread))?.title ?? null : null;
-        const onMine = [...acts.values()].filter((a) => a.kind === 'card' && a.target !== null && a.character !== null
-          && targetOwner(a) === account && !heldThen(account, a.character, a));
-        return {
-          cosmetics: cosmeticLogOf(account, fits, cap),
-          ...((rows) => (rows.length === 0 ? {} : { letters: rows }))(newest(letterRows(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
-          ...((rows) => (rows.length === 0 ? {} : { pound: rows }))(newest(poundRows(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
-          ...((rows) => (rows.length === 0 ? {} : { trades: rows }))(newest(tradeLog(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
-          ledger,
-          shares,
-          wallet: newest(walletEvents.filter((e) => e.account === account && fits(e.ms))).map((e) => e.event),
-          cards: newest([...cardLedger, ...endedLedger()].filter((e) => e.account === account && fits(e.ms))).map((e) => e.event),
-          packs: newest(packLedger.flatMap((e) => { const seen = account === undefined ? undefined : packAs(e, account); return seen !== undefined && fits(seen.ms) ? [seen] : []; })).map((e) => e.event),
-          playsOnMine: newest(onMine.filter((a) => fits(a.at)).map((a) => ({ ms: a.at, order: a.order, a }))).map(({ a }) => ({ play: a.id, post: a.target!, at: iso(a.at), reach: reachOf(a) as 'post' | 'character' | 'thread', targetName: targetName(a), targetCharacter: targetCharacter(a) })),
-          /* my_draws and my_walls_drawn_on (0317): what was drawn on surfaces by the player's characters and washed off them, and what was drawn on and washed off the player's own posts. */
-          ...((surfaces) => ({
-            draws: newest(surfaces.draws.filter((x) => fits(x.ms))).map(({ r }) => r),
-            wallsDrawn: newest(surfaces.walls.filter((x) => fits(x.ms))).map(({ r }) => r),
-          }))(account === undefined ? { draws: [], walls: [] } : surfaceLog(account)),
-          /* my_ballots and my_poll_closes (0395, 0396), as log_page's `ballots` and `pollCloses` read them: the caller's own ballots (a secret one's character and picks too, a withdrawal's picks empty, `changed` where the character's previous ballot on the poll picked something) and an admin's closes of the polls their characters wrote. */
-          ...((rows) => ({
-            ballots: newest(rows.ballots.filter((x) => fits(x.ms))).map(({ r }) => r),
-            pollCloses: newest(rows.closes.filter((x) => fits(x.ms))).map(({ r }) => r),
-          }))(account === undefined ? { ballots: [], closes: [] } : pollLog(account)),
-          /* my_posts_written_on (0149): each text or failure of a card that writes on a post one of the player's characters wrote, whoever played it. */
-          writes: newest(texts.flatMap((t) => {
-            const play = acts.get(t.play);
-            const post = play?.kind === 'card' && play.target !== null ? acts.get(play.target) : undefined;
-            if (!play || !post || (play.payload.reach ?? 'post') !== 'post' || !heldThen(account, post.character, t) || !fits(t.at)) return [];
-            const mine = texts.filter((x) => x.play === t.play);
-            /* `opening`: no earlier text of the play; `over`: the failure that ended it (refunded, and no row after it). */
-            const opening = !mine.some((x) => x.text !== null && x.order < t.order);
-            const over = t.text === null && untakenPlays.has(t.play) && !mine.some((x) => x.order > t.order);
-            return [{ ms: t.at, order: t.order, w: { play: t.play, post: post.id, version: t.version, failed: t.text === null, opening, over, at: iso(t.at) } }];
-          })).map(({ w }) => w),
-          /* my_effects_saved (0519): by who held the post's mask when the effect was saved, without the plays of a mask the caller held as they landed. */
-          saves: newest([...effects].flatMap(([play, saved]) => {
-            const a = acts.get(play)!;
-            const post = a.kind === 'card' && a.target !== null && reachOf(a) === 'post' ? acts.get(a.target) : undefined;
-            if (!post || a.character === null || !heldThen(account, post.character, { at: saved.at }) || heldThen(account, a.character, a) || !fits(saved.at)) return [];
-            return [{ ms: saved.at, order: a.order, a }];
-          })).map(({ a, ms }) => ({ play: a.id, post: a.target!, savedAt: iso(ms) })),
-          /* The in-memory backend springs no trap, so a back ends here by its setter taking it back or by its time (my_face_down.ended_by); the caster's caught lines are the adapter's (my_caught). */
-          setEnds: newest([...faceDown].filter(([, f]) => f.account === account && f.sprung === null && (f.takenBack !== undefined || f.endsAt <= now()))
-            .map(([play, f]) => ({ ms: f.takenBack !== undefined ? acts.get(f.takenBack)!.at : f.endsAt, order: acts.get(play)!.order, f, play }))
-            .filter((x) => fits(x.ms)))
-            .map(({ f, play, ms }) => ({ play, card: f.card, post: f.post, spring: null, endedAt: iso(ms), endedBy: f.takenBack !== undefined ? 'taken back' as const : 'time' as const })),
-          caught: [],
-          /* my_cards_ended (0092): an admin's end of a play the player cast (`cast`, its own post's too) or of one that landed on theirs
-             (`onMine`); a reversal between two other players is in neither's view. */
-          ended: newest([...acts.values()].filter((e) => e.kind === 'card_end' && e.target !== null && fits(e.at)).flatMap((e) => {
-            const play = acts.get(e.target!);
-            /* A lockedOut spring an admin ended (my_cards_ended, 0402): the setter's player reads it as 'cast', the locked character's player as 'onMine'; no one else does. */
-            if (play?.kind === 'spring' && play.payload.did === 'lockedOut') {
-              const setter = heldThen(account, play.character, setOf(play) ?? play);
-              const locked = typeof play.payload.locks === 'string' ? play.payload.locks : '';
-              if (!setter && !heldThen(account, locked, e)) return [];
-              const targetPost = acts.get(play.target ?? '');
-              const targetAuthor = targetPost ? shownAuthor(targetPost, false) : undefined;
-              return [{ ms: e.at, order: e.order, e: {
-                cardEnd: e.id, play: play.id, card: String(play.payload.card), at: iso(e.at), side: setter ? 'cast' as const : 'onMine' as const, reach: 'post' as const, targetName: null,
-                postAuthorName: targetAuthor == null ? null : charOf(targetAuthor)?.name ?? null,
-                casterName: characters.get(play.character ?? '')?.name ?? null,
-                character: (setter ? play.character : locked) as Id,
-              } }];
-            }
-            if (!play || play.kind !== 'card') return [];
-            const cast = heldThen(account, play.character, play);
-            if (!cast && targetOwner(play, e) !== account) return [];
-            const reach = reachOf(play);
-            /* A play beyond a post without its play_reach row is in no one's view (the view joins it); a board is only ever the caster's. */
-            if (reach !== 'post' && !reachPlays.has(play.id)) return [];
-            if (!cast && reach === 'board') return [];
-            const targetPost = reach === 'post' ? acts.get(play.target ?? '') : undefined;
-            const targetAuthor = targetPost ? shownAuthor(targetPost, false) : undefined;
-            return [{ ms: e.at, order: e.order, e: {
-              cardEnd: e.id, play: play.id, card: String(play.payload.card), at: iso(e.at), side: cast ? 'cast' as const : 'onMine' as const, reach,
-              targetName: reach === 'board' ? boards.find((b) => b.id === play.payload.board)?.name ?? null : targetName(play),
-              postAuthorName: targetAuthor == null ? null : charOf(targetAuthor)?.name ?? null,
-              /* The caller's own play keeps its own character; one on the caller's post is named as acts_public shows it (the stand-in for a card a veiled post's own back laid, while the veil is up). */
-              casterName: cast ? characters.get(play.character ?? '')?.name ?? null : charOf(shownAuthor(play) ?? '')?.name ?? null,
-              character: (cast ? play.character : targetCharacter(play)) as Id,
-            } }];
-          })).map(({ e }) => e),
-          ...modLogOf(account, newest, fits),
-          ...((rows) => (rows.length === 0 ? {} : { duels: rows }))(cap(duelLog(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
-        };
-      }, before ?? null);
+      const page = readLogPageNow(logRead, before ?? null);
       /* my_gives, as the adapter reads it for the page's boxes: the caller's own boxes among the page's card rows, and no one else's. */
       const gives = page.cards.flatMap((c) => { const g = c.act === null ? undefined : gifts.get(c.act) ?? endedGifts.get(c.act); return g !== undefined && g.account === account ? [{ box: c.act!, how: g.how, card: g.card ?? null, gear: g.gear ?? null }] : []; }).filter((g, i, all) => all.findIndex((x) => x.box === g.box) === i);
       return gives.length === 0 ? page : { ...page, gives };
@@ -6866,7 +6877,15 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         .map((d): ConductLogRow => ({ decision: d.id, outcome: d.outcome as ConductLogRow['outcome'], versionAct: d.version!, post: postOf(d.version!), thread: acts.get(d.version!)?.thread ?? '', at: iso(d.at) }));
     },
     logPage(before): LogPage {
-      const log = core.log(before);
+      sweepOffers();
+      /* Every row at or before the cursor, cut by the server's page rule (`log_page`, 0690). */
+      const log = newestLines(logRead({ before, limit: Infinity }));
+      const account = me()?.id;
+      /* The newest settlement that holds a ledger line or crowd pay of the caller's, and the latest of its end and their wallet rows for it: a page read from there holds both. */
+      const paid = new Set(walletEvents.flatMap((e) => (e.account === account && e.event.kind === 'crowd' ? [e.event.settlement] : [])));
+      const newest = [...settlements].filter((x) => paid.has(x.id) || x.lines.some((l) => l.account === account)).sort((a, b) => b.endsAt - a.endsAt)[0];
+      const newestSettlement = newest === undefined ? null
+        : { endsAt: iso(newest.endsAt), from: iso(Math.max(newest.endsAt, ...walletEvents.filter((e) => e.account === account && e.event.settlement === newest.id).map((e) => e.ms))) };
       const mine = core.myCharacters();
       const ids = mine.map((c) => c.id);
       /* Only a character's latest Turn is a line (lines.ts), so only its announcement is named. */
@@ -6875,7 +6894,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const acts = new Map<Id, Act>();
       for (const a of core.actsById(actsNamed(log, null, turns))) acts.set(a.id, a);
       for (let round = 0; round < 2; round++) for (const a of core.actsById(actsFollowed(acts))) acts.set(a.id, a);
-      /* What cut a Gimmick the page shows is read beside its Acts, wherever its own row paged to (useLog's `around`). */
+      /* What cut a Gimmick the page shows is read beside its Acts, wherever its own row paged to (glass-docs.ts's `readLogWhole`). */
       for (const a of core.actsCutting(log.cards.flatMap((c) => (c.act ? [c.act] : [])))) acts.set(a.id, a);
       const unnamed: { character: Id[]; thread: Id[]; board: Id[] } = { character: [], thread: [], board: [] };
       for (const a of acts.values()) {
@@ -6886,10 +6905,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       }
       /* log_page also names the characters the caller once held and does not now. */
       const once = [...moved].flatMap(([id, ms]) => (ms.some((m) => m.was === me()?.id) ? [id] : []));
-      const others = [...new Set([...acts.values()].map((a) => a.character).concat(unnamed.character, once).filter((c): c is Id => c !== null && !ids.includes(c)))];
+      /* A draw's drawer and a wash's washer are named too, though none of their Acts is read (a draw's strokes stay out of the page). */
+      const drawn = [...(log.draws ?? []), ...(log.wallsDrawn ?? [])].map((r) => r.character);
+      const others = [...new Set([...acts.values()].map((a) => a.character).concat(unnamed.character, once, drawn).filter((c): c is Id => c !== null && !ids.includes(c)))];
       const threads = [...new Set(turns.map((t) => acts.get(t.act)?.thread).concat(unnamed.thread).filter((t): t is Id => t !== undefined))];
       return {
-        log, acts: [...acts.values()], states: core.effectStates([...new Set(log.saves.map((s) => s.play))]), people: core.characters(others),
+        log, newestSettlement, acts: [...acts.values()], states: core.effectStates([...new Set(log.saves.map((s) => s.play))]), people: core.characters(others),
         threads: threads.flatMap((id) => core.thread(id) ?? []), boards: [...new Set(unnamed.board)].flatMap((id) => core.board(id) ?? []),
         standings: core.standingAmounts(ids), turns: announced, season: core.season(),
         /* gift_box as log_page's `gives` reads it: the caller's own unopened boxes among the boxes the page's card rows name by Act, and no one else's. */
@@ -7607,6 +7628,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         }
       }
       if (o.ledger !== undefined) settleLedger(at, o.ledger, o.sharesKept ?? true, o.wallet ?? {});
+      for (const [account, change] of Object.entries(o.crowd ?? {})) recordWallet(account, at + APPLIED_AFTER, { settlement: settlements.length, kind: 'crowd', change, overflow: 0, floored: 0, balanceAfter: seeded(account).wallet, ref: null });
       for (const [account, balance] of Object.entries(o.wallet ?? {})) setWallet(account, balance);
       for (const [character, amount] of Object.entries(o.standings ?? {})) standingOf.set(character, amount);
       lastSettled = at;

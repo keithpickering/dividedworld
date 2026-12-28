@@ -22,7 +22,7 @@
  * device's alone (`kb-settled-seen:<account>`), a key that is no longer read or written. It is set as the summary shows, so it
  * does not show again after either way out.
  */
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { ENGINE_DEFAULT_PRONOUNS, words as pronounWords } from '../../rules/pronouns.ts';
 import { useBoot } from '../boot.tsx';
 import { useKayfa } from '../context.tsx';
@@ -178,7 +178,9 @@ export function SettlementScreen({ doc }: { readonly doc: ScreenDoc<LogDoc> }) {
   const { api } = useKayfa();
   const { session, hudCharacter, characters } = usePlayer();
   const boot = useBoot();
-  const { data } = useLog(api, signedOut ? EMPTY_DOC : doc, characters, boot?.nextSettlementAt ?? null);
+  /* The summary is of the newest settlement, which a very busy day's first page stops short of: the document's `settled` holds it then. */
+  const drawn = useMemo(() => (signedOut ? EMPTY_DOC : doc.settled ? { ...doc, page: doc.settled } : doc), [signedOut, doc]);
+  const { data } = useLog(api, drawn, characters, boot?.nextSettlementAt ?? null);
   const [picked, setPicked] = useState<Id | undefined>(undefined);
   const back = useBackToBoard();
   const root = useRef<HTMLDivElement>(null);
@@ -281,7 +283,7 @@ export function SettlementOnLoad({ active }: { readonly active: boolean }) {
       const seen = boot ? boot.preferences.settlementSeen : (await api.preferences()).settlementSeen;
       if (!live) return;
       if (seen !== null && micros(seen) >= micros(last)) return done();
-      const newestEnds = boot ? boot.newestSettlement : (await api.log()).settlements[0]?.endsAt;
+      const newestEnds = boot ? boot.newestSettlement : (await api.logPage(null)).newestSettlement?.endsAt;
       if (!live) return;
       done();
       void api.seeSettlement(last).catch(() => { /* unmarked, it shows again on a later load: no harm */ });
