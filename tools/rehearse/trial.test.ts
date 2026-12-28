@@ -2,7 +2,7 @@
 // which side is which, and that a line of picks survives a phone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SETUPS, blindPairs, leaks, readPicks, sameness, score, trialRuns, writePicks, type Pick, type Run, type Shown } from './trial.ts';
+import { SETUPS, blindPairs, extraRuns, leaks, readPicks, sameness, score, trialRuns, writePicks, type Pick, type Run, type Shown } from './trial.ts';
 
 const RIVALS = ['sonnet', 'haiku-talk-old', 'haiku-talk', 'haiku-talk-sonnet'];
 const SITUATIONS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
@@ -30,7 +30,30 @@ test('every setup is equally far whenever the runs stop: by repeat, then situati
   assert.equal(runs().find((r) => r.situation === 's4' && r.repeat === 2)!.boss, 'b');
 });
 
-test('a situation shows all three repeats, the doubled one far apart and spread evenly over the rivals', () => {
+test('the 16 extra meetings give each situation a fourth of the yardstick and of one rival, each rival in two situations, with the Boss whose turn it is', () => {
+  const roster = ['a', 'b', 'c', 'd'];
+  const extra = extraRuns({ situations: SITUATIONS, roster, repeats: 3 });
+  assert.equal(extra.length, 16);
+  SITUATIONS.forEach((s, i) => {
+    const mine = extra.filter((r) => r.situation === s);
+    assert.deepEqual(mine.map((r) => [r.setup === 'opus', r.repeat, r.boss]), [[true, 3, roster[(i + 3) % 4]], [false, 3, roster[(i + 3) % 4]]]);
+  });
+  assert.deepEqual(RIVALS.map((r) => extra.filter((x) => x.setup === r).length), [2, 2, 2, 2]);
+});
+
+test('with the extra meetings no meeting is in two pairs, and each rival still meets the yardstick once in each situation, seeds 1 to 20', () => {
+  const extra = extraRuns({ situations: SITUATIONS, roster: ['a', 'b', 'c', 'd'], repeats: 3 });
+  const all = [...held(), ...extra.map((r) => ({ ...r, shown: shownFor(r) }))];
+  for (let seed = 1; seed <= 20; seed++) {
+    const { pairs } = blindPairs(all, seed);
+    assert.equal(pairs.length, 32);
+    assert.equal(new Set(pairs.flatMap((p) => [p.left.closing, p.right.closing])).size, 64, `seed ${seed}`);
+    assert.equal(new Set(read(seed, all).map((p) => `${p.rival}/${p.situation}`)).size, 32);
+    assert.ok(pairs.every((p) => all.filter((r) => r.shown === p.left || r.shown === p.right).every((r) => r.boss === p.boss)));
+  }
+});
+
+test('with three repeats alone a situation shows all three, the doubled one far apart and spread evenly over the rivals', () => {
   for (let seed = 1; seed <= 20; seed++) {
     const all = read(seed);
     const second = new Map<string, number>();

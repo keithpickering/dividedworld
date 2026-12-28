@@ -41,6 +41,16 @@ export function trialRuns(o: { setups: readonly Setup[]; situations: readonly st
   return runs;
 }
 
+/**
+ * The meetings held beside `trialRuns`', so that no meeting is shown in two pairs: a situation has four pairs, and with three repeats one yardstick meeting would be in
+ * two of them, which tells whoever recognizes it that side of both. So each situation gets one more repeat of the yardstick and of one rival to face it, the rivals taking
+ * turns.
+ */
+export function extraRuns(o: { situations: readonly string[]; roster: readonly string[]; repeats: number }): Run[] {
+  return o.situations.flatMap((situation, s) =>
+    [YARDSTICK, RIVALS[s % RIVALS.length]!].map((key) => ({ setup: key, situation, repeat: o.repeats, boss: o.roster[(s + o.repeats) % o.roster.length]! })));
+}
+
 export interface Shown {
   readonly moves: readonly string[];
   readonly closing: string | null;
@@ -91,8 +101,8 @@ function repeatsFor(has: readonly (readonly number[])[], want: readonly number[]
 
 /**
  * The pairs of the judging page, and which side is which. Whoever picks must not be able to work the sides out, so: each rival has the yardstick on its left in half
- * its pairs; a situation's four pairs show three different meetings, and the one shown twice is in the first and the last of the page's four rounds, as the second
- * showing of each rival equally often; and an id says nothing and belongs to these words alone, so picks from another page match nothing.
+ * its pairs; a situation's four pairs show four different meetings of the yardstick (`extraRuns`); where only three were held, the one shown twice is in the first and the
+ * last of the page's four rounds; and an id says nothing and belongs to these words alone, so picks from another page match nothing.
  */
 export function blindPairs(held: readonly Held[], seed: number): { readonly pairs: readonly Pair[]; readonly key: PairKey } {
   const rng = seededRng(`trial-pairs ${seed}`);
