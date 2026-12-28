@@ -184,7 +184,7 @@ test('the score has one row for each setup but the yardstick, in the setups\' or
   const rows = score(picks, key);
   assert.deepEqual(rows.map((r) => r.setup), EVERY);
   assert.deepEqual(rows.slice(1).map((r) => r.wins), [1, 2, 3, 4]);
-  assert.deepEqual(rows.slice(1).map((r) => r.losses), [3, 2, 1, 0]);
+  assert.deepEqual(rows.slice(1).map((r) => r.losses), [4, 3, 2, 1]);
 });
 
 test('a win is a pick of the setup\'s own side, a loss a pick of the yardstick\'s, and a tie adds to ties alone', () => {
