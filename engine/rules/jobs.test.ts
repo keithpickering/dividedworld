@@ -1,7 +1,9 @@
 // jobHealth: when a job reads stopped. The bound is the job's own schedule and grace (design section 2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { JOBS, jobHealth, stoppedJobs, type JobRow } from './jobs.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import { JOBS, LOG_CHECK_NIGHTS, jobHealth, stoppedJobs, type JobRow } from './jobs.ts';
 
 const at = (d: string) => new Date(`${d}Z`);
 const EVERY = '* * * * *';
@@ -20,6 +22,13 @@ test('JOBS lists the fourteen jobs in name order, each frozen, with the function
   assert.ok(Object.isFrozen(JOBS) && JOBS.every((j) => Object.isFrozen(j)));
   assert.deepEqual(JOBS.filter((j) => j.fn === null).map((j) => j.name), ['kayfabb-log-check', 'kayfabb-requests', 'kayfabb-search-rebuild', 'kayfabb-system-tick', 'kayfabb-trade-expiry', 'kayfabb-view-counts']);
   assert.ok(JOBS.filter((j) => j.fn !== null).every((j) => `kayfabb-${j.fn}` === j.name));
+});
+
+test("the nights the page says a full log check should take are the server's (landed_pass_nights, as the newest migration to make it has it)", () => {
+  const dir = path.join(import.meta.dirname, '../../supabase/migrations');
+  const made = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort().flatMap((f) => [...fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/create (?:or replace )?function (?:public\.)?landed_pass_nights\(\)[^;]*?\$\$\s*select (\d+)/gu)].map((m) => Number(m[1])));
+  assert.ok(made.length > 0, 'no migration makes landed_pass_nights');
+  assert.equal(LOG_CHECK_NIGHTS, made.at(-1));
 });
 
 test('a conceal run at 14:02 is running at 14:12:59 and stopped at 14:13 (every minute, grace 10)', () => {

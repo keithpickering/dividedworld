@@ -6,7 +6,7 @@
  *   Job       its name and, under it, what it does in plain words.
  *   Schedule  in words ("every minute", "hourly at :41", "daily at 08:17") for the shapes the instance uses, the expression itself for any other.
  *   State     "Running · 2:31 PM" with its last good run, or "Stopped since 2:02 PM (missed 3 runs)": the count is a floor, "99 or more" at it.
- *             The log check adds a line under it: when it last mended something and how many entries, or that it has found nothing; and one more while it is behind.
+ *             The log check adds a line under it: when it last repaired something and how many lines, or that it has found nothing; and one more while it is behind.
  *
  * A stopped job adds a row under it: the diagnosis (pg_cron's last run of it by status and time, a request sent or not for a function job, whether the two
  * Vault entries a function job reads exist by name and never value, whether the job is in cron.job and active) and one sentence of where to look next.
@@ -16,7 +16,7 @@
  * asked for. A read that fails is said, never read as a job that stopped.
  */
 import { useEffect, useState } from 'react';
-import { JOBS, jobHealth, type JobHealth, type JobSpec } from '../../rules/jobs.ts';
+import { JOBS, LOG_CHECK_NIGHTS, jobHealth, type JobHealth, type JobSpec } from '../../rules/jobs.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { useKayfa } from '../context.tsx';
@@ -54,21 +54,22 @@ function stateWords(h: JobHealth, at: (iso: string) => string): string {
   return `Stopped since ${at(h.since)}${h.missedRuns > 0 ? ` (${missedWords(h.missedRuns)})` : ''}`;
 }
 
-const entries = (n: number): string => `${n} ${n === 1 ? 'entry' : 'entries'}`;
+const lines = (n: number): string => `${n} ${n === 1 ? 'line' : 'lines'}`;
 
-/** What the log check last found and mended, in words; nothing before its first good run. */
+/** What the log check last found and repaired, in words; nothing before its first good run. */
 function findWords(job: AdminJob | undefined, at: (iso: string) => string): string | null {
   const f = job?.lastFind ?? null;
-  if (f === null) return typeof job?.lastOkAt === 'string' ? 'Nothing to mend so far' : null;
-  if (f.mended < f.found) return `Found ${entries(f.found)} and mended ${f.mended} · ${at(f.at)}. Later runs check the rest again.`;
-  return `Last mended ${entries(f.mended)} · ${at(f.at)}`;
+  if (f === null) return typeof job?.lastOkAt === 'string' ? 'Nothing to repair so far' : null;
+  if (f.mended < f.found) return `Found ${lines(f.found)} and repaired ${f.mended} · ${at(f.at)}. Later runs check the rest again.`;
+  return `Last repaired ${lines(f.mended)} · ${at(f.at)}`;
 }
 
 /** That the log check's full pass is taking, or took, more nights than it is meant to; nothing while it keeps up. */
 function behindWords(job: AdminJob | undefined): string | null {
   const b = job?.behind ?? null;
   if (b === null) return null;
-  return b.now ? `Behind: this full check has taken ${b.nights} nights so far` : `Behind: the last full check took ${b.nights} nights`;
+  const took = b.now ? `this full check has taken ${b.nights} nights so far` : `the last full check took ${b.nights} nights`;
+  return `Behind: ${took}. It should take ${LOG_CHECK_NIGHTS} at most.`;
 }
 
 /** The diagnosis line of a stopped job, and the one sentence of where to look next. */

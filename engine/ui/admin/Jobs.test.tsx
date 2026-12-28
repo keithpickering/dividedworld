@@ -70,30 +70,30 @@ describe('the jobs page', () => {
     const fake = healthy();
     const { unmount } = open(fake);
     const row = await rowOf('log-check');
-    expect(row).toHaveTextContent("Checks the list kept for players' logs, and mends any entry that is missing or wrong");
+    expect(row).toHaveTextContent("Repairs missing or wrong lines in players' logs");
     expect(row).toHaveTextContent('daily at 09:13');
-    expect(row).toHaveTextContent('Nothing to mend so far');
-    expect(screen.getAllByText(/mend so far/u)).toHaveLength(1);
+    expect(row).toHaveTextContent('Nothing to repair so far');
+    expect(screen.getAllByText(/repair so far/u)).toHaveLength(1);
     unmount();
 
     fake.seed.jobFind('kayfabb-log-check', { found: 3, mended: 3, at: fake.clock.now() - 20 * MINUTE });
     const second = open(fake);
-    expect(await rowOf('log-check')).toHaveTextContent(`Last mended 3 entries · ${timeAgo(fake, 20)}`);
-    expect(screen.getAllByText(/Last mended/u)).toHaveLength(1);
+    expect(await rowOf('log-check')).toHaveTextContent(`Last repaired 3 lines · ${timeAgo(fake, 20)}`);
+    expect(screen.getAllByText(/Last repaired/u)).toHaveLength(1);
     second.unmount();
 
     fake.seed.jobFind('kayfabb-log-check', { found: 1, mended: 1, at: fake.clock.now() - 20 * MINUTE });
     const third = open(fake);
-    expect(await rowOf('log-check')).toHaveTextContent(`Last mended 1 entry · ${timeAgo(fake, 20)}`);
+    expect(await rowOf('log-check')).toHaveTextContent(`Last repaired 1 line · ${timeAgo(fake, 20)}`);
     third.unmount();
 
     fake.seed.jobFind('kayfabb-log-check', { found: 5, mended: 2, at: fake.clock.now() - 20 * MINUTE });
     open(fake);
-    expect(await rowOf('log-check')).toHaveTextContent(`Found 5 entries and mended 2 · ${timeAgo(fake, 20)}. Later runs check the rest again.`);
+    expect(await rowOf('log-check')).toHaveTextContent(`Found 5 lines and repaired 2 · ${timeAgo(fake, 20)}. Later runs check the rest again.`);
     fake.seed.jobFind('kayfabb-log-check', { found: 1, mended: 0, at: fake.clock.now() - 20 * MINUTE });
     cleanup();
     open(fake);
-    expect(await rowOf('log-check')).toHaveTextContent(`Found 1 entry and mended 0 · ${timeAgo(fake, 20)}. Later runs check the rest again.`);
+    expect(await rowOf('log-check')).toHaveTextContent(`Found 1 line and repaired 0 · ${timeAgo(fake, 20)}. Later runs check the rest again.`);
   });
 
   test('a log check whose full pass takes too many nights says so, while it goes on and after', async () => {
@@ -103,12 +103,12 @@ describe('the jobs page', () => {
     unmount();
     fake.seed.jobBehind('kayfabb-log-check', { nights: 41, now: false });
     const second = open(fake);
-    expect(await rowOf('log-check')).toHaveTextContent('Behind: the last full check took 41 nights');
-    expect(await rowOf('log-check')).toHaveTextContent('Nothing to mend so far');
+    expect(await rowOf('log-check')).toHaveTextContent('Behind: the last full check took 41 nights. It should take 30 at most.');
+    expect(await rowOf('log-check')).toHaveTextContent('Nothing to repair so far');
     second.unmount();
     fake.seed.jobBehind('kayfabb-log-check', { nights: 35, now: true });
     const third = open(fake);
-    expect(await rowOf('log-check')).toHaveTextContent('Behind: this full check has taken 35 nights so far');
+    expect(await rowOf('log-check')).toHaveTextContent('Behind: this full check has taken 35 nights so far. It should take 30 at most.');
     third.unmount();
     fake.seed.jobBehind('kayfabb-log-check', null);
     open(fake);
@@ -119,14 +119,14 @@ describe('the jobs page', () => {
     const fake = healthy();
     fake.seed.job('kayfabb-log-check', { lastOkAt: null });
     const { unmount } = open(fake);
-    expect(await rowOf('log-check')).not.toHaveTextContent(/mend so far/u);
+    expect(await rowOf('log-check')).not.toHaveTextContent(/repair so far/u);
     unmount();
     fake.seed.job('kayfabb-log-check', { lastOkAt: isoAgo(fake, 3 * 24 * 60) });
     fake.seed.jobFind('kayfabb-log-check', { found: 3, mended: 3, at: fake.clock.now() - 4 * 24 * 60 * MINUTE });
     open(fake);
     const row = await rowOf('log-check');
     expect(row).toHaveTextContent('Stopped since');
-    expect(row).toHaveTextContent('Last mended 3 entries');
+    expect(row).toHaveTextContent('Last repaired 3 lines');
   });
 
   test('stopped jobs come first, then the rest by name', async () => {
