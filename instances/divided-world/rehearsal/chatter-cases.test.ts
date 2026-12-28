@@ -1,10 +1,11 @@
 // The six chatter cases of the check (docs/plans/2026-12-28-staff-meeting-plan.md, Task 2): a Boss, two Mods and three members, on the saved meetings' own threads.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatterCases } from './chatter-cases.ts';
-import { situations } from './situations.ts';
+import { chatterCases, type ChatterCase } from './chatter-cases.ts';
+import { boardFacts, situations } from './situations.ts';
 import { instance } from '../index.ts';
-import { chatterPrompt } from '../../../engine/system/chatter.ts';
+import { chatterPrompt, POOL_PREMISE, TURN_PREMISE } from '../../../engine/system/chatter.ts';
+import type { Situation } from '../../../engine/rehearsal/situation.ts';
 
 const excerptsOf = (key: string) => (situations.find((s) => s.key === key)!.digest['excerpts'] as { list: { act: string; thread: string; character: string; text: string; cut: boolean }[] }).list;
 
@@ -33,17 +34,79 @@ test('each case shows its thread\'s own words and the persona it is given, and m
       assert.equal(p.body, saved.cut ? `${saved.text}…` : saved.text, c.key);
     }
     assert.ok(message.includes(posts.at(-1)!.name), `${c.key}: who wrote`);
-    assert.equal(c.input.read!.answered.length, c.answers === undefined ? 0 : 1, `${c.key}: what it answers`);
+    // A pick that answers nobody is a chain pick, which in the game quotes its thread's newest post and reads it first (engine/system/pool.ts).
+    assert.equal(c.input.read!.answered.length, 1, `${c.key}: the post it writes on`);
+    if (c.answers === undefined) assert.deepEqual([c.input.trigger, c.input.read!.answered[0]], ['chain', posts.at(-1)!.act], c.key);
     assert.equal(c.duty, c.answers === undefined ? 'chatter' : 'conversation', c.key);
     assert.deepEqual(c.input.memory, situations.find((s) => s.key === c.situation)!.memory[c.staff] ?? null, `${c.key}: its memory`);
   }
 });
 
-test('no case answers a staff character', () => {
+test('no case that answers a player or a bit answers a staff character', () => {
   const cases = chatterCases(instance);
   assert.equal(cases.length, 6);
-  for (const c of cases) {
+  for (const c of cases.filter((x) => x.answers !== undefined)) {
     const staff = new Set(situations.find((s) => s.key === c.situation)!.characters.filter((x) => x.staff).map((x) => x.id));
     for (const act of c.input.read!.answered) assert.ok(!staff.has(excerptsOf(c.situation).find((e) => e.act === act)!.character), c.key);
   }
+});
+
+/** The saved meetings with everything a case could read planted in them: an earlier diary day and a last one, a card in the diary, a loose end, a long name. */
+const LONG = 'Ann of the very long and over-the-top title that goes on past sixty characters';
+function planted() {
+  const copies = structuredClone(situations) as Situation[];
+  for (const s of copies) {
+    const annie = s.characters.find((c) => !c.staff)!;
+    (annie as { name: string }).name = LONG;
+    for (const staff of Object.keys(s.offices)) {
+      const day = (on: number, words: string, act: unknown) => ({ slot: new Date(Date.parse(s.slot) - on * 86_400_000).toISOString(), stance: 'shrug', about: null, reason: `${words} reason`, feeling: null, items: [{ line: words, act }] });
+      const card = { act: BEHIND, kind: 'card', title: null, play: { card: 'planted-card', config: {}, state: null, by: 'someone', at: s.since } };
+      (s.days as Record<string, unknown>)[staff] = { day: [day(3, `${staff} older day`, null), day(2, `${staff} newest day`, card)], looseEnds: [{ act: BEHIND, line: `${staff} owes a ladder`, raisedAt: new Date(Date.parse(s.slot) - 2 * 86_400_000).toISOString(), carried: 1, newest: null, lastDay: false }] };
+      (s.memory as Record<string, unknown>)[staff] = { hobby: { name: `${staff} collects corks`, since: '2026-11-01', from: 'Ann' }, opinions: [{ character: annie.id, score: 2, note: 'the hat' }], grudges: [], realWorld: [], marks: [] };
+    }
+  }
+  const careers = Object.fromEntries(instance.system.roster.map((p) => [p.key, { led: [{ how: 'rotation', since: '2026-11-01T00:00:00.000Z', until: null, season: 7 }], offices: [] }]));
+  return { situations: copies, boardFacts: { ...boardFacts, careers } };
+}
+const BEHIND = '55555555-5555-4555-8555-555555555555';
+const tuned = {
+  ...instance,
+  settings: { ...instance.settings, postMaxLength: 321, titleMaxLength: 9, recap: { ...instance.settings.recap, diaryDays: 1 } },
+  cards: [...instance.cards, { ...instance.cards[0]!, key: 'planted-card', name: 'The Planted Card', seen: () => 'the planted card did its trick' }],
+  system: { ...instance.system, roster: instance.system.roster.map((p) => ({ ...p, length: { usual: `as long as ${p.key} likes`, most: 5000 } })) },
+};
+const told = (c: ChatterCase) => { const p = chatterPrompt(c.input); return `${p.system}\n${p.message}`; };
+
+test('what a saved meeting holds of a persona reaches its prompt: its memory, career, last diary days, loose ends, the card in them and the limits', () => {
+  const from = planted();
+  const cases = chatterCases(tuned, from);
+  assert.equal(cases.length, 6);
+  for (const c of cases) {
+    const prompt = told(c);
+    const s = from.situations.find((x) => x.key === c.situation)!;
+    for (const [what, words] of [
+      ['the memory', `${c.staff} collects corks`], ['a name, cut as the game cuts it, with its pronouns', `${LONG.slice(0, 60)} (`], ['the career', 'Season 7'], ['the diary', `${c.staff} newest day`],
+      ['the card in the diary', 'the planted card did its trick'], ['the loose end', `${c.staff} owes a ladder Raised 2 days ago`], ['the usual length', `as long as ${c.staff} likes`],
+      ['the longest post', 'never more than 321 characters'], ['the premise', c.answers === undefined ? POOL_PREMISE : TURN_PREMISE], ['the first post\'s number', '[post #1]'],
+      ['no card on offer', 'No card is on offer today'], ['the title, cut to the board\'s limit', `Thread: "${(s.digest['threads'] as { list: { thread: string; title: string }[] }).list.find((t) => t.thread === excerptsOf(c.situation).find((e) => e.act === c.input.read!.posts[0]!.act)!.thread)!.title.slice(0, 8)}`],
+    ] as const) assert.ok(prompt.includes(words), `${c.key}: ${what}`);
+    for (const [what, words] of [['a name past sixty characters', LONG], ['a diary day past the limit', `${c.staff} older day`], ['notes, which are not saved', 'Your notes since']] as const) assert.ok(!prompt.includes(words), `${c.key}: ${what}`);
+  }
+});
+
+test('a persona with no saved diary or memory is told of none', () => {
+  const from = planted();
+  const cases = chatterCases(instance, { ...from, situations: from.situations.map((s) => ({ ...s, days: {}, memory: {} })) });
+  assert.equal(cases.length, 6);
+  for (const c of cases) for (const heading of ['Your diary.', 'What you have left hanging', 'What you remember']) assert.ok(!told(c).includes(heading), `${c.key}: ${heading}`);
+});
+
+test('a post by the persona\'s own character is marked as its own, and no other is', () => {
+  const from = planted();
+  const merge = from.situations.find((s) => s.key === 'belt-and-merge')!;
+  const own = merge.characters.find((c) => c.staff && c.name === instance.system.roster.find((p) => p.key === 'ontopic')!.name)!;
+  const saved = (merge.digest['excerpts'] as { list: { act: string; character: string }[] }).list;
+  saved.find((e) => e.act.startsWith('0e55093c'))!.character = own.id;
+  const posts = chatterCases(instance, from).find((c) => c.key === 'boss-merge-motion')!.input.read!.posts;
+  assert.deepEqual(posts.map((p) => p.marks.you), [false, true]);
 });

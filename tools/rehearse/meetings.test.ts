@@ -2,7 +2,11 @@
 // fakes; nothing here makes a call.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkBosses, checkPage, parseArgs, runCheck } from './meetings.ts';
+import { checkBosses, checkPage, exitCode, main, parseArgs, runCheck, type CheckResult } from './meetings.ts';
+import { situations } from '../../instances/divided-world/rehearsal/situations.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { instance } from '../../instances/divided-world/index.ts';
 import type { ChatRequest, Models } from '../../engine/system/model.ts';
 import type { Situation } from '../../engine/rehearsal/situation.ts';
@@ -98,4 +102,91 @@ test('a machine move names what the slot sells, and the threads and boards a mov
   assert.ok(page.includes(`Details: slot: ${fab}`), 'a card slot');
   assert.ok(page.includes('slot: booster pack'), 'a pack slot');
   assert.ok(page.includes('The Boss moved &quot;Warp pipes&quot; from Sheds to Docks.'), 'a moved thread');
+});
+
+test('only the real meetings are held, however many others the list has', async () => {
+  const written = { ...situations[0]!, key: 'written-one', source: 'written' as const };
+  const result = await runCheck({ instance, models: fake().models, capReached: never, situations: [written, ...situations, { ...written, key: 'written-two' }] });
+  assert.deepEqual(result.meetings.map((m) => m.situation.key), situations.map((s) => s.key));
+});
+
+test('each meeting is chaired by the Boss it is shown under', async () => {
+  const result = await runCheck({ instance, models: fake().models, capReached: never });
+  for (const m of result.meetings) for (const side of [m.old, m.new]) assert.equal(side.held && side.value?.payload?.['boss'], m.boss, m.situation.key);
+});
+
+test('a cap reached in the middle of a meeting stops its next call, and the meeting is not held', async () => {
+  const m = fake();
+  const result = await runCheck({ instance, models: m.models, capReached: () => m.calls.length >= 2 });
+  assert.equal(m.calls.length, 2);
+  assert.deepEqual(result.meetings[0]!.old, { held: false });
+});
+
+test('a meeting that fails whole says it failed', async () => {
+  const m = fake({ fail: (r) => (r.duty === 'meeting' ? 'the line is down' : undefined) });
+  const result = await runCheck({ instance, models: m.models, capReached: never });
+  const side = result.meetings[0]!.new;
+  assert.ok(side.held && side.error !== null, JSON.stringify(side));
+  assert.ok(checkPage(result, instance).includes('Failed: '), 'on the page');
+});
+
+test('a part of a meeting that fails is shown, though the meeting goes on', async () => {
+  const m = fake({ fail: (r) => (r.duty === 'meeting' && r.messages.length === 5 ? 'staff part refused' : undefined) });
+  const page = checkPage(await runCheck({ instance, models: m.models, capReached: never }), instance);
+  assert.match(page, /<h4>Parts that failed<\/h4><ul><li class="bad">staff: [^<]*staff part refused/);
+});
+
+test('a move\'s post is shown, and a bundle\'s parts are said in words like any move', () => {
+  const situation = { ...situations[0]!, digest: { boards: { list: [{ id: BOARD, name: 'Sheds' }] } } };
+  const move = { kind: 'createBoard', params: { name: 'Docks', premise: 'Boats.' }, line: 'Behold the docks.' };
+  const held = { situation: 'x', boss: 'ontopic', status: 'ok', error: null, payload: { moves: [move], bundles: [{ name: 'Harbor', beat: null, parts: [{ kind: 'createBoard', params: { name: 'Piers', premise: 'Planks.' } }] }] } };
+  const side = { held: true as const, value: held, error: null };
+  const page = checkPage({ meetings: [{ situation, facts: { machine: [], conferred: [], pitchBoards: [], careers: {} }, boss: 'ontopic', old: side, new: side }], posts: [] }, instance);
+  assert.ok(page.includes('Posts: Behold the docks.'), 'the post');
+  assert.ok(page.includes('Harbor') && page.includes('The Boss made a board named &quot;Piers&quot;. Its subject is: Planks.'), 'the part, in words');
+  assert.ok(!page.includes('kind: createBoard'), 'not as raw fields');
+});
+
+test('a model id the settings do not name is left off the page too', async () => {
+  const id = ['claude', 'zeta', '9'].join('-');
+  const m = fake({ fail: (r) => (r.duty === 'meeting' ? undefined : `${id} is busy`) });
+  const page = checkPage(await runCheck({ instance, models: m.models, capReached: never }), instance);
+  assert.ok(page.includes('a model is busy') && !page.includes(id));
+});
+
+test('the page says what neither side is shown', () => {
+  const page = checkPage({ meetings: [], posts: [] }, instance);
+  for (const said of ['public record', 'talking points', 'cards', 'notes', 'ruling', 'saved career', 'reactions to its posts', 'today&#39;s engine']) assert.ok(page.includes(said), said);
+});
+
+const ran = (...sides: CheckResult['posts'][number]['old'][]): CheckResult => ({ meetings: [], posts: sides.map((side, i) => ({ key: `${i}`, staff: 'ontopic', about: 'x', old: side, new: side })) });
+const WELL = { held: true as const, value: { words: 'w', trims: [] }, error: null };
+
+test('the command fails when anything failed or was not held', () => {
+  assert.equal(exitCode(ran(WELL)), 0);
+  assert.equal(exitCode(ran(WELL, { held: true, value: null, error: 'no' })), 1);
+  assert.equal(exitCode(ran(WELL, { held: false })), 1);
+});
+
+test('a paid mode with no key stops before anything is asked; a free one needs none', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'meetings-'));
+  try {
+    const run = async (argv: string[], env: Record<string, string>) => {
+      let asked = 0;
+      const said: string[] = [];
+      const code = await main(argv, { env, out: dir, log: (line) => said.push(line), run: async () => { asked++; return ran({ held: false }); } });
+      return { code, asked, said: said.join('\n') };
+    };
+    for (const argv of [['check'], ['check', '--fresh']]) {
+      const no = await run(argv, {});
+      assert.deepEqual([no.code, no.asked], [2, 0], argv.join(' '));
+      assert.match(no.said, /ANTHROPIC_API_KEY/);
+    }
+    for (const [argv, env] of [[['check', '--stub'], {}], [['check', '--offline'], {}], [['check'], { ANTHROPIC_API_KEY: 'placeholder' }]] as const) {
+      assert.deepEqual((await run([...argv], env)).asked, 1, argv.join(' '));
+    }
+    assert.equal((await run(['check', '--stub'], {})).code, 1, 'something not held');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

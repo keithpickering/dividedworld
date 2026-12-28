@@ -4,12 +4,12 @@
  * handed in, so the same six can be asked with the old prompts and the new.
  *
  * A thread is the posts the meeting saved, in the order each case names them. What was not saved is not made up: a post the database had cut to its excerpt length ends in
- * an ellipsis, and no card, reaction, talking point or public record is shown. When each post was made is not saved: every post carries the last meeting's slot (`since`), an
+ * an ellipsis, and no card, reaction, note, talking point or public record is shown. When each post was made is not saved: every post carries the last meeting's slot (`since`), an
  * invented time, which the prompt does not show for a post (it reads a time only to age a card, and none is shown here), so nothing in the prompt is computed from it. No ruling is offered to a Boss or a Mod that answers. Nothing here reads an owner, a class or a reactor.
  */
 import type { Instance } from '../../../engine/rules/types.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName } from '../../../engine/rules/pronouns.ts';
-import { careerAt } from '../../../engine/rehearsal/situation.ts';
+import { careerAt, type BoardFacts, type Situation } from '../../../engine/rehearsal/situation.ts';
 import type { Career } from '../../../engine/system/career.ts';
 import { POOL_PREMISE, TURN_PREMISE, type ChatterInput } from '../../../engine/system/chatter.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
@@ -76,15 +76,17 @@ const SPECS: readonly Spec[] = [
 ];
 
 interface Excerpt { readonly act: string; readonly thread: string; readonly character: string; readonly text: string; readonly cut?: boolean }
+/** What the game's rows say of a saved post that the saved meeting does not: it answers and quotes nothing, and carries no poll, play or reaction. */
+const UNSAVED = { replyTo: null, quotes: [], poll: null, plays: [], reactions: {}, rewoundTo: null } satisfies Partial<ReadCandidate>;
+
 interface Days { readonly day?: readonly DiaryDay[]; readonly looseEnds?: readonly LooseEndFacts[] }
 
-export function chatterCases(instance: Instance): ChatterCase[] {
+export function chatterCases(instance: Instance, from: { readonly situations: readonly Situation[]; readonly boardFacts: BoardFacts } = { situations, boardFacts }): ChatterCase[] {
   const { settings, system } = instance;
   const instanceSet = pronounsOr(settings.pronouns, ENGINE_DEFAULT_PRONOUNS);
-  const cardNames = new Map(instance.cards.map((c) => [c.key, c.name]));
-  const emoji = new Map(instance.reactions.map((r) => [r.key, r.emoji]));
+  const cards = new Map(instance.cards.map((c) => [c.key, c]));
   return SPECS.map((spec) => {
-    const s = situations.find((x) => x.key === spec.situation)!;
+    const s = from.situations.find((x) => x.key === spec.situation)!;
     const persona = system.roster.find((p) => p.key === spec.staff)!;
     const now = Date.parse(s.slot);
     const saved = (s.digest['excerpts'] as { list: readonly Excerpt[] }).list;
@@ -95,12 +97,13 @@ export function chatterCases(instance: Instance): ChatterCase[] {
       const who = characters.get(e.character)!;
       return {
         act, seq: i + 1, at: s.since, author: e.character, name: who.name, pronouns: who.pronouns, body: e.cut ? `${e.text}…` : e.text,
-        replyTo: null, quotes: [], poll: null, plays: [], reactions: {}, rewoundTo: null,
+        ...UNSAVED,
       };
     });
     // The persona's own character, so that its earlier posts read as its own.
     const self = s.characters.find((c) => c.staff && c.name === persona.name)?.id ?? null;
-    const read = readThread(posts, { self, must: spec.answering ? [spec.answering.act] : [] }, { readMost: settings.pool.readMost, now, seen: () => null, origin: null });
+    // The post it writes on is read first: the one it answers, or for a chain pick the newest, which the game quotes (engine/system/pool.ts).
+    const read = readThread(posts, { self, must: [spec.answering?.act ?? spec.posts.at(-1)!] }, { readMost: settings.pool.readMost, now, seen: () => null, origin: null });
     const thread = saved.find((x) => x.act === spec.posts[0])!.thread;
     const title = (s.digest['threads'] as { list: readonly { thread: string; title: string }[] }).list.find((t) => t.thread === thread)?.title ?? null;
     const days = (s.days[spec.staff] ?? {}) as Days;
@@ -108,13 +111,14 @@ export function chatterCases(instance: Instance): ChatterCase[] {
       premise: spec.answering ? TURN_PREMISE : POOL_PREMISE,
       persona, callerKey: persona.key, office: spec.office, offices: system.offices,
       pronouns: pronounsOr(persona.pronouns, instanceSet),
-      career: careerAt(boardFacts.careers[spec.staff] as Career | undefined, now),
+      career: careerAt(from.boardFacts.careers[spec.staff] as Career | undefined, now),
       memory: (s.memory[spec.staff] ?? null) as Memory | null,
       notes: [],
       diary: (days.day ?? []).slice(-settings.recap.diaryDays),
       looseEnds: days.looseEnds ?? [],
       takesACard: persona.takesACard,
-      see: { now, seen: () => null, cardName: (key) => cardNames.get(key), reactionName: (kind) => emoji.get(kind) ?? kind, cutAt: settings.digestExcerptChars },
+      // `see` and `limits` restate `seeOf` (supabase/functions/_shared/diary-reads.ts) and `limitsOf` (chatter/core.ts): an instance file imports no edge function.
+      see: { now, seen: (card, p) => (card === null ? null : cards.get(card)?.seen?.(p) ?? null), cardName: (key) => cards.get(key)?.name, cutAt: settings.digestExcerptChars },
       title, read, record: null, points: null, now,
       trigger: spec.trigger,
       offeredCards: [], startThread: false,

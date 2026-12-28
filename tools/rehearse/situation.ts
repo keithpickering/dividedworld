@@ -13,8 +13,8 @@
  *   - `instance_settings`: the instance's own numbers, not what an admin has tuned on the deployed board.
  *   - `order_unspent`: not saved. A Mod is taken to have spent none of its last allowance.
  *
- *   - `trophy_award_facts`: who has a given trophy. The files name a holder only in `trophies[].holder` (a belt's, today), so a trophy is answered as already given only to
- *     that character; the bare keys in `given` name nobody and bar nobody.
+ *   - `trophy_award_facts`: who has a given trophy. The database names holders for belts only, and the bare keys in a saved `given` name nobody, so no trophy is answered as
+ *     already given: a repeat award of a trophy that is no belt is not caught.
  *   - `digest_boss_reactions` with a swapped Boss: the saved ones are on the saved Boss's posts, and the new one's are not saved, so none are answered.
  *
  * **A swapped Boss keeps the careers as saved**: nothing adds the chair to the new Boss's or takes it from the old one's, so each reads of its own past as it did. **A Mod's
@@ -153,14 +153,9 @@ export function standIn(o: { situation: Situation; facts: BoardFacts; instance: 
     character_groups: () => [],
     boss_trophies: () => [...(s.trophies as readonly { key: string }[])].sort((a, b) => a.key.localeCompare(b.key, 'en')),
     public_characters: (a) => ids(a['ids']).filter((id) => characters.has(id)).sort(),
-    // The real `given` is the pairs that already hold a trophy the Boss gives that is no belt.
     trophy_award_facts: (a) => {
-      const named = (a['awards'] as readonly { trophy: string; character: string }[]).map((x) => ({ trophy: x.trophy.toLowerCase(), character: x.character.toLowerCase() }));
-      const holders = new Set((s.trophies as readonly { key: string; belt: boolean; holder: { id: string } | null }[]).flatMap((t) => (!t.belt && t.holder ? [`${t.key}:${t.holder.id}`.toLowerCase()] : [])));
-      return {
-        barred: named.filter((x) => characters.get(x.character)?.staff !== false).map((x) => x.character),
-        given: named.map((x) => `${x.trophy}:${x.character}`).filter((pair) => holders.has(pair)),
-      };
+      const named = (a['awards'] as readonly { character: string }[]).map((x) => x.character.toLowerCase());
+      return { barred: named.filter((id) => characters.get(id)?.staff !== false), given: [] };
     },
     apply_meeting: (a) => {
       applied = structuredClone(a['payload'] as Record<string, any>);

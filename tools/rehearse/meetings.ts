@@ -24,7 +24,9 @@ import { playMeeting, type HeldMeeting } from './situation.ts';
 
 export const USAGE = `Usage: npm run meetings -- check [--stub | --offline | --fresh]
   check  Four saved meetings, one with each Boss, and six chatter posts, with the old prompts and the new.
-  The default mode records: it replays what the cassette holds and makes live calls, paid and capped, for the rest.`;
+  The default mode records: it replays what the cassette holds and makes live calls, paid and capped, for the rest.
+  record and fresh need ANTHROPIC_API_KEY in the environment; where a network proxy holds the key, set it to "placeholder".
+  It exits 1 when anything failed or was not held.`;
 
 const CAP_DOLLARS = 5;
 const NOT_HELD = 'Not held: the cost cap was reached before this was asked.';
@@ -79,7 +81,15 @@ async function writePost(c: ChatterCase, instance: Instance, models: Models): Pr
   return { words: repaired.answer.words, trims: repaired.trims };
 }
 
-export async function runCheck(o: { readonly instance: Instance; readonly models: Models; readonly capReached: () => boolean }): Promise<CheckResult> {
+export interface CheckInput {
+  readonly instance: Instance;
+  readonly models: Models;
+  readonly capReached: () => boolean;
+  /** The saved meetings; only the real ones are held. */
+  readonly situations?: readonly Situation[];
+}
+
+export async function runCheck(o: CheckInput): Promise<CheckResult> {
   let stopped = false;
   const stop = (): void => { if (o.capReached()) { stopped = true; throw new CapReached(NOT_HELD); } };
   // A meeting may ask more than once, so the cap is looked at before every call, not only before every item.
@@ -99,10 +109,11 @@ export async function runCheck(o: { readonly instance: Instance; readonly models
   }
 
   const old = withOldPrompts(o.instance);
-  const chairs = checkBosses(situations.map((s) => ({ key: s.key, boss: Object.keys(s.offices).find((k) => s.offices[k] === 'boss')! })), o.instance.system.roster.map((p) => p.key));
+  const real = (o.situations ?? situations).filter((s) => s.source === 'real');
+  const chairs = checkBosses(real, o.instance.system.roster.map((p) => p.key));
   const meetings: MeetingItem[] = [];
   for (const { situation: key, boss } of chairs) {
-    const situation = situations.find((s) => s.key === key)!;
+    const situation = real.find((s) => s.key === key)!;
     const hold = (instance: Instance) => side(() => playMeeting({ situation, facts: boardFacts, instance, models, boss }), (held) => (held.status === 'ok' ? null : held.error));
     meetings.push({ situation, facts: boardFacts, boss, old: await hold(old), new: await hold(o.instance) });
   }
@@ -149,6 +160,7 @@ interface Move { readonly kind: string; readonly params: Readonly<Record<string,
 interface Payload {
   readonly moves?: readonly Move[];
   readonly minutes?: string | null;
+  readonly bundles?: readonly { readonly name: string; readonly beat: string | null; readonly parts: readonly Move[] }[];
   readonly record?: { readonly trims?: readonly { path: string; predicate: string }[]; readonly notes?: readonly string[]; readonly parts?: readonly { part: string; outcome: string; error?: string }[] };
   readonly [key: string]: unknown;
 }
@@ -176,7 +188,7 @@ const list = (items: readonly string[]): string => (items.length === 0 ? '' : `<
 const section = (title: string, body: string): string => (body === '' ? '' : `<h4>${esc(title)}</h4>${body}`);
 /** The parts of a payload shown as they stand, under a heading each. */
 const AS_GIVEN: readonly (readonly [string, string])[] = [
-  ['bundles', 'Bundles'], ['orders', 'Orders to the Mods'], ['patrols', 'Patrols'], ['points', 'Talking points'], ['requests', 'Rulings on requests'],
+  ['orders', 'Orders to the Mods'], ['patrols', 'Patrols'], ['points', 'Talking points'], ['requests', 'Rulings on requests'],
   ['inherited', 'Inherited moves'], ['successor', 'Successor'], ['pitch', 'Pitch'],
 ];
 
@@ -193,17 +205,20 @@ function meetingHtml(held: HeldMeeting, instance: Instance, n: Named): string {
     ];
     return lines.join('<br>');
   });
+  const bundles = (payload.bundles ?? []).map((b) => `${esc(b.name || b.beat || 'A bundle')}${list(b.parts.map((part) => esc(sentence(part, instance, n))))}`);
+  const failed = (payload.record?.parts ?? []).filter((p) => p.outcome !== 'ok' && p.outcome !== 'skipped').map((p) => `<li class="bad">${esc(`${p.part}: ${p.outcome}${p.error ? `, ${p.error}` : ''}`)}</li>`);
   const dropped = [
     ...(payload.record?.trims ?? []).map((t) => `${t.path}: ${t.predicate}`),
     ...(payload.record?.notes ?? []),
-    ...(payload.record?.parts ?? []).filter((p) => p.outcome !== 'ok').map((p) => `${p.part}: ${p.outcome}${p.error ? `, ${p.error}` : ''}`),
+    ...(payload.record?.parts ?? []).filter((p) => p.outcome === 'skipped').map((p) => `${p.part}: ${p.outcome}`),
   ];
   const given = AS_GIVEN.map(([key, title]) => {
     const value = payload[key];
     const items = Array.isArray(value) ? value : value ? [value] : [];
     return section(title, list(items.map((v) => esc(plain(v, n)))));
   }).join('');
-  return section('Moves', moves.length ? list(moves) : '<p>None.</p>') + given
+  return section('Parts that failed', failed.length ? `<ul>${failed.join('')}</ul>` : '')
+    + section('Moves', moves.length ? list(moves) : '<p>None.</p>') + section('Bundles', list(bundles)) + given
     + section('Dropped, and why', dropped.length ? list(dropped.map((d) => esc(d))) : '<p>Nothing.</p>')
     + section('Minutes', payload.minutes ? `<p class="words">${esc(payload.minutes)}</p>` : '<p>None.</p>');
 }
@@ -212,6 +227,9 @@ function cell<T>(side: Side<T>, show: (value: T) => string): string {
   if (!side.held) return `<td><p class="bad">${esc(NOT_HELD)}</p></td>`;
   return side.error === null ? `<td>${show(side.value)}</td>` : `<td><p class="bad">Failed: ${esc(side.error)}</p></td>`;
 }
+
+/** What a reader must know before comparing: what neither side is given. */
+const LEFT_OUT = 'Both sides run on today\'s engine; only the prompts differ. The saved meetings do not hold everything the game would show. The chatter prompts leave out the public record, talking points, cards on offer, notes and any ruling. The meetings leave out the public record, earlier talking points, cards, notes and any ruling, and a swapped Boss keeps its saved career and has no reactions to its posts.';
 
 const table = (old: string, now: string): string => `<table><tr><th>Old prompts</th><th>New prompts</th></tr><tr>${old}${now}</tr></table>`;
 
@@ -227,7 +245,7 @@ export function checkPage(result: CheckResult, instance: Instance): string {
   const page = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Staff prompts, old and new</title>
 <style>body{font:15px/1.45 system-ui,sans-serif;margin:2rem;max-width:90rem}table{width:100%;table-layout:fixed;border-collapse:collapse}th,td{border:1px solid #999;padding:.6rem;vertical-align:top;text-align:left}.words{white-space:pre-wrap}.bad{color:#a00}li{margin-bottom:.5rem}</style></head>
-<body><h1>Staff prompts, old and new</h1><h2>Meetings</h2>${meetings.join('\n')}<h2>Chatter</h2>${posts.join('\n')}</body></html>
+<body><h1>Staff prompts, old and new</h1><p>${esc(LEFT_OUT)}</p><h2>Meetings</h2>${meetings.join('\n')}<h2>Chatter</h2>${posts.join('\n')}</body></html>
 `;
   // The page names tiers only: a provider's error may carry a model's id.
   return Object.entries(instance.settings.modelTiers)
@@ -237,26 +255,45 @@ export function checkPage(result: CheckResult, instance: Instance): string {
 
 /* ------------------------------------------------------------------------------------------------ the command ------- */
 
-async function main(argv: readonly string[]): Promise<number> {
-  const parsed = parseArgs(argv);
-  if (!parsed.ok) {
-    console.error(parsed.error);
-    return 2;
-  }
-  const { mode } = parsed;
+/** 0 when every side of every item was held and none failed, else 1. */
+export function exitCode(result: CheckResult): number {
+  return [...result.meetings, ...result.posts].flatMap((i): readonly Side<unknown>[] => [i.old, i.new]).every((side) => side.held && side.error === null) ? 0 : 1;
+}
+
+export interface Ran extends CheckResult { readonly liveMicrodollars?: number }
+
+/** Asks the check of the real models, through the cassette. */
+async function live(mode: Mode, env: NodeJS.ProcessEnv): Promise<Ran> {
   const { settings } = dividedWorld;
   const factory = rehearsalModels({ mode, dir: join('rehearsals', 'meetings', 'cassette'), cap: { dollars: CAP_DOLLARS } });
-  const models = factory((name) => ({ ANTHROPIC_API_KEY: rehearsalApiKey(mode, process.env) } as Record<string, string>)[name], async () => {}, {
+  const models = factory((name) => ({ ANTHROPIC_API_KEY: rehearsalApiKey(mode, env) } as Record<string, string>)[name], async () => {}, {
     tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) },
   });
   const result = await runCheck({ instance: dividedWorld, models, capReached: () => factory.cap.reached() });
-  const dir = join('rehearsals', 'meetings', new Date().toISOString().replace(/[:.]/g, '-'));
+  return { ...result, liveMicrodollars: factory.cap.liveMicrodollars() };
+}
+
+export async function main(argv: readonly string[], o: { readonly env?: NodeJS.ProcessEnv; readonly out?: string; readonly log?: (line: string) => void; readonly run?: typeof live } = {}): Promise<number> {
+  const env = o.env ?? process.env;
+  const log = o.log ?? ((line: string) => console.log(line));
+  const parsed = parseArgs(argv);
+  if (!parsed.ok) {
+    log(parsed.error);
+    return 2;
+  }
+  const { mode } = parsed;
+  if ((mode === 'record' || mode === 'fresh') && !env['ANTHROPIC_API_KEY']?.trim()) {
+    log(`ANTHROPIC_API_KEY is not set, and ${mode} mode makes paid calls; nothing was asked. Where a network proxy holds the key, set it to "placeholder".\n${USAGE}`);
+    return 2;
+  }
+  const result = await (o.run ?? live)(mode, env);
+  const dir = join(o.out ?? join('rehearsals', 'meetings'), new Date().toISOString().replace(/[:.]/g, '-'));
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'check.html'), checkPage(result, dividedWorld));
   const sides = [...result.meetings, ...result.posts].flatMap((i): readonly Side<unknown>[] => [i.old, i.new]);
-  console.log(`${join(dir, 'check.html')}`);
-  console.log(`held ${sides.filter((s) => s.held).length} of ${sides.length}, ${sides.filter((s) => s.held && s.error !== null).length} failed; live spend $${(factory.cap.liveMicrodollars() / 1e6).toFixed(2)}`);
-  return 0;
+  log(join(dir, 'check.html'));
+  log(`held ${sides.filter((s) => s.held).length} of ${sides.length}, ${sides.filter((s) => s.held && s.error !== null).length} failed; live spend $${((result.liveMicrodollars ?? 0) / 1e6).toFixed(2)}`);
+  return exitCode(result);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = await main(process.argv.slice(2));

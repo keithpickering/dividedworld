@@ -178,10 +178,10 @@ test('the reactions saved for the Boss are its own: a swapped Boss is shown none
   assert.ok(!swapped.prompt.includes('anchovies'), 'the new Boss did not write it');
 });
 
-test('a trophy the season has given is barred only for the character the files name as holding it', async () => {
+test('a trophy the files list as given names nobody, so it bars nobody', async () => {
   const situation: Situation = {
     ...invented,
-    trophies: [{ key: 'bosss-pet', name: "Boss's Pet", belt: false, holder: { id: ANN, name: 'Ann the Great' } }],
+    trophies: [{ key: 'bosss-pet', name: "Boss's Pet", belt: false, holder: null }],
     given: ['bosss-pet'],
     digest: { ...invented.digest, excerpts: part([{ act: ACT, character: BOB, thread: THREAD, text: 'Hello.', cut: false, origin: null, extras: null, reactions: 1 }]), standings: part([], { named: [ANN, BOB] }) },
   };
@@ -192,8 +192,8 @@ test('a trophy the season has given is barred only for the character the files n
     assert.equal(held.status, 'ok', JSON.stringify(held));
     return (held.payload!['moves'] as { kind: string }[]).map((m) => m.kind);
   };
-  assert.deepEqual(await awarded(BOB), ['awardTrophy'], 'another character may have it');
-  assert.deepEqual(await awarded(ANN), [], 'its holder may not be given it again');
+  assert.deepEqual(await awarded(BOB), ['awardTrophy']);
+  assert.deepEqual(await awarded(ANN), ['awardTrophy']);
 });
 
 test('a persona not yet on staff at the slot is not offered as a successor; one with no saved career is', async () => {
