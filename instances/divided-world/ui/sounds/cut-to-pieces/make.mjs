@@ -26,7 +26,7 @@ const SR = 44100;
 
 /** Every sound's numbers. */
 const PARAMS = {
-  blade: { dur: 0.8, count: 6, len: 0.11, f: 5200, step: 300, from: 0.85, to: 1.2, q: 0.35, attack: 0.004, dec: 0.032, seed: 17 },
+  blade: { dur: 0.8, count: 6, len: 0.11, f: 5200, step: 300, open: 0.85, close: 1.2, q: 0.35, attack: 0.004, dec: 0.032, seed: 17 },
   burst: { dur: 0.7, high: 150, low: 55, drop: 0.02, dec: 0.035, thump: 0.6, cut: 300, knocks: 10, first: 0.08, last: 0.6, f0: 700, f1: 1800, partial: 2.7, knockDec: 0.008, knock: 0.45, fade: 0.55, tick: 0.3, seed: 23 },
   click: { dur: 0.1, f1: 1400, f2: 500, gap: 0.025, attack: 0.0015, dec: 0.01, tick: 0.25, tickDec: 0.0015, seed: 29 },
   drop: { dur: 0.15, high: 260, low: 130, drop: 0.03, dec: 0.035, attack: 0.002, tap: 0.6, tapDec: 0.006, cut: 900, seed: 31 },
@@ -66,7 +66,7 @@ const SYNTH = {
   blade: (p) => {
     const s = new Float32Array(nOf(p.dur)), rand = mulberry32(p.seed), n = nOf(p.len);
     for (let k = 0; k < p.count; k++) {
-      const f = p.f + p.step * k, scrape = sweptNoise(n, (t) => f * (p.from + (p.to - p.from) * (t / p.len)), p.q, rand);
+      const f = p.f + p.step * k, scrape = sweptNoise(n, (t) => f * (p.open + (p.close - p.open) * (t / p.len)), p.q, rand);
       mix(s, Math.floor(SR * p.dur * k / p.count), scrape.map((v, i) => v * attack(i / SR, p.attack) * Math.exp(-i / SR / p.dec) * tail(i / SR, p.len, 0.02)));
     }
     return s;
