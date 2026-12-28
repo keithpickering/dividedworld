@@ -192,6 +192,16 @@ red('system-tick records as another job', change(SQL_JOBS, (t) => t.replace("rec
 red('system-tick records before its work', change(SQL_JOBS, (t) => t.replace(TICK, "'select public.record_job_run(''kayfabb-system-tick''); select public.system_tick();'")), /E6.*kayfabb-system-tick.*after/);
 red('system-tick never records', change(SQL_JOBS, (t) => t.replace(TICK, "'select public.system_tick();'")), /E6.*kayfabb-system-tick.*record_job_run/);
 
+/* A job whose whole command calls a procedure that commits as it goes: the record is in the procedure. */
+{
+  const LOG = 'supabase/migrations/0692_nightly_log_check.sql';
+  const RECORD = "perform public.record_job_run('kayfabb-log-check');";
+  red("log-check's procedure never records", change(LOG, (t) => t.replace(RECORD, 'null;')), /E6.*kayfabb-log-check.*never calls/);
+  red("log-check's procedure records as another job", change(LOG, (t) => t.replace(RECORD, RECORD.replace('log-check', 'mail'))), /E6.*kayfabb-log-check.*another job/);
+  red("log-check's procedure records before its first commit", change(LOG, (t) => t.replace('perform public.start_landed_check();', `${RECORD} perform public.start_landed_check();`)), /E6.*kayfabb-log-check.*before its work/);
+  red('log-check calls a procedure no migration makes', change(LOG, (t) => t.replace('create procedure public.check_landed()', 'create procedure public.check_other()')), /E6.*kayfabb-log-check.*no migration makes/);
+}
+
 /* ---- E7: the job list, the grace and the heartbeat's row ---- */
 {
   // The ghost: scheduled, in no JOBS, in no grace, and its row never noted. Three complaints, one each.

@@ -4,7 +4,7 @@ import type { World } from '../story.tsx';
 
 const MINUTE = 60_000;
 
-/** Every job scheduled every minute with a good run a minute ago, but for conceal when `stopped`, whose last good run was half an hour ago. */
+/** Every job scheduled every minute with a good run a minute ago, but for conceal when `stopped`, whose last good run was half an hour ago. The log check mended three entries two days ago. */
 export const jobsWorld = (as: 'admin' | 'player', stopped: boolean): World => (fake) => {
   const now = fake.clock.now();
   for (const j of JOBS) {
@@ -12,6 +12,7 @@ export const jobsWorld = (as: 'admin' | 'player', stopped: boolean): World => (f
     fake.seed.job(j.name, { lastOkAt: new Date(now - (late ? 30 : 1) * MINUTE).toISOString() });
     fake.seed.jobRun(j.name, { status: 'succeeded', message: j.fn === null ? null : '1 row', at: now - MINUTE });
   }
+  fake.seed.jobFind('kayfabb-log-check', { found: 3, mended: 3, at: now - 2 * 24 * 60 * MINUTE });
   const admin = fake.seed.account('jobs-admin', { admin: true });
   const player = fake.seed.account('jobs-player');
   fake.signInAs(as === 'admin' ? admin : player);

@@ -281,6 +281,7 @@ export const defaults: Settings = deepFreeze<Settings>({
   jobGraceMinutes: {
     'kayfabb-chatter': 30,
     'kayfabb-conceal': 10,
+    'kayfabb-log-check': 30,
     'kayfabb-mail': 10,
     'kayfabb-meet': 30,
     'kayfabb-outbox': 10,
