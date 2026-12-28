@@ -607,6 +607,7 @@ test('words from inside a spoiler are quoted in the spoiler', () => {
     [PLOT, '[spoiler=…]butler did it.[/spoiler] ok', '[spoiler=…]butler did it.[/spoiler] ok'],
     [PLOT, 'Look:', 'Look:'],
     ['[spoiler=""Rosebud""]a sled[/spoiler]', 'a sled', '[spoiler=""Rosebud""]a sled[/spoiler]'],
+    ['hello [ispoiler]wait..[/ispoiler].', 'hello wait', 'hello [ispoiler]wait[/ispoiler]'],
     ['hello Wow!!!!![ispoiler]!!!!! no[/ispoiler]', 'hello', 'hello'],
     ['It was [ispoiler]the butler[/ispoiler] again', 'was the butler', 'was [ispoiler]the butler[/ispoiler]'],
     ['[spoiler]ask @[Ann](a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d) now[/spoiler]', 'ask @Ann', '[spoiler]ask @[Ann](a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d)[/spoiler]'],

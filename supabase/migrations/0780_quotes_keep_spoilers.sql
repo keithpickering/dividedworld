@@ -507,7 +507,6 @@ declare
   text_ text := '';
   n integer := 0;                              -- the length of text_
   gap boolean := false;
-  led boolean := false;
   after_ boolean;
   last_ text := '';                            -- the last eight characters: a run of one character is squashed to eight across a mark as it is within a part
   c text;
@@ -517,6 +516,7 @@ declare
   s_to integer[] := '{}';
   s_inline boolean[] := '{}';
   open_ integer[] := '{}';                     -- the spans that are open, innermost last
+  cut_ integer;                                -- the characters taken from the start
   kept integer;
   o boolean;
 begin
@@ -537,7 +537,6 @@ begin
         w := substr(w, 1 + greatest(0, length(last_) - length(rtrim(last_, c)) + length(w) - length(ltrim(w, c)) - 8));
       end if;
       if left(w, 1) = ' ' then gap := true; w := substr(w, 2); end if;
-      if w <> '' and not led then led := true; w := regexp_replace(w, '^' || dots || ' ?', ''); end if;
       continue when w = '';
       if gap and n > 0 then text_ := text_ || ' '; n := n + 1; end if;
     end if;
@@ -560,10 +559,12 @@ begin
       gap := after_;
     end if;
   end loop;
-  -- The one `...` or `…` that quote_norm takes from the end.
+  -- The one `...` or `…` that quote_norm takes from each end: taken here, for a mark may stand among its dots.
+  text_ := regexp_replace(text_, '^' || dots || ' ?', '');
+  cut_ := n - length(text_);
   kept := length(regexp_replace(text_, ' ?' || dots || '$', ''));
   if left(text_, kept) is distinct from quote_norm(regexp_replace(marked, cutc || '[BTIC]', '', 'g')) then return null; end if;
-  return coalesce((select jsonb_agg(jsonb_build_array(least(f, kept), least(h, kept), least(case when t < 0 then kept else t end, kept), i) order by j)
+  return coalesce((select jsonb_agg(jsonb_build_array(least(greatest(f - cut_, 0), kept), least(greatest(h - cut_, 0), kept), case when t < 0 then kept else least(greatest(t - cut_, 0), kept) end, i) order by j)
                    from unnest(s_from, s_words, s_to, s_inline) with ordinality u(f, h, t, i, j)), '[]'::jsonb);
 end $$;
 revoke all on function public.spoiler_spans(text) from public, anon, authenticated, service_role;

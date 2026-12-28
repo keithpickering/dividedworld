@@ -47,6 +47,9 @@ world[/b]$f$, 100, $f$Hello big world$f$),
     ($f$a title in double quotes keeps them$f$, $f$a [spoiler=""Rosebud""]sled[/spoiler] [spoiler= "It"]x[/spoiler] [spoiler="]y[/spoiler]$f$, 200, $f$a [spoiler=""Rosebud""]sled[/spoiler] [spoiler=""It""]x[/spoiler] [spoiler="]y[/spoiler]$f$),
     ($f$a long run of one character with a spoiler's edge in it$f$, $f$hello Wow!!!!![ispoiler]!!!!! no[/ispoiler]$f$, 200, $f$hello Wow!!!!![ispoiler]!!! no[/ispoiler]$f$),
     ($f$a long run across spoilers, one of them nothing but the run$f$, $f$a zzzzzz[ispoiler]zz[/ispoiler]z[ispoiler]zzz[/ispoiler]zz b$f$, 200, $f$a zzzzzz[ispoiler]zz[/ispoiler] b$f$),
+    ($f$dots at a post's end with a spoiler's edge in them$f$, $f$hello [ispoiler]wait..[/ispoiler].$f$, 200, $f$hello [ispoiler]wait[/ispoiler]$f$),
+    ($f$dots at a post's start with a spoiler's edge in them$f$, $f$..[ispoiler].. hi[/ispoiler] all$f$, 200, $f$[ispoiler]hi[/ispoiler] all$f$),
+    ($f$dots at a post's start and end, all of them hidden$f$, $f$[ispoiler]..[/ispoiler]. hi ..[ispoiler]..[/ispoiler]$f$, 200, $f$hi$f$),
     ($f$a letter and its accent with a spoiler's edge between them: no quote$f$, $f$e[ispoiler]́x[/ispoiler]$f$, 200, null),
     ($f$a spoiler nested to the parser's cap$f$, $f$[spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s]x[/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler]$f$, 2000, $f$[spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s][spoiler=s]s x[/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler]$f$)
     ) as v (name, body, room, words)

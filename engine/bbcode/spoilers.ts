@@ -50,12 +50,12 @@ const titleValue = (title: string): string => (/^".*"$/su.test(title) ? `"${titl
 
 /**
  * The marked words normalized as `quoteNorm` normalizes them, the marks standing where their spoilers' words start and end. A space beside a mark goes outside the spoiler, and a spoiler that shows no words goes.
+ * The one `...` or `…` that `quoteNorm` takes from each end is still there (`spoiled` takes it, for a mark may stand among its dots).
  */
 function markedNorm(marked: string): string {
   let out = '';
   let gap = false;
   let started = false;
-  let led = false;
   let opening: string[] = [];
   // The last eight characters: a run of one character is squashed to eight across a mark as it is within a part.
   let last = '';
@@ -67,7 +67,6 @@ function markedNorm(marked: string): string {
     let words = quoteNorm(`${CUT}${part}${CUT}`).slice(1, -1);
     if (!gap) words = pastRun(last, words);
     if (words.startsWith(' ')) { gap = true; words = words.slice(1); }
-    if (words !== '' && !led) { led = true; words = words.replace(/^(?:\.{3,}|…) ?/, ''); }
     if (words === '') continue;
     const after = words.endsWith(' ');
     out += (gap && started ? ' ' : '') + opening.join('') + (after ? words.slice(0, -1) : words);
@@ -76,7 +75,7 @@ function markedNorm(marked: string): string {
     started = true;
     gap = after;
   }
-  return out.replace(new RegExp(` ?((?:${CUT}[BTIC])*)(?:\\.{3,}|…)((?:${CUT}[BTIC])*)$`, 'u'), '$1$2');
+  return out;
 }
 
 /**
@@ -85,7 +84,11 @@ function markedNorm(marked: string): string {
  */
 export function spoiled(nodes: readonly BbNode[]): Spoiled | null {
   const read = readMarks(markedNorm(markedWords(nodes)));
-  return read.text === quoteSource(nodes) ? read : null;
+  const opened = read.text.replace(/^(?:\.{3,}|…) ?/, '');
+  const text = opened.replace(/ ?(?:\.{3,}|…)$/, '');
+  if (text !== quoteSource(nodes)) return null;
+  const at = (i: number): number => Math.min(Math.max(i - (read.text.length - opened.length), 0), text.length);
+  return { text, spans: read.spans.map((s) => ({ ...s, from: at(s.from), words: at(s.words), to: at(s.to) })) };
 }
 
 /** Where the titles start that a quote from `from` takes on with its words: `from` itself where it takes none. */

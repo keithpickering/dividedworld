@@ -213,6 +213,24 @@ export const OUTCOME_QUOTE_FIXTURES: readonly OutcomeQuoteFixture[] = [
     "words": "a zzzzzz[ispoiler]zz[/ispoiler] b"
   },
   {
+    "name": "dots at a post's end with a spoiler's edge in them",
+    "body": "hello [ispoiler]wait..[/ispoiler].",
+    "room": 200,
+    "words": "hello [ispoiler]wait[/ispoiler]"
+  },
+  {
+    "name": "dots at a post's start with a spoiler's edge in them",
+    "body": "..[ispoiler].. hi[/ispoiler] all",
+    "room": 200,
+    "words": "[ispoiler]hi[/ispoiler] all"
+  },
+  {
+    "name": "dots at a post's start and end, all of them hidden",
+    "body": "[ispoiler]..[/ispoiler]. hi ..[ispoiler]..[/ispoiler]",
+    "room": 200,
+    "words": "hi"
+  },
+  {
     "name": "a letter and its accent with a spoiler's edge between them: no quote",
     "body": "e[ispoiler]\u0301x[/ispoiler]",
     "room": 200,

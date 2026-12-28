@@ -86,6 +86,15 @@ test('a long run of one character is squashed across a spoiler\'s edge as it is 
   assert.equal(kept('😀😀😀😀😀[ispoiler]😀😀😀😀😀[/ispoiler]', '😀'.repeat(8)), '😀😀😀😀😀[ispoiler]😀😀😀[/ispoiler]');
 });
 
+test('the dots a post opens or ends on are dropped with a spoiler\'s edge in them, as they are from the source', () => {
+  assert.equal(kept('hello [ispoiler]wait..[/ispoiler].', 'hello wait'), 'hello [ispoiler]wait[/ispoiler]');
+  assert.equal(kept('hi ..[ispoiler]..[/ispoiler]', 'hi'), 'hi');
+  assert.equal(kept('..[ispoiler].. hi[/ispoiler]', 'hi'), '[ispoiler]hi[/ispoiler]');
+  assert.equal(kept('[ispoiler]..[/ispoiler].. hi', 'hi'), 'hi');
+  assert.equal(kept('..[spoiler=T]x[/spoiler]', '.. T x'), '.. [spoiler=T]x[/spoiler]');
+  assert.equal(kept('a [ispoiler]x..[/ispoiler]. b', 'x... b'), '[ispoiler]x..[/ispoiler]. b', 'dots inside the post stay');
+});
+
 test('titles that may not be written are `…`', () => {
   const read = spoiled(parse('a [spoiler=Big plot]x y[/spoiler]'))!;
   const x = read.text.indexOf('x');
