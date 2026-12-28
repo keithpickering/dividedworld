@@ -21,7 +21,7 @@ begin
   select * into w from bbcode_walk('a [spoiler=T]b[/spoiler] [ispoiler]c[/ispoiler]', null, '{}', true);
   perform pg_temp.expect(w.source = 'a T b c' and w.plain not like '%' || chr(64976) || '%', 'the source changed: ' || w.source);
   perform pg_temp.expect(w.marked = replace(E'a \n#BT#T\nb#C\n #Ic#C', '#', chr(64976)), 'the marks are wrong: ' || to_json(w.marked));
-  perform pg_temp.expect(spoiler_spans(w.marked) = '[[2,3,5,false],[6,6,7,true]]', 'the spans are wrong: ' || spoiler_spans(w.marked));
+  perform pg_temp.expect(spoiler_spans(w.marked) = '[[2,3,5,false],[6,6,7,true]]', 'the spans are wrong: ' || spoiler_spans(w.marked)::text);
   select * into w from bbcode_walk('a [spoiler=T]b[/spoiler]', null);
   perform pg_temp.expect(w.marked is null and w.source is null, 'a walk asked for no source gave one');
   select * into w from bbcode_walk('', null, '{}', true);
@@ -30,7 +30,7 @@ begin
   -- A quote that holds spoilers is read by the forged-quote check as it was: its title and its words, with no mark in them.
   p := tests.post(c, t, 'Look: [spoiler=Plot]The butler did it.[/spoiler] ok');
   select * into w from bbcode_walk('[quote=' || p || '][spoiler=Plot]The butler[/spoiler][/quote]', null, '{}', true);
-  perform pg_temp.expect(w.held -> p::text = '[["Plot The butler"]]', 'the quote''s words are wrong: ' || w.held);
+  perform pg_temp.expect(w.held -> p::text = '[["Plot The butler"]]', 'the quote''s words are wrong: ' || w.held::text);
   perform pg_temp.expect(quote_forged('[quote=' || p || '][spoiler=…]butler did[/spoiler][/quote]', clock_timestamp()) = '{}', 'a quote that starts partway in is forged');
   perform pg_temp.expect(quote_forged('[quote=' || p || '][spoiler=Plot]butler did[/spoiler][/quote]', clock_timestamp()) = array[p], 'a title set before words it does not stand before is not forged');
   perform pg_temp.expect(quote_forged('[quote=' || p || '][spoiler=…]made up[/spoiler][/quote]', clock_timestamp()) = array[p], 'made up words in a spoiler are not forged');
@@ -56,10 +56,10 @@ begin
   perform pg_temp.expect((select count(*) from pg_proc where proname = 'bbcode_walk') = 1, 'two walks stand');
 
   -- A post of nothing but spoilers, and the least room: every step of the cut is tried.
-  long_ := repeat('[ispoiler]a[/ispoiler]', 900);
+  long_ := repeat('[ispoiler]ab[/ispoiler][ispoiler]cd[/ispoiler]', 450);
   p := tests.post(c, t, long_);
   took := clock_timestamp();
   q := outcome_quote(p, 24);
   perform pg_temp.expect(clock_timestamp() - took < interval '1 second', 'the cut took ' || (clock_timestamp() - took));
-  perform pg_temp.expect(q is not null and quote_forged(q, clock_timestamp()) = '{}', 'the crowded post gave ' || coalesce(q, 'none'));
+  perform pg_temp.expect(q = '[quote=' || p || E'][ispoiler]ab…[/ispoiler][/quote]\n' and quote_forged(q, clock_timestamp()) = '{}', 'the crowded post gave ' || coalesce(q, 'none'));
 end $$;
