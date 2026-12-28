@@ -92,6 +92,25 @@ begin
     and (d ->> 'before')::timestamptz = pg_temp.at(5) - interval '1 microsecond', 'four lines of one instant are one page: ' || d::text);
 end $$;
 
+-- ---- 3b. A wash of the caller's own drawing, by any mask of theirs, is no line: newest among the rest, it takes no place on a page and does not move the cursor. ----
+do $$
+declare
+  me uuid := tests.account('lr-self'); a uuid := tests.character(me, 'Lr Self', 'alpha', '2025-01-01Z'); b uuid := tests.character(me, 'Lr Self Two', 'alpha', '2025-01-01Z');
+  th uuid := tests.thread('Lr self'); p uuid; wall uuid; d jsonb;
+begin
+  insert into pg_temp.lr values ('self', me);
+  p := tests.post(a, th, 'Mine.', pg_temp.at(0));
+  wall := tests.act(a, 'card', th, '{"card": "splat"}', p, pg_temp.at(0));
+  insert into wallet_events (account, kind, change, balance_after, at) select me, 'grant', 1, n, pg_temp.at(n) from generate_series(1, 5) n;
+  perform set_config('session_replication_role', 'replica', true);
+  insert into surface_cuts (wash, draw, took, play, post, washer, drawer, at)
+    select gen_random_uuid(), gen_random_uuid(), 1, wall, p, case when n % 2 = 0 then a else b end, a, pg_temp.at(20 + n) from generate_series(1, 4) n;
+  perform set_config('session_replication_role', 'origin', true);
+  d := pg_temp.page('self', null, 3);
+  perform pg_temp.expect(jsonb_array_length(d -> 'sources' -> 'wallet') = 3 and jsonb_array_length(d -> 'sources' -> 'draws') = 0 and (d ->> 'before')::timestamptz = pg_temp.at(2),
+    'a wash of one''s own drawing took a place on the page: before ' || coalesce(d ->> 'before', 'null') || ', sources wallet ' || (d -> 'sources' -> 'wallet')::text);
+end $$;
+
 -- ---- 4. Masks. A veiled author's thread card lands on the caller, and their wash cuts the caller's drawing: no page names them. A secret ballot is the caller's own alone. ----
 do $$
 declare
