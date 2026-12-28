@@ -4,6 +4,7 @@ import { reportDoor, runReport } from './report.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
@@ -392,4 +393,11 @@ test('the judge of a report is sent the post\'s poll, plays, reactions and the t
   const out = await go(d, m);
   assert.equal(out.status, 200, JSON.stringify(out.body));
   seesTheBoard(m.chats[0]!.messages[0]!.content);
+});
+
+test('never-amplify, the report: the persona asked is told the never-amplify list', async () => {
+  const d = fakeDbs();
+  const m = fakeModels(() => ({ verdict: 'dismissed', line: 'No.' }));
+  await runReport(d.dbs, async () => m.models, realStaff(), body);
+  assertNeverAmplify(m.chats);
 });

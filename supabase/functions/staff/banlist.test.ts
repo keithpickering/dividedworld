@@ -9,6 +9,7 @@ import { placeholderMonitor } from '../../../instances/divided-world/system/fixt
 import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 
@@ -386,4 +387,11 @@ test('a call the model layer did not send leaves the ban owed: no stock posted, 
   assert.ok(out.status === 'ok');
   assert.deepEqual(out.entries, [{ ban: B1, staff: MON, status: 'waits', why: 'the run\'s time was spent', trims: [], calls: 0 }]);
   assert.deepEqual([d.count('post_ban_entry'), d.records.length], [0, 0]);
+});
+
+test('never-amplify, the ban entry: the persona asked is told the never-amplify list', async () => {
+  const d = fakeDb();
+  const m = fakeModels();
+  await run(d, m, realStaff());
+  assertNeverAmplify(m.chats);
 });

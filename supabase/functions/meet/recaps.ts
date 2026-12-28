@@ -234,7 +234,7 @@ export async function runRecaps(db: Db, models: Models, tuned: Instance, a: Reca
 
     const { system, message } = recapPrompt({
       ...see,
-      persona, office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, record, memory, diary, loose,
+      persona, office, offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: pronounsOr(persona.pronouns, instanceSet), career, record, memory, diary, loose,
       stance: diary.at(-1) ?? null, history, notes, notesRead: settings.pool.notesRead, limits: settings.recap, names, word,
     });
 

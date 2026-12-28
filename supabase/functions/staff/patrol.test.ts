@@ -6,6 +6,7 @@ import { TransportError } from '../_shared/rpc.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
@@ -414,4 +415,11 @@ test('a call the model layer did not send skips the patrol, which was claimed al
   assert.ok(out.status === 'ok');
   assert.deepEqual(out.patrols.map((p) => [p.status, p.why, p.calls]), [['skipped', 'the run\'s time was spent', 0]]);
   assert.equal(d.count('record_patrol_call'), 0);
+});
+
+test('never-amplify, the patrol: the persona asked is told the never-amplify list', async () => {
+  const d = fakeDb();
+  const m = fakeModels(() => ({ findings: [] }));
+  await run(d, m, realStaff());
+  assertNeverAmplify(m.chats);
 });

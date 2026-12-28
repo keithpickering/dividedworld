@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { MOST_RUN_MS, MOST_WINDOWS_PER_RUN, runSettlement } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance } from '../_shared/instance.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
 import type { SettlementInput } from '../../../engine/rules/types.ts';
 
 const H = 3_600_000;
@@ -580,4 +581,11 @@ test('a commentary the model layer would not send writes nothing: the window sta
   await runSettlement(db, instance, until, { roster: { models: () => fakeModels(() => { throw new NotSent(); }).models } });
   assert.deepEqual(written, []);
   assert.ok(errors.mock.calls.some((c) => /stay due/.test(String(c.arguments[0]))));
+});
+
+test('never-amplify, the roster commentary: the persona asked is told the never-amplify list', async () => {
+  const { db } = withRoster();
+  const { models, asked } = fakeModels(() => ({ commentary: 'Fresh meat, everyone.' }));
+  await runSettlement(db, instance, until, { roster: { models: () => models } });
+  assertNeverAmplify(asked);
 });

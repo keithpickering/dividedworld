@@ -5,6 +5,7 @@ import { RUN_BUDGET_MS } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
@@ -225,4 +226,11 @@ test('a call the model layer did not send leaves the line owed: no stock paid, n
   assert.ok(out.status === 'ok');
   assert.deepEqual(out.lines, [{ owed: 7, staff: MON, status: 'waits', why: 'the run\'s time was spent', trims: [] }]);
   assert.ok(!d.calls.some((c) => c.fn === 'pay_owed_line' || c.fn === 'record_staff_call'));
+});
+
+test('never-amplify, the owed line: the persona asked is told the never-amplify list', async () => {
+  const d = fakeDb([row(7)]);
+  const m = fakeModels(() => ({ line: 'It is met. Moving on.' }));
+  await runOwedLines(d.db, m.models, realStaff());
+  assertNeverAmplify(m.chats);
 });

@@ -172,7 +172,7 @@ export async function runBanEntries(db: Db, models: Models, instance: Instance, 
         ({ line, trims } = repairBanLine(out.value));
       } else {
         const frame = banEntryPrompt({
-          persona, office, offices: tuned.system.offices, pronouns: mod.pronouns, order: standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, ...mod.read, rules,
+          persona, office, offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: mod.pronouns, order: standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, ...mod.read, rules,
           allowance: standing.allowance, beat: standing.beat, ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, names: (id) => mod.names[id] ?? 'a character',
           board: { name: b.board_name, premise: b.board_premise ?? '' }, thread: b.thread, title, read,
           limits: { titleMaxLength: settings.titleMaxLength, postMaxLength: settings.postMaxLength },

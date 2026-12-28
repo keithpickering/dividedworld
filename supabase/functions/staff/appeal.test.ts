@@ -4,6 +4,7 @@ import { appealDoor, runAppeal } from './appeal.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
@@ -503,4 +504,11 @@ test('a ban from the bar is still judged on its post, as one the bar filled', as
   await go(d, m);
   assert.equal(d.count('pool_read'), 1);
   assert.match(m.chats[0]!.messages[0]!.content, /which the bar filled/);
+});
+
+test('never-amplify, the appeal: the persona asked is told the never-amplify list', async () => {
+  const d = fakeDbs();
+  const m = fakeModels(() => ({ verdict: 'denied', line: 'No.' }));
+  await runAppeal(d.dbs, async () => m.models, realStaff(), body);
+  assertNeverAmplify(m.chats);
 });

@@ -7,6 +7,7 @@ import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent } from '../_shared/models/index.ts';
 import { ProviderRefusal } from '../_shared/models/transport.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import { placeholderMonitor } from '../../../instances/divided-world/system/fixtures/placeholder-monitor.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
@@ -286,4 +287,11 @@ test('a call the model layer did not send leaves the visit pending: no bank row,
   const out = await run(d, fakeModels(() => new NotSent()));
   assert.deepEqual(out.quizzes, [{ visit: V1, staff: MON, status: 'left', why: 'the run\'s time was spent', trims: [], calls: 0 }]);
   assert.deepEqual([d.count('write_visit_quiz'), d.count('bank_quiz_for'), d.records.length], [0, 0, 0]);
+});
+
+test('never-amplify, the quiz question: the persona asked is told the never-amplify list', async () => {
+  const d = fakeDb();
+  const m = fakeModels();
+  await run(d, m, realStaff());
+  assertNeverAmplify(m.chats);
 });

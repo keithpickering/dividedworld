@@ -695,7 +695,7 @@ export function chatterPrompt(i: ChatterInput): { readonly system: string; reado
     ].join('\n')
     : 'No card is on offer today; do not answer with one.';
   const system = [
-    personaPrompt({ offices: i.offices }, i.persona, i.office),
+    personaPrompt({ offices: i.offices, realWorld: i.realWorld }, i.persona, i.office),
     selfPronounLine(i.pronouns),
     career.length ? ['Your career, as plain facts (newest first):', ...career.map((c) => `- ${c}`)].join('\n') : 'You have held no office before.',
     ...(memory.length ? [['What you remember:', ...memory.map((m) => `- ${m}`)].join('\n')] : []),

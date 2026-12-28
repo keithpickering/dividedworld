@@ -4,6 +4,7 @@ import { FILINGS_PER_RUN, RUN_BUDGET_MS, learnMod, runFilings } from './core.ts'
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 import { modPrompt } from '../../../engine/system/judgment.ts';
@@ -790,4 +791,19 @@ test('an old voice\'s move call that fails costs the visit its move alone, and s
   const out = await run(d, fakeModels(() => new ProviderRefusal('provider said no', 401), 'An old-voice line.'), withVoice(MON, 'oldVoice'));
   assert.ok(out.status === 'ok');
   assert.deepEqual(out.filings.map((f) => [f.status, f.line, f.calls, f.dropped]), [['filed', 'model', 2, [{ path: 'move', predicate: 'callFailed: provider said no' }]]]);
+});
+
+test('never-amplify, filing: the persona asked is told the never-amplify list', async () => {
+  const d = fakeDb({ visits: [due(V1, P1)] });
+  const m = fakeModels(() => ({ words: 'Friendly reminder: one post at a time.' }));
+  await run(d, m, realStaff());
+  assertNeverAmplify(m.chats);
+});
+
+test('never-amplify, an old voice\'s filing move: the persona asked is told the never-amplify list', async () => {
+  const d = fakeDb({ visits: [due(V1, P1)] });
+  const m = fakeModels(() => ({ move: move() }), 'Hey, quit it with the double posting');
+  const real = realStaff();
+  await run(d, m, { ...real, system: { ...real.system, roster: real.system.roster.map((p) => (p.key === MON ? { ...p, voice: 'oldVoice' as const } : p)) } });
+  assertNeverAmplify(m.chats);
 });

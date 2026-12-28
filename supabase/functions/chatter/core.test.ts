@@ -10,6 +10,7 @@ import { AnswerRejected, CALL_ROOM_MS, LedgerWriteFailed, NotSent, OUT_OF_TIME, 
 import { ProviderRefusal } from '../_shared/models/transport.ts';
 import { VARS, fakeDeps, hangingProvider, post, ran } from '../_shared/handler-test-kit.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
+import { assertNeverAmplify, realStaff } from '../_shared/never-amplify-kit.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
@@ -3197,4 +3198,25 @@ test('the handler\'s log names no pick and no turn of a round in which each did 
   const out = await (await handle(post({ slot: SLOT }), d.deps, () => dividedWorld)).json();
   assert.deepEqual(statuses(out), [['posted', 'posted'], ['written'], ['taken']]);
   assert.deepEqual(warned.mock.calls.map((c) => c.arguments[0]).filter((m) => String(m).startsWith('chatter ')), []);
+});
+
+test('never-amplify, chatter pool post: the persona asked is told the never-amplify list', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], kept: [keptPick(SIGH)] });
+  const m = fakeModels(normal);
+  await run(d, m, realStaff());
+  assertNeverAmplify(m.chats.filter((c) => c.duty === 'chatter'));
+});
+
+test('never-amplify, chatter turn: the persona asked is told the never-amplify list', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }] });
+  const m = turnModels();
+  await run(d, m, realStaff());
+  assertNeverAmplify(m.chats.filter((c) => c.duty === 'conversation'));
+});
+
+test('never-amplify, chatter pitch: the persona asked is told the never-amplify list', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION] });
+  const m = writesPitch();
+  await run(d, m, realStaff());
+  assertNeverAmplify(m.chats.filter((c) => (c.schema as { required: string[] }).required.includes('decision')));
 });
