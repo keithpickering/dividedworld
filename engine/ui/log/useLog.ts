@@ -13,7 +13,7 @@ import { useKayfa } from '../context.tsx';
 import { isLeaving } from '../glass/Held.tsx';
 import { useNavigation } from '../router.tsx';
 import { useBoxOpens } from './useBoxOpens.ts';
-import type { LogData } from './lines.ts';
+import { actsFollowed, type LogData } from './lines.ts';
 
 /** The own lines a character's tab reads on for, and the most reads it makes for them. */
 export const OWN_LINES = 20;
@@ -86,16 +86,45 @@ export function useFill({ of, tab, own, seeking, older, onOlder, scope }: {
   /** An element of the page, to know a page on its way out. */
   readonly scope: RefObject<Element | null>;
 }): void {
-  const opening = useRef({ of, tab, reads: 0 });
+  const opening = useRef({ of, tab, reads: 0, failed: false });
+  const was = useRef(older);
   useEffect(() => {
-    if (opening.current.of !== of || opening.current.tab !== tab) opening.current = { of, tab, reads: 0 };
+    if (opening.current.of !== of || opening.current.tab !== tab) opening.current = { of, tab, reads: 0, failed: false };
+    /* A read that failed while the tab was open, whoever started it, ends this opening's filling; the button is there. A failure from before the tab was opened does not hold it. */
+    else if (older === 'failed' && was.current !== 'failed') opening.current.failed = true;
+    was.current = older;
     const now = opening.current;
     if (!onOlder || !(seeking || (tab !== null && own < OWN_LINES)) || older === 'loading') return;
-    /* A read that failed after this opening began reading is not tried again by itself; the button is there. A failure from an earlier opening does not hold this one. */
-    if (now.reads >= FILL_READS || (older === 'failed' && now.reads > 0) || isLeaving(scope.current)) return;
+    if (now.reads >= FILL_READS || now.failed || isLeaving(scope.current)) return;
     /* Counted only where a read started: React's StrictMode runs this twice, and one read is out at a time. */
     if (onOlder() !== false) now.reads += 1;
   });
+}
+
+/** The most ids one read of names asks for, as the adapter keeps its reads by id short. */
+const CHUNK = 100;
+
+/**
+ * What an older page's lines name that the server's page leaves out: the spring that locked a caster out, the Gimmick a cut names and the
+ * open that landed a gift, with what those lead to (`actsFollowed`), and the characters of the Acts read here and of a face-down card's
+ * conditions. Nothing is asked where the page and what is held name them all. An Act decides whether a line shows, so its failure fails the page; a name only decorates one.
+ */
+async function readNamed(api: KayfaApi, page: LogPage, held: ReadonlyMap<Id, Act>, names: ReadonlyMap<Id, string>, mine: readonly MyCharacter[]): Promise<LogPage> {
+  const found = new Map<Id, Act>();
+  const has = (id: Id) => held.has(id) || found.has(id) || page.acts.some((a) => a.id === id);
+  let from: readonly Act[] = page.acts;
+  /* Two rounds reach each of them, as `actsFollowed` says. */
+  for (let round = 0; round < 2; round++) {
+    const ids = actsFollowed(new Map(from.map((a) => [a.id, a]))).filter((id) => !has(id));
+    if (ids.length === 0) break;
+    from = await api.actsById(ids);
+    for (const a of from) found.set(a.id, a);
+  }
+  const acts = [...page.acts, ...found.values()];
+  const known = new Set([...names.keys(), ...page.people.map((c) => c.id), ...mine.map((c) => c.id)]);
+  const unnamed = [...new Set([...acts.map((a) => a.character), ...page.log.cards.flatMap((c) => c.who ?? [])])].filter((id): id is Id => id !== null && !known.has(id));
+  const people = await Promise.all(Array.from({ length: Math.ceil(unnamed.length / CHUNK) }, (_, i) => orElse(api.characters(unnamed.slice(i * CHUNK, (i + 1) * CHUNK)), [])));
+  return { ...page, acts, people: [...page.people, ...people.flat()] };
 }
 
 /** The fixed pieces of the log's data: what the route's document read and the player's own rows. */
@@ -200,7 +229,7 @@ export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[],
       setHeld((now) => (now.doc === doc ? then(now) : now));
     };
     /* The read is the router's to count (the meter), and the button is busy while it is out. */
-    track(readLogWhole(api, api.logPage(before), { log: current.log, acts: current.acts.values() })).then(
+    track(readLogWhole(api, api.logPage(before), { log: current.log, acts: current.acts.values() }).then((page) => readNamed(api, page, current.acts, current.names, mine))).then(
       (page) => landed((now) => joined(now, page, mine)),
       () => landed((now) => ({ ...now, older: 'failed' })),
     );

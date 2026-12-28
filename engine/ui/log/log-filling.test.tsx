@@ -6,7 +6,7 @@
 import { act, cleanup, configure, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { Log, LogPage } from '../data/api.ts';
+import type { Act, Log, LogPage } from '../data/api.ts';
 import type { Fake } from '../data/fake.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { LogScreen } from './Log.tsx';
@@ -200,6 +200,34 @@ describe('a read that fails', () => {
   });
 });
 
+describe('a read that fails in the opening it lands in', () => {
+  test('stops a tab switched to while it was out, which made no read of its own', async () => {
+    const w = await world();
+    const b = paged(w.fake, w.thin(5), (n) => n === 1);
+    await show(w.fake, b.api, w.thin(5)[0]!, { character: w.quiet });
+    await reads(b, 1);
+    fireEvent.click(tab('Mute'));
+    await b.release(1, true);
+    await reads(b, 1);
+    expect(screen.getByText(/The older lines could not be read\. Try again\./)).toBeInTheDocument();
+    /* Opened anew, the tab tries again. */
+    fireEvent.click(tab('Quiet'));
+    await reads(b, 2);
+  });
+
+  test('stops it for good: a press that then succeeds reads one page', async () => {
+    const w = await world();
+    const pages = w.thin(5);
+    const b = paged(w.fake, pages, (n) => n === 1);
+    await show(w.fake, b.api, pages[0]!, { character: w.quiet });
+    await reads(b, 1);
+    await b.release(1, true);
+    fireEvent.click(older()!);
+    await b.release(1);
+    await reads(b, 2);
+  });
+});
+
 describe('the settlement the navigation asked to open', () => {
   /** Settlement 7, ended on the 18th, known by its crowd pay alone: no lines. */
   const copy = { id: 7, startsAt: iso(DAY(17)), endsAt: iso(DAY(18)), sharesKept: true, lines: [] };
@@ -232,7 +260,7 @@ describe('what an older page names', () => {
       people: [{ id: 'g', name: 'Gloomba', staff: 'mod' }, { id: w.busy, name: 'Never taken' }] as unknown as LogPage['people'],
       threads: [{ id: 't1', title: 'Old thread' }] as unknown as LogPage['threads'], boards: [{ id: 'bd', name: 'Karts' }] as unknown as LogPage['boards'],
       states: { p1: { state: 2, savedAt: iso(DAY(19)) } }, gives: [{ box: 'b1', how: 'spring', card: null, gear: 'hat' }],
-      acts: [{ id: 'x1' }] as unknown as LogPage['acts'],
+      acts: [{ id: 'x1', kind: 'post', character: 'g', thread: 't1', targetActId: null, seq: 1, createdAt: iso(DAY(19)), payload: {}, currentPayload: {}, editedAt: null, shownEditedAt: null }],
     });
     const b = paged(w.fake, [first, next]);
     const mine = await w.fake.myCharacters();
@@ -256,6 +284,67 @@ describe('what an older page names', () => {
     expect(data.acts.has('x1')).toBe(true);
     /* Nothing older is left, so there is no read to start. */
     expect(read()).toBe(false);
+  });
+});
+
+describe('what an older page\'s lines name past the page', () => {
+  const at = iso(DAY(18));
+  const deed = (id: string, kind: Act['kind'], character: string, over: Partial<Act> = {}): Act =>
+    ({ id, kind, character, thread: 'th', targetActId: null, seq: null, createdAt: at, payload: {}, currentPayload: {}, editedAt: null, shownEditedAt: null, ...over });
+  const play = (act: string, more: object = {}) => ({ card: 'whoops', kind: 'played' as const, act, price: 0, at, ...more });
+  /** The older page `next` after a first with no lines, read through a backend that holds `held` and the names `ids` have. */
+  async function read(w: Awaited<ReturnType<typeof world>>, next: Partial<LogPage>, log: Partial<Log>, held: readonly Act[]) {
+    const first = w.page({}, cursor(0));
+    const b = paged(w.fake, [first, w.page(log, null, next)]);
+    const actsById = vi.fn(async (ids: readonly string[]) => held.filter((a) => ids.includes(a.id)));
+    const characters = vi.fn(async (ids: readonly string[]) => ids.map((id) => ({ id, name: `Name of ${id}`, ...(id === 'mod' ? { staff: 'mod' } : {}) })));
+    const api = { ...b.api, actsById, characters, actsCutting: async () => [] } as unknown as Fake;
+    const mine = await w.fake.myCharacters();
+    const doc = { page: first, estimate: null };
+    let log1!: ReturnType<typeof useLog>;
+    function Probe() { log1 = useLog(api, doc, mine, null); return null; }
+    renderIn(api, <Probe />, { path: '/log' });
+    await act(async () => { log1.older(); });
+    await waitFor(() => expect(log1.olderState).not.toBe('loading'));
+    return { log: log1, actsById, characters };
+  }
+
+  test('the spring that locked the caster out and the post it sat on, with who set it', async () => {
+    const w = await world();
+    const r = await read(w, { acts: [deed('p1', 'card', w.quiet, { payload: { card: 'whoops', lockedOut: 'sp1' } })] }, { cards: [play('p1')] },
+      [deed('sp1', 'spring', 'mod', { targetActId: 'post1', payload: { did: 'lockedOut' } }), deed('post1', 'post', 'ana', { seq: 3 })]);
+    expect([...r.log.data.acts.keys()]).toEqual(expect.arrayContaining(['p1', 'sp1', 'post1']));
+    expect([r.log.data.names.get('mod'), r.log.data.names.get('ana')]).toEqual(['Name of mod', 'Name of ana']);
+    expect(r.log.data.staff!.has('mod')).toBe(true);
+    expect(r.actsById.mock.calls.map(([ids]) => ids)).toEqual([['sp1'], ['post1']]);
+  });
+
+  test('the Gimmick a cut names and the open that landed a gift', async () => {
+    const w = await world();
+    const r = await read(w, { acts: [deed('c1', 'card', 'ana', { payload: { card: 'whoops', cut: { play: 'g1', card: 'whoops' } } }), deed('gift', 'card', 'ana', { payload: { card: 'whoops', opened: 'open1' } })] }, {},
+      [deed('g1', 'card', w.quiet), deed('open1', 'open_gift', w.quiet)]);
+    expect([r.log.data.acts.has('g1'), r.log.data.acts.has('open1')]).toEqual([true, true]);
+  });
+
+  test('the characters a face-down card waits for, and none that is the player\'s or already named', async () => {
+    const w = await world();
+    const r = await read(w, { people: [{ id: 'ana', name: 'Ana' }] as unknown as LogPage['people'] }, { cards: [play('s1', { who: ['bo', 'ana', w.busy] })] }, []);
+    expect(r.characters.mock.calls).toEqual([[['bo']]]);
+    expect(r.log.data.names.get('bo')).toBe('Name of bo');
+    expect(r.actsById).not.toHaveBeenCalled();
+  });
+
+  test('over a hundred of them are asked for a hundred at a time', async () => {
+    const w = await world();
+    const r = await read(w, {}, { cards: [play('s1', { who: Array.from({ length: 101 }, (_, i) => `c${i}`) })] }, []);
+    expect(r.characters.mock.calls.map(([ids]) => ids.length)).toEqual([100, 1]);
+    expect([r.log.data.names.get('c99'), r.log.data.names.get('c100')]).toEqual(['Name of c99', 'Name of c100']);
+  });
+
+  test('a page that names nothing past itself makes no other read', async () => {
+    const w = await world();
+    const r = await read(w, {}, { wallet: grant() }, []);
+    expect([r.actsById.mock.calls.length, r.characters.mock.calls.length, r.log.olderState]).toEqual([0, 0, 'idle']);
   });
 });
 
