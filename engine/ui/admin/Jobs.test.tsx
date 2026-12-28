@@ -70,7 +70,7 @@ describe('the jobs page', () => {
     const fake = healthy();
     const { unmount } = open(fake);
     const row = await rowOf('log-check');
-    expect(row).toHaveTextContent('Checks the lists behind players’ logs, and mends any entry that is missing or wrong');
+    expect(row).toHaveTextContent("Checks the lists behind players' logs, and mends any entry that is missing or wrong");
     expect(row).toHaveTextContent('daily at 09:13');
     expect(row).toHaveTextContent('Nothing to mend so far');
     expect(screen.getAllByText(/mend so far/u)).toHaveLength(1);
