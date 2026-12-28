@@ -1,6 +1,7 @@
 /**
  * The pages of 0690's log_page, joined, hold every line of a player's log once (docs/plans/2026-12-27-log-page-reads-plan.md, Task 2). On a database of its own, built from the migrations before 0686 (e2e/0055
- * holds the point before 0690, and a point is one file's), the test instance's fixtures, the cold-read shapes (cold-shapes.ts) and e2e/0047's rows (own-seed.ts) are written. Today's log_page is copied without its 200-row limits, as log_page_all, and asked for every account
+ * holds the point before 0690, and a point is one file's), the test instance's fixtures, the cold-read shapes (cold-shapes.ts), e2e/0047's rows (own-seed.ts) and MORE_SEED's, for the kinds those two
+ * leave empty, are written. Today's log_page is copied without its 200-row limits, as log_page_all, and asked for every account
  * as role authenticated: what it answers is the player's views' rows, in today's order and columns. 0686 and 0690 are applied, and every account's log is walked from the newest page to the end, at most
  * 1, 7 and 200 lines a page. The test holds, for every account and each of the three:
  *   - the rows of each source, joined page by page, are exactly log_page_all's: none missed, none twice, in today's order;
@@ -20,6 +21,72 @@ import { OWN_SEED } from './own-seed.ts';
 const root = path.resolve(import.meta.dirname, '../../..');
 const psqlOn = (url: string, text: string) =>
   execFileSync('psql', ['-v', 'ON_ERROR_STOP=1', '-qtAX', url, '-f', '-'], { input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }).trim();
+
+/** The kinds the shapes and own-seed.ts leave empty, over own-seed's accounts: a catch whose gift card left two `played` rows, packs bought and received in trade, the three trade events, a saved effect, a play from
+ * a veiled author's post, crowd pay, and a character given up and adopted (the giver's pound lines, the writer's letter, and lines under it from both holders). Through the game's own functions where they can be. */
+const MORE_SEED = `
+  do $x$
+  declare
+    xa uuid := (select owner from characters where name = 'Own A1'); xb uuid := (select owner from characters where name = 'Own B1'); xw uuid := tests.account('own-writer');
+    a1 uuid := (select id from characters where name = 'Own A1'); a2 uuid := (select id from characters where name = 'Own A2'); b1 uuid := (select id from characters where name = 'Own B1');
+    w1 uuid := tests.character(xw, 'Own Writer', 'alpha', now() - interval '60 days'); gone uuid := tests.character(xa, 'Own Given', 'alpha', now() - interval '60 days');
+    t uuid := (select thread from acts where kind = 'post' and "character" = a1 order by created_at limit 1);
+    pa uuid; pb uuid; bp uuid; gp uuid; play uuid; veil uuid; k uuid; st uuid; pk uuid; o uuid; o2 uuid; file uuid; sid bigint; h interval := interval '1 hour';
+  begin
+    pa := tests.post(a1, t, 'A1 again.', now() - 3 * h);
+    pb := tests.post(b1, t, 'B1 again.', now() - 3 * h);
+    -- A catch, the gift card beside it.
+    st := tests.act(b1, 'set', t, '{}', pb, now() - 2 * h);
+    perform tests.act(b1, 'spring', t, jsonb_build_object('card', 'blot', 'trigger', 'reply', 'outcome', '{}'::jsonb, 'set', st), pb, now() - 2 * h);
+    k := tests.act(a2, 'card', t, jsonb_build_object('card', 'splat', 'caught', st), pb, now() - 2 * h);
+    insert into card_ledger (account, card, kind, act, price, at) values (xa, 'splat', 'played', k, 7, now() - 2 * h), (xa, 'sweetie', 'played', k, 0, now() - 2 * h);
+    -- A saved effect on A1's post.
+    play := tests.act(b1, 'card', t, '{"card": "sweetie"}', pa, now() - 2 * h);
+    perform save_effect_state(xa, a1, play, '{}');
+    -- A play from a veiled author's post, landing on the thread A1 started.
+    insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, veil, stack) values ('own-veil', 'Own Veil', 'salty', 'rare', 'cast', '{post}', interval '3 days', 'author', 1);
+    insert into characters (name, staff, staff_kind, debuted_at) select 'Own Anonymous', 'own-anon', 'anonymous', now() - interval '60 days' where not exists (select 1 from characters where staff_kind = 'anonymous');
+    bp := tests.post(b1, t, 'Veiled.', now() - 2 * h);
+    veil := tests.act(w1, 'card', t, jsonb_build_object('card', 'own-veil', 'message', '', 'config', '{}'::jsonb, 'layer', 1), bp, now() - 2 * h);
+    insert into post_veils (play, post, veil, author, ends_at) values (veil, bp, 'author', b1, now() + 24 * h);
+    k := tests.act(b1, 'card', t, jsonb_build_object('card', 'sweetie', 'reach', 'thread', 'thread', t), bp, now() - h);
+    insert into play_reach (play, reach, thread, ends_at, started_at) values (k, 'thread', t, '2099-01-01Z', now() - h);
+    if not exists (select 1 from post_veil_cover v where v.act = k) then raise 'the play is not under the veil'; end if;
+    -- Crowd pay.
+    sid := (select max(id) from settlements);
+    insert into wallet_events (account, kind, change, balance_after, settlement, at) values (xa, 'crowd', 2, 2, sid, now() - h);
+    insert into crowd_paid (settlement, account, act, most) values (sid, xa, pa, 7);
+    insert into settings (key, value) values ('trading', '{"offerHours": 168, "openMost": 40, "linesMost": 8, "copiesMost": 60}') on conflict (key) do nothing;
+    insert into settings (key, value) values ('systemEnabled', 'true'), ('pound', '{"letterPrice": 30, "fileHours": 5, "staleHours": 48, "lettersMost": 3, "rulingsPerDay": 20}') on conflict (key) do update set value = excluded.value;
+    -- Trades: A posts a sealed pack and B takes it (posted, taken and took); A posts and withdraws; B buys a pack of their own.
+    insert into pack_kinds (key, pulls, leaves, contents) values ('own-pack', null, '{}', array['sweetie']);
+    insert into packs (account, pack, price, contents, source, bought_at) values (xa, 'own-pack', 5, array['sweetie'], 'bought', now() - 4 * h) returning id into pk;
+    insert into packs (account, pack, price, contents, source, bought_at) values (xb, 'own-pack', 5, array['sweetie'], 'bought', now() - 4 * h);
+    insert into card_ledger (account, card, kind, price) select xa, 'sweetie', 'bought', 0 from generate_series(1, 5);
+    insert into card_ledger (account, card, kind, price) select xb, 'splat', 'bought', 0 from generate_series(1, 5);
+    o := (post_offer(xa, jsonb_build_array(jsonb_build_object('item', 'pack', 'pack', pk)), '[{"exact": {"item": "card", "card": "splat"}, "n": 1}]') ->> 'offer')::uuid;
+    perform take_offer(xb, o, '[[{"item": "card", "card": "splat", "n": 1}]]');
+    o2 := (post_offer(xa, '[{"item": "card", "card": "sweetie", "n": 1}]', '[{"exact": {"item": "card", "card": "splat"}, "n": 1}]') ->> 'offer')::uuid;
+    perform withdraw_offer(xa, o2);
+    -- A character that changes hands: written under before and after.
+    gp := tests.post(gone, t, 'Mine for now.', now() - 3 * h);
+    perform tests.act(b1, 'card', t, '{"card": "sweetie"}', gp, now() - 3 * h);
+    insert into wallets (account, balance) values (xw, 600) on conflict (account) do update set balance = 600;
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', xa, 'role', 'authenticated')::text, true);
+    perform give_up(gone);
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', xw, 'role', 'authenticated')::text, true);
+    perform write_letter(gone, 'beta', 'Please.');
+    perform set_config('request.jwt.claims', '', true);
+    file := open_file_of(gone);
+    set constraints all immediate;
+    set constraints all deferred;
+    alter table adoption_files disable trigger user;
+    update adoption_files set closes_at = now() - interval '1 minute' where id = file;
+    alter table adoption_files enable trigger user;
+    perform close_file(file, 'placed', (select l.id from adoption_letters l where l.file = (select f.id from adoption_files f join pound_stays ps on ps.id = f.stay where ps."character" = gone order by f.id limit 1) and l.account = xw), 'x', 'own-mod');
+    perform tests.act(b1, 'card', t, '{"card": "sweetie"}', gp, clock_timestamp());
+    if (select owner from characters where id = gone) is distinct from xw then raise 'the character did not change hands'; end if;
+  end $x$;`;
 
 /** Today's log_page with no row limit, made from its own definition, so the pages are held against today's columns and order. */
 const ALL = `
@@ -70,6 +137,7 @@ test('every account\'s pages of 1, 7 and 200 lines join to every line of its log
     run(fs.readFileSync(path.join(root, 'supabase/tests/setup/fixtures.sql'), 'utf8'));
     makeShapes(run);
     run(OWN_SEED);
+    run(MORE_SEED);
     // The two plant settlements out of time order. log_page takes settlement ids to rise with their ends, as apply_settlement makes them (0524), so the same windows are handed to the ids in order.
     run(`set session_replication_role = replica;
       update settlements set starts_at = starts_at - interval '1000 years', ends_at = ends_at - interval '1000 years';
@@ -115,6 +183,9 @@ test('every account\'s pages of 1, 7 and 200 lines join to every line of its log
       select jsonb_build_object(
         'accounts', (select count(*) from old_docs),
         'lines', (select coalesce(sum(jsonb_array_length(want)) filter (where most = 200), 0) from s where jsonb_typeof(want) = 'array'),
+        'empty', (select coalesce(jsonb_agg(key order by key), '[]') from (select key from s where most = 200 group by key having sum(case when jsonb_typeof(want) = 'array' then jsonb_array_length(want) else 0 end) = 0) z),
+        'trades', (select coalesce(jsonb_agg(distinct x ->> 'event'), '[]') from old_docs o, jsonb_array_elements(o.doc -> 'sources' -> 'trades') x),
+        'packs', (select coalesce(jsonb_agg(distinct x ->> 'source'), '[]') from old_docs o, jsonb_array_elements(o.doc -> 'sources' -> 'packs') x),
         'sources', (select coalesce(jsonb_object_agg(key, n), '{}') from (select key, sum(jsonb_array_length(want)) n from s where most = 200 and jsonb_typeof(want) = 'array' group by key) z),
         'pages', (select jsonb_object_agg(most, n) from (select most, count(*) n from walk group by most) z),
         'differ', (select coalesce(jsonb_agg(format('%s in_most %s %s: want %s got %s', u.email, z.most, z.key, left(z.want::text, 300), left(z.got::text, 300))), '[]')
@@ -122,8 +193,12 @@ test('every account\'s pages of 1, 7 and 200 lines join to every line of its log
         'acts', (select coalesce(jsonb_agg(format('%s in_most %s: %s not in log_page_all, %s left out', u.email, a.most, a.strange, a.left_out)), '[]')
                    from a join auth.users u on u.id = a.who where a.strange > 0 or a.left_out > 0))::text;
       rollback;`);
-    const got = JSON.parse(out.split('\n').pop()!) as { accounts: number; lines: number; sources: Record<string, number>; pages: Record<string, number>; differ: string[]; acts: string[] };
+    const got = JSON.parse(out.split('\n').pop()!) as { accounts: number; lines: number; sources: Record<string, number>; empty: string[]; trades: string[]; packs: string[]; pages: Record<string, number>; differ: string[]; acts: string[] };
     assert.ok(got.accounts > 5 && got.lines > 50, `the shapes were planted: ${got.accounts} accounts, ${got.lines} lines`);
+    // Every source the answer has is held against at least one row, so a kind that stops being planted fails by name.
+    // `setPasses` alone can hold none: my_face_down's passed_at is null by definition, and the plan keeps the key, empty.
+    assert.deepEqual(got.empty, ['setPasses'], `no account has a line of: ${got.empty.join(', ')}`);
+    assert.deepEqual([got.trades.sort(), got.packs.sort()], [['posted', 'taken', 'took', 'withdrawn'], ['bought', 'traded']], 'every trade event, and packs bought and received in trade');
     assert.deepEqual(got.differ, [], `${got.differ.length} sources differ:\n${got.differ.slice(0, 20).join('\n')}`);
     assert.deepEqual(got.acts, [], got.acts.join('\n'));
     console.log(`0690 pages: ${got.accounts} accounts, ${got.lines} lines; pages by in_most ${JSON.stringify(got.pages)}; lines by source ${JSON.stringify(got.sources)}`);

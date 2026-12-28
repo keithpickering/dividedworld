@@ -138,6 +138,21 @@ begin
   perform pg_temp.expect(bad = '', 'the reads cost more than their lines:' || bad);
 end $$;
 
+-- A busy player's newest 200 of each view, which today's log_page(null) asks until the plan's Task 4: a stated bound for 3,000 lines of the kind. No index stops it early (the order is over all of the caller's stretches), so it
+-- reads each line's row in `landed` and what decides or sorts it, by key, and reads what the answer only shows for the 200 it gives. A lookup joined again for every line, or a view Postgres cannot merge (a `with`), goes over.
+do $$
+declare r record; bad text := '';
+begin
+  for r in select c.view, c.buffers, c.rows, b.most from cost c
+      join (values ('my_posts_played_on', 30000), ('my_effects_saved', 16000), ('my_posts_written_on', 16000), ('my_cards_ended', 43000), ('my_caught', 40000), ('my_duels', 35000),
+                   ('my_scored_as', 24000), ('my_poll_closes', 15000), ('my_threads_moved', 34000)) b(view, most) on b.view = c.view
+      where c.state = 'after' and c.who = 'busy' and c.mode = 'new' order by c.view loop
+    raise notice 'a busy player''s newest 200 of %: % buffers (at most %)', r.view, r.buffers, r.most;
+    if r.buffers > r.most or r.rows <> 200 then bad := bad || format(E'\n  %s: %s buffers for %s rows, over %s', r.view, r.buffers, r.rows, r.most); end if;
+  end loop;
+  perform pg_temp.expect((select count(*) from cost where state = 'after' and who = 'busy' and mode = 'new') = 9 and bad = '', 'a busy player''s newest 200 cost more than stated:' || bad);
+end $$;
+
 -- A played row of another account on a caught card of the quiet player's (no game writes one): the holder of the caster does not read it, as today's `account = auth.uid()` kept it.
 do $$
 declare quiet uuid := pg_temp.f('quiet'); was bigint; now_ bigint; k uuid;
