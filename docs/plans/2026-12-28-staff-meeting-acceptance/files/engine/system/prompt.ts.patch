@@ -1,0 +1,11 @@
+--- a/engine/system/prompt.ts
++++ b/engine/system/prompt.ts
+@@ -12,7 +12,7 @@
+ import type { PostingOffice } from './pool.ts';
+ 
+ /** The office's premise, the persona's own words, its line for this office only (if it has one), then the office's answer rules, joined by blank lines. */
+-export function personaPrompt(system: Pick<SystemContent, 'offices'>, persona: Pick<Persona, 'selfPrompt' | 'officeLines'>, office: PostingOffice): string {
++export function personaPrompt(system: Pick<SystemContent, 'offices'> & Partial<Pick<SystemContent, 'realWorld'>>, persona: Pick<Persona, 'selfPrompt' | 'officeLines'>, office: PostingOffice): string {
+   const frame = system.offices[office];
+   const line = persona.officeLines?.[office];
+   return [frame.premise, persona.selfPrompt, ...(line !== undefined ? [line] : []), frame.answerRules].join('\n\n');

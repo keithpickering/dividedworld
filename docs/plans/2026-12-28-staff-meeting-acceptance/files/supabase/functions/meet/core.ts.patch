@@ -1,0 +1,10 @@
+--- a/supabase/functions/meet/core.ts
++++ b/supabase/functions/meet/core.ts
+@@ -281,6 +281,7 @@
+   server: ServerContent = {},
+   /** The models the recaps ask, which end their calls sooner (`RECAP_DEADLINE_MS`); the meeting's own when unset. */
+   recapModels: Models = models,
++  _options?: { readonly talk?: { readonly rng: () => number } },
+ ): Promise<MeetingOutcome> {
+   const slotAt = Date.parse(slot);
+   if (Number.isNaN(slotAt)) throw new Error(`meet: slot is not a time: ${JSON.stringify(slot)}`);

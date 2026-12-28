@@ -1,0 +1,712 @@
+{
+ "taken": "2026-12-28 15:31:36.859623+00",
+ "machine": [
+  {
+   "id": "8681c468-e834-4e6c-9dc8-f8834fd1b076",
+   "card": null,
+   "move": null,
+   "pack": "booster",
+   "price": 300,
+   "position": 1,
+   "pullable": false,
+   "availability": "onSale"
+  },
+  {
+   "id": "6126dcb8-44f3-4746-98de-192bcc7938fa",
+   "card": "feelin-fab",
+   "move": null,
+   "pack": null,
+   "price": 20,
+   "position": 2,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "5ab7764a-6a0e-4f0c-8183-04be381f89f4",
+   "card": "whoops",
+   "move": null,
+   "pack": null,
+   "price": 100,
+   "position": 3,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "80ccc78e-87bb-4b48-9791-68832980a161",
+   "card": "autocorrect",
+   "move": null,
+   "pack": null,
+   "price": 100,
+   "position": 4,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "3a223c15-4c88-44d4-9f23-cdab5fe28c42",
+   "card": "stick-around",
+   "move": null,
+   "pack": null,
+   "price": 100,
+   "position": 6,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "5180232f-1e2c-4932-858a-e2995ae810b6",
+   "card": "below-the-fold",
+   "move": {
+    "act": "76f884dd-161d-4df0-bd49-d06e40922175",
+    "kind": "repriceSlot"
+   },
+   "pack": null,
+   "price": 100,
+   "position": 7,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "ec76c37e-da22-4050-b185-c3ca08eb48fe",
+   "card": "you-were-saying",
+   "move": null,
+   "pack": null,
+   "price": 100,
+   "position": 8,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "a30fa8f6-f072-4ccf-97e6-1f80017355b1",
+   "card": "force-field",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 9,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "99a03865-49cd-4ca7-b2ee-008847d6a849",
+   "card": "glitter-bomb",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 10,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "5e29345e-d649-4ec0-b7f7-00ca8db0a1a9",
+   "card": "main-event",
+   "move": null,
+   "pack": null,
+   "price": 300,
+   "position": 11,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "ffa55924-de77-47e0-814f-6f35a572c034",
+   "card": "card-collector",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 13,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "6386b8ef-728d-493e-80eb-c7154fda1fd6",
+   "card": "hall-pass",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 14,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "3902c120-1dcd-400d-9778-0fd967f93bca",
+   "card": "publicity-tour",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 15,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "a4622f0c-99f1-43a5-9331-37369d716437",
+   "card": "heat-magnet",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 16,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "0f0ad394-c179-4469-97ee-9176375fb507",
+   "card": "class-clown",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 17,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "6f86ff22-0572-4a96-b66f-4d9bbde70f32",
+   "card": "good-vibes",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 18,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "90437ec3-813f-48e4-b396-3186628c6e06",
+   "card": "mooch",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 19,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "efb33937-cc0e-4df8-a38b-2ec64ac462ad",
+   "card": "toll",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 20,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "0abd43d8-bbf9-44ab-b06c-3c000d62f5c7",
+   "card": "4d-chess",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 21,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "cc6b1c77-2326-4c3b-a2a4-6290af9bc6d0",
+   "card": "jimmy-wails",
+   "move": null,
+   "pack": null,
+   "price": 200,
+   "position": 22,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "47f5a8ea-bd4d-4e4a-a48c-de905c286d4c",
+   "card": "off-day",
+   "move": null,
+   "pack": null,
+   "price": 500,
+   "position": 23,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "0ec1e391-af18-4ce2-a5ed-aa1ec2c18839",
+   "card": "hype-up",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 24,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "bb7b7944-9f3f-4679-8367-ac3ef0697abb",
+   "card": "last-word",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 25,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "c732f869-e337-4192-ae12-aae73aed86e6",
+   "card": "laugh-track",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 26,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "f7d0eddf-1a56-4c80-a62e-cf230dbb057f",
+   "card": "sugar-coat",
+   "move": null,
+   "pack": null,
+   "price": 300,
+   "position": 27,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "e4fd9cab-8c79-4c02-9075-efe151469892",
+   "card": "graffiti",
+   "move": null,
+   "pack": null,
+   "price": 300,
+   "position": 28,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "0189fca0-8301-421b-b06f-919840356765",
+   "card": "overreaction",
+   "move": null,
+   "pack": null,
+   "price": 100,
+   "position": 29,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "79bee642-1f1f-421a-b05d-be9673a5175c",
+   "card": "blind-study",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 30,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "db744344-7f76-4c64-a796-11bb9e6be42e",
+   "card": "happy-heart",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 31,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "4d4671ea-fafa-4e1f-b699-62919a45fd66",
+   "card": "take-the-fall",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 32,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "7cba6650-483b-487b-9d15-bb5b6e04eeac",
+   "card": "line-cutter",
+   "move": null,
+   "pack": null,
+   "price": 300,
+   "position": 33,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "a436c947-9982-4820-953d-925b3034e466",
+   "card": "feelin-glam",
+   "move": null,
+   "pack": null,
+   "price": 300,
+   "position": 34,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "d2e80a6b-f3c8-4c0e-a6d6-a3a4bb810e6b",
+   "card": "whodunnit",
+   "move": null,
+   "pack": null,
+   "price": 300,
+   "position": 35,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "6de4087e-ad7c-4b06-84f2-5abdd504bc75",
+   "card": "super-happy-heart",
+   "move": null,
+   "pack": null,
+   "price": 300,
+   "position": 36,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "7d5306eb-1a86-4d01-b5ce-29e300f1a94a",
+   "card": "tattle-tale",
+   "move": null,
+   "pack": null,
+   "price": 300,
+   "position": 37,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "5d80ce58-8a1c-44e2-8642-8d5958561834",
+   "card": "ultra-happy-heart",
+   "move": null,
+   "pack": null,
+   "price": 600,
+   "position": 38,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "6f6a576a-b5c1-4745-9dda-7c83296d6261",
+   "card": "this",
+   "move": null,
+   "pack": null,
+   "price": 20,
+   "position": 39,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "94232477-2e3a-4c75-8c8a-683b804a1dce",
+   "card": "hot-box",
+   "move": null,
+   "pack": null,
+   "price": 100,
+   "position": 40,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "88cadaff-b3b5-401d-b4b9-a3e99903710f",
+   "card": "rope-break",
+   "move": {
+    "act": "9444714a-86c5-475f-b4f2-d8c45c9f5425",
+    "kind": "repriceSlot"
+   },
+   "pack": null,
+   "price": 100,
+   "position": 41,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "f14b2468-b5fe-4a1f-90cd-7a92d87beb10",
+   "card": "steel-chair",
+   "move": null,
+   "pack": null,
+   "price": 100,
+   "position": 42,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "c2bb4fa2-58ac-4807-b1e5-9e7aeddbb3cb",
+   "card": "required-reading",
+   "move": null,
+   "pack": null,
+   "price": 100,
+   "position": 43,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "5a0f3f03-3416-411e-b7b3-6125cc9e93b5",
+   "card": "front-row",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 44,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "dd6e61d4-0018-4875-8254-912baa5863bd",
+   "card": "sweet-heat",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 45,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "a170b58b-ac2d-449f-8257-885bf2f4e025",
+   "card": "thick-skin",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 46,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "aba804f8-681c-46d5-8fd7-d570e6a73d04",
+   "card": "pop-steal",
+   "move": null,
+   "pack": null,
+   "price": 100,
+   "position": 47,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "92096a3e-aae2-4387-a221-33f23e93d240",
+   "card": "whoopee-cushion",
+   "move": null,
+   "pack": null,
+   "price": 100,
+   "position": 48,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "863a8816-dc5d-451f-a5bc-7c0a5f7807d1",
+   "card": "kick-me",
+   "move": null,
+   "pack": null,
+   "price": 100,
+   "position": 49,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "a43dfb9c-493d-401a-b31e-d31089b2ea11",
+   "card": "cheap-shot",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 50,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "ea1d8fa3-2b93-422d-b19b-f5a764639efa",
+   "card": "pay-it-forward",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 51,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "26893d89-63a8-4e57-9cfa-b1aec7b54c4f",
+   "card": "so-very-happy",
+   "move": null,
+   "pack": null,
+   "price": 300,
+   "position": 52,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "01b78faf-b94d-4d4c-881d-83c28ce025d5",
+   "card": "buzzkill",
+   "move": null,
+   "pack": null,
+   "price": 300,
+   "position": 53,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "f1ca0864-65fb-45bb-a8c7-4676de0c9e7d",
+   "card": "time-machine",
+   "move": null,
+   "pack": null,
+   "price": 300,
+   "position": 54,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "eef2054b-6c41-45bb-a4db-335b3fbd72f0",
+   "card": "its-curtains",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 55,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "cfdd307a-ab46-48ec-91ae-41841760dc06",
+   "card": "console-slog",
+   "move": null,
+   "pack": null,
+   "price": 100,
+   "position": 56,
+   "pullable": true,
+   "availability": "onSale"
+  },
+  {
+   "id": "e0d52dd9-aa19-4800-81a9-ae6de00267bd",
+   "card": "heads-will-roll",
+   "move": null,
+   "pack": null,
+   "price": 300,
+   "position": 57,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "6fdbe894-6b76-4831-b139-e5c8daae69c3",
+   "card": "present-for-you",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 58,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "e6068350-74da-483d-8438-8baac6552974",
+   "card": "tune-it-out",
+   "move": null,
+   "pack": null,
+   "price": 150,
+   "position": 59,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "c457b8b4-12fd-4c39-8164-e7a8fc7a41b2",
+   "card": "adflock",
+   "move": null,
+   "pack": null,
+   "price": 300,
+   "position": 60,
+   "pullable": false,
+   "availability": "hidden"
+  },
+  {
+   "id": "d5f6761e-7668-4db0-be4b-9e0b838eaf69",
+   "card": "loser-leaves-town",
+   "move": null,
+   "pack": null,
+   "price": 500,
+   "position": 61,
+   "pullable": false,
+   "availability": "hidden"
+  }
+ ],
+ "conferred": [
+  {
+   "key": "trialMembers",
+   "name": "Trial Members",
+   "tone": "punishment"
+  },
+  {
+   "key": "hallMonitors",
+   "name": "Hall Monitors",
+   "tone": "favor"
+  },
+  {
+   "key": "teachersPet",
+   "name": "Teacher's Pet",
+   "tone": "favor"
+  }
+ ],
+ "careers": {
+  "coolguy": {
+   "led": [],
+   "offices": [
+    {
+     "cause": "seed",
+     "since": "2026-12-22T07:46:53.663813Z",
+     "until": null,
+     "office": "member"
+    }
+   ]
+  },
+  "fangame": {
+   "led": [
+    {
+     "how": "rotation",
+     "since": "2026-11-22T06:41:29.548981Z",
+     "until": "2026-11-24T23:11:06.520610Z",
+     "season": 1
+    }
+   ],
+   "offices": [
+    {
+     "cause": "handover",
+     "since": "2026-11-25T10:00:02.857114Z",
+     "until": null,
+     "office": "member"
+    }
+   ]
+  },
+  "ontopic": {
+   "led": [
+    {
+     "how": "rotation",
+     "since": "2026-11-24T23:11:06.520610Z",
+     "until": null,
+     "season": 2
+    }
+   ],
+   "offices": [
+    {
+     "cause": "seed",
+     "since": "2026-11-23T06:34:51.180797Z",
+     "until": "2026-11-24T23:11:06.520610Z",
+     "office": "mod"
+    }
+   ]
+  },
+  "quality-control": {
+   "led": [],
+   "offices": [
+    {
+     "cause": "seed",
+     "since": "2026-11-23T06:34:51.180797Z",
+     "until": null,
+     "office": "mod"
+    }
+   ]
+  }
+ },
+ "pitchBoards": [
+  {
+   "name": "Arts & Crafts",
+   "slug": "arts-crafts"
+  },
+  {
+   "name": "General",
+   "slug": "general"
+  },
+  {
+   "name": "Help",
+   "slug": "help"
+  },
+  {
+   "name": "Movies & TV",
+   "slug": "movies-tv"
+  },
+  {
+   "name": "Plumber Post Palace",
+   "slug": "plumber-post-palace"
+  },
+  {
+   "name": "Pointless Post Palace",
+   "slug": "pointless-post-palace"
+  },
+  {
+   "name": "The System",
+   "slug": "the-system"
+  },
+  {
+   "name": "Video Games",
+   "slug": "video-games"
+  }
+ ]
+}
