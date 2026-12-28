@@ -2,7 +2,7 @@
  * The ban stamp (BanStamp.tsx; docs/plans/2026-11-27-ban-stamp-design.md, sections 2 and 3, drawn as docs/research/2026-11-27-ban-stamp/mock2.html):
  * neon red ink at -16deg, the ink broken up like a rubber stamp's by a repeating radial mask, a hard drop shadow and a soft one under it so it
  * stands out on any picture. It fills the positioned parent that holds the portrait, border to border, and takes no press. The caller grays
- * its own portrait with `.kb-banned`.
+ * its own portrait with `.kb-banned`. The large stamp is sized from the width of what it is on, so its word is whole on a phone's portrait too (#2799).
  *
  * The slam is the reactions' thud curve (reactions.css, `kb-stamp-thud`) over the same beat the feel gives that stamp, the impact at 32% of
  * it: the stamp drops from large and transparent onto the portrait, and the portrait is nudged a few pixels at impact. Scale is its own
@@ -14,6 +14,8 @@
   --kb-ban-t: 720ms;
   position: absolute;
   inset: 0;
+  /* The portrait's width, for the large stamp's letters below. */
+  container-type: inline-size;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -27,14 +29,16 @@
 .kb-ban-stamp-ink {
   box-sizing: border-box;
   transform: rotate(-16deg);
-  border: 5px solid var(--kb-glass-ban);
-  border-radius: 6px;
-  padding: 4px 14px;
+  /* The frame, its padding and the letters' spacing grow with the letters, so the stamp is one shape at every size. */
+  border: 0.096em solid var(--kb-glass-ban);
+  border-radius: 0.115em;
+  padding: 0.077em 0.27em;
   font-family: var(--kb-glass-font-display);
   font-weight: 400;
-  font-size: var(--kb-glass-type-headline-size-main);
+  /* Turned, the stamp is 4.27 times its letters' size across: at 22.5cqi that is 96% of the portrait's width. */
+  font-size: min(var(--kb-glass-type-headline-size-main), 22.5cqi);
   line-height: 1;
-  letter-spacing: 4px;
+  letter-spacing: 0.077em;
   white-space: nowrap;
   color: var(--kb-glass-ban);
   text-shadow: 0 0 12px color-mix(in srgb, var(--kb-glass-ban) 50%, transparent);
@@ -51,6 +55,7 @@
 
 .kb-ban-stamp[data-size='small'] .kb-ban-stamp-ink {
   border-width: 3px;
+  border-radius: 6px;
   padding: 1px 4px;
   font-size: var(--kb-glass-type-label-size-main);
   letter-spacing: 2px;
@@ -61,6 +66,7 @@
   width: calc(100% - 14px);
   height: calc(100% - 14px);
   border-width: 3px;
+  border-radius: 6px;
   padding: 0;
 }
 

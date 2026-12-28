@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { Fake } from '../engine/ui/data/fake.ts';
 import { screenAtRest, settled } from './settled.ts';
 
 /** Tab forward until `target` has focus (a keyboard reaching a control the way a player would). */
@@ -199,6 +200,43 @@ test('on a phone at 100% text, a roster card is 280px tall with its Turn line 10
   expect(got.height).toBeCloseTo(280, 0);
   expect(got.turnFoot).toBeCloseTo(10, 0);
 });
+
+/*
+ * A banned character's stamp (engine/ui/glass/BanStamp.tsx) is whole on the portrait it is on, and in its middle, at every width and text size
+ * (#2799): the phone's portrait is about half as wide as the desktop card's, and a stamp of one size read BANN there.
+ */
+for (const [name, width, textSize] of [['at 390', 390, 100], ['at 320', 320, 100], ['at 390 and 200% text', 390, 200], ['at 1440', 1440, 100], ['at 1440 and 200% text', 1440, 200]] as const) {
+  test(`${name}, a banned character's stamp fits its portrait`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/b/general');
+    await page.waitForFunction(() => '__kbFake' in globalThis);
+    /* The text size is read as the page opens; the seeds are this page's alone. */
+    await page.evaluate(async (size) => { await (globalThis as unknown as { __kbFake: Fake }).__kbFake.setPreferences({ textSize: size }); }, textSize);
+    await page.goto('/b/general');
+    await page.waitForFunction(() => '__kbFake' in globalThis);
+    await page.evaluate(async () => {
+      const f = (globalThis as unknown as { __kbFake: Fake }).__kbFake;
+      const pipewrench = (await f.myCharacters()).find((c) => c.name === 'Pipewrench')!.id;
+      const post = f.seed.thread('general', pipewrench, 'Banned words', 'A post that was visited.').act;
+      const infraction = f.seed.infraction(f.seed.visit(f.seed.staff('e2e-ruler', 'Kassie', 'mod'), post, {}), { points: 10, band: 'severe' });
+      f.seed.ban(pipewrench, Date.now() + 3 * 86_400_000, { days: 3, infraction });
+      history.pushState(null, '', '/characters');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await expect(page.locator(':root')).toHaveAttribute('data-kb-layout', width < 1440 || textSize > 100 ? 'phone' : 'main');
+    const ink = page.locator('.kb-roster-card .kb-ban-stamp-ink');
+    await expect(ink).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await screenAtRest(page);
+    const got = await ink.evaluate((el) => {
+      const stamp = el.getBoundingClientRect(), portrait = el.closest('.kb-roster-portrait')!.getBoundingClientRect();
+      return { left: stamp.left - portrait.left, right: portrait.right - stamp.right, top: stamp.top - portrait.top, foot: portrait.bottom - stamp.bottom, share: stamp.width / portrait.width };
+    });
+    for (const side of ['left', 'right', 'top', 'foot'] as const) expect(got[side], `the stamp is inside the portrait's ${side}`).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(got.left - got.right), 'the stamp is in the middle').toBeLessThanOrEqual(1);
+    expect(got.share, 'the stamp still reads across the portrait').toBeGreaterThan(0.6);
+  });
+}
 
 /*
  * Choose a class as a carousel (docs/plans/2026-10-30-technician-design.md, section 3; the plan's
