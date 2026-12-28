@@ -536,6 +536,25 @@ export interface Settings {
   readonly pound: PoundSettings;
   /** The Pound's two waits (`docs/plans/2026-12-23-pound-waits-design.md`). Left out, there are none. */
   readonly poundWaits?: PoundWaits;
+  /** The numbers the Aura multiplier is set by (`docs/plans/2026-12-27-aura-multiplier-design.md`). Left out, none is set. */
+  readonly auraMultiplier?: AuraMultiplier;
+}
+
+/**
+ * `Settings.auraMultiplier` (`docs/plans/2026-12-27-aura-multiplier-design.md`): how many times over a window's Aura counts, set from how many
+ * reactions the last days' posts drew. All five are given.
+ */
+export interface AuraMultiplier {
+  /** The average reactions a post at which the multiplier is 1, above 0 and at most 100. A fraction is taken. */
+  readonly reactionsPerPost: number;
+  /** How many days are averaged, a whole number from 1 to 90. */
+  readonly days: number;
+  /** How many posts at that average are mixed in, so that a few posts move it little. A whole number from 1 to 1000. */
+  readonly typicalPosts: number;
+  /** The least the multiplier may be, a multiple of 0.05 from 0.05 to 1. */
+  readonly least: number;
+  /** The most the multiplier may be, a multiple of 0.05 from 1 to 10. */
+  readonly most: number;
 }
 
 /**

@@ -1,0 +1,11 @@
+--- a/engine/bbcode/visible.ts
++++ b/engine/bbcode/visible.ts
+@@ -171,3 +171,8 @@
+   }
+   return acts;
+ }
++
++/** A stub for the acceptance tests, answering wrongly. */
++export function outerQuotes(_nodes: readonly BbNode[]): string[] {
++  return ['STUB'];
++}
