@@ -36,10 +36,11 @@ test.describe('the first open of the Turn modal on a GPU with little tile memory
       await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 40, everyNthFrame: 1 });
       await page.getByRole('button', { name: 'Turn Pipewrench' }).click();
       await page.getByRole('dialog', { name: 'Turn Pipewrench' }).waitFor();
-      for (let i = 0; i < 20; i++) { await page.mouse.move(700 + i * 5, 500 + (i % 3) * 7); await page.waitForTimeout(60); }
+      /* Along one class's card the whole way: a card lights under the pointer, so a path that left one would make its lit frames differ from the last (#2367). */
+      for (let i = 0; i < 20; i++) { await page.mouse.move(600 + i * 5, 500 + (i % 3) * 7); await page.waitForTimeout(60); }
       await cdp.send('Page.stopScreencast');
       expect(frames.length, 'screencast frames').toBeGreaterThan(8);
-      const dropped = await page.evaluate(async (jpegs) => {
+      const { dropped, judged } = await page.evaluate(async (jpegs) => {
         const W = 190, H = 95;
         const canvas = new OffscreenCanvas(W, H);
         const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
@@ -68,8 +69,9 @@ test.describe('the first open of the Turn modal on a GPU with little tile memory
         for (let i = open + 1; i < small.length; i++) {
           for (const [name, box] of Object.entries(regions)) { const d = away(small[i]!, box); if (d > 8) out.push(`frame ${i}: ${name} (${d.toFixed(1)})`); }
         }
-        return out;
+        return { dropped: out, judged: small.length - open - 1 };
       }, frames);
+      expect(judged, 'frames judged after the dialog was open').toBeGreaterThan(frames.length / 2);
       expect(dropped, 'regions that were missing from a frame').toEqual([]);
     });
   }
