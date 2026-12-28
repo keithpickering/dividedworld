@@ -168,9 +168,10 @@ PR: 4, after 2
 - `rule_request` (0424) refused any request with no target. A post that quotes the Boss or a Mod only in its words now waits on them, so their turn would have posted and its ruling been refused: a player told yes in
   words, and nothing done. It now also takes a post with no target that quotes a post of the staff member who rules, in the same thread. Every request it took before it still takes.
 - Two staff may each rule on one post that quotes both. `rule_request` always allowed it, but nothing in play reached it before this task, since a reply waited on one of them. Each ruling is a row of its own. A move already
-  made for the request, by either of them or by a meeting, is granted once: a second grant of that kind of move names the same move, and queues, spends and posts nothing. The first move stands whatever board or length the
-  second named. Before, a meeting wrote the second grant as a refusal and the Boss told the player no. Another kind of move, or one that ended or was held, is still refused. A copy no meeting rules on still lapses in the log, and
-  the player who was given the move is not told that it lapsed (#2765). This changes `rule_request`, `requests_ruled` and `system_tick`, and adds `request_granted`.
+  made for the request, by either of them or by a meeting, is granted once: a second grant of the same move names it, and queues, spends and posts nothing. It is the same move when it is of the same kind and about the same thing
+  (the thread, the rule and its board, the member and the group and its board, the board, or a new board's name); the first stands whatever length, band or destination the second named. Before, a meeting wrote the second grant as a refusal and the Boss told the player no. Another move of the Boss's, or one that ended, was held or was refused as it landed, is still
+  refused, and another Mod's other move is made and paid for as its own. A copy no meeting rules on still lapses in the log, and
+  the player who was given the move is not told that it lapsed (#2765). This changes `rule_request`, `requests_ruled` and `system_tick`, and adds `move_about` and `request_granted`.
 
 The builder's own tests also cover the plan of the waiting read on an instance with many quotes of one persona's post, and a turn of each of two personas for one reply at once.
 

@@ -11,9 +11,9 @@
 --                            whose they are. pool_waiting lists a reply once however many of a persona's posts it quotes.
 --   5. record_turn_attempt, write_staff_turn   count the replies named, not the rows the read lists; write_staff_turn refuses what this persona answered, not what another did.
 --   6. rule_request (0424)   also takes a reply with no target that quotes a post of the one who rules, since such a post waits now; without this the turn would stand and its ruling be lost.
---                            A move of the same kind that already stands for the request, made by anyone on staff, is recorded as the one granted, and nothing is queued or spent. A move of the Boss's that is of another kind, or
+--                            The same move, if it already stands for the request, whoever on staff made it, is recorded as the one granted, and nothing is queued or spent. Another move of the Boss's, or one that
 --                            has ended, is no longer taken for a grant.
---   7. request_granted       new: that standing move. requests_ruled (0424) reads it too: a meeting that grants the second copy of a request records the same move and writes no second reply, where it recorded a refusal.
+--   7. move_about, request_granted   new: what a move acts on, and that standing move. requests_ruled (0424) reads it too: a meeting that grants the second copy of a request records the same move and writes no second reply, where it recorded a refusal.
 --   8. system_tick (0580)    owes no line that a request lapsed to an asker who was given a move for it.
 --
 -- On a live server, in one transaction. What is locked, in this order: nothing while the new post_quotes is filled, keyed and indexed (it only reads); pool_answered, `access exclusive`, from step 2 to the commit,
@@ -325,15 +325,31 @@ end $function$;
 
 -- ---- 6. One move for one request ----
 
--- request_granted: the move of this kind that was made for the request, by anyone on staff, and still stands: not held, not refused, and once landed neither ended nor past its time. Null when there is none. Since a post may be a request of
--- two staff, the second to grant it is granted this one: whatever board or length the second named, the move that was made is the one the log names. One probe of queued_moves_cause for each staff member.
-create function request_granted(request_act uuid, kind text) returns bigint language sql stable set search_path to 'public', 'pg_temp' as $$
+-- move_about: what a move acts on, for the kinds a request may draw: the thread moved, the rule and its board, the member with the group and its board, the board renamed or merged, the name of the board made. Two moves of a kind about
+-- the same thing are one move on other terms (a length, a band, the board a thread goes to, a new name); about different things they are two moves. A kind not listed is told apart by all its params.
+create function move_about(kind text, params jsonb) returns jsonb language sql immutable set search_path to 'public', 'pg_temp' as $$
+  select case kind
+    when 'moveThread' then jsonb_build_array(lower(params ->> 'thread'))
+    when 'setRule' then jsonb_build_array(lower(params ->> 'board'), params ->> 'predicate', lower(params ->> 'param'))
+    when 'conferGroup' then jsonb_build_array(lower(params ->> 'character'), params ->> 'group', lower(params ->> 'board'))
+    when 'renameBoard' then jsonb_build_array(lower(params ->> 'board'))
+    when 'mergeBoard' then jsonb_build_array(lower(params ->> 'board'))
+    when 'createBoard' then jsonb_build_array(lower(btrim(params ->> 'name')))
+    else params end
+$$;
+revoke execute on function move_about(text, jsonb) from public, anon, authenticated;
+
+-- request_granted: the move that was made for the request, by anyone on staff, of the kind asked and about the same thing, and still stands: not held, not refused, and once landed neither ended nor past its time. Null when there is
+-- none. Since a post may be a request of two staff, the second to grant it is granted this one, whatever terms the second named. One probe of queued_moves_cause for each staff member. It takes no lock: where a
+-- Mod's turn overlaps a meeting's grant of the same request, each may queue the move, as two staff's moves for one post always could, and each is paid for and logged as its own.
+create function request_granted(request_act uuid, move jsonb) returns bigint language sql stable set search_path to 'public', 'pg_temp' as $$
   select q.id from characters c join queued_moves q on q.staff = c.staff and q.cause_act = request_granted.request_act
-  where c.staff is not null and q.kind = request_granted.kind and q.held_at is null and q.refused_at is null
+  where c.staff is not null and q.kind = request_granted.move ->> 'kind' and move_about(q.kind, q.params) = move_about(q.kind, request_granted.move -> 'params')
+    and q.held_at is null and q.refused_at is null
     and (q.landed_act is null or (coalesce(move_expires_at(q.landed_act) > now(), true) and not exists (select 1 from acts e where e.kind = 'move_end' and e.target_act_id = q.landed_act)))
   order by q.id limit 1
 $$;
-revoke execute on function request_granted(uuid, text) from public, anon, authenticated;
+revoke execute on function request_granted(uuid, jsonb) from public, anon, authenticated;
 
 -- ---- 7. rule_request ----
 
@@ -377,17 +393,17 @@ begin
   if turn.thread is distinct from req.thread then raise exception 'the request and the turn are in one thread' using errcode = '22023'; end if;
   if req.character = who then raise exception 'a persona does not rule on its own post' using errcode = '22023'; end if;
 
-  -- A move of this kind that already stands for the request is the one granted: nothing more is queued or spent (request_granted).
-  if rule_request.ruling = 'fulfill' then made := request_granted(rule_request.request_act, rule_request.move ->> 'kind'); end if;
+  -- The same move, if it already stands for the request, is the one granted: nothing more is queued or spent (request_granted).
+  if rule_request.ruling = 'fulfill' then made := request_granted(rule_request.request_act, rule_request.move); end if;
   if rule_request.ruling = 'fulfill' and made is null then
     if office = 'boss' then
       result := apply_boss_move(rule_request.staff_key, rule_request.move, rule_request.request_act, rule_request.weekly_moves, rule_request.bank_cap);
     else
       result := apply_mod_move(rule_request.staff_key, rule_request.move, rule_request.request_act);
     end if;
-    -- `existing`: this staff member's move for the request, made while this call waited for the meeting, or one of another kind, or one that no longer stands. Only the first is the move granted.
+    -- `existing`: this staff member's move for the request, made while this call waited for the meeting, or another move, or one that no longer stands. Only the first is the move granted.
     made := case when (result ->> 'queued')::boolean then (result ->> 'move')::bigint
-                 when (result ->> 'existing')::boolean then request_granted(rule_request.request_act, rule_request.move ->> 'kind') end;
+                 when (result ->> 'existing')::boolean then request_granted(rule_request.request_act, rule_request.move) end;
     if made is null then
       final := 'confer';
       why := case when (result ->> 'existing')::boolean then 'the Boss has already made a move for that request' else coalesce(result ->> 'reason', 'the move was not made') end;
@@ -464,7 +480,7 @@ begin
     why := null;
     said := null;
     if decided = 'fulfill' then
-      made := request_granted(rq.request_act, ans #>> '{move,kind}');
+      made := request_granted(rq.request_act, ans -> 'move');
       if made is not null then
         -- Granted already, in a turn or in this meeting: the same move, nothing spent, and the post that told the asker stands for this one too. Where that post was not written, this one is.
         select x.told into said from (
@@ -956,9 +972,10 @@ begin
       end if;
       if exists (select 1 from staff_request_rulings g where g.request = rq.id) then continue; end if;
       rq_public := staff_request_post_public(rq.request_act);
-      -- An asker already given a move for this request, by another staff member it quoted, is not told that it lapsed (0694).
+      -- An asker given a move for this request, by another staff member it quoted, is not told that it lapsed, unless the move was held or refused and so never made (0694).
       if rq_public and enabled and boss is not null
-         and not exists (select 1 from characters c join queued_moves q on q.staff = c.staff and q.cause_act = rq.request_act where c.staff is not null) then
+         and not exists (select 1 from characters c join queued_moves q on q.staff = c.staff and q.cause_act = rq.request_act
+                         where c.staff is not null and q.held_at is null and q.refused_at is null) then
         begin
           select s.asker_name, s.body into asked from staff_request_shown(rq.id) s;
           perform owe_line(boss, 'requestLapsed', rq.thread, rq.request_act, rq.request_act, rq.id,
