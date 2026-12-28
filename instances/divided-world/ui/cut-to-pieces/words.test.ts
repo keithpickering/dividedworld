@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { seeded } from '../seeded.ts';
-import { PIECES, deal, heapOf, kindOf, sidesOf, type Kept } from './puzzle.ts';
+import { PIECES, deal, heapOf, sidesOf, type Kept } from './puzzle.ts';
 import { START, faceWords, opening, press, shapeOf, spotWords, type Face, type Key, type Walk } from './words.ts';
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
@@ -18,19 +18,14 @@ test('says the puzzle, leaving out a kind it has none of, and how many are in', 
   assert.equal(opening(without(loose(2, 2), 0, 1)), 'This post is in 4 pieces: 4 corners, for 2 rows of 2. 2 are in place. Press an arrow to go through them.');
 });
 
-test('says a shape by its flat sides, tabs and holes', () => {
-  const k = loose(3, 3);
-  for (let p = 0; p < 9; p++) {
-    const said = shapeOf(k, p);
-    const sides = sidesOf(k, p);
-    assert.ok(said.startsWith(`${kindOf(k, p) === 'corner' ? 'Corner' : kindOf(k, p) === 'edge' ? 'Edge' : 'Inner'} piece. `), said);
-    assert.ok(said.endsWith('.'), said);
-    const flats = SIDES.filter((n) => sides[n].cut === 0);
-    if (flats.length === 2) assert.ok(said.includes(`Flat on the ${flats[0]} and ${flats[1]}; `), said);
-    const tabs = SIDES.filter((n) => sides[n].cut === 1);
-    if (tabs.length === 1) assert.match(said, new RegExp(`[Tt]ab on the ${tabs[0]}[;.]`));
-    if (tabs.length === 3) assert.match(said, new RegExp(`[Tt]abs on the ${tabs[0]}, ${tabs[1]} and ${tabs[2]}[;.]`));
-  }
+test('says a shape by its flat sides, tabs and holes, in that order', () => {
+  const k = loose(4, 4);
+  assert.equal(shapeOf(k, 0), 'Corner piece. Flat on the top and left; holes on the right and bottom.');
+  assert.equal(shapeOf(k, 3), 'Corner piece. Flat on the top and right; tab on the left; hole on the bottom.');
+  assert.equal(shapeOf(k, 1), 'Edge piece. Flat on the top; tabs on the right and left; hole on the bottom.');
+  assert.equal(shapeOf(k, 8), 'Edge piece. Flat on the left; tab on the right; holes on the top and bottom.');
+  assert.equal(shapeOf(k, 9), 'Inner piece. Tabs on the top, right and bottom; hole on the left.');
+  assert.equal(shapeOf(k, 10), 'Inner piece. Holes on the top, right, bottom and left.');
 });
 
 test('says a face: its lines, what it shows, and a cover, or that it is blank', () => {
@@ -88,10 +83,14 @@ test('keeps a carried piece inside the border', () => {
   assert.deepEqual((['right', 'down'] as const).map((key) => carry(8, key)), ['edge', 'edge']);
 });
 
-test('puts back, drops and clicks, and goes on to the next piece or the last one', () => {
+test('lifts, puts back, drops and clicks, and goes on to the next piece or the last one', () => {
   const k = loose(3, 3);
   const heap = heapOf(k);
   const [first, last] = [heap[0]!, heap[8]!];
+  const none = press(k, on(first), 'back', faces);
+  assert.deepEqual([none.did, none.walk, none.said], ['moved', on(first), piece(k, first)]);
+  const lifted = press(k, on(first), 'go', faces);
+  assert.deepEqual([lifted.did, lifted.walk, lifted.said], ['lifted', on(first, 0), `Picked up. ${spotWords(k, 0, faces)}`]);
   const back = press(k, on(first, 4), 'back', faces);
   assert.deepEqual([back.did, back.walk, back.said], ['back', on(first), `Put back. ${piece(k, first)}`]);
   const wrong = press(k, on(first, (first + 1) % 9), 'go', faces);
@@ -100,6 +99,8 @@ test('puts back, drops and clicks, and goes on to the next piece or the last one
   const middle = press(k, on(heap[3]!, heap[3]!), 'go', faces);
   assert.deepEqual([middle.did, middle.walk, middle.said], ['clicked', on(heap[4]!), `It clicks in. ${piece(without(k, heap[3]!), heap[4]!)}`]);
   assert.deepEqual(press(k, on(last, last), 'go', faces).walk, on(heap[7]!));
+  const nearly = without(k, ...heap.slice(1));
+  assert.deepEqual(press(nearly, on(first, first), 'go', faces), { kept: without(k, ...heap), walk: START, said: 'It clicks in. The post is back together.', did: 'solved' });
 });
 
 test('takes a piece placed some other way as none, and says so little once solved', () => {
