@@ -201,7 +201,7 @@ test('every account\'s pages of 1, 7 and 200 lines join to every line of its log
         'acts', (select coalesce(jsonb_agg(format('%s in_most %s: %s not in log_page_all, %s left out', u.email, a.most, a.strange, a.left_out)), '[]')
                    from a join auth.users u on u.id = a.who where a.strange > 0 or a.left_out > 0))::text;
       rollback;`);
-    const got = JSON.parse(out.split('\n').pop()!) as { accounts: number; lines: number; sources: Record<string, number>; empty: string[]; trades: string[]; packs: string[]; cosmetics: string[]; beside: Record<string, number>; pages: Record<string, number>; differ: string[]; acts: string[] };
+    const got = JSON.parse(out.split('\n').pop()!) as { accounts: number; lines: number; sources: Record<string, number>; empty: string[]; trades: string[]; packs: string[]; cosmetics: string[]; beside: { shares: number; scoredAs: number }; pages: Record<string, number>; differ: string[]; acts: string[] };
     assert.ok(got.accounts > 5 && got.lines > 50, `the shapes were planted: ${got.accounts} accounts, ${got.lines} lines`);
     // Every source the answer has is held against at least one row, so a kind that stops being planted fails by name.
     // `setPasses` alone can hold none: my_face_down's passed_at is null by definition, and the plan keeps the key, empty.
