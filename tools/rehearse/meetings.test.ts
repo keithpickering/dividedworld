@@ -157,7 +157,7 @@ test('a model id the settings do not name is left off the page too', async () =>
 
 test('the page says what neither side is shown', () => {
   const page = checkPage({ meetings: [], posts: [] }, instance);
-  for (const said of ['public record', 'talking points', 'cards', 'notes', 'ruling', 'saved career', 'reactions to its posts', 'today&#39;s engine']) assert.ok(page.includes(said), said);
+  for (const said of ['post&#39;s reactions and cards', 'public record', 'talking points', 'cards', 'notes', 'ruling', 'saved career', 'reactions to its posts', 'today&#39;s engine']) assert.ok(page.includes(said), said);
   // The meetings do show the cards played and the machine, so the page does not say they are left out; what the stand-in answers empty, it says.
   const meetings = page.slice(page.indexOf('The meetings leave out'), page.indexOf('</p>', page.indexOf('The meetings leave out')));
   assert.ok(!meetings.includes('card'), meetings);

@@ -230,7 +230,7 @@ function cell<T>(side: Side<T>, show: (value: T) => string): string {
 }
 
 /** What a reader must know before comparing: what neither side is given. */
-const LEFT_OUT = 'Both sides run on today\'s engine; only the prompts differ. The saved meetings do not hold everything the game would show. The chatter prompts leave out the public record, talking points, cards on offer, notes and any ruling. The meetings leave out the season\'s plot and planned beats, any handoff or standing nomination, the rules in force, the characters\' groups, the staff\'s moods and their answers to the Boss\'s last word, and a swapped Boss keeps its saved career and has no reactions to its posts.';
+const LEFT_OUT = 'Both sides run on today\'s engine; only the prompts differ. The saved meetings do not hold everything the game would show. The chatter prompts leave out each post\'s reactions and cards, the public record, talking points, cards on offer, notes and any ruling. The meetings leave out the season\'s plot and planned beats, any handoff or standing nomination, the rules in force, the characters\' groups, the staff\'s moods and their answers to the Boss\'s last word, and a swapped Boss keeps its saved career and has no reactions to its posts.';
 
 const table = (old: string, now: string): string => `<table><tr><th>Old prompts</th><th>New prompts</th></tr><tr>${old}${now}</tr></table>`;
 
