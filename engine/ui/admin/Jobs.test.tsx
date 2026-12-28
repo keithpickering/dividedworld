@@ -96,6 +96,25 @@ describe('the jobs page', () => {
     expect(await rowOf('log-check')).toHaveTextContent(`Found 1 entry and mended 0 · ${timeAgo(fake, 20)}. Later runs check the rest again.`);
   });
 
+  test('a log check whose full pass takes too many nights says so, while it goes on and after', async () => {
+    const fake = healthy();
+    const { unmount } = open(fake);
+    expect(await rowOf('log-check')).not.toHaveTextContent('Behind');
+    unmount();
+    fake.seed.jobBehind('kayfabb-log-check', { nights: 41, now: false });
+    const second = open(fake);
+    expect(await rowOf('log-check')).toHaveTextContent('Behind: the last full check took 41 nights');
+    expect(await rowOf('log-check')).toHaveTextContent('Nothing to mend so far');
+    second.unmount();
+    fake.seed.jobBehind('kayfabb-log-check', { nights: 35, now: true });
+    const third = open(fake);
+    expect(await rowOf('log-check')).toHaveTextContent('Behind: this full check has taken 35 nights so far');
+    third.unmount();
+    fake.seed.jobBehind('kayfabb-log-check', null);
+    open(fake);
+    expect(await rowOf('log-check')).not.toHaveTextContent('Behind');
+  });
+
   test('a log check that has never run well says nothing of what it found, and a stopped one keeps its last find', async () => {
     const fake = healthy();
     fake.seed.job('kayfabb-log-check', { lastOkAt: null });

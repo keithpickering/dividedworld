@@ -325,7 +325,8 @@ a module is not found, stop there and file what it printed.
    ones a few pages at a time. If it cannot, the database's log has a warning that starts `prune_job_history`.
    `kayfabb-log-check` runs at 09:13 UTC each day. It holds `landed`, the list kept for players' logs, to the
    Acts a part at a time, and mends what differs; its row on the Jobs page says when it last mended something and how many
-   entries. `select * from landed_drift();` checks the whole list at once, and reads every Act to do it.
+   entries, and that it is behind when a full check takes more than 30 nights. `select * from landed_drift();` checks
+   the whole list at once, and reads every Act to do it.
 
 ### 7. Netlify: the site
 

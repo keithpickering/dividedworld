@@ -2816,7 +2816,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         jobs: rows.map((x): AdminJob => {
           const start = at(x['last_start']);
           return { ...toJobRow(x), lastRun: at(x['last_status']) === null && start === null ? null : { status: String(x['last_status'] ?? ''), message: at(x['last_message']), at: start ?? '' },
-            lastFind: at(x['found_at']) === null ? null : { at: String(x['found_at']), found: num(x['found']), mended: num(x['mended']) } };
+            lastFind: at(x['found_at']) === null ? null : { at: String(x['found_at']), found: num(x['found']), mended: num(x['mended']) },
+            behind: typeof x['behind'] !== 'number' ? null : { nights: x['behind'], now: x['behind_now'] === true } };
         }),
         vault: { functionsUrl: rows[0]?.['url_set'] === true, jobsKey: rows[0]?.['key_set'] === true },
       };

@@ -3,37 +3,41 @@
 -- 0685's triggers never stop a player's act: where keeping a row fails, the act lands without it, and a player's log would lack a line. landed_drift() names every such row by computing the whole list again, which reads every Act there is and
 -- so grows forever. This checks a part of it each night and mends what differs. Every row is judged by landed_rows (0685), the one definition, and mended by refresh_landed. No Act and no other table of the game is written.
 --
---   1. landed_check          the job's record, one row: how far each walk has come, and the last run that found something: when, how many rows, how many it mended. It names no character, post or player.
+--   1. landed_check          the job's record, one row: how far each walk has come and since when, the run under way, and the last run that found something: when, how many rows, how many it mended. It names no character or player, and no post but in the
+--                            names a run has left to look at again.
 --   2. landed_refs_between   the names (what, ref) of what was written between two times. landed_refs() (0685) is the same names over all time, and supabase/tests/0692-nightly-log-check.sql holds the two equal.
 --   3. landed_drift_in       of the names given, those whose rows differ from landed_rows, and by how many rows.
 --   4. mend_landed           mends the names given, beside players' writes.
---   5. check_landed          the job: a night's names, their drift, the mend, the record.
+--   5. check_landed          the job: start_landed_check begins a run, check_landed_part looks at a part of it and mends what differs, and the procedure calls the second until none is left, committing each.
 --   6. schedule_log_check    the job `kayfabb-log-check`, 09:13 UTC each day, recorded as job health prescribes (0450). Scheduled again after an import (tools/import-instance.mjs).
 --   7. admin_jobs            copied from 0655, with the record beside its job.
 --   8. settings_held         copied whole from 0688_aura_multiplier_setting.sql, with `kayfabb-log-check` among the jobs jobGraceMinutes may name.
 --
--- What a night looks at, three parts:
---   * what is new: everything written since two days before the last good run, and never more than the newest 50,000 Acts. So a row a trigger failed to keep is mended the next night.
+-- What a run looks at, in parts of 2,000 Acts or rows:
+--   * what is new, all of it and first: everything written since two days before the last good run, and never more than the newest 50,000 Acts. So a row a trigger failed to keep is mended the next night, whatever becomes of the walks.
 --   * a walk over the sources in time order (all that share the last one's time with it), which finds a row that is missing, however old.
 --   * a walk over landed itself in the key's order, which finds a row that is wrong, or that nothing says.
--- Each walk makes a pass of the whole in at most 30 nights, whatever the instance grows by. A night counts what the walk still has ahead of it, that day's growth with it, and takes its share for the nights left of the pass; the thirtieth
--- takes all that is left. It takes 20,000 Acts and 10,000 rows at least, so a smaller instance's passes are shorter: ceil(Acts / 20,000) nights and ceil(rows / 10,000), 19 and 12 for 368,000 Acts and 118,000 rows that do not grow.
--- A row the walk has yet to come to is so looked at within its pass, and one it has just gone by within the next: 60 nights at the very most. A statement looks at no more than 20,000 Acts or 10,000 rows, however large the night's share.
--- A night's cost is that of the new part, then of a thirtieth of the instance and what it grew by: it grows with the instance, a thirtieth as fast as landed_drift()'s.
--- The walks move on only when the run ends well and left nothing, so a night missed is not a part missed.
--- So the numbers of nights are of nights that finished: where so much differs that a night's second of mending leaves some, the walks wait until the rest is mended, and the Jobs page says how many were left.
+-- The walks turn about, each to its share of the night, and stop where they are 60 seconds after the run began; each takes one part at least. A share is a twenty-fifth of the whole, and 20,000 Acts and 10,000 rows at least, so a pass of the whole
+-- is meant to take at most 30 nights, and fewer on a smaller instance: ceil(Acts / 20,000) and ceil(rows / 10,000), 19 and 12 for 368,000 Acts and 118,000 rows that do not grow. From the thirtieth night of a pass a walk has no share and goes on to
+-- its end. Only the ceiling can stop it then, and the Jobs page says how many nights the pass has taken. So a row the walk has yet to come to is looked at within its pass, and one it has just gone by within the next: 60 nights at most, unless the page
+-- says it is behind.
+-- A night's cost is that of the new part, then of a twenty-fifth of the instance, and no more than about a minute of walking.
 -- What waits for a walk though it is new: what lies past the newest 50,000 Acts, and a save or a writing on a card played over two days before the last good run (neither table can be asked for its newest).
 --
--- Beside a player's write. The looking takes no lock, and each part of it is one statement on one snapshot; an act and its row commit together, so a write under way is never taken for drift. Only a name that differed is then locked and mended:
+-- The parts and the time limit. Each part is committed as it is done, so a run that is cut off or fails keeps what it had mended and how far each walk had come, and loses one part at most. A CALL is one statement to the server, so all the parts of a run
+-- share one statement_timeout. The next run goes on with what is new from where a run that was cut off had come to. Where the limit is shorter than the run, the run is cut off each night, what is new is mended all the same, the walks still come on, and the Jobs page and tools/check-job-health.mjs read the job stopped.
+-- One run at a time: a second is refused while the first goes on, and fails.
+--
+-- Beside a player's write. The looking takes no lock, and is one statement on one snapshot for each part; an act and its row commit together, so a write under way is never taken for drift. Only a name that differed is then locked and mended:
 --   * each mend looks again first, and once more after refresh_landed, in statements of their own (READ COMMITTED: each sees what has committed by then). If a write landed in between, what refresh_landed wrote is undone.
 --   * the two sources that can change under a name are held first: a save's effect_state row, and a belt's trophy by the lock its writers take (kayfabb.landed_belt). A name of any other kind only ever gains its rows.
---   * a name a player is writing is left and the next one taken. The one wait there can be, for a row being written on the very key, lasts a tenth of a second and ends the night's mending, so the job is in a ring of waits with a player's act no longer than that.
---     The mending ends after a second whatever is left, and the locks go with the job's commit just after. Until then a write waits only where it writes a name just mended, or gives or takes back a belt one of whose names was: about a second at most.
--- What was left is looked at again: by the walk that found it, which stays where it was, and while it is new by the next nights' new part; after that the walk comes to it.
+--   * a name a player is writing is left and the next one taken. The one wait there can be in a part, for a row being written on the very key, lasts a tenth of a second and ends the part's mending, so the job is in a ring of waits with a player's act no longer than that.
+--     A part's mending ends after a second whatever is left, and the locks go with the part's commit just after. Until then a write waits only where it writes a name just mended, or gives or takes back a belt one of whose names was: about a second at most.
+-- A part that ran out of its second is gone on with at once. What was left to a writer is looked at again: by the walk that found it, which stays where it was for the night, and while it is new by the next nights' new part; after that the walk comes to it.
 --
--- A failure (a definition that raises, a time limit) undoes the run and records none, so the Jobs page and tools/check-job-health.mjs read the job stopped. The message carries the SQLSTATE alone: the database's own could quote a reference.
+-- A failure (a definition that raises, a time limit) undoes the part under way and records no good run, so the Jobs page and tools/check-job-health.mjs read the job stopped. The message carries the SQLSTATE alone: the database's own could quote a reference.
 -- A row whose ref is no name at all (a word where an id belongs) is such a failure, each night until it is taken out by hand: only a hand's edit can write one, and landed_rows (0685) raises on it.
--- Masks: nothing here is granted to any API role, and what an admin is shown is a time and two counts.
+-- Masks: nothing here is granted to any API role, and what an admin is shown is a time and counts.
 
 -- ---- 1. landed_check ----
 
@@ -43,13 +47,26 @@ create table public.landed_check (
   walk_from timestamptz not null default '-infinity',
   after_what text not null default '',
   after_ref text not null default '',
-  -- How many nights each has taken since it last started over.
-  walk_nights integer not null default 0,
-  key_nights integer not null default 0,
+  -- When the pass each is on began (null between two passes), and how many nights its last one took.
+  walk_began timestamptz,
+  key_began timestamptz,
+  walk_took integer,
+  key_took integer,
   -- The last run that found something.
   found_at timestamptz,
   found integer,
   mended integer,
+  -- The run under way: when it began, where its new part goes on from (null once done), what each walk has yet to take tonight (null: all there is) and the parts it has taken, the rows mended, and the names left. A run that was cut off
+  -- leaves these behind; the next takes its new part from there, and begins the rest again.
+  run_began timestamptz,
+  new_at timestamptz,
+  walk_due bigint,
+  key_due bigint,
+  walk_parts integer not null default 0,
+  key_parts integer not null default 0,
+  run_mended integer not null default 0,
+  left_whats text[] not null default '{}',
+  left_refs text[] not null default '{}',
   check ((found_at is null) = (found is null) and (found is null) = (mended is null) and found > 0 and mended between 0 and found)
 );
 alter table public.landed_check enable row level security;
@@ -145,91 +162,169 @@ begin
 end $$;
 revoke all on function public.mend_landed(text[], text[]) from public, anon, authenticated, service_role;
 
--- ---- 5. check_landed ----
+-- ---- 5. A run ----
 
--- The rows found to differ. The sizes are arguments for the tests; the job gives none. walk_acts and walk_rows are a night's least part of each walk, and the most one statement looks at.
-create function public.check_landed(newest_acts integer default 50000, walk_acts integer default 20000, walk_rows integer default 10000, pass_nights integer default 30) returns integer
+-- The nights a pass is meant to take, and past which the Jobs page says the check is behind.
+create function public.landed_pass_nights() returns integer language sql immutable set search_path = public, pg_temp as $$ select 30 $$;
+revoke all on function public.landed_pass_nights() from public, anon, authenticated, service_role;
+
+-- Begins a run: where the new part starts, and how much of each walk is tonight's. A share is a twenty-fifth of the planner's own count of the table, so that a pass has some nights in hand; on the pass's last night, and past it, there is no share
+-- and a walk goes on to its end. The sizes are arguments for the tests; the job gives none.
+create function public.start_landed_check(newest_acts integer default 50000, least_acts integer default 20000, least_rows integer default 10000, pass_nights integer default landed_pass_nights()) returns void
 language plpgsql security definer set search_path = public, pg_temp set jit = off as $$
 declare
-  now_at landed_check%rowtype;
-  new_from timestamptz;
-  part bigint;
+  began constant timestamptz := clock_timestamp();
+begin
+  insert into landed_check default values on conflict do nothing;
+  update landed_check c set
+    run_began = began,
+    new_at = coalesce(greatest(
+      (select r.last_ok_at - interval '2 days' from job_runs r where r.job = 'kayfabb-log-check'),
+      (select a.created_at from acts a order by a.created_at desc offset newest_acts - 1 limit 1),
+      case when c.run_began is not null then c.new_at end), '-infinity'),  -- where a run that was cut off had come to
+    walk_began = coalesce(c.walk_began, began),
+    key_began = coalesce(c.key_began, began),
+    walk_due = case when landed_nights(c.walk_began, began) >= pass_nights then null
+                    else greatest(least_acts, ceil((select t.reltuples from pg_class t where t.oid = 'public.acts'::regclass) / 25)) end,
+    key_due = case when landed_nights(c.key_began, began) >= pass_nights then null
+                   else greatest(least_rows, ceil((select t.reltuples from pg_class t where t.oid = 'public.landed'::regclass) / 25)) end,
+    walk_parts = 0, key_parts = 0, run_mended = 0, left_whats = '{}', left_refs = '{}'
+  where c.one;
+exception when others then
+  raise exception 'the check of the log''s list did not finish (%)', sqlstate using errcode = sqlstate;
+end $$;
+
+-- Which night of a pass a run is: the first is 1. Rounded, since a run begins a little earlier or later than the one before.
+create function public.landed_nights(began timestamptz, run timestamptz) returns integer language sql immutable set search_path = public, pg_temp as $$
+  select coalesce(round(extract(epoch from run - began) / 86400)::integer, 0) + 1
+$$;
+revoke all on function public.landed_nights(timestamptz, timestamptz) from public, anon, authenticated, service_role;
+revoke all on function public.start_landed_check(integer, integer, integer, integer) from public, anon, authenticated, service_role;
+
+-- One part of the run under way: looks at it, mends what differs, and moves on. False when there was none left, which ends the run.
+create function public.check_landed_part(part_acts integer default 2000, part_rows integer default 2000, ceiling interval default '60 seconds') returns boolean
+language plpgsql security definer set search_path = public, pg_temp set jit = off as $$
+declare
+  c landed_check%rowtype;
+  late boolean;
+  phase text;
+  size bigint;
   here timestamptz;
   part_to timestamptz;
-  at_what text;
-  at_ref text;
   to_what text;
   to_ref text;
   whats text[];
   refs text[];
-  counts integer[];
-  rows_found integer;
-  rows_mended integer;
+  part_mended integer;
   all_done boolean;
+  again boolean;
+  still integer;
 begin
-  insert into landed_check default values on conflict do nothing;
-  -- One run at a time: a second waits here for the first, then takes the next part.
-  select * into now_at from landed_check for update;
+  select * into c from landed_check for update;
+  if c.run_began is null then return false; end if;
+  late := clock_timestamp() >= c.run_began + ceiling;
+  -- What is new first, all of it; then the walks turn about, each at least once and neither past the ceiling.
+  phase := case
+    when c.new_at is not null then 'new'
+    when c.walk_due is distinct from 0 and (not late or c.walk_parts = 0) and (c.walk_parts <= c.key_parts or c.key_due is not distinct from 0) then 'walk'
+    when c.key_due is distinct from 0 and (not late or c.key_parts = 0) then 'key' end;
 
-  -- What is new.
-  new_from := greatest(
-    (select r.last_ok_at - interval '2 days' from job_runs r where r.job = 'kayfabb-log-check'),
-    (select a.created_at from acts a order by a.created_at desc offset newest_acts - 1 limit 1));
-  select array_agg(d.what), array_agg(d.ref), array_agg(d.differs) into whats, refs, counts
-  from (select array_agg(b.what) as w, array_agg(b.ref) as r from landed_refs_between(coalesce(new_from, '-infinity'), 'infinity') b) n
-  cross join lateral landed_drift_in(n.w, n.r) d;
-
-  -- The walk over the sources: what is left of it shared out over the nights left of its pass, the last of which takes it all.
-  here := now_at.walk_from;
-  part := greatest(walk_acts, ceil((select count(*) from acts a where a.created_at >= here) / greatest(pass_nights - now_at.walk_nights, 1)::numeric));
-  while part > 0 and here is not null loop
-    -- The last time of this statement's part; none when the walk reaches the end. Never '-infinity', which has no next.
-    select greatest(x.created_at, timestamptz '0001-01-01 00:00:00Z') into part_to from (select a.created_at from acts a where a.created_at >= here order by a.created_at offset least(part, walk_acts) - 1 limit 1) x;
-    select whats || array_agg(d.what), refs || array_agg(d.ref), counts || array_agg(d.differs) into whats, refs, counts
+  if phase in ('new', 'walk') then
+    here := case phase when 'new' then c.new_at else c.walk_from end;
+    size := case phase when 'new' then part_acts else least(part_acts, coalesce(c.walk_due, part_acts)) end;
+    -- The last time of the part; none when it reaches the end. Never '-infinity', which has no next.
+    select greatest(x.created_at, timestamptz '0001-01-01 00:00:00Z') into part_to from (select a.created_at from acts a where a.created_at >= here order by a.created_at offset size - 1 limit 1) x;
+    select array_agg(d.what), array_agg(d.ref) into whats, refs
     from (select array_agg(b.what) as w, array_agg(b.ref) as r from landed_refs_between(here, coalesce(part_to, 'infinity')) b) n
     cross join lateral landed_drift_in(n.w, n.r) d;
-    here := part_to + interval '1 microsecond';
-    part := part - walk_acts;
-  end loop;
-  -- A part that ends on the last Act ends the pass.
-  if not exists (select 1 from acts a where a.created_at >= here) then here := null; end if;
-
-  -- The walk over landed, the same way.
-  at_what := now_at.after_what;
-  at_ref := now_at.after_ref;
-  part := greatest(walk_rows, ceil((select count(*) from landed l where (l.what, l.ref) > (at_what, at_ref)) / greatest(pass_nights - now_at.key_nights, 1)::numeric));
-  while part > 0 and at_what is not null loop
-    select l.what, l.ref into to_what, to_ref from landed l where (l.what, l.ref) > (at_what, at_ref) order by l.what, l.ref offset least(part, walk_rows) - 1 limit 1;
-    select whats || array_agg(d.what), refs || array_agg(d.ref), counts || array_agg(d.differs) into whats, refs, counts
+  elsif phase = 'key' then
+    size := least(part_rows, coalesce(c.key_due, part_rows));
+    select l.what, l.ref into to_what, to_ref from landed l where (l.what, l.ref) > (c.after_what, c.after_ref) order by l.what, l.ref offset size - 1 limit 1;
+    select array_agg(d.what), array_agg(d.ref) into whats, refs
     from (select array_agg(b.what) as w, array_agg(b.ref) as r
-          from (select l.what, l.ref from landed l where (l.what, l.ref) > (at_what, at_ref) order by l.what, l.ref limit least(part, walk_rows)) b) n
+          from (select l.what, l.ref from landed l where (l.what, l.ref) > (c.after_what, c.after_ref) order by l.what, l.ref limit size) b) n
     cross join lateral landed_drift_in(n.w, n.r) d;
-    at_what := to_what;
-    at_ref := to_ref;
-    part := part - walk_rows;
-  end loop;
-  if not exists (select 1 from landed l where (l.what, l.ref) > (at_what, at_ref)) then at_what := null; at_ref := null; end if;
+  end if;
 
-  -- A name two parts met is one name.
-  select coalesce(array_agg(u.what), '{}'), coalesce(array_agg(u.ref), '{}'), coalesce(sum(u.differs), 0) into whats, refs, rows_found
-  from (select distinct on (x.what, x.ref) x.* from unnest(whats, refs, counts) x(what, ref, differs) order by x.what, x.ref, x.differs desc) u;
-  select m.mended, m.finished into rows_mended, all_done from mend_landed(whats, refs) m;
+  select m.mended, m.finished into part_mended, all_done from mend_landed(coalesce(whats, '{}'), coalesce(refs, '{}')) m;
+  c.run_mended := c.run_mended + part_mended;
+  -- A part that ran out of its second is gone on with at once. One whose names are being written is left: a walk stays there for the night, and what is new is looked at again the next.
+  again := not all_done and part_mended > 0 and not late;
+  if not all_done and not again then
+    c.left_whats := c.left_whats || whats;
+    c.left_refs := c.left_refs || refs;
+  end if;
+  if phase = 'new' and not again then
+    c.new_at := part_to + interval '1 microsecond';
+  elsif phase = 'walk' then
+    c.walk_parts := c.walk_parts + 1;
+    if again then null;
+    elsif not all_done then c.walk_due := 0;
+    elsif part_to is null then c.walk_from := '-infinity'; c.walk_due := 0; c.walk_took := landed_nights(c.walk_began, c.run_began); c.walk_began := null;
+    else c.walk_from := part_to + interval '1 microsecond'; c.walk_due := c.walk_due - size; end if;
+  elsif phase = 'key' then
+    c.key_parts := c.key_parts + 1;
+    if again then null;
+    elsif not all_done then c.key_due := 0;
+    elsif to_what is null then c.after_what := ''; c.after_ref := ''; c.key_due := 0; c.key_took := landed_nights(c.key_began, c.run_began); c.key_began := null;
+    else c.after_what := to_what; c.after_ref := to_ref; c.key_due := c.key_due - size; end if;
+  end if;
 
-  update landed_check c set
-    walk_from = case when not all_done then c.walk_from else coalesce(here, '-infinity') end,
-    walk_nights = case when not all_done then c.walk_nights when here is null then 0 else c.walk_nights + 1 end,
-    after_what = case when all_done then coalesce(at_what, '') else c.after_what end,
-    after_ref = case when all_done then coalesce(at_ref, '') else c.after_ref end,
-    key_nights = case when not all_done then c.key_nights when at_what is null then 0 else c.key_nights + 1 end,
-    found_at = case when rows_found > 0 then now() else c.found_at end,
-    found = case when rows_found > 0 then rows_found else c.found end,
-    mended = case when rows_found > 0 then rows_mended else c.mended end
-  where c.one;
-  return rows_found;
+  -- The record: what the run has mended, and of the names it left, the rows that differ still.
+  if c.run_mended > 0 or phase is null then
+    select coalesce(sum(d.differs), 0) into still from landed_drift_in(c.left_whats, c.left_refs) d;
+    if c.run_mended + still > 0 then
+      c.found_at := c.run_began;
+      c.found := c.run_mended + still;
+      c.mended := c.run_mended;
+    end if;
+  end if;
+  if phase is null then
+    c.run_began := null;
+    c.left_whats := '{}';
+    c.left_refs := '{}';
+  end if;
+  update landed_check t set (walk_from, after_what, after_ref, walk_began, key_began, walk_took, key_took, found_at, found, mended, run_began, new_at, walk_due, key_due, walk_parts, key_parts, run_mended, left_whats, left_refs)
+    = (c.walk_from, c.after_what, c.after_ref, c.walk_began, c.key_began, c.walk_took, c.key_took, c.found_at, c.found, c.mended, c.run_began, c.new_at, c.walk_due, c.key_due, c.walk_parts, c.key_parts, c.run_mended, c.left_whats, c.left_refs)
+  where t.one;
+  return phase is not null;
 exception when others then
   raise exception 'the check of the log''s list did not finish (%)', sqlstate using errcode = sqlstate;
 end $$;
-revoke all on function public.check_landed(integer, integer, integer, integer) from public, anon, authenticated, service_role;
+revoke all on function public.check_landed_part(integer, integer, interval) from public, anon, authenticated, service_role;
+
+-- The job: a run, each part committed as it is done, and the heartbeat last. A CALL is one statement to the server, so all of a run shares one statement_timeout; being cut off by it loses the part under way and no more. A procedure that commits can
+-- neither be a definer's nor set a search_path, so every name here is written whole; the functions it calls are both.
+-- One run at a time, by a lock of the session, since a transaction's would go at the first commit. It is let go on the way out, an error or a time limit in the work included; a session that ends, as the job's does after every run, lets it go whatever happened.
+create procedure public.check_landed()
+language plpgsql as $$
+declare
+  more boolean;
+begin
+  if not pg_catalog.pg_try_advisory_lock(pg_catalog.hashtext('kayfabb'), pg_catalog.hashtext('check_landed')) then
+    raise exception 'the log''s list is being checked already' using errcode = 'lock_not_available';
+  end if;
+  begin
+    perform public.start_landed_check();
+  exception when query_canceled or others then
+    perform pg_catalog.pg_advisory_unlock(pg_catalog.hashtext('kayfabb'), pg_catalog.hashtext('check_landed'));
+    raise;
+  end;
+  commit;
+  loop
+    begin
+      more := public.check_landed_part();
+      if not more then perform public.record_job_run('kayfabb-log-check'); end if;
+    exception when query_canceled or others then
+      perform pg_catalog.pg_advisory_unlock(pg_catalog.hashtext('kayfabb'), pg_catalog.hashtext('check_landed'));
+      raise;
+    end;
+    commit;
+    exit when not more;
+  end loop;
+  perform pg_catalog.pg_advisory_unlock(pg_catalog.hashtext('kayfabb'), pg_catalog.hashtext('check_landed'));
+end $$;
+revoke all on procedure public.check_landed() from public, anon, authenticated, service_role;
 
 -- ---- 6. schedule_log_check ----
 
@@ -238,7 +333,7 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   id bigint;
 begin
-  id := cron.schedule('kayfabb-log-check', '13 9 * * *', 'select public.check_landed(); select public.record_job_run(''kayfabb-log-check'');');
+  id := cron.schedule('kayfabb-log-check', '13 9 * * *', 'call public.check_landed()');
   perform note_job_scheduled('kayfabb-log-check');
   return id;
 end $$;
@@ -251,7 +346,7 @@ select schedule_log_check();
 drop function admin_jobs();
 create function admin_jobs() returns table (job text, schedule text, active boolean, first_seen timestamptz, last_ok_at timestamptz, grace jsonb,
                                             last_status text, last_message text, last_start timestamptz, url_set boolean, key_set boolean,
-                                            found_at timestamptz, found integer, mended integer)
+                                            found_at timestamptz, found integer, mended integer, behind integer, behind_now boolean)
 language plpgsql stable security definer set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
 declare
   url_ok boolean;
@@ -266,7 +361,9 @@ begin
     -- The bound is on the runs read, before any job is asked for: a filter inside it would walk on past 20,000 to fill the limit.
     select d.runid, d.jobid, d.status, d.return_message, d.start_time from cron.job_run_details d order by d.runid desc limit 20000
   )
-  select s.job, s.schedule, s.active, s.first_seen, s.last_ok_at, s.grace, l.status, l.return_message, l.start_time, url_ok, key_ok, k.found_at, k.found, k.mended
+  select s.job, s.schedule, s.active, s.first_seen, s.last_ok_at, s.grace, l.status, l.return_message, l.start_time, url_ok, key_ok, k.found_at, k.found, k.mended,
+         -- The nights of the pass under way once they are too many, else those of the last pass where they were.
+         case when b.now_at > landed_pass_nights() then b.now_at when b.last > landed_pass_nights() then b.last end, k.one and b.now_at > landed_pass_nights()
   from job_status() s
   left join cron.job c on c.jobname = s.job
   left join (
@@ -275,6 +372,7 @@ begin
     order by d.jobid, d.start_time desc nulls last, d.runid desc
   ) l on l.jobid = c.jobid
   left join landed_check k on s.job = 'kayfabb-log-check'
+  left join lateral (select greatest(k.walk_took, k.key_took) as last, landed_nights(least(k.walk_began, k.key_began), now()) as now_at) b on k.one
   order by s.job;
 end $$;
 revoke execute on function admin_jobs() from public, anon;

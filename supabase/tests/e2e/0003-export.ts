@@ -123,7 +123,8 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into random_events (id, account, character, outcome, item, line, line_text, rarity) values
         ('00000000-0000-4000-8000-0000000000e2', ann, a, 'gear', 'expgear', 'exp-rare-line', 'Found the thing in the attic.', 'rare'), ('00000000-0000-4000-8000-0000000000e3', ann, a, 'card', 'splat', 'exp-line', 'Carried across.', 'common');
       insert into random_event_rolls (account, rolled_at) values (ann, '2000-01-02T03:04:05Z');
-      insert into landed_check (walk_from, after_what, after_ref, found_at, found, mended) values ('-infinity', 'play', 'a', '2000-01-03T03:04:05Z', 3, 2);
+      insert into landed_check (walk_from, after_what, after_ref, walk_began, key_began, walk_took, key_took, found_at, found, mended, run_began, new_at, walk_due, key_due, walk_parts, key_parts, run_mended, left_whats, left_refs)
+        values ('-infinity', 'play', 'a', '2000-01-01T03:04:05Z', '2000-01-02T03:04:05Z', 41, 12, '2000-01-03T03:04:05Z', 3, 2, '2000-01-04T03:04:05Z', '2000-01-02T03:04:05Z', 7, 8, 1, 2, 2, array['play'], array['a']);
       insert into job_runs (job, first_seen, last_ok_at) values ('kayfabb-settle', '2000-01-02T03:04:05Z', '2000-01-03T03:04:05Z')
         on conflict (job) do update set first_seen = excluded.first_seen, last_ok_at = excluded.last_ok_at;  -- a seed already began the row (0450)
       insert into gear_ledger (account, gear, kind, event) values (ann, 'expgear', 'found', '00000000-0000-4000-8000-0000000000e2');

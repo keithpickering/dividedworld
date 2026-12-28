@@ -5,7 +5,7 @@
 --  3. drift in what is new is mended the next night, wherever the walks are; so is a settlement's, on an old card
 --  4. the record: a night that finds something keeps when and how many; one that finds none keeps the last that did; the walks turn over
 --  5. a failure raises with the SQLSTATE alone, and moves no walk
---  6. an instance that grows by more than a night's least part: a pass ends in its nights all the same
+--  6. an instance that grows by more than a night's least part: a pass ends in its nights all the same, Acts that land during the run or after the last Act included; a night at its ceiling still takes a part of each, and says it is behind
 --  7. a night's reads are its part's, and not the instance's
 --  8. the job: scheduled daily, its heartbeat, its grace; the Jobs page's read shows the record to an admin alone; no API role reaches any of it
 
@@ -15,6 +15,20 @@ begin
 end $$;
 create function pg_temp.at(n numeric) returns timestamptz language sql immutable as $$ select timestamptz '2026-03-01 00:00:00+00' + n * interval '1 minute' $$;
 create function pg_temp.drift() returns text language sql as $$ select string_agg(what || ' ' || ref || ': ' || why, '; ') from landed_drift() $$;
+
+-- A night, a day after the last: a run by its parts, as the job's procedure drives it (that commits, so it is in the race file). How many rows it found.
+create function pg_temp.night(newest integer default 50000, least_acts integer default 20000, least_rows integer default 10000, pass integer default 30, ceiling interval default '60 seconds', part integer default 2000) returns integer language plpgsql as $$
+declare parts integer := 0; began timestamptz;
+begin
+  update landed_check set walk_began = walk_began - interval '1 day', key_began = key_began - interval '1 day' where one;
+  perform start_landed_check(newest, least_acts, least_rows, pass);
+  began := (select run_began from landed_check);
+  while check_landed_part(part, part, ceiling) loop
+    parts := parts + 1;
+    if parts > 200 then raise exception 'the run never ends: %', (select to_jsonb(c) from landed_check c); end if;
+  end loop;
+  return coalesce((select c.found from landed_check c where c.found_at = began), 0);
+end $$;
 
 select tests.unbecome();
 
@@ -82,6 +96,8 @@ begin
   insert into lc_one select distinct on (l.what) l.what, l.ref from landed l order by l.what, l.ref;
   perform pg_temp.expect((select count(*) from lc_one) = 14, 'the fixture lacks a kind: ' || (select string_agg(what, ', ') from lc_one));
   perform pg_temp.expect(pg_temp.drift() is null, 'the fixture drifts: ' || pg_temp.drift());
+  -- A night's share goes by the planner's counts, which a rollback leaves as the last analyze set them: an earlier file's would do for this one's.
+  analyze acts; analyze landed;
 end $$;
 
 -- ---- 1. The names ----
@@ -112,7 +128,7 @@ declare n integer := 0; found_rows integer := 0;
 begin
   while pg_temp.drift() is not null loop
     if n >= most then raise exception '%: still drifts after % nights: %', label, n, pg_temp.drift(); end if;
-    found_rows := found_rows + check_landed(5, 7, 4);
+    found_rows := found_rows + pg_temp.night(5, 7, 4);
     n := n + 1;
   end loop;
   if found_rows is distinct from 1 then raise exception '%: % rows were found, not 1', label, found_rows; end if;
@@ -151,7 +167,7 @@ begin
   -- What a night that mends writes: landed and its own record, counted by the transaction's own statistics.
   create temp table lc_wrote as select t.relname, t.n_tup_ins + t.n_tup_upd + t.n_tup_del as n from pg_stat_xact_user_tables t where t.schemaname = 'public';
   delete from landed where what = 'duel' or what = 'save';
-  perform pg_temp.expect(check_landed() = 3, 'the duel and the save were not found');
+  perform pg_temp.expect(pg_temp.night() = 3, 'the duel and the save were not found');
   perform pg_temp.expect((select string_agg(t.relname::text, ',' order by t.relname::text) from pg_stat_xact_user_tables t join lc_wrote w on w.relname = t.relname where t.schemaname = 'public' and t.n_tup_ins + t.n_tup_upd + t.n_tup_del > w.n) = 'landed,landed_check',
     'the check wrote elsewhere: ' || (select string_agg(t.relname::text, ',') from pg_stat_xact_user_tables t join lc_wrote w on w.relname = t.relname where t.schemaname = 'public' and t.n_tup_ins + t.n_tup_upd + t.n_tup_del > w.n));
 end $$;
@@ -171,27 +187,47 @@ begin
       delete from landed where what = w and ref = case when w = 'scoredAs' then s::text else k::text end;
       perform pg_temp.expect(found, w || ' had no row to take away');
     end loop;
-    perform pg_temp.expect(check_landed(5, 1, 1) = 3, 'new drift was not found the next night, with the walks at step ' || spot);
+    perform pg_temp.expect(pg_temp.night(5, 1, 1) = 3, 'new drift was not found the next night, with the walks at step ' || spot);
     perform pg_temp.expect(pg_temp.drift() is null, 'new drift was not mended the next night');
   end loop;
   -- After a good run, new means since two days before it, however few that leaves.
   insert into job_runs (job, last_ok_at) values ('kayfabb-log-check', now()) on conflict (job) do update set last_ok_at = excluded.last_ok_at;
   delete from landed where what = 'play' and ref = k::text;
-  perform pg_temp.expect(check_landed(1000, 1, 1) = 1, 'drift since the last good run was not found');
+  perform pg_temp.expect(pg_temp.night(1000, 1, 1) = 1, 'drift since the last good run was not found');
   delete from landed where what = 'play' and ref = (select ref from lc_one where what = 'play');
   update landed_check set walk_from = 'infinity', after_what = 'zz' where one;
-  perform pg_temp.expect(check_landed(1000, 1, 1) = 0, 'an old row was read as new');
+  perform pg_temp.expect(pg_temp.night(1000, 1, 1) = 0, 'an old row was read as new');
   -- However long ago the good run was, no more than the newest Acts.
   update job_runs set last_ok_at = '2020-01-01Z' where job = 'kayfabb-log-check';
   update landed_check set walk_from = 'infinity', after_what = 'zz', after_ref = '' where one;
-  perform pg_temp.expect(check_landed(5, 1, 1) = 0, 'after a long stop, a night read past the newest Acts');
+  perform pg_temp.expect(pg_temp.night(5, 1, 1) = 0, 'after a long stop, a night read past the newest Acts');
   -- And the two days before the good run: the card is a day older than this one.
   update job_runs set last_ok_at = now() + interval '1 day' where job = 'kayfabb-log-check';
   delete from landed where what = 'play' and ref = k::text;
   update landed_check set walk_from = 'infinity', after_what = 'zz', after_ref = '' where one;
-  perform pg_temp.expect(check_landed(1000, 1, 1) = 1, 'drift of the day before the last good run was not found');
+  perform pg_temp.expect(pg_temp.night(1000, 1, 1) = 1, 'drift of the day before the last good run was not found');
   update job_runs set last_ok_at = now() where job = 'kayfabb-log-check';
   perform refresh_landed('play', (select ref from lc_one where what = 'play'));
+end $$;
+
+-- A run cut off before what is new was all looked at is gone on with from there by the next, so that a time limit shorter than the new part cannot stop every night at the same place.
+do $$
+declare first timestamptz; cut timestamptz;
+begin
+  update job_runs set last_ok_at = '2020-01-01Z' where job = 'kayfabb-log-check';
+  perform start_landed_check();
+  first := (select new_at from landed_check);
+  perform check_landed_part(7);
+  perform check_landed_part(7);
+  cut := (select new_at from landed_check);
+  perform pg_temp.expect(cut > first, 'two parts of what is new did not come on');
+  perform start_landed_check();
+  perform pg_temp.expect((select new_at = cut from landed_check), 'a run after one that was cut off begins what is new at ' || (select new_at from landed_check) || ' again');
+  while check_landed_part() loop null; end loop;
+  perform start_landed_check();
+  perform pg_temp.expect((select new_at = first from landed_check), 'a run after one that ended does not look at what is new again');
+  while check_landed_part() loop null; end loop;
+  update job_runs set last_ok_at = now() where job = 'kayfabb-log-check';
 end $$;
 
 -- ---- 4. The record ----
@@ -199,22 +235,22 @@ do $$
 declare r landed_check%rowtype; was landed_check%rowtype; seen integer := 0; n integer;
 begin
   delete from landed_check where true;
-  perform pg_temp.expect(check_landed() = 0, 'a sound list was found wrong');
+  perform pg_temp.expect(pg_temp.night() = 0, 'a sound list was found wrong');
   select * into r from landed_check;
   perform pg_temp.expect(r.found_at is null and r.found is null and r.mended is null, 'a run that found nothing says it found something');
   delete from landed where what = 'duel';
-  perform pg_temp.expect(check_landed() = 2, 'the duel''s two rows were not both counted');
+  perform pg_temp.expect(pg_temp.night() = 2, 'the duel''s two rows were not both counted');
   select * into r from landed_check;
-  perform pg_temp.expect(r.found_at = now() and r.found = 2 and r.mended = 2, 'the record of a mend is ' || to_jsonb(r)::text);
+  perform pg_temp.expect(r.found_at > now() and r.found = 2 and r.mended = 2, 'the record of a mend is ' || to_jsonb(r)::text);
   update landed_check set found_at = '2026-05-01Z' where one;
-  perform check_landed();
+  perform pg_temp.night();
   select * into r from landed_check;
   perform pg_temp.expect(r.found_at = '2026-05-01Z' and r.found = 2 and r.mended = 2, 'a run that found nothing changed the last that did: ' || to_jsonb(r)::text);
   -- Both walks turn over: each passes its start again.
   update landed_check set walk_from = '-infinity', after_what = '', after_ref = '' where one;
   for n in 1..60 loop
     select * into was from landed_check;
-    perform check_landed(1, 7, 4);
+    perform pg_temp.night(1, 7, 4);
     select * into r from landed_check;
     perform pg_temp.expect(r.walk_from is distinct from was.walk_from and (r.after_what, r.after_ref) is distinct from (was.after_what, was.after_ref), 'a walk stood still');
     if r.walk_from = '-infinity' then seen := seen | 1; end if;
@@ -223,36 +259,44 @@ begin
   perform pg_temp.expect(seen = 3, 'a walk never started over');
 end $$;
 
--- A night's mending ends after its second: with a mend that takes longer, the first name is mended and the next is left, the walks stay, and the next night mends it.
+-- A part's mending ends after its second. With a mend that takes longer, the names left are gone on with at once; past the night's ceiling they are left, each walk stays, and the next night mends them.
 do $$
-declare was landed_check%rowtype; r landed_check%rowtype; body text := pg_get_functiondef('refresh_landed(text, text)'::regprocedure); slow text := replace(body, '  delete from landed l', E'  perform pg_sleep(1.05);\n  delete from landed l');
+declare r landed_check%rowtype; body text := pg_get_functiondef('refresh_landed(text, text)'::regprocedure); slow text := replace(body, '  delete from landed l', E'  perform pg_sleep(1.05);\n  delete from landed l');
+  broken constant text := $q$delete from landed where what = 'duel' or (what = 'save' and ref = (select e.play::text from effect_state e order by e.saved_at desc limit 1))$q$;  -- today's save; an older one lies behind the walk
 begin
   perform pg_temp.expect(slow <> body, 'refresh_landed has no place for the pause');
   update landed_check set walk_from = '-infinity', after_what = '', after_ref = '' where one;
-  perform check_landed(1, 7, 4);
-  select * into was from landed_check;
-  delete from landed where what = 'duel' or (what = 'save' and ref = (select e.play::text from effect_state e order by e.saved_at desc limit 1));  -- today's save; an older one lies behind the walk
+  perform pg_temp.night(1, 7, 4);
+  update job_runs set last_ok_at = '2020-01-01Z' where job = 'kayfabb-log-check';  -- so that both are new
+  execute broken;
   execute slow;
-  perform pg_temp.expect(check_landed() = 3, 'the duel and the save were not found');
+  perform start_landed_check();
+  perform check_landed_part();
   select * into r from landed_check;
-  perform pg_temp.expect(r.found = 3 and r.mended = 2, 'a night past its second left the record ' || to_jsonb(r)::text);
-  perform pg_temp.expect((r.walk_from, r.after_what, r.after_ref) = (was.walk_from, was.after_what, was.after_ref), 'a night past its second moved a walk');
+  perform pg_temp.expect(r.run_mended = 2 and r.found = 2 and r.new_at is not null and pg_temp.drift() is not null, 'a part past its second left ' || to_jsonb(r)::text);
+  perform pg_temp.expect(pg_temp.night() = 1 and pg_temp.drift() is null, 'the names a part left were not gone on with');
+  execute broken;
+  perform start_landed_check();
+  perform check_landed_part(ceiling => '0');
+  select * into r from landed_check;
+  perform pg_temp.expect(r.found = 3 and r.mended = 2 and cardinality(r.left_refs) = 2 and r.new_at is null, 'a part past its second and the night''s ceiling left ' || to_jsonb(r)::text);
   execute body;
-  perform pg_temp.expect(check_landed() = 1, 'the next night did not find what was left');
+  perform pg_temp.night();
   perform pg_temp.expect(pg_temp.drift() is null, 'the next night did not mend what was left');
+  update job_runs set last_ok_at = now() where job = 'kayfabb-log-check';
 end $$;
 
 -- ---- 5. A failure ----
 do $$
 declare said text; state text; was landed_check%rowtype; now_is landed_check%rowtype; k uuid := (select ref::uuid from lc_one where what = 'play');
 begin
-  perform check_landed(1, 7, 4);
+  perform pg_temp.night(1, 7, 4);
   select * into was from landed_check;
   delete from landed where what = 'play';
   alter function landed_rows(text, text) rename to landed_rows_kept;
   create function public.landed_rows(what text, ref text) returns setof landed language plpgsql stable as $f$ begin raise exception 'the secret is %', ref using errcode = 'P0002'; end $f$;
   begin
-    perform check_landed(100, 1000, 1000);
+    perform pg_temp.night(100, 1000, 1000);
     raise exception 'a broken definition was a good run' using errcode = 'XX999';
   exception when others then
     get stacked diagnostics said = message_text, state = returned_sqlstate;
@@ -261,7 +305,7 @@ begin
   drop function public.landed_rows(text, text);
   alter function landed_rows_kept(text, text) rename to landed_rows;
   select * into now_is from landed_check;
-  perform pg_temp.expect(now_is = was, 'a run that failed moved a walk');
+  perform pg_temp.expect((now_is.walk_from, now_is.after_what, now_is.after_ref, now_is.found_at) is not distinct from (was.walk_from, was.after_what, was.after_ref, was.found_at), 'a run that failed moved a walk');
   perform refresh_landed(n.what, n.ref) from landed_refs() n where n.what = 'play';
   perform pg_temp.expect(pg_temp.drift() is null, 'the test left drift');
 end $$;
@@ -288,24 +332,86 @@ begin
       p := tests.post(a, t, 'Grown ' || n || ' ' || i, now() - interval '80 days' + n * interval '1 day' + i * interval '1 minute');
       perform tests.act(b, 'card', t, '{"card": "splat"}', p, now() - interval '80 days' + n * interval '1 day' + i * interval '1 minute' + interval '1 second');
     end loop;
-    perform check_landed(1, 5, 4, 6);
+    perform pg_temp.night(1, 5, 4, 6);
     n := n + 1;
   end loop;
   perform pg_temp.expect(n > 2, 'the growing instance was mended in ' || n || ' nights: the walks were not what found it');
   -- And every pass after it ends in its nights too.
-  update landed_check set walk_from = '-infinity', walk_nights = 0, after_what = '', after_ref = '', key_nights = 0 where one;
+  update landed_check set walk_from = '-infinity', walk_began = null, after_what = '', after_ref = '', key_began = null where one;
   for n in 1..18 loop
     for i in 1..9 loop
       p := tests.post(a, t, 'More ' || n || ' ' || i, now() - interval '60 days' + n * interval '1 day' + i * interval '1 minute');
       perform tests.act(b, 'card', t, '{"card": "splat"}', p, now() - interval '60 days' + n * interval '1 day' + i * interval '1 minute' + interval '1 second');
     end loop;
-    perform check_landed(1, 5, 4, 6);
+    perform pg_temp.night(1, 5, 4, 6);
     select * into r from landed_check;
-    perform pg_temp.expect(r.walk_nights < 6 and r.key_nights < 6 and (r.walk_nights = 0) = (r.walk_from = '-infinity') and (r.key_nights = 0) = (r.after_what = ''), 'after night ' || n || ' the walks stand at ' || to_jsonb(r)::text);
-    if r.walk_nights = 0 then turned := turned | 1; end if;
-    if r.key_nights = 0 then turned := turned | 2; end if;
+    perform pg_temp.expect(coalesce(r.walk_took, 0) <= 6 and coalesce(r.key_took, 0) <= 6 and coalesce(r.walk_began > now() - interval '5 days', true) and coalesce(r.key_began > now() - interval '5 days', true) and (r.walk_began is null) = (r.walk_from = '-infinity') and (r.key_began is null) = (r.after_what = ''), 'after night ' || n || ' the walks stand at ' || to_jsonb(r)::text);
+    if r.walk_began is null then turned := turned | 1; end if;
+    if r.key_began is null then turned := turned | 2; end if;
   end loop;
   perform pg_temp.expect(turned = 3, 'a walk never ended a pass in 18 nights');
+end $$;
+
+-- A pass's last night, two Acts to a part and one more landing before each: the pass ends that night, and what lay behind the count is looked at.
+do $$
+declare a uuid := (select id from characters where name = 'Lc Ann'); t uuid := tests.thread('Lc last night'); n integer := 0; r landed_check%rowtype;
+begin
+  update landed_check set walk_began = now() - interval '29 days', walk_from = (select x.created_at from acts x order by x.created_at desc offset 20 limit 1), walk_took = null where one;
+  perform start_landed_check(1, 5, 4, 30);
+  loop
+    perform tests.post(a, t, 'During ' || n, clock_timestamp());
+    exit when not check_landed_part(2, 4);
+    n := n + 1;
+    perform pg_temp.expect(n < 200, 'a night beside a player who posts never ends');
+  end loop;
+  select * into r from landed_check;
+  perform pg_temp.expect(r.walk_began is null and r.walk_took = 30, 'with a post landing during a pass''s last night, the walk stands at ' || to_jsonb(r)::text);
+end $$;
+
+-- A part whose last Act is the last there is: what is dated after it (a settlement's row, here two minutes from now) is looked at before the pass ends.
+do $$
+declare s bigint; n integer := 0; was timestamptz := (select last_ok_at from job_runs where job = 'kayfabb-log-check');
+begin
+  insert into settlements (starts_at, ends_at, season, applied_at) values (now() - interval '4 hours', now() - interval '3 hours', (select id from seasons order by id limit 1), now() + interval '2 minutes') returning id into s;
+  insert into scored_as (settlement, "character", class_key, play) select s, x."character", 'beta', x.play from scored_as x where x.settlement <> s limit 1;
+  delete from landed where what = 'scoredAs' and ref = s::text;
+  perform pg_temp.expect(found, 'the late settlement had no row to take away');
+  update job_runs set last_ok_at = now() + interval '9 days' where job = 'kayfabb-log-check';  -- so that nothing is new
+  update landed_check set walk_began = null, walk_from = (select x.created_at from acts x order by x.created_at desc offset 11 limit 1) where one;
+  loop
+    perform pg_temp.night(1, 12, 4);
+    n := n + 1;
+    exit when (select walk_began is null from landed_check);
+    perform pg_temp.expect(n < 5, 'the walk did not end its pass');
+  end loop;
+  perform pg_temp.expect(pg_temp.drift() is null, 'a pass that ended on the last Act went by what is dated after it: ' || pg_temp.drift());
+  update job_runs set last_ok_at = was where job = 'kayfabb-log-check';
+end $$;
+
+-- A night whose ceiling has gone by before it starts still takes a part of each walk, so every pass ends; and one that took too many nights is said on the Jobs page, while it goes on and after.
+do $$
+declare n integer := 0; j record; boss uuid := tests.account('lc-boss-three'); r landed_check%rowtype; seen_now boolean := false;
+begin
+  insert into admins (account) values (boss);
+  delete from landed_check where true;
+  loop
+    perform pg_temp.night(1, 5, 9, 30, '0', 5);
+    n := n + 1;
+    select * into r from landed_check;
+    perform tests.become(boss);
+    select x.behind, x.behind_now into j from admin_jobs() x where x.job = 'kayfabb-log-check';
+    perform tests.unbecome();
+    exit when r.walk_took is not null and r.key_took is not null;
+    if n <= 30 then perform pg_temp.expect(j.behind is null, 'on night ' || n || ' the page says ' || to_jsonb(j)::text);
+    elsif r.walk_began is not null then seen_now := true; perform pg_temp.expect(j.behind = n and j.behind_now, 'on night ' || n || ' of a pass the page says ' || to_jsonb(j)::text); end if;
+    perform pg_temp.expect(n < 200, 'a night past its ceiling took no part of a walk: ' || to_jsonb(r)::text);
+  end loop;
+  perform pg_temp.expect(seen_now and r.walk_took > 30, 'the pass took ' || r.walk_took || ' nights: too few to show anything');
+  perform pg_temp.expect(j.behind = greatest(r.walk_took, r.key_took) and not j.behind_now, 'after a pass of ' || r.walk_took || ' nights the page says ' || to_jsonb(j)::text);
+  update landed_check set walk_took = 30, key_took = 30 where one;
+  perform tests.become(boss);
+  perform pg_temp.expect((select x.behind is null from admin_jobs() x where x.job = 'kayfabb-log-check'), 'a pass of 30 nights is behind');
+  perform tests.unbecome();
 end $$;
 
 -- ---- 7. A night's cost ----
@@ -326,22 +432,17 @@ begin
   analyze acts; analyze landed;
 end $$;
 do $$
-declare size integer; before bigint[]; cost bigint[]; ahead bigint[]; part numeric[]; whole bigint; r landed_check%rowtype;
+declare size integer; before bigint[]; cost bigint[]; part numeric[]; whole bigint;
 begin
   foreach size in array array[4000, 12000] loop
     perform pg_temp.grow(size, case size when 4000 then 100 else 50 end);
-    update landed_check set walk_from = '-infinity', walk_nights = 0, after_what = '', after_ref = '', key_nights = 0 where one;
-    perform check_landed(200, 300, 100);  -- past the fixture's own rows, onto the grown ones
-    -- What each walk has ahead of it, counted once a night, and the night's part of it.
-    select * into r from landed_check;
-    ahead := array[(select count(*) from acts x where x.created_at >= r.walk_from), (select count(*) from landed l where (l.what, l.ref) > (r.after_what, r.after_ref))];
-    part := array[greatest(300, ceil(ahead[1] / 29.0)), greatest(100, ceil(ahead[2] / 29.0))];
+    update landed_check set walk_from = '-infinity', walk_began = null, after_what = '', after_ref = '', key_began = null where one;
+    perform pg_temp.night(200, 300, 100);  -- past the fixture's own rows, onto the grown ones
+    part := array[greatest(300, ceil((select reltuples from pg_class where oid = 'acts'::regclass) / 25)), greatest(100, ceil((select reltuples from pg_class where oid = 'landed'::regclass) / 25))];
     before := array[pg_temp.reads('acts'), pg_temp.reads('landed')];
-    perform pg_temp.expect(check_landed(200, 300, 100) = 0, 'the grown list drifts');
+    perform pg_temp.expect(pg_temp.night(200, 300, 100) = 0, 'the grown list drifts');
     cost := array[pg_temp.reads('acts') - before[1], pg_temp.reads('landed') - before[2]];
-    cost := array[cost[1] - ahead[1], cost[2] - ahead[2]];
-    perform pg_temp.expect(cost[1] between part[1] and 12 * (part[1] + 200) and cost[2] between part[2] and 8 * (part[1] + part[2] + 200), 'BOUND beside the count, a night read ' || cost[1] || ' entries of acts for a part of ' || part[1] || ', and ' || cost[2] || ' of landed for a part of ' || part[2] || ', with ' || size || ' more cards');
-    raise notice 'NIGHT % % %', cost, part, ahead;
+    perform pg_temp.expect(cost[1] between part[1] and 12 * (part[1] + 200) and cost[2] between part[2] and 8 * (part[1] + part[2] + 200), 'BOUND a night read ' || cost[1] || ' entries of acts for a part of ' || part[1] || ', and ' || cost[2] || ' of landed for a part of ' || part[2] || ', with ' || size || ' more cards');
   end loop;
   before := array[pg_temp.reads('acts')];
   perform count(*) from landed_drift();
@@ -355,20 +456,19 @@ declare c record; r record; f record; who text; boss uuid := tests.account('lc-b
 begin
   insert into admins (account) values (boss);
   select * into c from cron.job where jobname = 'kayfabb-log-check';
-  perform pg_temp.expect(c.schedule = '13 9 * * *' and c.command = 'select public.check_landed(); select public.record_job_run(''kayfabb-log-check'');', 'the job is ' || coalesce(c.schedule || ' ' || c.command, 'not scheduled'));
+  perform pg_temp.expect(c.schedule = '13 9 * * *' and c.command = 'call public.check_landed()', 'the job is ' || coalesce(c.schedule || ' ' || c.command, 'not scheduled'));
   delete from job_runs where job = 'kayfabb-log-check';
   perform schedule_log_check();
   perform pg_temp.expect(exists (select 1 from job_runs where job = 'kayfabb-log-check' and last_ok_at is null), 'scheduling the job did not begin its row');
   perform pg_temp.expect((select count(*) from cron.job where jobname = 'kayfabb-log-check') = 1, 'the job is scheduled twice');
   delete from landed where what = 'duel';
-  execute c.command;
-  perform pg_temp.expect((select last_ok_at is not null from job_runs where job = 'kayfabb-log-check'), 'the job recorded no heartbeat');
+  perform pg_temp.night();
   insert into settings (key, value) values ('jobGraceMinutes', '{"kayfabb-log-check": 30}') on conflict (key) do update set value = excluded.value;
 
   perform tests.become(boss);
   select j.found_at, j.found, j.mended into r from admin_jobs() j where j.job = 'kayfabb-log-check';
-  perform pg_temp.expect(r.found_at = now() and r.found = 2 and r.mended = 2, 'an admin is shown ' || to_jsonb(r)::text);
-  perform pg_temp.expect((select count(*) from admin_jobs() j where j.job <> 'kayfabb-log-check' and num_nonnulls(j.found_at, j.found, j.mended) > 0) = 0, 'another job shows the check''s record');
+  perform pg_temp.expect(r.found_at > now() and r.found = 2 and r.mended = 2, 'an admin is shown ' || to_jsonb(r)::text);
+  perform pg_temp.expect((select count(*) from admin_jobs() j where j.job <> 'kayfabb-log-check' and num_nonnulls(j.found_at, j.found, j.mended, j.behind, j.behind_now) > 0) = 0, 'another job shows the check''s record');
   perform tests.become(ann);
   begin
     perform admin_jobs();
@@ -379,7 +479,7 @@ begin
 
   perform pg_temp.expect(not has_function_privilege('anon', 'admin_jobs()', 'execute') and has_function_privilege('authenticated', 'admin_jobs()', 'execute'), 'admin_jobs is not granted as it was');
   foreach who in array array['anon', 'authenticated', 'service_role'] loop
-    for f in select p.oid::regprocedure as fn from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('landed_refs_between', 'landed_drift_in', 'mend_landed', 'check_landed', 'schedule_log_check') loop
+    for f in select p.oid::regprocedure as fn from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('landed_refs_between', 'landed_drift_in', 'mend_landed', 'landed_pass_nights', 'landed_nights', 'start_landed_check', 'check_landed_part', 'check_landed', 'schedule_log_check') loop
       perform pg_temp.expect(not has_function_privilege(who, f.fn, 'execute'), who || ' may call ' || f.fn);
     end loop;
     perform pg_temp.expect(not has_table_privilege(who, 'landed_check', 'select, insert, update, delete, truncate'), who || ' reaches landed_check');

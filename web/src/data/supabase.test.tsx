@@ -3305,7 +3305,7 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
     const h = harness((r) => {
       if (r.url.pathname.endsWith('/rpc/is_admin')) return json(true);
       if (r.url.pathname.endsWith('/rpc/job_status')) return json([row, { job: 'kayfabb-meet', schedule: null, active: false, first_seen: null, last_ok_at: null, grace: null }]);
-      if (r.url.pathname.endsWith('/rpc/admin_jobs')) return json([{ ...row, last_status: 'succeeded', last_message: '1 row', last_start: '2026-11-02T10:00:00+00:00', url_set: true, key_set: false, found_at: null, found: null, mended: null }, { ...row, job: 'kayfabb-meet', last_status: null, last_message: null, last_start: null, url_set: true, key_set: false }, { ...row, job: 'kayfabb-log-check', last_status: 'starting', last_message: null, last_start: null, url_set: true, key_set: false, found_at: '2026-11-02T09:13:00+00:00', found: 3, mended: 2 }]);
+      if (r.url.pathname.endsWith('/rpc/admin_jobs')) return json([{ ...row, last_status: 'succeeded', last_message: '1 row', last_start: '2026-11-02T10:00:00+00:00', url_set: true, key_set: false, found_at: null, found: null, mended: null }, { ...row, job: 'kayfabb-meet', last_status: null, last_message: null, last_start: null, url_set: true, key_set: false }, { ...row, job: 'kayfabb-log-check', last_status: 'starting', last_message: null, last_start: null, url_set: true, key_set: false, found_at: '2026-11-02T09:13:00+00:00', found: 3, mended: 2, behind: 41, behind_now: false }, { ...row, job: 'kayfabb-mail', last_status: null, last_message: null, last_start: null, url_set: true, key_set: false, behind: 35, behind_now: true }]);
       return json({}, 404);
     });
     expect(await h.api.jobStatus()).toEqual([
@@ -3319,7 +3319,8 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
     /* A run that has not begun yet has a status and no time. */
     expect(page?.jobs[2]?.lastRun).toEqual({ status: 'starting', message: null, at: '' });
     /* No find, a server older than the columns, and a find. */
-    expect(page?.jobs.map((j) => j.lastFind)).toEqual([null, null, { at: '2026-11-02T09:13:00+00:00', found: 3, mended: 2 }]);
+    expect(page?.jobs.map((j) => j.lastFind)).toEqual([null, null, { at: '2026-11-02T09:13:00+00:00', found: 3, mended: 2 }, null]);
+    expect(page?.jobs.map((j) => j.behind)).toEqual([null, null, { nights: 41, now: false }, { nights: 35, now: true }]);
     const player = harness((r) => (r.url.pathname.endsWith('/rpc/is_admin') ? json(false) : json({}, 404)));
     expect(await player.api.adminJobs()).toBeNull();
     expect(player.to('rpc/admin_jobs')).toHaveLength(0);
