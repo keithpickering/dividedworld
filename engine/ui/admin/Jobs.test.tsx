@@ -40,7 +40,7 @@ describe('the jobs page', () => {
   test('with every job running, the lead says so, no row is stopped, and the strip has Jobs as the current page', async () => {
     open(healthy());
     expect(await screen.findByRole('heading', { level: 1, name: 'Jobs' })).toBeInTheDocument();
-    expect(await screen.findByText('All 13 jobs are running.')).toBeInTheDocument();
+    expect(await screen.findByText('All 14 jobs are running.')).toBeInTheDocument();
     expect(screen.queryByText(/Stopped/u)).toBeNull();
     const strip = screen.getByRole('navigation', { name: 'Admin pages' });
     expect(within(strip).getByRole('link', { name: 'Jobs' })).toHaveAttribute('aria-current', 'page');
@@ -66,6 +66,69 @@ describe('the jobs page', () => {
     expect(await rowOf('conceal')).toHaveTextContent('every minute');
   });
 
+  test('the log check says what its last find was, and no other job has such a line', async () => {
+    const fake = healthy();
+    const { unmount } = open(fake);
+    const row = await rowOf('log-check');
+    expect(row).toHaveTextContent("Repairs missing or wrong lines in players' logs");
+    expect(row).toHaveTextContent('daily at 09:13');
+    expect(row).toHaveTextContent('Nothing to repair so far');
+    expect(screen.getAllByText(/repair so far/u)).toHaveLength(1);
+    unmount();
+
+    fake.seed.jobFind('kayfabb-log-check', { found: 3, mended: 3, at: fake.clock.now() - 20 * MINUTE });
+    const second = open(fake);
+    expect(await rowOf('log-check')).toHaveTextContent(`Last repaired 3 lines · ${timeAgo(fake, 20)}`);
+    expect(screen.getAllByText(/Last repaired/u)).toHaveLength(1);
+    second.unmount();
+
+    fake.seed.jobFind('kayfabb-log-check', { found: 1, mended: 1, at: fake.clock.now() - 20 * MINUTE });
+    const third = open(fake);
+    expect(await rowOf('log-check')).toHaveTextContent(`Last repaired 1 line · ${timeAgo(fake, 20)}`);
+    third.unmount();
+
+    fake.seed.jobFind('kayfabb-log-check', { found: 5, mended: 2, at: fake.clock.now() - 20 * MINUTE });
+    open(fake);
+    expect(await rowOf('log-check')).toHaveTextContent(`Found 5 lines and repaired 2 · ${timeAgo(fake, 20)}. Later runs check the rest again.`);
+    fake.seed.jobFind('kayfabb-log-check', { found: 1, mended: 0, at: fake.clock.now() - 20 * MINUTE });
+    cleanup();
+    open(fake);
+    expect(await rowOf('log-check')).toHaveTextContent(`Found 1 line and repaired 0 · ${timeAgo(fake, 20)}. Later runs check the rest again.`);
+  });
+
+  test('a log check whose full pass takes too many nights says so, while it goes on and after', async () => {
+    const fake = healthy();
+    const { unmount } = open(fake);
+    expect(await rowOf('log-check')).not.toHaveTextContent('Behind');
+    unmount();
+    fake.seed.jobBehind('kayfabb-log-check', { nights: 41, now: false });
+    const second = open(fake);
+    expect(await rowOf('log-check')).toHaveTextContent('Behind: the last full check took 41 nights. It should take 30 at most.');
+    expect(await rowOf('log-check')).toHaveTextContent('Nothing to repair so far');
+    second.unmount();
+    fake.seed.jobBehind('kayfabb-log-check', { nights: 35, now: true });
+    const third = open(fake);
+    expect(await rowOf('log-check')).toHaveTextContent('Behind: this full check has taken 35 nights so far. It should take 30 at most.');
+    third.unmount();
+    fake.seed.jobBehind('kayfabb-log-check', null);
+    open(fake);
+    expect(await rowOf('log-check')).not.toHaveTextContent('Behind');
+  });
+
+  test('a log check that has never run well says nothing of what it found, and a stopped one keeps its last find', async () => {
+    const fake = healthy();
+    fake.seed.job('kayfabb-log-check', { lastOkAt: null });
+    const { unmount } = open(fake);
+    expect(await rowOf('log-check')).not.toHaveTextContent(/repair so far/u);
+    unmount();
+    fake.seed.job('kayfabb-log-check', { lastOkAt: isoAgo(fake, 3 * 24 * 60) });
+    fake.seed.jobFind('kayfabb-log-check', { found: 3, mended: 3, at: fake.clock.now() - 4 * 24 * 60 * MINUTE });
+    open(fake);
+    const row = await rowOf('log-check');
+    expect(row).toHaveTextContent('Stopped since');
+    expect(row).toHaveTextContent('Last repaired 3 lines');
+  });
+
   test('stopped jobs come first, then the rest by name', async () => {
     const fake = healthy();
     stopConceal(fake, { status: 'succeeded', message: '1 row' });
@@ -73,7 +136,7 @@ describe('the jobs page', () => {
     open(fake);
     await screen.findByText('2 jobs have stopped.');
     const names = within(screen.getByRole('table')).getAllByRole('rowheader').map((h) => h.firstChild!.textContent);
-    expect(names).toEqual(['conceal', 'write', 'chatter', 'mail', 'meet', 'outbox', 'requests', 'search-rebuild', 'settle', 'staff', 'system-tick', 'trade-expiry', 'view-counts']);
+    expect(names).toEqual(['conceal', 'write', 'chatter', 'log-check', 'mail', 'meet', 'outbox', 'requests', 'search-rebuild', 'settle', 'staff', 'system-tick', 'trade-expiry', 'view-counts']);
   });
 
   test('a stopped job with a request sent says the function never answers well', async () => {

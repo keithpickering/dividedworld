@@ -179,7 +179,7 @@ declare
   -- Give a text out, and hold it back while its version is hidden.
   gives text[] := array['claim_card_writes', 'digest_plays', 'extras_ids', 'extras_layers', 'post_tails'];
   -- Write a text, or read only whether there is one.
-  others text[] := array['finish_card_write', 'landed_refs', 'landed_rows', 'log_keys', 'my_posts_written_on', 'refund_card_write'];
+  others text[] := array['finish_card_write', 'landed_refs', 'landed_refs_between', 'landed_rows', 'log_keys', 'my_posts_written_on', 'refund_card_write'];
   missing text;
 begin
   select array_agg(n order by n) into got from (

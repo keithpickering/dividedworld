@@ -61,7 +61,7 @@ import { micros, readLogPageNow, type LedgerRow, type ShareRow } from './log-pag
 import type {
   SurfaceLogRow,
   AdminReport, AdminReview, ConductLogRow, DecideOutcome, FailedMail, PastDecision, ReportOutcome, ReportsPage,
-  AdminJob, AdminJobs, AdminQueue, BoardName, LinkFlag, LinksPage, Demand, HandoverTodo, MoveEnded, MoveEnd, MoveInForce, MoveNow, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
+  AdminJob, JobBehind, JobFind, AdminJobs, AdminQueue, BoardName, LinkFlag, LinksPage, Demand, HandoverTodo, MoveEnded, MoveEnd, MoveInForce, MoveNow, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
   Act, Apology, Bar, AccountListener, PlayAbove, Tail, ActKind, Alert, ContactLink, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResult, SeasonResultRow, TallyName, SeasonShown, Update, UpdateChange, Answer, AvatarUpload, Bought, Unsealed, SealedPack, Board, BoardListener, IndexListener, BoardSummary, CardEvent, PackEvent, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, EffectState, PlayMoment, Rewind, RewindMoment, PageOrigin,
   BarState, LetterRow, Placement, PoundCursor, PoundPage, PoundRow, Estimate, EstimateLine, FollowedThread, Frame, HeldCard, Id, KayfaApi, LogShare, MyCharacter, MyInvite, MyReaction, PendingTurn, Preferences, PreferencesPatch, Refusal,
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn, OfferClosed,
@@ -180,6 +180,10 @@ export interface Seed {
   noJob(job: string): void;
   /** The job's last pg_cron run (`admin_jobs`'s `lastRun`), `at` else the clock; null clears it. A job with no call here has a succeeded run of '1 row' at its last good run. */
   jobRun(job: string, run: { status: string; message?: string | null; at?: number } | null): void;
+  /** The last run of the log check that found entries to mend (`landed_check`, through `admin_jobs`), or null for none. */
+  jobFind(job: string, find: { found: number; mended: number; at?: number } | null): void;
+  /** How far behind the log check is (`admin_jobs`), or null while it keeps up. */
+  jobBehind(job: string, behind: JobBehind | null): void;
   /** Whether the two Vault entries are present (both, by default). */
   jobVault(vault: { functionsUrl?: boolean; jobsKey?: boolean }): void;
   /** An open report (`report_post`, 0340) on a post's version, dated `at` (else now), by `reporter` (an account) when the open-report limit is under test: the screen shows the version's words, the section and the note. */
@@ -1722,11 +1726,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const FAILED_PAGE = 200;
   /** `job_status`'s rows and pg_cron's last run of each, which a story or test sets (`Seed.job`, `Seed.jobRun`). */
   const jobDefaults: Readonly<Record<string, string>> = {
-    'kayfabb-chatter': '*/15 * * * *', 'kayfabb-requests': '37 4 * * *', 'kayfabb-meet': '0 11 * * *', 'kayfabb-outbox': '* * * * *', 'kayfabb-settle': '0 10 * * *', 'kayfabb-staff': '*/5 * * * *', 'kayfabb-trade-expiry': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *',
+    'kayfabb-chatter': '*/15 * * * *', 'kayfabb-requests': '37 4 * * *', 'kayfabb-log-check': '13 9 * * *', 'kayfabb-meet': '0 11 * * *', 'kayfabb-outbox': '* * * * *', 'kayfabb-settle': '0 10 * * *', 'kayfabb-staff': '*/5 * * * *', 'kayfabb-trade-expiry': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *',
   };
   const jobOverrides = new Map<string, Partial<JobRow>>();
   const jobGone = new Set<string>();
   const jobRuns = new Map<string, { status: string; message: string | null; at: number } | null>();
+  const jobFinds = new Map<string, JobFind>();
+  const jobBehinds = new Map<string, JobBehind>();
   const jobFirstSeen = iso(now());
   /** A job's row as `job_status()` reads it: the healthy default under what a test set. */
   const jobRow = (job: string): JobRow => {
@@ -6765,7 +6771,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return {
         jobs: jobRowsNow().map((r): AdminJob => {
           const run = jobRuns.has(r.job) ? jobRuns.get(r.job)! : { status: 'succeeded', message: '1 row', at: r.lastOkAt === null ? now() : Date.parse(r.lastOkAt) };
-          return { ...r, lastRun: run === null ? null : { status: run.status, message: run.message, at: iso(run.at) } };
+          return { ...r, lastRun: run === null ? null : { status: run.status, message: run.message, at: iso(run.at) }, lastFind: jobFinds.get(r.job) ?? null, behind: jobBehinds.get(r.job) ?? null };
         }),
         vault: { ...jobVault },
       };
@@ -7486,6 +7492,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     noJob(job) { jobGone.add(job); },
     jobRun(job, run) { jobRuns.set(job, run === null ? null : { status: run.status, message: run.message ?? null, at: run.at ?? now() }); },
+    jobBehind(job, behind) { if (behind === null) jobBehinds.delete(job); else jobBehinds.set(job, behind); },
+    jobFind(job, find) { if (find === null) jobFinds.delete(job); else jobFinds.set(job, { at: iso(find.at ?? now()), found: find.found, mended: find.mended }); },
     jobVault(v) { if (v.functionsUrl !== undefined) jobVault.functionsUrl = v.functionsUrl; if (v.jobsKey !== undefined) jobVault.jobsKey = v.jobsKey; },
     conductReport(r) {
       const id = conductNextId++;
