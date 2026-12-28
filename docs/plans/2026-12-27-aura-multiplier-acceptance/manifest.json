@@ -5,7 +5,7 @@
       "engine/rules/instance.ts",
       "engine/rules/test-instance.ts",
       "instances/divided-world/index.ts",
-      "supabase/migrations/0700_aura_multiplier_setting.sql",
+      "supabase/migrations/0688_aura_multiplier_setting.sql",
       "supabase/tests/setup/fixtures.sql"
     ],
     "2": [
@@ -26,7 +26,7 @@
       "web/src/data/supabase.ts"
     ],
     "4": [
-      "supabase/migrations/0700_aura_multiplier_setting.sql",
+      "supabase/migrations/0688_aura_multiplier_setting.sql",
       "supabase/migrations/0705_aura_multiplier.sql",
       "supabase/tests/setup/fixtures.sql",
       "supabase/functions/settle/core.ts",
@@ -44,7 +44,7 @@
   "files": [
     {
       "source": "files/supabase/migrations/0700_aura_multiplier_setting.sql",
-      "target": "supabase/migrations/0700_aura_multiplier_setting.sql",
+      "target": "supabase/migrations/0688_aura_multiplier_setting.sql",
       "task": "1",
       "kind": "stub"
     },
@@ -62,7 +62,7 @@
     },
     {
       "source": "files/supabase/tests/0700-aura-multiplier-setting.acceptance.sql",
-      "target": "supabase/tests/0700-aura-multiplier-setting.acceptance.sql",
+      "target": "supabase/tests/0688-aura-multiplier-setting.acceptance.sql",
       "task": "1",
       "kind": "test"
     },

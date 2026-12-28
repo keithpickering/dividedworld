@@ -106,6 +106,7 @@ const settings: Settings = {
   trading: { offerHours: 168, openMost: 5, linesMost: 8, copiesMost: 60 },
   pound: { letterPrice: 50, fileHours: 24, staleHours: 48, lettersMost: 8, rulingsPerDay: 20 },
   poundWaits: { takeBack: { unit: 'day', count: 3 }, giveUp: { unit: 'day', count: 7 } },
+  auraMultiplier: { reactionsPerPost: 4, days: 7, typicalPosts: 10, least: 0.25, most: 3 },
   cosmetics: {
     gear: { wornMost: 12, reach: 0.4 },
     trophies: { shownMost: 3 },
@@ -2733,4 +2734,27 @@ test('the pound waits may be left out, and hold either wait or both, each a span
   for (const group of [null, 5, 'x', []]) assert.match(problems(group), /it must be an object giving takeBack .* 8 weeks$/, JSON.stringify(group));
   assert.deepEqual(SETTING_FIELDS.poundWaits, ['takeBack', 'giveUp']);
   assert.deepEqual(dropUnknownFields({ ...settings, poundWaits: { takeBack: { unit: 'day', count: 1 }, later: 1 } as Settings['poundWaits'] }).dropped, ['poundWaits.later']);
+});
+
+test('the Aura multiplier may be left out, and holds exactly its five fields, each in its bounds (the Aura multiplier, Task 1)', () => {
+  const good = { reactionsPerPost: 4, days: 7, typicalPosts: 10, least: 0.25, most: 3 };
+  const problems = (v: unknown) => settingsProblems({ ...settings, auraMultiplier: v as Settings['auraMultiplier'] }).filter((p) => p.includes('auraMultiplier')).join('\n');
+  const { auraMultiplier: _gone, ...without } = settings;
+  assert.deepEqual(settingsProblems(without as Settings).filter((p) => p.includes('auraMultiplier')), []);
+  assert.ok(OPTIONAL_SETTINGS.includes('auraMultiplier'));
+  assert.equal(problems(good), '');
+  for (const field of Object.keys(good)) {
+    for (const bad of [0, -1, '1', null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) {
+      assert.match(problems({ ...good, [field]: bad }), new RegExp(`setting "auraMultiplier".*, and no other field; "${field}" is not$`), `${field} ${String(bad)}`);
+    }
+  }
+  // Every step of 0.05, written as a decimal, is one: the arithmetic on a double is off by a little for many of them.
+  const step = (k: number) => Number((k * 0.05).toFixed(2));
+  for (let k = 1; k <= 20; k++) assert.equal(problems({ ...good, least: step(k) }), '', `least ${step(k)}`);
+  for (let k = 20; k <= 200; k++) assert.equal(problems({ ...good, most: step(k) }), '', `most ${step(k)}`);
+  assert.match(problems({ ...good, least: 0.1 + 0.2 }), /"least" is not$/);
+  assert.match(problems({ ...good, later: 1 }), /reactionsPerPost \(.*"later" is not one of its fields$/);
+  for (const group of [null, 5, 'x', []]) assert.match(problems(group), /it must be an object giving reactionsPerPost .* and no other field$/, JSON.stringify(group));
+  assert.deepEqual(SETTING_FIELDS.auraMultiplier, Object.keys(good));
+  assert.deepEqual(dropUnknownFields({ ...settings, auraMultiplier: { ...good, later: 1 } as Settings['auraMultiplier'] }).dropped, ['auraMultiplier.later']);
 });
