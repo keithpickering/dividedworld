@@ -9,7 +9,7 @@
  * These are prompt texts, exported as constants and small functions. No model call happens here.
  *
  * The rules a persona cannot loosen are the game's (CLAUDE.md), written here as the Boss would
- * need them said: it never knows who is behind a mask, it reads only the digest of public play,
+ * need them said: it never guesses who is behind an account, it reads only the digest of public play,
  * its free text is shown and never acted on, and a real argument is deflated, never joined. The
  * tone passage (`TONE`) lets a persona be mean and crude, and says the floor under that (the staff
  * voices design, section 1): no slurs, the never-amplify subjects off limits, and meanness that
