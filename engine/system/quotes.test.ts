@@ -304,6 +304,88 @@ test('a doubled closer is no way past the late closer: what follows is measured 
   }
 });
 
+/* ------------------------------------------------------------------------------------------------- mentions ---- */
+
+const GARY = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
+const PEACH = 'F00DF00D-1111-4222-8333-000000000001';
+const gary = `@[Goomba Gary](${GARY})`;
+const peach = `@[Peach](${PEACH})`;
+const TAXI = post(2, `World is only good because ${gary} says so. Yoshi is a taxi with feelings, and ${gary} still owes him a fare.`);
+/** The quote is written, and the board's own check holds it against the post. */
+const real = (words: string, p: QuotablePost, expected: string): void => {
+  const r = place(`[quote #${p.seq}]${words}[/quote] ok`, [p]);
+  assert.equal(r.body, `${quote(p.seq, expected)}\nok`, words);
+  assert.deepEqual(r.trims, [], words);
+  const held = quoteHeld(parse(r.body)).get(p.act);
+  assert.ok(held, words);
+  for (const pieces of held) assert.ok(holds(quoteSource(parse(p.own)), pieces), words);
+};
+const lost = (words: string, p: QuotablePost): void => {
+  const r = place(`[quote #${p.seq}]${words}[/quote] ok`, [p]);
+  assert.equal(r.body, 'ok', words);
+  assert.deepEqual(predicates(r), ['quoteFound'], words);
+};
+
+test('a mention copied as it is drawn is found, and written as the post stores it', () => {
+  real('World is only good because @Goomba Gary says so.', TAXI, `World is only good because ${gary} says so.`);
+  real('Yoshi is a taxi with feelings, and @Goomba Gary still owes him a fare.', TAXI, `Yoshi is a taxi with feelings, and ${gary} still owes him a fare.`);
+  for (const name of ['Goomba Gary', '@goomba GARY', gary, `@[goomba gary](${GARY.toUpperCase()})`]) real(`only good because ${name} says so`, TAXI, `only good because ${gary} says so`);
+  real('@Goomba Gary says so.', TAXI, `${gary} says so.`);
+  real('only good because @Goomba Gary', TAXI, `only good because ${gary}`);
+  const two = post(3, `Then ${gary} paid ${peach}, twice.`);
+  real('Then @Goomba Gary paid @Peach, twice.', two, `Then ${gary} paid ${peach}, twice.`);
+  real(`${gary} paid ${peach}`, two, `${gary} paid ${peach}`);
+  real('[b]Then[/b] @Goomba Gary paid', post(4, `[i]Then[/i] [b]${gary}[/b] paid`), `Then ${gary} paid`);
+});
+
+test('a mention is one whole thing: another character, part of a name, or a passage that leaves it out is not found', () => {
+  lost('only good because @Peach says so', TAXI);
+  lost(`only good because @[Goomba Gary](${PEACH}) says so`, TAXI);
+  lost('only good because says so', TAXI);
+  lost('only good because @ says so', TAXI);
+  lost('Gary says so', TAXI);
+  lost('only good because @Goomba', TAXI);
+  lost('only good because @Goomba Garys', TAXI);
+  lost(`Goomba Gary ${GARY.slice(0, 8)}`, TAXI);
+  lost(`only good because ${gary} says so`, post(5, 'only good because Goomba Gary says so'));
+});
+
+test('a mention inside noparse is text, and stays text', () => {
+  const p = post(6, `type [noparse]${gary}[/noparse] to call ${peach}`);
+  for (const words of [`type ${gary} to call @Peach`, `type [noparse]${gary}[/noparse] to call ${peach}`]) {
+    const r = place(`[quote #6]${words}[/quote] ok`, [p]);
+    assert.deepEqual(r.trims, [], words);
+    assert.deepEqual(types(parse(r.body)).filter((t) => t === 'mention'), ['mention'], r.body);
+    assert.equal(written(r.body)[0], `[noparse]type ${gary} to call [/noparse]${peach}`, words);
+  }
+});
+
+test('text around a mention that reads as a tag is covered, and the mention is not', () => {
+  const p = post(7, `[noparse][b] and [/noparse]${gary}[noparse] said [i][/noparse]`);
+  real('[b] and @Goomba Gary said [i]', p, `[noparse][b] and [/noparse]${gary}[noparse] said [i][/noparse]`);
+});
+
+test('words a card covers beside a mention are not quoted, and a name in the post does not show them', () => {
+  const p = post(8, `${gary} is Gary the taxi`, `${gary} is xxxx xxx xxxx`);
+  lost('Gary the taxi', p);
+  lost('@Goomba Gary is Gary', p);
+  real('@Goomba Gary is', p, `${gary} is`);
+});
+
+test('the 280 is counted on the words as drawn, and no cut falls inside a mention', () => {
+  const filler = 'abcd '.repeat(54); // 270 characters, so `@Goomba Gary` straddles the 280th
+  const p = post(9, `${filler}${gary} and more words after it`);
+  const r = place(`[quote #9]${filler}@Goomba Gary and more words after it[/quote]`, [p]);
+  assert.equal(written(r.body)[0], `${filler.trimEnd()}…`);
+  assert.deepEqual(r.trims, [{ path: 'words', predicate: 'quoteLength(280)', before: 270 + '@Goomba Gary and more words after it'.length, after: 269 }]);
+  const fits = post(10, `${'abcd '.repeat(53)}${gary} and more words after it`); // 265 + 12 is within 280, though the stored form is not
+  const kept = place(`[quote #10]${'abcd '.repeat(53)}@Goomba Gary and more words after it[/quote]`, [fits]);
+  assert.equal(written(kept.body)[0], `${'abcd '.repeat(53)}${gary}…`);
+  const odd = post(11, `${'x '.repeat(130)}@[a - b - c - d - e - f -](${GARY}) tail tail tail`);
+  const cut = place(`[quote #11]${'x '.repeat(130)}@a - b - c - d - e - f - tail tail tail[/quote]`, [odd]);
+  assert.equal(written(cut.body)[0], `${'x '.repeat(130).trimEnd()}…`, 'a space in a name is no place to cut');
+});
+
 test('silly bounds do not throw', () => {
   for (const wordsMost of [0, Number.NaN, -1]) for (const postMaxLength of [0, 1, -1, Number.NaN]) {
     const r = place('[quote #12]Alpha[/quote] words here', ALPHA, { wordsMost, postMaxLength });
@@ -328,7 +410,7 @@ const WORDS = ['cat', 'the', 'Water', 'levels', 'SMB3', '42', 'Straße', 'οδό
 const MARKUP = [
   (w: string) => `[b]${w}[/b]`, (w: string) => `[color=red]${w}[/color]`, (w: string) => `[spoiler=s]${w}[/spoiler]`, (w: string) => `[noparse][/quote] [b] ${w}[/noparse]`,
   (w: string) => `[code]${w}[/code]`, (w: string) => `[quote=${act(2)}]${w}[/quote]`, (w: string) => `[list][*]${w}[*]two[/list]`, (w: string) => `[img]https://a.example/${encodeURIComponent('x')}.png[/img] ${w}`,
-  (w: string) => `@[Ann](${NAMED}) ${w}`, (w: string) => `@[noparse][1ce](${NAMED})[/noparse] ${w}`, (w: string) => `[/b] [quote ${w}`, (w: string) => `[noparse][/noparse[/noparse] ${w}`,
+  (w: string) => `@[Ann](${NAMED}) ${w}`, (w: string) => `${w} @[Goomba Gary](${NAMED})`, (w: string) => `@[Goomba Gary](${NAMED}) ${w} @[Ann](${NAMED})`, (w: string) => `@[noparse][1ce](${NAMED})[/noparse] ${w}`, (w: string) => `[/b] [quote ${w}`, (w: string) => `[noparse][/noparse[/noparse] ${w}`,
 ];
 const prose = (r: Rng, n: number): string => r.some(n, () => (r.next() < 0.12 ? r.pick(MARKUP)(r.pick(WORDS)) : r.pick(WORDS)) + r.pick([' ', ' ', ' ', '', '. ', '\n', '\n\n'])).join('').trim();
 
@@ -351,10 +433,18 @@ function ownWords(body: string): string {
   return out + body.slice(at);
 }
 
+/** A body's words as they are drawn: a mention as `@` and its name. */
+const asDrawn = (nodes: readonly BbNode[]): BbNode[] => nodes.map((n): BbNode => {
+  if (n.type === 'mention') return { type: 'noparse', text: `@${n.name}` };
+  if (n.type === 'list') return { ...n, items: n.items.map(asDrawn) };
+  return 'children' in n ? { ...n, children: asDrawn(n.children) } : n;
+});
+const drawnSource = (nodes: readonly BbNode[]): string => quoteSource(asDrawn(nodes));
+
 const OPENERS = ['[quote #N]', '[quote=N]', '[QUOTE post #N]', '[quote=[post #N]]', '[quote #N ', '[quote]', '[quote=Spritey]', '[ quote: N ]'];
 function passageOf(r: Rng, p: QuotablePost): string {
   if (r.next() < 0.2) { const from = r.int(p.body.length); return p.body.slice(from, from + r.int(60)).replace(/\[\s*\/?\s*quote/gi, ''); }
-  const src = quoteSource(parse(p.own));
+  const src = drawnSource(parse(p.own));
   const from = r.int(src.length + 1);
   const space = src.indexOf(' ', from);
   const start = r.next() < 0.7 && space >= 0 ? space + 1 : from;
@@ -399,6 +489,7 @@ const TAG = /\[\/?quote(?!\p{L})/iu;
 
 test('generated threads and answers: every quote written is real and was shown, nothing else is lost, and no bound is passed', () => {
   let quoted = 0;
+  let named = 0;
   const cases = 1500;
   for (let seed = 1; seed <= cases; seed++) {
     const r = random(seed);
@@ -420,6 +511,14 @@ test('generated threads and answers: every quote written is real and was shown, 
         assert.ok(holds(quoteSource(parse(ownWords(p.body))), pieces), why(`not shown: ${pieces.join('|')}`));
       }
     }
+    for (const n of tree) {
+      if (n.type !== 'quote') continue;
+      const p = posts.find((x) => x.act === n.act)!;
+      // What a reader sees in the quote, names and all, is a run of what they see in the post: no name is added, dropped or changed.
+      const seen = drawnSource(n.children).replace(/…$/, '');
+      assert.ok(drawnSource(parse(p.own)).includes(seen), why(`not as the post draws it: ${seen}`));
+      if (types(n.children).includes('mention')) named++;
+    }
     if (drawn > 0) quoted++;
     assert.ok(drawn <= 5, why('more than five'));
     assert.ok(!types(tree).includes('counterfeit'), why(`counterfeit: ${got.body}`));
@@ -431,6 +530,7 @@ test('generated threads and answers: every quote written is real and was shown, 
     if (!got.trims.some((t) => t.predicate.startsWith('maxLength'))) for (const t of tokens) assert.ok(got.said.includes(t), why(`lost ${t}: ${JSON.stringify(words)} gave ${JSON.stringify(got.said)}`));
   }
   assert.ok(quoted > cases / 4, `only ${quoted} of ${cases} wrote a quote`);
+  assert.ok(named > cases / 30, `only ${named} quotes held a mention`);
 });
 
 test('the cost stays small on long posts of hostile shapes and an answer full of markers', () => {
@@ -465,6 +565,7 @@ test('the cost stays small where a long passage could stand at every word of lon
     ['many late closers', many, covered(a, a.replaceAll('a ', 'a, '))],
     ['a two-letter word', late('ha ha ha ha ha ha ha ha ha ha'), covered('ha '.repeat(6600), 'other words')],
     ['an unspaced script', late('水の中水の中水の中水の中'), covered('水の中'.repeat(6600), 'other words')],
+    ['posts full of mentions', late(Array.from({ length: 8 }, () => '@Goomba Gary').join(' ')), covered(`${gary} `.repeat(330), `${gary}, `.repeat(330))],
     ['an unspaced script, shown with other punctuation', late('水の中水の中水の中水の中'), covered('水の中'.repeat(6600), '水の中、'.repeat(5000))],
   ];
   for (const [name, words, posts] of cases) {
