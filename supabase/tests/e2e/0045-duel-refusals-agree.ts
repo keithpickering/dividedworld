@@ -44,7 +44,7 @@ const BESIDE: Record<Exclude<Optional, 'duel'>, readonly [value: unknown, refuse
   draws: [['one'], true], drawsEffect: [{ cleared: fn }, false], drive: [{ lasts: { unit: 'day', count: 1 }, gifts: [], overhead: 'none' }, false],
   needsMessage: ['Say something.', true], veil: ['author', false], reaction: [true, false], seeded: [true, false], staffConfigs: [fn, false],
   staffOptions: [fn, false], surface: [{}, false], catches: [fn, false],
-  setPhrase: [fn, false], repairStaff: [fn, false], validateState: [fn, false], stateHeldUntil: [fn, false], stateHeldWords: [fn, false],
+  setPhrase: [fn, false], setAs: [fn, false], repairStaff: [fn, false], validateState: [fn, false], stateHeldUntil: [fn, false], stateHeldWords: [fn, false],
 };
 
 const days = (banDays: unknown, restDays: unknown = 7) => ({ duel: { banDays, restDays } });
