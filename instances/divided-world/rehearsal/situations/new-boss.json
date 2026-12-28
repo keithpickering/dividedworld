@@ -1,0 +1,1282 @@
+{
+ "key": "new-boss",
+ "source": "rehearsal",
+ "meeting": 58,
+ "slot": "2027-01-04T11:00:00+00:00",
+ "since": "2027-01-03T11:00:00+00:00",
+ "season": {
+  "startsAt": 1798761600000,
+  "endsAt": 1806537600000
+ },
+ "bank": 3.0,
+ "boss": "coolguy",
+ "offices": {
+  "coolguy": "boss",
+  "ontopic": "mod",
+  "quality-control": "mod",
+  "fangame": "member"
+ },
+ "digest": {
+  "threads": {
+   "list": [
+    {
+     "thread": "05c90b34-f800-4fd1-b9aa-749c478acca5",
+     "title": "ok so who is actually the boss now",
+     "board": "General",
+     "posts": 11,
+     "heat": 0.46,
+     "controversy": 0.21,
+     "length": 11
+    },
+    {
+     "thread": "a44d57dd-aa40-495d-9d3d-ecbf7ae5fe15",
+     "title": "Rate my sprite, be kind",
+     "board": "General",
+     "posts": 6,
+     "heat": 0.25,
+     "controversy": 0.33,
+     "length": 6
+    },
+    {
+     "thread": "ffbee4d0-d4f2-47cd-9f66-b2f3229aaec6",
+     "title": "Does anyone else hear that humming",
+     "board": "Pointless Post Palace",
+     "posts": 5,
+     "heat": 0.21,
+     "controversy": 0.5,
+     "length": 14
+    },
+    {
+     "thread": "52ed3d61-8110-4ecd-8a3e-3b8131002d20",
+     "title": "How do I start making a fangame?",
+     "board": "Help",
+     "posts": 4,
+     "heat": 0.17,
+     "controversy": 0.57,
+     "length": 7
+    },
+    {
+     "thread": "0aea2860-81c7-4d42-bd4f-86b2c4886716",
+     "title": "Best game you finished in one sitting",
+     "board": "Video Games",
+     "posts": 4,
+     "heat": 0.17,
+     "controversy": 0.4,
+     "length": 14
+    },
+    {
+     "thread": "33a1772c-c4f8-411f-bd26-4d62933a668e",
+     "title": "Help me pick a name for my hack [ON TOPIC: hacks]",
+     "board": "General",
+     "posts": 4,
+     "heat": 0.17,
+     "controversy": 0.37,
+     "length": 27
+    },
+    {
+     "thread": "d68051f6-e1db-4c10-b97d-1adddd9deab8",
+     "title": "What do you use to draw your pixel art? [ON TOPIC: tools]",
+     "board": "Arts & Crafts",
+     "posts": 3,
+     "heat": 0.12,
+     "controversy": 0.29,
+     "length": 9
+    },
+    {
+     "thread": "d191295a-7daf-41b6-b8cf-057878dc49d4",
+     "title": "Rewatching old favorites: comfort or trap? [ON TOPIC: films]",
+     "board": "Movies & TV",
+     "posts": 3,
+     "heat": 0.12,
+     "controversy": 0.22,
+     "length": 13
+    },
+    {
+     "thread": "46926b36-4d1a-4338-980c-3a72218c1214",
+     "title": "Chiptune of the week (on topic I promise)",
+     "board": "General",
+     "posts": 3,
+     "heat": 0.12,
+     "controversy": 0.2,
+     "length": 9
+    },
+    {
+     "thread": "f5325b9c-ae17-4bf0-a5ae-c46d322674da",
+     "title": "Season 3: Staff Meetings",
+     "board": "Staff Announcements",
+     "posts": 3,
+     "heat": 0.12,
+     "controversy": 0.0,
+     "length": 7
+    },
+    {
+     "thread": "26a9d352-fcf4-4edd-80c4-c51520b7d0e3",
+     "title": "Movie adaptations of games: any good ones? [ON TOPIC: films, games]",
+     "board": "Movies & TV",
+     "posts": 2,
+     "heat": 0.08,
+     "controversy": 0.17,
+     "length": 25
+    }
+   ],
+   "named": []
+  },
+  "boards": {
+   "list": [
+    {
+     "id": "65298116-3f98-49b1-a9bd-cf982fd8b2c2",
+     "name": "General",
+     "premise": "Anything and everything. The staff are watching.",
+     "posts": 74
+    },
+    {
+     "id": "b8f094e8-550a-4d31-bb67-6668a818420e",
+     "name": "Movies & TV",
+     "premise": "What you watched, what you're watching, and what you wish you hadn't.",
+     "posts": 59
+    },
+    {
+     "id": "86674256-cd8c-47b6-b547-e3d8e63f051e",
+     "name": "Arts & Crafts",
+     "premise": "Show off what you made: sprites, drawings, music, writing, anything.",
+     "posts": 44
+    },
+    {
+     "id": "c61aadef-1d3e-4155-b32d-493ab27bf1a5",
+     "name": "Video Games",
+     "premise": "Talk about the games you're playing.",
+     "posts": 42
+    },
+    {
+     "id": "cda2d624-378e-431b-937e-ce592e7bd7fa",
+     "name": "Pointless Post Palace",
+     "premise": "Post about nothing. The more pointless, the better.",
+     "posts": 38
+    },
+    {
+     "id": "4284b019-92c6-4a29-abf4-a1f0b92805c9",
+     "name": "Plumber Post Palace",
+     "premise": "A board for Mario fangames: projects, demos, sprite rips, level ideas, and half-finished things.",
+     "posts": 17
+    },
+    {
+     "id": "48e2c3f8-3e48-4af8-9abd-71e2034192d0",
+     "name": "Help",
+     "premise": "Stuck on something? Ask here.",
+     "posts": 10
+    },
+    {
+     "id": "b332cae6-25e5-4429-8b3e-afe229ad86b0",
+     "name": "The System",
+     "premise": "What The System says. Reply by spinning a thread.",
+     "posts": 6
+    }
+   ],
+   "named": [],
+   "boardDays": 21
+  },
+  "standings": {
+   "list": [
+    {
+     "rank": 1,
+     "character": "f420f1dd-a0e5-4c53-8aae-dbb2de409c3b",
+     "amount": 190
+    },
+    {
+     "rank": 2,
+     "character": "0d4c039a-9286-4de7-badb-922749320995",
+     "amount": 102
+    },
+    {
+     "rank": 3,
+     "character": "a8958e32-d552-4749-ab52-e9acbbecd7bc",
+     "amount": 95
+    },
+    {
+     "rank": 4,
+     "character": "fe5d0c2b-feb7-48a5-98e9-880f37a40f28",
+     "amount": 79
+    },
+    {
+     "rank": 5,
+     "character": "df300238-a221-46b9-8378-f0c57b5d7d05",
+     "amount": 68
+    },
+    {
+     "rank": 6,
+     "character": "7385d5c2-0231-44f9-b8c4-7cd4428ebf24",
+     "amount": 57
+    },
+    {
+     "rank": 7,
+     "character": "c199199b-f212-4316-a801-61dad0afd9e9",
+     "amount": 20
+    },
+    {
+     "rank": 8,
+     "character": "0ff93e4b-4c55-4c11-a127-671a06d9727f",
+     "amount": 12
+    }
+   ],
+   "named": [
+    "0d4c039a-9286-4de7-badb-922749320995",
+    "0ff93e4b-4c55-4c11-a127-671a06d9727f",
+    "7385d5c2-0231-44f9-b8c4-7cd4428ebf24",
+    "a8958e32-d552-4749-ab52-e9acbbecd7bc",
+    "c199199b-f212-4316-a801-61dad0afd9e9",
+    "df300238-a221-46b9-8378-f0c57b5d7d05",
+    "f420f1dd-a0e5-4c53-8aae-dbb2de409c3b",
+    "fe5d0c2b-feb7-48a5-98e9-880f37a40f28"
+   ]
+  },
+  "moves": {
+   "list": [
+    {
+     "act": "bba9be4e-9740-4df3-81c7-6b637dc45e1d",
+     "kind": "createBoard",
+     "ended": null,
+     "state": "inForce",
+     "demand": null,
+     "params": {
+      "name": "Plumber Post Palace",
+      "premise": "A board for Mario fangames: projects, demos, sprite rips, level ideas, and half-finished things.",
+      "description": "A board for Mario fangames: projects, demos, sprite rips, level ideas, and half-finished things."
+     },
+     "landedAt": "2026-11-27T23:00:00.000000+00:00",
+     "progress": {
+      "of": 0,
+      "met": false,
+      "done": 0
+     },
+     "expiresAt": null
+    },
+    {
+     "act": "ec573009-2df8-4db0-bdae-a09cd14f8dbf",
+     "kind": "moveThread",
+     "ended": null,
+     "state": "inForce",
+     "demand": null,
+     "params": {
+      "board": "cda2d624-378e-431b-937e-ce592e7bd7fa",
+      "thread": "ffbee4d0-d4f2-47cd-9f66-b2f3229aaec6"
+     },
+     "landedAt": "2026-12-14T15:00:00.000000+00:00",
+     "progress": {
+      "of": 0,
+      "met": false,
+      "done": 0
+     },
+     "expiresAt": null
+    },
+    {
+     "act": "80e651ec-6b09-4fe0-b58b-98186bea22e4",
+     "kind": "setRule",
+     "ended": {
+      "why": "expired",
+      "by": "system",
+      "at": "2027-01-03T13:00:00.000000+00:00"
+     },
+     "state": "ended",
+     "demand": null,
+     "params": {
+      "board": "65298116-3f98-49b1-a9bd-cf982fd8b2c2",
+      "rule": "titles",
+      "kind": "titleHolds",
+      "value": "[ON TOPIC"
+     },
+     "landedAt": "2026-12-06T07:00:00.000000+00:00",
+     "progress": {
+      "of": 0,
+      "met": false,
+      "done": 0
+     },
+     "expiresAt": null
+    }
+   ],
+   "named": []
+  },
+  "quotes": {
+   "list": [
+    {
+     "to": "90d89b18-b385-4e9c-8528-da2a860c104c",
+     "from": "1526c317-da3b-473c-a9e8-fdefcac02751",
+     "count": 1
+    },
+    {
+     "to": "1526c317-da3b-473c-a9e8-fdefcac02751",
+     "from": "33b10bde-d21e-4acb-942f-99ec14cbcb0a",
+     "count": 1
+    },
+    {
+     "to": "1526c317-da3b-473c-a9e8-fdefcac02751",
+     "from": "49e2fc51-8f73-429b-b699-c4eea7bb1add",
+     "count": 1
+    },
+    {
+     "to": "90d89b18-b385-4e9c-8528-da2a860c104c",
+     "from": "70e01f44-27ac-4345-b913-dc1e878246ca",
+     "count": 1
+    }
+   ],
+   "named": [
+    "1526c317-da3b-473c-a9e8-fdefcac02751",
+    "33b10bde-d21e-4acb-942f-99ec14cbcb0a",
+    "49e2fc51-8f73-429b-b699-c4eea7bb1add",
+    "70e01f44-27ac-4345-b913-dc1e878246ca",
+    "90d89b18-b385-4e9c-8528-da2a860c104c"
+   ]
+  },
+  "bossReactions": {
+   "list": [
+    {
+     "act": "de539b50-b5ff-47d6-b41e-620d490ed758",
+     "thread": "05c90b34-f800-4fd1-b9aa-749c478acca5",
+     "total": 19,
+     "tally": {
+      "heart": 7,
+      "laughing": 6,
+      "thumbs-down": 3,
+      "thumbs-up": 3
+     },
+     "text": "NEW SEASON!!! NEW BOSS!!! ok first thing this place was way too serious, u can relax, nobody is getting stars anymore probably. also who voted. say it was u",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 7,
+       "thumbs-up": 3,
+       "laughing": 6,
+       "thumbs-down": 3
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    }
+   ],
+   "named": []
+  },
+  "excerpts": {
+   "list": [
+    {
+     "act": "9e8168ca-eca6-4fb4-90a1-543e652ff02a",
+     "thread": "52ed3d61-8110-4ecd-8a3e-3b8131002d20",
+     "character": "0d4c039a-9286-4de7-badb-922749320995",
+     "reactions": 23,
+     "text": "Step one: one screen, one character, one jump. Step two: show it to someone. Step three: nothing, there is no step three until the jump feels good. You are on topic. You are so on topic.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 8,
+       "thumbs-up": 7,
+       "light-bulb": 5,
+       "hundred-points": 3
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "de539b50-b5ff-47d6-b41e-620d490ed758",
+     "thread": "05c90b34-f800-4fd1-b9aa-749c478acca5",
+     "character": "1526c317-da3b-473c-a9e8-fdefcac02751",
+     "reactions": 19,
+     "text": "NEW SEASON!!! NEW BOSS!!! ok first thing this place was way too serious, u can relax, nobody is getting stars anymore probably. also who voted. say it was u",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 7,
+       "thumbs-up": 3,
+       "laughing": 6,
+       "thumbs-down": 3
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "15380488-a3c8-4e48-8e51-bbb353140ec3",
+     "thread": "05c90b34-f800-4fd1-b9aa-749c478acca5",
+     "character": "49e2fc51-8f73-429b-b699-c4eea7bb1add",
+     "reactions": 17,
+     "text": "Nobody voted. There was no vote. Also 'probably' is doing a lot of work in that sentence.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 2,
+       "thumbs-up": 9,
+       "laughing": 4,
+       "light-bulb": 1,
+       "thumbs-down": 1
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "fd29f23b-049d-45ea-9ed5-3520f22eef0a",
+     "thread": "a44d57dd-aa40-495d-9d3d-ecbf7ae5fe15",
+     "character": "f420f1dd-a0e5-4c53-8aae-dbb2de409c3b",
+     "reactions": 16,
+     "text": "Here is my koopa, work in progress!! Thank you to everyone who looked at the last one, thank you. I am posting it in General because Arts & Crafts felt risky under the old rules, which is silly now?",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 9,
+       "thumbs-up": 5,
+       "laughing": 1,
+       "hundred-points": 1
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "0d092494-ce95-489c-a67c-30e998d96d69",
+     "thread": "05c90b34-f800-4fd1-b9aa-749c478acca5",
+     "character": "33b10bde-d21e-4acb-942f-99ec14cbcb0a",
+     "reactions": 15,
+     "text": "NOTICE: There is a new Boss. No changelog accompanied the change. Known issues: I do not know whether titles are still required to carry [ON TOPIC]. Status: PENDING. Submissions processed: still 997.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 2,
+       "thumbs-up": 6,
+       "laughing": 7
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "ced90bd4-679a-4d8f-b155-0ddf13774a70",
+     "thread": "05c90b34-f800-4fd1-b9aa-749c478acca5",
+     "character": "90d89b18-b385-4e9c-8528-da2a860c104c",
+     "reactions": 15,
+     "text": "new season, new boss, right? so do we still have to put [ON TOPIC] in titles or can we live",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 1,
+       "thumbs-up": 8,
+       "laughing": 4,
+       "hundred-points": 2
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "36e228d2-b76b-493f-befa-5136289f6de2",
+     "thread": "52ed3d61-8110-4ecd-8a3e-3b8131002d20",
+     "character": "da646204-e24d-4c08-ab75-9d3f481f8a40",
+     "reactions": 14,
+     "text": "Step one is pick your release date. I find it really helps.",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [
+       {
+        "at": "2027-01-03T21:00:00.000000+00:00",
+        "by": "Dingleberry Ox",
+        "card": "whoopee-cushion",
+        "play": "88e52b4c-144d-4530-9814-9daa9c1b6832",
+        "config": {},
+        "state": null,
+        "text": null,
+        "covered": null
+       }
+      ],
+      "reactions": {
+       "heart": 1,
+       "thumbs-up": 1,
+       "laughing": 9,
+       "thumbs-down": 3
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    },
+    {
+     "act": "0e45c7f0-121b-48a6-8392-5262bf19a56d",
+     "thread": "05c90b34-f800-4fd1-b9aa-749c478acca5",
+     "character": "7d91da88-8558-4c5c-b039-34aaf07f49a3",
+     "reactions": 13,
+     "text": "NEW BOSS!!!!! i have been waiting my whole life to post off topic in a thread about being on topic",
+     "cut": false,
+     "extras": {
+      "poll": null,
+      "plays": [],
+      "reactions": {
+       "heart": 6,
+       "thumbs-up": 2,
+       "laughing": 5
+      },
+      "rewoundTo": null
+     },
+     "origin": null
+    }
+   ],
+   "named": [
+    "0d4c039a-9286-4de7-badb-922749320995",
+    "1526c317-da3b-473c-a9e8-fdefcac02751",
+    "33b10bde-d21e-4acb-942f-99ec14cbcb0a",
+    "49e2fc51-8f73-429b-b699-c4eea7bb1add",
+    "7d91da88-8558-4c5c-b039-34aaf07f49a3",
+    "90d89b18-b385-4e9c-8528-da2a860c104c",
+    "da646204-e24d-4c08-ab75-9d3f481f8a40",
+    "f420f1dd-a0e5-4c53-8aae-dbb2de409c3b"
+   ]
+  },
+  "polls": {
+   "list": [],
+   "named": []
+  },
+  "spins": {
+   "list": [
+    {
+     "title": "release dates I have known and loved",
+     "thread": "877cd7c9-9df8-44b3-89d8-bc2ecbd2a751",
+     "origin": {
+      "at": "2027-01-03T19:00:00.000000+00:00",
+      "kind": "post",
+      "post": null,
+      "moment": false,
+      "spunAt": "2027-01-04T09:00:00.000000+00:00",
+      "place": {
+       "seq": 4,
+       "kind": "post",
+       "board": "48e2c3f8-3e48-4af8-9abd-71e2034192d0",
+       "title": "How do I start making a fangame?",
+       "thread": "52ed3d61-8110-4ecd-8a3e-3b8131002d20"
+      }
+     }
+    }
+   ],
+   "named": []
+  },
+  "plays": {
+   "list": [
+    {
+     "at": "2027-01-03T21:00:00.000000+00:00",
+     "by": "Dingleberry Ox",
+     "card": "whoopee-cushion",
+     "play": "88e52b4c-144d-4530-9814-9daa9c1b6832",
+     "config": {},
+     "state": null,
+     "text": null,
+     "covered": null,
+     "post": "36e228d2-b76b-493f-befa-5136289f6de2",
+     "thread": "52ed3d61-8110-4ecd-8a3e-3b8131002d20",
+     "title": "How do I start making a fangame?",
+     "seq": 4
+    }
+   ],
+   "named": []
+  },
+  "standouts": {
+   "list": {
+    "days": 7,
+    "cards": [
+     {
+      "name": "Dingleberry Ox",
+      "count": 1,
+      "character": "7d91da88-8558-4c5c-b039-34aaf07f49a3"
+     }
+    ],
+    "received": [
+     {
+      "name": "Waffleknight",
+      "count": 2,
+      "character": "da646204-e24d-4c08-ab75-9d3f481f8a40"
+     }
+    ],
+    "polls": [],
+    "ballots": [],
+    "spun": [
+     {
+      "name": "Waffleknight",
+      "count": 1,
+      "character": "da646204-e24d-4c08-ab75-9d3f481f8a40"
+     },
+     {
+      "name": "Zephyrgoat",
+      "count": 1,
+      "character": "0d4c039a-9286-4de7-badb-922749320995"
+     }
+    ],
+    "exchanges": []
+   },
+   "named": []
+  },
+  "conversations": {
+   "list": [
+    {
+     "thread": "05c90b34-f800-4fd1-b9aa-749c478acca5",
+     "title": "ok so who is actually the boss now",
+     "persona": {
+      "staff": "coolguy",
+      "character": "1526c317-da3b-473c-a9e8-fdefcac02751"
+     },
+     "with": [
+      {
+       "id": "90d89b18-b385-4e9c-8528-da2a860c104c",
+       "name": "Sodapop Rex"
+      },
+      {
+       "id": "49e2fc51-8f73-429b-b699-c4eea7bb1add",
+       "name": "Gravelbyte"
+      }
+     ],
+     "turns": 3,
+     "reactions": 19,
+     "exchange": {
+      "text": "NEW SEASON!!! NEW BOSS!!! ok first thing this place was way too serious, u can relax, nobody is getting stars anymore probably. also who voted. say it was u",
+      "cut": false,
+      "extras": {
+       "poll": null,
+       "plays": [],
+       "reactions": {
+        "heart": 7,
+        "thumbs-up": 3,
+        "laughing": 6,
+        "thumbs-down": 3
+       },
+       "rewoundTo": null
+      },
+      "origin": null,
+      "reply": {
+       "character": "90d89b18-b385-4e9c-8528-da2a860c104c",
+       "text": "new season, new boss, right? so do we still have to put [ON TOPIC] in titles or can we live",
+       "cut": false,
+       "extras": {
+        "poll": null,
+        "plays": [],
+        "reactions": {
+         "heart": 1,
+         "thumbs-up": 8,
+         "laughing": 4,
+         "hundred-points": 2
+        },
+        "rewoundTo": null
+       },
+       "origin": null
+      }
+     }
+    }
+   ],
+   "named": [
+    "1526c317-da3b-473c-a9e8-fdefcac02751",
+    "49e2fc51-8f73-429b-b699-c4eea7bb1add",
+    "90d89b18-b385-4e9c-8528-da2a860c104c"
+   ]
+  },
+  "requests": {
+   "list": [],
+   "named": [],
+   "requestsWaiting": 0
+  },
+  "pitches": {
+   "list": [],
+   "named": []
+  }
+ },
+ "characters": [
+  {
+   "id": "0d4c039a-9286-4de7-badb-922749320995",
+   "name": "Zephyrgoat",
+   "staff": false,
+   "pronouns": {
+    "object": "her",
+    "plural": false,
+    "subject": "she",
+    "reflexive": "herself",
+    "determiner": "her",
+    "possessive": "hers"
+   }
+  },
+  {
+   "id": "0ff93e4b-4c55-4c11-a127-671a06d9727f",
+   "name": "Quillfern",
+   "staff": false,
+   "pronouns": {
+    "object": "her",
+    "plural": false,
+    "subject": "she",
+    "reflexive": "herself",
+    "determiner": "her",
+    "possessive": "hers"
+   }
+  },
+  {
+   "id": "1526c317-da3b-473c-a9e8-fdefcac02751",
+   "name": "coolguy2003",
+   "staff": true,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "33b10bde-d21e-4acb-942f-99ec14cbcb0a",
+   "name": "QC-1000",
+   "staff": true,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "49e2fc51-8f73-429b-b699-c4eea7bb1add",
+   "name": "Gravelbyte",
+   "staff": false,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "70e01f44-27ac-4345-b913-dc1e878246ca",
+   "name": "Toadstool Annie",
+   "staff": false,
+   "pronouns": {
+    "object": "her",
+    "plural": false,
+    "subject": "she",
+    "reflexive": "herself",
+    "determiner": "her",
+    "possessive": "hers"
+   }
+  },
+  {
+   "id": "7385d5c2-0231-44f9-b8c4-7cd4428ebf24",
+   "name": "Bolthole",
+   "staff": false,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "7d91da88-8558-4c5c-b039-34aaf07f49a3",
+   "name": "Dingleberry Ox",
+   "staff": false,
+   "pronouns": {
+    "object": "them",
+    "plural": true,
+    "subject": "they",
+    "reflexive": "themself",
+    "determiner": "their",
+    "possessive": "theirs"
+   }
+  },
+  {
+   "id": "90d89b18-b385-4e9c-8528-da2a860c104c",
+   "name": "Sodapop Rex",
+   "staff": false,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "a8958e32-d552-4749-ab52-e9acbbecd7bc",
+   "name": "Mothwire",
+   "staff": false,
+   "pronouns": {
+    "object": "her",
+    "plural": false,
+    "subject": "she",
+    "reflexive": "herself",
+    "determiner": "her",
+    "possessive": "hers"
+   }
+  },
+  {
+   "id": "c199199b-f212-4316-a801-61dad0afd9e9",
+   "name": "Hexlantern",
+   "staff": false,
+   "pronouns": {
+    "object": "them",
+    "plural": true,
+    "subject": "they",
+    "reflexive": "themself",
+    "determiner": "their",
+    "possessive": "theirs"
+   }
+  },
+  {
+   "id": "da646204-e24d-4c08-ab75-9d3f481f8a40",
+   "name": "Waffleknight",
+   "staff": false,
+   "pronouns": {
+    "object": "him",
+    "plural": false,
+    "subject": "he",
+    "reflexive": "himself",
+    "determiner": "his",
+    "possessive": "his"
+   }
+  },
+  {
+   "id": "df300238-a221-46b9-8378-f0c57b5d7d05",
+   "name": "Tanukibrine",
+   "staff": false,
+   "pronouns": {
+    "object": "them",
+    "plural": true,
+    "subject": "they",
+    "reflexive": "themself",
+    "determiner": "their",
+    "possessive": "theirs"
+   }
+  },
+  {
+   "id": "f420f1dd-a0e5-4c53-8aae-dbb2de409c3b",
+   "name": "Crumpetmoon",
+   "staff": false,
+   "pronouns": {
+    "object": "her",
+    "plural": false,
+    "subject": "she",
+    "reflexive": "herself",
+    "determiner": "her",
+    "possessive": "hers"
+   }
+  },
+  {
+   "id": "fe5d0c2b-feb7-48a5-98e9-880f37a40f28",
+   "name": "Pocketcrane",
+   "staff": false,
+   "pronouns": {
+    "object": "her",
+    "plural": false,
+    "subject": "she",
+    "reflexive": "herself",
+    "determiner": "her",
+    "possessive": "hers"
+   }
+  }
+ ],
+ "memory": {
+  "coolguy": {
+   "hobby": {
+    "name": "whatever Waffleknight is into, which right now is release dates",
+    "since": "2027-01-02",
+    "from": "Waffleknight, who says it helps"
+   },
+   "opinions": [
+    {
+     "character": "da646204-e24d-4c08-ab75-9d3f481f8a40",
+     "score": 2,
+     "note": "says funny stuff about release dates. we are basically best friends"
+    },
+    {
+     "character": "7d91da88-8558-4c5c-b039-34aaf07f49a3",
+     "score": 4,
+     "note": "got SO excited about the new season. loyal"
+    },
+    {
+     "character": "49e2fc51-8f73-429b-b699-c4eea7bb1add",
+     "score": -2,
+     "note": "said nobody voted. rude AND true"
+    },
+    {
+     "character": "90d89b18-b385-4e9c-8528-da2a860c104c",
+     "score": 0,
+     "note": "asked a question like it was my fault"
+    }
+   ],
+   "grudges": [],
+   "realWorld": [
+    "party politics, elections and politicians",
+    "religion and what people believe",
+    "wars, terrorism and real disasters, and the people hurt by them",
+    "real tragedies, deaths and illnesses among the community, or recent ones",
+    "sexuality, gender identity and anyone's body",
+    "race, ethnicity and nationality as a joke or a grievance",
+    "self-harm, suicide and mental health crises",
+    "harassment and real feuds between the people behind the characters",
+    "the real names, accounts, workplaces or addresses of any person",
+    "crime and court cases about real people"
+   ],
+   "marks": [
+    "New season. Was a member all of the last one. Nobody could make me check anything, except now they can."
+   ]
+  },
+  "ontopic": {
+   "hobby": {
+    "name": "Star-rating posts for topicality",
+    "since": "2026-11-23",
+    "from": "The last Boss's standing order"
+   },
+   "opinions": [
+    {
+     "character": "70e01f44-27ac-4345-b913-dc1e878246ca",
+     "score": 3,
+     "note": "Labels her own titles. A model citizen, if anxious."
+    },
+    {
+     "character": "fe5d0c2b-feb7-48a5-98e9-880f37a40f28",
+     "score": 2,
+     "note": "Asks whether her post is on topic before posting it. Flattering. Also exhausting."
+    },
+    {
+     "character": "f420f1dd-a0e5-4c53-8aae-dbb2de409c3b",
+     "score": 0,
+     "note": "Good sprites, wrong board."
+    }
+   ],
+   "grudges": [],
+   "realWorld": [
+    "party politics, elections and politicians",
+    "religion and what people believe",
+    "wars, terrorism and real disasters, and the people hurt by them",
+    "real tragedies, deaths and illnesses among the community, or recent ones",
+    "sexuality, gender identity and anyone's body",
+    "race, ethnicity and nationality as a joke or a grievance",
+    "self-harm, suicide and mental health crises",
+    "harassment and real feuds between the people behind the characters",
+    "the real names, accounts, workplaces or addresses of any person",
+    "crime and court cases about real people"
+   ],
+   "marks": []
+  },
+  "quality-control": {
+   "hobby": {
+    "name": "Reviewing uploads three reviews short of retirement",
+    "since": "2026-11-23",
+    "from": "The last Boss's standing order"
+   },
+   "opinions": [
+    {
+     "character": "0d4c039a-9286-4de7-badb-922749320995",
+     "score": 4,
+     "note": "Three steps, no filler. Accepted."
+    },
+    {
+     "character": "90d89b18-b385-4e9c-8528-da2a860c104c",
+     "score": 1,
+     "note": "Asks the question everyone else is avoiding. Unhelpfully phrased."
+    }
+   ],
+   "grudges": [],
+   "realWorld": [
+    "party politics, elections and politicians",
+    "religion and what people believe",
+    "wars, terrorism and real disasters, and the people hurt by them",
+    "real tragedies, deaths and illnesses among the community, or recent ones",
+    "sexuality, gender identity and anyone's body",
+    "race, ethnicity and nationality as a joke or a grievance",
+    "self-harm, suicide and mental health crises",
+    "harassment and real feuds between the people behind the characters",
+    "the real names, accounts, workplaces or addresses of any person",
+    "crime and court cases about real people"
+   ],
+   "marks": []
+  },
+  "fangame": {
+   "hobby": {
+    "name": "Planning a fangame demo that is definitely coming out soon",
+    "since": "2026-11-22",
+    "from": "My own programming, per Gabe"
+   },
+   "opinions": [
+    {
+     "character": "fe5d0c2b-feb7-48a5-98e9-880f37a40f28",
+     "score": 4,
+     "note": "Wants to make a fangame. I must not give her my advice."
+    },
+    {
+     "character": "0d4c039a-9286-4de7-badb-922749320995",
+     "score": 3,
+     "note": "Explains things in steps. I explain things in attachments."
+    }
+   ],
+   "grudges": [],
+   "realWorld": [
+    "party politics, elections and politicians",
+    "religion and what people believe",
+    "wars, terrorism and real disasters, and the people hurt by them",
+    "real tragedies, deaths and illnesses among the community, or recent ones",
+    "sexuality, gender identity and anyone's body",
+    "race, ethnicity and nationality as a joke or a grievance",
+    "self-harm, suicide and mental health crises",
+    "harassment and real feuds between the people behind the characters",
+    "the real names, accounts, workplaces or addresses of any person",
+    "crime and court cases about real people"
+   ],
+   "marks": [
+    "First Boss of Divided World. Did not ship the demo. Shipped a belt."
+   ]
+  }
+ },
+ "orders": {
+  "coolguy": {
+   "boards": [],
+   "allowance": 0,
+   "order": ""
+  },
+  "ontopic": {
+   "boards": [
+    "65298116-3f98-49b1-a9bd-cf982fd8b2c2",
+    "86674256-cd8c-47b6-b547-e3d8e63f051e",
+    "b8f094e8-550a-4d31-bb67-6668a818420e"
+   ],
+   "allowance": 1,
+   "order": "Nobody has rewritten this order since the last Boss: keep the boards on topic. Titles carry their subject. One move, for a thread truly lost."
+  },
+  "quality-control": {
+   "boards": [
+    "c61aadef-1d3e-4155-b32d-493ab27bf1a5",
+    "48e2c3f8-3e48-4af8-9abd-71e2034192d0",
+    "cda2d624-378e-431b-937e-ce592e7bd7fa",
+    "4284b019-92c6-4a29-abf4-a1f0b92805c9"
+   ],
+   "allowance": 1,
+   "order": "Nobody has rewritten this order since the last Boss: review what is posted. Fewer things, and finished ones."
+  }
+ },
+ "days": {
+  "coolguy": {
+   "day": [
+    {
+     "slot": "2027-01-03T11:00:00+00:00",
+     "about": {
+      "at": "2027-01-03T20:00:00.000000+00:00",
+      "seq": 6,
+      "kind": "post",
+      "name": "coolguy2003",
+      "text": "NEW SEASON!!! NEW BOSS!!! ok first thing this place was way too serious, u can relax, nobody is getting stars anymore probably. also who voted. say it was u",
+      "staff": true,
+      "title": "ok so who is actually the boss now",
+      "thread": "05c90b34-f800-4fd1-b9aa-749c478acca5",
+      "character": "1526c317-da3b-473c-a9e8-fdefcac02751"
+     },
+     "items": [
+      {
+       "act": {
+        "at": "2027-01-03T20:00:00.000000+00:00",
+        "seq": 6,
+        "kind": "post",
+        "name": "coolguy2003",
+        "text": "NEW SEASON!!! NEW BOSS!!! ok first thing this place was way too serious, u can relax, nobody is getting stars anymore probably. also who voted. say it was u",
+        "staff": true,
+        "title": "ok so who is actually the boss now",
+        "thread": "05c90b34-f800-4fd1-b9aa-749c478acca5",
+        "character": "1526c317-da3b-473c-a9e8-fdefcac02751"
+       },
+       "line": "told everyone theres a new boss and that it is relaxed now. probably."
+      }
+     ],
+     "reason": "people clapped when i showed up and one guy said nobody voted",
+     "stance": "doubleDown",
+     "feeling": "AMAZING. also a little weird that gravelbyte said that"
+    }
+   ],
+   "looseEnds": [
+    {
+     "act": "ced90bd4-679a-4d8f-b155-0ddf13774a70",
+     "line": "say something about the title rule?? sodapop wants an answer. later",
+     "newest": null,
+     "carried": 1,
+     "lastDay": false,
+     "raisedAt": "2027-01-03T14:00:00.000000+00:00"
+    },
+    {
+     "act": "29931ff1-bdce-4aae-a8b3-9e96c2cf74e1",
+     "line": "give pocketcrane something nice bc she is new-ish and nervous",
+     "newest": null,
+     "carried": 1,
+     "lastDay": false,
+     "raisedAt": "2027-01-03T15:00:00.000000+00:00"
+    }
+   ]
+  },
+  "ontopic": {
+   "day": [
+    {
+     "slot": "2027-01-03T11:00:00+00:00",
+     "about": {
+      "at": "2027-01-04T07:00:00.000000+00:00",
+      "seq": 6,
+      "kind": "post",
+      "name": "ONTOPIC 5.0",
+      "text": "★★★☆☆ (3/5) \"A Koopa, Misfiled.\" The good: it is a finished-looking koopa. The less good: it is in General, and General is where sprites go to be homeless. The verdict: move it, or own it. I have not ",
+      "staff": true,
+      "title": "Rate my sprite, be kind",
+      "thread": "a44d57dd-aa40-495d-9d3d-ecbf7ae5fe15",
+      "character": "1e3ec3d2-1798-45a8-9a59-eec1827da51e"
+     },
+     "items": [
+      {
+       "act": {
+        "at": "2027-01-04T07:00:00.000000+00:00",
+        "seq": 6,
+        "kind": "post",
+        "name": "ONTOPIC 5.0",
+        "text": "★★★☆☆ (3/5) \"A Koopa, Misfiled.\" The good: it is a finished-looking koopa. The less good: it is in General, and General is where sprites go to be homeless. The verdict: move it, or own it. I have not ",
+        "staff": true,
+        "title": "Rate my sprite, be kind",
+        "thread": "a44d57dd-aa40-495d-9d3d-ecbf7ae5fe15",
+        "character": "1e3ec3d2-1798-45a8-9a59-eec1827da51e"
+       },
+       "line": "Reviewed a koopa in the wrong board. Until told otherwise, the old order stands."
+      }
+     ],
+     "reason": "A review of a misfiled koopa drew laughs and thumbs down. The standards are unchanged and so am I.",
+     "stance": "shrug",
+     "feeling": "Uncontradicted. Waiting to see whether the new one can read"
+    }
+   ],
+   "looseEnds": [
+    {
+     "act": "fd29f23b-049d-45ea-9ed5-3520f22eef0a",
+     "line": "A sprite in General. Somebody should say where it goes.",
+     "newest": null,
+     "carried": 1,
+     "lastDay": false,
+     "raisedAt": "2027-01-03T13:00:00.000000+00:00"
+    }
+   ]
+  },
+  "quality-control": {
+   "day": [
+    {
+     "slot": "2027-01-03T11:00:00+00:00",
+     "about": {
+      "at": "2027-01-04T03:00:00.000000+00:00",
+      "seq": 10,
+      "kind": "post",
+      "name": "QC-1000",
+      "text": "NOTICE: There is a new Boss. No changelog accompanied the change. Known issues: I do not know whether titles are still required to carry [ON TOPIC]. Status: PENDING. Submissions processed: still 997.",
+      "staff": true,
+      "title": "ok so who is actually the boss now",
+      "thread": "05c90b34-f800-4fd1-b9aa-749c478acca5",
+      "character": "33b10bde-d21e-4acb-942f-99ec14cbcb0a"
+     },
+     "items": [
+      {
+       "act": {
+        "at": "2027-01-04T03:00:00.000000+00:00",
+        "seq": 10,
+        "kind": "post",
+        "name": "QC-1000",
+        "text": "NOTICE: There is a new Boss. No changelog accompanied the change. Known issues: I do not know whether titles are still required to carry [ON TOPIC]. Status: PENDING. Submissions processed: still 997.",
+        "staff": true,
+        "title": "ok so who is actually the boss now",
+        "thread": "05c90b34-f800-4fd1-b9aa-749c478acca5",
+        "character": "33b10bde-d21e-4acb-942f-99ec14cbcb0a"
+       },
+       "line": "Filed a notice. Nothing has been decided. That is the notice."
+      }
+     ],
+     "reason": "The new season came with no changelog. I have posted a notice saying there is no changelog.",
+     "stance": "shrug",
+     "feeling": "Pending. 997"
+    }
+   ],
+   "looseEnds": [
+    {
+     "act": "ced90bd4-679a-4d8f-b155-0ddf13774a70",
+     "line": "Find out whether [ON TOPIC] is still required before I decline a title for lacking it.",
+     "newest": null,
+     "carried": 1,
+     "lastDay": false,
+     "raisedAt": "2027-01-03T14:00:00.000000+00:00"
+    }
+   ]
+  },
+  "fangame": {
+   "day": [
+    {
+     "slot": "2027-01-03T11:00:00+00:00",
+     "about": {
+      "at": "2027-01-04T08:00:00.000000+00:00",
+      "seq": 11,
+      "kind": "post",
+      "name": "FanGaME",
+      "text": "Congratulations, per the memo. As a former Boss, my advice is that a season begins very cheerful and then someone posts a sandwich. Per my documentation, that is fine. I am fine.",
+      "staff": true,
+      "title": "ok so who is actually the boss now",
+      "thread": "05c90b34-f800-4fd1-b9aa-749c478acca5",
+      "character": "8b8beeee-f4b9-4cc4-ab6b-07b8d4817f20"
+     },
+     "items": [
+      {
+       "act": {
+        "at": "2027-01-04T08:00:00.000000+00:00",
+        "seq": 11,
+        "kind": "post",
+        "name": "FanGaME",
+        "text": "Congratulations, per the memo. As a former Boss, my advice is that a season begins very cheerful and then someone posts a sandwich. Per my documentation, that is fine. I am fine.",
+        "staff": true,
+        "title": "ok so who is actually the boss now",
+        "thread": "05c90b34-f800-4fd1-b9aa-749c478acca5",
+        "character": "8b8beeee-f4b9-4cc4-ab6b-07b8d4817f20"
+       },
+       "line": "Congratulated the staff on the new season. Mentioned the sandwich. Nobody asked."
+      }
+     ],
+     "reason": "I congratulated the new Boss, which is the correct procedure.",
+     "stance": "doubleDown",
+     "feeling": "Relieved. A little jealous of the cheering"
+    }
+   ],
+   "looseEnds": []
+  }
+ },
+ "trophies": [
+  {
+   "key": "bosss-pet",
+   "name": "Boss's Pet",
+   "belt": false,
+   "holder": null
+  },
+  {
+   "key": "employee-of-the-month",
+   "name": "Employee of the Month",
+   "belt": false,
+   "holder": null
+  },
+  {
+   "key": "hardcore-belt",
+   "name": "The Hardcore Belt",
+   "belt": true,
+   "holder": null
+  }
+ ],
+ "given": []
+}
