@@ -9,6 +9,7 @@
  */
 import { parse, type BbNode } from '../bbcode/parse.ts';
 import { asTyped, CUT, holds, quoteHeld, quoteNorm, quoteSource } from '../bbcode/quoted.ts';
+// chatter.ts imports this file too: what comes from it is used inside functions only, never as this module loads.
 import { cutAtSentence } from './chatter.ts';
 import type { Trim } from './validate.ts';
 
@@ -120,10 +121,10 @@ function fold(s: string): Folded {
 }
 
 /**
- * A post's texts: `whole`, which the board holds a quote against; `src`, its own words without what it quotes, folded too; and `shown`, those the persona was shown. `starts` and `ends`: for each folded unit, whether a match may start or end there (on a whole letter, since ß folds to two
+ * A post's texts: `whole`, which the board holds a quote against; `src`, its own words without what it quotes, folded too; and `shown`, those the persona was shown, with `seenText`, the same folded. `starts` and `ends`: for each folded unit, whether a match may start or end there (on a whole letter, since ß folds to two
  * units, and at a word's edge), worked out once so that a place that cannot be a match costs a lookup however many markers try it.
  */
-interface Sources { readonly whole: string; readonly src: string; readonly folded: Folded; readonly shown: string; readonly starts: Uint8Array; readonly ends: Uint8Array }
+interface Sources { readonly whole: string; readonly src: string; readonly folded: Folded; readonly shown: string; readonly seenText: string; readonly starts: Uint8Array; readonly ends: Uint8Array }
 
 /** A post without what it quotes: a cut in place of each real quote, so no match is found in one or runs across it. Quoting a post for words it was itself quoting would put them in the wrong mouth. */
 const unquoted = (nodes: readonly BbNode[]): BbNode[] => nodes.map((n): BbNode => {
@@ -138,7 +139,8 @@ function sourcesOf(own: string, body: string): Sources {
   const folded = fold(src);
   const starts = Uint8Array.from(folded.from, (at, i) => (folded.from[i - 1] !== at && !inside(src, at) ? 1 : 0));
   const ends = Uint8Array.from(folded.to, (at, i) => (folded.from[i + 1] !== folded.from[i] && !inside(src, at) ? 1 : 0));
-  return { whole: quoteSource(tree), src, folded, shown: quoteSource(unquoted(parse(body))), starts, ends };
+  const shown = quoteSource(unquoted(parse(body)));
+  return { whole: quoteSource(tree), src, folded, shown, seenText: fold(shown).text, starts, ends };
 }
 
 /** Whether `words` stand in `shown` from a word's edge to a word's edge. */
@@ -147,23 +149,36 @@ function stands(shown: string, words: string): boolean {
   return false;
 }
 
-/** The words of the post that the passage is, or null. Of several places, one written exactly as the passage, else the first. */
-function locate({ src, folded, shown, starts, ends }: Sources, passage: string): string | null {
+/**
+ * Trying a place costs its words' length, and a long passage can stand at every word of a long post. So one search of one post reads at most `SEARCH_MOST` characters of places, and once an answer's searches
+ * have read `ANSWER_MOST` between them, `SEARCH_LEAST` each. A passage of ordinary length in an ordinary post comes nowhere near any of them.
+ */
+const SEARCH_MOST = 100_000;
+const SEARCH_LEAST = 2_000;
+const ANSWER_MOST = 10_000_000;
+
+/** The words of the post that the passage is, or null. Of several places, one written exactly as the passage, else the first. `work`: what the answer's searches have left to read. */
+function locate({ src, folded, shown, seenText, starts, ends }: Sources, passage: string, work: { left: number }): string | null {
   const needle = fold(passage);
   const n = needle.text.length;
   if (n === 0) return src.includes(passage) && shown.includes(passage) ? passage : null;
+  // Words that stand in what was shown hold the passage's letters there too, so where those are absent no place is tried.
+  if (!seenText.includes(needle.text)) return null;
   // The passage's own marks before its first letter and after its last: an exact copy keeps them.
   const lead = [...passage.slice(0, needle.from[0])];
   const tail = [...passage.slice(needle.to[n - 1])];
   const seen = new Map<string, boolean>();
   let first: string | null = null;
-  for (let i = folded.text.indexOf(needle.text); i >= 0; i = folded.text.indexOf(needle.text, i + 1)) {
+  let allowed = Math.max(SEARCH_LEAST, Math.min(SEARCH_MOST, work.left));
+  for (let i = folded.text.indexOf(needle.text); i >= 0 && allowed > 0; i = folded.text.indexOf(needle.text, i + 1)) {
     const j = i + n - 1;
     if (starts[i] !== 1 || ends[j] !== 1) continue;
     let a = folded.from[i]!;
     let b = folded.to[j]!;
     for (let k = lead.length - 1; k >= 0 && src.slice(a - lead[k]!.length, a) === lead[k]; k--) a -= lead[k]!.length;
     for (const c of tail) { if (!src.startsWith(c, b)) break; b += c.length; }
+    allowed -= b - a;
+    work.left -= b - a;
     const words = src.slice(a, b).trim();
     if (words !== passage && first !== null) continue;
     let ok = seen.get(words);
@@ -181,6 +196,7 @@ type Find = (seq: number | null, raw: string) => Found | null;
 /** The named post's words for a passage, else those of the one post that holds it. */
 function finder(posts: readonly QuotablePost[]): Find {
   const cache = new Map<QuotablePost, Sources>();
+  const work = { left: ANSWER_MOST };
   const sources = (p: QuotablePost): Sources => {
     let s = cache.get(p);
     if (s === undefined) { s = sourcesOf(p.own, p.body); cache.set(p, s); }
@@ -189,7 +205,7 @@ function finder(posts: readonly QuotablePost[]): Find {
   const search = (seq: number | null, passage: string): Found | null => {
     const look = (post: QuotablePost): Found | null => {
       const s = sources(post);
-      const words = locate(s, passage);
+      const words = locate(s, passage, work);
       return words === null ? null : { post, src: s.whole, words };
     };
     const named = posts.find((p) => p.seq === seq);
@@ -244,11 +260,18 @@ function pair(words: string, find: Find, trims: Trim[]): (string | Found)[] {
     let found = find(open[0]!.seq, passage(0));
     // Not found: the innermost opener is the marker meant, and those before it were never closed. With one opener this asks again, and is answered from what was found before.
     if (found === null) { start = open.length - 1; found = find(open[start]!.seq, passage(start)); }
-    // Still not found, and no words before the next marker: the closer stands after the answer. The longest run of opening lines a post holds is the quote, and the rest is the answer. Where words do
+    // Still not found, and no words before the next opener: the closer stands after the answer. The longest run of opening lines a post holds is the quote, and the rest is the answer. Where words do
     // follow, they are the answer and the passage was misquoted, so none of it is posted as the persona's own.
     const last = words.slice(open[start]!.to, t.from);
     const lines = last.split('\n');
-    const answered = words.slice(t.to, all[i + 1]?.from).trim() !== '';
+    // A stray closer on the way is no words and hides none: a doubled closer would otherwise end the measure at once.
+    let answered = false;
+    for (let k = i + 1, from = t.to; !answered; k++) {
+      const next = all[k];
+      answered = words.slice(from, next?.from).trim() !== '';
+      if (next === undefined || !next.close) break;
+      from = next.to;
+    }
     let rest = '';
     for (let n = answered ? 0 : Math.min(lines.length - 1, LINES_MOST); found === null && n > 0; n--) {
       const head = lines.slice(0, n).join('\n');

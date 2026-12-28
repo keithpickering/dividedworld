@@ -40,6 +40,12 @@ describe('what a toolbar press does to the text', () => {
     expect(quoteText('mine', 'id1', 'words')).toBe('mine\n[quote=id1]words[/quote]\n');
     expect(quoteText('mine\n', 'id1', 'words')).toBe('mine\n[quote=id1]words[/quote]\n');
   });
+  test('a selection that shows a mention as text is kept as typed: the quote names nobody', () => {
+    const id = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
+    /* A post that wrote the mention in [noparse] shows its characters, and those are what a selection takes. */
+    const draft = quoteText('', id, `hi @[1ce](${id}) there`, true);
+    expect(parse(draft)).toEqual([{ type: 'quote', act: id, children: [{ type: 'noparse', text: `hi @[1ce](${id}) there` }] }, { type: 'text', text: '\n' }]);
+  });
   test('a post that ends inside an open inline spoiler or link is closed before the quote ends, so the quote is never forged', () => {
     const POST = '2a8fad5b-d9cb-469f-a165-70867728950e';
     const bodies = [

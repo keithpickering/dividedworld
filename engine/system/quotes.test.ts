@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, type BbNode, type QuoteSpan } from '../bbcode/parse.ts';
+import { mentionIds, parse, type BbNode, type QuoteSpan } from '../bbcode/parse.ts';
 import { holds, quoteHeld, quoteSource } from '../bbcode/quoted.ts';
 import { coveredBody } from './cover.ts';
 import type { ReadPlay } from './extras.ts';
@@ -164,11 +164,13 @@ test('quoted words that would end the quote or a noparse early are written as ty
   assert.deepEqual(quoteHeld(parse(closer.body)).get(act(1)), [['press [/quote] now']]);
 });
 
-test('mention syntax that asTyped leaves alone costs the quote, not the answer', () => {
+test('words that show a mention as text are kept, quoted as typed: the quote names nobody', () => {
   const own = `hi @[noparse][1ce](${NAMED})[/noparse] there`;
-  const r = place('[quote #1]hi 1ce a1b2c3d4 e5f6 4a7b 8c9d 0e1f2a3b4c5d there[/quote]\nanswer', [post(1, own)]);
-  assert.equal(r.body, 'answer');
-  assert.deepEqual(predicates(r), ['quoteDrawn']);
+  const r = place(`[quote #1]hi @[noparse][1ce](${NAMED})[/noparse] there[/quote]\nanswer`, [post(1, own)]);
+  assert.equal(r.body, `${quote(1, `[noparse]hi @[1ce](${NAMED}) there[/noparse]`)}\nanswer`);
+  assert.deepEqual(r.trims, []);
+  assert.deepEqual(mentionIds(r.said), []);
+  assert.ok(!types(parse(r.body)).includes('mention'), r.body);
 });
 
 test('a quote tag split around a marker does not join into one', () => {
@@ -289,6 +291,19 @@ test('a closer put after the answer: the opening lines the post holds are the qu
   assert.deepEqual(predicates(place(`[quote #1]${long}\nMy answer.[/quote]`, [post(1, long)])), ['quoteClosed', 'quoteLength(280)']);
 });
 
+test('a doubled closer is no way past the late closer: what follows is measured to the next opener, stray closers aside', () => {
+  const p = post(1, 'Alpha bravo charlie.\n\nDelta echo foxtrot.\nGolf hotel.');
+  for (const closers of ['[/quote][/quote]', '[/quote]\n[/quote] [/quote', '[/quote][/quote][/quote][/quote]']) {
+    const r = place(`[quote #1]Alpha bravo charlie.\nDelta said awful.${closers} I agree.`, [p]);
+    assert.equal(r.body, 'I agree.', closers);
+    assert.deepEqual(predicates(r), ['quoteFound'], closers);
+    const later = place(`[quote #1]Alpha bravo charlie.\nDelta said awful.${closers} I agree.\n[quote #1]Golf hotel[/quote]`, [p]);
+    assert.equal(later.body, `I agree.\n\n${quote(1, 'Golf hotel')}`, closers);
+    const nothing = place(`[quote #1]Alpha bravo\nMy answer.${closers} \n`, [p]);
+    assert.equal(nothing.body, `${quote(1, 'Alpha bravo')}\nMy answer.`, `${closers}: no words behind them, so the closer stood after the answer`);
+  }
+});
+
 test('silly bounds do not throw', () => {
   for (const wordsMost of [0, Number.NaN, -1]) for (const postMaxLength of [0, 1, -1, Number.NaN]) {
     const r = place('[quote #12]Alpha[/quote] words here', ALPHA, { wordsMost, postMaxLength });
@@ -361,7 +376,7 @@ function answer(r: Rng, posts: readonly QuotablePost[]): { words: string; tokens
     const opener = r.pick(OPENERS).replace('N', String(r.next() < 0.85 ? p.seq : r.int(9)));
     const kind = r.next();
     if (kind < 0.12) {
-      // The closer after the answer: where the passage alone is found, the answer stays, if nothing but blanks comes before the next marker.
+      // The closer after the answer: where the passage alone is found, the answer stays, if nothing but blanks and stray closers comes before the next opener.
       const passage = passageOf(r, p);
       const t = `late${n}etal`;
       if (written(place(`${opener}${passage}[/quote]`, posts).body).length > 0) late.push(t);
@@ -374,7 +389,8 @@ function answer(r: Rng, posts: readonly QuotablePost[]): { words: string; tokens
     parts.push(r.pick([' ', '\n', '\n\n', '', '. ']));
   }
   const words = parts.join('');
-  const last = (t: string): boolean => /^\s*($|\[\s*\/?\s*quote(?!\p{L}))/iu.test(words.slice(words.indexOf(`${t}[/quote]`) + `${t}[/quote]`.length));
+  // Stray closers on the way hide nothing: what counts is whether words stand before the next opener.
+  const last = (t: string): boolean => /^(?:\s*\[\s*\/\s*quote(?!\p{L})(?:(?:=[^[\]\n]*|[^\S\n]*(?:post[^\S\n]*)?#?\d*[^\S\n]*)\])?)*\s*($|\[\s*quote(?!\p{L}))/iu.test(words.slice(words.indexOf(`${t}[/quote]`) + `${t}[/quote]`.length));
   return { words, tokens: [...tokens, ...late.filter(last)] };
 }
 
@@ -435,4 +451,32 @@ test('the cost stays small on long posts of hostile shapes and an answer full of
   place('[quote]b[/quote]'.repeat(375), window);
   const ms = performance.now() - started;
   assert.ok(ms < 3000, `a full window: ${ms} ms`);
+});
+
+test('the cost stays small where a long passage could stand at every word of long posts, and none of those places will do', () => {
+  const covered = (own: string, body: string): QuotablePost[] => Array.from({ length: 10 }, (_, i) => post(i + 1, own, body));
+  const late = (line: string): string => `[quote #1]${Array.from({ length: 140 }, () => line).join('\n')}[/quote]`;
+  const a = 'a '.repeat(10_000);
+  const many = Array.from({ length: 100 }, (_, i) => `[quote #1]${'a '.repeat(20 + i)}\nzz[/quote]`).join('');
+  const cases: readonly (readonly [string, string, QuotablePost[]])[] = [
+    ['covered', late('a a a a a a a a a a'), covered(a, 'other words')],
+    ['covered, in other capitals', late('A a a a a a a a a a'), covered(a, 'other words')],
+    ['shown with other punctuation', late('a a a a a a a a a a'), covered(a, a.replaceAll('a ', 'a, '))],
+    ['many late closers', many, covered(a, a.replaceAll('a ', 'a, '))],
+    ['a two-letter word', late('ha ha ha ha ha ha ha ha ha ha'), covered('ha '.repeat(6600), 'other words')],
+    ['an unspaced script', late('水の中水の中水の中水の中'), covered('水の中'.repeat(6600), 'other words')],
+    ['an unspaced script, shown with other punctuation', late('水の中水の中水の中水の中'), covered('水の中'.repeat(6600), '水の中、'.repeat(5000))],
+  ];
+  for (const [name, words, posts] of cases) {
+    const started = performance.now();
+    place(words, posts);
+    const ms = performance.now() - started;
+    assert.ok(ms < 2000, `${name}: ${ms} ms`);
+  }
+});
+
+test('a copy shown after many covered copies of a short passage is still found', () => {
+  const own = 'So it goes. '.repeat(1600);
+  const body = `${'Xx xx xxxx. '.repeat(1500)}${'So it goes. '.repeat(100)}`;
+  assert.equal(place('[quote #1]so it goes[/quote]', [post(1, own, body)]).body, quote(1, 'So it goes'));
 });
