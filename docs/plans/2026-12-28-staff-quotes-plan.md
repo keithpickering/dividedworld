@@ -204,8 +204,8 @@ export function placeQuotes(words: string, o: { readonly posts: readonly Quotabl
 - **Too long.** A passage past 280 characters is cut at a word to 280 or fewer and followed by `…`, with the trim `quoteLength(280)`.
 - **Too many.** The sixth quote found and those after it go, their answers staying, with the trim `quotes(5)`.
 - **The length.** `wordsMost` bounds `said`, never the quotes. Past it the words are cut at a sentence as `cutAtSentence` cuts, and every quote after the cut goes, one with no words left under it among them. The trim is `maxLength(<wordsMost>)`. Its `before` and `after` are the lengths of `said`.
-- **The board's limit.** `body` is never past `postMaxLength`: the last quote goes, then the one before, until it fits, with the trim `maxLength(<postMaxLength>)`.
-- **A broken marker.** An opener with no closer goes and the words after it stay. A closer with no opener goes. An opener inside a passage goes and is no part of it.
+- **The board's limit.** `body` is never past `postMaxLength`: the last quote goes, then the one before, until it fits, with one trim `maxLength(<postMaxLength>)` for however many went.
+- **A broken marker.** An opener with no closer goes and the words after it stay. A closer with no opener goes. An opener inside a passage goes and is no part of it. Whether a trim is written for these is the build's choice.
 - **What is left.** Where a marker or a quote is taken out, no more than one blank line stands in its place.
 - **No posts.** With `posts` empty no quote is written.
 - A quote may end the post where nothing was cut.
