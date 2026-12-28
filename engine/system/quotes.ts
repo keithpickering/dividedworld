@@ -435,9 +435,9 @@ function undrawn(said: string, quotes: readonly Quote[]): readonly Quote[] {
 
 /**
  * `body` is what is posted: `words` with each marker made a quote of one of `posts`, at most `QUOTES_MOST` of them. `said` is the persona's own words alone, at most `wordsMost`; `body` is at most
- * `postMaxLength`. Every trim's path is `words`.
+ * `postMaxLength`. `quoted`: the Acts `body` quotes, each once. Every trim's path is `words`.
  */
-export function placeQuotes(words: string, o: { readonly posts: readonly QuotablePost[]; readonly wordsMost: number; readonly postMaxLength: number }): { readonly body: string; readonly said: string; readonly trims: readonly Trim[] } {
+export function placeQuotes(words: string, o: { readonly posts: readonly QuotablePost[]; readonly wordsMost: number; readonly postMaxLength: number }): { readonly body: string; readonly said: string; readonly quoted: readonly string[]; readonly trims: readonly Trim[] } {
   const trims: Trim[] = [];
   const trim = (predicate: string, was: number, is: number): void => { trims.push({ path: 'words', predicate, before: was, after: is }); };
   let said = '';
@@ -495,5 +495,5 @@ export function placeQuotes(words: string, o: { readonly posts: readonly Quotabl
     body = render(said, quotes);
   }
   if (long !== null) trim(`maxLength(${o.postMaxLength})`, long, body.length);
-  return { body, said, trims };
+  return { body, said, quoted: [...new Set(quotes.map((q) => q.act))], trims };
 }

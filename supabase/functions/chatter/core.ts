@@ -584,15 +584,11 @@ function namesOf(faces: Record<string, { name: string; pronouns: PronounSet | nu
 
 /** An answer repaired under the validator rule: the answer and every trim made, or why it could not be repaired (the predicate and path that failed) with the trims made before it. `wordsMost` is the persona's own most characters of a reply (`Persona.length.most`), where it has one; `quotable` the posts a reply may quote. */
 function repairAnswer(raw: unknown, settings: Instance['settings'], askedTitle: boolean, offered: readonly OfferedCard[], ruling?: RulingFacts, wordsMost?: number, quotable?: readonly QuotablePost[]):
-  { ok: true; answer: ChatterAnswer; trims: Trim[] } | { ok: false; why: string; trims: readonly Trim[] } {
+  { ok: true; answer: ChatterAnswer; said: string; quoted: readonly string[]; trims: Trim[] } | { ok: false; why: string; trims: readonly Trim[] } {
   const repaired = repairChatter(raw, { postMaxLength: settings.postMaxLength, titleMaxLength: settings.titleMaxLength, askedTitle, offered, ...(ruling ? { ruling } : {}), ...(wordsMost !== undefined ? { wordsMost } : {}), ...(quotable ? { quotable } : {}) });
   if (!repaired.ok) return { ok: false, why: `the answer failed ${repaired.predicate} at ${repaired.path || 'the top'}`, trims: repaired.trims };
-  return { ok: true, answer: repaired.answer, trims: [...repaired.trims] };
+  return { ok: true, answer: repaired.answer, said: repaired.said, quoted: repaired.quoted, trims: [...repaired.trims] };
 }
-
-/** A quote as `placeQuotes` writes it, with the line break after it. No marker of the persona's own outlives the repair, so each one in a repaired body is one of these. */
-const WRITTEN_QUOTE = /\[quote=([0-9a-f-]{36})\][\s\S]*?\[\/quote\]\n?/gi;
-const ownWords = (body: string): string => body.replace(WRITTEN_QUOTE, '').trim();
 
 /** What a reply's quotes are held to: the thread and persona, the posts it was shown and whether it was read as no one in particular, and the answer's repair over the posts it may quote. */
 interface Quoting {
@@ -615,10 +611,9 @@ async function repairQuoting(q: Quoting): Promise<ReturnType<typeof repairAnswer
   const quotableOf = (p: ReadPost): QuotablePost => ({ act: p.act, seq: p.seq, own: p.own, body: p.body });
   const first = q.repair(q.shown.map(quotableOf));
   if (!first.ok) return first;
-  const acts = [...new Set([...first.answer.words.matchAll(WRITTEN_QUOTE)].map((m) => m[1]!.toLowerCase()))];
-  if (acts.length === 0) return first;
-  const unquoted = (predicate: string): ReturnType<typeof repairAnswer> => ({ ...first, answer: { ...first.answer, words: ownWords(first.answer.words) }, trims: [...first.trims, { path: 'words', predicate, before: acts.length, after: 0 }] });
-  const quoted = q.shown.filter((p) => acts.includes(p.act.toLowerCase()));
+  if (first.quoted.length === 0) return first;
+  const unquoted = (predicate: string): ReturnType<typeof repairAnswer> => ({ ...first, answer: { ...first.answer, words: first.said }, quoted: [], trims: [...first.trims, { path: 'words', predicate, before: first.quoted.length, after: 0 }] });
+  const quoted = q.shown.filter((p) => first.quoted.includes(p.act));
   let now: readonly ReadPost[];
   try {
     const pooled = await q.db.rpc<PoolRead>('pool_read', { in_thread: q.thread, staff_key: q.staff, named: quoted.map((p) => p.act), window: READ_WINDOW });
@@ -630,9 +625,26 @@ async function repairQuoting(q: Quoting): Promise<ReturnType<typeof repairAnswer
   }
   const current = quoted.flatMap((p) => { const c = now.find((x) => x.act === p.act); return c ? [{ ...quotableOf(c), seq: p.seq }] : []; });
   if (current.length === quoted.length && current.every((c, i) => c.own === quoted[i]!.own && c.body === quoted[i]!.body)) return first;
-  const second = q.repair(current);
-  // A passage that is gone takes with it any words the persona left inside its marker (placeQuotes' `quoteClosed`): then the first repair's words stand, with no quote.
-  return second.ok && ownWords(second.answer.words).length >= ownWords(first.answer.words).length ? second : unquoted('quoteStale');
+  // Over every post shown, so a passage two of them hold is still given to neither.
+  const second = q.repair(q.shown.flatMap((p) => (first.quoted.includes(p.act) ? current.filter((c) => c.act === p.act) : [quotableOf(p)])));
+  // A passage that is gone takes with it any words the persona left inside its marker (placeQuotes' `quoteClosed`), and may be found in a post that was not read again: then the first repair's words stand, with no quote.
+  const holds = second.ok && second.said.length >= first.said.length && second.quoted.every((a) => current.some((c) => c.act === a));
+  return holds ? second : unquoted('quoteStale');
+}
+
+/**
+ * A reply's write. A post's quotes lock the backs set on the posts they quote, and the tick can hold those in another order (#2759): where the database ends such a deadlock by refusing this write, the reply is written once
+ * more without its quotes, which takes none of those locks, so a paid answer is not lost to them. Any other error is thrown, and so is one after a try whose answer was lost, which may have been written.
+ */
+async function writeQuoting<T>({ answer, said, quoted, trims }: { readonly answer: ChatterAnswer; readonly said: string; readonly quoted: readonly string[]; readonly trims: Trim[] }, write: (body: string) => Promise<T>): Promise<T> {
+  try {
+    return await write(answer.words);
+  } catch (e) {
+    if (!(e instanceof DatabaseError) || e.code !== '40P01' || e.mayHaveRunBefore || quoted.length === 0) throw e;
+    const written = await write(said);
+    trims.push({ path: 'words', predicate: 'quoteDeadlock', before: quoted.length, after: 0 });
+    return written;
+  }
 }
 
 /**
@@ -935,9 +947,9 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     let result: RulingResult = {};
     try {
       const inRuling = rulingToWrite(answer, ruling);
-      const written = await db.rpc<{ turn: number; post: { id: string } & Record<string, unknown> } & RulingResult>('write_staff_turn', {
-        staff_key: planned.staff, in_session: planned.session, in_thread: planned.thread, quoting, answers, body: answer.words, in_chars: sender.sent(), ...(inRuling ? { in_ruling: inRuling } : {}),
-      });
+      const written = await writeQuoting(repaired, (body) => db.rpc<{ turn: number; post: { id: string } & Record<string, unknown> } & RulingResult>('write_staff_turn', {
+        staff_key: planned.staff, in_session: planned.session, in_thread: planned.thread, quoting, answers, body, in_chars: sender.sent(), ...(inRuling ? { in_ruling: inRuling } : {}),
+      }));
       post = written.post.id;
       r.publish(sprungLive(written.post));
       result = { ...(written.ruling ? { ruling: written.ruling } : {}), ...(written.refused ? { refused: written.refused } : {}) };
@@ -1092,7 +1104,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
         const made = await db.rpc<{ act: { id: string } }>('write_staff_thread', { staff_key: p.staff, board, title: answer.title, body: answer.words, marker: { pool: day } });
         post = made.act.id;
       } else {
-        const written = await db.rpc<{ id: string } & Record<string, unknown>>('write_staff_act', { staff_key: p.staff, kind: 'post', thread: p.thread, target: quotes, payload: { body: answer.words, pool: day } });
+        const written = await writeQuoting(repaired, (body) => db.rpc<{ id: string } & Record<string, unknown>>('write_staff_act', { staff_key: p.staff, kind: 'post', thread: p.thread, target: quotes, payload: { body, pool: day } }));
         post = written.id;
         r.publish(sprungLive(written));
       }

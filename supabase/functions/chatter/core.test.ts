@@ -3299,6 +3299,73 @@ for (const [what, turn, pick, instance] of GONE) {
   });
 }
 
+const CLOSER = 'Never type [noparse][/quote][/noparse] in a secret plan.';
+test('a dropped quote goes whole where its words show a closer, tags and all', async () => {
+  const marker = '[quote #3]Never type quote in a secret plan[/quote] My answer.';
+  const kept = quoteTurn({ bodies: { [R1]: CLOSER } });
+  await run(kept, quoting(marker));
+  assert.match(kept.state.turns[0]!.body, /^\[quote=.*\[noparse\].*\[\/quote\]\nMy answer\.$/, 'the quote holds a closer shown as text');
+  for (const w of [{ reread: { [R1]: null } }, { rereadFails: 'database' as const }]) {
+    const d = quoteTurn({ bodies: { [R1]: CLOSER }, ...w });
+    await run(d, quoting(marker));
+    assert.equal(d.state.turns[0]!.body, 'My answer.');
+  }
+  const r = refusing(quoteTurn({ bodies: { [R1]: CLOSER } }), 'write_staff_turn', deadlock);
+  await run(r.d, quoting(marker));
+  assert.equal(r.tried[1], 'My answer.');
+});
+
+const threeSay = (bodies: [string, string, string], w: World = {}) => quoteTurn({ waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1), reply(R2), reply(R3)] }], bodies: { [R1]: bodies[0], [R2]: bodies[1], [R3]: bodies[2] }, reread: { [R3]: null }, ...w });
+
+test('a passage two posts hold is given to neither when another quote goes stale', async () => {
+  const d = threeSay(['I like ham. Cheese is fine.', 'Cheese is fine.', 'Gone soon words.']);
+  await run(d, quoting('[quote #3]I like ham[/quote]\nOk.\n[quote #9]Cheese is fine[/quote]\nNo.\n[quote #5]Gone soon words[/quote]\nBye.'));
+  assert.equal(d.state.turns[0]!.body, `[quote=${R1}]I like ham[/quote]\nOk.\n\nNo.\n\nBye.`);
+});
+
+test('a stale quote is never moved to a post that was not read again', async () => {
+  const d = threeSay(['Nothing here.', 'Gone soon words, I say too.', 'Gone soon words.']);
+  await run(d, quoting('[quote #5]Gone soon words[/quote]\nBye.'));
+  assert.equal(d.state.turns[0]!.body, 'Bye.');
+});
+
+/** The run's database, whose writes that hold a quote (or, with `every`, all of them) are refused with `error`. */
+const refusing = (d: ReturnType<typeof fakeDb>, write: string, error: () => DatabaseError, every = false) => {
+  const rpc = d.db.rpc.bind(d.db);
+  const tried: string[] = [];
+  const db = { ...d.db, rpc: async (fn: string, args: Record<string, unknown>) => {
+    if (fn === write) {
+      const body = (fn === 'write_staff_turn' ? args.body : (args.payload as { body: string }).body) as string;
+      tried.push(body);
+      if (every || body.includes('[quote=')) throw error();
+    }
+    return rpc(fn, args);
+  } } as typeof d.db;
+  return { d: { ...d, db } as typeof d, tried };
+};
+const deadlock = () => new DatabaseError('deadlock detected', '40P01', 500);
+for (const [what, make, marker, write, act] of [['turn', quoteTurn, TURN_QUOTE, 'write_staff_turn', `[quote=${R1}]Pineapple on pizza is correct[/quote]\nIt is not.`], ['pick', quotePick, PICK_QUOTE, 'write_staff_act', `[quote=${Q1}]Hello there[/quote]\nIt is not.`]] as const) {
+  const statusOf = (out: Awaited<ReturnType<typeof run>>) => { assert.ok(out.status === 'ok'); return what === 'turn' ? out.turns[0]! : out.picks[0]!; };
+  test(`a ${what} whose quote's locks deadlock is written again with its words and no quote`, async () => {
+    const r = refusing(make(), write, deadlock);
+    const record = statusOf(await run(r.d, quoting(marker)));
+    assert.deepEqual(r.tried, [act, 'It is not.']);
+    assert.equal(record.status, what === 'turn' ? 'taken' : 'posted');
+    assert.deepEqual(record.trims, [{ path: 'words', predicate: 'quoteDeadlock', before: 1, after: 0 }]);
+  });
+  test(`a ${what}'s write is not made twice for any other error, for one that holds no quote, or where an earlier try may have been written`, async () => {
+    const other = refusing(make(), write, () => new DatabaseError('no such column', '42703', 400));
+    assert.equal(statusOf(await run(other.d, quoting(marker))).status, 'failed');
+    assert.equal(other.tried.length, 1);
+    const bare = refusing(make(), write, deadlock, true);
+    assert.equal(statusOf(await run(bare.d, quoting('It is not.'))).status, 'failed');
+    assert.equal(bare.tried.length, 1);
+    const maybe = refusing(make(), write, () => Object.assign(deadlock(), { mayHaveRunBefore: true }));
+    assert.equal(statusOf(await run(maybe.d, quoting(marker))).status, 'failed');
+    assert.equal(maybe.tried.length, 1);
+  });
+}
+
 test('a misquoted passage is written as its words and no quote, with no second read', async () => {
   const d = quoteTurn();
   await run(d, quoting('[quote #3]nobody ever said this[/quote] It is not.'));

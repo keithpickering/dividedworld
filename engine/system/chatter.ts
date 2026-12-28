@@ -222,8 +222,9 @@ export interface RepairFacts {
   readonly quotable?: readonly QuotablePost[];
 }
 
+/** `said`: the answer's words without their quotes. `quoted`: the Acts they quote. */
 export type RepairedChatter =
-  | { readonly ok: true; readonly answer: ChatterAnswer; readonly trims: readonly Trim[] }
+  | { readonly ok: true; readonly answer: ChatterAnswer; readonly said: string; readonly quoted: readonly string[]; readonly trims: readonly Trim[] }
   | { readonly ok: false; readonly path: string; readonly predicate: string; readonly trims: readonly Trim[] };
 
 /** The first `most` UTF-16 units, without a high surrogate the cut would leave alone (Postgres jsonb refuses it). */
@@ -464,7 +465,7 @@ export function repairChatter(raw: unknown, f: RepairFacts): RepairedChatter {
     }
   }
 
-  return { ok: true, answer: { words, ...(title !== undefined ? { title } : {}), ...(card ? { card } : {}), ...(note !== undefined ? { note } : {}), ...(request ? { request } : {}) }, trims };
+  return { ok: true, answer: { words, ...(title !== undefined ? { title } : {}), ...(card ? { card } : {}), ...(note !== undefined ? { note } : {}), ...(request ? { request } : {}) }, said: placed.said, quoted: placed.quoted, trims };
 }
 
 /* ------------------------------------------------------------------------------------------------ the prompt ---- */

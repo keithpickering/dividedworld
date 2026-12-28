@@ -295,12 +295,15 @@ Spec:
 *Added 2026-12-28, after the owner read the rehearsal's replies:* FanGaME keeps his habit in a reply to the whole group too. His own line ("you quote each one before replying to them") wins there over the shared guidance ("quote nobody"), so his quotes in such
 a reply are right. BEEF COACH's line stays as it is, to be looked at again when they join the roster.
 
-*Added 2026-12-28, in the build:* three things go beyond the lines above.
+*Added 2026-12-28, in the build:* four things go beyond the lines above.
 
 - **The posts are read again before a quote is written.** Where an answer holds a quote, the turn and the pool's reply read the quoted posts once more, and quote only from posts as they stand then: one edited, hidden or covered while the model answered is not quoted, and the words are
   posted. Where that read fails, the answer is posted with no quote.
 - **`CHATTER_TOKENS` is 2,300, from 1,500.** Its own sum held a reply's words, note and JSON, and not the quotes a reply may now hold. The rehearsal had a reply cut off at the old cap, which loses a paid answer.
 - **A staff post that springs cards goes out live**, its own Act first and then each spring, as a player's does (#2759).
+- **A write that meets a No quote or a deadlock is made again without the quote.** `write_staff_act` looks at the words before
+  the insert, and again (three looks at most) where a No quote that landed since refuses it. Where the quotes' locks deadlock with
+  the tick (#2759), the chatter writes the reply once more with no quote.
 
 Acceptance: `engine/system/chatter-quotes.acceptance.test.ts`, `supabase/tests/0750-staff-quotes-kept.acceptance.sql`, `instances/divided-world/quote-habits.acceptance.test.ts`, and by eye: the rehearsal's replies by each persona, for whether each quotes as its line says, a reply to the group quotes nobody, and ONTOPIC 5.0 still reviews the whole post
 
