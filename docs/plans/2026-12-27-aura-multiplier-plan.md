@@ -128,6 +128,12 @@ interface SettlementInput { /* as today, and: */
 
 **The estimate** of an open window at `m` is the estimate today times `m`, line by line, rounded as settle rounds. Its lines add up to its entries.
 
+**Amended 2026-12-27, the coordinating session's ruling as PR 2 was built (#2726).** Everything in the open window is today times `m`. A
+reaction still standing on a post from an earlier window, which only the Tweener's `splitTheRoom` and `outvoted` read, counts at the
+multiplier of the window it landed in, by its own public time and never by whether its player had reacted before. The literal line would
+have shown -15 on a refund whose settlement pays 0 (three shrugs charged at 3, in an open window at 0.5), and 40 where the settlement pays
+20 (hype paid at 1, new heat at 2). Where a vote moved, the estimate can still differ from the settlement, as `estimateForOwner` says.
+
 Acceptance: `engine/rules/settle-multiplier.acceptance.test.ts`, `instances/divided-world/classes/tweener-multiplier.acceptance.test.ts`
 
 ## Task 3. My log and the summary

@@ -136,6 +136,14 @@
  *   player's vote, and a share lost takes back that times the share lost over the share held, whatever `crowdFloor`, the shield or `floorOn` say now, so a vote paid before
  *   the floor existed takes back none and a retune or a switch off and on takes back exactly what was paid. It is held apart from the class's earnings and pushed after the boost, the reveal perk and the
  *   cushion, so none of them reads it or is read by it; a flat earn pays on top of it. `crowdFloor` 0 pays none.
+ * - A window counts by a multiplier (`input.multiplier`, absent 1). Every contribution is worked out in the amounts of a window that counts at 1,
+ *   and each sum is multiplied once, after every pass above and before it is rounded, so a class's rules go on speaking in those amounts. A vote
+ *   an earlier window paid keeps the multiplier it was first paid at: the one in `input.multipliers` whose span holds its first counted reaction,
+ *   as whoever is paid reads it, else 1. So what moves of it is handed on times its own multiplier over the window's, to a class (its received
+ *   votes and each Standing, which also says that ratio), a card's payout, a flat earn and the crowd floor. A vote no window paid is new, and is
+ *   paid at the window's. What is compared (an outdraw, a lean, a rank, a count of players, `held`, `given`) stays unmultiplied, and the books of
+ *   what was paid (`floored`, `tallied`) hold the hundredths that moved. Where nothing was paid (the estimate), an earlier standing vote is read
+ *   at the multiplier of the window its reaction landed in, by that reaction's own time and never by who left it.
  * - Input is read in a canonical order and amounts are summed before they are rounded, so the
  *   result is the same whatever order the rows arrive in.
  */
@@ -213,8 +221,8 @@ const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** Whole hundredths, half away from zero, after the floating dust of summing shares is swept. */
 const round = (x: number) => { const y = Math.round(Math.abs(x) * 1e6) / 1e6; return Math.sign(x) * Math.round(y) || 0; };
 const tidy = (x: number) => Math.round(x * 1e6) / 1e6 || 0;
-/** A list of Standings in one order that names no player: by the four quadrant numbers, in QUADRANTS order. */
-const byVote = (xs: readonly Standing[]): Standing[] => [...xs].sort((x, y) => { for (const q of QUADRANTS) if (x[q] !== y[q]) return x[q] - y[q]; return 0; });
+/** A list of Standings in one order that names no player: by the four quadrant numbers, in QUADRANTS order, then the ratio. */
+const byVote = (xs: readonly Standing[]): Standing[] => [...xs].sort((x, y) => { for (const q of QUADRANTS) if (x[q] !== y[q]) return x[q] - y[q]; return (x.ratio ?? 1) - (y.ratio ?? 1); });
 const byTime = <T extends { at: number; act: string }>(a: T, b: T) => a.at - b.at || cmp(a.act, b.act);
 
 /** Who held a character at `t`: the first earlier holder whose hold had not ended, else its player. */
@@ -315,6 +323,21 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
   const sharedVote = options.sharedVote ?? true;
   const halving = (options.halving ?? true) ? settings.halving : 1;
 
+  /* ---- what the window counts by, and what earlier windows did ---- */
+  const multiplier = input.multiplier ?? 1;
+  const spans = input.multipliers ?? [];
+  for (const x of [multiplier, ...spans.map((s) => s.multiplier)]) if (!(Number.isFinite(x) && x > 0)) throw new Error(`settle: ${x} is no multiplier: a window counts by a number above 0`);
+  const plain = multiplier === 1 && spans.length === 0;
+  /* An amount on its way to the one multiplication. Sweeping float dust here is a rounding, and a rounding before a multiplication makes
+     hundredths from nothing (three thirds swept to a millionth are 0.999999, and at 4.5 that pays 4 where the whole pays 5). With no
+     multiplier anywhere it is swept as it always was, so those answers do not move. */
+  const exact = (x: number) => (plain ? tidy(x) : x);
+  /** The multiplier of the earlier window a time fell in: 1 in none of the spans. Searched, never scanned. */
+  const multiplierAt = (t: number) => {
+    const span = spans[firstWhere(spans.length, (i) => t < spans[i]!.to)];
+    return span !== undefined && t >= span.from ? span.multiplier : 1;
+  };
+
   /* ---- the instance's vocabulary ---- */
   const quadrantOf = new Map(instance.reactions.map((r) => [r.key, r.quadrant]));
   const classOf = new Map<string, ClassRules>(instance.classes.map((c) => [c.key, c]));
@@ -402,7 +425,8 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
 
   /* ---- votes ---- */
   type Reaction = (typeof reactions)[number];
-  type Vote = Reaction & { share: number; votes: number };
+  /* `ratio` is the vote's own multiplier over the window's (absent: 1); `share` and `votes` are unmultiplied, as what is compared reads them. */
+  type Vote = Reaction & { share: number; votes: number; ratio?: number };
   const pairKey = (x: { player: string; act: string }) => `${x.player}\u0000${x.act}`;
   const inWindow = (at: number) => at >= window.from && at < window.to;
   const push = <T>(m: Map<string, T[]>, key: string, x: T) => { const list = m.get(key); if (list) list.push(x); else m.set(key, [x]); };
@@ -453,8 +477,33 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     return [...rows.values()];
   };
   const whole = paidWhole();
-  const onMask = payVotes(reached, window, stored, actOf, halving);
-  const all = missed ? payVotes(reactions, window, whole, actOf, halving) : onMask;
+  /* A vote first paid earlier, over the window's multiplier: by the time of the first of its reactions that this reading counts. */
+  const ratioFrom = (first: number | undefined) => (first === undefined ? 1 : multiplierAt(first)) / multiplier;
+  /* The same, for one reading of the votes: its reactions, and what earlier windows paid as it has them. A vote with nothing paid there is
+     new, at the window's. Each first counted time is looked up, from one pass over the reading's reactions, built only when asked. With the
+     shared vote off nothing was paid, so no vote is asked about. */
+  const ratioIn = (rs: readonly Reaction[], prior: readonly PaidVote[]) => {
+    let paidEarlier: Set<string> | undefined;
+    let firstAt: Map<string, number> | undefined;
+    return (v: { player: string; act: string }) => {
+      if (plain || !sharedVote) return 1;
+      paidEarlier ??= new Set(prior.map(pairKey));
+      const k = pairKey(v);
+      if (!paidEarlier.has(k)) return 1;
+      if (!firstAt) {
+        firstAt = new Map();
+        for (const r of rs) if (!inGap(r.at) && !firstAt.has(pairKey(r))) firstAt.set(pairKey(r), r.at);
+      }
+      return ratioFrom(firstAt.get(k));
+    };
+  };
+  const priced = (votes: readonly Vote[], ratio: (v: Vote) => number): readonly Vote[] => (plain ? votes : votes.map((v) => ({ ...v, ratio: ratio(v) })));
+  const onMaskRatio = ratioIn(reached, stored);
+  const allRatio = missed ? ratioIn(reactions, whole) : onMaskRatio;
+  const onMaskPaid = payVotes(reached, window, stored, actOf, halving);
+  const onMask = { votes: priced(onMaskPaid.votes, onMaskRatio), paid: onMaskPaid.paid };
+  const allPaid = missed ? payVotes(reactions, window, whole, actOf, halving) : undefined;
+  const all = allPaid ? { votes: priced(allPaid.votes, allRatio), paid: allPaid.paid } : onMask;
   /* A staff post's votes are its own author's alone to halve across: each post stands for an author of its own. It is no character's to be away from. */
   const unscoredOf = (id: string) => ({ character: `\u0000staff\u0000${id}`, at: unscored.get(id)!.at });
   const staff = payVotes(unscoredReactions, window, stored, unscoredOf, halving);
@@ -467,18 +516,20 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     readonly votes: readonly Vote[];
     readonly prior: readonly PaidVote[];
     readonly paid: readonly PaidVote[];
+    /** A paid vote's ratio as this reading has it. */
+    readonly ratio: (v: { player: string; act: string }) => number;
   }
-  const indexed = (votes: readonly Vote[], prior: readonly PaidVote[], paid: readonly PaidVote[]) => {
+  const indexed = (votes: readonly Vote[], prior: readonly PaidVote[], paid: readonly PaidVote[], ratio: View['ratio']) => {
     const by = { votes: group([...votes, ...staff.votes], (v) => v.act), prior: group(prior, (p) => p.act), paid: group([...paid, ...staff.paid], (p) => p.act) };
     const views = new Map<string, View>();
     return (act: string, without?: InputCharacter): View => {
       let view = views.get(act);
-      if (!view) views.set(act, view = { act, ...(without ? { without } : {}), votes: by.votes.get(act) ?? [], prior: by.prior.get(act) ?? [], paid: by.paid.get(act) ?? [] });
+      if (!view) views.set(act, view = { act, ...(without ? { without } : {}), votes: by.votes.get(act) ?? [], prior: by.prior.get(act) ?? [], paid: by.paid.get(act) ?? [], ratio });
       return view;
     };
   };
-  const wholeOf = indexed(all.votes, whole, all.paid);
-  const ownIn = missed ? indexed(onMask.votes, stored, onMask.paid) : wholeOf;
+  const wholeOf = indexed(all.votes, whole, all.paid, allRatio);
+  const ownIn = missed ? indexed(onMask.votes, stored, onMask.paid, onMaskRatio) : wholeOf;
   const ownOf = (a: InputAct) => ownIn(a.id, characterOf(a.character));
   /* Every reaction on each Act, a staff post's included, in time order: built only where a reading asks for it. */
   let onActIndex: Map<string, Reaction[]> | undefined;
@@ -532,7 +583,10 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
       const moved = payVotes([...changed.values()].flatMap((v) => v.kept), window, prior, () => ({ character: act, at: 0 }), halving);
       /* A vote weighs what it does whole: a card on it changes what counts, never a player's halving. */
       for (const p of moved.paid) changed.get(p.player)!.paid = { ...p, weight: wholePaid.get(pairKey(p))!.weight };
-      s = { view, votes: [...view.votes.filter((v) => !changed.has(v.player)), ...moved.votes], changed };
+      /* A third reading, of these voters alone: each one's first counted reaction is among the few it keeps. */
+      const paidEarlier = new Set(prior.map(pairKey));
+      const own = priced(moved.votes, (v) => (sharedVote && paidEarlier.has(pairKey(v)) ? ratioFrom(changed.get(v.player)!.kept.find((r) => !inGap(r.at))?.at) : 1));
+      s = { view, votes: [...view.votes.filter((v) => !changed.has(v.player)), ...own], changed };
     }
     readings.set(k, s);
     return s;
@@ -670,7 +724,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
   for (const v of onMask.votes) {
     const target = actOf(v.act);
     const list = received.get(target.character) ?? [];
-    const line: ReceivedReaction = { act: v.act, actKind: target.kind, quadrant: v.quadrant, at: v.at, actAt: target.at, kind: v.kind, votes: v.votes };
+    const line: ReceivedReaction = { act: v.act, actKind: target.kind, quadrant: v.quadrant, at: v.at, actAt: target.at, kind: v.kind, votes: v.votes * (v.ratio ?? 1) };
     list.push(line);
     voterOf.set(line, { player: v.player, share: v.share });
     received.set(target.character, list);
@@ -686,9 +740,13 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
      for each view of it from the view's paid votes (or earlier reactions), which are indexed by Act. The paid votes are
      what earlier windows paid (weight x shares); `payVotes` returned what this window changed, which replaces them. With the shared
      vote off (the estimate) nothing is paid, so each earlier reaction is a voter of its own at a whole vote. */
-  const asVote = (weight: number, shares: Readonly<Record<Quadrant, number>>): Standing => ({
-    excitedPositive: weight * shares.excitedPositive, excitedNegative: weight * shares.excitedNegative, calmPositive: weight * shares.calmPositive, boredNegative: weight * shares.boredNegative,
-  });
+  const asVote = (weight: number, shares: Readonly<Record<Quadrant, number>>, ratio = 1): Standing => {
+    const size = weight * ratio;
+    return {
+      excitedPositive: size * shares.excitedPositive, excitedNegative: size * shares.excitedNegative, calmPositive: size * shares.calmPositive, boredNegative: size * shares.boredNegative,
+      ...(ratio === 1 ? {} : { ratio }),
+    };
+  };
   const standings = new Map<string, ActStanding[]>();
   const inOrder = (m: Map<string, Standing>) => byVote([...m.values()]);
   /** Every other player's vote on an Act at the window's start and at its end, by voter, as a view has it. */
@@ -699,10 +757,10 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     const act = actOf(view.act);
     const author = holderOf(act);
     const before = new Map<string, Standing>();
-    for (const p of view.prior) if (p.player !== author) before.set(p.player, asVote(p.weight, p.shares));
-    if (!sharedVote) for (const r of reactionsOn(view.act)) if (r.at < window.from && !(view.without && isAway(view.without, r.at))) before.set(r.player, { ...zero(), [r.quadrant]: 1 });
+    for (const p of view.prior) if (p.player !== author) before.set(p.player, asVote(p.weight, p.shares, view.ratio(p)));
+    if (!sharedVote) for (const r of reactionsOn(view.act)) if (r.at < window.from && !(view.without && isAway(view.without, r.at))) before.set(r.player, asVote(1, { ...zero(), [r.quadrant]: 1 }, ratioFrom(r.at)));
     const now = new Map(before);
-    for (const p of view.paid) now.set(p.player, asVote(p.weight, p.shares));
+    for (const p of view.paid) now.set(p.player, asVote(p.weight, p.shares, view.ratio(p)));
     maps = { before, now };
     standingsSeen.set(view, maps);
     return maps;
@@ -991,6 +1049,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
         threadsSpun: inside(spun.get(c.id)).sort(byTime),
         standings: inside(standings.get(c.id)).sort(byTime),
         debates: sparked.map((d) => ({ ...d.debate, placed: d.placed >= stretch.from && d.placed < stretch.to })),
+        ...(multiplier === 1 ? {} : { multiplier }),
       };
       const empty = !classInput.posts.length && !classInput.received.length && !classInput.given.length && !classInput.held.length
         && !classInput.cardsPlayed.length && !classInput.cardsLanded.length && !classInput.threadsSpun.length && !classInput.standings.length && !classInput.debates.length;
@@ -1010,6 +1069,8 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
       const keyOf = (x: { act?: string; quadrant?: Quadrant; at?: number; kind?: string }) => `${x.act}|${x.quadrant}|${x.at}|${x.kind}`;
       /* Built only while the floor pays: a take-back reads no shield. */
       const shielded = settings.crowdFloor > 0 ? new Set(earned.filter((e) => e.votes !== undefined).map(keyOf)) : undefined;
+      /* The books hold the hundredths really paid, the multiplier included; a line is in the amounts of a window at 1, so a take-back is
+         divided by the window's multiplier and comes out of the one multiplication as what the books say. */
       for (const r of classInput.received) {
         const who = voterOf.get(r);
         if (!who) continue;
@@ -1020,11 +1081,12 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
           const back = held > 0 && before > 0 ? tidy(held * Math.min(1, -who.share / before)) : 0;
           if (!back) continue;
           book.floored[r.quadrant] = tidy(held - back);
-          floor.push({ player: c.player, character: c.id, reason: 'crowd.floor', amount: -back, act: r.act, quadrant: r.quadrant, at: r.at, kind: r.kind, votes: r.votes });
+          floor.push({ player: c.player, character: c.id, reason: 'crowd.floor', amount: -back / multiplier, act: r.act, quadrant: r.quadrant, at: r.at, kind: r.kind, votes: r.votes });
         } else if (shielded && !shielded.has(keyOf(r)) && !(rules.floorOn && !rules.floorOn(r))) {
-          const amount = tidy(settings.crowdFloor * r.votes);
-          if (!amount) continue;
-          book.floored[r.quadrant] = tidy(held + amount);
+          const amount = exact(settings.crowdFloor * r.votes);
+          const moves = tidy(amount * multiplier);
+          if (!moves) continue;
+          book.floored[r.quadrant] = tidy(held + moves);
           floor.push({ player: c.player, character: c.id, reason: 'crowd.floor', amount, act: r.act, quadrant: r.quadrant, at: r.at, kind: r.kind, votes: r.votes });
         }
       }
@@ -1036,7 +1098,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
       if (!(e.amount > 0) || e.at === undefined || !e.quadrant || e.act === undefined || acts.get(e.act)?.character !== c.id) continue;
       const applicable = [...(boostsOn.get(c.id) ?? []), ...(boostsOn.get(e.act) ?? [])].filter((g) => e.at! >= g.from && e.at! < g.ends && (g.quadrants.includes(e.quadrant!) || (e.kind !== undefined && g.reactions.includes(e.kind))));
       for (const g of applicable) {
-        const boost = tidy(e.amount * g.by);
+        const boost = exact(e.amount * g.by);
         if (!boost) continue;
         contributions.push({ player: e.player, character: e.character, class: e.class, reason: 'card.boost', amount: boost, params: { card: g.card, by: g.by }, act: e.act, quadrant: e.quadrant, at: e.at });
       }
@@ -1055,7 +1117,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
       };
       for (const e of own) {
         if (!e.fromReactions || !(e.amount > 0) || e.at === undefined || !current(e.at)) continue;
-        const perk = tidy(e.amount * settings.revealPerk);
+        const perk = exact(e.amount * settings.revealPerk);
         if (!perk) continue;
         contributions.push({ player: e.player, character: e.character, reason: 'reveal.perk', amount: perk, params: { share: settings.revealPerk }, ...(e.act ? { act: e.act } : {}), ...(e.quadrant ? { quadrant: e.quadrant } : {}), at: e.at });
       }
@@ -1075,7 +1137,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
         if (!best || g.share > best.share || (g.share === best.share && (g.from < best.from || (g.from === best.from && g.play < best.play)))) best = g;
       }
       if (!best) continue;
-      const back = tidy(-best.share * e.amount);
+      const back = exact(-best.share * e.amount);
       if (!back) continue;
       contributions.push({ player: e.player, character: e.character, reason: 'card.cushion', amount: back, params: { card: best.card, share: best.share }, act: e.act, ...(e.quadrant ? { quadrant: e.quadrant } : {}), ...(e.at !== undefined ? { at: e.at } : {}) });
     }
@@ -1085,8 +1147,8 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
   /* ---- card payouts: contributions with no class, for votes on a post or a cast ----
      Each vote is read at its unhalved share (`v.share`), as a card's lift is: the halving prices a character's own Acts. A payout names its
      card, so a character's payouts of two cards are two entries, and the Act, quadrant and time of the vote it pays for. */
-  const payout = (reason: string, card: string, to: string, share: number, v: { act: string; quadrant: Quadrant; at: number; share: number }) => {
-    const amount = tidy(share * settings.vote * v.share);
+  const payout = (reason: string, card: string, to: string, share: number, v: { act: string; quadrant: Quadrant; at: number; share: number; ratio?: number }) => {
+    const amount = exact(share * settings.vote * v.share * (v.ratio ?? 1));
     if (amount) contributions.push({ player: playerOf(to), character: to, reason, amount, params: { card }, act: v.act, quadrant: v.quadrant, at: v.at });
   };
   /* Skim: a card Act whose card skims, on a post that is in the input (a staff post is not) and not its caster's own player's. */
@@ -1150,7 +1212,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
         }
       }
       if (!best) continue;
-      const amount = tidy(best.flat * settings.vote * v.votes);
+      const amount = exact(best.flat * settings.vote * v.votes * (v.ratio ?? 1));
       if (amount) contributions.push({ player: playerOf(t.character), character: t.character, reason: 'card.boost', amount, params: { card: best.card, flat: best.flat }, act: v.act, quadrant: v.quadrant, at: v.at });
     }
   }
@@ -1163,6 +1225,8 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
       const s = out.get(k);
       if (s) s.amount += c.amount; else out.set(k, { first: c, amount: c.amount });
     }
+    /* The one multiplication: of each whole sum, so entries, lines, tallied sums and class totals are each rounded once, after it. */
+    for (const s of out.values()) s.amount *= multiplier;
     return [...out.entries()].sort((a, b) => cmp(a[0], b[0]));
   };
   const entries: LedgerEntry[] = sum(entryKey)
@@ -1320,6 +1384,11 @@ export interface EstimateLine {
  * - any other is one line with no time.
  *
  * `crowd` is the caller's row of `crowdPay` over the same input, or null: the crowd pay so far, exact for the caller.
+ *
+ * The open window's amounts are times its multiplier. Where an earlier standing vote is read (the Tweener's), it is read at the multiplier
+ * of the window its reaction landed in, by that reaction's own time, whoever left it. So a vote that moved can differ from the settlement,
+ * as the halving and a count of players do: the estimate reads the second reaction as a new whole vote at the window's multiplier, the
+ * settlement as part of a vote at the multiplier it was first paid at.
  *
  * The lines add up to the entries. Run on the server, from estimate_input()
  * (supabase/migrations/0017_estimate.sql), which reads only what this player's estimate needs.
