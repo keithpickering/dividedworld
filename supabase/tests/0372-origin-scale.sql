@@ -289,7 +289,12 @@ begin
   read_rows := r.acts_fetched;
   if read_rows < 1 or r.ballots_scans + r.polls_scans < 1 then raise exception '4 the meter sees % rows of acts and % scans of the polls'' indexes on the page, so it cannot tell a bound', read_rows, r.ballots_scans + r.polls_scans; end if;
   raise notice '4 a page with that poll fetched % rows of acts', read_rows;
-  if read_rows >= 1000 then raise exception '4 the page fetched % rows of acts for 51 voters and 20,050 ballots: its poll reads must be bounded by the voters', read_rows; end if;
+  -- It failed once, in a full run of 2026-12-27, and in none of some 120 runs since, so a failure says which indexes the rows came through.
+  if read_rows >= 1000 then
+    raise exception '4 the page fetched % rows of acts for 51 voters and 20,050 ballots: its poll reads must be bounded by the voters', read_rows
+      using detail = (select string_agg(format('%s: %s scans, %s entries, %s rows', x.rel, x.scans - b.scans, x.entries - b.entries, x.fetched - b.fetched), '; ' order by x.entries - b.entries desc)
+                      from tests.xstats() x join page_before b using (rel) where x.entries > b.entries);
+  end if;
   -- The page of the character that voted 20,000 times: its own latest ballot is one row (my_latest_ballots), not its 20,000.
   select * into r from pg_temp.page_read(fan, t, 1, 20, '{}');
   read_rows := r.acts_fetched;
