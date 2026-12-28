@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chatterCases, type ChatterCase } from './chatter-cases.ts';
+import { withOldPrompts } from './old-prompts.ts';
 import { boardFacts, situations } from './situations.ts';
 import { instance } from '../index.ts';
 import { chatterPrompt, POOL_PREMISE, TURN_PREMISE } from '../../../engine/system/chatter.ts';
@@ -116,4 +117,28 @@ test('a card the instance no longer has, in a saved diary, is still told and sto
   for (const s of from.situations) for (const d of Object.values(s.days) as { day: { items: { act: { play: { card: string } } | null }[] }[] }[]) for (const day of d.day) for (const item of day.items) if (item.act) item.act.play.card = 'a-card-since-gone';
   const cases = chatterCases(instance, from);
   for (const c of cases) assert.ok(/\[A card was played, [^\]]+\]/.test(told(c)), c.key);
+});
+
+test('the new side is told the instance\'s whole never-amplify list, as the game tells it, and the old side none of it', () => {
+  const { realWorld } = instance.system;
+  assert.ok(realWorld.length > 0);
+  for (const c of chatterCases(instance)) for (const entry of realWorld) assert.ok(chatterPrompt(c.input).system.includes(`- ${entry}`), `${c.key}: ${entry}`);
+  for (const c of chatterCases(withOldPrompts(instance))) for (const entry of realWorld) assert.ok(!told(c).includes(entry), `${c.key}: ${entry}`);
+});
+
+test('a chain pick, told the staff have gone back and forth in a thread it is not part of, is told the truth: two staff posts to read, and none saved there is its own', () => {
+  const chains = chatterCases(instance).filter((c) => c.input.trigger === 'chain');
+  assert.equal(chains.length, 3);
+  for (const c of chains) {
+    const s = situations.find((x) => x.key === c.situation)!;
+    const byId = new Map(s.characters.map((x) => [x.id, x]));
+    const read = new Set(c.input.read!.posts.map((p) => p.act));
+    const thread = excerptsOf(c.situation).find((e) => read.has(e.act))!.thread;
+    const self = instance.system.roster.find((p) => p.key === c.staff)!.name;
+    // Every saved meeting is looked at: one may hold a post of the thread that another left out.
+    const own = situations.flatMap((x) => excerptsOf(x.key).filter((e) => e.thread === thread && x.characters.find((y) => y.id === e.character)?.name === self));
+    assert.deepEqual(own.map((e) => e.act), [], `${c.key}: a post of its own`);
+    const staff = excerptsOf(c.situation).filter((e) => read.has(e.act) && byId.get(e.character)!.staff);
+    assert.ok(staff.length >= 2, `${c.key}: ${staff.length} staff posts to read`);
+  }
 });
