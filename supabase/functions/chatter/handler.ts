@@ -27,7 +27,10 @@ const run = asJob('kayfabb-chatter', async (_request: Request, deps: JobDeps, sl
       const instance = choose(deps.env('KAYFABB_PROFILE'));
       // The tiers are the instance's `modelTiers` setting as the database holds it now; the model adapter names no model of its own.
       const { settings } = await withDatabaseSettings(instance, db);
-      const outcome = await runChatter(db, modelsUntil(begun + POOL_DEADLINE_MS, deps, db, settings), instance, slot, Date.now, begun);
+      const env = environment(deps.env);
+      // The broadcaster is built only where there is something to send.
+      const outcome = await runChatter(db, modelsUntil(begun + POOL_DEADLINE_MS, deps, db, settings), instance, slot, Date.now, begun,
+        (messages) => deps.broadcaster({ url: env.url, key: env.secret, fetch: deps.fetch }).send(messages));
       if (outcome.status === 'ok') {
         const unspent = outcome.picks.filter((p) => p.status === 'rejected' || p.status === 'failed' || p.why === OUT_OF_TIME);
         if (unspent.length) console.warn('chatter picks that spent nothing', slot, JSON.stringify(unspent.map((p) => ({ staff: p.staff, status: p.status, why: p.why }))));

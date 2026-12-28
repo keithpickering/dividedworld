@@ -13,6 +13,9 @@
  *   5. The answer is repaired (repairChatter): every bound trimmed and named, and only what cannot be repaired without inventing content is rejected.
  *   6. The post (`write_staff_act`, `write_staff_thread` or `write_staff_spin`), then the card if one was asked for and a slot is left, then the note, then the spend.
  *
+ * **A reply's quotes** (the staff quotes design). A chat voice may quote the posts it was shown; where it did, they are read once more after the call, so a post changed meanwhile is not quoted (`repairQuoting`). A reply
+ * that sprang a card goes out live, its post and then each spring, as a player's does (#2759); one that sprang nothing is seen at the next read, as every staff post is.
+ *
  * **Rounds (the chattier staff design; its plan, Task 7).** The schedule fires a round every `cronMinutes` (the step of the cron's minute field, else 15), and a round does, in this order:
  *   1. The System-enabled check, then `claim_pool_round(slot)`: a round that loses the claim returns `busy` having written nothing.
  *   2. The day's first round (the day not marked started, `pool_day_started`): the day's claim, the adoption of orphans, the week, then the daily path above with `keep_pick` where it wrote a post,
@@ -109,7 +112,7 @@ import type { Models } from '../../../engine/system/model.ts';
 import { scrubbedComplete } from '../../../engine/system/scrub.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import { drawSessions } from '../../../engine/system/sessions.ts';
-import { READ_WINDOW } from '../../../engine/system/read.ts';
+import { READ_WINDOW, type ReadPost } from '../../../engine/system/read.ts';
 import { pacer, planTurns, roundShare, type AwakeSession, type OpenThread, type PlannedTurn } from '../../../engine/system/turns.ts';
 import {
   allowance,
@@ -133,6 +136,9 @@ import {
 } from '../../../engine/system/pool.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
+import type { Broadcast } from '../_shared/broadcast.ts';
+import { sprungLive } from '../_shared/live.ts';
+import type { QuotablePost } from '../../../engine/system/quotes.ts';
 import { readContext, readOf, type PoolRead } from '../_shared/pool-read.ts';
 import { readModGroups, type Standing } from '../_shared/mod-groups.ts';
 import { diaryCharacters, readDiary, readNotes, seeOf } from '../_shared/diary-reads.ts';
@@ -140,6 +146,11 @@ import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected, LedgerWriteFailed, NotSent, OUT_OF_TIME, PromptTooLong, requestRefused, roomForACallIn, SchemaRefused } from '../_shared/models/index.ts';
 
 const DAY = 86_400_000;
+
+/** The broadcaster's `send`, as the run is handed it. */
+type Send = (messages: readonly Broadcast[]) => Promise<unknown>;
+/** Sends without waiting. */
+type Publish = (messages: readonly Broadcast[]) => void;
 
 /** The most tokens an old voice's pool post may take, before the window's own bound (`writeTokensMost`). */
 const OLD_VOICE_POST_TOKENS = 400;
@@ -321,7 +332,20 @@ const isPosting = (office: string | undefined): boolean => office !== undefined 
  */
 export const POOL_DEADLINE_MS = 120_000;
 
-export async function runChatter(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, begun: number = clock()): Promise<ChatterOutcome> {
+export async function runChatter(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now, begun: number = clock(), send: Send = async () => {}): Promise<ChatterOutcome> {
+  // What a write sprang goes out live once it has committed (#2759). A send is begun at once and waited for only as the run ends, so a slow or dead Realtime holds up no write and takes no call's time; each is bounded by the broadcaster's own timeouts.
+  const sending: Promise<unknown>[] = [];
+  const publish: Publish = (messages) => {
+    if (messages.length) sending.push(Promise.resolve().then(() => send(messages)).catch((e: unknown) => console.warn('chatter broadcast threw', said(e))));
+  };
+  try {
+    return await runRound(db, models, instance, slot, clock, begun, publish);
+  } finally {
+    await Promise.all(sending);
+  }
+}
+
+async function runRound(db: Db, models: Models, instance: Instance, slot: string, clock: () => number, begun: number, publish: Publish): Promise<ChatterOutcome> {
   /** Whether the round has room to begin another item that asks a model (#2610). With none, a pick stays kept, a pitch open and a reply waiting, all due again at the next round. */
   const room = () => roomForACallIn(POOL_DEADLINE_MS, clock, begun);
   const slotAt = Date.parse(slot);
@@ -414,7 +438,7 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
     if (!room()) { records.push({ ...base, status: 'skipped', why: OUT_OF_TIME }); continue; }
     const record = await onePick({
       db, models, tuned, persona, office: p.office, p, day: k.on, slugs, cardsOnOffer, boss: bossName(tuned, context.boss),
-      threadsLeft, cardRoom: k.own && p.cardSlot && used + 2 <= todays, clock,
+      threadsLeft, cardRoom: k.own && p.cardSlot && used + 2 <= todays, clock, publish,
     });
     records.push(record);
     // A thread start whose spend failed is still a thread started: the rerun adopts it, and no second starts meanwhile.
@@ -430,7 +454,7 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
 
   // The staff meeting's pitches come after the picks and before the turns: a pitch is a persona's choice in its own session, and takes nothing from the week, the day or the characters.
   const pitches = await writePitches({ db, models, tuned, context, sessions, slotAt, day, clock, room });
-  const turns = await takeTurns({ db, models, tuned, context, slotAt, day, clock, room });
+  const turns = await takeTurns({ db, models, tuned, context, slotAt, day, clock, room, publish });
   return { status: 'ok', day, allowance: todays, picks: records, adopted, kept, backedOff, turns, pitches };
 }
 
@@ -558,12 +582,57 @@ function namesOf(faces: Record<string, { name: string; pronouns: PronounSet | nu
   return (id) => { const f = faces[id]; return f ? taggedName(clip(f.name, 60), pronounsOr(f.pronouns, instanceSet)) : 'a character'; };
 }
 
-/** An answer repaired under the validator rule: the answer and every trim made, or why it could not be repaired (the predicate and path that failed) with the trims made before it. `wordsMost` is the persona's own most characters of a reply (`Persona.length.most`), where it has one. */
-function repairAnswer(raw: unknown, settings: Instance['settings'], askedTitle: boolean, offered: readonly OfferedCard[], ruling?: RulingFacts, wordsMost?: number):
+/** An answer repaired under the validator rule: the answer and every trim made, or why it could not be repaired (the predicate and path that failed) with the trims made before it. `wordsMost` is the persona's own most characters of a reply (`Persona.length.most`), where it has one; `quotable` the posts a reply may quote. */
+function repairAnswer(raw: unknown, settings: Instance['settings'], askedTitle: boolean, offered: readonly OfferedCard[], ruling?: RulingFacts, wordsMost?: number, quotable?: readonly QuotablePost[]):
   { ok: true; answer: ChatterAnswer; trims: Trim[] } | { ok: false; why: string; trims: readonly Trim[] } {
-  const repaired = repairChatter(raw, { postMaxLength: settings.postMaxLength, titleMaxLength: settings.titleMaxLength, askedTitle, offered, ...(ruling ? { ruling } : {}), ...(wordsMost !== undefined ? { wordsMost } : {}) });
+  const repaired = repairChatter(raw, { postMaxLength: settings.postMaxLength, titleMaxLength: settings.titleMaxLength, askedTitle, offered, ...(ruling ? { ruling } : {}), ...(wordsMost !== undefined ? { wordsMost } : {}), ...(quotable ? { quotable } : {}) });
   if (!repaired.ok) return { ok: false, why: `the answer failed ${repaired.predicate} at ${repaired.path || 'the top'}`, trims: repaired.trims };
   return { ok: true, answer: repaired.answer, trims: [...repaired.trims] };
+}
+
+/** A quote as `placeQuotes` writes it, with the line break after it. No marker of the persona's own outlives the repair, so each one in a repaired body is one of these. */
+const WRITTEN_QUOTE = /\[quote=([0-9a-f-]{36})\][\s\S]*?\[\/quote\]\n?/gi;
+const ownWords = (body: string): string => body.replace(WRITTEN_QUOTE, '').trim();
+
+/** What a reply's quotes are held to: the thread and persona, the posts it was shown and whether it was read as no one in particular, and the answer's repair over the posts it may quote. */
+interface Quoting {
+  readonly db: Db;
+  readonly tuned: Instance;
+  readonly thread: string;
+  readonly staff: string;
+  readonly instanceSet: PronounSet;
+  readonly shown: readonly ReadPost[];
+  readonly clock: () => number;
+  readonly repair: (quotable: readonly QuotablePost[]) => ReturnType<typeof repairAnswer>;
+}
+
+/**
+ * A reply's answer, its quotes held to the posts as they stand once the model has answered: where it wrote a quote, the quoted posts are read again (`pool_read`, naming them), and one edited so the words are gone, hidden or
+ * covered by a card since is not found, so its quote goes and the words stay. Each keeps the number the persona was shown. A paid answer is never lost to this: where the second read fails for any reason (a transport
+ * failure too, which anywhere else stops the run: if the database is really gone the write that follows stops it) the post is written with no quote, as it is where the second repair would lose words of the persona's.
+ */
+async function repairQuoting(q: Quoting): Promise<ReturnType<typeof repairAnswer>> {
+  const quotableOf = (p: ReadPost): QuotablePost => ({ act: p.act, seq: p.seq, own: p.own, body: p.body });
+  const first = q.repair(q.shown.map(quotableOf));
+  if (!first.ok) return first;
+  const acts = [...new Set([...first.answer.words.matchAll(WRITTEN_QUOTE)].map((m) => m[1]!.toLowerCase()))];
+  if (acts.length === 0) return first;
+  const unquoted = (predicate: string): ReturnType<typeof repairAnswer> => ({ ...first, answer: { ...first.answer, words: ownWords(first.answer.words) }, trims: [...first.trims, { path: 'words', predicate, before: acts.length, after: 0 }] });
+  const quoted = q.shown.filter((p) => acts.includes(p.act.toLowerCase()));
+  let now: readonly ReadPost[];
+  try {
+    const pooled = await q.db.rpc<PoolRead>('pool_read', { in_thread: q.thread, staff_key: q.staff, named: quoted.map((p) => p.act), window: READ_WINDOW });
+    // Read under no ceiling, so that no post is left out for its size: this read is never sent to a model.
+    now = readOf(pooled, q.instanceSet, [], Number.MAX_SAFE_INTEGER, readContext(q.tuned, q.clock())).posts;
+  } catch (e) {
+    console.warn(`chatter: the quoted posts of ${q.thread} could not be read again: ${said(e)}`);
+    return unquoted('quoteRead');
+  }
+  const current = quoted.flatMap((p) => { const c = now.find((x) => x.act === p.act); return c ? [{ ...quotableOf(c), seq: p.seq }] : []; });
+  if (current.length === quoted.length && current.every((c, i) => c.own === quoted[i]!.own && c.body === quoted[i]!.body)) return first;
+  const second = q.repair(current);
+  // A passage that is gone takes with it any words the persona left inside its marker (placeQuotes' `quoteClosed`): then the first repair's words stand, with no quote.
+  return second.ok && ownWords(second.answer.words).length >= ownWords(first.answer.words).length ? second : unquoted('quoteStale');
 }
 
 /**
@@ -724,6 +793,7 @@ interface TurnsRun {
   readonly context: Context;
   readonly slotAt: number;
   readonly day: string;
+  readonly publish: Publish;
 }
 
 /**
@@ -854,7 +924,9 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
       return fail('failed', sender.answered() > 0, said(e), answers, [], sender.answered());
     }
 
-    const repaired = repairAnswer(raw, settings, false, [], ruling?.facts, persona.length?.most);
+    const repair = (quotable?: readonly QuotablePost[]) => repairAnswer(raw, settings, false, [], ruling?.facts, persona.length?.most, quotable);
+    // The old voice is shown no number to quote by.
+    const repaired = persona.voice === 'oldVoice' ? repair() : await repairQuoting({ db, tuned, thread: planned.thread, staff: planned.staff, instanceSet, shown: read.posts, clock: r.clock, repair });
     if (!repaired.ok) return fail('rejected', true, repaired.why, answers, repaired.trims);
     const { answer, trims } = repaired;
 
@@ -863,10 +935,11 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     let result: RulingResult = {};
     try {
       const inRuling = rulingToWrite(answer, ruling);
-      const written = await db.rpc<{ turn: number; post: { id: string } } & RulingResult>('write_staff_turn', {
+      const written = await db.rpc<{ turn: number; post: { id: string } & Record<string, unknown> } & RulingResult>('write_staff_turn', {
         staff_key: planned.staff, in_session: planned.session, in_thread: planned.thread, quoting, answers, body: answer.words, in_chars: sender.sent(), ...(inRuling ? { in_ruling: inRuling } : {}),
       });
       post = written.post.id;
+      r.publish(sprungLive(written.post));
       result = { ...(written.ruling ? { ruling: written.ruling } : {}), ...(written.refused ? { refused: written.refused } : {}) };
     } catch (e) {
       if (stopsTheRun(e)) throw e;
@@ -912,6 +985,7 @@ interface PickRun {
   readonly boss?: string;
   readonly threadsLeft: number;
   readonly cardRoom: boolean;
+  readonly publish: Publish;
 }
 
 /** One pick, from its inputs to its spend. Never throws except for a run-stopping error. */
@@ -1002,7 +1076,9 @@ async function onePick(r: PickRun): Promise<PickRecord> {
       return fail(e instanceof AnswerRejected ? 'rejected' : 'failed', said(e), []);
     }
 
-    const repaired = repairAnswer(raw, settings, startsThread, offered, undefined, persona.length?.most);
+    const repair = (quotable?: readonly QuotablePost[]) => repairAnswer(raw, settings, startsThread, offered, undefined, persona.length?.most, quotable);
+    // Only a chat voice's reply is offered a quote.
+    const repaired = startsThread || persona.voice !== 'chat' || read === null ? repair() : await repairQuoting({ db, tuned, thread: p.thread!, staff: p.staff, instanceSet, shown: read.posts, clock: r.clock, repair });
     if (!repaired.ok) return fail('rejected', repaired.why, repaired.trims);
     const { answer, trims } = repaired;
 
@@ -1016,8 +1092,9 @@ async function onePick(r: PickRun): Promise<PickRecord> {
         const made = await db.rpc<{ act: { id: string } }>('write_staff_thread', { staff_key: p.staff, board, title: answer.title, body: answer.words, marker: { pool: day } });
         post = made.act.id;
       } else {
-        const written = await db.rpc<{ id: string }>('write_staff_act', { staff_key: p.staff, kind: 'post', thread: p.thread, target: quotes, payload: { body: answer.words, pool: day } });
+        const written = await db.rpc<{ id: string } & Record<string, unknown>>('write_staff_act', { staff_key: p.staff, kind: 'post', thread: p.thread, target: quotes, payload: { body: answer.words, pool: day } });
         post = written.id;
+        r.publish(sprungLive(written));
       }
     } catch (e) {
       if (stopsTheRun(e)) throw e;
