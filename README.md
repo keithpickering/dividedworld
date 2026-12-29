@@ -79,9 +79,10 @@ same `--stub` and `--offline`, and no database:
 
 This is the first deploy of dw.gripe, from nothing: a Supabase project for the database, Auth, Storage, Realtime, the
 Edge Functions and the schedules; a Netlify site for the web app; and Resend for the sign-in emails, through Supabase
-Auth's custom SMTP. It assumes a Pro plan on Supabase and on Netlify, and a Resend account. Every step is the owner's
-to run: no session touches a deployed project ("A standing permission is written down, or it is only remembered" in
-`CLAUDE.md`).
+Auth's custom SMTP. It assumes a Pro plan on Supabase and on Netlify, a Resend account and a Cloudflare account (for
+its free Turnstile). Every step is the owner's to run, except what `CLAUDE.md` lets a session do on a new project that
+holds no season yet ("Preparing a new project", under "A standing permission is written down, or it is only
+remembered").
 
 Before the first step, read the known problems at the end of this section.
 
@@ -167,8 +168,9 @@ Every row should show the same version under Local and Remote. Run it again afte
 first push on, a migration a database holds is never edited in place; a change is a new migration.
 
 **Do not run `supabase config push`.** `supabase/config.toml` holds the Auth settings the code relies on, but not
-yet SMTP, rate limits or token lifetimes, and a push writes the CLI's default over every setting the file leaves out,
-which would switch the Resend SMTP off. Step 4 sets Auth in the dashboard instead, to the values the file holds.
+yet SMTP or token lifetimes, and a push writes the CLI's default over every setting the file leaves out, which would
+switch the Resend SMTP off. It would also send the CAPTCHA's secret as the file spells it, unless
+`SUPABASE_AUTH_CAPTCHA_SECRET` is set. Step 4 sets Auth in the dashboard instead, to the values the file holds.
 
 ### 4. Supabase: Auth and email
 
@@ -177,7 +179,8 @@ In the dashboard, under **Authentication**:
 1. **URL Configuration**: Site URL `https://dw.gripe`, no extra redirect URLs.
 2. **Sign In / Providers > Email**: email enabled, **Confirm email** on, password sign-in irrelevant (every login's
    password is kept empty by `0012_passwordless.sql`), **Email OTP Expiration** `3600` seconds and **Email OTP
-   Length** `6`. Leave new sign-ups allowed: accounts open only with an invite, through the `account` function.
+   Length** `6`. Leave new sign-ups allowed: a login alone opens nothing, and an account opens only through the
+   database's `open_account()`, as the instance's `registrationMode` allows (step 8).
 3. **Emails > SMTP Settings**: enable custom SMTP with host `smtp.resend.com`, port `465`, username `resend`, the
    Resend API key from step 1 as the password, the sender `noreply@dw.gripe` (on the domain you verified) and the
    sender name `Divided World`.
@@ -188,8 +191,20 @@ In the dashboard, under **Authentication**:
    player's `next` rides on the redirect. Paste the files again whenever they change. Auth takes a redirect only on
    its Site URL or its allow list, and otherwise puts the Site URL in the link, so **Authentication > URL
    Configuration > Site URL** must be the instance's own site (scheme, host and port).
-5. **Rate Limits**: with custom SMTP on, raise the emails-per-hour limit to what a sign-up evening needs; a few
-   dozen an hour is plenty for a small circle.
+5. **Attack Protection**: turn the CAPTCHA on, with Cloudflare Turnstile as the provider. In Cloudflare, make a
+   Turnstile widget for `dw.gripe` and paste its **secret key** here. Its site key is used nowhere: no page shows a
+   CAPTCHA. The `account` function asks for codes with the secret key, which Auth's CAPTCHA does not check, and
+   everyone else who asks Auth directly is refused alike. Without this, anyone holding the site's public key can ask Auth
+   whether an address has a login (issue #3).
+6. **Rate Limits**: set these to the values under `[auth.rate_limit]` in `supabase/config.toml`: 30 sign-ups and
+   sign-ins, 30 token verifications and 150 token refreshes, each in 5 minutes for one IP. Leave the least time between
+   two emails to one address at 60 seconds.
+
+   **Emails sent an hour** is the one to choose for the opening. It covers the whole project, and every sign-up and every
+   sign-in sends one. When it is spent, no one gets a code until the hour turns over, the page does not say so, and a few
+   people asking for codes they never use can spend it (issue #2278). The file holds 48, which suits a playtest. Before
+   opening registration, set it above the busiest hour you expect and inside what your Resend plan sends in a day, and
+   write the number you chose into `supabase/config.toml` in a pull request.
 
 Send yourself a code from the site once it is up (step 8) and check that it arrives from your domain.
 
@@ -205,8 +220,14 @@ rest as secrets, under **Edge Functions > Secrets** or with the CLI:
 
 - `ANTHROPIC_API_KEY`: the model provider's key for The System. It is read only while the instance's `systemEnabled`
   setting is on, which Divided World ships on (the launch design, `docs/plans/2026-11-13-launch-design.md`, section 5).
+- `RESEND_API_KEY`: the Resend key from step 1, or a second one like it. The functions send their own mail with it: the
+  moderation emails, the admins' alerts, and the email a variant of a known address gets in place of a code. Sign-in codes
+  do not use it; they go through Auth's SMTP (step 4), so codes can arrive while this mail fails.
+- `MAIL_FROM`: the sender of that mail, on the domain you verified, such as `Divided World <noreply@dw.gripe>`. With
+  either of the two unset, no such mail is sent.
 - `KAYFABB_PROFILE`: `playtest` for the playtest's three-week season and seven-day Turn cooldown; leave it unset for
-  the full game's numbers. Any other value is refused (`supabase/functions/_shared/instance.ts`).
+  the full game's numbers. Any other value is refused (`supabase/functions/_shared/instance.ts`). The release seeds
+  with a GitHub variable of the same name (step 9), and the two must match: both unset for the full game.
 - `SYSTEM_COMPLETIONS_URL`: the base address of the old voice's server (below), such as `https://old-voice.example.org`,
   without `/v1/completions`, which the code adds (`supabase/functions/_shared/models/completions.ts`). Without it,
   every old-voice call fails: You Were Saying? refunds each cast after three tries, and an old-voice Mod Bot's posts
@@ -392,29 +413,43 @@ a module is not found, stop there and file what it printed.
    branch deploy the team can see. Under **Site configuration > Build & deploy > Branches and deploy contexts**, add
    `main` as a branch deploy.
 
-### 8. The first admin, and the first invites
+### 8. The first admin, and open registration
 
-Divided World opens an account only with an invite, and an invite is made by someone who already has an account, so
-the first account is opened with registration briefly open.
+The seed writes `registrationMode` as `invite`, so the site is up and nobody can register until you open it here. Divided
+World then stays open: anyone with an email address may register. What guards an open door is already built
+(`docs/plans/2026-12-18-one-account-design.md`): one login for an address and all its variants, a list of throwaway
+domains, a limit on requests from one IP, a trap for bots, and a page that shows admins which accounts may be one person
+(`/admin/links`).
 
-1. In the SQL editor, open registration:
+1. **Set the address replies go to.** Moderation emails and the admins' alerts wait unsent until it exists, and a player's
+   appeal by email arrives there, so use an inbox a person reads. In the SQL editor:
+
+   ```sql
+   update settings set value = jsonb_set(value, '{adminAddress}', '"<the address>"') where key = 'conduct';
+   ```
+
+2. **Open registration.** From this moment anyone who finds the site can register:
 
    ```sql
    update settings set value = '"open"' where key = 'registrationMode';
    ```
 
-2. On https://dw.gripe, sign up with your own address and type the code from the email. Your account opens.
-3. Make that account an admin, and close registration back to invites. Opening it in step 1 marked the row as tuned,
-   so a seed keeps `open` until you write `invite` back yourself. The row stays tuned after that. To hand it back to
-   the code, clear `tuned_at` in a statement of its own (step 6.1): a statement that changes the value marks the row
-   again.
+   Both statements mark their rows as tuned (step 6.1), so the nightly seed keeps what you wrote.
+3. On https://dw.gripe, sign up with your own address and type the code from the email. Your account opens.
+4. Make that account an admin:
 
    ```sql
    insert into admins (account) select id from auth.users where email = '<your address>';
-   update settings set value = '"invite"' where key = 'registrationMode';
    ```
 
-4. Sign in again and make invites for the players. An admin holds any number of open invites.
+5. Reload the site. On the admin screen, fill in **How players reach you**: it is what the public "Reach a person" page
+   shows, and until it is filled that page says there is no way to reach an admin (issue #211).
+6. Read the Jobs page (step 6.3), then have one other person register from their own device, as a newcomer would, before
+   you tell anyone else the site is open.
+
+**To close the door again**, write `'"invite"'` or `'"closed"'` in step 2's statement. Accounts already open are not
+touched. Under `invite`, a newcomer needs a link from a player (three open invites each) or from an admin (any number),
+made under Settings.
 
 ### 9. After the first deploy
 
@@ -432,7 +467,8 @@ the first account is opened with registration briefly open.
      `SUPABASE_DB_URL` (the session pooler's connection string from the dashboard's **Connect** dialog) and
      `KAYFABB_JOBS_KEY`. Until those four secrets exist the release goes red at `schema` and the site holds: GitHub
      creates a missing environment empty on its first use, and the release's first check refuses an empty database
-     URL.
+     URL. Set no `KAYFABB_PROFILE` variable in GitHub for the full game's numbers; it is the profile the
+     release seeds with, and it must match the functions' secret of that name (step 5).
   2. Merge the change that adds the backend jobs to the release.
   3. Dispatch **Release** once and read its summary.
 - A deploy by hand is still possible, with the same commands as steps 3, 5 and 6.1 (`npx supabase` runs the version
@@ -453,21 +489,63 @@ the first account is opened with registration briefly open.
 
 ### Relaunching on a new project
 
-To move Divided World onto a new Supabase project on invite day, leaving the test project behind, run these in order.
-The release (step 9) pushes the schema, deploys the functions and **seeds** whichever project the `production`
-environment's secrets (`SUPABASE_PROJECT_REF`, `SUPABASE_DB_URL` and `KAYFABB_JOBS_KEY`) name, every night, and the
-seed opens season 1. **Those secrets keep naming the test project until step 4.** If they named the new project
-earlier, the next night's release would seed it and open season 1 before the invitations go out.
-Do steps 2 to 5 in one sitting, between two nightly releases (05:13 UTC): a release that runs after step 2 has paused the
-test project, and before step 4 repoints the secrets, fails against the paused project, and one that runs between step 4
-and step 5 releases the site while it still points at the test project.
+To launch Divided World on a new Supabase project, leaving the test project behind, run these in order. The new project
+is built ahead of time by hand, and on launch day one run of the Release workflow brings it current, seeds it and moves
+the site.
 
-1. **Before invite day: build the new project.** Do steps 2 to 5 of the first deploy on a new project: the project and
-   its keys, the schema, Auth and email, the Edge Functions and their secrets, with `KAYFABB_PROFILE` left unset. Do
-   not seed (step 6.1): the seed opens season 1. Leave the `production` environment's secrets as they are.
-2. **On invite day: keep the test project's record.** Export it as "Keep an export" in step 9 says, into a new
-   directory kept as private as the database. Give the tool the test project's session-pooler connection string and
-   its `default` secret key without typing either into a file or the shell's history:
+Two facts set the order:
+
+- **The seed opens season 1**, and the release seeds whichever project the `production` environment's secrets name, every
+  night at 05:13 UTC. So those secrets keep naming the test project until launch day. If they named the new project
+  earlier, the next night's release would open season 1 early.
+- **A release cannot be a project's first push.** Its first check reads the list of migrations the database holds, and a
+  project that has never had a push has no such list, so the release would stop there. So the first push is by hand,
+  before launch day.
+
+#### Before launch day
+
+1. **Build the new project.** Do steps 2 to 5 of the first deploy on it: the project and its keys, the schema, Auth and
+   email, the Edge Functions and all their secrets, with `KAYFABB_PROFILE` left unset. The domain and the keys of step 1
+   carry over from the test project. Do not seed (step 6.1). Leave the `production` environment's secrets as they are.
+
+   `supabase migration list` should show every version under both Local and Remote.
+2. **Look it over from a branch deploy.** In Netlify, under **Site configuration > Environment variables**, set
+   `VITE_SUPABASE_URL` to `https://<new ref>.supabase.co` and `VITE_SUPABASE_PUBLISHABLE_KEY` to the new project's
+   `default` publishable key, for the **branch deploy** context only. Nothing is seeded, so the forum is empty; this shows
+   that the site reaches the project. Then remove the two overrides.
+3. **Choose the hourly email cap** for an open door (step 4.6).
+
+#### Launch day
+
+Allow about two hours, and start well clear of 05:13 UTC, so that the nightly release does not run in the middle. The site
+goes on serving the test project until the release's last job, so nothing is down while you wait.
+
+1. **Check that there is something to release.** A release does nothing when `main` has not moved since the last one. If
+   `main` and `production` are at the same commit, use "Without the release" below in place of step 5.
+2. **Give the jobs their address and key**: the new project's two Vault entries (step 6.2). With them in place first, each
+   job can call out from its first run.
+3. **Set the site's address.** In Netlify, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` to the new
+   project's for the **production** context. They are read when the site is built, so nothing changes until step 5 builds
+   it. A preview or a branch deploy keeps its own context's values, and stops working when the test project is paused.
+4. **Point the release at the new project.** In GitHub, under **Settings > Environments > production**, change
+   `SUPABASE_PROJECT_REF`, `SUPABASE_DB_URL` and `KAYFABB_JOBS_KEY`, and check that no `KAYFABB_PROFILE` variable is set.
+   `SUPABASE_ACCESS_TOKEN` is the account's and stays. The hourly **Job health** workflow reads the new project from now
+   on, and is red until the seed schedules the jobs.
+5. **Dispatch Release** from the Actions tab. It runs every test, applies the migrations merged since step 1 of "Before
+   launch day", seeds, sets the Data API's pool, deploys the functions, and moves `production`, which builds the site. It
+   takes about an hour and a quarter. **Season 1 opens when its `schema` job seeds**, a few minutes before the site moves.
+
+   Read the run's summary. A red job stops everything after it and leaves the site on the test project, which is still
+   running: fix it and dispatch again. A red test touches nothing. Once the `schema` job has seeded, season 1 is open and
+   its three months are running, so mend a later red job the same day.
+6. **Check the jobs.** Dispatch **Job health** and read it green. Until each job has had its first good run it may read
+   stopped "since" the time of the seed; one that stays so past its due time is a fault. `chatter`, `meet`, `settle`,
+   `staff` and `warm-reads` need the Vault entries, so any of those red points at step 2. `outbox`, `write`, `mail`,
+   `summons` and `conceal` call out only when something waits, so their green says nothing about the Vault.
+7. **Open the door**: step 8 of the first deploy, on the new project.
+8. **Keep the test project's record, then pause it.** Export it as "Keep an export" in step 9 says, into a new directory
+   kept as private as the database. Give the tool the test project's session-pooler connection string and its `default`
+   secret key without typing either into a file or the shell's history:
 
    ```bash
    read -rs TEST_DB_URL
@@ -481,53 +559,40 @@ and step 5 releases the site while it still points at the test project.
    node tools/export-instance.mjs --from "$TEST_DB_URL" --to <new directory> --storage https://<test ref>.supabase.co
    ```
 
-   Then clear the test project's connection string and key from the shell, so the shell that seeds the new project
-   never holds them:
-
    ```bash
    unset TEST_DB_URL KAYFABB_STORAGE_KEY
    ```
 
-   Then, in the Supabase dashboard, pause the test project. Its scheduled jobs stop with it.
-3. **Try the new project from a branch deploy.** In Netlify, under **Site configuration > Environment variables**, set
-   `VITE_SUPABASE_URL` to `https://<new ref>.supabase.co` and `VITE_SUPABASE_PUBLISHABLE_KEY` to the new project's
-   `default` publishable key, for the **branch deploy** context only, and look the site over on a branch deploy.
-   Nothing is seeded, so it shows an empty forum; a full look waits for step 4.
-4. **On invite day: bring the new project current, then seed.** Main has moved since the project was built.
-   1. In GitHub, under **Settings > Environments > production**, change `SUPABASE_PROJECT_REF`, `SUPABASE_DB_URL` and
-      `KAYFABB_JOBS_KEY` to the new project's, so the nightly release carries on there. (`SUPABASE_ACCESS_TOKEN` is
-      the account's and stays.)
-   2. From the repository's root, link the CLI to the new project and bring its schema and functions up to date:
+   Then pause the test project in the Supabase dashboard. Its scheduled jobs, and what its System spends, stop with it.
+   Do this the same day. Delete the project only once you no longer want it running; the export is the record either way.
+9. **After launch**, run step 9's checks against the new project.
 
-      ```bash
-      supabase link --project-ref <new ref>
-      ```
+#### Without the release
 
-      ```bash
-      supabase db push
-      ```
+By hand, in place of step 5, from the repository's root at the commit `production` is on. The last night's release has
+already tested that commit.
 
-      ```bash
-      supabase functions deploy --use-api
-      ```
+```bash
+supabase link --project-ref <new ref>
+```
 
-   3. Do step 6 of the first deploy against the new project: seed it, add its two Vault secrets, and check the
-      schedules. Season 1 opens at the seed. The Jobs page should list all sixteen jobs, `kayfabb-meet` at `0 11 * * *` and
-      `kayfabb-settle` at `0 10 * * *` among them. The seed's schedule calls begin each job's row, so the check prints
-      "stopped, since <seed time>" (never "never run") for any job whose due time has passed its grace without a good
-      run. The hourly **Job health** workflow, now reading the new project, goes red then. The six SQL jobs
-      (`system-tick`, `search-rebuild`, `view-counts`, `trade-expiry`, `requests`, `log-check`) need no Vault entries.
-      `warm-reads` runs SQL too, but needs both: without them it sends nothing and reads stopped while `warmConnections`
-      is above 0. `chatter`, `meet`, `settle` and `staff` stay red until both exist. `outbox`, `write`, `mail`,
-      `summons` and `conceal` call out only when something waits, so they read running until then, and their green says nothing about
-      the Vault.
-      Dispatch it once and read it green before counting the relaunch done.
-5. **Point the site at it.** In Netlify, set the **production** context's `VITE_SUPABASE_URL` and
-   `VITE_SUPABASE_PUBLISHABLE_KEY` to the new project's, then redeploy production under **Deploys > Trigger deploy**
-   (the variables are read at build time). Then remove the branch-deploy overrides from step 3.
-6. **The first admin and the invites.** Step 8 of the first deploy, on the new project.
-7. **After launch.** Delete the test project only once you no longer want it running; the export is the record either
-   way. Run the checks in step 9 against the new project.
+```bash
+supabase db push
+```
+
+```bash
+supabase functions deploy --use-api
+```
+
+Set the Data API's pool, with a Supabase access token read into the shell as `read -s` does above and exported as
+`SUPABASE_ACCESS_TOKEN`:
+
+```bash
+node tools/check-data-api.mjs --project <new ref> --declared instances/divided-world/data-api.json --set
+```
+
+Then seed (step 6.1), which opens season 1, and rebuild the site under Netlify's **Deploys > Trigger deploy**. Go on at
+step 6.
 
 ### Known problems before the first deploy
 
@@ -535,8 +600,11 @@ and step 5 releases the site while it still points at the test project.
   platform answers a secret key in `apikey` alone, with no `Authorization`, as the gateway's documentation says (the
   avatar function and the export tools rely on it); and, for an instance that self-hosts, whether self-hosted
   Supabase gives its functions container `SUPABASE_SECRET_KEY` and `SUPABASE_PUBLISHABLE_KEY` under those names.
-- **Auth's own endpoints are reachable with the public key (issue #3).** Whether Supabase Auth answers an address it
-  knows measurably differently from one it does not is to be measured on the deployed project before players arrive.
+- **Auth's own endpoints are reachable with the public key (issue #3).** On a local stack, Auth answered an address it
+  knows unlike one it does not. The CAPTCHA (step 4.5) refuses every such ask alike before any lookup, so a new project is
+  not ready for players until it is on.
+- **Anyone can spend the project's hourly email cap (issue #2278).** Until that is settled, the cap chosen in step 4.6 is
+  what holds.
 
 ## License
 
