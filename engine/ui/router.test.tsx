@@ -1,9 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useLayoutEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from './context.tsx';
-import { addressOf, Link, OWN_POP_MS, RouterProvider, searchOf, useBoardMoves, useLocation, useMoveStart, useNavigate, useNavigation, usePendingFrom, usePrefetch, useNavigationGuard, useRouterAccount, useRouterInternals, useStop, type Location, type MoveStart, type NavigationGuard, type RouteLike } from './router.tsx';
+import { addressOf, Link, OWN_POP_MS, RouterProvider, searchOf, useBoardMoves, useLocation, useMoveStart, useNavigate, useNavigation, usePendingFrom, usePrefetch, useNavigationGuard, useRouterAccount, useRouterInternals, useStop, useArrivalRouter, type Prepared, type Location, type MoveStart, type NavigationGuard, type RouteLike } from './router.tsx';
 import { Routes, type Route } from './routes.tsx';
 import { ReadFailure } from './data/api.ts';
 import { resetReadAhead } from './ahead.ts';
@@ -1547,5 +1547,108 @@ describe('the moves the board starts are told to the listeners', () => {
     expect(guard).not.toHaveBeenCalled();
     expect(inside).toBe(1);
     expect(told[0]).toMatchObject({ by: 'navigate', to: '/', afterAccountChange: true });
+  });
+});
+
+describe('a page prepared behind the screen (the sign-in\'s arrival)', () => {
+  let router: ReturnType<typeof useArrivalRouter>;
+  let navigate: ReturnType<typeof useNavigate>;
+  let pendingNow: string | null = null;
+  let docNow: unknown;
+  const moves: string[] = [];
+  function See() {
+    router = useArrivalRouter();
+    navigate = useNavigate();
+    pendingNow = useNavigation().pending?.to ?? null;
+    const { shown } = useRouterInternals();
+    docNow = shown.doc;
+    return <><span data-testid="where">{addressOf(shown.location)}</span><span data-testid="doc">{String(shown.doc)}</span></>;
+  }
+  const loads = vi.fn(async (who: string, path: string) => `${who}:${path}`);
+  const table = (who: string): Route[] => ['/', '/next', '/other', '/sign-in'].map((path) => ({ path, load: () => loads(who, path), render: () => null }));
+  const out = table('out');
+  const mine = table('mine');
+  function Attach() { const { attach } = useRouterInternals(); useLayoutEffect(() => attach(out)); return null; }
+  let account: string | null = null;
+  function Who() { useRouterAccount(account); return null; }
+  const tree = () => <RouterProvider onMove={(from, to) => { if (from) moves.push(addressOf(to)); }}><Attach /><Who /><See /></RouterProvider>;
+  const where = () => screen.getByTestId('where').textContent;
+  const prepare = async (to: string) => { let p!: Prepared; await act(async () => { p = await router.prepare(to, new AbortController().signal, mine, 'a'); }); return p; };
+  async function start(path: string) {
+    account = null; moves.length = 0; loads.mockClear();
+    window.history.replaceState(null, '', path);
+    const r = render(tree());
+    await waitFor(() => expect(screen.getByTestId('doc').textContent).toBe(`out:${path.split('?')[0]}`));
+    return r;
+  }
+
+  test('prepare reads with the given table and shows nothing', async () => {
+    await start('/sign-in');
+    const p = await prepare('/next');
+    expect(p.doc).toBe('mine:/next');
+    expect(where()).toBe('/sign-in');
+    expect(pendingNow).toBeNull();
+  });
+
+  test('landAs shows the prepared page in one commit, in the entry shown, told once, and Back does not return', async () => {
+    const r = await start('/sign-in');
+    const length = window.history.length;
+    const p = await prepare('/next');
+    account = 'a';
+    act(() => router.landAs('a', p));
+    r.rerender(tree());
+    expect(where()).toBe('/next');
+    expect(docNow).toBe('mine:/next');
+    expect(window.location.pathname).toBe('/next');
+    expect(window.history.length).toBe(length);
+    expect(moves).toEqual(['/next']);
+    expect(loads).toHaveBeenCalledTimes(2);
+  });
+
+  test('landing on the address shown tells no move', async () => {
+    await start('/');
+    const p = await prepare('/');
+    act(() => router.landAs('a', p));
+    expect(docNow).toBe('mine:/');
+    expect(moves).toEqual([]);
+  });
+
+  test('a move still out is what lands, taking its entry; a Back too', async () => {
+    await start('/');
+    loads.mockImplementationOnce(() => new Promise<string>(() => {}));
+    const length = window.history.length;
+    act(() => navigate('/next'));
+    expect(router.target()).toBe('/next');
+    const p = await prepare(router.target());
+    act(() => router.landAs('a', p));
+    expect(where()).toBe('/next');
+    expect(window.history.length).toBe(length + 1);
+    expect(pendingNow).toBeNull();
+    await act(async () => { window.history.back(); await new Promise((r) => setTimeout(r, 50)); });
+    expect(where()).toBe('/');
+  });
+
+  test('a Back still out lands at the address it reached, with nothing pushed', async () => {
+    await start('/');
+    await act(async () => { navigate('/next'); });
+    await act(async () => { window.history.replaceState(window.history.state, '', '/'); });
+    loads.mockImplementationOnce(() => new Promise<string>(() => {}));
+    const length = window.history.length;
+    act(() => { window.history.replaceState(null, '', '/other'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(router.target()).toBe('/other');
+    const p = await prepare('/other');
+    act(() => router.landAs('a', p));
+    expect(where()).toBe('/other');
+    expect(window.history.length).toBe(length);
+  });
+
+  test('where the account is already the router\'s, the document shown is the prepared one, read once', async () => {
+    account = 'a';
+    const r = await start('/').then(async (x) => { account = 'a'; x.rerender(tree()); await waitFor(() => expect(screen.getByTestId('doc').textContent).toBe('out:/')); return x; });
+    loads.mockClear();
+    const p = await prepare('/');
+    expect(p.doc).toBe('out:/');
+    expect(loads).not.toHaveBeenCalled();
+    r.unmount();
   });
 });

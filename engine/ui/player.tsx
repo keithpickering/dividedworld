@@ -20,6 +20,11 @@
  * it, never two at once. Both are dropped with the account. A read a poke starts is one the player did not ask for: if it fails it keeps
  * the last good rows and shows no error (#1240), while the read the player's own action starts reports a failure as it always did.
  *
+ * A sign-in arrives in one move (docs/plans/2026-12-29-one-move-in-design.md, section 3). With an `arrive` given, a session that gets the
+ * board (`playsNow`) heard while the one held does not is not taken: `arrive` reads what the board needs behind the screen, the page stays
+ * as it was, and then the session, the rows and the estimate are taken in the same block as the arrival's own commit, so they are one
+ * commit. Any other session heard meanwhile aborts it. A session that does not get the board is shown its own screen at once.
+ *
  * At a settlement the wallet moves; the wallet last shown on this device (`kb-wallet-seen:<account>`)
  * is where the orbs' cascade runs from.
  */
@@ -32,6 +37,7 @@ import { clearStamps } from './glass/stamp-seen.ts';
 import { REACH_SPREAD_MS } from './alerts/useAlertFeed.ts';
 import { useKayfa } from './context.tsx';
 import { useKeptFaces, type KeptFaces } from './kept-faces.ts';
+import { playsNow } from './data/arrive.ts';
 
 /** A poke on the player's own channel is read after this long, so a trap's wallet move and its card's ledger row come as one read. */
 const SELF_DEBOUNCE_MS = 300;
@@ -75,7 +81,27 @@ export interface Player extends KeptFaces {
   readonly takeOffer: KayfaApi['takeOffer'];
   readonly withdrawOffer: KayfaApi['withdrawOffer'];
   readonly loaded: boolean;
+  /** An arrival is out: a session that gets the board was heard and is not taken yet. */
+  readonly arriving: boolean;
+  /** The last session heard, taken or not: a screen that signed someone in tells by it whether the answer's session came. */
+  readonly heard: Session | null;
+  /** Keeps an arrival's reads going and its commit waiting, until the returned release (safe to call twice). Holds are counted. */
+  readonly holdArrival: () => () => void;
+  /** Whether the session held gets the board (data/arrive.ts). */
+  readonly plays: boolean;
 }
+
+/** What a sign-in's arrival brought (the composition root reads it): boot, the estimate, and the change of page to make with them. */
+export interface Arrival {
+  readonly boot: Boot | null;
+  readonly estimate: Estimate | null;
+  /** The estimate's ask when it had not landed: its answer is taken as an ask's own; a failure is no estimate. */
+  readonly estimateLater?: Promise<Estimate | null>;
+  /** Shows what was read: called in the block that takes the session. */
+  readonly commit: () => void;
+}
+/** Reads what a session that gets the board needs. It never rejects; `signal` aborts it, and `released()` settles once no hold stands. */
+export type Arrive = (session: Session, signal: AbortSignal, released: () => Promise<void>) => Promise<Arrival>;
 
 const PlayerContext = createContext<Player | null>(null);
 
@@ -141,7 +167,7 @@ function heldFrom(boot: Boot): Held {
   };
 }
 
-export function PlayerProvider({ api, initial, children }: { readonly api: KayfaApi; readonly initial?: PlayerInitial; readonly children: ReactNode }) {
+export function PlayerProvider({ api, initial, arrive, children }: { readonly api: KayfaApi; readonly initial?: PlayerInitial; readonly arrive?: Arrive; readonly children: ReactNode }) {
   const { chance } = useKayfa();
   const [session, setSession] = useState<Session>(() => initial?.session ?? SIGNED_OUT);
   const [sessionKnown, setSessionKnown] = useState(() => initial !== undefined);
@@ -154,8 +180,32 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
    */
   const [held, setHeld] = useState<Held>(() => (initial?.boot ? heldFrom(initial.boot) : emptyFor(null)));
   const [estimateHeld, setEstimateHeld] = useState<{ readonly for: Id | null; readonly estimate: Estimate | null }>(() => ({ for: initial?.boot ? initial.boot.account : null, estimate: initial?.boot ? initial.estimate : null }));
-  /* What the first load read, for the account it was read for: nothing is read again for it on mount (until the account changes). */
+  /* What the first load or an arrival read, for the account it was read for: nothing is read again for it (until the account changes). */
   const adopted = useRef(initial?.boot ?? null);
+  /* The estimate that came with it: held already if it landed in time, else the ask still out. */
+  const brought = useRef<{ readonly estimate: Estimate | null; readonly estimateLater?: Promise<Estimate | null> } | null>(initial?.boot ? { estimate: initial.estimate, ...(initial.estimateLater ? { estimateLater: initial.estimateLater } : {}) } : null);
+  /* The session heard last, as state, for the screens that wait on one. */
+  const [heard, setHeard] = useState<Session | null>(null);
+  const [arriving, setArriving] = useState(false);
+  /* The arrival out, if one is, with the newest session heard for its account. */
+  const out = useRef<{ readonly account: Id; session: Session; readonly controller: AbortController } | null>(null);
+  /* The session taken, as the listener reads it: it runs outside render. */
+  const taken = useRef(session);
+  taken.current = session;
+  const arriveNow = useRef(arrive);
+  arriveNow.current = arrive;
+  const holds = useRef<{ count: number; readonly waiting: (() => void)[] }>({ count: 0, waiting: [] });
+  const released = useCallback(() => (holds.current.count === 0 ? Promise.resolve() : new Promise<void>((resolve) => { holds.current.waiting.push(resolve); })), []);
+  const holdArrival = useCallback(() => {
+    holds.current.count += 1;
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      holds.current.count -= 1;
+      if (holds.current.count === 0) for (const free of holds.current.waiting.splice(0)) free();
+    };
+  }, []);
 
   const account = session.account;
   /* Nothing read yet for the account signed in now: one value per account, not a new one each render. */
@@ -204,6 +254,58 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
   }, [api, account]);
   const refresh = useCallback(() => readRows(false), [readRows]);
 
+  const take = useCallback((s: Session) => {
+    taken.current = s;
+    setSession(s);
+    setSessionKnown(true);
+  }, []);
+  const abort = useCallback(() => {
+    if (!out.current) return;
+    out.current.controller.abort();
+    out.current = null;
+    setArriving(false);
+  }, []);
+  /* The arrival has landed: its commit, the session and its rows, in one synchronous block so they are one commit. */
+  const land = useCallback((arrival: Arrival, next: Session) => {
+    /* The same account agreeing to the code: its rows are loaded already (perhaps newer than boot) and its estimate is not asked again. */
+    const same = taken.current.account === next.account;
+    arrival.commit();
+    take(next);
+    setArriving(false);
+    const { boot, estimate: came, estimateLater } = arrival;
+    if (same) { setHeld((h) => (boot && !(h.for === next.account && h.loaded && !h.failed) ? heldFrom(boot) : h)); return; }
+    adopted.current = boot;
+    brought.current = boot ? { estimate: came, ...(estimateLater ? { estimateLater } : {}) } : null;
+    if (boot) setHeld(heldFrom(boot));
+    setEstimateHeld({ for: boot ? boot.account : null, estimate: boot ? came : null });
+  }, [take]);
+  /* Every session the backend tells, however it came about, is heard here. */
+  const hear = useCallback((s: Session) => {
+    setHeard(s);
+    /*
+     * Signing out, or switching to another account, takes the account's unsent drafts, what its sign-out came to, its HUD character and the
+     * ban-stamp memory (which names the viewer's own banned masks and is kept for no one account) off this device; signed in with no account for a moment (a token refresh, a whoami that failed) keeps them.
+     * An account still arriving was signed in on this device too.
+     */
+    for (const was of new Set([current.current, out.current?.account ?? null])) {
+      if (was && (!s.signedIn || (s.account !== null && s.account !== was))) { clearDrafts(was); presses(api).forget(was); signingOut(api).forget(); clearHud(was); clearStamps(); }
+    }
+    const arriver = arriveNow.current;
+    const now = api.now?.() ?? Date.now();
+    if (!arriver || playsNow(taken.current, now) || !playsNow(s, now)) { abort(); take(s); return; }
+    /* Heard again for the account already on its way: nothing is read twice, and the newer session is the one taken. */
+    if (out.current && out.current.account === s.account) { out.current.session = s; return; }
+    abort();
+    const mine = { account: s.account!, session: s, controller: new AbortController() };
+    out.current = mine;
+    setArriving(true);
+    void arriver(s, mine.controller.signal, released).then((arrival) => {
+      if (mine.controller.signal.aborted) return;
+      out.current = null;
+      land(arrival, mine.session);
+    });
+  }, [api, abort, take, land, released]);
+
   useEffect(() => {
     let live = true;
     /*
@@ -211,27 +313,17 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
      * session in hand it is read once more here, since a change between the first load and this effect (before the subscription below) would
      * otherwise be lost: that read is taken only if no change was heard meanwhile and it differs from what is held, and a failure keeps it.
      */
-    let heard = false;
+    let told = false;
     void api.session().then(
       (s) => {
         if (!live) return;
-        if (!initial) { setSession(s); setSessionKnown(true); return; }
-        if (!heard && (s.signedIn !== initial.session.signedIn || s.account !== initial.session.account || s.bar?.until !== initial.session.bar?.until || (s.bar === null) !== (initial.session.bar === null) || s.conductAccepted !== initial.session.conductAccepted)) setSession(s);
+        if (!initial) { hear(s); return; }
+        if (!told && (s.signedIn !== initial.session.signedIn || s.account !== initial.session.account || s.bar?.until !== initial.session.bar?.until || (s.bar === null) !== (initial.session.bar === null) || s.conductAccepted !== initial.session.conductAccepted)) hear(s);
       },
-      () => { if (live && !initial) { setSession(SIGNED_OUT); setSessionKnown(true); } },
+      () => { if (live && !initial) take(SIGNED_OUT); },
     );
-    const off = api.onSession((s) => {
-      heard = true;
-      /*
-       * Signing out, or switching to another account, takes the account's unsent drafts, what its sign-out came to, its HUD character and the
-       * ban-stamp memory (which names the viewer's own banned masks and is kept for no one account) off this device; signed in with no account for a moment (a token refresh, a whoami that failed) keeps them.
-       */
-      const was = current.current;
-      if (was && (!s.signedIn || (s.account !== null && s.account !== was))) { clearDrafts(was); presses(api).forget(was); signingOut(api).forget(); clearHud(was); clearStamps(); }
-      setSession(s);
-      setSessionKnown(true);
-    });
-    return () => { live = false; off(); };
+    const off = api.onSession((s) => { told = true; hear(s); });
+    return () => { live = false; off(); abort(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `initial` is the first load's, read on mount only
   }, [api]);
 
@@ -324,14 +416,14 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
   useEffect(() => {
     if (!account) return;
     const a = asking.current;
-    const first = adopted.current;
-    if (first?.account === account) {
-      /* The first load's estimate: held already if it landed in time, else its ask is taken as the one out; a failed one is no estimate. */
-      const e = initial?.estimate ?? null;
+    const first = brought.current;
+    if (adopted.current?.account === account && first) {
+      /* What came with the first load or an arrival: held already if it landed in time, else its ask is taken as the one out; a failed one is no estimate. */
+      const e = first.estimate;
       if (e) {
         const hold = e.asOf && e.freshAfter ? Date.parse(e.freshAfter) - Date.parse(e.asOf) : 0;
         a.freshAt = Date.now() + Math.max(0, hold);
-      } else run(initial?.estimateLater ?? Promise.resolve(null));
+      } else run(first.estimateLater ?? Promise.resolve(null));
     } else ask();
     return () => {
       if (a.timer) clearTimeout(a.timer);
@@ -341,7 +433,6 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
       a.held = false;
       a.freshAt = 0;
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `initial` is the first load's, read for its own account only
   }, [account, ask, run]);
 
   const buyCard = useCallback(async (slot: Slot): Promise<Answer<Bought>> => {
@@ -383,12 +474,28 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
 
   const pending = estimate ? estimate.entries.reduce((s, e) => s + e.amount, 0) + (estimate.crowd?.amount ?? 0) : 0;
 
+  const plays = playsNow(session, api.now?.() ?? Date.now());
   const value = useMemo<Player>(() => ({
+    arriving, heard, holdArrival, plays,
     session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen,
     pending, estimate, cards, reactionLanded: ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded,
-  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded]);
+  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded, arriving, heard, holdArrival, plays]);
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
+}
+
+/**
+ * For a tree that is leaving (an exit animation, beside RouterHold): while `held`, a tree that was signed out, or was this same account
+ * before it got the board (agreeing to the code), keeps drawing the player it had, so the arriving account does not redraw it as the page
+ * that replaced it. Any other tree reads the live player, so no account's rows are kept past its session.
+ */
+export function PlayerHold({ held, children }: { readonly held: boolean; readonly children: ReactNode }) {
+  const live = useContext(PlayerContext);
+  const kept = useRef(live);
+  if (!held) kept.current = live;
+  const was = kept.current;
+  const keep = held && was !== null && live !== null && (was.session.account === null || (was.session.account === live.session.account && !was.plays));
+  return <PlayerContext.Provider value={keep ? was : live}>{children}</PlayerContext.Provider>;
 }
 
 export function usePlayer(): Player {

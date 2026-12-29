@@ -2,13 +2,13 @@ import { useLayoutEffect } from 'react';
 import { act, render as renderPlain, screen, waitFor, type RenderOptions } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { AccountListener, Estimate, KayfaApi, MyCharacter, ReachListener, Session, Slot } from './data/api.ts';
+import type { AccountListener, Boot, Estimate, KayfaApi, MyCharacter, ReachListener, Session, Slot } from './data/api.ts';
 import { createFake } from './data/fake.ts';
 import { seededChance, type Chance } from './chance.ts';
 import { KayfaProvider, type Kayfa } from './context.tsx';
 import { testInstance } from './test-world.tsx';
 import { REACH_SPREAD_MS } from './alerts/useAlertFeed.ts';
-import { PlayerProvider, hudKey, usePlayer } from './player.tsx';
+import { PlayerHold, PlayerProvider, hudKey, usePlayer, type Arrival } from './player.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../rules/pronouns.ts';
 
 /* The provider reads its spread from the context's chance: a fresh seeded one for each test, which a test that picks the draw replaces. */
@@ -826,5 +826,145 @@ describe('the HUD hears its own state', () => {
     await act(async () => { outs.filter((o) => o.for === 'acc-b').forEach((o) => o.release()); });
     await ms(1000);
     expect(reads.filter((r) => r === 'acc-b').length).toBe(before + 1);
+  });
+});
+
+describe('a sign-in that arrives (docs/plans/2026-12-29-one-move-in-design.md section 3)', () => {
+  const OUT: Session = { signedIn: false, account: null, bar: null, conductAccepted: true };
+  const IN = (over: Partial<Session> = {}): Session => ({ signedIn: true, account: 'acc-1', bar: null, conductAccepted: true, ...over });
+  const boot = (account: string) => ({ account, characters: [char('a')], wallet: { balance: 5, cap: 600 }, cards: [] }) as unknown as Boot;
+
+  /** An api whose session the test tells, and an `arrive` whose answers the test gives. */
+  function world(initial: Session = OUT) {
+    let tell: (s: Session) => void = () => {};
+    const reads = { myCharacters: vi.fn(async () => [char('a')]), wallet: vi.fn(async () => ({ balance: 240, cap: 600 })), myCards: vi.fn(async () => []) };
+    const estimate = vi.fn(async (): Promise<Estimate> => ({ entries: [], lines: [], crowd: null, asOf: null, freshAfter: null }));
+    const { api } = stubApi({ session: async () => initial, onSession: ((l: (s: Session) => void) => { tell = l; return () => {}; }) as KayfaApi['onSession'], estimate, ...reads });
+    const asked: { session: Session; signal: AbortSignal; released: () => Promise<void>; land: (b?: Boot | null, extra?: Partial<Arrival>) => Promise<void>; commit: ReturnType<typeof vi.fn> }[] = [];
+    const arrive = vi.fn((session: Session, signal: AbortSignal, released: () => Promise<void>) => new Promise<Arrival>((resolve) => {
+      const commit = vi.fn();
+      asked.push({ session, signal, released, commit, land: async (b = boot(session.account!), extra = {}) => { await act(async () => { resolve({ boot: b, estimate: null, commit, ...extra }); }); } });
+    }));
+    return { api, arrive, asked, reads, estimate, tell: (s: Session) => act(async () => { tell(s); }) };
+  }
+
+  let player: ReturnType<typeof usePlayer>;
+  function See() { player = usePlayer(); return <span data-testid="who">{player.session.account ?? 'none'} {player.arriving ? 'arriving' : 'still'} {player.characters.map((c) => c.id).join('')} {player.wallet?.balance ?? '-'}</span>; }
+  const who = () => screen.getByTestId('who').textContent;
+  const draw = (w: ReturnType<typeof world>, initial: Session = OUT) => render(
+    <PlayerProvider api={w.api} initial={{ session: initial, boot: null, estimate: null }} arrive={w.arrive}><See /></PlayerProvider>,
+  );
+
+  test('the session is held until the arrival lands, then taken with its rows in one commit', async () => {
+    const w = world();
+    draw(w);
+    await w.tell(IN());
+    expect(who()).toBe('none arriving  -');
+    expect(w.estimate).not.toHaveBeenCalled();
+    await w.asked[0]!.land();
+    expect(w.asked[0]!.commit).toHaveBeenCalledTimes(1);
+    expect(who()).toBe('acc-1 still a 5');
+    expect(w.reads.myCharacters).not.toHaveBeenCalled();
+    expect(w.reads.wallet).not.toHaveBeenCalled();
+    expect(w.reads.myCards).not.toHaveBeenCalled();
+    expect(w.estimate).not.toHaveBeenCalled();
+  });
+
+  test('a late estimate is taken for the account it was asked for', async () => {
+    const w = world();
+    draw(w);
+    await w.tell(IN());
+    await w.asked[0]!.land(undefined, { estimateLater: Promise.resolve({ entries: [{ character: 'a', reason: 'face.cheered', amount: 30 }], lines: [], crowd: null, asOf: null, freshAfter: null }) });
+    await waitFor(() => expect(player.pending).toBe(30));
+    expect(w.estimate).not.toHaveBeenCalled();
+  });
+
+  test.each([['a sign-out', OUT], ['another account', IN({ account: 'acc-2' })], ['the account barred', IN({ bar: { until: null } })]])('an arrival %s aborts never lands, nor its late estimate', async (_, next) => {
+    const w = world();
+    draw(w);
+    await w.tell(IN());
+    await w.tell(next);
+    expect(w.asked[0]!.signal.aborted).toBe(true);
+    await w.asked[0]!.land(undefined, { estimateLater: Promise.resolve({ entries: [{ character: 'a', reason: 'face.cheered', amount: 30 }], lines: [], crowd: null, asOf: null, freshAfter: null }) });
+    expect(w.asked[0]!.commit).not.toHaveBeenCalled();
+    expect(player.pending).toBe(0);
+    /* The session heard is the one held, taken at once unless it gets the board too. */
+    if (next.account !== 'acc-2') expect(player.session).toEqual(next);
+    else expect(player.session.signedIn).toBe(false);
+  });
+
+  test('the same account heard again keeps the arrival, and its newer session is the one taken', async () => {
+    const w = world();
+    draw(w);
+    await w.tell(IN());
+    await w.tell(IN({ bar: { until: '2000-01-01T00:00:00Z' } }));
+    expect(w.arrive).toHaveBeenCalledTimes(1);
+    await w.asked[0]!.land();
+    expect(player.session.bar).toEqual({ until: '2000-01-01T00:00:00Z' });
+  });
+
+  test('a session that does not play is taken at once, and no arrival starts', async () => {
+    const w = world();
+    draw(w);
+    await w.tell(IN({ conductAccepted: false }));
+    expect(w.arrive).not.toHaveBeenCalled();
+    expect(player.session.account).toBe('acc-1');
+  });
+
+  test('agreeing to the code keeps the rows loaded and asks no estimate again', async () => {
+    const unagreed = IN({ conductAccepted: false });
+    const w = world(unagreed);
+    draw(w, unagreed);
+    await waitFor(() => expect(player.characters).toHaveLength(1));
+    const reads = w.reads.myCharacters.mock.calls.length;
+    const asks = w.estimate.mock.calls.length;
+    await w.tell(IN());
+    expect(player.session.conductAccepted).toBe(false);
+    await w.asked[0]!.land(boot('acc-1'));
+    expect(player.session.conductAccepted).toBe(true);
+    expect(player.wallet?.balance).toBe(240);
+    expect(w.reads.myCharacters).toHaveBeenCalledTimes(reads);
+    expect(w.estimate).toHaveBeenCalledTimes(asks);
+  });
+
+  test('a hold keeps the reads going and the release lets the commit go', async () => {
+    const w = world();
+    draw(w);
+    const release = player.holdArrival();
+    const other = player.holdArrival();
+    await w.tell(IN());
+    let free = false;
+    void w.asked[0]!.released().then(() => { free = true; });
+    release();
+    release();
+    await act(async () => {});
+    expect(free).toBe(false);
+    other();
+    await act(async () => {});
+    expect(free).toBe(true);
+  });
+
+  test('unmount aborts the arrival', async () => {
+    const w = world();
+    const { unmount } = draw(w);
+    await w.tell(IN());
+    unmount();
+    expect(w.asked[0]!.signal.aborted).toBe(true);
+  });
+
+  test('a leaving tree held keeps a signed-out player, or an unagreed one of the same account, and reads live otherwise', async () => {
+    const seen = () => screen.getByTestId('held').textContent;
+    function Inner() { const p = usePlayer(); return <span data-testid="held">{p.session.account ?? 'none'} {String(p.session.conductAccepted)}</span>; }
+    const cases: [Session, Session, string][] = [[OUT, IN(), 'none true'], [IN({ conductAccepted: false }), IN(), 'acc-1 false'], [IN(), OUT, 'none true'], [IN(), IN({ account: 'acc-2' }), 'acc-2 true']];
+    for (const [before, after, want] of cases) {
+      let tell: (s: Session) => void = () => {};
+      const { api } = stubApi({ session: async () => before, onSession: ((l: (s: Session) => void) => { tell = l; return () => {}; }) as KayfaApi['onSession'] });
+      const tree = (held: boolean) => <PlayerProvider api={api} initial={{ session: before, boot: null, estimate: null }}><PlayerHold held={held}><Inner /></PlayerHold></PlayerProvider>;
+      const r = render(tree(false));
+      r.rerender(tree(true));
+      await act(async () => { tell(after); });
+      expect(seen()).toBe(want);
+      r.unmount();
+    }
   });
 });

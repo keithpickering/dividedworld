@@ -21,6 +21,10 @@
  * A move is told in one place only, so a press that also prefetched, a navigate that joined a prefetch and a reload that falls back to
  * `navigate` on a page that failed are each told once; `retry`, a landing, `stop`, a prefetch and an account change tell nothing.
  *
+ * A sign-in's arrival (player.tsx) reads the page it goes to behind the screen and shows it with the account, in one commit: `prepare` runs a
+ * route's loader with nothing drawn, waited on or cached, `target` says which address it should read, and `landAs` sets the account and shows
+ * what was prepared (docs/plans/2026-12-29-one-move-in-design.md, section 3).
+ *
  * A move whose screen's code file a release has taken away (release.ts) loads its address as a whole page. Only a move does: the address a
  * page opens on, a read ahead and a silent re-read never reload it, so a fresh page that fails too shows the error screen and cannot loop.
  */
@@ -121,6 +125,26 @@ interface Router {
   /** Adds a listener of moves the board starts (its latest function is read from `ref.current`) and returns its removal. */
   readonly listen: (ref: { readonly current: OnStart }) => () => void;
   readonly moves: { readonly back: () => void; readonly forward: () => void; readonly reload: () => void };
+  /**
+   * Reads `to`'s page with nothing drawn, waited on or cached; `routes` is a table to take the loader from, and `account` the account it is
+   * read for (the document shown is the answer where the router's account is that one already). It never rejects.
+   */
+  readonly prepare: (to: string, signal: AbortSignal, routes?: readonly RouteLike[], account?: string) => Promise<Prepared>;
+  /** The address the player is going to: that of their own move that is out, else the address shown. */
+  readonly target: () => string;
+  /** The router's account changes to `account` and the prepared page is shown, in one commit. */
+  readonly landAs: (account: string, prepared: Prepared) => void;
+}
+
+/** A page read behind the screen: what its route's load came to, for `landAs` to show. */
+export interface Prepared {
+  readonly to: string;
+  readonly route: RouteLike | null;
+  readonly key: string | null;
+  readonly doc: unknown;
+  readonly failure: Failure | null;
+  /** A release took the screen's code file away: landing loads the address as a whole page. */
+  readonly released?: true;
 }
 
 /**
@@ -219,6 +243,16 @@ function invoke(route: RouteLike, url: URL, params: Params, signal: AbortSignal)
   } catch (e) {
     return Promise.reject(e);
   }
+}
+
+/**
+ * What a load that rejected comes to: a failure, or, where `reload` is allowed and a release has taken the screen's code file away, a load of
+ * the whole page. Words the device would not keep are on this page alone: it keeps them, and shows the error screen.
+ */
+function failedLoad(w: Window, error: unknown, signal: AbortSignal, reload: boolean): Promise<Outcome> {
+  const failed: Outcome = { kind: 'failure', failure: failureKind(error) };
+  if (!reload || !codeFileFailed(error)) return Promise.resolve(failed);
+  return releasedSince(w, signal).then((released) => (released && !draftsOnlyHere() && !pressesOnlyHere() ? { kind: 'released' } : failed));
 }
 
 /** The router over the window's own history. */
@@ -401,10 +435,7 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
       controller.signal.addEventListener('abort', () => resolve({ kind: 'aborted' }));
       timer = setTimeout(() => { resolve({ kind: 'failure', failure: 'silent' }); controller.abort(); }, LOAD_LIMIT_MS);
       promise.then((doc) => resolve(doc === null ? { kind: 'failure', failure: 'find' } : { kind: 'doc', doc }), (error: unknown) => {
-        const failed: Outcome = { kind: 'failure', failure: failureKind(error) };
-        if (req.initial || req.silent || !codeFileFailed(error)) { resolve(failed); return; }
-        /* Words the device would not keep are on this page alone: it keeps them, and shows the error screen. */
-        void releasedSince(w, controller.signal).then((released) => resolve(released && !draftsOnlyHere() && !pressesOnlyHere() ? { kind: 'released' } : failed));
+        void failedLoad(w, error, controller.signal, !req.initial && !req.silent).then(resolve);
       });
     });
     void outcome.then((o) => {
@@ -741,6 +772,60 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
     initialStarted.current = false;
   }, [cancelPending, dropPrefetches]);
 
+  const prepare = useCallback((to: string, signal: AbortSignal, routes?: readonly RouteLike[], account?: string): Promise<Prepared> => {
+    let url = new URL(to, w.location.href);
+    if (url.origin !== w.location.origin) url = new URL('/', w.location.href);
+    const found = routeFor(url.pathname);
+    const key = found ? keyOf(found.route, found.params, url.searchParams, url.pathname) : null;
+    const page = { to: url.pathname + url.search + url.hash, route: found?.route ?? null, key };
+    const of = (doc: unknown, failure: Failure | null): Prepared => ({ ...page, doc, failure });
+    const sh = shownRef.current;
+    if (account !== undefined && accountRef.current === account && found && sh.ready && !sh.failure && sameRoute(sh.route, found.route) && sh.key === key) return Promise.resolve(of(sh.doc, null));
+    /* The loader may come from another table; the route the page is shown under stays the attached one, whose identity the router compares. */
+    const loader = found ? routes?.find((r) => r.path === found.route.path) ?? found.route : null;
+    if (!found || !loader?.load) return Promise.resolve(of(undefined, null));
+    return new Promise<Prepared>((resolve) => {
+      if (signal.aborted) { resolve(of(undefined, 'silent')); return; }
+      signal.addEventListener('abort', () => resolve(of(undefined, 'silent')));
+      invoke(loader, url, found.params, signal).then((doc) => resolve(doc === null ? of(undefined, 'find') : of(doc, null)), (error: unknown) => {
+        void failedLoad(w, error, signal, true).then((o) => resolve(o.kind === 'released' ? { ...of(undefined, 'broken'), released: true } : of(undefined, o.kind === 'failure' ? o.failure : 'broken')));
+      });
+    });
+  }, [w, routeFor]);
+
+  const target = useCallback((): string => {
+    const p = pendingRef.current;
+    if (p && !p.silent && !p.initial) return p.to;
+    const l = shownRef.current.location;
+    return addressOf(l) + (l.hash ? `#${l.hash}` : '');
+  }, []);
+
+  /*
+   * The account changes and the prepared page is shown in one commit. It empties what setAccount empties. Where the player's own move is out,
+   * the landing is that move's and takes its entry the way that load would have; else it replaces the entry shown, and a page at the same
+   * address keeps its state and is no move. The useRouterAccount that follows with this account then finds nothing to do.
+   */
+  const landAs = useCallback((account: string, prepared: Prepared) => {
+    const p = pendingRef.current;
+    const move = p && !p.silent && !p.initial ? p : null;
+    accountRef.current = account;
+    cancelPending(false);
+    dropPrefetches();
+    cache.current.clear();
+    shownRef.current = { ...shownRef.current, key: null };
+    const was = shownRef.current.location;
+    const changed = prepared.to !== addressOf(was) + (was.hash ? `#${was.hash}` : '');
+    const req: Request = move ? { ...move.req, full: prepared.to } : { full: prepared.to, replace: true, popped: false, kb: null, state: changed ? undefined : was.state };
+    if (prepared.released) { reopen(req); return; }
+    const entry = enter(req);
+    leave();
+    const location = read(w, req.popped);
+    const failed = prepared.failure !== null;
+    if (!failed) remember(entry, prepared.doc);
+    commit({ location, doc: failed ? undefined : prepared.doc, ready: true, failure: prepared.failure, route: prepared.route, key: failed ? null : prepared.key }, entry, changed);
+    if (changed || move) report(failed ? 'failed' : 'landed');
+  }, [w, cancelPending, dropPrefetches, reopen, enter, leave, remember, commit, report]);
+
   const track = useCallback(<T,>(promise: Promise<T>): Promise<T> => {
     setTracking((n) => n + 1);
     const settle = (kind: 'landed' | 'failed') => () => { setTracking((n) => n - 1); report(kind); };
@@ -755,7 +840,7 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
   }, [beginInitial]);
 
   const navigation = useMemo(() => ({ pending, tracking, outcome, track }), [pending, tracking, outcome, track]);
-  const value = useMemo(() => ({ location: shown.location, shown, navigate, retry, stop, prefetch, navigation, attach, setAccount, setGuard, listen, moves }), [shown, navigate, retry, stop, prefetch, navigation, attach, setAccount, setGuard, listen, moves]);
+  const value = useMemo(() => ({ location: shown.location, shown, navigate, retry, stop, prefetch, navigation, attach, setAccount, setGuard, listen, moves, prepare, target, landAs }), [shown, navigate, retry, stop, prefetch, navigation, attach, setAccount, setGuard, listen, moves, prepare, target, landAs]);
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>;
 }
 
@@ -783,6 +868,11 @@ export function useLocation(): Location {
 
 export function useNavigate(): Router['navigate'] {
   return useRouter().navigate;
+}
+
+/** What a sign-in's arrival asks of the router (see the header). */
+export function useArrivalRouter(): Pick<Router, 'prepare' | 'target' | 'landAs'> {
+  return useRouter();
 }
 
 /** A link that moves within the app without a reload; a modified click opens as the browser would. */

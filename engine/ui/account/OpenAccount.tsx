@@ -12,6 +12,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { useLocation, useNavigate } from '../router.tsx';
 import { useSession, useWhy } from './session.ts';
 import './account.css';
+import { useLanding } from './landing.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { Accept } from '../conduct/Accept.tsx';
 import { Barred, barHolds } from './Barred.tsx';
@@ -24,16 +25,20 @@ export function OpenAccount() {
   const [invite, setInvite] = useState('');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  /* Opening the account keeps this form until the board is ready; the ways out stay usable. */
+  const landing = useLanding();
   const closed = settings.registrationMode === 'closed';
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || landing.busy) return;
     setBusy(true);
     setRefusal(null);
+    const landed = landing.press();
     try {
       const r = await api.openAccount(invite.trim() === '' ? null : invite.trim());
       if (!r.ok) setRefusal(`${r.error}${closed ? '' : '; open the account with another invite'}`);
+      else if (r.value.opened) landed();
       /* Opened: the session listener moves every screen on; there is nothing more to do here. */
     } catch {
       setRefusal(LOST_ANSWER);
@@ -69,7 +74,7 @@ export function OpenAccount() {
             <span className="kb-acct-row-label">Invite</span>
             <input className="kb-acct-input" value={invite} onChange={(e) => setInvite(e.target.value)} autoComplete="off" spellCheck={false} />
           </label>
-          <ButtonRow><GlassButton type="submit" kind="primary" busy={busy}>Open the account</GlassButton></ButtonRow>
+          <ButtonRow><GlassButton type="submit" kind="primary" busy={busy || landing.busy}>Open the account</GlassButton></ButtonRow>
         </>
       )}
       {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}

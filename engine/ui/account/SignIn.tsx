@@ -21,6 +21,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { ReachAPerson } from '../contact/Contact.tsx';
 import { addressOf, Link, useLocation, useNavigate } from '../router.tsx';
+import { useLanding } from './landing.ts';
 import { LinkPanel } from './LinkPanel.tsx';
 import { useLinkHand } from './LinkHand.tsx';
 import { tokenHashOf } from './link.ts';
@@ -71,6 +72,8 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'sending' | 'checking' | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
+  /* A code that signed in keeps the form as it was until the board is ready. */
+  const landing = useLanding();
   const [sent, setSent] = useState<Sent | null>(null);
   const [asked, setAsked] = useState(0);
   /* Set when Auth refused the sign-in because the login is barred: shown plainly, the bar's own screen, while signed out. */
@@ -135,9 +138,10 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
 
   const verify = async (e: FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || landing.busy) return;
     setBusy('checking');
     setRefusal(null);
+    const landed = landing.press();
     try {
       const r = await api.verifyCode(email.trim(), code);
       if (!r.ok) {
@@ -150,6 +154,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
       if (r.value.barred) { setBarred(r.value.barred); return; }
       /* An open account moves this screen on through the session; one that is not open shows the way on, with its reason. */
       if (!r.value.account) setWhy(r.value.why ?? null);
+      else landed();
       setHeld(false);
     } catch {
       setRefusal({ text: LOST_ANSWER, field: null });
@@ -249,7 +254,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
             </label>
             {alert}
             <ButtonRow>
-              <GlassButton type="submit" kind="primary" busy={busy !== null}>Sign in</GlassButton>
+              <GlassButton type="submit" kind="primary" busy={busy !== null || landing.busy}>Sign in</GlassButton>
               <GlassButton busy={busy !== null} onClick={() => void ask(undefined, true)}>Send a new code</GlassButton>
               <GlassButton onClick={() => { setStep('email'); setRefusal(null); }}>Use another address</GlassButton>
               {stay}
