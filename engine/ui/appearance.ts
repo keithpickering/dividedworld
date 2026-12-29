@@ -318,15 +318,12 @@ function wear(doc: Document, page: ThemePage, href: string, look: Worn): void {
   const shown = page.shown;
   const staged = page.staged && isAt(page.staged, href) ? page.staged : null;
   if (!shown) {
-    /* The page's first theme: the sheet applies as it lands. */
-    const sheet = staged && staged.state !== 'failed' ? staged : null;
-    if (sheet) page.staged = null;
-    else dropStaged(page);
-    const next = sheet ?? sheetFor(doc, page, newLink(doc, href));
-    next.link.removeAttribute('media');
-    next.link.id = 'kb-theme';
-    if (!sheet) doc.head.append(next.link);
-    page.shown = next;
+    /* The page's first theme: the sheet applies as it lands, and there is nothing a stage could have waited behind. */
+    dropStaged(page);
+    const link = newLink(doc, href);
+    link.id = 'kb-theme';
+    doc.head.append(link);
+    page.shown = sheetFor(doc, page, link);
     writeAtOnce(doc, page, look);
     return;
   }

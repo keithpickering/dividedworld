@@ -4,9 +4,10 @@
  */
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { Boot, Session } from '../../engine/ui/data/api.ts';
+import { ReadFailure, type Boot, type Session } from '../../engine/ui/data/api.ts';
 import { createFake } from '../../engine/ui/data/fake.ts';
 import { forgetBoard } from '../../engine/ui/glass/back.ts';
+import { LOAD_LIMIT_MS } from '../../engine/ui/router.tsx';
 import { instance } from '../../instances/divided-world/index.ts';
 import { App, lookFor, THEME_WAIT_MS } from './App.tsx';
 import { fallbackSettings } from './data/settings.ts';
@@ -119,6 +120,39 @@ describe('what the page asks for, and when', () => {
     act(() => { window.history.pushState(null, '', '/t/anything?theme=midnight'); window.dispatchEvent(new PopStateEvent('popstate')); });
     await waitFor(() => expect(root.getAttribute('data-kb-theme')).toBe('midnight'));
     expect(root.hasAttribute('data-kb-contrast')).toBe(false);
+  });
+});
+
+describe('an answer that comes too late', () => {
+  test('preferences read for an account that has signed out put nothing on the page', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    const demo = seedDemo(fake);
+    await fake.setPreferences({ theme: 'hot-rod' });
+    const prefs = await fake.preferences();
+    await fake.signOut();
+    render(<App api={fake} />);
+    await waitFor(() => expect(hud()).not.toBeNull());
+    let answer!: () => void;
+    const held = new Promise<void>((r) => { answer = r; });
+    vi.spyOn(fake, 'boot').mockReturnValue(new Promise(() => {}));
+    const read = vi.spyOn(fake, 'preferences').mockImplementation(async () => { await held; return prefs; });
+    act(() => { fake.signInAs(demo.me); });
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await act(async () => { await fake.signOut(); });
+    await act(async () => { answer(); });
+    for (let i = 0; i < 20; i++) await turns();
+    expect(root.getAttribute('data-kb-theme')).toBe('house');
+  });
+
+  test('a load that failed keeps the reason it failed for, past the load limit', async () => {
+    fakeClock();
+    const fake = createFake({ instance, settings: fallbackSettings });
+    seedDemo(fake);
+    vi.spyOn(fake, 'boot').mockRejectedValue(new ReadFailure('server'));
+    render(<App api={fake} />);
+    await until(() => screen.queryByText(/answered, but with an error/u) !== null);
+    await advance(LOAD_LIMIT_MS);
+    expect(screen.getByText(/answered, but with an error/u)).toBeInTheDocument();
   });
 });
 

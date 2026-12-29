@@ -641,6 +641,15 @@ describe('a change of theme waits for its sheet', () => {
     expect(linkTo('/steel.css').getAttribute('media')).toBe('not all');
   });
 
+  test('a stage made before any theme is on goes when the first one is put on', async () => {
+    const staged = stageTheme(document, { theme: 'midnight', motion: 'system' }, styled);
+    expect(hrefs()).toEqual(['/midnight.css']);
+    apply('midnight');
+    expect(links()).toEqual([shown()]);
+    expect(shown().hasAttribute('media')).toBe(false);
+    expect(await settled(staged)).toBe(true);
+  });
+
   test('a first theme changed in place before it is in takes a stage still loading off the page', async () => {
     apply('house');
     const staged = stageTheme(document, { theme: 'midnight', motion: 'system' }, styled);
