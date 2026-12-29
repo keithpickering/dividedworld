@@ -265,7 +265,7 @@ begin
   revoke select on placements_public, my_letters, my_pound from authenticated;
 end $$;
 
--- ---- The log pages back, newest first, 200 a page ----
+-- ---- The log pages back, newest first, 200 lines a page: a letter and a stay for each of 201 hours, so 100 hours to a page ----
 do $$
 declare n uuid := pg_temp.id('n'); w uuid := pg_temp.id('w'); m uuid; i integer; act_ uuid; stay_ uuid; file_ uuid; j jsonb; cut timestamptz := now() - interval '100 days';
 begin
@@ -281,9 +281,9 @@ begin
   end loop;
   perform pg_temp.as_(n);
   j := log_page(null) -> 'sources';
-  perform pg_temp.expect(jsonb_array_length(j -> 'letters') = 200 and jsonb_array_length(j -> 'pound') = 200, 'the cap');
-  perform pg_temp.expect(j -> 'letters' -> 0 ->> 'body' = 'log 1' and j -> 'letters' -> 199 ->> 'body' = 'log 200', 'letters newest first');
-  perform pg_temp.expect((j -> 'pound' -> 0 ->> 'at')::timestamptz = cut - interval '1 hour' and (j -> 'pound' -> 199 ->> 'at')::timestamptz = cut - interval '200 hours', 'pound newest first');
+  perform pg_temp.expect(jsonb_array_length(j -> 'letters') = 100 and jsonb_array_length(j -> 'pound') = 100, 'the cap: ' || jsonb_array_length(j -> 'letters') || ' letters, ' || jsonb_array_length(j -> 'pound') || ' pound rows');
+  perform pg_temp.expect(j -> 'letters' -> 0 ->> 'body' = 'log 1' and j -> 'letters' -> 99 ->> 'body' = 'log 100', 'letters newest first');
+  perform pg_temp.expect((j -> 'pound' -> 0 ->> 'at')::timestamptz = cut - interval '1 hour' and (j -> 'pound' -> 99 ->> 'at')::timestamptz = cut - interval '100 hours', 'pound newest first');
   j := log_page(cut - interval '200 hours') -> 'sources';
   perform pg_temp.expect(jsonb_array_length(j -> 'letters') = 2 and j -> 'letters' -> 1 ->> 'body' = 'log 201' and jsonb_array_length(j -> 'pound') = 2, 'paging back: ' || (j -> 'letters')::text);
 end $$;

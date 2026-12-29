@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
+import { CUT_OFF_ATTR } from '../../../../engine/ui/glass/cutoff.ts';
 import sprite from './gabe-beach@3x.png?pixel-art';
 import { guideAsides, preloadGuide } from './asides.tsx';
 import { Polaroid } from './Polaroid.tsx';
@@ -73,5 +74,43 @@ describe('the Polaroid', () => {
 
   test('on a phone the frame holds space above the pin, from a token', () => {
     expect(rule(":root[data-kb-layout='phone'] .dw-polaroid-frame")).toMatch(/padding-top:\s*var\(--kb-glass-space-m\)/u);
+  });
+
+  /* The entrance: the sheet is held up, the pin goes in, and the sheet swings from it to rest. */
+  test('the sheet and its shadow hang from the pin as one piece, and the pin is not part of it', () => {
+    const { container } = render(<Polaroid art={sprite} />);
+    const hang = container.querySelector('.dw-polaroid-hang');
+    expect(hang, 'a hanging piece').not.toBeNull();
+    expect(hang!.querySelector('.dw-polaroid-paper')).not.toBeNull();
+    expect(hang!.querySelector('.dw-polaroid-lift')).not.toBeNull();
+    expect(container.querySelector('.dw-polaroid-pin')!.closest('.dw-polaroid-hang')).toBeNull();
+  });
+
+  test('it swings about the pin\'s center', () => {
+    const cqw = (selector: string, property: string) => Number(new RegExp(`(?:^|;)\\s*${property}:\\s*(-?[\\d.]+)cqw`, 'u').exec(rule(selector))?.[1]);
+    const center = cqw('.dw-polaroid-pin', 'top') + cqw('.dw-polaroid-pin', 'height') / 2;
+    const origin = /transform-origin:\s*50% ([\d.]+)cqw/u.exec(rule('.dw-polaroid-hang'))?.[1];
+    expect(Number(origin)).toBeCloseTo(center, 2);
+  });
+
+  test('the sheet and the pin run on one clock, hidden until it starts, and leave nothing on at rest', () => {
+    const clock = (selector: string) => /animation:\s*[\w-]+ (.+?);/u.exec(rule(selector))?.[1];
+    expect(clock('.dw-polaroid-hang')).toMatch(/\bbackwards$/u);
+    expect(clock('.dw-polaroid-pin')).toBe(clock('.dw-polaroid-hang'));
+    /* No last frame is written, so each ends on what its rule above draws. */
+    expect(css.match(/@keyframes dw-polaroid-[\w-]+/gu)).toHaveLength(2);
+    expect(css).not.toMatch(/(?:^|[\s,])(?:100%|to)\s*\{/u);
+  });
+
+  test('it waits, unseen, while the pane it is on is still arriving (the engine\'s cut-off mark)', () => {
+    expect(rule(`[${CUT_OFF_ATTR}] :is(.dw-polaroid-hang, .dw-polaroid-pin)`)).toMatch(/animation-play-state:\s*paused/u);
+  });
+
+  test('it does not play with motion off, by the player\'s setting or by the device\'s', () => {
+    const both = (root: string) => `${root} :is(.dw-polaroid-hang, .dw-polaroid-pin)`;
+    expect(rule(both(":root[data-kb-motion='reduce']"))).toMatch(/animation:\s*none/u);
+    const device = /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?\})\s*\}/u.exec(css)?.[1] ?? '';
+    expect(device).toContain(both(":root:not([data-kb-motion='full'])"));
+    expect(device).toMatch(/animation:\s*none/u);
   });
 });

@@ -19,10 +19,107 @@
 
 .dw-polaroid {
   --dw-polaroid-border: 4.1131cqw;
+  --dw-polaroid-pace: 1;
   container-type: inline-size;
   position: relative;
   width: 100%;
   aspect-ratio: 389 / 435;
+}
+
+/*
+ * The entrance: the Polaroid is pinned up as the last of the page's parts arrive around it. The sheet comes down to the page a little crooked and is held
+ * there; the pin goes in; the sheet, let go, swings from the pin and settles. The two run on one clock, so a share of one is the same moment
+ * in the other: the pin strikes at 32%. `--dw-polaroid-pace` is each feel's pace (engine/ui/glass/motion-tokens.ts). Neither names a last
+ * frame, so each ends on its rest and leaves nothing on. It is the object's own drawing, so it is here and not among the glass's named moves.
+ */
+.dw-polaroid-hang {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 2.3137cqw;
+  animation: dw-polaroid-hang calc(1200ms * var(--dw-polaroid-pace)) linear backwards;
+}
+:root[data-kb-motion-feel='snappy'] .dw-polaroid {
+  --dw-polaroid-pace: 0.5;
+}
+/*
+ * The pane it is on arrives when the page's entrance reaches it, later on one window than on another and at once on a return, and until then would
+ * hide the whole of this. The engine marks what a move cuts off for as long as the move waits and runs (engine/ui/glass/cutoff.ts), so the
+ * sheet and the pin wait on their first frame, unseen, until the mark is gone.
+ */
+[data-kb-cut-off] :is(.dw-polaroid-hang, .dw-polaroid-pin) {
+  animation-play-state: paused;
+}
+@keyframes dw-polaroid-hang {
+  0% {
+    opacity: 0;
+    translate: 3cqw -7cqw;
+    rotate: -13deg;
+    scale: 1.1;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  12% {
+    opacity: 1;
+  }
+  24% {
+    translate: 0 0;
+    rotate: -8deg;
+    scale: 1;
+  }
+  /* The pin strikes: the sheet is driven into the page, and let go. */
+  32% {
+    rotate: -8deg;
+    scale: 1;
+  }
+  35% {
+    rotate: -8deg;
+    scale: 0.975;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  52% {
+    rotate: 4.5deg;
+    scale: 1;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  68% {
+    rotate: -2.4deg;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  84% {
+    rotate: 1deg;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+}
+@keyframes dw-polaroid-pin {
+  0%,
+  20% {
+    opacity: 0;
+    translate: -5cqw -12cqw;
+    scale: 2.2;
+    animation-timing-function: cubic-bezier(0.7, 0, 0.9, 0.6);
+  }
+  26% {
+    opacity: 1;
+  }
+  32% {
+    opacity: 1;
+    translate: 0 0;
+    scale: 0.82;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  44% {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+/* Motion off, by the player's setting or by the device's: it is on the page, pinned, from the first. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion='full']) :is(.dw-polaroid-hang, .dw-polaroid-pin) {
+    animation: none;
+  }
+}
+:root[data-kb-motion='reduce'] :is(.dw-polaroid-hang, .dw-polaroid-pin) {
+  animation: none;
 }
 
 /* The corner's cast shadow: it turns with the paper, and only the bottom right casts it. */
@@ -161,6 +258,7 @@
   background: radial-gradient(circle at 36% 32%, #ffd9d3 0, #ff6a55 14%, #d8291b 46%, #8e1208 78%, #5a0803 100%);
   box-shadow: inset -0.5142cqw -0.7712cqw 1.0283cqw rgba(0, 0, 0, 0.35), inset 0.2571cqw 0.2571cqw 0.5142cqw rgba(255, 255, 255, 0.35);
   filter: drop-shadow(1.0283cqw 1.5424cqw 0.7712cqw rgba(0, 0, 0, 0.45));
+  animation: dw-polaroid-pin calc(1200ms * var(--dw-polaroid-pace)) linear backwards;
 }
 .dw-polaroid-pin::before {
   content: '';

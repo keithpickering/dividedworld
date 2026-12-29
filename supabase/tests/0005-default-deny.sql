@@ -28,7 +28,7 @@ declare
                            'my_characters', 'my_wallet', 'my_ledger', 'my_ledger_shares', 'my_crowd_paid', 'my_scored_as', 'my_wallet_events', 'my_card_ledger', 'my_posts_played_on', 'my_effects_saved', 'my_posts_written_on', 'my_draws', 'my_walls_drawn_on', 'screen_settings', 'thread_list',
                            -- A board's threads with their newest Act's place (0770): the columns of thread_list that boot and index_page read, with its stand-in and its threads left out.
                            'thread_last', 'character_post_counts', 'season_size', 'board_counts', 'current_standings', 'current_season',
-                           'staff_now', 'staff_office_now', 'staff_profile_now', 'boards_now', 'moves_log', 'bars_now', 'face_down', 'gift_box', 'my_face_down', 'my_caught', 'my_cards_ended', 'my_gives', 'my_veiled_posts', 'play_reach', 'play_moments', 'play_moment_layers', 'spin_moments', 'spin_moment_layers',
+                           'staff_now', 'staff_office_now', 'staff_profile_now', 'boards_now', 'moves_log', 'bars_now', 'face_down', 'gift_box', 'my_face_down', 'my_caught', 'my_cards_ended', 'my_veiled_posts', 'play_reach', 'play_moments', 'play_moment_layers', 'spin_moments', 'spin_moment_layers',
                            -- A rewind's picture and the states copied at edits (0510): ids, saved states and times a signed-in player already reads, written by triggers alone.
                            'edit_states', 'rewind_pictures', 'rewind_layers',
                            -- The replies a play in force draws under their parents (0348): every column is a public fact of public Acts, written by play_card alone.
@@ -36,8 +36,6 @@ declare
                            'alerts', 'thread_follows', 'my_followed_threads', 'thread_open',
                            -- The log's lines for the Mod Bots (0111): each the caller's own characters' rows.
                            'my_infractions', 'my_bans', 'my_duels', 'my_falls_taken', 'my_reports', 'my_appeals', 'my_reports_left', 'my_group_moves',
-                           -- The log of the cosmetics (0213): the caller's own characters' rows, drawn by a function no API role may call.
-                           'my_cosmetic_log',
                            -- The search index (0117): one row per post or spin, readable as the Acts are; the table is no client's to write.
                            'post_search',
                            -- The admins' re-review list (0340): the versions brought back by an author's edit, read by admins alone (the view is empty for anyone else).
@@ -103,9 +101,7 @@ declare
                            'alerts_page(timestampwithtimezone)',
                            -- The Updates screen and the admin queue (0121).
                            'updates_page(uuid,timestampwithtimezone,integer)', 'queue_page()',
-                           -- The player's own log (0123): a page of each of its sources and what the lines name.
-                           'log_page(timestampwithtimezone)',
-                           -- The same log by pages (0690, granted 0695), the names of its lines (a definer for auth.uid() alone) and the walk of the pointers its lines follow.
+                           -- The player's own log by pages (0690, granted 0695; the one log_page since 0805), the names of its lines (a definer for auth.uid() alone) and the walk of the pointers its lines follow.
                            'log_page(timestampwithtimezone,integer)', 'log_keys(timestampwithtimezone,integer)', 'log_reached(uuid[])',
                            -- The refusal a SQL-standard screen function raises through (0094).
                            'screen_refusal(text)',
@@ -178,7 +174,7 @@ declare
                            'bbcode_plain_trim(text)', 'bbcode_plain_quote_head(text)', 'bbcode_plain_pct(text)', 'bbcode_plain_query_v(text)', 'bbcode_plain_ipv4_number(text)', 'bbcode_plain_punycode_ok(text)', 'bbcode_plain_host_ok(text)', 'bbcode_plain_video_ok(text)',
                            -- 0142: the phrase matcher a face-down Move's spring asks of a post's plain words, and the case fold it reads them through; each reads nothing but its arguments.
                            'phrase_in(text,text)', 'phrase_fold(text)', 'phrase_norm(text)', 'bbcode_walk(text,uuid,uuid[],boolean,boolean)', 'quote_norm(text)', 'quote_run_cap(text)', 'bbcode_plain_quote_act(text)', 'phrase_word_class()',
-                           -- The cosmetics log's rows (0213): my_cosmetic_log runs it as the caller, and it reads only the caller's own characters' rows by auth.uid().
+                           -- The cosmetics log's rows (0213): log_page runs it as the caller, and it reads only the caller's own characters' rows by auth.uid().
                            'cosmetic_log_rows(timestampwithtimezone,integer)',
                            'search_lang()', 'search_words(text,text)', 'search_words(text,text,regconfig,uuid[])',
                            -- The search reads (0117): three screens' reads, security invoker and stable, and the functions they call. The two definers say only a public fact of their arguments: the Updates thread's id,

@@ -139,7 +139,7 @@ export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[],
   const current = held.doc === doc ? held : heldOf(doc, mine, nextSettlement);
   if (current !== held) setHeld(current);
 
-  /* What the boxes hold: the document's (`log_page`, the first page's) and each older page's own (`Log.gives`, `my_gives`). */
+  /* What the boxes hold: the document's (`log_page`, the first page's) and each older page's own (`Log.gives`). */
   const data = useMemo<LogData>(() => {
     const own = logDataOf(doc, mine, nextSettlement, current.estimate, lastSettled);
     const gives = current.log.gives === undefined ? own.gives : new Map([...(own.gives ?? []), ...current.log.gives.map((g) => [g.box, g] as const)]);
