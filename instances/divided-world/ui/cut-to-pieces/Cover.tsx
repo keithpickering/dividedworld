@@ -147,7 +147,8 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   /* Under another card's cover none is made; one already made is kept, so the pieces are not blank as that cover goes. */
   const pictured = useRef(false);
   const drawing = near && (!covered || pictured.current);
-  const picture = usePicture({ row, board, how, near: drawing, gen, busy: dragging });
+  const cutting = useRef(false);
+  const picture = usePicture({ row, board, how, near: drawing, gen, busy: dragging, cuts: cutting });
   pictured.current = picture.made || (pictured.current && near);
   const stage = useCut({
     board, cuts, covered, asked, ready: how !== null && picture.made, made: picture.made || !near, /* scrolled far in the glimpse, it goes on without the copies */
@@ -160,8 +161,9 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
       setGen((g) => g + 1);
     },
   });
+  cutting.current = stage !== 'whole' && stage !== 'heap';
   /* A change waits for the drag, for the picture being made and for the cut, which is drawn from it. */
-  useChanges(row, () => dragging.current || picture.making.current || (stage !== 'whole' && stage !== 'heap'), picture.madeAt, () => setGen((g) => g + 1));
+  useChanges(row, () => dragging.current || picture.making.current || cutting.current, picture.madeAt, picture.tookAt, () => setGen((g) => g + 1));
   useEffect(() => {
     if (stage === 'heap' && asked && (words || document.activeElement === board.current)) greet();
     if (stage === 'slice') play1('blade');
@@ -234,8 +236,8 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   useEffect(() => { if (kept) setCount(told, { placed: inPlace, of: count }); }, [told, kept !== null, inPlace, count]);
   useEffect(() => () => setCount(told, null), [told]);
 
-  /* Busy (CoverProps.settling) while the copies go in and while it is cut; a cover that waits to be seen is not. */
-  const busy = how !== null && !ending && ((drawing && !picture.made) || (stage !== 'whole' && stage !== 'heap'));
+  /* Busy (CoverProps.settling) while the copies go in and while it is cut; a cover that waits to be seen, or for the effects under it, is not. */
+  const busy = how !== null && !ending && ((drawing && picture.begun && !picture.made) || (stage !== 'whole' && stage !== 'heap'));
   useLayoutEffect(() => { settling(busy); }, [busy, settling]);
   useLayoutEffect(() => () => settling(false), [settling]);
 

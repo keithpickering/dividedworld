@@ -58,7 +58,9 @@ describe('the picture', () => {
   test('is made six copies a frame, laid out together, and the words in a frame of their own after', () => {
     const laid = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get');
     mount({ pieces: 48 });
+    for (let n = 0; n < 20 && spy.piece.mock.calls.length === 0; n++) tick(16);
     const made = spy.piece.mock.calls.length;
+    expect(made).toBeGreaterThan(0);
     expect(made).toBeLessThan(48 - 6);
     tick(16);
     expect(spy.piece.mock.calls.length - made).toBe(6);
@@ -114,7 +116,48 @@ describe('the picture', () => {
     const m = mount({ words: <p data-kb-content-area="" data-kb-loading="">words</p> });
     tick(1400);
     expect(spy.still).not.toHaveBeenCalled();
+    tick(3300);
+    expect(spy.still).toHaveBeenCalledTimes(1);
+    m.unmount();
+  });
+
+  test('waits for effects still drawing (ink shows flat circles until it is built), and is made as soon as they are done', () => {
+    const m = mount({ pieces: 48, words: <p data-kb-content-area="" data-kb-settling="">words</p> });
+    tick(700);
+    expect(spy.still).not.toHaveBeenCalled();
+    expect(m.settling.mock.calls.flat(), 'the cover marks the same area while it is busy, so it may not say so while it waits, or it would wait for itself').not.toContain(true);
+    expect(m.host.querySelectorAll('[data-kb-loading]'), 'the board says that something is still to come').toHaveLength(1);
+    act(() => { m.row.querySelector('p')!.removeAttribute('data-kb-settling'); });
+    tick(500);
+    expect(spy.still).toHaveBeenCalledTimes(1);
+    expect(copies(m)).toHaveLength(48);
+    expect(m.settling.mock.calls.flat()).toContain(true);
+    expect(m.settling.mock.calls.at(-1)).toEqual([false]);
+    m.unmount();
+  });
+
+  test('effects that never stop drawing are waited for three seconds at most', () => {
+    const m = mount({ words: <p data-kb-content-area="" data-kb-settling="">words</p> });
+    tick(2800);
+    expect(spy.still).not.toHaveBeenCalled();
     tick(300);
+    expect(spy.still).toHaveBeenCalledTimes(1);
+    m.unmount();
+  });
+
+  test('an effect that has just loaded has a moment to say that it is drawing', async () => {
+    const m = mount({ words: <p data-kb-content-area="" data-kb-loading="">words</p> });
+    const area = m.row.querySelector('p')!;
+    tick(300);
+    await act(async () => { area.removeAttribute('data-kb-loading'); });
+    tick(16 * 4);
+    await act(async () => { area.append(document.createElement('canvas')); });
+    tick(16 * 4);
+    await act(async () => { area.setAttribute('data-kb-settling', ''); });
+    tick(300);
+    expect(spy.still).not.toHaveBeenCalled();
+    await act(async () => { area.removeAttribute('data-kb-settling'); });
+    tick(250);
     expect(spy.still).toHaveBeenCalledTimes(1);
     m.unmount();
   });
@@ -146,6 +189,7 @@ describe('the picture', () => {
   test('a picture begun is finished though the post goes on changing, and the next comes two seconds after it', async () => {
     const m = mount({ pieces: 48 });
     const change = async () => { await act(async () => { m.row.querySelector('p')!.append('a'); }); };
+    for (let n = 0; n < 20 && copies(m).length === 0; n++) tick(16);
     await change();
     tick(16);
     await change();
@@ -202,8 +246,9 @@ describe('the picture', () => {
   test('a frame that never comes is waited on for a tenth of a second', () => {
     vi.stubGlobal('requestAnimationFrame', () => 0);
     const m = mount({ pieces: 12 });
-    expect(copies(m)).toHaveLength(6);
-    tick(200);
+    tick(600);
+    expect(copies(m)).toHaveLength(0);
+    tick(400);
     expect(copies(m)).toHaveLength(12);
   });
 
@@ -258,7 +303,7 @@ describe('the picture', () => {
     const el = document.createElement('div');
     let busy = true;
     const changed = vi.fn();
-    renderHook(() => useChanges(() => el, () => busy, { current: -Infinity }, changed));
+    renderHook(() => useChanges(() => el, () => busy, { current: -Infinity }, { current: -Infinity }, changed));
     await act(async () => { el.append('a'); });
     tick(5000);
     expect(changed).not.toHaveBeenCalled();
@@ -270,7 +315,7 @@ describe('the picture', () => {
   test('two changes passed on are two seconds apart, whether or not a picture came of the first', async () => {
     const el = document.createElement('div');
     const changed = vi.fn();
-    renderHook(() => useChanges(() => el, () => false, { current: -Infinity }, changed));
+    renderHook(() => useChanges(() => el, () => false, { current: -Infinity }, { current: -Infinity }, changed));
     await act(async () => { el.append('a'); });
     tick(50);
     expect(changed).toHaveBeenCalledTimes(1);
@@ -285,10 +330,27 @@ describe('the picture', () => {
     const el = document.createElement('div');
     const board = document.createElement('div');
     const how = { wide: 600, tall: 300, cols: 8, rows: 6 };
-    const hook = renderHook(({ near }) => usePicture({ row: () => el, board: { current: board }, how, near, gen: 0, busy: { current: false } }), { initialProps: { near: true } });
+    const hook = renderHook(({ near }) => usePicture({ row: () => el, board: { current: board }, how, near, gen: 0, busy: { current: false }, cuts: { current: false } }), { initialProps: { near: true } });
     expect(hook.result.current.making.current).toBe(true);
     hook.rerender({ near: false });
     expect(hook.result.current.making.current).toBe(false);
+  });
+
+  test('what an effect put in the post before the cut is in the picture the cut is made from, so no other is made in the heap for it; what comes after is', async () => {
+    const view = watched();
+    const m = mount();
+    const put = async () => { await act(async () => { m.row.querySelector('p')!.append(document.createElement('canvas')); }); };
+    await put();
+    view.seen(1);
+    tick(300);
+    expect(m.phase()).toBe('glimpse');
+    expect(spy.still).toHaveBeenCalledTimes(2);
+    tick(8000);
+    expect(m.phase()).toBe('heap');
+    expect(spy.still).toHaveBeenCalledTimes(2);
+    await put();
+    tick(3000);
+    expect(spy.still).toHaveBeenCalledTimes(3);
   });
 
   test('made again just before the cut, and the slicing waits for every piece', () => {

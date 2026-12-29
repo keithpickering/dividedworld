@@ -46,7 +46,7 @@ async function open(page: Page, { pieces = 12, body = WORDS, ink = false, reduce
   await page.evaluate((t) => { history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
   await expect(cut(page)).toBeVisible({ timeout: 20_000 });
   await board(page).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-  if (ink) await effectsLoaded(page, '.kb-whoops[data-kb-pictures="1"]');
+  if (ink && reduced) await effectsLoaded(page, '.kb-whoops[data-kb-pictures="1"]');
   if (reduced) await heap(page, pieces);
 }
 
@@ -250,6 +250,37 @@ test('a piece says the words that show on it, and none that the ink covers', asy
   for (const { word, piece } of clear) expect(heard.get(piece), `piece ${piece} says ${word}, which shows on it`).toMatch(new RegExp(`\\b${word}\\b`));
   const all = [...heard.values()].join(' ');
   for (const { word } of covered) expect(all, `${word} is under the ink`).not.toMatch(new RegExp(`\\b${word}\\b`));
+});
+
+test('ink that is still being built as the post is met is cut up finished, never as the flat circles that stand in for it', async ({ page }) => {
+  /* Read as the blade starts, off the pieces' own pictures of the ink: how much of it is the layer's one flat color. */
+  await page.addInitScript(() => {
+    const look = async () => {
+      const cover = document.querySelector('.dw-cut');
+      if (cover?.getAttribute('data-phase') !== 'slice') { requestAnimationFrame(() => { void look(); }); return; }
+      let flat = 0, all = 0;
+      const read = (from: CanvasImageSource, w: number, h: number) => {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const x = c.getContext('2d')!;
+        x.drawImage(from, 0, 0);
+        const { data } = x.getImageData(0, 0, w, h);
+        for (let i = 0; i < data.length; i += 4) if (data[i + 3]! > 250) { all++; if (Math.abs(data[i]! - 0xff) < 3 && Math.abs(data[i + 1]! - 0x2b) < 3 && Math.abs(data[i + 2]! - 0xd6) < 3) flat++; }
+      };
+      const urls: string[] = [];
+      for (const ink of cover.querySelectorAll<HTMLElement>('[data-dw-piece] .kb-whoops-ink')) {
+const url = /url\("([^"]+)"\)/u.exec(getComputedStyle(ink).backgroundImage)?.[1];
+        if (url) urls.push(url); else if (ink instanceof HTMLCanvasElement && ink.width && ink.height) read(ink, ink.width, ink.height);
+      }
+      for (const url of new Set(urls)) { const image = new Image(); image.src = url; await image.decode(); read(image, image.width, image.height); }
+      (globalThis as { inkRead?: unknown }).inkRead = { flat, all };
+    };
+    requestAnimationFrame(() => { void look(); });
+  });
+  await open(page, { pieces: 24, ink: true, reduced: false });
+  const ink = await (await page.waitForFunction(() => (globalThis as { inkRead?: { flat: number; all: number } }).inkRead, null, { timeout: 40_000 })).jsonValue();
+  expect(ink!.all, 'there is ink on the pieces').toBeGreaterThan(5000);
+  expect(ink!.flat / ink!.all).toBeLessThan(0.05);
 });
 
 test('a long post is 560 px tall in pieces, its content area as tall as it was, and its full height once it is solved', async ({ page }) => {

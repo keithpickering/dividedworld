@@ -6,7 +6,7 @@
  * after.
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { LOADING_MARK } from '../../../../engine/ui/cards/settling.ts';
+import { LOADING_MARK, SETTLING_MARK } from '../../../../engine/ui/cards/settling.ts';
 import { OVER_THE_SET } from '../row-copy.ts';
 import { facesOf } from './faces.ts';
 import { flatten } from './flat.ts';
@@ -16,8 +16,12 @@ import type { Face } from './words.ts';
 
 /** The copies put in the page in one frame. */
 const AT_ONCE = 6;
-/** The longest the picture waits for the row's effects to load, and how often it looks. */
-const WAIT_MS = 1500, LOOK_MS = 100;
+/** The longest the picture waits for the row's effects to load, and then for them to draw. */
+const WAIT_MS = 1500, DRAW_MS = 3000;
+/** The row is still once nothing in it has changed or said it is busy for this many frames. An effect that has loaded says nothing for the four or so it takes to put its canvas in, however slow the device. */
+const STILL = 8;
+/** How often a change that waits looks again. */
+const LOOK_MS = 100;
 /** A frame that does not come (a page not shown) is not waited on longer than this. */
 const LATE_MS = 100;
 /** The least between two pictures made for a change in the post. */
@@ -40,16 +44,21 @@ function soon(then: () => void): () => void {
 /**
  * `row`: the live row. `board`: what holds the pieces. `busy`: true while a piece is being dragged, when nothing is made. `made` is true once every piece has its copy (or the picture cannot be made). `faces` gives
  * what each piece shows, and reads it there and then where it has not been read yet, so nothing is ever said of fewer pieces than there are.
+ * The effects are waited for until they have loaded and have said they are done drawing: ink stands as flat circles until it is built, and a picture taken then would show the post losing its shine as the blade starts. The
+ * cover's own busy mark goes on the same area, so it says it is busy only once `begun` is true, and while it `cuts` (when it is busy throughout) only loading is waited for.
+ * `tookAt` is when the row was last read for the cut, its room and its picture together: a change before that is in both.
  * `making` is true from the moment a picture is wanted to the moment it is made, and `madeAt` is when the last one was: a picture begun is finished, whatever the post does meanwhile, or a post that is reacted to again and
  * again would never be cut on a slow device.
  */
-export function usePicture({ row, board, how, near, gen, busy }: { readonly row: () => HTMLElement | null; readonly board: RefObject<HTMLElement | null>; readonly how: How | null; readonly near: boolean; readonly gen: number; readonly busy: RefObject<boolean> }) {
+export function usePicture({ row, board, how, near, gen, busy, cuts }: { readonly row: () => HTMLElement | null; readonly board: RefObject<HTMLElement | null>; readonly how: How | null; readonly near: boolean; readonly gen: number; readonly busy: RefObject<boolean>; readonly cuts: RefObject<boolean> }) {
   const key = how && near ? `${how.wide} ${how.tall} ${how.cols} ${how.rows} ${gen}` : null;
   const [madeFor, setMade] = useState<string | null>(null);
+  const [begunFor, setBegun] = useState<string | null>(null);
   const read = useRef<readonly Face[] | null>(null);
   const latest = useRef(how);
   const making = useRef(false);
   const madeAt = useRef(-Infinity);
+  const tookAt = useRef(-Infinity);
   latest.current = how;
 
   const faces = useCallback((): readonly Face[] => {
@@ -72,7 +81,7 @@ export function usePicture({ row, board, how, near, gen, busy }: { readonly row:
     let off = () => {};
     let waited = 0;
     const later = (run: () => void) => { off = soon(run); };
-    /* On the board while the copies go in, so that whatever waits for a page to load (the a11y sweep, the e2e flows) waits for the last of them. `loaded` looks for the same mark in the row, so it is gone before that looks. */
+    /* On the board until the last copy is in, so that whatever waits for a page to load (the a11y sweep, the e2e flows) waits for the last of them, and while the effects are waited for. */
     const mark = (on: boolean) => { board.current?.toggleAttribute(LOADING_MARK, on); };
     const done = () => {
       mark(false);
@@ -84,6 +93,7 @@ export function usePicture({ row, board, how, near, gen, busy }: { readonly row:
     const make = () => {
       if (busy.current) return later(make);
       mark(true);
+      if (cuts.current) tookAt.current = performance.now();
       let still: Still;
       try {
         still = stillOf(el, { ...h, pad: padOf({ w: h.wide / h.cols, h: h.tall / h.rows }) });
@@ -105,14 +115,26 @@ export function usePicture({ row, board, how, near, gen, busy }: { readonly row:
       };
       some();
     };
+    /* While it cuts, the cover's own mark stands on the post, and the effects were waited for before the glimpse. */
+    const marked = (mark: string) => [...el.querySelectorAll(`[${mark}]`)].some((at) => !board.current?.contains(at));
+    let quiet = 0;
+    let from = performance.now();
+    const watch = new MutationObserver((records) => { if (records.some(shows)) quiet = 0; });
+    if (!cuts.current) watch.observe(el, { childList: true, subtree: true });
+    const start = () => { watch.disconnect(); setBegun(key); make(); };
+    const drawn = () => {
+      quiet = marked(SETTLING_MARK) || marked(LOADING_MARK) ? 0 : quiet + 1;
+      if (quiet >= STILL || performance.now() - from >= DRAW_MS) start(); else later(drawn);
+    };
     const loaded = () => {
-      if (waited >= WAIT_MS || !el.querySelector('[data-kb-loading]')) return make();
-      waited += LOOK_MS;
-      const t = setTimeout(loaded, LOOK_MS);
-      off = () => clearTimeout(t);
+      if (marked(LOADING_MARK) && performance.now() - from < WAIT_MS) { mark(true); return later(loaded); }
+      if (cuts.current) return start();
+      mark(true);
+      from = performance.now();
+      drawn();
     };
     loaded();
-    return () => { off(); mark(false); making.current = false; };
+    return () => { off(); watch.disconnect(); mark(false); making.current = false; };
   }, [key]);
 
   /* Far from the window, the copies are let go; the outlines stand. */
@@ -123,7 +145,7 @@ export function usePicture({ row, board, how, near, gen, busy }: { readonly row:
     for (const hole of board.current?.querySelectorAll('.dw-cut-hole') ?? []) hole.replaceChildren();
   }, [near, board]);
 
-  return { made: key !== null && madeFor === key, faces, making, madeAt };
+  return { made: key !== null && madeFor === key, begun: key !== null && begunFor === key, faces, making, madeAt, tookAt };
 }
 
 /** Whether a change in the row is one the picture would show: not in what stands over the row (this cover, a cue's bubble, a landing), and not only the coming or going of such a thing. */
@@ -135,9 +157,9 @@ function shows({ target, type, addedNodes, removedNodes }: MutationRecord): bool
 
 /**
  * Calls `changed` when elements or words in the row change, or an image in it loads (it has no size until then): at most once in `APART_MS`, counted from `madeAt` too, so a slow device rests between two pictures, and never
- * while `busy` (after, then). A change of an attribute alone is none: an effect that moves changes those at every frame.
+ * while `busy` (after, then). What was changed before `tookAt` is in the picture already, and none is made for it. A change of an attribute alone is none: an effect that moves changes those at every frame.
  */
-export function useChanges(row: () => HTMLElement | null, busy: () => boolean, madeAt: RefObject<number>, changed: () => void): void {
+export function useChanges(row: () => HTMLElement | null, busy: () => boolean, madeAt: RefObject<number>, tookAt: RefObject<number>, changed: () => void): void {
   const now = useRef({ busy, changed });
   now.current = { busy, changed };
   useEffect(() => {
@@ -145,15 +167,17 @@ export function useChanges(row: () => HTMLElement | null, busy: () => boolean, m
     if (!el) return;
     let due: ReturnType<typeof setTimeout> | undefined;
     let last = -Infinity;
+    let at = -Infinity;
     const rest = () => Math.max(0, Math.max(last, madeAt.current) + APART_MS - performance.now());
     const fire = () => {
       const wait = now.current.busy() ? LOOK_MS : rest();
       if (wait > 0) { due = setTimeout(fire, wait); return; }
       due = undefined;
+      if (at < tookAt.current) return;
       last = performance.now();
       now.current.changed();
     };
-    const heard = () => { due ??= setTimeout(fire, rest()); };
+    const heard = () => { at = performance.now(); due ??= setTimeout(fire, rest()); };
     const watch = new MutationObserver((records) => { if (records.some(shows)) heard(); });
     /* A load does not bubble, so it is caught on its way down. */
     const loaded = (e: Event) => { if (!(e.target as Element).closest(OVER_THE_SET)) heard(); };
