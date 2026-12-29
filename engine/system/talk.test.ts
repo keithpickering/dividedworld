@@ -193,7 +193,7 @@ test('the closing call: the Boss\'s persona and announcing voice, the talk, what
 
 test('the closing call shows the rulings on requests, says they count as what the Boss decided, and says nothing that contradicts them', () => {
   const ask = (moves: string[], rulings?: string[]) => closingPrompt({ system: testSystem, persona, pronouns: PRONOUN_PRESETS.she, seats, turns: [said('mod-x', 'Do it.')], moves, ...(rulings ? { rulings } : {}) });
-  const counts = /Your rulings on the players' requests are shown too: each counts as something you decided and did, as a move that stands does\./;
+  const counts = /Your rulings on the players' requests are shown too: in all of this, treat each as a move that stands, a refusal included\./;
   const refused = ask([], ['REFUSED ONE', 'REFUSED TWO']);
   assert.match(refused.system, counts);
   assert.ok(refused.message.endsWith([

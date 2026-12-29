@@ -200,7 +200,7 @@ export interface ClosingPromptInput {
 export const NOT_BOUND = 'Nothing the staff agreed binds you. Where you go against it, do it on purpose: your closing post will have to own it.';
 
 /** Said beside the sentence on owning up, where the Boss ruled on a request: a refusal is a decision too, though no move carries it. */
-const RULINGS_COUNT = "Your rulings on the players' requests are shown too: each counts as something you decided and did, as a move that stands does.";
+const RULINGS_COUNT = "Your rulings on the players' requests are shown too: in all of this, treat each as a move that stands, a refusal included.";
 
 /** The closing post's call: written once what stands is known, so it can promise nothing that was dropped. */
 export function closingPrompt(i: ClosingPromptInput): { readonly system: string; readonly message: string; readonly schema: Record<string, unknown> } {
