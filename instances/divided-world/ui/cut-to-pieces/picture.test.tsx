@@ -4,12 +4,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useChanges } from './picture.ts';
 import { mount, pointers, report, tick, watched } from './mount.test.helpers.tsx';
 
-const spy = vi.hoisted(() => ({ still: vi.fn(), piece: vi.fn(), faces: vi.fn(), now: 0, cost: 0, broken: false }));
+const spy = vi.hoisted(() => ({ still: vi.fn(), piece: vi.fn(), faces: vi.fn(), now: 0, broken: false }));
 vi.mock('./still.ts', () => ({
   stillOf: (row: HTMLElement, how: unknown) => {
     spy.still(row, how);
     if (spy.broken) throw new Error('no picture');
-    return { piece: (n: number) => { spy.piece(n); spy.now += spy.cost; const el = document.createElement('div'); el.setAttribute('data-dw-still', String(spy.still.mock.calls.length)); return el; } };
+    return { piece: (n: number) => { spy.piece(n); const el = document.createElement('div'); el.setAttribute('data-dw-still', String(spy.still.mock.calls.length)); return el; } };
   },
 }));
 vi.mock('./faces.ts', () => ({
@@ -23,7 +23,7 @@ vi.mock('./faces.ts', () => ({
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
-  Object.assign(spy, { now: 0, cost: 0, broken: false });
+  Object.assign(spy, { now: 0, broken: false });
   for (const each of [spy.still, spy.piece, spy.faces]) each.mockClear();
   const start = Date.now();
   vi.spyOn(performance, 'now').mockImplementation(() => spy.now + Date.now() - start);
@@ -55,28 +55,21 @@ describe('the picture', () => {
     expect(copies(m)).toHaveLength(12);
   });
 
-  test('is made over several frames, about 8 ms in each, and the words in a frame of their own after', () => {
-    spy.cost = 3;
+  test('is made six copies a frame, laid out together, and the words in a frame of their own after', () => {
+    const laid = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get');
     mount({ pieces: 48 });
     const made = spy.piece.mock.calls.length;
-    expect(made).toBeLessThan(24);
+    expect(made).toBeLessThan(48 - 6);
     tick(16);
-    expect(spy.piece.mock.calls.length - made).toBe(3);
+    expect(spy.piece.mock.calls.length - made).toBe(6);
     expect(spy.faces).not.toHaveBeenCalled();
     tick(2000);
     expect(spy.piece).toHaveBeenCalledTimes(48);
     expect(spy.faces).toHaveBeenCalledTimes(1);
-  });
-
-  test('one piece a frame at least, however long it takes', () => {
-    spy.cost = 500;
-    mount({ pieces: 12 });
-    tick(1000);
-    expect(spy.piece).toHaveBeenCalledTimes(12);
+    expect(laid.mock.contexts.filter((el) => (el as HTMLElement).closest('[data-dw-still]')), 'a copy measured as it goes in is laid out alone, and every rule of the page that asks what is in a row is asked again for it').toEqual([]);
   });
 
   test('taken away in the middle, no more is made', () => {
-    spy.cost = 8;
     const m = mount({ pieces: 48 });
     m.unmount();
     const made = spy.piece.mock.calls.length;
@@ -85,7 +78,6 @@ describe('the picture', () => {
   });
 
   test('a key pressed before the words are read reads them there and then', () => {
-    spy.cost = 8;
     const m = mount({ pieces: 48 });
     expect(spy.faces).not.toHaveBeenCalled();
     m.tap('ArrowRight');
@@ -130,7 +122,6 @@ describe('the picture', () => {
   test('the board says it is loading from the first copy to the last, and never once it is taken away, let go or cannot be made', () => {
     const view = watched();
     const marked = (m: ReturnType<typeof mount>) => m.host.querySelectorAll('[data-kb-loading]').length;
-    spy.cost = 8;
     const m = mount({ pieces: 48, moment: true });
     expect(marked(m), 'far from the window nothing is being made').toBe(0);
     view.near(true);
@@ -153,11 +144,10 @@ describe('the picture', () => {
   });
 
   test('a picture begun is finished though the post goes on changing, and the next comes two seconds after it', async () => {
-    spy.cost = 8;
     const m = mount({ pieces: 48 });
     const change = async () => { await act(async () => { m.row.querySelector('p')!.append('a'); }); };
     await change();
-    tick(300);
+    tick(16);
     await change();
     expect(copies(m).length).toBeLessThan(48);
     expect(spy.still).toHaveBeenCalledTimes(1);
@@ -169,11 +159,10 @@ describe('the picture', () => {
   });
 
   test('however often the post changes, a slow picture is made and the post is cut', async () => {
-    /* A copy a frame and a frame each tenth of a second: about 5 s a picture. It is made twice, and the cut is 1.6 s. A reaction lands every second. */
+    /* An effect that never says it has loaded, and a frame each tenth of a second: about 2.5 s a picture, longer than the rest between two. It is made twice, and the cut is 1.6 s. A reaction lands every second. */
     vi.stubGlobal('requestAnimationFrame', () => 0);
     const view = watched();
-    spy.cost = 8;
-    const m = mount({ pieces: 48 });
+    const m = mount({ pieces: 48, words: <p data-kb-content-area="" data-kb-loading="">words</p> });
     view.seen(1);
     for (let i = 0; i < 14; i++) { await act(async () => { m.row.querySelector('p')!.append('+1'); }); tick(1000); }
     expect(m.phase()).toBe('heap');
@@ -212,10 +201,9 @@ describe('the picture', () => {
 
   test('a frame that never comes is waited on for a tenth of a second', () => {
     vi.stubGlobal('requestAnimationFrame', () => 0);
-    spy.cost = 8;
     const m = mount({ pieces: 12 });
-    expect(copies(m).length).toBeLessThan(3);
-    tick(1300);
+    expect(copies(m)).toHaveLength(6);
+    tick(200);
     expect(copies(m)).toHaveLength(12);
   });
 
@@ -281,7 +269,6 @@ describe('the picture', () => {
 
   test('made again just before the cut, and the slicing waits for every piece', () => {
     const view = watched();
-    spy.cost = 40;
     const m = mount({ pieces: 48 });
     view.near(true);
     tick(2000);

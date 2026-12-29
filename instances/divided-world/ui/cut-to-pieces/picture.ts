@@ -1,8 +1,9 @@
 /**
  * The picture in Cut to Pieces' pieces (docs/plans/2026-12-28-cut-to-pieces-plan.md, Task 4): made while the post is within a screen of the window and let go farther, and again when the post's words or elements change.
  *
- * What it costs at 6x CPU: `stillOf` 79 ms, all 48 copies 519 ms, `facesOf` 151 ms, and 48 copies laid out at once 1,200 to 1,500 ms. So the copies go in over several frames, about 8 ms of work in each and one copy at
- * least, each contained (cut-to-pieces.css) so that one going in does not lay the others out, and the words are read off the row in a frame of their own after.
+ * What it costs: a copy put in the page has the browser ask again every rule of the page that turns on what is in a row (`:has()`), and that costs more than the copy does, however many copies come at once. So the copies go in
+ * `AT_ONCE` a frame and are laid out by the frame itself, never one by one; each is contained (cut-to-pieces.css) so that one going in does not lay the others out; and the words are read off the row in a frame of their own
+ * after.
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { LOADING_MARK } from '../../../../engine/ui/cards/settling.ts';
@@ -13,8 +14,8 @@ import { padOf } from './puzzle.ts';
 import { stillOf, type Still } from './still.ts';
 import type { Face } from './words.ts';
 
-/** The work a frame is given, ms. */
-const BUDGET_MS = 8;
+/** The copies put in the page in one frame. */
+const AT_ONCE = 6;
 /** The longest the picture waits for the row's effects to load, and how often it looks. */
 const WAIT_MS = 1500, LOOK_MS = 100;
 /** A frame that does not come (a page not shown) is not waited on longer than this. */
@@ -92,17 +93,14 @@ export function usePicture({ row, board, how, near, gen, busy }: { readonly row:
       let n = 0;
       const some = () => {
         if (busy.current) return later(some);
-        const from = performance.now();
-        do {
+        for (const end = Math.min(n + AT_ONCE, h.cols * h.rows); n < end; n++) {
           try {
             const hole = board.current?.querySelector<HTMLElement>(`[data-dw-piece="${n}"] > .dw-cut-hole`);
             const copy = still.piece(n);
             hole?.replaceChildren(copy);
-            void copy.offsetHeight; /* laid out now, so the budget counts it: a copy costs far more to lay out than to put in */
             void flatten(copy);
           } catch { /* that one stays blank */ }
-          n++;
-        } while (n < h.cols * h.rows && performance.now() - from < BUDGET_MS);
+        }
         if (n < h.cols * h.rows) later(some); else done();
       };
       some();
