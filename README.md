@@ -117,6 +117,13 @@ instead (`docs/plans/2026-11-02-api-keys-design.md`).
    `db-pool-max-idletime` to the same two values instead. `tools/check-data-api.mjs` is the tool the release runs,
    and `docs/plans/2026-11-15-warm-reads-design.md` has the reasoning.
 
+   The setting `warmConnections` in `instances/divided-world/settings.ts` is how many of the pool's connections the
+   `kayfabb-warm-reads` job keeps ready, with their plans made, so the first page after a quiet spell is quick
+   (`docs/plans/2026-12-28-first-arrival-design.md`, section 4). It is changed together with `pool`, and 0 is off. With
+   `pool` `null` or above 10 it takes a number of its own, from 0 to 10. Divided World's tests hold it at 2 and equal
+   to `pool` (`instances/divided-world/warm-connections.acceptance.test.ts`), so a change to either number changes that
+   test too, by an amendment.
+
 ### 3. Supabase: the schema
 
 From the repository's root:
@@ -308,10 +315,11 @@ a module is not found, stop there and file what it printed.
    `kayfabb_jobs_key` with the `kayfabb_jobs` secret key, which the jobs send in `apikey`. The Vault screen keeps the
    key out of the SQL editor's history. The next scheduled minute after both exist runs.
 3. **Check the schedules.** The admin **Jobs** page (`/admin/jobs`, from the strip's Jobs button or the Admin tab) reads
-   all fourteen jobs, each running or stopped since a time: `kayfabb-chatter`, `kayfabb-conceal`, `kayfabb-log-check`, `kayfabb-mail`,
+   all fifteen jobs, each running or stopped since a time: `kayfabb-chatter`, `kayfabb-conceal`, `kayfabb-log-check`, `kayfabb-mail`,
    `kayfabb-meet`, `kayfabb-outbox`, `kayfabb-requests`, `kayfabb-search-rebuild`, `kayfabb-settle`, `kayfabb-staff`, `kayfabb-system-tick`, `kayfabb-trade-expiry`,
-   `kayfabb-view-counts` and `kayfabb-write`. The seed's settings schedule them, so every one should read running within
-   its grace after the seed, and the two Vault entries of step 2 are what let the Edge Function jobs call out. The same
+   `kayfabb-view-counts`, `kayfabb-warm-reads` and `kayfabb-write`. The seed's settings or the migrations schedule them,
+   so every one should read running within its grace after the seed, and the two Vault entries of step 2 are what let
+   the Edge Function jobs call out and `kayfabb-warm-reads` ping the Data API. The same
    read runs every hour in the **Job health** workflow (`.github/workflows/job-health.yml`, in the `production`
    environment, reading `SUPABASE_DB_URL`): it goes red, and GitHub emails you, when a job has stopped or is missing from
    `cron.job`. It is apart from the Release workflow on purpose, so a stopped job never holds a release; run it once by
@@ -327,6 +335,29 @@ a module is not found, stop there and file what it printed.
    Acts a part at a time, and mends what differs; its row on the Jobs page says when it last mended something and how many
    entries, and that it is behind when a full check takes more than 30 nights. `select * from landed_drift();` checks
    the whole list at once, and reads every Act to do it.
+
+   **Check the warm reads** once a release that brings `kayfabb-warm-reads` has been live for an hour. This statement
+   only reads:
+
+   ```sql
+   select
+     (select jsonb_build_object('last_good_run', now() - r.last_ok_at) from job_runs r where r.job = 'kayfabb-warm-reads') as job,
+     (select jsonb_agg(jsonb_build_object('age', now() - backend_start, 'idle', now() - state_change) order by backend_start)
+        from pg_stat_activity where usename = 'authenticator') as pool,
+     (select jsonb_object_agg(coalesce(h.status_code::text, 'no answer'), h.n) from (select status_code, count(*) as n from net._http_response where created > now() - interval '1 hour' group by 1) h) as answers,
+     (select jsonb_agg(jsonb_build_object('q', left(query, 60), 'calls', calls, 'mean', round(mean_exec_time::numeric, 1), 'total', round(total_exec_time::numeric), 'min', round(min_exec_time::numeric, 1)))
+        from pg_stat_statements where query ilike '%"boot"%' or query ilike '%"index_page"%' or query ilike '%"warm_reads"%') as reads;
+   ```
+
+   - **It works** when the last good run is under a minute old, two connections besides the listener are many minutes old
+     and idle under about 30 seconds, and the answers are 200s or 204s (the other jobs' requests are counted among them).
+   - **The key is refused** when there are 401s or 403s among the answers and no good run.
+   - **What it gains** is in `reads`: `boot`'s mean since the release is the change in its `total` divided by the change
+     in its `calls`, against the figures in section 1 of that design. `warm_reads`' own mean is what a ping costs.
+
+   Whether Supabase's Data API takes the jobs key in `apikey`, as its Edge Functions do, is not proven until this check
+   has been read. If it refuses the key, the answers show 401 or 403, the Jobs page says the job is stopped, and pages
+   load as they did before.
 
 ### 7. Netlify: the site
 
@@ -466,13 +497,15 @@ and step 5 releases the site while it still points at the test project.
       ```
 
    3. Do step 6 of the first deploy against the new project: seed it, add its two Vault secrets, and check the
-      schedules. Season 1 opens at the seed. The Jobs page should list all fourteen jobs, `kayfabb-meet` at `0 11 * * *` and
+      schedules. Season 1 opens at the seed. The Jobs page should list all fifteen jobs, `kayfabb-meet` at `0 11 * * *` and
       `kayfabb-settle` at `0 10 * * *` among them. The seed's schedule calls begin each job's row, so the check prints
       "stopped, since <seed time>" (never "never run") for any job whose due time has passed its grace without a good
       run. The hourly **Job health** workflow, now reading the new project, goes red then. The six SQL jobs
-      (`system-tick`, `search-rebuild`, `view-counts`, `trade-expiry`, `requests`, `log-check`) need no Vault entries. `chatter`, `meet`,
-      `settle` and `staff` stay red until both exist. `outbox`, `write`, `mail` and `conceal` call out only when something
-      waits, so they read running until then, and their green says nothing about the Vault.
+      (`system-tick`, `search-rebuild`, `view-counts`, `trade-expiry`, `requests`, `log-check`) need no Vault entries.
+      `warm-reads` runs SQL too, but needs both: without them it sends nothing and reads stopped while `warmConnections`
+      is above 0. `chatter`, `meet`, `settle` and `staff` stay red until both exist. `outbox`, `write`, `mail` and
+      `conceal` call out only when something waits, so they read running until then, and their green says nothing about
+      the Vault.
       Dispatch it once and read it green before counting the relaunch done.
 5. **Point the site at it.** In Netlify, set the **production** context's `VITE_SUPABASE_URL` and
    `VITE_SUPABASE_PUBLISHABLE_KEY` to the new project's, then redeploy production under **Deploys > Trigger deploy**

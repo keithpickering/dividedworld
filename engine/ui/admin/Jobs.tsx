@@ -1,6 +1,6 @@
 /**
  * The jobs admin page, a glass page at /admin/jobs (the job health plan, Task 6; its design, sections 3 and 7), reached from the strip over the admin pages'
- * buttons while a job is stopped, from the Admin tab's marker, and from the strip's own Jobs button. One plain table of the fourteen scheduled jobs, the stopped
+ * buttons while a job is stopped, from the Admin tab's marker, and from the strip's own Jobs button. One plain table of the fifteen scheduled jobs, the stopped
  * ones first and then the rest by name:
  *
  *   Job       its name and, under it, what it does in plain words.
@@ -9,7 +9,7 @@
  *             The log check adds a line under it: when it last repaired something and how many lines, or that it has found nothing; and one more while it is behind.
  *
  * A stopped job adds a row under it: the diagnosis (pg_cron's last run of it by status and time, a request sent or not for a function job, whether the two
- * Vault entries a function job reads exist by name and never value, whether the job is in cron.job and active) and one sentence of where to look next.
+ * Vault entries a function job or a Data API job reads exist by name and never value, whether the job is in cron.job and active) and one sentence of where to look next.
  * The page only reads: nothing reruns or reschedules a job, and it says the fix is made in Supabase.
  *
  * Glass, plain and out of character ("The fiction may lie; the log never does"). An admin's alone: a player who opens it is told so and the jobs are not
@@ -77,17 +77,21 @@ function diagnose(spec: JobSpec, h: JobHealth, job: AdminJob | undefined, vault:
   const parts: string[] = [];
   const run = job?.lastRun ?? null;
   const functionJob = spec.fn !== null;
+  /* Its command is a CALL, so pg_cron's message never says whether a request went out: nothing here says it did or did not. */
+  const dataApi = spec.dataApi === true;
+  const readsVault = functionJob || dataApi;
   const sent = run !== null && run.status === 'succeeded' && run.message === '1 row';
   const nothingSent = functionJob && run !== null && run.status === 'succeeded' && !sent;
   /* The write, mail and conceal jobs send nothing while nothing waits, and record the run themselves: such a run was a good one, so the fault is that no run followed it. */
-  const idle = nothingSent && typeof job?.lastOkAt === 'string' && Date.parse(run.at) <= Date.parse(job.lastOkAt);
+  /* A Data API job's good run comes from its own ping, after its run began: a succeeded run no newer than the last good one is the same case. */
+  const idle = (nothingSent || (dataApi && run?.status === 'succeeded')) && typeof job?.lastOkAt === 'string' && Date.parse(run.at) <= Date.parse(job.lastOkAt);
   if (run === null) parts.push('pg_cron has no recent run of it on record');
   else if (run.status === 'failed') parts.push(`pg_cron ${at(run.at)}: failed${run.message ? `: ${run.message}` : ''}`);
   /* Only a finished run says whether a request went out: a run still going (running, starting, sending) has said nothing yet. */
   else if (functionJob && run.status === 'succeeded') parts.push(`pg_cron ${at(run.at)}: succeeded, ${sent ? 'a request was sent' : 'no request was sent'}`);
   else if (functionJob) parts.push(`pg_cron ${at(run.at)}: ${run.status}`);
   else parts.push(`pg_cron ${at(run.at)}: ${run.status}${run.message ? `, ${run.message}` : ''}`);
-  if (functionJob) parts.push(`Vault: kayfabb_functions_url ${vault.functionsUrl ? 'present' : 'missing'}, kayfabb_jobs_key ${vault.jobsKey ? 'present' : 'missing'}`);
+  if (readsVault) parts.push(`Vault: kayfabb_functions_url ${vault.functionsUrl ? 'present' : 'missing'}, kayfabb_jobs_key ${vault.jobsKey ? 'present' : 'missing'}`);
   const inCron = job !== undefined && job.schedule !== null;
   if (!inCron) parts.push('not scheduled');
   else if (h.unreadable) parts.push(`scheduled, ${job.active ? 'active' : 'inactive'}; its schedule is not one the engine reads: ${job.schedule}`);
@@ -96,13 +100,14 @@ function diagnose(spec: JobSpec, h: JobHealth, job: AdminJob | undefined, vault:
   let next: string;
   if (!inCron) next = 'The job is not in cron.job: run the migrations (README, the release steps).';
   else if (!job.active) next = 'The job is in cron.job but switched off: switch it on in Supabase.';
-  else if (functionJob && (!vault.functionsUrl || !vault.jobsKey)) next = 'Add the missing Vault entry (README, Give the jobs their address and key).';
+  else if (readsVault && (!vault.functionsUrl || !vault.jobsKey)) next = 'Add the missing Vault entry (README, Give the jobs their address and key).';
   else if (run !== null && run.status === 'failed') next = 'pg_cron could not run it: the message above is why.';
   else if (h.unreadable) next = 'Change its schedule in Supabase to one with five fields, such as * * * * *.';
   else if (run === null || idle) next = 'pg_cron has not run it lately: check pg_cron is running in Supabase.';
   else if (nothingSent) next = "The job's command sent nothing: check both Vault entries have values.";
   else if (run.status !== 'succeeded') next = "pg_cron's last run of it has not finished: check pg_cron in Supabase.";
   else if (functionJob) next = `The request is sent and the function never answers well. Look at ${short(spec.name)}'s log in Supabase.`;
+  else if (dataApi) next = "The pings are sent and the Data API never answers well. Look at the API's log in Supabase.";
   else next = 'The command runs and fails or never finishes: the message above is why.';
   return { line: parts.join(' · '), next };
 }

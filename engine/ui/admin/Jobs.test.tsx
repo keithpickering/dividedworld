@@ -19,7 +19,7 @@ function healthy(as: 'admin' | 'player' = 'admin'): Fake {
   const fake = buildWorld();
   for (const j of JOBS) {
     fake.seed.job(j.name, { lastOkAt: isoAgo(fake, 1) });
-    fake.seed.jobRun(j.name, { status: 'succeeded', message: j.fn === null ? null : '1 row', at: fake.clock.now() - MINUTE });
+    fake.seed.jobRun(j.name, { status: 'succeeded', message: 'dataApi' in j ? 'CALL' : j.fn === null ? null : '1 row', at: fake.clock.now() - MINUTE });
   }
   const admin = fake.seed.account('jobs-admin', { admin: true });
   const player = fake.seed.account('jobs-player');
@@ -40,7 +40,7 @@ describe('the jobs page', () => {
   test('with every job running, the lead says so, no row is stopped, and the strip has Jobs as the current page', async () => {
     open(healthy());
     expect(await screen.findByRole('heading', { level: 1, name: 'Jobs' })).toBeInTheDocument();
-    expect(await screen.findByText('All 14 jobs are running.')).toBeInTheDocument();
+    expect(await screen.findByText('All 15 jobs are running.')).toBeInTheDocument();
     expect(screen.queryByText(/Stopped/u)).toBeNull();
     const strip = screen.getByRole('navigation', { name: 'Admin pages' });
     expect(within(strip).getByRole('link', { name: 'Jobs' })).toHaveAttribute('aria-current', 'page');
@@ -136,7 +136,7 @@ describe('the jobs page', () => {
     open(fake);
     await screen.findByText('2 jobs have stopped.');
     const names = within(screen.getByRole('table')).getAllByRole('rowheader').map((h) => h.firstChild!.textContent);
-    expect(names).toEqual(['conceal', 'write', 'chatter', 'log-check', 'mail', 'meet', 'outbox', 'requests', 'search-rebuild', 'settle', 'staff', 'system-tick', 'trade-expiry', 'view-counts']);
+    expect(names).toEqual(['conceal', 'write', 'chatter', 'log-check', 'mail', 'meet', 'outbox', 'requests', 'search-rebuild', 'settle', 'staff', 'system-tick', 'trade-expiry', 'view-counts', 'warm-reads']);
   });
 
   test('a stopped job with a request sent says the function never answers well', async () => {
@@ -161,6 +161,68 @@ describe('the jobs page', () => {
     const note = (await rowOf('system-tick')).nextElementSibling as HTMLElement;
     expect(note).not.toHaveTextContent('Vault');
     expect(note).toHaveTextContent('The command runs and fails or never finishes: the message above is why.');
+  });
+
+  /* The warm reads job asks the Data API through pg_net: its command is a CALL, so pg_cron never says whether a ping went out. */
+  describe('the job that asks the Data API', () => {
+    const NEVER_WELL = "The pings are sent and the Data API never answers well. Look at the API's log in Supabase.";
+    /** Stopped: last good 30 minutes ago, grace 10. */
+    async function stopped(set: (fake: Fake) => void = () => {}) {
+      const fake = healthy();
+      fake.seed.job('kayfabb-warm-reads', { lastOkAt: isoAgo(fake, 30) });
+      fake.seed.jobRun('kayfabb-warm-reads', { status: 'succeeded', message: 'CALL', at: fake.clock.now() - MINUTE });
+      set(fake);
+      open(fake);
+      const row = await rowOf('warm-reads');
+      expect(row).toHaveTextContent('Keeps the pages ready for the next visitor');
+      return { fake, note: row.nextElementSibling as HTMLElement };
+    }
+
+    test('a run that succeeded since the last good one says the pings are never answered well, and names the Vault entries', async () => {
+      const { fake, note } = await stopped();
+      expect(note).toHaveTextContent(`pg_cron ${timeAgo(fake, 1)}: succeeded, CALL · Vault: kayfabb_functions_url present, kayfabb_jobs_key present · scheduled, active`);
+      expect(note).toHaveTextContent(NEVER_WELL);
+      expect(note).not.toHaveTextContent('request');
+    });
+
+    test('one that never ran well says the same', async () => {
+      const { note } = await stopped((fake) => fake.seed.job('kayfabb-warm-reads', { lastOkAt: null, firstSeen: isoAgo(fake, 60) }));
+      expect(note).toHaveTextContent(NEVER_WELL);
+    });
+
+    test('a missing Vault entry is named, and the next step is to add it', async () => {
+      const { note } = await stopped((fake) => fake.seed.jobVault({ jobsKey: false }));
+      expect(note).toHaveTextContent('kayfabb_jobs_key missing');
+      expect(note).toHaveTextContent('Add the missing Vault entry (README, Give the jobs their address and key).');
+    });
+
+    test('a last run no newer than the last good one points at pg_cron', async () => {
+      const { note } = await stopped((fake) => fake.seed.jobRun('kayfabb-warm-reads', { status: 'succeeded', message: 'CALL', at: fake.clock.now() - 31 * MINUTE }));
+      expect(note).toHaveTextContent('pg_cron has not run it lately: check pg_cron is running in Supabase.');
+      expect(note).not.toHaveTextContent('request');
+    });
+
+    test('no run on record points at pg_cron', async () => {
+      const { note } = await stopped((fake) => fake.seed.jobRun('kayfabb-warm-reads', null));
+      expect(note).toHaveTextContent('pg_cron has no recent run of it on record');
+      expect(note).toHaveTextContent('pg_cron has not run it lately: check pg_cron is running in Supabase.');
+    });
+
+    test('a failed run, an unfinished one, a switched off job, an unscheduled one and an unreadable schedule keep their own next steps', async () => {
+      const cases: readonly [(fake: Fake) => void, string][] = [
+        [(f) => f.seed.jobRun('kayfabb-warm-reads', { status: 'failed', message: 'boom', at: f.clock.now() - MINUTE }), 'pg_cron could not run it: the message above is why.'],
+        [(f) => f.seed.jobRun('kayfabb-warm-reads', { status: 'running', message: null, at: f.clock.now() - MINUTE }), "pg_cron's last run of it has not finished: check pg_cron in Supabase."],
+        [(f) => f.seed.job('kayfabb-warm-reads', { active: false }), 'The job is in cron.job but switched off: switch it on in Supabase.'],
+        [(f) => f.seed.job('kayfabb-warm-reads', { schedule: null }), 'The job is not in cron.job: run the migrations (README, the release steps).'],
+        [(f) => f.seed.job('kayfabb-warm-reads', { schedule: '30 seconds' }), 'Change its schedule in Supabase to one with five fields'],
+      ];
+      for (const [set, next] of cases) {
+        const { note } = await stopped(set);
+        expect(note).toHaveTextContent(next);
+        expect(note).not.toHaveTextContent(NEVER_WELL);
+        cleanup();
+      }
+    });
   });
 
   test('a job not in cron.job says to run the migrations', async () => {

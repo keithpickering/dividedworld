@@ -10,7 +10,7 @@ export const jobsWorld = (as: 'admin' | 'player', stopped: boolean): World => (f
   for (const j of JOBS) {
     const late = stopped && j.name === 'kayfabb-conceal';
     fake.seed.job(j.name, { lastOkAt: new Date(now - (late ? 30 : 1) * MINUTE).toISOString() });
-    fake.seed.jobRun(j.name, { status: 'succeeded', message: j.fn === null ? null : '1 row', at: now - MINUTE });
+    fake.seed.jobRun(j.name, { status: 'succeeded', message: 'dataApi' in j ? 'CALL' : j.fn === null ? null : '1 row', at: now - MINUTE });
   }
   fake.seed.jobFind('kayfabb-log-check', { found: 3, mended: 3, at: now - 2 * 24 * 60 * MINUTE });
   const admin = fake.seed.account('jobs-admin', { admin: true });
