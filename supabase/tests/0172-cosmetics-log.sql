@@ -54,8 +54,8 @@ begin
   if (select count(*) from jsonb_array_elements(rows) x where x ->> 'kind' = 'lost') is distinct from 1
      or not exists (select 1 from jsonb_array_elements(rows) x where x ->> 'kind' = 'lost' and x ->> 'character' = a::text and x ->> 'to_name' = 'Cl Bob' and x ->> 'name' = 'The Belt' and x ->> 'id' = belt_b::text) then raise exception 'the belt lost to Bob: %', rows; end if;
   select count(*) into n from jsonb_array_elements(rows); if n is distinct from 7 then raise exception 'Ann''s log holds 7 cosmetics rows, not %: %', n, rows; end if;
-  -- The view and the page agree, and a page's cursor cuts it as the others.
-  if (select count(*) from my_cosmetic_log) is distinct from 7 then raise exception 'my_cosmetic_log: %', (select count(*) from my_cosmetic_log); end if;
+  -- The rows' function and the page agree.
+  if (select count(*) from cosmetic_log_rows()) is distinct from 7 then raise exception 'cosmetic_log_rows: %', (select count(*) from cosmetic_log_rows()); end if;
   perform tests.unbecome();
 
   -- Bob sees his own: the belt given twice, and nothing of Ann's finds, gear, pet or loss.

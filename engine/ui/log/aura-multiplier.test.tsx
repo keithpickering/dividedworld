@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Log, LogPage, LogSettlement } from '../data/api.ts';
 import type { Fake } from '../data/fake.ts';
-import { mergeLogs, readLogPageNow } from '../data/log-page.ts';
+import { assembleLog, mergeLogs } from '../data/log-page.ts';
 import { loadLog } from '../glass-docs.ts';
 import { LoadedLog } from '../loaded.tsx';
 import { hudKey } from '../player.tsx';
@@ -88,11 +88,11 @@ describe('a settlement\'s words', () => {
     const w = world();
     /* What a page reads of a settlement that only paid the player for reacting: its wallet event and crowd row, and no ledger row. */
     const window = { startsAt: iso(DAY(4)), endsAt: iso(DAY(5)) };
-    const log = readLogPageNow(() => ({
+    const log = assembleLog({
       ledger: [], shares: [], cards: [], packs: [], playsOnMine: [], writes: [], saves: [], setEnds: [], caught: [], ended: [], infractions: [], bans: [], falls: [], groupMoves: [], reports: [], appeals: [], cosmetics: [],
       wallet: [{ settlement: 7, kind: 'crowd', change: 6, overflow: 0, floored: 0, balanceAfter: 6, ref: null, at: iso(DAY(5, 1)) }],
       crowd: [{ settlement: 7, act: 'posted', most: 20, ...window }],
-    }), null);
+    }, null);
     expect(log.settlements).toEqual([{ id: 7, ...window, sharesKept: true, lines: [] }]);
     const base = await w.fake.logPage(null);
     renderIn(w.fake, <LogScreen doc={{ page: { ...base, log }, estimate: null }} />, { path: '/log', boot: await w.fake.boot() });

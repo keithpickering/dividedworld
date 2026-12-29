@@ -1,8 +1,7 @@
--- log_page(before) (supabase/migrations/0123_log_page.sql; the glass-load design, section 7; its plan, Task 9): /log and /log/settlement in one read.
--- `sources` holds the twenty-five reads (the caller's trade events since 0485) (the moves of the caller's threads since 0423) (the caller's polls' ballots and closes since 0396, the caller's crowd pay since 0385, tested in 0385-crowd-log.sql) (the falls taken for the caller's posts since 0361, the cosmetics log's since 0213, the group moves' since 0134, the packs' since 0139, the texts written on the caller's posts since 0149, the draws and the washes on surfaces since 0317) the adapter's log() makes, each its view's rows newest first at or before `before`, at most LOG_ROWS (200), with the
--- same columns and filters; `shares` the shares of the settlements read, whole; and the pieces useLog's `around` reads for them, computed over every row
--- read: the Acts the lines name and the two rounds those follow, the saved states of the plays, the characters, threads and boards named, the caller's
--- characters' standings and announced Turns, and the season. Another player's rows are absent; a visitor is refused.
+-- log_page(before) (0123, by pages since 0690, the one read since 0805; the glass-load design, section 7): /log and /log/settlement in one read.
+-- `sources` holds the caller's rows of each kind of line, each kind its view's rows newest first at or before `before`, with the view's columns and filters; a page is 200 lines of every kind together, which 0690's tests hold, and this
+-- file's log is one short page. `shares` holds the shares of the settlements read, whole. Beside them are the pieces the lines are worded from, computed over every row read: the Acts the lines name and the two rounds those follow, the
+-- saved states of the plays, the characters (by name, with no face), threads and boards named, the caller's characters' standings and the latest Turn each announced, and the season. Another player's rows are absent; a visitor is refused.
 
 create function pg_temp.refusal(stmt text) returns text language plpgsql as $$
 begin
@@ -98,9 +97,9 @@ begin
   insert into ledger (settlement, account, character, reason, amount) values (s2, ann, a2, 'post.quoted', 30) returning id into l2;
   insert into ledger (settlement, account, character, reason, amount) values (s2, bob, b1, 'post.reacted', 50) returning id into lb;
   insert into ledger_shares (ledger, act, quadrant, amount) values (l1, p1, 'excitedPositive', 100), (l1, k, 'calmPositive', 20), (l2, p1, null, 30), (l2, icpt, 'calmPositive', 5), (lb, p2, null, 50);
-  -- Wallet: a bribe naming Q's cousin, and more events than a page holds.
+  -- Wallet: a bribe naming Q's cousin, and five more events (a page is 200 lines in all, and this one holds them all; 0690-log-page-newest.sql and 0805's acceptance file hold where a page ends).
   insert into wallet_events (account, settlement, kind, change, balance_after, ref, at) values (ann, null, 'bribe', -5, 95, p2, base + interval '10 minutes');
-  for i in 1..205 loop
+  for i in 1..5 loop
     insert into wallet_events (account, settlement, kind, change, balance_after, at) values (ann, null, 'refund', 1, 100, base + interval '1 hour' + i * interval '1 second');
   end loop;
   insert into wallet_events (account, settlement, kind, change, balance_after, at) values (bob, null, 'refund', 9, 9, base + interval '1 hour');
@@ -127,7 +126,7 @@ begin
      or jsonb_array_length(doc -> 'sources' -> 'ledger') is distinct from 2 then raise exception 'ledger: %', doc -> 'sources' -> 'ledger'; end if;
   if doc -> 'sources' -> 'wallet' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
        select settlement, kind, change, overflow, floored, balance_after, ref, at from my_wallet_events order by at desc, settlement, kind, ref, change, overflow, floored, balance_after limit 200) r))
-     or jsonb_array_length(doc -> 'sources' -> 'wallet') is distinct from 200 then raise exception 'wallet: % rows', jsonb_array_length(doc -> 'sources' -> 'wallet'); end if;
+     or jsonb_array_length(doc -> 'sources' -> 'wallet') is distinct from 6 then raise exception 'wallet: % rows', jsonb_array_length(doc -> 'sources' -> 'wallet'); end if;
   if doc -> 'sources' -> 'cards' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
        select card, kind, act, price, at, springs, pack, repriced, pack_kind, pack_source from my_card_ledger order by at desc, card, kind, act, price, pack limit 200) r))
      or jsonb_array_length(doc -> 'sources' -> 'cards') is distinct from 6 then raise exception 'cards: %', doc -> 'sources' -> 'cards'; end if;
@@ -200,23 +199,20 @@ begin
   if jsonb_array_length(doc -> 'sources' -> 'appeals') is distinct from 1 or doc #>> '{sources,appeals,0,appeal}' is distinct from apl::text then raise exception 'appeals: %', doc -> 'sources' -> 'appeals'; end if;
   -- The saved state of the play.
   if doc -> 'states' is distinct from (select jsonb_agg(to_jsonb(e)) from (select play, state, saved_at from effect_state where play = b_on_p1) e) or jsonb_array_length(doc -> 'states') is distinct from 1 then raise exception 'states: %', doc -> 'states'; end if;
-  -- The characters named that are not the caller's: Bob (the posts' author), Cat (a play's reach) and the Mod (the visit's author), with the columns the
-  -- adapter's characters() reads and no others (not warn_points or banned_until), as the faces carry them; none of her own.
+  -- The characters named that are not the caller's: Bob (the posts' author), Cat (a play's reach) and the Mod (the visit's author), each by name and
+  -- with no face, since the log draws none, and without warn_points or banned_until; none of her own.
   if doc -> 'people' is distinct from (
-      select jsonb_agg(to_jsonb(cp) || jsonb_build_object('profile', (
-        select to_jsonb(p) || profile_cosmetics(p.character) from (
-          select r.character, r.title, r.signature, r.avatar_square, r.avatar_portrait, r.square_frame, r.portrait_frame, r.pip_style, r.pronouns
-          from character_profiles r where r.character = cp.id) p)) order by cp.name, cp.id)
+      select jsonb_agg(to_jsonb(cp) order by cp.name, cp.id)
       from (select c.id, c.name, c.joined, c.staff, c.office, c."group" from characters_public c where c.id in (b1, cc, modc)) cp) or jsonb_array_length(doc -> 'people') is distinct from 3 then raise exception 'people: %', doc -> 'people'; end if;
-  if exists (select 1 from jsonb_array_elements(doc -> 'people') x where x ?| array['warn_points', 'banned_until']) then raise exception 'a face holds the columns characters() reads and no others: %', doc -> 'people' -> 0; end if;
+  if exists (select 1 from jsonb_array_elements(doc -> 'people') x where x ?| array['warn_points', 'banned_until']) then raise exception 'a name holds no warn points and no ban: %', doc -> 'people' -> 0; end if;
   -- The latest Turn's thread, and the thread a play reached; the board a play reached.
   if doc -> 'threads' is distinct from (select jsonb_agg(to_jsonb(x) order by x.created_at, x.id::text collate "C") from thread_open x where x.id in (th_turns, th_other)) or jsonb_array_length(doc -> 'threads') is distinct from 2 then raise exception 'threads: %', doc -> 'threads'; end if;
   if doc -> 'boards' is distinct from (select jsonb_agg(to_jsonb(b)) from (select id, slug, name, description, is_system, move_act from boards_now where id = general) b) or jsonb_array_length(doc -> 'boards') is distinct from 1 then raise exception 'boards: %', doc -> 'boards'; end if;
-  -- The caller's own characters' standings and announced Turns, and the season.
+  -- The caller's own characters' standings, the Turn each announced as its class began (not an older one), and the season.
   if doc -> 'standings' is distinct from (select jsonb_agg(to_jsonb(s2x) order by s2x.character::text collate "C") from (select character, standing from current_standings where character in (select id from my_characters)) s2x)
      or jsonb_array_length(doc -> 'standings') is distinct from 2 then raise exception 'standings: %', doc -> 'standings'; end if;
-  if doc -> 'turns' is distinct from (select jsonb_agg(to_jsonb(x) order by x.at, x.act::text collate "C") from (select act, character, at, was from turns_announced where character in (select id from my_characters)) x)
-     or jsonb_array_length(doc -> 'turns') is distinct from 2 then raise exception 'both Turns are read, only the latest is named: %', doc -> 'turns'; end if;
+  if doc -> 'turns' is distinct from (select jsonb_agg(to_jsonb(x) order by x.at, x.act::text collate "C") from (select act, character, at, was from turns_announced where act = turn_act) x)
+     or jsonb_array_length(doc -> 'turns') is distinct from 1 then raise exception 'the latest Turn alone: %', doc -> 'turns'; end if;
   if doc -> 'season' is distinct from (select to_jsonb(x) from current_season x) then raise exception 'season: %', doc -> 'season'; end if;
   if doc ? 'estimate' then raise exception 'the estimate is not in it'; end if;
 

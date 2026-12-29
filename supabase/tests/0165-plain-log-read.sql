@@ -211,6 +211,6 @@ end $$;
 do $$
 begin
   if exists (select 1 from information_schema.columns where table_name = 'my_caught' and column_name = 'bought_price') then raise exception 'my_caught still carries bought_price'; end if;
-  if pg_get_functiondef('log_page(timestamptz)'::regprocedure) like '%bought_price%' then raise exception 'log_page still selects bought_price'; end if;
+  if pg_get_functiondef('log_page(timestamptz, integer)'::regprocedure) like '%bought_price%' then raise exception 'log_page still selects bought_price'; end if;
   if not has_table_privilege('authenticated', 'my_caught', 'select') or has_table_privilege('anon', 'my_caught', 'select') then raise exception 'my_caught grants changed'; end if;
 end $$;
