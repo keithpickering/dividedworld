@@ -695,6 +695,8 @@ describe('its ways out', () => {
     await p.user.click(next.getByRole('radio', { name: 'Play it now' }).closest('label')!);
     expect(next.getByRole('button', { name: 'Play as Lugnut' })).toBeInTheDocument();
     expect(next.getByRole('textbox', { name: 'Phrase' })).toHaveValue('');
+    /* Emptied by the change and not by Clear, so focus stays on the choice just pressed. */
+    expect(next.getByRole('radio', { name: 'Play it now' })).toHaveFocus();
     expect(back(next)).toBeNull();
     await shut(p);
     await act(async () => { p.now.play.choose(false); });

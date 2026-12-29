@@ -676,7 +676,7 @@ export interface CardUi {
   readonly lasts?: (settings: Settings) => string;
   readonly max?: string;
   readonly extra?: (settings: Settings) => string;
-  /** A sentence the face-down explanation adds for a Move that waits for words when set. */
+  /** A sentence the face-down explanation adds for a Move that waits for words when set, or whose settings are fixed when set (`CardRules.setAs`). */
   readonly setNote?: string;
   /**
    * The effect covers the post (the reader cannot read it as it stands), so the Lens leads with the card's controls. A moment never draws it, and so never holds anyone; a live rewind's picture does (docs/plans/2026-12-23-rewind-tape-plan.md, Task 3), so a
