@@ -99,6 +99,13 @@ describe('Divided World\'s credits', () => {
     expect(chip[0]?.note).toContain('ui/sounds/chip/make.mjs');
   });
 
+  test('Cut to Pieces\' sounds have a credit of their own, by name, made for Divided World', () => {
+    const cut = credits.filter((c) => c.work === 'Cut to Pieces sounds');
+    expect(cut).toHaveLength(1);
+    expect(cut[0]).toMatchObject({ maker: 'Divided World', terms: 'Divided World\'s terms (AGPL-3.0-or-later or CC BY 4.0)' });
+    expect(cut[0]?.note).toContain('ui/sounds/cut-to-pieces/make.mjs');
+  });
+
   /* One credit is made for each generated folder from its rows, so the rows of a folder must agree on who made them and on what terms. */
   test('every generated sounds folder\'s rows agree on maker and license', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(here, 'sounds', 'sounds.json'), 'utf8')) as { file: string; maker: string; license: string }[];
