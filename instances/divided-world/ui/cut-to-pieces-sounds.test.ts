@@ -121,7 +121,8 @@ test('burst is a low thump, then small quieter knocks, several of them apart', (
   assert.ok(low(0, 0.15) > 10 * low(0.15, 0.7), `low ${low(0, 0.15)} at the start, ${low(0.15, 0.7)} after`);
   const later = slice(s, 0.15, 0.7);
   assert.ok(onsets(later, 0.004, 0.3, 0.15).length >= 5, `${onsets(later, 0.004, 0.3, 0.15).length} knocks`);
-  assert.ok(peak(later) < 0.75 * peak(slice(s, 0, 0.1)), 'the knocks are as loud as the thump');
+  const knocks = peak(later) / peak(slice(s, 0, 0.1));
+  assert.ok(knocks > 0.25 && knocks < 0.75, `the knocks peak at ${knocks} of the thump`);
   assert.ok(centroid(later) > 700 && centroid(later) < 3500, `the knocks sit at ${centroid(later)} Hz`);
 });
 
