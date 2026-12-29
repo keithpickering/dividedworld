@@ -51,6 +51,8 @@ test('the handover after a held Everything is World -1: the new Boss is shown un
   const db = psqlDb();
   await db.rpc('seed_instance', { payload: scratchSeed(world) });
   sql(`update settings set value = 'true' where key = 'systemEnabled'`);
+  /* A season counted in days, as the other arc tests have it: `endsInDays` works back from the end it wants, and three months taken from a December 31 and put back give the 30th, a day too soon for the nomination to land. */
+  sql(`update settings set value = '{"unit": "day", "count": 90}' where key = 'seasonLength'`);
   /* The seasons earlier files left (13 and 15 end a season and open the next one after it) may reach past the days this file moves the open season to, and no two seasons may
      overlap (seasons_tstzrange_excl). So the closed ones are carried back, one at a time and the earliest first, until the latest ends a year ago, and the open season is
      then free to start anywhere from a season's length ago to now. */
