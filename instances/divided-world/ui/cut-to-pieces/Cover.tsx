@@ -29,10 +29,19 @@ export const END_MS = 1050;
 export const FADE_MS = 200;
 /** How long the status stands empty before the same words are put in it again, so they are read again. */
 const AGAIN_MS = 30;
+/** How many frames the post is waited on to stop being inert before focus is given up on. */
+const FOCUS_TRIES = 30;
 const KEYS: Readonly<Record<string, Key>> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'go', ' ': 'go', Escape: 'back' };
 
 /** A moment's memory: nothing is had from it and nothing put in it reaches the reader's live puzzle. */
 const FORGETS: ReaderMemory<Kept> = { get: () => null, set: () => {}, clear: () => {} };
+
+/* The engine's lifting of `inert` is a render of its own, which a real browser may not have made by the next task. */
+function handTo(target: HTMLElement, tries: number): void {
+  if (tries > 0 && target.closest('[inert]')) { setTimeout(handTo, 16, target, tries - 1); return; }
+  if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+}
 
 export function CutToPiecesCover({ plays, cover, released, release, moment, settling }: CoverProps) {
   const play = plays[0];
@@ -97,7 +106,7 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
     const at = el && el.contains(document.activeElement) ? row() : null;
     const target = at ? areaOfRow(at) ?? at : null;
     live.current.cover.open();
-    if (target) setTimeout(() => { if (!target.hasAttribute('tabindex')) target.tabIndex = -1; target.focus({ preventScroll: true }); }, 0);
+    if (target) setTimeout(handTo, 0, target, FOCUS_TRIES);
   };
   /* The last piece: released before anything of it is shown, so it is sent though the cover is taken away at once. What comes of it changes nothing here. */
   const finish = () => {

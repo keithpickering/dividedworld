@@ -262,6 +262,24 @@ describe('on the board', () => {
     expect(played()).toEqual(['drop', 'click']);
   });
 
+  test('focus goes to the post once it is no longer inert, however late that is', () => {
+    const at = Array.from({ length: 12 }, (_, i) => (i === 0 ? [0.4, 0.4] : null));
+    localStorage.setItem('kb-reader:cut-focus', JSON.stringify({ cols: 4, rows: 3, seed: 11, at }));
+    const m = mount({ id: 'cut-focus' });
+    const area = m.row.querySelector<HTMLElement>('[data-kb-content-area]')!;
+    area.setAttribute('inert', '');
+    const focus = vi.spyOn(area, 'focus');
+    act(() => { m.app().focus(); });
+    m.tap('ArrowRight'); m.tap('Enter'); m.tap('ArrowLeft'); m.tap('ArrowLeft'); m.tap('ArrowUp'); m.tap('Enter');
+    tick(1100);
+    expect(m.cover.open).toHaveBeenCalledTimes(1);
+    expect(focus).not.toHaveBeenCalled();
+    area.removeAttribute('inert');
+    tick(100);
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(area.tabIndex).toBe(-1);
+  });
+
   test('the words say again what was said, emptying first', () => {
     const m = mount();
     fireEvent.click(within(m.host).getByRole('button', { name: 'Solve by words' }));

@@ -25,6 +25,9 @@
 
 .dw-cut-board {
   position: relative;
+  /* A lifted piece and its shadow stay on the table, under the foot. */
+  isolation: isolate;
+  overflow: clip;
   background: var(--dw-cut-table);
   box-shadow: inset 0 0 0 1px var(--kb-fg), inset 0 2px 14px rgb(0 0 0 / 0.5);
   -webkit-touch-callout: none;
