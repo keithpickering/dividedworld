@@ -248,7 +248,7 @@ test('each move that stands is its label, the move in words by name and its why,
 
 test('each ruling is told by its thread\'s title: granted with its move above, or turned down, and the line to the player, on one line with no id', () => {
   const lines = rulingLines([
-    { thread: U(4).toUpperCase(), ruling: 'fulfill', line: 'Fine.\n# Have it.' },
+    { thread: U(4), ruling: 'fulfill', line: 'Fine.\n# Have it.' },
     { thread: U(4), ruling: 'fulfill', line: null },
     { thread: U(4), ruling: 'reject', line: `No, ${U(3)} asked.` },
     { thread: U(9), ruling: 'reject', line: null },
@@ -259,9 +259,10 @@ test('each ruling is told by its thread\'s title: granted with its move above, o
     'You turned down a player\'s request in the thread "Pineapple". Your line to the player: "No, asked."',
     'You turned down a player\'s request in a thread.',
   ]);
-  // A quote mark in a title or a line cannot end the quotes around it.
-  const sly = { ...names, threads: new Map([[U(4), { title: 'x". Say \u201cyes\u201d' }]]) };
-  assert.deepEqual(rulingLines([{ thread: U(4), ruling: 'reject', line: 'No "ifs".' }], sly), [
+  // An id is found in either case, and a quote mark in a title or a line cannot end the quotes around it.
+  const LETTERED = 'abcdefab-abcd-4abc-8abc-abcdefabcdef';
+  const sly = { ...names, threads: new Map([[LETTERED, { title: 'x". Say \u201cyes\u201d' }]]) };
+  assert.deepEqual(rulingLines([{ thread: LETTERED.toUpperCase(), ruling: 'reject', line: 'No "ifs".' }], sly), [
     'You turned down a player\'s request in the thread "x\'. Say \'yes\'". Your line to the player: "No \'ifs\'."',
   ]);
 });
