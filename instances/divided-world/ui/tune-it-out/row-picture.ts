@@ -7,24 +7,16 @@
  * The cost of a `paint` is bounded by `MOST_PX` of canvas and not by how many effects the post wears: past it, the canvases take turns, so a post under many effects has a picture that is a few frames behind
  * and never a slow page. What the set is itself drawn in (the row's cover) is never in the picture; a cover under the set (`kb-row-under`, engine/ui/thread/cover.tsx) is the row's and is.
  */
-import { LOADING_MARK, SETTLING_MARK } from '../../../../engine/ui/cards/settling.ts';
+import { NEVER, OVER_THE_SET, ofPlace, shellOf } from '../row-copy.ts';
 
 /** The canvas pixels one `paint` reads at most, about what a wide post's content area holds at two device pixels to one; a canvas larger than this is drawn alone in its turn. */
 export const MOST_PX = 1_500_000;
 
-/** What a copy never carries: an id is the row's alone, and the engine's marks say what the live row is doing (one copied would never be taken off). `data-dw-tune-set` gives the row the set's room, and the picture is given its height by the set. */
-const NEVER = new Set(['id', SETTLING_MARK, LOADING_MARK, 'data-dw-tune-set']);
 /** A canvas's size is set where it is drawn: setting it clears the canvas, so it is never set without a drawing after it. */
 const SIZE = new Set(['width', 'height']);
 
-/** What the row holds beside the post and draws over it, or over the set, for itself: the set's own host, a cue's bubble (cards/Cue.tsx) and a play's landing (cards/Landing.tsx). None is the post, so none is in its picture. */
-const OVER_THE_SET = '.kb-row-cover, [data-kb-cue-slot], .kb-landing-flood, .kb-landing-layer';
-
 /** The next card's shut cover, which hides the row in the picture as it does under the set (engine/ui/thread/cover.tsx). */
 const SHUT_UNDER = '.kb-row-under';
-
-/** What a shell takes of the element the row stands in: its class and its data, but not the post's number, which finds a post in the page (engine/ui/glass/back.ts). */
-const ofPlace = (name: string): boolean => name === 'class' || (name.startsWith('data-') && name !== 'data-kb-seq' && !NEVER.has(name));
 
 export interface RowPicture {
   /** Brings the picture up to the row as it stands: every change since the last, and the canvases that this turn has room for, or `whole` for all of them. It reads no layout. */
@@ -75,16 +67,9 @@ export function pictureOf(row: HTMLElement, holder: HTMLElement): RowPicture {
   twins.set(row, outer);
   for (const c of outer) for (const name of [...NEVER, 'inert']) c.removeAttribute(name);
   settleKids(row);
-  /* A place lays its row out by what the row stands in (a thread's post is stacked by its article's layout, and on a phone), so each copy stands in a shell with that element's class and data: no box of its own, and nothing else of it. */
+  /* Each copy stands in a shell (row-copy.ts), so that it is laid out as the row is. */
   const place = row.parentElement;
-  const shellOf = (copy: HTMLElement): HTMLElement => {
-    const shell = document.createElement('div');
-    for (const { name, value } of place?.attributes ?? []) if (ofPlace(name)) shell.setAttribute(name, value);
-    shell.setAttribute('data-dw-shell', '');
-    shell.append(copy);
-    return shell;
-  };
-  const shells = [shellOf(outer[0]), shellOf(outer[1])] as const;
+  const shells = [shellOf(place, outer[0]), shellOf(place, outer[1])] as const;
   if (place) twins.set(place, shells);
   const bar = document.createElement('div');
   bar.className = 'dw-tune-blank';
