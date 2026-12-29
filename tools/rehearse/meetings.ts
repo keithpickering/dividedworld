@@ -1,4 +1,5 @@
 // `npm run meetings -- check [--stub | --offline | --fresh]` (docs/plans/2026-12-28-staff-meeting-plan.md, Task 2): the check before new staff prompts ship.
+// `npm run meetings -- trial [--stub | --offline] [--cap DOLLARS]` and `-- score <dir> "<picks>"` (Task 7): the trial of the setups, held and scored in trial-run.ts.
 //
 // Four saved meetings are held again, each with a different Boss, and six chatter posts are written, each once with the old prompts and once with the instance as it
 // stands, on the tiers the game uses. The page it writes, rehearsals/meetings/<stamp>/check.html, sets old beside new for the owner to read. Model calls go through the
@@ -20,10 +21,17 @@ import { withOldPrompts } from '../../instances/divided-world/rehearsal/old-prom
 import { boardFacts, situations } from '../../instances/divided-world/rehearsal/situations.ts';
 import { rehearsalApiKey } from './key.ts';
 import { rehearsalModels, type Mode } from './models.ts';
+import { scrubModels } from './reading-page.ts';
 import { playMeeting, type HeldMeeting } from './situation.ts';
+import { runTrial, scoreTrial, TRIAL_CAP_DOLLARS } from './trial-run.ts';
+import { stubModels } from './trial-stub.ts';
 
 export const USAGE = `Usage: npm run meetings -- check [--stub | --offline | --fresh]
+       npm run meetings -- trial [--stub | --offline] [--cap DOLLARS]
+       npm run meetings -- score <dir> "<line of picks>"
   check  Four saved meetings, one with each Boss, and six chatter posts, with the old prompts and the new.
+  trial  Every saved meeting held by every setup three times (and a fourth for the pairs), at most $${TRIAL_CAP_DOLLARS} ever; run it again to resume. --stub is a stand-in with pretend dollars.
+  score  Scores the picks copied from a trial's judge.html, and writes reading.html beside it.
   The default mode records: it replays what the cassette holds and makes live calls, paid and capped, for the rest.
   record and fresh need ANTHROPIC_API_KEY in the environment; where a network proxy holds the key, set it to "placeholder".
   It exits 1 when anything failed or was not held.`;
@@ -31,7 +39,11 @@ export const USAGE = `Usage: npm run meetings -- check [--stub | --offline | --f
 const CAP_DOLLARS = 5;
 const NOT_HELD = 'Not held: the cost cap was reached before this was asked.';
 
-export type Parsed = { readonly ok: true; readonly command: 'check'; readonly mode: Mode } | { readonly ok: false; readonly error: string };
+export type Parsed =
+  | { readonly ok: true; readonly command: 'check'; readonly mode: Mode }
+  | { readonly ok: true; readonly command: 'trial'; readonly mode: Mode; readonly cap: number }
+  | { readonly ok: true; readonly command: 'score'; readonly dir: string; readonly picks: string }
+  | { readonly ok: false; readonly error: string };
 
 const MODES: Readonly<Record<string, Mode>> = { '--stub': 'stub', '--offline': 'offline', '--fresh': 'fresh' };
 const refuse = (what: string): Parsed => ({ ok: false, error: `${what}\n${USAGE}` });
@@ -39,15 +51,30 @@ const refuse = (what: string): Parsed => ({ ok: false, error: `${what}\n${USAGE}
 export function parseArgs(argv: readonly string[]): Parsed {
   const [command, ...rest] = argv;
   if (command === undefined || command.startsWith('--')) return refuse('Name a command.');
-  if (command !== 'check') return refuse(`Unknown command "${command}".`);
+  if (command === 'score') {
+    const [dir, ...picks] = rest;
+    if (dir === undefined || picks.length === 0) return refuse('score takes the trial\'s directory and the line of picks.');
+    return { ok: true, command, dir, picks: picks.join(' ') };
+  }
+  if (command !== 'check' && command !== 'trial') return refuse(`Unknown command "${command}".`);
+  const trial = command === 'trial';
   let mode: Mode | undefined;
-  for (const arg of rest) {
-    if (Object.hasOwn(MODES, arg)) {
-      if (mode) return refuse('Give one of --stub, --offline, --fresh, not several.');
+  let cap = TRIAL_CAP_DOLLARS;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i]!;
+    if (trial && arg === '--cap') {
+      const given = rest[++i];
+      const dollars = Number(given);
+      if (given === undefined || !(dollars > 0 && dollars <= TRIAL_CAP_DOLLARS)) return refuse(`--cap takes a number of dollars up to ${TRIAL_CAP_DOLLARS}: it may only lower the cap.`);
+      cap = dollars;
+    } else if (trial && arg === '--fresh') {
+      return refuse('The trial takes no --fresh: it would pay twice for what the cassette holds.');
+    } else if (Object.hasOwn(MODES, arg)) {
+      if (mode) return refuse(`Give one of ${trial ? '--stub, --offline' : '--stub, --offline, --fresh'}, not several.`);
       mode = MODES[arg];
     } else return refuse(arg.startsWith('--') ? `Unknown flag ${arg}.` : `Unexpected argument "${arg}".`);
   }
-  return { ok: true, command, mode: mode ?? 'record' };
+  return trial ? { ok: true, command, mode: mode ?? 'record', cap } : { ok: true, command, mode: mode ?? 'record' };
 }
 
 /** A Boss for each saved meeting, all different: its own where no earlier meeting has taken that one, else the next in the roster's order that nobody has. */
@@ -248,10 +275,7 @@ export function checkPage(result: CheckResult, instance: Instance): string {
 <style>body{font:15px/1.45 system-ui,sans-serif;margin:2rem;max-width:90rem}table{width:100%;table-layout:fixed;border-collapse:collapse}th,td{border:1px solid #999;padding:.6rem;vertical-align:top;text-align:left}.words{white-space:pre-wrap}.bad{color:#a00}li{margin-bottom:.5rem}</style></head>
 <body><h1>Staff prompts, old and new</h1><p>${esc(LEFT_OUT)}</p><h2>Meetings</h2>${meetings.join('\n')}<h2>Chatter</h2>${posts.join('\n')}</body></html>
 `;
-  // The page names tiers only: a provider's error may carry a model's id.
-  return Object.entries(instance.settings.modelTiers)
-    .reduce((html, [tier, model]) => html.replaceAll(model, `the ${tier} tier`), page)
-    .replace(/\bclaude-[a-z0-9.-]*[a-z0-9]/g, 'a model');
+  return scrubModels(page, instance);
 }
 
 /* ------------------------------------------------------------------------------------------------ the command ------- */
@@ -283,10 +307,21 @@ export async function main(argv: readonly string[], o: { readonly env?: NodeJS.P
     complain(parsed.error);
     return 2;
   }
+  if (parsed.command === 'score') return scoreTrial(parsed.dir, parsed.picks, { log });
   const { mode } = parsed;
   if ((mode === 'record' || mode === 'fresh') && !env['ANTHROPIC_API_KEY']?.trim()) {
     complain(`ANTHROPIC_API_KEY is not set, and ${mode} mode makes paid calls; nothing was asked. Where a network proxy holds the key, set it to "placeholder".\n${USAGE}`);
     return 2;
+  }
+  if (parsed.command === 'trial') {
+    const root = join(o.out ?? join('rehearsals', 'meetings'), 'trial');
+    const pretend = mode === 'stub';
+    // The stand-in runs the ordinary record path, so its cassette, ledger and cap are exercised; only the factory behind them is made up.
+    const report = await runTrial({
+      mode: pretend ? 'record' : mode, capDollars: parsed.cap, out: root, dir: join(root, pretend ? 'stub' : 'cassette'), log,
+      ...(pretend ? { pretend, live: stubModels, apiKey: 'no-key' } : { apiKey: rehearsalApiKey(mode, env) }),
+    });
+    return report.code;
   }
   const result = await (o.run ?? live)(mode, env);
   const dir = join(o.out ?? join('rehearsals', 'meetings'), new Date().toISOString().replace(/[:.]/g, '-'));
