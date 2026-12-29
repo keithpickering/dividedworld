@@ -161,6 +161,12 @@ gives its command. The song, the takes and the films stay out of the repository.
 A character's first post draws a debut band, and in a page made for a film almost every post is somebody's first. The ad's
 page gives everyone an earlier post in a thread the film never opens.
 
+The run of posts at the end is a pile-up, made up for it and not the board's record (the owner, 2026-12-28: "Variety is more
+important than accuracy for the final rapid fire shots"). `run.mjs` lists its 36 posts, each with its poster, look, words and
+cards: one card on a post in the first bar, and three to eight in the last. No face is seen twice in any six in a row, and the order
+keeps bright posts by bright ones, so that the cutting is not a flashing. The stage is built with that list in it, so it is
+built again when the list changes.
+
 ## What it says about the game, checked on 2026-12-27
 
 | The ad says | The game |

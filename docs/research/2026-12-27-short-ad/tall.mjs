@@ -66,12 +66,12 @@ const chair = (n) => ({
     await page.roll((t) => { const u = 1 - (1 - t / (2 * BEAT)) ** 2; return { x, y: a.y - 20 * (1 - n / 2), zoom: a.zoom + (b.zoom - a.zoom) * u }; });
   },
 });
-/** The run of posts: every third a face alone, and the rest a post's head over its words. */
-const storm = (name) => runOf(name, async ({ cam, box }, seq, n, count) => {
+/** The run of posts: a post's head over its words, or a face alone. */
+const storm = (name) => runOf(name, async ({ cam, box }, seq, { near }) => {
   const who = await box(face(seq));
-  if (count > 4 && n % 3 === 2) return { x: who.x, y: who.y, zoom: 4.2 };
-  const what = await lines(cam, seq);
-  return fit([who, { left: who.left, right: who.left + 210, top: who.top, bottom: who.bottom }, { ...what, bottom: Math.min(what.bottom, what.top + 190) }], { max: 1.7 });
+  if (near === 'face') return { x: who.x + 26, y: who.y + 40, zoom: 3 };
+  const all = await box(post(seq));
+  return { x: all.left - 4 + PHONE.width / 2.5, y: all.top + 252, zoom: 1.14 };
 });
 
 const END = `
