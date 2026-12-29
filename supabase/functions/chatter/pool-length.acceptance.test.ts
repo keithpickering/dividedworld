@@ -1,9 +1,10 @@
-// The pool's calls carry the size (docs/plans/2026-12-21-staff-voices-plan.md, Task 2): a round run through `runChatter` with a fake database and fake models, on a copy of Divided World's instance whose FanGaME has a
+// The pool's calls carry the size (docs/plans/2026-12-21-staff-voices-plan.md, Task 2): a round run through `runChatter`, or a turn through `runSummons`, with a fake database and fake models, on a copy of Divided World's instance whose FanGaME has a
 // `length`. What the model is told of its size and the room, and what is written when its answer runs long: a turn and a pick that replies are cut to the persona's own bound; a pick that starts a thread and a pitch
 // are opening posts and are written whole. Nothing in the repository is mocked.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runChatter } from './core.ts';
+import { runSummons } from '../summons/core.ts';
 import { DatabaseError } from '../_shared/rpc.ts';
 import { instance as dividedWorld } from '../../../instances/divided-world/index.ts';
 
@@ -53,13 +54,13 @@ function fakeDb(mode: Mode) {
         case 'claim_pool_run': return 'run-0001' as T;
         case 'pool_day_started': return true as T;
         case 'sessions_day': return [{ staff: FANGAME, session: 1, startsAt: at('17:30'), endsAt: at('18:15') }] as T;
-        case 'sessions_awake': return [{ staff: FANGAME, session: 1, spent: 0, spentByThread: {} }] as T;
+        case 'sessions_awake': return [{ staff: FANGAME, session: 1, spent: 0, spentByThread: {}, startsAt: at('17:30'), endsAt: at('18:15') }] as T;
         case 'kept_picks': return (pick && args.on_day === DAY ? [pick] : []) as T;
         case 'pool_orphans': return [] as T;
         case 'open_pitches': return (pitchOpen ? [{ id: 1, meeting: 1, staff: FANGAME, board: 'general', subject: 'Is SMB3 overrated?', interest: 'platformers', source_kind: null, source_text: null, at: '2026-11-03T09:00:00.000Z' }] : []) as T;
         case 'pitch_boards': return [{ slug: 'general', name: 'General Discussion' }] as T;
         case 'pitches_left': return 2 as T;
-        case 'pool_chars_today': return 0 as T;
+        case 'turn_chars_since': return 0 as T;
         case 'pool_week': return { spent: 0, threads: 0, today: [] } as T;
         case 'pool_signals': return { named: [], quoted: [], legacy: [], reversals: [], handovers: [], hot: [], tallies: [] } as T;
         case 'pool_waiting': return (mode === 'turn' && !answered.has(R1) ? [{ staff: FANGAME, thread: T1, heat: 0, replies: [{ act: R1, author: 'char-1', at: at('16:00') }] }] : []) as T;
@@ -125,14 +126,17 @@ const ROOM = `The newest post you are answering is ${REPLY_LENGTH} characters lo
 const USUAL_REPLY = 'You usually write a line or two, and a reply of yours is never more than 300 characters.';
 const USUAL_OPENING = 'You usually write a line or two; an opening post may run longer';
 
+/** A turn is the summons run's; a pick and a pitch are the round's. */
+const runOf = (mode: Mode) => (mode === 'turn' ? runSummons : runChatter);
+
 async function round(mode: Mode, instance: typeof dividedWorld, words = nine) {
   const d = fakeDb(mode);
   const m = fakeModels(words);
-  const out = await runChatter(d.db, m.models, instance, SLOT, () => Date.parse(SLOT));
+  const out = await runOf(mode)(d.db, m.models, instance, SLOT, () => Date.parse(SLOT));
   assert.equal(out.status, 'ok', JSON.stringify(out));
   const mine = m.chats.filter((c) => c.staff === FANGAME);
   assert.equal(mine.length, 1, 'one call to FanGaME');
-  return { d, m, out: out as Extract<typeof out, { status: 'ok' }>, system: mine[0]!.system };
+  return { d, m, out: out as Extract<Awaited<ReturnType<typeof runChatter>>, { status: 'ok' }>, system: mine[0]!.system };
 }
 
 /** The post a reply (a turn or a pick) wrote: the body `write_staff_turn` or `write_staff_act` was handed. */
@@ -170,7 +174,7 @@ for (const mode of ['turn', 'reply'] as const) {
   test(`[holds] ${what} by a persona on the old voice, with no length, is written whole from the completion`, async () => {
     const d = fakeDb(mode);
     const m = fakeModels(nine);
-    const out = await runChatter(d.db, m.models, withLength(undefined, 'oldVoice'), SLOT, () => Date.parse(SLOT));
+    const out = await runOf(mode)(d.db, m.models, withLength(undefined, 'oldVoice'), SLOT, () => Date.parse(SLOT));
     assert.equal(out.status, 'ok');
     assert.equal(m.chats.length, 0);
     assert.equal(m.completions.length, 1);

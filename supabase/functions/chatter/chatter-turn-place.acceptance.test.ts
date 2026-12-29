@@ -2,7 +2,7 @@
 // `move` when the repair kept one and no `place` key otherwise, for the Boss's office and the Mod's. The database and the models are fakes passed in; nothing in the repository is mocked.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runChatter } from './core.ts';
+import { runSummons } from '../summons/core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { instance as dividedWorld } from '../../../instances/divided-world/index.ts';
 
@@ -30,11 +30,11 @@ function fakeDb(staff: string) {
         case 'claim_pool_round': return 'round-0001' as T;
         case 'claim_pool_run': return 'run-0001' as T;
         case 'pool_day_started': return true as T;
-        case 'sessions_day': return [{ staff, session: 1, startsAt: at('17:30'), endsAt: at('18:15') }] as T;
-        case 'sessions_awake': return [{ staff, session: 1, spent: 0, spentByThread: {} }] as T;
+        case 'sessions_day': return [{ staff, session: 1, startsAt: at('17:15'), endsAt: at('18:15') }] as T;
+        case 'sessions_awake': return [{ staff, session: 1, spent: 0, spentByThread: {}, startsAt: at('17:15'), endsAt: at('18:15') }] as T;
         case 'kept_picks': case 'pool_orphans': case 'open_pitches': return [] as T;
         case 'pitch_boards': return [{ slug: 'general', name: 'General Discussion' }] as T;
-        case 'pool_chars_today': return 0 as T;
+        case 'turn_chars_since': return 0 as T;
         case 'pool_week': return { spent: 0, threads: 0, today: [] } as T;
         case 'pool_signals': return { named: [], quoted: [], legacy: [], reversals: [], handovers: [], hot: [], tallies: [] } as T;
         case 'pool_waiting': return (answered.has(R1) ? [] : [{ staff, thread: T1, heat: 0, replies: [{ act: R1, author: 'char-1', at: at('16:00') }] }]) as T;
@@ -84,7 +84,7 @@ const moveThread = (over: Record<string, unknown> = {}) => ({ kind: 'moveThread'
 async function turn(office: 'boss' | 'mod', move: Record<string, unknown>): Promise<Record<string, any>> {
   const staff = office === 'boss' ? BOSS : MOD;
   const d = fakeDb(staff);
-  const out = await runChatter(d.db, models({ words: 'Decided.', request: { reply: R1, ruling: 'fulfill', move } }), dividedWorld, SLOT, () => Date.parse(SLOT));
+  const out = await runSummons(d.db, models({ words: 'Decided.', request: { reply: R1, ruling: 'fulfill', move } }), dividedWorld, SLOT, () => Date.parse(SLOT));
   assert.ok(out.status === 'ok', JSON.stringify(out));
   const [wrote, ...rest] = d.ofTurn();
   assert.equal(rest.length, 0);

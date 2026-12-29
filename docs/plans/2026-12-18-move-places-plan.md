@@ -242,7 +242,7 @@ call), `supabase/functions/staff/report.ts` (around its line 131, and its `apply
 `supabase/functions/chatter/core.ts` (`readRuling`, around its line 568: the facts gain the turn's thread), and their
 tests (the builder's).
 
-Boundary: supabase/functions/staff/core.ts, supabase/functions/staff/report.ts, supabase/functions/chatter/core.ts, engine/system/judgment.ts, engine/system/chatter.ts, instances/divided-world/index.ts, supabase/functions/_shared/rpc.ts
+Boundary: supabase/functions/staff/core.ts, supabase/functions/staff/report.ts, supabase/functions/chatter/core.ts, supabase/functions/summons/core.ts, engine/system/judgment.ts, engine/system/chatter.ts, instances/divided-world/index.ts, supabase/functions/_shared/rpc.ts
 
 Spec:
 
