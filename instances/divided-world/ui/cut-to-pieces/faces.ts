@@ -29,7 +29,7 @@ const UNREAD = '[data-kb-unread], [aria-hidden="true"][data-kb-quotable="hidden"
 
 interface Segment { readonly node: Text; readonly start: number; readonly end: number }
 /** A part of what is placed, and the part of the written word it is from: all of one text that stands between two spaces. */
-interface Part extends Segment { readonly from: Segment }
+interface Part extends Segment { readonly written: Segment }
 
 const styleOf = (el: Element) => { const s = getComputedStyle(el); return (name: string): string => s.getPropertyValue(name) ?? ''; };
 
@@ -50,14 +50,14 @@ const textOf = (parts: readonly Segment[]) => parts.map(({ node, start, end }) =
 /** What is placed whole: the word itself, or each word of a stretch written with no spaces. */
 function placeable(word: readonly Segment[]): readonly (readonly Part[])[] {
   const text = textOf(word);
-  if (!UNSPACED.test(text)) return [word.map((part) => ({ ...part, from: part }))];
+  if (!UNSPACED.test(text)) return [word.map((part) => ({ ...part, written: part }))];
   return Array.from(dictionary.segment(text), ({ index, segment }) => {
     let at = 0;
     return word.flatMap((part) => {
       const { node, start, end } = part;
       const first = Math.max(start, start + index - at), last = Math.min(end, start + index + segment.length - at);
       at += end - start;
-      return first < last ? [{ node, start: first, end: last, from: part }] : [];
+      return first < last ? [{ node, start: first, end: last, written: part }] : [];
     });
   });
 }
@@ -155,8 +155,8 @@ function read(row: HTMLElement, origin: DOMRect, how: How, faces: { reads: strin
       /* What of it is read: nothing covered, with a space where a covered part stood before, between or after what is; and none of it where half of it or more is covered. */
       let text = '', hid = 0, gap = false;
       for (const part of each) {
-        if (!judged.has(part.from)) judged.set(part.from, isHidden(part.from));
-        if (judged.get(part.from)) { hid += part.end - part.start; gap = text !== ''; if (!gap) run = {}; }
+        if (!judged.has(part.written)) judged.set(part.written, isHidden(part.written));
+        if (judged.get(part.written)) { hid += part.end - part.start; gap = text !== ''; if (!gap) run = {}; }
         else if (!part.node.parentElement!.closest('[aria-hidden="true"]')) { text += (gap ? ' ' : '') + textOf([part]); gap = false; }
       }
       if (hid > 0) faces[piece]!.covered = true;
