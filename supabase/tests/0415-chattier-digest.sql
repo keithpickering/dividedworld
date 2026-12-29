@@ -128,7 +128,7 @@ begin
   end loop;
   perform tests.become_service(); d := system_digest(base - interval '1 hour', base + interval '1 hour'); perform tests.unbecome();
   if jsonb_array_length(d -> 'conversations') is distinct from 6 then raise exception 'a missing setting reads the default of 6 (of 9 in the window): %', jsonb_array_length(d -> 'conversations'); end if;
-  -- The window read is served by an index, not a scan of every turn ever written: 3000 turns on other days, each with a post of its own, then an explain of the digest's turn read and a look at the function's text.
+  -- The window read is served by an index (the day's, or since 0810 the time's), not a scan of every turn ever written: 3000 turns on other days, each with a post of its own, then an explain of the digest's turn read and a look at the function's text.
   insert into staff_sessions (day, staff, starts_at, ends_at) values ((base - interval '400 days')::date, 'dg-mod1', base - interval '400 days', base - interval '400 days' + interval '1 hour') returning id into sid;
   set local session_replication_role = replica;
   insert into acts (character, kind, thread, payload, seq, created_at)
@@ -140,7 +140,7 @@ begin
   analyze pool_turns;
   plan := '';
   for ln in execute format('explain select t.id from pool_turns t where t.at >= %L and t.at < %L and t.day >= ((%L::timestamptz) at time zone ''UTC'')::date - 1 and t.day <= ((%L::timestamptz) at time zone ''UTC'')::date', base - interval '1 hour', base + interval '1 hour', base - interval '1 hour', base + interval '1 hour') loop plan := plan || E'\n' || ln."QUERY PLAN"; end loop;
-  if plan ~ 'Seq Scan on pool_turns' or plan not like '%pool_turns_day%' then raise exception 'the window read of the turns scans every turn: %', plan; end if;
+  if plan ~ 'Seq Scan on pool_turns' or plan !~ 'using pool_turns_(day|at)|on pool_turns_(day|at)' then raise exception 'the window read of the turns scans every turn: %', plan; end if;
   if pg_get_functiondef('system_digest(timestamptz, timestamptz)'::regprocedure) !~ 't\.day\s*>=' then raise exception 'system_digest does not bound the turns by day, so the day index cannot serve its read'; end if;
   -- The role reads the two tables, selecting only, and the function stays the service role's.
   if not has_table_privilege('kayfabb_digest', 'pool_turns', 'select') or not has_table_privilege('kayfabb_digest', 'pool_answered', 'select') then raise exception 'the digest role cannot read the turns'; end if;
