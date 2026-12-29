@@ -2294,6 +2294,22 @@ test('where nobody speaks, every call but the talk\'s is today\'s and the failur
   assert.deepEqual(Object.keys(record.talk), ['turns', 'failed', 'ended']);
 });
 
+test('the deciding message with a talk, less its talk section, is the one with no talk, and the section says once that nothing agreed binds the Boss', async () => {
+  const bound = 'Nothing the staff agreed binds you. Where you go against it, do it on purpose: your closing post will have to own it.';
+  const messageOf = async (withTalk: boolean): Promise<string> => {
+    const d = fakeDb(talkWorld());
+    const m = talking(answer([], { minutes: 'SELF.' }));
+    if (withTalk) await talked(d, m);
+    else await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+    return m.chats.find((r) => r.tier === 'strong' && !isTalkCall(r))!.messages[0]!.content;
+  };
+  const [plain, withTalk] = [await messageOf(false), await messageOf(true)];
+  const section = /# The staff talked before this meeting\n[\s\S]*?\n\n(?=[^\n]*$)/;
+  assert.equal(withTalk.replace(section, ''), plain);
+  assert.equal(withTalk.match(section)![0].split(bound).length, 2);
+  assert.ok(!plain.includes(bound));
+});
+
 test('where the staff talked, the decision is told to leave the minutes blank, one that comes is ignored, and the talk\'s trim is the meeting\'s', async () => {
   const d = fakeDb(talkWorld());
   const m = talking(answer([], { minutes: 'x'.repeat(900) }), { post: 'CLOSED.' }, (r) => ({ body: r.staff === SEATED_MODS[0] ? 'y'.repeat(900) : 'Fine.', floor: 'settled', with: '' }));

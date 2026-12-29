@@ -123,3 +123,16 @@ test('an apostrophe, straight or curly, does not split a word', () => {
   assert.equal(sameness(["we don't like it much", 'we don’t like it much']), 1);
   assert.equal(sameness(["we don't like it", "we don't like it"]), 0);
 });
+
+// Taken from the code before the second trial shared these functions.
+test('the first trial\'s pairs, ids and sides for a seed are what they were', () => {
+  const planned = { situations: ['q', 'w', 'e'], roster: ['ann', 'bob', 'cat', 'dan'], repeats: 3 };
+  const held = [...trialRuns({ setups: SETUPS, ...planned }), ...extraRuns(planned)].map((r) => ({ ...r, shown: { moves: [`move of ${r.setup}/${r.situation}/${r.repeat}`], closing: `post of ${r.setup}/${r.situation}/${r.repeat}` } }));
+  const { pairs, key } = blindPairs(held, 42);
+  assert.deepEqual(pairs.map((p) => [p.id, p.situation, p.boss, key[p.id]!.left, key[p.id]!.right, p.left.closing!.split('/')[2], p.right.closing!.split('/')[2]]), [
+    ['n8f65', 'q', 'cat', 'haiku-talk-sonnet', 'opus', '2', '2'], ['cs8tz', 'e', 'cat', 'opus', 'haiku-talk-old', '0', '0'], ['p4w5k', 'w', 'bob', 'opus', 'haiku-talk', '0', '0'],
+    ['qx27q', 'w', 'ann', 'haiku-talk-old', 'opus', '3', '3'], ['pbvh7', 'q', 'ann', 'haiku-talk', 'opus', '0', '0'], ['ttmzw', 'e', 'ann', 'opus', 'sonnet', '2', '2'],
+    ['wt292', 'q', 'bob', 'opus', 'haiku-talk-old', '1', '1'], ['vnddv', 'w', 'dan', 'sonnet', 'opus', '2', '2'], ['ps5zd', 'e', 'dan', 'opus', 'haiku-talk-sonnet', '1', '1'],
+    ['xjxg4', 'e', 'bob', 'opus', 'haiku-talk', '3', '3'], ['vd6cv', 'w', 'cat', 'opus', 'haiku-talk-sonnet', '1', '1'], ['fj6rq', 'q', 'dan', 'sonnet', 'opus', '3', '3'],
+  ]);
+});
