@@ -60,7 +60,8 @@ begin
     perform tests.post(a, t, pg_temp.tag('su-one'));
     perform pg_temp.visit('su-one', interval '1 minute', interval '1 hour');
     perform pg_temp.expect(summons_tick() is false, 'a visit not yet begun is counted');
-    perform pg_temp.visit('su-one', interval '-1 hour', interval '-1 second');
+    -- Ended too long ago for a late minute to run it over (0820_overtime.sql): one just ended is extended by the tick and counted.
+    perform pg_temp.visit('su-one', interval '-1 hour', interval '-2 minutes -1 second');
     perform pg_temp.expect(summons_tick() is false, 'a visit that has ended is counted');
     perform pg_temp.visit('su-one', interval '0', interval '1 hour');
     perform pg_temp.expect(summons_tick() is true, 'a visit beginning now is not counted');

@@ -1553,3 +1553,13 @@ test('quotes.ts and chatter.ts each load whichever is imported first: they use o
     execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings=ExperimentalWarning', '--input-type=module', '-e', code], { stdio: 'pipe' });
   }
 });
+
+const LAST_VISIT = 'You are about to leave the board, and this is your last post before you go. You may say so in your own way, or just stop.';
+const LAST_THREAD = 'This is your last post in this thread for now. You may say so in your own way, or just stop.';
+
+test('a last word is said right after the premise, and before the ruling\'s words', () => {
+  for (const [last, line] of [['visit', LAST_VISIT], ['thread', LAST_THREAD]] as const) {
+    const { system } = chatterPrompt({ ...base, last, ruling: 'RULING-WORDS' });
+    assert.ok(system.includes(`${base.premise}\n\n${line}\n\nRULING-WORDS`), system);
+  }
+});

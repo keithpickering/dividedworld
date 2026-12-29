@@ -52,6 +52,8 @@ export interface World {
   lockouts?: { staff: string; thread: string }[];
   /** The day's sessions, already drawn (minutes from 00:00 UTC): the day's first round has passed. Without any, the pool draws none (perDay 0) and every round is a first round. */
   sessions?: { staff: string; start: number; end: number }[];
+  /** The minutes of overtime `sessions_awake` says each open visit may still gain; 30 where none is given. */
+  overtimeLeft?: number;
   /** Picks already kept for the day. */
   kept?: { staff: string; pick: Record<string, unknown>; day?: string }[];
   /** `kept_picks` lists the picks already written too (the case the database never produces: it lists only the unwritten). */
@@ -199,7 +201,7 @@ export function fakeDb(w: World = {}) {
             const mine = state.turns.filter((t) => t.session === x.id);
             const byThread: Record<string, number> = {};
             for (const t of mine) byThread[t.thread] = (byThread[t.thread] ?? 0) + 1;
-            return { staff: x.staff, session: x.id, spent: mine.length, spentByThread: byThread, startsAt: new Date(x.startsAt).toISOString(), endsAt: new Date(x.endsAt).toISOString() };
+            return { staff: x.staff, session: x.id, spent: mine.length, spentByThread: byThread, startsAt: new Date(x.startsAt).toISOString(), endsAt: new Date(x.endsAt).toISOString(), overtimeLeft: w.overtimeLeft ?? 30 };
           }) as T;
         }
         case 'pool_waiting': {

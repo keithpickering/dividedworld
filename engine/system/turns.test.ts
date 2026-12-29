@@ -9,7 +9,7 @@ const reply = (act: string, minutesAgo = 60) => ({ act, author: 'p', at: new Dat
 const open = (staff: string, thread: string, acts: string[], heat = 0, age = 60): OpenThread =>
   ({ staff, thread, heat, replies: acts.map((a, i) => reply(a, age - i)) });
 const awake = (staff: string, session = 1, spent = 0, spentByThread: Record<string, number> = {}): AwakeSession =>
-  ({ staff, session, spent, spentByThread, startsAt: new Date(DAY0).toISOString(), endsAt: new Date(DAY0 + 700 * MIN).toISOString() });
+  ({ staff, session, spent, spentByThread, overtimeLeft: 30, startsAt: new Date(DAY0).toISOString(), endsAt: new Date(DAY0 + 700 * MIN).toISOString() });
 const SLOT = DAY0 + 600 * MIN;
 
 test('planTurns: one turn per persona per thread, answering every waiting reply, quoting the newest', () => {
