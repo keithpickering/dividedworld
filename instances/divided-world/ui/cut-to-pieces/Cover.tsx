@@ -8,17 +8,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { areaOfRow, rowOf } from '../../../../engine/ui/cards/body.ts';
-import { readerMemory, type ReaderMemory } from '../../../../engine/ui/cards/reader-memory.ts';
 import type { CardPlay, CoverProps, RowCover } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useFeel } from '../../../../engine/ui/glass/motion.ts';
 import { useCovered } from '../../../../engine/ui/thread/cover.tsx';
+import { countOf, isCut, memoryOf } from './begun.ts';
 import { useCut, type Stage } from './cut.ts';
 import { useDrag } from './drag.ts';
 import { Foot } from './Foot.tsx';
 import { useChanges, usePicture } from './picture.ts';
 import { Pieces } from './Pieces.tsx';
-import { PIECES, deal, drop, gridFor, parseKept, placed, solved, type Count, type Kept } from './puzzle.ts';
+import { deal, drop, gridFor, placed, solved, type Kept } from './puzzle.ts';
 import { useRoom } from './room.ts';
 import { keyOf, moved, setCount } from './status.ts';
 import { START, WAITING, opening, press, type Key, type Walk } from './words.ts';
@@ -32,9 +32,6 @@ const AGAIN_MS = 30;
 /** How many frames the post is waited on to stop being inert before focus is given up on. */
 const FOCUS_TRIES = 30;
 const KEYS: Readonly<Record<string, Key>> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'go', ' ': 'go', Escape: 'back' };
-
-/** A moment's memory: nothing is had from it and nothing put in it reaches the reader's live puzzle. */
-const FORGETS: ReaderMemory<Kept> = { get: () => null, set: () => {}, clear: () => {} };
 
 /* The engine's lifting of `inert` is a render of its own, which a real browser may not have made by the next task. */
 function handTo(target: HTMLElement, tries: number): void {
@@ -51,11 +48,11 @@ export function CutToPiecesCover({ plays, cover, released, release, moment, sett
 
 function Puzzle({ play, cover, released, release, settling, forgets }: { readonly play: CardPlay; readonly cover: RowCover; readonly released: boolean; readonly release: CoverProps['release']; readonly settling: CoverProps['settling']; readonly forgets: boolean }) {
   const { chance } = useKayfa();
-  const count: Count = PIECES.find((n) => n === (play.config as { pieces?: unknown }).pieces) ?? 12;
+  const count = countOf(play);
   const reduced = useFeel() === null;
   const covered = useCovered();
   const sound = useSound();
-  const memory = useMemo(() => (forgets ? FORGETS : readerMemory(play.id, (raw) => parseKept(raw, count))), [play.id, count, forgets]);
+  const memory = useMemo(() => memoryOf(play, forgets), [play.id, count, forgets]);
   const [had] = useState(() => (released ? null : memory.get()));
   const [kept, setKept] = useState<Kept | null>(had);
   const [walk, setWalk] = useState<Walk>(START);
@@ -137,7 +134,7 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   useEffect(() => () => clearTimeout(refill.current), []);
 
   /* Dealt once the row has a width. Where a cut is to come it is kept as the glimpse starts, and dealt again then if the row has come to ask another grid. */
-  const cuts = useState(() => !had && !reduced && typeof IntersectionObserver === 'function')[0];
+  const cuts = useState(() => isCut(had, reduced))[0];
   useLayoutEffect(() => {
     if (!size || live.current.kept || through) return;
     const next = deal(size, count, chance.random);

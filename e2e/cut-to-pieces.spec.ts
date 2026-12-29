@@ -321,15 +321,14 @@ const url = /url\("([^"]+)"\)/u.exec(getComputedStyle(ink).backgroundImage)?.[1]
 
 test('with motion reduced nothing of the pieces is seen until every one has the post on it, the ink on it included', async ({ page }) => {
   await page.addInitScript(() => {
-    const seen = { heaps: 0, bare: 0 };
+    const seen = { filling: 0, bare: 0 };
     Object.assign(globalThis, { seenPieces: seen });
     const look = () => {
       if (document.querySelector('.dw-cut[data-phase="heap"]')) {
-        seen.heaps++;
         const pieces = [...document.querySelectorAll('[data-dw-piece]')];
         /* Whatever in them can be seen, a copied picture's own `visibility` included, while any is without its copy. */
         const shows = pieces.filter((el) => [el, ...el.querySelectorAll('*')].some((part) => part.checkVisibility({ opacityProperty: true, visibilityProperty: true })));
-        if (pieces.some((el) => !el.querySelector('[data-dw-still]'))) seen.bare = Math.max(seen.bare, shows.length);
+        if (pieces.some((el) => !el.querySelector('[data-dw-still]'))) { seen.filling++; seen.bare = Math.max(seen.bare, shows.length); }
       }
       requestAnimationFrame(look);
     };
@@ -337,8 +336,8 @@ test('with motion reduced nothing of the pieces is seen until every one has the 
   });
   await open(page, { pieces: 48, ink: true });
   await expect(cut(page).locator('[data-dw-piece="0"]')).toBeVisible();
-  const seen = await page.evaluate(() => (globalThis as unknown as { seenPieces: { heaps: number; bare: number } }).seenPieces);
-  expect(seen.heaps).toBeGreaterThan(3);
+  const seen = await page.evaluate(() => (globalThis as unknown as { seenPieces: { filling: number; bare: number } }).seenPieces);
+  expect(seen.filling, 'frames looked at while the copies went in').toBeGreaterThan(3);
   expect(seen.bare, 'pieces seen while some had nothing on them').toBe(0);
 });
 
