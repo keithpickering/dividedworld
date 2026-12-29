@@ -86,6 +86,23 @@ describe('the account menu, closing', () => {
     expect(document.querySelector('.kb-hand-peek')).toBeNull();
   });
 
+  test('its Esc is kept from the page\'s other listeners', async () => {
+    frame();
+    await openMenu();
+    const heard = vi.fn();
+    document.addEventListener('keydown', heard);
+    try {
+      await userEvent.keyboard('{Escape}');
+      expect(menu()).toBeNull();
+      expect(heard).not.toHaveBeenCalled();
+      /* With no menu the page hears it. */
+      await userEvent.keyboard('{Escape}');
+      expect(heard).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener('keydown', heard);
+    }
+  });
+
   test('Esc closes it from wherever focus is', async () => {
     frame();
     await openMenu();

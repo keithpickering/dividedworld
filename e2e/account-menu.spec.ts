@@ -102,21 +102,21 @@ test('the menu at 320 wide and 200% text, with a failure under it, is inside the
   await expect(account(page)).toBeFocused();
 });
 
-for (const [width, height] of [[390, 844], [1440, 900]] as const) {
-  test(`at ${width} by ${height} the open menu is drawn over a toast`, async ({ page }) => {
-    await open(page, width, height);
-    await page.waitForFunction(() => '__kbDemo' in globalThis);
-    await page.evaluate(async () => {
-      const { __kbFake: fake, __kbDemo: demo } = globalThis as E2eWindow;
-      const [first] = await fake.acts(demo.thread, 1, 1);
-      fake.seed.alert(demo.me, { kind: 'ruling', act: first!.id, character: demo.characters.pipewrench, sub: 'warning' });
-    });
-    await expect(page.locator('.kb-toast').first()).toBeVisible({ timeout: 10_000 });
-    await account(page).click();
-    await expect(items(page)).toHaveCount(3);
-    for (const item of await items(page).all()) expect(await onTop(item), await item.innerText()).toBe(true);
+/* On a phone alone: on a wide window the toasts stand at the other side and never meet the menu. */
+test('at 390 by 844 the open menu is drawn over a toast', async ({ page }) => {
+  await open(page, 390, 844);
+  await page.waitForFunction(() => '__kbDemo' in globalThis);
+  await page.evaluate(async () => {
+    const { __kbFake: fake, __kbDemo: demo } = globalThis as E2eWindow;
+    const [first] = await fake.acts(demo.thread, 1, 1);
+    fake.seed.alert(demo.me, { kind: 'ruling', act: first!.id, character: demo.characters.pipewrench, sub: 'warning' });
   });
-}
+  await expect(page.locator('.kb-toast').first()).toBeVisible({ timeout: 10_000 });
+  await account(page).click();
+  await expect(items(page)).toHaveCount(3);
+  expect(apart(await box(page.getByRole('menu')), await box(page.locator('.kb-toast').first())), 'the two meet').toBe(false);
+  for (const item of await items(page).all()) expect(await onTop(item), await item.innerText()).toBe(true);
+});
 
 test('Tab from the open menu closes it and goes on from the avatar', async ({ page }) => {
   await open(page, 1440, 900);

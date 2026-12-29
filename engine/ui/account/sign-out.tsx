@@ -3,11 +3,11 @@
  * sections 3 and 5). A sign-out deletes the account's unsent work from this device (player.tsx), so where there is any it asks first, and says
  * what goes; where there is none, one press signs out. The check reads this device alone, on the press alone.
  */
-import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { hasLeft } from '../cards/left-form.ts';
 import { hasDrafts } from '../composer/draft.ts';
 import { useKayfa } from '../context.tsx';
-import { SIGN_OUT_FAILED } from '../data/api.ts';
+import { SIGN_OUT_FAILED, type KayfaApi } from '../data/api.ts';
 import { presses } from '../data/unanswered.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Layers } from '../glass/layer.tsx';
@@ -17,6 +17,36 @@ import { asksToLeave } from '../release.ts';
 import { useNavigate } from '../router.tsx';
 import { useSession } from './session.ts';
 import './account.css';
+
+/**
+ * What the page's one sign-out has come to, kept by the api and not by a control: the menu goes with the board while its sign-out is out,
+ * and Settings then shows it is out, sends no second one, and tells its failure.
+ */
+interface State {
+  readonly out: boolean;
+  /** Kept with the account that pressed: another account never reads it. */
+  readonly failed: { readonly account: string | null } | null;
+}
+const IDLE: State = { out: false, failed: null };
+interface Store { state: State; readonly heard: Set<() => void> }
+const byApi = new WeakMap<KayfaApi, Store>();
+function storeOf(api: KayfaApi): Store {
+  const kept = byApi.get(api);
+  if (kept) return kept;
+  const made: Store = { state: IDLE, heard: new Set() };
+  byApi.set(api, made);
+  return made;
+}
+function put(store: Store, change: Partial<State>) {
+  store.state = { ...store.state, ...change };
+  for (const hear of [...store.heard]) hear();
+}
+function useStore(api: KayfaApi): readonly [Store, State] {
+  const store = storeOf(api);
+  const subscribe = useCallback((hear: () => void) => { store.heard.add(hear); return () => { store.heard.delete(hear); }; }, [store]);
+  const read = () => store.state;
+  return [store, useSyncExternalStore(subscribe, read, read)];
+}
 
 export interface SignOut {
   /** The control's press: signs out, or opens the question. It does nothing while a sign-out is out. */
@@ -41,38 +71,33 @@ export function useSignOut({ returnFocusTo }: { readonly returnFocusTo?: () => H
   const account = useSession()?.account ?? null;
   const navigate = useNavigate();
   const said = useId();
-  const [busy, setBusy] = useState(false);
-  /* Kept with the account that pressed, as the question is: another account never reads it. */
-  const [failed, setFailed] = useState<{ readonly account: string | null } | null>(null);
+  const [store, { out: busy, failed }] = useStore(api);
   /* What the open question is about, and whose: it is nobody else's to answer. */
   const [asked, setAsked] = useState<{ readonly account: string; readonly unsent: boolean; readonly unanswered: boolean } | null>(null);
-  /* A ref, so that two presses before the page draws again send one. */
-  const out = useRef(false);
   const open = asked !== null && asked.account === account ? asked : null;
   const refused = failed !== null && failed.account === account ? SIGN_OUT_FAILED : null;
-  const end = useCallback(() => { setAsked(null); setFailed(null); }, []);
+  const clear = useCallback(() => put(store, { failed: null }), [store]);
+  const end = useCallback(() => { setAsked(null); clear(); }, [clear]);
 
   const signOut = async () => {
-    if (out.current) return;
-    out.current = true;
-    setBusy(true);
-    setFailed(null);
+    /* Read from the store and not from the render, so that two presses before the page draws again send one. */
+    if (store.state.out) return;
+    put(store, { out: true, failed: null });
     try {
       await api.signOut();
       setAsked(null);
       /* The move to the index is the signed-out session's: the router may hear of the account's end after this call (engine/ui/router.tsx). */
       navigate('/', { afterAccountChange: true });
     } catch {
-      setFailed({ account });
+      put(store, { failed: { account } });
     } finally {
-      out.current = false;
-      setBusy(false);
+      put(store, { out: false });
     }
   };
 
   const press = () => {
-    if (out.current) return;
-    setFailed(null);
+    if (store.state.out) return;
+    clear();
     /* A session with no account keeps nothing on the device. */
     if (account !== null) {
       /* The browser's own question (release.ts) is how a card being played on a post with work in it answers. */
@@ -84,7 +109,7 @@ export function useSignOut({ returnFocusTo }: { readonly returnFocusTo?: () => H
   };
 
   const close = () => {
-    if (!out.current) end();
+    if (!store.state.out) end();
   };
 
   const question = (
@@ -108,5 +133,5 @@ export function useSignOut({ returnFocusTo }: { readonly returnFocusTo?: () => H
     </Layers>
   );
 
-  return { press, busy, refusal: open ? null : refused, question, asking: open !== null, clear: () => setFailed(null), end };
+  return { press, busy, refusal: open ? null : refused, question, asking: open !== null, clear, end };
 }

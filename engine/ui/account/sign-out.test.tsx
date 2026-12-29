@@ -2,6 +2,7 @@
  * The one sign-out (sign-out.tsx): docs/plans/2026-12-28-account-menu-plan.md, Task 2. What it asks about and what a press while one
  * is out does, read at Settings, Account, which is one of its two callers.
  */
+import { useState } from 'react';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -48,7 +49,7 @@ const keep = (account: string) => writeDraft(draftKey(account, 't1'), { text: 'n
 /** A caller of the hook that stays drawn whatever the session says, as the HUD's menu does. */
 function Probe() {
   const signOut = useSignOut();
-  return <><button type="button" onClick={signOut.press}>Leave now</button><p>{signOut.refusal}</p>{signOut.question}</>;
+  return <><button type="button" aria-busy={signOut.busy} onClick={signOut.press}>Leave now</button><p>{signOut.refusal}</p>{signOut.question}</>;
 }
 const leaveNow = () => screen.getByRole('button', { name: 'Leave now' });
 /** The probe, once it knows who is signed in. */
@@ -182,6 +183,32 @@ describe('while a sign-out is out', () => {
     await userEvent.keyboard('{Escape}');
     await waitFor(noDialog);
     expect(screen.queryByText(FAILED)).toBeNull();
+  });
+});
+
+describe('one sign-out, whichever control pressed it', () => {
+  test('a second control shows it is out, sends no second one, and tells its failure though the first has gone', async () => {
+    const w = world();
+    account = w.me;
+    const { signOut, answers } = deferSignOut(w);
+    function Both() {
+      const [first, setFirst] = useState(true);
+      return <>{first && <section aria-label="first"><Probe /></section>}<section aria-label="second"><Probe /></section><button type="button" onClick={() => setFirst(false)}>Move on</button></>;
+    }
+    renderIn(w.fake, <Both />, { path: '/' });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    const at = (name: string) => within(screen.getByRole('region', { name }));
+    await userEvent.click(at('first').getByRole('button', { name: 'Leave now' }));
+    expect(at('second').getByRole('button', { name: 'Leave now' })).toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(at('second').getByRole('button', { name: 'Leave now' }));
+    expect(signOut).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Move on' }));
+    await answer(answers[0]!.fail);
+    expect(at('second').getByText(FAILED)).toBeInTheDocument();
+    /* A new press takes it down, and is sent. */
+    await userEvent.click(at('second').getByRole('button', { name: 'Leave now' }));
+    expect(screen.queryByText(FAILED)).toBeNull();
+    expect(signOut).toHaveBeenCalledTimes(2);
   });
 });
 
