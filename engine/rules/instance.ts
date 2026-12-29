@@ -21,6 +21,7 @@ import { CHATTER_WORDS_MOST } from '../system/chatter.ts';
 import { ANNOUNCING_MOST } from '../system/prompt.ts';
 import { PHASES, PHASE_CAPS, PHASE_KEYS } from '../system/phases.ts';
 import { POSTING_OFFICES, TRIGGERS as POOL_TRIGGERS } from '../system/pool.ts';
+import { paceProblem } from '../system/summons.ts';
 import { PRONOUN_FORMS, STAFF_TOKENS, STOCK_LINE_KEYS, STOCK_LINE_TOKENS } from '../system/stock.ts';
 import { pronounProblems } from './pronouns.ts';
 import { BEYOND_POST, DISCIPLINE_KINDS, GIMMICK_KINDS, INT4_MAX, PLAYS, RARITIES, REACHES, TRIGGERS, atOrBelow, faceUpOnly, inPrint, instant, spanMs, withheld } from './cards.ts';
@@ -1886,6 +1887,7 @@ function systemProblems(instance: Instance): string[] {
     }
     if (p.announcing !== undefined && (!text(p.announcing) || p.announcing.length > ANNOUNCING_MOST)) out.push(`${who} has an announcing that fails: it is text that is not blank, at most ${ANNOUNCING_MOST} characters`);
     if (p.habits !== undefined) { const why = habitsProblem(p.habits); if (why) out.push(`${who} has habits that fail: ${why}`); }
+    if (p.pace !== undefined) { const why = paceProblem(p.pace); if (why) out.push(`${who} has a pace that fails: ${why}`); }
     if (p.pronouns !== undefined) for (const why of pronounProblems(p.pronouns)) out.push(`${who} has pronouns that fail: ${why}`);
     const authoredMost = instance.settings?.bundleAuthoredMostParts;
     const titleMost = instance.settings?.titleMaxLength;

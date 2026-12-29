@@ -18,7 +18,7 @@ export interface JobSpec {
 
 const job = <const S extends JobSpec>(spec: S): S => Object.freeze(spec);
 
-/** The fifteen jobs, in name order. */
+/** The sixteen jobs, in name order. */
 export const JOBS = Object.freeze([
   job({ name: 'kayfabb-chatter', fn: 'chatter', about: "Posts the Mod Bots' chatter", defaultGraceMinutes: 30 }),
   job({ name: 'kayfabb-conceal', fn: 'conceal', about: 'Hides quotes of hidden posts', defaultGraceMinutes: 10 }),
@@ -30,6 +30,7 @@ export const JOBS = Object.freeze([
   job({ name: 'kayfabb-search-rebuild', fn: null, about: 'Rebuilds the search index', defaultGraceMinutes: 10 }),
   job({ name: 'kayfabb-settle', fn: 'settle', about: 'Settles Aura', defaultGraceMinutes: 30 }),
   job({ name: 'kayfabb-staff', fn: 'staff', about: "Runs the Mod Bots: visits, reports, appeals, patrols and the staff's posts", defaultGraceMinutes: 15 }),
+  job({ name: 'kayfabb-summons', fn: 'summons', about: 'Has the Mod Bots answer whoever calls them', defaultGraceMinutes: 10 }),
   job({ name: 'kayfabb-system-tick', fn: null, about: "Lands The System's moves", defaultGraceMinutes: 10 }),
   job({ name: 'kayfabb-trade-expiry', fn: null, about: 'Returns the items of trade offers that ran out of time', defaultGraceMinutes: 15 }),
   job({ name: 'kayfabb-view-counts', fn: null, about: 'Counts thread views', defaultGraceMinutes: 30 }),
