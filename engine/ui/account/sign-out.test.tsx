@@ -217,6 +217,21 @@ describe('one sign-out, whichever control pressed it', () => {
     expect(screen.queryByText(FAILED)).toBeNull();
     expect(signOut).toHaveBeenCalledTimes(2);
   });
+
+  test('one that worked is over: the same account signs in again on the page and can sign out again', async () => {
+    const w = world();
+    account = w.me;
+    const { signOut, answers } = deferSignOut(w);
+    renderIn(w.fake, <Probe />, { path: '/' });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    const leave = () => screen.getByRole('button', { name: 'Leave now' });
+    await userEvent.click(leave());
+    await answer(answers[0]!.done);
+    await answer(() => w.fake.signInAs(w.me));
+    expect(leave()).toHaveAttribute('aria-busy', 'false');
+    await userEvent.click(leave());
+    expect(signOut).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('a failure is told once', () => {

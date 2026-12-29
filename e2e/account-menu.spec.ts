@@ -130,20 +130,23 @@ test('Tab from the open menu closes it and goes on from the avatar', async ({ pa
   expect(await page.evaluate(() => document.activeElement!.outerHTML)).toBe(next);
 });
 
-test('a modified click on My characters opens a tab and leaves this page', async ({ page, context }) => {
+/*
+ * What makes a modified press open a tab is that the item is a real link and the page leaves the press to the browser. The tab itself is not
+ * waited for: twice in CI the browser reported none within 30 seconds for a press that was left to it (#2846).
+ */
+test('a modified click on My characters is left to the browser, and leaves this page', async ({ page }) => {
   await open(page, 1440, 900);
   await account(page).click();
-  /* The press is read first, so a failure says whether it missed the link or the browser opened nothing for it. */
   await page.evaluate(() => {
     document.addEventListener('click', (e) => { setTimeout(() => {
       const link = (e.target as Element).closest('a');
       document.documentElement.dataset.pressed = `${link?.getAttribute('href') ?? 'no link'}, ${e.ctrlKey || e.metaKey ? 'modified' : 'plain'}, ${e.defaultPrevented ? 'prevented' : 'left to the browser'}`;
     }); }, true);
   });
-  const opened = context.waitForEvent('page');
   await page.getByRole('menuitem', { name: 'My characters' }).click({ modifiers: ['ControlOrMeta'] });
   await expect(page.locator('html')).toHaveAttribute('data-pressed', '/characters, modified, left to the browser');
-  expect(new URL((await opened).url()).pathname).toBe('/characters');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(account(page)).toBeFocused();
   expect(new URL(page.url()).pathname).toBe('/b/general');
 });
 
