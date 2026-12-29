@@ -316,7 +316,10 @@ describe('on the board', () => {
 
   test('the page follows the piece and the spot as they stand after the key, and a drag does not move it', () => {
     const seen: string[] = [];
-    Element.prototype.scrollIntoView = function (this: HTMLElement) { seen.push(this.className === 'dw-cut-spot' ? `spot ${this.style.left} ${this.style.top}` : `piece ${this.dataset['dwPiece']} ${this.style.transform}`); };
+    const finish = vi.fn();
+    /* A piece on its way back glides, and would be followed to where it set off from. */
+    Element.prototype.getAnimations = () => [{ finish } as unknown as Animation];
+    Element.prototype.scrollIntoView = function (this: HTMLElement) { seen.push(!finish.mock.calls.length ? 'gliding' : this.className === 'dw-cut-spot' ? `spot ${this.style.left} ${this.style.top}` : `piece ${this.dataset['dwPiece']} ${this.style.transform}`); finish.mockClear(); };
     try {
       const m = mount();
       m.tap('ArrowRight');
@@ -328,6 +331,8 @@ describe('on the board', () => {
       m.tap('Escape');
       expect(seen).toEqual([lay, lifted, lay]);
       m.tap('Enter');
+      for (let i = 0; i < 5; i++) m.tap('ArrowDown');
+      expect(m.said()).toBe('That is the edge of the post.');
       pointers();
       const hit = m.piece((n + 1) % 12).querySelector('[data-dw-hit]')!;
       seen.length = 0;
@@ -335,7 +340,7 @@ describe('on the board', () => {
       report(hit, 'pointermove', 40, 40);
       report(hit, 'pointerup', 40, 40);
       expect(seen).toEqual([]);
-    } finally { delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; }
+    } finally { delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; delete (Element.prototype as { getAnimations?: unknown }).getAnimations; }
   });
 
   test('a wrong drop by words drops, and a right one clicks', () => {

@@ -194,16 +194,18 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
     else if (r.did === 'dropped') play1('drop');
     else if (r.did === 'lifted' && !forgets) moved(play.id);
     if (r.kept !== is.kept) commit(r.kept);
+    follow.current = r.walk !== live.current.walk;
     walkTo(r.walk);
     say(r.said);
-    follow.current = true;
     return true;
   };
-  /* The page follows the piece, or the spot it is held over, once they are drawn where the key put them. */
+  /* The page follows the piece, or the spot it is held over, once they are drawn where the key put them: a piece that would glide there is there at once, or the page would follow it to where it set off. */
   useLayoutEffect(() => {
     if (!follow.current) return;
     follow.current = false;
-    board.current?.querySelector(walk.spot === null ? `[data-dw-piece="${walk.at}"]` : '.dw-cut-spot')?.scrollIntoView?.({ block: 'nearest' });
+    const on = board.current?.querySelector(walk.spot === null ? `[data-dw-piece="${walk.at}"]` : '.dw-cut-spot');
+    for (const glide of on?.getAnimations?.() ?? []) glide.finish();
+    on?.scrollIntoView?.({ block: 'nearest' });
   }, [walk]);
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.target !== e.currentTarget) return;
