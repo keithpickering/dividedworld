@@ -8104,6 +8104,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     seen(persona, post, o) {
       const who = characters.get(persona)?.staff;
       if (!who || who.office === 'developer' || who.office === 'anonymous' || who.office === 'agency') throw new Error('a seen mark is a persona\'s Act');
+      if (who.office === 'benched' || who.office === 'waiting') throw new Error(`a ${who.office} persona writes nothing`);
       const p = acts.get(post);
       if (!p || !(p.kind === 'post' || (p.kind === 'spin' && p.seq === 1)) || characters.get(p.character!)?.staff) throw new Error('a seen mark is on a player\'s post, in its thread');
       return write({ character: persona, kind: 'seen', thread: p.thread, target: post, at: o?.at, payload: {} }).id;

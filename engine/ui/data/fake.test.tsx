@@ -6701,6 +6701,10 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
     const theirs = fake.seed.staffPost(mod, thread, 'mine');
     expect(() => fake.seed.seen(mod, theirs)).toThrow('a seen mark is on a player\'s post, in its thread');
     expect(() => fake.seed.seen(mod, fake.seed.seen(mod, post))).toThrow('a seen mark is on a player\'s post, in its thread');
+    fake.seed.setOffice('mod', 'benched');
+    expect(() => fake.seed.seen(mod, post)).toThrow('a benched persona writes nothing');
+    fake.seed.setOffice('mod', 'waiting');
+    expect(() => fake.seed.seen(mod, post)).toThrow('a waiting persona writes nothing');
   });
 
   test('a spin\'s origin box lists who passed over its post, and its cast holds them; the log names each line\'s place, the player\'s own only', async () => {
