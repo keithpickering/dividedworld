@@ -4,7 +4,7 @@
  *   node docs/research/2026-12-29-social-thread/cut.mjs --shots <folder> --out <folder> [--only <clip>[,<clip>]]
  *
  * `shot` is a film of film.mjs's in the `--shots` folder. `deck` is a take of the Effects Deck in `.runs/deck/` (tools/deck/shoot.mjs), 2880 by 1620 with its
- * sound, cropped to the post and the card's label, which leaves it sharper than the frame it fills. A clip with no sound of its own has no sound track.
+ * sound, shown whole: a crop near enough to lose the HUD also loses the right side of the post. A clip with no sound of its own has no sound track.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
@@ -14,13 +14,13 @@ const CLIPS = {
   '2-masks': { of: [{ shot: 'swap' }] },
   '3-boos': { of: [{ shot: 'insult' }], hold: 1.5 },
   '4-cards': { of: [
-    { deck: '01-whoops', from: 5.75, to: 10.4 }, { deck: '01-whoops', from: 11.4, to: 14.2 },
+    { deck: '01-whoops', from: 0.1, to: 1 }, { deck: '01-whoops', from: 5.75, to: 10.4 }, { deck: '01-whoops', from: 11.4, to: 14.2 },
     { deck: '15-adflock', from: 0.6, to: 6.2 }, { deck: '15-adflock', from: 20.2 },
     { deck: '23-its-curtains', from: 4.1, to: 7.6 }, { deck: '23-its-curtains', from: 9 },
   ], hold: 0.8 },
   '5-banned': { of: [{ shot: 'warnings' }], hold: 1.8 },
 };
-const FPS = 60, CROP = 'crop=2004:1128:240:72,', JOIN = 0.016;
+const FPS = 60, JOIN = 0.016;
 
 const flag = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };
 const shots = flag('shots'), out = flag('out');
@@ -35,7 +35,7 @@ for (const name of flag('only')?.split(',') ?? Object.keys(CLIPS)) {
   const missing = of.flatMap((p) => [fileOf(p, 'mp4'), ...(sound ? [fileOf(p, 'wav')] : [])]).filter((f) => !existsSync(f));
   if (missing.length > 0) throw new Error(`${name}: there is no ${missing.join(', ')}`);
   const parts = of.map((p) => ({ ...p, from: p.from ?? 0, to: p.to ?? lengthOf(fileOf(p, 'mp4')) }));
-  const video = parts.map((p, i) => `[${i}:v]trim=${p.from}:${p.to},setpts=PTS-STARTPTS,${p.deck ? CROP : ''}scale=1920:1080:flags=lanczos,setsar=1,fps=${FPS}[v${i}]`);
+  const video = parts.map((p, i) => `[${i}:v]trim=${p.from}:${p.to},setpts=PTS-STARTPTS,scale=1920:1080:flags=lanczos,setsar=1,fps=${FPS}[v${i}]`);
   const audio = sound ? parts.map((p, i) => `[${parts.length + i}:a]atrim=${p.from}:${p.to},asetpts=PTS-STARTPTS,afade=t=in:d=${JOIN},afade=t=out:st=${p.to - p.from - JOIN}:d=${JOIN}[a${i}]`) : [];
   const join = `${parts.map((_, i) => `[v${i}]${sound ? `[a${i}]` : ''}`).join('')}concat=n=${parts.length}:v=1:a=${sound ? 1 : 0}[v]${sound ? '[a]' : ''}`;
   const tail = [`[v]tpad=stop_mode=clone:stop_duration=${hold},format=yuv420p[picture]`, ...(sound ? [`[a]apad=pad_dur=${hold},loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[sound]`] : [])];
