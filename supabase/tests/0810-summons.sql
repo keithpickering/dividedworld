@@ -80,6 +80,42 @@ begin
   exception when others then if sqlerrm <> 'undo' then raise; end if;
   end;
 
+  -- ---- the Boss ----
+  begin
+    update seasons set ends_at = now() where ends_at is null;
+    insert into seasons (number, boss, starts_at) values ((select coalesce(max(number), 0) + 1 from seasons), 'su-one', now());
+    perform pg_temp.visit('su-one');
+    perform tests.post(a, t, pg_temp.tag('su-one'));
+    perform pg_temp.expect((select o.office from staff_office_now o where o.staff = 'su-one') = 'boss', 'su-one is not the Boss');
+    perform pg_temp.expect(summons_tick() is true, 'the Boss is not online');
+    raise exception 'undo';
+  exception when others then if sqlerrm <> 'undo' then raise; end if;
+  end;
+
+  -- ---- a visit to come gives no turn to one that has none left ----
+  begin
+    one := pg_temp.visit('su-one');
+    perform tests.post(a, t, pg_temp.tag('su-one'));
+    perform pg_temp.turn('su-one', one, t1); perform pg_temp.turn('su-one', one, t2); perform pg_temp.turn('su-one', one, t3);
+    perform pg_temp.visit('su-one', interval '1 hour', interval '2 hours');
+    perform pg_temp.expect(summons_tick() is false, 'a visit to come has a turn now');
+    raise exception 'undo';
+  exception when others then if sqlerrm <> 'undo' then raise; end if;
+  end;
+
+  -- ---- one persona's answer leaves the post waiting on the other, in each of the three reads ----
+  begin
+    q := tests.post(a, t, pg_temp.tag('su-one') || ' and ' || pg_temp.tag('su-two'));
+    one := pg_temp.visit('su-one');
+    perform pg_temp.turn('su-one', one, t);
+    insert into pool_answered (reply, turn) select q, x.id from pool_turns x where x.session = one;
+    perform pg_temp.expect(array(select w.staff from pool_waiting_rows(array['su-one', 'su-two'], now() - interval '48 hours') w where w.act = q) = array['su-two'], 'every thread: an answer hid the tag from the other persona, or did not hide it from its own');
+    perform pg_temp.expect(array(select w.staff from pool_waiting_in_thread(t, array['su-one', 'su-two'], now() - interval '48 hours') w where w.act = q) = array['su-two'], 'a thread: an answer hid the tag from the other persona, or did not hide it from its own');
+    perform pg_temp.expect(array(select w.staff from pool_waiting_in_board((select th.board from threads th where th.id = t), array['su-one', 'su-two'], now() - interval '48 hours') w where w.act = q) = array['su-two'], 'a board: an answer hid the tag from the other persona, or did not hide it from its own');
+    raise exception 'undo';
+  exception when others then if sqlerrm <> 'undo' then raise; end if;
+  end;
+
   -- ---- two open visits: some visit has both a turn left and room in the thread ----
   begin
     one := pg_temp.visit('su-one', interval '-2 hours'); two := pg_temp.visit('su-one', interval '-30 minutes');
