@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { seeded } from '../seeded.ts';
 import {
-  SNAP, deal, drop, gridFor, heapOf, kindOf, outline, parseKept, pictureTall, placed, sidesOf, solved,
+  SNAP, deal, drop, gridFor, heapOf, heldIn, kindOf, outline, padOf, parseKept, pictureTall, placed, putAt, reachOf, sidesOf, solved,
   type Kept, type Side, type Sides,
 } from './puzzle.ts';
 
@@ -169,4 +169,40 @@ test('refuses a hole anywhere, and a number out of range on either axis', () => 
   for (const entry of [new Array(2), [, 0], [0, ,], [1.0001, 0], [-1.0001, 0], [0, 1.0001], [0, -1.0001]]) {
     assert.equal(parseKept({ ...k, at: k.at.map((a, i) => (i === 4 ? entry : a)) }, 12), null, String(entry));
   }
+});
+
+/** The furthest a path gets outside a cell at (pad, pad), its curves sampled finely. */
+function farthest(d: string, cell: { w: number; h: number }, pad: number): number {
+  let at: [number, number] = [pad, pad], most = 0;
+  const see = (x: number, y: number) => { most = Math.max(most, pad - x, x - pad - cell.w, pad - y, y - pad - cell.h); };
+  for (const [, command, rest] of d.matchAll(/([LC])([^LCZ]*)/g)) {
+    const n = rest!.trim().split(/\s+/).map(Number);
+    const points = [at, ...Array.from({ length: n.length / 2 }, (_, i): [number, number] => [n[2 * i]!, n[2 * i + 1]!])];
+    if (command === 'C') {
+      for (let t = 0; t <= 1; t += 0.001) {
+        const mix = (i: 0 | 1) => (1 - t) ** 3 * points[0]![i] + 3 * (1 - t) ** 2 * t * points[1]![i] + 3 * (1 - t) * t ** 2 * points[2]![i] + t ** 3 * points[3]![i];
+        see(mix(0), mix(1));
+      }
+    } else see(...points[1]!);
+    at = points.at(-1)!;
+  }
+  return most;
+}
+
+test('a tab reaches as far as reachOf says, and the pad holds it and half the widest stroke', () => {
+  for (const cell of [{ w: 100, h: 90 }, { w: 75, h: 190 }, { w: 300, h: 44 }]) {
+    const pad = padOf(cell);
+    const reach = farthest(outline(cell, all(side(1, 0.1)), pad), cell, pad);
+    assert.ok(Math.abs(reach - reachOf(cell)) < 0.06, `${reach} against ${reachOf(cell)}`);
+    assert.ok(reachOf(cell) > 0.24 * Math.min(cell.w, cell.h));
+    assert.ok(pad >= reachOf(cell) + 2 && pad < reachOf(cell) + 3);
+  }
+});
+
+test('putAt changes one place and not the input; heldIn keeps 0.7 of a cell in the picture', () => {
+  const k = kept(4, 3);
+  assert.deepEqual(putAt(k, 2, null), put(k, 2, null));
+  assert.deepEqual(k.at[2], [0.5, 0.5]);
+  assert.deepEqual(heldIn(k, [9, -9]), [1 - 0.7 / 4, (0.7 - 1) / 3]);
+  assert.deepEqual(heldIn(k, [0.2, 0.3]), [0.2, 0.3]);
 });
