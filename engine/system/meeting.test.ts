@@ -2008,6 +2008,12 @@ test('minutes past the bound end at the last whole sentence that fits, not in th
   assert.equal(cutMinutes(`${kept} I also had to take these minutes myself, ${spaced(100)}.`), kept);
   // A sentence that ends at the bound exactly is whole.
   assert.equal(cutMinutes(`${spaced(599)}. And more.`), `${spaced(599)}.`);
+  // Any of the three marks ends one, with the quote and the bracket that close it.
+  assert.equal(cutMinutes(`${spaced(500)}, "who did?" ${spaced(120)}`), `${spaced(500)}, "who did?"`);
+  assert.equal(cutMinutes(`${spaced(500)} ('the Palace.') ${spaced(120)}`), `${spaced(500)} ('the Palace.')`);
+  // The point inside a number ends none, and neither does a word with a sentence somewhere before it.
+  assert.equal(cutMinutes(`${spaced(300)}\n${spaced(296)} 3.5 more`), spaced(300));
+  assert.equal(cutMinutes(`Short. ${spaced(293)}\n${spaced(299)} more`), `Short. ${spaced(293)}`);
 });
 
 test('minutes past the bound with no sentence end to cut at end at a word, and at the bound only where there is no space', () => {
@@ -2023,6 +2029,12 @@ test('minutes past the bound with no sentence end to cut at end at a word, and a
   // One space is enough, however early it stands.
   assert.equal(cutMinutes(`Look: ${'x'.repeat(700)}`), 'Look');
   assert.equal(cutMinutes(`${'a'.repeat(300)} ${'b'.repeat(298)}\u{1F600}${'b'.repeat(50)}`), 'a'.repeat(300));
+  // A space past the bound is no place to cut, and a space that does not break a line never carries the cut past it.
+  assert.equal(cutMinutes(`${'x'.repeat(601)} more`), 'x'.repeat(600));
+  assert.equal(cutMinutes(`${'-'.repeat(600)}\u00a0x`), '-'.repeat(600));
+  // A fifth of the room is enough for a first line, and less is not.
+  assert.equal(cutMinutes(`${spaced(120)}\n${spaced(600)}`), spaced(120));
+  assert.equal(cutMinutes(`${spaced(119)}\n${spaced(600)}`), `${spaced(119)}\n${'word '.repeat(96).trim()}`);
 });
 
 test('minutes past the bound keep a closing bracket with its sentence, and lose an emoticon only with the words after it', () => {
@@ -2045,6 +2057,11 @@ test('minutes past the bound that are a changelog of short lines end with a whol
   assert.equal(cutMinutes(numbered), list((n) => `${n + 9}.`, 22));
   // A line that ends at the bound exactly is whole.
   assert.equal(cutMinutes(`${spaced(300)}\n${spaced(299)}\nmore`), `${spaced(300)}\n${spaced(299)}`);
+  assert.equal(cutMinutes(`${spaced(601)}\nmore`), 'word '.repeat(119).trim());
+  // A numbered list set in from the margin is one too, and a blank line after the last line kept goes.
+  const indented = (n: number): string => list((i) => `  ${i + 9}.`, n).trim();
+  assert.equal(cutMinutes(indented(30)), indented(20));
+  assert.equal(cutMinutes(`${spaced(500)}\n\n${spaced(120)}`), spaced(500));
 });
 
 test('minutes at exactly the bound are kept whole, with no trim', () => {

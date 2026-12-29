@@ -1304,7 +1304,8 @@ function cutPost(text: string, most: number): string {
   const kept = whole && sentence.length > line.length ? sentence : line;
   if (kept.length >= most / 5) return kept;
   const space = text.slice(0, most + 1).search(/\s\S*$/);
-  return cutAtWord(text, space < 0 ? most : space + 1);
+  // The slice is for a space `cutAtWord` does not break at (a no-break space), which it may keep.
+  return cutAtWord(text, space < 0 ? most : space + 1).slice(0, most);
 }
 
 /**
