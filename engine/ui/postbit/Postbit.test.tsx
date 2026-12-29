@@ -203,7 +203,7 @@ describe('dates', () => {
     expect(new Date('2026-10-04T03:00:00Z').getDate()).toBe(3);
   });
 
-  test('a reveal date is the reader\'s local date, like every time in a thread', () => {
+  test('a short date (a reveal\'s on the profile, a ban\'s end here) is the reader\'s local date, like every time in a thread', () => {
     expect(shortDate('2026-10-04T03:00:00Z')).toBe('Oct 3');
   });
 
