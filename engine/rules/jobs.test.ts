@@ -16,12 +16,13 @@ test("the Jobs page's plain words for staff name its whole run (the owner's word
   assert.equal(JOBS.find((j) => j.name === 'kayfabb-staff')?.about, "Runs the Mod Bots: visits, reports, appeals, patrols and the staff's posts");
 });
 
-test('JOBS lists the fourteen jobs in name order, each frozen, with the function folder or null', () => {
-  assert.equal(JOBS.length, 14);
+test('JOBS lists the fifteen jobs in name order, each frozen, with the function folder or null', () => {
+  assert.equal(JOBS.length, 15);
   assert.deepEqual(JOBS.map((j) => j.name), [...JOBS.map((j) => j.name)].sort());
   assert.ok(Object.isFrozen(JOBS) && JOBS.every((j) => Object.isFrozen(j)));
-  assert.deepEqual(JOBS.filter((j) => j.fn === null).map((j) => j.name), ['kayfabb-log-check', 'kayfabb-requests', 'kayfabb-search-rebuild', 'kayfabb-system-tick', 'kayfabb-trade-expiry', 'kayfabb-view-counts']);
+  assert.deepEqual(JOBS.filter((j) => j.fn === null).map((j) => j.name), ['kayfabb-log-check', 'kayfabb-requests', 'kayfabb-search-rebuild', 'kayfabb-system-tick', 'kayfabb-trade-expiry', 'kayfabb-view-counts', 'kayfabb-warm-reads']);
   assert.ok(JOBS.filter((j) => j.fn !== null).every((j) => `kayfabb-${j.fn}` === j.name));
+  assert.deepEqual(JOBS.filter((j) => 'dataApi' in j).map((j) => j.name), ['kayfabb-warm-reads'], 'one job asks the Data API');
 });
 
 test("the nights the page says a full log check should take are the server's (landed_pass_nights, as the newest migration to make it has it)", () => {

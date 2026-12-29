@@ -56,3 +56,24 @@ test('a setup nobody was asked about is not judged, which is not the same as fai
   assert.match(page, /opus-old<\/th><td>0<\/td><td>0<\/td><td>0<\/td><td>not judged/);
   assert.match(page, /haiku-talk<\/th><td>1<\/td><td>0<\/td><td>7<\/td><td>does not replace/);
 });
+
+test('in the second trial a talk where nobody spoke is shown as that, with no list said to be missing', () => {
+  const silent: RunResult = { ...run('opus-talk', 'one', 0), talk: { ended: 'settled', failed: [{ staff: 'ontopic', error: 'down' }], turns: [] }, settled: null };
+  const page = readingPage(data({ which: 'second', runs: [silent] }), instance);
+  assert.ok(page.includes('Nobody spoke.'));
+  assert.ok(!page.includes('The list could not be had.'));
+  assert.ok(readingPage(data({ which: 'second', runs: [{ ...run('haiku-talk', 'one', 0), settled: null }] }), instance).includes('The list could not be had.'));
+});
+
+test('the second trial\'s talks are shown a situation\'s two together, with every word of them escaped', () => {
+  const talk = (situation: string, repeat: number): RunResult => ({
+    ...run('opus-talk', situation, repeat), shown: { moves: [`<move> ${situation}`], closing: '<closing>' }, settled: [{ what: '<agreed>', done: true }],
+    talk: { ended: '<ended>', failed: [], turns: [{ staff: '<staff>', body: '<said>' }] },
+  });
+  const page = readingPage(data({ which: 'second', runs: [talk('one', 0), talk('two', 0), talk('two', 1), talk('one', 1)] }), instance);
+  assert.deepEqual([...page.matchAll(/<h3>opus-talk, (\w+), meeting (\d)/g)].map((m) => `${m[1]} ${m[2]}`), ['one 1', 'one 2', 'two 1', 'two 2']);
+  for (const word of ['move', 'closing', 'agreed', 'ended', 'staff', 'said']) {
+    assert.ok(page.includes(`&lt;${word}&gt;`), word);
+    assert.ok(!page.includes(`<${word}>`), word);
+  }
+});

@@ -4,8 +4,7 @@
  * No two-worlds board drew Rankings; this one was drawn from its story
  * (engine/ui/rankings/Rankings.board.stories.tsx) once the owner approved it (issue #50), so it is
  * compared in full: the menu bar with Rankings current, the heading and the season's line, the lead,
- * the table's heads, and every row's name, place, rank and standing, the player's own three marked
- * Yours, and the classes: Gloomba's reveal shows, and Thwompson's, revealed on Oct 8, is cleared by its
+ * the table's heads, and every row's name, place, rank and standing, the player's own three marked, and the classes: Gloomba's reveal shows, and Thwompson's, revealed on Oct 8, is cleared by its
  * announced Turn (the Turn-clears-reveal departure below).
  *
  * Departure by the glass polish (docs/plans/2026-11-04-glass-polish-design.md, the owner's answer of 2026-11-04): the table's text starts at the page's
@@ -36,11 +35,14 @@
  * the table, as for every row. `none-thwompson` is found by `buildNth` 0 and its box is not compared (`box: 'none'`), but its type is still
  * compared with the board's first dash. Nothing above Thwompson's row changed.
  *
+ * Departure by #2842 (the owner's answer of 2026-12-29): a badge is a class's alone, so an own row is lit (its band, which the board draws, and a wash of the neon) where the
+ * board also draws a "Yours" chip. The word is a screen reader's now, so the row header's name is the board's still and the chip itself is not compared.
+ *
  * The season's line and the dates are in the reader's own time; the board draws them in UTC, and the
  * board match opens both pages in UTC (e2e/boards.spec.ts), whatever the machine's zone.
  */
 import type { BoardManifest, Landmark } from '../board-match.ts';
-import { NEON_INK, TEXT_HI, withMoves, type Moves, themedBack } from '../board-moves.ts';
+import { TEXT_HI, withMoves, type Moves, themedBack } from '../board-moves.ts';
 
 /** How many cells of each text the rows before have: a cell is found in the table by its text and its place among those. */
 const seen = new Map<string, number>();
@@ -59,7 +61,6 @@ function row(n: number, name: string, place: string, rank: string, standing: str
   return [
     { id, role: 'rowheader', name: own ? `${name} Yours` : name, within: 'table', type: false, origin: 'table', box: 'height', ...(shift ? { buildShift: shift } : {}) },
     { id: `${id}-name`, role: 'link', name, within: id, origin: 'table', box: 'height', ...(n > 5 ? { buildShift: shift } : {}) },
-    ...(own ? [{ id: `${id}-yours`, role: 'text', name: 'Yours', within: id, origin: 'table', box: 'height' as const }] : []),
     /* The board's "6" cells are the build's "Unplaced" ones, in the same order, so the place among them (`nth`) holds on both sides. */
     /* Its word is hidden from the eye and its dash from a reader, so it has no type to read; the board draws no dash to hold the dash's own type to (the header). */
     buildPlace === undefined ? placeCell : { ...placeCell, buildName: buildPlace, type: false },
@@ -152,25 +153,22 @@ const manifest: BoardManifest = {
  * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
  *  - A row's lines are the `read` role (22px) at the `open` leading (1.5 for 1.4): each row is 1.5px taller (measured: the fourth, which holds the Gloomba chips, 1px), so a row stands 1.5px lower for each row above it, less 0.5px from the fifth on: row 2 1.5px, row 4 4.5px, row 5 5.5px and row 9 11.5px; the table's cells keep their m step of right padding.
  *    The table is 12px lower (the xl step of margin under the lead, 32px for 28px, and the 2xl step above the table, 48px for 40px) and 13px taller. The cells' 700 is the `strong` weight (800).
- *  - A name is tracked at the `tight` step (0.025em, 0.55px for 0.5px) and a class chip at the `label` step (1.8px for 1.5px), 1.2px to 2.1px wider (the revealed chip keeps its 7px of padding, so it only moves with the chip before it, 1.2px right); the "yours" tag's tracking is the `open` step (1px).
+ *  - A name is tracked at the `tight` step (0.025em, 0.55px for 0.5px) and a class chip at the `label` step (1.8px for 1.5px), 1.2px to 2.1px wider (the revealed chip keeps its 7px of padding, so it only moves with the chip before it, 1.2px right).
  */
 const SCALES: Moves = {
   table: { y: 12, height: 13 },
   'row-1': { height: 1.5 },
   'row-1-name': { y: 1 },
-  'row-1-yours': { x: 2.4, y: 1 },
   'row-1-place': { height: 1.5, weight: 800 },
   'row-1-rank': { height: 1.5 },
   'row-1-standing': { height: 1.5, weight: 800 },
   'row-2': { y: 1.5, height: 1.5 },
   'row-2-name': { y: 2.5 },
-  'row-2-yours': { x: 2.7, y: 2.5 },
   'row-2-place': { y: 1.5, height: 1.5, weight: 800 },
   'row-2-rank': { y: 1.5, height: 1.5 },
   'row-2-standing': { y: 1.5, height: 1.5, weight: 800 },
   'row-3': { y: 3, height: 1.5 },
   'row-3-name': { y: 4 },
-  'row-3-yours': { x: 2.5, y: 4 },
   'row-3-place': { y: 3, height: 1.5, weight: 800 },
   'row-3-rank': { y: 3, height: 1.5 },
   'row-3-standing': { y: 3, height: 1.5, weight: 800 },
@@ -215,13 +213,6 @@ const SCALES: Moves = {
   'none-ringside-4': { y: 11.5 },
 };
 
-/** What stands in the dark ink on a cyan fill, #00080a where the board draws #03141a: the glass look's contrast fix to `--kb-glass-ink-neon` (e2e/board-moves.ts's NEON_INK; docs/plans/2026-12-03-glass-language-design.md section 12). */
-const INK: Moves = {
-  'row-1-yours': { color: NEON_INK },
-  'row-2-yours': { color: NEON_INK },
-  'row-3-yours': { color: NEON_INK },
-};
-
 /**
  * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
  * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
@@ -233,15 +224,13 @@ const LOCKUP: Moves = {
 };
 
 /**
- * The standings on the parts (docs/plans/2026-12-03-glass-look-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md sections 5 and 9): the table stands in a `Pane` and "Yours" and a class are `Tag`s. Each move below is the distance of
+ * The standings on the parts (docs/plans/2026-12-03-glass-look-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md sections 5 and 9): the table stands in a `Pane` and a class is a `Tag`. Each move below is the distance of
  * this board's landmark from the build's, measured with the parts as they stand, and is added to the shift a landmark already has (e2e/board-moves.ts).
  *  - The pane bleeds out past the table by its own padding (the l step, 24px; rankings.css), so the table, its heads and its columns stand where the board draws them (the owner's answer of 2026-11-04 holds the words on the page's text edge: e2e/glass-tables.spec.ts): the table needs no move.
  *  - A class is a `Tag`: its text begins 5px further right in its chip (the tag's 12px of padding and 1px edge for the 8px the chip had), so a filled class is 5px further right than the board draws it, the revealed chip, whose edge is 1.5px and whose padding is the s step less 1px, 4px (a 1px narrower chip), and Gloomba's date after it, the chip being 1px narrower than a filled one, 8px;
  *    the text's line is the label role's 20px (the board's chip is 30px of line), 10px shorter, and 5px lower in the row.
- *  - "Yours" is a `Tag`: its text's line is 20px for the board's 24, 2px lower, and its tracking is the label step (1.8px) for the 1px the board draws.
  */
 const PARTS: Moves = {
-  ...Object.fromEntries([1, 2, 3].map((n) => [`row-${n}-yours`, { y: 2, height: -4, letterSpacing: 1.8 }])),
   'class-spritey': { x: 5, y: 5, height: -10 },
   'class-hooligan': { x: 5, y: 5, height: -10 },
   'class-pipewrench': { x: 5, y: 5, height: -10 },
@@ -255,4 +244,4 @@ const PARTS: Moves = {
  */
 const FACES: Moves = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`row-${n}-name`, { y: -3.5, height: 7 }]));
 
-export default withMoves(withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), PARTS), FACES);
+export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), PARTS), FACES);

@@ -72,7 +72,7 @@ const answers = (value) => () => JSON.stringify(value);
 /* ----------------------------------------------------------------------- the comparison ---- */
 
 let r = await drive(['--db', URL_], answers(rows()));
-check('1. all fourteen running: exit 0', r.code === 0 && /all 14 jobs are running/.test(r.text), `${r.code} ${r.text}`);
+check('1. all fifteen running: exit 0', r.code === 0 && /all 15 jobs are running/.test(r.text), `${r.code} ${r.text}`);
 
 r = await drive(['--db', URL_], answers(rows((n, row) => (n === 'kayfabb-conceal' ? { ...row, lastOkAt: ago(120) } : undefined))));
 check('2a. a stopped job: exit 1', r.code === 1, `${r.code} ${r.text}`);
@@ -91,7 +91,7 @@ r = await drive(['--db', URL_], answers(rows((n, row) => (n === 'kayfabb-mail' ?
 check('3b. a row only job_runs supplied (null schedule): exit 1, missing from cron.job, with its last good run', r.code === 1 && /kayfabb-mail is missing from cron\.job \(job_runs knows it, last good run since /.test(r.text), `${r.code} ${r.text}`);
 
 r = await drive(['--db', URL_], answers([]));
-check('3c. an empty job_status() names all ten as missing', r.code === 1 && JOBS.every((j) => r.text.includes(`${j.name} is missing from cron.job`)), r.text);
+check('3c. an empty job_status() names every job as missing', r.code === 1 && JOBS.every((j) => r.text.includes(`${j.name} is missing from cron.job`)), r.text);
 
 r = await drive(['--db', URL_], answers(rows((n, row) => (n === 'kayfabb-settle' ? { ...row, active: false } : undefined))));
 check('3d. a job cron.job holds switched off: exit 1, inactive', r.code === 1 && /kayfabb-settle is inactive in cron\.job/.test(r.text), `${r.code} ${r.text}`);

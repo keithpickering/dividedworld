@@ -136,6 +136,8 @@ async function build(cluster: Cluster, admin: Connection, instance: Instance, co
   hold();
 
   await service.rpc("seed_instance", { payload: instanceSeed(instance, conduct) });
+  // The warm reads ping the Data API, which this cluster has none of, and wait 30 real seconds between rounds: off here, so the job only records its run.
+  await conn.sql("update settings set value = '0'::jsonb where key = 'warmConnections'");
 
   // The vault stand-in's secrets the jobs read (supabase/tests/0009-schedule.sql writes them the same way), with a key per run.
   const keys = { jobs: `sb_secret_${hex(16)}`, secret: `sb_secret_${hex(16)}`, publishable: `sb_publishable_${hex(16)}` };

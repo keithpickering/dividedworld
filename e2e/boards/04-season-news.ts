@@ -108,4 +108,15 @@ const LOCKUP: Moves = {
   'item-boss': { y: -8.5 },
 };
 
-export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);
+/**
+ * The names on rows of their own (#2842, the owner's answer of 2026-12-29): a debut's or a Turn's character stands under its sentence, the class tags at the right edge, where the board sets both in the sentence.
+ * Measured from this board's build before and after.
+ *  - The debut, whose name had stood at the end of its one line, is 47.5px taller, so the Turn under it is as much lower.
+ *  - The Turn's sentence is one line for two and its character's row is under it: 16px taller, so the Boss's item is 63.5px lower in all.
+ */
+const ROWS: Moves = {
+  'item-turn': { y: 47.5 },
+  'item-boss': { y: 63.5 },
+};
+
+export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), ROWS);

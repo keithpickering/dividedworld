@@ -51,6 +51,31 @@ const news: World = (fake, instance) => {
   fake.signInAs(player);
 };
 
+/** Every row a debut or a Turn can be: a class said, kept or old, both classes, neither, and three Turns in one item; the player's own among each. */
+const rows: World = (fake, instance) => {
+  const cls = (i: number) => (instance.classes[i] ?? instance.classes[0]!).key;
+  const { seed } = fake;
+  const player = seed.account('player');
+  const rival = seed.account('rival');
+  const spritey = seed.character(player, 'Spritey', cls(0), { at: utc(10, 3) });
+  const hooligan = seed.character(player, 'Mrs. Hooligan', cls(2), { at: utc(10, 3) });
+  const gloomba = seed.character(rival, 'Gloomba', cls(1), { at: utc(10, 4) });
+  const thwompson = seed.character(rival, 'Thwompson', cls(3), { at: utc(10, 4) });
+  for (const [c, square] of [[spritey, STORY_FACES.green], [gloomba, STORY_FACES.violet]] as const) seed.avatar(c, { square });
+  seed.season({ number: 1, startsAt: new Date(utc(10, 1)).toISOString() });
+  seed.debutHistory(spritey, { at: utc(10, 5), class: cls(0) });
+  seed.debutHistory(gloomba, { at: utc(10, 6), class: cls(1) });
+  seed.debutHistory(thwompson, { at: utc(10, 7) });
+  seed.announce(spritey, 'turn', { at: utc(10, 8) });
+  seed.announce(gloomba, 'turn', { at: utc(10, 9), was: cls(1) });
+  /* The two longest class names, on the longest name: the phone gives them a second line. */
+  seed.announce(hooligan, 'turn', { at: utc(10, 10), was: cls(2), class: cls(3) });
+  seed.announce(spritey, 'turn', { at: utc(10, 11), was: cls(1), class: cls(0) });
+  seed.announce(gloomba, 'turn', { at: utc(10, 11), was: cls(2) });
+  seed.announce(thwompson, 'turn', { at: utc(10, 11), class: cls(3) });
+  fake.signInAs(player);
+};
+
 /** A season nothing has happened in yet. */
 const empty: World = (fake) => {
   fake.signInAs(fake.seed.account('player'));
@@ -77,5 +102,7 @@ export const NewsPhone: Story = {
   name: 'News, phone 390 × 844',
   globals: { viewport: { value: 'glassPhone390', isRotated: false } },
 };
+/** The rows that name characters, their class tags at the right edge and the player's own lit (#2842; e2e/season-rows.spec.ts). */
+export const Rows: Story = { parameters: { world: rows } };
 /** Before anything has happened this season. */
 export const Empty: Story = { parameters: { world: empty } };

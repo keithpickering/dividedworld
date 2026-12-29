@@ -74,7 +74,7 @@ Acceptance: `engine/rules/warm-connections-setting.acceptance.test.ts`, `instanc
 Model: sonnet
 PR: 3, after 1, 2
 
-**Files:** `supabase/migrations/0780_warm_reads.sql`; `supabase/tests/0780-warm-reads.sql`; an end-to-end file under `supabase/tests/e2e/`; `engine/rules/jobs.ts` and `jobs.test.ts`; `engine/ui/admin/Jobs.tsx`, `Jobs.test.tsx`; `engine/ui/data/fake.ts` (its schedules);
+**Files:** `supabase/migrations/0785_warm_reads.sql`; `supabase/tests/0785-warm-reads.sql`; an end-to-end file under `supabase/tests/e2e/`; `engine/rules/jobs.ts` and `jobs.test.ts`; `engine/ui/admin/Jobs.tsx`, `Jobs.test.tsx`; `engine/ui/data/fake.ts` (its schedules);
 `instances/divided-world/settings.ts` (`jobGraceMinutes`, 10); `supabase/tests/0450-job-health.sql`, `supabase/tests/e2e/0003-export.ts`, `tools/test-job-health.mjs` (the counts and lists of jobs); `README.md` (step 2.5 on the pool: the setting, and that it is
 changed with `pool`; the list of jobs; the check of design section 6).
 
@@ -104,7 +104,7 @@ For it the diagnosis names the Vault entries as a function job's does, and says 
 - What a connection holds after `warm_reads()` has a budget, on Postgres 17, by 0028's measure and rule.
 - An instance with no admin, and one with no post: recorded, no error.
 
-Boundary: supabase/migrations/0775_warm_connections_setting.sql, supabase/migrations/0780_warm_reads.sql, supabase/tests/setup/fixtures.sql, engine/rules/jobs.ts
+Boundary: supabase/migrations/0775_warm_connections_setting.sql, supabase/migrations/0785_warm_reads.sql, supabase/tests/setup/fixtures.sql, engine/rules/jobs.ts
 
 Spec:
 
@@ -119,7 +119,7 @@ Spec:
 - Sending records no run: `job_runs.last_ok_at` for the job is unchanged by `send_warm_pings`.
 - The setting `jobGraceMinutes` takes `{"kayfabb-warm-reads": 10}`, and still refuses a name that is no job with 23514.
 
-Acceptance: `engine/rules/warm-reads-job.acceptance.test.ts`, `supabase/tests/0780-warm-reads.acceptance.sql`
+Acceptance: `engine/rules/warm-reads-job.acceptance.test.ts`, `supabase/tests/0785-warm-reads.acceptance.sql`
 
 ## Review focus
 

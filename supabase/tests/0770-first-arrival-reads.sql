@@ -1,9 +1,9 @@
 -- thread_last and presence_listed answer what thread_list and the old presence_listed did (supabase/migrations/0770_first_arrival_reads.sql).
 --
--- 1. On Acts an instance may already hold: a thread whose last Act takes no place number (a card), one whose last Act has no character, a veil live, ended by time and ended by an admin, and a thread with no Act.
---    The poison: a thread_last without the veil test is told apart by the same comparison.
--- 2. presence_listed against a copy of its old definition (below), both ways: a persona with a live-veiled post and an older unveiled one, one whose veil ended, and one in several threads.
---    The poison: a copy without the veil test is told apart by the same comparison.
+-- 1. On Acts an instance may already hold: a thread whose last Act takes no place number (a card), one whose last Act has no character, a veil live, ended by time and ended by an admin, a live veil on the totals
+--    alone, and a thread with no Act. The poisons: a thread_last without the veil test, and one that takes any veil for an author veil, are told apart by the same comparison.
+-- 2. presence_listed against a copy of its old definition (below), both ways: a persona with a live-veiled post and an older unveiled one, one whose veil ended, and one in several threads, with a card in a thread it has not posted in.
+--    The poisons: a copy without the veil test, and one that counts any Act as a post, are told apart by the same comparison.
 -- 3. A board's newest thread is read from threads_board_last_at among 200 threads, with no sort and no scan of threads. The poison: without the index the same check fails.
 
 select tests.unbecome();
@@ -18,13 +18,13 @@ begin
   return out;
 end $$;
 
--- A veil on a post, played by a player, ending at `ends`. Answers the play.
-create function pg_temp.veil(by_character uuid, post uuid, author uuid, thread uuid, ends timestamptz) returns uuid language plpgsql as $$
+-- A veil on a post, played by a player, ending at `ends`, over the author or what `hides` names. Answers the play.
+create function pg_temp.veil(by_character uuid, post uuid, author uuid, thread uuid, ends timestamptz, hides text default 'author') returns uuid language plpgsql as $$
 declare play uuid;
 begin
   insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, veil, stack) values ('frveil', 'Fr Veil', 'salty', 'rare', 'cast', '{post}', interval '3 days', 'author', 1) on conflict do nothing;
   play := tests.act(by_character, 'card', thread, jsonb_build_object('card', 'frveil', 'message', '', 'config', '{}'::jsonb, 'layer', 1, 'ends', now() + interval '1 day'), post, now() - interval '30 seconds');
-  insert into post_veils (play, post, veil, author, ends_at) values (play, post, 'author', author, ends);
+  insert into post_veils (play, post, veil, author, ends_at) values (play, post, hides, author, ends);
   return play;
 end $$;
 
@@ -40,11 +40,11 @@ do $$
 declare
   a uuid := tests.character(tests.account('fr-ann'), 'Fr Ann', 'alpha', '2025-01-01Z');
   b uuid := tests.character(tests.account('fr-bob'), 'Fr Bob', 'alpha', '2025-01-01Z');
-  anon uuid; live uuid; timed uuid; ended uuid; carded uuid; nobody uuid; bare uuid; p uuid; play uuid; d text;
+  anon uuid; live uuid; timed uuid; ended uuid; carded uuid; counted uuid; nobody uuid; bare uuid; p uuid; play uuid; d text;
   cols constant text := 'board, id, title, last_at, last_character';
 begin
   insert into characters (name, staff, staff_kind, debuted_at) values ('Fr Anonymous', 'fr-anonymous', 'anonymous', '2025-01-01Z') returning id into anon;
-  live := tests.thread('Fr live'); timed := tests.thread('Fr timed'); ended := tests.thread('Fr ended'); carded := tests.thread('Fr carded'); nobody := tests.thread('Fr nobody'); bare := tests.thread('Fr bare');
+  live := tests.thread('Fr live'); timed := tests.thread('Fr timed'); ended := tests.thread('Fr ended'); carded := tests.thread('Fr carded'); nobody := tests.thread('Fr nobody'); bare := tests.thread('Fr bare'); counted := tests.thread('Fr counted');
 
   p := tests.post(a, live, 'Veiled.', now() - interval '1 hour');
   perform pg_temp.veil(b, p, a, live, now() + interval '1 day');
@@ -55,12 +55,15 @@ begin
   perform pg_temp.end_by_admin(ended, play);
   p := tests.post(a, carded, 'Then a card.', now() - interval '1 hour');
   perform pg_temp.veil(b, p, a, carded, now() - interval '1 second');
+  p := tests.post(a, counted, 'Totals veiled.', now() - interval '1 hour');
+  perform pg_temp.veil(b, p, a, counted, now() + interval '1 day', 'totals');
   perform tests.post(a, nobody, 'Then a tally.', now() - interval '1 hour');
   perform tests.act(null, 'tally', nobody, '{}'::jsonb);
 
-  if (select count(*) from thread_list where id in (live, timed, ended, carded, nobody, bare)) is distinct from 6 then raise exception 'the fixture: six listed threads'; end if;
+  if (select count(*) from thread_list where id in (live, timed, ended, carded, counted, nobody, bare)) is distinct from 7 then raise exception 'the fixture: seven listed threads'; end if;
   if (select last_character from thread_list where id = live) is distinct from anon then raise exception 'the fixture: the live veil shows the stand-in'; end if;
   if exists (select 1 from thread_list where id in (timed, ended, carded) and last_character is distinct from a) then raise exception 'the fixture: an ended veil and a later card leave the author'; end if;
+  if (select last_character from thread_list where id = counted) is distinct from a then raise exception 'the fixture: a veil on the totals leaves the author'; end if;
   if (select last_character from thread_list where id = nobody) is not null then raise exception 'the fixture: a tally is no one''s'; end if;
 
   d := pg_temp.differs('thread_list', 'thread_last', cols);
@@ -73,6 +76,20 @@ begin
       where t.id is distinct from (select (u.value #>> '{}')::uuid from settings u where u.key = 'updatesThread') and not exists (select 1 from unlisted_threads x where x.thread = t.id);
     d := pg_temp.differs('thread_list', 'thread_last', cols);
     if d is null or position(live::text in d) = 0 then raise exception 'the comparison cannot tell a thread_last without the veil test: %', d; end if;
+    raise exception 'undo the poison';
+  exception when others then
+    if sqlerrm <> 'undo the poison' then raise; end if;
+  end;
+
+  -- The poison: thread_last with a veil test that takes any veil.
+  begin
+    create or replace view thread_last as
+      select t.board, t.id, t.title, t.last_at,
+             case when exists (select 1 from post_veils_live sv where sv.post = l.id) then (select sk.id from characters sk where sk.staff_kind = 'anonymous') else l."character" end as last_character
+        from threads t left join acts l on l.thread = t.id and l.seq = t.next_seq - 1
+       where t.id is distinct from (select (u.value #>> '{}')::uuid from settings u where u.key = 'updatesThread') and not exists (select 1 from unlisted_threads x where x.thread = t.id);
+    d := pg_temp.differs('thread_list', 'thread_last', cols);
+    if d is null or position(counted::text in d) = 0 then raise exception 'the comparison cannot tell a thread_last that takes any veil: %', d; end if;
     raise exception 'undo the poison';
   exception when others then
     if sqlerrm <> 'undo the poison' then raise; end if;
@@ -96,14 +113,14 @@ create temp view presence_listed_before as
 do $$
 declare
   player uuid := tests.character(tests.account('fr-veiler'), 'Fr Veiler', 'alpha', '2025-01-01Z');
-  fell uuid; over uuid; many uuid; one uuid; two uuid; three uuid; p uuid; play uuid; d text;
+  fell uuid; over uuid; many uuid; one uuid; two uuid; three uuid; four uuid; p uuid; play uuid; d text;
   older timestamptz := now() - interval '3 minutes';
   cols constant text := 'id, name, place_kind, place, board, place_since, online_since, seen_at, staff';
 begin
   insert into characters (name, staff, staff_kind, debuted_at) values ('Fr Fell', 'fr-fell', 'persona', '2025-01-01Z') returning id into fell;
   insert into characters (name, staff, staff_kind, debuted_at) values ('Fr Over', 'fr-over', 'persona', '2025-01-01Z') returning id into over;
   insert into characters (name, staff, staff_kind, debuted_at) values ('Fr Many', 'fr-many', 'persona', '2025-01-01Z') returning id into many;
-  one := tests.thread('Fr presence one'); two := tests.thread('Fr presence two'); three := tests.thread('Fr presence three');
+  one := tests.thread('Fr presence one'); two := tests.thread('Fr presence two'); three := tests.thread('Fr presence three'); four := tests.thread('Fr presence four');
   perform set_config('kayfabb.staff_writer', 'on', true);
   perform tests.post(fell, one, 'Unveiled.', older);
   p := tests.post(fell, one, 'Veiled.', now() - interval '1 minute');
@@ -123,6 +140,10 @@ begin
   perform tests.post(many, two, 'Two.', now() - interval '1 minute');
   perform tests.post(many, three, 'Three.', now() - interval '4 minutes');
   perform set_config('kayfabb.staff_writer', '', true);
+  p := tests.post(player, four, 'Somebody else''s.', now() - interval '2 minutes');
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  perform tests.act(many, 'card', four, jsonb_build_object('card', 'frveil', 'message', '', 'config', '{}'::jsonb, 'layer', 1, 'ends', now() + interval '1 day'), p, now() - interval '1 minute');
+  perform set_config('kayfabb.staff_writer', '', true);
 
   if (select seen_at from presence_listed_before where id = fell) is distinct from older then raise exception 'the fixture: the time falls back to the unveiled post: %', (select seen_at from presence_listed_before where id = fell); end if;
   if (select count(*) from presence_listed_before where id = over) is distinct from 2 then raise exception 'the fixture: a veil that ended lists the persona again'; end if;
@@ -139,6 +160,19 @@ begin
         join threads t on t.id = a.thread where c.id = %L', fell);
     d := pg_temp.differs(format('(select * from presence_listed_before where id = %L) q0', fell), 'presence_unveiled', cols);
     if d is null then raise exception 'the comparison cannot tell a staff arm without the veil test'; end if;
+    raise exception 'undo the poison';
+  exception when others then
+    if sqlerrm <> 'undo the poison' then raise; end if;
+  end;
+
+  -- The poison: the staff arm on every Act, not on posts alone.
+  begin
+    execute format('create temp view presence_any_act as
+      select c.id, c.name, ''thread''::text as place_kind, a.thread as place, t.board, a.last_at as place_since, a.last_at as online_since, a.last_at as seen_at, true as staff
+        from characters c cross join lateral (select x.thread, max(x.created_at) as last_at from acts x where x."character" = c.id and not author_veil_covers(x.id) and x.created_at >= now() - interval ''5 minutes'' group by x.thread) a
+        join threads t on t.id = a.thread where c.id = %L', many);
+    d := pg_temp.differs(format('(select * from presence_listed_before where id = %L) q0', many), 'presence_any_act', cols);
+    if d is null or position(four::text in d) = 0 then raise exception 'the comparison cannot tell a staff arm that counts any Act: %', d; end if;
     raise exception 'undo the poison';
   exception when others then
     if sqlerrm <> 'undo the poison' then raise; end if;
