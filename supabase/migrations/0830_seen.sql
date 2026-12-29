@@ -19,7 +19,7 @@
 -- Every function replaced is copied whole from its latest definition (taken from a replayed database), with only the change named; their grants stay. A call in flight: the deployed functions call these with the
 -- same arguments and find every field they read. Masks: owed_answer counts characters and reads no owner; a `seen` names the persona and the post, both public. Ways out: a pass is over once the persona answers
 -- another summons by the character (owed_answer stops naming it), and a passed post simply waits on nobody: its author may post again. Cost at a busy instance's scale: owed_answer probes one index entry for
--- each author; the waiting reads leave a passed tag out by its own key, in an index of the passes alone, before its Act is read; run_overtime probes acts_target once for each recent summons.
+-- each author; the waiting reads leave a passed tag out by its own key before its Act is read; run_overtime probes acts_target once for each recent summons.
 
 
 -- ---- 1. the kind ----
@@ -527,8 +527,6 @@ create table public.summons_settled (
   primary key (act, staff)
 );
 create index summons_settled_latest on public.summons_settled (staff, author, at desc, act desc);
--- The waiting reads ask of a tag only whether it was passed over: the passes alone, however many summonses were answered.
-create unique index summons_settled_passed on public.summons_settled (act, staff) where passed;
 alter table public.summons_settled enable row level security;
 revoke all on public.summons_settled from public, anon, authenticated, service_role;
 create trigger summons_settled_no_update before update or delete on public.summons_settled for each row execute function public.staff_rows_append_only();
