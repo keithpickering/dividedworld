@@ -1,9 +1,7 @@
 /** What the round's tests (chatter/core.test.ts) and the summons run's (summons/core.test.ts) both stand on: a fake database, fake models and the world they play in. */
-import { test } from 'node:test';
 import { DatabaseError, TransportError, type Db } from './rpc.ts';
 import { instance as realInstance } from './instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
-import { post } from './handler-test-kit.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 
@@ -152,7 +150,6 @@ export function fakeDb(w: World = {}) {
     state.requests.push({ staff: String(args.staff_key), request: String(args.request_act), turn: String(args.turn_act), ruling: became, move });
     return { request: state.requests.length, ruling: became, move, existing: false, ...(became !== args.ruling ? { asked: 'fulfill', reason: w.moveRefused } : {}) };
   };
-  const named = w.named ?? [SIGH, CLERK, MON];
   const threads = [T1, T2, T3];
   const quotes = [Q1, Q2, Q3];
   const nextId = (p: string) => `${p}-${(++state.n).toString().padStart(4, '0')}`;

@@ -8,7 +8,7 @@ import { VARS, fakeDeps, post, ran } from '../_shared/handler-test-kit.ts';
 import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts';
 import type { CompletionRequest, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
-import { dividedWorld, SLOT, DAY, CLERK, HYPE, BOSS_NAME, SIGH, GENERAL, T1, T2, T3, fakeDb, result, fakeModels, normal, asks, min, at, R1, reply, turnModels, SIGH_NOW, SIGH_LATER, sizeOf, POLL, PLAY, ORIGIN, CLERK_NOW, ruling, SIZE, clerkSized, LONG, U_REPLY, U_OPENING, longWords, mineOf, WROTE, quoting, PICK_QUOTE, dropped, GONE, refusing, deadlock, SPRINGS, heard, type World } from '../_shared/pool-test-kit.ts';
+import { dividedWorld, SLOT, CLERK, HYPE, BOSS_NAME, SIGH, GENERAL, T1, T2, T3, fakeDb, result, fakeModels, normal, min, at, R1, reply, turnModels, SIGH_NOW, SIGH_LATER, sizeOf, POLL, PLAY, ORIGIN, CLERK_NOW, ruling, SIZE, clerkSized, LONG, U_REPLY, U_OPENING, longWords, mineOf, WROTE, quoting, PICK_QUOTE, dropped, GONE, refusing, deadlock, SPRINGS, heard, type World } from '../_shared/pool-test-kit.ts';
 
 const handle = ran(deployed);
 
@@ -1021,6 +1021,15 @@ test('a refused answer whose attempt the database refuses too is skipped with th
   assert.deepEqual(out.turns.map((t) => [t.status, t.why]), [['skipped', 'a reply is answered once']]);
   assert.ok(out.turns[0]!.chars! > 0);
   assert.equal(d.count('record_turn_attempt'), 1);
+});
+
+test('a refused answer\'s attempt lost on the way stops the run and is not recorded a second time', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [waitingAt('16:00')], turnRefusal: 'a reply is too long' });
+  const rpc = d.db.rpc.bind(d.db);
+  let sent = 0;
+  const lost = { ...d, db: { ...d.db, rpc: async (fn: string, args: Record<string, unknown>) => { if (fn === 'record_turn_attempt') { sent += 1; throw new TransportError('no answer'); } return rpc(fn, args); } } } as typeof d;
+  await assert.rejects(run(lost, turnModels(), dividedWorld, at('17:37'), clockAt('17:37')), /no answer/);
+  assert.equal(sent, 1);
 });
 
 test('an unwritten ledger stops the run, having recorded the call as failed so the next minute does not pay again', async () => {

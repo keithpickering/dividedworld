@@ -19,7 +19,7 @@ import { staffOffers } from '../../../engine/rules/cards.ts';
 import { instanceProblems } from '../../../engine/rules/instance.ts';
 import { laughTrack as laughTrackRules } from '../../../instances/divided-world/cards/laugh-track.ts';
 import { whoops as whoopsRules } from '../../../instances/divided-world/cards/whoops.ts';
-import { dividedWorld, SLOT, DAY, CLERK, HYPE, BOSS_NAME, SIGH, MON, GENERAL, T1, T2, T3, Q1, Q2, Q3, fakeDb, result, fakeModels, normal, asks, min, at, R1, reply, turnModels, SIGH_NOW, SIGH_LATER, sizeOf, POLL, PLAY, ORIGIN, CLERK_NOW, SIZE, clerkSized, LONG, U_REPLY, U_OPENING, longWords, mineOf, WROTE, quoting, PICK_QUOTE, dropped, GONE, refusing, deadlock, SPRINGS, heard, type World, type Spend } from '../_shared/pool-test-kit.ts';
+import { dividedWorld, SLOT, DAY, CLERK, HYPE, BOSS_NAME, SIGH, MON, GENERAL, T1, T2, T3, Q1, Q2, Q3, fakeDb, result, fakeModels, normal, asks, min, at, R1, reply, turnModels, SIGH_NOW, SIGH_LATER, sizeOf, POLL, PLAY, ORIGIN, CLERK_NOW, SIZE, clerkSized, LONG, U_REPLY, U_OPENING, longWords, mineOf, WROTE, quoting, PICK_QUOTE, GONE, refusing, deadlock, SPRINGS, heard, type World, type Spend } from '../_shared/pool-test-kit.ts';
 
 const handle = ran(deployed);
 

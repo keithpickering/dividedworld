@@ -63,3 +63,13 @@ test('summons: the handler\'s log names no turn of a run in which each did its w
   assert.deepEqual(out.turns.map((x: any) => x.status), ['taken']);
   assert.deepEqual(warned.mock.calls.map((c) => c.arguments[0]).filter((m) => String(m).startsWith('summons ')), []);
 });
+
+test('summons: a worker that has served its time begins no turn, which waits for the next run', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(Date, 'now', () => Date.parse(POOL_SLOT));
+  const m = turnModels();
+  const d = onPool(oneWaiting(), { models: () => m.models, workerAge: () => POOL_DEADLINE_MS - 1_000 });
+  const out = await (await handle(post({ slot: POOL_SLOT }), d.deps, () => dividedWorld)).json() as any;
+  assert.deepEqual(out.turns.map((x: any) => x.status), ['skipped']);
+  assert.equal(m.chats.length, 0);
+});

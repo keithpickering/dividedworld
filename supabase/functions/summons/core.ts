@@ -324,9 +324,13 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
   const base = { staff: planned.staff, thread: planned.thread, session: planned.session };
   const skip = (why: string, answers: readonly string[] = planned.answers): TurnRecord => ({ ...base, status: 'skipped', why, answers, trims: [] });
   const sender = counted(r.models);
-  // What the turn answers, as far as it is known, and whether its post is written: what a run stopped in the middle of it says of it (the last catch).
+  // What the turn answers, as far as it is known, and whether its post is written or its attempt was sent: what a run stopped in the middle of it says of it (the last catch).
   let answering = planned.answers;
-  let wrote = false;
+  let settled = false;
+  const attempt = (outcome: 'refused' | 'rejected' | 'failed', paid: boolean, answers: readonly string[], chars: number): Promise<unknown> => {
+    settled = true;
+    return db.rpc('record_turn_attempt', { staff_key: planned.staff, in_session: planned.session, in_thread: planned.thread, answers, outcome, paid, in_chars: chars });
+  };
   // A turn that wrote nothing and was not skipped writes its attempt (record_turn_attempt, 0419), so the next run knows why: a refused reply stops waiting at once, a rejected one after two, a failed one keeps waiting,
   // and a paid call is spent against the day's characters: the size of the prompt it sent. A call that was not paid sent nothing the provider answered, and spends nothing.
   // If the attempt itself cannot be written the record still returns, and says so; only a run-stopping error is thrown.
@@ -335,7 +339,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     // An unpaid failure still charges the asks that were answered before it (a scrub's first ask, then a transport failure on its second); a prompt never sent or never answered charges nothing.
     const chars = charged ?? (paid ? sender.sent() : sender.answered());
     try {
-      await db.rpc('record_turn_attempt', { staff_key: planned.staff, in_session: planned.session, in_thread: planned.thread, answers, outcome, paid, in_chars: chars });
+      await attempt(outcome, paid, answers, chars);
       return { ...base, status, why, answers, trims, chars };
     } catch (e) {
       if (stopsTheRun(e)) throw e;
@@ -415,7 +419,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
         staff_key: planned.staff, in_session: planned.session, in_thread: planned.thread, quoting, answers, body, in_chars: sender.sent(), ...(inRuling ? { in_ruling: inRuling } : {}),
       }));
       post = written.post.id;
-      wrote = true;
+      settled = true;
       r.publish(sprungLive(written.post));
       result = { ...(written.ruling ? { ruling: written.ruling } : {}), ...(written.refused ? { refused: written.refused } : {}) };
     } catch (e) {
@@ -426,7 +430,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
         const refused: TurnRecord = { ...base, status: 'skipped', why: e.reason, answers, trims, chars: sender.sent() };
         if (r.clock() >= r.endsAt) return refused;
         try {
-          await db.rpc('record_turn_attempt', { staff_key: planned.staff, in_session: planned.session, in_thread: planned.thread, answers, outcome: 'rejected', paid: true, in_chars: sender.sent() });
+          await attempt('rejected', true, answers, sender.sent());
         } catch (lost) {
           if (stopsTheRun(lost) || !(lost instanceof DatabaseError)) throw lost;
           if (!isRefusal(lost)) return { ...refused, why: `${e.reason} (attempt not recorded: ${said(lost)})` };
@@ -455,8 +459,8 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     if (stopsTheRun(e)) {
       // A call was made, and its ledger row or its post could not be written: the run stops, having first tried to say the call failed, so the next minute waits its five minutes instead of paying again.
       // Where the post was written after all and only its answer was lost, the replies no longer wait and the database takes no attempt.
-      if (sender.sent() > 0 && !wrote) {
-        await db.rpc('record_turn_attempt', { staff_key: planned.staff, in_session: planned.session, in_thread: planned.thread, answers: answering, outcome: 'failed', paid: true, in_chars: sender.sent() })
+      if (sender.sent() > 0 && !settled) {
+        await attempt('failed', true, answering, sender.sent())
           .catch((lost: unknown) => console.warn(`summons: the failed attempt of ${planned.staff} in ${planned.thread} was not recorded: ${said(lost)}`));
       }
       throw e;
