@@ -8,7 +8,7 @@ import { GLASS_NAV } from '../glass/nav.ts';
 import { useNavigate } from '../router.tsx';
 import { useOpenThread } from '../thread/open.tsx';
 
-/** The move itself, naming the load it starts, and the way as `Link` props too (the HUD's avatar goes the same way). */
+/** The move itself, naming the load it starts, and the way as `Link` props too (the HUD's account menu goes the same way for My characters). */
 export function useOpenMenu(source?: string): { readonly open: () => void; readonly toCharacters: { readonly state?: { readonly thread: NonNullable<ReturnType<typeof useOpenThread>> } } } {
   const navigate = useNavigate();
   const openThread = useOpenThread();

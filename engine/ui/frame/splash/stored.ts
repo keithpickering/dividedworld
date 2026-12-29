@@ -35,6 +35,8 @@ export type Stored = {
   titlebarTo: string;
   /** The root's font size in px when the record was written (the player's text size), so the toolbar row draws at its real height. */
   rem: number;
+  /** The key of the theme the colors are from, so the next start asks for its stylesheet at once: the key and not the file's address, which a release renames. A record without one is still good for its colors. */
+  theme?: string;
 };
 
 /** The root's font size when a record has none (one saved before it was) or a bad one: the browser's default, which is what the
@@ -46,6 +48,12 @@ const MAX_REM = 96;
 /** A root font size as the record holds it: the number if it is a usable size, else the default. The writer and the reader share it. */
 export function remOf(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= MIN_REM && value <= MAX_REM ? value : DEFAULT_REM;
+}
+
+const THEME_KEY = /^[a-z0-9-]{1,40}$/u;
+/** Whether `value` has the shape of a theme's key. The writer and the reader share it. */
+export function isThemeKey(value: unknown): value is string {
+  return typeof value === 'string' && THEME_KEY.test(value);
 }
 
 /**
@@ -92,5 +100,14 @@ export function parseStored(text: string | null): Stored | null {
   const { titlebarFrom, titlebarTo } = o;
   if (typeof titlebarFrom !== 'string' || !HEX.test(titlebarFrom) || typeof titlebarTo !== 'string' || !HEX.test(titlebarTo)) return null;
   const rem = remOf(o.rem);
-  return { v: 2, mode: o.mode, fixed: o.fixed, motion: o.motion, tokens, titlebarFrom, titlebarTo, rem };
+  return { v: 2, mode: o.mode, fixed: o.fixed, motion: o.motion, tokens, titlebarFrom, titlebarTo, rem, ...(isThemeKey(o.theme) ? { theme: o.theme } : {}) };
+}
+
+/**
+ * The look to ask for as the app starts, before the account is known: the remembered theme, and its mode where the theme or the
+ * player had fixed it. Null where nothing names a theme.
+ */
+export function rememberedPreference(text: string | null): { readonly theme: string; readonly mode: 'system' | 'light' | 'dark'; readonly motion: 'system' } | null {
+  const stored = parseStored(text);
+  return stored?.theme === undefined ? null : { theme: stored.theme, mode: stored.fixed ? stored.mode : 'system', motion: 'system' };
 }

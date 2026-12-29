@@ -7,7 +7,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { CONTACT_PATH } from '../contact/Contact.tsx';
 import { useKayfa } from '../context.tsx';
-import { LOST_ANSWER } from '../data/api.ts';
+import { LOST_ANSWER, SIGN_OUT_FAILED } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { useLocation, useNavigate } from '../router.tsx';
 import { useSession, useWhy } from './session.ts';
@@ -45,10 +45,13 @@ export function OpenAccount() {
   const leave = async (then?: string) => {
     if (busy) return;
     setBusy(true);
+    setRefusal(null);
     try {
       await api.signOut();
       /* The move is the signed-out reader's: the router keeps it through the account change it hears next. */
       if (then) navigate(then, { afterAccountChange: true });
+    } catch {
+      setRefusal(SIGN_OUT_FAILED);
     } finally {
       setBusy(false);
     }

@@ -14,7 +14,7 @@ const tip = (page: Page, title: string) => page.getByRole('dialog', { name: titl
 /** After a session flip: Settings' Tips switch reads off, and back on the board, once its HUD is there, no tip is open. */
 async function expectSkippedAfterFlip(page: Page): Promise<void> {
   await flipSession(page, page.getByRole('region', { name: 'Game HUD' }));
-  await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('switch', { name: 'Tips' })).not.toBeChecked();
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Back to the board' }).click();
@@ -61,7 +61,7 @@ for (const size of SIZES) {
       await signInUnseasonedOnBoard(page);
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
+      await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu', exact: true }).click();
       await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Settings' }).click();
       await page.getByRole('button', { name: 'Replay the HUD tour' }).click();
       await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Back to the board' }).click();

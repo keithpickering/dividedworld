@@ -1,7 +1,7 @@
 /**
  * The Game HUD, docked at the bottom of every board page, in the glass (the web plan's glass
  * amendment to Task 3; the glass plan, sections 5, 7 and 8). Three groups: the character plate
- * (the avatar, which opens My characters; the name; the class tag only its player sees; the swap),
+ * (the avatar, which opens the account menu; the name; the class tag only its player sees; the swap),
  * the aura (the orbs, which open My log, and the clock to the next settlement), and Menu beside the
  * hand. Its top edge is a tab over the aura, cut by the shapes' HUD tab polygon from four points
  * the aura's own position sets (`--tab-a` to `--tab-d`), with the seam (Seam.tsx, parked on the aura tab's middle) drawn along the same points.
@@ -13,6 +13,12 @@
  * name is its word alone, Menu, taken from its content and not set over it; the key is
  * aria-keyshortcuts'.
  *
+ * The avatar is a menu button, "Account menu" (AccountMenu.tsx; docs/plans/2026-12-28-account-menu-design.md): My characters, Settings and
+ * Sign out, the two pages real links, so My characters is also Menu's and Esc's. A banned mask's name goes on to say until when. With no
+ * character yet, or where the characters could not be read, a blank avatar (a plain figure, no letter) stands beside what the plate shows,
+ * and its menu holds Settings and Sign out. Signed out there is none. Opening the hand closes the menu, and Esc while it is open closes it
+ * alone.
+ *
  * It is the player's alone: what it shows is their own rows, and changing the character sends
  * nothing anywhere (player.tsx). Menu and Esc anywhere on the board open the glass at My characters;
  * an Esc another control handled, or one typed in a text field, is that control's, and a held Esc's
@@ -20,8 +26,8 @@
  * hand is open, Esc closes the hand. No control here keeps the board's place for Back: the router's
  * move from a board route into the glass does (keepBoardPlace, engine/ui/glass/back.ts), so every
  * way into the glass keeps it, these and any link elsewhere on the page alike. A modified or middle
- * click on the avatar or the orbs opens its page as the browser would and leaves this one alone.
- * Menu navigates rather than opening a menu, so it claims no popup.
+ * click on the orbs or on a link in the account menu opens its page as the browser would and leaves this
+ * one alone. Menu navigates rather than opening a menu, so it claims no popup.
  *
  * Alerts (the alerts plan, Task 10; the alerts design, section 8) is a link to the Alerts page with a bell and a gold count of what is new
  * (`alertsUnread`: 1 to 9, "9+" at the bound, nothing at none), above Hand beside the clock on the Main board's layout and a bell between "Posting
@@ -118,6 +124,7 @@ import { RevealOverlay } from '../characters/RevealOverlay.tsx';
 import { TurnDialog } from '../characters/TurnDialog.tsx';
 import { useOpenThread } from '../thread/open.tsx';
 import { useOpenMenu } from './open-menu.ts';
+import { AccountMenu } from './AccountMenu.tsx';
 import { LateNote } from '../jobs/LateNote.tsx';
 
 /** The tab's slopes: 28px across, 24px tall, its top 20px wider than the aura each side, as the Main board draws them. */
@@ -368,6 +375,7 @@ export function Hud() {
   /* The mask is banned while its end is ahead: it ends by itself at that time, so the stamp, the link's name and "(banned)" go with no read. */
   const hudBanned = useAhead(hud?.bannedUntil);
   const shownName = hud && hudBanned ? `${hud.name} (banned)` : hudName;
+  const accountName = hud && hudBanned && hud.bannedUntil ? `Account menu. ${hud.name} is banned until ${dayAndTime(hud.bannedUntil)}.` : 'Account menu';
   const size = useTextSize();
   useEffect(() => {
     const bar = section.current;
@@ -773,65 +781,71 @@ export function Hud() {
                         <p className="kb-hud-door-line">{ui.frontDoor.prompt.line}</p>
                       </div>
                     </CalmRegion>
-                  ) : !player.loaded ? null : !hud && player.charactersFailed ? (
-                    <CalmRegion as="p" className="kb-hud-failed" role="status">
-                      Your characters couldn't be loaded. <GlassButton onClick={() => void player.refresh()}>Try again</GlassButton>
-                    </CalmRegion>
-                  ) : !hud ? (
-                    <Link to="/characters/new" className="kb-hud-make kb-glass-display-face kb-glass-cut-button">Make a character</Link>
-                  ) : (
+                  ) : !player.loaded ? null : (
                     <>
-                      <Link
-                        to={GLASS_NAV.characters}
-                        {...toCharacters}
-                        source={avatarWait.source}
-                        data-kb-pending={avatarWait.pending ? '' : undefined}
-                        className="kb-hud-avatar"
-                        aria-label={hudBanned && hud.bannedUntil ? `My characters. ${hud.name} is banned until ${dayAndTime(hud.bannedUntil)}.` : 'My characters'}
-                      >
-                        <Avatar src={face?.avatarSquare ?? null} name={hud.name} className={hudBanned ? 'kb-banned' : undefined} />
-                        <BanStamp character={hud.id} until={hud.bannedUntil ?? null} size={wide ? 'small' : 'mark'} />
-                        {avatarWait.pending && <span className="kb-hud-wait"><Spinner /></span>}
-                      </Link>
-                      <span className="kb-hud-who">
-                        <span className="kb-hud-name kb-glass-display" style={{ '--kb-name-chars': hud.name.length } as CSSProperties}>{hud.name}</span>
-                        <span className="kb-hud-class-line">
-                          {/* The class tag opens the Turn (a change of class) where the character may Turn now and has no Turn waiting (My characters changes, withdraws or announces a waiting one); otherwise it is a plain tag. A Turn from here is posted in the thread being read (`at`), or in one the player picks. Its name starts with the class it shows, so a voice command that reads the tag finds it. */}
-                          {hud.retiredAt === null && hud.debutedAt !== null && hud.pendingTurn === null && hud.turnOpensAt === null ? (
-                            <button ref={turnButton} type="button" className="kb-hud-turn kb-glass-lit-host" aria-label={`${className}: Turn ${hud.name}`} onClick={() => setTurning(true)}>
-                              <Tag tone={{ class: hud.class }} className="kb-hud-class kb-glass-lit">{className}</Tag>
-                            </button>
-                          ) : (
-                            <Tag tone={{ class: hud.class }} className="kb-hud-class">{className}</Tag>
-                          )}
-                          {hud.classShownAt !== null ? (
-                            <span ref={revealedLine} tabIndex={-1} className="kb-hud-secret"><SecretLock open />Revealed</span>
-                          ) : hud.debutedAt !== null && hud.retiredAt === null ? (
-                            <button ref={secret} type="button" className="kb-hud-secret" aria-label={`Secret: no other player sees this. Reveal ${hud.name}'s class`} onClick={() => setRevealing(true)}><SecretLock />Secret</button>
-                          ) : (
-                            /* Defensive: the HUD's mask is always a live one (player.tsx canAct), so this is never drawn today. */
-                            <span className="kb-hud-secret"><SecretLock />Secret<span className="kb-visually-hidden">: no other player sees this</span></span>
-                          )}
-                          {wide && hiddenMark}
-                        </span>
-                        <span role="status" className="kb-hud-flash">{done}</span>
-                      </span>
-                      {turning && <TurnDialog kicker="Turn" character={hud} face={face ?? undefined} nextSettlement={null} at={openThread} onClose={() => setTurning(false)} onDone={(m) => { setDone(m); setTurning(false); }} returnFocusTo={() => turnButton.current ?? picker.current} />}
-                      {revealing && <RevealOverlay kicker="Reveal" character={hud} at={openThread} onClose={() => setRevealing(false)} onDone={setDone} returnFocusTo={() => secret.current ?? revealedLine.current} />}
-                      <CalmRegion as="span" calm={!wide} className="kb-hud-swap">
-                        <label htmlFor={selectId} className="kb-hud-swap-label">{wide ? 'Swap mask' : 'Posting as'}</label>
-                        {/* The phone's HUD has no name line: the mark stands by the mask it names. */}
-                        {!wide && hiddenMark}
-                        {!wide && <span ref={wordProbe} className="kb-hud-name-probe kb-hud-name-probe--word kb-glass-display-face" aria-hidden="true">{shownName}</span>}
-                        <span className="kb-hud-pick" style={{ '--kb-hud-chevron': `${PICKER_CHEVRON}px` } as CSSProperties}>
-                          <select ref={picker} id={selectId} className="kb-hud-select" value={hud.id} onChange={(e) => player.setHudCharacter(e.target.value)}>
-                            {player.actingCharacters.map((c) => <HudOption key={c.id} id={c.id} name={c.name} bannedUntil={c.bannedUntil} />)}
-                          </select>
-                          {/* The phone's picker shows the name here, over its own text (which is clear): a native picker clips the name to its box, this wraps it and sizes it to fit. */}
-                          {!wide && <span ref={picked} className="kb-hud-picked kb-glass-display-face" aria-hidden="true" style={{ '--kb-hud-pick-fit': fit } as CSSProperties}>{shownName}</span>}
-                          {!wide && <svg className="kb-hud-chevron" aria-hidden="true" focusable="false" width="14" height="10" viewBox="0 0 14 10"><path d="M1 2l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>}
-                        </span>
-                      </CalmRegion>
+                      {/* One button for both, in one place, so a question or a sign-out that is out is not lost as the mask arrives. */}
+                      <AccountMenu name={accountName} wait={avatarWait} character={!!hud} toCharacters={toCharacters} handOpen={handOpen} region={section}>
+                        {hud ? (
+                          <>
+                            <Avatar src={face?.avatarSquare ?? null} name={hud.name} className={hudBanned ? 'kb-banned' : undefined} />
+                            <BanStamp character={hud.id} until={hud.bannedUntil ?? null} size={wide ? 'small' : 'mark'} />
+                          </>
+                        ) : (
+                          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                            <circle cx="12" cy="8.5" r="4.5" fill="currentColor" />
+                            <path d="M3 22c0-5 4-8 9-8s9 3 9 8z" fill="currentColor" />
+                          </svg>
+                        )}
+                      </AccountMenu>
+                      {!hud && player.charactersFailed ? (
+                        <CalmRegion as="p" className="kb-hud-failed" role="status">
+                          Your characters couldn't be loaded. <GlassButton onClick={() => void player.refresh()}>Try again</GlassButton>
+                        </CalmRegion>
+                      ) : !hud ? (
+                        <Link to="/characters/new" className="kb-hud-make kb-glass-display-face kb-glass-cut-button">Make a character</Link>
+                      ) : (
+                        <>
+                          <span className="kb-hud-who">
+                            <span className="kb-hud-name kb-glass-display" style={{ '--kb-name-chars': hud.name.length } as CSSProperties}>{hud.name}</span>
+                            <span className="kb-hud-class-line">
+                              {/* The class tag opens the Turn (a change of class) where the character may Turn now and has no Turn waiting (My characters changes, withdraws or announces a waiting one); otherwise it is a plain tag. A Turn from here is posted in the thread being read (`at`), or in one the player picks. Its name starts with the class it shows, so a voice command that reads the tag finds it. */}
+                              {hud.retiredAt === null && hud.debutedAt !== null && hud.pendingTurn === null && hud.turnOpensAt === null ? (
+                                <button ref={turnButton} type="button" className="kb-hud-turn kb-glass-lit-host" aria-label={`${className}: Turn ${hud.name}`} onClick={() => setTurning(true)}>
+                                  <Tag tone={{ class: hud.class }} className="kb-hud-class kb-glass-lit">{className}</Tag>
+                                </button>
+                              ) : (
+                                <Tag tone={{ class: hud.class }} className="kb-hud-class">{className}</Tag>
+                              )}
+                              {hud.classShownAt !== null ? (
+                                <span ref={revealedLine} tabIndex={-1} className="kb-hud-secret"><SecretLock open />Revealed</span>
+                              ) : hud.debutedAt !== null && hud.retiredAt === null ? (
+                                <button ref={secret} type="button" className="kb-hud-secret" aria-label={`Secret: no other player sees this. Reveal ${hud.name}'s class`} onClick={() => setRevealing(true)}><SecretLock />Secret</button>
+                              ) : (
+                                /* Defensive: the HUD's mask is always a live one (player.tsx canAct), so this is never drawn today. */
+                                <span className="kb-hud-secret"><SecretLock />Secret<span className="kb-visually-hidden">: no other player sees this</span></span>
+                              )}
+                              {wide && hiddenMark}
+                            </span>
+                            <span role="status" className="kb-hud-flash">{done}</span>
+                          </span>
+                          {turning && <TurnDialog kicker="Turn" character={hud} face={face ?? undefined} nextSettlement={null} at={openThread} onClose={() => setTurning(false)} onDone={(m) => { setDone(m); setTurning(false); }} returnFocusTo={() => turnButton.current ?? picker.current} />}
+                          {revealing && <RevealOverlay kicker="Reveal" character={hud} at={openThread} onClose={() => setRevealing(false)} onDone={setDone} returnFocusTo={() => secret.current ?? revealedLine.current} />}
+                          <CalmRegion as="span" calm={!wide} className="kb-hud-swap">
+                            <label htmlFor={selectId} className="kb-hud-swap-label">{wide ? 'Swap mask' : 'Posting as'}</label>
+                            {/* The phone's HUD has no name line: the mark stands by the mask it names. */}
+                            {!wide && hiddenMark}
+                            {!wide && <span ref={wordProbe} className="kb-hud-name-probe kb-hud-name-probe--word kb-glass-display-face" aria-hidden="true">{shownName}</span>}
+                            <span className="kb-hud-pick" style={{ '--kb-hud-chevron': `${PICKER_CHEVRON}px` } as CSSProperties}>
+                              <select ref={picker} id={selectId} className="kb-hud-select" value={hud.id} onChange={(e) => player.setHudCharacter(e.target.value)}>
+                                {player.actingCharacters.map((c) => <HudOption key={c.id} id={c.id} name={c.name} bannedUntil={c.bannedUntil} />)}
+                              </select>
+                              {/* The phone's picker shows the name here, over its own text (which is clear): a native picker clips the name to its box, this wraps it and sizes it to fit. */}
+                              {!wide && <span ref={picked} className="kb-hud-picked kb-glass-display-face" aria-hidden="true" style={{ '--kb-hud-pick-fit': fit } as CSSProperties}>{shownName}</span>}
+                              {!wide && <svg className="kb-hud-chevron" aria-hidden="true" focusable="false" width="14" height="10" viewBox="0 0 14 10"><path d="M1 2l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>}
+                            </span>
+                          </CalmRegion>
+                        </>
+                      )}
                     </>
                   )}
                 </div>
