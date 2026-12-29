@@ -217,6 +217,21 @@ describe('what an effect covers', () => {
     expect([said(row), coveredPieces(row)]).toEqual([{ 0: 'a secret now' }, [0]]);
   });
 
+  test('what stands on either side of a word’s covered part is not run together, and a part covered at its start or end leaves no space', () => {
+    const cost = '<p data-box="0 0 600 20">cost 10<b data-box="70 0 530 20">.</b><i data-box="80 0 520 20">50</i> now</p>';
+    expect(said(covered(cost, (x) => x >= 70 && x < 80))).toEqual({ 0: 'cost 10 50 now' });
+    document.body.innerHTML = '';
+    expect(faces(covered('<p data-box="0 0 600 20"><b data-box="0 0 600 20">(</b><i data-box="10 0 590 20">word</i><b data-box="50 0 550 20">)</b></p>', (x) => x < 10 || x >= 50))[0]!.reads).toEqual(['word']);
+  });
+
+  test('nor is a word whose start or end is covered run into the one beside it with no space', () => {
+    const b = (t: string, x: number) => `<b data-box="${x} 0 200 20">${t}</b>`;
+    const row = (one: string, two: string, three: string, from: number) => covered(`<p data-box="0 0 600 20">${one}${b(two, one.length * 10)}<i data-box="${(one + two).length * 10} 0 200 20">${three}</i></p>`, (x) => x >= from && x < from + 10);
+    expect(said(row('今日', '図', '書館へ', 20))).toEqual({ 0: '今日 書館へ' });
+    document.body.innerHTML = '';
+    expect(said(row('今日図書', '館', 'へ', 40))).toEqual({ 0: '今日図書 へ' });
+  });
+
   test('a stretch with no spaces is judged by the whole of its text, and once', () => {
     /* Everything but the first word is covered: 80 px of 100. */
     const under = vi.fn((x: number) => x >= 20);

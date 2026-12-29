@@ -152,15 +152,18 @@ function read(row: HTMLElement, origin: DOMRect, how: How, faces: { reads: strin
       const shown = clipped(each[0]!.node, widest);
       if (x < shown.left || x > shown.right || y < shown.top || y > shown.bottom) continue;
       const piece = Math.floor(down / cell.h) * how.cols + Math.floor(across / cell.w);
-      const clear = each.filter(({ from }) => {
-        if (!judged.has(from)) judged.set(from, isHidden(from));
-        return !judged.get(from);
-      });
-      if (clear.length < each.length) faces[piece]!.covered = true;
-      /* A word half hidden or more is left out, and of any other the hidden part is: nothing covered is ever read. */
-      const text = textOf(clear).length * 2 <= textOf(each).length ? '' : textOf(clear.filter(({ node }) => !node.parentElement!.closest('[aria-hidden="true"]')));
+      /* What of it is read: nothing covered, with a space where a covered part stood before, between or after what is; and none of it where half of it or more is covered. */
+      let text = '', hid = 0, gap = false;
+      for (const part of each) {
+        if (!judged.has(part.from)) judged.set(part.from, isHidden(part.from));
+        if (judged.get(part.from)) { hid += part.end - part.start; gap = text !== ''; if (!gap) run = {}; }
+        else if (!part.node.parentElement!.closest('[aria-hidden="true"]')) { text += (gap ? ' ' : '') + textOf([part]); gap = false; }
+      }
+      if (hid > 0) faces[piece]!.covered = true;
+      if (hid * 2 >= textOf(each).length) text = '';
       if (text === '') { run = {}; continue; }
       words.push({ piece, y: down, h: widest.bottom - widest.top, text, run });
+      if (gap) run = {};
     }
   };
   const walk = (el: Element) => {
