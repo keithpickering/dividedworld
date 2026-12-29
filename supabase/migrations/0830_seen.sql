@@ -19,17 +19,16 @@
 -- Every function replaced is copied whole from its latest definition (taken from a replayed database), with only the change named; their grants stay. A call in flight: the deployed functions call these with the
 -- same arguments and find every field they read. Masks: owed_answer counts characters and reads no owner; a `seen` names the persona and the post, both public. Ways out: a pass is over once the persona answers
 -- another summons by the character (owed_answer stops naming it), and a passed post simply waits on nobody: its author may post again. Cost at a busy instance's scale: owed_answer probes one index entry for
--- each author; the waiting reads leave a passed tag out by its own key before its Act is read; run_overtime probes acts_target once for each recent summons.
+-- each author; the waiting reads leave a passed tag out by its own key, in an index of the passes alone, before its Act is read; run_overtime probes acts_target once for each recent summons.
 
 
 -- ---- 1. the kind ----
 
-alter table public.acts drop constraint acts_kind_check;
-alter table public.acts add constraint acts_kind_check check (kind = any (array['post', 'spin', 'card', 'edit', 'tally', 'reveal', 'unmask', 'move', 'move_end', 'move_keep', 'set', 'spring', 'update', 'card_end', 'announce', 'describe', 'infraction', 'ban', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'appeal', 'appeal_ruling', 'take_back', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close', 'open_gift', 'give_up', 'reclaim', 'placement', 'seen']));
-
-alter table public.acts drop constraint acts_seq_check;
-alter table public.acts add constraint acts_seq_check check (((kind = 'edit') = (seq is null)) or kind = any (array['card', 'set', 'spring', 'card_end', 'describe', 'infraction', 'ban', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'appeal', 'appeal_ruling', 'take_back', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close', 'open_gift', 'seen']));
-alter table public.acts add constraint acts_seen_payload check (kind <> 'seen' or payload = '{}'::jsonb);
+-- One statement, so that the table is read once for all three.
+alter table public.acts drop constraint acts_kind_check, drop constraint acts_seq_check,
+  add constraint acts_kind_check check (kind = any (array['post', 'spin', 'card', 'edit', 'tally', 'reveal', 'unmask', 'move', 'move_end', 'move_keep', 'set', 'spring', 'update', 'card_end', 'announce', 'describe', 'infraction', 'ban', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'appeal', 'appeal_ruling', 'take_back', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close', 'open_gift', 'give_up', 'reclaim', 'placement', 'seen'])),
+  add constraint acts_seq_check check (((kind = 'edit') = (seq is null)) or kind = any (array['card', 'set', 'spring', 'card_end', 'describe', 'infraction', 'ban', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'appeal', 'appeal_ruling', 'take_back', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close', 'open_gift', 'seen'])),
+  add constraint acts_seen_payload check (kind <> 'seen' or payload = '{}'::jsonb);
 
 
 CREATE OR REPLACE FUNCTION public.acts_take_seq()
@@ -325,8 +324,11 @@ begin
     select w.quotes into have from bbcode_walk(body, null, mine) w;
     listed := listed || coalesce(have, '{}');
   end if;
-  -- A `seen` is not a post (0830): no words quote one. Its quote is always a forged one (it has no words), so the forged are asked too, before the walk's list leaves them behind.
-  if exists (select 1 from acts a where a.kind = 'seen' and a.id = any (mine || array(select u.x::uuid from unnest(listed) u (x) where u.x ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'))) then
+  -- A `seen` is not a post (0830): no words quote one. Its quote is always a forged one (it has no words), so the forged are asked too, before the walk's list leaves them behind. Each by its key, behind
+  -- `offset 0`: on old statistics a plain read could start from every `seen` there is.
+  if cardinality(mine) + cardinality(listed) > 0 and exists (
+       select 1 from unnest(mine || array(select u.x::uuid from unnest(listed) u (x) where u.x ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')) w (id)
+       cross join lateral (select a.kind from acts a where a.id = w.id offset 0) q where q.kind = 'seen') then
     raise exception 'a seen mark cannot be quoted; quote the post' using hint = 'kayfabb.refusal', errcode = '23514';
   end if;
   if cardinality(listed) = 0 then return new; end if;
@@ -525,6 +527,8 @@ create table public.summons_settled (
   primary key (act, staff)
 );
 create index summons_settled_latest on public.summons_settled (staff, author, at desc, act desc);
+-- The waiting reads ask of a tag only whether it was passed over: the passes alone, however many summonses were answered.
+create unique index summons_settled_passed on public.summons_settled (act, staff) where passed;
 alter table public.summons_settled enable row level security;
 revoke all on public.summons_settled from public, anon, authenticated, service_role;
 create trigger summons_settled_no_update before update or delete on public.summons_settled for each row execute function public.staff_rows_append_only();
@@ -845,8 +849,8 @@ begin
         where y.kind = 'post' or y.kind = 'spin' and y.seq = 1
       ) h
       where exists (select 1 from characters w where w.id = h.character and w.staff is null)
-        -- Passed over, it is no summons of this persona's any more (0830). By acts_target.
-        and not exists (select 1 from acts s where s.target_act_id = h.id and s.kind = 'seen' and s.character = v.who)
+        -- Passed over, it is no summons of this persona's any more (0830). The post's own `seen` Acts first, by acts_target and behind `offset 0`, whatever the statistics say.
+        and not exists (select 1 from (select n.character from acts n where n.target_act_id = h.id and n.kind = 'seen' offset 0) s where s.character = v.who)
         and not exists (select 1 from post_veil_cover cv join post_veils_live vl on vl.play = cv.play and vl.veil = 'author' where cv.act = h.id)
         and (select count(*) from pool_turns t where t.session = v.id and t.thread = h.thread) < (turns ->> 'perThread')::integer
         and locked_out_until(v.who, h.thread) is null

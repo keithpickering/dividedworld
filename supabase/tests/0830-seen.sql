@@ -49,6 +49,13 @@ begin
   execute 'explain (analyze, buffers, format json) ' || stmt into plan;
   return (plan -> 0 -> 'Plan' ->> 'Shared Hit Blocks')::bigint + (plan -> 0 -> 'Plan' ->> 'Shared Read Blocks')::bigint;
 end $$;
+-- How many rows of acts a statement reads, by an index or not, its triggers' reads included. Many small rows are few blocks, so blocks would not show them.
+create function pg_temp.rows_read(stmt text) returns bigint language plpgsql as $$
+declare had bigint := (select seq_tup_read + idx_tup_fetch from pg_stat_xact_user_tables where relid = 'acts'::regclass);
+begin
+  execute stmt;
+  return (select seq_tup_read + idx_tup_fetch from pg_stat_xact_user_tables where relid = 'acts'::regclass) - had;
+end $$;
 
 do $$
 declare
@@ -253,7 +260,39 @@ begin
   perform pg_temp.expect((select prosrc from pg_proc where oid = 'owed_answer(text,uuid[])'::regprocedure) !~* 'owner|account', 'owed_answer reads an owner');
 end $$;
 
--- ---- 9. a busy instance ----
+-- ---- 9. many `seen` Acts, and statistics from before any of them ----
+do $$
+declare
+  me uuid := tests.character(tests.account('se-stale'), 'Se Stale');
+  t uuid := tests.thread('Se stale'); one uuid; old uuid; passed_over uuid; recent uuid; quoting text; ordinary text; had bigint[]; has bigint[];
+begin
+  one := pg_temp.persona('se-stale-one');
+  perform pg_temp.pool();
+  old := tests.post(me, t, 'Old.', now() - interval '2 days');
+  passed_over := tests.post(me, t, 'Older.', now() - interval '3 days');
+  recent := tests.post(me, t, pg_temp.tag('se-stale-one'));
+  perform pg_temp.visit('se-stale-one', interval '-1 hour', interval '30 seconds');
+  ordinary := format('insert into acts (character, kind, thread, payload) values (%L, ''post'', %L, ''{"body": "Hello."}'')', me, t);
+  quoting := format('insert into acts (character, kind, thread, payload) values (%L, ''post'', %L, %L)', me, t, jsonb_build_object('body', format('[quote=%s]Old.[/quote] Yes.', old)));
+  -- A forum of some size with no `seen` in its statistics, which is what a planner has until the table is next analyzed.
+  -- (On a handful of Acts, reads older than this one scan the whole table, which would say nothing about it.)
+  insert into acts (character, kind, thread, payload, created_at) select me, 'post', t, '{"body": "Hello."}', now() - interval '20 days' from generate_series(1, 20000);
+  analyze acts;
+  had := array[pg_temp.rows_read(ordinary), pg_temp.rows_read(quoting)];
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  insert into acts (character, kind, thread, target_act_id, payload, created_at) select one, 'seen', t, passed_over, '{}', now() - interval '1 day' from generate_series(1, 4000);
+  perform set_config('kayfabb.staff_writer', '', true);
+  -- The plans kept from before are dropped and made again on the old statistics.
+  discard plans;
+  has := array[pg_temp.rows_read(ordinary), pg_temp.rows_read(quoting), pg_temp.rows_read('select run_overtime()')];
+  perform pg_temp.expect(has[1] < had[1] + 1000, format('an ordinary post reads every seen: %s rows, from %s', has[1], had[1]));
+  perform pg_temp.expect(has[2] < had[2] + 1000, format('a post with a quote reads every seen: %s rows, from %s', has[2], had[2]));
+  perform pg_temp.expect(has[3] < 1000, format('run_overtime reads every seen: %s rows', has[3]));
+  perform pg_temp.expect((select count(*) from staff_overtime o join staff_sessions s on s.id = o.session where s.staff = 'se-stale-one') = 1, 'the waiting summons gave no overtime');
+  raise notice 'rows of acts read: before %, after %', had, has;
+end $$;
+
+-- ---- 10. a busy instance ----
 do $$
 declare
   me uuid := tests.character(tests.account('se-busy'), 'Se Busy');
@@ -269,8 +308,10 @@ begin
   insert into summons_settled (act, staff, author, by_act, passed, at)
     select a.id, 'se-busy-two', me, a.id, false, a.created_at from acts a, pg_temp.persona('se-busy-two') where a.thread = t;
   analyze summons_settled; analyze acts;
+  -- Twice: the first call of a connection also reads the catalog to plan it.
+  perform pg_temp.cost(format('select owed_answer(''se-busy-one'', array[%L]::uuid[])', me));
   got := pg_temp.cost(format('select owed_answer(''se-busy-one'', array[%L]::uuid[])', me));
-  perform pg_temp.expect(got < 60, 'owed_answer reads ' || got || ' blocks for one author');
+  perform pg_temp.expect(got < 20, 'owed_answer reads ' || got || ' blocks for one author');
 
   -- The tags: 3,000 of them passed over are left out by their own act, before any Act is read.
   insert into acts (character, kind, thread, payload) select me, 'post', tags_t, jsonb_build_object('body', pg_temp.tag('se-busy-one') || ' ' || n) from generate_series(1, 3000) n;

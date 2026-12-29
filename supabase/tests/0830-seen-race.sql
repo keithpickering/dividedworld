@@ -58,3 +58,37 @@ begin
     perform pg_temp.expect((select passed from summons_settled where act = r) = (who = 'pass'), who || ' first: the settled row is the other''s');
   end loop;
 end $$;
+
+-- Two passes at once, each on its own post by one character: the second waits, then finds the character owed and is refused.
+do $$
+declare
+  k text := 'se-race-two'; a uuid := (select id from characters where name = 'Se Racer'); t uuid := (select id from threads where title = 'Se race');
+  sess bigint; r uuid[] := array[gen_random_uuid(), gen_random_uuid()]; tries integer := 0; marker text := 'se-second-two';
+begin
+  perform tests.commit(format($sql$
+    insert into characters (name, staff, staff_kind, debuted_at) values ('Se Race Two', %1$L, 'persona', now());
+    insert into staff_sessions (day, staff, starts_at, ends_at) values ((now() at time zone 'utc')::date, %1$L, now() - interval '1 hour', now() + interval '1 hour');
+  $sql$, k));
+  perform tests.commit(format($sql$
+    insert into acts (id, character, kind, thread, payload) select x, %2$L, 'post', %3$L, jsonb_build_object('body', format('@[%%s](%%s)', c.name, c.id)) from characters c, unnest(%1$L::uuid[]) x where c.staff = %4$L;
+  $sql$, r, a, t, k));
+  select id into sess from staff_sessions where staff = k;
+  perform extensions.dblink_connect('se_a', current_setting('kayfabb.scratch_url'));
+  perform extensions.dblink_connect('se_b', current_setting('kayfabb.scratch_url'));
+  perform extensions.dblink_exec('se_a', 'begin');
+  perform * from extensions.dblink('se_a', format('select pass_summons(%L, %s, %L, array[%L]::uuid[], 1)::text', k, sess, t, r[1])) as x(said text);
+  perform extensions.dblink_send_query('se_b', '/* ' || marker || ' */ ' || format('select pass_summons(%L, %s, %L, array[%L]::uuid[], 1)::text', k, sess, t, r[2]));
+  loop
+    perform pg_stat_clear_snapshot();
+    exit when exists (select 1 from pg_stat_activity s where s.datname = current_database() and s.pid <> pg_backend_pid() and s.query like '%' || marker || ' */%' and s.wait_event = 'advisory');
+    tries := tries + 1;
+    perform pg_temp.expect(extensions.dblink_is_busy('se_b') = 1 and tries < 800, 'the second pass did not wait on the lock');
+    perform pg_sleep(0.025);
+  end loop;
+  perform extensions.dblink_exec('se_a', 'commit');
+  perform * from extensions.dblink_get_result('se_b', false) as x(said text);
+  perform pg_temp.expect(extensions.dblink_error_message('se_b') like '%twice running%', 'the second pass said ' || extensions.dblink_error_message('se_b'));
+  perform extensions.dblink_disconnect('se_a');
+  perform extensions.dblink_disconnect('se_b');
+  perform pg_temp.expect((select count(*) from acts x where x.kind = 'seen' and x.target_act_id = any (r)) = 1, 'one character was passed over twice running');
+end $$;
