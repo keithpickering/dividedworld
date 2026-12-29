@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { defaults } from '../instances/divided-world/settings.ts';
 
 /** What another site reads when a link to this one is shared: it fetches the page and runs none of it, so the tags are in the file itself. */
 const head = new DOMParser().parseFromString(readFileSync(join(process.cwd(), 'web/index.html'), 'utf8'), 'text/html').head;
@@ -28,6 +29,11 @@ describe('a shared link shows what the site is', () => {
     expect(one('og:site_name')).toBe(one('og:title'));
     expect(one('og:type')).toBe('website');
     expect(one('og:description')).toBe(one('description'));
+  });
+
+  /* The file is static, so its number is typed: the front door's copy fills the same one from the setting. */
+  test('the characters it promises are as many as the setting gives a player', () => {
+    expect(/up to (\d+) secret characters/u.exec(one('description'))?.[1]).toBe(String(defaults.charactersPerPlayer));
   });
 
   test('its picture is a file this site serves, by its whole address, of the size the page says, and small enough for every site to take', () => {
