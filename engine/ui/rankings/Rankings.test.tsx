@@ -466,7 +466,7 @@ describe('Rankings', () => {
     function Probe() {
       const { account } = usePlayer().session;
       useLayoutEffect(() => {
-        if (account === w.other) painted.push([...document.querySelectorAll('[data-kb-tone="yours"], .kb-rankings-table [data-kb-tone="class"]:not(.kb-rankings-revealed)')].map((el) => el.closest('tr')?.querySelector('a')?.textContent ?? ''));
+        if (account === w.other) painted.push([...document.querySelectorAll('.kb-rankings-table tr[data-kb-own], .kb-rankings-table [data-kb-tone="class"]:not(.kb-rankings-revealed)')].map((el) => el.closest('tr')?.querySelector('a')?.textContent ?? ''));
       });
       return null;
     }

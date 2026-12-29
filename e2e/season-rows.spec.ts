@@ -78,6 +78,18 @@ test('in the standings an own row\'s wash is a plain box that starts at its bar,
   }
 });
 
+test('on a phone, an own row a link opened the table at keeps its bar where its wash starts', async ({ page }) => {
+  await open(page, RANKINGS, 390, 844, '.kb-rankings-table tr[data-kb-own]');
+  const own = page.locator('.kb-rankings-table tr[data-kb-own]').first();
+  const gap = () => own.evaluate((tr) => {
+    const cell = tr.querySelector('td')!;
+    return cell.getBoundingClientRect().left + parseFloat(getComputedStyle(cell, '::before').left) - (tr.getBoundingClientRect().left + parseFloat(getComputedStyle(tr, '::after').left));
+  });
+  expect(await gap()).toBeCloseTo(0, 1);
+  await own.evaluate((tr) => tr.setAttribute('data-kb-highlight', ''));
+  expect(await gap()).toBeCloseTo(0, 1);
+});
+
 test('in forced colors the player\'s own rows keep their bar, in the system\'s highlight', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active' });
   const highlight = () => page.evaluate(() => { const i = document.createElement('i'); i.style.color = 'Highlight'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; });
@@ -89,6 +101,9 @@ test('in forced colors the player\'s own rows keep their bar, in the system\'s h
       const s = getComputedStyle(el, p);
       return { image: s.backgroundImage, color: s.backgroundColor, border: s.borderLeftColor, width: s.borderLeftWidth };
     }, pseudo);
-    expect(`${bar.image} ${bar.color} ${bar.border} ${bar.width}`, `${selector} ${JSON.stringify(bar)}`).toContain(await highlight());
+    expect(bar.image, `${selector}: no wash`).toBe('none');
+    expect(`${bar.color} ${bar.border}`, `${selector} ${JSON.stringify(bar)}`).toContain(await highlight());
   }
+  await page.mouse.move(0, 0);
+  expect((await looks(page, '.kb-rankings-table tr[data-kb-own]', '::after')).map((r) => r.image), 'no wash in the standings').toEqual(['none', 'none', 'none']);
 });

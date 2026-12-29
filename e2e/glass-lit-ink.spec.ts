@@ -747,7 +747,7 @@ const wordRects = (page: Page, sel: string, glyphs?: string) => page.evaluate(([
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const text = (n.textContent ?? '').trim();
     const p = n.parentElement;
-    if (!text || !p || p.closest('[aria-hidden="true"], script, style')) continue;
+    if (!text || !p || p.closest('[aria-hidden="true"], .kb-visually-hidden, script, style')) continue;
     const range = document.createRange();
     range.selectNodeContents(n);
     for (const r of range.getClientRects()) if (r.width >= 4 && r.height >= 4) out.push({ text: text.slice(0, 24), x: r.x, y: r.y, w: r.width, h: r.height });
@@ -833,7 +833,7 @@ test.describe('forced colors, the words', () => {
 });
 
 /*
- * Forced colors, the Rankings row and the `yours` tag (#1631's other two Highlight/HighlightText pairs): a resting `yours` tag's words (green on the old code, so tabs.css's rule is untouched), and a lit row's words with the row's own `Yours` tag inside it, are each
+ * Forced colors, the Rankings row (#1631's other Highlight/HighlightText pair): the words of one of the player's own rows at rest, and of the same row lit, its class's tag inside it, are each
  * read by pixels against their ground, as above, with the row lit by the pointer and by the keys. A lit row and an unlit one stay told apart (the lit row's edge is a Highlight line), and
  */
 const RANKINGS: Probe = { name: "Rankings, on the Rankings board's moment", path: '/?fixture=boards&moment=13-rankings' };
@@ -842,7 +842,7 @@ test.describe('forced colors, the rankings', () => {
   const prepare = async (page: Page) => {
     await open(page, RANKINGS);
     await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
-    await expect(page.locator('.kb-rankings-table [data-kb-tone="yours"]').first()).toBeVisible();
+    await expect(page.locator('.kb-rankings-table tr[data-kb-own]').first()).toBeVisible();
     await page.mouse.move(0, 0);
   };
   const reads = async (page: Page, sel: string) => {
@@ -855,28 +855,28 @@ test.describe('forced colors, the rankings', () => {
     }
     return bad;
   };
-  const YOURS = '.kb-rankings-table .kb-glass-tag[data-kb-tone="yours"]';
+  const OWN = '.kb-rankings-table tr[data-kb-own]';
 
-  test('a resting yours tag reads', async ({ page }) => {
+  test('the player\'s own rows read at rest', async ({ page }) => {
     await prepare(page);
-    expect(await reads(page, YOURS)).toEqual([]);
+    expect(await reads(page, OWN)).toEqual([]);
   });
 
   for (const how of ['the pointer', 'the keys'] as const) {
-    test(`a row lit by ${how} reads, with its yours tag, and stands apart from an unlit row`, async ({ page }) => {
+    test(`a row lit by ${how} reads, with its class tag, and stands apart from an unlit row`, async ({ page }) => {
       await prepare(page);
-      const yoursRow = page.locator('.kb-rankings-table tbody > tr', { has: page.locator('[data-kb-tone="yours"]') }).first();
-      const at = await yoursRow.evaluate((tr) => [...tr.parentElement!.children].indexOf(tr));
+      const ownRow = page.locator(OWN).first();
+      const at = await ownRow.evaluate((tr) => [...tr.parentElement!.children].indexOf(tr));
       const sel = `.kb-rankings-table tbody > tr:nth-child(${at + 1})`;
-      await yoursRow.scrollIntoViewIfNeeded();
-      const frame = () => yoursRow.evaluate((tr) => getComputedStyle(tr.querySelector('.kb-rankings-name')!, '::after').backgroundColor);
+      await ownRow.scrollIntoViewIfNeeded();
+      const frame = () => ownRow.evaluate((tr) => getComputedStyle(tr.querySelector('.kb-rankings-name')!, '::after').backgroundColor);
       const restFrame = await frame();
       if (how === 'the pointer') {
-        const box = (await yoursRow.boundingBox())!;
+        const box = (await ownRow.boundingBox())!;
         await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
       } else {
         await page.keyboard.press('Shift');
-        await yoursRow.locator('a.kb-rankings-link').focus();
+        await ownRow.locator('a.kb-rankings-link').focus();
       }
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       expect(await reads(page, sel), 'each word of the lit row is drawn against its ground').toEqual([]);

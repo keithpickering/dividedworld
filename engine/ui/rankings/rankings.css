@@ -526,6 +526,11 @@
   padding-left: var(--kb-glass-space-s);
 }
 
+/* The padding moves the cell in, and the player's own band stands from the cell: it steps back out to the row's wash. */
+:where(:root[data-kb-layout='phone']) .kb-rankings-table tr[data-kb-own][data-kb-highlight] td:first-child::before {
+  left: calc(var(--kb-rankings-reach) * -1 - var(--kb-glass-space-s));
+}
+
 /* The table area wraps the lead, the table and the pager so aria-busy can sit on it alone; it adds no box. */
 .kb-rankings-area {
   display: contents;

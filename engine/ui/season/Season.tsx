@@ -77,7 +77,8 @@ export interface NewsProps {
 /**
  * What was said in public of a character's class, as the tags a row ends with: the old class, the new one, or both with an arrow between. The feed's sentences
  * hold no tag, so these line up at the right edge down the page (season.css). A Turn that gave its old class alone says "was" in sight, so the tag is
- * not read as the class now; the other joining words are a screen reader's.
+ * not read as the class now; the other joining words are a screen reader's, and
+ * a debut's say what was announced then, not what the character is now.
  */
 function ClassTags({ was, now, turned = false, className }: { readonly was: string | null; readonly now: string | null; readonly turned?: boolean; readonly className: (key: string) => string }) {
   if (was === null && now === null) return null;
@@ -86,7 +87,7 @@ function ClassTags({ was, now, turned = false, className }: { readonly was: stri
     <span className="kb-season-tags">
       {was !== null && <>{turned && now === null ? <span> was{hidden(' a')} </span> : hidden(' was a ')}<ClassChip cls={was} name={className(was)} /></>}
       {was !== null && now !== null && <span aria-hidden="true" className="kb-season-to" />}
-      {now !== null && <>{hidden(was !== null ? ', now a ' : turned ? ' is now a ' : ' is a ')}<ClassChip cls={now} name={className(now)} /></>}
+      {now !== null && <>{hidden(was !== null ? ', now a ' : turned ? ' is now a ' : ', announced as a ')}<ClassChip cls={now} name={className(now)} /></>}
     </span>
   );
 }
@@ -138,9 +139,10 @@ function turnWords(n: TallyName): string {
 function Names({ names, own, verb, className, total = names.length }: { readonly names: readonly TallyName[]; readonly own: ReadonlySet<Id>; readonly verb: 'debuted' | 'turned'; readonly className: (key: string) => string; readonly total?: number }) {
   const one = names.length === 1 && total <= 1 ? names[0]! : null;
   const turned = verb === 'turned';
-  /* One character's row: the face and the name, then the class tags, which season.css sets at the right edge; the player's own is lit. */
+  /* One character's row: the face and the name, then the class tags, which season.css sets at the right edge; the player's own is lit. It enters whole, as a sentence does, so its light comes in with its words. */
   const who = (n: TallyName) => ({
     className: 'kb-season-who',
+    'data-kb-enter': 'text',
     ...(own.has(n.character) ? { 'data-kb-own': '' } : {}),
     children: (
       <>

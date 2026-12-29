@@ -372,7 +372,7 @@ describe('the News tab', () => {
       const tags = row.querySelector('.kb-season-tags');
       return { said: itemOf(heading).querySelector('p')!.textContent, tags: tags && [...tags.querySelectorAll('.kb-glass-tag')].map((t) => t.textContent), row: row.textContent };
     };
-    expect(read('Gloomba debuted')).toMatchObject({ said: 'A new character joins the board. The class is announced.', tags: ['Heel'], row: expect.stringContaining('Gloomba is a Heel') });
+    expect(read('Gloomba debuted')).toMatchObject({ said: 'A new character joins the board. The class is announced.', tags: ['Heel'], row: expect.stringContaining('Gloomba, announced as a Heel') });
     expect(read('Thwompson debuted')).toMatchObject({ said: 'A new character joins the board. The class stays a secret until the player says otherwise.', tags: null });
     expect(read('Pipewrench turned')).toMatchObject({ said: 'Announced with the old class. What Pipewrench is now isn’t being said.', tags: ['Heel'], row: expect.stringContaining('Pipewrench was a Heel') });
     expect(read('Spritey turned')).toMatchObject({ said: 'Announced with the old class and the new one.', tags: ['Face', 'Heel'], row: expect.stringContaining('Spritey was a Face, now a Heel') });
@@ -393,6 +393,17 @@ describe('the News tab', () => {
     expect(seen('Pipewrench turned')).toBe('was Heel');
     expect(seen('Spritey turned')).toBe('FaceHeel');
     expect(itemOf('Spritey turned').querySelector('.kb-season-to')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  test('a list of debuts is the same rows: a class announced has its tag, and one kept has none', async () => {
+    const w = world();
+    w.fake.seed.debutHistory(w.gloomba, { at: at(25, 8), class: 'heel' });
+    w.fake.seed.debutHistory(w.mrs, { at: at(25, 8) });
+    show(w.fake);
+    const item = await waitFor(() => itemOf('2 characters debuted'));
+    const row = (name: string) => within(item).getByRole('link', { name }).closest('li')!;
+    expect(row('Gloomba')).toHaveTextContent('Gloomba, announced as a Heel');
+    expect(row('Mrs. Hooligan').querySelector('.kb-season-tags')).toBeNull();
   });
 
   test('a podium card\'s class tag has a line of its own, out of the standing\'s', async () => {
@@ -643,6 +654,13 @@ describe('Season, as an entrance reads it', () => {
     const standings = [...item.querySelectorAll('.kb-season-standing')];
     expect(standings).toHaveLength(3);
     for (const el of standings) expect(found.find((f) => f.el === el)?.role).toBe('figure');
+    /* A character's row fades in as one, its bar and wash with it, as a sentence does: its link rides with it. */
+    const rows = [...document.querySelectorAll('.kb-season-who')];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const el of rows) {
+      expect(found.find((f) => f.el === el)?.role).toBe('text');
+      expect(found.find((f) => f.el === el.querySelector('a'))).toBeUndefined();
+    }
     for (const el of item.querySelectorAll('.kb-season-podium')) expect(found.find((f) => f.el === el)?.role).toBe('pane');
   });
 });
