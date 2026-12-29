@@ -491,7 +491,7 @@ describe('the page\'s notice', () => {
     const notice = await screen.findByText("Your reply didn't go through.");
     const card = notice.closest('[data-kb-kind]') as HTMLElement;
     expect(card).toHaveTextContent('It is kept.');
-    expect(card).toHaveAttribute('data-kb-kind', 'quote');
+    expect(card).toHaveAttribute('data-kb-kind', 'didNot');
     const way = within(card).getByRole('link', { name: 'Go to the thread' });
     expect(way).toHaveAttribute('href', `/t/${w.thread}`);
     await user.click(way);
