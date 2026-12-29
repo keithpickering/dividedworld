@@ -3,7 +3,7 @@
  * text and the selection after. The box applies the result; nothing here touches the page.
  */
 import { parse, type BbNode } from '../../bbcode/parse.ts';
-import { asTyped } from '../../bbcode/quoted.ts';
+import { selectionTyped } from '../../bbcode/spoilers.ts';
 
 export type Tool = 'bold' | 'italic' | 'underline' | 'strike' | 'link' | 'image' | 'code' | 'list' | 'spoiler' | 'video';
 
@@ -96,7 +96,7 @@ export const framingArgs = (draft: string): [readonly string[]] | [] => { const 
 
 /**
  * The draft with a quote of an Act appended on a line of its own: the whole post by its Act, whose markup stays live as written,
- * or, with `selected`, a stretch of its shown words, kept as typed.
+ * or, with `selected`, a stretch of its shown words (`shownWords`), kept as typed, in the spoilers they were in.
  */
 export function quoteText(draft: string, act: string, body: string, selected = false): string {
   const lead = draft === '' || draft.endsWith('\n') ? draft : `${draft}\n`;
@@ -104,7 +104,7 @@ export function quoteText(draft: string, act: string, body: string, selected = f
   const unclosed: string[] = [];
   if (!selected) parse(body, undefined, undefined, undefined, unclosed);
   const ends = unclosed.map((name) => `[/${name}]`).join('');
-  return `${lead}[quote=${act}]${selected ? asTyped(body) : body}${ends}[/quote]\n`;
+  return `${lead}[quote=${act}]${selected ? selectionTyped(body) : body}${ends}[/quote]\n`;
 }
 
 /**

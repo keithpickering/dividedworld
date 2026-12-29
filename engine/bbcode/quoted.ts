@@ -18,6 +18,15 @@ export const SEPARATOR = '\n';
 /** What stands for a cut in the words (never emitted from text), and what `quotePieces` splits on. */
 export const CUT = '\ufdd0';
 
+/**
+ * What stands at a spoiler's edges where the words are walked for them (`markedWords`): a block spoiler's title, the end of its title, an inline spoiler, and the end of either. Each begins with the cut mark, which every word has
+ * stripped, so no text can write one; a real cut is always before a separator, never one of these letters. spoilers.ts reads them, and the database's `bbcode_walk` (its `marked` column) writes the same.
+ */
+export const BLOCK_SPOILER = `${CUT}B`;
+export const SPOILER_TITLED = `${CUT}T`;
+export const INLINE_SPOILER = `${CUT}I`;
+export const SPOILER_END = `${CUT}C`;
+
 type Step = { readonly node: BbNode } | { readonly word: string } | { readonly exit: number };
 
 /** Every kind of whitespace one space stands for: `\s` of the engine's regular expressions, written out so the database's character class is the same list. */
@@ -58,7 +67,7 @@ interface Walked { readonly text: string; readonly quotes: readonly { readonly a
  * The words of the body and the words of each real quote in it, in the order the openers stand (a nested quote's words are in its outer's too). A real quote at any depth is in the
  * list; a cut's Acts are not, since a cut is not shown.
  */
-function walk(nodes: readonly BbNode[]): Walked {
+function walk(nodes: readonly BbNode[], marks = false): Walked {
   const words: string[] = [];
   const quotes: { act: string; text: string }[] = [];
   const starts: { slot: number; from: number }[] = [];
@@ -66,6 +75,7 @@ function walk(nodes: readonly BbNode[]): Walked {
   const pushAll = (list: readonly Step[]) => { for (let i = list.length - 1; i >= 0; i--) stack.push(list[i]!); };
   const nodesAll = (list: readonly BbNode[]): Step[] => list.map((node) => ({ node }));
   const sep: Step = { word: SEPARATOR };
+  const mark = (word: string): Step[] => (marks ? [{ word }] : []);
   const strip = (s: string) => s.replaceAll(CUT, '');
   pushAll(nodesAll(nodes));
   while (stack.length) {
@@ -85,15 +95,18 @@ function walk(nodes: readonly BbNode[]): Walked {
       case 'code':
         words.push(SEPARATOR, strip(n.text), SEPARATOR);
         break;
-      case 'bold': case 'italic': case 'underline': case 'strike': case 'color': case 'size': case 'url': case 'ispoiler':
+      case 'bold': case 'italic': case 'underline': case 'strike': case 'color': case 'size': case 'url':
       case 'sub': case 'sup': case 'font': case 'glow': case 'shadow': case 'rainbow': case 'highlight':
         pushAll(nodesAll(n.children));
+        break;
+      case 'ispoiler':
+        pushAll([...mark(INLINE_SPOILER), ...nodesAll(n.children), ...mark(SPOILER_END)]);
         break;
       case 'align': case 'marquee': case 'counterfeit':
         pushAll([sep, ...nodesAll(n.children), sep]);
         break;
       case 'spoiler':
-        pushAll([sep, { word: strip(n.title) }, sep, ...nodesAll(n.children), sep]);
+        pushAll([sep, ...mark(BLOCK_SPOILER), { word: strip(n.title) }, ...mark(SPOILER_TITLED), sep, ...nodesAll(n.children), ...mark(SPOILER_END), sep]);
         break;
       case 'quote': {
         words.push(SEPARATOR);
@@ -122,6 +135,9 @@ function walk(nodes: readonly BbNode[]): Walked {
 
 /** The words of a body, as they stand before normalizing (the cut marks in them). */
 export const quoteWords = (nodes: readonly BbNode[]): string => walk(nodes).text;
+
+/** The words of a body as `quoteWords` gives them, with each spoiler's edges marked. */
+export const markedWords = (nodes: readonly BbNode[]): string => walk(nodes, true).text;
 
 /**
  * For each Act a real quote in the body names, the pieces of each of its quotes, in the order their openers stand (a cut's Acts, which are not shown, are not in it). The pieces of
