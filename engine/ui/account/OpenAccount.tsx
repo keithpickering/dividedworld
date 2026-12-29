@@ -12,6 +12,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { useLocation, useNavigate } from '../router.tsx';
 import { useSession, useWhy } from './session.ts';
 import './account.css';
+import { usePlayerIfAny } from '../player.tsx';
 import { useLanding } from './landing.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { Accept } from '../conduct/Accept.tsx';
@@ -27,6 +28,7 @@ export function OpenAccount() {
   const [refusal, setRefusal] = useState<string | null>(null);
   /* Opening the account keeps this form until the board is ready; the ways out stay usable. */
   const landing = useLanding();
+  const player = usePlayerIfAny();
   const closed = settings.registrationMode === 'closed';
 
   const submit = async (e: FormEvent) => {
@@ -53,6 +55,7 @@ export function OpenAccount() {
     setRefusal(null);
     try {
       await api.signOut();
+      player?.dropArrival();
       /* The move is the signed-out reader's: the router keeps it through the account change it hears next. */
       if (then) navigate(then, { afterAccountChange: true });
     } catch {

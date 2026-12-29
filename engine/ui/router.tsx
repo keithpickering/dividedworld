@@ -103,7 +103,12 @@ export interface Navigation {
    * (Escape, or another click or a Back took its place) or `failed` (the page cannot be displayed or found, or a
    * tracked read rejected). `seq` rises with every one; null before the first.
    */
-  readonly outcome: { readonly seq: number; readonly kind: 'landed' | 'cancelled' | 'failed' } | null;
+  readonly outcome: {
+    readonly seq: number;
+    readonly kind: 'landed' | 'cancelled' | 'failed';
+    /** It landed behind the screen (a sign-in's arrival), so no `pending` came before it. */
+    readonly behind?: boolean;
+  } | null;
   /** A screen runs the meter for a read of its own within its key (a thread's next page). */
   readonly track: <T>(promise: Promise<T>) => Promise<T>;
 }
@@ -133,7 +138,7 @@ interface Router {
   /** The address the player is going to: that of their own move that is out, else the address shown. */
   readonly target: () => string;
   /** The router's account changes to `account` and the prepared page is shown, in one commit. */
-  readonly landAs: (account: string, prepared: Prepared) => void;
+  readonly landAs: (account: string, prepared: Prepared) => boolean;
 }
 
 /** A page read behind the screen: what its route's load came to, for `landAs` to show. */
@@ -261,7 +266,7 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
   const [pending, setPending] = useState<Navigation['pending']>(null);
   const [tracking, setTracking] = useState(0);
   const [outcome, setOutcome] = useState<Navigation['outcome']>(null);
-  const report = useCallback((kind: NonNullable<Navigation['outcome']>['kind']) => setOutcome((o) => ({ seq: (o?.seq ?? 0) + 1, kind })), []);
+  const report = useCallback((kind: NonNullable<Navigation['outcome']>['kind'], behind?: boolean) => setOutcome((o) => ({ seq: (o?.seq ?? 0) + 1, kind, behind })), []);
   /* What is shown, for the next move's `from`, and the latest onMove, so a new one does not re-subscribe. */
   const shownRef = useRef(shown);
   const entryRef = useRef<string | null>(unwrap(w.history.state).kb);
@@ -816,14 +821,15 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
     const was = shownRef.current.location;
     const changed = prepared.to !== addressOf(was) + (was.hash ? `#${was.hash}` : '');
     const req: Request = move ? { ...move.req, full: prepared.to } : { full: prepared.to, replace: true, popped: false, kb: null, state: changed ? undefined : was.state };
-    if (prepared.released) { reopen(req); return; }
+    if (prepared.released) { reopen(req); return false; }
     const entry = enter(req);
     leave();
     const location = read(w, req.popped);
     const failed = prepared.failure !== null;
     if (!failed) remember(entry, prepared.doc);
     commit({ location, doc: failed ? undefined : prepared.doc, ready: true, failure: prepared.failure, route: prepared.route, key: failed ? null : prepared.key }, entry, changed);
-    if (changed || move) report(failed ? 'failed' : 'landed');
+    if (changed || move) report(failed ? 'failed' : 'landed', true);
+    return changed;
   }, [w, cancelPending, dropPrefetches, reopen, enter, leave, remember, commit, report]);
 
   const track = useCallback(<T,>(promise: Promise<T>): Promise<T> => {

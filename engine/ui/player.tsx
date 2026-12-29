@@ -87,6 +87,11 @@ export interface Player extends KeptFaces {
   readonly heard: Session | null;
   /** Keeps an arrival's reads going and its commit waiting, until the returned release (safe to call twice). Holds are counted. */
   readonly holdArrival: () => () => void;
+  /**
+   * Drops the arrival out, for a way out that has just signed out: the backend tells the session a moment after the call answers, and a
+   * settled arrival, let go by the hold's release or the screen's unmount, would land the account in between.
+   */
+  readonly dropArrival: () => void;
   /** Whether the session held gets the board (data/arrive.ts). */
   readonly plays: boolean;
 }
@@ -101,7 +106,7 @@ export interface Arrival {
   readonly commit: () => void;
 }
 /** Reads what a session that gets the board needs. It never rejects; `signal` aborts it, and `released()` settles once no hold stands. */
-export type Arrive = (session: Session, signal: AbortSignal, released: () => Promise<void>) => Promise<Arrival>;
+export type Arrive = (session: Session, signal: AbortSignal, released: () => Promise<void>, held: boolean) => Promise<Arrival>;
 
 const PlayerContext = createContext<Player | null>(null);
 
@@ -292,14 +297,16 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
     }
     const arriver = arriveNow.current;
     const now = api.now?.() ?? Date.now();
-    if (!arriver || playsNow(taken.current, now) || !playsNow(s, now)) { abort(); take(s); return; }
+    /* A switch from one account to another is taken at once, as ever, even from one that could not play (the design, section 3). */
+    const held = taken.current.account;
+    if (!arriver || (held !== null && held !== s.account) || playsNow(taken.current, now) || !playsNow(s, now)) { abort(); take(s); return; }
     /* Heard again for the account already on its way: nothing is read twice, and the newer session is the one taken. */
     if (out.current && out.current.account === s.account) { out.current.session = s; return; }
     abort();
     const mine = { account: s.account!, session: s, controller: new AbortController() };
     out.current = mine;
     setArriving(true);
-    void arriver(s, mine.controller.signal, released).then((arrival) => {
+    void arriver(s, mine.controller.signal, released, held !== null).then((arrival) => {
       if (mine.controller.signal.aborted) return;
       out.current = null;
       land(arrival, mine.session);
@@ -476,10 +483,10 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
 
   const plays = playsNow(session, api.now?.() ?? Date.now());
   const value = useMemo<Player>(() => ({
-    arriving, heard, holdArrival, plays,
+    arriving, heard, holdArrival, dropArrival: abort, plays,
     session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen,
     pending, estimate, cards, reactionLanded: ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded,
-  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded, arriving, heard, holdArrival, plays]);
+  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded, arriving, heard, holdArrival, abort, plays]);
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }

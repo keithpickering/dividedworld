@@ -8,7 +8,7 @@ import { resetReadAhead } from './ahead.ts';
 import { writeDraft } from './composer/draft.ts';
 import { KayfaProvider, type Kayfa } from './context.tsx';
 import { ReadFailure } from './data/api.ts';
-import { LOAD_LIMIT_MS, RouterProvider, useNavigate, useNavigation, useNavigationGuard, usePrefetch, useRouterAccount, useRouterInternals, useStop, type NavigationGuard, type OnMove } from './router.tsx';
+import { LOAD_LIMIT_MS, RouterProvider, useNavigate, useNavigation, useNavigationGuard, usePrefetch, useRouterAccount, useRouterInternals, useStop, useArrivalRouter, type NavigationGuard, type OnMove } from './router.tsx';
 import { Routes, type Route } from './routes.tsx';
 
 const site = vi.hoisted(() => ({ released: true as boolean | Promise<boolean>, asked: 0, reloads: [] as { at: string; state: unknown }[], opened: [] as { to: string; replace: boolean; from: string }[] }));
@@ -27,7 +27,9 @@ let internals: ReturnType<typeof useRouterInternals>;
 let navigation: ReturnType<typeof useNavigation>;
 let stop: ReturnType<typeof useStop>;
 let account: string | null = null;
+let arrivals: ReturnType<typeof useArrivalRouter>;
 function Probe() {
+  arrivals = useArrivalRouter();
   nav = useNavigate(); prefetch = usePrefetch(); internals = useRouterInternals(); navigation = useNavigation(); stop = useStop();
   useRouterAccount(account);
   return null;
@@ -272,5 +274,19 @@ describe('what the reader has written', () => {
     mount();
     await go('/jobs');
     expect(site.reloads).toHaveLength(1);
+  });
+});
+
+describe('a page prepared behind a screen whose code file is gone (a sign-in\'s arrival)', () => {
+  test('landAs loads the whole page at the address, in the entry shown', async () => {
+    mount();
+    const before = window.history.length;
+    const p = await act(() => arrivals.prepare('/jobs', new AbortController().signal));
+    expect(p.released).toBe(true);
+    expect(site.reloads).toHaveLength(0);
+    act(() => { arrivals.landAs('a', p); });
+    expect(site.reloads.map((r) => r.at)).toEqual(['/jobs']);
+    expect(window.history.length).toBe(before);
+    expect(screen.getByText('index')).toBeTruthy();
   });
 });

@@ -119,6 +119,7 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       setStillIn(true);
       return;
     }
+    player?.dropArrival();
     free();
     onAside();
   };

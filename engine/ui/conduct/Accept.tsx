@@ -11,6 +11,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import '../account/account.css';
 import './conduct.css';
+import { usePlayerIfAny } from '../player.tsx';
 import { useLanding } from '../account/landing.ts';
 import { ConductSections } from './Conduct.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
@@ -22,6 +23,7 @@ export function Accept() {
   const [refusal, setRefusal] = useState<string | null>(null);
   /* Agreeing keeps the code on the screen until the board is ready; Sign out stays usable. */
   const landing = useLanding();
+  const player = usePlayerIfAny();
   const page = useRef<HTMLDivElement>(null);
   /* The page's heading takes the focus on arrival: it is the lockup's own h1, so it is found in the page and made focusable here. */
   useEffect(() => { const heading = page.current?.querySelector<HTMLElement>('h1'); heading?.setAttribute('tabindex', '-1'); heading?.focus(); }, []);
@@ -46,7 +48,7 @@ export function Accept() {
     if (busy) return;
     setBusy(true);
     setRefusal(null);
-    try { await api.signOut(); } catch { setRefusal(SIGN_OUT_FAILED); } finally { setBusy(false); }
+    try { await api.signOut(); player?.dropArrival(); } catch { setRefusal(SIGN_OUT_FAILED); } finally { setBusy(false); }
   };
 
   return (

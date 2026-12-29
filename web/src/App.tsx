@@ -414,6 +414,8 @@ interface Arriving {
   readonly routes: readonly Route[];
   readonly stageIn: ((pref: AppearancePreference) => Promise<void>) | undefined;
   readonly setBoot: (boot: Boot | null) => void;
+  /** A landing has changed the address: focus goes to the new page. */
+  readonly setLanded: () => void;
 }
 
 const isBoard = (path: string): boolean => !isGlass(path);
@@ -426,7 +428,7 @@ const unreadPage = (to: string, failure: Failure): Prepared => ({ to, route: nul
  * boot that fails lands with its failure and no boot; a page that fails, or the limit with boot in hand, lands that failure with the boot,
  * so it is not read twice; a sheet still out at the limit lands as it is. It never rejects, and an aborted one is ignored.
  */
-async function readArrival({ api, known, router, routes, stageIn, setBoot }: Arriving, session: Session, signal: AbortSignal, released: () => Promise<void>): Promise<Arrival> {
+export async function readArrival({ api, known, router, routes, stageIn, setBoot, setLanded }: Arriving, session: Session, signal: AbortSignal, released: () => Promise<void>, held: boolean): Promise<Arrival> {
   const account = session.account!;
   /* An arrival that is dropped forgets its boot: the same account signing in again reads it afresh. */
   signal.addEventListener('abort', () => { if (known.boot?.account === account) known.boot = null; });
@@ -443,7 +445,8 @@ async function readArrival({ api, known, router, routes, stageIn, setBoot }: Arr
   const hold = async () => { const since = Date.now(); await released(); holding += Date.now() - since; };
 
   let page = open(where(null));
-  const reads = readFor(api, known, account);
+  /* An account already held (agreeing to the code) has its estimate: none is asked, and none waited for. */
+  const reads = held ? { boot: bootFor(api, known, account), estimate: Promise.resolve(null) } : readFor(api, known, account);
   let boot: Boot;
   try {
     const answered = await within(reads.boot, left());
@@ -457,7 +460,7 @@ async function readArrival({ api, known, router, routes, stageIn, setBoot }: Arr
     const failed = unreadPage(where(null), failureKind(error));
     return {
       boot: null, estimate: null,
-      commit: () => { known.live = session; setBoot(null); if (where(null) === failed.to) router.landAs(account, failed); },
+      commit: () => { known.live = session; setBoot(null); if (where(null) === failed.to && router.landAs(account, failed)) setLanded(); },
     };
   }
 
@@ -486,7 +489,7 @@ async function readArrival({ api, known, router, routes, stageIn, setBoot }: Arr
       known.live = session;
       setBoot(boot);
       /* The address moved in the last moment: the account's change reads the page shown again, rather than put an old page over a new one. */
-      if (where(boot) === prepared.to) router.landAs(account, prepared);
+      if (where(boot) === prepared.to && router.landAs(account, prepared)) setLanded();
     },
   };
 }
@@ -498,10 +501,20 @@ function Signed({ api, known, first, initial, routes, arrivalRoutes, stageIn }: 
 }) {
   const [boot, setBoot] = useState<Boot | null>(first);
   const router = useArrivalRouter();
+  const [landings, setLandings] = useState(0);
   const arrive = useCallback<Arrive>(
-    (session, signal, released) => readArrival({ api, known, router, routes: arrivalRoutes, stageIn, setBoot }, session, signal, released),
+    (session, signal, released, held) => readArrival({ api, known, router, routes: arrivalRoutes, stageIn, setBoot, setLanded: () => setLandings((n) => n + 1) }, session, signal, released, held),
     [api, known, router, arrivalRoutes, stageIn],
   );
+  /*
+   * After a landing that changed the address, focus is on the new page, as after a move (Frame leaves its first mount's focus alone, and a
+   * sign-in can mount one). This runs after the effects of everything under it, so a screen that put focus inside its page keeps it.
+   */
+  useEffect(() => {
+    if (landings === 0) return;
+    const main = document.querySelector<HTMLElement>('[data-kb-world]:not([inert]) main');
+    if (main && !main.contains(document.activeElement)) main.focus({ preventScroll: true });
+  }, [landings]);
   return (
     <PlayerProvider api={api} initial={initial} arrive={arrive}>
       <Booted api={api} known={known} boot={boot} setBoot={setBoot}>

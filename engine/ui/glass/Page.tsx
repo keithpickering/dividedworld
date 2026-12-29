@@ -99,7 +99,7 @@ export function Page({ surface, menu = true, children }: PageProps) {
     if (pending) { waited.current = true; setLanded(false); }
   }, [pending]);
   useEffect(() => {
-    if (!outcome || !waited.current) return;
+    if (!outcome || !(waited.current || outcome.behind)) return;
     waited.current = false;
     setLanded(outcome.kind === 'landed');
     // Per outcome: the sequence number rises with each.

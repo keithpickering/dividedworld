@@ -841,7 +841,7 @@ describe('a sign-in that arrives (docs/plans/2026-12-29-one-move-in-design.md se
     const estimate = vi.fn(async (): Promise<Estimate> => ({ entries: [], lines: [], crowd: null, asOf: null, freshAfter: null }));
     const { api } = stubApi({ session: async () => initial, onSession: ((l: (s: Session) => void) => { tell = l; return () => {}; }) as KayfaApi['onSession'], estimate, ...reads });
     const asked: { session: Session; signal: AbortSignal; released: () => Promise<void>; land: (b?: Boot | null, extra?: Partial<Arrival>) => Promise<void>; commit: ReturnType<typeof vi.fn> }[] = [];
-    const arrive = vi.fn((session: Session, signal: AbortSignal, released: () => Promise<void>) => new Promise<Arrival>((resolve) => {
+    const arrive = vi.fn((session: Session, signal: AbortSignal, released: () => Promise<void>, _held: boolean) => new Promise<Arrival>((resolve) => {
       const commit = vi.fn();
       asked.push({ session, signal, released, commit, land: async (b = boot(session.account!), extra = {}) => { await act(async () => { resolve({ boot: b, estimate: null, commit, ...extra }); }); } });
     }));
@@ -909,6 +909,33 @@ describe('a sign-in that arrives (docs/plans/2026-12-29-one-move-in-design.md se
     await w.tell(IN({ conductAccepted: false }));
     expect(w.arrive).not.toHaveBeenCalled();
     expect(player.session.account).toBe('acc-1');
+  });
+
+  test.each([['has not agreed', IN({ conductAccepted: false })], ['is barred', IN({ bar: { until: null } })]])('a switch from an account that %s to another is taken at once', async (_, from) => {
+    const w = world(from);
+    draw(w, from);
+    await w.tell(IN({ account: 'acc-2' }));
+    expect(w.arrive).not.toHaveBeenCalled();
+    expect(player.session.account).toBe('acc-2');
+  });
+
+  test('dropArrival aborts the arrival out', async () => {
+    const w = world();
+    draw(w);
+    await w.tell(IN());
+    act(() => player.dropArrival());
+    expect(w.asked[0]!.signal.aborted).toBe(true);
+    await w.asked[0]!.land();
+    expect(w.asked[0]!.commit).not.toHaveBeenCalled();
+    expect(player.arriving).toBe(false);
+  });
+
+  test('the arrival is told whether its account is the one held', async () => {
+    const unagreed = IN({ conductAccepted: false });
+    const w = world(unagreed);
+    draw(w, unagreed);
+    await w.tell(IN());
+    expect(w.arrive.mock.calls[0]![3]).toBe(true);
   });
 
   test('agreeing to the code keeps the rows loaded and asks no estimate again', async () => {
