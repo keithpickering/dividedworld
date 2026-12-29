@@ -1638,6 +1638,51 @@
     "sha256": "86f50484c8898ae07fb73acbc9e4fe9ca3d29a3068596b753712a80aa4047049"
   },
   {
+    "file": "cut-to-pieces/cut-to-pieces-blade.wav",
+    "source": "Synthesized by ui/sounds/cut-to-pieces/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -16.2,
+    "peak": -0.9,
+    "sha256": "327b90b6420e69e9ad00a2a27434c0b36e0535ddc5c6f464d4b5fdbcad182391"
+  },
+  {
+    "file": "cut-to-pieces/cut-to-pieces-burst.wav",
+    "source": "Synthesized by ui/sounds/cut-to-pieces/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -21.8,
+    "peak": -2.4,
+    "sha256": "0e0250e982e1c69a2ead62fa02daa4131880c22b11c9f427fc84183d2fd033ba"
+  },
+  {
+    "file": "cut-to-pieces/cut-to-pieces-click.wav",
+    "source": "Synthesized by ui/sounds/cut-to-pieces/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -2.2,
+    "sha256": "3e9b77403e57218abbfe6fd3711474c740962a85322834c4aa0ecb272a756a20"
+  },
+  {
+    "file": "cut-to-pieces/cut-to-pieces-drop.wav",
+    "source": "Synthesized by ui/sounds/cut-to-pieces/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -2.3,
+    "sha256": "22855f22c61fd4ab6d304ad250ace3d8c3291df080fd1d15a231d677f30d3e09"
+  },
+  {
+    "file": "cut-to-pieces/cut-to-pieces-finish.wav",
+    "source": "Synthesized by ui/sounds/cut-to-pieces/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -13.2,
+    "peak": -2.2,
+    "sha256": "5b0c9a0c772073feae0aef1a97bf6b3e22aef80d54eadeca9ac599c24187a10d"
+  },
+  {
     "file": "board/board-navigate.wav",
     "source": "Synthesized by ui/sounds/board/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",

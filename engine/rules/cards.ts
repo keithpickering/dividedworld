@@ -430,6 +430,8 @@ export interface CardRules<Config = unknown> {
   catches?(config: Config): string;
   /** A cast card's set phrase: the phrase its landing needs, found in the quoting post's own words, from its checked configuration. Only a cast card has it. */
   setPhrase?(config: Config): string;
+  /** What a Move's configuration is when it is set face down, given the checked one: a card whose settings cost Aura to play gives the one that costs nothing, since a set is free. Absent: the configuration as chosen. */
+  setAs?(config: Config): Config;
   /**
    * A cast card that reaches a post alone and has a `lasts`: its play pays its caster `share` of a vote for each vote its target post draws in the
    * quadrant the play names (its checked configuration's `quadrant`, one of the four). The settlement pays it; nothing here reads who reacted.
@@ -893,18 +895,19 @@ export function decideSet(rules: CardRules, settings: Settings, target: CardTarg
   if (!room.ok) return room;
   const checked = rules.validateConfig(config);
   if (!checked.ok) return checked;
+  const kept = rules.setAs ? rules.setAs(checked.value) : checked.value;
   // A ride trap pays on the quadrant the set names unless it says every, so a card whose validator lets it through unset is at fault.
-  if (rules.trap?.outcome?.kind === 'ride' && rules.trap.outcome.every !== true && !namedQuadrant(checked.value)) throw new Error(`card ${rules.key} has a ride and its checked configuration names no quadrant`);
+  if (rules.trap?.outcome?.kind === 'ride' && rules.trap.outcome.every !== true && !namedQuadrant(kept)) throw new Error(`card ${rules.key} has a ride and its checked configuration names no quadrant`);
   let catches: string | undefined;
   if (rules.catches) {
-    catches = rules.catches(checked.value);
+    catches = rules.catches(kept);
     const named = cards.find((c) => c.key === catches);
     if (!named || !castOnPost(named)) return refuse(`${rules.name} names a card that is cast on a post`);
     if (!atOrBelow(named.rarity, rules.rarity)) return refuse(`${rules.name} names cards up to ${rules.rarity}`);
   }
   const upTo = rules.trap?.match?.upTo;
   if (upTo !== undefined && !atOrBelow(upTo, rules.rarity)) return refuse(`${rules.name} names cards up to ${rules.rarity}`);
-  let phrase = rules.setPhrase?.(checked.value);
+  let phrase = rules.setPhrase?.(kept);
   if (phrase !== undefined && phrase.trim() === '') return refuse(`${rules.name} needs a phrase to wait for`);
   if (phrase !== undefined && [...phrase].length > SET_PHRASE_MOST) return refuse(`${rules.name} waits for a phrase of at most ${SET_PHRASE_MOST} characters`);
   const { says, passage, who } = conditions;
@@ -930,7 +933,7 @@ export function decideSet(rules: CardRules, settings: Settings, target: CardTarg
       if (new Set(who.characters.map((c) => c.toLowerCase())).size !== who.characters.length) return refuse('name each character once');
     }
   }
-  return ok({ price: 0, config: checked.value, ...(catches === undefined ? {} : { catches }), ...(phrase === undefined ? {} : { phrase }), ...(passage === undefined ? {} : { passage }), ...(who === undefined ? {} : { who: { except: who.except, characters: [...who.characters] } }) });
+  return ok({ price: 0, config: kept, ...(catches === undefined ? {} : { catches }), ...(phrase === undefined ? {} : { phrase }), ...(passage === undefined ? {} : { passage }), ...(who === undefined ? {} : { who: { except: who.except, characters: [...who.characters] } }) });
 }
 
 /** The longest a caster's message may be, in characters; play_card (supabase/migrations/0016_cards_screens.sql) holds it again. */

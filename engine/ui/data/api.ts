@@ -1414,7 +1414,7 @@ export interface HandoverTodo {
    * It is the Boss's own words, shown as its note and never as the glass's.
    */
   readonly note: string | null;
-  /** What the code knows of the season that ended (`handoff_facts`): boards made, merged and closed, beats played, moves in force, the busiest and quietest boards. True whatever the note says. */
+  /** What the code knew of the outgoing Boss's season at the handover (`facts_at_handover`, 0765): boards made, merged and closed, beats played, moves in force, the busiest and quietest boards. Whatever has changed since, and whatever the note says. */
   readonly facts: HandoffFacts;
 }
 

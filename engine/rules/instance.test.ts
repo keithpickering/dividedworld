@@ -1305,6 +1305,21 @@ test('a cast set card has a catch, and nothing else has one; a phrase is a cast 
   assert.match(instanceProblems(withCards({ setPhrase: 'a phrase' })).join('\n'), /card "splat" has a set phrase that is not a function/);
 });
 
+test('setAs is a function, on a card that can be set face down as a Move, and answers what the card accepts', () => {
+  const setAs = (c: unknown) => c;
+  const said = (...cards: Record<string, unknown>[]) => instanceProblems(withCards(...cards)).join('\n');
+  assert.deepEqual(instanceProblems(withCards({ setAs })), []);
+  assert.match(said({ setAs: 'free' }), /card "splat" has a setAs that is not a function/);
+  for (const over of [{ play: 'use' }, { play: 'set', trap: { trigger: { on: 'visit' } } }, { needsMessage: 'say why' }]) {
+    assert.match(said({ ...over, setAs }), /card "splat" has a setAs, and only a Move that can be set face down does/, JSON.stringify(over));
+  }
+  const validateConfig = (c: unknown) => ((c as { size?: number }).size! > 3 ? { ok: false as const, why: 'a size up to 3' } : { ok: true as const, value: c });
+  assert.match(said({ validateConfig, setAs: () => ({ size: 9 }) }), /card "splat" has a setAs whose answer for its default configuration it refuses: a size up to 3/);
+  assert.match(said({ validateConfig, setAs: () => { throw new Error('no size'); } }), /card "splat" has a setAs that fails on its default configuration: no size/);
+  /* A card with no default is not asked: there is nothing to try setAs on. */
+  assert.deepEqual(instanceProblems(withCards({ validateConfig: () => ({ ok: false as const, why: 'choose a size' }), setAs: () => { throw new Error('asked'); } })), []);
+});
+
 test('no card is a Keep, until Keep is designed', () => {
   assert.match(instanceProblems(withCards({ play: 'keep' })).join('\n'), /card "splat" is kept, and Keep is not built until it is designed/);
 });

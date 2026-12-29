@@ -16,8 +16,8 @@
  * Secrets are never read here: the live factory takes `env` and the key never passes through this file.
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { callKey } from '../../engine/rehearsal/cassette.ts';
 import { leastAnswer } from '../../engine/rehearsal/stub.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../engine/system/model.ts';
@@ -55,6 +55,8 @@ export interface KeptCall {
   readonly error?: { readonly message: string; readonly predicate: string };
   readonly trims: readonly Trim[];
   readonly cost: number;
+  /** The call's wall time in milliseconds when it was made live; a replay gives the original's. Absent from a cassette saved before it was kept, and from the stub. */
+  readonly ms?: number;
 }
 
 export interface Cap {
@@ -79,6 +81,10 @@ export interface RehearsalModelsOptions {
    * through it would get the day's first answer back. So a live call never uses `options.fetch`: the model cassette above is its record.
    */
   readonly transport?: typeof fetch;
+  /** A file that gets one JSON line for each live ledger row, appended as it is written, so what was paid is known even where the answer was never saved. */
+  readonly spendLedger?: string;
+  /** Asked before each live call, never before a replay. It throws to refuse the call, and returns what to run once the call has ended. */
+  readonly admit?: () => () => void;
 }
 
 interface Saved {
@@ -88,6 +94,7 @@ interface Saved {
   readonly result?: ModelResult<unknown>;
   readonly error?: { readonly message: string; readonly predicate: string };
   readonly row: ModelCallRow;
+  readonly ms?: number;
 }
 
 const fileOf = (dir: string, key: string): string => join(dir, `${key}.json`);
@@ -99,7 +106,10 @@ function load(dir: string, key: string): Saved | null {
 }
 function save(dir: string, saved: Saved): void {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(fileOf(dir, saved.key), `${JSON.stringify(saved, null, 2)}\n`);
+  // Written aside and moved into place, so a process killed here leaves no half entry to fail every later replay.
+  const file = fileOf(dir, saved.key);
+  writeFileSync(`${file}.tmp`, `${JSON.stringify(saved, null, 2)}\n`);
+  renameSync(`${file}.tmp`, file);
 }
 
 const emptyRow = (duty: string, request: CompletionRequest | ChatRequest, over: Partial<ModelCallRow>): ModelCallRow => ({
@@ -119,7 +129,7 @@ export function rehearsalModels(o: RehearsalModelsOptions): RehearsalModels {
     /** One call: stub, a replay, or live through the real adapter with a counting writer of its own (so a concurrent call never reads another's row). */
     async function run<T>(kind: 'chat' | 'complete', request: ChatRequest | CompletionRequest, model: string, doLive: (m: Models) => Promise<ModelResult<T>>, doStub: () => { result: ModelResult<T>; row: ModelCallRow } | { reject: AnswerRejected; row: ModelCallRow } | { fail: Error; row: ModelCallRow }): Promise<ModelResult<T>> {
       const key = callKey(kind, request, o.mode === 'stub' ? 'stub' : model, sha256);
-      const keep = (extra: Pick<KeptCall, 'replayed' | 'trims' | 'cost'> & Partial<Pick<KeptCall, 'value' | 'error'>>): void => {
+      const keep = (extra: Pick<KeptCall, 'replayed' | 'trims' | 'cost'> & Partial<Pick<KeptCall, 'value' | 'error' | 'ms'>>): void => {
         calls.push({ at: now(), duty: request.duty, staff: request.staff ?? null, key, request, ...extra });
       };
       const replayRow = (row: ModelCallRow): ModelCallRow => ({ ...row, staff: request.staff ?? null, meeting: request.meeting ?? null });
@@ -155,35 +165,47 @@ export function rehearsalModels(o: RehearsalModelsOptions): RehearsalModels {
       const held = o.mode === 'fresh' ? null : load(o.dir, key);
       if (held) {
         await record(replayRow(held.row));
+        const timed = held.ms === undefined ? {} : { ms: held.ms };
         if (held.error) {
-          keep({ replayed: true, error: held.error, trims: held.row.trims as Trim[], cost: held.row.costMicrodollars });
+          keep({ replayed: true, error: held.error, trims: held.row.trims as Trim[], cost: held.row.costMicrodollars, ...timed });
           throw new AnswerRejected(held.error.message, held.error.predicate);
         }
         const result = held.result as ModelResult<T>;
-        keep({ replayed: true, value: result.value, trims: result.trims, cost: held.row.costMicrodollars });
+        keep({ replayed: true, value: result.value, trims: result.trims, cost: held.row.costMicrodollars, ...timed });
         return result;
       }
       if (o.mode === 'offline') throw new CassetteMiss(request.duty, key);
 
       let written: ModelCallRow | undefined;
+      let began = 0;
       const counting: RecordModelCall = async (row) => {
         await record(row);
         written = row;
         liveMicro += row.costMicrodollars;
+        if (o.spendLedger) {
+          mkdirSync(dirname(o.spendLedger), { recursive: true });
+          appendFileSync(o.spendLedger, `${JSON.stringify({ at: now(), duty: row.duty, microdollars: row.costMicrodollars })}\n`);
+        }
       };
+      const release = o.admit?.();
       try {
+        began = now();
         const result = await doLive(live(env, counting, { ...options, fetch: transport }));
-        if (written) save(o.dir, { key, kind, request, result, row: written });
-        keep({ replayed: false, value: result.value, trims: result.trims, cost: result.costMicrodollars });
+        const ms = now() - began;
+        if (written) save(o.dir, { key, kind, request, result, row: written, ms });
+        keep({ replayed: false, value: result.value, trims: result.trims, cost: result.costMicrodollars, ms });
         return result;
       } catch (e) {
         // Only an answer the model gave and the repair refused is a fact about the request; a transport or ledger failure, or an answer that broke off, is not saved.
         if (e instanceof AnswerRejected && !(e instanceof AnswerLost) && written) {
           const error = { message: e.message, predicate: e.predicate };
-          save(o.dir, { key, kind, request, error, row: written });
-          keep({ replayed: false, error, trims: written.trims as Trim[], cost: written.costMicrodollars });
+          const ms = now() - began;
+          save(o.dir, { key, kind, request, error, row: written, ms });
+          keep({ replayed: false, error, trims: written.trims as Trim[], cost: written.costMicrodollars, ms });
         }
         throw e;
+      } finally {
+        release?.();
       }
     }
 
