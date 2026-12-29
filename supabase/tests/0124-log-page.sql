@@ -1,4 +1,4 @@
--- log_page(before) (0123, by pages since 0690, the one read since 0790; the glass-load design, section 7): /log and /log/settlement in one read.
+-- log_page(before) (0123, by pages since 0690, the one read since 0805; the glass-load design, section 7): /log and /log/settlement in one read.
 -- `sources` holds the caller's rows of each kind of line, each kind its view's rows newest first at or before `before`, with the view's columns and filters; a page is 200 lines of every kind together, which 0690's tests hold, and this
 -- file's log is one short page. `shares` holds the shares of the settlements read, whole. Beside them are the pieces the lines are worded from, computed over every row read: the Acts the lines name and the two rounds those follow, the
 -- saved states of the plays, the characters (by name, with no face), threads and boards named, the caller's characters' standings and the latest Turn each announced, and the season. Another player's rows are absent; a visitor is refused.
@@ -97,7 +97,7 @@ begin
   insert into ledger (settlement, account, character, reason, amount) values (s2, ann, a2, 'post.quoted', 30) returning id into l2;
   insert into ledger (settlement, account, character, reason, amount) values (s2, bob, b1, 'post.reacted', 50) returning id into lb;
   insert into ledger_shares (ledger, act, quadrant, amount) values (l1, p1, 'excitedPositive', 100), (l1, k, 'calmPositive', 20), (l2, p1, null, 30), (l2, icpt, 'calmPositive', 5), (lb, p2, null, 50);
-  -- Wallet: a bribe naming Q's cousin, and five more events (a page is 200 lines in all, and this one holds them all; 0690-log-page-newest.sql and 0790's acceptance file hold where a page ends).
+  -- Wallet: a bribe naming Q's cousin, and five more events (a page is 200 lines in all, and this one holds them all; 0690-log-page-newest.sql and 0805's acceptance file hold where a page ends).
   insert into wallet_events (account, settlement, kind, change, balance_after, ref, at) values (ann, null, 'bribe', -5, 95, p2, base + interval '10 minutes');
   for i in 1..5 loop
     insert into wallet_events (account, settlement, kind, change, balance_after, at) values (ann, null, 'refund', 1, 100, base + interval '1 hour' + i * interval '1 second');

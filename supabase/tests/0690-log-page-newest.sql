@@ -150,7 +150,7 @@ begin
   perform pg_temp.expect(bad = '', 'the reads cost more than their lines:' || bad);
 end $$;
 
--- A busy player's newest 200 of each view, as a read of a whole view asks for them (the read 0790 dropped did; log_page asks by name, above): a stated bound for 3,000 lines of the kind. No index stops it early (the order is over all of the caller's stretches), so it
+-- A busy player's newest 200 of each view, as a read of a whole view asks for them (the read 0805 dropped did; log_page asks by name, above): a stated bound for 3,000 lines of the kind. No index stops it early (the order is over all of the caller's stretches), so it
 -- reads each line's row in `landed` and what decides or sorts it, by key, and reads what the answer only shows for the 200 it gives. A lookup joined again for every line, or a view Postgres cannot merge (a `with`), goes over.
 do $$
 declare r record; bad text := '';

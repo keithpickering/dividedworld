@@ -389,7 +389,7 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full|s
  * That local server reads about 0.14 MB over the workflow's sql job on the same code, which confirms these; results_page reads 0.703 on it with or without 0575, and keeps the budget the job holds it to.
  * The read by pages (0690_log_page_newest.sql, 2026-12-28): `log_page:pages`, measured on a local Postgres 17.12 with its budgets at 0 (the red run), 8.093 MB, its plain case 6.415 (today's read: 13.684) and its full case 13.838.
  * A step is planned only where the page holds a line of it.
- * One read (0790_log_page_one.sql, 2026-12-29): the log before the pages is dropped with its three budgets (15.4, 14.0, 16.8), and the read by pages, the one `log_page` now, keeps its own under the function's bare name.
+ * One read (0805_log_page_one.sql, 2026-12-29): the log before the pages is dropped with its three budgets (15.4, 14.0, 16.8), and the read by pages, the one `log_page` now, keeps its own under the function's bare name.
  * Cheaper reads (0770_first_arrival_reads.sql, 2026-12-29): boot and index_page name a board's newest thread through `thread_last`, not `thread_list`, and the online box reads `acts`, not `acts_public`, for a persona's
  * posts. Measured by the workflow's sql job on its Postgres 17 (run 52411709256): boot 5.317 MB (5.7; 8.1), its plain case 5.266 (5.6; 8.2) and its full case 6.785 (7.1; 9.6); index_page 4.378 (4.7; 6.7), its plain and full
  * cases 5.432 (5.8; 7.8). thread_page is set to the rule again from the same run (#2784): 14.162 (14.5; 14.8), its plain case 13.448 (13.8; 13.7, which it had come to stand 0.25 MB under) and its full case 22.060 (22.4; 22.5).

@@ -1,4 +1,4 @@
--- 0790_log_page_one.sql: one log_page, which answers a browser tab from before the release that holds 0695, and what only the read before it used is gone.
+-- 0805_log_page_one.sql: one log_page, which answers a browser tab from before the release that holds 0695, and what only the read before it used is gone.
 --
 -- 1. The call such a tab makes, `log_page` with `in_before` alone by name, as PostgREST makes it: at the head and at a cursor it is the document the call with `in_most` gives, so each page joins to the one before it.
 -- 2. The function made again keeps 0695's grants (authenticated alone) and the settings 0690 gave it.

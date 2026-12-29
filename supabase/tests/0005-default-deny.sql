@@ -101,7 +101,7 @@ declare
                            'alerts_page(timestampwithtimezone)',
                            -- The Updates screen and the admin queue (0121).
                            'updates_page(uuid,timestampwithtimezone,integer)', 'queue_page()',
-                           -- The player's own log by pages (0690, granted 0695; the one log_page since 0790), the names of its lines (a definer for auth.uid() alone) and the walk of the pointers its lines follow.
+                           -- The player's own log by pages (0690, granted 0695; the one log_page since 0805), the names of its lines (a definer for auth.uid() alone) and the walk of the pointers its lines follow.
                            'log_page(timestampwithtimezone,integer)', 'log_keys(timestampwithtimezone,integer)', 'log_reached(uuid[])',
                            -- The refusal a SQL-standard screen function raises through (0094).
                            'screen_refusal(text)',
