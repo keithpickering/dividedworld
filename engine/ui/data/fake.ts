@@ -65,7 +65,7 @@ import type {
   Act, Apology, Bar, AccountListener, PlayAbove, Tail, ActKind, Alert, ContactLink, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResult, SeasonResultRow, TallyName, SeasonShown, Update, UpdateChange, Answer, AvatarUpload, Bought, Unsealed, SealedPack, Board, BoardListener, IndexListener, BoardSummary, CardEvent, PackEvent, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, EffectState, PlayMoment, Rewind, RewindMoment, PageOrigin,
   BarState, LetterRow, Placement, PoundCursor, PoundPage, PoundRow, Estimate, EstimateLine, FollowedThread, Frame, HeldCard, Id, KayfaApi, LogShare, MyCharacter, MyInvite, MyReaction, PendingTurn, Preferences, PreferencesPatch, Refusal,
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn, OfferClosed,
-  Boot, BoardPage, BoardRef, StaffPin, BoardStub, IndexPage, Opened, AdminSlot, Slot, SlotMove, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, LogPage,
+  Boot, BoardPage, BoardRef, StaffPin, BoardStub, IndexPage, Opened, AdminSlot, Slot, SlotMove, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, LogPage, Seen,
   SurfaceActs, SurfaceNow, SurfaceThen, SurfaceWritten, SurfaceAct, Ballot, Poll, PollBallotsPage, PollCounts, PollEvent, PollVoter, PollWritten,
   AdminAward, AdminKind, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyCursor, TrophyItem, TrophyPage, TrophySprite, WardrobeItem,
   KindCount, KindPage, PostPlaysRead, PostHit, ThreadHit, SearchCursor, SearchPage, SearchQuery, SearchSort, Suggestions,
@@ -363,6 +363,8 @@ export interface Seed {
    * with `charges` (default one minor breach of Rule 2) and a `challenge`. A quiz's `answer` is the fake's alone, never carried to a reader.
    */
   visit(mod: Id, post: Id, options?: { at?: number; endsInMs?: number; line?: string; charges?: readonly SeedCharge[]; challenge?: SeedChallenge }): Id;
+  /** A staff persona passes over a player's post or a spin's opening Act, as `pass_summons` writes it (0830): a `seen` Act, which takes no number in the thread. */
+  seen(persona: Id, post: Id, options?: { at?: number }): Id;
   /**
    * A request a staff member ruled on (`staff_requests`, 0424), as its moderation log lists it: the request post, the first ruling (`fulfill`, `reject` or `confer`), the office that ruled, and for a confer how it ended
    * (`ruled` by a meeting, or `lapsed`; neither is still waiting). Only the log reads it here: the fake has no meeting to rule it.
@@ -1155,6 +1157,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     });
   }
   /** my_veiled_posts (0357): the caller's own live author veils among these posts, by post, for the player of the post's own character alone. */
+  /** The personas that passed over these posts, oldest first, as thread_page lists them (0840): a post under a live author veil has none, for every reader alike. */
+  const seenOn = (posts: readonly Id[]): Seen[] => [...acts.values()]
+    .filter((a) => a.kind === 'seen' && posts.includes(a.target!) && liveVeils(a.target!, 'author').length === 0)
+    .sort((x, y) => x.at - y.at || (x.id < y.id ? -1 : 1))
+    .map((a) => ({ act: a.id, post: a.target!, by: a.character!, at: iso(a.at) }));
   const myVeiled = (posts: readonly Id[]) => [...veils].filter(([play, v]) => v.veil === 'author' && v.author !== null && posts.includes(v.post) && veilLive(play, v) && heldThen(me()?.id, v.author, acts.get(v.post)!))
     .sort(([, x], [, y]) => (x.post < y.post ? -1 : x.post > y.post ? 1 : 0)).map(([play, v]) => ({ post: v.post, character: v.author!, play, endsAt: iso(v.endsAt) }));
   /** totals_withheld (0357): a live totals veil is on the Act and the account neither owns its author nor cast a live totals veil on it. */
@@ -5453,6 +5460,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         ballots: newest(rows.ballots.filter((x) => fits(x.ms))).map(({ r }) => r),
         pollCloses: newest(rows.closes.filter((x) => fits(x.ms))).map(({ r }) => r),
       }))(account === undefined ? { ballots: [], closes: [] } : pollLog(account)),
+      /* my_seen (0840), log_page's `seen`: by who held the post's mask when the persona passed, a veiled post's author too. */
+      seen: [...acts.values()].flatMap((a) => {
+        const post = a.kind === 'seen' ? acts.get(a.target!) : undefined;
+        return post !== undefined && heldThen(account, post.character, a) && fits(a.at) ? [{ a, post }] : [];
+      }).sort((x, y) => y.a.at - x.a.at || (x.a.id < y.a.id ? -1 : 1)).map(({ a, post }) => ({
+        act: a.id, post: post.id, character: post.character!, by: a.character!, byName: characters.get(a.character!)!.name, at: iso(a.at),
+        place: { thread: post.thread, title: threads.get(post.thread)!.title, seq: post.seq! },
+      })),
       /* my_posts_written_on (0149): each text or failure of a card that writes on a post one of the player's characters wrote, whoever played it. */
       writes: newest(texts.flatMap((t) => {
         const play = acts.get(t.play);
@@ -6596,11 +6611,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         const pressed = play !== null && play.on?.kind === 'character' && play.at !== null;
         const moment = play === null || (play.on?.kind !== 'post' && play.on?.kind !== 'character') ? null : pressed ? core.spinMoment(summary.firstAct) : core.playMoment(id);
         const spot = play === null ? null : play.at ?? (play.on?.kind === 'post' ? play.on : play[PLAY_FROM]);
-        const named = [act?.character ?? null, ...shown.map((a) => a.character), ...(act !== null && (act.kind === 'card' || act.kind === 'set' || act.kind === 'spring') && act.payload.reach === 'character' ? [String(act.payload.character)] : [])];
+        const passed = act !== null && isPost(act.kind) ? seenOn([id]) : [];
+        const named = [...passed.map((s) => s.by), act?.character ?? null, ...shown.map((a) => a.character), ...(act !== null && (act.kind === 'card' || act.kind === 'set' || act.kind === 'spring') && act.payload.reach === 'character' ? [String(act.payload.character)] : [])];
         return {
           act, plays: read.plays, counts: read.counts, moment,
           at: spot === null ? null : { thread: spot.thread, seq: spot.seq }, cast: core.characters([...new Set(named.filter((c): c is Id => c !== null))].sort()),
-          polls: [], voters: [], votersMore: [], myBallots: [],
+          polls: [], voters: [], votersMore: [], myBallots: [], seen: passed,
         };
       })();
       /* A spun poll or ballot: the box draws the poll its post has, with the voters it lists (their faces join the origin's cast). */
@@ -6619,8 +6635,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       /* The moves the page's Acts are, and the ones its ends and keeps point at (movesNowOf drops what repeats). */
       const moveIds = shownActs.flatMap((a) => (a.kind === 'move' ? [a.id] : (a.kind === 'move_end' || a.kind === 'move_keep') && a.targetActId !== null ? [a.targetActId] : []));
       const visits = visitsOn(shownActs.filter((a) => a.kind === 'post' || a.kind === 'spin').concat(under.map((u) => u.act)).map((a) => a.id));
-      /* A visit's Mod is named on the page (`who` in thread_page, 0108), though it has no post there. */
-      const who = [...new Set([...shownActs, ...under.map((u) => u.act), ...played, ...boardCards].flatMap((a) => (a.character === null ? [] : [a.character])).concat(visits.map((v) => v.mod)))].sort();
+      const passed = seenOn(posts.map((a) => a.id));
+      /* A visit's Mod is named on the page (`who` in thread_page, 0108), though it has no post there, and so is a persona that passed over a post (0840). */
+      const who = [...new Set([...shownActs, ...under.map((u) => u.act), ...played, ...boardCards].flatMap((a) => (a.character === null ? [] : [a.character])).concat(visits.map((v) => v.mod), passed.map((s) => s.by)))].sort();
       const [chars, stats, standings, reveals, turns] = [core.characters(who), core.characterStats(who), core.standingAmounts(who), core.classReveals(who), core.turnsAnnounced(who)];
       const entered = new Map(entrancesOf(who).map((e) => [e.character, e]));
       return {
@@ -6634,7 +6651,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         moves: movesNowOf(moveIds),
         plays, counts: read.counts, surfaces: surfacesOn(plays), above, under, cut, kept, faces: core.myFaceDown(played.filter((a) => a.kind === 'set').map((a) => a.id)), veiled: myVeiled(posts.map((a) => a.id)),
         states: core.effectStates(wanted), releases: core.myReleases(wanted), spent: plays.filter((a) => spentPlays().has(a.id)).map((a) => a.id),
-        visits,
+        visits, seen: passed,
         tallies: core.tallies(ids), mine: core.myReactions(ids), spun: core.spunFromMany([...ids, ...pagePolls.polls.map((x) => x.act.id)], SPUN_FROM_MAX), reading: core.reading([thread]),
         board: core.board(summary.board), following: core.following(thread), presence: presenceAt({ kind: 'thread', thread }), unread: core.alertsUnread(), origin: originPoll, rewinds: rewindsOf([...posts.map((a) => a.id), ...(originPoll?.act && isPost(originPoll.act.kind) ? [originPoll.act.id] : [])]),
         polls: pagePolls.polls, voters: pagePolls.voters, votersMore: pagePolls.votersMore, voterCast: core.characters(pagePolls.cast), myBallots: pagePolls.myBallots,
@@ -8083,6 +8100,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       }).id;
       if (ch.kind === 'quiz' && !('pending' in ch)) visitQuizzes.set(id, { question: ch.question, choices: ch.choices, answer: ch.answer });
       return id;
+    },
+    seen(persona, post, o) {
+      const who = characters.get(persona)?.staff;
+      if (!who || who.office === 'developer' || who.office === 'anonymous' || who.office === 'agency') throw new Error('a seen mark is a persona\'s Act');
+      const p = acts.get(post);
+      if (!p || !(p.kind === 'post' || (p.kind === 'spin' && p.seq === 1)) || characters.get(p.character!)?.staff) throw new Error('a seen mark is on a player\'s post, in its thread');
+      return write({ character: persona, kind: 'seen', thread: p.thread, target: post, at: o?.at, payload: {} }).id;
     },
     staffRequest(staff, post, o) {
       const who = [...characters.values()].find((c) => c.staff?.key === staff);

@@ -2466,7 +2466,7 @@ describe('the player\'s own log: the ledger with its shares, the wallet\'s event
     validateConfig: (c: unknown) => ({ ok: true as const, value: c ?? {} }),
   };
   const shop: Instance = { ...instance, cards: [splat], machine: [{ item: { card: splat.key }, availability: 'onSale' as const, price: 100 }], settings: { ...settings, economy: {} } };
-  const empty = { infractions: [], bans: [], falls: [], groupMoves: [], reports: [], appeals: [], settlements: [], wallet: [], cards: [], packs: [], playsOnMine: [], writes: [], draws: [], wallsDrawn: [], ballots: [], pollCloses: [], saves: [], setEnds: [], caught: [], ended: [], cosmetics: [], before: null };
+  const empty = { infractions: [], bans: [], falls: [], groupMoves: [], reports: [], appeals: [], settlements: [], wallet: [], cards: [], packs: [], playsOnMine: [], writes: [], draws: [], wallsDrawn: [], ballots: [], pollCloses: [], seen: [], saves: [], setEnds: [], caught: [], ended: [], cosmetics: [], before: null };
 
   function logWorld() {
     const fake = createFake({ instance: shop });
@@ -4547,7 +4547,7 @@ describe('a screen in one call is what the separate calls answer', () => {
       moment: null,
       at: null,
       cast: await fake.characters([boFace]),
-      polls: [], voters: [], votersMore: [], myBallots: [],
+      polls: [], voters: [], votersMore: [], myBallots: [], seen: [],
     });
     expect(first.origin!.plays.filter((a) => a.kind === 'card')).toHaveLength(21);
     expect(first.origin!.plays.filter((a) => a.kind === 'card_end')).toHaveLength(0);
@@ -6661,6 +6661,63 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
   /** Ana's Whodunnit? on the post; the stand-in's id, as every reader finds it: the veiled post's character. */
   const veil = async (w: VeilWorld) => { must(await w.fake.playCard('whodunnit', w.anaFace, w.post, {}, '')); return (await w.fake.act(w.post))!.character!; };
   const pageActs = async (w: VeilWorld, as: string) => { w.fake.signInAs(as); return (await w.fake.threadPage(w.thread, { page: 1 }, 5, []))!; };
+
+  test('a seen mark rides the page oldest first, its persona in people, and none while an author veil is live on the post; a totals veil hides none', async () => {
+    const w = veilWorld();
+    const { fake } = w;
+    const mod = fake.seed.staff('mod', 'Mod Bot', 'mod');
+    const other = fake.seed.staff('other', 'Other Bot', 'member');
+    const first = fake.seed.seen(mod, w.post);
+    fake.clock.advance(1000);
+    const second = fake.seed.seen(other, w.post);
+    const at = async (id: string) => (await fake.act(id))!.createdAt;
+    const rows = [{ act: first, post: w.post, by: mod, at: await at(first) }, { act: second, post: w.post, by: other, at: await at(second) }];
+    const faces = async () => (await pageActs(w, w.cy)).people.map((p) => p.character.id);
+    expect((await pageActs(w, w.cy)).seen).toEqual(rows);
+    expect(await faces()).toEqual(expect.arrayContaining([mod, other]));
+    /* The mark takes no number and moves the thread nowhere. */
+    expect((await fake.act(first))!.seq).toBeNull();
+    expect((await fake.thread(w.thread))!.lastSeq).toBe(1);
+    w.fake.signInAs(w.ana);
+    must(await fake.playCard('blind-study', w.anaFace, w.post, {}, ''));
+    expect((await pageActs(w, w.cy)).seen).toEqual(rows);
+    w.fake.signInAs(w.ana);
+    await veil(w);
+    for (const reader of [w.bo, w.cy]) {
+      expect((await pageActs(w, reader)).seen).toEqual([]);
+      expect(await faces()).not.toContain(mod);
+    }
+    /* The author still reads their own line. */
+    w.fake.signInAs(w.bo);
+    expect((await fake.log(null)).seen!.map((r) => r.act)).toEqual([second, first]);
+    fake.clock.advance(4 * DAY);
+    expect((await pageActs(w, w.cy)).seen).toEqual(rows);
+  });
+
+  test('seed.seen refuses what the server refuses: a writer that is no persona, and anything but a player\'s post or a spin\'s opening Act', () => {
+    const { fake, post, anaFace, thread } = veilWorld();
+    const mod = fake.seed.staff('mod', 'Mod Bot', 'mod');
+    expect(() => fake.seed.seen(anaFace, post)).toThrow('a seen mark is a persona\'s Act');
+    const theirs = fake.seed.staffPost(mod, thread, 'mine');
+    expect(() => fake.seed.seen(mod, theirs)).toThrow('a seen mark is on a player\'s post, in its thread');
+    expect(() => fake.seed.seen(mod, fake.seed.seen(mod, post))).toThrow('a seen mark is on a player\'s post, in its thread');
+  });
+
+  test('a spin\'s origin box lists who passed over its post, and its cast holds them; the log names each line\'s place, the player\'s own only', async () => {
+    const w = veilWorld();
+    const { fake } = w;
+    const mod = fake.seed.staff('mod', 'Mod Bot', 'mod');
+    const mark = fake.seed.seen(mod, w.post);
+    w.fake.signInAs(w.ana);
+    const spun = must(await fake.spin(w.post, w.anaFace, 'About that', ''));
+    const page = (await fake.threadPage(spun.thread.id, { page: 1 }, 5, []))!;
+    expect(page.origin!.seen!.map((r) => [r.act, r.post, r.by])).toEqual([[mark, w.post, mod]]);
+    expect(page.origin!.cast.map((c) => c.id)).toContain(mod);
+    expect(page.seen).toEqual([]);
+    expect((await fake.log(null)).seen).toEqual([]);
+    w.fake.signInAs(w.bo);
+    expect((await fake.log(null)).seen).toEqual([{ act: mark, post: w.post, character: w.boFace, by: mod, byName: 'Mod Bot', at: (await fake.act(mark))!.createdAt, place: { thread: w.thread, title: 'Hello', seq: 1 } }]);
+  });
 
   test('entrances: a post under a live author veil is the stand-in\'s, no entrance of its author until the veil is over, and a thread page carries the same', async () => {
     const w = veilWorld();
