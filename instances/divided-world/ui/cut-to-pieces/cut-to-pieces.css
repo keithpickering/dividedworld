@@ -54,19 +54,23 @@
   transition: transform 0.2s;
 }
 .dw-cut-piece[data-in='true'] { z-index: 1 !important; }
-.dw-cut-piece[data-held] { z-index: 900 !important; transition: none; will-change: transform; }
+.dw-cut-piece[data-held],
+.dw-cut-piece[data-carried] { z-index: 900 !important; transition: none; will-change: transform; }
 /* What is in it is scaled, not the piece: a `scale` beside its `transform` would scale the way there too. */
-.dw-cut-piece[data-held] > * { scale: 1.06; }
+.dw-cut-piece[data-held] > *,
+.dw-cut-piece[data-carried] > * { scale: 1.06; }
 .dw-cut-hole { position: absolute; inset: 0; overflow: hidden; contain: strict; }
 .dw-cut-hole > * { contain: layout paint style; }
 .dw-cut-shadow,
 .dw-cut-edge { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .dw-cut-shadow { translate: 5px 9px; opacity: 0; fill: rgb(0 0 0 / 0.45); }
-[data-held] > .dw-cut-shadow { opacity: 1; }
+[data-held] > .dw-cut-shadow,
+[data-carried] > .dw-cut-shadow { opacity: 1; }
 .dw-cut-lo { fill: none; stroke: rgb(0 0 0 / 0.62); stroke-width: 1.6; }
 .dw-cut-hi { fill: none; stroke: rgb(255 255 255 / 0.6); stroke-width: 1; translate: 1px 1px; }
 [data-at] .dw-cut-lo,
-[data-held] .dw-cut-lo { stroke: var(--kb-salty); stroke-width: 4; }
+[data-held] .dw-cut-lo,
+[data-carried] .dw-cut-lo { stroke: var(--kb-salty); stroke-width: 4; }
 [data-in='true'] .dw-cut-hi { stroke-opacity: 0; }
 [data-in='true'] .dw-cut-lo { stroke-opacity: 0.5; stroke-width: 1; }
 [data-pop] .dw-cut-lo { animation: dw-cut-pop 0.35s; }
@@ -126,7 +130,8 @@
   [data-in='true'] .dw-cut-lo { stroke: CanvasText; stroke-opacity: 1; }
   .dw-cut-hi { display: none; }
   [data-at] .dw-cut-lo,
-  [data-held] .dw-cut-lo { stroke: Highlight; }
+  [data-held] .dw-cut-lo,
+  [data-carried] .dw-cut-lo { stroke: Highlight; }
   .dw-cut-board:focus-visible::after,
   .dw-cut-spot { border-color: Highlight; outline-color: Canvas; }
   .dw-cut-foot { background: Canvas; color: CanvasText; border-top-color: CanvasText; }

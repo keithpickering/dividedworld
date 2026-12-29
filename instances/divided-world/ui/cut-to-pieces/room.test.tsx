@@ -2,7 +2,7 @@
 import { act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { rectOf } from './layout.test.helpers.ts';
-import { mount, tick } from './mount.test.helpers.tsx';
+import { mount, tick, watched } from './mount.test.helpers.tsx';
 
 /* A page that lays out: the row is as wide as `page.w` (0 is a row not shown) and its post `page.h` tall, which the hold does not change what is read of. */
 const page = { w: 0, h: 0 };
@@ -42,11 +42,42 @@ describe('the row\'s room', () => {
     expect(m.row.style.getPropertyValue('--dw-cut-area'), 'the content area keeps its own height, whatever the row is held to').toBe('19903px');
     page.h = 400;
     await act(async () => { m.row.querySelector('p')!.append('edited'); });
-    tick(500);
+    tick(2500);
     expect(height(m)).toBe('400px');
     expect(m.row.style.getPropertyValue('--dw-cut-area')).toBe('303px');
     m.unmount();
     expect(m.row.getAttribute('style') ?? '').toBe('');
+  });
+
+  test('the page stands where it stood after the row is read', () => {
+    Object.assign(page, { w: 900, h: 400 });
+    let y = 700;
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => y);
+    const to = vi.spyOn(window, 'scrollTo').mockImplementation(((_x: number, at: number) => { y = at; }) as typeof window.scrollTo);
+    mount();
+    expect(to).not.toHaveBeenCalled();
+    /* A browser pulls the page up as the row it stands over grows shorter, which is when it is read with the hold off. */
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { if (!this.hasAttribute('data-kb-post-row')) return 0; if (!this.hasAttribute('data-dw-cut')) y = 650; return 800; });
+    resized();
+    expect(to.mock.calls).toEqual([[0, 700]]);
+    expect(y).toBe(700);
+  });
+
+  test('a row that asks another grid by the time it is cut is dealt again', () => {
+    Object.assign(page, { w: 900, h: 300 });
+    const view = watched();
+    const m = mount();
+    view.near(true);
+    const first = m.pieces().length;
+    const wide = m.piece(0).style.width;
+    Object.assign(page, { w: 300, h: 560 });
+    resized();
+    expect(m.stored(), 'nothing is kept before the cut').toBeNull();
+    view.seen(1);
+    expect(m.pieces()).toHaveLength(first);
+    expect(m.piece(0).style.width).not.toBe(wide);
+    const kept = m.stored()!;
+    expect(kept.rows).toBeGreaterThan(kept.cols);
   });
 
   test('a new width keeps the grid and what is placed', () => {

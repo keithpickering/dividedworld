@@ -21,7 +21,7 @@ const stand = () => vi.stubGlobal('IntersectionObserver', class {
 describe('the cut\'s stages', () => {
   test('with no cut to play it is the heap at once', () => {
     const said = vi.fn();
-    render(<Stages cuts={false} covered={false} ready made onStart={() => {}} said={said} />);
+    render(<Stages cuts={false} covered={false} asked={false} ready made onStart={() => {}} said={said} />);
     expect(said).toHaveBeenLastCalledWith('heap');
   });
 
@@ -29,7 +29,7 @@ describe('the cut\'s stages', () => {
     stand();
     const said = vi.fn();
     const onStart = vi.fn();
-    const how = { cuts: true, covered: false, onStart, said };
+    const how = { cuts: true, covered: false, asked: false, onStart, said };
     const view = render(<Stages {...how} ready={false} made={false} />);
     expect(onStart).not.toHaveBeenCalled();
     view.rerender(<Stages {...how} ready made={false} />);

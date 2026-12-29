@@ -60,6 +60,7 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   const [kept, setKept] = useState<Kept | null>(had);
   const [walk, setWalk] = useState<Walk>(START);
   const [words, setWords] = useState(false);
+  const [asked, setAsked] = useState(false);
   const [said, setSaid] = useState('');
   const [ending, setEnding] = useState(false);
   const [gen, setGen] = useState(0);
@@ -95,7 +96,9 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
     setSaid(live.current.shown);
     if (same) refill.current = setTimeout(() => say(text), AGAIN_MS);
   };
-  const greet = () => { if (!live.current.said && live.current.kept) say(opening(live.current.kept)); };
+  /* It says to press an arrow, so it waits until one can be pressed. */
+  const greet = () => { if (stage === 'heap' && !live.current.said && live.current.kept) say(opening(live.current.kept)); };
+  const ask = () => { setAsked(true); greet(); };
   const again = () => { if (live.current.said) say(live.current.said); else greet(); };
 
   const open = () => {
@@ -147,7 +150,7 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   const picture = usePicture({ row, board, how, near: drawing, gen, busy: dragging });
   pictured.current = picture.made || (pictured.current && near);
   const stage = useCut({
-    board, cuts, covered, ready: how !== null && picture.made, made: picture.made || !near, /* scrolled far in the glimpse, it goes on without the copies */
+    board, cuts, covered, asked, ready: how !== null && picture.made, made: picture.made || !near, /* scrolled far in the glimpse, it goes on without the copies */
     onStart: () => {
       const { kept: was, size: now } = live.current;
       if (was && now) {
@@ -157,8 +160,10 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
       setGen((g) => g + 1);
     },
   });
-  useChanges(row, dragging, () => setGen((g) => g + 1));
+  /* A change waits for the drag, for the picture being made and for the cut, which is drawn from it. */
+  useChanges(row, () => dragging.current || picture.making.current || (stage !== 'whole' && stage !== 'heap'), picture.madeAt, () => setGen((g) => g + 1));
   useEffect(() => {
+    if (stage === 'heap' && asked && (words || document.activeElement === board.current)) greet();
     if (stage === 'slice') play1('blade');
     if (stage === 'burst') play1('burst');
   }, [stage]);
@@ -239,7 +244,7 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   const held = walk.spot !== null && walk.at !== null ? { piece: walk.at, spot: walk.spot } : null;
   return (
     <div ref={root} className="dw-cut" data-phase={ending ? 'ending' : stage} data-reduced={reduced ? '' : undefined}>
-      <div ref={board} className="dw-cut-board" role="application" aria-label="This post, in pieces" tabIndex={0} style={{ height: size?.h ?? 0 }} onKeyDown={onKeyDown} onFocus={(e) => { if (e.target === e.currentTarget) greet(); }} {...drag.on}>
+      <div ref={board} className="dw-cut-board" role="application" aria-label="This post, in pieces" tabIndex={0} style={{ height: size?.h ?? 0 }} onKeyDown={onKeyDown} onFocus={(e) => { if (e.target === e.currentTarget) ask(); }} {...drag.on}>
         <div aria-hidden="true">
           {size && kept && <Pieces kept={kept} size={size} home={stage === 'whole' || stage === 'glimpse' || stage === 'slice'} at={words ? walk.at : null} held={held} />}
           {size && kept && held && (
@@ -248,7 +253,7 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
         </div>
       </div>
       <Foot ref={foot} placed={inPlace} of={count} open={words} held={held !== null} said={said}
-        onToggle={() => { if (!words) greet(); setWords(!words); }} onKey={(k) => { key(k); }} onAgain={again} />
+        onToggle={() => { if (!words) ask(); setWords(!words); }} onKey={(k) => { key(k); }} onAgain={again} />
     </div>
   );
 }

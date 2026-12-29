@@ -72,6 +72,28 @@ describe('a drag', () => {
     expect(m.stored()!.at[6]![0]).toBeCloseTo(0.4 - 40 / 600, 9);
   });
 
+  test('a piece held by words and then dragged keeps the look of one in hand until it is let go', () => {
+    const m = laid('drag-carried');
+    m.tap('ArrowRight');
+    m.tap('Enter');
+    const n = m.pieces().findIndex((p) => p.hasAttribute('data-carried'));
+    expect(n).toBeGreaterThan(-1);
+    report(hit(m, n), 'pointerdown');
+    report(hit(m, n), 'pointermove', 40, 30);
+    tick(20);
+    expect(m.piece(n).hasAttribute('data-held')).toBe(true);
+    expect(m.piece(n).hasAttribute('data-carried')).toBe(false);
+    report(hit(m, n), 'pointerup', 40, 30);
+    expect(m.piece(n).hasAttribute('data-held')).toBe(false);
+  });
+
+  test('a long press or a right click on the puzzle opens no menu', () => {
+    const m = laid('drag-menu');
+    const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    hit(m, 6).dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+  });
+
   test('a right button takes nothing up', () => {
     const m = laid('drag-right');
     const el = hit(m, 6);

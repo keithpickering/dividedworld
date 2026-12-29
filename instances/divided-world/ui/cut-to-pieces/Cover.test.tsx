@@ -68,6 +68,51 @@ describe('the cut', () => {
     expect(played()).toEqual([]);
   });
 
+  test('scrolled far away in the glimpse, it goes on without the copies', () => {
+    const view = watched();
+    const m = mount({ pieces: 48 });
+    view.seen(1);
+    expect(m.phase()).toBe('glimpse');
+    view.near(false);
+    expect(m.host.querySelector('[data-dw-still]')).toBeNull();
+    tick(3000);
+    expect(m.phase()).toBe('heap');
+  });
+
+  test('asked for by words, from the foot with the picture out of sight, it is cut; the opening is said when the arrows can be pressed, and they work', () => {
+    const view = watched();
+    const m = mount();
+    view.near(true);
+    tick(1000);
+    expect(m.phase()).toBe('whole');
+    act(() => { fireEvent.click(within(m.host).getByRole('button', { name: 'Solve by words' })); });
+    tick();
+    expect(m.phase()).toBe('glimpse');
+    expect(m.said(), 'no arrow does anything yet').toBe('');
+    tick(3000);
+    expect(m.phase()).toBe('heap');
+    expect(m.said()).toMatch(/Press an arrow to go through them\.$/);
+    act(() => { fireEvent.click(within(m.host).getByRole('button', { name: 'Right' })); });
+    expect(m.said()).toMatch(/^Piece 1 of 12\./);
+  });
+
+  test('focused before the cut, it is cut, and the opening is said if the focus is still there', () => {
+    const view = watched();
+    for (const leaves of [false, true]) {
+      const m = mount();
+      view.near(true);
+      tick(1000);
+      act(() => { m.app().focus(); });
+      tick();
+      expect(m.phase()).toBe('glimpse');
+      if (leaves) act(() => { m.app().blur(); });
+      tick(3000);
+      expect(m.phase()).toBe('heap');
+      expect(m.said() === '').toBe(leaves);
+      m.unmount();
+    }
+  });
+
   test('it waits until the post\'s effects have loaded and its picture is made, so the glimpse shows them', () => {
     const view = watched();
     const m = mount({ words: <p data-kb-content-area="" data-kb-loading="">The words of the post</p> });
@@ -288,7 +333,7 @@ describe('on the board', () => {
     expect(m.piece(n).hasAttribute('data-at')).toBe(true);
     const lay = m.piece(n).style.transform;
     m.tap('Enter');
-    expect(m.piece(n).hasAttribute('data-held')).toBe(true);
+    expect(m.piece(n).hasAttribute('data-carried')).toBe(true);
     const spot = m.host.querySelector<HTMLElement>('.dw-cut-spot')!;
     const where = /Row (\d+), column (\d+)/.exec(m.said())!;
     expect(spot.style.left).toBe(`${(Number(where[2]) - 1) * 150}px`);

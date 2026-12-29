@@ -25,7 +25,8 @@ beforeEach(() => {
   localStorage.clear();
   Object.assign(spy, { now: 0, cost: 0, broken: false });
   for (const each of [spy.still, spy.piece, spy.faces]) each.mockClear();
-  vi.spyOn(performance, 'now').mockImplementation(() => spy.now);
+  const start = Date.now();
+  vi.spyOn(performance, 'now').mockImplementation(() => spy.now + Date.now() - start);
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -151,13 +152,71 @@ describe('the picture', () => {
     expect(marked(other)).toBe(0);
   });
 
-  test('its own mark is not one it waits for: a change while the copies go in starts the next picture at once', async () => {
+  test('a picture begun is finished though the post goes on changing, and the next comes two seconds after it', async () => {
     spy.cost = 8;
     const m = mount({ pieces: 48 });
-    expect(m.host.querySelector('[data-kb-loading]')).not.toBeNull();
-    await act(async () => { m.row.querySelector('p')!.append('a'); });
+    const change = async () => { await act(async () => { m.row.querySelector('p')!.append('a'); }); };
+    await change();
     tick(300);
+    await change();
+    expect(copies(m).length).toBeLessThan(48);
+    expect(spy.still).toHaveBeenCalledTimes(1);
+    tick(1200);
+    expect(copies(m)).toHaveLength(48);
+    expect(spy.still, 'a slow device has a rest between two').toHaveBeenCalledTimes(1);
+    tick(2500);
     expect(spy.still).toHaveBeenCalledTimes(2);
+  });
+
+  test('however often the post changes, a slow picture is made and the post is cut', async () => {
+    /* A copy a frame and a frame each tenth of a second: about 5 s a picture. It is made twice, and the cut is 1.6 s. A reaction lands every second. */
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    const view = watched();
+    spy.cost = 8;
+    const m = mount({ pieces: 48 });
+    view.seen(1);
+    for (let i = 0; i < 14; i++) { await act(async () => { m.row.querySelector('p')!.append('+1'); }); tick(1000); }
+    expect(m.phase()).toBe('heap');
+  });
+
+  test('a change in the middle of the cut waits for the heap', async () => {
+    const view = watched();
+    const m = mount();
+    view.seen(1);
+    tick(900);
+    expect(m.phase()).toBe('slice');
+    const made = spy.still.mock.calls.length;
+    await act(async () => { m.row.querySelector('p')!.append('a'); });
+    spy.now += 5000;
+    tick(1300);
+    expect(m.phase()).toBe('burst');
+    expect(spy.still).toHaveBeenCalledTimes(made);
+    tick(1000);
+    expect(m.phase()).toBe('heap');
+    expect(spy.still).toHaveBeenCalledTimes(made + 1);
+  });
+
+  test('an image of the post that loads late is a change; one in a copy or another card\'s cover is not', () => {
+    const m = mount({ words: <p data-kb-content-area="">words<img alt="" /></p> });
+    tick(5000);
+    expect(spy.still).toHaveBeenCalledTimes(1);
+    const other = document.createElement('img');
+    m.piece(0).querySelector('[data-dw-still]')!.append(other);
+    act(() => { other.dispatchEvent(new Event('load')); });
+    tick(500);
+    expect(spy.still).toHaveBeenCalledTimes(1);
+    act(() => { m.row.querySelector('p img')!.dispatchEvent(new Event('load')); });
+    tick(500);
+    expect(spy.still).toHaveBeenCalledTimes(2);
+  });
+
+  test('a frame that never comes is waited on for a tenth of a second', () => {
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    spy.cost = 8;
+    const m = mount({ pieces: 12 });
+    expect(copies(m).length).toBeLessThan(3);
+    tick(1300);
+    expect(copies(m)).toHaveLength(12);
   });
 
   test('made again when the post\'s words change, at most once in two seconds, with the placed pieces where they were', async () => {
@@ -209,13 +268,13 @@ describe('the picture', () => {
 
   test('the watcher itself holds its call until the drag is over', async () => {
     const el = document.createElement('div');
-    const busy = { current: true };
+    let busy = true;
     const changed = vi.fn();
-    renderHook(() => useChanges(() => el, busy, changed));
+    renderHook(() => useChanges(() => el, () => busy, { current: -Infinity }, changed));
     await act(async () => { el.append('a'); });
     tick(5000);
     expect(changed).not.toHaveBeenCalled();
-    busy.current = false;
+    busy = false;
     tick(200);
     expect(changed).toHaveBeenCalledTimes(1);
   });
