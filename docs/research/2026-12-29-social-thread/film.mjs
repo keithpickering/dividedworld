@@ -1,5 +1,6 @@
 /**
- * Films the social thread's own shot, `swap`, with the short ad's camera: one player changes mask three times, and the plate, the class and the Aura change with it.
+ * Films the social thread's own shot, `swap`, with the short ad's camera: one player changes mask three times, and the portrait and the class change with it.
+ * On the stage's `characters` page everyone the film shows arguing is one player's, and each has a portrait, so the shot opens there and goes to the thread.
  *
  *   node docs/research/2026-12-27-short-ad/build.mjs <site> && npx vite preview web --port 4319 --strictPort --outDir <site>
  *   node docs/research/2026-12-29-social-thread/film.mjs --out <folder> --only swap[,insult,warnings] [--sheet [--stills 15]]
@@ -7,19 +8,21 @@
  * The ad's own shots are filmed by the same command. The options are close.mjs's.
  */
 import { glide } from '../../../tools/hype/pointer.mjs';
-import { SHOTS } from '../2026-12-27-short-ad/shots.mjs';
+import { post, SHOTS } from '../2026-12-27-short-ad/shots.mjs';
 
 const SELECT = `document.querySelector('.kb-hud-select')`;
 /** The masks put on, in order, and the frame the menu is opened for each. */
-const TO = [['Mrs. Hooligan', 36], ['Thwompson', 168], ['Human Josh', 300]];
+const TO = [['Hotel Mario', 36], ['Snuckles', 168], ['Chadluminum', 300]];
 /** Frames from the menu's press to the hand's start for the name, to the press on the name, and how long a press lasts. */
 const READ = 24, PICK = 52, DOWN = 5;
 
 SHOTS.swap = {
-  at: 0, length: 8, stage: { view: 'thread', as: 'Serious Deer', look: 'midnight' },
-  async run({ cam, box, roll, pathOf }) {
-    const select = await box(SELECT), plate = await box(`document.querySelector('.kb-hud-name')`);
-    const home = { x: select.x + 24, y: select.y + 3 }, zoom = 2.5, at = (z) => ({ x: Math.max(720 / z, plate.left + 170), y: 810 - 405 / z, zoom: z });
+  at: 0, length: 8, stage: { view: 'characters', as: 'Serious Deer', look: 'midnight' },
+  async run({ cam, box, roll, pathOf, wait, tick }) {
+    await cam.evaluate(`window.__adStage.show('thread')`);
+    await wait(`${post(1)}?.querySelector('.kb-bb') != null`, 'the thread'); await tick(40);
+    const select = await box(SELECT);
+    const home = { x: select.x + 24, y: select.y + 3 }, zoom = 2.5, at = (z) => ({ x: 720 / z, y: 810 - 405 / z, zoom: z });
     let hand = { x: select.right + 90, y: select.bottom + 10 }, path = null, from = 0;
     const go = (i, to, seconds, seed) => { path = glide(hand, to, seconds, { seed }); from = i; hand = to; };
     await cam.move(hand.x, hand.y);
