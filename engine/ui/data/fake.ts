@@ -1156,12 +1156,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       }];
     });
   }
-  /** my_veiled_posts (0357): the caller's own live author veils among these posts, by post, for the player of the post's own character alone. */
   /** The personas that passed over these posts, oldest first, as thread_page lists them (0840): a post under a live author veil has none, for every reader alike. */
   const seenOn = (posts: readonly Id[]): Seen[] => [...acts.values()]
     .filter((a) => a.kind === 'seen' && posts.includes(a.target!) && liveVeils(a.target!, 'author').length === 0)
     .sort((x, y) => x.at - y.at || (x.id < y.id ? -1 : 1))
     .map((a) => ({ act: a.id, post: a.target!, by: a.character!, at: iso(a.at) }));
+  /** my_veiled_posts (0357): the caller's own live author veils among these posts, by post, for the player of the post's own character alone. */
   const myVeiled = (posts: readonly Id[]) => [...veils].filter(([play, v]) => v.veil === 'author' && v.author !== null && posts.includes(v.post) && veilLive(play, v) && heldThen(me()?.id, v.author, acts.get(v.post)!))
     .sort(([, x], [, y]) => (x.post < y.post ? -1 : x.post > y.post ? 1 : 0)).map(([play, v]) => ({ post: v.post, character: v.author!, play, endsAt: iso(v.endsAt) }));
   /** totals_withheld (0357): a live totals veil is on the Act and the account neither owns its author nor cast a live totals veil on it. */
