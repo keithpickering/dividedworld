@@ -555,6 +555,58 @@ describe('a change of theme waits for its sheet', () => {
     expect(stored()).toMatchObject({ theme: next });
   });
 
+  test('after a first theme that failed, a staged sheet that is in is swapped to by the apply itself', () => {
+    apply('house');
+    failsEmpty(shown());
+    void stageTheme(document, { theme: 'midnight', motion: 'system' }, styled);
+    const staged = linkTo('/midnight.css');
+    loads(staged);
+    apply('midnight');
+    expect(links()).toEqual([staged]);
+    expect(shown()).toBe(staged);
+    expect(staged.hasAttribute('media')).toBe(false);
+    expect(marks()[0]).toBe('midnight');
+  });
+
+  test('a stage of the first theme that failed asks for it again', async () => {
+    apply('house');
+    failsEmpty(shown());
+    const staged = stageTheme(document, { theme: 'house', motion: 'system' }, styled);
+    expect(await settled(staged)).toBe(false);
+    const link = links()[1]!;
+    loads(link);
+    expect(await settled(staged)).toBe(true);
+    apply('house');
+    expect(links()).toEqual([link]);
+  });
+
+  test('after a first theme that failed, a stage still loading leaves one link behind it', async () => {
+    apply('house');
+    failsEmpty(shown());
+    const staged = stageTheme(document, { theme: 'midnight', motion: 'system' }, styled);
+    apply('midnight');
+    expect(links()).toEqual([shown()]);
+    expect(shown().hasAttribute('media')).toBe(false);
+    expect(await settled(staged)).toBe(true);
+  });
+
+  test('a first theme that fails under a change already asked for leaves that change alone', () => {
+    apply('house');
+    const first = shown();
+    /* The browser has made the link's empty sheet and has not yet said it failed. */
+    Object.defineProperty(first, 'sheet', { value: {}, configurable: true });
+    apply('midnight');
+    const next = shown();
+    fails(first);
+    apply('midnight', { mode: 'light' });
+    expect(shown()).toBe(next);
+    apply('steel');
+    expect(links()).toEqual([shown()]);
+    expect(hrefs()).toEqual(['/steel.css']);
+    loads(shown());
+    expect(marks()[0]).toBe('steel');
+  });
+
   test('a first theme that failed is never remembered: not by its error, a later apply or the device', () => {
     let turn = () => {};
     const frame = document.createElement('iframe');

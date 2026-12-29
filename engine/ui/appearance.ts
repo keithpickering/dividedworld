@@ -328,19 +328,7 @@ function wear(doc: Document, page: ThemePage, href: string, look: Worn): void {
     writeAtOnce(doc, page, look);
     return;
   }
-  if (shown.state === 'failed') {
-    /* No theme is on: a new link takes its place, so the same theme is asked for again too. */
-    dropPending(page);
-    dropStaged(page);
-    const link = newLink(doc, href);
-    link.id = 'kb-theme';
-    shown.link.after(link);
-    drop(shown);
-    page.shown = sheetFor(doc, page, link);
-    writeAtOnce(doc, page, look);
-    return;
-  }
-  if (isAt(shown, href)) {
+  if (shown.state !== 'failed' && isAt(shown, href)) {
     dropPending(page);
     writeAtOnce(doc, page, look);
     return;
@@ -352,6 +340,17 @@ function wear(doc: Document, page: ThemePage, href: string, look: Worn): void {
   }
   dropPending(page);
   if (staged && isIn(staged)) { swap(doc, page, staged, look); return; }
+  if (shown.state === 'failed') {
+    /* No theme is on: a new link takes its place, so the same theme is asked for again too. */
+    dropStaged(page);
+    const link = newLink(doc, href);
+    link.id = 'kb-theme';
+    shown.link.after(link);
+    drop(shown);
+    page.shown = sheetFor(doc, page, link);
+    writeAtOnce(doc, page, look);
+    return;
+  }
   if (!shown.link.sheet) {
     dropStaged(page);
     shown.link.setAttribute('href', href);
@@ -372,7 +371,7 @@ function wear(doc: Document, page: ThemePage, href: string, look: Worn): void {
 function writeAtOnce(doc: Document, page: ThemePage, look: Worn): void {
   writeLook(doc.documentElement, look.appearance);
   page.worn = look;
-  if (page.shown && isIn(page.shown)) rememberWorn(doc, page);
+  if (page.shown?.link.sheet) rememberWorn(doc, page);
 }
 
 /** What is not the theme's (motion, text size, the title bar) is on the page already, so it is remembered at once with the look on show: a sheet that fails loses none of it. */
@@ -390,7 +389,7 @@ function keepRest(doc: Document, page: ThemePage, look: Worn): void {
 export function stageTheme(doc: Document, pref: AppearancePreference, themes: readonly ThemeOption[]): Promise<void> {
   const { href } = resolveAppearance(pref, themes);
   const page = pageOf(doc);
-  if (page.shown && isAt(page.shown, href)) return Promise.resolve();
+  if (page.shown && page.shown.state !== 'failed' && isAt(page.shown, href)) return Promise.resolve();
   if (page.pending && isAt(page.pending.sheet, href)) return page.pending.sheet.settled;
   if (page.staged && isAt(page.staged, href) && page.staged.state !== 'failed') return page.staged.settled;
   dropStaged(page);
