@@ -343,6 +343,7 @@ function wear(doc: Document, page: ThemePage, href: string, look: Worn): void {
   dropPending(page);
   if (staged && isIn(staged)) { swap(doc, page, staged, look); return; }
   if (!shown.link.sheet) {
+    dropStaged(page);
     shown.link.setAttribute('href', href);
     shown.state = 'loading';
     writeAtOnce(doc, page, look);
