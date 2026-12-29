@@ -201,6 +201,30 @@ describe('what an effect covers', () => {
     expect([said(between), coveredPieces(between)]).toEqual([{ 0: '東京 大阪' }, [0]]);
   });
 
+  test('a word is left out where any part of it is covered in formatting of its own, first or last, and the words beside it are read', () => {
+    const unread = 'data-kb-unread aria-hidden="true"';
+    for (const [a, b] of [['', unread], [unread, '']]) {
+      const row = rowWith(`<p data-box="0 0 600 20"><i ${a} data-box="0 0 600 20">wo</i><b ${b} data-box="20 0 580 20">rd</b> next</p>`);
+      expect([said(row), coveredPieces(row)]).toEqual([{ 0: 'next' }, [0]]);
+      document.body.innerHTML = '';
+    }
+    const row = rowWith(`<p data-box="0 0 600 20">今日は東<b ${unread} data-box="40 0 560 20">京</b><i data-box="50 0 550 20">です</i></p>`);
+    expect([said(row), coveredPieces(row)]).toEqual([{ 0: '今日は です' }, [0]]);
+  });
+
+  test('a cover is asked of each part of a word in its own formatting, as the engine asks it, so clear words in a stretch with no spaces are read', () => {
+    /* The first text is 0 to 70 and all of it covered; the second, 70 to 90, is clear. */
+    const row = covered('<p data-box="0 0 600 20">今日は東京です<b data-box="70 0 530 20">大阪</b></p>', (x) => x < 70);
+    expect([said(row), coveredPieces(row)]).toEqual([{ 0: '大阪' }, [0]]);
+  });
+
+  test('a part of a word that is only decoration is not read with it, and what stands on either side of a decoration is not run together', () => {
+    const star = (t: string, x: number) => `<span aria-hidden="true" data-box="${x} 0 100 20">${t}</span>`;
+    expect(said(rowWith(`<p data-box="0 0 600 20">word${star('*', 40)}</p>`))).toEqual({ 0: 'word' });
+    document.body.innerHTML = '';
+    expect(said(rowWith(`<p data-box="0 0 600 20">東京${star('天気', 20)}<b data-box="40 0 560 20">大阪</b></p>`))).toEqual({ 0: '東京 大阪' });
+  });
+
   test('a stretch the renderer drew as one is judged by itself where words follow it with no space', () => {
     const row = covered('<p data-box="0 0 600 20"><span data-kb-at="0" data-kb-at-end="2" data-box="0 0 600 20">天気</span><b data-box="20 0 580 20">東京大阪</b></p>', (x) => x < 20);
     expect([said(row), coveredPieces(row)]).toEqual([{ 0: '東京大阪' }, [0]]);

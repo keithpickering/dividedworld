@@ -28,6 +28,8 @@ const dictionary = new Intl.Segmenter(undefined, { granularity: 'word' });
 const UNREAD = '[data-kb-unread], [aria-hidden="true"][data-kb-quotable="hidden"]';
 
 interface Segment { readonly node: Text; readonly start: number; readonly end: number }
+/** A part of what is placed, and the part of the written word it is from: all of one text that stands between two spaces. */
+interface Part extends Segment { readonly from: Segment }
 
 const styleOf = (el: Element) => { const s = getComputedStyle(el); return (name: string): string => s.getPropertyValue(name) ?? ''; };
 
@@ -46,15 +48,16 @@ function lines(rects: readonly DOMRect[]): { left: number; right: number; top: n
 const textOf = (parts: readonly Segment[]) => parts.map(({ node, start, end }) => node.data.slice(start, end)).join('');
 
 /** What is placed whole: the word itself, or each word of a stretch written with no spaces. */
-function placeable(word: readonly Segment[]): readonly (readonly Segment[])[] {
+function placeable(word: readonly Segment[]): readonly (readonly Part[])[] {
   const text = textOf(word);
-  if (!UNSPACED.test(text)) return [word];
+  if (!UNSPACED.test(text)) return [word.map((part) => ({ ...part, from: part }))];
   return Array.from(dictionary.segment(text), ({ index, segment }) => {
     let at = 0;
-    return word.flatMap(({ node, start, end }) => {
-      const from = Math.max(start, start + index - at), to = Math.min(end, start + index + segment.length - at);
+    return word.flatMap((part) => {
+      const { node, start, end } = part;
+      const first = Math.max(start, start + index - at), last = Math.min(end, start + index + segment.length - at);
       at += end - start;
-      return from < to ? [{ node, start: from, end: to }] : [];
+      return first < last ? [{ node, start: first, end: last, from: part }] : [];
     });
   });
 }
@@ -118,17 +121,23 @@ function read(row: HTMLElement, origin: DOMRect, how: How, faces: { reads: strin
   const words: { piece: number; y: number; h: number; text: string; run: object }[] = [];
   const range = document.createRange();
   let parts: Segment[] = [];
-  /** Whether a cover hides a word: judged by all that stands between two spaces, as the engine judges it. */
-  const underCover = (word: readonly Segment[], under: CoveredAt): boolean => {
-    range.setStart(word[0]!.node, word[0]!.start);
-    range.setEnd(word.at(-1)!.node, word.at(-1)!.end);
+  /** Whether a part of a written word is hidden: judged on its own text, as the engine judges it, so a word in two formattings may be half hidden. */
+  const isHidden = ({ node, start, end }: Segment): boolean => {
+    const el = node.parentElement!;
+    if (behind(el)) return true;
+    const under = coverOf(el);
+    if (!under) return false;
+    const unit = el.closest('[data-kb-at-end]');
+    if (unit) return unitCovered(unit, under);
+    range.setStart(node, start);
+    range.setEnd(node, end);
     return wordCovered(range, under);
   };
   const flush = () => {
     if (parts.length === 0) return;
     const word = parts;
     parts = [];
-    let whole: boolean | null = null;
+    const judged = new Map<Segment, boolean>();
     let run = {};
     for (const each of placeable(word)) {
       const rects = each.flatMap(({ node, start, end }) => { range.setStart(node, start); range.setEnd(node, end); return Array.from(range.getClientRects()).filter((r) => r.width > 0); });
@@ -143,14 +152,15 @@ function read(row: HTMLElement, origin: DOMRect, how: How, faces: { reads: strin
       const shown = clipped(each[0]!.node, widest);
       if (x < shown.left || x > shown.right || y < shown.top || y > shown.bottom) continue;
       const piece = Math.floor(down / cell.h) * how.cols + Math.floor(across / cell.w);
-      /* What hides one element (tape, a stretch drawn as one) hides its words alone; a cover hides the whole or none of it. */
-      const unit = el.closest('[data-kb-at-end]');
-      const shutOff = behind(el);
-      const under = shutOff ? null : coverOf(el);
-      const covered = shutOff || (under !== null && (unit ? unitCovered(unit, under) : (whole ??= underCover(word, under))));
-      if (covered) { faces[piece]!.covered = true; run = {}; continue; }
-      if (el.closest('[aria-hidden="true"]')) { run = {}; continue; }
-      words.push({ piece, y: down, h: widest.bottom - widest.top, text: textOf(each), run });
+      /* One hidden part leaves the whole word out: nothing covered is ever read. */
+      const covered = each.some(({ from }) => {
+        if (!judged.has(from)) judged.set(from, isHidden(from));
+        return judged.get(from);
+      });
+      if (covered) faces[piece]!.covered = true;
+      const text = covered ? '' : textOf(each.filter(({ node }) => !node.parentElement!.closest('[aria-hidden="true"]')));
+      if (text === '') { run = {}; continue; }
+      words.push({ piece, y: down, h: widest.bottom - widest.top, text, run });
     }
   };
   const walk = (el: Element) => {
