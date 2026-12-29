@@ -32,6 +32,9 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.resto
 
 const copies = (m: ReturnType<typeof mount>) => [...m.host.querySelectorAll('[data-dw-still]')];
 
+/** A puzzle left in its heap before: come back to, it has no cut. */
+const left = (pieces = 12) => { const m = mount({ pieces }); tick(2000); m.unmount(); spy.still.mockClear(); return m; };
+
 describe('the picture', () => {
   test('one still, at the row\'s size and grid with the tab\'s reach for its pad, and a copy in each piece', () => {
     const m = mount({ pieces: 12 });
@@ -98,8 +101,9 @@ describe('the picture', () => {
   });
 
   test('is made only within a screen of the window, and let go farther', () => {
+    const { id } = left();
     const view = watched();
-    const m = mount({ moment: true });
+    const m = mount({ id });
     tick(2000);
     expect(spy.still).not.toHaveBeenCalled();
     view.near(true);
@@ -163,9 +167,10 @@ describe('the picture', () => {
   });
 
   test('the board says it is loading from the first copy to the last, and never once it is taken away, let go or cannot be made', () => {
+    const { id } = left(48);
     const view = watched();
     const marked = (m: ReturnType<typeof mount>) => m.host.querySelectorAll('[data-kb-loading]').length;
-    const m = mount({ pieces: 48, moment: true });
+    const m = mount({ id, pieces: 48 });
     expect(marked(m), 'far from the window nothing is being made').toBe(0);
     view.near(true);
     expect(copies(m).length).toBeLessThan(48);
@@ -330,7 +335,7 @@ describe('the picture', () => {
     const el = document.createElement('div');
     const board = document.createElement('div');
     const how = { wide: 600, tall: 300, cols: 8, rows: 6 };
-    const hook = renderHook(({ near }) => usePicture({ row: () => el, board: { current: board }, how, near, gen: 0, busy: { current: false }, cuts: { current: false } }), { initialProps: { near: true } });
+    const hook = renderHook(({ near }) => usePicture({ row: () => el, board: { current: board }, how, near, gen: 0, busy: { current: false }, stage: { current: 'heap' } }), { initialProps: { near: true } });
     expect(hook.result.current.making.current).toBe(true);
     hook.rerender({ near: false });
     expect(hook.result.current.making.current).toBe(false);
@@ -344,23 +349,24 @@ describe('the picture', () => {
     view.seen(1);
     tick(300);
     expect(m.phase()).toBe('glimpse');
-    expect(spy.still).toHaveBeenCalledTimes(2);
+    expect(spy.still).toHaveBeenCalledTimes(1);
     tick(8000);
     expect(m.phase()).toBe('heap');
-    expect(spy.still).toHaveBeenCalledTimes(2);
+    expect(spy.still).toHaveBeenCalledTimes(1);
     await put();
     tick(3000);
-    expect(spy.still).toHaveBeenCalledTimes(3);
+    expect(spy.still).toHaveBeenCalledTimes(2);
   });
 
-  test('made again just before the cut, and the slicing waits for every piece', () => {
+  test('where there is a cut to come it is made once, in the glimpse, and the slicing waits for every piece', () => {
     const view = watched();
     const m = mount({ pieces: 48 });
     view.near(true);
     tick(2000);
-    expect(spy.still).toHaveBeenCalledTimes(1);
+    expect(spy.still, 'one made now would be thrown away').not.toHaveBeenCalled();
+    expect(m.host.querySelectorAll('[data-kb-loading]'), 'nothing is on its way until it is seen').toHaveLength(0);
     view.seen(1);
-    expect(spy.still).toHaveBeenCalledTimes(2);
+    expect(spy.still).toHaveBeenCalledTimes(1);
     tick(700);
     expect(m.phase()).toBe('glimpse');
     tick(400);

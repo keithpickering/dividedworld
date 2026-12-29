@@ -54,6 +54,7 @@ describe('the cut', () => {
     view.seen(1);
     m.tap('ArrowRight');
     expect(m.said()).toBe('');
+    expect(m.pieces().some((p) => p.hasAttribute('data-at'))).toBe(false);
     tick(3000);
     m.tap('ArrowRight');
     expect(m.said()).toMatch(/^Piece 1 of 12\./);
@@ -88,7 +89,7 @@ describe('the cut', () => {
     act(() => { fireEvent.click(within(m.host).getByRole('button', { name: 'Solve by words' })); });
     tick();
     expect(m.phase()).toBe('glimpse');
-    expect(m.said(), 'no arrow does anything yet').toBe('');
+    expect(m.said(), 'no arrow does anything yet').toBe('Still being cut up. One moment.');
     tick(3000);
     expect(m.phase()).toBe('heap');
     expect(m.said()).toMatch(/Press an arrow to go through them\.$/);
@@ -105,6 +106,7 @@ describe('the cut', () => {
       act(() => { m.app().focus(); });
       tick();
       expect(m.phase()).toBe('glimpse');
+      expect(m.said()).toBe('Still being cut up. One moment.');
       if (leaves) act(() => { m.app().blur(); });
       tick(3000);
       expect(m.phase()).toBe('heap');
@@ -113,7 +115,28 @@ describe('the cut', () => {
     }
   });
 
-  test('it waits until the post\'s effects have loaded and its picture is made, so the glimpse shows them', () => {
+  test('that it is still being cut is said once, however often the reader comes back to it while they wait; asked to say it again, it does', async () => {
+    const view = watched();
+    const m = mount({ words: <p data-kb-content-area="" data-kb-loading="">words</p> });
+    view.near(true);
+    const heard: string[] = [];
+    const watch = new MutationObserver(() => { heard.push(m.said()); });
+    watch.observe(within(m.host).getByRole('status'), { childList: true, characterData: true, subtree: true });
+    const press = async (name: string) => { await act(async () => { fireEvent.click(within(m.host).getByRole('button', { name })); }); tick(100); await act(async () => {}); };
+    await press('Solve by words');
+    expect(m.phase()).toBe('whole');
+    await press('Solve by words');
+    await press('Solve by words');
+    await act(async () => { m.app().focus(); });
+    tick(100);
+    await act(async () => {});
+    expect(heard).toEqual(['Still being cut up. One moment.']);
+    await press('Say again');
+    expect(heard.slice(1)).toEqual(['', 'Still being cut up. One moment.']);
+    watch.disconnect();
+  });
+
+  test('it waits until the post\'s effects have loaded and drawn, so the glimpse shows them', () => {
     const view = watched();
     const m = mount({ words: <p data-kb-content-area="" data-kb-loading="">The words of the post</p> });
     view.seen(1);

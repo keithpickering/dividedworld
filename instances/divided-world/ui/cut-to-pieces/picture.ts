@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { LOADING_MARK, SETTLING_MARK } from '../../../../engine/ui/cards/settling.ts';
 import { OVER_THE_SET } from '../row-copy.ts';
 import { facesOf } from './faces.ts';
+import type { Stage } from './cut.ts';
 import { flatten } from './flat.ts';
 import { padOf } from './puzzle.ts';
 import { stillOf, type Still } from './still.ts';
@@ -45,15 +46,17 @@ function soon(then: () => void): () => void {
  * `row`: the live row. `board`: what holds the pieces. `busy`: true while a piece is being dragged, when nothing is made. `made` is true once every piece has its copy (or the picture cannot be made). `faces` gives
  * what each piece shows, and reads it there and then where it has not been read yet, so nothing is ever said of fewer pieces than there are.
  * The effects are waited for until they have loaded and have said they are done drawing: ink stands as flat circles until it is built, and a picture taken then would show the post losing its shine as the blade starts. The
- * cover's own busy mark goes on the same area, so it says it is busy only once `begun` is true, and while it `cuts` (when it is busy throughout) only loading is waited for.
+ * cover's own busy mark goes on the same area, so it says it is busy only once `begun` is true, and while it cuts (when it is busy throughout) only loading is waited for.
+ * Before a cut (`whole`) no picture is made: `ready` says the effects are done, which lets the glimpse start, and the one picture is made during it, under the whole post.
  * `tookAt` is when the row was last read for the cut, its room and its picture together: a change before that is in both.
  * `making` is true from the moment a picture is wanted to the moment it is made, and `madeAt` is when the last one was: a picture begun is finished, whatever the post does meanwhile, or a post that is reacted to again and
  * again would never be cut on a slow device.
  */
-export function usePicture({ row, board, how, near, gen, busy, cuts }: { readonly row: () => HTMLElement | null; readonly board: RefObject<HTMLElement | null>; readonly how: How | null; readonly near: boolean; readonly gen: number; readonly busy: RefObject<boolean>; readonly cuts: RefObject<boolean> }) {
+export function usePicture({ row, board, how, near, gen, busy, stage }: { readonly row: () => HTMLElement | null; readonly board: RefObject<HTMLElement | null>; readonly how: How | null; readonly near: boolean; readonly gen: number; readonly busy: RefObject<boolean>; readonly stage: RefObject<Stage> }) {
   const key = how && near ? `${how.wide} ${how.tall} ${how.cols} ${how.rows} ${gen}` : null;
   const [madeFor, setMade] = useState<string | null>(null);
   const [begunFor, setBegun] = useState<string | null>(null);
+  const [readyFor, setReady] = useState<string | null>(null);
   const read = useRef<readonly Face[] | null>(null);
   const latest = useRef(how);
   const making = useRef(false);
@@ -78,6 +81,8 @@ export function usePicture({ row, board, how, near, gen, busy, cuts }: { readonl
     if (key === null || !h || !el) return;
     read.current = null;
     making.current = true;
+    /* While it cuts, the cover's own mark stands on the post, and the effects were waited for before the glimpse. */
+    const cutting = stage.current !== 'whole' && stage.current !== 'heap';
     let off = () => {};
     let waited = 0;
     const later = (run: () => void) => { off = soon(run); };
@@ -93,7 +98,7 @@ export function usePicture({ row, board, how, near, gen, busy, cuts }: { readonl
     const make = () => {
       if (busy.current) return later(make);
       mark(true);
-      if (cuts.current) tookAt.current = performance.now();
+      if (cutting) tookAt.current = performance.now();
       let still: Still;
       try {
         still = stillOf(el, { ...h, pad: padOf({ w: h.wide / h.cols, h: h.tall / h.rows }) });
@@ -115,20 +120,24 @@ export function usePicture({ row, board, how, near, gen, busy, cuts }: { readonl
       };
       some();
     };
-    /* While it cuts, the cover's own mark stands on the post, and the effects were waited for before the glimpse. */
     const marked = (mark: string) => [...el.querySelectorAll(`[${mark}]`)].some((at) => !board.current?.contains(at));
     let quiet = 0;
     let from = performance.now();
     const watch = new MutationObserver((records) => { if (records.some(shows)) quiet = 0; });
-    if (!cuts.current) watch.observe(el, { childList: true, subtree: true });
-    const start = () => { watch.disconnect(); setBegun(key); make(); };
+    if (!cutting) watch.observe(el, { childList: true, subtree: true });
+    const start = () => {
+      watch.disconnect();
+      if (stage.current === 'whole') { mark(false); making.current = false; return setReady(key); }
+      setBegun(key);
+      make();
+    };
     const drawn = () => {
       quiet = marked(SETTLING_MARK) || marked(LOADING_MARK) ? 0 : quiet + 1;
       if (quiet >= STILL || performance.now() - from >= DRAW_MS) start(); else later(drawn);
     };
     const loaded = () => {
       if (marked(LOADING_MARK) && performance.now() - from < WAIT_MS) { mark(true); return later(loaded); }
-      if (cuts.current) return start();
+      if (cutting) return start();
       mark(true);
       from = performance.now();
       drawn();
@@ -145,7 +154,7 @@ export function usePicture({ row, board, how, near, gen, busy, cuts }: { readonl
     for (const hole of board.current?.querySelectorAll('.dw-cut-hole') ?? []) hole.replaceChildren();
   }, [near, board]);
 
-  return { made: key !== null && madeFor === key, begun: key !== null && begunFor === key, faces, making, madeAt, tookAt };
+  return { made: key !== null && madeFor === key, begun: key !== null && begunFor === key, ready: key !== null && readyFor === key, faces, making, madeAt, tookAt };
 }
 
 /** Whether a change in the row is one the picture would show: not in what stands over the row (this cover, a cue's bubble, a landing), and not only the coming or going of such a thing. */

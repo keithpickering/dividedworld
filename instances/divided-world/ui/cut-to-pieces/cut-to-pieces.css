@@ -102,8 +102,11 @@
 .dw-cut-foot { position: relative; display: flow-root; background: var(--kb-bg); color: var(--kb-fg); border-top: 1px solid var(--kb-fg); }
 .dw-cut-bar,
 .dw-cut-pad { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 8px; }
-.dw-cut-pad { gap: 6px; }
-.dw-cut-foot .kb-button { min-height: 44px; min-width: 48px; justify-content: center; }
+.dw-cut-bar { min-height: 44px; }
+.dw-cut-pad { gap: 20px 6px; padding-block: 10px; }
+/* The post's own small pill. A theme that seats a glyph in it leaves next to no room on that side, and these have none. What takes the press is 44 px each way, past the drawing where that is smaller. */
+.dw-cut-foot .kb-button { position: relative; min-width: 44px; padding-inline: 0.9em; }
+.dw-cut-foot .kb-button::after { content: ''; position: absolute; inset: min(0px, (100% - 44px) / 2) 0; }
 .dw-cut-said { margin: 0; padding: 0 8px; max-width: none; }
 
 /* The end: the seams fade, a shine crosses, and the row opens. */

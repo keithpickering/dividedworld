@@ -13,7 +13,7 @@ import type { CardPlay, CoverProps, RowCover } from '../../../../engine/ui/cards
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useFeel } from '../../../../engine/ui/glass/motion.ts';
 import { useCovered } from '../../../../engine/ui/thread/cover.tsx';
-import { useCut } from './cut.ts';
+import { useCut, type Stage } from './cut.ts';
 import { useDrag } from './drag.ts';
 import { Foot } from './Foot.tsx';
 import { useChanges, usePicture } from './picture.ts';
@@ -21,7 +21,7 @@ import { Pieces } from './Pieces.tsx';
 import { PIECES, deal, drop, gridFor, parseKept, placed, solved, type Count, type Kept } from './puzzle.ts';
 import { useRoom } from './room.ts';
 import { keyOf, moved, setCount } from './status.ts';
-import { START, opening, press, type Key, type Walk } from './words.ts';
+import { START, WAITING, opening, press, type Key, type Walk } from './words.ts';
 import './cut-to-pieces.css';
 
 /** The seams' fade and the shine at the last piece (the bench's), and the fade in their place under reduced motion. */
@@ -96,8 +96,11 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
     setSaid(live.current.shown);
     if (same) refill.current = setTimeout(() => say(text), AGAIN_MS);
   };
-  /* It says to press an arrow, so it waits until one can be pressed. */
-  const greet = () => { if (stage === 'heap' && !live.current.said && live.current.kept) say(opening(live.current.kept)); };
+  /* The opening says to press an arrow, so until one can be pressed the reader is told, once, that it is still being cut. */
+  const greet = () => {
+    const { said: last, kept: now } = live.current;
+    if (stage !== 'heap') { if (!last) say(WAITING); } else if ((!last || last === WAITING) && now) say(opening(now));
+  };
   const ask = () => { setAsked(true); greet(); };
   const again = () => { if (live.current.said) say(live.current.said); else greet(); };
 
@@ -147,11 +150,11 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   /* Under another card's cover none is made; one already made is kept, so the pieces are not blank as that cover goes. */
   const pictured = useRef(false);
   const drawing = near && (!covered || pictured.current);
-  const cutting = useRef(false);
-  const picture = usePicture({ row, board, how, near: drawing, gen, busy: dragging, cuts: cutting });
+  const at = useRef<Stage>(cuts ? 'whole' : 'heap');
+  const picture = usePicture({ row, board, how, near: drawing, gen, busy: dragging, stage: at });
   pictured.current = picture.made || (pictured.current && near);
   const stage = useCut({
-    board, cuts, covered, asked, ready: how !== null && picture.made, made: picture.made || !near, /* scrolled far in the glimpse, it goes on without the copies */
+    board, cuts, covered, asked, ready: how !== null && picture.ready, made: picture.made || !near, /* scrolled far in the glimpse, it goes on without the copies */
     onStart: () => {
       const { kept: was, size: now } = live.current;
       if (was && now) {
@@ -161,11 +164,15 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
       setGen((g) => g + 1);
     },
   });
-  cutting.current = stage !== 'whole' && stage !== 'heap';
+  at.current = stage;
+  const cutting = stage !== 'whole' && stage !== 'heap';
   /* A change waits for the drag, for the picture being made and for the cut, which is drawn from it. */
-  useChanges(row, () => dragging.current || picture.making.current || cutting.current, picture.madeAt, picture.tookAt, () => setGen((g) => g + 1));
+  useChanges(row, () => dragging.current || picture.making.current || cutting, picture.madeAt, picture.tookAt, () => setGen((g) => g + 1));
   useEffect(() => {
-    if (stage === 'heap' && asked && (words || document.activeElement === board.current)) greet();
+    if (stage === 'heap' && asked) {
+      if (words || document.activeElement === board.current) greet();
+      else if (live.current.said === WAITING) say('');
+    }
     if (stage === 'slice') play1('blade');
     if (stage === 'burst') play1('burst');
   }, [stage]);
@@ -237,7 +244,7 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   useEffect(() => () => setCount(told, null), [told]);
 
   /* Busy (CoverProps.settling) while the copies go in and while it is cut; a cover that waits to be seen, or for the effects under it, is not. */
-  const busy = how !== null && !ending && ((drawing && picture.begun && !picture.made) || (stage !== 'whole' && stage !== 'heap'));
+  const busy = how !== null && !ending && ((drawing && picture.begun && !picture.made) || cutting);
   useLayoutEffect(() => { settling(busy); }, [busy, settling]);
   useLayoutEffect(() => () => settling(false), [settling]);
 
