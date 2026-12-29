@@ -1,0 +1,39 @@
+{
+  "plan": "docs/plans/2026-12-29-talk-before-opus-plan.md",
+  "boundary": {
+    "1": [
+      "engine/system/talk.ts",
+      "supabase/functions/meet/core.ts",
+      "engine/system/model.ts",
+      "instances/divided-world/index.ts",
+      "tools/rehearse/trial.ts",
+      "tools/rehearse/second-trial.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/engine/system/talk-owned.acceptance.test.ts",
+      "target": "engine/system/talk-owned.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/meet/meet-talk-owned.acceptance.test.ts",
+      "target": "supabase/functions/meet/meet-talk-owned.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/tools/rehearse/second-trial.acceptance.test.ts",
+      "target": "tools/rehearse/second-trial.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/tools/rehearse/second-trial.ts",
+      "target": "tools/rehearse/second-trial.ts",
+      "task": "1",
+      "kind": "stub"
+    }
+  ]
+}
