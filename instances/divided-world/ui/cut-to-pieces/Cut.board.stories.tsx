@@ -4,7 +4,7 @@
  * thread's row. Nothing here is read by the instance.
  *
  * - `Short`: a short post in 12 pieces. `Long`: 20,000 characters, held to the picture's tallest.
- * - `Ink`, `Foil`, `Glitter`: 48 pieces over a post under Whoops!'s ink, Feelin' Fab's foil and a Glitter Bomb.
+ * - `Ink`, `Foil`, `Glitter`: 48 pieces over a post under Whoops!'s ink, Feelin' Fab's foil and a Glitter Bomb, and `Three` under all of them.
  * - `Phone`: at 390 by 844. `Dark`: on the dark board. `Reduced`: motion reduced (`data-kb-motion="reduce"`): no glimpse and no cut.
  *
  * What a reader has solved is kept in the browser by play, and each load makes a new play, so a reload starts over.
@@ -44,13 +44,13 @@ const LONG = Array.from({ length: 150 }, (_, i) => `Paragraph ${i + 1}. Ranking 
 interface Args {
   readonly pieces: Count;
   readonly long?: boolean;
-  readonly over?: 'whoops' | 'feelin-fab' | 'glitter-bomb';
+  readonly over?: readonly ('whoops' | 'feelin-fab' | 'glitter-bomb')[];
   readonly mode?: 'light' | 'dark';
   readonly reduced?: boolean;
 }
 
 /** A thread with one post by Kooper Trooper, cut, read by a player who is nobody in it. */
-function worldOf({ pieces, long, over }: Args) {
+function worldOf({ pieces, long, over = [] }: Args) {
   const fake = createFake({ instance: played, settings });
   const [first, second] = instance.classes;
   const player = fake.seed.account('story-player', { seasoned: true });
@@ -60,9 +60,9 @@ function worldOf({ pieces, long, over }: Args) {
   const caster = fake.seed.character(fake.seed.account('caster'), 'Spritey', (second ?? first)!.key);
   const made = fake.seed.thread(instance.boards.find((b) => !b.system)!.slug, kooper, 'Ranking every Mario Kart', 'Ranking every Mario Kart, worst to best. Number one is Double Dash.');
   const post = fake.seed.post(made.thread, kooper, long ? LONG : SHORT);
-  if (over === 'whoops') fake.seed.card(caster, post, over, { layer: 1, live: true, config: { color: '#ff2bd6', seed: 20261228 }, message: 'Whoops' });
-  else if (over === 'feelin-fab') fake.seed.card(caster, post, over, { layer: 1, live: true, config: {}, message: 'Fab' });
-  else if (over === 'glitter-bomb') fake.seed.reach(caster, 'character', kooper, over, { post, ends: fake.clock.now() + 5 * 86_400_000, message: 'Sparkle.' });
+  if (over.includes('whoops')) fake.seed.card(caster, post, over, { layer: 1, live: true, config: { color: '#ff2bd6', seed: 20261228 }, message: 'Whoops' });
+  if (over.includes('feelin-fab')) fake.seed.card(caster, post, over, { layer: 1, live: true, config: {}, message: 'Fab' });
+  if (over.includes('glitter-bomb')) fake.seed.reach(caster, 'character', kooper, over, { post, ends: fake.clock.now() + 5 * 86_400_000, message: 'Sparkle.' });
   fake.seed.card(caster, post, KEY, { layer: 1, live: true, config: { pieces }, message: 'Put it back together.' });
   fake.signInAs(player);
   return { api: onPageClock(fake), thread: made.thread };
@@ -100,9 +100,10 @@ export default meta;
 type Story = StoryObj<typeof Cut>;
 export const Short: Story = {};
 export const Long: Story = { args: { pieces: 24, long: true } };
-export const Ink: Story = { args: { pieces: 48, over: 'whoops' } };
-export const Foil: Story = { args: { pieces: 48, over: 'feelin-fab' } };
-export const Glitter: Story = { args: { pieces: 48, over: 'glitter-bomb' } };
+export const Ink: Story = { args: { pieces: 48, over: ['whoops'] } };
+export const Foil: Story = { args: { pieces: 48, over: ['feelin-fab'] } };
+export const Glitter: Story = { args: { pieces: 48, over: ['glitter-bomb'] } };
+export const Three: Story = { args: { pieces: 48, over: ['whoops', 'feelin-fab', 'glitter-bomb'] } };
 export const Phone: Story = { args: { pieces: 24 }, globals: { viewport: { value: 'glassPhone390', isRotated: false } } };
 export const Dark: Story = { args: { pieces: 24, mode: 'dark' } };
 export const Reduced: Story = { args: { reduced: true } };

@@ -53,7 +53,7 @@
   transition: transform 0.2s;
 }
 .dw-cut-piece[data-in='true'] { z-index: 1 !important; }
-.dw-cut-piece[data-held] { z-index: 900 !important; scale: 1.06; transition: none; }
+.dw-cut-piece[data-held] { z-index: 900 !important; scale: 1.06; transition: none; will-change: transform; }
 .dw-cut-hole { position: absolute; inset: 0; overflow: hidden; contain: strict; }
 .dw-cut-hole > * { contain: layout paint style; }
 .dw-cut-shadow,

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { OVER_THE_SET } from '../row-copy.ts';
 import { facesOf } from './faces.ts';
+import { flatten } from './flat.ts';
 import { padOf } from './puzzle.ts';
 import { stillOf, type Still } from './still.ts';
 import type { Face } from './words.ts';
@@ -86,6 +87,7 @@ export function usePicture({ row, board, how, near, gen, busy }: { readonly row:
             const copy = still.piece(n);
             hole?.replaceChildren(copy);
             void copy.offsetHeight; /* laid out now, so the budget counts it: a copy costs far more to lay out than to put in */
+            void flatten(copy);
           } catch { /* that one stays blank */ }
           n++;
         } while (n < h.cols * h.rows && performance.now() - from < BUDGET_MS);
