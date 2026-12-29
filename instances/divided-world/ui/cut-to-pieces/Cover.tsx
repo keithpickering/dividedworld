@@ -8,20 +8,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { areaOfRow, rowOf } from '../../../../engine/ui/cards/body.ts';
-import { readerMemory, type ReaderMemory } from '../../../../engine/ui/cards/reader-memory.ts';
 import type { CardPlay, CoverProps, RowCover } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useFeel } from '../../../../engine/ui/glass/motion.ts';
 import { useCovered } from '../../../../engine/ui/thread/cover.tsx';
-import { useCut } from './cut.ts';
+import { countOf, isCut, memoryOf } from './begun.ts';
+import { useCut, type Stage } from './cut.ts';
 import { useDrag } from './drag.ts';
 import { Foot } from './Foot.tsx';
 import { useChanges, usePicture } from './picture.ts';
 import { Pieces } from './Pieces.tsx';
-import { PIECES, deal, drop, gridFor, parseKept, placed, solved, type Count, type Kept } from './puzzle.ts';
+import { deal, drop, gridFor, placed, solved, type Kept } from './puzzle.ts';
 import { useRoom } from './room.ts';
 import { keyOf, moved, setCount } from './status.ts';
-import { START, opening, press, type Key, type Walk } from './words.ts';
+import { START, WAITING, opening, press, type Key, type Walk } from './words.ts';
 import './cut-to-pieces.css';
 
 /** The seams' fade and the shine at the last piece (the bench's), and the fade in their place under reduced motion. */
@@ -32,9 +32,6 @@ const AGAIN_MS = 30;
 /** How many frames the post is waited on to stop being inert before focus is given up on. */
 const FOCUS_TRIES = 30;
 const KEYS: Readonly<Record<string, Key>> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'go', ' ': 'go', Escape: 'back' };
-
-/** A moment's memory: nothing is had from it and nothing put in it reaches the reader's live puzzle. */
-const FORGETS: ReaderMemory<Kept> = { get: () => null, set: () => {}, clear: () => {} };
 
 /* The engine's lifting of `inert` is a render of its own, which a real browser may not have made by the next task. */
 function handTo(target: HTMLElement, tries: number): void {
@@ -51,11 +48,11 @@ export function CutToPiecesCover({ plays, cover, released, release, moment, sett
 
 function Puzzle({ play, cover, released, release, settling, forgets }: { readonly play: CardPlay; readonly cover: RowCover; readonly released: boolean; readonly release: CoverProps['release']; readonly settling: CoverProps['settling']; readonly forgets: boolean }) {
   const { chance } = useKayfa();
-  const count: Count = PIECES.find((n) => n === (play.config as { pieces?: unknown }).pieces) ?? 12;
+  const count = countOf(play);
   const reduced = useFeel() === null;
   const covered = useCovered();
   const sound = useSound();
-  const memory = useMemo(() => (forgets ? FORGETS : readerMemory(play.id, (raw) => parseKept(raw, count))), [play.id, count, forgets]);
+  const memory = useMemo(() => memoryOf(play, forgets), [play.id, count, forgets]);
   const [had] = useState(() => (released ? null : memory.get()));
   const [kept, setKept] = useState<Kept | null>(had);
   const [walk, setWalk] = useState<Walk>(START);
@@ -96,8 +93,11 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
     setSaid(live.current.shown);
     if (same) refill.current = setTimeout(() => say(text), AGAIN_MS);
   };
-  /* It says to press an arrow, so it waits until one can be pressed. */
-  const greet = () => { if (stage === 'heap' && !live.current.said && live.current.kept) say(opening(live.current.kept)); };
+  /* The opening says to press an arrow, so until one can be pressed the reader is told, once, that it is still being cut. */
+  const greet = () => {
+    const { said: last, kept: now } = live.current;
+    if (stage !== 'heap') { if (!last) say(WAITING); } else if ((!last || last === WAITING) && now) say(opening(now));
+  };
   const ask = () => { setAsked(true); greet(); };
   const again = () => { if (live.current.said) say(live.current.said); else greet(); };
 
@@ -134,7 +134,7 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   useEffect(() => () => clearTimeout(refill.current), []);
 
   /* Dealt once the row has a width. Where a cut is to come it is kept as the glimpse starts, and dealt again then if the row has come to ask another grid. */
-  const cuts = useState(() => !had && !reduced && typeof IntersectionObserver === 'function')[0];
+  const cuts = useState(() => isCut(had, reduced))[0];
   useLayoutEffect(() => {
     if (!size || live.current.kept || through) return;
     const next = deal(size, count, chance.random);
@@ -144,13 +144,14 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   const gone = through || (had !== null && solved(had));
   const how = size && kept && !gone ? { wide: size.w, tall: size.h, cols: kept.cols, rows: kept.rows } : null;
   const dragging = useRef(false);
-  /* Under another card's cover none is made; one already made is kept, so the pieces are not blank as that cover goes. */
+  /* Under another card's cover none is made, but for a cut that has begun, which waits for its copies; one already made is kept, so the pieces are not blank as that cover goes. */
   const pictured = useRef(false);
-  const drawing = near && (!covered || pictured.current);
-  const picture = usePicture({ row, board, how, near: drawing, gen, busy: dragging });
+  const at = useRef<Stage>(cuts ? 'whole' : 'heap');
+  const drawing = near && (!covered || pictured.current || (at.current !== 'whole' && at.current !== 'heap'));
+  const picture = usePicture({ row, board, how, near: drawing, gen, busy: dragging, stage: at });
   pictured.current = picture.made || (pictured.current && near);
   const stage = useCut({
-    board, cuts, covered, asked, ready: how !== null && picture.made, made: picture.made || !near, /* scrolled far in the glimpse, it goes on without the copies */
+    board, cuts, covered, asked, ready: picture.ready, made: picture.made || !near, /* scrolled far in the glimpse, it goes on without the copies */
     onStart: () => {
       const { kept: was, size: now } = live.current;
       if (was && now) {
@@ -160,10 +161,17 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
       setGen((g) => g + 1);
     },
   });
+  at.current = stage;
+  /* With no cut to play the heap is there at once, before its copies: the table lies bare till they are in, rather than blank pieces filling one by one. Ones made again for a change stay. */
+  const waits = stage === 'heap' && !ending && !pictured.current;
+  const cutting = stage !== 'whole' && stage !== 'heap';
   /* A change waits for the drag, for the picture being made and for the cut, which is drawn from it. */
-  useChanges(row, () => dragging.current || picture.making.current || (stage !== 'whole' && stage !== 'heap'), picture.madeAt, () => setGen((g) => g + 1));
+  useChanges(row, () => dragging.current || picture.making.current || cutting, picture.madeAt, picture.tookAt, () => setGen((g) => g + 1));
   useEffect(() => {
-    if (stage === 'heap' && asked && (words || document.activeElement === board.current)) greet();
+    if (stage === 'heap' && asked) {
+      if (words || document.activeElement === board.current) greet();
+      else if (live.current.said === WAITING) say('');
+    }
     if (stage === 'slice') play1('blade');
     if (stage === 'burst') play1('burst');
   }, [stage]);
@@ -234,8 +242,8 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   useEffect(() => { if (kept) setCount(told, { placed: inPlace, of: count }); }, [told, kept !== null, inPlace, count]);
   useEffect(() => () => setCount(told, null), [told]);
 
-  /* Busy (CoverProps.settling) while the copies go in and while it is cut; a cover that waits to be seen is not. */
-  const busy = how !== null && !ending && ((drawing && !picture.made) || (stage !== 'whole' && stage !== 'heap'));
+  /* Busy (CoverProps.settling) while the copies go in and while it is cut; a cover that waits to be seen, or for the effects under it, is not. */
+  const busy = how !== null && !ending && ((drawing && picture.begun && !picture.made) || cutting);
   useLayoutEffect(() => { settling(busy); }, [busy, settling]);
   useLayoutEffect(() => () => settling(false), [settling]);
 
@@ -243,7 +251,7 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
 
   const held = walk.spot !== null && walk.at !== null ? { piece: walk.at, spot: walk.spot } : null;
   return (
-    <div ref={root} className="dw-cut" data-phase={ending ? 'ending' : stage} data-reduced={reduced ? '' : undefined}>
+    <div ref={root} className="dw-cut" data-phase={ending ? 'ending' : stage} data-reduced={reduced ? '' : undefined} data-waits={waits ? '' : undefined}>
       <div ref={board} className="dw-cut-board" role="application" aria-label="This post, in pieces" tabIndex={0} style={{ height: size?.h ?? 0 }} onKeyDown={onKeyDown} onFocus={(e) => { if (e.target === e.currentTarget) ask(); }} {...drag.on}>
         <div aria-hidden="true">
           {size && kept && <Pieces kept={kept} size={size} home={stage === 'whole' || stage === 'glimpse' || stage === 'slice'} at={words ? walk.at : null} held={held} />}

@@ -31,9 +31,11 @@ export interface AwakeSession {
   readonly session: number;
   readonly spent: number;
   readonly spentByThread: Readonly<Record<string, number>>;
-  /** The visit's start and end (ISO). A summons is answered counting from the start, and nothing is written past the end. */
+  /** The visit's start and end (ISO), the end with what overtime it has gained. A summons is answered counting from the start, and nothing is written past the end. */
   readonly startsAt: string;
   readonly endsAt: string;
+  /** The minutes of overtime the visit may still gain (the database's `sessions_awake`). */
+  readonly overtimeLeft: number;
 }
 
 /** One turn to write: the reply it quotes (the newest waiting) and every reply it answers. */

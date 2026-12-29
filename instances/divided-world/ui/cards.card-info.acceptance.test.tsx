@@ -34,7 +34,7 @@ describe('Divided World\'s cards in the owner\'s words', () => {
     const keys = COPY.map((c) => c.key);
     expect(new Set(keys).size).toBe(keys.length);
     expect([...keys].sort()).toEqual(instance.cards.map((c) => c.key).sort());
-    expect(instance.cards).toHaveLength(58);
+    expect(instance.cards).toHaveLength(59);
   });
 
   test('every card\'s rows are the copy\'s, value for value', () => {
@@ -268,6 +268,24 @@ const COPY: readonly Entry[] = [
     "effect": "Turns the post into a blank command prompt. Each reader types it out by mashing keys or tapping; a steady rhythm types faster. Once they finish, it stays typed out for them on every device.",
     "summary": "Turns a post into a command prompt. Each reader mashes keys to type it out.",
     "tagline": "Make them type it out."
+  },
+  {
+    "key": "cut-to-pieces",
+    "name": "Cut to Pieces",
+    "rows": {
+      "rarity": "Rare",
+      "alignment": "Salty",
+      "type": "Move",
+      "landsOn": "Any post",
+      "lasts": "Until each reader puts it back together",
+      "max": "1 per post",
+      "faceDown": "Can set",
+      "extra": "24 pieces +2.00, 48 pieces +6.00"
+    },
+    "faceDownNote": "Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post at no extra cost, using up the card. A set one is always cut into 12 pieces. If nobody quotes it within 7 days, it comes back to your hand.",
+    "effect": "Cuts the post, side panel and all, into a jigsaw. Each reader puts it back together, and then it stays whole for them on every device. Until then they can't read it, react to it, quote it or edit it, even if they wrote it. A long post is cut from its top part only. The pieces can also be placed with the keyboard or with buttons, by their shapes and words.",
+    "summary": "Cuts a post into 12, 24 or 48 pieces. Each reader has to put it back together to read it.",
+    "tagline": "Some assembly required."
   },
   {
     "key": "feelin-fab",

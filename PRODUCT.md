@@ -14,8 +14,8 @@ web
 A cast of people who have known each other for over twenty years, across MFGG and then Minus World: adults (18+)
 sharing a social context in which the game's "harassment" reads as play. Each person (a **player**) signs in to one
 **account** and plays up to six masked **characters**, each with a hidden class. They read the board in bed on a phone
-and at a desk on a computer, and switch between the two daily. Registration is invite-only for the playtest and opens
-once real moderation tools exist.
+and at a desk on a computer, and switch between the two daily. Registration is invite-only for the playtest and open
+to anyone from launch.
 
 ## Product Purpose
 

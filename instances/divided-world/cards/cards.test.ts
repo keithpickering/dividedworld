@@ -41,6 +41,7 @@ test('the instance sells its cards at their prices', () => {
     ['cheap-shot', 'salty', 150],
     ['class-clown', 'pepperoni', 150],
     ['console-slog', 'salty', 300],
+    ['cut-to-pieces', 'salty', 300],
     ['feelin-fab', 'sweet', 20],
     ['feelin-glam', 'sweet', 300],
     ['force-field', 'sweet', 150],
@@ -447,8 +448,9 @@ test('the Booster\'s hit pull gives uncommon 74, rare 24 and legendary 2, shared
   // So Very Happy (rare, the so-very-happy plan's Task 7) joined them, so nine share the 24.
   // Buzzkill (rare, the buzzkill plan's Task 7) joined them, so ten share the 24. Time Machine (rare, the Time Machine plan's Task 6) makes eleven.
   // Heads Will Roll (rare, the season two cards plan's Task 6) makes twelve. AdFlock (rare, its Task 11) makes thirteen. Console Slog (rare, the slog forms plan's Task 7) makes fourteen.
+  // Cut to Pieces (rare, the cut to pieces plan's Task 6) makes fifteen.
   const rares = cards.filter((c) => c.rarity === 'rare');
-  assert.deepEqual(rares.map((c) => c.key).sort(), ['adflock', 'buzzkill', 'console-slog', 'feelin-glam', 'graffiti', 'heads-will-roll', 'line-cutter', 'main-event', 'so-very-happy', 'sugar-coat', 'super-happy-heart', 'tattle-tale', 'time-machine', 'whodunnit']);
+  assert.deepEqual(rares.map((c) => c.key).sort(), ['adflock', 'buzzkill', 'console-slog', 'cut-to-pieces', 'feelin-glam', 'graffiti', 'heads-will-roll', 'line-cutter', 'main-event', 'so-very-happy', 'sugar-coat', 'super-happy-heart', 'tattle-tale', 'time-machine', 'whodunnit']);
   for (const c of rares) assert.ok(Math.abs(chance.get(c.key)! - 0.24 / rares.length) < 1e-9, `${c.name} at ${chance.get(c.key)}`);
   const legendaries = cards.filter((c) => c.rarity === 'legendary');
   assert.deepEqual(legendaries.map((c) => c.key).sort(), ['loser-leaves-town', 'off-day', 'ultra-happy-heart']);

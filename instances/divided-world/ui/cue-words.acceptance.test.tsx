@@ -20,6 +20,7 @@ const CUES: readonly (readonly [card: string, words: string, gesture: string])[]
   ['tune-it-out', 'Change the channel!', 'turn'],
   ['heads-will-roll', 'Catch an emoji!', 'catch'],
   ['graffiti', 'Tag the wall, or scrub it!', 'scrub'],
+  ['cut-to-pieces', 'Put it back together!', 'catch'],
 ];
 
 /** `instanceUi.cards` with one card's cue replaced, however it is wrong. */
@@ -33,7 +34,7 @@ describe('which cards carry a cue', () => {
     expect(cueOf(card)).toEqual({ words, gesture });
   });
 
-  test('no other card has a cue: the ten above are the only ones', () => {
+  test('no other card has a cue: the eleven above are the only ones', () => {
     const withCues = instanceUi.cards.filter((c) => cueOf(c) !== undefined).map((c) => c.key).sort();
     expect(withCues).toEqual(CUES.map(([key]) => key).sort());
   });

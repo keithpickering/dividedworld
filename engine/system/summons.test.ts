@@ -7,7 +7,7 @@ const MIN = 60_000;
 const NOW = Date.parse('2026-12-29T12:00:00.000Z');
 const iso = (ms: number): string => new Date(ms).toISOString();
 const pace = { least: 2, most: 2 };
-const session = (startsAt: string): AwakeSession => ({ staff: 'a', session: 1, spent: 0, spentByThread: {}, startsAt, endsAt: iso(NOW + 30 * MIN) });
+const session = (startsAt: string): AwakeSession => ({ staff: 'a', session: 1, spent: 0, spentByThread: {}, startsAt, endsAt: iso(NOW + 30 * MIN), overtimeLeft: 30 });
 const thread = (ats: readonly string[], failedAt?: string): OpenThread => ({ staff: 'a', thread: 't', heat: 0, replies: ats.map((at, i) => ({ act: `r${i}`, author: 'x', at })), ...(failedAt === undefined ? {} : { failedAt }) });
 
 test('a time that is not one neither throws nor strands a thread', () => {

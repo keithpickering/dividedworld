@@ -11,6 +11,9 @@
  *   4. The replies waiting on those personas (`pool_waiting`), of which `dueThreads` keeps the threads due at the run's time (each persona's own pace, else `DEFAULT_PACE`; a failed call waits five minutes), and `planTurns`
  *      those the visit's and the thread's limits allow.
  *   5. `pacer`: one turn after another while anything is left, each charged the size of the prompt it sent (a chat call's system and message, an old voice's frame; each ask a scrub repeats counts again); a turn may overdraw, after which no more starts.
+ *      A turn whose visit (its overtime included, as `sessions_awake` ends it) has ended, or has less than a call's room left, is skipped: nothing is asked, recorded or charged, and its replies wait.
+ *
+ * **The last word.** A chat-voice persona is told when a turn is its last, of the visit or in the thread (`lastWord`, engine/system/last-word.ts), counting the turns this run has already taken in the visit. The old voice is told nothing.
  *
  * **A turn** reads its thread whole through `pool_read` and the reader (`readThread`, under `pool.readMost`; it answers the waiting replies the reader took, newest first, and the rest stay waiting), its record, talking points, memory and notes,
  * makes one light-tier call under the duty `conversation` (a chat call, or a raw completion for the old voice), repairs it as a pick's is (no card, no title), writes it whole with `write_staff_turn` and leaves its note.
@@ -59,6 +62,7 @@ import { scrubbedComplete } from '../../../engine/system/scrub.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import { READ_WINDOW } from '../../../engine/system/read.ts';
 import { DEFAULT_PACE, dueThreads } from '../../../engine/system/summons.ts';
+import { lastWord, type LastWord } from '../../../engine/system/last-word.ts';
 import { pacer, planTurns, type AwakeSession, type OpenThread, type PlannedTurn } from '../../../engine/system/turns.ts';
 import type { PostingOffice } from '../../../engine/system/pool.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
@@ -256,6 +260,9 @@ export async function runSummons(db: Db, models: Models, instance: Instance, slo
   return publishing(send, 'summons', (publish) => takeTurns(db, models, instance, slot, clock, begun, publish));
 }
 
+/** Why a turn is not asked where its visit has no room left for a call. */
+const VISIT_ENDS = 'the visit ends before a call could finish';
+
 /**
  * The run's turns, one after another. A turn's size is learned only when its prompt is built, so a turn starts while anything of the last 24 hours' characters is left (`pacer`) and is charged its prompt's size:
  * it may overdraw, and no turn starts after that.
@@ -291,8 +298,13 @@ async function takeTurns(db: Db, models: Models, instance: Instance, slot: strin
     if (!persona) { records.push({ ...base, status: 'skipped', why: 'the persona is not in the roster' }); continue; }
     if (!isPosting(office)) { records.push({ ...base, status: 'skipped', why: 'the persona holds no posting office' }); continue; }
     if (!room()) { records.push({ ...base, status: 'skipped', why: OUT_OF_TIME }); continue; }
-    const endsAt = Date.parse(awake.find((a) => a.session === planned.session)!.endsAt);
-    const turn = await oneTurn({ db, models, tuned, context, slotAt, clock, room, publish, persona, office: office as PostingOffice, planned, endsAt, readings });
+    const session = awake.find((a) => a.session === planned.session)!;
+    const endsAt = Date.parse(session.endsAt);
+    // The run takes its turns one after another, so a visit may end before the next: nothing could be written after it, and a call made then would be paid for nothing.
+    if (!roomForACallIn(endsAt, clock, 0)) { records.push({ ...base, status: 'skipped', why: VISIT_ENDS }); continue; }
+    const taken = records.filter((t) => t.status === 'taken' && t.session === planned.session).length;
+    const last = lastWord(planned, session, taken, rules, persona.pace ?? DEFAULT_PACE, clock());
+    const turn = await oneTurn({ db, models, tuned, context, slotAt, clock, room, publish, persona, office: office as PostingOffice, planned, endsAt, last, readings });
     records.push(turn);
     pace.charge(turn.chars ?? 0);
   }
@@ -305,6 +317,8 @@ interface TurnRun extends TurnsRun {
   readonly planned: PlannedTurn;
   /** When the visit the turn is written in ends (epoch milliseconds, `sessions_awake`'s `endsAt`). */
   readonly endsAt: number;
+  /** Whether the turn is the persona's last, of its visit or in this thread (`lastWord`); null for every other. */
+  readonly last: LastWord | null;
   /** What a persona's ruling reads of itself, kept for the run (see `readRuling`). */
   readonly readings: Map<string, PersonaReading>;
 }
@@ -382,7 +396,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
           premise: ruling ? STAFF_TURN_PREMISE : TURN_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, realWorld: tuned.system.realWorld, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title: pooled.title, read,
           trigger: 'answered', record: extra.record, points: extra.points, now,
           // A turn offers no card: the ceiling counts characters and nothing else.
-          offeredCards: [], startThread: false, limits, names: namesOf(faces, instanceSet), ...(persona.length ? { length: persona.length } : {}), ...(ruling ? { ruling: ruling.words } : {}),
+          offeredCards: [], startThread: false, limits, names: namesOf(faces, instanceSet), ...(persona.length ? { length: persona.length } : {}), ...(ruling ? { ruling: ruling.words } : {}), ...(r.last ? { last: r.last } : {}),
         });
         const out = await sender.models.chat({
           duty: 'conversation', tier: DUTY_SPECS.conversation.tier, staff: planned.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],

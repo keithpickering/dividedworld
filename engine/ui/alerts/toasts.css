@@ -1,7 +1,7 @@
 /*
  * The toasts (Toasts.tsx), as boards 01-board-toasts.html and 05-phone.html draw them: a column above the HUD's seam at the right on the Main board's
  * layout (470px), across the foot of the window with a 16px gutter on the Phone board's. "+N more" on top, in the ready color; then each toast, a
- * solid Pane (it stands over the board, not the air) framed in its kind's ink (the rows' inks, alerts.css): an icon, the line in the heavy body over its detail and its one link, and at the
+ * solid Pane (it stands over the board, not the air) framed in its kind's ink (the rows' inks, alerts.css; a notice's is what became of its press): an icon, the line in the heavy body over its detail and its one link, and at the
  * right the time over a dismiss button of 44px. Sizes are the glass's type roles, never under the label (20px) on the Main board's layout.
  *
  * The column is outside the HUD (it is not drawn at the board's scale), and stands on the HUD's measured height (Hud.tsx sets --kb-hud-measured).
@@ -68,6 +68,9 @@
   color: var(--kb-glass-text);
 }
 
+/* A notice wears what became of the player's press in place of a kind: `worked` keeps the neon above, `didNot` is the salty, `unknown` the
+   ready (the pale is too near the neon to read as neither). */
+.kb-toast[data-kb-kind='didNot'],
 .kb-toast[data-kb-kind='cardOnYours'],
 .kb-toast[data-kb-kind='trapStruck'],
 .kb-toast[data-kb-kind='trapSprang'],
@@ -75,6 +78,7 @@
   --kb-toast-ink: var(--kb-glass-salty);
 }
 
+.kb-toast[data-kb-kind='unknown'],
 .kb-toast[data-kb-kind='settlement'],
 .kb-toast[data-kb-kind='gift'],
 .kb-toast[data-kb-kind='tradeTaken'],
@@ -94,6 +98,13 @@
   width: 40px;
   height: 40px;
   color: var(--kb-toast-ink);
+}
+
+/* Where the device picks the colors, a notice's icon is what says how the press went, so it takes the text's color and reads on any ground. */
+@media (forced-colors: active) {
+  .kb-toast:is([data-kb-kind='worked'], [data-kb-kind='didNot'], [data-kb-kind='unknown']) .kb-toast-ico {
+    color: CanvasText;
+  }
 }
 
 .kb-toast-said {
