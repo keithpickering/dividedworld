@@ -73,8 +73,9 @@
 @keyframes dw-cut-pop { 40% { stroke: #fff; stroke-opacity: 1; stroke-width: 4; } }
 
 /* What takes the press is a plain box cut to the outline: a path inside an SVG is one a browser may scroll from, whatever its `touch-action`. */
-.dw-cut-hit { position: absolute; inset: 0; pointer-events: auto; cursor: grab; touch-action: none; }
-[data-in='true'] > .dw-cut-hit { pointer-events: none; touch-action: auto; }
+.dw-cut-hit { position: absolute; inset: 0; pointer-events: auto; cursor: grab; }
+.dw-cut[data-phase='heap'] .dw-cut-hit { touch-action: none; }
+[data-in='true'] > .dw-cut-hit { pointer-events: none; }
 [data-held] > .dw-cut-hit { cursor: grabbing; }
 
 /* The spot a piece carried by words is over: two colors, so it shows on a light picture and a dark one. */

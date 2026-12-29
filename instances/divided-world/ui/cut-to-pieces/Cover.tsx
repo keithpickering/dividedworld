@@ -118,11 +118,11 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   };
   const solve = () => { finish(); play1('finish'); setEnding(true); };
 
-  /* Every piece already in place in what was kept: the release did not get through last time. */
+  /* Every piece already in place in what was kept: the release did not get through last time. Under another card's cover neither the release nor the opening is heard, so both wait until that one is gone. */
   useEffect(() => {
-    if (had && solved(had)) { finish(); open(); }
-  }, []);
-  useLayoutEffect(() => { if (through) open(); }, [through]);
+    if (had && solved(had) && !covered) { finish(); open(); }
+  }, [covered]);
+  useLayoutEffect(() => { if (through && !covered) open(); }, [through, covered]);
   useEffect(() => {
     if (!ending) return;
     const t = setTimeout(open, reduced ? FADE_MS : END_MS);
@@ -143,7 +143,8 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   const dragging = useRef(false);
   /* Under another card's cover none is made; one already made is kept, so the pieces are not blank as that cover goes. */
   const pictured = useRef(false);
-  const picture = usePicture({ row, board, how, near: near && (!covered || pictured.current), gen, busy: dragging });
+  const drawing = near && (!covered || pictured.current);
+  const picture = usePicture({ row, board, how, near: drawing, gen, busy: dragging });
   pictured.current = picture.made || (pictured.current && near);
   const stage = useCut({
     board, cuts, covered, ready: how !== null && picture.made, made: picture.made || !near, /* scrolled far in the glimpse, it goes on without the copies */
@@ -190,7 +191,7 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
     if (r.did === 'solved') solve();
     else if (r.did === 'clicked') play1('click');
     else if (r.did === 'dropped') play1('drop');
-    else if (r.did === 'lifted') moved(play.id);
+    else if (r.did === 'lifted' && !forgets) moved(play.id);
     if (r.kept !== is.kept) commit(r.kept);
     walkTo(r.walk);
     say(r.said);
@@ -220,7 +221,7 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   useEffect(() => () => setCount(play.id, null), [play.id]);
 
   /* Busy (CoverProps.settling) while the copies go in and while it is cut; a cover that waits to be seen is not. */
-  const busy = how !== null && !ending && ((near && !picture.made) || (stage !== 'whole' && stage !== 'heap'));
+  const busy = how !== null && !ending && ((drawing && !picture.made) || (stage !== 'whole' && stage !== 'heap'));
   useLayoutEffect(() => { settling(busy); }, [busy, settling]);
   useLayoutEffect(() => () => settling(false), [settling]);
 

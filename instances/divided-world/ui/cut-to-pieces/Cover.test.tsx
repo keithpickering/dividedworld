@@ -1,7 +1,8 @@
 /** The builder's tests of the cover (docs/plans/2026-12-28-cut-to-pieces-plan.md, Task 4): the cut's start conditions one by one, and every way a reader leaves in the middle. */
-import { act, cleanup, fireEvent, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { heapOf } from './puzzle.ts';
+import { useMoved } from './status.ts';
 import { mount, pointers, report, tick, watched } from './mount.test.helpers.tsx';
 
 const sound = vi.hoisted(() => ({ play: vi.fn(() => Promise.resolve(null)) }));
@@ -214,6 +215,57 @@ describe('a reader who leaves in the middle', () => {
     one.unmount();
     expect(mount({ id: 'cut-refused' }).piece(0).style.transform).toBe(style);
   });
+});
+
+describe('under another card\'s cover', () => {
+  const SOLVED = JSON.stringify({ cols: 4, rows: 3, seed: 11, at: Array.from({ length: 12 }, () => null) });
+
+  test('a puzzle kept solved waits, and releases and opens when that cover is gone', () => {
+    localStorage.setItem('kb-reader:cut-under-kept', SOLVED);
+    const m = mount({ id: 'cut-under-kept', covered: true });
+    tick(3000);
+    expect(m.cover.open).not.toHaveBeenCalled();
+    expect(m.release).not.toHaveBeenCalled();
+    m.rerenderWith({ covered: false });
+    expect(m.release).toHaveBeenCalledTimes(1);
+    expect(m.cover.open).toHaveBeenCalledTimes(1);
+  });
+
+  test('a play released already waits, and opens when that cover is gone', () => {
+    const m = mount({ covered: true, released: true });
+    tick(3000);
+    expect(m.cover.open).not.toHaveBeenCalled();
+    m.rerenderWith({ covered: false, released: true });
+    expect(m.cover.open).toHaveBeenCalledTimes(1);
+    expect(m.release).not.toHaveBeenCalled();
+  });
+
+  test('it is not busy as it waits', () => {
+    const view = watched();
+    const m = mount({ covered: true });
+    view.seen(1);
+    tick(5000);
+    expect(m.settling.mock.calls.at(-1)).toEqual([false]);
+  });
+});
+
+/* The engine gives a cover a rewind brought back as a moment's (thread/cover.tsx, `hostOf`), over a live row. */
+test('a cover a rewind brought back shows none of the reader\'s live progress, keeps none, and does not end the live cue', () => {
+  const live = mount({ id: 'cut-rewound' });
+  live.tap('ArrowRight');
+  const kept = localStorage.getItem('kb-reader:cut-rewound');
+  live.unmount();
+  const followed = vi.fn();
+  function Live() { useMoved('cut-rewound', followed); return null; }
+  render(<Live />);
+  const m = mount({ id: 'cut-rewound', moment: true });
+  const lies = m.pieces().map((p) => p.style.transform);
+  m.tap('ArrowRight');
+  m.tap('Enter');
+  expect(m.said()).toMatch(/^Picked up\./);
+  expect(followed).not.toHaveBeenCalled();
+  expect(localStorage.getItem('kb-reader:cut-rewound')).toBe(kept);
+  expect(lies).toHaveLength(12);
 });
 
 describe('on the board', () => {

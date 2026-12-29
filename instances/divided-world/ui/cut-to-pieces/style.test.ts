@@ -12,6 +12,11 @@ test('a piece is placed by its `transform` alone: a `scale` of its own would sca
   for (const { on, does } of own) assert.doesNotMatch(does, /(^|[\s;])(scale|rotate|translate|transform)\s*:/, on.join());
 });
 
+test('a finger scrolls the page from a piece until there is a heap to press', () => {
+  const held = rules.filter(({ does }) => /touch-action:\s*none/.test(does)).flatMap(({ on }) => on);
+  assert.deepEqual(held, [".dw-cut[data-phase='heap'] .dw-cut-hit"]);
+});
+
 test('until the cut the live row is what shows, with no seam of a copy over it, and at the end it shows through again', () => {
   const hidden = (phase: string) => rules.some(({ on, does }) => on.some((s) => s.includes(`[data-phase='${phase}']`) && s.includes('.dw-cut-hole')) && /opacity:\s*0/.test(does));
   assert.deepEqual(['whole', 'glimpse', 'slice', 'burst', 'heap', 'ending'].filter(hidden), ['whole', 'glimpse', 'ending']);
