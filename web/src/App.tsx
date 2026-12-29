@@ -414,7 +414,7 @@ interface Arriving {
   readonly routes: readonly Route[];
   readonly stageIn: ((pref: AppearancePreference) => Promise<void>) | undefined;
   readonly setBoot: (boot: Boot | null) => void;
-  /** A landing has changed the address, or taken down the code the player agreed to: focus goes to the new page. */
+  /** A landing has changed the address, or taken a screen down where the page stood: focus goes to the new page if it went with the screen. */
   readonly setLanded: () => void;
 }
 
@@ -526,8 +526,10 @@ function Signed({ api, known, first, initial, routes, arrivalRoutes, stageIn }: 
    */
   useEffect(() => {
     if (landings === 0) return;
-    const main = document.querySelector<HTMLElement>('[data-kb-world]:not([inert]) main');
-    if (main && !main.contains(document.activeElement)) main.focus({ preventScroll: true });
+    /* Only where the screen that went took focus along: what stays (the frame, the menu bar) may be where the player is typing. A closing screen is inert, and lets go of focus only at the next frame. */
+    const active = document.activeElement;
+    if (active && active !== document.body && !active.closest('[inert]')) return;
+    document.querySelector<HTMLElement>('[data-kb-world]:not([inert]) main')?.focus({ preventScroll: true });
   }, [landings]);
   return (
     <PlayerProvider api={api} initial={initial} arrive={arrive}>

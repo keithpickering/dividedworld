@@ -511,6 +511,25 @@ describe('focus after a landing', () => {
     expect(at()).toBe('/settings');
     await onIt();
   });
+  test('an account back after a moment without one leaves focus in the frame\'s Address field, where the player is typing', async () => {
+    const { fake, demo } = await world();
+    fake.signInAs(demo.me);
+    const listeners: ((s: Session) => void)[] = [];
+    const real = fake.onSession.bind(fake);
+    vi.spyOn(fake, 'onSession').mockImplementation((l) => { listeners.push(l); return real(l); });
+    render(<App api={fake} />);
+    await landed();
+    const whole = await fake.session();
+    vi.spyOn(fake, 'boot').mockImplementationOnce(() => new Promise<never>(() => {}));
+    await act(async () => { for (const l of listeners) l({ ...whole, account: null }); });
+    const field = document.querySelector<HTMLInputElement>('#kb-tb-url')!;
+    act(() => { field.focus(); });
+    await act(async () => { for (const l of listeners) l(whole); });
+    await landed();
+    await settle(400);
+    expect(field.isConnected).toBe(true);
+    expect(document.activeElement).toBe(field);
+  });
   test('a landing at the same address, for a session that started elsewhere, moves none', async () => {
     const { fake, demo } = await world();
     window.history.pushState(null, '', '/');
