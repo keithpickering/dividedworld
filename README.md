@@ -351,6 +351,8 @@ a module is not found, stop there and file what it printed.
 
    - **It works** when the last good run is under a minute old, two connections besides the listener are many minutes old
      and idle under about 30 seconds, and the answers are 200s or 204s (the other jobs' requests are counted among them).
+     PostgREST replaces a connection after half an hour by default, so one may be young: read it again a few minutes
+     later.
    - **The key is refused** when there are 401s or 403s among the answers and no good run.
    - **What it gains** is in `reads`: `boot`'s mean since the release is how much its `total` grew between the two
      readings divided by how much its `calls` grew, against the mean before the release. `warm_reads`' own mean is what

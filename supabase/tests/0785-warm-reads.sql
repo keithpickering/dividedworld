@@ -1,5 +1,5 @@
 -- `warm_reads()` (0785_warm_reads.sql) where the acceptance file does not reach: what a read that throws leaves, the role and claims it gives back, a ping from a login
--- that is no superuser, an admin with no character, and a newest post in the Updates thread. What `keep_warm()` does is supabase/tests/e2e/0061-warm-reads.ts.
+-- that is no superuser, an admin with no character, a newest post in the Updates thread, and how long a ping may take. What `keep_warm()` does is supabase/tests/e2e/0061-warm-reads.ts.
 
 select tests.unbecome();
 
@@ -20,6 +20,8 @@ begin
   insert into admins (account) values (boss);
   c := tests.character(bob, 'Wr2 Bob', 'alpha', '2025-01-01Z');
   perform tests.post(c, tests.thread('Wr2 thread'), 'Hello.', now() - interval '1 minute');
+  -- An older thread, which the case of the Updates thread below must not pick.
+  perform tests.post(c, tests.thread('Wr2 older'), 'Hello before.', now() - interval '1 hour');
   perform pg_temp.stale_heartbeat();
   perform tests.become_service();
   perform public.warm_reads();
@@ -87,6 +89,26 @@ begin
   if current_setting('wr.asked', true) is distinct from (select id::text from threads where title = 'Wr2 thread') then
     raise exception 'the thread read is not the one with the newest post outside the updates thread: %', (select title from threads where id::text = current_setting('wr.asked', true));
   end if;
+end $$;
+
+-- ---- A ping has 25 seconds to answer: under the 30 between rounds, and long enough for a cold one ----
+do $$
+declare least integer; most integer;
+begin
+  delete from vault.decrypted_secrets where true;
+  insert into vault.decrypted_secrets (name, decrypted_secret) values ('kayfabb_functions_url', 'https://fn.test'), ('kayfabb_jobs_key', 'jobs-key');
+  delete from net.http_request_queue where true;
+  perform send_warm_pings(2);
+  select min(q.timeout_milliseconds), max(q.timeout_milliseconds) into least, most from net.http_request_queue q;
+  if least is distinct from 25000 or most is distinct from 25000 then raise exception 'a ping is given % to % ms, not 25000', least, most; end if;
+end $$;
+
+-- ---- Scheduling the job begins its row, so a job that never ran is measured from there ----
+do $$
+begin
+  delete from job_runs where job = 'kayfabb-warm-reads';
+  perform schedule_warm_reads();
+  if (select r.first_seen from job_runs r where r.job = 'kayfabb-warm-reads') is null then raise exception 'scheduling the job does not begin its row'; end if;
 end $$;
 
 -- ---- A read that throws half way: no run is recorded, and no account or player's role is left ----

@@ -205,16 +205,35 @@ describe('the jobs page', () => {
       expect(note).not.toHaveTextContent('request');
     });
 
+    test.each(['running', 'starting'])('a run still %s says the same as a finished one while it is under two minutes old, and points at pg_cron from there', async (status) => {
+      const NOT_FINISHED = "pg_cron's last run of it has not finished: check pg_cron in Supabase.";
+      const began = (ago: number) => stopped((fake) => fake.seed.jobRun('kayfabb-warm-reads', { status, message: null, at: fake.clock.now() - ago }));
+      const young = await began(2 * MINUTE - 1000);
+      expect(young.note).toHaveTextContent(NEVER_WELL);
+      expect(young.note).not.toHaveTextContent(NOT_FINISHED);
+      cleanup();
+      const stuck = await began(2 * MINUTE);
+      expect(stuck.note).toHaveTextContent(NOT_FINISHED);
+      expect(stuck.note).not.toHaveTextContent(NEVER_WELL);
+    });
+
+    test('a function job still running points at pg_cron however young the run is', async () => {
+      const fake = healthy();
+      stopConceal(fake, { status: 'running', message: null });
+      open(fake);
+      const note = (await rowOf('conceal')).nextElementSibling as HTMLElement;
+      expect(note).toHaveTextContent("pg_cron's last run of it has not finished: check pg_cron in Supabase.");
+    });
+
     test('no run on record points at pg_cron', async () => {
       const { note } = await stopped((fake) => fake.seed.jobRun('kayfabb-warm-reads', null));
       expect(note).toHaveTextContent('pg_cron has no recent run of it on record');
       expect(note).toHaveTextContent('pg_cron has not run it lately: check pg_cron is running in Supabase.');
     });
 
-    test('a failed run, an unfinished one, a switched off job, an unscheduled one and an unreadable schedule keep their own next steps', async () => {
+    test('a failed run, a switched off job, an unscheduled one and an unreadable schedule keep their own next steps', async () => {
       const cases: readonly [(fake: Fake) => void, string][] = [
         [(f) => f.seed.jobRun('kayfabb-warm-reads', { status: 'failed', message: 'boom', at: f.clock.now() - MINUTE }), 'pg_cron could not run it: the message above is why.'],
-        [(f) => f.seed.jobRun('kayfabb-warm-reads', { status: 'running', message: null, at: f.clock.now() - MINUTE }), "pg_cron's last run of it has not finished: check pg_cron in Supabase."],
         [(f) => f.seed.job('kayfabb-warm-reads', { active: false }), 'The job is in cron.job but switched off: switch it on in Supabase.'],
         [(f) => f.seed.job('kayfabb-warm-reads', { schedule: null }), 'The job is not in cron.job: run the migrations (README, the release steps).'],
         [(f) => f.seed.job('kayfabb-warm-reads', { schedule: '30 seconds' }), 'Change its schedule in Supabase to one with five fields'],

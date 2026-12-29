@@ -75,6 +75,13 @@ test('what a connection keeps after one ping is within its budget, and the budge
   assert.ok(WARM_BUDGET_MB - kept <= Math.max(WARM_BUDGET_MB / 10, 0.6), `a ping kept ${kept.toFixed(3)} MB, far under its budget of ${WARM_BUDGET_MB} MB; lower the budget`);
 });
 
+test('a ping leaves no account and no role on the connection once it has committed', () => {
+  fixture();
+  // Read after the commit, on the ping's own connection, which the Data API gives to the next visitor.
+  const after = sql(`${PING}\n    select 'after:' || current_setting('role') || ':' || coalesce(current_setting('request.jwt.claims', true), '');`);
+  assert.equal(after.split(/\r?\n/).at(-1), 'after:none:');
+});
+
 /** Sets `warmConnections` (null: no row), clears the queue and makes the job's heartbeat old. */
 function arrange(warm: number | null): void {
   sql(`delete from settings where key = 'warmConnections';
@@ -130,6 +137,24 @@ test('keep_warm canceled in the wait leaves the first round sent, and nothing el
     assert.match(s.err, /canceling statement due to user request/);
     assert.equal(queued(), 2);
     assert.equal(recorded(), false);
+  } finally {
+    s.close();
+  }
+});
+
+test('with no gap set, keep_warm waits 30 seconds between its rounds', async () => {
+  arrange(2);
+  // The length is read from the procedure, so that the suite does not wait it out; that it is waited is seen for two seconds.
+  assert.match(sql(`select prosrc from pg_proc where oid = 'public.keep_warm()'::regprocedure`), /current_setting\('kayfabb\.warm_gap_seconds', true\), ''\)::double precision, 30\)/);
+  const s = session();
+  try {
+    s.send('call public.keep_warm();');
+    await firstRound();
+    await new Promise((r) => setTimeout(r, 2_000));
+    assert.equal(sql(`select wait_event from pg_stat_activity where ${running}`), 'PgSleep');
+    assert.equal(queued(), 2);
+    sql(`select pg_cancel_backend(pid) from pg_stat_activity where ${running}`);
+    await s.done();
   } finally {
     s.close();
   }
