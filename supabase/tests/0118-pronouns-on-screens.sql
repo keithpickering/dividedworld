@@ -232,7 +232,7 @@ begin
   cend := tests.act(null::uuid, 'card_end', t, '{"why": "reversed", "by": "admin"}', cplay, base + interval '2 minutes');
   perform set_config('kayfabb.card_end_writer', 'off', true);
   insert into alerts (account, kind, act, character, at) values (me, 'cardEnded', cend, mine, base + interval '3 minutes');
-  -- Dot played a card on Cid's post: the log names the play's author, Dot.
+  -- Dot played a card on Cid's post: the log names the play's author, Dot, by name alone.
   mp := tests.post(mine, t, 'Cid posts.', base + interval '4 minutes');
   onmine := tests.act(dot, 'card', t, '{"card": "splat"}', mp, base + interval '5 minutes');
 
@@ -243,7 +243,8 @@ begin
   if not exists (select 1 from jsonb_array_elements(doc -> 'characters') x where x ->> 'id' = mine::text and x #>> '{pronouns,subject}' = 'she') then
     raise exception 'my_characters_page''s characters do not say the pronouns: %', doc -> 'characters';
   end if;
-  perform pg_temp.carries('log_page', log_page(null), 'she');
+  -- The log names Dot and draws no face, so it hands no profile.
+  if not exists (select 1 from jsonb_array_elements(log_page(null) -> 'people') x where x ->> 'id' = dot::text and not x ? 'profile') then raise exception 'log_page names Dot, without a profile: %', log_page(null) -> 'people'; end if;
   perform tests.unbecome();
 
   -- The Updates and queue pages hand the update's persona and the Bosses beside their names, as updates(), admin_queue() and boss_roster_names() do.

@@ -2435,72 +2435,57 @@ describe('the log', () => {
   const SHARES = [
     { settlement: 9, character: B, reason: 'heel.drewHeat', act: A, quadrant: 'excitedNegative', amount: 20 },
   ];
-  function logHarness(shares: unknown[] = SHARES, gives: unknown[] = []) {
-    return harness((r) => {
-      const name = r.url.pathname.replace(`${REST}/`, '');
-      if (name === 'my_gives') return rows(gives);
-      if (name === 'my_letters' || name === 'my_pound') return rows([]);
-      if (name === 'my_ledger') return rows(LEDGER);
-      if (name === 'my_ledger_shares') {
-        const offset = Number(r.url.searchParams.get('offset') ?? 0);
-        return rows(shares.slice(offset, offset + Number(r.url.searchParams.get('limit'))));
-      }
-      if (name === 'my_wallet_events') return rows([{ settlement: 9, kind: 'settlement', change: 15, overflow: 0, floored: 0, balance_after: 472, ref: null, at: '2026-10-30T08:17:02.123456+00:00' }]);
-      if (name === 'my_card_ledger') {
-        return rows([
+  /** Every source `log_page` answers, each with rows of its own. */
+  const SOURCES = {
+    ledger: LEDGER,
+    wallet: [{ settlement: 9, kind: 'settlement', change: 15, overflow: 0, floored: 0, balance_after: 472, ref: null, at: '2026-10-30T08:17:02.123456+00:00' }],
+    cards: [
           { card: 'whoops', kind: 'played', act: C, price: 25, at: '2026-10-29T21:52:00+00:00', springs: null },
           { card: 'dud', kind: 'played', act: SET, price: 0, at: '2026-10-29T18:00:00+00:00', springs: false },
           { card: 'whoops', kind: 'bought', act: null, price: 150, at: '2026-10-29T17:30:00+00:00', springs: null, pack: null, repriced: true },
           { card: 'dud', kind: 'pulled', act: null, price: 0, at: '2026-10-29T17:00:00+00:00', springs: null, pack: PACK, repriced: false },
-        ]);
-      }
-      if (name === 'my_packs') {
-        return r.url.searchParams.get('opened_at') === 'is.null'
-          ? rows([{ id: PACK, pack: 'starter', bought_at: '2026-10-29T16:00:00+00:00' }])
-          : rows([{ id: PACK, pack: 'booster', price: 450, repriced: true, contents: ['dud', 'whoops'], bought_at: '2026-10-29T17:00:00+00:00', opened_at: '2026-10-29T17:00:00+00:00', source: 'bought' }, { id: B, pack: 'starter', price: 0, repriced: false, contents: null, bought_at: '2026-10-29T16:00:00+00:00', opened_at: null, source: 'welcome' }]);
-      }
-      if (name === 'my_posts_played_on') return rows([{ play: C, post: A, at: '2026-10-29T21:16:00+00:00', reach: 'post', target_name: null, target_character: B }]);
-      if (name === 'my_effects_saved') return rows([{ play: C, post: A, saved_at: '2026-10-29T23:00:00+00:00' }]);
-      if (name === 'my_posts_written_on') {
-        return rows([{ play: C, post: A, version: A, failed: false, opening: true, over: false, at: '2026-10-29T22:30:00+00:00' }, { play: C, post: A, version: SET, failed: true, opening: false, over: false, at: '2026-10-29T22:20:00+00:00' }]);
-      }
-      /* A surface in the log (0317): the drawer's own draw and the wash that cut it, and the draws and washes on the player's own post. */
-      if (name === 'my_draws') {
-        return rows([{ act: SET, kind: 'cut', play: C, post: A, character: B, mine: A, at: '2026-10-29T22:40:00+00:00', cells: 300 }, { act: A, kind: 'draw', play: C, post: A, character: A, mine: A, at: '2026-10-29T22:10:00+00:00', cells: 600 }]);
-      }
-      if (name === 'my_walls_drawn_on') return rows([{ act: SPRING, kind: 'wash', play: C, post: A, character: B, mine: B, at: '2026-10-29T22:50:00+00:00', cells: 450 }]);
-      if (name === 'my_face_down') {
-        /* The setter's own back, asked for by the sets in the ledger (what a Trap Card waits for); the ended views are the other read. */
-        if (r.url.searchParams.get('select') === 'play,catches,phrase,passage,who,who_except') return rows([{ play: SET, catches: 'whoops', phrase: null }]);
-        return rows([{ play: SET, card: 'dud', post: A, spring: null, ended_at: '2026-10-29T20:00:00+00:00', ended_by: 'taken back' }]);
-      }
-      if (name === 'my_caught') return rows([{ play: C, card: 'whoops', post: A, trap: 'snare', spring: SPRING, price: 25, at: '2026-10-29T19:00:00+00:00' }]);
-      if (name === 'my_cards_ended') return rows([{ card_end: 'e1', play: C, card: 'whoops', at: '2026-10-29T22:00:00+00:00', side: 'onMine', reach: 'post', target_name: null, post_author_name: 'Pipewrench', caster_name: 'Spritey', character: B }]);
-      if (name === 'my_infractions') return rows([{ infraction: 'i1', character: B, at: '2026-10-29T20:30:00+00:00', band: 'minor', points: 2, rule_number: 2, rule: 'Rule 2: No double posting', mod_name: 'The Clerk', post: A, post_seq: 41, thread: T, expires_at: '2026-11-12T20:30:00+00:00', relief: 0, emptied_at: null, card_relief: 1, fall_play: C }]);
-      if (name === 'my_falls_taken') return rows([FALL_ROW]);
-      if (name === 'my_bans') return rows([{ ban: 'b1', character: B, at: '2026-10-29T20:31:00+00:00', days: 1, until: '2026-10-30T20:31:00+00:00', infraction: 'i1', rule: 'Rule 2: No double posting', thread: T, ruling: 'reduced', own_until: '2026-10-31T20:31:00+00:00', lifted_at: '2026-10-30T09:00:00+00:00', lifted_card: 'ultra-happy-heart' }]);
-      if (name === 'my_duels') return rows([{ settlement: 9, starts_at: '2026-10-29T08:17:00+00:00', ends_at: '2026-10-30T08:17:00+00:00', play: C, card: 'face-off', character: B, against: A, against_name: 'Birch', amount: 100, against_amount: 250, ban: null, ban_until: null, against_ban_until: null }]);
-      if (name === 'my_group_moves') return rows([{ move: 'g1', character: B, at: '2026-10-29T20:32:00+00:00', thread: T, seq: 7, group: 'trialMembers', board: A, board_name: 'General', expires_at: '2026-11-05T20:32:00+00:00', landed_until: '2026-11-04T20:32:00+00:00', check_at: null, demand: 'apologyAccepted', office: 'boss', ended_why: 'met', ended_by: 'demand', ended_at: '2026-10-30T10:00:00+00:00', ruling: 'reduced', ruled_at: '2026-10-29T22:00:00+00:00', ruled_until: '2026-11-05T20:32:00+00:00', ruled_office: 'boss' }]);
-      if (name === 'my_cosmetic_log') return rows([{ kind: 'lost', id: 'l1', at: '2026-10-29T19:30:00+00:00', character: B, outcome: null, item: null, text: null, copies: null, trophy: 'belt', name: 'The Belt', by: 'boss', by_name: 'Sighbot', season: null, place: null, line: null, to_name: 'Sock Puppet' }]);
-      if (name === 'my_reports') return rows([{ report: 'r1', character: B, at: '2026-10-29T17:00:00+00:00', post: A, post_seq: 41, thread: T, verdict: 'dismissed', verdict_at: '2026-10-29T17:00:03+00:00', mod_name: 'The Clerk', refund: null, verdict_act: 'v1', visit_opened: false },
-        ...(['veiled', 'visited', 'bored'] as const).map((refund, i) => ({ report: `r${i + 2}`, character: B, at: '2026-10-29T16:00:00+00:00', post: A, post_seq: 41, thread: T, verdict: 'visit', verdict_at: '2026-10-29T16:00:03+00:00', mod_name: 'The Clerk', refund, verdict_act: i === 0 ? 'v2' : null, visit_opened: [true, undefined, 'yes'][i] }))]);
-      if (name === 'my_appeals') return rows([{ appeal: 'a1', character: B, at: '2026-10-29T21:00:00+00:00', punishment: 'i1', punishment_kind: 'infraction', post_seq: 41, thread: T, verdict: 'reduced', ruled_at: '2026-10-29T21:00:04+00:00', points_delta: -1, hearer_name: 'The Clerk', refund: null, ruling_act: 'u1' },
-        { appeal: 'a2', character: B, at: '2026-10-29T20:50:00+00:00', punishment: 'g1', punishment_kind: 'move', post_seq: null, thread: T, verdict: null, ruled_at: null, points_delta: null, hearer_name: null, refund: null, ruling_act: null }]);
+        ],
+    packs: [{ id: PACK, pack: 'booster', price: 450, repriced: true, contents: ['dud', 'whoops'], bought_at: '2026-10-29T17:00:00+00:00', opened_at: '2026-10-29T17:00:00+00:00', source: 'bought' }, { id: B, pack: 'starter', price: 0, repriced: false, contents: null, bought_at: '2026-10-29T16:00:00+00:00', opened_at: null, source: 'welcome' }],
+    playsOnMine: [{ play: C, post: A, at: '2026-10-29T21:16:00+00:00', reach: 'post', target_name: null, target_character: B }],
+    saves: [{ play: C, post: A, saved_at: '2026-10-29T23:00:00+00:00' }],
+    writes: [{ play: C, post: A, version: A, failed: false, opening: true, over: false, at: '2026-10-29T22:30:00+00:00' }, { play: C, post: A, version: SET, failed: true, opening: false, over: false, at: '2026-10-29T22:20:00+00:00' }],
+    draws: [{ act: SET, kind: 'cut', play: C, post: A, character: B, mine: A, at: '2026-10-29T22:40:00+00:00', cells: 300 }, { act: A, kind: 'draw', play: C, post: A, character: A, mine: A, at: '2026-10-29T22:10:00+00:00', cells: 600 }],
+    wallsDrawn: [{ act: SPRING, kind: 'wash', play: C, post: A, character: B, mine: B, at: '2026-10-29T22:50:00+00:00', cells: 450 }],
+    setEnds: [{ play: SET, card: 'dud', post: A, spring: null, ended_at: '2026-10-29T20:00:00+00:00', ended_by: 'taken back' }],
+    caught: [{ play: C, card: 'whoops', post: A, trap: 'snare', spring: SPRING, price: 25, at: '2026-10-29T19:00:00+00:00' }],
+    ended: [{ card_end: 'e1', play: C, card: 'whoops', at: '2026-10-29T22:00:00+00:00', side: 'onMine', reach: 'post', target_name: null, post_author_name: 'Pipewrench', caster_name: 'Spritey', character: B }],
+    infractions: [{ infraction: 'i1', character: B, at: '2026-10-29T20:30:00+00:00', band: 'minor', points: 2, rule_number: 2, rule: 'Rule 2: No double posting', mod_name: 'The Clerk', post: A, post_seq: 41, thread: T, expires_at: '2026-11-12T20:30:00+00:00', relief: 0, emptied_at: null, card_relief: 1, fall_play: C }],
+    falls: [FALL_ROW],
+    bans: [{ ban: 'b1', character: B, at: '2026-10-29T20:31:00+00:00', days: 1, until: '2026-10-30T20:31:00+00:00', infraction: 'i1', rule: 'Rule 2: No double posting', thread: T, ruling: 'reduced', own_until: '2026-10-31T20:31:00+00:00', lifted_at: '2026-10-30T09:00:00+00:00', lifted_card: 'ultra-happy-heart' }],
+    duels: [{ settlement: 9, starts_at: '2026-10-29T08:17:00+00:00', ends_at: '2026-10-30T08:17:00+00:00', play: C, card: 'face-off', character: B, against: A, against_name: 'Birch', amount: 100, against_amount: 250, ban: null, ban_until: null, against_ban_until: null }],
+    groupMoves: [{ move: 'g1', character: B, at: '2026-10-29T20:32:00+00:00', thread: T, seq: 7, group: 'trialMembers', board: A, board_name: 'General', expires_at: '2026-11-05T20:32:00+00:00', landed_until: '2026-11-04T20:32:00+00:00', check_at: null, demand: 'apologyAccepted', office: 'boss', ended_why: 'met', ended_by: 'demand', ended_at: '2026-10-30T10:00:00+00:00', ruling: 'reduced', ruled_at: '2026-10-29T22:00:00+00:00', ruled_until: '2026-11-05T20:32:00+00:00', ruled_office: 'boss' }],
+    cosmetics: [{ kind: 'lost', id: 'l1', at: '2026-10-29T19:30:00+00:00', character: B, outcome: null, item: null, text: null, copies: null, trophy: 'belt', name: 'The Belt', by: 'boss', by_name: 'Sighbot', season: null, place: null, line: null, to_name: 'Sock Puppet' }],
+    reports: [{ report: 'r1', character: B, at: '2026-10-29T17:00:00+00:00', post: A, post_seq: 41, thread: T, verdict: 'dismissed', verdict_at: '2026-10-29T17:00:03+00:00', mod_name: 'The Clerk', refund: null, verdict_act: 'v1', visit_opened: false },
+        ...(['veiled', 'visited', 'bored'] as const).map((refund, i) => ({ report: `r${i + 2}`, character: B, at: '2026-10-29T16:00:00+00:00', post: A, post_seq: 41, thread: T, verdict: 'visit', verdict_at: '2026-10-29T16:00:03+00:00', mod_name: 'The Clerk', refund, verdict_act: i === 0 ? 'v2' : null, visit_opened: [true, undefined, 'yes'][i] }))],
+    appeals: [{ appeal: 'a1', character: B, at: '2026-10-29T21:00:00+00:00', punishment: 'i1', punishment_kind: 'infraction', post_seq: 41, thread: T, verdict: 'reduced', ruled_at: '2026-10-29T21:00:04+00:00', points_delta: -1, hearer_name: 'The Clerk', refund: null, ruling_act: 'u1' },
+        { appeal: 'a2', character: B, at: '2026-10-29T20:50:00+00:00', punishment: 'g1', punishment_kind: 'move', post_seq: null, thread: T, verdict: null, ruled_at: null, points_delta: null, hearer_name: null, refund: null, ruling_act: null }],
+    letters: [], pound: [],
+  };
+  /** A backend whose `log_page` answers these sources and shares, and whose `my_face_down` knows what the player's own back waits for; every other path is refused. */
+  function logHarness(sources: object = SOURCES, shares: unknown[] = SHARES, more: object = {}) {
+    return harness((r) => {
+      if (r.url.pathname === `${REST}/rpc/log_page`) return json({ sources, shares, acts: [], states: [], people: [], threads: [], boards: [], standings: [], turns: [], season: null, ...more });
+      if (r.url.pathname === `${REST}/my_face_down`) return rows([{ play: SET, catches: 'whoops', phrase: null }]);
       return undefined;
     });
   }
 
-  it('reads what the boxes on an older page hold from my_gives, once for the page, keyed by the page\'s boxes', async () => {
-    const h = logHarness(SHARES, [{ box: C, how: 'give', card: null, gear: 'hat' }]);
-    const log = await h.api.log();
-    expect(log.gives).toEqual([{ box: C, how: 'give', card: null, gear: 'hat' }]);
-    const asked = h.to('my_gives');
-    expect(asked).toHaveLength(1);
-    expect(asked[0]!.url.searchParams.get('box')).toContain(C);
-    expect(asked[0]!.url.searchParams.get('select')).toBe('box,how,card,gear');
+  it('is the log of `logPage`: one log_page call from the cursor, and no view read for its rows', async () => {
+    for (const before of [undefined, null, '2026-10-29T08:17:00.000400+00:00']) {
+      const h = logHarness({ ...SOURCES, cards: [] }, SHARES, { before: S1 });
+      const log = await h.api.log(before);
+      expect(log.before).toBe(S1);
+      expect(h.rest().map((r) => [r.url.pathname, r.body])).toEqual([[`${REST}/rpc/log_page`, { in_before: before ?? null, in_most: 200 }]]);
+      expect(log).toEqual((await h.api.logPage(before ?? null)).log);
+    }
   });
 
-  it('reads the player\'s own views, each newest first and a page long, and the shares of the settlements it read', async () => {
+  it('files every source of the page onto the log, each row with its fields and each share under its line', async () => {
     const h = logHarness();
     const log = await h.api.log();
     expect(log).toEqual({
@@ -2537,139 +2522,16 @@ describe('the log', () => {
       appeals: [{ appeal: 'a1', character: B, at: '2026-10-29T21:00:00+00:00', punishment: 'i1', punishmentKind: 'infraction', postSeq: 41, thread: T, verdict: 'reduced', ruledAt: '2026-10-29T21:00:04+00:00', pointsDelta: -1, hearer: 'The Clerk', refund: null, answer: 'u1' },
         { appeal: 'a2', character: B, at: '2026-10-29T20:50:00+00:00', punishment: 'g1', punishmentKind: 'move', postSeq: null, thread: T, verdict: null, ruledAt: null, pointsDelta: null, hearer: null, refund: null, answer: null }],
       cosmetics: [{ kind: 'lost', id: 'l1', act: null, at: '2026-10-29T19:30:00+00:00', character: B, outcome: null, item: null, text: null, copies: null, trophy: 'belt', name: 'The Belt', by: 'boss', byName: 'Sighbot', season: null, place: null, line: null, toName: 'Sock Puppet' }],
+      ballots: [], pollCloses: [], moved: [], trades: [],
       letters: [], pound: [],
       before: null,
     });
-    expect(h.to('my_reports')[0]?.url.searchParams.get('select')).toBe('report,character,at,post,post_seq,thread,verdict,verdict_at,mod_name,refund,verdict_act,visit_opened');
-    const [ledger] = h.to('my_ledger');
-    expect(ledger?.url.searchParams.get('order')).toBe('ends_at.desc,character.asc,reason.asc');
-    expect(ledger?.url.searchParams.get('select')).toBe('settlement,starts_at,ends_at,character,reason,amount,shares_kept,params,multiplier');
-    expect(ledger?.url.searchParams.get('limit')).toBe('200');
-    expect(ledger?.url.searchParams.get('ends_at')).toBeNull();
-    const [shares] = h.to('my_ledger_shares');
-    expect(shares?.url.searchParams.get('settlement')).toBe('in.(9)');
-    for (const [name, column] of [['my_wallet_events', 'at'], ['my_card_ledger', 'at'], ['my_packs', 'bought_at']] as const) {
-      const [req] = h.to(name);
-      expect(req?.url.searchParams.get('order')).toBe(`${column}.desc`);
-      expect(req?.url.searchParams.get('limit')).toBe('200');
-    }
-    const [duels] = h.to('my_duels');
-    expect([duels?.url.searchParams.get('order'), duels?.url.searchParams.get('limit'), duels?.url.searchParams.get('select')]).toEqual(['ends_at.desc,settlement.asc,character.asc,play.asc', '200', 'settlement,starts_at,ends_at,play,card,character,against,against_name,amount,against_amount,ban,ban_until,against_ban_until']);
-    const [bans] = h.to('my_bans');
-    expect(bans?.url.searchParams.get('select')).toBe('ban,character,at,days,until,infraction,rule,thread,ruling,own_until,lifted_at,lifted_card,play,card,against,against_name,own_amount,against_amount');
-    const [plays] = h.to('my_posts_played_on');
-    const [saves] = h.to('my_effects_saved');
-    expect(plays?.url.searchParams.get('order')).toBe('at.desc');
-    expect(saves?.url.searchParams.get('order')).toBe('saved_at.desc');
-    expect([saves?.url.searchParams.get('select'), saves?.url.searchParams.get('saved_at'), saves?.url.searchParams.get('limit')]).toEqual(['play,post,saved_at', null, '200']);
-    const [written] = h.to('my_posts_written_on');
-    expect([written?.url.searchParams.get('order'), written?.url.searchParams.get('limit')]).toEqual(['at.desc,play.asc,version.asc', '200']);
-    /* The surface's two views (0317): newest first by when each landed, then in a fixed order, a page long. */
-    for (const name of ['my_draws', 'my_walls_drawn_on']) {
-      const [req] = h.to(name);
-      expect([name, req?.url.searchParams.get('order'), req?.url.searchParams.get('limit'), req?.url.searchParams.get('select')]).toEqual([name, 'at.desc,act.asc,mine.asc', '200', 'act,kind,play,post,character,mine,at,cells']);
-    }
-    const [ends] = h.to('my_face_down');
-    expect([ends?.url.searchParams.get('order'), ends?.url.searchParams.get('ended_at'), ends?.url.searchParams.get('limit')]).toEqual(['ended_at.desc', 'not.is.null', '200']);
-    const [caught] = h.to('my_caught');
-    expect([caught?.url.searchParams.get('order'), caught?.url.searchParams.get('limit')]).toEqual(['at.desc', '200']);
-    const [ended] = h.to('my_cards_ended');
-    expect([ended?.url.searchParams.get('order'), ended?.url.searchParams.get('limit')]).toEqual(['at.desc', '200']);
-    /* The Mod Bots' four views (0111): each newest first and a page long, and every one the caller's own on the server. */
-    for (const name of ['my_infractions', 'my_bans', 'my_falls_taken', 'my_group_moves', 'my_reports', 'my_appeals', 'my_cosmetic_log']) {
-      const [req] = h.to(name);
-      expect([name, req?.url.searchParams.get('order'), req?.url.searchParams.get('limit')]).toEqual([name, 'at.desc', '200']);
-    }
-    expect(h.rest().every((r) => r.method === 'GET' && (r.headers.get('prefer') ?? '').indexOf('count') === -1)).toBe(true);
-  });
-
-  it('reads an older page at or before its cursor, in every view', async () => {
-    const h = logHarness();
-    const before = '2026-10-29T08:17:00.000400+00:00';
-    await h.api.log(before);
-    expect(h.to('my_ledger')[0]?.url.searchParams.get('ends_at')).toBe(`lte.${before}`);
-    expect(h.to('my_wallet_events')[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
-    expect(h.to('my_card_ledger')[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
-    expect(h.to('my_packs')[0]?.url.searchParams.get('bought_at')).toBe(`lte.${before}`);
-    const [plays] = h.to('my_posts_played_on');
-    const [saves] = h.to('my_effects_saved');
-    expect(plays?.url.searchParams.get('at')).toBe(`lte.${before}`);
-    expect(saves?.url.searchParams.getAll('saved_at')).toEqual([`lte.${before}`]);
-    expect(h.to('my_face_down')[0]?.url.searchParams.getAll('ended_at')).toEqual(['not.is.null', `lte.${before}`]);
-    expect(h.to('my_posts_written_on')[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
-    for (const name of ['my_draws', 'my_walls_drawn_on']) expect(h.to(name)[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
-    expect(h.to('my_caught')[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
-    expect(h.to('my_cards_ended')[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
-    expect(h.to('my_duels')[0]?.url.searchParams.get('ends_at')).toBe(`lte.${before}`);
-    for (const name of ['my_infractions', 'my_bans', 'my_falls_taken', 'my_group_moves', 'my_reports', 'my_appeals', 'my_cosmetic_log']) expect(h.to(name)[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
   });
 
   /* #89 F2: a settlement made before its shares were kept says so, and the log says it plainly rather than "no post". */
   it('maps a ledger row\'s shares_kept: false to a settlement whose shares were not kept', async () => {
-    const h = harness((r) => {
-      const name = r.url.pathname.replace(`${REST}/`, '');
-      if (name === 'my_ledger') return rows([{ ...LEDGER[0], shares_kept: false }]);
-      if (name === 'my_ledger_shares') return rows([]);
-      if (name.startsWith('my_')) return rows([]);
-      return undefined;
-    });
-    const log = await h.api.log();
+    const log = await logHarness({ ...SOURCES, ledger: [{ ...LEDGER[0], shares_kept: false }] }, []).api.log();
     expect(log.settlements.map((x) => x.sharesKept)).toEqual([false]);
-  });
-
-  /* #89 F4: a view that fills a page at the cursor's own instant is read again there, whole, and the cursor moves past it. */
-  it('reads a page that would not move again at its one instant, every row, and moves the cursor to the microsecond before', async () => {
-    const full = Array.from({ length: 200 }, (_, i) => ({ ...LEDGER[0], character: `${B.slice(0, -4)}${String(i).padStart(4, '0')}` }));
-    const h = harness((r) => {
-      const name = r.url.pathname.replace(`${REST}/`, '');
-      if (name === 'my_ledger') return rows(r.url.searchParams.get('ends_at') === `eq.${S1}` ? [...full, LEDGER[1]] : full);
-      if (name.startsWith('my_')) return rows([]);
-      return undefined;
-    });
-    const log = await h.api.log(S1);
-    expect(log.before).toBe('2026-10-30T08:16:59.999999+00:00');
-    expect(log.settlements.map((x) => [x.id, x.lines.length])).toEqual([[9, 201]]);
-    const [page, whole] = h.to('my_ledger');
-    expect(page?.url.searchParams.get('ends_at')).toBe(`lte.${S1}`);
-    expect(whole?.url.searchParams.get('ends_at')).toBe(`eq.${S1}`);
-    expect(whole?.url.searchParams.get('order')).toBe('settlement.asc,character.asc,reason.asc');
-    for (const name of ['my_wallet_events', 'my_card_ledger', 'my_posts_played_on']) {
-      expect(h.to(name).some((q) => [...q.url.searchParams.values()].includes(`eq.${S1}`))).toBe(true);
-    }
-    /* The saves at the one instant come in a fixed order, so one page of them follows the last with none twice or missed. */
-    expect(h.to('my_effects_saved').filter((q) => q.url.searchParams.get('saved_at') === `eq.${S1}`).map((q) => q.url.searchParams.get('order'))).toEqual(['play.asc']);
-  });
-
-  it('reads an instant whole however many rows it holds, a page of rows at a time, to an end past the last row', async () => {
-    const at = Array.from({ length: 1000 }, (_, i) => ({ settlement: null, kind: 'purchase', change: -100, overflow: 0, floored: 0, balance_after: i, ref: null, at: S1 }));
-    const h = harness((r) => {
-      const name = r.url.pathname.replace(`${REST}/`, '');
-      if (name === 'my_wallet_events') {
-        if (r.url.searchParams.get('at') !== `eq.${S1}`) return rows(at.slice(0, 200));
-        const offset = Number(r.url.searchParams.get('offset') ?? 0);
-        /* Past the last row, PostgREST answers 416, which a page of rows reads as empty. */
-        return offset >= at.length ? new Response('{}', { status: 416 }) : rows(at.slice(offset, offset + Number(r.url.searchParams.get('limit'))));
-      }
-      if (name.startsWith('my_')) return rows([]);
-      return undefined;
-    });
-    const log = await h.api.log(S1);
-    expect(log.wallet).toHaveLength(1000);
-    expect(log.before).toBe('2026-10-30T08:16:59.999999+00:00');
-    const whole = h.to('my_wallet_events').filter((q) => q.url.searchParams.get('at') === `eq.${S1}`);
-    expect(whole.map((q) => q.url.searchParams.get('offset') ?? '0')).toEqual(['0', '1000']);
-    expect(whole[0]?.url.searchParams.get('order')).toBe('settlement.asc,kind.asc,ref.asc,change.asc,overflow.asc,floored.asc,balance_after.asc');
-  });
-
-  it('reads the shares whole, a page of rows at a time, however many a settlement has', async () => {
-    /* 1,020 shares: a full page of a thousand, then the twenty past it, each on its line. */
-    const act = (prefix: string, i: number) => `${prefix.slice(0, -4)}${String(i).padStart(4, '0')}`;
-    const heat = Array.from({ length: 1019 }, (_, i) => ({ settlement: 9, character: B, reason: 'heel.drewHeat', act: act(A, i), quadrant: null, amount: 1 }));
-    const shrug = [{ settlement: 9, character: B, reason: 'heel.shrugged', act: act(C, 0), quadrant: null, amount: -5 }];
-    const h = logHarness([...heat, ...shrug]);
-    const log = await h.api.log();
-    expect(h.to('my_ledger_shares').map((r) => r.url.searchParams.get('offset') ?? '0')).toEqual(['0', '1000']);
-    expect(log.settlements[0]?.lines.map((l) => l.shares.length)).toEqual([1019, 1]);
   });
 });
 
@@ -2996,38 +2858,6 @@ describe('reads by many ids', () => {
     }
   });
 
-  it('reads the log\'s shares by settlement in chunks, and every settlement once', async () => {
-    const settlements = Array.from({ length: 450 }, (_, n) => n + 1);
-    const h = harness((r) => {
-      const name = r.url.pathname.replace(`${REST}/`, '');
-      if (name === 'my_ledger') return rows(settlements.map((s) => ({ settlement: s, starts_at: 'a', ends_at: `2026-10-01T00:00:00Z`, character: B, reason: 'heel.drewHeat', amount: 1, shares_kept: true })));
-      if (name === 'my_ledger_shares') return rows(askedIn(r).map((s) => ({ settlement: Number(s), character: B, reason: 'heel.drewHeat', act: A, quadrant: null, amount: 1 })));
-      return rows([]);
-    });
-    const log = await h.api.log();
-    const reqs = h.to('my_ledger_shares');
-    expect(reqs.length).toBe(5);
-    for (const r of reqs) expect(r.url.toString().length).toBeLessThan(8000);
-    expect(reqs.flatMap(askedIn).map(Number).sort((a, b) => a - b)).toEqual(settlements);
-    expect(log.settlements.every((s) => s.lines[0]?.shares.length === 1)).toBe(true);
-  });
-
-  it('reads the log\'s shares with their card, ordered by it between reason and act, and files each card\'s shares under its own line', async () => {
-    const ledger = (card: string | null, amount: number) => ({ settlement: 9, starts_at: 'a', ends_at: '2026-10-01T00:00:00Z', character: B, reason: 'card.ride', amount, shares_kept: true, params: card === null ? null : { card } });
-    const share = (card: string | null, amount: number) => ({ settlement: 9, character: B, reason: 'card.ride', card, act: A, quadrant: 'excitedPositive', amount });
-    const h = harness((r) => {
-      const name = r.url.pathname.replace(`${REST}/`, '');
-      if (name === 'my_ledger') return rows([ledger('x', 3), ledger('y', 7)]);
-      if (name === 'my_ledger_shares') return rows([share('x', 3), share('y', 7)]);
-      return rows([]);
-    });
-    const log = await h.api.log();
-    const [req] = h.to('my_ledger_shares');
-    expect(req?.url.searchParams.get('select')).toBe('settlement,character,reason,card,act,quadrant,amount');
-    expect(req?.url.searchParams.get('order')).toBe('settlement.desc,character.asc,reason.asc,card.asc,act.asc,quadrant.asc');
-    expect(log.settlements[0]!.lines.map((l) => [l.params?.['card'], l.shares.map((s) => s.amount)])).toEqual([['x', [3]], ['y', [7]]]);
-  });
-
   /** A table of rows the harness answers as one PostgREST query would: filtered by the request's `in.(…)`, ordered by `order`, cut at `limit`. */
   const asOneQuery = (table: readonly Row[], column: string, order: (a: Row, b: Row) => number) => (r: Rec) => {
     const asked = new Set(askedIn(r));
@@ -3078,28 +2908,6 @@ describe('reads by many ids', () => {
     expect(h.to('reaction_tallies').flatMap(askedIn).length).toBe(450);
     const asked = [ids[7] as string, ids[3] as string, ids[7] as string];
     expect((await h.api.characters(asked)).map((c) => c.id)).toEqual(asked);
-  });
-
-  it('reads 150 settlements\' shares, one holding more than a page of rows, whole and in the log\'s order', async () => {
-    const settlements = Array.from({ length: 150 }, (_, n) => n + 1);
-    const share = (s: number, k: number) => ({ settlement: s, character: B, reason: 'heel.drewHeat', act: id(k), quadrant: null, amount: 1 });
-    const table = settlements.flatMap((s) => (s === 120 ? Array.from({ length: 1003 }, (_, k) => share(s, k)) : [share(s, 0), share(s, 1)]));
-    const h = harness((r) => {
-      const name = r.url.pathname.replace(`${REST}/`, '');
-      if (name === 'my_ledger') return rows(settlements.map((s) => ({ settlement: s, starts_at: 'a', ends_at: `2026-10-01T00:00:00Z`, character: B, reason: 'heel.drewHeat', amount: 1, shares_kept: true })));
-      if (name === 'my_ledger_shares') {
-        const asked = new Set(askedIn(r).map(Number));
-        const offset = Number(r.url.searchParams.get('offset') ?? 0);
-        const mine = table.filter((x) => asked.has(x.settlement)).sort((a, b) => b.settlement - a.settlement || a.act.localeCompare(b.act));
-        return rows(mine.slice(offset, offset + Number(r.url.searchParams.get('limit'))));
-      }
-      return rows([]);
-    });
-    const log = await h.api.log();
-    const counts = Object.fromEntries(log.settlements.map((s) => [s.id, s.lines[0]?.shares.length]));
-    expect(counts[120]).toBe(1003);
-    expect(Object.values(counts).reduce((a, b) => (a ?? 0) + (b ?? 0), 0)).toBe(1003 + 149 * 2);
-    expect(log.settlements[0]?.lines[0]?.shares.map((x) => x.act)).toEqual([id(0), id(1)]);
   });
 
   it.each([
@@ -5021,34 +4829,6 @@ describe('the Pound', () => {
     const older = await doc({});
     expect(older.log).not.toHaveProperty('letters');
     expect(older.log).not.toHaveProperty('pound');
-  });
-
-  it('reads an older page\'s letters and pound from the player\'s views, at or before the cursor, never a letter\'s words', async () => {
-    const h = harness((r) => (r.url.pathname === `${REST}/my_letters` ? rows([LETTER]) : r.url.pathname === `${REST}/my_pound` ? rows([POUND]) : empty(r)));
-    const log = await h.api.log(AT);
-    expect(log.letters).toEqual([LETTER_ROW]);
-    expect(log.pound).toEqual([POUND_ROW]);
-    const q = (name: string) => h.to(name)[0]!.url.searchParams;
-    expect([q('my_letters').get('select'), q('my_letters').get('at'), q('my_letters').get('order'), q('my_letters').get('limit')]).toEqual(['letter,character,name,class,price,at,closes_at,ruled_at,outcome,refunded', `lte.${AT}`, 'at.desc,letter.asc', '200']);
-    expect([q('my_pound').get('select'), q('my_pound').get('at'), q('my_pound').get('order'), q('my_pound').get('limit')]).toEqual(['act,kind,character,name,at,why', `lte.${AT}`, 'at.desc,act.asc,kind.asc,character.asc', '200']);
-  });
-
-  it('asks for letters and pound rows beside the other views, not after them', async () => {
-    const h = harness((r) => (r.url.pathname === `${REST}/my_ledger` ? (new Promise(() => {}) as never) : empty(r)));
-    void h.api.log(AT);
-    await vi.waitFor(() => expect([h.to('my_letters').length, h.to('my_pound').length]).toEqual([1, 1]));
-  });
-
-  it('reads a full instant of letters and pound rows whole', async () => {
-    const h = harness((r) => {
-      if (r.url.pathname === `${REST}/my_letters`) return rows(Array.from({ length: 200 }, () => LETTER));
-      if (r.url.pathname === `${REST}/my_pound`) return rows([POUND]);
-      return empty(r);
-    });
-    await h.api.log(AT);
-    const [, whole] = h.to('my_letters');
-    expect([whole?.url.searchParams.get('at'), whole?.url.searchParams.get('order')]).toEqual([`eq.${AT}`, 'letter.asc']);
-    expect(h.to('my_pound')[1]?.url.searchParams.get('order')).toBe('act.asc,kind.asc,character.asc');
   });
 
   describe('a ban and a bar, for whoever holds the character now', () => {

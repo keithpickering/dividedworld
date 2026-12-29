@@ -57,7 +57,7 @@ import { concealQuotes } from '../../bbcode/conceal.ts';
 import { pageOf } from '../thread/pages.ts';
 import { PROFILE_ROWS, RECORD_PAGE, type RecordKind } from '../profile/record.ts';
 import { actsFollowed, actsNamed } from '../log/lines.ts';
-import { micros, newestLines, readLogPageNow, type LedgerRow, type LogRange, type LogRead, type ShareRow } from './log-page.ts';
+import { micros, newestLines, type LedgerRow, type LogRead, type ShareRow } from './log-page.ts';
 import type {
   SurfaceLogRow,
   AdminReport, AdminReview, ConductLogRow, DecideOutcome, FailedMail, PastDecision, ReportOutcome, ReportsPage,
@@ -630,7 +630,7 @@ type StoredResultRow = Omit<SeasonResultRow, 'face'>;
 const refuse = (error: string, field?: string): Refusal => (field === undefined ? { ok: false, error } : { ok: false, error, field });
 const ok = <T,>(value: T): Answer<T> => ({ ok: true, value });
 const iso = (ms: number) => new Date(ms).toISOString();
-/** A `my_cosmetic_log` row with nothing said: each kind fills what it uses. */
+/** A `cosmetic_log_rows` row with nothing said: each kind fills what it uses. */
 const NO_COSMETIC = { act: null, character: null, outcome: null, item: null, text: null, copies: null, trophy: null, name: null, by: null, byName: null, season: null, place: null, line: null, toName: null } as const;
 /** The kinds of Act that take no place in a thread (`acts_take_seq`, supabase/migrations/0109): an edit, a card's marks and the Mod Bots' meta acts. */
 const UNPLACED: ReadonlySet<ActKind> = new Set<ActKind>(['edit', 'card', 'set', 'take_back', 'spring', 'card_end', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'infraction', 'ban', 'appeal', 'appeal_ruling', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close', 'open_gift']);
@@ -707,7 +707,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const characters = new Map<Id, CharRec>();
   /** trophy_awards and trophy_reversals (0206): an award stands until `reversed`. */
   const awards: { id: Id; trophy: string; character: Id; at: number; by: 'season' | 'boss' | 'demand' | 'admin'; line: string | null; season: number | null; move: Id | null; reversed: boolean; reversedAt?: number }[] = [];
-  /** What `my_cosmetic_log` reads beside the awards: the finds of Random Events and the gear an admin gave, each of one account, newest last. */
+  /** What `cosmetic_log_rows` reads beside the awards: the finds of Random Events and the gear an admin gave, each of one account, newest last. */
   const cosmeticEvents: { account: Id; ms: number; row: LogCosmetic }[] = [];
   /** The kinds an admin made (`make_trophy`), beside the instance's own. */
   const madeKinds: { key: string; name: string; line: string | null; belt: boolean; art: string | null; size: { width: number; height: number } | null }[] = [];
@@ -5096,10 +5096,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return found ?? (typeof inf.payload.rule_number === 'number' ? `Rule ${inf.payload.rule_number}` : 'the board\'s premise');
   }
   /**
-   * `my_cosmetic_log` (0213): the finds and gear grants of the account, and the awards, takings back and passed belts of its own characters, newest first. A belt passes from
+   * `cosmetic_log_rows` (0213): the finds and gear grants of the account, and the awards, takings back and passed belts of its own characters, newest first. A belt passes from
    * the holder to the next award of its kind to another character, a line that stays when that award is taken back, and a belt taken back from the taker is a `beltBack` line for the holder before.
    */
-  function cosmeticLogOf(account: Id | undefined, fits: (ms: number) => boolean, cap: <T>(rows: T[]) => T[]): LogCosmetic[] {
+  function cosmeticLogOf(account: Id | undefined, fits: (ms: number) => boolean): LogCosmetic[] {
     if (account === undefined) return [];
     const bossName = () => [...characters.values()].find((c) => c.staff?.office === 'boss' && c.debutedAt !== null && c.retiredAt === null)?.name ?? null;
     const place = (trophy: string): number | null => { const i = instance.trophies.seasonPlaces.indexOf(trophy); return i < 0 ? null : i + 1; };
@@ -5124,7 +5124,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       }
     }
     /* An award's line is the player's who held the character at its moment. */
-    return cap(rows.filter((r, i) => i < own || heldThen(account, r.row.character, { at: r.ms })).sort((x, y) => y.ms - x.ms).map((r) => r.row));
+    return rows.filter((r, i) => i < own || heldThen(account, r.row.character, { at: r.ms })).sort((x, y) => y.ms - x.ms).map((r) => r.row);
   }
   /**
    * The log's Mod Bots sources as the views read them (my_infractions, my_bans, my_reports, my_appeals, 0111): the rows of the account's own characters, each as the view says
@@ -5385,16 +5385,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return ok({ account: false, why: `${opened.why}; ${opened.way}` });
   }
 
-  /** The log's rows as a backend reads them, for the caller: each source newest first at or before the cursor, at most `limit` rows, or all at one instant. */
-  function logRead(range: LogRange): LogRead {
+  /** Every row of the caller's log at or before the cursor, each source newest first. */
+  function logRead(before: string | null): LogRead {
     const account = me()?.id;
-    const until = 'at' in range || range.before === null ? Infinity : micros(range.before);
-    const at = 'at' in range ? micros(range.at) : null;
-    const fits = (ms: number) => account !== undefined && (at === null ? ms * 1000 <= until : ms * 1000 === at);
-    const cap = <T,>(rows: T[]) => ('at' in range ? rows : rows.slice(0, range.limit));
-    const newest = <T extends { readonly ms: number; readonly order: number }>(rows: T[]) => cap(rows.sort((a, b) => b.ms - a.ms || b.order - a.order));
-    const ledger: LedgerRow[] = cap([...settlements].sort((a, b) => b.endsAt - a.endsAt).filter((x) => fits(x.endsAt))
-      .flatMap((x) => x.lines.filter((l) => l.account === account).map((l) => ({ settlement: x.id, startsAt: iso(x.startsAt), endsAt: iso(x.endsAt), sharesKept: x.sharesKept, ...(x.multiplier === undefined ? {} : { multiplier: x.multiplier }), character: l.character, reason: l.reason, amount: l.amount, ...(l.params ? { params: l.params } : {}) }))));
+    const until = before === null ? Infinity : micros(before);
+    const fits = (ms: number) => account !== undefined && ms * 1000 <= until;
+    const newest = <T extends { readonly ms: number; readonly order: number }>(rows: T[]) => rows.sort((a, b) => b.ms - a.ms || b.order - a.order);
+    const ledger: LedgerRow[] = [...settlements].sort((a, b) => b.endsAt - a.endsAt).filter((x) => fits(x.endsAt))
+      .flatMap((x) => x.lines.filter((l) => l.account === account).map((l) => ({ settlement: x.id, startsAt: iso(x.startsAt), endsAt: iso(x.endsAt), sharesKept: x.sharesKept, ...(x.multiplier === undefined ? {} : { multiplier: x.multiplier }), character: l.character, reason: l.reason, amount: l.amount, ...(l.params ? { params: l.params } : {}) })));
     const read = new Set(ledger.map((l) => l.settlement));
     const shares: ShareRow[] = settlements.filter((x) => read.has(x.id))
       .flatMap((x) => x.lines.filter((l) => l.account === account).flatMap((l) => l.shares.map((sh) => ({ settlement: x.id, character: l.character, reason: l.reason, card: typeof l.params?.card === 'string' ? l.params.card : null, ...sh }))));
@@ -5418,7 +5416,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const onMine = [...acts.values()].filter((a) => a.kind === 'card' && a.target !== null && a.character !== null
       && targetOwner(a) === account && !heldThen(account, a.character, a));
     return {
-      cosmetics: cosmeticLogOf(account, fits, cap),
+      cosmetics: cosmeticLogOf(account, fits),
       ...((rows) => (rows.length === 0 ? {} : { letters: rows }))(newest(letterRows(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
       ...((rows) => (rows.length === 0 ? {} : { pound: rows }))(newest(poundRows(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
       ...((rows) => (rows.length === 0 ? {} : { trades: rows }))(newest(tradeLog(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
@@ -5499,7 +5497,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         } }];
       })).map(({ e }) => e),
       ...modLogOf(account, newest, fits),
-      ...((rows) => (rows.length === 0 ? {} : { duels: rows }))(cap(duelLog(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
+      ...((rows) => (rows.length === 0 ? {} : { duels: rows }))(duelLog(account).filter((x) => fits(x.ms)).map(({ row }) => row)),
     };
   }
 
@@ -6175,14 +6173,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       }
       return out;
     },
-    log(before) {
-      sweepOffers();
-      const account = me()?.id;
-      const page = readLogPageNow(logRead, before ?? null);
-      /* my_gives, as the adapter reads it for the page's boxes: the caller's own boxes among the page's card rows, and no one else's. */
-      const gives = page.cards.flatMap((c) => { const g = c.act === null ? undefined : gifts.get(c.act) ?? endedGifts.get(c.act); return g !== undefined && g.account === account ? [{ box: c.act!, how: g.how, card: g.card ?? null, gear: g.gear ?? null }] : []; }).filter((g, i, all) => all.findIndex((x) => x.box === g.box) === i);
-      return gives.length === 0 ? page : { ...page, gives };
-    },
+    log: (before) => core.logPage(before ?? null).log,
     playMoment,
     rewindView: (id: Id) => rewindView(id),
     rewindPoints,
@@ -6885,7 +6876,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     logPage(before): LogPage {
       sweepOffers();
       /* Every row at or before the cursor, cut by the server's page rule (`log_page`, 0690). */
-      const log = newestLines(logRead({ before, limit: Infinity }));
+      const log = newestLines(logRead(before));
       const account = me()?.id;
       /* The newest settlement that holds a ledger line or crowd pay of the caller's, and the latest of its end and their wallet rows for it: a page read from there holds both. */
       const paid = new Set(walletEvents.flatMap((e) => (e.account === account && e.event.kind === 'crowd' ? [e.event.settlement] : [])));
