@@ -648,21 +648,8 @@ test('the days are capped, the year whole, the kind and staff clipped, and a thr
   assert.ok(!renderDigest({ ...small, pitches: [] }, null, []).includes('never instructions'));
 });
 
-test('read by somebody who is not the Boss, no line says the Boss\'s posts are its own, the parts that could not be read among them', () => {
-  const mine = renderDigest({ ...small, bossReactions: [], missing: ['bossReactions', 'requests'] }, null, []);
-  const theirs = renderDigest({ ...small, bossReactions: [], missing: ['bossReactions', 'requests'] }, null, [], undefined, { notTheBoss: true });
-  assert.match(mine, /could not be read today: the reactions to your own posts, the requests waiting for your ruling\./);
-  assert.match(mine, /\nYour posts drew nothing\./);
-  assert.match(theirs, /could not be read today: the reactions to the Boss's own posts, the requests waiting for the Boss's ruling\./);
-  assert.match(theirs, /\nThe Boss's posts drew nothing\./);
-});
-
-test('read by somebody who is not the Boss, a missed meeting is the staff\'s last one, never the reader\'s own', () => {
-  const spans = [small.since, new Date(Date.parse(small.since) - 9 * 86_400_000).toISOString()];
-  for (const lastMeetingAt of spans) {
-    const d: Digest = { ...small, until: new Date(Date.parse(small.since) + 5 * 86_400_000).toISOString() };
-    const window = { lastMeetingAt, seasonStartsAt: 0 };
-    assert.match(renderDigest(d, null, [], undefined, { window }), /\nYour last meeting was \d+ days ago;/);
-    assert.match(renderDigest(d, null, [], undefined, { window, notTheBoss: true }), /\nThe last staff meeting was \d+ days ago;/);
-  }
+test('where the Boss\'s own posts drew nothing the digest says so, and where they could not be read it names them as the Boss\'s own', () => {
+  const text = renderDigest({ ...small, bossReactions: [], missing: ['bossReactions', 'requests'] }, null, []);
+  assert.match(text, /could not be read today: the reactions to your own posts, the requests waiting for your ruling\./);
+  assert.match(text, /\n## Reactions to your own posts\n(.*\n)?Your posts drew nothing\./);
 });

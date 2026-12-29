@@ -372,20 +372,17 @@ export function movesAsk(o: { readonly inherited: boolean }): string {
  * `inherited` only where moves were inherited. Where the meeting has no bundle (`bundle: false`, the bundle turn design), the bundle turn asks for the successor alone,
  * and throws without one, since there is no turn to ask; the staff and self turns say there is no bundle. Every other turn's ask is its part's own.
  */
-export function partAsk(key: (typeof MEETING_PARTS)[number]['key'], o: { readonly successor: boolean; readonly bundle?: boolean; readonly talked?: boolean }): string {
+export function partAsk(key: (typeof MEETING_PARTS)[number]['key'], o: { readonly successor: boolean; readonly bundle?: boolean }): string {
   const part = MEETING_PARTS.find((p) => p.key === key)!;
   if (key === 'moves') return part.ask;
-  // Where the staff talked, the closing post is written after the meeting (talk.ts), so the self turn asks for no minutes.
-  const self = o.talked ? SELF_ASK.replace('answer the minutes of the meeting you just held, and', 'leave minutes blank, and answer') : SELF_ASK;
   if (o.bundle === false) {
     if (key === 'bundle') {
       if (!o.successor) throw new Error('partAsk: there is no bundle turn without a bundle or a successor');
       return 'Your moves stand as you answered them. There is no bundle this meeting. This turn is your successor: answer successor if you name one, and leave it out if you do not.';
     }
     const stands = 'What you answered stands, and there is no bundle this meeting.';
-    return key === 'staff' ? `${stands} ${STAFF_ASK}, and pitch if a persona has a thread worth pitching.` : `${stands} ${self}`;
+    return key === 'staff' ? `${stands} ${STAFF_ASK}, and pitch if a persona has a thread worth pitching.` : `${stands} ${SELF_ASK}`;
   }
-  if (key === 'self') return part.ask.replace(SELF_ASK, self);
   if (key !== 'bundle' || o.successor) return part.ask;
   return 'Your moves stand as you answered them. This turn is your bundle: answer bundle if you compose one, and leave it out if you do not.';
 }
@@ -500,8 +497,6 @@ export interface PostingFacts {
 }
 
 interface PromptBase {
-  /** The staff talked before this meeting, so its closing post is written after it: no minutes are asked for. */
-  readonly talked?: boolean;
   readonly boss: Persona;
   /** The Boss's own pronouns: the persona file's, else `Settings.pronouns`, else the engine's it-set. Told to the Boss after its persona. */
   readonly bossPronouns: PronounSet;
@@ -675,12 +670,10 @@ export function meetingSystemPrompt(f: PromptFacts): string {
     ...(listed('renameBoard') || listed('createBoard')
       ? [boardNamesText(f.system.nameStyleBrief, s.boardNameMaxLength, listed('renameBoard'))]
       : []),
-    f.talked
-      ? 'minutes: leave this blank. You write the closing post after the meeting, once what stands is known.'
-      : [
-        `minutes: a few lines, in your voice, on the meeting you just held, for the board to read. Say what was argued and decided as you see it. It is posted as written, and decides nothing. At most ${MINUTES_MOST} characters.`,
-        ...minutesNaming(f.beats ?? []),
-      ].join('\n'),
+    [
+      `minutes: a few lines, in your voice, on the meeting you just held, for the board to read. Say what was argued and decided as you see it. It is posted as written, and decides nothing. At most ${MINUTES_MOST} characters.`,
+      ...minutesNaming(f.beats ?? []),
+    ].join('\n'),
     modsText(f),
     pointsText(f, s.talkingPointsHours),
     ...((f.requestsWaiting ?? 0) > 0 ? [requestsText(f)] : []),
@@ -694,21 +687,6 @@ export function meetingSystemPrompt(f: PromptFacts): string {
     ...announcingText(f.boss),
     howYouAnswer(f, offered),
   ].join('\n\n');
-}
-
-/**
- * What the Boss knows of its moves while it talks: the phase, the bank and what each kind does, by its label. No key, id or param, since the Boss fills none here and
- * players read what it says. A kind held back is left out, as the meeting's own list leaves it out.
- */
-export function movesBrief(o: { readonly phase: PhaseAt; readonly bank: number; readonly heldBack: readonly string[] }): string {
-  const whole = Math.floor(o.bank);
-  return [
-    'The moves you may make.',
-    `Phase: ${o.phase.phase}. A move of this phase runs at most ${o.phase.numbers.moveExpiryMostDays} days.`,
-    `Your bank is ${o.bank.toFixed(2)}, so you may make ${whole} move${whole === 1 ? '' : 's'}. Unspent moves keep.`,
-    ...ASKABLE_MOVE_KINDS.filter((k) => !o.heldBack.includes(k.key)).map((k) => `- ${k.label.replace('{role}', 'The Boss')}`),
-    'You decide alone, after the talk: nothing said in it makes a move.',
-  ].join('\n');
 }
 
 /**
