@@ -120,6 +120,9 @@ const ownEffects = (plays: readonly CardPlay[]): CardEffect[] => plays.map((p) =
 /** The server's own words for a present left on a post no account owns (`place_cast`, 0458): said before a gift is picked, in the same words for every caster, since who is on staff is public. */
 const PRESENT_ON_STAFF = "a present is left on a player's post, since only its author can open it";
 
+/** The settings a set sends where the form that would choose them is hidden and what it holds is not accepted. One object, so the memos that read it hold. */
+const NO_SETTINGS: Readonly<Record<string, unknown>> = {};
+
 /** Where the message's counter starts to speak: its last stretch before the limit. */
 const MESSAGE_NEAR = MESSAGE_MOST - 20;
 
@@ -339,6 +342,10 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       return [{ key: e.act, add: gimmick.add, words: `${named?.name ?? 'A card'} adds ${orbs(gimmick.add)} ${where[reach]}.` }];
     }));
   }, [rules, setting, how, beyond, postThread, post?.character, target.board, onThread.plays, onBoard.plays, onAuthor.plays, instance.cards, api]);
+  /* A Set of a card whose settings are fixed when set (`setAs`) asks for none, unless it has no default: then the set needs the choice. */
+  const fixedWhenSet = setting && rules?.setAs !== undefined && rules.validateConfig({}).ok;
+  /* What a Set is made of: a choice behind the hidden form that is not accepted never blocks it, and stays held for Play it now. */
+  const asSet = fixedWhenSet && !rules!.validateConfig(config).ok ? NO_SETTINGS : config;
   const ownPrice = useMemo(() => {
     /* A Set costs only the card. */
     if (!rules || setting) return 0;
@@ -375,18 +382,18 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   /* A card with its own phrase has its Says fixed to it. */
   const lockedSays = useMemo(() => {
     if (!conditional || !rules?.setPhrase) return null;
-    try { const checked = rules.validateConfig(config); return checked.ok ? rules.setPhrase(checked.value) : ''; } catch { return ''; }
-  }, [conditional, rules, config]);
+    try { const checked = rules.validateConfig(asSet); return checked.ok ? rules.setPhrase(rules.setAs ? rules.setAs(checked.value) : checked.value) : ''; } catch { return ''; }
+  }, [conditional, rules, asSet]);
   const when = useMemo(() => (conditional ? whenOf(draft, lockedSays !== null) : undefined), [conditional, draft, lockedSays]);
   /* The post's visible words, parsed once for each edit of it: the view of it and the rules' look at the passage both read them. */
   const watched = useMemo(() => (post ? targetOf(post) : null), [post]);
   /* The rules' own word on the conditions, asked as the server will ask it, so a refusal shows beside its field before anything is sent. */
   const problems = useMemo((): Problems => {
     if (!when || !rules || !watched) return {};
-    const decided = decideSet(rules, priced, watched, [], config ?? {}, instance.cards, when);
+    const decided = decideSet(rules, priced, watched, [], asSet ?? {}, instance.cards, when);
     const field = decided.ok ? null : fieldOfRefusal(decided.why);
     return decided.ok || field === null ? {} : { [field]: sentence(decided.why, names) };
-  }, [when, rules, watched, priced, config, instance.cards]);
+  }, [when, rules, watched, priced, asSet, instance.cards]);
   const shown: Problems = Object.keys(problems).length > 0 ? problems : placed ? { [placed.field]: placed.why } : {};
 
   /* What the form holds, as it is kept when its play fails once it is left. Read through a ref, so the answer to a form that is gone finds what was last in it. */
@@ -472,9 +479,14 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const gearGone = restored && shownPresses.current.size === 0 && gift?.kind === 'gear' && typeof wardrobe !== 'string' && !wardrobe.some((w) => w.gear === gift.gear);
   useEffect(() => { if (gearGone) setGift(null); }, [gearGone]);
   const formEl = useRef<HTMLFormElement>(null);
-  /* Clear is gone once it is pressed, so focus goes to the first field it emptied, past the choice of how to play it. */
+  /* Clear is gone once it is pressed, so focus goes to the first field the player can see that it emptied, past the choice of how to play it; where there is none, to that choice, or the first button left. */
   const toField = useRef(false);
-  useEffect(() => { if (!toField.current) return; toField.current = false; formEl.current?.querySelector<HTMLElement>('input:not([type=radio]):not(:disabled), textarea:not(:disabled)')?.focus(); }, [cleared]);
+  useEffect(() => {
+    if (!toField.current) return;
+    toField.current = false;
+    const shownFirst = (which: string) => [...formEl.current!.querySelectorAll<HTMLElement>(which)].find((e) => e.closest('[hidden]') === null);
+    (shownFirst('input:not([type=radio]):not(:disabled), textarea:not(:disabled)') ?? shownFirst('input[type=radio]:checked, button:not(:disabled)'))?.focus();
+  }, [cleared]);
 
   /* The page's asking reaches the form as it is now, through this. */
   const heard = useRef<OpenForm | null>(null);
@@ -489,7 +501,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const short = wallet !== null && after !== null && after < 0;
   const shortWords = short && wallet ? sentence(`that costs ${orbs(price)}, and your wallet holds ${orbs(wallet.balance)}`, names) : '';
   /* A Set waits for the card's own settings to be accepted, as a cast's price does (a set card that names a card has no card until the player names one). */
-  const unsettled = setting && !rules.validateConfig(config).ok;
+  const unsettled = setting && !rules.validateConfig(asSet).ok;
   /* A rewind names the moment it goes back to, and a form with none picked (or none offered) plays nothing, whatever the card's own check takes. */
   const unpicked = rules.rewind !== undefined && !(rewindConfig(config).ok && rules.validateConfig(config).ok);
   const flawed = Object.keys(problems).length > 0;
@@ -790,7 +802,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       const { answer, kept: press } = await pressStore.make(account, { kind: 'play', about: key, said: saidNow, note }, async () => (beyond
         ? how === 'use' ? await api.useCard(card, hud.id, beyond.target, config ?? {}, message, beyond.reach, post?.id)
           : await api.playCard(card, hud.id, beyond.target, config ?? {}, message, beyond.reach, post?.id, undefined, undefined, boardThread?.id)
-        : setting ? await (when ? api.setCard(card, setter.id, post!.id, config ?? {}, when) : api.setCard(card, setter.id, post!.id, config ?? {}))
+        : setting ? await (when ? api.setCard(card, setter.id, post!.id, asSet ?? {}, when) : api.setCard(card, setter.id, post!.id, asSet ?? {}))
         : how === 'use' ? await api.useCard(card, hud.id, post!.id, config ?? {}, message)
         : replying ? await api.playCard(card, hud.id, post!.id, config ?? {}, message, undefined, undefined, undefined, { body: reply, ...(framingArgs(reply).length > 0 ? { framing: framingArgs(reply)[0] } : {}) })
         : gift !== null && rules.wraps === true ? await api.playCard(card, hud.id, post!.id, config ?? {}, message, undefined, undefined, undefined, undefined, undefined, gift)
@@ -927,7 +939,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
           {ownBoth && !setting && <p className="kb-play-both">You play both. It costs the same; your log will say so.</p>}
           {setting && <p className="kb-play-sets" data-kb-sets>{springs}</p>}
           {rules.rewind !== undefined && post && !beyond && <RewindPoints post={post} plays={target.plays} held={still} config={config} onChange={changeConfig} />}
-          {rules.rewind === undefined && Config && post && <div key={cleared}><Config config={config} onChange={changeConfig} post={post} id={id} castable={castable} faceDown={setting ? 'will' : choosing ? 'can' : 'no'} {...(gimmicks ? { gimmicks } : {})} {...(wrap ? { wrap } : {})} /></div>}
+          {/* Hidden and never unmounted: a card's form puts its defaults in as it mounts, and `configAtOpen` is read once after that, so one mounted later would make a default look like the player's choice. */}
+          {rules.rewind === undefined && Config && post && <div key={cleared} hidden={fixedWhenSet}><Config config={config} onChange={changeConfig} post={post} id={id} castable={castable} faceDown={setting ? 'will' : choosing ? 'can' : 'no'} {...(gimmicks ? { gimmicks } : {})} {...(wrap ? { wrap } : {})} /></div>}
           {conditional && post && (
             <SetConditions id={id} open={whenOpen} onToggle={() => setWhenOpen((o) => !o)} draft={draft} onChange={(next) => { setPlaced(null); setDraft(next); }} lockedSays={lockedSays} words={watched!.text} count={countOf(when)} problems={shown} />
           )}

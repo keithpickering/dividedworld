@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { systemSettings, testSystem } from '../rules/test-system.ts';
 import { DEMAND_KINDS } from './demands.ts';
-import { DEMAND_ID_ROLES, MOVE_PLACE_WORDS, MOVE_PLACE_WORDS_NO_BUNDLE, BUNDLE_TURN_WORDS, SUCCESSOR_RULE, bundleLeft, bundleOffered, bundleTurn, movesAnswered, successorSchema, HANDOFF_MOST, MINUTES_MOST, POINTS_MOST, NO_REASON, MEETING_FIELDS, MEETING_PARTS, MEETING_RULE, handoffFactsText, inFarewellWindow, inheritedText, meetingSystemPrompt, movesAsk, partAsk, PROFILE_MOST, namedCharacters, partRule, partSchema, predecessorText, referenceText, repairAnswer, repairProfile, ruleSchema, type HandoffFacts, type InheritedMove, type MachineSlotFacts, type RepairContext } from './meeting.ts';
+import { DEMAND_ID_ROLES, MOVE_PLACE_WORDS, MOVE_PLACE_WORDS_NO_BUNDLE, BUNDLE_TURN_WORDS, SUCCESSOR_RULE, bundleLeft, bundleOffered, bundleTurn, movesAnswered, successorSchema, HANDOFF_MOST, MINUTES_MOST, POINTS_MOST, NO_REASON, MEETING_FIELDS, MEETING_PARTS, MEETING_RULE, farewellFactsText, handoffFactsText, inFarewellWindow, inheritedText, meetingSystemPrompt, movesAsk, partAsk, PROFILE_MOST, namedCharacters, partRule, partSchema, predecessorText, referenceText, repairAnswer, repairProfile, ruleSchema, type HandoffFacts, type InheritedMove, type MachineSlotFacts, type RepairContext } from './meeting.ts';
 import { MEMORY_MOST, noteMost } from './memory.ts';
 import type { TrophyFacts } from './moves.ts';
 import { schemaProblems } from './schema.ts';
@@ -1212,7 +1212,7 @@ test('a meeting in the farewell window is told to write a farewell in character 
 });
 
 test('the facts the handoff is written from are plain, and name boards, beats, moves and the busiest and quietest boards', () => {
-  const text = handoffFactsText(handoffFacts).join('\n');
+  const text = handoffFactsText(handoffFacts, 'now').join('\n');
   assert.match(text, /Pirate Puns Palace/);
   assert.match(text, /made/i);
   assert.match(text, /Old Corner.*General/);
@@ -1221,6 +1221,14 @@ test('the facts the handoff is written from are plain, and name boards, beats, m
   assert.match(text, /Renamed General to Pie Place/);
   assert.match(text, /Busiest[^\n]*Pirate Puns Palace[^\n]*41/);
   assert.match(text, /Quietest[^\n]*Old Corner/);
+});
+
+test('the moves are in force now for a season still open, and at the handover for one handed over', () => {
+  const farewell = farewellFactsText(handoffFacts);
+  assert.equal(farewell[1], 'The code counted these, so they are true. Write your handoff from them and from what you remember.');
+  assert.ok(farewell.includes('Moves in force now:') && !farewell.includes('Moves in force at the handover:'), farewell.join('\n'));
+  const handed = predecessorText({ note: null, facts: handoffFacts });
+  assert.ok(handed.includes('Moves in force at the handover:') && !handed.includes('Moves in force now:'), handed.join('\n'));
 });
 
 test('the new Boss is told the note is the predecessor\'s to say and its own to weigh, and the facts are shown either way', () => {

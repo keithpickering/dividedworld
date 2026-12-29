@@ -23,7 +23,7 @@ import { PHASES, PHASE_CAPS, PHASE_KEYS } from '../system/phases.ts';
 import { POSTING_OFFICES, TRIGGERS as POOL_TRIGGERS } from '../system/pool.ts';
 import { PRONOUN_FORMS, STAFF_TOKENS, STOCK_LINE_KEYS, STOCK_LINE_TOKENS } from '../system/stock.ts';
 import { pronounProblems } from './pronouns.ts';
-import { BEYOND_POST, DISCIPLINE_KINDS, GIMMICK_KINDS, INT4_MAX, PLAYS, RARITIES, REACHES, TRIGGERS, atOrBelow, inPrint, instant, spanMs, withheld } from './cards.ts';
+import { BEYOND_POST, DISCIPLINE_KINDS, GIMMICK_KINDS, INT4_MAX, PLAYS, RARITIES, REACHES, TRIGGERS, atOrBelow, faceUpOnly, inPrint, instant, spanMs, withheld } from './cards.ts';
 import type { CardRules, Rarity } from './cards.ts';
 import { isFixed, type Pull, type SlotSeed } from './packs.ts';
 import { eventRarity, type EventLine } from './cosmetics.ts';
@@ -1152,7 +1152,22 @@ function playProblems(c: CardRules, reactionKeys: ReadonlySet<string> = new Set(
   if (c.cuts !== undefined) out.push(...cutsProblems(c, who, play));
   if (c.setPhrase !== undefined && typeof c.setPhrase !== 'function') out.push(`${who} has a set phrase that is not a function`);
   else if (c.setPhrase !== undefined && play !== 'cast') out.push(`${who} has a set phrase, and only a cast card has one`);
+  if (c.setAs !== undefined) out.push(...setAsProblems(c, who, play));
   return out;
+}
+
+/** `setAs` is a Move's, one that can be set face down, and its answer for the card's default configuration is one the card accepts (a card with no default is not asked). */
+function setAsProblems(c: CardRules, who: string, play: string): string[] {
+  if (typeof c.setAs !== 'function') return [`${who} has a setAs that is not a function`];
+  if (play !== 'cast' || faceUpOnly(c)) return [`${who} has a setAs, and only a Move that can be set face down does`];
+  try {
+    const plain = c.validateConfig({});
+    if (!plain.ok) return [];
+    const set = c.validateConfig(c.setAs(plain.value));
+    return set.ok ? [] : [`${who} has a setAs whose answer for its default configuration it refuses: ${set.why}`];
+  } catch (e) {
+    return [`${who} has a setAs that fails on its default configuration: ${e instanceof Error ? e.message : String(e)}`];
+  }
 }
 
 /** The effects a discipline card holds apart from, as `who` names them (a card has a discipline, writes, replies and so on, never two of them). */

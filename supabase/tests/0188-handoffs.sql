@@ -3,7 +3,8 @@
 -- The season's end and the handover are one transaction, and no model runs inside it, so the Boss's last words are written at its last meeting: a farewell, in character, and a handoff
 -- note, out of character. apply_meeting stores them in `handoffs` (insert-only; the latest row of a season stands) when the meeting is within farewellWindowHours of the season's end, and
 -- nowhere else. hand_over posts the stored farewell as the outgoing Boss's post in place of the stock line, and the stock line when none is stored. The new Boss's meeting is handed the
--- facts the code computes (`handoff_facts`, a pure read of public play) and the outgoing Boss's note, for inheritanceGraceDays after the handover. When the last meeting failed the stock
+-- facts the code computed at the handover (`handoff_facts`, a pure read of public play, saved in handover_facts and read through facts_at_handover, 0765) and the outgoing Boss's note, for
+-- inheritanceGraceDays after the handover. When the last meeting failed the stock
 -- line stands and the note is the facts alone. No grant lets a player read any of it; admins read it in the queue.
 --
 -- The world: a Boss, two Mod Bots, a Boss that makes a board and merges another and plays a beat in season 1, posts on three boards.

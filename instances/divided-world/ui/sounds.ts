@@ -114,6 +114,11 @@ import adflockBonk from './sounds/adflock/adflock-bonk.wav?url';
 import adflockWhiff from './sounds/adflock/adflock-whiff.wav?url';
 import adflockFanfare from './sounds/adflock/adflock-fanfare.wav?url';
 import adflockWahwah from './sounds/adflock/adflock-wahwah.wav?url';
+import cutBlade from './sounds/cut-to-pieces/cut-to-pieces-blade.wav?url';
+import cutBurst from './sounds/cut-to-pieces/cut-to-pieces-burst.wav?url';
+import cutClick from './sounds/cut-to-pieces/cut-to-pieces-click.wav?url';
+import cutDrop from './sounds/cut-to-pieces/cut-to-pieces-drop.wav?url';
+import cutFinish from './sounds/cut-to-pieces/cut-to-pieces-finish.wav?url';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
 const LAUGH = 'The audience laughs';
@@ -168,6 +173,8 @@ export const BOARD_LEVEL = 1;
 export const LAND_LEVEL = 10 ** (-3 / 20);
 /** AdFlock's sounds (docs/plans/2026-12-19-adflock-toys-plan.md, Task 4): the level of every `adflock.` slot, a knob of its own. The files hold the bench's mix (docs/research/2026-12-19-adflock-toys/bench.html), so this is a level and not their measured loudness; the owner sets it by ear. */
 export const ADFLOCK_LEVEL = 0.6;
+/** Cut to Pieces' sounds (docs/plans/2026-12-28-cut-to-pieces-plan.md, Task 3): the level of every `cutToPieces.` slot, a knob of its own. The files are the sound card's whole signal (ui/sounds/cut-to-pieces/make.mjs), so this is a level and not their measured loudness; the owner sets it by ear. */
+export const CUT_LEVEL = 0.6;
 const glassUrl = (name: string): string => {
   const url = GLASS_URLS[name];
   if (url === undefined) throw new Error(`glass-urls.ts has no file ${name}.wav`);
@@ -360,6 +367,12 @@ export const sounds: SoundsUi = Object.freeze({
     Object.freeze({ key: 'adflock.whiff', src: adflockWhiff, bus: 'game', caption: 'Whiff', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
     Object.freeze({ key: 'adflock.fanfare', src: adflockFanfare, bus: 'game', caption: 'Winner fanfare', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
     Object.freeze({ key: 'adflock.wahwah', src: adflockWahwah, bus: 'game', caption: 'Wah-wah', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    /* Cut to Pieces': the cuts, the scatter, a piece clicking in or dropping, and the last one home. */
+    Object.freeze({ key: 'cutToPieces.blade', src: cutBlade, bus: 'game', caption: 'A blade slices', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: CUT_LEVEL }),
+    Object.freeze({ key: 'cutToPieces.burst', src: cutBurst, bus: 'game', caption: 'Pieces scatter', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: CUT_LEVEL }),
+    Object.freeze({ key: 'cutToPieces.click', src: cutClick, bus: 'game', caption: 'A piece clicks in', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: CUT_LEVEL }),
+    Object.freeze({ key: 'cutToPieces.drop', src: cutDrop, bus: 'game', caption: 'A piece drops', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: CUT_LEVEL }),
+    Object.freeze({ key: 'cutToPieces.finish', src: cutFinish, bus: 'game', caption: 'The last piece clicks home', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: CUT_LEVEL }),
     Object.freeze({ key: 'board.navigate', src: boardNavigate, bus: 'interface', caption: 'Page click', captionKind: 'incidental', ink: '', gain: BOARD_LEVEL }),
     Object.freeze({ key: 'board.land', src: boardLand, bus: 'interface', caption: 'Post lands', captionKind: 'incidental', ink: '', gain: LAND_LEVEL }),
     Object.freeze({ key: 'board.land-still', src: boardLandStill, bus: 'interface', caption: 'Post lands', captionKind: 'incidental', ink: '', gain: LAND_LEVEL }),

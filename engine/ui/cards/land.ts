@@ -119,7 +119,7 @@ export function landingOn(rules: CardRules, target: CardTarget, plays: readonly 
     canApply: (t, e, _config, now) => rules.canApply(t, e, undefined, now), needsMessage: undefined,
   };
   const play = context.faceDown ? 'set' : playOfRules(rules);
-  const decided = play === 'set' ? decideSet({ ...lenient, catches: undefined, setPhrase: undefined }, settings, target, effects, {}, context.cards)
+  const decided = play === 'set' ? decideSet({ ...lenient, catches: undefined, setPhrase: undefined, setAs: undefined }, settings, target, effects, {}, context.cards)
     : play === 'use' ? decideUse(lenient, settings, target, effects, {}, '')
     : decidePlay(lenient, settings, target, effects, {}, '', { nameOf, rulesOf, ...(at === undefined ? {} : { now: at }), ...(context.pierce === undefined ? {} : { pierce: context.pierce, rarityOf: (key: string) => context.cards.find((c) => c.key === key)?.rarity }) });
   return decided.ok ? { ok: true, value: undefined } : decided;

@@ -49,7 +49,7 @@ export function todoDraft(t: HandoverTodo, role: string): { readonly title: stri
 
 /**
  * The outgoing Boss's handoff as an admin reads it (0337): who it was written by, that it is out of character and no player's, its note or that it left none, and the facts the code counted for its
- * season. The note is the Boss's own words, kept apart from the glass's sentences; the facts are the code's and are true whatever the note says.
+ * season. The note is the Boss's own words, kept apart from the glass's sentences; the facts are the code's, as they stood at the handover, whatever the note says.
  */
 export function todoHandoff(t: HandoverTodo): { readonly lead: string; readonly note: string | null; readonly none: string; readonly facts: readonly string[] } {
   const by = t.outgoingName ?? 'The outgoing Boss';
@@ -57,6 +57,7 @@ export function todoHandoff(t: HandoverTodo): { readonly lead: string; readonly 
     lead: `${by}'s handoff note, written out of character for the next Boss and for you. Players never see it.`,
     note: t.note,
     none: `${by} left no handoff note; its last meeting did not write one.`,
-    facts: handoffFactsText(t.facts),
+    // Where the seat had no outgoing Boss nothing was saved at the handover, so the facts are counted as they are read.
+    facts: handoffFactsText(t.facts, t.outgoing === null ? 'now' : 'handover'),
   };
 }

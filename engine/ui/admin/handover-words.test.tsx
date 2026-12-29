@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import type { HandoverTodo } from '../data/api.ts';
-import { todoDraft, todoFacts, todoSentence, todoTitle } from './handover-words.ts';
+import { todoDraft, todoFacts, todoHandoff, todoSentence, todoTitle } from './handover-words.ts';
 
 const todo = (over: Partial<HandoverTodo> = {}): HandoverTodo => ({
   handover: 1, cause: 'rollover', season: 4, boss: 'comptroller', bossName: 'Comptroller', bossPronouns: ENGINE_DEFAULT_PRONOUNS, bossWas: 'mod', outgoing: 'old-boss', outgoingName: 'Old Boss',
@@ -38,5 +38,14 @@ describe('a handover to-do in plain words', () => {
       "The Boss was chosen by the roster's rotation.",
     ]);
     expect(todoDraft(t, 'The Boss').title).toBe('Comptroller takes over Season 4 from Old Boss');
+  });
+
+  test('the moves are in force at the handover where a Boss handed the seat over, and now where the seat was empty', () => {
+    const handed = todoHandoff(todo()).facts;
+    expect(handed).toContain('Moves in force at the handover:');
+    expect(handed).not.toContain('Moves in force now:');
+    const empty = todoHandoff(todo({ outgoing: null, outgoingName: null })).facts;
+    expect(empty).toContain('Moves in force now:');
+    expect(empty).not.toContain('Moves in force at the handover:');
   });
 });

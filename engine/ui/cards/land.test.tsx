@@ -345,3 +345,12 @@ describe('a card that cuts, as a screen offers it', () => {
     expect(waysOn(buzz, post('hi'), [timed], { postEffects: 8, cards, own: false, now: Date.parse('2026-11-01T00:00:00Z') }).cast).toBe(false);
   });
 });
+
+test('a set is asked of a card with setAs without calling it: the configuration asked with is a placeholder its validator never made', () => {
+  const card: CardRules = {
+    key: 'sized', name: 'Sized', alignment: 'salty', rarity: 'common', playPrice: () => 0, canApply: () => ({ ok: true, value: undefined }),
+    validateConfig: () => ({ ok: true, value: { size: { at: 1 } } }),
+    setAs: (c) => ({ size: { at: (c as { size: { at: number } }).size.at } }),
+  };
+  expect(landing(card, post('hi'), [], { postEffects: 8, cards: [card], faceDown: true }).ok).toBe(true);
+});
