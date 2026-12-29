@@ -51,7 +51,7 @@ import { JOBS, type JobRow } from '../../rules/jobs.ts';
 import { TIP_KEYS, TOUR_KEYS } from '../tips/keys.ts';
 import { outerQuotes, quotedActs, visibleText } from '../../bbcode/visible.ts';
 import { forgedList, forgedSet, holds, quoteHeld, quoteSource } from '../../bbcode/quoted.ts';
-import { mentionIds, parse } from '../../bbcode/parse.ts';
+import { mentionIds, parse, type BbNode } from '../../bbcode/parse.ts';
 import { outcomeQuote } from '../../bbcode/outcome-quote.ts';
 import { concealQuotes } from '../../bbcode/conceal.ts';
 import { pageOf } from '../thread/pages.ts';
@@ -5004,26 +5004,43 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const open = staffSessions.filter((x) => x.staff === c.staff!.key && x.startsAt <= at && at < x.endsAt);
     return open.length === 0 ? null : Math.min(...open.map((x) => x.startsAt));
   };
+  /** The ids a body tags, as persona_tags_of reads them (0800): the mentions outside any quote, `[code]` and `[noparse]`, a link's words included, the first five distinct in order of first appearance. */
+  const tagsOf = (body: string): Id[] => {
+    const found = new Set<Id>();
+    const walk = (nodes: readonly BbNode[]): void => {
+      for (const n of nodes) {
+        if (n.type === 'mention') found.add(n.id.toLowerCase());
+        else if (n.type === 'text') for (const id of mentionIds(n.text)) found.add(id);
+        else if (n.type === 'list') n.items.forEach(walk);
+        else if (n.type !== 'quote' && n.type !== 'counterfeit' && 'children' in n) walk(n.children);
+      }
+    };
+    walk(parse(body));
+    return [...found].slice(0, 5);
+  };
   /**
-   * Whether a player's reply to a persona waits in a thread or a board (pool_waiting_in_thread, pool_waiting_in_board, 0694): a public post by a non-staff character that quotes (post_quotes_of) a public post of the
-   * persona's (one of the last `priorityDays`, 28) in the same thread, younger than `pool.turns.waitHours` (48, the SQL's default: the fake holds no pool setting), in a thread the persona is not locked out of, and
-   * not answered by it. The fake keeps no `pool_answered` rows, so a persona's turn is its own later post in the thread: it answers every reply that came before it, for that persona alone, as the server's (reply,
+   * Whether a player's reply to a persona, or tag of it, waits in a thread or a board (pool_waiting_in_thread, pool_waiting_in_board, 0694 and 0800). A reply is a public post by a non-staff character that quotes
+   * (post_quotes_of) a public post of the persona's (one of the last `priorityDays`, 28) in the same thread; a tag is a public post or spin of one whose words tag the persona (`tagsOf`), wherever it is. Either is younger than `pool.turns.waitHours` (48, the SQL's default: the fake holds no pool setting), in a thread the persona is not locked out of, and
+   * not answered by it, on a board that is not the staff's own (the fake moves a closed board's threads away, so none is left on it). The fake keeps no `pool_answered` rows, so a persona's turn is its own later post in the thread: it answers every reply that came before it, for that persona alone, as the server's (reply,
    * staff) rows do.
    */
   const replyWaiting = (c: CharRec, where: { thread: Id } | { board: Id }): boolean => {
     const at = now();
     const wait = 48 * 3_600_000;
     const inPlace = (a: ActRec) => ('thread' in where ? a.thread === where.thread : threads.get(a.thread)?.board === where.board);
+    const takes = (thread: Id) => !boards.find((b) => b.id === threads.get(thread)!.board)!.isSystem;
     const posted = [...acts.values()].filter((a) => a.kind === 'post' && a.character === c.id && inPlace(a));
     const mine = new Map(posted.filter((p) => p.at >= at - wait - 28 * 86_400_000 && !liveVeils(p.id, 'author').length).map((p) => [p.id, p.thread]));
     const threadsOfMine = new Set(mine.values());
     return [...acts.values()].some((r) => {
-      /* The cheap conditions first: only a reply that passes them has its words parsed. */
-      if (r.kind !== 'post' || r.at < at - wait || r.character === null || !threadsOfMine.has(r.thread)) return false;
+      /* The cheap conditions first: only a post that passes them has its words parsed. */
+      const opening = r.kind === 'spin' && r.seq === 1;
+      if ((r.kind !== 'post' && !opening) || r.at < at - wait || r.character === null || !inPlace(r)) return false;
       const who = characters.get(r.character);
-      if (who === undefined || who.staff || liveVeils(r.id, 'author').length > 0 || lockedOutUntil(c.id, r.thread) !== null) return false;
+      if (who === undefined || who.staff || !takes(r.thread) || liveVeils(r.id, 'author').length > 0 || lockedOutUntil(c.id, r.thread) !== null) return false;
       if (posted.some((t) => t.thread === r.thread && t.at >= r.at && t.id !== r.id)) return false;
-      return quotedAndAnswered(r).quoted.some((id) => mine.get(id) === r.thread);
+      if (r.kind === 'post' && threadsOfMine.has(r.thread) && quotedAndAnswered(r).quoted.some((id) => mine.get(id) === r.thread)) return true;
+      return typeof r.payload.body === 'string' && r.payload.body.includes('@[') && tagsOf(r.payload.body).includes(c.id.toLowerCase());
     });
   };
   /** A place's presence box (presence_box, 0093): the characters present within the window, longest there first. It marks no one present. */
