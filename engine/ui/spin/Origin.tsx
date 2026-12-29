@@ -190,7 +190,7 @@ function Byline({ who, at }: { readonly who: ReactNode; readonly at: string | nu
 
 /** Whether the box draws an Act of this kind as a post, its words under a byline: every kind the box's switch leaves to its default. */
 function isPostLike(kind: Act['kind']): boolean {
-  return !['update', 'card', 'draw', 'wash', 'unmask', 'announce', 'give_up', 'reclaim', 'placement', 'tally', 'reveal', 'report', 'report_verdict', 'appeal', 'appeal_ruling', 'seen'].includes(kind);
+  return !['update', 'card', 'draw', 'wash', 'unmask', 'announce', 'give_up', 'reclaim', 'placement', 'tally', 'reveal', 'report', 'report_verdict', 'appeal', 'appeal_ruling'].includes(kind);
 }
 
 /** The post a part of a play's place names, as its words and its address: `at` (the pressed post) or, with `at` left out, `from` (the cast-from post). */
