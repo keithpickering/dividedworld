@@ -50,22 +50,26 @@ revoke all on function public.overtime_most() from public, anon, authenticated, 
 
 -- ---- 3. when a visit ends ----
 
+-- Both are plpgsql, which keeps its plan for the connection: every reader of a presence box asks them, and a `language sql` body that pins its search_path is planned again at every call.
 create function public.session_ends_at(session bigint) returns timestamptz
-language sql stable set search_path = public, pg_temp as $$
+language plpgsql stable set search_path = public, pg_temp as $$
+begin
   -- The next visit is looked for only where there is overtime: a drawn end stands as drawn. least() passes over the null of no next visit.
-  select case when o.until is null then s.ends_at
+  return (select case when o.until is null then s.ends_at
               else least(o.until, (select min(n.starts_at) from staff_sessions n where n.staff = s.staff and n.starts_at >= s.ends_at)) end
   from staff_sessions s
   cross join lateral (select max(x.until) as until from staff_overtime x where x.session = s.id) o
-  where s.id = session_ends_at.session
-$$;
+  where s.id = session_ends_at.session);
+end $$;
 revoke all on function public.session_ends_at(bigint) from public, anon, authenticated, service_role;
 
 create function public.sessions_open(at timestamptz) returns table (id bigint, staff text, starts_at timestamptz, ends_at timestamptz)
-language sql stable rows 10 set search_path = public, pg_temp as $$
-  select s.id, s.staff, s.starts_at, e.ends_at
+language plpgsql stable rows 10 set search_path = public, pg_temp as $$
+#variable_conflict use_column
+begin
+  return query select s.id, s.staff, s.starts_at, e.ends_at
   -- Each half by its own index: one `or` over both would read every visit ever drawn.
-  -- A `language sql` body is planned without knowing the time it is asked about, and a lone `>` is then taken to keep a third of a table, which is read whole. The second bound, which keeps every row, makes it a
+  -- A plan kept for every call does not know the time it is asked about, and a lone `>` is then taken to keep a third of a table, which is read whole. The second bound, which keeps every row, makes it a
   -- range, taken to keep very little.
   from (select x.id from staff_sessions x where x.ends_at > sessions_open.at and x.ends_at < 'infinity'
         union
@@ -73,8 +77,8 @@ language sql stable rows 10 set search_path = public, pg_temp as $$
   -- Then each by its key, whatever the plan thinks of the two halves' size.
   cross join lateral (select v.id, v.staff, v.starts_at from staff_sessions v where v.id = c.id offset 0) s
   cross join lateral (select session_ends_at(s.id) as ends_at offset 0) e
-  where s.starts_at <= sessions_open.at and e.ends_at > sessions_open.at
-$$;
+  where s.starts_at <= sessions_open.at and e.ends_at > sessions_open.at;
+end $$;
 revoke all on function public.sessions_open(timestamptz) from public, anon, authenticated, service_role;
 
 -- ---- 4. run_overtime ----
