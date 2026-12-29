@@ -89,7 +89,7 @@ function diagnose(spec: JobSpec, h: JobHealth, job: AdminJob | undefined, vault:
   /* A Data API job's good run comes from its own ping, after its run began: a succeeded run no newer than the last good one is the same case. */
   const idle = (nothingSent || (dataApi && run?.status === 'succeeded')) && typeof job?.lastOkAt === 'string' && Date.parse(run.at) <= Date.parse(job.lastOkAt);
   /* A Data API job sends its first pings as its run begins and spends most of the run waiting, so a young run says no more of what is wrong than a finished one. */
-  const waiting = dataApi && run !== null && run.status !== 'succeeded' && now - Date.parse(run.at) < RUN_MOST;
+  const young = dataApi && run !== null && now - Date.parse(run.at) < RUN_MOST;
   if (run === null) parts.push('pg_cron has no recent run of it on record');
   else if (run.status === 'failed') parts.push(`pg_cron ${at(run.at)}: failed${run.message ? `: ${run.message}` : ''}`);
   /* Only a finished run says whether a request went out: a run still going (running, starting, sending) has said nothing yet. */
@@ -110,7 +110,7 @@ function diagnose(spec: JobSpec, h: JobHealth, job: AdminJob | undefined, vault:
   else if (h.unreadable) next = 'Change its schedule in Supabase to one with five fields, such as * * * * *.';
   else if (run === null || idle) next = 'pg_cron has not run it lately: check pg_cron is running in Supabase.';
   else if (nothingSent) next = "The job's command sent nothing: check both Vault entries have values.";
-  else if (run.status !== 'succeeded' && !waiting) next = "pg_cron's last run of it has not finished: check pg_cron in Supabase.";
+  else if (run.status !== 'succeeded' && !young) next = "pg_cron's last run of it has not finished: check pg_cron in Supabase.";
   else if (functionJob) next = `The request is sent and the function never answers well. Look at ${short(spec.name)}'s log in Supabase.`;
   else if (dataApi) next = "The pings are sent and the Data API never answers well. Look at the API's log in Supabase.";
   else next = 'The command runs and fails or never finishes: the message above is why.';
