@@ -87,45 +87,51 @@ declare
   late constant interval := interval '2 minutes';
   soon constant interval := interval '1 minute';
   turns jsonb;
+  v record;
 begin
   select g.value -> 'turns' into turns from settings g where g.key = 'pool';
   if turns is null then return; end if;
-  insert into staff_overtime (session, until)
-  select s.id, least(e.until + extension, s.ends_at + overtime_most())
-  from (select x.id from staff_sessions x where x.ends_at between now() - late and now() + soon
-        union
-        select o.session from staff_overtime o where o.until between now() - late and now() + soon) c
-  cross join lateral (select v.id, v.staff, v.starts_at, v.ends_at from staff_sessions v where v.id = c.id offset 0) s
-  join characters p on p.staff = s.staff and p.staff_kind = 'persona'
-  -- The end as the rows have it, the next visit aside.
-  cross join lateral (select coalesce((select max(x.until) from staff_overtime x where x.session = s.id), s.ends_at) as until) e
-  where e.until between now() - late and now() + soon and s.starts_at <= now()
-    and least(e.until + extension, s.ends_at + overtime_most()) > e.until
-    -- A persona whose next visit is on by then is not leaving.
-    and not exists (select 1 from staff_sessions n where n.staff = s.staff and n.starts_at >= s.ends_at and n.starts_at <= greatest(e.until, now()))
-    and (select count(*) from pool_turns t where t.session = s.id) < (turns ->> 'perSession')::integer
-    and exists (
+  -- The visits about to end first, by a small read: with none, which is nearly every minute, the summonses are not looked for, nor that read planned.
+  for v in
+    select s.id, p.id as who, least(e.until + extension, s.ends_at + overtime_most()) as until
+    from (select x.id from staff_sessions x where x.ends_at between now() - late and now() + soon
+          union
+          select o.session from staff_overtime o where o.until between now() - late and now() + soon) c
+    cross join lateral (select y.id, y.staff, y.starts_at, y.ends_at from staff_sessions y where y.id = c.id offset 0) s
+    join characters p on p.staff = s.staff and p.staff_kind = 'persona'
+    -- The end as the rows have it, the next visit aside.
+    cross join lateral (select coalesce((select max(x.until) from staff_overtime x where x.session = s.id), s.ends_at) as until) e
+    where e.until between now() - late and now() + soon and s.starts_at <= now()
+      and least(e.until + extension, s.ends_at + overtime_most()) > e.until
+      -- A persona whose next visit is on by then is not leaving.
+      and not exists (select 1 from staff_sessions n where n.staff = s.staff and n.starts_at >= s.ends_at and n.starts_at <= greatest(e.until, now()))
+      and (select count(*) from pool_turns t where t.session = s.id) < (turns ->> 'perSession')::integer
+  loop
+    insert into staff_overtime (session, until)
+    select v.id, v.until
+    where exists (
       select 1 from (
         -- A reply or a quote: from the posts of the last minutes, what each quotes, then the quoted post by its key. Behind `offset 0` each step is read in that order whatever the statistics say.
         select r.id, r.thread, r.character
         from (select a.id, a.thread, a.character from acts a where a.kind = 'post' and a.created_at >= now() - recent offset 0) r
         cross join lateral (select q.quoted from post_quotes q where q.act = r.id offset 0) q
         cross join lateral (select m.id, m.thread, m.character from acts m where m.id = q.quoted offset 0) m
-        where m.character = p.id and m.thread = r.thread
+        where m.character = v.who and m.thread = r.thread
           and not exists (select 1 from post_veil_cover cv join post_veils_live vl on vl.play = cv.play and vl.veil = 'author' where cv.act = m.id)
         union all
         -- A tag, in a post or a spin's opening Act. The second bound, which keeps every row, is sessions_open's: under a plan made once for every call the tags are still read by their index.
         select y.id, y.thread, y.character
-        from (select g.act from persona_tags g where g.tagged = p.id and g.at >= now() - recent and g.at < 'infinity' offset 0) g
+        from (select g.act from persona_tags g where g.tagged = v.who and g.at >= now() - recent and g.at < 'infinity' offset 0) g
         cross join lateral (select a.id, a.thread, a.character, a.kind, a.seq from acts a where a.id = g.act offset 0) y
         where y.kind = 'post' or y.kind = 'spin' and y.seq = 1
       ) h
       where exists (select 1 from characters w where w.id = h.character and w.staff is null)
         and not exists (select 1 from post_veil_cover cv join post_veils_live vl on vl.play = cv.play and vl.veil = 'author' where cv.act = h.id)
-        and (select count(*) from pool_turns t where t.session = s.id and t.thread = h.thread) < (turns ->> 'perThread')::integer
-        and locked_out_until(p.id, h.thread) is null
+        and (select count(*) from pool_turns t where t.session = v.id and t.thread = h.thread) < (turns ->> 'perThread')::integer
+        and locked_out_until(v.who, h.thread) is null
         and (select th.board from threads th where th.id = h.thread) <> all (array(select b.id from boards_shut_to_staff b)))
-  on conflict (session, until) do nothing;
+    on conflict (session, until) do nothing;
+  end loop;
 end $$;
 revoke all on function public.run_overtime() from public, anon, authenticated, service_role;
 
