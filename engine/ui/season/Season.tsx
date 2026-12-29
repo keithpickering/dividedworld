@@ -7,7 +7,8 @@
  *
  * Everything on the News tab is read from Acts already written (`api.seasonNews()`, supabase/migrations/0063_season_news.sql) and is the
  * same for every reader: no item says whose a character is. The player's own characters are marked "yours" here, by this screen, from
- * the player's own characters (`usePlayer`), as Rankings marks them. Every name on the News tab has its character's face beside it
+ * the player's own characters (`usePlayer`), as Rankings marks them: the row or the podium card is lit (`data-kb-own`, season.css), and "Yours" is a screen
+ * reader's word, so a badge is always a class. Every name on the News tab has its character's face beside it
  * (engine/ui/glass/ListFace.tsx; the list faces plan, Task 5): the large one holds the left of a podium card, the line one stands before a debut's
  * or a Turn's name, and each is edged as the player's own by the same rows. The page is drawn from `season_page`'s document: a tab, a season, a
  * page of the rankings or the season choice is another address and so another load, with the tab pressed spinning (web/src/App.tsx). The glass describes the game; it never speaks as
@@ -15,7 +16,7 @@
  *
  * The tabs are `Tabs` (engine/ui/glass/Tabs.tsx) as a tablist of links, `?tab=rankings|news` naming the open one (Rankings by default): the part
  * has the keys (Left and Right, Home and End, replacing the history entry as a press does), the open tab alone is in the tab order, and the open
- * panel is labelled by its tab. The standings stand in a `Pane` and "Yours" and a class are `Tag`s (engine/ui/rankings/Rankings.tsx).
+ * panel is labelled by its tab. The standings stand in a `Pane` and a class is a `Tag` (engine/ui/rankings/Rankings.tsx).
  * `/rankings` and `/standings` open this page (web/src/App.tsx).
  */
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
@@ -29,11 +30,10 @@ import { PageHead } from '../glass/PageHead.tsx';
 import { ListFace, ListWho } from '../glass/ListFace.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { Tabs, tabsPanelId, tabsTabId } from '../glass/Tabs.tsx';
-import { Tag } from '../glass/Tag.tsx';
 import { ScreenBody } from '../glass/ScreenBody.tsx';
 import { SignInPrompt } from '../mini.tsx';
 import { usePlayer } from '../player.tsx';
-import { ClassChip, RankingsScreen } from '../rankings/Rankings.tsx';
+import { ClassChip, RankingsScreen, Yours } from '../rankings/Rankings.tsx';
 import { useLocation, useNavigation } from '../router.tsx';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { GlassLink } from '../glass/Link.tsx';
@@ -74,7 +74,22 @@ export interface NewsProps {
   readonly entering?: (key: string) => true | undefined;
 }
 
-const Yours = () => <Tag tone="yours" className="kb-rankings-yours">Yours</Tag>;
+/**
+ * What was said in public of a character's class, as the tags a row ends with: the old class, the new one, or both with an arrow between. The feed's sentences
+ * hold no tag, so these line up at the right edge down the page (season.css). A Turn that gave its old class alone says "was" in sight, so the tag is
+ * not read as the class now; the other joining words are a screen reader's.
+ */
+function ClassTags({ was, now, turned = false, className }: { readonly was: string | null; readonly now: string | null; readonly turned?: boolean; readonly className: (key: string) => string }) {
+  if (was === null && now === null) return null;
+  const hidden = (words: string) => <span className="kb-visually-hidden">{words}</span>;
+  return (
+    <span className="kb-season-tags">
+      {was !== null && <>{turned && now === null ? <span> was{hidden(' a')} </span> : hidden(' was a ')}<ClassChip cls={was} name={className(was)} /></>}
+      {was !== null && now !== null && <span aria-hidden="true" className="kb-season-to" />}
+      {now !== null && <>{hidden(was !== null ? ', now a ' : turned ? ' is now a ' : ' is a ')}<ClassChip cls={now} name={className(now)} /></>}
+    </span>
+  );
+}
 
 /** What a result's player made public of its class that season: the last class it revealed, none where a Turn was announced after it. */
 function stated(r: SeasonResult): { readonly cls: string } | null {
@@ -94,15 +109,14 @@ function Results({ item, own, className }: { readonly item: SeasonNewsItem; read
           {item.top.map((r) => {
             const s = stated(r);
             return (
-              <Pane as="li" key={r.character} solid cut="dialog" className="kb-season-podium">
+              <Pane as="li" key={r.character} solid cut="dialog" className="kb-season-podium" {...(own.has(r.character) ? { 'data-kb-own': '' } : {})}>
                 <ListFace size="card" src={r.face} name={r.name} own={own.has(r.character)} />
                 <span className="kb-season-place">{PLACES[r.place - 1] ?? `Place ${r.place}`}</span>
                 <b className="kb-season-name kb-glass-display-face"><GlassLink to={`/c/${encodeURIComponent(r.character)}`}>{r.name}</GlassLink></b>
                 <span className="kb-season-standing" data-kb-enter="figure">
-                  {figure(r.standing)}
-                  {' · '}
-                  {s ? <>was a <ClassChip cls={s.cls} name={className(s.cls)} /></> : 'class not revealed'}
+                  {figure(r.standing)}{s === null && ' · class not revealed'}
                 </span>
+                {s !== null && <ClassTags was={s.cls} now={null} className={className} />}
                 {own.has(r.character) && <Yours />}
               </Pane>
             );
@@ -114,31 +128,36 @@ function Results({ item, own, className }: { readonly item: SeasonNewsItem; read
   );
 }
 
+/** What a Turn's announcement gave: the tags beside the name say which class, this says what kind of announcement it was. */
+function turnWords(n: TallyName): string {
+  if (n.class === null) return `${n.was !== null ? 'Announced with the old class.' : 'Announced.'} What ${n.name} is now isn’t being said.`;
+  return n.was !== null ? 'Announced with the old class and the new one.' : 'Announced with the new class.';
+}
+
 /** `total` is how many the item stands for where `names` is only the first of them (a Roster Report entry lists 20 of however many Turns took effect); the rest are said as a count. */
 function Names({ names, own, verb, className, total = names.length }: { readonly names: readonly TallyName[]; readonly own: ReadonlySet<Id>; readonly verb: 'debuted' | 'turned'; readonly className: (key: string) => string; readonly total?: number }) {
   const one = names.length === 1 && total <= 1 ? names[0]! : null;
-  const profile = (n: TallyName) => (
-    <ListWho src={n.face} name={n.name} own={own.has(n.character)}>
-      <GlassLink className="kb-season-link" to={`/c/${encodeURIComponent(n.character)}`}>{n.name}</GlassLink>
-    </ListWho>
-  );
-  const turn = (n: TallyName) => (
-    <>
-      {n.was !== null && <> was a <ClassChip cls={n.was} name={className(n.was)} /></>}
-      {n.class !== null && <>{n.was !== null ? ', now a ' : ' is now a '}<ClassChip cls={n.class} name={className(n.class)} /></>}
-    </>
-  );
+  const turned = verb === 'turned';
+  /* One character's row: the face and the name, then the class tags, which season.css sets at the right edge; the player's own is lit. */
+  const who = (n: TallyName) => ({
+    className: 'kb-season-who',
+    ...(own.has(n.character) ? { 'data-kb-own': '' } : {}),
+    children: (
+      <>
+        <ListWho src={n.face} name={n.name} own={own.has(n.character)}>
+          <GlassLink className="kb-season-link" to={`/c/${encodeURIComponent(n.character)}`}>{n.name}</GlassLink>
+        </ListWho>
+        <ClassTags was={turned ? n.was : null} now={n.class} turned={turned} className={className} />
+        {own.has(n.character) && <> <Yours /></>}
+      </>
+    ),
+  });
   if (one) {
     return (
       <>
         <h3>{one.name} {verb}</h3>
-        {verb === 'debuted'
-          ? <p>A new character joins the board. {one.class !== null ? <>Announced with the class: <ClassChip cls={one.class} name={className(one.class)} />. </> : 'The class stays a secret until the player says otherwise. '}{profile(one)}{own.has(one.character) && <> <Yours /></>}</p>
-          : <p>
-            {one.was !== null ? <>Announced with the old class: {one.name} was a <ClassChip cls={one.was} name={className(one.was)} />. </> : 'Announced. '}
-            {one.class !== null ? <>{one.name} is now a <ClassChip cls={one.class} name={className(one.class)} />. </> : <>What {one.name} is now isn’t being said. </>}
-            {profile(one)}{own.has(one.character) && <> <Yours /></>}
-          </p>}
+        <p>{turned ? turnWords(one) : `A new character joins the board. ${one.class !== null ? 'The class is announced.' : 'The class stays a secret until the player says otherwise.'}`}</p>
+        <div {...who(one)} />
       </>
     );
   }
@@ -147,7 +166,7 @@ function Names({ names, own, verb, className, total = names.length }: { readonly
       <h3>{Math.max(total, names.length)} characters {verb}</h3>
       <ul className="kb-season-names">
         {names.map((n) => (
-          <li key={n.character}>{profile(n)}{verb === 'turned' && turn(n)}{own.has(n.character) && <> <Yours /></>}</li>
+          <li key={n.character} {...who(n)} />
         ))}
       </ul>
       {total > names.length && <p>and {total - names.length} more</p>}

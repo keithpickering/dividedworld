@@ -341,6 +341,71 @@ describe('the News tab', () => {
     expect(screen.getAllByText('Yours')).toHaveLength(2);
   });
 
+  test('no badge says Yours: the word is a screen reader\'s, and the row or the card carries the mark its look is drawn from', async () => {
+    const w = world();
+    show(w.fake);
+    const item = await waitFor(() => itemOf('Season 1 results'));
+    await screen.findAllByText('Yours');
+    for (const el of screen.getAllByText('Yours')) {
+      expect(el).toHaveClass('kb-visually-hidden');
+      expect(el.closest('.kb-glass-tag')).toBeNull();
+    }
+    const podium = within(item).getAllByRole('listitem');
+    expect(podium.map((c) => c.hasAttribute('data-kb-own'))).toEqual([false, false, true]);
+    const row = (heading: string) => itemOf(heading).querySelector('.kb-season-who')!;
+    expect(row('Pipewrench turned')).toHaveAttribute('data-kb-own');
+    expect(row('Thwompson debuted')).not.toHaveAttribute('data-kb-own');
+  });
+
+  test('a row\'s class tags stand together after its name, and no sentence holds one', async () => {
+    const w = world();
+    w.fake.seed.debutHistory(w.gloomba, { at: at(25, 8), class: 'heel' });
+    w.fake.seed.announce(w.spritey, 'turn', { at: at(24, 8), was: 'face', class: 'heel' });
+    w.fake.seed.announce(w.mrs, 'turn', { at: at(23, 8), class: 'heel' });
+    w.fake.seed.announce(w.thwomp, 'turn', { at: at(22, 8) });
+    show(w.fake);
+    await waitFor(() => itemOf('Gloomba debuted'));
+    expect(feed().querySelectorAll('p .kb-glass-tag')).toHaveLength(0);
+    const read = (heading: string) => {
+      const row = itemOf(heading).querySelector('.kb-season-who')!;
+      expect(row.firstElementChild).toHaveClass('kb-list-who');
+      const tags = row.querySelector('.kb-season-tags');
+      return { said: itemOf(heading).querySelector('p')!.textContent, tags: tags && [...tags.querySelectorAll('.kb-glass-tag')].map((t) => t.textContent), row: row.textContent };
+    };
+    expect(read('Gloomba debuted')).toMatchObject({ said: 'A new character joins the board. The class is announced.', tags: ['Heel'], row: expect.stringContaining('Gloomba is a Heel') });
+    expect(read('Thwompson debuted')).toMatchObject({ said: 'A new character joins the board. The class stays a secret until the player says otherwise.', tags: null });
+    expect(read('Pipewrench turned')).toMatchObject({ said: 'Announced with the old class. What Pipewrench is now isn’t being said.', tags: ['Heel'], row: expect.stringContaining('Pipewrench was a Heel') });
+    expect(read('Spritey turned')).toMatchObject({ said: 'Announced with the old class and the new one.', tags: ['Face', 'Heel'], row: expect.stringContaining('Spritey was a Face, now a Heel') });
+    expect(read('Mrs. Hooligan turned')).toMatchObject({ said: 'Announced with the new class.', tags: ['Heel'], row: expect.stringContaining('Mrs. Hooligan is now a Heel') });
+    expect(read('Thwompson turned')).toMatchObject({ said: 'Announced. What Thwompson is now isn’t being said.', tags: null });
+  });
+
+  test('a Turn that says only the old class says "was" in sight, so the tag is not read as the class now; one that says both draws an arrow', async () => {
+    const w = world();
+    w.fake.seed.announce(w.spritey, 'turn', { at: at(24, 8), was: 'face', class: 'heel' });
+    show(w.fake);
+    await waitFor(() => itemOf('Spritey turned'));
+    const seen = (heading: string) => {
+      const tags = itemOf(heading).querySelector('.kb-season-tags')!.cloneNode(true) as HTMLElement;
+      tags.querySelectorAll('.kb-visually-hidden').forEach((el) => el.remove());
+      return tags.textContent!.replace(/\s+/gu, ' ').trim();
+    };
+    expect(seen('Pipewrench turned')).toBe('was Heel');
+    expect(seen('Spritey turned')).toBe('FaceHeel');
+    expect(itemOf('Spritey turned').querySelector('.kb-season-to')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  test('a podium card\'s class tag has a line of its own, out of the standing\'s', async () => {
+    const w = world();
+    show(w.fake);
+    const item = await waitFor(() => itemOf('Season 1 results'));
+    const [first, second] = within(item).getAllByRole('listitem');
+    expect(first!.querySelector('.kb-season-standing')!.textContent).toBe('9.85');
+    expect(first!.querySelector('.kb-season-tags .kb-glass-tag')).toHaveTextContent('Face');
+    expect(second!.querySelector('.kb-season-standing')!.textContent).toBe('8.40 · class not revealed');
+    expect(second!.querySelector('.kb-season-tags')).toBeNull();
+  });
+
   test('the news is the same for every reader: it carries no mark, and another player is marked by their own rows', async () => {
     const w = world();
     const mine = await w.fake.seasonNews();

@@ -523,7 +523,7 @@ describe('Rankings', () => {
 
 /*
  * Rankings on the parts (the glass look plan, Task 9; the glass language design, sections 8 and 9): the standings stand in a `Pane`, a row's link
- * is the lit state's (`kb-glass-lit`), "Yours" and a class's chip are `Tag`s, and a row under the pointer or the keys is lit across its whole width,
+ * is the lit state's (`kb-glass-lit`), a class's chip is a `Tag`, and a row under the pointer or the keys is lit across its whole width,
  * its tags inverted as the reference board draws them. Nothing a row shows or carries is new: the markup of the player's row differs from another's
  * only by the marks the page has always drawn for it.
  */
@@ -630,15 +630,16 @@ describe('Rankings on the parts', () => {
     });
   });
 
-  test('"Yours" is a Tag, and stays in the accessible name of the row header where it was', async () => {
+  test('"Yours" is a screen reader\'s word and no badge, and stays in the accessible name of the row header where it was', async () => {
     const w = world();
     w.fake.signInAs(w.me);
     renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
     await screen.findByRole('table');
     const header = await within(rowOf('Pipewrench')).findByRole('rowheader', { name: 'Pipewrench Yours' });
-    const yours = within(header).getByText('Yours').closest('.kb-glass-tag');
-    expect(yours).toHaveAttribute('data-kb-tone', 'yours');
-    expect(yours).toHaveClass('kb-glass-skew-tag');
+    const yours = within(header).getByText('Yours');
+    expect(yours).toHaveClass('kb-visually-hidden');
+    expect(header.querySelector('.kb-glass-tag')).toBeNull();
+    expect(rowOf('Pipewrench')).toHaveAttribute('data-kb-own');
     expect(header.querySelector('.kb-glass-lit')).toBe(within(header).getByRole('link'));
     expect(screen.getAllByText('Yours')).toHaveLength(1);
   });
@@ -670,7 +671,7 @@ describe('Rankings on the parts', () => {
       /* What a row draws for the player's own: its mark on the row, "Yours", the chip of its class, and the neon edge of its face (the list faces design). */
       clone.removeAttribute('data-kb-own');
       clone.querySelectorAll('.kb-list-face').forEach((el) => el.removeAttribute('data-kb-own'));
-      clone.querySelectorAll('[data-kb-tone="yours"]').forEach((el) => el.remove());
+      within(clone).queryAllByText('Yours').forEach((el) => el.remove());
       clone.querySelectorAll('.kb-glass-tag').forEach((el) => el.remove());
       clone.querySelectorAll('.kb-rankings-stated, .kb-rankings-cls > *').forEach((el) => el.remove());
       return { own, html: clone.outerHTML.replace(/>[^<]*</gu, '><').replace(/\s+/gu, ' ') };
@@ -726,7 +727,7 @@ describe('Rankings on the parts', () => {
     /* Pressed, the tint is the mid step. */
     expect(decls(`${row}:active`).join(' ')).toContain('--kb-row-tint: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-mid), var(--kb-glass-field))');
     /* The pseudo-elements are on every row (the columns never move under the pointer, e2e/rankings-lit.spec.ts): the tint is the row's `::after`, skewed with its corners cut and reaching the reach past the row; the edge is the name cell's, the same polygon with a hole; and the row's `::before` is nothing, which a browser would lay out as a column ahead of the others. */
-    expect(decls(`${row}::after`).join(' ')).toMatch(/z-index: -2; clip-path: polygon\(14px 0, 100% 0, calc\(100% - 14px\) 100%, 0 100%\);.*background: var\(--kb-row-disc\), var\(--kb-row-fill\)/u);
+    expect(decls(`${row}::after`).join(' ')).toMatch(/z-index: -2; clip-path: var\(--kb-row-lit\) polygon\(14px 0, 100% 0, calc\(100% - 14px\) 100%, 0 100%\);.*background: var\(--kb-row-disc\), var\(--kb-row-fill\)/u);
     expect(decls(`${row} > .kb-rankings-name::after`).join(' ')).toMatch(/z-index: -1; clip-path: polygon\(.*\); background: var\(--kb-row-edge\);/u);
     expect(readFileSync('engine/ui/glass/base.css', 'utf8')).not.toContain('kb-rankings');
     expect(decls(`${row}::before`)).toEqual([]);
@@ -738,7 +739,6 @@ describe('Rankings on the parts', () => {
     /* The row is the fill's containing block, even where the browser ignores `position` on a table row (the fill is positioned, and a row that stayed static would give it the pane's box). */
     expect(decls(row).join(' ')).toMatch(/position: relative; transform: translate\(0\)/u);
     /* The tags keep their own look on a lit row: no rule of theirs reads the row's state. */
-    expect(decls(".kb-rankings-table .kb-glass-tag[data-kb-tone='yours']").join(' ')).toMatch(/background: var\(--kb-glass-neon\); color: var\(--kb-glass-ink-neon\)/u);
     expect(decls(".kb-glass-tag.kb-rankings-revealed[data-kb-tone='class']").join(' ')).toMatch(/border-color: var\(--kb-tag-fill\); color: var\(--kb-glass-text\)/u);
   });
 });
@@ -790,7 +790,7 @@ describe('the faces in the rows', () => {
     expect(faceOf('Bygone')).not.toHaveAttribute('data-kb-own');
   });
 
-  test('the highlight\'s words and the Yours tag stand after the face and name, outside their box', async () => {
+  test('the highlight\'s words and Yours stand after the face and name, outside their box', async () => {
     const w = renamed();
     await show(w, w.mine);
     const cell = within(rowOf('Olden')).getByRole('rowheader');

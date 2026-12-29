@@ -17,7 +17,7 @@ const link = (page: Page, n: number) => row(page, n).locator('a.kb-rankings-link
 /** The page is open and its rows are their height: the player's own marks have landed, which stands some rows taller. */
 async function opened(page: Page) {
   await open(page, rankings);
-  await expect(page.locator('.kb-rankings-table [data-kb-tone="yours"]').first()).toBeVisible();
+  await expect(page.locator('.kb-rankings-table tr[data-kb-own]').first()).toBeVisible();
   await settled(page, { loops: true });
 }
 

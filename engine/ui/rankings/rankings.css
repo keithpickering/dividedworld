@@ -122,7 +122,7 @@
   padding-right: 0;
 }
 
-/* The player's own rows: a band of the neon along the row's left edge, drawn outside it so the table's text stands where the page's does. */
+/* The player's own rows: a band of the neon along the row's left edge, drawn outside it so the table's text stands where the page's does, and a wash across the row (its `::after`, below). */
 .kb-rankings-table tr[data-kb-own] td:first-child {
   position: relative;
 }
@@ -130,10 +130,10 @@
 .kb-rankings-table tr[data-kb-own] td:first-child::before {
   content: '';
   position: absolute;
-  left: -14px;
+  left: calc(var(--kb-rankings-reach) * -1);
   top: 0;
   bottom: 0;
-  width: 3px;
+  width: var(--kb-own-bar);
   background: var(--kb-glass-neon);
 }
 
@@ -159,7 +159,7 @@
  * the tint's own polygon, and the animation, which ends the mark, is the row's `::after`'s. Not drawn in the high key, in forced colors or with motion off: with motion off the ink writes no mark, and in the high key it writes none either and the row says no animation (a mark left from before the key changed is cancelled, which clears it).
  *
  * The state is one switch, `--kb-row-lit`: on the row the keys or the pointer are on it is empty, and on any other it is not set, so every property below that begins
- * with `var(--kb-row-lit)` is invalid there and the row's boxes draw nothing. The properties are written once; only the two ways to be lit name the switch. Both
+ * with `var(--kb-row-lit)` is invalid there and the row's boxes draw nothing, but for the wash of the player's own (its own rule, below the tint's). The properties are written once; only the two ways to be lit name the switch. Both
  * pseudo-elements are on every row, lit or not, and draw nothing at rest, so that every row has the same boxes and the columns never move under the pointer.
  *
  * Under the high key the tokens are the plain neon (no sheen: glass.json), so no rule of its own is needed; under forced colors the tint is Canvas and the edge the system's
@@ -213,10 +213,16 @@
 
 .kb-rankings-table tbody > tr::after {
   z-index: -2;
-  clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+  /* Cut while the row is lit; at rest an own row's wash is the whole box, flush with its bar. */
+  clip-path: var(--kb-row-lit) polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
   /* The ink's ring is written here, not on the row: the animation that moves its radius is this pseudo-element's, and a property that reads it is read where it is written. */
   --kb-row-disc: var(--kb-row-lit) radial-gradient(circle at calc(var(--kb-ink-x, 50%) + var(--kb-rankings-reach)) var(--kb-ink-y, 50%), transparent calc(var(--kb-row-ink-r, 0px) - var(--kb-glass-space-3xl)), color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), transparent) calc(var(--kb-row-ink-r, 0px) - var(--kb-glass-space-3xl)), color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), transparent) var(--kb-row-ink-r, 0px), transparent var(--kb-row-ink-r, 0px));
   background: var(--kb-row-disc), var(--kb-row-fill);
+}
+
+/* The player's own row: the wash (list-face.css) where the row is not lit, and the tint as any row's where it is. */
+.kb-rankings-table tbody > tr[data-kb-own]::after {
+  background: var(--kb-row-disc, none), var(--kb-row-fill, var(--kb-own-wash));
 }
 
 /* The edge: the polygon again, with the same polygon inside it, the other way round (a hole), one line wide. */
@@ -279,30 +285,24 @@
     --kb-row-fill: var(--kb-row-lit) Canvas;
     --kb-row-edge: var(--kb-row-lit) Highlight;
   }
+  /* The own row's band is the system's highlight, and its wash is not drawn. */
+  .kb-rankings-table tr[data-kb-own] td:first-child::before {
+    background: Highlight;
+  }
   /* No ink's ring in forced colors: the tint is a plain Canvas, whole. */
-  .kb-rankings-table tbody > tr::after {
+  .kb-rankings-table tbody > tr::after,
+  .kb-rankings-table tbody > tr[data-kb-own]::after {
     background: var(--kb-row-fill);
   }
 }
 
 /* ---- the tag and the chips ---- */
 
-/* "Yours" is the `yours` Tag, set after the name; it keeps its own fill and ink on a lit row. */
-.kb-rankings-yours {
-  margin-left: var(--kb-glass-space-s);
-  vertical-align: 2px;
-}
-
-/* "In the Pound" stands on a line of its own under the name, whatever the name's length: beside a long name or "Yours" it would wrap anyway, and an inline tag on a second line runs into the face above it. */
+/* "In the Pound" stands on a line of its own under the name, whatever the name's length: beside a long name it would wrap anyway, and an inline tag on a second line runs into the face above it. */
 .kb-rankings-pound {
   display: flex;
   width: fit-content;
   margin-block: var(--kb-glass-space-s) var(--kb-glass-space-xs);
-}
-
-.kb-rankings-table .kb-glass-tag[data-kb-tone='yours'] {
-  background: var(--kb-glass-neon);
-  color: var(--kb-glass-ink-neon);
 }
 
 /* A public reveal: the class's fill as the tag's edge, the word in the glass's text, so it reads as said, not as known. */
@@ -438,7 +438,6 @@
 }
 
 :where(:root[data-kb-layout='phone']) .kb-rankings-table tr[data-kb-own] td:first-child::before {
-  left: -10px;
   top: calc(var(--kb-glass-space-s) * -1);
   bottom: calc(var(--kb-glass-space-s) * -1);
 }
@@ -474,10 +473,6 @@
 :where(:root[data-kb-layout='phone']) .kb-rankings-pages .kb-pager-here {
   min-width: 48px;
   min-height: 48px;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-rankings-yours {
-  margin-left: var(--kb-glass-space-xs);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-rankings-board {
