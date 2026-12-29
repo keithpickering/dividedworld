@@ -221,6 +221,9 @@ describe('what an effect covers', () => {
     const cost = '<p data-box="0 0 600 20">cost 10<b data-box="70 0 530 20">.</b><i data-box="80 0 520 20">50</i> now</p>';
     expect(said(covered(cost, (x) => x >= 70 && x < 80))).toEqual({ 0: 'cost 10 50 now' });
     document.body.innerHTML = '';
+    /* One gap for one covered part, however many parts are clear after it. */
+    expect(said(covered('<p data-box="0 0 600 20">cost 10<b data-box="70 0 530 20">.</b><i data-box="80 0 520 20">5</i><u data-box="90 0 510 20">0</u> now</p>', (x) => x >= 70 && x < 80))).toEqual({ 0: 'cost 10 50 now' });
+    document.body.innerHTML = '';
     expect(faces(covered('<p data-box="0 0 600 20"><b data-box="0 0 600 20">(</b><i data-box="10 0 590 20">word</i><b data-box="50 0 550 20">)</b></p>', (x) => x < 10 || x >= 50))[0]!.reads).toEqual(['word']);
   });
 
