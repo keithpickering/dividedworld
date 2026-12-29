@@ -655,6 +655,10 @@ describe('a selection inside an open spoiler is quoted in it', () => {
 
   test('a cut mark in a post\'s words opens no spoiler', () => {
     expect(quoted('a \ufdd0Ib c', 'a', 'c')).not.toContain('spoiler');
+    expect(quoted('one\ufdd0two c', 'one', 'c'), 'dropped, as the source drops it').toBe('onetwo c');
+    const titled = '[spoiler=T\ufdd0Iu]x y[/spoiler]';
+    expect(quoted(titled, 'x', 'y')).toBe('[spoiler=TIu]x y[/spoiler]');
+    expect(quoted(titled, 'Iu', 'y')).toBe('[spoiler=TIu]x y[/spoiler]');
   });
 
   test('a cover over the first words takes the title the quote would have started with', () => {

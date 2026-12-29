@@ -421,8 +421,7 @@ function quoted({ from, words, sources: { spoilers, names, shown } }: Found, kep
     to += c.length;
   }
   // A title the quote takes on with the words is one the persona was shown before them.
-  const title = titledFrom(spoilers, from);
-  const titles = title === from || stands(shown, spoilers.text.slice(title, from + words.length));
+  const titles = stands(shown, spoilers.text.slice(titledFrom(spoilers, from), from + words.length));
   return keepSpoilers(spoilers, from, to, (run, last) => {
     const all = drawn(run, names);
     return inQuote(all.text, all.spans) + (last && cut ? '…' : '');

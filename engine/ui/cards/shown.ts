@@ -59,6 +59,7 @@ function wordsIn(body: HTMLElement, range: Range, judge: CoveredAt | undefined, 
   /* An open spoiler, marked for the quote to keep (bbcode/spoilers.ts). A selection that starts inside it brings the title where it starts at the first word, and `…` where it starts partway in: of several such, the outermost holds the rest. */
   const spoiler = (el: Element) => {
     const title = el.querySelector(':scope > summary')!;
+    const named = title.textContent!.replaceAll(CUT, '');
     const inside = el.contains(range.startContainer) && !title.contains(range.startContainer) && range.comparePoint(title, 0) < 0;
     let marked = true;
     if (inside) {
@@ -67,7 +68,7 @@ function wordsIn(body: HTMLElement, range: Range, judge: CoveredAt | undefined, 
       before.setEnd(range.startContainer, range.startOffset);
       const first = before.toString().trim() === '';
       if (first && titles) {
-        out += `${BLOCK_SPOILER}${title.textContent}${SPOILER_TITLED}`;
+        out += `${BLOCK_SPOILER}${named}${SPOILER_TITLED}`;
         titled = true;
         if (judge) {
           const own = document.createRange();
@@ -80,7 +81,7 @@ function wordsIn(body: HTMLElement, range: Range, judge: CoveredAt | undefined, 
     } else {
       out += BLOCK_SPOILER;
       /* A title the selection starts partway through is kept whole. */
-      if (!judge && title.contains(range.startContainer) && !title.contains(range.endContainer)) { out += title.textContent; said = true; fresh = false; }
+      if (!judge && title.contains(range.startContainer) && !title.contains(range.endContainer)) { out += named; said = true; fresh = false; }
       else for (const child of title.childNodes) walk(child);
       out += SPOILER_TITLED;
     }
@@ -90,7 +91,7 @@ function wordsIn(body: HTMLElement, range: Range, judge: CoveredAt | undefined, 
   const walk = (n: Node) => {
     if (n.nodeType === 3) {
       if (!range.intersectsNode(n)) return;
-      const data = (n as Text).data.replaceAll(CUT, ' ');
+      const data = (n as Text).data;
       const from = n === range.startContainer ? range.startOffset : 0;
       let part = data.slice(from, n === range.endContainer ? range.endOffset : data.length);
       /* A unit the renderer drew for words it does not draw as text (`data-kb-at-end`: a replace stretch, a secret emoji's picture) is judged whole, by its own box (a picture's, never its tip's), as `judgeWords` judges it. */
@@ -108,7 +109,8 @@ function wordsIn(body: HTMLElement, range: Range, judge: CoveredAt | undefined, 
       /* Words the judge left out of this node, all of them, are a skipped stretch like a skipped element: the spaces beside them are one gap. */
       if (judge && part === '' && data.slice(from, n === range.endContainer ? range.endOffset : data.length).trim() !== '') skipped = true;
       const keep = (!fresh && !(skipped && /[ \t]$/u.test(out))) || n.parentElement?.closest('pre') != null;
-      const add = keep ? part : part.replace(/^[ \t]+/u, '');
+      /* A cut mark among the words is dropped, as the post's source drops it: the only marks written are the walk's own. */
+      const add = (keep ? part : part.replace(/^[ \t]+/u, '')).replaceAll(CUT, '');
       if (add !== '') { out += add; fresh = false; skipped = false; if (add.trim() !== '') said = true; }
       return;
     }

@@ -44,8 +44,7 @@ export function outcomeQuote(target: string, body: string, room: number = Number
     if (cps.length > lim) {
       const head = cps.slice(0, lim + 1);
       const at = head.lastIndexOf(' ');
-      const cut = (at > 0 ? head.slice(0, at) : cps.slice(0, lim)).join('').trimEnd();
-      end = (cut === '' ? cps.slice(0, lim).join('') : cut).length;
+      end = (at > 0 ? head.slice(0, at) : cps.slice(0, lim)).join('').trimEnd().length;
     }
     const kept = keepSpoilers(read, from, from + end, (words, last) => asTyped(last && end < plain.length ? `${words}…` : words));
     const over = Array.from(kept).length - Math.floor(room);

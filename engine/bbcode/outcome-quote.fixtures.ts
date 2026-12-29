@@ -183,6 +183,12 @@ export const OUTCOME_QUOTE_FIXTURES: readonly OutcomeQuoteFixture[] = [
     "words": "[noparse]a [/quote] x [/noparse][ispoiler]hid[/ispoiler]"
   },
   {
+    "name": "a cut among covered words with no spoiler gives up what the room lacks at once",
+    "body": "[noparse]one two three four [b] five[/noparse]",
+    "room": 26,
+    "words": "one two…"
+  },
+  {
     "name": "a spoiler written in code is words",
     "body": "[code][spoiler=T]x[/spoiler][/code] y",
     "room": 200,
