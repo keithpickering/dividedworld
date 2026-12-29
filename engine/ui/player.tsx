@@ -303,7 +303,7 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
       if (was && (!s.signedIn || (s.account !== null && s.account !== was))) forgetOnDevice(was);
     }
     const arriver = arriveNow.current;
-    const now = api.now?.() ?? Date.now();
+    const now = api.now();
     /* A switch from one account to another is taken at once, as ever, even from one that could not play (the design, section 3). */
     const held = taken.current.account;
     if (!arriver || (held !== null && held !== s.account) || playsNow(taken.current, now) || !playsNow(s, now)) { abort(); take(s); return; }
@@ -488,7 +488,8 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
 
   const pending = estimate ? estimate.entries.reduce((s, e) => s + e.amount, 0) + (estimate.crowd?.amount ?? 0) : 0;
 
-  const plays = playsNow(session, api.now?.() ?? Date.now());
+  /* Once for each session taken, not on each render. */
+  const plays = useMemo(() => playsNow(session, api.now()), [session, api]);
   const value = useMemo<Player>(() => ({
     arriving, heard, holdArrival, dropArrival, plays,
     session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen,

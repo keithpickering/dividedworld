@@ -242,7 +242,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
               <input type="text" name="kb_xq7" tabIndex={-1} autoComplete="off" data-1p-ignore="" data-lpignore="true" data-bwignore="true" data-form-type="other" value={website} onChange={(e) => setWebsite(e.target.value)} />
             </div>
             {alert}
-            <ButtonRow><GlassButton type="submit" kind="primary" busy={busy !== null}>Send a code</GlassButton>{stay}</ButtonRow>
+            <ButtonRow><GlassButton type="submit" kind="primary" busy={busy !== null || landing.busy}>Send a code</GlassButton>{stay}</ButtonRow>
           </form>
         ) : (
           <form aria-label="Enter the code" aria-busy={busy !== null} onSubmit={(e) => void verify(e)} noValidate>

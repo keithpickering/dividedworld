@@ -430,8 +430,6 @@ const unreadPage = (to: string, failure: Failure): Prepared => ({ to, route: nul
  */
 export async function readArrival({ api, known, router, routes, stageIn, setBoot, setLanded }: Arriving, session: Session, signal: AbortSignal, released: () => Promise<void>, held: boolean): Promise<Arrival> {
   const account = session.account!;
-  /* An arrival that is dropped forgets its boot: the same account signing in again reads it afresh. */
-  signal.addEventListener('abort', () => { if (known.boot?.account === account) known.boot = null; });
   const started = Date.now();
   let holding = 0;
   const left = () => Math.max(0, started + LOAD_LIMIT_MS + holding - Date.now());
@@ -447,6 +445,10 @@ export async function readArrival({ api, known, router, routes, stageIn, setBoot
   let page = open(where(null));
   /* An account already held (agreeing to the code) has its estimate: none is asked, and none waited for. */
   const reads = held ? { boot: bootFor(api, known, account), estimate: Promise.resolve(null) } : readFor(api, known, account);
+  const asked = known.boot;
+  const forget = () => { if (known.boot === asked) known.boot = null; };
+  /* An arrival that is dropped forgets its boot: the same account signing in again reads it afresh. */
+  signal.addEventListener('abort', forget);
   let boot: Boot;
   try {
     const answered = await within(reads.boot, left());
@@ -455,7 +457,7 @@ export async function readArrival({ api, known, router, routes, stageIn, setBoot
     boot = answered;
   } catch (error) {
     page.drop();
-    if (known.boot?.read === reads.boot) known.boot = null;
+    forget();
     await hold();
     const failed = unreadPage(where(null), failureKind(error));
     return {

@@ -96,5 +96,7 @@ describe('the code\'s form', () => {
     await press('Send a new code');
     expect(sends).not.toHaveBeenCalled();
     expect(button('Send a new code')).toHaveAttribute('aria-busy', 'true');
+    await press('Use another address');
+    expect(button('Send a code'), 'a press that would do nothing looks it').toHaveAttribute('aria-busy', 'true');
   });
 });

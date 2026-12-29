@@ -27,6 +27,7 @@ function stubApi(over: Partial<KayfaApi> = {}) {
   const estimate = vi.fn(async (): Promise<Estimate> => ({ entries: [{ character: 'a', reason: 'face.cheered', amount: 30 }], lines: [], crowd: null, asOf: new Date(Date.now()).toISOString(), freshAfter: new Date(Date.now() + 30_000).toISOString() }));
   const api = {
     session: async () => session,
+    now: () => Date.now(),
     onSession: () => () => {},
     myCharacters: async () => [char('a'), char('b'), char('w', { debutedAt: null }), char('r', { retiredAt: '2026-10-02T00:00:00Z' })],
     wallet: async () => ({ balance: 240, cap: 600 }),
@@ -237,6 +238,7 @@ describe('from the Task 3 quality review: an account switch, a failed read', () 
     });
     const api = {
       session: async () => ({ signedIn: true, account: 'acc-a', bar: null, conductAccepted: true }),
+      now: () => Date.now(),
       onSession: (l: (s: Session) => void) => { listener = l; return () => {}; },
       subscribeAccount: () => () => {},
       subscribeReach: () => () => {},
@@ -356,6 +358,7 @@ describe('from PR #49\'s fifth review: what the provider holds is the account\'s
     } as const;
     const api = {
       session: async () => ({ signedIn: true, account }),
+      now: () => Date.now(),
       onSession: (l: (s: Session) => void) => { listener = l; return () => {}; },
       subscribeAccount: () => () => {},
       subscribeReach: () => () => {},
@@ -564,6 +567,7 @@ describe('the HUD hears its own state', () => {
     /* signInAs(bo) runs before every call, so a provider read is never answered as Ana. */
     const asBo = new Proxy(fake, {
       get: (target, prop, receiver) => {
+        if (prop === 'now') return () => Date.now();
         if (prop === 'onSession') return () => () => {};
         const v = Reflect.get(target, prop, receiver);
         return typeof v === 'function' ? (...a: unknown[]) => { target.signInAs(bo); return (v as (...x: unknown[]) => unknown).apply(target, a); } : v;
@@ -868,6 +872,20 @@ describe('a sign-in that arrives (docs/plans/2026-12-29-one-move-in-design.md se
     expect(w.reads.wallet).not.toHaveBeenCalled();
     expect(w.reads.myCards).not.toHaveBeenCalled();
     expect(w.estimate).not.toHaveBeenCalled();
+  });
+
+  test('whether the session plays is worked out once for a session, not on each render: what a screen asks of the backend does not turn on how often it draws', async () => {
+    const w = world(IN());
+    const now = vi.spyOn(w.api, 'now');
+    draw(w, IN());
+    await act(async () => {});
+    expect(player.plays).toBe(true);
+    now.mockClear();
+    await act(async () => { player.setHudCharacter('b'); });
+    await act(async () => { await player.refresh(); });
+    expect(now).not.toHaveBeenCalled();
+    await w.tell(IN({ bar: { until: null } as Session['bar'] }));
+    expect(player.plays).toBe(false);
   });
 
   test('a late estimate is taken for the account it was asked for', async () => {
