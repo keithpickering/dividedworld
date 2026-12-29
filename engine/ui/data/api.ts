@@ -402,6 +402,8 @@ export type ActKind = 'post' | 'spin' | 'card' | 'edit' | 'tally' | 'reveal' | '
   | 'give_up' | 'reclaim'
   /* The adoption agency's ruling on a mask's file (0545): a place in the season's Pound thread, on the give-up it rules on, its payload a verdict and a line. */
   | 'placement'
+  /* A persona passing over a summons (0830): an Act of the post's thread on the post, no place in the thread (`seq` null) and no words; its payload is empty. */
+  | 'seen'
   /* A gift to a drive (0153): an Act of the drive's thread on its opening play, no place in the thread (`seq` null). */
   | 'donation'
   /* A surface's layer (0317): a draw adds strokes to a play, a wash by the post's character takes ink off. Acts of the play's thread on the play, no place in the thread (`seq` null), and no post to draw. */

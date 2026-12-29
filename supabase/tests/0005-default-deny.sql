@@ -426,6 +426,20 @@ begin
   end loop;
 end $$;
 
+-- What is settled (0830) is no API role's to read or write; a pass and the bound's read are the service's alone.
+do $$
+declare who text; f text;
+begin
+  if not exists (select 1 from pg_class c where c.relname = 'summons_settled' and c.relnamespace = 'public'::regnamespace and c.relrowsecurity) then raise exception 'summons_settled has no row-level security'; end if;
+  foreach who in array array['anon', 'authenticated', 'service_role'] loop
+    if has_table_privilege(who, 'summons_settled', 'select,insert,update,delete,truncate') then raise exception '% can reach summons_settled', who; end if;
+  end loop;
+  foreach f in array array['pass_summons(text,bigint,uuid,uuid[],integer)', 'owed_answer(text,uuid[])'] loop
+    if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') then raise exception 'an API role can execute %', f; end if;
+    if not has_function_privilege('service_role', f, 'execute') then raise exception 'service_role cannot execute %', f; end if;
+  end loop;
+end $$;
+
 -- A visit's overtime (0820) is no API role's to read or write, and nor are the functions that read and write it.
 do $$
 declare who text; f text;
