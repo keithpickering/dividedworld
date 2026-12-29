@@ -114,17 +114,12 @@ function read(row: HTMLElement, origin: DOMRect, how: How, faces: { reads: strin
   const behind = (el: Element) => (shut !== null && !shut.contains(el)) || el.closest(UNREAD) !== null;
 
   /* The words. */
-  /** `on`: it goes on from the word before it with no space. */
-  const words: { piece: number; y: number; h: number; text: string; on: boolean }[] = [];
+  /** `run`: what it is written in with no space, the same for each word of it. */
+  const words: { piece: number; y: number; h: number; text: string; run: object }[] = [];
   const range = document.createRange();
   let parts: Segment[] = [];
-  /** Whether the whole of a word is covered: what a cover hides is judged by what stands between spaces, as the engine judges it. */
-  const isCovered = (word: readonly Segment[], el: Element): boolean => {
-    if (behind(el)) return true;
-    const under = coverOf(el);
-    if (!under) return false;
-    const unit = el.closest('[data-kb-at-end]');
-    if (unit) return unitCovered(unit, under);
+  /** Whether a cover hides a word: judged by all that stands between two spaces, as the engine judges it. */
+  const underCover = (word: readonly Segment[], under: CoveredAt): boolean => {
     range.setStart(word[0]!.node, word[0]!.start);
     range.setEnd(word.at(-1)!.node, word.at(-1)!.end);
     return wordCovered(range, under);
@@ -133,8 +128,8 @@ function read(row: HTMLElement, origin: DOMRect, how: How, faces: { reads: strin
     if (parts.length === 0) return;
     const word = parts;
     parts = [];
-    let covered: boolean | null = null;
-    let on = false;
+    let whole: boolean | null = null;
+    let run = {};
     for (const each of placeable(word)) {
       const rects = each.flatMap(({ node, start, end }) => { range.setStart(node, start); range.setEnd(node, end); return Array.from(range.getClientRects()).filter((r) => r.width > 0); });
       if (rects.length === 0) continue;
@@ -148,11 +143,14 @@ function read(row: HTMLElement, origin: DOMRect, how: How, faces: { reads: strin
       const shown = clipped(each[0]!.node, widest);
       if (x < shown.left || x > shown.right || y < shown.top || y > shown.bottom) continue;
       const piece = Math.floor(down / cell.h) * how.cols + Math.floor(across / cell.w);
-      covered ??= isCovered(word, el);
-      if (covered) { faces[piece]!.covered = true; continue; }
-      if (el.closest('[aria-hidden="true"]')) continue;
-      words.push({ piece, y: down, h: widest.bottom - widest.top, text: textOf(each), on });
-      on = true;
+      /* What hides one element (tape, a stretch drawn as one) hides its words alone; a cover hides the whole or none of it. */
+      const unit = el.closest('[data-kb-at-end]');
+      const shutOff = behind(el);
+      const under = shutOff ? null : coverOf(el);
+      const covered = shutOff || (under !== null && (unit ? unitCovered(unit, under) : (whole ??= underCover(word, under))));
+      if (covered) { faces[piece]!.covered = true; run = {}; continue; }
+      if (el.closest('[aria-hidden="true"]')) { run = {}; continue; }
+      words.push({ piece, y: down, h: widest.bottom - widest.top, text: textOf(each), run });
     }
   };
   const walk = (el: Element) => {
@@ -182,10 +180,14 @@ function read(row: HTMLElement, origin: DOMRect, how: How, faces: { reads: strin
   };
   walk(row);
   flush();
-  const held: { y: number; h: number; said: string[] }[][] = faces.map(() => []);
+  const held: { y: number; h: number; said: string[]; run: object }[][] = faces.map(() => []);
   for (const word of words) {
     const line = held[word.piece]!.find((l) => Math.abs(l.y - word.y) <= l.h / 2);
-    if (line && word.on) line.said.push(line.said.pop()! + word.text); else if (line) line.said.push(word.text); else held[word.piece]!.push({ y: word.y, h: word.h, said: [word.text] });
+    if (!line) held[word.piece]!.push({ y: word.y, h: word.h, said: [word.text], run: word.run });
+    else {
+      line.said.push(line.run === word.run ? line.said.pop()! + word.text : word.text);
+      line.run = word.run;
+    }
   }
   held.forEach((its, n) => { faces[n]!.reads = its.sort((a, b) => a.y - b.y).map((l) => l.said.join(' ')); });
 

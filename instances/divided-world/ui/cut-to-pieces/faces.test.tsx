@@ -106,6 +106,11 @@ describe('the words', () => {
     expect(said(rowWith(line('well-known.com/a-b', 50)))).toEqual({ 0: 'well-known.com/a-b' });
   });
 
+  test('of such a script are not run into what another column says on their line', () => {
+    /* A panel's word stands on the paragraph's second line, and is read before it. */
+    expect(said(rowWith(`<p data-box="0 20 50 20">Posts</p><p data-box="60 0 80 40">${'天気'.repeat(6)}</p>`))).toEqual({ 0: `${'天気'.repeat(4)} / Posts ${'天気'.repeat(2)}` });
+  });
+
   test('of such a script past the cut are neither read nor measured to the end', () => {
     const row = rowWith(`<p data-box="0 280 600 9000">${'天気'.repeat(5000)}</p>`);
     const set = vi.spyOn(Range.prototype, 'setStart');
@@ -185,6 +190,20 @@ describe('what an effect covers', () => {
   test('the words an effect hides from a screen reader and a quote both, as tape does, count as covered, and what is only hidden from one of them does not', () => {
     const row = rowWith('<p data-box="0 0 600 20"><span aria-hidden="true" data-kb-quotable="hidden" data-box="0 0 600 20">mario</span></p><p data-box="0 100 600 20"><span aria-hidden="true" data-box="0 100 600 20">decor</span></p><p data-box="0 200 600 20"><span data-kb-quotable="hidden" data-box="0 200 600 20">note</span></p>');
     expect([said(row), coveredPieces(row)]).toEqual([{ 8: 'note' }, [0]]);
+  });
+
+  test('tape on one word of a stretch with no spaces covers that word alone, and what stands on either side of it is not run together', () => {
+    const tape = (x: number) => `<span aria-hidden="true" data-kb-quotable="hidden" data-box="${x} 0 600 20">天気</span>`;
+    const first = rowWith(`<p data-box="20 0 580 20">${tape(0)}東京</p>`);
+    expect([said(first), coveredPieces(first)]).toEqual([{ 0: '東京' }, [0]]);
+    document.body.innerHTML = '';
+    const between = rowWith(`<p data-box="0 0 600 20">東京${tape(20)}<b data-box="40 0 560 20">大阪</b></p>`);
+    expect([said(between), coveredPieces(between)]).toEqual([{ 0: '東京 大阪' }, [0]]);
+  });
+
+  test('a stretch the renderer drew as one is judged by itself where words follow it with no space', () => {
+    const row = covered('<p data-box="0 0 600 20"><span data-kb-at="0" data-kb-at-end="2" data-box="0 0 600 20">天気</span><b data-box="20 0 580 20">東京大阪</b></p>', (x) => x < 20);
+    expect([said(row), coveredPieces(row)]).toEqual([{ 0: '東京大阪' }, [0]]);
   });
 
   test('a paragraph with no spaces is judged whole, as the engine judges it, and marks every piece it is on', () => {
