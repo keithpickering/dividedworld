@@ -24,7 +24,10 @@ export type Kind = 'corner' | 'edge' | 'inner';
 export interface Side { readonly cut: -1 | 0 | 1; readonly off: number }
 export interface Sides { readonly top: Side; readonly right: Side; readonly bottom: Side; readonly left: Side }
 
-const TAB = 0.24;    // of a cell's shorter side: how far the bench's tab reaches
+const TAB = 0.24;    // of a cell's shorter side: the unit the bench's tab is drawn in
+/* How high the neck's two control points and the bulb's two stand, in tabs. */
+const NECK = 0.45, BULB = 1.2;
+const STROKE = 4;    // px: the widest stroke an outline is drawn with (cut-to-pieces.css)
 const HOLD = 0.7;    // of a cell's width and of its height: the least a drop leaves in the picture
 const ASPECT = 1.15; // a cell's width over its height, at its best
 const NUDGE = 0.1;   // of a side: the most its middle is nudged either way
@@ -127,15 +130,22 @@ export function heapOf(kept: Kept): readonly number[] {
   return kept.at.flatMap((at, piece) => (at ? [{ piece, key: key(piece) }] : [])).sort((a, b) => a.key - b.key).map((p) => p.piece);
 }
 
+/** `kept` with one piece's place changed: lying at `to`, or in place (null). */
+export const putAt = (kept: Kept, piece: number, to: readonly [number, number] | null): Kept => ({ ...kept, at: kept.at.map((was, i) => (i === piece ? to : was)) });
+
+/** A place held so that at least `HOLD` of a cell stays in the picture on every side. */
+export function heldIn(grid: Grid, at: readonly [number, number]): [number, number] {
+  /* `+ 0` makes a -0 a 0, which is what JSON would give back. */
+  const held = (share: number, cells: number) => Math.min(1 - HOLD / cells, Math.max((HOLD - 1) / cells, share)) + 0;
+  return [held(at[0], grid.cols), held(at[1], grid.rows)];
+}
+
 export function drop(kept: Kept, piece: number, at: readonly [number, number], picture: Size): Kept {
   /* Only a loose piece's index finds a place here: a placed one finds null, and no piece finds nothing. */
   if (!kept.at[piece] || !at.every(Number.isFinite)) return kept;
   const [col, row] = cellOf(kept, piece);
   const away = Math.hypot((at[0] - col / kept.cols) * picture.w, (at[1] - row / kept.rows) * picture.h);
-  /* `+ 0` makes a -0 a 0, which is what JSON would give back. */
-  const held = (share: number, cells: number) => Math.min(1 - HOLD / cells, Math.max((HOLD - 1) / cells, share)) + 0;
-  const to: [number, number] | null = away <= SNAP * shorterSide(picture, kept) ? null : [held(at[0], kept.cols), held(at[1], kept.rows)];
-  return { ...kept, at: kept.at.map((was, i) => (i === piece ? to : was)) };
+  return putAt(kept, piece, away <= SNAP * shorterSide(picture, kept) ? null : heldIn(kept, at));
 }
 
 export function placed(kept: Kept): number {
@@ -145,13 +155,18 @@ export function solved(kept: Kept): boolean {
   return placed(kept) === kept.at.length;
 }
 
+/** How far a tab stands out of its cell: the bulb's curve at its middle, a little past `TAB`. */
+export const reachOf = (cell: Size): number => (TAB * Math.min(cell.w, cell.h) * (NECK + 3 * BULB)) / 4;
+/** The room round a cell that holds its tabs and the outline's stroke: `outline`'s `pad` and `stillOf`'s. */
+export const padOf = (cell: Size): number => Math.ceil(reachOf(cell) + STROKE / 2);
+
 /** One side from (ox, oy) along (ux, uy): a tab stands out to the left of the way it is drawn, and a hole cuts in. */
 function sidePath(ox: number, oy: number, ux: number, uy: number, length: number, tab: number, cut: Side['cut'], off: number): string {
   const at = (u: number, v: number) => `${(ox + ux * u + uy * v).toFixed(1)} ${(oy + uy * u - ux * v).toFixed(1)}`;
   if (!cut) return ` L${at(length, 0)}`;
   const middle = length * (0.5 + off);
   const k = (u: number, v: number) => at(middle + u * tab, v * tab * cut);
-  return ` L${k(-0.5, 0)} C${k(-0.25, 0)} ${k(-0.2, 0.2)} ${k(-0.35, 0.45)} C${k(-0.8, 1.2)} ${k(0.8, 1.2)} ${k(0.35, 0.45)} C${k(0.2, 0.2)} ${k(0.25, 0)} ${k(0.5, 0)} L${at(length, 0)}`;
+  return ` L${k(-0.5, 0)} C${k(-0.25, 0)} ${k(-0.2, 0.2)} ${k(-0.35, NECK)} C${k(-0.8, BULB)} ${k(0.8, BULB)} ${k(0.35, NECK)} C${k(0.2, 0.2)} ${k(0.25, 0)} ${k(0.5, 0)} L${at(length, 0)}`;
 }
 
 /* The bench's path. The bottom and left sides are drawn backwards, so their `off` is turned round to nudge the same way as their neighbor's. */
