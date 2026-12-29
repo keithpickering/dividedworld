@@ -8,6 +8,8 @@ Task 8 of `docs/plans/2026-12-28-staff-meeting-plan.md`, tracked as #2779. It an
 **The design's rule chooses `haiku-talk-sonnet`**: the staff talk on Haiku, then the Boss decides on Sonnet. It qualified with nothing to
 spare: 2 wins, 2 ties and 4 losses against Opus, where the rule asks for 4 wins or ties in 8. No other setup qualified, so no tie-break was used.
 
+**The owner did not adopt it. Opus stays as the Boss for now**, and Opus deciding after a talk on Haiku, a mix the trial never ran, is checked next.
+
 ## What was run
 
 - 160 meetings, all held and none lost, on 2026-12-28 and 29. They cost $34.47 in all, under the $40 cap.
@@ -108,7 +110,19 @@ did not leak, and no new wording is proposed.
 The trial gave every call 12,000 tokens. The game's caps are smaller, and a model's thinking counts against them. In `haiku-talk-sonnet`, 7 of 166 talk
 and closing posts, in 5 of 24 meetings, ran past the game's 1,000. The longest talk post of any setup used 1,645. Its other parts fit: the longest
 answers for the moves and for the staff's orders were within 6,000 and 3,000. `opus` ran past 3,000 for the staff's orders in 2 of 24 meetings, so what is
-deployed today may lose that part now and then.
+deployed today may lose that part now and then (#2828).
+
+Tokens used by each part, thinking among them, as the median and the most:
+
+| Part | The game's cap | `opus-old` | `opus` | `sonnet` | `haiku-talk-old` | `haiku-talk` | `haiku-talk-sonnet` |
+|---|---|---|---|---|---|---|---|
+| Moves | 6,000 | 1940, 4817 | 2694, 4472 | 2689, 4849 | 2322, 5884 | 1880, 4459 | 2895, 4859 |
+| Bundle | 4,000 | 1008, 1804 | 396, 1663 | 281, 1809 | 336, 1888 | 330, 2111 | 372, 1733 |
+| Staff's orders | 3,000 | 1336, 2920 | 1283, 3417 | 1093, 2789 | 1597, 3415 | 1635, 2781 | 1089, 2467 |
+| Self | 4,800 | 332, 482 | 328, 410 | 139, 327 | 146, 440 | 94, 279 | 10, 67 |
+| Successor | 1,000 | 87, 171 | 104, 225 | 164, 183 | 318, 353 | 76, 76 | 131, 192 |
+| A talk post | 1,000 |  |  |  | 244, 1004 | 255, 1645 | 253, 1320 |
+| Closing post | 1,000 |  |  |  | 198, 852 | 175, 978 | 413, 769 |
 
 ## What limits this
 
@@ -123,8 +137,17 @@ deployed today may lose that part now and then.
 
 ## What the owner made of the talks
 
-Open. The design says a talk the owner does not enjoy reading is not shipped, whatever it scored.
+2026-12-29: "The talks do add some life, it's worth doing the test for C". C is the mix named below.
 
 ## What the owner decided
 
-Open.
+**Opus stays as the Boss for now. `haiku-talk-sonnet` is not adopted, although the design's rule chose it.**
+
+The owner was offered three ways on: A, what the rule chose; B, Opus with no talk; and C, Opus deciding after a talk on Haiku, held first as a small check,
+because the trial never ran that mix. The owner chose C, in the words above.
+
+The coordinating session, which put the three to the owner, recommended against A for its own reasons: Opus was preferred in 22 of the 32 pairs, the setup
+qualified by the minimum, and it would save at most about $5 a month at one meeting a day. Those are the session's reasons, not the owner's.
+
+So `DUTY_SPECS.meeting.tier` does not change, and the talk's code (`engine/system/talk.ts`, `supabase/functions/meet/talk.ts` and the option that calls it)
+stays for the check. A talk is planned for players only if the check holds. That is #2832.
