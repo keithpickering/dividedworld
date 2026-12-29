@@ -102,7 +102,6 @@ select 'relation', n, m, w from (values
   ('my_bans', 'no author', 'the caller''s own bans, and for one a duel card laid the other side: a post a card was played from, or whose back sprang, takes no veil, so its play names both in public'),
   ('my_duels', 'no author', 'the caller''s own decided duels and the other side of each: a post a duel card was played from, or whose back sprang, takes no veil, so its play names both in public'),
   ('my_card_ledger', 'no author', 'the caller''s own card ledger'),
-  ('my_gives', 'no author', 'what the caller''s own presents hold: a card or gear key and how, never a character'),
   ('my_cards', 'no author', 'the caller''s own hand'),
   ('my_cards_ended', 'swept', 'the caller''s ended plays, naming a post''s author as the projection shows it'),
   ('my_letters', 'no author', 'the caller''s own letters to the Pound: the character written for, which waits under its own public give-up, never a post''s author'),
@@ -174,7 +173,6 @@ select 'relation', n, m, w from (values
   ('gear_kinds', 'no author', 'the instance''s gear catalog (key, rarity): no character'),
   ('gear_ledger', 'no author', 'the caller''s own gear, by account (row security)'),
   ('gear_worn', 'no author', 'the outfit a public character wears (0205): a fact of the character, never of a post'),
-  ('my_cosmetic_log', 'no author', 'the caller''s own cosmetic log (gear and trophies given to the caller''s own characters; a Boss''s award names the Boss, a staff character)'),
   ('random_events', 'no author', 'the caller''s own random events (row security)'),
   ('trophy_kinds', 'no author', 'the trophy catalog (key, name, line, belt, art): no character')
 ) t(n, m, w);
@@ -483,8 +481,6 @@ insert into listed_columns (rel, col, mark, why) values
   ('my_duels', 'play', 'no author', 'the duel card''s play, a public Act'),
   ('my_cards_ended', 'character', 'no author', 'the caller''s own plays, found through the characters the caller held at the play (owner rights, filtered by my_stretches, 0517): the caller is the caster'),
   ('my_cards_ended', 'post_author_name', 'swept', 'the name of the post''s author as the projection shows it (shown_author): the stand-in while a veil is up'),
-  ('my_cosmetic_log', 'by', 'no author', 'text: the Boss that gave an award, staff'),
-  ('my_cosmetic_log', 'character', 'no author', 'the caller''s own characters'' gear and trophies (cosmetic_log_rows reads by auth.uid())'),
   ('my_draws', 'character', 'swept', 'the caller''s own drawings and the washes that cut them: a wash is the post''s own character''s, so it shows the stand-in while the post''s veil is up'),
   ('my_face_down', 'ended_by', 'no author', 'text: sprung, taken back or time, of the caller''s own back'),
   ('my_group_moves', 'character', 'no author', 'the caller''s own character a group move was made on (security invoker over characters: the caller''s own)'),

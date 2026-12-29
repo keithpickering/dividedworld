@@ -2532,7 +2532,7 @@ export interface Log {
   /** The player's own letters to the Pound, and what happened to characters they gave up. */
   readonly letters?: readonly LetterRow[];
   readonly pound?: readonly PoundRow[];
-  /** What the caller's own boxes among this page's card rows hold (`my_gives`), for a page read by `log(before)`; the first page's are `LogPage.gives`. Absent: none is known. */
+  /** What the caller's own boxes among this page's card rows hold in the pages read after the first, which `useLog` joins from each page's `LogPage.gives`. Absent: none is known. */
   readonly gives?: readonly LogGive[];
   /** The warn points the player's characters were given, by when each landed (`my_infractions`). */
   readonly infractions: readonly LogInfraction[];
@@ -2577,16 +2577,16 @@ export interface Log {
   readonly scoredAs?: readonly ScoredAs[];
   /** The card plays an admin ended that the player cast or that landed on theirs, by when each was ended. */
   readonly ended: readonly CardEnded[];
-  /** What happened to the player's characters beside the game's Aura: a Random Event's find, an admin's gear, a trophy given or taken back and a belt lost, by when each happened (`my_cosmetic_log`). */
+  /** What happened to the player's characters beside the game's Aura: a Random Event's find, an admin's gear, a trophy given or taken back and a belt lost, by when each happened (`cosmetic_log_rows`). */
   readonly cosmetics: readonly LogCosmetic[];
-  /** The player's own trades, by when each happened (`my_trade_log_rows`, `log_page`'s `trades`). Absent from a payload older than the Trading Post, and from the older pages `log(before)` reads; read it as none. */
+  /** The player's own trades, by when each happened (`my_trade_log_rows`, `log_page`'s `trades`). Absent from a payload older than the Trading Post; read it as none. */
   readonly trades?: readonly TradeLogRow[];
   /** The next page's cursor: pass it to `log` for what is older. Null when nothing older is left. */
   readonly before: string | null;
 }
 
 /**
- * One line of the cosmetics log (`my_cosmetic_log`, 0213), the caller's own and never another account's. A `found` row is a Random Event of the character (`outcome`: the line it said, a piece of gear or a card, `item` the gear's or card's key,
+ * One line of the cosmetics log (`cosmetic_log_rows`, 0213), the caller's own and never another account's. A `found` row is a Random Event of the character (`outcome`: the line it said, a piece of gear or a card, `item` the gear's or card's key,
  * `text` the line the Event was rolled with); a `granted` row is gear an admin gave (`item`, `copies`, `character` the mask it was given through, or null where the grant did not name one); an `awarded` row is a trophy given
  * (`by`, and the Boss's name in `byName`; a season's `season` and `place`; the award's own `line` where an admin wrote one); a `reversed` row is an award an admin took back; a `lost` row is a belt that passed from the character to
  * `toName`, a character's name, which is public (`by`, `byName` as an award's); a `given` row is a gear a present gave the caller (`item`, `act` the open), an `unwrapped` row a gear an admin's end of the caller's own present gave back (`item`, `act` the end). A field a kind does not use is null.
@@ -3275,7 +3275,7 @@ export interface QueuePage {
   readonly contact: Awaited<ReturnType<KayfaApi['adminContact']>>;
 }
 
-/** The player's log page (log_page, 0123): the page `log(before)` answers, and what its lines name. */
+/** The player's log page (`log_page`): the lines `log(before)` answers, and what they name. */
 export interface LogPage {
   readonly log: Awaited<ReturnType<KayfaApi['log']>>;
   /** The Acts the lines name and the ones those lead to, two rounds (`actsById`). */
@@ -3760,7 +3760,7 @@ export interface KayfaApi {
    */
   resultPlace(season: number, character: Id): Promise<number | null>;
   estimate(): Promise<Estimate>;
-  /** A page of the player's own log (`Log`): the newest with no cursor, then each older page from the last one's `before`. */
+  /** The lines of a page of the player's own log (`logPage`'s `log`): the newest with no cursor, then each older page from the last one's `before`. */
   log(before?: string | null): Promise<Log>;
   invites(): Promise<readonly MyInvite[]>;
   createInvite(): Promise<Answer<{ readonly invite: number; readonly code: string }>>;

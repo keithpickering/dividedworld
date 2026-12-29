@@ -12,6 +12,8 @@
  * Everything is read in one transaction: the answers before 0468, the migration, then the answers after, so the clock (`now()`, which several fields read) is the same on both sides and no field is left out. Lists
  * are compared as they stand, in the order the page gives them. A fault names the case and the keys that differ. The cases must also hold something in every part of the document but those named below, so that the
  * comparison cannot pass over an empty part.
+ *
+ * The migrations applied stop before 0805_log_page_one.sql, which drops the function 0468 wrote. The read by pages that took its name is held by 0690's tests and e2e/0056.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -111,7 +113,7 @@ test('log_page answers the same document after 0468 as before it, for an empty l
       end $c$;`).join('\n');
     // The comparison runs as a function over the case's number, since a setting's name is built from it.
     const compare = `
-      -- sprite on each trophy item is 0492's (docs/plans/2026-12-16-sprite-trophies-plan.md, Task 1), and this file runs the migrations after 0468 too; the comparison is of what 0468 promised, so the key 0492 added is left out of both sides, wherever a trophy item sits (an object that has a trophy key).
+      -- sprite on each trophy item is 0492's (docs/plans/2026-12-16-sprite-trophies-plan.md, Task 1), and this file runs the migrations after 0468 too, up to 0805; the comparison is of what 0468 promised, so the key 0492 added is left out of both sides, wherever a trophy item sits (an object that has a trophy key).
       create function pg_temp.no_sprite(j jsonb) returns jsonb language plpgsql as $s$
       begin
         if jsonb_typeof(j) = 'object' then
@@ -141,7 +143,7 @@ test('log_page answers the same document after 0468 as before it, for an empty l
     const final = `
       begin;
       ${record('b')}
-      ${insideOne(old.remaining)}
+      ${insideOne(old.until('0805'))}
       ${record('a')}
       ${compare}
       select 'SAME|' || count(*) filter (where pg_temp.lp_doc('b', g) = pg_temp.lp_doc('a', g)) || '|' || count(*) from generate_series(0, ${cases.length - 1}) g;

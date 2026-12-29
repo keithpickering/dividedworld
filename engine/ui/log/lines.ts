@@ -572,7 +572,7 @@ export const endingSentence = (name: string) => (/[.!?]$/u.test(name) ? name : `
 const PLACES = ['first', 'second', 'third'];
 
 /**
- * The cosmetics lines (the cosmetics plan, Task 12): the rows of `my_cosmetic_log`, which are the caller's own and name no other account. A Random Event's find says what the character found and
+ * The cosmetics lines (the cosmetics plan, Task 12): the rows of `cosmetic_log_rows`, which are the caller's own and name no other account. A Random Event's find says what the character found and
  * its rarity in words; an admin's gear says how many copies and the mask it went through; a trophy says who gave it, and why where the season or a met demand did; a belt lost names the character that
  * took it (public) and whose move it was; a taken-back award says an admin did. Each is true and plain: none says who reacted or any class, and none moves Aura.
  */

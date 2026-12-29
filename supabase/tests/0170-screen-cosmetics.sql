@@ -87,7 +87,7 @@ begin
   perform tests.unbecome();
 end $$;
 
--- ---- The alerts page and the log name another character's profile with its cosmetics ----
+-- ---- The alerts page names another character's profile with its cosmetics, and the log its name alone ----
 select tests.unbecome();
 do $$
 declare
@@ -107,7 +107,8 @@ begin
   perform tests.act(dot, 'card', t, '{"card": "splat"}', mp, base + interval '5 minutes');
   perform tests.become(me);
   if not exists (select 1 from jsonb_array_elements(alerts_page(null) -> 'people') x where x -> 'profile' ? 'outfit') then raise exception 'alerts_page profiles carry no outfit: %', alerts_page(null) -> 'people'; end if;
-  if not exists (select 1 from jsonb_array_elements(log_page(null) -> 'people') x where x -> 'profile' ? 'outfit') then raise exception 'log_page profiles carry no outfit: %', log_page(null) -> 'people'; end if;
+  -- The log draws no face, so it names Dot alone.
+  if not exists (select 1 from jsonb_array_elements(log_page(null) -> 'people') x where x ->> 'id' = dot::text and not x ? 'profile') then raise exception 'log_page names Dot, without a profile: %', log_page(null) -> 'people'; end if;
   perform tests.unbecome();
 end $$;
 

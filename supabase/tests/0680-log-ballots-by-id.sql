@@ -36,9 +36,19 @@ begin
     select jsonb_build_object('ballots', coalesce((select jsonb_agg(to_jsonb(x) order by x.at desc, x.act) from bl x), '[]'),
       'pollCloses', coalesce((select jsonb_agg(to_jsonb(x) order by x.at desc, x.act) from pcl x), '[]')));
 end $$;
-create function pg_temp.lists_now(in_before timestamptz) returns jsonb language sql stable as $$
-  with x as materialized (select public.log_page($1) -> 'sources' as s)
-  select jsonb_build_object('ballots', x.s -> 'ballots', 'pollCloses', x.s -> 'pollCloses') from x $$;
+-- The page now. A page is 200 lines of every kind together (0690), so the pages are read back until each list has the old one's 200 rows or the log ends, and each list is cut as the old one was.
+create function pg_temp.lists_now(in_before timestamptz) returns jsonb language plpgsql stable as $$
+declare d jsonb; cur timestamptz := in_before; b jsonb := '[]'; c jsonb := '[]';
+begin
+  loop
+    d := public.log_page(cur);
+    b := b || (d -> 'sources' -> 'ballots'); c := c || (d -> 'sources' -> 'pollCloses');
+    cur := (d ->> 'before')::timestamptz;
+    exit when cur is null or (jsonb_array_length(b) >= 200 and jsonb_array_length(c) >= 200);
+  end loop;
+  return jsonb_build_object('ballots', coalesce((select jsonb_agg(x.v order by x.n) from jsonb_array_elements(b) with ordinality x(v, n) where x.n <= 200), '[]'),
+    'pollCloses', coalesce((select jsonb_agg(x.v order by x.n) from jsonb_array_elements(c) with ordinality x(v, n) where x.n <= 200), '[]'));
+end $$;
 
 -- The rows of `acts` read so far in this transaction.
 create function pg_temp.acts_read() returns bigint language sql as $$
@@ -113,6 +123,30 @@ begin
     perform pg_temp.expect(r.page_looks between 1 and 400, format('[%s statistics] the page made %s looks through acts_public for 30 ballots and 20 closes', state, r.page_looks));
     -- At this size the planner may read the whole small table once for a step (a few of the page's others, and my_poll_closes, do), and never once a row.
     perform pg_temp.expect(r.page <= 10 * held, format('[%s statistics] the page read %s rows of acts, of the %s there are, for 30 ballots and 20 closes', state, r.page, held));
+  end loop;
+end $$;
+
+-- ---- 1b. a poll's other voters (#2720) ----
+-- Three of Dee's polls get 3,000 earlier ballots of the crowd's. Whether Dee's ballot changed an earlier one is asked of Dee's own ballots, so the page reads as much as without them. The old read walked every ballot of the poll
+-- in time order for each one: red on it.
+do $$
+declare state text; before_ bigint; got jsonb; read_ bigint; top integer;
+begin
+  perform set_config('session_replication_role', 'replica', true);
+  select max(seq) into top from acts where thread = (select x.thread from acts x where x.kind = 'poll' and x.payload ->> 'question' = 'Few 1');
+  insert into acts ("character", kind, thread, payload, target_act_id, seq, created_at)
+  select c.id, 'ballot', p.thread, '{"picks": [1]}', p.id, top + row_number() over (), now() - interval '90 minutes' + g * interval '1 second'
+    from (select x.id, x.thread from acts x where x.kind = 'poll' and x.payload ->> 'question' in ('Few 1', 'Few 2', 'Few 3')) p cross join generate_series(1, 30) g cross join crowd c;
+  perform set_config('session_replication_role', 'origin', true);
+  foreach state in array array['missing', 'true'] loop
+    perform pg_temp.statistics(state);
+    perform tests.become(pg_temp.f('dee'));
+    before_ := pg_temp.acts_read(); got := public.log_page(null) -> 'sources' -> 'ballots'; read_ := pg_temp.acts_read() - before_;
+    perform tests.unbecome();
+    raise notice '[% statistics] 30 ballots, 3 on polls of 3,000 other ballots: the page read % rows of acts', state, read_;
+    perform pg_temp.expect(jsonb_array_length(got) = 30 and not exists (select 1 from jsonb_array_elements(got) x where (x ->> 'changed')::boolean), 'Dee''s page: 30 ballots, none a change');
+    -- 50 rows of the log, each with its poll and its post, and what the page reads beside them: 40 for each ballot is well over it, and one walk of one poll is far past it.
+    perform pg_temp.expect(read_ <= 40 * 30, format('[%s statistics] the page read %s rows of acts for 30 ballots: it reads the polls'' other voters', state, read_));
   end loop;
 end $$;
 

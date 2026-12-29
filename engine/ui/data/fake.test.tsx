@@ -20,7 +20,7 @@ import type { Act, Refusal, Slot, Tally, SurfaceActs } from './api.ts';
 import { TIP_KEYS } from '../tips/keys.ts';
 import { buildWorld } from '../test-world.tsx';
 import { createFake, FAKE_BACKEND_MARKER, TRADE_SCAN_MOST, START, TEST_CODE, TEST_LINK } from './fake.ts';
-import { cutLog, LOG_ROWS, micros } from './log-page.ts';
+import { assembleLog, LOG_ROWS, micros, newestLines } from './log-page.ts';
 import { targetOf as targetOf2 } from '../cards/land.ts';
 import { actsFollowed, actsNamed } from '../log/lines.ts';
 import { systemSettings, testCosmeticsContent, testSystem, testGroups } from '../../rules/test-system.ts';
@@ -4653,7 +4653,7 @@ describe('a screen in one call is what the separate calls answer', () => {
     expect(page.threads).toEqual([]);
     expect(page.boards).toEqual([]);
     /* An older cursor is the log from there. */
-    expect((await fake.logPage(log.before ?? '2000-01-01T00:00:00.000Z')).log).toEqual(await fake.log(log.before ?? '2000-01-01T00:00:00.000Z'));
+    expect(await fake.log('2000-01-01T00:00:00.000Z')).toMatchObject({ settlements: [], before: null });
   });
 
   test('the glass pages are built of the existing calls\' answers', async () => {
@@ -5974,18 +5974,18 @@ describe('the log\'s scored-as rows (card notes, Part 6, Task 6)', () => {
   const empty = { ledger: [], shares: [], wallet: [], cards: [], packs: [], playsOnMine: [], writes: [], saves: [], setEnds: [], caught: [], ended: [], infractions: [], bans: [], groupMoves: [], reports: [], appeals: [], cosmetics: [] };
 
   test('a page from an older payload, with no scoredAs key, has none, and the fake sends none', async () => {
-    expect(cutLog(empty)).not.toHaveProperty('scoredAs');
+    expect(assembleLog(empty, null)).not.toHaveProperty('scoredAs');
     const fake = createFake({ instance });
     fake.seed.account('ana');
     expect(await fake.log()).not.toHaveProperty('scoredAs');
   });
 
   test('the rows come newest settlement first and are cut at the page like the settlements', () => {
-    expect(cutLog({ ...empty, scoredAs: rows }).scoredAs).toEqual(rows);
-    /* A source that came back full leaves out what is not newer than its oldest row. */
+    expect(newestLines({ ...empty, scoredAs: rows }).scoredAs).toEqual(rows);
+    /* A page of one line is the newest settlement's row alone. */
     const full = { ...empty, scoredAs: rows };
-    expect(cutLog(full, 3).scoredAs).toEqual(rows);
-    expect(cutLog({ ...full, ledger: [{ settlement: 2, startsAt: rows[1]!.startsAt, endsAt: rows[1]!.endsAt, sharesKept: true, character: 'c1', reason: 'r', amount: 1 }, { settlement: 2, startsAt: rows[1]!.startsAt, endsAt: rows[1]!.endsAt, sharesKept: true, character: 'c2', reason: 'r', amount: 1 }] }, 2).scoredAs).toEqual([rows[0]]);
+    expect(newestLines(full, 2).scoredAs).toEqual(rows);
+    expect(newestLines(full, 1).scoredAs).toEqual([rows[0]]);
   });
 });
 

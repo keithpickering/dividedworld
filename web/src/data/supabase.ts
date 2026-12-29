@@ -40,7 +40,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { SignedIn } from '../../../engine/ui/data/api.ts';
 import { forgedList } from '../../../engine/bbcode/quoted.ts';
 import { DEFAULT_PREFERENCES, LOST_ANSWER, pollHeard, NOT_SENT, PLAY_FROM, ReadFailure, REPORT_LIMIT, REPORT_REFUNDS, SPUN_FROM_MAX } from '../../../engine/ui/data/api.ts';
-import { assembleLog, LOG_ROWS, readLogPage, type LedgerRow, type LogRange, type LogRead, type ShareRow } from '../../../engine/ui/data/log-page.ts';
+import { assembleLog, LOG_ROWS, type LedgerRow, type LogRead, type ShareRow } from '../../../engine/ui/data/log-page.ts';
 import { buildMoveNotice, toDemand, toProgress } from '../../../engine/ui/data/moves.ts';
 import { ADMIN_AWARDS_PAGE, ALERTS_PAGE, ALERTS_UNREAD_BOUND, MOVES_LOG_PAGE, REIGNS_PAGE, SEASON_NEWS_PAGE, TROPHIES_PAGE, TROPHY_FAILURES_PAGE, UPDATES_PAGE } from '../../../engine/ui/data/api.ts';
 import { RECORD_PAGE } from '../../../engine/ui/profile/record.ts';
@@ -910,7 +910,7 @@ const toTradesRecent = (d: unknown): TradesRecent => {
   }), next: toTradeCursor(d['next']) };
 };
 
-/** The log's rows as a page is made from them, from the rows of the player's views (`log`) or of `log_page`'s sources: both name their columns the same. */
+/** The log's rows as a page is made from them, from `log_page`'s sources. */
 /** Where a pack came from, as my_packs and my_card_ledger say it (0486 adds `traded`, a pack the caller did not buy); anything else is a purchase, as before. */
 const packSource = (v: unknown): 'bought' | 'welcome' | 'traded' => (v === 'welcome' || v === 'traded' ? v : 'bought');
 
@@ -1608,94 +1608,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     } catch { return new Map(); }
   };
 
-  /*
-   * What the caller's own boxes among a page's card rows hold (`my_gives`, 0463: the giver's own gift_box rows, none of anyone else's), by the boxes' Acts the rows name: the older pages' counterpart of `log_page`'s `gives`.
-   * One read for the page's boxes, in chunks of ids. A read that fails leaves the lines to say what they did before the field, never an unread page.
-   */
-  const readGives = async (cards: readonly { readonly act: string | null }[]): Promise<LogGive[]> => {
-    const boxes = [...new Set(cards.flatMap((c) => (c.act === null ? [] : [c.act])))];
-    if (boxes.length === 0) return [];
-    try {
-      return (await byChunks(boxes, (part) => list(() => client.from('my_gives').select('box,how,card,gear').in('box', part)))).map((r): LogGive => ({ box: r['box'], how: r['how'] === 'give' ? 'give' : 'spring', card: str(r['card']), gear: str(r['gear']) }));
-    } catch { return []; }
-  };
-
   /** The bans and bars in force on a character the caller plays now, with their apologies and whether each was appealed (0555); empty for any other. */
   const punishmentsNow = async (character: Id): Promise<Row> => {
     const d = (await read(() => client.rpc('punishments_now', { in_character: character }))).data;
     return isObject(d) ? d : {};
-  };
-
-  /* The views `log` is read from, one range of them. */
-  const readLogViews = async (range: LogRange): Promise<LogRead> => {
-    /*
-     * One view's rows: a page long at or before the cursor, newest first by `column` then `page`'s order; or every row at one
-     * instant, a page of rows at a time, in `whole`'s order, which holds still from one page of rows to the next. Typed
-     * loosely, since supabase-js's builder types are too deep to pass through a generic.
-     */
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    type Q = any;
-    /* Each view is named where it is read, so the reads guard (tools/check-web-reads.mjs) reads which view each is. */
-    const rows = (from: () => Q, column: string, page: (q: Q) => Q, whole: readonly string[]): Promise<Row[]> => {
-      if (!('at' in range)) return list(() => page((range.before ? from().lte(column, range.before) : from()).order(column, { ascending: false })).limit(range.limit));
-      return every((start, end) => whole.reduce((q: Q, c) => q.order(c, { ascending: true }), from().eq(column, range.at)).range(start, end));
-    };
-    const [ledgerRows, walletRows, cardRows, packRows, playRows, writeRows, drawRows, wallRows, saveRows, endRows, caughtRows, endedRows, infractionRows, banRows, duelRows, fallRows, groupMoveRows, reportRows, appealRows, cosmeticRows, letterRows, poundViewRows] = await Promise.all([
-      rows(() => client.from('my_ledger').select('settlement,starts_at,ends_at,character,reason,amount,shares_kept,params,multiplier'), 'ends_at',
-        (q) => q.order('character', { ascending: true }).order('reason', { ascending: true }), ['settlement', 'character', 'reason']),
-      rows(() => client.from('my_wallet_events').select('settlement,kind,change,overflow,floored,balance_after,ref,at'), 'at', (q) => q, ['settlement', 'kind', 'ref', 'change', 'overflow', 'floored', 'balance_after']),
-      rows(() => client.from('my_card_ledger').select('card,kind,act,price,at,springs,pack,repriced,pack_kind,pack_source'), 'at', (q) => q, ['card', 'kind', 'act', 'price', 'pack']),
-      /* The packs the player bought (0139): kind, price, the Boss's markup and the cards in pull order; the pulled rows above name each by `pack`. */
-      rows(() => client.from('my_packs').select('id,pack,price,repriced,contents,bought_at,opened_at,source'), 'bought_at', (q) => q, ['id']),
-      rows(() => client.from('my_posts_played_on').select('play,post,at,reach,target_name,target_character'), 'at', (q) => q, ['play']),
-      /* The texts and failures of cards that write on the posts the player's characters wrote (0149): the rows are the author's alone, and public facts. */
-      rows(() => client.from('my_posts_written_on').select('play,post,version,failed,opening,over,at'), 'at', (q) => q.order('play', { ascending: true }).order('version', { ascending: true }), ['play', 'version']),
-      /* What was drawn and washed on a surface (0317): the player's own draws and the washes that cut them, and what was drawn on and washed off the walls of their own posts; each reads the caller's own characters. */
-      rows(() => client.from('my_draws').select('act,kind,play,post,character,mine,at,cells'), 'at', (q) => q.order('act', { ascending: true }).order('mine', { ascending: true }), ['act', 'mine']),
-      rows(() => client.from('my_walls_drawn_on').select('act,kind,play,post,character,mine,at,cells'), 'at', (q) => q.order('act', { ascending: true }).order('mine', { ascending: true }), ['act', 'mine']),
-      /* The effects saved on the player's posts (0519): each the player's while they held the post's character when it was saved. */
-      rows(() => client.from('my_effects_saved').select('play,post,saved_at'), 'saved_at', (q) => q, ['play']),
-      /* The player's own cards set face down, by when each sprang or ended (0054); one still live has no end yet. */
-      rows(() => client.from('my_face_down').select('play,card,post,spring,ended_at,ended_by').not('ended_at', 'is', null), 'ended_at', (q) => q, ['play']),
-      rows(() => client.from('my_caught').select('play,card,post,trap,spring,price,at'), 'at', (q) => q, ['play']),
-      /* The card plays an admin ended that the player cast or that landed on theirs (0092); a third party's reversal is in no one's view but its own. */
-      rows(() => client.from('my_cards_ended').select('card_end,play,card,at,side,reach,target_name,post_author_name,caster_name,character'), 'at', (q) => q, ['card_end']),
-      /* The Mod Bots' lines (0111): the warn points, bans, reports and appeals of the player's own characters; each view answers from the caller's own rows alone. */
-      rows(() => client.from('my_infractions').select('infraction,character,at,band,points,rule_number,rule,mod_name,post,post_seq,thread,expires_at,relief,emptied_at,card_relief,fall_play'), 'at', (q) => q, ['infraction']),
-      rows(() => client.from('my_bans').select('ban,character,at,days,until,infraction,rule,thread,ruling,own_until,lifted_at,lifted_card,play,card,against,against_name,own_amount,against_amount'), 'at', (q) => q, ['ban']),
-      /* The decided duels of the player's characters (0513): one row a side, by the settlement that decided it. */
-      rows(() => client.from('my_duels').select('settlement,starts_at,ends_at,play,card,character,against,against_name,amount,against_amount,ban,ban_until,against_ban_until'), 'ends_at',
-        (q) => q.order('settlement', { ascending: true }).order('character', { ascending: true }).order('play', { ascending: true }), ['settlement', 'character', 'play']),
-      /* The filings that landed on a character that took the fall for a post of the player's (0361): the author's own rows, and the taker's public name. */
-      rows(() => client.from('my_falls_taken').select('infraction,character,at,post,post_seq,thread,rule,points,mod_name,taker_name'), 'at', (q) => q, ['infraction']),
-      /* The staff moves of the player's characters into groups (0134): each with how it ended and the appeal's ruling on it. */
-      rows(() => client.from('my_group_moves').select('move,character,at,thread,seq,group,board,board_name,expires_at,landed_until,check_at,demand,office,ended_why,ended_by,ended_at,ruling,ruled_at,ruled_until,ruled_office'), 'at', (q) => q, ['move']),
-      rows(() => client.from('my_reports').select('report,character,at,post,post_seq,thread,verdict,verdict_at,mod_name,refund,verdict_act,visit_opened'), 'at', (q) => q, ['report']),
-      rows(() => client.from('my_appeals').select('appeal,character,at,punishment,punishment_kind,post_seq,thread,verdict,ruled_at,points_delta,hearer_name,refund,ruling_act'), 'at', (q) => q, ['appeal']),
-      /* What happened to the player's characters beside Aura (0213): a find, an admin's gear, a trophy given or taken back, a belt lost; the caller's own rows alone. */
-      rows(() => client.from('my_cosmetic_log').select('kind,id,at,character,outcome,item,text,copies,trophy,name,by,by_name,season,place,line,to_name'), 'at', (q) => q, ['kind', 'id']),
-      /* The caller's letters to the Pound and what became of the characters they gave up (0555), in log_page's order; a letter's words are never asked for. */
-      rows(() => client.from('my_letters').select('letter,character,name,class,price,at,closes_at,ruled_at,outcome,refunded'), 'at', (q) => q.order('letter', { ascending: true }), ['letter']),
-      rows(() => client.from('my_pound').select('act,kind,character,name,at,why'), 'at',
-        (q) => q.order('act', { ascending: true }).order('kind', { ascending: true }).order('character', { ascending: true }), ['act', 'kind', 'character']),
-    ]);
-    const pound = { letters: letterRows, pound: poundViewRows };
-    const ids = [...new Set(ledgerRows.map((r) => num(r['settlement'])))];
-    /* Paged within each chunk of settlements, then merged in the read's own order. A settlement's rows all come from
-       one chunk, already in the server's order (its collation for the text keys), so the merge is a stable sort
-       by settlement alone, newest first, which keeps that order inside each settlement. The log files each share
-       under its line (engine/ui/data/log-page.ts), so no screen sees the order across settlements; the sort keeps
-       the read's promise of each source newest first, as one query answered it. */
-    const shareRows = ids.length === 0 ? [] : await byChunks(ids, (part) => every((start, end) => client.from('my_ledger_shares').select('settlement,character,reason,card,act,quadrant,amount').in('settlement', part)
-      .order('settlement', { ascending: false }).order('character', { ascending: true }).order('reason', { ascending: true }).order('card', { ascending: true }).order('act', { ascending: true }).order('quadrant', { ascending: true })
-      .range(start, end)));
-    /* The Acts crowd pay was paid for, for the settlements the wallet rows read name (0384): the caller's own rows, and each settlement's window (public), which a settlement with no ledger row of the player's gives nowhere else. */
-    const crowdIds = [...new Set(walletRows.filter((r) => r['kind'] === 'crowd' && typeof r['settlement'] === 'number').map((r) => num(r['settlement'])))];
-    const crowdPaid = crowdIds.length === 0 ? [] : await byChunks(crowdIds, (part) => every((start, end) => client.from('my_crowd_paid').select('settlement,act,most').in('settlement', part)
-      .order('settlement', { ascending: false }).order('act', { ascending: true }).range(start, end)));
-    const windows = crowdIds.length === 0 ? [] : await byChunks(crowdIds, (part) => every((start, end) => client.from('settlements').select('id,starts_at,ends_at').in('id', part).order('id', { ascending: true }).range(start, end)));
-    const crowdRows = crowdPaid.flatMap((r) => { const w = windows.find((x) => num(x['id']) === num(r['settlement'])); return w ? [{ settlement: r['settlement'], act: r['act'], most: r['most'], starts_at: w['starts_at'], ends_at: w['ends_at'] }] : []; });
-    return toLogRead({ crowd: crowdRows, ledger: ledgerRows, wallet: walletRows, cards: cardRows, packs: packRows, playsOnMine: playRows, writes: writeRows, draws: drawRows, wallsDrawn: wallRows, saves: saveRows, setEnds: endRows, caught: caughtRows, ended: endedRows, infractions: infractionRows, bans: banRows, duels: duelRows, falls: fallRows, groupMoves: groupMoveRows, reports: reportRows, appeals: appealRows, cosmetics: cosmeticRows, ...pound }, shareRows, await readBacks(cardRows));
   };
 
   /*
@@ -2964,16 +2880,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const a = await rpcWrite(() => client.rpc('see_settlement', { ends_at: endsAt }));
       return a.ok ? { ok: true, value: str(a.value['seen']) ?? endsAt } : a;
     },
-    /*
-     * A page of the player's own log: each of its own views read newest first, at or before the cursor and a page long, then the
-     * shares of the settlements read, whole (a page of rows at a time), and the page cut where the first full source ends
-     * (engine/ui/data/log-page.ts). A page that would not move the cursor is read again at its one instant, every row there, a
-     * page of rows at a time in an order that holds still. Every view answers from the caller's own rows alone.
-     */
     async log(before) {
-      const log = await readLogPage(readLogViews, before ?? null);
-      const gives = await readGives(log.cards);
-      return gives.length === 0 ? log : { ...log, gives };
+      return (await api.logPage(before ?? null)).log;
     },
     /* What admins did to the player's own posts (`my_conduct_log`, 0340): the caller's own rows, newest first; an unknown outcome is no row. */
     async conductLog() {
