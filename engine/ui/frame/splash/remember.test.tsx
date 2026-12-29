@@ -117,6 +117,14 @@ describe('remembering the splash colors', () => {
     } finally { document.documentElement.style.removeProperty('font-size'); }
   });
 
+  test('the theme\'s key is kept, and a key of another shape is left off with the colors written', () => {
+    const storage = memory();
+    rememberSplash(document, { ...appearance, key: 'hot-rod' }, storage, false);
+    expect(JSON.parse(storage.getItem(SPLASH_KEY)!).theme).toBe('hot-rod');
+    rememberSplash(document, { ...appearance, key: 'Not A Key' }, storage, false);
+    expect(JSON.parse(storage.getItem(SPLASH_KEY)!)).not.toHaveProperty('theme');
+  });
+
   test('what it writes, parseStored reads back equal', () => {
     const storage = memory();
     rememberSplash(document, { ...appearance, mode: 'light', motion: 'full' }, storage, true);

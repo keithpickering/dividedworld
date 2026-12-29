@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isPlainColor, parseStored, SPLASH_BOARD_KEY, SPLASH_TOKENS } from './stored.ts';
+import { isPlainColor, parseStored, rememberedPreference, SPLASH_BOARD_KEY, SPLASH_TOKENS } from './stored.ts';
 
 function text(value: unknown, over: Record<string, unknown> = {}): string {
   return JSON.stringify({
@@ -128,5 +128,26 @@ describe('a plain color', () => {
   test('is at most 64 characters: a color name of 64 letters is held to the pattern, one of 65 is refused before it', () => {
     assert.equal(isPlainColor('a'.repeat(64)), true);
     assert.equal(isPlainColor('a'.repeat(65)), false);
+  });
+});
+
+describe('the theme key, and the look a start asks for', () => {
+  const kept = (theme: unknown, over: Record<string, unknown> = {}) => parseStored(text('red', { theme, ...over }));
+  test('a key of the shape is kept', () => {
+    for (const key of ['midnight', 'hot-rod', 'a', 'x'.repeat(40), 'v2']) assert.equal(kept(key)?.theme, key);
+  });
+  test('a record with none, or a bad one, keeps its colors and no key', () => {
+    for (const bad of [undefined, null, 5, '', 'x'.repeat(41), 'Mid', 'a b', '../x', 'a.css']) {
+      const stored = kept(bad);
+      assert.equal(stored?.tokens['--kb-fg'], 'red', String(bad));
+      assert.equal(stored !== null && 'theme' in stored, false, String(bad));
+    }
+  });
+  test('the remembered theme is asked for, with its mode only where it was fixed', () => {
+    assert.deepEqual(rememberedPreference(text('red', { theme: 'midnight', mode: 'dark', fixed: true })), { theme: 'midnight', mode: 'dark', motion: 'system' });
+    assert.deepEqual(rememberedPreference(text('red', { theme: 'house', mode: 'dark', fixed: false })), { theme: 'house', mode: 'system', motion: 'system' });
+  });
+  test('no record, a bad one, or one without a key asks for none', () => {
+    for (const t of [null, '{nope', text('red'), text('red', { theme: 'A B' })]) assert.equal(rememberedPreference(t), null);
   });
 });

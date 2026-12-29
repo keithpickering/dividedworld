@@ -6,7 +6,7 @@
  */
 import type { Appearance } from '../../appearance.ts';
 import { titlebarDefaults } from '../titlebar-colors.ts';
-import { SPLASH_KEY, remOf, SPLASH_TOKENS, parseStored, type SplashToken, type Stored } from './stored.ts';
+import { SPLASH_KEY, isThemeKey, remOf, SPLASH_TOKENS, parseStored, type SplashToken, type Stored } from './stored.ts';
 
 /**
  * A token's color as the browser resolves it. getComputedStyle on a custom property returns its substituted text, not a
@@ -59,6 +59,7 @@ export function rememberSplash(doc: Document, appearance: Appearance, storage: P
       titlebarTo: doc.documentElement.style.getPropertyValue('--kb-titlebar-to').trim() || defaults.end,
       /* The player's text size sits on the root (base.css); a size the reader would refuse is the default it would read back. */
       rem: remOf(parseFloat(style.fontSize)),
+      ...(isThemeKey(appearance.key) ? { theme: appearance.key } : {}),
     };
     const text = JSON.stringify(stored);
     /* The same gate the reader applies: never write what parseStored would refuse. */
