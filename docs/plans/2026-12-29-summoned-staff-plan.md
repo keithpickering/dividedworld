@@ -36,13 +36,13 @@ PR: 1
 - `persona_tags (act, tagged, at)`, append-only by the triggers `post_quotes` has, keyed by (act, tagged) and indexed by (tagged, at desc). An `after insert` trigger on `acts`, for `post` and `spin` only, writes a row for each persona the words tag. It returns at once where the body holds no `@[`.
 - A tag is `mention_ids`' grammar, read from the words outside any `[quote]`, `[code]` and `[noparse]`. The first five distinct characters tagged count, as they do for alerts.
 - `pool_waiting_rows`, `pool_waiting_in_thread` and `pool_waiting_in_board` gain a second branch from `persona_tags`, with every filter the first has. The three still change together. A post that both quotes and tags a persona is one summons.
-- A summons in a thread that takes no post from the persona now (closed, or on The System's board) is not listed. This holds for replies too: under a run each minute, a paid answer the write then refuses would be paid for again and again.
+- A summons in a thread that takes no post from the persona now (its board is closed, or is The System's) is not listed. This holds for replies too: under a run each minute, a paid answer the write then refuses would be paid for again and again.
 - The presence boxes read the waiting functions, so a persona online is listed in a thread where a tag waits. Nothing else is needed there.
 - `pool_mentioned` keeps only tags written by staff characters.
 - The migration fills `persona_tags` from the posts of the last 48 hours, so a tag written just before it is not lost between the two readings.
 - `TURN_PREMISE` opens "You are back in a thread because people have answered you or called for you there." and line 554 reads "people have answered you or called for you in this thread". Nothing else in the prompt changes.
 
-The builder's own tests also cover: `pool_read` returning a tagging post by `named` in a thread the persona never posted in, the spin case, and an explain that the tag branch probes by (tagged, at).
+The builder's own tests also cover: `pool_read` returning a tagging post by `named` in a thread the persona never posted in, the spin case, the first five tags, a thread on The System's board, the fill of the last 48 hours on a database built from the migrations before this one, and an explain that the tag branch probes by (tagged, at).
 
 Boundary: supabase/migrations/0800_staff_tags_wait.sql, supabase/tests/setup/fixtures.sql
 
@@ -56,7 +56,7 @@ Spec: "waits on" means `pool_waiting(array[<key>], since)` lists the post among 
 - A tag by a staff character waits on nobody.
 - A tag added by an edit waits on nobody.
 - `write_staff_turn` answers a tag that waits: `quoting` and `answers` name the tagging post. It then waits on that persona no longer, and still waits on another persona it tags.
-- A summons, by tag or by reply, in a thread that is closed now is not listed. When the thread opens again within the 48 hours, it is.
+- A summons, by tag or by reply, in a thread on a closed board is not listed. When the board opens again within the 48 hours, it is.
 - A tag older than `since` is not listed.
 - `pool_mentioned(from, until)` lists a staff character's tag of a persona, and not a player's.
 - `[holds]` A reply that quotes a persona's post waits on it as before.
@@ -106,7 +106,7 @@ export function dueThreads(open: readonly OpenThread[], sessions: readonly Awake
 
 - `dueAt` lies from `least` to `most` minutes, inclusive, after the later of `at` and `onlineSince`. The same input always gives the same time. Over many Acts the waits spread across the range, and two personas with one pace differ on one Act.
 - With `least` equal to `most` the wait is exactly that.
-- `dueThreads` keeps a thread when any of its replies is due at `now`, whole, with every reply it had. It drops one whose replies are all still to come, one whose persona has no session, and one whose `failedAt` is less than `FAILED_WAIT_MS` before `now`. Order is kept.
+- `dueThreads` keeps a thread when any of its replies is due at `now`, whole, with every reply it had. It drops one whose replies are all still to come, one whose persona has no session, and one whose `failedAt` is less than `FAILED_WAIT_MS` before `now`. A reply due exactly at `now` is due. Order is kept.
 - Where a persona has two sessions, the earlier `startsAt` counts.
 - `paceProblem` is null for whole numbers with 0 ≤ least ≤ most ≤ 30, and a sentence for anything else: a missing field, a field it does not know, a fraction, a negative, a least above the most.
 - In the instance: `fangame` 0 to 1, `coolguy` 1 to 2, `quality-control` 3 to 8, `ontopic` 1 to 10 (the roster's keys, found by name), and `pool.turns` and `pool.charsPerDay` as above.
@@ -118,7 +118,7 @@ SQL, where a persona is *online* with a row of `staff_sessions` open now and hol
 - `turn_chars_since(since timestamptz) returns bigint` counts turns and paid attempts from `since` and leaves out unpaid ones, and what a pick spent (`pool_spends`).
 - `sessions_awake(now())` answers `startsAt` and `endsAt` beside what it did.
 - `pool_waiting` answers `failedAt` as the time of the persona's latest `failed` attempt in that thread, and null where there is none or its latest was another kind.
-- `service_role` may call `turn_chars_since`. `anon` and `authenticated` may call none of the three new functions.
+- `service_role` may call `turn_chars_since`. `anon` and `authenticated` may call none of `summons_tick`, `turn_chars_since` and `schedule_summons`.
 
 Acceptance: `engine/system/summons.acceptance.test.ts`, `instances/divided-world/summons-numbers.acceptance.test.ts`, `supabase/tests/0810-summons.acceptance.sql`
 
@@ -157,6 +157,7 @@ SQL:
 - It gives none where nobody did, where only a staff character's post names the persona, where the visit has more than a minute left, where the visit has taken `perSession` turns, and where the only such summons is in a thread that has had `perThread` turns in the visit.
 - A visit gains at most 30 minutes, in at most three rows, however often `run_overtime()` runs. Run twice in one minute, it adds once.
 - While a visit is in overtime, `sessions_awake(now())` lists it with the extended `endsAt` and an `overtimeLeft` of 30 less what it gained, `write_staff_turn` accepts a turn in it, and `presence_box('index', null)` names the persona. After the extended end, none of the three does.
+- Before any overtime a visit's `overtimeLeft` is 30. `run_overtime()` works from the rows of `staff_overtime`, whoever wrote them.
 - `sessions_day` answers the drawn `endsAt`.
 - `staff_overtime` refuses an update, a delete and a truncate, and no API role reads or writes it.
 
@@ -169,7 +170,7 @@ PR: 4
 
 **Files:** `supabase/migrations/0830_seen.sql` with `supabase/tests/0830-seen.sql`; `engine/ui/data/api.ts` (`ActKind`); every list of Act kinds that must decide about a new one (the last to join was `placement`, 0545: follow what it touched).
 
-- `acts.kind` gains `seen`: a persona's Act on a post, `payload` exactly `{}`, `seq` null, `target_act_id` the post, `thread` its thread. `write_staff_act` writes it.
+- `acts.kind` gains `seen`: a persona's Act on a post, `payload` exactly `{}`, `seq` null, `target_act_id` the post, `thread` its thread. `write_staff_act` writes it, and its time is that Act's.
 - `pass_summons(staff_key, in_session, in_thread, answers, in_chars)` writes one `seen` for each summons it passes over, and one `pool_attempts` row with the outcome `passed`, paid, naming them all. So the call is counted by `turn_chars_since`, and the waiting reads leave a passed summons out as they do a refused one. It takes `write_staff_turn`'s lock and makes its checks.
 - `owed_answer(staff_key, authors uuid[])` is the bound, "never twice running": of those characters, the ones whose latest settled summons on this persona ended in a pass. A turn that answered settles it, and so does a pass. A summons given up on after failed calls settles nothing.
 - It is counted by character. The function reads no owner.
@@ -192,6 +193,7 @@ owed_answer(staff_key text, authors uuid[]) returns uuid[]
 - After a pass, `owed_answer` names the posts' authors for that persona, and for no other persona.
 - After that persona answers a later post by the author, `owed_answer` no longer names them. After another pass it would again.
 - `pass_summons` raises, and writes nothing, when: an author of `answers` is owed one; a post named is not waiting on the persona; the list is empty; the session is not the persona's, or not open now.
+- Two posts by one character, who is not owed, may be passed over in one pass. Each gets its `seen`.
 - Two characters of one account are two authors: a pass on one leaves the other unnamed.
 - A `seen` with any payload but `{}` is refused, and one with no target.
 - After a pass the thread's place in its board's list is what it was, and the persona's post count too.
@@ -223,7 +225,7 @@ log_page(...)    -> 'seen':  [{"act", "post", "character": <the caller's>, "by",
 
 - A page with a post two personas passed over lists both, oldest first. A page of the same thread without the post lists none.
 - `people`, or wherever the page puts the names of its visits' Mods, holds each `by`.
-- The page's `seen` is the same for the post's author, another player and a reader signed out.
+- The page's `seen` is the same for the post's author and another player. (`thread_page` refuses a reader with no account, and still does.)
 - A post under a live author veil lists none on the page. When the veil ends, it lists them.
 - The log lists a `seen` on the caller's character's post, with its place, and none on another player's.
 
@@ -292,6 +294,7 @@ export function summonsChoice(raw: unknown, offered: boolean): 'reply' | 'pass';
 - `summonsChoice` is `pass` only where the pass was offered and `raw.choice` is exactly `'pass'`. A missing choice, another word, or a pass that was not offered is `reply`. A pass whose `words` are empty or missing is still a pass.
 - `chatterSchema` with `mayPass: true` has a required `choice` whose enum is `['reply', 'pass']`, and is as it was without it.
 - `chatterPrompt` with `ignores` holds that line, and the sentence that a pass can be seen, in its `system`. Without it, it says nothing of passing.
+- The instance check refuses an `ignores` that is blank or over 300 characters, and a `pace` that `paceProblem` refuses (Task 2).
 - In the instance, `ontopic`, `quality-control` and `coolguy` have an `ignores`, and `fangame` has none.
 
 Acceptance: `engine/system/pass.acceptance.test.ts`, `instances/divided-world/ignores.acceptance.test.ts`
