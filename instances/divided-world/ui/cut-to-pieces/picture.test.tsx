@@ -1,7 +1,7 @@
 /** The builder's tests of the picture's making (picture.ts): made while near and let go when far, over several frames, again when the post changes, and the words read off it. */
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { useChanges } from './picture.ts';
+import { useChanges, usePicture } from './picture.ts';
 import { mount, pointers, report, tick, watched } from './mount.test.helpers.tsx';
 
 const spy = vi.hoisted(() => ({ still: vi.fn(), piece: vi.fn(), faces: vi.fn(), now: 0, broken: false }));
@@ -265,6 +265,30 @@ describe('the picture', () => {
     busy = false;
     tick(200);
     expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  test('two changes passed on are two seconds apart, whether or not a picture came of the first', async () => {
+    const el = document.createElement('div');
+    const changed = vi.fn();
+    renderHook(() => useChanges(() => el, () => false, { current: -Infinity }, changed));
+    await act(async () => { el.append('a'); });
+    tick(50);
+    expect(changed).toHaveBeenCalledTimes(1);
+    await act(async () => { el.append('b'); });
+    tick(1800);
+    expect(changed).toHaveBeenCalledTimes(1);
+    tick(200);
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  test('a picture called off is no longer being made, so a change in the post is not held for it', () => {
+    const el = document.createElement('div');
+    const board = document.createElement('div');
+    const how = { wide: 600, tall: 300, cols: 8, rows: 6 };
+    const hook = renderHook(({ near }) => usePicture({ row: () => el, board: { current: board }, how, near, gen: 0, busy: { current: false } }), { initialProps: { near: true } });
+    expect(hook.result.current.making.current).toBe(true);
+    hook.rerender({ near: false });
+    expect(hook.result.current.making.current).toBe(false);
   });
 
   test('made again just before the cut, and the slicing waits for every piece', () => {
