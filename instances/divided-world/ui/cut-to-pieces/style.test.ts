@@ -26,3 +26,10 @@ test('until the cut the live row is what shows, with no seam of a copy over it, 
   const hidden = (phase: string) => rules.some(({ on, does }) => on.some((s) => s.includes(`[data-phase='${phase}']`) && s.includes('.dw-cut-hole')) && /opacity:\s*0/.test(does));
   assert.deepEqual(['whole', 'glimpse', 'slice', 'burst', 'heap', 'ending'].filter(hidden), ['whole', 'glimpse', 'ending']);
 });
+
+test('pieces that wait for their copies are hidden by their opacity too: a copied picture has a `visibility` of its own, which would show through theirs', () => {
+  const [waits, ...more] = rules.filter(({ on }) => on.some((s) => s.includes('[data-waits]')));
+  assert.equal(more.length, 0);
+  assert.match(waits!.does, /visibility:\s*hidden/);
+  assert.match(waits!.does, /opacity:\s*0/);
+});

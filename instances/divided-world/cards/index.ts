@@ -20,6 +20,7 @@ import { cardCollector as cardCollectorBase, price as cardCollectorPrice } from 
 import { cheapShot, price as cheapShotPrice } from './cheap-shot.ts';
 import { classClown, price as classClownPrice } from './class-clown.ts';
 import { consoleSlog, price as consoleSlogPrice } from './console-slog.ts';
+import { cutToPieces, price as cutToPiecesPrice } from './cut-to-pieces.ts';
 import { feelinFab, price as feelinFabPrice } from './feelin-fab.ts';
 import { feelinGlam, price as feelinGlamPrice } from './feelin-glam.ts';
 import { forceField, price as forceFieldPrice } from './force-field.ts';
@@ -80,6 +81,7 @@ const listed: readonly (readonly [CardRules, Hundredths])[] = [
   [cheapShot as CardRules, cheapShotPrice],
   [classClown as CardRules, classClownPrice],
   [consoleSlog as CardRules, consoleSlogPrice],
+  [cutToPieces as CardRules, cutToPiecesPrice],
   [feelinFab as CardRules, feelinFabPrice],
   [feelinGlam as CardRules, feelinGlamPrice],
   [forceField as CardRules, forceFieldPrice],

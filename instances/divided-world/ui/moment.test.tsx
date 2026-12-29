@@ -81,12 +81,12 @@ function standInLayout(): void {
 const drawn = instanceUi.cards.filter((c) => c.Effect && (c.key === 'glitter-bomb' || playsInMoment(instance.cards.find((r) => r.key === c.key), c)));
 
 test('the cards a moment draws are these, Stick Around, Graffiti and Jimmy Wails are not among them, and Glitter Bomb is held to the same contract', () => {
-  expect(drawn.map((c) => c.key).sort()).toEqual(['adflock', 'autocorrect', 'below-the-fold', 'blind-study', 'console-slog', 'feelin-fab', 'glitter-bomb', 'heads-will-roll', 'hot-box', 'its-curtains', 'kick-me', 'laugh-track', 'present-for-you', 'steel-chair', 'this', 'time-machine', 'tune-it-out', 'whodunnit', 'whoops', 'you-were-saying']);
+  expect(drawn.map((c) => c.key).sort()).toEqual(['adflock', 'autocorrect', 'below-the-fold', 'blind-study', 'console-slog', 'cut-to-pieces', 'feelin-fab', 'glitter-bomb', 'heads-will-roll', 'hot-box', 'its-curtains', 'kick-me', 'laugh-track', 'present-for-you', 'steel-chair', 'this', 'time-machine', 'tune-it-out', 'whodunnit', 'whoops', 'you-were-saying']);
   for (const key of ['stick-around', 'graffiti', 'jimmy-wails']) expect(drawn.map((c) => c.key)).not.toContain(key);
 });
 
-/** Cards that draw nothing but the words in jsdom (no canvas context, no layout, no motion), listed by name so that a card drawing nothing never passes by accident. The two veils change nothing on the post's words in a moment (they only say their state to the Lens), so the contract test holds them to having said a view instead. Below the Fold, It's Curtains and Tune It Out draw the words alone and let the engine's row do the rest (a moment has the row too, `usePostRow`), so each is given the row's `fold` or `cover` here, and holds to having said a view. */
-const BARE: readonly string[] = ['whodunnit', 'blind-study', 'tune-it-out', 'below-the-fold', 'its-curtains'];
+/** Cards that draw nothing but the words in jsdom (no canvas context, no layout, no motion), listed by name so that a card drawing nothing never passes by accident. The two veils change nothing on the post's words in a moment (they only say their state to the Lens), so the contract test holds them to having said a view instead. Below the Fold, Cut to Pieces, It's Curtains and Tune It Out draw the words alone and let the engine's row do the rest (a moment has the row too, `usePostRow`), so each is given the row's `fold` or `cover` here, and holds to having said a view. */
+const BARE: readonly string[] = ['whodunnit', 'blind-study', 'tune-it-out', 'below-the-fold', 'its-curtains', 'cut-to-pieces'];
 /** What the engine gives a card that folds or covers the row, as a stand-in: nothing here is pressed through it but the Lens's own control. */
 const rowProps = (card: { readonly foldsRow?: boolean; readonly coversRow?: boolean }): Partial<EffectProps> => ({
   ...(card.foldsRow ? { fold: { open: false, toggle: () => {}, moves: false } } : {}),
@@ -181,7 +181,7 @@ const unreactive = instanceUi.cards.filter((c) => c.Effect && !WRITING.includes(
 
 test('the writing cards are the one left out of the still comparison, with Jimmy Wails and Graffiti', () => {
   expect(instance.cards.filter((r) => r.writes !== undefined).map((r) => r.key)).toEqual(WRITING);
-  expect(unreactive.map((c) => c.key)).toEqual(expect.arrayContaining(['whoops', 'autocorrect', 'feelin-fab', 'this', 'hot-box', 'steel-chair', 'whodunnit', 'blind-study', 'below-the-fold', 'laugh-track', 'glitter-bomb', 'stick-around', 'its-curtains']));
+  expect(unreactive.map((c) => c.key)).toEqual(expect.arrayContaining(['whoops', 'autocorrect', 'feelin-fab', 'this', 'hot-box', 'steel-chair', 'whodunnit', 'blind-study', 'below-the-fold', 'laugh-track', 'glitter-bomb', 'stick-around', 'its-curtains', 'cut-to-pieces']));
 });
 
 test.each(unreactive.map((c) => [c.key, c] as const))('%s draws the same markup with still true and with still false', async (key, card) => {

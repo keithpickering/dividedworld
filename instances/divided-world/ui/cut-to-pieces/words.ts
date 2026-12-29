@@ -21,6 +21,9 @@ const TOGETHER = 'The post is back together.';
 
 const list = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 
+/** Said once to a reader who opens the words, or focuses the puzzle, before the pieces lie in their heap. */
+export const WAITING = 'Still being cut up. One moment.';
+
 export function opening(kept: Kept): string {
   const kinds = kept.at.map((_, piece) => kindOf(kept, piece));
   const counts = ([['corner', 'corners'], ['edge', 'edges'], ['inner', 'inner']] as const).flatMap(([kind, many]) => {
