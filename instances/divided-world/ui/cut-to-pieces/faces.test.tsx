@@ -201,7 +201,7 @@ describe('what an effect covers', () => {
     expect([said(between), coveredPieces(between)]).toEqual([{ 0: '東京 大阪' }, [0]]);
   });
 
-  test('a word is left out where any part of it is covered in formatting of its own, first or last, and the words beside it are read', () => {
+  test('a word is left out where a part of it in formatting of its own is covered and is half of it, first or last, and the words beside it are read', () => {
     const unread = 'data-kb-unread aria-hidden="true"';
     for (const [a, b] of [['', unread], [unread, '']]) {
       const row = rowWith(`<p data-box="0 0 600 20"><i ${a} data-box="0 0 600 20">wo</i><b ${b} data-box="20 0 580 20">rd</b> next</p>`);
@@ -210,6 +210,21 @@ describe('what an effect covers', () => {
     }
     const row = rowWith(`<p data-box="0 0 600 20">今日は東<b ${unread} data-box="40 0 560 20">京</b><i data-box="50 0 550 20">です</i></p>`);
     expect([said(row), coveredPieces(row)]).toEqual([{ 0: '今日は です' }, [0]]);
+  });
+
+  test('a word less than half of which is covered is read without that part, and its piece marked', () => {
+    const row = covered('<p data-box="0 0 600 20">a <b data-box="20 0 580 20">secret</b><i data-box="80 0 520 20">.</i> now</p>', (x) => x >= 80 && x < 90);
+    expect([said(row), coveredPieces(row)]).toEqual([{ 0: 'a secret now' }, [0]]);
+  });
+
+  test('a stretch with no spaces is judged by the whole of its text, and once', () => {
+    /* Everything but the first word is covered: 80 px of 100. */
+    const under = vi.fn((x: number) => x >= 20);
+    const row = covered(line('今日は良い天気ですね'), under);
+    expect([said(row), coveredPieces(row)]).toEqual([{}, [0]]);
+    under.mockClear();
+    faces(row);
+    expect(under).toHaveBeenCalledTimes(51);
   });
 
   test('a cover is asked of each part of a word in its own formatting, as the engine asks it, so clear words in a stretch with no spaces are read', () => {

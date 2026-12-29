@@ -152,13 +152,13 @@ function read(row: HTMLElement, origin: DOMRect, how: How, faces: { reads: strin
       const shown = clipped(each[0]!.node, widest);
       if (x < shown.left || x > shown.right || y < shown.top || y > shown.bottom) continue;
       const piece = Math.floor(down / cell.h) * how.cols + Math.floor(across / cell.w);
-      /* One hidden part leaves the whole word out: nothing covered is ever read. */
-      const covered = each.some(({ from }) => {
+      const clear = each.filter(({ from }) => {
         if (!judged.has(from)) judged.set(from, isHidden(from));
-        return judged.get(from);
+        return !judged.get(from);
       });
-      if (covered) faces[piece]!.covered = true;
-      const text = covered ? '' : textOf(each.filter(({ node }) => !node.parentElement!.closest('[aria-hidden="true"]')));
+      if (clear.length < each.length) faces[piece]!.covered = true;
+      /* A word half hidden or more is left out, and of any other the hidden part is: nothing covered is ever read. */
+      const text = textOf(clear).length * 2 <= textOf(each).length ? '' : textOf(clear.filter(({ node }) => !node.parentElement!.closest('[aria-hidden="true"]')));
       if (text === '') { run = {}; continue; }
       words.push({ piece, y: down, h: widest.bottom - widest.top, text, run });
     }
