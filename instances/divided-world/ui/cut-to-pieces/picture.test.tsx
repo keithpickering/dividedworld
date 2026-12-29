@@ -39,6 +39,7 @@ describe('the picture', () => {
     expect(spy.still.mock.calls[0]![0]).toBe(m.row);
     expect(spy.still.mock.calls[0]![1]).toEqual({ wide: 600, tall: 300, cols: 4, rows: 3, pad: 27 });
     for (const p of m.pieces()) expect(p.querySelectorAll('[data-dw-still]')).toHaveLength(1);
+    expect(spy.piece.mock.calls.map(([n]) => n), 'each piece asked for once, and none past the last').toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   });
 
   test('no work is done on it under another card\'s cover until that is gone, and one already made is not let go under it', () => {

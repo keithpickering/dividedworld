@@ -31,6 +31,8 @@ test('a canvas is swapped for one that was never drawn on, dressed the same, wit
   expect(is.style.backgroundImage).toContain(URL_OF);
   expect(is.style.backgroundOrigin).toBe('content-box');
   expect(is.style.backgroundSize).toBe('100% 100%');
+  expect(is.style.backgroundRepeat).toBe('no-repeat');
+  expect(is.style.backgroundPosition, 'whatever the page said of its ground').toMatch(/^0(px)? 0(px)?$/);
   expect(is.style.getPropertyPriority('background-image')).toBe('important');
 });
 

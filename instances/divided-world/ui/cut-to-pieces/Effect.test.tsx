@@ -16,6 +16,14 @@ describe('the effect', () => {
     expect(show.mock.calls.at(-1)).toEqual([null]);
   });
 
+  test('takes its view back though the cover came after it did', () => {
+    const show = vi.fn<(v: CardView | null) => void>();
+    const { rerender, unmount } = render(<CutToPiecesEffect {...props({ show, cover: undefined })} />);
+    rerender(<CutToPiecesEffect {...props({ show })} />);
+    unmount();
+    expect(show.mock.calls.at(-1)).toEqual([null]);
+  });
+
   test('a count after the reader is released changes nothing it says', () => {
     const show = vi.fn<(v: CardView | null) => void>();
     render(<CutToPiecesEffect {...props({ show, released: new Set([play.id]) })} />);
