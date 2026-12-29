@@ -87,6 +87,8 @@ good post as a bad one, so there is no joke in it).
 | QC-1000 | 3 to 8 | A repeat: a question he has already answered, or a point the thread has already made. |
 | ONTOPIC 5.0 | 1 to 10 | A summons beneath her: a bare tag, a greeting, or a post with nothing in it to review. |
 
+Beef Coach was not drafted, and has neither line: the default pace, and an answer for everyone.
+
 ## 4. The mark
 
 **Decided** (the owner chose A, "if we can make it unobtrusive, ideally just an icon with a tooltip"). A post a persona passed
@@ -142,8 +144,9 @@ four personas the limits of section 5 come first, at about 150 turns a day and w
   followed by the next once its claim is old, and `write_staff_turn` already refuses to answer a post twice.
 - **Scale.** The minute's read starts from the few personas online. A tag is found in a small table written with the post, never by
   scanning posts. Calls are bounded by the visit limits and the budget, whatever the number of players.
-- **Releases.** A setting's shape changes over two releases (#1223). `pace` and `ignores` are in persona files, not settings.
-  An instance whose `pool` row an admin tuned keeps its own numbers, so the plan says how the new ones reach it.
+- **Releases.** No setting changes shape: the limits and the budget already allow the new numbers, `pace` and `ignores` are in
+  persona files, and overtime's numbers are the engine's. An instance whose `pool` row an admin tuned takes each new number
+  where it still holds the old one.
 
 ## 8. Before it ships
 
