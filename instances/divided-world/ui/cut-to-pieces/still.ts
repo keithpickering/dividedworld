@@ -152,6 +152,17 @@ function standIn(el: Element): HTMLElement {
   return made;
 }
 
+/** Moves all that is in a copy by as much as its original is scrolled: a clone starts at its own beginning, and one not on the page yet cannot be scrolled. `of`: what each child is the copy of. */
+function shiftBy(copy: HTMLElement, x: number, y: number, of: ReadonlyMap<Node, Element>): void {
+  for (const node of [...copy.childNodes]) {
+    let kid = node as HTMLElement;
+    if (!(node instanceof Element)) { kid = document.createElement('span'); node.replaceWith(kid); kid.append(node); }
+    const read = of.has(node) ? styleOf(of.get(node)!) : () => '';
+    if (!/^(relative|absolute)$/.test(read('position'))) kid.style.setProperty('position', 'relative');
+    set(kid, { left: `${px(read('left')) - x}px`, top: `${px(read('top')) - y}px` });
+  }
+}
+
 /** The master's copy of what was read. `lost` says that something was left out of it and no block has yet kept its height. */
 function build(seen: Extract<Seen, { el: Element }>, copies: Map<Element, HTMLElement>): { copy: HTMLElement; lost: boolean } {
   if (seen.el.namespaceURI === 'http://www.w3.org/2000/svg') {
@@ -191,6 +202,8 @@ function build(seen: Extract<Seen, { el: Element }>, copies: Map<Element, HTMLEl
       copy.append(made.copy);
     }
   });
+  const { scrollLeft: x, scrollTop: y } = seen.el;
+  if (x !== 0 || y !== 0) shiftBy(copy, x, y, new Map(seen.kids.flatMap((kid) => ('el' in kid && copies.has(kid.el) ? [[copies.get(kid.el)!, kid.el]] : []))));
   if (lost && !seen.inline) { hold(copy, { h: seen.size.h }); return { copy, lost: false }; }
   return { copy, lost };
 }

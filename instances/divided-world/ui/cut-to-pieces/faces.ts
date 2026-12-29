@@ -1,6 +1,6 @@
 /**
  * What each piece of Cut to Pieces shows (docs/plans/2026-12-28-cut-to-pieces-plan.md, Task 2), read off the live row as it is laid out, for the words a reader solves it by (words.ts). A word goes whole to the piece its
- * middle is in, a picture to each piece that shows 8 px of it either way, and what an effect covers is left out ("An obstacle blocks only what it sits on"; engine/ui/cards/judge.ts).
+ * middle is in (in a script written with no spaces, each word a dictionary finds), a picture to each piece that shows 8 px of it either way, and what an effect covers is left out ("An obstacle blocks only what it sits on"; engine/ui/cards/judge.ts).
  */
 import { unturned } from '../../../../engine/ui/cards/body.ts';
 import { unitCovered, wordCovered, type CoveredAt } from '../../../../engine/ui/cards/judge.ts';
@@ -21,6 +21,12 @@ const POSTBIT = ':scope > .kb-postbit, :scope > .kb-postbit-system, :scope > .kb
 /** What a word is never read across. */
 const APART = 'br, img, video, canvas, svg';
 
+/** The scripts written with no spaces between their words. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const dictionary = new Intl.Segmenter(undefined, { granularity: 'word' });
+/** The words an effect covers, as the page itself says: the renderer's mark, or what an effect that hides words its own way (Autocorrect's tape) keeps from a screen reader and a quote both. */
+const UNREAD = '[data-kb-unread], [aria-hidden="true"][data-kb-quotable="hidden"]';
+
 interface Segment { readonly node: Text; readonly start: number; readonly end: number }
 
 const styleOf = (el: Element) => { const s = getComputedStyle(el); return (name: string): string => s.getPropertyValue(name) ?? ''; };
@@ -36,6 +42,28 @@ function lines(rects: readonly DOMRect[]): { left: number; right: number; top: n
   }
   return out;
 }
+
+const textOf = (parts: readonly Segment[]) => parts.map(({ node, start, end }) => node.data.slice(start, end)).join('');
+
+/** What is placed whole: the word itself, or each word of a stretch written with no spaces. */
+function placeable(word: readonly Segment[]): readonly (readonly Segment[])[] {
+  const text = textOf(word);
+  if (!UNSPACED.test(text)) return [word];
+  return Array.from(dictionary.segment(text), ({ index, segment }) => {
+    let at = 0;
+    return word.flatMap(({ node, start, end }) => {
+      const from = Math.max(start, start + index - at), to = Math.min(end, start + index + segment.length - at);
+      at += end - start;
+      return from < to ? [{ node, start: from, end: to }] : [];
+    });
+  });
+}
+
+/** Whether a node is in a shut spoiler and is not its title: a browser gives it a box, and draws nothing of it. */
+const shutIn = (node: Node): boolean => {
+  const box = node.parentElement;
+  return box instanceof HTMLDetailsElement && !box.open && node !== box.querySelector(':scope > summary');
+};
 
 export function facesOf(row: HTMLElement, how: How): readonly Face[] {
   const faces = Array.from({ length: how.cols * how.rows }, () => ({ reads: [] as string[], shows: [] as string[], covered: false, panel: false }));
@@ -60,7 +88,7 @@ function read(row: HTMLElement, origin: DOMRect, how: How, faces: { reads: strin
     if (is === undefined) {
       const style = styleOf(el);
       const box = el.getBoundingClientRect();
-      is = style('opacity') === '0' || style('clip-path') === 'inset(50%)' || style('clip').startsWith('rect(0') || (style('overflow-x') === 'hidden' && box.width <= 1 && box.height <= 1) || gone(el.parentElement!);
+      is = shutIn(el) || style('opacity') === '0' || style('clip-path') === 'inset(50%)' || style('clip').startsWith('rect(0') || (style('overflow-x') === 'hidden' && box.width <= 1 && box.height <= 1) || gone(el.parentElement!);
       hidden.set(el, is);
     }
     return is;
@@ -83,42 +111,55 @@ function read(row: HTMLElement, origin: DOMRect, how: How, faces: { reads: strin
     const covers = coversOfBody(el)?.all() ?? [];
     return covers.length === 0 ? null : (x, y) => covers.some((c) => (c.reading ?? c.at)(x, y));
   };
-  const behind = (el: Element) => (shut !== null && !shut.contains(el)) || el.closest('[data-kb-unread]') !== null;
+  const behind = (el: Element) => (shut !== null && !shut.contains(el)) || el.closest(UNREAD) !== null;
 
   /* The words. */
-  const words: { piece: number; y: number; h: number; text: string }[] = [];
+  /** `on`: it goes on from the word before it with no space. */
+  const words: { piece: number; y: number; h: number; text: string; on: boolean }[] = [];
   const range = document.createRange();
   let parts: Segment[] = [];
+  /** Whether the whole of a word is covered: what a cover hides is judged by what stands between spaces, as the engine judges it. */
+  const isCovered = (word: readonly Segment[], el: Element): boolean => {
+    if (behind(el)) return true;
+    const under = coverOf(el);
+    if (!under) return false;
+    const unit = el.closest('[data-kb-at-end]');
+    if (unit) return unitCovered(unit, under);
+    range.setStart(word[0]!.node, word[0]!.start);
+    range.setEnd(word.at(-1)!.node, word.at(-1)!.end);
+    return wordCovered(range, under);
+  };
   const flush = () => {
     if (parts.length === 0) return;
     const word = parts;
     parts = [];
-    const rects = word.flatMap(({ node, start, end }) => { range.setStart(node, start); range.setEnd(node, end); return Array.from(range.getClientRects()).filter((r) => r.width > 0); });
-    if (rects.length === 0) return;
-    const widest = lines(rects).reduce((a, b) => (b.right - b.left > a.right - a.left ? b : a));
-    const x = (widest.left + widest.right) / 2, y = (widest.top + widest.bottom) / 2;
-    const el = word[0]!.node.parentElement!;
-    const [across, down] = [x - origin.left, y - origin.top];
-    if (across < 0 || across >= how.wide || down < 0 || down >= how.tall || undrawn(el)) return;
-    const shown = clipped(word[0]!.node, widest);
-    if (x < shown.left || x > shown.right || y < shown.top || y > shown.bottom) return;
-    const piece = Math.floor(down / cell.h) * how.cols + Math.floor(across / cell.w);
-    const unit = el.closest('[data-kb-at-end]');
-    const under = coverOf(el);
-    let covered = behind(el);
-    if (!covered && under) {
-      range.setStart(word[0]!.node, word[0]!.start);
-      range.setEnd(word.at(-1)!.node, word.at(-1)!.end);
-      covered = unit ? unitCovered(unit, under) : wordCovered(range, under);
+    let covered: boolean | null = null;
+    let on = false;
+    for (const each of placeable(word)) {
+      const rects = each.flatMap(({ node, start, end }) => { range.setStart(node, start); range.setEnd(node, end); return Array.from(range.getClientRects()).filter((r) => r.width > 0); });
+      if (rects.length === 0) continue;
+      const widest = lines(rects).reduce((a, b) => (b.right - b.left > a.right - a.left ? b : a));
+      const x = (widest.left + widest.right) / 2, y = (widest.top + widest.bottom) / 2;
+      const el = each[0]!.node.parentElement!;
+      const [across, down] = [x - origin.left, y - origin.top];
+      /* Words go down the page, so the rest of a long stretch is past the cut too. */
+      if (down >= how.tall) return;
+      if (across < 0 || across >= how.wide || down < 0 || undrawn(el)) continue;
+      const shown = clipped(each[0]!.node, widest);
+      if (x < shown.left || x > shown.right || y < shown.top || y > shown.bottom) continue;
+      const piece = Math.floor(down / cell.h) * how.cols + Math.floor(across / cell.w);
+      covered ??= isCovered(word, el);
+      if (covered) { faces[piece]!.covered = true; continue; }
+      if (el.closest('[aria-hidden="true"]')) continue;
+      words.push({ piece, y: down, h: widest.bottom - widest.top, text: textOf(each), on });
+      on = true;
     }
-    if (covered) { faces[piece]!.covered = true; return; }
-    if (el.closest('[aria-hidden="true"]')) return;
-    words.push({ piece, y: down, h: widest.bottom - widest.top, text: word.map(({ node, start, end }) => node.data.slice(start, end)).join('') });
   };
   const walk = (el: Element) => {
     /* The words of an element's texts go down the page, so once one is past the cut there is nothing more of them to measure. */
     let done = false;
     for (const node of el.childNodes) {
+      if (shutIn(node)) continue;
       if (node instanceof Text) {
         if (done) continue;
         for (const m of node.data.matchAll(/\s+|\S+/g)) {
@@ -144,7 +185,7 @@ function read(row: HTMLElement, origin: DOMRect, how: How, faces: { reads: strin
   const held: { y: number; h: number; said: string[] }[][] = faces.map(() => []);
   for (const word of words) {
     const line = held[word.piece]!.find((l) => Math.abs(l.y - word.y) <= l.h / 2);
-    if (line) line.said.push(word.text); else held[word.piece]!.push({ y: word.y, h: word.h, said: [word.text] });
+    if (line && word.on) line.said.push(line.said.pop()! + word.text); else if (line) line.said.push(word.text); else held[word.piece]!.push({ y: word.y, h: word.h, said: [word.text] });
   }
   held.forEach((its, n) => { faces[n]!.reads = its.sort((a, b) => a.y - b.y).map((l) => l.said.join(' ')); });
 

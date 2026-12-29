@@ -59,6 +59,32 @@ describe('a piece', () => {
   });
 });
 
+describe('a box the reader has scrolled', () => {
+  const scrolled = (inside: string, x: number, y: number) => {
+    const row = rowWith(`<div class="box" data-box="0 0 100 40">${inside}</div>`);
+    const box = row.querySelector('.box')!;
+    Object.defineProperties(box, { scrollLeft: { value: x }, scrollTop: { value: y } });
+    return q(still(row).piece(0), '.box');
+  };
+
+  test('shows what it showed: a copy has no scroll of its own, so all in it is moved by as much', () => {
+    const box = scrolled('bare<code data-box="0 0 900 20">code</code><i data-css="position: relative; left: 5px; top: 7px" data-box="0 0 10 10">placed</i>', 120, 30);
+    const [bare, code, placed] = [...box.children] as HTMLElement[];
+    expect(box.textContent).toBe('barecodeplaced');
+    expect([bare!.localName, bare!.style.position, bare!.style.left, bare!.style.top]).toEqual(['span', 'relative', '-120px', '-30px']);
+    expect([code!.localName, code!.style.position, code!.style.left, code!.style.top]).toEqual(['code', 'relative', '-120px', '-30px']);
+    expect([placed!.style.position, placed!.style.left, placed!.style.top]).toEqual(['', '-115px', '-23px']);
+  });
+
+  test('either way alone, and one not scrolled is left as it is', () => {
+    expect((scrolled('<code>a</code>', 12, 0).firstElementChild as HTMLElement).style.left).toBe('-12px');
+    document.body.innerHTML = '';
+    expect((scrolled('<code>a</code>', 0, 9).firstElementChild as HTMLElement).style.top).toBe('-9px');
+    document.body.innerHTML = '';
+    expect(scrolled('bare<code>a</code>', 0, 0).innerHTML).toMatch(/^bare<code[^>]*>a<\/code>$/);
+  });
+});
+
 describe('below the cut', () => {
   test('an element whose box starts at the cut or past it goes, and one that starts a pixel above stays', () => {
     const piece = still(rowWith('<div data-box="0 0 600 299"><p data-box="0 299 600 20">stays</p></div><p data-box="0 300 600 20">at</p><p data-box="0 400 600 20">past</p>')).piece(0);

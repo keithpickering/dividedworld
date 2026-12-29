@@ -84,6 +84,35 @@ describe('the words', () => {
     expect(said(rowWith(`${hidden}<div data-css="overflow-y: hidden" data-box="0 0 600 60"><p data-box="0 40 600 20">shown</p></div>`))).toEqual({ 0: 'shown' });
   });
 
+  test('shut in a spoiler are not read, nor its pictures shown, though a browser still gives them boxes; its title is, and all of it once it is open', () => {
+    const spoiler = (open: string) => rowWith(`<details ${open} data-box="0 0 600 300"><summary data-box="0 0 600 20">title</summary>bare<p data-box="0 100 600 20">ending</p><div data-box="0 200 600 100"><img alt="a map" data-box="0 200 100 90"></div></details>`);
+    const shut = spoiler('');
+    expect([said(shut), shows(shut), coveredPieces(shut)]).toEqual([{ 0: 'title' }, {}, []]);
+    document.body.innerHTML = '';
+    const open = spoiler('open');
+    expect([said(open), shows(open)]).toEqual([{ 0: 'title bare', 4: 'ending' }, { 8: 'the middle of a map' }]);
+  });
+
+  test('of a script written with no spaces go each to its own piece, joined as they are written, and other words stay whole', () => {
+    /* 15 characters to a line of 150 px, on the lines at 80 and 100: the paragraph's words run over the cut between two pieces. */
+    const words = '今日は良い天気ですね。明日も良い天気です。';
+    const got = said(rowWith(`<p data-box="0 80 150 40">${words}</p>`));
+    expect(Object.keys(got)).toEqual(['0', '4']);
+    expect(got[0]! + got[4]!).toBe(words);
+    document.body.innerHTML = '';
+    /* A word of it written over two inline boxes is still one paragraph's. */
+    expect(said(rowWith('<p data-box="0 0 600 20">see 東京<b data-box="60 0 600 20">です</b> now</p>'))[0]).toContain('東京です');
+    document.body.innerHTML = '';
+    expect(said(rowWith(line('well-known.com/a-b', 50)))).toEqual({ 0: 'well-known.com/a-b' });
+  });
+
+  test('of such a script past the cut are neither read nor measured to the end', () => {
+    const row = rowWith(`<p data-box="0 280 600 9000">${'天気'.repeat(5000)}</p>`);
+    const set = vi.spyOn(Range.prototype, 'setStart');
+    expect(faces(row)[8]!.reads).toEqual(['天気'.repeat(7)]);
+    expect(set.mock.calls.length).toBeLessThan(200);
+  });
+
   test('the row’s own clipping hides nothing', () => {
     const row = rowWith(line('shown', 0, 100));
     row.setAttribute('data-css', 'overflow-y: hidden');
@@ -151,6 +180,16 @@ describe('what an effect covers', () => {
   test('the words the renderer marked covered count as covered, though it hides them from a screen reader too', () => {
     const row = rowWith(`<p data-box="0 0 600 20"><span data-kb-at="0" data-kb-unread aria-hidden="true" data-box="0 0 600 20">secret</span></p><p data-box="0 100 600 20"><span aria-hidden="true" data-box="0 100 600 20">decor</span></p>`);
     expect([said(row), coveredPieces(row)]).toEqual([{}, [0]]);
+  });
+
+  test('the words an effect hides from a screen reader and a quote both, as tape does, count as covered, and what is only hidden from one of them does not', () => {
+    const row = rowWith('<p data-box="0 0 600 20"><span aria-hidden="true" data-kb-quotable="hidden" data-box="0 0 600 20">mario</span></p><p data-box="0 100 600 20"><span aria-hidden="true" data-box="0 100 600 20">decor</span></p><p data-box="0 200 600 20"><span data-kb-quotable="hidden" data-box="0 200 600 20">note</span></p>');
+    expect([said(row), coveredPieces(row)]).toEqual([{ 8: 'note' }, [0]]);
+  });
+
+  test('a paragraph with no spaces is judged whole, as the engine judges it, and marks every piece it is on', () => {
+    const row = covered(`<p data-box="0 80 150 40">${'天気'.repeat(15)}</p>`, (_x, y) => y < 100);
+    expect([said(row), coveredPieces(row)]).toEqual([{}, [0, 4]]);
   });
 
   test('a stretch the renderer drew as one is judged whole', () => {
