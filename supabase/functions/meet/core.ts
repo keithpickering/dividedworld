@@ -81,7 +81,7 @@ import { AnswerRejected, SchemaRefused } from '../_shared/models/index.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
 import { holdTalk, said, writeClosing, type TalkRecord } from './talk.ts';
 import { isInfrastructure, readDayAndMood, runRecaps, siteReader, windowStart, type RecapRun } from './recaps.ts';
-import { closingPrompt, NOT_BOUND, standingLines, talkPrompt, talkSeats, talkText, type Seat, type StandingNames, type TalkPromptInput } from '../../../engine/system/talk.ts';
+import { closingPrompt, NOT_BOUND, rulingLines, standingLines, talkPrompt, talkSeats, talkText, type Seat, type StandingNames, type TalkPromptInput } from '../../../engine/system/talk.ts';
 import { meetingCause, type WordAnswer, type DiaryDay, type LooseEndFacts } from '../../../engine/system/recap.ts';
 
 export interface SkippedFeed {
@@ -711,7 +711,7 @@ export async function runMeeting(
     // A granted request's rename takes the stock description as a rename among the moves does (the request's move is asked without one).
     const requests = repaired.requests.map((r, i) => (r.move ? { ...r, move: withDescription(tuned, bossKey, r.move, `requests[${i}].move`, notes) } : r));
 
-    // The closing post, once the moves and requests are settled: it is shown only what stands, by name.
+    // The closing post, once the moves and requests are settled: it is shown only what stands and the rulings on requests, by name.
     let minutes = repaired.minutes;
     if (talk && talked) {
       const byId = (rows: readonly { readonly id: string; readonly name: string }[]) => new Map(rows.map((r) => [r.id.toLowerCase(), r.name]));
@@ -735,6 +735,8 @@ export async function runMeeting(
       const prompt = closingPrompt({
         system: tuned.system, persona: boss, pronouns: personaSet(boss.pronouns), seats: talk.seats, turns: talk.record.turns,
         moves: standingLines(standing, repaired.bundles.map((b) => b.parts), names),
+        // The Mods' orders, the patrols and the talking points are not the players' to read, so this call is not shown them.
+        rulings: rulingLines(requests.map((r) => ({ thread: shownReqs.find((x) => x.id === r.id)!.thread, ruling: r.ruling, line: r.line })), names),
       });
       const closing = await writeClosing(models, { meeting, boss: bossKey, ...prompt });
       minutes = closing.post;
