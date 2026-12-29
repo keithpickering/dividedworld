@@ -27,9 +27,9 @@ export interface Dragged {
   readonly onDrop: (n: number, at: readonly [number, number]) => Kept;
 }
 
-export function useDrag(board: RefObject<HTMLElement | null>, how: Dragged) {
+/** `busy` is true from a piece's first move until it is let go: the picture is not made meanwhile (picture.ts). */
+export function useDrag(board: RefObject<HTMLElement | null>, busy: RefObject<boolean>, how: Dragged) {
   const held = useRef<Held | null>(null);
-  const busy = useRef(false);
   const top = useRef(2);
   const frame = useRef(0);
   const latest = useRef(how);
@@ -103,7 +103,6 @@ export function useDrag(board: RefObject<HTMLElement | null>, how: Dragged) {
   }, [board]);
 
   return {
-    busy,
     on: {
       onPointerDown: (e: ReactPointerEvent) => {
         const hit = (e.target as Element).closest<HTMLElement>('[data-dw-hit]');

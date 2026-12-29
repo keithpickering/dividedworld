@@ -1,6 +1,7 @@
 /** The builder's tests of the picture's making (picture.ts): made while near and let go when far, over several frames, again when the post changes, and the words read off it. */
-import { act, cleanup } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { useChanges } from './picture.ts';
 import { mount, pointers, report, tick, watched } from './mount.test.helpers.tsx';
 
 const spy = vi.hoisted(() => ({ still: vi.fn(), piece: vi.fn(), faces: vi.fn(), now: 0, cost: 0, broken: false }));
@@ -157,6 +158,19 @@ describe('the picture', () => {
     report(hit, 'pointerup', 40, 40);
     tick(500);
     expect(spy.still).toHaveBeenCalledTimes(2);
+  });
+
+  test('the watcher itself holds its call until the drag is over', async () => {
+    const el = document.createElement('div');
+    const busy = { current: true };
+    const changed = vi.fn();
+    renderHook(() => useChanges(() => el, busy, changed));
+    await act(async () => { el.append('a'); });
+    tick(5000);
+    expect(changed).not.toHaveBeenCalled();
+    busy.current = false;
+    tick(200);
+    expect(changed).toHaveBeenCalledTimes(1);
   });
 
   test('made again just before the cut, and the slicing waits for every piece', () => {

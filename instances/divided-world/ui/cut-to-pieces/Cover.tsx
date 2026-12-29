@@ -155,7 +155,7 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
     const { kept: now, size: at } = live.current;
     return stage === 'heap' && !done.current && now && at ? { kept: now, size: at } : null;
   };
-  const drag = useDrag(board, {
+  const drag = useDrag(board, dragging, {
     puzzle,
     onLift: () => {
       /* A piece held by words is put back first. */
@@ -164,19 +164,15 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
     },
     onDrop: (n, at) => {
       const is = puzzle()!;
-      dragging.current = false;
       const next = drop(is.kept, n, at, is.size);
       if (solved(next)) solve(); else if (!next.at[n]) play1('click');
       commit(next);
       return next;
     },
   });
-  /* One ref for the drag's own and for what waits on it. */
-  dragging.current = drag.busy.current;
-
   const key = (k: Key): boolean => {
     const is = puzzle();
-    if (!is || drag.busy.current) return false;
+    if (!is || dragging.current) return false;
     if (k !== 'back') setWords(true);
     const r = press(is.kept, live.current.walk, k, picture.faces());
     if (r.did === 'solved') solve();
