@@ -1,14 +1,15 @@
 /**
  * A tree under an `AnimatePresence` that may be leaving (docs/plans/2026-11-04-glass-polish-design.md, section 9, "What motion may
  * never do"). From the render that starts its exit the tree is `inert` and `aria-hidden` (so neither a keyboard, a reader nor a test finds
- * two of anything), still draws the page it was (the router is held, so a screen that is leaving does not redraw as the page that
- * replaced it), and, when it `pin`s, is lifted out of the layout where it stood (position and scroll kept) so the tree arriving takes the
+ * two of anything), still draws the page it was (the router and, where an account is arriving, the player are held, so a screen that is
+ * leaving does not redraw as the page that replaced it), and, when it `pin`s, is lifted out of the layout where it stood (position and scroll kept) so the tree arriving takes the
  * layout. A tree that returns before its exit ends is present again at once: the same element, re-targeted, never remounted.
  *
  * It must be the direct child of the `AnimatePresence` (or sit under it with nothing between), since presence is read from context.
  */
 import { motion, usePresence, type HTMLMotionProps } from 'motion/react';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { PlayerHold } from '../player.tsx';
 import { RouterHold } from '../router.tsx';
 import { holdCutOff } from './cutoff.ts';
 
@@ -117,7 +118,7 @@ export function Leaving({ pin = false, holdUntil, tag, children, onAnimationStar
       {...(moves || onAnimationStart || onAnimationComplete ? cut : {})}
       {...marks}
     >
-      <LeavingContext.Provider value={outer || !present}><RouterHold held={!present}>{children}</RouterHold></LeavingContext.Provider>
+      <LeavingContext.Provider value={outer || !present}><RouterHold held={!present}><PlayerHold held={!present}>{children}</PlayerHold></RouterHold></LeavingContext.Provider>
     </Tag>
   );
 }

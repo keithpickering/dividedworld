@@ -370,7 +370,7 @@ describe('a theme\'s banner toy (docs/plans/2026-12-07-fan-site-banner-plan.md, 
       { key: 'play', name: 'Play', href: '/play.css', modes: 'dark', preview: {}, toy },
     ];
     return render(
-      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
+      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ now: () => Date.now(), session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
     );
   };
   const banner = () => document.querySelector('.kb-banner')!;
@@ -463,7 +463,7 @@ describe('the footer ends every board page', () => {
     ];
     const copy = { siteName: 'X', siteTagline: 'x', shopName: 'S' };
     const show = () => render(
-      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
+      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ now: () => Date.now(), session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
     );
     document.documentElement.setAttribute('data-kb-theme', 'flames');
     try {
@@ -484,7 +484,7 @@ describe('the footer ends every board page', () => {
     cleanup();
     const copy = { siteName: 'X', siteTagline: 'x', shopName: 'S' };
     render(
-      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
+      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ now: () => Date.now(), session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
     );
     expect(screen.getByRole('contentinfo')).toHaveTextContent('Powered by KayfaBB');
     expect(document.querySelector('.kb-badges')).toBeNull();
