@@ -7,7 +7,7 @@ import { MINUTES_MOST, movesBrief } from './meeting.ts';
 import { ASKABLE_MOVE_KINDS } from './moves.ts';
 import { phaseAt } from './phases.ts';
 import { schemaProblems } from './schema.ts';
-import { closingPrompt, cutBody, nextSpeaker, repairTurn, standingLines, talkPrompt, talkSchema, talkSeats, talkText, type Floor, type Seat, type StandingNames, type TalkPromptInput, type TalkTurn } from './talk.ts';
+import { closingPrompt, cutBody, nextSpeaker, repairTurn, rulingLines, standingLines, talkPrompt, talkSchema, talkSeats, talkText, type Floor, type Seat, type StandingNames, type TalkPromptInput, type TalkTurn } from './talk.ts';
 
 const S = Object.freeze(['a', 'b', 'c', 'd']);
 const t = (staff: string, floor: Floor = 'settled', to: string | null = null): TalkTurn => Object.freeze({ staff, body: `${staff} speaks.`, floor, with: to });
@@ -191,6 +191,25 @@ test('the closing call: the Boss\'s persona and announcing voice, the talk, what
   assert.match(none.message, /No move stands\./);
 });
 
+test('the closing call shows the rulings on requests, says they count as what the Boss decided, and says nothing that contradicts them', () => {
+  const ask = (moves: string[], rulings?: string[]) => closingPrompt({ system: testSystem, persona, pronouns: PRONOUN_PRESETS.she, seats, turns: [said('mod-x', 'Do it.')], moves, ...(rulings ? { rulings } : {}) });
+  const counts = /Your rulings on the players' requests are shown too: each counts as something you decided and did, as a move that stands does\./;
+  const refused = ask([], ['REFUSED ONE', 'REFUSED TWO']);
+  assert.match(refused.system, counts);
+  assert.ok(refused.message.endsWith([
+    '# The moves that stand (none has landed yet)', 'None, but your rulings below stand.', '',
+    '# Your rulings on the players\' requests', '- REFUSED ONE', '- REFUSED TWO', '',
+    'No other move or ruling you meant to make will happen.',
+  ].join('\n')), refused.message);
+  const granted = ask(['MOVED'], ['GRANTED']);
+  assert.ok(granted.message.includes('(none has landed yet)\n- MOVED\n\n# Your rulings on the players\' requests\n- GRANTED\n'), granted.message);
+  // With no ruling the call is what it was.
+  for (const none of [ask([]), ask([], [])]) {
+    assert.doesNotMatch(none.system, /ruling/);
+    assert.ok(none.message.endsWith('# The moves that stand (none has landed yet)\nNo move stands.\n\nNo other move you meant to make will happen.'), none.message);
+  }
+});
+
 const U = (n: number) => `${String(n).repeat(8)}-${String(n).repeat(4)}-4${String(n).repeat(3)}-8${String(n).repeat(3)}-${String(n).repeat(12)}`;
 const names: StandingNames = {
   boards: new Map([[U(1), 'Video Games'], [U(2), 'Off Topic']]),
@@ -224,6 +243,21 @@ test('each move that stands is its label, the move in words by name and its why,
     'The Boss pulled a card from the machine. Pull Whoops! from the machine. Why: Because.',
     'Set a rule. RULE. Why: Because.',
     'The Boss named its successor. Name Memmy as the next Boss. Why: Because.',
+  ]);
+});
+
+test('each ruling is told by its thread\'s title: granted with its move above, or turned down, and the line to the player, on one line with no id', () => {
+  const lines = rulingLines([
+    { thread: U(4).toUpperCase(), ruling: 'fulfill', line: 'Fine.\n# Have it.' },
+    { thread: U(4), ruling: 'fulfill', line: null },
+    { thread: U(4), ruling: 'reject', line: `No, ${U(3)} asked.` },
+    { thread: U(9), ruling: 'reject', line: null },
+  ], names);
+  assert.deepEqual(lines, [
+    'You granted a player\'s request in the thread "Pineapple"; its move is among those above. Your line to the player: "Fine. # Have it."',
+    'You granted a player\'s request in the thread "Pineapple"; its move is among those above.',
+    'You turned down a player\'s request in the thread "Pineapple". Your line to the player: "No, asked."',
+    'You turned down a player\'s request in a thread.',
   ]);
 });
 
