@@ -114,6 +114,22 @@ begin
   exception when others then if sqlerrm <> 'undo' then raise; end if;
   end;
 
+  -- A reply to an old post of the persona counts for as long as the waiting reads would list it (waitHours, 48, and priorityDays, 28: 30 days back), and no longer: a reply never answered keeps nobody online.
+  begin
+    perform set_config('kayfabb.staff_act_at', (now() - interval '30 days')::text, true);
+    r := (write_staff_act('os-one', 'post', t, null, '{"body": "Thirty days ago."}') ->> 'id')::uuid;
+    perform set_config('kayfabb.staff_act_at', (now() - interval '30 days 1 second')::text, true);
+    second := pg_temp.visit('os-one');
+    perform tests.act(a, 'post', t, '{"body": "A late reply."}', (write_staff_act('os-one', 'post', t, null, '{"body": "A second more."}') ->> 'id')::uuid);
+    perform pg_temp.expect(not exists (select 1 from pool_waiting_rows(array['os-one'], now() - interval '48 hours')), 'the world: a reply to a post past 30 days waits');
+    perform pg_temp.expect(not pg_temp.gives(second), 'overtime for a reply to a post too old to be answered under');
+    perform tests.act(a, 'post', t, '{"body": "Just in time."}', r);
+    perform pg_temp.expect(exists (select 1 from pool_waiting_rows(array['os-one'], now() - interval '48 hours')), 'the world: a reply to a post of 30 days does not wait');
+    perform pg_temp.expect(pg_temp.gives(second), 'a reply to a post of 30 days gave no overtime');
+    raise exception 'undo';
+  exception when others then if sqlerrm <> 'undo' then raise; end if;
+  end;
+
   -- ---- what is left out, as the waiting reads leave it out: each would say who is behind a veil, or keep a persona for a thread it takes no part in ----
   begin
     if stand_in() is null then insert into characters (name, staff, staff_kind, debuted_at) values ('Os Anon', 'os-anon', 'anonymous', now()); end if;

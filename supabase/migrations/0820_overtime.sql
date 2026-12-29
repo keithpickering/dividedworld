@@ -87,9 +87,11 @@ declare
   late constant interval := interval '2 minutes';
   soon constant interval := interval '1 minute';
   turns jsonb;
+  oldest timestamptz;
   v record;
 begin
-  select g.value -> 'turns' into turns from settings g where g.key = 'pool';
+  select g.value -> 'turns', now() - coalesce((g.value -> 'turns' ->> 'waitHours')::integer, 48) * interval '1 hour' - coalesce((g.value ->> 'priorityDays')::integer, 28) * interval '1 day'
+    into turns, oldest from settings g where g.key = 'pool';
   if turns is null then return; end if;
   -- The visits about to end first, by a small read: with none, which is nearly every minute, the summonses are not looked for, nor that read planned.
   for v in
@@ -115,8 +117,9 @@ begin
         select r.id, r.thread, r.character
         from (select a.id, a.thread, a.character from acts a where a.kind = 'post' and a.created_at >= now() - recent offset 0) r
         cross join lateral (select q.quoted from post_quotes q where q.act = r.id offset 0) q
-        cross join lateral (select m.id, m.thread, m.character from acts m where m.id = q.quoted offset 0) m
-        where m.character = v.who and m.thread = r.thread
+        cross join lateral (select m.id, m.thread, m.character, m.created_at from acts m where m.id = q.quoted offset 0) m
+        -- As far back as the waiting reads look for a post of the persona: a reply under an older one is never answered, so it keeps nobody online.
+        where m.character = v.who and m.thread = r.thread and m.created_at >= oldest
           and not exists (select 1 from post_veil_cover cv join post_veils_live vl on vl.play = cv.play and vl.veil = 'author' where cv.act = m.id)
         union all
         -- A tag, in a post or a spin's opening Act. The second bound, which keeps every row, is sessions_open's: under a plan made once for every call the tags are still read by their index.
