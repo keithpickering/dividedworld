@@ -157,6 +157,22 @@ describe('what giving up and a placement change', () => {
     assert.deepEqual(await subs(w, w.giver), [['adopted', w.mask]]);
   });
 
+  test('a seen mark is in the log of whoever held the character when it was made, not of whoever holds it now', async () => {
+    const w = world();
+    const mod = w.fake.seed.staff('mod', 'Mod Bot', 'mod');
+    const before = w.fake.seed.seen(mod, w.fake.seed.thread('general', w.mask, 'Before', 'First').act);
+    await give(w);
+    assert.ok((await write(w, w.writer)).ok);
+    tick(w);
+    w.fake.closeFile(w.mask, 'placed', w.writer);
+    tick(w);
+    w.fake.signInAs(w.writer);
+    const after = w.fake.seed.seen(mod, w.fake.seed.thread('general', w.mask, 'After', 'Second').act);
+    const acts = async (who: string) => { w.fake.signInAs(who); return ((await w.fake.log(null)).seen ?? []).map((r) => r.act); };
+    assert.deepEqual(await acts(w.writer), [after]);
+    assert.deepEqual(await acts(w.giver), [before]);
+  });
+
   test('each writer and the giver are told what became of it', async () => {
     const w = world();
     await give(w);

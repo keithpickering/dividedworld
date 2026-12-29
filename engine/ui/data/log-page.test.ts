@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CardEvent, WalletEvent } from './api.ts';
-import { assembleLog, justBefore, newestLines, micros, type LedgerRow, type LogRead, type ShareRow } from './log-page.ts';
+import { assembleLog, justBefore, mergeLogs, newestLines, micros, type LedgerRow, type LogRead, type ShareRow } from './log-page.ts';
 
 const none: LogRead = { ledger: [], shares: [], wallet: [], cards: [], packs: [], playsOnMine: [], writes: [], saves: [], setEnds: [], caught: [], ended: [], infractions: [], bans: [], groupMoves: [], reports: [], appeals: [], cosmetics: [] };
 const line = (settlement: number, endsAt: string, character: string, reason: string, amount: number): LedgerRow =>
@@ -102,4 +102,16 @@ test('newestLines pairs each lapsed back with one card row: a taken back card, a
   assert.equal(lines({ ...none, cards: [back('returned'), back('returned')], setEnds: [end('time'), end('time'), end('time')] }), 3);
   assert.equal(lines({ ...none, cards: [back('returned')], setEnds: [end('taken back')] }), 2);
   assert.equal(lines({ ...none, cards: [back('bought')], setEnds: [end('time')] }), 2);
+});
+
+const passed = (at: string, act: string) => ({ act, post: 'p1', character: 'p', by: 'm', byName: 'Mod Bot', at, place: { thread: 't', title: 'Hello', seq: 1 } });
+
+test('a seen mark is a line: the page rule counts it, cuts at it and loses none of them between two pages', () => {
+  const seen = [passed('2026-10-30T09:00:03+00:00', 'a3'), passed('2026-10-30T09:00:02+00:00', 'a2'), passed('2026-10-30T09:00:01+00:00', 'a1')];
+  const first = newestLines({ ...none, seen }, 2);
+  assert.deepEqual(first.seen!.map((r) => r.act), ['a3', 'a2']);
+  assert.equal(first.before, '2026-10-30T09:00:01+00:00');
+  const older = newestLines({ ...none, seen: seen.slice(2) }, 2);
+  assert.deepEqual(mergeLogs(first, older).seen!.map((r) => r.act), ['a3', 'a2', 'a1']);
+  assert.equal('seen' in assembleLog(none, null), false);
 });

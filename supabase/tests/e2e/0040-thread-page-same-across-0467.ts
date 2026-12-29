@@ -211,6 +211,8 @@ test('thread_page answers the same document after 0467 as before it, for the pla
         end if;
         -- moves is 0493's (the move band plan, Task 1): moves_now of the page's moves, and of the moves its ends and keeps are of. This file runs the migrations after 0467 too; the comparison is of what 0467 promised, so the key 0493 added is left out of both sides.
         d := d - 'moves';
+        -- seen is 0840's (the summoned staff plan, Task 5), on the page and in the origin box: left out of both sides for the same reason.
+        d := (d - 'seen') #- '{origin,seen}';
         -- picture and standIn on each rewind are 0510's (the time machine moments plan, Task 1): the comparison is of what 0467 promised, so those two keys are left out of both sides.
         if jsonb_typeof(d -> 'rewinds') = 'array' then
           d := jsonb_set(d, array['rewinds'], (select coalesce(jsonb_agg(e - 'picture' - 'standIn' order by ord), '[]'::jsonb) from jsonb_array_elements(d -> 'rewinds') with ordinality x(e, ord)));

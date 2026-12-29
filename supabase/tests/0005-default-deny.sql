@@ -47,7 +47,9 @@ declare
                            -- My log's moved threads (0423): the moves of threads the caller's own characters started, read by the log alone.
                            'my_threads_moved',
                            -- The Pound (0575): the adoptions, a character and a time, both public on the Act; and the caller's own letters and give-ups (auth.uid()).
-                           'placements_public', 'my_letters', 'my_pound'];
+                           'placements_public', 'my_letters', 'my_pound',
+                           -- A persona's `seen` on a post of the caller's own characters (0840), read by the log alone.
+                           'my_seen'];
   callable text[] := array['react(uuid,uuid,text)', 'start_thread(text,uuid,text,text,uuid[],jsonb)', 'post(uuid,uuid,text,uuid,uuid[],jsonb)',
                            -- A press run once (0570): run as the player, run_call reaches only what the caller may call already; the answers are the caller's own account's; request_keep_mine writes nothing outside act_once.
                            'act_once(uuid,text,text,jsonb)', 'run_call(text,jsonb)', 'request_answer(uuid,text)', 'settle_request(uuid)', 'request_keep_mine(uuid,text,jsonb)',
