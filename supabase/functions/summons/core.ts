@@ -305,7 +305,7 @@ interface TurnRun extends TurnsRun {
   readonly planned: PlannedTurn;
   /** When the visit the turn is written in ends (epoch milliseconds, `sessions_awake`'s `endsAt`). */
   readonly endsAt: number;
-  /** What a persona's ruling reads of itself, kept for the round (see `readRuling`). */
+  /** What a persona's ruling reads of itself, kept for the run (see `readRuling`). */
   readonly readings: Map<string, PersonaReading>;
 }
 

@@ -99,7 +99,7 @@ test('a reply by a staff character makes no turn', async () => {
 
 test('a turn is capped per thread, per session and by the last 24 hours\' characters', async () => {
   const threeThreads = [T1, T2, T3].map((thread, i) => ({ staff: SIGH, thread, heat: 3 - i, replies: [reply([R1, R2, R3][i]!)] }));
-  // The hottest thread goes first, and each thread has one turn in a round.
+  // The hottest thread goes first, and each thread has one turn in a run.
   const all = fakeDb({ sessions: [SIGH_NOW], waiting: threeThreads });
   const out = await run(all, turnModels(), dividedWorld, at('17:37'));
   assert.ok(out.status === 'ok');
@@ -127,7 +127,7 @@ test('a turn is capped per thread, per session and by the last 24 hours\' charac
   assert.equal(none.chats.length, 0, 'the ceiling is never passed');
 });
 
-test('a failed call leaves the replies waiting for a later round, and a rejected answer is the same', async () => {
+test('a failed call leaves the replies waiting for a later run, and a rejected answer is the same', async () => {
   const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }] });
   const down = fakeModels(() => new Error('provider down'));
   const first = await run(d, down);
@@ -229,7 +229,7 @@ test('a paid attempt is spent against the day\'s characters, so the next run has
   await run(paidDb, calledPaid, dividedWorld, at('23:52'));
   await run(unpaidDb, calledUnpaid, dividedWorld, at('23:52'));
   assert.equal(calledPaid.chats.length, 0, 'a paid attempt of 1,000 spends the last 1,000');
-  assert.equal(calledUnpaid.chats.length, 1, 'an unpaid attempt spends nothing: a turn starts, overdraws, and the round stops');
+  assert.equal(calledUnpaid.chats.length, 1, 'an unpaid attempt spends nothing: a turn starts, overdraws, and the run stops');
 });
 
 test('a refused answer whose attempt cannot be written still returns the turn\'s record', async () => {
@@ -249,8 +249,8 @@ test('a crash between the call and write_staff_turn spends nothing and loses not
   assert.equal(crash.state.answered.size, 0);
   const later = await run(crash, turnModels(), dividedWorld, at('17:52'));
   assert.ok(later.status === 'ok');
-  assert.equal(crash.state.turns.length, 1, 'answered in the next round');
-  // The answer is lost after the commit: the round stops (a transport error stops a run), and the next one finds the reply answered.
+  assert.equal(crash.state.turns.length, 1, 'answered in the next run');
+  // The answer is lost after the commit: the run stops (a transport error stops a run), and the next one finds the reply answered.
   const lost = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], lostTurnAnswer: true });
   await assert.rejects(run(lost, turnModels()), /the answer was lost/);
   assert.equal(lost.state.turns.length, 1);
@@ -313,7 +313,7 @@ test('a turn answers every waiting reply, including one to an older post of its 
   const message = m.chats[0]!.messages[0]!.content;
   for (const r of [R1, R2, R3]) assert.ok(message.includes(`Reply ${r} says hello.`), `${r} is shown`);
   assert.equal(message.split('\n').filter((l) => l.includes('(answering)')).length, 3, 'each marked');
-  // Nothing is skipped round after round: the next round finds all three answered.
+  // Nothing is skipped run after run: the next run finds all three answered.
   await run(d, m, dividedWorld, at('17:52'));
   assert.equal(d.count('write_staff_turn'), 1);
 });
@@ -363,7 +363,7 @@ test('two waiting replies over readMost: the turn names only the newest, and the
   assert.deepEqual(d.of('write_staff_turn')[1]!.answers, [R1], 'a later turn answers it');
 });
 
-test('a round with 5,000 characters left takes one 12,000-character turn and no more', async () => {
+test('a run with 5,000 characters left takes one 12,000-character turn and no more', async () => {
   const three = [T1, T2, T3].map((thread, i) => ({ staff: SIGH, thread, heat: 3 - i, replies: [reply([R1, R2, R3][i]!)] }));
   const bodies = { [R1]: 'x'.repeat(12_000), [R2]: 'y'.repeat(12_000), [R3]: 'z'.repeat(12_000) };
   const d = fakeDb({ sessions: [{ staff: SIGH, start: min('23:30'), end: min('23:59') }], waiting: three, bodies, charsToday: dividedWorld.settings.pool.charsPerDay - 5_000 });
@@ -528,7 +528,7 @@ test('a ruling on a reply the turn did not answer is dropped, writes no request 
 });
 
 test('a turn that is retried writes one post and one request', async () => {
-  // The first write fails (a database error, nothing written, the ruling with it): the reply waits, the next round writes the turn and its one request.
+  // The first write fails (a database error, nothing written, the ruling with it): the reply waits, the next run writes the turn and its one request.
   const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], standing: { allowance: 1, beat: BEAT }, failOn: { write_staff_turn: 1 } });
   const m = ruling({ reply: R1, ruling: 'reject' });
   const first = await run(d, m);
@@ -546,8 +546,8 @@ test('a turn that is retried writes one post and one request', async () => {
   assert.equal(d.state.turns.length, 1);
 });
 
-test('a turn whose answer is lost after the post and its ruling were written keeps the ruling, and the next round writes neither again (Review focus 3)', async () => {
-  // The ruling is in the post's transaction, so there is no window between the two: the run dies on the lost answer with both written, and the next round finds the reply answered.
+test('a turn whose answer is lost after the post and its ruling were written keeps the ruling, and the next run writes neither again (Review focus 3)', async () => {
+  // The ruling is in the post's transaction, so there is no window between the two: the run dies on the lost answer with both written, and the next run finds the reply answered.
   const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], standing: { allowance: 1, beat: BEAT }, lostTurnAnswer: true });
   const m = ruling({ reply: R1, ruling: 'reject' });
   await assert.rejects(() => run(d, m), TransportError);
@@ -640,7 +640,7 @@ test('a ruling whose call record could not be written is warned about, and the p
   assert.ok(warned.some((w) => w.includes('call record') && w.includes(SIGH)), warned.join('|'));
 });
 
-test('a Boss\'s turn in a round with no season is offered no ruling', async () => {
+test('a Boss\'s turn in a run with no season is offered no ruling', async () => {
   const d = fakeDb({ sessions: [HYPE_NOW], waiting: [{ staff: HYPE, thread: T1, replies: [reply(R1)] }], bank: 2, season: null });
   const m = ruling({ reply: R1, ruling: 'reject' });
   const out = await run(d, m);
