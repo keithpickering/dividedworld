@@ -68,8 +68,8 @@ same `--stub` and `--offline`, and no database:
 
 - `npm run meetings -- check` holds four saved meetings and six chatter posts with the old prompts and the new, at most $5
   a run, and writes `check.html` under `rehearsals/meetings/<stamp>`.
-- `npm run meetings -- trial` compares models and prompts: it holds every saved meeting by every setup, three times each,
-  at most $40 ever, and resumes when run again. Its cassette and spend are in `rehearsals/meetings/trial`, and its pages,
+- `npm run meetings -- trial` holds every saved meeting by every setup, three times each, at most $40 ever, and resumes
+  when run again. The owner picks blind between models; the old prompts and the new are compared in the counts alone. Its cassette and spend are in `rehearsals/meetings/trial`, and its pages,
   `judge.html` among them, in a stamped directory there. `--cap DOLLARS` only lowers the cap. It was held once,
   beside setups since removed (`docs/research/2026-12-28-meeting-trial/README.md`), and the prompts have changed since:
   running it would pay again.
