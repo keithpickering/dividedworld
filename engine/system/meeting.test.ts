@@ -1992,6 +1992,69 @@ test('the minutes\' trim never splits a surrogate pair', () => {
   assert.ok(r.trims.some((t) => t.path === 'minutes' && t.after === 599), JSON.stringify(r.trims));
 });
 
+/** The minutes after the repair, held to what every cut keeps: a start of what was given, inside the bound, not blank, with the trim recorded at its true length. */
+const cutMinutes = (minutes: string): string => {
+  assert.ok(minutes.length > MINUTES_MOST, `${minutes.length}`);
+  const r = withAnswer({ minutes });
+  assert.ok(r.minutes !== null && r.minutes !== '' && r.minutes.length <= MINUTES_MOST && minutes.startsWith(r.minutes), JSON.stringify(r.minutes));
+  assert.deepEqual(r.trims.filter((t) => t.path === 'minutes'), [{ path: 'minutes', predicate: 'maxLength(600)', before: minutes.length, after: r.minutes.length }]);
+  return r.minutes;
+};
+/** Words with a space between each, `length` characters in all, ending in a whole word. */
+const spaced = (length: number): string => 'word '.repeat(Math.ceil(length / 5)).slice(0, length - 1).trimEnd().padEnd(length, 'x');
+
+test('minutes past the bound end at the last whole sentence that fits, not in the middle of a word', () => {
+  const kept = `${spaced(480)}. We moved the Palace!`;
+  assert.equal(cutMinutes(`${kept} I also had to take these minutes myself, ${spaced(100)}.`), kept);
+  // A sentence that ends at the bound exactly is whole.
+  assert.equal(cutMinutes(`${spaced(599)}. And more.`), `${spaced(599)}.`);
+});
+
+test('minutes past the bound with no sentence end to cut at end at a word, and at the bound only where there is no space', () => {
+  const words = 'minutes '.repeat(90).trim();
+  assert.equal(cutMinutes(words), 'minutes '.repeat(75).trim());
+  // A word that ends at the bound exactly is whole.
+  assert.equal(cutMinutes(`${spaced(600)} more`), spaced(600));
+  // A comma left at the end goes with what followed it.
+  assert.equal(cutMinutes(`${spaced(590)}, ${'x'.repeat(40)}`), spaced(590));
+  // A first sentence too short to stand for the post is passed over, and so is a first line.
+  assert.equal(cutMinutes(`Short. ${words}`), `Short. ${'minutes '.repeat(74).trim()}`);
+  assert.equal(cutMinutes(`Patch notes\n${words}`), `Patch notes\n${'minutes '.repeat(73).trim()}`);
+  // One space is enough, however early it stands.
+  assert.equal(cutMinutes(`Look: ${'x'.repeat(700)}`), 'Look');
+  assert.equal(cutMinutes(`${'a'.repeat(300)} ${'b'.repeat(298)}\u{1F600}${'b'.repeat(50)}`), 'a'.repeat(300));
+});
+
+test('minutes past the bound keep a closing bracket with its sentence, and lose an emoticon only with the words after it', () => {
+  const bracket = `${spaced(500)} (and that is final.)`;
+  assert.equal(cutMinutes(`${bracket} ${spaced(120)}`), bracket);
+  assert.equal(cutMinutes(`${spaced(500)}. :) ${spaced(120)}`), `${spaced(500)}.`);
+  // An emoticon that closes its line stays.
+  assert.equal(cutMinutes(`${spaced(500)}. :)\n${spaced(120)}`), `${spaced(500)}. :)`);
+});
+
+test('minutes past the bound that are a changelog of short lines end with a whole line', () => {
+  const list = (mark: (n: number) => string, n: number): string => Array.from({ length: n }, (_, i) => `${mark(i + 1)} Fixed the Palace again`).join('\n');
+  // 25 characters a line and its newline: 24 lines hold 599.
+  assert.equal(cutMinutes(list(() => '-', 30)), list(() => '-', 24));
+  // Sentences before the list are not all that is kept of it.
+  const intro = `${spaced(150)}. Patch notes:`;
+  assert.equal(cutMinutes(`${intro}\n${list(() => '-', 30)}`), `${intro}\n${list(() => '-', 17)}`);
+  // The number that opens a line ends no sentence.
+  const numbered = list((n) => `${n + 9}.`, 30);
+  assert.equal(cutMinutes(numbered), list((n) => `${n + 9}.`, 22));
+  // A line that ends at the bound exactly is whole.
+  assert.equal(cutMinutes(`${spaced(300)}\n${spaced(299)}\nmore`), `${spaced(300)}\n${spaced(299)}`);
+});
+
+test('minutes at exactly the bound are kept whole, with no trim', () => {
+  const exact = `A sentence. ${spaced(588)}`;
+  assert.equal(exact.length, MINUTES_MOST);
+  const r = withAnswer({ minutes: exact });
+  assert.equal(r.minutes, exact);
+  assert.ok(!r.trims.some((t) => t.path === 'minutes'));
+});
+
 test('the system prompt names the minutes as words that decide nothing', () => {
   const text = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } });
   assert.match(text, /minutes: a few lines, in your voice, on the meeting you just held, for the board to read\./);
