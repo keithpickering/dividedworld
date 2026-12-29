@@ -35,9 +35,11 @@ export interface CarouselProps {
   readonly nameOf: EffectProps['nameOf'];
   /** True where nothing moves by itself. */
   readonly still?: boolean;
+  /** True while a cover is shut over the post: it rests, and goes on once the reader can see it. */
+  readonly covered?: boolean;
 }
 
-export function Carousel({ plays, nameOf, still = false }: CarouselProps) {
+export function Carousel({ plays, nameOf, still = false, covered = false }: CarouselProps) {
   const reduced = useMotionReduced();
   const [index, setIndex] = useState(0);
   const [hover, setHover] = useState(false);
@@ -45,7 +47,7 @@ export function Carousel({ plays, nameOf, still = false }: CarouselProps) {
   const [held, setHeld] = useState(false);
   const n = plays.length;
   const at = Math.min(index, Math.max(0, n - 1));
-  const advancing = n > 1 && !reduced && !still && !held && !hover && !within;
+  const advancing = n > 1 && !reduced && !still && !covered && !held && !hover && !within;
 
   useEffect(() => {
     if (!advancing) return undefined;
@@ -89,7 +91,7 @@ export function Carousel({ plays, nameOf, still = false }: CarouselProps) {
   );
 }
 
-export function JimmyWailsEffect({ post, drives, place, still, moment, nameOf, give, giftLines, moreGifts, wallet, children }: EffectProps) {
+export function JimmyWailsEffect({ post, drives, place, still, covered, moment, nameOf, give, giftLines, moreGifts, wallet, children }: EffectProps) {
   const { instance, settings } = useKayfa();
   const list = drives ?? [];
   const latest = list.at(-1);
@@ -106,12 +108,12 @@ export function JimmyWailsEffect({ post, drives, place, still, moment, nameOf, g
       {children}
       {latest ? (
         <aside className="dw-jw" aria-label="Donation drive">
-          <Carousel plays={latest.plays} nameOf={nameOf} still={still} />
+          <Carousel plays={latest.plays} nameOf={nameOf} still={still} covered={covered} />
           {driveOf(latest)}
           {earlier.map((d) => (
             <details key={d.id} className="dw-jw-earlier">
               <summary>An earlier drive raised {raisedWords(d.total, d.count)}</summary>
-              <Carousel plays={d.plays} nameOf={nameOf} still={still} />
+              <Carousel plays={d.plays} nameOf={nameOf} still={still} covered={covered} />
             </details>
           ))}
         </aside>
