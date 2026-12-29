@@ -110,6 +110,7 @@ test('the second trial never passes 15 dollars, again when resumed, and even whe
     const report = await runTrial(i);
     assert.deepEqual([report.planned, report.code, report.stopped], [24, 1, true]);
     assert.ok(paid(d.dir) <= 15_000_000 && paid(d.dir) >= 13_000_000, String(paid(d.dir)));
+    assert.ok(i.lines.includes('Stopped at the cap. $15 is the trial\'s cap in all.'), i.lines.join('\n'));
     assert.ok(i.lines.some((l) => /\$15/.test(l)) && !i.lines.some((l) => /\$40/.test(l)), i.lines.join('\n'));
     await runTrial(input(d, { live: dear, capDollars }));
     assert.ok(paid(d.dir) <= 15_000_000, String(paid(d.dir)));

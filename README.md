@@ -71,7 +71,9 @@ same `--stub` and `--offline`, and no database:
 - `npm run meetings -- trial` holds every saved meeting by every setup, at most $40 ever, and resumes when run again. Its
   cassette and spend are in `rehearsals/meetings/trial`, and its pages, `judge.html` among them, in a stamped directory
   there. `trial --second` is the second trial (Opus with a Haiku talk against Opus alone), at most $15 ever, in
-  `rehearsals/meetings/second`. `--cap DOLLARS` only lowers either cap.
+  `rehearsals/meetings/second`. `--cap DOLLARS` only lowers either cap. The first trial is done
+  (`docs/research/2026-12-28-meeting-trial/README.md`), and what a talk is told has changed since: `trial` without
+  `--second` would pay again.
 - `npm run meetings -- score <dir> "<picks>"` scores the line copied from a `judge.html` and writes `reading.html` beside it.
 
 ## Deploying Divided World
