@@ -831,7 +831,7 @@ declare
   v_has_visit boolean := false; v_ans_visit uuid[] := '{}'; v_ans_post uuid[] := '{}'; v_ans_at timestamptz[] := '{}'; v_vis_posts uuid[] := '{}'; v_visits jsonb := '[]'; v_vis_chars uuid[] := '{}';
   v_v_ids uuid[] := '{}'; v_v_joins uuid[] := '{}'; v_v_ends uuid[] := '{}'; v_v_read acts_public[] := '{}'; v_v_infr acts_public[] := '{}'; v_v_infr_ids uuid[] := '{}'; v_v_rl uuid[] := '{}'; v_v_rl_read acts_public[] := '{}';
   -- 7b. who read a post and said nothing (0840)
-  v_seen_posts uuid[] := '{}'; v_seen_ids uuid[] := '{}'; v_seen jsonb := '[]'; v_o_seen jsonb := '[]'; v_seen_who uuid[] := '{}'; v_o_seen_who uuid[] := '{}';
+  v_seen_ids uuid[] := '{}'; v_seen jsonb := '[]'; v_o_seen jsonb := '[]'; v_seen_who uuid[] := '{}'; v_o_seen_who uuid[] := '{}';
   -- 8. heads and the rest
   v_who uuid[] := '{}'; v_entr jsonb := '{}'; v_placed jsonb := '{}'; v_head_ids uuid[] := '{}'; v_heads jsonb[] := '{}'; v_people jsonb := '[]'; v_voter_cast jsonb := '[]'; v_o_cast_json jsonb := '[]';
   v_ids uuid[] := '{}'; v_tallies jsonb := '[]'; v_my_reactions jsonb := '[]'; v_faces jsonb := '[]'; v_veiled jsonb := '[]'; v_states jsonb := '[]'; v_releases jsonb := '[]'; v_spent jsonb := '[]'; v_surfaces jsonb := '{}';
@@ -1100,7 +1100,11 @@ begin
   end if;
 
   -- 7. Visits: only where a visit Act exists, and then only where one targets a post of the page or is answered by one.
-  select exists (select 1 from acts a where a.kind = 'visit'::text) into v_has_visit;
+  -- With it, the `seen` Acts (0840) on the page's posts, the replies drawn under them and the origin box's post where its Act is one: read as the visits are, by the posts they target (acts_target, by the kind), so where none
+  -- is found nothing more is read. One statement with the question, so a page with none keeps no plan of its own for them.
+  select exists (select 1 from acts a where a.kind = 'visit'::text),
+         array(select a.id from acts a where a.kind = 'seen'::text and a.target_act_id = any (v_posts || case when v_o_on and v_o_kind in ('post', 'spin') then array[v_origin_act] else '{}'::uuid[] end))
+    into v_has_visit, v_seen_ids;
   if v_has_visit then
     select coalesce(array_agg(o.visit_act), '{}'), coalesce(array_agg(o.post_act), '{}'), coalesce(array_agg(o.at), '{}')
       into v_ans_visit, v_ans_post, v_ans_at
@@ -1153,14 +1157,8 @@ begin
       from vis v;
   end if;
 
-  -- 7b. Who read a post and said nothing (0840): the `seen` Acts on the page's posts, on the replies drawn under them, and on the origin box's post where its Act is a post or a spin. Read as the visits are, by the posts they
-  -- target (acts_target, by the kind), so where none is found nothing more is read. A post under a live author veil lists none, for every reader alike, its author included (a reader is not told whom a persona passed over);
-  -- its readers are then in no list of heads either. A totals veil hides no author and changes nothing.
-  v_seen_posts := v_posts;
-  if v_o_on and post_kind(v_o_kind) then v_seen_posts := v_seen_posts || v_origin_act; end if;
-  if cardinality(v_seen_posts) > 0 then
-    select coalesce(array_agg(a.id), '{}') into v_seen_ids from acts a where a.kind = 'seen'::text and a.target_act_id = any (v_seen_posts);
-  end if;
+  -- 7b. Who read a post and said nothing (0840), their ids read with step 7's first question. A post under a live author veil lists none, for every reader alike, its author included (a reader is not told whom a persona
+  -- passed over); its readers are then in no list of heads either. A totals veil hides no author and changes nothing.
   if cardinality(v_seen_ids) > 0 then
     with s as materialized (
       select a.id, a.target_act_id as post, a."character" as who, a.created_at from acts_public a where a.id = any (v_seen_ids)
@@ -1175,6 +1173,8 @@ begin
            coalesce(array_agg(x.who) filter (where v_o_on and x.post = v_origin_act), '{}')
       into v_seen, v_o_seen, v_seen_who, v_o_seen_who
       from shown x;
+    -- With the visits' Mods, so that each has a head in `people`.
+    v_vis_chars := v_vis_chars || v_seen_who;
     v_o_cast := v_o_cast || v_o_seen_who;
   end if;
 
@@ -1184,8 +1184,7 @@ begin
     from (select a."character" as c from unnest(v_page_acts) a
           union select a."character" from unnest(v_read) a where a.id = any (v_nested_ids)
           union select p from unnest(v_played_chars) p
-          union select v from unnest(v_vis_chars) v
-          union select u from unnest(v_seen_who) u) w
+          union select v from unnest(v_vis_chars) v) w
    where w.c is not null;
   if cardinality(v_pl_cast) > 0 or cardinality(v_who) > 0 or cardinality(v_o_cast) > 0 then
     select coalesce(array_agg(c.id order by c.id), '{}'), coalesce(array_agg(
