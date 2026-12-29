@@ -1,6 +1,6 @@
 /**
  * The skewed chip (the glass look plan, Task 7; the glass language design, section 9): a label at the tag skew (`--kb-glass-skew-tag`), its
- * words upright, in the `label` role. Its tone is one of three. `yours` is the neon fill and its ink (your own character in a list); a class's
+ * words upright, in the `label` role. Its tone is one of three. `yours` is the neon fill and its ink (something of your own: an offer in the Trading Post); a class's
  * is the instance's own fill and ink for that key, `--kb-glass-class-<key>-fill` and `-ink` (engine/ui/glass/apply.ts writes them from the
  * instance's classes, so the engine names no class: the key is the caller's); `outline` is the pane's edge and the text color.
  *

@@ -683,9 +683,9 @@ test.describe('the spotlight\'s first step', () => {
 
 /*
  * The lit row (the glass flat controls plan, Task 4; before it, the glass look plan, Task 9): a row of the standings under the keys or the pointer is the soft tint of the neon over the
- * field with the neon edge and the light's sheen, and every word in it, its "Yours" tag and its class's tag included, keeps the color it has at rest. The tint is the row's `::after`
+ * field with the neon edge and the light's sheen, and every word in it, its class's tag included, keeps the color it has at rest. The tint is the row's `::after`
  * (rankings.css), an ancestor of every cell's words, so each line is read against it; the tall window holds the whole table, so a hover is not moved by the read's scrolling. The board's
- * moment has the player's own rows first (Yours and a filled class) and, fourth, a public reveal.
+ * moment has the player's own rows first (washed, with a filled class) and, fourth, a public reveal.
  */
 test.describe('a lit row of the standings', () => {
   test.use({ viewport: { width: 1440, height: 2000 } });
@@ -702,12 +702,16 @@ test.describe('a lit row of the standings', () => {
         return {
           ink: getComputedStyle(tr.querySelector('td.kb-rankings-standing')!).color,
           fill: getComputedStyle(tr, '::after').backgroundImage,
-          tags: { yours: look(tr.querySelector("[data-kb-tone='yours']")), filled: look(tr.querySelector("[data-kb-tone='class']:not(.kb-rankings-revealed)")), revealed: look(tr.querySelector('.kb-rankings-revealed')) },
+          own: tr.hasAttribute('data-kb-own'),
+          tags: { filled: look(tr.querySelector("[data-kb-tone='class']:not(.kb-rankings-revealed)")), revealed: look(tr.querySelector('.kb-rankings-revealed')) },
         };
       });
       await page.mouse.move(0, 0);
       const rest = await readRow();
-      expect(rest.fill, 'at rest the row draws no tint').toBe('none');
+      /* Rows 1 to 3 are the player's own, washed at rest (#2842); any other draws nothing. */
+      const own = row < 3;
+      expect(rest.own).toBe(own);
+      expect(rest.fill, 'at rest the row draws no tint, but for the wash of the player\'s own').toMatch(own ? /gradient/u : /^none$/u);
       if (way === 'the keys') {
         await page.keyboard.press('Shift');
         await link(page, row).focus();
@@ -718,18 +722,16 @@ test.describe('a lit row of the standings', () => {
       /* The row is lit: its tint is drawn, and its words and tags keep the colors they had at rest (the glass's text and the tags' own looks, not the dark ink the row's neon fill once made). */
       const lit = await readRow();
       expect(lit.fill).toMatch(/gradient/u);
+      expect(lit.fill, 'and it is not what the row draws at rest').not.toBe(rest.fill);
       expect(lit.ink, 'the standing keeps its resting color').toBe(rest.ink);
       expect(lit.ink, 'and it is not the dark ink').not.toBe('rgb(0, 8, 10)');
       expect(lit.tags, 'the tags keep their looks').toEqual(rest.tags);
-      /* Each row of the moment has the tags it is known by, and the others have none: rows 1 to 3 are the player's own (Yours and a filled class), row 4 is Gloomba's public reveal. */
-      const own = row < 3;
+      /* Each row of the moment has the tags it is known by, and the others have none: rows 1 to 3 are the player's own (a filled class), row 4 is Gloomba's public reveal. */
       if (own) {
-        expect(lit.tags.yours, `row ${row + 1} has Yours`).not.toBeNull();
         expect(lit.tags.filled, `row ${row + 1} has its class, filled`).not.toBeNull();
         expect(lit.tags.revealed).toBeNull();
       } else {
         expect(lit.tags.revealed, `row ${row + 1} has the public reveal`).not.toBeNull();
-        expect(lit.tags.yours).toBeNull();
         expect(lit.tags.filled).toBeNull();
       }
       expect(await measure(page)).toEqual([]);

@@ -1,7 +1,7 @@
 /**
  * Rankings, as the glass draws it (the web plan's glass amendment to Task 10; the glass plan,
  * section 8): the season's public standings in their order, each with its place, its rank and its
- * standing; the player's own characters marked "Yours" and shown with their classes in their own
+ * standing; the player's own characters lit (a neon bar and a wash, and "Yours" to a screen reader) and shown with their classes in their own
  * colors, from the player's own rows; and another character's class only as its player made it
  * public (`class_reveals`), with its date, and none once an announced Turn came after it. A
  * character with no reveal shows no class. Nothing else about anyone's class is read here.
@@ -9,7 +9,7 @@
  * Each row's name has its character's face before it (`ListWho`; the list faces design,
  * docs/plans/2026-12-17-list-faces-design.md): the avatar the character has now, or the first
  * letter of the name the row shows, which in a finished season is the name frozen at its end. Its
- * neon edge marks the player's own rows, as "Yours" does, from the same rows.
+ * neon edge marks the player's own rows, as their bar and wash do, from the same rows.
  *
  * A character waiting in the Pound is marked "In the Pound" on its row (the standings' own `inPound`); a class revealed before an adoption
  * (`placements`) is not shown.
@@ -22,7 +22,7 @@
  * heading as the Settings board sets its own, and a table set as the Log board's. The page shell
  * and the menu bar are the route's (web/src/App.tsx puts it in `Page`).
  *
- * On the parts (the glass look plan, Task 9): the table stands in a `Pane`, "Yours" and a class are `Tag`s, and each row's link is the lit state's
+ * On the parts (the glass look plan, Task 9): the table stands in a `Pane`, a class is a `Tag`, and each row's link is the lit state's
  * (`kb-glass-lit`) with a hit area that is the whole row, so a row under the pointer or the keys is lit across its width (rankings.css). What a row
  * shows and carries is what it was: the lit state is the same for every row and the marks are the player's own, drawn from the player's own rows.
  *
@@ -64,7 +64,7 @@ export interface RankingsProps {
   readonly turns: readonly TurnAnnounced[];
   /** The adoptions out of the Pound of the characters on the page (`placements`), which make a reveal out of date. */
   readonly placements: readonly Placement[];
-  /** The player's own characters (`myCharacters`): the rows marked "Yours", with their classes. */
+  /** The player's own characters (`myCharacters`): the rows lit as the player's own, with their classes. */
   readonly mine: readonly MyCharacter[];
   /** How many characters are ranked in all (`standingsCount`); the page's own rows when left out. */
   readonly total?: number;
@@ -86,6 +86,11 @@ export const rankingsPage = (page: number) => (page === 1 ? '/rankings' : `/rank
 /** A class's tag (`Tag`), in the class's own fill and ink: filled for the player's own, outlined (rankings.css) for a public reveal, which is what a class said in public is wherever it is drawn (the season's news too, engine/ui/season/Season.tsx). */
 export function ClassChip({ cls, name, kind = 'revealed' }: { readonly cls: string; readonly name: string; readonly kind?: 'own' | 'revealed' }) {
   return <Tag tone={{ class: cls }} {...(kind === 'revealed' ? { className: 'kb-rankings-revealed' } : {})}>{name}</Tag>;
+}
+
+/** The player's own, said to a screen reader: in sight the row is lit instead (its bar and its wash), so a badge is always a class (the season's news too, engine/ui/season/Season.tsx). */
+export function Yours() {
+  return <span className="kb-visually-hidden">Yours</span>;
 }
 
 function ClassCell({ own, stated, className }: { readonly own: MyCharacter | undefined; readonly stated: Statement | undefined; readonly className: (key: string) => string }) {
@@ -228,7 +233,7 @@ export function Rankings({ season, settledAt, standings, reveals, turns, placeme
                           <Link className="kb-glass-lit kb-rankings-link" to={`/c/${encodeURIComponent(s.character)}`}>{s.name}</Link>
                         </ListWho>
                         {marked && <span className="kb-visually-hidden"> (the character you followed)</span>}
-                        {mineHere && <> <Tag tone="yours" className="kb-rankings-yours">Yours</Tag></>}
+                        {mineHere && <> <Yours /></>}
                         {'inPound' in s && s.inPound && <> <Tag tone="outline" className="kb-rankings-pound">In the Pound</Tag></>}
                       </th>
                       <td role="cell" className="kb-rankings-rank">{rank}</td>
