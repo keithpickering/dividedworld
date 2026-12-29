@@ -180,3 +180,14 @@ test("the unknown-function message names every real function, built from REAL", 
   const ctx = { connection: { async sql() { return [{ id: 1, method: "POST", url: "https://x.supabase.co/functions/v1/nope", headers: {}, body: {} }]; } }, deps: {} as DispatchCtx["deps"], cap: { reached: () => false }, lastDrained: 0, dispatched: [] } as DispatchCtx;
   await assert.rejects(() => drain(ctx), (e: Error) => e instanceof UnknownFunction && REAL.every((n) => e.message.includes(n)));
 });
+
+test("summons is handled by the real summons handler, which calls a model: handed over, and skipped at the cost cap", async () => {
+  const kit = fakeDeps((fn) => (fn === "sessions_awake" ? [] : null));
+  const connection = { async sql(_t: string, p?: unknown[]) { return Number(p?.[0] ?? 0) < 1 ? ([{ id: 1, method: "POST", url: "https://x.supabase.co/functions/v1/summons", headers: { apikey: KEY }, body: { slot: "2026-11-01T09:23:00.000Z" } }] as unknown as Record<string, unknown>[]) : []; } };
+  const open: DispatchCtx = { connection, deps: kit.deps, cap: { reached: () => false }, lastDrained: 0, dispatched: [] };
+  await drain(open);
+  assert.deepEqual(open.dispatched.map((d) => [d.function, d.status, d.body]), [["summons", 200, { status: "ok", turns: [] }]]);
+  const capped: DispatchCtx = { connection, deps: kit.deps, cap: { reached: () => true }, lastDrained: 0, dispatched: [] };
+  await drain(capped);
+  assert.deepEqual(capped.dispatched.map((d) => [d.function, d.skipped ?? null]), [["summons", "cost cap"]]);
+});

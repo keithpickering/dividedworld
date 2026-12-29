@@ -327,8 +327,8 @@ a module is not found, stop there and file what it printed.
    `kayfabb_jobs_key` with the `kayfabb_jobs` secret key, which the jobs send in `apikey`. The Vault screen keeps the
    key out of the SQL editor's history. The next scheduled minute after both exist runs.
 3. **Check the schedules.** The admin **Jobs** page (`/admin/jobs`, from the strip's Jobs button or the Admin tab) reads
-   all fifteen jobs, each running or stopped since a time: `kayfabb-chatter`, `kayfabb-conceal`, `kayfabb-log-check`, `kayfabb-mail`,
-   `kayfabb-meet`, `kayfabb-outbox`, `kayfabb-requests`, `kayfabb-search-rebuild`, `kayfabb-settle`, `kayfabb-staff`, `kayfabb-system-tick`, `kayfabb-trade-expiry`,
+   all sixteen jobs, each running or stopped since a time: `kayfabb-chatter`, `kayfabb-conceal`, `kayfabb-log-check`, `kayfabb-mail`,
+   `kayfabb-meet`, `kayfabb-outbox`, `kayfabb-requests`, `kayfabb-search-rebuild`, `kayfabb-settle`, `kayfabb-staff`, `kayfabb-summons`, `kayfabb-system-tick`, `kayfabb-trade-expiry`,
    `kayfabb-view-counts`, `kayfabb-warm-reads` and `kayfabb-write`. The seed's settings or the migrations schedule them,
    so every one should read running within its grace after the seed, and the two Vault entries of step 2 are what let
    the Edge Function jobs call out and `kayfabb-warm-reads` ping the Data API. The same
@@ -512,14 +512,14 @@ and step 5 releases the site while it still points at the test project.
       ```
 
    3. Do step 6 of the first deploy against the new project: seed it, add its two Vault secrets, and check the
-      schedules. Season 1 opens at the seed. The Jobs page should list all fifteen jobs, `kayfabb-meet` at `0 11 * * *` and
+      schedules. Season 1 opens at the seed. The Jobs page should list all sixteen jobs, `kayfabb-meet` at `0 11 * * *` and
       `kayfabb-settle` at `0 10 * * *` among them. The seed's schedule calls begin each job's row, so the check prints
       "stopped, since <seed time>" (never "never run") for any job whose due time has passed its grace without a good
       run. The hourly **Job health** workflow, now reading the new project, goes red then. The six SQL jobs
       (`system-tick`, `search-rebuild`, `view-counts`, `trade-expiry`, `requests`, `log-check`) need no Vault entries.
       `warm-reads` runs SQL too, but needs both: without them it sends nothing and reads stopped while `warmConnections`
-      is above 0. `chatter`, `meet`, `settle` and `staff` stay red until both exist. `outbox`, `write`, `mail` and
-      `conceal` call out only when something waits, so they read running until then, and their green says nothing about
+      is above 0. `chatter`, `meet`, `settle` and `staff` stay red until both exist. `outbox`, `write`, `mail`,
+      `summons` and `conceal` call out only when something waits, so they read running until then, and their green says nothing about
       the Vault.
       Dispatch it once and read it green before counting the relaunch done.
 5. **Point the site at it.** In Netlify, set the **production** context's `VITE_SUPABASE_URL` and

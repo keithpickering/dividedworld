@@ -1,6 +1,6 @@
 /**
  * What `pool_read` returns (supabase/migrations/0421_whole_posts.sql), and how a function turns it into a read: the thread's title, the persona's character id, and the candidate posts, whole.
- * The Edge Functions that read a thread for a prompt (the chatter's turns and picks, the Mods' filings, reports and appeals) all do it this way: one `pool_read`, then `readThread`
+ * The Edge Functions that read a thread for a prompt (the summons run's turns, the chatter's picks, the Mods' filings, reports and appeals) all do it this way: one `pool_read`, then `readThread`
  * (engine/system/read.ts), which chooses what the call reads under the ceiling and never cuts a post.
  */
 import { pronounsOr, type PronounSet } from '../../../engine/rules/pronouns.ts';

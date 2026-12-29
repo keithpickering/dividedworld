@@ -2782,3 +2782,12 @@ test('the Aura multiplier may be left out, and holds exactly its five fields, ea
   assert.deepEqual(SETTING_FIELDS.auraMultiplier, Object.keys(good));
   assert.deepEqual(dropUnknownFields({ ...settings, auraMultiplier: { ...good, later: 1 } as Settings['auraMultiplier'] }).dropped, ['auraMultiplier.later']);
 });
+
+test('a persona\'s pace is held by paceProblem, and its sentence is what the check says', () => {
+  const paced = (p: unknown) => said(withBot({ pace: p } as never));
+  assert.equal(paced(undefined), '');
+  assert.equal(paced({ least: 0, most: 30 }), '');
+  assert.match(paced({ least: 5, most: 4 }), /persona "bot-a" has a pace that fails: it is \{ least, most \}/);
+  assert.match(paced({ least: 1, most: 4, mean: 2 }), /"mean" is not one of its fields/);
+  assert.match(paced(null), /persona "bot-a" has a pace that fails/);
+});

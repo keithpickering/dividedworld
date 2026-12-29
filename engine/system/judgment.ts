@@ -493,7 +493,7 @@ export interface ModPromptInput extends DiaryRead {
 /** The punishments a Mod may confer. */
 export const punishmentsOf = (i: Pick<ModPromptInput, 'conferred'>): ConferredGroup[] => (i.conferred ?? []).filter((g) => g.tone === 'punishment');
 
-/** The punishment groups a Mod may confer, by key with its name (`key (Name); key (Name)`), as the judgment prompt and a chatter turn's ruling words list them. */
+/** The punishment groups a Mod may confer, by key with its name (`key (Name); key (Name)`), as the judgment prompt and a turn's ruling words list them. */
 export const punishmentList = (i: Pick<ModPromptInput, 'conferred'>): string => punishmentsOf(i).map((g) => `${g.key} (${clip(g.name, 60)})`).join('; ');
 
 export const clip = (s: string, n: number): string => {

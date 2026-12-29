@@ -1442,7 +1442,7 @@ test('an instance exported and imported into a fresh database is the same instan
 
     // The jobs that run the instance are there, each scheduled from the imported settings: the
     // settlement's, the view count's, the Boss's meeting and the pool's chatter.
-    assert.equal(psqlOn(fresh.toString(), `select string_agg(jobname, ',' order by jobname) from cron.job where jobname like 'kayfabb-%'`), 'kayfabb-chatter,kayfabb-conceal,kayfabb-log-check,kayfabb-mail,kayfabb-meet,kayfabb-outbox,kayfabb-requests,kayfabb-search-rebuild,kayfabb-settle,kayfabb-staff,kayfabb-system-tick,kayfabb-trade-expiry,kayfabb-view-counts,kayfabb-warm-reads,kayfabb-write');
+    assert.equal(psqlOn(fresh.toString(), `select string_agg(jobname, ',' order by jobname) from cron.job where jobname like 'kayfabb-%'`), 'kayfabb-chatter,kayfabb-conceal,kayfabb-log-check,kayfabb-mail,kayfabb-meet,kayfabb-outbox,kayfabb-requests,kayfabb-search-rebuild,kayfabb-settle,kayfabb-staff,kayfabb-summons,kayfabb-system-tick,kayfabb-trade-expiry,kayfabb-view-counts,kayfabb-warm-reads,kayfabb-write');
 
     // And a second import onto what is no longer a fresh instance is refused, naming why.
     const twice = await run('import-instance.mjs', ['--from', dir, '--to', fresh.toString(), '--storage', newStore.url]);

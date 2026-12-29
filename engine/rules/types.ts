@@ -13,6 +13,7 @@ import type { GroupsContent } from './groups.ts';
 import type { BeyondPost, CardRules, Rarity } from './cards.ts';
 import type { PackRules, SlotSeed } from './packs.ts';
 import type { EventLine, GearRules, TrophyCatalog } from './cosmetics.ts';
+import type { Pace } from '../system/summons.ts';
 import type { StockLineKey } from '../system/stock.ts';
 import type { Duty } from '../system/duties.ts';
 import type { HintSettings } from './hints.ts';
@@ -99,13 +100,13 @@ export interface PoolSettings {
     readonly waking: { readonly from: number; readonly to: number };
   };
   /**
-   * What a round answers (the chattier staff design): replies wait `waitHours` (1 to 168) for a turn; a persona takes at most `perThread` turns
-   * (1 to 6) in one thread and `perSession` (`perThread` to 12) in one session, and a day's spend is `charsPerDay`, not a count of turns.
+   * What the replies are held to (the chattier staff design; the summoned staff design): a reply waits `waitHours` (1 to 168) for a turn; a persona takes at most `perThread` turns
+   * (1 to 6) in one thread and `perSession` (`perThread` to 12) in one session, and their spend is `charsPerDay`, not a count of turns.
    */
   readonly turns: { readonly waitHours: number; readonly perThread: number; readonly perSession: number };
   /**
-   * The characters the pool may spend in a UTC day, across every persona (whole posts design, section 5): a whole number from 0 to 20,000,000. A post is
-   * charged by the characters it holds, whatever the number of turns; a round's share of it is `roundShare`'s.
+   * The characters the replies may spend in any 24 hours, across every persona (the summoned staff design, section 6): a whole number from 0 to 20,000,000. A turn is charged the size of the prompt it
+   * sent, and is spent as it is needed, never released by the hour. Picks are held by their weekly count and do not draw on it.
    */
   readonly charsPerDay: number;
   /**
@@ -1184,6 +1185,8 @@ export interface Persona extends StaffSeed {
   readonly officeLines?: Readonly<Partial<Record<PostingOffice, string>>>;
   /** How long it writes: `usual` in words, for its prompt; `most`, the most characters of a reply. Left out, it keeps the engine's bound (staff voices design, section 3). */
   readonly length?: { readonly usual: string; readonly most: number };
+  /** How soon it answers a summons while it is online: at least `least` and at most `most` minutes after it (engine/system/summons.ts). Left out, `DEFAULT_PACE`. */
+  readonly pace?: Pace;
   /**
    * How it writes about what it did itself: a move's line, how its own move ended, its minutes, announcements and descriptions, its arrival, its farewell and its line on its
    * season. The engine sets these words in its own frame (`announcingText`) and adds them only to the calls that may write such words. Some of those also answer or judge a player (a

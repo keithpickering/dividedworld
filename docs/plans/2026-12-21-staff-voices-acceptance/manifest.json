@@ -8,6 +8,7 @@
     ],
     "2": [
       "supabase/functions/chatter/core.ts",
+      "supabase/functions/summons/core.ts",
       "engine/system/chatter.ts",
       "instances/divided-world/index.ts",
       "supabase/functions/_shared/rpc.ts"

@@ -204,3 +204,11 @@ export function session() {
     close() { child.stdin.end(); child.kill(); },
   };
 }
+
+/**
+ * The instance with every persona answering at once (a pace of 0 to 0 minutes), for a file about what a turn writes: a summons run at a slot just after the reply finds it due, so the run stays inside the
+ * session open on the real clock, which `write_staff_turn` checks. When a persona's own pace comes due is engine/system/summons.test.ts's.
+ */
+export function atOnce<T extends { readonly system: { readonly roster: readonly object[] } }>(instance: T): T {
+  return { ...instance, system: { ...instance.system, roster: instance.system.roster.map((p) => ({ ...p, pace: { least: 0, most: 0 } })) } };
+}
