@@ -154,7 +154,7 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   const picture = usePicture({ row, board, how, near: drawing, gen, busy: dragging, stage: at });
   pictured.current = picture.made || (pictured.current && near);
   const stage = useCut({
-    board, cuts, covered, asked, ready: how !== null && picture.ready, made: picture.made || !near, /* scrolled far in the glimpse, it goes on without the copies */
+    board, cuts, covered, asked, ready: picture.ready, made: picture.made || !near, /* scrolled far in the glimpse, it goes on without the copies */
     onStart: () => {
       const { kept: was, size: now } = live.current;
       if (was && now) {
@@ -165,6 +165,8 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
     },
   });
   at.current = stage;
+  /* With no cut to play the heap is there at once, before its copies: the table lies bare till they are in, rather than blank pieces filling one by one. Ones made again for a change stay. */
+  const waits = stage === 'heap' && !ending && !pictured.current;
   const cutting = stage !== 'whole' && stage !== 'heap';
   /* A change waits for the drag, for the picture being made and for the cut, which is drawn from it. */
   useChanges(row, () => dragging.current || picture.making.current || cutting, picture.madeAt, picture.tookAt, () => setGen((g) => g + 1));
@@ -252,7 +254,7 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
 
   const held = walk.spot !== null && walk.at !== null ? { piece: walk.at, spot: walk.spot } : null;
   return (
-    <div ref={root} className="dw-cut" data-phase={ending ? 'ending' : stage} data-reduced={reduced ? '' : undefined}>
+    <div ref={root} className="dw-cut" data-phase={ending ? 'ending' : stage} data-reduced={reduced ? '' : undefined} data-waits={waits ? '' : undefined}>
       <div ref={board} className="dw-cut-board" role="application" aria-label="This post, in pieces" tabIndex={0} style={{ height: size?.h ?? 0 }} onKeyDown={onKeyDown} onFocus={(e) => { if (e.target === e.currentTarget) ask(); }} {...drag.on}>
         <div aria-hidden="true">
           {size && kept && <Pieces kept={kept} size={size} home={stage === 'whole' || stage === 'glimpse' || stage === 'slice'} at={words ? walk.at : null} held={held} />}

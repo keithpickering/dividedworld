@@ -108,6 +108,8 @@ describe('the cut', () => {
       expect(m.phase()).toBe('glimpse');
       expect(m.said()).toBe('Still being cut up. One moment.');
       if (leaves) act(() => { m.app().blur(); });
+      for (let n = 0; n < 40 && m.phase() !== 'slice'; n++) tick();
+      expect([m.phase(), m.said()], 'it stands until the heap').toEqual(['slice', 'Still being cut up. One moment.']);
       tick(3000);
       expect(m.phase()).toBe('heap');
       expect(m.said() === '').toBe(leaves);

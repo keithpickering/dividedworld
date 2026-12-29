@@ -4,12 +4,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useChanges, usePicture } from './picture.ts';
 import { mount, pointers, report, tick, watched } from './mount.test.helpers.tsx';
 
-const spy = vi.hoisted(() => ({ still: vi.fn(), piece: vi.fn(), faces: vi.fn(), now: 0, broken: false }));
+const spy = vi.hoisted(() => ({ still: vi.fn(), piece: vi.fn(), faces: vi.fn(), now: 0, broken: false, image: null as null | (() => HTMLElement) }));
 vi.mock('./still.ts', () => ({
   stillOf: (row: HTMLElement, how: unknown) => {
     spy.still(row, how);
     if (spy.broken) throw new Error('no picture');
-    return { piece: (n: number) => { spy.piece(n); const el = document.createElement('div'); el.setAttribute('data-dw-still', String(spy.still.mock.calls.length)); return el; } };
+    return { piece: (n: number) => { spy.piece(n); const el = document.createElement('div'); el.setAttribute('data-dw-still', String(spy.still.mock.calls.length)); if (spy.image) el.append(spy.image()); return el; } };
   },
 }));
 vi.mock('./faces.ts', () => ({
@@ -23,7 +23,7 @@ vi.mock('./faces.ts', () => ({
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
-  Object.assign(spy, { now: 0, broken: false });
+  Object.assign(spy, { now: 0, broken: false, image: null });
   for (const each of [spy.still, spy.piece, spy.faces]) each.mockClear();
   const start = Date.now();
   vi.spyOn(performance, 'now').mockImplementation(() => spy.now + Date.now() - start);
@@ -374,6 +374,67 @@ describe('the picture', () => {
     tick(8000);
     expect(m.phase()).toBe('heap');
     expect(spy.still).toHaveBeenCalledTimes(2);
+  });
+
+  describe('where no cut is played, the pieces wait on the table, unseen, until every one has its copy', () => {
+    const waits = (m: ReturnType<typeof mount>) => m.host.querySelector('.dw-cut')!.hasAttribute('data-waits');
+
+    test('come back to', () => {
+      const { id } = left(48);
+      const m = mount({ id, pieces: 48 });
+      expect([m.phase(), waits(m)]).toEqual(['heap', true]);
+      for (let n = 0; n < 100 && copies(m).length < 48; n++) { expect(waits(m), `${copies(m).length} of 48 copies in`).toBe(true); act(() => { vi.advanceTimersByTime(8); }); }
+      tick(100);
+      expect([copies(m).length, waits(m)]).toEqual([48, false]);
+    });
+
+    test('and one made again for a change in the post is not taken off the table meanwhile', async () => {
+      const m = mount({ pieces: 48 });
+      tick(3000);
+      expect(waits(m)).toBe(false);
+      await act(async () => { m.row.querySelector('p')!.append(document.createElement('canvas')); });
+      for (let n = 0; n < 400; n++) { act(() => { vi.advanceTimersByTime(8); }); expect(waits(m)).toBe(false); }
+      expect(spy.still).toHaveBeenCalledTimes(2);
+    });
+
+    test('scrolled far and back, they wait again', () => {
+      const { id } = left();
+      const view = watched();
+      const m = mount({ id });
+      view.near(true);
+      tick(1000);
+      expect(waits(m)).toBe(false);
+      view.near(false);
+      tick(1000);
+      act(() => { view.near(true); });
+      expect(waits(m) || copies(m).length === 12).toBe(true);
+      tick(1000);
+      expect([copies(m).length, waits(m)]).toEqual([12, false]);
+    });
+
+    test('and where the picture cannot be made, they are there blank', () => {
+      spy.broken = true;
+      const m = mount();
+      tick(1000);
+      expect(waits(m)).toBe(false);
+    });
+  });
+
+  test('a copy is in once its images can be painted, or a second is up', async () => {
+    let ready = () => {};
+    vi.stubGlobal('Image', class { src = ''; decode() { return Promise.resolve(); } });
+    const { id } = left();
+    spy.image = () => Object.assign(document.createElement('img'), { decode: () => new Promise<void>((r) => { ready = r; }) });
+    const m = mount({ id });
+    tick(500);
+    expect(copies(m)).toHaveLength(12);
+    expect(m.host.querySelector('.dw-cut')!.hasAttribute('data-waits')).toBe(true);
+    ready();
+    tick(500);
+    await act(async () => {});
+    expect(m.host.querySelector('.dw-cut')!.hasAttribute('data-waits'), 'the other eleven are not ready').toBe(true);
+    tick(500);
+    expect(m.host.querySelector('.dw-cut')!.hasAttribute('data-waits')).toBe(false);
   });
 
   test('come back to before its cut, it waits again for the effects to draw, whatever was drawn when it was last near', () => {

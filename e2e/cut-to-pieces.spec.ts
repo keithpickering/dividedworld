@@ -303,6 +303,27 @@ const url = /url\("([^"]+)"\)/u.exec(getComputedStyle(ink).backgroundImage)?.[1]
   expect(ink!.flat / ink!.all).toBeLessThan(0.05);
 });
 
+test('with motion reduced no piece is ever seen without the post on it', async ({ page }) => {
+  await page.addInitScript(() => {
+    const seen = { heaps: 0, bare: 0 };
+    Object.assign(globalThis, { seenPieces: seen });
+    const look = () => {
+      if (document.querySelector('.dw-cut[data-phase="heap"]')) {
+        seen.heaps++;
+        const bare = [...document.querySelectorAll('[data-dw-piece]')].filter((el) => getComputedStyle(el).visibility === 'visible' && !el.querySelector('[data-dw-still]'));
+        seen.bare = Math.max(seen.bare, bare.length);
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await open(page, { pieces: 48 });
+  await expect(cut(page).locator('[data-dw-piece="0"]')).toBeVisible();
+  const seen = await page.evaluate(() => (globalThis as unknown as { seenPieces: { heaps: number; bare: number } }).seenPieces);
+  expect(seen.heaps).toBeGreaterThan(3);
+  expect(seen.bare, 'pieces seen with nothing on them').toBe(0);
+});
+
 test('a long post is 560 px tall in pieces, its content area as tall as it was, and its full height once it is solved', async ({ page }) => {
   await open(page, { body: Array.from({ length: 40 }, (_, i) => `${i === 0 ? `${TAG} ` : ''}Paragraph ${i + 1}, with a word or two about every cup.`).join('\n\n') });
   const row = page.locator('[data-kb-post-row][data-dw-cut]');
