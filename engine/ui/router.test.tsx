@@ -1590,6 +1590,11 @@ describe('a page prepared behind the screen (the sign-in\'s arrival)', () => {
     expect(pendingNow).toBeNull();
   });
 
+  test('an address that resolves off the site is prepared as the index', async () => {
+    await start('/next');
+    expect((await prepare('https://elsewhere.test/next')).to).toBe('/');
+  });
+
   test('landAs shows the prepared page in one commit, in the entry shown, told once, and Back does not return', async () => {
     const r = await start('/sign-in');
     const length = window.history.length;

@@ -430,4 +430,16 @@ describe('an address that moves in the last moment', () => {
     expect(landAs).not.toHaveBeenCalled();
     expect(setLanded).not.toHaveBeenCalled();
   });
+  test('an arrival dropped after its boot is forgotten drops quietly', async () => {
+    const drops: (() => void)[] = [];
+    const signal = { aborted: false, addEventListener: (_: string, drop: () => void) => drops.push(drop) } as unknown as AbortSignal;
+    const known = { session: null, live: null as Session | null, settings: null, unread: null, boot: null as unknown };
+    const booted = { account: 'a', characters: [{}], preferences: {} } as unknown as Boot;
+    const api = { estimate: async () => null, boot: async () => booted } as never;
+    const router = { target: () => '/', landAs: () => false, prepare: async (to: string) => ({ to, route: null, key: null, doc: 'd', failure: null }) };
+    const session = { signedIn: true, account: 'a', bar: null, conductAccepted: true } as Session;
+    await readArrival({ api, known: known as never, router, routes: [], stageIn: undefined, setBoot: () => {}, setLanded: () => {} }, session, signal, async () => {}, false);
+    known.boot = null;
+    for (const drop of drops) expect(drop).not.toThrow();
+  });
 });

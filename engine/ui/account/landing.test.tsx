@@ -67,3 +67,15 @@ describe('useLanding', () => {
     expect(busy()).toBe('true');
   });
 });
+
+describe('useLanding with no player', () => {
+  test('sees no arrival, so it ends at the limit', () => {
+    vi.useFakeTimers();
+    player.value = null;
+    render(<Screen />);
+    fireEvent.click(screen.getByText('press'));
+    answer();
+    act(() => { vi.advanceTimersByTime(LOAD_LIMIT_MS); });
+    expect(busy()).toBe('false');
+  });
+});

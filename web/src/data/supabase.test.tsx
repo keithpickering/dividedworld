@@ -5723,6 +5723,24 @@ describe('a sign-in that arrives behind the screen', () => {
     expect(heard).toHaveBeenCalledWith({ signedIn: true, account: A, bar: null, conductAccepted: true });
   });
 
+  it.each([
+    ['opened nothing', () => json({ account: A, opened: false }), { ok: true, value: { opened: false } }],
+    ['was refused', () => json({ error: 'no' }, 400), { ok: false, error: 'no' }],
+  ])('a press that %s reads no session again', async (_, answer, expected) => {
+    const h = harness((r) => {
+      if (r.url.pathname.startsWith('/functions/v1/')) return (r.body as { action?: string }).action === 'openAccount' ? answer() : json({ session: SESSION, account: false });
+      if (r.url.pathname === '/auth/v1/user') return json(SESSION.user);
+      return json(null);
+    });
+    await h.api.verifyCode('a@b.c', '123456');
+    const heard = vi.fn();
+    h.api.onSession(heard);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    heard.mockClear();
+    expect(await h.api.openAccount('code')).toEqual(expected);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
   /* The provider reads boot from inside its listener, so the listener must not run while Auth holds its lock: the reads wait for that lock. */
   it('the reads a session listener starts are made, and the sign-in resolves, with Auth holding its lock while it tells', async () => {
     let lock: Promise<unknown> = Promise.resolve();
