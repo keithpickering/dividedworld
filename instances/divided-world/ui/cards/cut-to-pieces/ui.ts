@@ -3,6 +3,7 @@ import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 import { ConfigForm } from '../../cut-to-pieces/ConfigForm.tsx';
+import { doorOf } from '../../cut-to-pieces/Door.tsx';
 import cutToPiecesCanvas from './art.webp?url';
 import cutToPiecesCanvas324 from './art-324.webp?url';
 import cutToPiecesCanvas648 from './art-648.webp?url';
@@ -15,10 +16,10 @@ const [FEW, SOME, MANY] = SIZES;
 
 /*
  * The puzzle and the card's effect load the first time a post wears the card, so the board's first script holds neither; the engine's effect slot draws the effect inside a
- * Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx), and the cover the engine mounts over a thread's row loads the same way.
+ * Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx), and the cover the engine mounts over a thread's row loads behind its door (ui/cut-to-pieces/Door.tsx).
  */
 const CutToPiecesEffect = lazy(() => import('../../cut-to-pieces/Effect.tsx').then((m) => ({ default: m.CutToPiecesEffect })));
-const CutToPiecesCover = lazy(() => import('../../cut-to-pieces/Cover.tsx').then((m) => ({ default: m.CutToPiecesCover })));
+const CutToPiecesCover = doorOf(() => import('../../cut-to-pieces/Cover.tsx').then((m) => ({ default: m.CutToPiecesCover })));
 
 /*
  * Cut to Pieces (docs/plans/2026-12-28-cut-to-pieces-design.md; the plan's Task 6): Salty's pink. A post's row is cut into a jigsaw, and each reader puts it back together.

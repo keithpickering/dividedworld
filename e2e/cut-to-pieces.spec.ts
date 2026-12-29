@@ -161,14 +161,21 @@ test('a lifted piece stays under the pointer as far as it is dragged', async ({ 
   await page.mouse.up();
 });
 
-test('until the blade the live post is what shows, and then its copies are', async ({ page }) => {
+test('until the blade the live post is what shows, from before the puzzle has loaded, and then its copies are, with no table seen before the burst', async ({ page }) => {
+  /* The puzzle's code comes late, as on a slow phone. */
+  await page.route(/\/Cover-[^/]*\.js/, async (route) => { await new Promise((r) => { setTimeout(r, 400); }); await route.continue(); });
   await page.addInitScript(() => {
     const seen: Record<string, number[]> = {};
-    Object.assign(window, { seenBy: seen });
+    const tables: Record<string, Set<string>> = {};
+    const blank = { frames: 0, loading: 0 };
+    Object.assign(window, { seenBy: seen, tablesBy: tables, blankFor: blank });
     const look = () => {
       const el = document.querySelector('.dw-cut');
       const hole = el?.querySelector('.dw-cut-hole');
       if (el && hole) (seen[el.getAttribute('data-phase')!] ??= []).push(Number(getComputedStyle(hole).opacity));
+      if (el) (tables[el.getAttribute('data-phase')!] ??= new Set()).add(getComputedStyle(el.querySelector('.dw-cut-board')!).backgroundColor);
+      if (document.querySelector('.kb-row-cover > .kb-row-cover-wait')) blank.frames++;
+      if (document.querySelector('.kb-row-cover') && !el) blank.loading++;
       requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
@@ -179,6 +186,15 @@ test('until the blade the live post is what shows, and then its copies are', asy
   expect(Object.keys(seen)).toEqual(['whole', 'glimpse', 'slice', 'burst', 'heap']);
   for (const phase of ['whole', 'glimpse']) expect(Math.max(...seen[phase]!), `no copy is drawn over the post while it is ${phase}`).toBe(0);
   for (const phase of ['slice', 'burst', 'heap']) expect(Math.min(...seen[phase]!), `the copies stand in the ${phase}`).toBe(1);
+  const { tables, blank } = await page.evaluate(() => {
+    const at = window as unknown as { tablesBy: Record<string, Set<string>>; blankFor: { frames: number; loading: number } };
+    return { tables: Object.fromEntries(Object.entries(at.tablesBy).map(([phase, colors]) => [phase, [...colors]])), blank: at.blankFor };
+  });
+  /* The copies may be painted a frame after they are shown, so what is under them until they fly is the live post. */
+  for (const phase of ['whole', 'glimpse', 'slice']) expect(tables[phase], `the table is clear in the ${phase}`).toEqual(['rgba(0, 0, 0, 0)']);
+  expect(tables['burst']).not.toContain('rgba(0, 0, 0, 0)');
+  expect(blank.loading, 'the puzzle was still loading for some frames').toBeGreaterThan(5);
+  expect(blank.frames, 'frames with the post hidden while it did').toBe(0);
 });
 
 test('12 pieces are solved by keys, a carried piece above the rest, and the post\'s own words are then pressed and selected', async ({ page }) => {

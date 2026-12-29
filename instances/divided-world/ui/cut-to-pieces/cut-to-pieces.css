@@ -91,7 +91,8 @@
 .dw-cut-spot { position: absolute; box-sizing: border-box; z-index: 950; border: 3px dashed var(--kb-fg); outline: 2px solid var(--kb-bg); pointer-events: none; }
 
 /* The cut: the post stands whole, a blade runs down each row of cuts, the pieces jump apart and fly into the heap. Until the blade it is the live row that shows: copies side by side have a faint seam. */
-.dw-cut:is([data-phase='whole'], [data-phase='glimpse']) .dw-cut-board { background: none; box-shadow: none; }
+/* The table comes with the burst: a phone may paint 48 copies a frame after they are shown, and what is under them then is the live row, not a gray table. */
+.dw-cut:is([data-phase='whole'], [data-phase='glimpse'], [data-phase='slice']) .dw-cut-board { background: none; box-shadow: none; }
 .dw-cut:is([data-phase='whole'], [data-phase='glimpse']) :is(.dw-cut-hole, .dw-cut-edge),
 .dw-cut[data-phase='slice'] .dw-cut-hi { opacity: 0; }
 .dw-cut[data-phase='slice'] .dw-cut-lo { stroke-dasharray: 100; animation: dw-cut-slice 0.3s calc(var(--cut) * 1ms) both linear; }
