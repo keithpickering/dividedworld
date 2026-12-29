@@ -6,6 +6,7 @@ import { keepOdds, type PostingOffice } from './pool.ts';
 import type { Persona, SystemContent } from '../rules/types.ts';
 import { pronounLabel, selfPronounLine, type PronounSet } from '../rules/pronouns.ts';
 import { careerText, type Career } from './career.ts';
+import { unquote } from './digest.ts';
 import { MINUTES_MOST, movesBrief } from './meeting.ts';
 import { isRoleRef, moveKind } from './moves.ts';
 import { announcingText, personaPrompt } from './prompt.ts';
@@ -297,8 +298,8 @@ export interface Ruling {
 export function rulingLines(rulings: readonly Ruling[], names: StandingNames): string[] {
   return rulings.map((r) => {
     const title = names.threads.get(r.thread.toLowerCase())?.title;
-    const where = title === undefined ? 'a thread' : `the thread "${title}"`;
+    const where = title === undefined ? 'a thread' : `the thread "${unquote(title)}"`;
     const what = r.ruling === 'fulfill' ? `You granted a player's request in ${where}; its move is among those above.` : `You turned down a player's request in ${where}.`;
-    return fold(`${what}${r.line === null ? '' : ` Your line to the player: "${r.line}"`}`.replace(ANY_UUID, ''));
+    return fold(`${what}${r.line === null ? '' : ` Your line to the player: "${unquote(r.line)}"`}`.replace(ANY_UUID, ''));
   });
 }
