@@ -98,5 +98,9 @@ describe('the code\'s form', () => {
     expect(button('Send a new code')).toHaveAttribute('aria-busy', 'true');
     await press('Use another address');
     expect(button('Send a code'), 'a press that would do nothing looks it').toHaveAttribute('aria-busy', 'true');
+    /* Enter in the field submits past the busy button. */
+    fireEvent.submit(screen.getByLabelText('Email address').closest('form')!);
+    await settle();
+    expect(sends).not.toHaveBeenCalled();
   });
 });
