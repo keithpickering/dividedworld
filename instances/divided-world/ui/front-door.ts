@@ -4,7 +4,7 @@
  * (docs/plans/2026-11-22-wiggler-thread-design.md): an earnest sprite sheet, a Heel's insult, a confused Jabroni, a rant taped over, the
  * Face's burn, the shading critique, the "fix", the AI accusation and the exit. The Mods' half stays with the film. The words are the owner's.
  *
- * The cast is one character of each posting class, each shown through the postbit's real "Revealed:" line; the Lurker reads the room and
+ * The cast is one character of each posting class, each shown through the postbit's real class bar; the Lurker reads the room and
  * never posts, so it is absent by design. They are made-up names with no profile behind them. Hotel Mario (the Heel) is named for the game
  * Hotel Mario, so Chadluminum's "7 hotels in one night" on #6 reads as a joke about that character and never as a shot at a player.
  * Reply Guy is named for what he does first, the reply on #2, so a visitor who has never used a forum reads the page as a thread of replies.
@@ -62,7 +62,7 @@ import sheet from './front-door/wiggler-sheet.gif?url';
 import sheetShadow from './front-door/wiggler-sheet-dropshadow.gif?url';
 import { washPasses } from './front-door/marks.ts';
 
-/** When the sample cast revealed their classes: a fixed day, so the postbit's dated line reads the same for every visitor. */
+/** When the sample cast revealed their classes: a fixed day. The postbit shows the class and not the day. */
 const REVEALED_AT = '2026-10-03T12:00:00Z';
 
 /** Post #3's body, as the Effect measures it at a desktop board: width over height (the Whoops! wash is drawn at it). */

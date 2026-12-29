@@ -822,7 +822,7 @@ export interface FrontDoorCharacter {
   readonly rank: number;
   readonly posts: number;
   /**
-   * The class this character's player revealed, and when: drawn by the postbit's own "Revealed: <class> (date)" line, so a sample cast
+   * The class this character's player revealed, and when: drawn by the postbit's own class bar, so a sample cast
    * can show one of each class through a mechanic the game has. None keeps the class hidden, as a character's is until its player reveals it.
    */
   readonly revealed?: { readonly class: string; readonly at: string };

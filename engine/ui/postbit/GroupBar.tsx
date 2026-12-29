@@ -9,9 +9,9 @@
  * picture (inline as `--kb-bar-art`), else `stripe` for a striped group (how a punishment group reads at a glance), else `hatch`. The gel and flat
  * styles read `data-kb-ground` (`stripe` for a striped group, else `plain`) and `data-kb-smooth`, present where the group has a 144 by 19 picture
  * (inline as `--kb-bar-smooth`), and never the face. A staff office has a bar of its own (`OfficeBar`), plain, in the instance's color for the office
- * where it names one, and never smooth.
+ * where it names one, and never smooth. A class its player made public has one too (`ClassBar`), plain, in the class's color.
  *
- * Public: a character's group is public (characters_public), and so is its look.
+ * Public: a character's group is public (characters_public), and so is its look. A class is drawn only from a reveal (reveals.ts).
  */
 import type { CSSProperties, JSX } from 'react';
 import type { ScreenSettings } from '../data/api.ts';
@@ -49,6 +49,15 @@ export function OfficeBar({ office, color }: { readonly office: BarOffice; reado
   return (
     <span className="kb-group-bar" data-kb-office={office} data-kb-face="hatch" data-kb-ground="plain" style={color ? ({ '--kb-group-color': color } as CSSProperties) : undefined}>
       {OFFICE_WORDS[office]}
+    </span>
+  );
+}
+
+/** The bar of a class its player made public: the class's name alone, in `color`, its badge's fill in the glass, so a class is one color wherever it is said. The profile says when it was revealed. */
+export function ClassBar({ cls, name, color }: { readonly cls: string; readonly name: string; readonly color?: string }): JSX.Element {
+  return (
+    <span className="kb-group-bar" data-kb-class={cls} data-kb-face="hatch" data-kb-ground="plain" style={color ? ({ '--kb-group-color': color } as CSSProperties) : undefined}>
+      {name}
     </span>
   );
 }

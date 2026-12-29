@@ -3,7 +3,7 @@ import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Character, ShownTrophy } from '../data/api.ts';
 import { widthOf } from '../test-width.ts';
-import { buildWorld, renderIn, renderInWorld } from '../test-world.tsx';
+import { buildWorld, renderIn, renderInWorld, testGlass } from '../test-world.tsx';
 import { monthYear, shortDate } from './dates.ts';
 import { Postbit, Signature, SquareAvatar, type PostbitPerson } from './Postbit.tsx';
 import { reveals } from './reveals.ts';
@@ -151,12 +151,14 @@ describe('the postbit', () => {
 
   test('nothing about a class unless its player made it public', () => {
     show(person());
-    expect(screen.getByRole('group')).not.toHaveTextContent(/Revealed|Turned/);
+    expect(document.querySelector('[data-kb-class]')).toBeNull();
   });
 
-  test('a revealed class, dated', () => {
+  test('a revealed class is a bar with the class\'s name and nothing else: no "Revealed", and no date', () => {
     show(person({ revealed: { class: 'heel', at: '2026-10-03T15:00:00Z' } }));
-    expect(screen.getByRole('group')).toHaveTextContent('Revealed: Heel (Oct 3)');
+    const bar = document.querySelector('.kb-group-bar[data-kb-class="heel"]')!;
+    expect(bar.textContent).toBe('Heel');
+    expect(screen.getByRole('group')).not.toHaveTextContent(/Revealed|Oct 3/);
   });
 
   test('a mention in a signature is the character\'s current name, linked', async () => {
@@ -201,10 +203,8 @@ describe('dates', () => {
     expect(new Date('2026-10-04T03:00:00Z').getDate()).toBe(3);
   });
 
-  test('a reveal date is the reader\'s local date, like every time in a thread', () => {
+  test('a short date (a reveal\'s on the profile, a ban\'s end here) is the reader\'s local date, like every time in a thread', () => {
     expect(shortDate('2026-10-04T03:00:00Z')).toBe('Oct 3');
-    show(person({ revealed: { class: 'heel', at: '2026-10-04T03:00:00Z' } }));
-    expect(screen.getByRole('group')).toHaveTextContent('Revealed: Heel (Oct 3)');
   });
 
   test('"Joined" is the calendar month the server gave, whatever the reader\'s zone', () => {
@@ -582,6 +582,30 @@ describe('the group bar on the postbit', () => {
     expect(before(bar, within(bit).getByText('Head of Board Operations'))).toBe(true);
   });
 
+  test('a member whose class is public holds two bars in order, the group\'s then the class\'s, in the fill of the class\'s badge', () => {
+    renderInWorld(<Postbit person={person({ revealed: { class: 'heel', at: '2026-10-03T15:00:00Z' } }, { group: 'members' })} layout="side" />, { settings: { groups: GROUPS }, glass: { ...testGlass, classes: { heel: { fill: '#ff3d57', ink: '#14030a', large: '#ff959f' } } } });
+    const bars = [...document.querySelectorAll<HTMLElement>('.kb-postbit-group > .kb-group-bar')];
+    expect(bars.map((b) => b.textContent)).toEqual(['Member', 'Heel']);
+    expect(bars[0]).not.toHaveAttribute('data-kb-class');
+    expect(bars[1]!.style.getPropertyValue('--kb-group-color')).toBe('#ff3d57');
+  });
+
+  test('a class is drawn in the engine\'s gray where the instance\'s glass gives it no color, and stands alone where the group is unknown', () => {
+    renderInWorld(<Postbit person={person({ revealed: { class: 'heel', at: '2026-10-03T15:00:00Z' } }, { group: 'gone' })} layout="side" />, { settings: { groups: GROUPS } });
+    const bars = [...document.querySelectorAll<HTMLElement>('.kb-group-bar')];
+    expect(bars.map((b) => b.textContent)).toEqual(['Heel']);
+    expect(bars[0]!.style.getPropertyValue('--kb-group-color')).toBe('');
+  });
+
+  test('a staff character and the stand-in show no class bar, whatever they are handed, so a postbit never holds three', () => {
+    const revealed = { class: 'heel', at: '2026-10-03T15:00:00Z' };
+    show(person({ standing: null, revealed }, { name: 'The Director', staff: 'director', office: 'boss', group: 'cores' }));
+    expect([...document.querySelectorAll('.kb-group-bar')].map((b) => b.textContent)).toEqual(['Test Cores', 'Administrator']);
+    document.body.innerHTML = '';
+    show(person({ standing: null, revealed }, { name: 'Nobody', office: 'anonymous', group: 'cores' }));
+    expect(document.querySelectorAll('.kb-group-bar')).toHaveLength(0);
+  });
+
   test('a Boss\'s postbit holds two bars in order, the group\'s then the office\'s, and a Mod\'s the same', () => {
     show(person({ standing: null }, { name: 'The Director', staff: 'director', office: 'boss', group: 'cores' }));
     const barsOf = (name: string) => [...screen.getByRole('group', { name: `About ${name}` }).querySelectorAll('.kb-group-bar')];
@@ -744,10 +768,23 @@ describe('the side by side postbit, in the stylesheet: rank under the avatar, th
     expect(orderIn(wide, '.kb-postbit[data-kb-postbit="side"] .kb-postbit-group')).toBe(avatar + 2);
   });
 
-  test('the warn meter, the counts and the revealed class follow the group', () => {
-    for (const sel of ['.kb-postbit-warn', '.kb-postbit-counts', '.kb-postbit-class']) {
+  test('the warn meter and the counts follow the group', () => {
+    for (const sel of ['.kb-postbit-warn', '.kb-postbit-counts']) {
       expect(orderIn(css, `.kb-postbit[data-kb-postbit="side"] ${sel}`), sel).toBeGreaterThan(avatar + 2);
     }
+  });
+
+  test('the gap is the whole space between two bars: the rule that clears a bar\'s own margin is as specific as the rule that gives it, and later', () => {
+    const specific = (sel: string) => (sel.match(/:root|\.[\w-]+|\[[^\]]*\]/gu) ?? []).length;
+    const gives = css.indexOf(':root:not([data-kb-bars="pixel"]) .kb-group-bar {');
+    const clears = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].find((m) => m[1]!.trim().endsWith('.kb-postbit-group .kb-group-bar') && /margin:\s*0\s*;/u.test(m[2]!))!;
+    expect(gives).toBeGreaterThan(-1);
+    expect(clears.index).toBeGreaterThan(gives);
+    expect(specific(clears[1]!)).toBeGreaterThanOrEqual(3);
+    /* The margin a lone bar had above and below it is the column's, so clearing it between two bars makes no postbit shorter (e2e/phone-postbit.spec.ts measures it). */
+    const column = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].find((m) => m[1]!.trim() === '.kb-postbit-group')!;
+    expect(column[2]).toMatch(/gap:\s*2px\s*;/u);
+    expect(column[2]).toMatch(/padding-block:\s*2px\s*;/u);
   });
 
   test('the rank name is set in the small size', () => {
@@ -802,10 +839,10 @@ describe('the postbit\'s phone block draws the tall slot, in the order name, ran
     expect(rules(phone, `${SIDE} .kb-postbit-avatar`)).toMatch(/width:\s*3\.2em/u);
   });
 
-  test('the text reads name, rank, title, group, warn meter, revealed class', () => {
+  test('the text reads name, rank, title, group, warn meter', () => {
     const order = (sel: string) => Number(/order:\s*(-?\d+)/u.exec(rules(phone, `${SIDE} ${sel}`))?.[1] ?? 'NaN');
-    const got = ['.kb-postbit-name', '.kb-postbit-rank', '.kb-postbit-title', '.kb-postbit-group', '.kb-postbit-warn', '.kb-postbit-class'].map(order);
-    expect(got).toEqual([0, 1, 2, 3, 4, 5]);
+    const got = ['.kb-postbit-name', '.kb-postbit-rank', '.kb-postbit-title', '.kb-postbit-group', '.kb-postbit-warn'].map(order);
+    expect(got).toEqual([0, 1, 2, 3, 4]);
     expect(phone).not.toMatch(/kb-postbit-marks[^{}]*\{[^}]*order:/u);
   });
 

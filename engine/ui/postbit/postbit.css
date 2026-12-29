@@ -32,8 +32,7 @@
   font-weight: bold;
 }
 
-.kb-postbit-counts,
-.kb-postbit-class {
+.kb-postbit-counts {
   display: flex;
   flex-direction: column;
 }
@@ -143,8 +142,7 @@
   display: contents;
 }
 
-.kb-postbit[data-kb-postbit="side"] .kb-postbit-counts,
-.kb-postbit[data-kb-postbit="side"] .kb-postbit-class {
+.kb-postbit[data-kb-postbit="side"] .kb-postbit-counts {
   order: 4;
 }
 
@@ -233,8 +231,8 @@
  */
 @media not all and (max-width: 40em) {
   /*
-   * Side by side, the rank sits above the avatar (order 0, ahead of it), the group directly under the avatar, and the warn meter, counts
-   * and revealed class follow the group (order 4, above). Wide windows only: a phone keeps its own order (below).
+   * Side by side, the rank sits above the avatar (order 0, ahead of it), the group directly under the avatar, and the warn meter and counts
+   * follow the group (order 4, above). Wide windows only: a phone keeps its own order (below).
    */
   .kb-postbit[data-kb-postbit="side"] .kb-postbit-rank {
     order: 0;
@@ -282,7 +280,7 @@
     aspect-ratio: 1;
   }
 
-  /* The text reads name, rank, title, group, then the warn meter and the revealed class. The marks strip is out of the flow and takes no order. */
+  /* The text reads name, rank, title, group, then the warn meter. The marks strip is out of the flow and takes no order. */
   .kb-postbit[data-kb-postbit="side"] .kb-postbit-name {
     order: 0;
   }
@@ -301,10 +299,6 @@
 
   .kb-postbit[data-kb-postbit="side"] .kb-postbit-warn {
     order: 4;
-  }
-
-  .kb-postbit[data-kb-postbit="side"] .kb-postbit-class {
-    order: 5;
   }
 }
 
@@ -356,8 +350,12 @@
     -2px 2px 0 var(--kb-group-bar-halo), 0 2px 0 var(--kb-group-bar-halo), 2px 2px 0 var(--kb-group-bar-halo);
 }
 
-/* A staff office's bar takes the instance's color inline where it names one, else this neutral gray, in every style. */
+/* A staff office's bar and a class's take the instance's color inline where it names one, else this neutral gray, in every style. */
 .kb-group-bar[data-kb-office] {
+  --kb-group-color: var(--kb-office-bar-color);
+}
+
+.kb-group-bar[data-kb-class] {
   --kb-group-color: var(--kb-office-bar-color);
 }
 
@@ -517,16 +515,17 @@
   }
 }
 
-/* The group's bar and, for a Boss or a Mod Bot, the office's bar under it (Postbit.tsx): a column with a 2px gap, side by side and on a phone alike. */
+/* The group's bar and, under it, a Boss's or a Mod Bot's office bar or a member's public class (Postbit.tsx): a column with a 2px gap, and 2px above and below it, side by side and on a phone alike. */
 .kb-postbit-group {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
+  padding-block: 2px;
 }
 
-/* The gap is the whole spacing between the two bars: the bar's own 2px margin would make it 6px. */
-.kb-postbit-group .kb-group-bar {
+/* The gap is the whole spacing between the two bars: the bar's own 2px margin would make it 6px. `:root` makes this as specific as each style's rule above, which gives the margin. */
+:root .kb-postbit-group .kb-group-bar {
   margin: 0;
 }
 

@@ -44,6 +44,12 @@ function barWords(g: GroupLook): { words: string; what: string } | undefined {
   return undefined;
 }
 
+/** Problems with words a bar draws, in every style; none when they fit. The smooth bars' measure is read only where the pixel bar has no complaint, so one fault is said once. */
+export function barWordsProblems(words: string, what: string): string[] {
+  const pixel = barProblems(words, what);
+  return pixel.length > 0 ? pixel : smoothProblems(words, what);
+}
+
 /** Problems with an instance's groups, each a sentence; none when whole. */
 export function groupsProblems(content: GroupsContent): string[] {
   const out: string[] = [];
@@ -67,11 +73,7 @@ export function groupsProblems(content: GroupsContent): string[] {
   for (const g of [...ladder, ...conferred]) {
     if (g.badge !== undefined && (typeof g.badge !== 'string' || g.badge.length < 1 || g.badge.length > 32)) out.push(`group "${g.key}" has a badge of ${typeof g.badge === 'string' ? g.badge.length : 0} characters; a badge is 1 to 32 characters`);
     const bar = barWords(g);
-    if (bar !== undefined) {
-      const pixel = barProblems(bar.words, bar.what);
-      for (const p of pixel) out.push(`group "${g.key}": ${p}`);
-      if (pixel.length === 0) for (const p of smoothProblems(bar.words, bar.what)) out.push(`group "${g.key}": ${p}`);
-    }
+    if (bar !== undefined) for (const p of barWordsProblems(bar.words, bar.what)) out.push(`group "${g.key}": ${p}`);
   }
   for (const c of conferred) {
     if (c.tone !== 'punishment' && c.tone !== 'favor') out.push(`conferred group "${c.key}" has tone ${JSON.stringify(c.tone)}; a tone is punishment or favor`);

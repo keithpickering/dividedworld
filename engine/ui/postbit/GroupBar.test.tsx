@@ -103,6 +103,7 @@ describe('the office bar', () => {
     const el = barOf(render(<OfficeBar office="boss" />).container);
     expect(el.style.getPropertyValue('--kb-group-color')).toBe('');
     expect(rule('.kb-group-bar[data-kb-office]')).toMatch(/--kb-group-color:\s*var\(--kb-office-bar-color\)/u);
+    expect(rule('.kb-group-bar[data-kb-class]')).toMatch(/--kb-group-color:\s*var\(--kb-office-bar-color\)/u);
   });
 
   test('an inline color wins over the office default: the default is not !important, and the inline one is set', () => {
@@ -228,7 +229,7 @@ describe('outside the pack: the bar is never cut or spread', () => {
   });
 
   test('the two bars sit 2px apart: the bar has no margin inside the group column', () => {
-    expect(rule('.kb-postbit-group .kb-group-bar')).toMatch(/margin:\s*0\b/u);
+    expect(rule(':root .kb-postbit-group .kb-group-bar')).toMatch(/margin:\s*0\b/u);
   });
 
   test('the comment on forced colors and more contrast does not claim the outline stays in forced colors', () => {
