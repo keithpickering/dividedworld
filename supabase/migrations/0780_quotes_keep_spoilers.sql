@@ -477,8 +477,11 @@ begin
   -- Each Act once, at the place it first opens.
   quotes := coalesce((select array_agg(d.x order by d.o) from (select distinct on (u.x) u.x, u.o from unnest(qs[1 : qc]) with ordinality u(x, o) order by u.x, u.o) d), '{}');
   outer_quotes := coalesce((select array_agg(d.x order by d.o) from (select distinct on (u.x) u.x, u.o from unnest(os[1 : osc]) with ordinality u(x, o) order by u.x, u.o) d), '{}');
-  marked := case when want_held then array_to_string(sr[1 : sc], '') end;
-  source := quote_norm(case when hidden_ then regexp_replace(marked, cutc || '[BTIC]', '', 'g') else marked end);
+  -- Under one `if`, so a walk asked for no source (a search's) plans nothing for it.
+  if want_held then
+    marked := array_to_string(sr[1 : sc], '');
+    source := quote_norm(case when hidden_ then regexp_replace(marked, cutc || '[BTIC]', '', 'g') else marked end);
+  end if;
   -- Each Act's quotes, in the order their openers stand. A cut's Acts are not shown and have no pieces: its slot in hq stays null (a gap, when a real quote opens after it), and the filter drops it.
   held := case when want_held then coalesce((select jsonb_object_agg(g.a, g.q) from (
     select u.a, jsonb_agg(h.p order by u.o) q from unnest(qs[1 : qc]) with ordinality u(a, o) join unnest(hq) with ordinality h(p, o) on h.o = u.o where h.p is not null group by u.a
