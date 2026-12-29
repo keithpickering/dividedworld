@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test, vi } from 'vitest';
-import { addressPreference, applyAppearance, motionReduced, resolveAppearance, smokeLevel, stageEffects, textSize } from './appearance.ts';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { addressPreference, applyAppearance, motionReduced, resolveAppearance, smokeLevel, stageEffects, stageTheme, textSize, themeLanded } from './appearance.ts';
 import { SPLASH_KEY, SPLASH_TOKENS, parseStored } from './frame/splash/stored.ts';
 import type { GlassTheme, ThemeOption } from './types.ts';
 import { testPanes } from './test-world.tsx';
@@ -423,5 +423,234 @@ describe('a theme\'s bar style', () => {
     expect(root.getAttribute('data-kb-bars')).toBe('flat');
     applyAppearance(document, { theme: 'default', motion: 'system' }, styled);
     expect(root.hasAttribute('data-kb-bars')).toBe(false);
+  });
+});
+
+describe('a change of theme waits for its sheet', () => {
+  const root = document.documentElement;
+  const styled: ThemeOption[] = [
+    { key: 'house', name: 'House', href: '/house.css', modes: 'both', preview: {} },
+    { key: 'midnight', name: 'Midnight', href: '/midnight.css', modes: 'dark', preview: {}, bars: 'pixel', banner: fire },
+    { key: 'steel', name: 'Steel', href: '/steel.css', modes: 'both', preview: {} },
+  ];
+  const links = () => [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')];
+  const hrefs = () => links().map((l) => l.getAttribute('href'));
+  const shown = () => document.querySelector<HTMLLinkElement>('link#kb-theme')!;
+  const linkTo = (href: string) => links().find((l) => l.getAttribute('href') === href)!;
+  /** The browser has the sheet: jsdom reads none, so it is set by hand and the event sent. */
+  const loads = (link: HTMLLinkElement) => { Object.defineProperty(link, 'sheet', { value: {}, configurable: true }); link.dispatchEvent(new Event('load')); };
+  const fails = (link: HTMLLinkElement) => { link.dispatchEvent(new Event('error')); };
+  const apply = (theme: string, extra: Partial<Parameters<typeof applyAppearance>[1]> = {}, options?: { remember: boolean }) =>
+    applyAppearance(document, { theme, motion: 'system', ...extra }, styled, undefined, options);
+  const marks = () => [root.getAttribute('data-kb-theme'), root.getAttribute('data-kb-mode'), root.getAttribute('data-kb-bars'), root.style.getPropertyValue('--kb-banner-art-height')];
+  const stored = () => parseStored(localStorage.getItem(SPLASH_KEY));
+  /** Whether the promise has settled, read after the microtasks have run. */
+  const settled = async (p: Promise<void>) => { let done = false; void p.then(() => { done = true; }); await new Promise((r) => setTimeout(r, 0)); return done; };
+
+  beforeEach(() => {
+    links().forEach((l) => l.remove());
+    localStorage.clear();
+    SPLASH_TOKENS.forEach((t, i) => root.style.setProperty(t, `#${String(i + 1).repeat(6)}`));
+    root.style.setProperty('--kb-titlebar-default-from', '#000080');
+    root.style.setProperty('--kb-titlebar-default-to', '#1084d0');
+  });
+  afterEach(() => {
+    links().forEach((l) => l.remove());
+    for (const t of [...SPLASH_TOKENS, '--kb-titlebar-default-from', '--kb-titlebar-default-to', '--kb-titlebar-from']) root.style.removeProperty(t);
+    for (const a of ['data-kb-theme', 'data-kb-mode', 'data-kb-bars', 'data-kb-motion', 'data-kb-text-size']) root.removeAttribute(a);
+    localStorage.clear();
+  });
+  const houseShown = () => { apply('house'); loads(shown()); };
+
+  test('the new link stands right after the old one, not yet matching, ahead of a later stylesheet', () => {
+    houseShown();
+    const after = document.createElement('link');
+    after.rel = 'stylesheet';
+    after.setAttribute('href', '/after.css');
+    document.head.append(after);
+    apply('midnight');
+    expect(hrefs()).toEqual(['/house.css', '/midnight.css', '/after.css']);
+    expect(shown().getAttribute('href')).toBe('/midnight.css');
+    expect(shown().getAttribute('media')).toBe('not all');
+    loads(shown());
+    expect(hrefs()).toEqual(['/midnight.css', '/after.css']);
+    expect(shown().hasAttribute('media')).toBe(false);
+  });
+
+  test('the look waits and everything else is written at once; the look then changes in one step', () => {
+    houseShown();
+    apply('midnight', { motion: 'reduce', textSize: 150, titlebarFrom: '#ff0000' });
+    expect(marks()).toEqual(['house', null, null, '']);
+    expect([root.getAttribute('data-kb-motion'), root.getAttribute('data-kb-text-size'), root.style.getPropertyValue('--kb-titlebar-from')]).toEqual(['reduce', '150', '#ff0000']);
+    loads(shown());
+    expect(marks()).toEqual(['midnight', 'dark', 'pixel', '56px']);
+  });
+
+  test('a second apply while one is pending drops the pending link', () => {
+    houseShown();
+    apply('midnight');
+    const dropped = shown();
+    apply('steel');
+    expect(hrefs()).toEqual(['/house.css', '/steel.css']);
+    loads(dropped);
+    expect(marks()[0]).toBe('house');
+    loads(shown());
+    expect(marks()[0]).toBe('steel');
+    expect(hrefs()).toEqual(['/steel.css']);
+  });
+
+  test('an apply back to the theme on show drops the pending one and writes at once', () => {
+    houseShown();
+    apply('midnight');
+    apply('house', { mode: 'dark' });
+    expect(hrefs()).toEqual(['/house.css']);
+    expect(shown().getAttribute('href')).toBe('/house.css');
+    expect(marks()).toEqual(['house', 'dark', null, '']);
+  });
+
+  test('a failed sheet leaves the old look, and is asked for again', () => {
+    houseShown();
+    apply('midnight');
+    const first = shown();
+    fails(first);
+    expect(hrefs()).toEqual(['/house.css']);
+    expect(shown().getAttribute('href')).toBe('/house.css');
+    expect(marks()[0]).toBe('house');
+    expect(stored()?.tokens).toBeDefined();
+    apply('midnight');
+    expect(shown().getAttribute('href')).toBe('/midnight.css');
+    expect(shown()).not.toBe(first);
+  });
+
+  test('two applies of the pending theme keep one link, and the latest is written and remembered', () => {
+    houseShown();
+    localStorage.clear();
+    apply('midnight', {}, { remember: false });
+    const link = shown();
+    apply('midnight', { motion: 'full' });
+    expect(shown()).toBe(link);
+    expect(localStorage.getItem(SPLASH_KEY)).toBeNull();
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    loads(link);
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(stored()).toMatchObject({ mode: 'dark', motion: 'full' });
+    set.mockRestore();
+  });
+
+  test('a remembered apply of the href an unremembered one is still loading is remembered on load', () => {
+    apply('midnight', {}, { remember: false });
+    apply('midnight');
+    loads(shown());
+    expect(stored()).toMatchObject({ mode: 'dark', fixed: true });
+  });
+
+  test('a device change while pending stores the theme on show, not the one coming', () => {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    const win = frame.contentWindow!;
+    const doc = frame.contentDocument!;
+    const handlers: Array<() => void> = [];
+    Object.defineProperty(win, 'matchMedia', { configurable: true, value: () => ({ matches: true, addEventListener: (_: string, h: () => void) => handlers.push(h), removeEventListener: () => {} }) });
+    SPLASH_TOKENS.forEach((t) => doc.documentElement.style.setProperty(t, '#123456'));
+    doc.documentElement.style.setProperty('--kb-titlebar-default-from', '#000080');
+    doc.documentElement.style.setProperty('--kb-titlebar-default-to', '#1084d0');
+    applyAppearance(doc, { theme: 'house', motion: 'system' }, styled);
+    loads(doc.querySelector<HTMLLinkElement>('link#kb-theme')!);
+    applyAppearance(doc, { theme: 'midnight', motion: 'system' }, styled);
+    win.localStorage.clear();
+    handlers[0]!();
+    expect(parseStored(win.localStorage.getItem(SPLASH_KEY))).toMatchObject({ theme: 'house', mode: 'dark', fixed: false });
+    frame.remove();
+  });
+
+  test('a staged sheet that is in is swapped to by the apply itself', async () => {
+    houseShown();
+    const staged = stageTheme(document, { theme: 'midnight', motion: 'system' }, styled);
+    expect(hrefs()).toEqual(['/house.css', '/midnight.css']);
+    expect(linkTo('/midnight.css').getAttribute('media')).toBe('not all');
+    expect(shown().getAttribute('href')).toBe('/house.css');
+    expect(await settled(staged)).toBe(false);
+    loads(linkTo('/midnight.css'));
+    expect(await settled(staged)).toBe(true);
+    expect(marks()[0]).toBe('house');
+    apply('midnight');
+    expect(hrefs()).toEqual(['/midnight.css']);
+    expect(marks()[0]).toBe('midnight');
+  });
+
+  test('a theme staged and still loading is the one the apply waits for', () => {
+    houseShown();
+    void stageTheme(document, { theme: 'midnight', motion: 'system' }, styled);
+    const link = linkTo('/midnight.css');
+    apply('midnight');
+    expect(shown()).toBe(link);
+    expect(marks()[0]).toBe('house');
+    loads(link);
+    expect(marks()[0]).toBe('midnight');
+  });
+
+  test('a stage that fails settles, and the apply asks again', async () => {
+    houseShown();
+    const staged = stageTheme(document, { theme: 'midnight', motion: 'system' }, styled);
+    const first = linkTo('/midnight.css');
+    fails(first);
+    expect(await settled(staged)).toBe(true);
+    apply('midnight');
+    expect(shown().getAttribute('href')).toBe('/midnight.css');
+    expect(shown()).not.toBe(first);
+    expect(hrefs()).toEqual(['/house.css', '/midnight.css']);
+  });
+
+  test('a stage replaced by another settles, and the theme on show needs none', async () => {
+    houseShown();
+    const first = stageTheme(document, { theme: 'midnight', motion: 'system' }, styled);
+    void stageTheme(document, { theme: 'steel', motion: 'system' }, styled);
+    expect(await settled(first)).toBe(true);
+    expect(hrefs()).toEqual(['/house.css', '/steel.css']);
+    expect(await settled(stageTheme(document, { theme: 'house', motion: 'system' }, styled))).toBe(true);
+  });
+
+  test('a stage leaves a pending apply alone', () => {
+    houseShown();
+    apply('midnight');
+    const pending = shown();
+    void stageTheme(document, { theme: 'steel', motion: 'system' }, styled);
+    loads(pending);
+    expect(marks()[0]).toBe('midnight');
+    expect(hrefs()).toEqual(['/steel.css', '/midnight.css']);
+    expect(linkTo('/steel.css').getAttribute('media')).toBe('not all');
+  });
+
+  test('themeLanded waits for the first sheet of a page, through load or error', async () => {
+    apply('house');
+    const first = themeLanded(document);
+    expect(await settled(first)).toBe(false);
+    loads(shown());
+    expect(await settled(first)).toBe(true);
+    links().forEach((l) => l.remove());
+    apply('house');
+    const failed = themeLanded(document);
+    expect(await settled(failed)).toBe(false);
+    fails(shown());
+    expect(await settled(failed)).toBe(true);
+  });
+
+  test('themeLanded waits on for the newer of two changes', async () => {
+    houseShown();
+    apply('midnight');
+    const landed = themeLanded(document);
+    apply('steel');
+    expect(await settled(landed)).toBe(false);
+    loads(shown());
+    expect(await settled(landed)).toBe(true);
+  });
+
+  test('themeLanded settles when the change is called off', async () => {
+    houseShown();
+    apply('midnight');
+    const landed = themeLanded(document);
+    expect(await settled(landed)).toBe(false);
+    apply('house');
+    expect(await settled(landed)).toBe(true);
   });
 });

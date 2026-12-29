@@ -10,7 +10,7 @@ import { fallbackSettings } from './data/settings.ts';
 import { BootProvider } from '../../engine/ui/boot.tsx';
 import { EndSplash } from '../../engine/ui/frame/splash/handoff.ts';
 import { CannotDisplay } from '../../engine/ui/frame/Unavailable.tsx';
-import { addressPreference, applyAppearance } from '../../engine/ui/appearance.ts';
+import { addressPreference, applyAppearance, type AppearancePreference } from '../../engine/ui/appearance.ts';
 import { setTiltPreference } from '../../engine/ui/shine/tilt.ts';
 import { setSoundPreference, useVisitorStage } from '../../engine/ui/audio/sound.ts';
 import { DEFAULT_PREFERENCES } from '../../engine/ui/data/api.ts';
@@ -144,15 +144,29 @@ function MovedToRankings() {
 }
 
 /**
- * The account's preferences, once they are known: the theme and motion, and the glass's smoke,
- * contrast and text size (engine/ui/appearance.ts). The device decides, and the glass is at its
- * defaults, until then and once signed out, except that a signed-out visitor's address may name a
- * look (`?theme=` and `?mode=`, `addressPreference`), worn for this load only and never remembered
- * (docs/plans/2026-12-11-address-theme-design.md section 1). It follows the address as the router
- * moves (Back and Forward too). A glass page whose own address names no look wears the look of the
- * board place its Back to the board returns to, so Back's face, the active theme's board button,
- * shows the page the visitor will land on (#1858). The account wins: signed in, the address names
- * nothing and a move between addresses applies nothing.
+ * Which look a page wears, and whether this device remembers it: the one place that says, for the first load and for `Appearance`.
+ * Signed in, the account's, by its own boot (the device's until that is in hand); the address names nothing. Signed out, the look the
+ * address names (`?theme=` and `?mode=`, `addressPreference`), worn for this load only and never remembered
+ * (docs/plans/2026-12-11-address-theme-design.md section 1), else the device's. A glass page whose own address names no look wears the
+ * look of the board place its Back to the board returns to, so Back's face, the active theme's board button, shows the page the visitor
+ * will land on (#1858).
+ */
+export function lookFor(session: Session, boot: Boot | null, path: string, query: string): { readonly pref: AppearancePreference; readonly remember: boolean } {
+  if (session.account) return { pref: boot?.account === session.account ? boot.preferences : DEVICE, remember: true };
+  const named = addressPreference(lookSearch(path, query));
+  return named ? { pref: named, remember: false } : { pref: DEVICE, remember: true };
+}
+const DEVICE: AppearancePreference = { theme: 'system', motion: 'system' };
+
+/** Puts a look on the page: its theme and motion, and the glass's smoke, contrast and text size (engine/ui/appearance.ts). */
+function wearLook({ pref, remember }: ReturnType<typeof lookFor>): void {
+  applyAppearance(document, pref, instanceUi.themes, instanceUi.glass, { remember });
+}
+
+/**
+ * The page's look (`lookFor`), its tilt and its sounds, as they change: one look for each change, before paint, so with boot in hand the
+ * device's is never put on first. A signed-in account whose boot is not in hand wears the device's while its preferences are read. It
+ * follows the address as the router moves (Back and Forward too) only while signed out.
  */
 function Appearance({ api, boot }: { readonly api: KayfaApi; readonly boot: Boot | null }) {
   const { session } = usePlayer();
@@ -160,27 +174,26 @@ function Appearance({ api, boot }: { readonly api: KayfaApi; readonly boot: Boot
   useVisitorStage(!session.account);
   const { path, query } = useLocation();
   /*
-   * The search matters only while signed out: signed in it is a constant, so a move between addresses does not re-run the effect (no flicker of
-   * the device's look, then the account's). It is read once per address, because Back to the board forgets the kept place before it moves:
-   * read again on a render in between, the glass page would wear the device's look for a moment before the board's.
+   * The address matters only while signed out: signed in it is a constant, so a move between addresses does not re-run the effect (no flicker
+   * of the look). It is read once per address, because Back to the board forgets the kept place before it moves: read again on a render in
+   * between, the glass page would wear the device's look for a moment before the board's.
    */
-  const own = query.toString();
-  const signedOutSearch = useMemo(() => lookSearch(path, own), [path, own]);
-  const search = session.account ? null : signedOutSearch;
-  useEffect(() => {
-    /* The device's look first, on every change of account: the last account's never stands for the next. A signed-out address may name its own look instead, for this load only. */
-    const named = search === null ? null : addressPreference(search);
-    if (named) applyAppearance(document, named, instanceUi.themes, instanceUi.glass, { remember: false });
-    else applyAppearance(document, { theme: 'system', motion: 'system' }, instanceUi.themes, instanceUi.glass);
-    setTiltPreference('off');
-    setSoundPreference(DEFAULT_PREFERENCES);
-    if (!session.account) return;
-    /* Boot's preferences are this account's; a session that changed after boot is read again until boot is. */
-    if (boot) { applyAppearance(document, boot.preferences, instanceUi.themes, instanceUi.glass); setTiltPreference(boot.preferences.tilt); setSoundPreference(boot.preferences); return; }
+  const at = session.account ? '' : path;
+  const own = session.account ? '' : query.toString();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const look = useMemo(() => lookFor(session, boot, at, own), [session.account, boot, at, own]);
+  useLayoutEffect(() => {
+    wearLook(look);
+    /* Boot's preferences are this account's; without them nothing of the last account's stands for this one. */
+    const mine = session.account && boot ? boot.preferences : null;
+    setTiltPreference(mine ? mine.tilt : 'off');
+    setSoundPreference(mine ?? DEFAULT_PREFERENCES);
+    /* A session that changed after boot is read again until boot is. */
+    if (!session.account || boot) return;
     let live = true;
-    void api.preferences().then((p) => { if (live) { applyAppearance(document, p, instanceUi.themes, instanceUi.glass); setTiltPreference(p.tilt); setSoundPreference(p); } }, () => { /* keep the device's choice */ });
+    void api.preferences().then((p) => { if (live) { wearLook({ pref: p, remember: true }); setTiltPreference(p.tilt); setSoundPreference(p); } }, () => { /* keep the device's choice */ });
     return () => { live = false; };
-  }, [api, session.account, boot, search]);
+  }, [api, session.account, boot, look]);
   return null;
 }
 
@@ -388,26 +401,40 @@ function Booted({ api, known, first, children }: { readonly api: KayfaApi; reado
   );
 }
 
+/** The longest the first page waits for its theme's stylesheet once everything else is in: it then draws, and the theme lands when it comes. */
+export const THEME_WAIT_MS = 3000;
+
 /**
  * The page waits, empty and busy, for the first load (boot) and for the first route's load: both started together, so the page is as slow as
- * the slower of the two, never the two in a row. The routes are handed to the router at once, which starts the first route's load; a route
- * without a loader needs none. What draws in place of the wait ends the first-load splash in the commit it mounts in.
+ * the slower of the two, never the two in a row. Once both are in it waits for the theme's stylesheet (`themeIn`), at most THEME_WAIT_MS. The
+ * routes are handed to the router at once, which starts the first route's load; a route without a loader needs none. What draws in place of
+ * the wait ends the first-load splash in the commit it mounts in.
  */
-function Gate({ routes, ready, children }: { readonly routes: readonly Route[]; readonly ready: boolean; readonly children: ReactNode }) {
+function Gate({ routes, ready, themeIn, children }: { readonly routes: readonly Route[]; readonly ready: boolean; readonly themeIn: (() => Promise<void>) | undefined; readonly children: ReactNode }) {
   const { shown, attach } = useRouterInternals();
   useLayoutEffect(() => { attach(routes); });
   const loads = routes.some((r) => r.load !== undefined && match(r.path, shown.location.path) !== null);
   /* Only the first draw waits for the route: a later load (a move, a switch of account) leaves the frame up and the router holds the old page. */
   const [opened, setOpened] = useState(false);
   const waiting = loads && !shown.ready && !shown.failure;
-  if (!opened && ready && !waiting) setOpened(true);
-  if (!ready || (!opened && waiting)) return <main className="kb-page" aria-busy="true" />;
+  const [themed, setThemed] = useState(themeIn === undefined);
+  const dataIn = ready && !waiting;
+  useEffect(() => {
+    if (themed || !dataIn || !themeIn) return;
+    let live = true;
+    const open = () => { if (live) setThemed(true); };
+    const limit = setTimeout(open, THEME_WAIT_MS);
+    void themeIn().then(open, open);
+    return () => { live = false; clearTimeout(limit); };
+  }, [themed, dataIn, themeIn]);
+  if (!opened && dataIn && themed) setOpened(true);
+  if (!ready || (!opened && (waiting || !themed))) return <main className="kb-page" aria-busy="true" />;
   return <><EndSplash />{children}</>;
 }
 
 const EFFECTS: readonly string[] = [...effectCards(instanceUi)];
 
-export function App({ api }: { readonly api: KayfaApi }) {
+export function App({ api, themeIn }: { readonly api: KayfaApi; readonly themeIn?: () => Promise<void> }) {
   useGlass();
   const [first, setFirst] = useState<FirstLoad | null>(null);
   const [failed, setFailed] = useState<DisplayFailure | null>(null);
@@ -424,7 +451,14 @@ export function App({ api }: { readonly api: KayfaApi }) {
     setFailed(null);
     /* The first load has no other limit once the app claims the splash (the router's LOAD_LIMIT_MS bounds only the route's load): one that has not settled by then ends in CannotDisplay with Try again, and an answer after that is ignored (issue #1301). */
     const limit = setTimeout(() => { if (live) { live = false; setFailed('silent'); } }, LOAD_LIMIT_MS);
-    void firstLoad(api, known.current).then((f) => { clearTimeout(limit); if (live) { known.current.settings = f.settings; setFirst(f); } }, (error: unknown) => { clearTimeout(limit); if (live) setFailed(failureKind(error)); });
+    void firstLoad(api, known.current).then((f) => {
+      clearTimeout(limit);
+      if (!live) return;
+      known.current.settings = f.settings;
+      /* On the page before the Gate asks after its stylesheet. */
+      wearLook(lookFor(f.session, f.boot, window.location.pathname, window.location.search));
+      setFirst(f);
+    }, (error: unknown) => { clearTimeout(limit); if (live) setFailed(failureKind(error)); });
     return () => { live = false; clearTimeout(limit); };
   }, [api, attempt]);
   const retry = useCallback(() => { known.current.session = null; known.current.unread = null; setFirst(null); setAttempt((n) => n + 1); }, []);
@@ -439,7 +473,7 @@ export function App({ api }: { readonly api: KayfaApi }) {
           </KayfaProvider>
         )
         : (
-          <Gate routes={routes} ready={first !== null}>
+          <Gate routes={routes} ready={first !== null} themeIn={themeIn}>
             {first && initial && (
               <KayfaProvider value={{ api, instance, ui: instanceUi, settings: first.settings, chance: CHANCE }}>
                 <NavClick isGlass={isGlass} />

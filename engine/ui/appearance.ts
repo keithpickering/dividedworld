@@ -24,6 +24,9 @@
  *
  * The title bar's two colors (`--kb-titlebar-from` and `--kb-titlebar-to`) go on the root too, and come off when null.
  *
+ * A change of theme keeps the whole old look until the new stylesheet is in (docs/plans/2026-12-29-one-move-in-design.md
+ * section 2); `stageTheme` puts a sheet in ahead of an apply, and `themeLanded` says when the latest apply's is in.
+ *
  * `applyAppearance` also remembers the splash's colors (engine/ui/frame/splash/remember.ts) once the theme's stylesheet
  * is in, and again when the device changes light or dark while the mode follows the device, so the next first load's
  * splash wears them (docs/plans/2026-11-27-first-load-splash-design.md section 3).
@@ -31,8 +34,8 @@
  * A look the address names (`addressPreference`: a `theme` and a `mode` in the query, read for the first of each, an empty theme
  * or a mode but light or dark naming nothing) is a look for this load only, so it is applied with `{ remember: false }`: the page
  * is put up exactly as ever, and nothing is written to the splash's storage, not at once, not on the theme link's load, and not
- * when the device later changes light or dark. The latest apply decides, so a load listener an earlier remembered apply left
- * pending writes nothing once an unremembered one is latest, and a later apply without the option remembers again as before
+ * when the device later changes light or dark. The latest apply decides, so a sheet an earlier remembered apply was waiting for
+ * writes nothing once an unremembered one is latest, and a later apply without the option remembers again as before
  * (docs/plans/2026-12-11-address-theme-design.md section 1).
  */
 import { useSyncExternalStore } from 'react';
@@ -130,29 +133,156 @@ export function addressPreference(search: string): AppearancePreference | null {
   return { theme: named ?? 'default', mode: dressed ?? 'system', motion: 'system' };
 }
 
-/** Puts an appearance on the page: one theme link, swapped in place, and the override attributes. */
-export function applyAppearance(
-  doc: Document, pref: AppearancePreference, themes: readonly ThemeOption[], glass?: GlassTheme,
-  options?: { readonly remember?: boolean },
-): Appearance {
-  const a = resolveAppearance(pref, themes);
-  let link = doc.querySelector<HTMLLinkElement>('link#kb-theme');
-  if (!link) {
-    link = doc.createElement('link');
-    link.id = 'kb-theme';
-    link.rel = 'stylesheet';
-    doc.head.append(link);
+/*
+ * The theme's stylesheet on the page. A change of theme puts the new sheet in beside the one on show, not matching (`media="not all"`),
+ * and swaps the whole look to it in one step once it is in, so the page is never between two themes; a sheet that fails leaves the old
+ * look. Where the link on show has no sheet (a page's first theme) there is nothing to keep, and its address changes in place.
+ */
+interface Sheet {
+  readonly link: HTMLLinkElement;
+  state: 'loading' | 'in' | 'failed';
+  /** Settles once the sheet is in, has failed or is dropped. */
+  readonly settled: Promise<void>;
+  readonly settle: () => void;
+}
+/** An appearance, and whether the splash is to remember it (`remember: false` says not). */
+interface Worn {
+  readonly appearance: Appearance;
+  readonly wanted: boolean;
+}
+interface ThemePage {
+  /** The sheet whose look is on the root; its link holds `kb-theme` unless another is pending. */
+  shown: Sheet | null;
+  /** The sheet the latest apply waits for, and the look to write with it. */
+  pending: { readonly sheet: Sheet; look: Worn } | null;
+  /** A sheet put in ahead of an apply (stageTheme). */
+  staged: Sheet | null;
+  /** The look on the root now, which is what a device's change of light or dark re-reads. */
+  worn: Worn | null;
+  /** Whether the latest apply is to be remembered: while it is not, nothing is written for an earlier one either. */
+  wanted: boolean;
+  listening: boolean;
+  readonly waiting: Set<() => void>;
+}
+const pages = new WeakMap<Document, ThemePage>();
+
+/** The document's record, with any link that has left the page forgotten: with the shown or pending one gone, it starts as a new page. */
+function pageOf(doc: Document): ThemePage {
+  let page = pages.get(doc);
+  if (!page) { page = { shown: null, pending: null, staged: null, worn: null, wanted: false, listening: false, waiting: new Set() }; pages.set(doc, page); }
+  if ((page.shown && !page.shown.link.isConnected) || (page.pending && !page.pending.sheet.link.isConnected)) {
+    for (const sheet of [page.shown, page.pending?.sheet]) if (sheet) drop(sheet);
+    page.shown = null;
+    page.pending = null;
+    dropStaged(page);
   }
-  const fresh = link.getAttribute('href') !== a.href;
-  if (fresh) link.setAttribute('href', a.href);
-  const root = doc.documentElement;
+  if (page.staged && !page.staged.link.isConnected) dropStaged(page);
+  return page;
+}
+
+/** A sheet for `link`, with the one load and error listener it keeps for its life; a listener of a dropped link does nothing. */
+function sheetFor(doc: Document, page: ThemePage, link: HTMLLinkElement): Sheet {
+  let settle = () => {};
+  const settled = new Promise<void>((resolve) => { settle = resolve; });
+  const sheet: Sheet = { link, state: link.sheet ? 'in' : 'loading', settled, settle };
+  link.addEventListener('load', () => loaded(doc, page, sheet, true));
+  link.addEventListener('error', () => loaded(doc, page, sheet, false));
+  return sheet;
+}
+
+function newLink(doc: Document, href: string): HTMLLinkElement {
+  const link = doc.createElement('link');
+  link.rel = 'stylesheet';
+  link.setAttribute('href', href);
+  return link;
+}
+
+/** A sheet put in beside the one on show without applying: after it, so the order against every other stylesheet stays. */
+function hiddenSheet(doc: Document, page: ThemePage, href: string): Sheet {
+  const link = newLink(doc, href);
+  /* Before it is inserted, so it never applies for a moment. */
+  link.setAttribute('media', 'not all');
+  if (page.shown) page.shown.link.after(link);
+  else doc.head.append(link);
+  return sheetFor(doc, page, link);
+}
+
+const isAt = (sheet: Sheet, href: string): boolean => sheet.link.getAttribute('href') === href;
+const isIn = (sheet: Sheet): boolean => sheet.state !== 'failed' && (sheet.state === 'in' || sheet.link.sheet !== null);
+
+function drop(sheet: Sheet): void {
+  sheet.link.remove();
+  sheet.settle();
+}
+function dropStaged(page: ThemePage): void {
+  if (page.staged) drop(page.staged);
+  page.staged = null;
+}
+/** Calls off the change being waited for: the sheet on show takes its id back. */
+function dropPending(page: ThemePage): void {
+  if (!page.pending) return;
+  drop(page.pending.sheet);
+  page.pending = null;
+  if (page.shown) page.shown.link.id = 'kb-theme';
+}
+
+/** The marks that are the look's, written with its sheet. */
+function writeLook(root: HTMLElement, a: Appearance): void {
   /* Which theme is on, for what reads it from the root (the footer's credit for its art, useThemeKey). */
   root.setAttribute('data-kb-theme', a.key);
   /* The group bars' style, only when it is not the gel bar, which is no mark. */
   mark(root, 'data-kb-bars', a.bars === 'gel' ? null : a.bars);
   applyBannerArt(root, a.banner);
-  if (a.mode) root.setAttribute('data-kb-mode', a.mode);
-  else root.removeAttribute('data-kb-mode');
+  mark(root, 'data-kb-mode', a.mode);
+}
+
+/** The new sheet starts to apply, the old one goes and the look's marks are written, all in one step. */
+function swap(doc: Document, page: ThemePage, sheet: Sheet, look: Worn): void {
+  sheet.link.removeAttribute('media');
+  sheet.link.id = 'kb-theme';
+  if (page.shown && page.shown !== sheet) drop(page.shown);
+  page.shown = sheet;
+  page.pending = null;
+  if (page.staged === sheet) page.staged = null;
+  writeLook(doc.documentElement, look.appearance);
+  page.worn = look;
+  rememberWorn(doc, page);
+  sheet.settle();
+}
+
+function loaded(doc: Document, page: ThemePage, sheet: Sheet, ok: boolean): void {
+  if (sheet !== page.shown && sheet !== page.pending?.sheet && sheet !== page.staged) return;
+  sheet.state = ok ? 'in' : 'failed';
+  if (page.pending?.sheet === sheet) {
+    if (ok) swap(doc, page, sheet, page.pending.look);
+    else dropPending(page);
+  } else if (page.shown === sheet) {
+    if (ok) rememberWorn(doc, page);
+  }
+  sheet.settle();
+  flush(page);
+}
+
+/** Nothing is waited for: no change is pending, and the sheet on show is in or has failed. */
+const landed = (page: ThemePage): boolean => !page.pending && (!page.shown || page.shown.state !== 'loading' || page.shown.link.sheet !== null);
+function flush(page: ThemePage): void {
+  if (!landed(page)) return;
+  for (const done of page.waiting) done();
+  page.waiting.clear();
+}
+
+/**
+ * Puts an appearance on the page: one theme link and the override attributes. The marks that are not the theme's are written at once;
+ * the theme's (its key, light or dark, group bars, banner art) are written with its stylesheet, which where one theme is on show is
+ * only once the new one is in. The answer is what was asked for, on the page yet or not (themeLanded says when).
+ */
+export function applyAppearance(
+  doc: Document, pref: AppearancePreference, themes: readonly ThemeOption[], glass?: GlassTheme,
+  options?: { readonly remember?: boolean },
+): Appearance {
+  const a = resolveAppearance(pref, themes);
+  const page = pageOf(doc);
+  const root = doc.documentElement;
   if (a.motion) root.setAttribute('data-kb-motion', a.motion);
   else root.removeAttribute('data-kb-motion');
   /* The feel is marked with the player's Smooth or Snappy; the device's own choice, and Off, leave
@@ -169,42 +299,121 @@ export function applyAppearance(
   mark(root, 'data-kb-text-size', size === null ? null : String(size));
   applyTitleBar(root, pref);
   if (glass) applyGlass(root, glass, high ? 'high' : 'standard');
-  rememberOnceLoaded(doc, link, a, fresh, options?.remember !== false);
+
+  const look: Worn = { appearance: a, wanted: options?.remember !== false };
+  page.wanted = look.wanted;
+  listenToDevice(doc, page);
+  /* A link already in the page under the id is taken as the one on show. */
+  if (!page.shown) {
+    const there = doc.querySelector<HTMLLinkElement>('link#kb-theme');
+    if (there) page.shown = sheetFor(doc, page, there);
+  }
+  wear(doc, page, a.href, look);
+  flush(page);
   return a;
 }
 
-/*
- * The splash's colors are remembered (frame/splash/remember.ts) once the theme's stylesheet is in: on the link's load when this
- * apply set a new href, at once when the href was already there and its sheet is. While the mode follows the device they are read
- * again when the device changes light or dark. That listener is one per document, and reads the latest appearance, so ten applies
- * leave one listener and a stale appearance is never written. `latest` is null while the latest apply is not to be remembered
- * (`remember: false`), and then neither the device listener nor a load listener an earlier apply left pending writes anything.
+/** Gets the look onto the page: at once, or once its sheet is in. */
+function wear(doc: Document, page: ThemePage, href: string, look: Worn): void {
+  const shown = page.shown;
+  const staged = page.staged && isAt(page.staged, href) ? page.staged : null;
+  if (!shown) {
+    /* The page's first theme: the sheet applies as it lands. */
+    const sheet = staged && staged.state !== 'failed' ? staged : null;
+    if (sheet) page.staged = null;
+    else dropStaged(page);
+    const next = sheet ?? sheetFor(doc, page, newLink(doc, href));
+    next.link.removeAttribute('media');
+    next.link.id = 'kb-theme';
+    if (!sheet) doc.head.append(next.link);
+    page.shown = next;
+    writeAtOnce(doc, page, look);
+    return;
+  }
+  if (isAt(shown, href)) {
+    dropPending(page);
+    writeAtOnce(doc, page, look);
+    return;
+  }
+  if (page.pending && isAt(page.pending.sheet, href)) {
+    page.pending.look = look;
+    keepMotion(page, look);
+    return;
+  }
+  dropPending(page);
+  if (staged && isIn(staged)) { swap(doc, page, staged, look); return; }
+  if (!shown.link.sheet) {
+    shown.link.setAttribute('href', href);
+    shown.state = 'loading';
+    writeAtOnce(doc, page, look);
+    return;
+  }
+  const next = staged && staged.state !== 'failed' ? staged : null;
+  if (next) page.staged = null;
+  else dropStaged(page);
+  const sheet = next ?? hiddenSheet(doc, page, href);
+  sheet.link.id = 'kb-theme';
+  shown.link.removeAttribute('id');
+  page.pending = { sheet, look };
+  keepMotion(page, look);
+}
+
+function writeAtOnce(doc: Document, page: ThemePage, look: Worn): void {
+  writeLook(doc.documentElement, look.appearance);
+  page.worn = look;
+  if (page.shown?.link.sheet) rememberWorn(doc, page);
+}
+
+/** Motion is not the theme's, so what is remembered of the look on show takes the latest at once. */
+function keepMotion(page: ThemePage, look: Worn): void {
+  if (!page.worn) return;
+  const { motion, feel } = look.appearance;
+  page.worn = { ...page.worn, appearance: { ...page.worn.appearance, motion, feel } };
+}
+
+/**
+ * Puts a theme's stylesheet in the page without showing it, and settles once it is in or has failed (at once where that theme is on
+ * show), so an applyAppearance that follows swaps to it in the same call. It never disturbs a change already being waited for.
  */
-const remembering = new WeakMap<Document, { latest: Appearance | null; listening: boolean }>();
+export function stageTheme(doc: Document, pref: AppearancePreference, themes: readonly ThemeOption[]): Promise<void> {
+  const { href } = resolveAppearance(pref, themes);
+  const page = pageOf(doc);
+  if (page.shown && isAt(page.shown, href)) return Promise.resolve();
+  if (page.pending && isAt(page.pending.sheet, href)) return page.pending.sheet.settled;
+  if (page.staged && isAt(page.staged, href) && page.staged.state !== 'failed') return page.staged.settled;
+  dropStaged(page);
+  page.staged = hiddenSheet(doc, page, href);
+  return page.staged.settled;
+}
+
+/** Settles once the latest apply's stylesheet is in or has failed; a newer apply made meanwhile is waited for instead. */
+export function themeLanded(doc: Document): Promise<void> {
+  const page = pageOf(doc);
+  if (landed(page)) return Promise.resolve();
+  return new Promise((resolve) => { page.waiting.add(resolve); });
+}
+
+/*
+ * The splash's colors are remembered (frame/splash/remember.ts) from the look on show, once its sheet is in: on the link's load, at
+ * once where the sheet is there already, and after a swap. While the mode follows the device they are read again when the device
+ * changes light or dark. That listener is one per document and reads the look on show, so ten applies leave one listener and neither
+ * a stale look nor a theme still on its way is ever written.
+ */
 function deviceDark(doc: Document): boolean {
   return doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 }
-function remember(doc: Document, a: Appearance): void {
+function rememberWorn(doc: Document, page: ThemePage): void {
+  if (!page.wanted || !page.worn?.wanted) return;
   let storage: Storage | null = null;
   try { storage = doc.defaultView?.localStorage ?? null; } catch { /* blocked storage */ }
-  rememberSplash(doc, a, storage, deviceDark(doc));
+  rememberSplash(doc, page.worn.appearance, storage, deviceDark(doc));
 }
-function rememberOnceLoaded(doc: Document, link: HTMLLinkElement, a: Appearance, fresh: boolean, wanted: boolean): void {
-  let held = remembering.get(doc);
-  if (!held) { held = { latest: null, listening: false }; remembering.set(doc, held); }
-  held.latest = wanted ? a : null;
-  if (!held.listening) {
-    const query = doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)');
-    if (query?.addEventListener) {
-      const state = held;
-      query.addEventListener('change', () => { if (state.latest && state.latest.mode === null) remember(doc, state.latest); });
-      held.listening = true;
-    }
-  }
-  if (!wanted) return;
-  /* The pending listener reads the map at load, where an unremembered latest is null: `held` is always there, so no fallback to `a`. */
-  if (fresh) link.addEventListener('load', () => { const now = held.latest; if (now) remember(doc, now); }, { once: true });
-  else if (link.sheet) remember(doc, a);
+function listenToDevice(doc: Document, page: ThemePage): void {
+  if (page.listening) return;
+  const query = doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)');
+  if (!query?.addEventListener) return;
+  query.addEventListener('change', () => { if (page.worn?.appearance.mode === null) rememberWorn(doc, page); });
+  page.listening = true;
 }
 
 /**
