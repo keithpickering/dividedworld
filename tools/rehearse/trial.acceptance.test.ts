@@ -7,23 +7,23 @@ import { judgingPage } from './trial-page.ts';
 import { situations } from '../../instances/divided-world/rehearsal/situations.ts';
 import { leakWords } from '../../instances/divided-world/rehearsal/leaks.ts';
 
-const KEYS = ['opus-old', 'opus', 'sonnet', 'haiku-talk-old', 'haiku-talk', 'haiku-talk-sonnet'];
-const OTHERS = ['sonnet', 'haiku-talk-old', 'haiku-talk', 'haiku-talk-sonnet'];
+const KEYS = ['opus-old', 'opus', 'sonnet'];
+const OTHERS = ['sonnet'];
 const SITUATIONS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
 const ROSTER = ['fangame', 'ontopic', 'quality-control', 'coolguy'];
-const setups: Setup[] = KEYS.map((key) => ({ key, prompts: 'new', talk: false, decides: 'strong' }));
+const setups: Setup[] = KEYS.map((key) => ({ key, prompts: 'new', decides: 'strong' }));
 const runs = () => trialRuns({ setups, situations: SITUATIONS, roster: ROSTER, repeats: 3 });
 
-test('there are six setups, in order, each with its prompts, talk and deciding tier, and opus is the yardstick', () => {
-  const table = [['opus-old', 'old', false, 'strong'], ['opus', 'new', false, 'strong'], ['sonnet', 'new', false, 'steady'], ['haiku-talk-old', 'old', true, 'light'], ['haiku-talk', 'new', true, 'light'], ['haiku-talk-sonnet', 'new', true, 'steady']];
-  assert.deepEqual(SETUPS.map((s) => [s.key, s.prompts, s.talk, s.decides]), table);
+test('there are three setups, in order, each with its prompts and deciding tier, and opus is the yardstick', () => {
+  const table = [['opus-old', 'old', 'strong'], ['opus', 'new', 'strong'], ['sonnet', 'new', 'steady']];
+  assert.deepEqual(SETUPS.map((s) => [s.key, s.prompts, s.decides]), table);
   assert.equal(YARDSTICK, 'opus');
 });
 
-test('six setups, eight situations and three repeats give 144 different runs', () => {
+test('three setups, eight situations and three repeats give 72 different runs', () => {
   const all = runs();
-  assert.equal(all.length, 144);
-  assert.equal(new Set(all.map((r) => JSON.stringify([r.setup, r.situation, r.repeat]))).size, 144);
+  assert.equal(all.length, 72);
+  assert.equal(new Set(all.map((r) => JSON.stringify([r.setup, r.situation, r.repeat]))).size, 72);
   for (const r of all) assert.ok(KEYS.includes(r.setup) && SITUATIONS.includes(r.situation) && ROSTER.includes(r.boss), JSON.stringify(r));
 });
 
@@ -47,12 +47,12 @@ const sourceOf = (all: ReturnType<typeof held>, closing: string | null) => {
   return found;
 };
 
-test('32 pairs: each of the four other setups against opus once in each situation, with the same Boss and repeat on both sides', () => {
+test('8 pairs: the cheaper setup against opus once in each situation, with the same Boss and repeat on both sides', () => {
   const all = held();
   const { pairs, key } = blindPairs(all, 1);
-  assert.equal(pairs.length, 32);
-  assert.equal(new Set(pairs.map((p) => p.id)).size, 32);
-  assert.equal(Object.keys(key).length, 32);
+  assert.equal(pairs.length, 8);
+  assert.equal(new Set(pairs.map((p) => p.id)).size, 8);
+  assert.equal(Object.keys(key).length, 8);
   const seen: string[] = [];
   for (const p of pairs) {
     const left = sourceOf(all, p.left.closing);
@@ -72,31 +72,31 @@ test('32 pairs: each of the four other setups against opus once in each situatio
 
 test('a pair\'s id names no setup', () => {
   const { pairs } = blindPairs(held(), 3);
-  assert.equal(pairs.length, 32);
+  assert.equal(pairs.length, 8);
   for (const p of pairs) for (const word of [...KEYS, 'haiku']) assert.ok(!p.id.toLowerCase().includes(word), p.id);
 });
 
 test('the same seed gives the same pairs', () => {
   const one = blindPairs(held(), 7);
-  assert.equal(one.pairs.length, 32);
+  assert.equal(one.pairs.length, 8);
   assert.deepEqual(blindPairs(held(), 7), one);
 });
 
-test('for seeds 1 to 20 opus is on each side at least eight times', () => {
+test('for seeds 1 to 20 opus is on each side at least twice', () => {
   const all = held();
   for (let seed = 1; seed <= 20; seed++) {
     const sides = Object.values(blindPairs(all, seed).key);
-    assert.equal(sides.length, 32);
-    assert.ok(sides.filter((s) => s.left === 'opus').length >= 8, `left, seed ${seed}`);
-    assert.ok(sides.filter((s) => s.right === 'opus').length >= 8, `right, seed ${seed}`);
+    assert.equal(sides.length, 8);
+    assert.ok(sides.filter((s) => s.left === 'opus').length >= 2, `left, seed ${seed}`);
+    assert.ok(sides.filter((s) => s.right === 'opus').length >= 2, `right, seed ${seed}`);
   }
 });
 
 test('a pair with a side that was not held is left out', () => {
   const noSonnet = blindPairs(held().filter((r) => !(r.setup === 'sonnet' && r.situation === 's1')), 1);
-  assert.equal(noSonnet.pairs.length, 31);
+  assert.equal(noSonnet.pairs.length, 7);
   const noOpus = blindPairs(held().filter((r) => !(r.setup === 'opus' && r.situation === 's2')), 1);
-  assert.equal(noOpus.pairs.length, 28);
+  assert.equal(noOpus.pairs.length, 7);
   assert.ok(noOpus.pairs.every((p) => p.situation !== 's2'));
 });
 
@@ -155,7 +155,7 @@ test('reading picks drops an entry whose pick is not left, right or tie', () => 
   assert.deepEqual(readPicks(writePicks({ p1: 'left', p2: 'both' as Pick, p3: 'tie' })), { p1: 'left', p3: 'tie' });
 });
 
-const EVERY = ['opus-old', 'sonnet', 'haiku-talk-old', 'haiku-talk', 'haiku-talk-sonnet'];
+const EVERY = ['opus-old', 'sonnet'];
 /** A key with eight pairs of `setup` against opus, its side alternating, and the picks `how` spells out: w won, l lost, t tie, anything else unpicked. */
 function judged(setup: string, how: string) {
   const key: Record<string, { left: string; right: string }> = {};
@@ -178,13 +178,13 @@ const rowOf = (how: string, setup = 'sonnet') => {
 };
 
 test('the score has one row for each setup but the yardstick, in the setups\' order, each counting its own pairs', () => {
-  const all = EVERY.slice(1).map((s, i) => judged(s, 'wwww'.slice(0, i + 1) + 'llll'.slice(0, 4 - i)));
+  const all = EVERY.map((s, i) => judged(s, 'wwww'.slice(0, i + 1) + 'llll'.slice(0, 4 - i)));
   const key = Object.assign({}, ...all.map((a) => a.key)) as PairKey;
   const picks = Object.assign({}, ...all.map((a) => a.picks)) as Record<string, Pick>;
   const rows = score(picks, key);
   assert.deepEqual(rows.map((r) => r.setup), EVERY);
-  assert.deepEqual(rows.slice(1).map((r) => r.wins), [1, 2, 3, 4]);
-  assert.deepEqual(rows.slice(1).map((r) => r.losses), [4, 3, 2, 1]);
+  assert.deepEqual(rows.map((r) => r.wins), [1, 2]);
+  assert.deepEqual(rows.map((r) => r.losses), [4, 3]);
 });
 
 test('a win is a pick of the setup\'s own side, a loss a pick of the yardstick\'s, and a tie adds to ties alone', () => {

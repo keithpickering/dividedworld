@@ -1,7 +1,7 @@
 /**
  * The trial's stand-in for the live model factory (`--stub`, docs/plans/2026-12-28-staff-meeting-plan.md, Task 7): it goes through the cassette, the spend ledger, the cap and
  * resume as a live run does, with no network and no key. Its answers follow the request's schema, differ from one request to the next and are the same for the same request;
- * its dollars are pretend, sized so the whole trial of 160 meetings comes to about $30, so a low `--cap` stops partway.
+ * its dollars are pretend, sized so the whole trial of 72 meetings comes to about $20, so a low `--cap` stops partway.
  */
 import { canonicalJson } from '../../engine/rehearsal/cassette.ts';
 import { leastAnswer } from '../../engine/rehearsal/stub.ts';
@@ -33,13 +33,6 @@ function answer(request: ChatRequest, rng: () => number): unknown {
   const props = (request.schema['properties'] ?? {}) as Props;
   const value = leastAnswer(request.schema) as Record<string, any>;
   const text = request.messages.map((m) => m.content).join('\n');
-  if (props['body']) {
-    const floor = draw(['settled', 'settled', 'more', 'disagree']);
-    const others = ((props['with']?.enum ?? []) as string[]).filter((k) => k !== '');
-    return { body: words(), floor, with: floor === 'settled' || !others.length ? '' : draw(others) };
-  }
-  if (props['post']) return { post: `${words()} See you at the next one.` };
-  if (props['agreed']) return { agreed: Array.from({ length: Math.floor(rng() * 4) }, () => ({ what: draw(SENTENCES), done: rng() < 0.6 })) };
   if (props['moves']) {
     const boards = listed(text, 'Boards');
     const blank = leastAnswer(props['moves'].items) as Record<string, any>;

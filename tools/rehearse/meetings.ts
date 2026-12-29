@@ -1,5 +1,5 @@
 // `npm run meetings -- check [--stub | --offline | --fresh]` (docs/plans/2026-12-28-staff-meeting-plan.md, Task 2): the check before new staff prompts ship.
-// `npm run meetings -- trial [--second] [--stub | --offline] [--cap DOLLARS]` and `-- score <dir> "<picks>"` (Task 7): a trial of the setups, held and scored in trial-run.ts.
+// `npm run meetings -- trial [--stub | --offline] [--cap DOLLARS]` and `-- score <dir> "<picks>"` (Task 7): a trial of the setups, held and scored in trial-run.ts.
 //
 // Four saved meetings are held again, each with a different Boss, and six chatter posts are written, each once with the old prompts and once with the instance as it
 // stands, on the tiers the game uses. The page it writes, rehearsals/meetings/<stamp>/check.html, sets old beside new for the owner to read. Model calls go through the
@@ -25,14 +25,13 @@ import { scrubModels } from './reading-page.ts';
 import { playMeeting, type HeldMeeting } from './situation.ts';
 import { runTrial, scoreTrial } from './trial-run.ts';
 import { stubModels } from './trial-stub.ts';
-import { TRIALS } from './trials.ts';
+import { TRIAL_CAP_DOLLARS } from './trial.ts';
 
 export const USAGE = `Usage: npm run meetings -- check [--stub | --offline | --fresh]
-       npm run meetings -- trial [--second] [--stub | --offline] [--cap DOLLARS]
+       npm run meetings -- trial [--stub | --offline] [--cap DOLLARS]
        npm run meetings -- score <dir> "<line of picks>"
   check  Four saved meetings, one with each Boss, and six chatter posts, with the old prompts and the new.
-  trial  Every saved meeting held by every setup three times (and a fourth for the pairs), at most $${TRIALS.first.capDollars} ever; run it again to resume. --stub is a stand-in with pretend dollars.
-         --second holds the second trial instead: Opus with a Haiku talk twice and Opus alone once, at most $${TRIALS.second.capDollars} ever.
+  trial  Every saved meeting held by every setup three times, at most $${TRIAL_CAP_DOLLARS} ever; run it again to resume. --stub is a stand-in with pretend dollars.
   score  Scores the picks copied from a trial's judge.html, and writes reading.html beside it.
   The default mode records: it replays what the cassette holds and makes live calls, paid and capped, for the rest.
   record and fresh need ANTHROPIC_API_KEY in the environment; where a network proxy holds the key, set it to "placeholder".
@@ -43,7 +42,7 @@ const NOT_HELD = 'Not held: the cost cap was reached before this was asked.';
 
 export type Parsed =
   | { readonly ok: true; readonly command: 'check'; readonly mode: Mode }
-  | { readonly ok: true; readonly command: 'trial'; readonly mode: Mode; readonly cap: number; readonly second?: true }
+  | { readonly ok: true; readonly command: 'trial'; readonly mode: Mode; readonly cap: number }
   | { readonly ok: true; readonly command: 'score'; readonly dir: string; readonly picks: string }
   | { readonly ok: false; readonly error: string };
 
@@ -61,17 +60,13 @@ export function parseArgs(argv: readonly string[]): Parsed {
   if (command !== 'check' && command !== 'trial') return refuse(`Unknown command "${command}".`);
   const trial = command === 'trial';
   let mode: Mode | undefined;
-  // Read first, so that the cap's most is the same whatever the order of the flags.
-  const second = trial && rest.includes('--second');
-  const most = TRIALS[second ? 'second' : 'first'].capDollars;
-  let cap = most;
+  let cap = TRIAL_CAP_DOLLARS;
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i]!;
-    if (second && arg === '--second') continue;
     if (trial && arg === '--cap') {
       const given = rest[++i];
       const dollars = Number(given);
-      if (given === undefined || !(dollars > 0 && dollars <= most)) return refuse(`--cap takes a number of dollars up to ${most}: it may only lower the cap.`);
+      if (given === undefined || !(dollars > 0 && dollars <= TRIAL_CAP_DOLLARS)) return refuse(`--cap takes a number of dollars up to ${TRIAL_CAP_DOLLARS}: it may only lower the cap.`);
       cap = dollars;
     } else if (trial && arg === '--fresh') {
       return refuse('The trial takes no --fresh: it would pay twice for what the cassette holds.');
@@ -80,7 +75,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
       mode = MODES[arg];
     } else return refuse(arg.startsWith('--') ? `Unknown flag ${arg}.` : `Unexpected argument "${arg}".`);
   }
-  return trial ? { ok: true, command, mode: mode ?? 'record', cap, ...(second ? { second } : {}) } : { ok: true, command, mode: mode ?? 'record' };
+  return trial ? { ok: true, command, mode: mode ?? 'record', cap } : { ok: true, command, mode: mode ?? 'record' };
 }
 
 /** A Boss for each saved meeting, all different: its own where no earlier meeting has taken that one, else the next in the roster's order that nobody has. */
@@ -320,12 +315,11 @@ export async function main(argv: readonly string[], o: { readonly env?: NodeJS.P
     return 2;
   }
   if (parsed.command === 'trial') {
-    const which = parsed.second ? 'second' : 'first';
-    const root = join(o.out ?? join('rehearsals', 'meetings'), TRIALS[which].folder);
+    const root = join(o.out ?? join('rehearsals', 'meetings'), 'trial');
     const pretend = mode === 'stub';
     // The stand-in runs the ordinary record path, so its cassette, ledger and cap are exercised; only the factory behind them is made up.
     const report = await runTrial({
-      which, mode: pretend ? 'record' : mode, capDollars: parsed.cap, out: root, dir: join(root, pretend ? 'stub' : 'cassette'), log,
+      mode: pretend ? 'record' : mode, capDollars: parsed.cap, out: root, dir: join(root, pretend ? 'stub' : 'cassette'), log,
       ...(pretend ? { pretend, live: stubModels, apiKey: 'no-key' } : { apiKey: rehearsalApiKey(mode, env) }),
     });
     return report.code;

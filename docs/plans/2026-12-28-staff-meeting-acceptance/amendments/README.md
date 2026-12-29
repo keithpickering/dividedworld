@@ -1,3 +1,6 @@
 # Amendments
 
 01 tools/rehearse/trial.acceptance.test.ts (Task 7): one expected value was miscounted. The test gives each setup five pairs, of which it wins 1, 2, 3 and 4, and by the plan's Spec `losses` is a setup's pairs less its wins and ties, so the losses are 4, 3, 2 and 1, where the test said 3, 2, 1 and 0. Nothing else changes.
+02 engine/system/talk.acceptance.test.ts (Task 5): deleted. The owner decided that Opus decides alone (#2832, #2853), so the talk's rules this file tests, `engine/system/talk.ts`, are gone.
+03 supabase/functions/meet/meet-talk.acceptance.test.ts (Task 6): the owner decided that Opus decides alone (#2832, #2853), so every case about a meeting that opens with a talk goes. The one case marked `[holds]` stays: a meeting has no talk post and no closing post of its own, its minutes are the self part's and its record has no talk.
+04 tools/rehearse/trial.acceptance.test.ts (Task 7): the owner decided that Opus decides alone (#2832, #2853), so the three setups with a talk go from the trial. Three setups stay, with no `talk` field, and the numbers follow: 72 runs for 144, 8 pairs for 32, the yardstick on each side at least twice in 8 for eight times in 32, and score rows for `opus-old` and `sonnet`. Every other case is as it was.
