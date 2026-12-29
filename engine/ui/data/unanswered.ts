@@ -44,6 +44,8 @@ export interface Presses {
   /** The presses nobody is still sending, oldest first. `any` counts another page's `out` press at any age. */
   unanswered(account: Id, kind: string, about?: string, opts?: { readonly any?: boolean }): readonly Kept[];
   settle(account: Id, kept: Kept): Promise<Answer<Settled>>;
+  /** Whether any press of the account is held, one still being sent among them. It only looks: nothing is asked, settled or dropped. */
+  any(account: Id): boolean;
   /** This page tells its player that a press can be made again safely: it asks after it from now on, and at once when another tab learns of it first and takes it off the device. */
   hold(account: Id, kept: Kept): void;
   /** Change a held press's note; nothing where it is no longer held. */
@@ -396,6 +398,7 @@ function createPresses(api: KayfaApi): Presses {
     },
     unanswered,
     settle: (account, kept) => settle(account, kept),
+    any: (account) => !gone.has(account) && held(account).size > 0,
     hold,
     renote(account, kept, note) {
       const request = kept.press.request;

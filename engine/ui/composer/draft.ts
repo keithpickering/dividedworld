@@ -89,6 +89,18 @@ export function keptKey(key: string): string {
   return mine.find((k) => k !== null && readDraft(k) !== null) ?? key;
 }
 
+/**
+ * Whether any draft of the account holds words, on the device or in this page alone, which is what a sign-out would delete. A card's kept form
+ * and an unanswered press stand under the same prefix and are not drafts: each is asked after by its own module (cards/left-form.ts, data/unanswered.ts).
+ */
+export function hasDrafts(account: Id): boolean {
+  const prefix = draftKey(account, '');
+  const keys = [...refused.keys()];
+  /* Added to what this page holds, so a device that cannot be read still leaves those found. */
+  try { keys.push(...Object.keys(globalThis.localStorage ?? {})); } catch { /* none kept */ }
+  return keys.some((k) => k.startsWith(prefix) && !k.startsWith(`${prefix}play:`) && !k.startsWith(`${prefix}press:`) && readDraft(k) !== null);
+}
+
 /** Every draft an account kept on this device: it leaves with the account's sign-out. */
 export function clearDrafts(account: Id): void {
   for (const key of refused.keys()) if (key.startsWith(draftKey(account, ''))) refused.delete(key);

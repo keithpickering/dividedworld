@@ -1,6 +1,6 @@
 /**
  * The HUD on a banned mask (docs/plans/2026-11-27-ban-stamp-design.md, sections 1 to 3): the stamp over the avatar (the frame alone on the phone's 44px
- * one), the link's name saying so, the picker's option and the phone's picked name carrying "(banned)", all of it gone by itself at the ban's end. The
+ * one), the button's name saying so, the picker's option and the phone's picked name carrying "(banned)", all of it gone by itself at the ban's end. The
  * Frame is the real one over the fake backend, as Frame.test.tsx draws it.
  */
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
@@ -45,28 +45,28 @@ function world(hours = 5, hooligansHours: number | null = null) {
   return { fake, pipe, hoolie, until };
 }
 const draw = (w: ReturnType<typeof world>, page = <p>page</p>) => renderIn(w.fake, <Frame>{page}</Frame>, { path: '/' });
-const avatarLink = async () => (await screen.findByRole('link', { name: /^My characters/u }));
+const avatarButton = async () => (await screen.findByRole('button', { name: /^Account menu/u }));
 const hudStamp = () => document.querySelector('.kb-hud-avatar .kb-ban-stamp');
 
 describe('the HUD on a banned mask', () => {
-  test('the avatar carries the stamp, the link says why, the option reads (banned) and the other options are plain', async () => {
+  test('the avatar carries the stamp, the button says why, the option reads (banned) and the other options are plain', async () => {
     const w = world();
     draw(w);
-    const link = await avatarLink();
+    const button = await avatarButton();
     await waitFor(() => expect(hudStamp()).not.toBeNull());
-    expect(link).toHaveAccessibleName(`My characters. Pipewrench is banned until ${dayAndTime(new Date(w.until).toISOString())}.`);
+    expect(button).toHaveAccessibleName(`Account menu. Pipewrench is banned until ${dayAndTime(new Date(w.until).toISOString())}.`);
     expect(hudStamp()!.querySelector('.kb-ban-stamp-ink')).toHaveAttribute('data-word', 'BANNED');
-    expect(link.querySelector('.kb-avatar')).toHaveClass('kb-banned');
+    expect(button.querySelector('.kb-avatar')).toHaveClass('kb-banned');
     const select = await screen.findByRole('combobox', { name: 'Swap mask' });
     expect(within(select).getAllByRole('option').map((o) => o.textContent).sort()).toEqual(['Mrs. Hooligan', 'Pipewrench (banned)']);
   });
 
-  test('the link\'s name holds its visible text (WCAG 2.5.3): the stamp\'s word is drawn by the stylesheet, so the avatar\'s letter and the word are not read together as "pbanned"', async () => {
+  test('the button\'s name holds its visible text (WCAG 2.5.3): the stamp\'s word is drawn by the stylesheet, so the avatar\'s letter and the word are not read together as "pbanned"', async () => {
     draw(world());
-    const link = await avatarLink();
+    const button = await avatarButton();
     await waitFor(() => expect(hudStamp()).not.toBeNull());
-    /* axe's label-content-name-mismatch reads the DOM text on screen, aria-hidden included, and jsdom cannot run it; e2e/a11y.spec.ts does. The link holds the avatar's letter alone. */
-    expect(link.textContent).toBe('P');
+    /* axe's label-content-name-mismatch reads the DOM text on screen, aria-hidden included, and jsdom cannot run it; e2e/a11y.spec.ts does. The button holds the avatar's letter alone. */
+    expect(button.textContent).toBe('P');
     expect(hudStamp()!.querySelector('.kb-ban-stamp-ink')).toHaveAttribute('data-word', 'BANNED');
   });
 
@@ -96,7 +96,7 @@ describe('the HUD on a banned mask', () => {
     await userEvent.selectOptions(select, w.hoolie);
     await screen.findByText('Mrs. Hooligan', { selector: '.kb-hud-name' });
     expect(hudStamp()).toBeNull();
-    expect(await avatarLink()).toHaveAccessibleName('My characters');
+    expect(await avatarButton()).toHaveAccessibleName('Account menu');
     expect(document.querySelector('.kb-hud-avatar .kb-avatar')).not.toHaveClass('kb-banned');
     await userEvent.selectOptions(select, w.pipe);
     await waitFor(() => expect(hudStamp()).not.toBeNull());
@@ -109,7 +109,7 @@ describe('the HUD on a banned mask', () => {
     await waitFor(() => expect(hudStamp()).not.toBeNull());
     act(() => { w.fake.clock.advance(HOUR + 1000); vi.advanceTimersByTime(HOUR + 1000); });
     expect(hudStamp()).toBeNull();
-    expect(await avatarLink()).toHaveAccessibleName('My characters');
+    expect(await avatarButton()).toHaveAccessibleName('Account menu');
     expect(document.querySelector('.kb-hud-picked')).toHaveTextContent(/^Pipewrench$/u);
     expect(document.querySelector('.kb-hud-name-probe--word')).toHaveTextContent(/^Pipewrench$/u);
     expect(within(screen.getByRole('combobox', { name: 'Posting as' })).getAllByRole('option').map((o) => o.textContent).sort()).toEqual(['Mrs. Hooligan', 'Pipewrench']);

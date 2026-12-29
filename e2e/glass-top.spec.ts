@@ -14,6 +14,7 @@ test('a glass page entered from a scrolled board starts at its top', async ({ pa
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   await page.locator('.kb-hud-avatar').click();
+  await page.getByRole('menuitem', { name: 'My characters' }).click();
   await expect(page.locator('.kb-roster-card').first()).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 });
