@@ -43,8 +43,8 @@ export function outcomeQuote(target: string, body: string, room: number = Number
     let end = plain.length;
     if (cps.length > lim) {
       const head = cps.slice(0, lim + 1);
-      const at = head.lastIndexOf(' ');
-      end = (at > 0 ? head.slice(0, at) : cps.slice(0, lim)).join('').trimEnd().length;
+      // Where there is no space, -1 takes off the one character past the limit.
+      end = head.slice(0, head.lastIndexOf(' ')).join('').trimEnd().length;
     }
     const kept = keepSpoilers(read, from, from + end, (words, last) => asTyped(last && end < plain.length ? `${words}…` : words));
     const over = Array.from(kept).length - Math.floor(room);
