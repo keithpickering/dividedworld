@@ -105,6 +105,26 @@ async function solveByKeys(page: Page, each: (n: number) => Promise<void> = asyn
 test.describe('by finger', () => {
   test.use({ viewport: PHONE.viewport, userAgent: PHONE.userAgent, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
 
+  test('the puzzle\'s buttons are drawn as small as the post\'s own, and each takes a press 44 px each way that is its alone', async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Solve by words' }).tap();
+    const buttons = cut(page).locator('.dw-cut-foot button');
+    await expect(buttons).toHaveCount(8);
+    await cut(page).locator('.dw-cut-foot').evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const quote = await page.getByRole('button', { name: 'Quote', exact: true }).first().evaluate((el) => (el as HTMLElement).offsetHeight);
+    for (const button of await buttons.all()) {
+      const { name, tall, wide, high } = await button.evaluate((el) => {
+        const b = el.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+        const takes = (px: number, py: number) => document.elementFromPoint(px, py)?.closest('button') === el;
+        const reach = (dx: number, dy: number) => { let n = 0; while (n < 200 && takes(x + dx * (n + 1), y + dy * (n + 1))) n++; return n; };
+        return { name: el.textContent, tall: (el as HTMLElement).offsetHeight, wide: reach(-1, 0) + reach(1, 0) + 1, high: reach(0, -1) + reach(0, 1) + 1 };
+      });
+      expect(tall, `${name} is drawn no taller than Quote`).toBeLessThanOrEqual(quote);
+      expect(wide, `${name} across`).toBeGreaterThanOrEqual(44);
+      expect(high, `${name} down`).toBeGreaterThanOrEqual(44);
+    }
+  });
+
   test('a drag of a loose piece clicks it in and leaves the page where it was, and a drag of the bare table scrolls the page', async ({ page }) => {
     await open(page);
     const cdp = await page.context().newCDPSession(page);

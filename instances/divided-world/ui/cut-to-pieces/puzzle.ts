@@ -2,9 +2,11 @@
  * The jigsaw of Cut to Pieces with no screen (docs/plans/2026-12-28-cut-to-pieces-plan.md, Task 1): the grid, the deal, each piece's cuts and outline,
  * what a drop does, and what a reader keeps. Pure: the only chance is the one `deal` is handed, and everything after it comes of the seed.
  */
+import { SIZES } from '../../cards/cut-to-pieces.ts';
 import { seeded } from '../seeded.ts';
 
-export const PIECES = [12, 24, 48] as const;
+/** How many pieces a post may be cut into: the card's own list. */
+export const PIECES = SIZES;
 export type Count = (typeof PIECES)[number];
 export const TALLEST = 560;      // px: the most of a post that is cut
 export const SHORTEST = 240;     // px: the least the picture stands

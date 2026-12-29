@@ -147,10 +147,10 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   const gone = through || (had !== null && solved(had));
   const how = size && kept && !gone ? { wide: size.w, tall: size.h, cols: kept.cols, rows: kept.rows } : null;
   const dragging = useRef(false);
-  /* Under another card's cover none is made; one already made is kept, so the pieces are not blank as that cover goes. */
+  /* Under another card's cover none is made, but for a cut that has begun, which waits for its copies; one already made is kept, so the pieces are not blank as that cover goes. */
   const pictured = useRef(false);
-  const drawing = near && (!covered || pictured.current);
   const at = useRef<Stage>(cuts ? 'whole' : 'heap');
+  const drawing = near && (!covered || pictured.current || (at.current !== 'whole' && at.current !== 'heap'));
   const picture = usePicture({ row, board, how, near: drawing, gen, busy: dragging, stage: at });
   pictured.current = picture.made || (pictured.current && near);
   const stage = useCut({

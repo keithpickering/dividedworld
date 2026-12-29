@@ -46,9 +46,9 @@ function soon(then: () => void): () => void {
  * `row`: the live row. `board`: what holds the pieces. `busy`: true while a piece is being dragged, when nothing is made. `made` is true once every piece has its copy (or the picture cannot be made). `faces` gives
  * what each piece shows, and reads it there and then where it has not been read yet, so nothing is ever said of fewer pieces than there are.
  * The effects are waited for until they have loaded and have said they are done drawing: ink stands as flat circles until it is built, and a picture taken then would show the post losing its shine as the blade starts. The
- * cover's own busy mark goes on the same area, so it says it is busy only once `begun` is true, and while it cuts (when it is busy throughout) only loading is waited for.
+ * cover's own busy mark goes on the same area, so it says it is busy only once `begun` is true, and while it cuts (when it is busy throughout) only loading is waited for. `begun` and `ready` are given up with the picture they were said of, or the next, come back to, would wait on the cover's own mark.
  * Before a cut (`whole`) no picture is made: `ready` says the effects are done, which lets the glimpse start, and the one picture is made during it, under the whole post.
- * `tookAt` is when the row was last read for the cut, its room and its picture together: a change before that is in both.
+ * `tookAt` is when the row's room was last read for the cut, just before its picture is taken: a change before that is in both, and one after it asks for both again.
  * `making` is true from the moment a picture is wanted to the moment it is made, and `madeAt` is when the last one was: a picture begun is finished, whatever the post does meanwhile, or a post that is reacted to again and
  * again would never be cut on a slow device.
  */
@@ -83,8 +83,8 @@ export function usePicture({ row, board, how, near, gen, busy, stage }: { readon
     making.current = true;
     /* While it cuts, the cover's own mark stands on the post, and the effects were waited for before the glimpse. */
     const cutting = stage.current !== 'whole' && stage.current !== 'heap';
+    if (cutting) tookAt.current = performance.now();
     let off = () => {};
-    let waited = 0;
     const later = (run: () => void) => { off = soon(run); };
     /* On the board until the last copy is in, so that whatever waits for a page to load (the a11y sweep, the e2e flows) waits for the last of them, and while the effects are waited for. */
     const mark = (on: boolean) => { board.current?.toggleAttribute(LOADING_MARK, on); };
@@ -98,7 +98,6 @@ export function usePicture({ row, board, how, near, gen, busy, stage }: { readon
     const make = () => {
       if (busy.current) return later(make);
       mark(true);
-      if (cutting) tookAt.current = performance.now();
       let still: Still;
       try {
         still = stillOf(el, { ...h, pad: padOf({ w: h.wide / h.cols, h: h.tall / h.rows }) });
@@ -143,7 +142,7 @@ export function usePicture({ row, board, how, near, gen, busy, stage }: { readon
       drawn();
     };
     loaded();
-    return () => { off(); watch.disconnect(); mark(false); making.current = false; };
+    return () => { off(); watch.disconnect(); mark(false); making.current = false; setBegun(null); setReady(null); };
   }, [key]);
 
   /* Far from the window, the copies are let go; the outlines stand. */

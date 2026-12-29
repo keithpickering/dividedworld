@@ -13,7 +13,7 @@ import { economyOf, landsOn, ok, refuse, type CardRules } from '../../../engine/
 import type { Hundredths } from '../../../engine/rules/types.ts';
 import { field, who } from './seen-words.ts';
 
-/** How many pieces a post may be cut into (the screens' `PIECES`, ui/cut-to-pieces/puzzle.ts; a test holds the two equal). */
+/** How many pieces a post may be cut into (the screens' `PIECES`, ui/cut-to-pieces/puzzle.ts, is this list). */
 export const SIZES = [12, 24, 48] as const;
 export type Size = (typeof SIZES)[number];
 
@@ -48,7 +48,7 @@ export const cutToPieces: CardRules<{ pieces: Size }> = {
   validateConfig: (config) => {
     const pieces = field(config, 'pieces');
     if (pieces === undefined) return ok({ pieces: 12 });
-    return isSize(pieces) ? ok({ pieces }) : refuse('a post is cut into 12, 24 or 48 pieces');
+    return isSize(pieces) ? ok({ pieces }) : refuse(`a post is cut into ${SIZES[0]}, ${SIZES[1]} or ${SIZES[2]} pieces`);
   },
   setAs: () => ({ pieces: 12 }),
 };

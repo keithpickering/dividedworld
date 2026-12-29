@@ -12,7 +12,6 @@ import { instanceProblems } from '../../../engine/rules/instance.ts';
 import { decidePlay, decideSet, postTarget, staffOffers } from '../../../engine/rules/cards.ts';
 import { by, on, post, seenOf } from './test-kit.ts';
 import { SIZES } from './cut-to-pieces.ts';
-import { PIECES } from '../ui/cut-to-pieces/puzzle.ts';
 
 test('it is a rare Salty Move at 3.00, one to a post, that draws an effect with no author clear, and the instance stays whole', () => {
   assert.deepEqual([cutToPieces.key, cutToPieces.name, cutToPieces.alignment, cutToPieces.rarity, cutToPieces.stack, price], ['cut-to-pieces', 'Cut to Pieces', 'salty', 'rare', 1, 300]);
@@ -52,6 +51,3 @@ test('its seen line is the design\'s', () => {
   assert.equal(seenOf('cut-to-pieces'), 'Wario cut this post into pieces, 2 days ago. Each reader puts it back together, and it stays whole for them.');
 });
 
-test('the sizes the rules take are the sizes the puzzle cuts', () => {
-  assert.deepEqual([...SIZES], [...PIECES]);
-});

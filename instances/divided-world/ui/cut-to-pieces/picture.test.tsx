@@ -341,21 +341,69 @@ describe('the picture', () => {
     expect(hook.result.current.making.current).toBe(false);
   });
 
-  test('what an effect put in the post before the cut is in the picture the cut is made from, so no other is made in the heap for it; what comes after is', async () => {
+  test('what was put in the post just before the cut is in the picture the cut is made from, so no other is made in the heap for it; what comes after is', async () => {
     const view = watched();
     const m = mount();
-    const put = async () => { await act(async () => { m.row.querySelector('p')!.append(document.createElement('canvas')); }); };
+    const put = async () => { await act(async () => { m.row.querySelector('p')!.append(document.createElement('canvas')); }); spy.now += 1; };
+    view.near(true);
+    tick(1000);
     await put();
-    view.seen(1);
     tick(300);
+    await put(); /* waits out the rest after the first, and is still waiting as the cut starts */
+    view.seen(1);
     expect(m.phase()).toBe('glimpse');
-    expect(spy.still).toHaveBeenCalledTimes(1);
     tick(8000);
     expect(m.phase()).toBe('heap');
     expect(spy.still).toHaveBeenCalledTimes(1);
     await put();
     tick(3000);
     expect(spy.still).toHaveBeenCalledTimes(2);
+  });
+
+  test('what was put in it after the cut began, though before its picture was taken, is one the room was not read with, so another is made', async () => {
+    const view = watched();
+    const m = mount();
+    view.near(true);
+    tick(1000);
+    m.row.querySelector('p')!.setAttribute('data-kb-loading', '');
+    view.seen(1);
+    spy.now += 1;
+    await act(async () => { m.row.querySelector('p')!.append(document.createElement('canvas')); });
+    expect(spy.still).not.toHaveBeenCalled();
+    m.row.querySelector('p')!.removeAttribute('data-kb-loading');
+    tick(8000);
+    expect(m.phase()).toBe('heap');
+    expect(spy.still).toHaveBeenCalledTimes(2);
+  });
+
+  test('come back to, it does not wait for the mark its own cover puts on the post while the copies go in', () => {
+    const { id } = left();
+    const view = watched();
+    const m = mount({ id });
+    m.settling.mockImplementation((on: boolean) => { m.row.querySelector('p')!.toggleAttribute('data-kb-settling', on); });
+    view.near(true);
+    tick(1000);
+    expect(copies(m)).toHaveLength(12);
+    view.near(false);
+    tick(1000);
+    expect(copies(m)).toHaveLength(0);
+    view.near(true);
+    tick(1000);
+    expect(copies(m)).toHaveLength(12);
+  });
+
+  test('another card\'s cover that comes in the glimpse, before the copies are in, does not hold the cut there', () => {
+    const view = watched();
+    const m = mount();
+    view.near(true);
+    tick(1000);
+    m.row.querySelector('p')!.setAttribute('data-kb-loading', '');
+    view.seen(1);
+    expect(m.phase()).toBe('glimpse');
+    m.rerenderWith({ covered: true });
+    tick(8000);
+    expect(m.phase()).toBe('heap');
+    expect(copies(m)).toHaveLength(12);
   });
 
   test('where there is a cut to come it is made once, in the glimpse, and the slicing waits for every piece', () => {
