@@ -1,0 +1,5 @@
+/* A still copy of a post's row (still.ts). Nothing in it moves: an element's running values are written on it, and an animated pseudo-element is paused where it stood (still.ts says by how much). */
+[data-dw-still] *, [data-dw-still] *::before, [data-dw-still] *::after { transition: none !important; }
+[data-dw-still] *, [data-dw-still] *:not([data-dw-still-before])::before, [data-dw-still] *:not([data-dw-still-after])::after { animation: none !important; }
+[data-dw-still] [data-dw-still-before]::before { animation-play-state: paused !important; animation-delay: var(--dw-still-before) !important; }
+[data-dw-still] [data-dw-still-after]::after { animation-play-state: paused !important; animation-delay: var(--dw-still-after) !important; }
