@@ -133,8 +133,16 @@ test('Tab from the open menu closes it and goes on from the avatar', async ({ pa
 test('a modified click on My characters opens a tab and leaves this page', async ({ page, context }) => {
   await open(page, 1440, 900);
   await account(page).click();
+  /* The press is read first, so a failure says whether it missed the link or the browser opened nothing for it. */
+  await page.evaluate(() => {
+    document.addEventListener('click', (e) => { setTimeout(() => {
+      const link = (e.target as Element).closest('a');
+      document.documentElement.dataset.pressed = `${link?.getAttribute('href') ?? 'no link'}, ${e.ctrlKey || e.metaKey ? 'modified' : 'plain'}, ${e.defaultPrevented ? 'prevented' : 'left to the browser'}`;
+    }); }, true);
+  });
   const opened = context.waitForEvent('page');
   await page.getByRole('menuitem', { name: 'My characters' }).click({ modifiers: ['ControlOrMeta'] });
+  await expect(page.locator('html')).toHaveAttribute('data-pressed', '/characters, modified, left to the browser');
   expect(new URL((await opened).url()).pathname).toBe('/characters');
   expect(new URL(page.url()).pathname).toBe('/b/general');
 });

@@ -329,15 +329,17 @@ describe('the account menu, its keys', () => {
 });
 
 describe('the account menu taller than its room', () => {
-  /* jsdom lays nothing out, so the boxes are given: a view from 100 to 200, and items 80 tall that move as it scrolls. What a browser draws is e2e/account-menu.spec.ts's. */
+  /* jsdom lays nothing out, so the boxes are given, in the window's px, for a HUD drawn at twice its size: a view from 100 to 300, and items 160 tall that move 2px for each 1 it scrolls.
+   * What a browser draws is e2e/account-menu.spec.ts's. */
   test('a key scrolls the popover by what the item is out of view, down and back up', async () => {
     frame();
     await openMenu();
+    Object.defineProperty(hud(), 'currentCSSZoom', { value: 2 });
     const box = document.querySelector<HTMLElement>('.kb-account-pop')!;
     Object.defineProperty(box, 'clientHeight', { value: 100 });
-    box.getBoundingClientRect = () => new DOMRect(0, 100, 200, 100);
+    box.getBoundingClientRect = () => new DOMRect(0, 100, 400, 200);
     ['My characters', 'Settings', 'Sign out'].forEach((name, i) => {
-      item(name).getBoundingClientRect = () => new DOMRect(0, 100 + i * 80 - box.scrollTop, 200, 80);
+      item(name).getBoundingClientRect = () => new DOMRect(0, 100 + i * 160 - 2 * box.scrollTop, 400, 160);
     });
     await userEvent.keyboard('{End}');
     expect(box.scrollTop).toBe(140);
