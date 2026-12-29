@@ -3,7 +3,8 @@
  * sections 3 and 5). A sign-out deletes the account's unsent work from this device (player.tsx), so where there is any it asks first, and says
  * what goes; where there is none, one press signs out. The check reads this device alone, on the press alone.
  */
-import { useCallback, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useIsPresent } from 'motion/react';
 import { hasLeft } from '../cards/left-form.ts';
 import { hasDrafts } from '../composer/draft.ts';
 import { useKayfa } from '../context.tsx';
@@ -20,7 +21,8 @@ import './account.css';
 
 /**
  * What the page's one sign-out has come to, kept by the api and not by a control: the menu goes with the board while its sign-out is out,
- * and Settings then shows it is out, sends no second one, and tells its failure.
+ * and Settings then shows it is out, sends no second one, and tells its failure. A failure that comes where neither is drawn (My characters,
+ * say) waits for the next that is. It is told once: the control that told it takes it down as it leaves.
  */
 interface State {
   readonly out: boolean;
@@ -53,7 +55,7 @@ export interface SignOut {
   readonly press: () => void;
   /** A sign-out is out: the auth client may retry for half a minute before it answers. */
   readonly busy: boolean;
-  /** Why the last sign-out failed, for the caller to show; null while the question is open, which shows it itself. */
+  /** Why the last sign-out failed, for the caller to show wherever it is drawn; null while the question is open, which shows it itself. */
   readonly refusal: string | null;
   /** The question, rendered by the caller whether or not it is open, and apart from any popup the press closes. */
   readonly question: ReactNode;
@@ -75,9 +77,12 @@ export function useSignOut({ returnFocusTo }: { readonly returnFocusTo?: () => H
   /* What the open question is about, and whose: it is nobody else's to answer. */
   const [asked, setAsked] = useState<{ readonly account: string; readonly unsent: boolean; readonly unanswered: boolean } | null>(null);
   const open = asked !== null && asked.account === account ? asked : null;
-  const refused = failed !== null && failed.account === account ? SIGN_OUT_FAILED : null;
+  /* A page that is leaving is still drawn beside the one that came (glass/Held.tsx): it tells nothing, so what comes then is the new page's. */
+  const present = useIsPresent();
+  const refused = present && failed !== null && failed.account === account ? SIGN_OUT_FAILED : null;
   const clear = useCallback(() => put(store, { failed: null }), [store]);
   const end = useCallback(() => { setAsked(null); clear(); }, [clear]);
+  useEffect(() => (refused === null ? undefined : clear), [refused, clear]);
 
   const signOut = async () => {
     /* Read from the store and not from the render, so that two presses before the page draws again send one. */

@@ -221,3 +221,37 @@ test('a failure with the avatar gone is still told, inside the window', async ({
   await expect(told).toHaveCount(0);
   await expect(page).toHaveURL((url) => url.pathname === '/b/general');
 });
+
+/* The menu goes with the board: what its sign-out came to is told by the page the player has gone on to, or the next that can. */
+const FAILED = 'Signing out could not be done right now; try again.';
+async function signOutThen(page: Page, to: string, path: string) {
+  await open(page, 1440, 900);
+  await page.evaluate(() => {
+    const w = globalThis as unknown as { __kbFake: Fake; kbFail: () => void };
+    w.__kbFake.signOut = () => new Promise((_, no) => { w.kbFail = () => no(new Error('down')); });
+  });
+  await account(page).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await page.getByRole('menuitem', { name: to }).click();
+  await expect(page).toHaveURL((url) => url.pathname === path);
+  await expect(hud(page)).toHaveCount(0);
+  return () => page.evaluate(() => (globalThis as unknown as { kbFail: () => void }).kbFail());
+}
+
+test('a sign-out that fails once the player is in Settings is told there, and not again on the board', async ({ page }) => {
+  const fail = await signOutThen(page, 'Settings', '/settings');
+  await fail();
+  await expect(page.getByRole('alert').filter({ hasText: FAILED })).toBeVisible();
+  await page.goBack();
+  await expect(account(page)).toBeVisible();
+  await expect(page.getByText(FAILED)).toHaveCount(0);
+});
+
+test('one that fails on My characters waits, and is told above the avatar on the board', async ({ page }) => {
+  const fail = await signOutThen(page, 'My characters', '/characters');
+  await fail();
+  await page.goBack();
+  await expect(page.locator('.kb-account-refusal')).toHaveText(FAILED);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.kb-account-refusal')).toHaveCount(0);
+});

@@ -3,6 +3,7 @@
  * is out does, read at Settings, Account, which is one of its two callers.
  */
 import { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -212,6 +213,56 @@ describe('one sign-out, whichever control pressed it', () => {
   });
 });
 
+describe('a failure is told once', () => {
+  /** A page that comes and goes as the app's do: held while it leaves (glass/Held.tsx), so the one that is going is still drawn beside the next. */
+  function Pages() {
+    const [at, setAt] = useState<'board' | 'none' | 'glass'>('board');
+    return (
+      <>
+        <AnimatePresence>{at !== 'none' && <motion.section key={at} aria-label={at} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}><Probe /></motion.section>}</AnimatePresence>
+        {(['board', 'none', 'glass'] as const).map((to) => <button key={to} type="button" onClick={() => setAt(to)}>to {to}</button>)}
+      </>
+    );
+  }
+  const go = (to: string) => userEvent.click(screen.getByRole('button', { name: `to ${to}` }));
+  const gone = (name: string) => waitFor(() => expect(screen.queryByRole('region', { name })).toBeNull());
+  async function pages() {
+    const w = world();
+    account = w.me;
+    const { answers } = deferSignOut(w);
+    renderIn(w.fake, <Pages />, { path: '/' });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    await userEvent.click(leaveNow());
+    return answers;
+  }
+
+  test('one that comes where nothing can tell it waits for the next control, and is not told again after', async () => {
+    const answers = await pages();
+    await go('none');
+    await gone('board');
+    await answer(answers[0]!.fail);
+    expect(screen.queryByText(FAILED)).toBeNull();
+    await go('glass');
+    expect(screen.getByText(FAILED)).toBeInTheDocument();
+    await go('none');
+    await gone('glass');
+    await go('board');
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  test('one that comes as a page is leaving is told by the page that came, and stands there', async () => {
+    const answers = await pages();
+    await go('glass');
+    expect(screen.getByRole('region', { name: 'board' }), 'still leaving').toBeInTheDocument();
+    await answer(answers[0]!.fail);
+    const glass = within(screen.getByRole('region', { name: 'glass' }));
+    expect(glass.getByText(FAILED)).toBeInTheDocument();
+    expect(screen.getAllByText(FAILED)).toHaveLength(1);
+    await gone('board');
+    expect(glass.getByText(FAILED)).toBeInTheDocument();
+  });
+});
+
 describe('the question', () => {
   test('is described by its sentences, and gives focus back to the button that asked', async () => {
     const w = world();
@@ -337,15 +388,15 @@ describe('at Settings, moving between sections', () => {
     expect(screen.queryByText(FAILED)).toBeNull();
   });
 
-  test('one still out keeps its guard, and a failure that comes while away is told on Account and nowhere else', async () => {
+  test('one still out keeps its guard, and a failure that comes while away is told on the section the player is on, once', async () => {
     const w = world();
     const { signOut, answers } = deferSignOut(w);
     await press(w);
     await move('Accessibility');
     await answer(answers[0]!.fail);
-    expect(screen.queryByText(FAILED)).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent(FAILED);
     await move('Account');
-    expect(screen.getByText(FAILED)).toBeInTheDocument();
+    expect(screen.queryByText(FAILED)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     await move('Accessibility');
     await move('Account');
@@ -353,6 +404,20 @@ describe('at Settings, moving between sections', () => {
     expect(button).toHaveAttribute('aria-busy', 'true');
     await userEvent.click(button);
     expect(signOut).toHaveBeenCalledTimes(2);
+  });
+
+  test.each(['Accessibility', 'Sound', 'The board', 'Notifications'])('%s tells it too, and still says a setting was saved', async (name) => {
+    const w = world();
+    const { answers } = deferSignOut(w);
+    await press(w);
+    await move(name);
+    const setting = screen.getAllByRole(name === 'Notifications' ? 'switch' : 'radio').find((el) => !(el as HTMLInputElement).checked && el.getAttribute('aria-checked') !== 'true')!;
+    /* The control's own input is under its label's drawing, and takes no pointer. */
+    fireEvent.click(setting);
+    await screen.findByText('Saved to your account.');
+    await answer(answers[0]!.fail);
+    expect(screen.getByRole('alert')).toHaveTextContent(FAILED);
+    expect(screen.getByText('Saved to your account.')).toBeInTheDocument();
   });
 
   test('a setting\'s refusal does not hide the sign-out\'s failure, and one that comes after it is told', async () => {

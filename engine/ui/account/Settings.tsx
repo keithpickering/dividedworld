@@ -26,7 +26,7 @@
  * and the rail stay where they are, and only the section enters, as a screen body (glass/ScreenBody.tsx) moving down or up the rail by the
  * section's place in it. Signed out there is no rail and no section to swap, so nothing is wrapped.
  */
-import { useEffect, useId, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Preferences } from '../data/api.ts';
 import { ALERT_KINDS, type AlertKind } from '../../rules/alerts.ts';
@@ -193,9 +193,14 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
   /* The preferences, saved as the welcome page's rows save them too (preferences.ts); boot's are the page's start, so none is read for them. */
   const { prefs, refusal, saved, change, changeTips } = usePreferenceSaves(account, boot ? boot.preferences : undefined);
   const signOut = useSignOut();
-  /* The Account section takes its sign-out's question and failure with it as it is left: neither comes back without a press. */
+  /* A section takes the sign-out's question and failure with it as it is left: neither comes back without a press. */
   const { end: endSignOut, clear: clearSignOut, asking } = signOut;
-  useEffect(() => (section === 'account' ? endSignOut : undefined), [section, endSignOut]);
+  const drawn = useRef(section);
+  useLayoutEffect(() => {
+    if (drawn.current === section) return;
+    drawn.current = section;
+    endSignOut();
+  }, [section, endSignOut]);
   /* A setting's refusal that arrives after the sign-out failed is the newer news (a save can be answered after the player has moved here). */
   useEffect(() => { if (refusal !== null && !asking) clearSignOut(); }, [refusal]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -203,16 +208,16 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
   if (!session.signedIn || !account) {
     return <Frame section={null}><CalmRegion as="p" className="kb-acct-lead"><GlassLink to="/sign-in">Sign in</GlassLink> to change your settings.</CalmRegion></Frame>;
   }
+  /* A sign-out's failure is told in the same place, on every section: the HUD's menu, where it was pressed, may have led to any of them. */
+  const failed = signOut.refusal ?? refusal;
   if (prefs === null) {
-    return <Frame section={section}><Pane className="kb-settings-section" aria-busy="true">{refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}</Pane></Frame>;
+    return <Frame section={section}><Pane className="kb-settings-section" aria-busy="true">{failed && <RefusalLine className="kb-acct-refusal">{failed}</RefusalLine>}</Pane></Frame>;
   }
 
-  /* A sign-out's failure is told in the same place, on the section its button is on. */
-  const failed = (section === 'account' ? signOut.refusal : null) ?? refusal;
   const said = (
     <>
       {failed && <RefusalLine className="kb-acct-refusal">{failed}</RefusalLine>}
-      <p role="status" className="kb-acct-note" data-kb-enter="none">{saved && !failed ? 'Saved to your account.' : ''}</p>
+      <p role="status" className="kb-acct-note" data-kb-enter="none">{saved && refusal === null ? 'Saved to your account.' : ''}</p>
     </>
   );
 
