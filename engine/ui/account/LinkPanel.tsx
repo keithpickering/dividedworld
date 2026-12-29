@@ -5,13 +5,18 @@
  *
  * The panel does not leave the screen: it asks the screen to set the link aside (`onAside`, which shows the form, or lets the
  * screen's own move on to `next` run) or to show the form with the server's refusal (`onRefused`).
+ *
+ * The press holds the arrival (player.tsx, holdArrival), so the page stays signed out around the "You are signed in as …" notice while
+ * the board is read behind it; Continue releases it, and stays busy on the notice until the board is shown.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useKayfa } from '../context.tsx';
 import { LOST_ANSWER } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { usePlayerIfAny } from '../player.tsx';
 import { useLocation } from '../router.tsx';
+import { useLanding } from './landing.ts';
 import { useLinkHand } from './LinkHand.tsx';
 import { setWhy, useSession } from './session.ts';
 
@@ -43,6 +48,25 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
   /* A sign-out that did not work: said in the alert, with the address the browser is still signed in as. */
   const [stillIn, setStillIn] = useState(false);
   const { path } = useLocation();
+  const player = usePlayerIfAny();
+  const landing = useLanding();
+  const landed = useRef<() => void>(() => {});
+  const release = useRef<(() => void) | null>(null);
+  const free = () => { release.current?.(); release.current = null; };
+  /* Leaving the panel lets the arrival go on. */
+  useEffect(() => free, []); // eslint-disable-line react-hooks/exhaustive-deps -- once: `free` reads a ref
+  /* Continue was pressed with the page still signed out: the notice stands until the board is shown, or the arrival is dropped. */
+  const [continuing, setContinuing] = useState(false);
+  useEffect(() => { if (continuing && !landing.busy) onAside(); }, [continuing, landing.busy]); // eslint-disable-line react-hooks/exhaustive-deps -- only the end of the wait sets the link aside
+  const proceed = () => {
+    if (continuing) return;
+    /* Read before the release: a session taken already (a switch from a signed-in account) moves on as it always did. */
+    const taken = session !== null && session.account !== null;
+    free();
+    if (taken) { onAside(); return; }
+    landed.current();
+    setContinuing(true);
+  };
   const lead = useRef<HTMLParagraphElement>(null);
 
   /* The address a session is signed in as is read from the backend, for the one who holds it. */
@@ -63,15 +87,19 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
     setLost(false);
     /* Marked before the answer: it changes the session, and the screen may start afresh before this function resumes. */
     markPressed(true);
+    free();
+    release.current = player?.holdArrival() ?? null;
+    landed.current = landing.press();
     try {
       const r = await api.verifyLink(tokenHash);
-      if (!r.ok) { markPressed(false); onRefused(r.error); return; }
-      if (r.value.barred) { markPressed(false); onBarred(r.value.barred); return; }
-      if (!r.value.account) { markPressed(false); setWhy(r.value.why ?? null); onAside(); return; }
+      if (!r.ok) { free(); markPressed(false); onRefused(r.error); return; }
+      if (r.value.barred) { free(); markPressed(false); onBarred(r.value.barred); return; }
+      if (!r.value.account) { free(); markPressed(false); setWhy(r.value.why ?? null); onAside(); return; }
       setAddress(null);
       setUnread(false);
       setPhase('done');
     } catch {
+      free();
       markPressed(false);
       setLost(true);
     } finally {
@@ -91,6 +119,8 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       setStillIn(true);
       return;
     }
+    player?.dropArrival();
+    free();
     onAside();
   };
 
@@ -108,7 +138,7 @@ export function LinkPanel({ tokenHash, signedIn = false, registering, onAside, o
       {stillIn && <p role="alert" className="kb-acct-refusal">{address !== null ? `Signing out did not work. You are still signed in as ${address}.` : 'Signing out did not work. You are still signed in.'}</p>}
       {phase === 'done' ? (
         <ButtonRow>
-          <GlassButton kind="primary" onClick={onAside}>Continue</GlassButton>
+          <GlassButton kind="primary" busy={continuing} onClick={proceed}>Continue</GlassButton>
           <GlassButton onClick={() => void signOut()}>Not you? Sign out</GlassButton>
         </ButtonRow>
       ) : wasSignedIn ? (

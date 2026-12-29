@@ -13,6 +13,7 @@ import { CalmRegion } from '../glass/Calm.tsx';
 import { useKayfa } from '../context.tsx';
 import { ReachAPerson } from '../contact/Contact.tsx';
 import { SIGN_OUT_FAILED } from '../data/api.ts';
+import { barHolds } from '../data/arrive.ts';
 import { PageHead } from '../glass/PageHead.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './account.css';
@@ -24,9 +25,8 @@ const dateOf = (iso: string) => {
   return `${day} at ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`;
 };
 
-/** Whether a bar still holds: a ban always, a suspension until its date on the caller's clock (`api.now()`). The server ends a suspension by itself, so a stale bar is never trusted. */
-export const barHolds = <B extends { readonly until: string | null }>(bar: B | null, now: number): bar is B =>
-  bar !== null && (bar.until === null || Date.parse(bar.until) > now);
+/* Re-exported for the screens that ask; the predicate is pure and lives with the arrival (data/arrive.ts). */
+export { barHolds };
 
 export function Barred({ until, signedIn = true, onLeave }: { readonly until: string | null | undefined; readonly signedIn?: boolean; readonly onLeave?: () => void }) {
   const { api } = useKayfa();

@@ -806,8 +806,9 @@ describe('after the first load', () => {
     act(() => { fake.signInAs(demo.me); });
     await waitFor(() => expect(screen.getByRole('region', { name: 'Game HUD' })).toHaveTextContent('Pipewrench'));
     await waitFor(() => expect(booted).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(wallet).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(estimate).toHaveBeenCalledTimes(2));
+    /* A sign-in's wallet comes with its boot (the one-move-in plan, Task 2), so it is not read beside it. */
+    expect(wallet).not.toHaveBeenCalled();
   });
 
   test('Try again after a failed boot reads boot again and draws the page', async () => {
