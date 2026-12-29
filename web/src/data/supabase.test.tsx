@@ -5699,3 +5699,59 @@ describe('an answer to a copy that is not the act function\'s own, or is a refus
     expect(await pressed(never, never, refused)).toEqual({ answer: { ok: false, error: 'sign in to act' }, sent: 3 });
   });
 });
+
+describe('a sign-in that arrives behind the screen', () => {
+  it('opening an account tells the session it opened, which Auth says nothing of', async () => {
+    let opened = false;
+    const h = harness((r) => {
+      if (r.url.pathname.startsWith('/functions/v1/')) {
+        const action = (r.body as { action?: string }).action;
+        if (action === 'openAccount') { opened = true; return json({ account: A, opened: true }); }
+        return json({ session: SESSION, account: false });
+      }
+      if (r.url.pathname === '/auth/v1/user') return json(SESSION.user);
+      if (r.url.pathname === '/rest/v1/rpc/whoami') return json(opened ? A : null);
+      if (r.url.pathname === '/rest/v1/rpc/conduct_accepted') return json(true);
+      return json(null);
+    });
+    await h.api.verifyCode('a@b.c', '123456');
+    const heard = vi.fn();
+    h.api.onSession(heard);
+    await new Promise((r) => setTimeout(r, 30));
+    heard.mockClear();
+    expect(await h.api.openAccount('code')).toEqual({ ok: true, value: { opened: true } });
+    expect(heard).toHaveBeenCalledWith({ signedIn: true, account: A, bar: null, conductAccepted: true });
+  });
+
+  /* The provider reads boot from inside its listener, so the listener must not run while Auth holds its lock: the reads wait for that lock. */
+  it('the reads a session listener starts are made, and the sign-in resolves, with Auth holding its lock while it tells', async () => {
+    let lock: Promise<unknown> = Promise.resolve();
+    const locked = <T,>(run: () => Promise<T>): Promise<T> => { const next = lock.then(run); lock = next.catch(() => {}); return next; };
+    let session: unknown = null;
+    const callbacks: ((event: string, s: unknown) => unknown)[] = [];
+    const rpcs: string[] = [];
+    const client = {
+      auth: {
+        setSession: () => locked(async () => {
+          session = { access_token: 'token', user: { id: 'u-1' } };
+          for (const cb of callbacks) await cb('SIGNED_IN', session);
+          return { data: { session }, error: null };
+        }),
+        getSession: () => locked(async () => ({ data: { session }, error: null })),
+        onAuthStateChange: (cb: (event: string, s: unknown) => unknown) => { callbacks.push(cb); return { data: { subscription: { unsubscribe() {} } } }; },
+      },
+      rpc: async (name: string) => {
+        await client.auth.getSession();
+        rpcs.push(name);
+        return { data: name === 'whoami' ? A : name === 'conduct_accepted' ? true : name === 'boot' ? { account: A } : null, error: null, status: 200 };
+      },
+    };
+    const fetchFake = (async () => json({ session: SESSION, account: true })) as unknown as typeof fetch;
+    const api = createSupabaseApi({ url: URL_, publishableKey: PUBLISHABLE, settingsFallback: FALLBACK, client: client as never, fetch: fetchFake });
+    const booted = vi.fn();
+    api.onSession((s) => { if (s.account) void api.boot().then(booted, booted); });
+    expect(await api.verifyCode('a@b.c', '123456')).toEqual({ ok: true, value: { account: true } });
+    await vi.waitFor(() => expect(booted).toHaveBeenCalledTimes(1));
+    expect(rpcs).toContain('boot');
+  }, 5_000);
+});

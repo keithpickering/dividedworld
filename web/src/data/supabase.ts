@@ -1814,7 +1814,12 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     },
     verifyCode: async (email, code) => signedIn(await edge('account', { action: 'verifyCode', email, code }, NOT_DONE)),
     verifyLink: async (tokenHash) => signedIn(await edge('account', { action: 'verifyLink', tokenHash }, NOT_DONE)),
-    openAccount: (invite) => act({ action: 'openAccount', invite }, (r) => ({ opened: r['opened'] === true })),
+    async openAccount(invite) {
+      const a = await act({ action: 'openAccount', invite }, (r) => ({ opened: r['opened'] === true }));
+      /* Auth's user is unchanged, so onAuthStateChange says nothing: the session is read again, after any reload already out, as acceptConduct does. */
+      if (a.ok && a.value.opened) { await reloading; await reloadSession(); }
+      return a;
+    },
     async signOut() {
       lastEstimate = null;
       /* This device's session alone ('local'): the library's default ends every one the player has. It answers with an error and does not throw. */
