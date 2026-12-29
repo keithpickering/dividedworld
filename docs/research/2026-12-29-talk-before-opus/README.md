@@ -5,8 +5,10 @@ Record, written 2026-12-29.
 Task 2 of `docs/plans/2026-12-29-talk-before-opus-plan.md`, tracked as #2832. It follows `docs/research/2026-12-28-meeting-trial/README.md`, whose
 owner asked for this mix: the staff talk on Haiku, then Opus decides.
 
-**The talk meets the number in the rule with nothing to spare: 2 wins, 2 ties and 4 losses against Opus alone.** The rule asks for 4 wins or ties in 8.
-Its other half, that the owner still enjoys reading the talks, is the owner's to say, and is open below.
+**The talk does not go on: Opus decides alone, as it does today.** The owner found the talks fun to read and nothing more, and would rather spend Haiku in
+threads that players can join.
+
+In the blind picks the talk had 2 wins, 2 ties and 4 losses against Opus alone, which meets the number in the plan's rule (4 wins or ties in 8) with nothing to spare.
 
 ## What was run
 
@@ -104,7 +106,7 @@ own.
 > you would tell it. Own only a difference you can point to in both lists; where there is none, mention none. Never say that something the staff agreed on was done
 > unless a move that stands does it, and tell a move marked as waiting for the admins as asked for, not done.
 
-It needs each such move marked in the list. The present sentence is held by a laid test, so a change belongs to the next plan. None of this has been tried.
+It needs each such move marked in the list. The present sentence is held by a laid test, so changing it would take a plan. None of this has been tried.
 
 ## Posts cut at the 600-character bound
 
@@ -143,10 +145,13 @@ One of the 89 talk posts ran past the game's 1,000, by 7 tokens (QC-1000 in `req
 - Time was measured with four meetings running at once.
 - The hand reading is one session's, and `belt-and-merge` 1, `silent-board` 2 and `new-boss` 2 could be put in another column.
 
-## What the owner made of the talks
+## What the owner made of the talks, and what they decided
 
-Open. The owner has not said yet.
+2026-12-29, after the picks and the numbers above:
 
-## What the owner decided
+> Talks are fun but the data shows they do nothing other than be fun to read, and that haiku spend is better spent in actual threads real players can partake in using existing chatter mechanics. We can fix the cutoff posts, yes
 
-Open. If the talk passes, a design with the owner settles how it is shown to players. If it does not, Opus goes on alone and the talk's code is deleted.
+- **Opus decides alone, as it does today.** `DUTY_SPECS.meeting.tier` does not change, and no talk is planned for players.
+- **The talk's code is to be deleted**, in a change of its own. #2832 stays open for it.
+- **The posts cut in the middle of a word are to be fixed** (#2852), also on their own.
+- The wording proposed above, and the closing call's missing word on waiting moves, matter only to a talk. They are kept here in case one is ever tried again.
