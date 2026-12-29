@@ -13,6 +13,7 @@ import { BbCode } from '../bbcode/render.tsx';
 import { RouterProvider } from '../router.tsx';
 import { SelectionQuote } from './SelectionQuote.tsx';
 import { createCovers, registerCovers } from '../cards/obscure.ts';
+import { shownWords } from '../cards/shown.ts';
 import type { Act } from '../data/api.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { codewordHash } from '../../rules/emoji.ts';
@@ -591,5 +592,84 @@ describe('a secret emoji in a quote', () => {
     const read = readRange(range(body, 0, body, body.childNodes.length));
     expect(read?.text.split(':example:').length).toBe(2);
     expect(read?.text.replace(/\s+/gu, ' ')).toBe('hi :example: there');
+  });
+});
+
+/* A quote of words from inside an open spoiler keeps the spoiler around them (#2815). */
+describe('a selection inside an open spoiler is quoted in it', () => {
+  const POST = '2a8fad5b-d9cb-469f-a165-70867728950e';
+  /** The post drawn with every spoiler open, and the quote of what stands from the first `from` to the end of the first `to` after it. */
+  const quoted = (body: string, from: string, to: string, judge?: string) => {
+    document.body.innerHTML = '';
+    const view = render(<RouterProvider><article className="kb-act" data-kb-seq="1"><BbCode text={body} /></article></RouterProvider>);
+    const box = view.container.querySelector<HTMLElement>('.kb-bb')!;
+    for (const d of box.querySelectorAll('details')) d.open = true;
+    act(() => { for (const b of box.querySelectorAll<HTMLButtonElement>('button.kb-bb-ispoiler')) b.click(); });
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    const r = document.createRange();
+    let started = false;
+    for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
+      const a = started ? 0 : n.data.indexOf(from);
+      if (a < 0) continue;
+      if (!started) { r.setStart(n, a); started = true; }
+      const b = n.data.indexOf(to, a);
+      if (b >= 0) { r.setEnd(n, b + to.length); break; }
+    }
+    if (judge !== undefined) {
+      /* A cover on the words `judge`: jsdom measures nothing, so each range is measured as a box at its own words. */
+      Range.prototype.getClientRects = function () { return [{ left: this.toString() === judge ? 10 : 500, top: 10, width: 20, height: 10 }] as unknown as DOMRectList; };
+    }
+    const words = judge === undefined ? readRange(r)?.text ?? '' : shownWords(box, r, (x) => x < 100);
+    if (judge !== undefined) Reflect.deleteProperty(Range.prototype, 'getClientRects');
+    const made = quoteText('', POST, words, true).slice(`[quote=${POST}]`.length, -'[/quote]\n'.length);
+    const held = quoteHeld(parse(`[quote=${POST}]${made}[/quote]`)).get(POST) ?? [];
+    expect(held.every((pieces) => holds(quoteSource(parse(body)), pieces)), `forged: ${made}`).toBe(true);
+    view.unmount();
+    return made;
+  };
+  const PLOT = 'Look: [spoiler=Big plot]The butler did it.[/spoiler] yes';
+
+  test('a block spoiler: its title where the selection starts it, `…` where it starts partway in', () => {
+    expect(quoted(PLOT, 'The', 'butler')).toBe('[spoiler=Big plot]The butler[/spoiler]');
+    expect(quoted(PLOT, 'butler', 'did')).toBe('[spoiler=…]butler did[/spoiler]');
+    expect(quoted(PLOT, 'did', 'yes')).toBe('[spoiler=…]did it.[/spoiler]\nyes');
+    expect(quoted(PLOT, 'plot', 'The')).toBe('[spoiler=Big plot]The[/spoiler]');
+    expect(quoted('[spoiler=""Rosebud""]a sled[/spoiler]', 'a', 'sled')).toBe('[spoiler=""Rosebud""]a sled[/spoiler]');
+  });
+
+  test('from outside into one: only the part that was hidden is', () => {
+    expect(quoted(PLOT, 'Look', 'yes')).toBe('Look:\n[spoiler=Big plot]The butler did it.[/spoiler]\nyes');
+    expect(quoted(PLOT, 'Look', 'The')).toBe('Look:\n[spoiler=Big plot]The[/spoiler]');
+    expect(quoted(PLOT, 'Look', 'Big')).toBe('Look:\nBig');
+    expect(quoted(PLOT, 'plot', 'plot')).toBe('plot');
+    expect(quoted(PLOT, 'yes', 'yes')).toBe('yes');
+  });
+
+  test('an inline spoiler, a spoiler in a spoiler, and words that read as a tag', () => {
+    expect(quoted('It was [ispoiler]the old butler[/ispoiler] again', 'old', 'again')).toBe('[ispoiler]old butler[/ispoiler] again');
+    const nest = '[spoiler=Out]a b [spoiler=In]c d[/spoiler] e[/spoiler]';
+    expect(quoted(nest, 'c', 'c')).toBe('[spoiler=…][spoiler=In]c[/spoiler][/spoiler]');
+    expect(quoted(nest, 'd', 'e')).toBe('[spoiler=…]d\ne[/spoiler]');
+    expect(quoted('[spoiler]x [noparse][b][/noparse] y[/spoiler]', 'x', 'y')).toBe('[spoiler][noparse]x [b] y[/noparse][/spoiler]');
+  });
+
+  test('a cut mark in a post\'s words opens no spoiler', () => {
+    expect(quoted('a \ufdd0Ib c', 'a', 'c')).not.toContain('spoiler');
+    expect(quoted('one\ufdd0two c', 'one', 'c'), 'dropped, as the source drops it').toBe('onetwo c');
+    const titled = '[spoiler=T\ufdd0Iu]x y[/spoiler]';
+    expect(quoted(titled, 'x', 'y')).toBe('[spoiler=TIu]x y[/spoiler]');
+    expect(quoted(titled, 'Iu', 'y')).toBe('[spoiler=TIu]x y[/spoiler]');
+  });
+
+  test('a cover over the first words takes the title the quote would have started with', () => {
+    expect(quoted(PLOT, 'The', 'did', 'The')).toBe('[spoiler=…]butler did[/spoiler]');
+    expect(quoted(PLOT, 'The', 'did', 'none')).toBe('[spoiler=Big plot]The butler did[/spoiler]');
+  });
+
+  test('a title with a word under a cover is not quoted, and the words after it are', () => {
+    for (const word of ['Big', 'plot']) expect(quoted(PLOT, 'The', 'did', word)).toBe('[spoiler=…]The butler did[/spoiler]');
+    const nest = '[spoiler=Out][spoiler=In]x y[/spoiler][/spoiler]';
+    expect(quoted(nest, 'x', 'y', 'In')).toBe('[spoiler=…]x y[/spoiler]');
+    expect(quoted(nest, 'x', 'y', 'Out'), 'the outer title is never taken on').toBe('[spoiler=…][spoiler=In]x y[/spoiler][/spoiler]');
   });
 });

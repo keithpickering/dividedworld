@@ -594,3 +594,50 @@ test('a copy shown after many covered copies of a short passage is still found',
   const body = `${'Xx xx xxxx. '.repeat(1500)}${'So it goes. '.repeat(100)}`;
   assert.equal(place('[quote #1]so it goes[/quote]', [post(1, own, body)]).body, quote(1, 'So it goes'));
 });
+
+/* ---------------------------------------------------------------------------------------- spoilers (#2815) ---- */
+
+const PLOT = 'Look: [spoiler=Plot]The butler did it.[/spoiler] ok';
+
+test('words from inside a spoiler are quoted in the spoiler', () => {
+  for (const [own, passage, want] of [
+    [PLOT, 'The butler did it.', '[spoiler=Plot]The butler did it.[/spoiler]'],
+    [PLOT, 'butler did', '[spoiler=…]butler did[/spoiler]'],
+    [PLOT, '[spoiler=Plot]The butler[/spoiler]', '[spoiler=Plot]The butler[/spoiler]'],
+    [PLOT, '[spoiler=…]butler did it.[/spoiler] ok', '[spoiler=…]butler did it.[/spoiler] ok'],
+    [PLOT, 'Look:', 'Look:'],
+    ['[spoiler=""Rosebud""]a sled[/spoiler]', 'a sled', '[spoiler=""Rosebud""]a sled[/spoiler]'],
+    ['hello [ispoiler]wait..[/ispoiler].', 'hello wait', 'hello [ispoiler]wait[/ispoiler]'],
+    ['hello Wow!!!!![ispoiler]!!!!! no[/ispoiler]', 'hello', 'hello'],
+    ['It was [ispoiler]the butler[/ispoiler] again', 'was the butler', 'was [ispoiler]the butler[/ispoiler]'],
+    ['[spoiler]ask @[Ann](a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d) now[/spoiler]', 'ask @Ann', '[spoiler]ask @[Ann](a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d)[/spoiler]'],
+  ] as const) {
+    const r = place(`[quote #1]${passage}[/quote] wow`, [post(1, own)]);
+    assert.equal(r.body, `${quote(1, want)}\nwow`, passage);
+    assert.deepEqual(r.trims, [], passage);
+    assert.ok(quoteHeld(parse(r.body)).get(act(1))!.every((pieces) => holds(quoteSource(parse(own)), pieces)), passage);
+  }
+});
+
+test('a quote cut at 280 characters closes the spoiler it is cut in, and counts the words alone', () => {
+  const words = Array.from({ length: 80 }, (_, i) => `word${i}`).join(' ');
+  for (const [open, close] of [['[spoiler=Plot]', '[/spoiler]'], ['[ispoiler]', '[/ispoiler]']] as const) {
+    const r = place(`[quote #1]${words}[/quote] wow`, [post(1, `${open}${words}${close}`)]);
+    const [made] = written(r.body);
+    assert.ok(made!.startsWith(`${open}word0 `) && made!.endsWith(`…${close}`), made);
+    const inner = made!.slice(open.length, -close.length - 1);
+    assert.ok(words.startsWith(`${inner} `) && inner.length <= 280 && inner.length > 270, inner);
+    assert.deepEqual(predicates(r), ['quoteLength(280)']);
+  }
+});
+
+test('a title a card covers is not written, and the words after it still are', () => {
+  const r = place('[quote #1]The butler[/quote]', [post(1, PLOT, 'Look: [spoiler=████]The butler did it.[/spoiler] ok')]);
+  assert.equal(r.body, quote(1, '[spoiler=…]The butler[/spoiler]'));
+});
+
+test('a post whose spoilers cannot be laid on its words is not quoted', () => {
+  const r = place('[quote #1]rest of it[/quote] wow', [post(1, 'e[ispoiler]\u0301x[/ispoiler] rest of it')]);
+  assert.equal(r.body, 'wow');
+  assert.deepEqual(predicates(r), ['quoteFound']);
+});

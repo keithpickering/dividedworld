@@ -538,6 +538,11 @@ export interface Settings {
   readonly poundWaits?: PoundWaits;
   /** The numbers the Aura multiplier is set by (`docs/plans/2026-12-27-aura-multiplier-design.md`). Left out, none is set. */
   readonly auraMultiplier?: AuraMultiplier;
+  /**
+   * How many of the Data API's pooled connections a scheduled job keeps ready, with their plans made, so the first page after a quiet spell is quick
+   * (`docs/plans/2026-12-28-first-arrival-design.md`). 0, or left out, is off; a whole number from 0 to 10. Nothing reads it yet: the job that does comes in a later PR of that plan.
+   */
+  readonly warmConnections?: number;
 }
 
 /**
