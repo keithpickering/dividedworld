@@ -265,9 +265,9 @@ export async function readDigest(db: Db, since: string, until: string): Promise<
 
 /**
  * The most tokens each part of the meeting may answer with, its thinking included, by the part's key. An answer cut off here is lost whole.
- * The staff part grows with the requests it rules on: in the staff meeting trial, about 1,200 tokens with none waiting and up to 3,417 with six, so near 4,900 for the ten a
- * meeting is shown at most (`staffRequests.meetingMost`), and the cap is a fifth above that (#2828). At the trial's slowest rate, 104 tokens a second, 6,000 take 58 seconds,
- * inside the 60 one attempt is given (`timeoutMs`, _shared/models/index.ts): with a higher cap a slow answer could be cut off by the clock instead. `MEETING_DEADLINE_MS` holds whatever the cap.
+ * The staff part grows with the requests it rules on: in the staff meeting trial, about 1,200 tokens with none waiting and up to 3,417 with six, so near 4,900 for ten, the
+ * default of `staffRequests.meetingMost`, and the cap is a fifth above that (#2828). At the trial's slowest rate, 104 tokens a second, 6,000 take 58 seconds, inside the 60 one
+ * attempt is given (`timeoutMs`, _shared/models/index.ts). The run's own deadline (`MEETING_DEADLINE_MS`) is on the clock, so it holds whatever the cap and can end an answer sooner.
  */
 const PART_TOKENS = { moves: 6_000, bundle: 4_000, staff: 6_000, self: 4_800 } as const;
 /** The most tokens the turn that asks for the successor alone may answer with. */
