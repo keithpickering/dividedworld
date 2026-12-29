@@ -237,6 +237,17 @@ describe('a canvas', () => {
     expect(into(c)).toEqual([]);
   });
 
+  test('that shows nothing in a piece is not painted there: one not met, and one whose part is clear', () => {
+    let alpha = 0;
+    HTMLCanvasElement.prototype.getContext = (() => ({ drawImage: () => {}, getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, alpha]) }) })) as unknown as typeof realContext;
+    const row = rowWith('<div data-box="0 0 600 300"><canvas data-box="0 0 150 100" width="150" height="100"></canvas></div>', '0 0 600 300');
+    const shown = (n: number) => q<HTMLCanvasElement>(still(row).piece(n), 'canvas').style.visibility;
+    expect(shown(11), 'not met').toBe('hidden');
+    expect(shown(0), 'met, and clear').toBe('hidden');
+    alpha = 1;
+    expect(shown(0)).toBe('');
+  });
+
   test('that only touches its piece’s box is not met', () => {
     /* Piece 1's box starts at x 130: a canvas ending there does not meet it. */
     expect(size(q<HTMLCanvasElement>(still(rowWith(canvas('0 0 130 80', 130, 80))).piece(1), '.c'))).toEqual([1, 1]);

@@ -261,6 +261,15 @@ function stillIt(moving: Moving, copies: Map<Element, HTMLElement>): void {
 
 /* Canvases, pictures and videos. */
 
+/** Whether anything is painted on a canvas, or null where it cannot be read (a picture from elsewhere taints it). */
+function shows(g: CanvasRenderingContext2D, { w, h }: { w: number; h: number }): boolean | null {
+  try {
+    const { data } = g.getImageData(0, 0, w, h);
+    for (let i = 3; i < data.length; i += 4) if (data[i]) return true;
+    return false;
+  } catch { return null; }
+}
+
 interface Box { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 const meet = (a: Box, b: Box): Box | null => {
   const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
@@ -391,7 +400,7 @@ function canvasesFor(pictures: readonly Picture[], how: How): (piece: Element, n
   }
   const drawInto = (canvas: HTMLCanvasElement, draw: (g: CanvasRenderingContext2D) => void): boolean => {
     try {
-      const g = canvas.getContext('2d');
+      const g = canvas.getContext('2d', { willReadFrequently: true });
       if (!g) return false;
       draw(g);
       return true;
@@ -424,9 +433,16 @@ function canvasesFor(pictures: readonly Picture[], how: How): (piece: Element, n
       }, 'important');
       if (radius) canvas.style.setProperty('clip-path', `inset(0 round ${radius})`);
       const snapshot = snapshots[i];
-      if (!snapshot || !part) continue;
-      const sx = snapshot.width / above!.w, sy = snapshot.height / above!.h;
-      drawInto(canvas, (g) => g.drawImage(snapshot, (part.x - above!.x) * sx, (part.y - above!.y) * sy, part.w * sx, part.h * sy, 0, 0, size.w, size.h));
+      let clear = !part;
+      if (snapshot && part) {
+        const sx = snapshot.width / above!.w, sy = snapshot.height / above!.h;
+        drawInto(canvas, (g) => {
+          g.drawImage(snapshot, (part.x - above!.x) * sx, (part.y - above!.y) * sy, part.w * sx, part.h * sy, 0, 0, size.w, size.h);
+          clear = shows(g, size) === false;
+        });
+      }
+      /* A canvas with nothing to show is not painted, though it keeps its box: a row under ink or glitter has several, each the row's size, and 48 pieces of them more than halved a drag's frame rate. */
+      if (clear) canvas.style.setProperty('visibility', 'hidden', 'important');
     }
   };
 }

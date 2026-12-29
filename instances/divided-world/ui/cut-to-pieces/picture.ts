@@ -82,7 +82,10 @@ export function usePicture({ row, board, how, near, gen, busy }: { readonly row:
         const from = performance.now();
         do {
           try {
-            board.current?.querySelector(`[data-dw-piece="${n}"] > .dw-cut-hole`)?.replaceChildren(still.piece(n));
+            const hole = board.current?.querySelector<HTMLElement>(`[data-dw-piece="${n}"] > .dw-cut-hole`);
+            const copy = still.piece(n);
+            hole?.replaceChildren(copy);
+            void copy.offsetHeight; /* laid out now, so the budget counts it: a copy costs far more to lay out than to put in */
           } catch { /* that one stays blank */ }
           n++;
         } while (n < h.cols * h.rows && performance.now() - from < BUDGET_MS);
