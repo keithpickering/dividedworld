@@ -1,0 +1,14 @@
+{
+  "plan": "docs/plans/2026-12-29-one-move-in-plan.md",
+  "boundary": {
+    "1": ["web/src/main.tsx"],
+    "2": ["web/src/App.tsx", "web/src/demo.ts", "web/src/data/settings.ts", "engine/ui/data/fake.ts", "engine/ui/data/api.ts", "instances/divided-world/index.ts", "instances/divided-world/ui/index.ts"],
+    "3": ["web/src/App.tsx", "web/src/demo.ts", "web/src/data/settings.ts", "engine/ui/data/fake.ts", "engine/ui/data/api.ts", "instances/divided-world/index.ts", "instances/divided-world/ui/index.ts", "engine/mail/auth.ts", "engine/mail/types.ts"]
+  },
+  "files": [
+    { "source": "files/e2e/theme-first.acceptance.spec.ts", "target": "e2e/theme-first.acceptance.spec.ts", "task": "1", "kind": "test" },
+    { "source": "files/web/src/App.arrival.acceptance.test.tsx", "target": "web/src/App.arrival.acceptance.test.tsx", "task": "2", "kind": "test" },
+    { "source": "files/web/src/App.mail-link.acceptance.test.tsx", "target": "web/src/App.mail-link.acceptance.test.tsx", "task": "3", "kind": "test" },
+    { "source": "files/engine/mail/auth.acceptance.test.ts", "target": "engine/mail/auth.acceptance.test.ts", "task": "3", "kind": "test" }
+  ]
+}
