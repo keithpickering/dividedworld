@@ -2633,6 +2633,15 @@ test('a piece\'s size and the quiet time are optional, held to their ranges, and
   assert.deepEqual(writePiecesOf({ ...bareSettings, cardWritePieceTokens: 16, cardWriteQuietSeconds: 60 } as Settings), { tokens: 16, quietSeconds: 60 });
 });
 
+test('warmConnections is optional, and a whole number from 0 to 10 when given', () => {
+  const problems = (v: unknown) => settingsProblems({ ...settings, warmConnections: v } as unknown as Settings);
+  assert.ok(OPTIONAL_SETTINGS.includes('warmConnections'));
+  for (const v of [undefined, 0, 2, 10]) assert.deepEqual(problems(v), [], `warmConnections = ${v}`);
+  for (const v of [-1, 11, 1.5, '2', null, true, {}, []]) {
+    assert.deepEqual(problems(v), [`setting "warmConnections" is ${JSON.stringify(v)}; it must be a whole number from 0 to 10`], `warmConnections = ${JSON.stringify(v)}`);
+  }
+});
+
 test('system.pitchSourceLine: left out is no problem; one line of at most 80 characters with {url} once and no other token is', () => {
   const only = (i: Instance) => instanceProblems(i).filter((p) => p.includes('system.pitchSourceLine'));
   assert.deepEqual(only(withSystem({})), []);
