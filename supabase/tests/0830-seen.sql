@@ -198,7 +198,8 @@ begin
   got := pg_temp.pass('se-one', sess, t, array[r], 7);
   s := (got -> 0 ->> 'id')::uuid;
   perform tests.become(bob);
-  perform pg_temp.expect(thread_page(t, 1, 20, null, '{}') = page_, 'a pass changed thread_page: ' || thread_page(t, 1, 20, null, '{}')::text);
+  -- But for `seen` itself (0840), which lists it.
+  perform pg_temp.expect(thread_page(t, 1, 20, null, '{}') - 'seen' = page_ - 'seen' and jsonb_array_length(thread_page(t, 1, 20, null, '{}') -> 'seen') = 1, 'a pass changed thread_page: ' || thread_page(t, 1, 20, null, '{}')::text);
   perform tests.unbecome();
   perform pg_temp.expect((select to_jsonb(x) from thread_list x where x.id = t) = list_, 'a pass changed the thread''s row in its board''s list');
   perform pg_temp.expect(pg_temp.money(bob) = money, 'a pass changed what is settled');

@@ -62,7 +62,7 @@ import type {
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn,
   Boot, BoardPage, BoardRef, BoardStub, Settled, Unanswered, StaffPin, IndexPage, Opened, AdminSlot, Slot, SlotMove, Presence, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, ReportsPage, MyHiddenVersion, AdminReport, AdminReview, FailedMail, PastDecision, ConductLogRow, LogPage,
   BarState, LetterRow, Placement, PoundMask, PoundPage, PoundRow,
-  AppealResult, AppealVerdict, InterceptResult, MyBan, LogAppeal, LogBan, LogDuel, LogCosmetic, LogBallot, LogPollClose, LogThreadMoved, LogGive, LogPlace, LogFall, LogGroupMove, GroupMoveEndWhy, LogInfraction, LogReport, ReportResult, ReportVerdict, Visit, VisitBand, VisitChallenge, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
+  AppealResult, AppealVerdict, InterceptResult, MyBan, LogAppeal, LogBan, LogDuel, LogCosmetic, LogBallot, LogPollClose, LogThreadMoved, LogGive, LogPlace, LogSeen, Seen, LogFall, LogGroupMove, GroupMoveEndWhy, LogInfraction, LogReport, ReportResult, ReportVerdict, Visit, VisitBand, VisitChallenge, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
 } from '../../../engine/ui/data/api.ts';
 
 export interface SupabaseApiOptions {
@@ -788,6 +788,8 @@ const toBosses = (v: unknown): { readonly staff: string; readonly name: string; 
 const surfaceLogRow = (r: Row): SurfaceLogRow => ({ act: r['act'], kind: r['kind'], play: r['play'], post: r['post'], character: r['character'], mine: r['mine'], at: r['at'], cells: num(r['cells']) });
 /** A poll's post as `log_page` names it ({kind: 'post', thread, title, seq}). */
 const logPlace = (v: Row): LogPlace => ({ thread: String(v['thread']), title: String(v['title'] ?? ''), seq: num(v['seq']) });
+/** A persona's pass over a post, as `thread_page`'s `seen` and `log_page`'s name it (0840). */
+const toSeen = (r: Row): Seen => ({ act: r['act'], post: r['post'], by: r['by'], at: String(r['at']) });
 const COSMETIC_KINDS = ['found', 'granted', 'awarded', 'reversed', 'lost', 'beltBack', 'given', 'unwrapped'] as const;
 const COSMETIC_OUTCOMES = ['line', 'gear', 'card'] as const;
 const COSMETIC_BYS = ['season', 'boss', 'demand', 'admin'] as const;
@@ -914,7 +916,7 @@ const toTradesRecent = (d: unknown): TradesRecent => {
 /** Where a pack came from, as my_packs and my_card_ledger say it (0486 adds `traded`, a pack the caller did not buy); anything else is a purchase, as before. */
 const packSource = (v: unknown): 'bought' | 'welcome' | 'traded' => (v === 'welcome' || v === 'traded' ? v : 'bought');
 
-function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' | 'playsOnMine' | 'writes' | 'draws' | 'wallsDrawn' | 'saves' | 'setEnds' | 'caught' | 'ended' | 'infractions' | 'bans' | 'falls' | 'groupMoves' | 'reports' | 'appeals' | 'cosmetics', Row[]>> & { readonly duels?: Row[]; readonly crowd?: Row[]; readonly ballots?: Row[]; readonly pollCloses?: Row[]; readonly moved?: Row[]; readonly trades?: Row[]; readonly letters?: Row[]; readonly pound?: Row[] }, shareRows: Row[], backs: ReadonlyMap<string, Row> = new Map()): LogRead {
+function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' | 'playsOnMine' | 'writes' | 'draws' | 'wallsDrawn' | 'saves' | 'setEnds' | 'caught' | 'ended' | 'infractions' | 'bans' | 'falls' | 'groupMoves' | 'reports' | 'appeals' | 'cosmetics', Row[]>> & { readonly duels?: Row[]; readonly crowd?: Row[]; readonly ballots?: Row[]; readonly pollCloses?: Row[]; readonly moved?: Row[]; readonly seen?: Row[]; readonly trades?: Row[]; readonly letters?: Row[]; readonly pound?: Row[] }, shareRows: Row[], backs: ReadonlyMap<string, Row> = new Map()): LogRead {
   const ledger = src['ledger'].map((r): LedgerRow => ({
     settlement: num(r['settlement']), startsAt: r['starts_at'], endsAt: r['ends_at'], sharesKept: r['shares_kept'] !== false,
     character: r['character'], reason: r['reason'], amount: num(r['amount']), ...((p) => (p ? { params: p } : {}))(numbers(r['params'])),
@@ -956,6 +958,7 @@ function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' 
     }] : [])) }),
     ...(src.pollCloses === undefined ? {} : { pollCloses: src.pollCloses.flatMap((r): LogPollClose[] => (isObject(r['place']) ? [{ act: r['act'], poll: r['poll'], character: r['character'], at: r['at'], question: String(r['question'] ?? ''), place: logPlace(r['place']) }] : [])) }),
     ...(src.trades === undefined ? {} : { trades: src.trades.flatMap(toTradeLogRow) }),
+    ...(src.seen === undefined ? {} : { seen: src.seen.flatMap((r): LogSeen[] => (isObject(r['place']) ? [{ ...toSeen(r), character: r['character'], byName: String(r['byName'] ?? ''), place: logPlace(r['place']) }] : [])) }),
     ...(src.letters === undefined ? {} : { letters: src.letters.map(toLetter) }),
     ...(src.pound === undefined ? {} : { pound: src.pound.map(toPoundRow) }),
     ...(src.moved === undefined ? {} : { moved: src.moved.map((r): LogThreadMoved => ({ move: r['move'], at: r['at'], thread: r['thread'], character: r['character'], from: r['from_board'], to: str(r['to_board']), title: String(r['title'] ?? ''), fromName: str(r['from_name']), toName: str(r['to_name']) })) }),
@@ -2451,6 +2454,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
             at: isObject(o['at']) && typeof o['at']['thread'] === 'string' ? { thread: o['at']['thread'], seq: num(o['at']['seq']) } : null,
             cast: rowsOf(o['cast']).map((p) => toCharacter(p['character'], isObject(p['profile']) ? p['profile'] : undefined)),
             ...toPollParts(o),
+            ...(Array.isArray(o['seen']) ? { seen: rowsOf(o['seen']).map(toSeen) } : {}),
           }
         : null;
       /* The ids the page's tallies were asked for: its Acts, then the plays on its posts and above them, the nested replies and the kept plays, and the origin's Act and plays (the plays' ends are no plays). */
@@ -2468,6 +2472,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
           entrance: typeof p['entrance'] === 'string' ? p['entrance'] : null, entered: p['entered'] === true, returns: toIds(p['returns']), returning: p['returning'] === true,
         })),
         visits: rowsOf(d['visits']).map(toVisit),
+        ...(Array.isArray(d['seen']) ? { seen: rowsOf(d['seen']).map(toSeen) } : {}),
         plays, counts: rowsOf(d['counts']).map(toCount), surfaces: toSurfaces(d['surfaces']), above, under, cut, kept, faces: Object.fromEntries(rowsOf(d['faces']).map((f) => [f['play'], f['card']])),
         veiled: rowsOf(d['veiled']).map((v) => ({ post: v['post'] as Id, character: v['character'] as Id, play: v['play'] as Id, endsAt: String(v['ends_at']) })), states: toStates(rowsOf(d['states'])),
         releases: (Array.isArray(d['releases']) ? d['releases'] : []).filter((x): x is Id => typeof x === 'string'),
@@ -2907,6 +2912,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         ledger: rowsOf(sources['ledger']), wallet: rowsOf(sources['wallet']), cards: rowsOf(sources['cards']), packs: rowsOf(sources['packs']), playsOnMine: rowsOf(sources['playsOnMine']), writes: rowsOf(sources['writes']), draws: rowsOf(sources['draws']), wallsDrawn: rowsOf(sources['wallsDrawn']), saves: rowsOf(sources['saves']),
         setEnds: rowsOf(sources['setEnds']), caught: rowsOf(sources['caught']), ended: rowsOf(sources['ended']),
         infractions: rowsOf(sources['infractions']), bans: rowsOf(sources['bans']), duels: rowsOf(sources['duels']), falls: rowsOf(sources['falls']), groupMoves: rowsOf(sources['groupMoves']), reports: rowsOf(sources['reports']), appeals: rowsOf(sources['appeals']), cosmetics: rowsOf(sources['cosmetics']),
+        /* `seen` rides beside the sources, as `scoredAs` does; an older payload has none. */
+        ...(Array.isArray(d['seen']) ? { seen: rowsOf(d['seen']) } : {}),
         ...(Array.isArray(sources['letters']) ? { letters: rowsOf(sources['letters']) } : {}), ...(Array.isArray(sources['pound']) ? { pound: rowsOf(sources['pound']) } : {}),
       }, rowsOf(d['shares']), await readBacks(rowsOf(sources['cards'])));
       /* The scored-as rows (`my_scored_as`) ride beside the sources, newest first; the column is `named_class` (a readable view column may not be `class_key`), and an older payload has none. */

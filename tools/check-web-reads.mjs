@@ -91,6 +91,8 @@ export const ALLOWED_READS = Object.freeze([
   // Polls (0395, 0396): a poll's counts, characters counted and no owner read, the same for every caller; the caller's own ballots, a secret one's character and picks included, and an admin's closes of the caller's own polls (the log's).
   // thread_page and log_page read them; the web reads them through those and through cast_ballot's answer.
   'poll_counts', 'my_ballots', 'my_poll_closes',
+  // A persona's `seen` on a post of the caller's own characters (0840): log_page reads it for the log.
+  'my_seen',
   // The player's own letters to the Pound and what became of the characters they gave up (0555), for the log: each the caller's own rows alone (auth.uid()), and nothing of a later holder.
   'my_letters', 'my_pound',
   // The adoptions out of the Pound (0555), which make a revealed class out of date: the character and the time of each, both public on its Act, and never who took the character.

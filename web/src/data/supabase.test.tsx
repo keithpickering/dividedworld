@@ -3684,6 +3684,18 @@ describe('a screen in one call', () => {
     expect((await once('thread_page', DOC).api.threadPage(T, { page: 2 }, 20, []))?.origin).toBeNull();
   });
 
+  it('thread_page: maps who passed over the page\'s posts and the origin\'s, and a page without the keys (an older database) has none', async () => {
+    const DOC = { summary: THREAD_ROW, page: 1, acts: [ACT_ROW], plays: [], above: [], people: [], tallies: [] };
+    const row = { act: SET, post: A, by: B, at: '2026-10-01T09:00:00+00:00' };
+    const origin = { act: null, plays: [], moment: null, at: null, cast: [] };
+    const page = await once('thread_page', { ...DOC, seen: [row], origin: { ...origin, seen: [row] } }).api.threadPage(T, { page: 1 }, 20, []);
+    expect(page?.seen).toEqual([row]);
+    expect(page?.origin?.seen).toEqual([row]);
+    const old = await once('thread_page', { ...DOC, origin }).api.threadPage(T, { page: 1 }, 20, []);
+    expect(old).not.toHaveProperty('seen');
+    expect(old?.origin).not.toHaveProperty('seen');
+  });
+
   it('thread_page: maps the poll parts of the page and of the origin, and a page without them has none', async () => {
     const poll = { post: A, act: { ...ACT_ROW, id: B, kind: 'poll', seq: null, payload: { question: 'Which?' } }, counts: [2, 1], voters: 3, ends_at: '2026-10-02T09:00:00+00:00', closed: false, close: null };
     const DOC = { summary: THREAD_ROW, page: 1, acts: [ACT_ROW], plays: [], above: [], people: [], tallies: [] };
@@ -3901,6 +3913,13 @@ describe('a screen in one call', () => {
       const older = await once('log_page', doc(SRC({ ledger: [LEDGER_ROW], bans: [bar] }))).api.logPage(null);
       expect(older.log.duels).toBeUndefined();
       expect(older.log.bans[0]).not.toHaveProperty('duel');
+    });
+
+    it('maps log_page\'s top-level seen (its place without the kind), and an older payload without it has none', async () => {
+      const row = { act: A, post: C, character: B, by: SET, byName: 'Mod Bot', at: '2026-10-30T09:00:00+00:00', place: { kind: 'post', thread: T, title: 'Best kart?', seq: 12 } };
+      const page = await once('log_page', doc(SRC(), { seen: [row] })).api.logPage(null);
+      expect(page.log.seen).toEqual([{ ...row, place: { thread: T, title: 'Best kart?', seq: 12 } }]);
+      expect((await once('log_page', doc(SRC())).api.logPage(null)).log).not.toHaveProperty('seen');
     });
 
     it('maps log_page\'s heldSince, and an older payload without it has none', async () => {

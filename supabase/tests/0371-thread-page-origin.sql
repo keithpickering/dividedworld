@@ -155,7 +155,7 @@ begin
   doc := pg_temp.page(rdr, spun_t);
   if not (doc ? 'origin') then raise exception '1 the page that holds the first Act carries an origin: %', (select array_agg(k) from jsonb_object_keys(doc) k); end if;
   o := doc -> 'origin';
-  if (select array_agg(k order by k) from jsonb_object_keys(o) k) is distinct from array['act', 'at', 'cast', 'counts', 'moment', 'plays'] then raise exception '1 origin''s keys: %', (select array_agg(k) from jsonb_object_keys(o) k); end if;
+  if (select array_agg(k order by k) from jsonb_object_keys(o) k) is distinct from array['act', 'at', 'cast', 'counts', 'moment', 'plays', 'seen'] then raise exception '1 origin''s keys: %', (select array_agg(k) from jsonb_object_keys(o) k); end if;
   if o -> 'act' is distinct from (select to_jsonb(a) from acts_public a where a.id = p) then raise exception '1 origin.act is the acts_public row: %', o -> 'act'; end if;
   if pg_temp.ids_of(o -> 'plays') is distinct from array[pl1, pl3, pl2, end2] then raise exception '1 origin.plays are the 3 plays oldest first, then the card_end: %', pg_temp.ids_of(o -> 'plays'); end if;
   -- The counts replace `more`: each kind of the post, every play it has had and those that took.
