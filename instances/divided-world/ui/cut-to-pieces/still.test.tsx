@@ -87,6 +87,12 @@ describe('below the cut', () => {
     expect([pic.style.height, pic.getAttribute('src')]).toEqual(['60px', null]);
   });
 
+  test('a line break left out before something that stays still breaks the line', () => {
+    const piece = still(rowWith('<p data-box="0 280 600 60">a<br data-box="0 300 0 20">b<b data-box="0 0 10 10">host</b></p>')).piece(0);
+    const br = piece.querySelector('br')!;
+    expect([br.style.cssText, br.nextSibling!.textContent]).toEqual(['', 'b']);
+  });
+
   test('a block something was removed from keeps its measured height, and one reached only through inline boxes does', () => {
     const piece = still(rowWith('<div class="block" data-box="0 200 600 180"><span class="inline" data-box="0 200 100 180"><b data-box="0 310 10 10">gone</b></span></div><div class="whole" data-box="0 0 600 50"></div>')).piece(0);
     const block = q(piece, '.block');

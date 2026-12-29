@@ -1,6 +1,7 @@
 /**
  * The still picture of a post that Cut to Pieces cuts up (docs/plans/2026-12-28-cut-to-pieces-plan.md, Task 2). `stillOf` reads everything it needs from the live row at once, in one pass of layout reads, and builds one master
  * copy from it; `piece(n)` clones the master and draws its canvases. After `stillOf` nothing reads the row, and nothing ever writes to it.
+ * One thing still does so by way of the browser: a copy has no ids, so a drawing's own `url(#...)` (a Steel Chair's bend, a gradient) finds the live row's, as Tune It Out's picture does, and a piece shows it as the row has it now.
  *
  * The copy is a copy of the post as it stood: nothing in it moves, loads or plays, nothing below the cut is in it that need not be, and each canvas holds only the piece's own box of what was there.
  */
@@ -23,7 +24,7 @@ export interface Still {
 
 interface How { readonly wide: number; readonly tall: number; readonly cols: number; readonly rows: number; readonly pad: number }
 
-/** Elements that are not cloned as they are: what a shell of one, or a copy, is made of is a plain element. */
+/** Elements whose empty shell, below the cut, is a plain `div`: a clone of one would load, play or draw itself. */
 const REPLACED = new Set(['img', 'video', 'canvas', 'iframe', 'audio', 'object', 'embed', 'input', 'select', 'textarea']);
 const PICTURES = 'canvas, img, video';
 const PLAYERS = 'iframe, audio, object, embed';
@@ -124,6 +125,8 @@ const hold = (el: HTMLElement, size: { w?: number; h: number }) => set(el, {
 
 /** The empty shell that keeps the room of an element left out, so that what comes after it stays where it was. */
 function shellFor(seen: Extract<Seen, { el: Element }>): HTMLElement {
+  /* A line break's room is the break itself. */
+  if (seen.el.localName === 'br') return document.createElement('br');
   const shell = REPLACED.has(seen.el.localName) ? document.createElement('div') : seen.el.cloneNode(false) as HTMLElement;
   if (shell.localName === 'div') shell.className = seen.el.getAttribute('class') ?? '';
   strip(shell);
