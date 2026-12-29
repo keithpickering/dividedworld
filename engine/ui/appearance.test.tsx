@@ -532,14 +532,49 @@ describe('a change of theme waits for its sheet', () => {
     expect(stored()).toMatchObject({ theme: 'house', mode: 'light', motion: 'full', titlebarFrom: '#00ff00' });
   });
 
-  test('a first theme that failed is followed by another at once, in the same link', () => {
+  /** A browser may leave a failed link an empty sheet (Chromium does), so having one says nothing of the theme being in. */
+  const failsEmpty = (link: HTMLLinkElement) => { Object.defineProperty(link, 'sheet', { value: {}, configurable: true }); fails(link); };
+
+  test.each(['house', 'midnight'])('a first theme that failed is asked for again, or another is, where its link stood: %s', async (next) => {
     apply('house');
-    const link = shown();
-    fails(link);
-    apply('midnight');
-    expect(links()).toEqual([link]);
-    expect(link.getAttribute('href')).toBe('/midnight.css');
-    expect(marks()[0]).toBe('midnight');
+    const first = shown();
+    const after = document.createElement('link');
+    after.rel = 'stylesheet';
+    after.setAttribute('href', '/after.css');
+    document.head.append(after);
+    failsEmpty(first);
+    apply(next);
+    expect(shown()).not.toBe(first);
+    expect(hrefs()).toEqual([`/${next}.css`, '/after.css']);
+    expect(shown().hasAttribute('media')).toBe(false);
+    expect(marks()[0]).toBe(next);
+    const landed = themeLanded(document);
+    expect(await settled(landed)).toBe(false);
+    loads(shown());
+    expect(await settled(landed)).toBe(true);
+    expect(stored()).toMatchObject({ theme: next });
+  });
+
+  test('a first theme that failed is never remembered: not by its error, a later apply or the device', () => {
+    let turn = () => {};
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    const win = frame.contentWindow!;
+    const doc = frame.contentDocument!;
+    Object.defineProperty(win, 'matchMedia', { configurable: true, value: () => ({ matches: true, addEventListener: (_: string, h: () => void) => { turn = h; }, removeEventListener: () => {} }) });
+    SPLASH_TOKENS.forEach((t) => doc.documentElement.style.setProperty(t, '#123456'));
+    doc.documentElement.style.setProperty('--kb-titlebar-default-from', '#000080');
+    doc.documentElement.style.setProperty('--kb-titlebar-default-to', '#1084d0');
+    win.localStorage.clear();
+    const link = () => doc.querySelector<HTMLLinkElement>('link#kb-theme')!;
+    applyAppearance(doc, { theme: 'house', motion: 'system' }, styled);
+    failsEmpty(link());
+    turn();
+    expect(win.localStorage.getItem(SPLASH_KEY)).toBeNull();
+    applyAppearance(doc, { theme: 'house', motion: 'reduce' }, styled);
+    failsEmpty(link());
+    expect(win.localStorage.getItem(SPLASH_KEY)).toBeNull();
+    frame.remove();
   });
 
   test('two applies of the pending theme keep one link, and the latest is written and remembered', () => {

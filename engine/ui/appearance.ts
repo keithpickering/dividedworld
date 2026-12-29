@@ -208,6 +208,7 @@ function hiddenSheet(doc: Document, page: ThemePage, href: string): Sheet {
 }
 
 const isAt = (sheet: Sheet, href: string): boolean => sheet.link.getAttribute('href') === href;
+/** By the state first: a browser may leave a failed link an empty sheet, as Chromium does. */
 const isIn = (sheet: Sheet): boolean => sheet.state !== 'failed' && (sheet.state === 'in' || sheet.link.sheet !== null);
 
 function drop(sheet: Sheet): void {
@@ -327,6 +328,18 @@ function wear(doc: Document, page: ThemePage, href: string, look: Worn): void {
     writeAtOnce(doc, page, look);
     return;
   }
+  if (shown.state === 'failed') {
+    /* No theme is on: a new link takes its place, so the same theme is asked for again too. */
+    dropPending(page);
+    dropStaged(page);
+    const link = newLink(doc, href);
+    link.id = 'kb-theme';
+    shown.link.after(link);
+    drop(shown);
+    page.shown = sheetFor(doc, page, link);
+    writeAtOnce(doc, page, look);
+    return;
+  }
   if (isAt(shown, href)) {
     dropPending(page);
     writeAtOnce(doc, page, look);
@@ -359,7 +372,7 @@ function wear(doc: Document, page: ThemePage, href: string, look: Worn): void {
 function writeAtOnce(doc: Document, page: ThemePage, look: Worn): void {
   writeLook(doc.documentElement, look.appearance);
   page.worn = look;
-  if (page.shown?.link.sheet) rememberWorn(doc, page);
+  if (page.shown && isIn(page.shown)) rememberWorn(doc, page);
 }
 
 /** What is not the theme's (motion, text size, the title bar) is on the page already, so it is remembered at once with the look on show: a sheet that fails loses none of it. */
@@ -402,7 +415,8 @@ function deviceDark(doc: Document): boolean {
   return doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 }
 function rememberWorn(doc: Document, page: ThemePage): void {
-  if (!page.wanted || !page.worn?.wanted) return;
+  /* A theme that failed left no colors of its own to remember. */
+  if (!page.wanted || !page.worn?.wanted || page.shown?.state === 'failed') return;
   let storage: Storage | null = null;
   try { storage = doc.defaultView?.localStorage ?? null; } catch { /* blocked storage */ }
   rememberSplash(doc, page.worn.appearance, storage, deviceDark(doc));
