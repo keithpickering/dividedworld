@@ -2126,6 +2126,15 @@ test('a pick that sprang cards is heard live: its post, then each spring and wha
   }
 });
 
+test('a pick\'s broadcast that fails loses nothing, and the log names the chatter\'s', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  const d = quotePick({ springs: SPRINGS });
+  const out = await runSending(d, turnModels(), async () => { throw new Error('realtime is down'); });
+  assert.ok(out.status === 'ok');
+  assert.equal(d.state.acts.length, 1);
+  assert.deepEqual(warned.mock.calls.map((c) => c.arguments), [['chatter broadcast threw', 'realtime is down']]);
+});
+
 test('the round writes no turn while a summons waits, and reads nothing for one', async () => {
   const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }] });
   const m = turnModels();

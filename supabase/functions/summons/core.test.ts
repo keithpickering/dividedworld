@@ -464,6 +464,15 @@ test('a Mod\'s turn that grants a thread move hands the ruling to write_staff_tu
   assert.deepEqual([d.state.callRecords[0]!.duty, d.state.callRecords[0]!.cause_act, d.state.callRecords[0]!.record.ruling], ['ruling', t.post, 'fulfill']);
 });
 
+test('a Mod\'s turn grants a group move of a group the instance confers, and keeps it as the ruling', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], standing: { allowance: 2, beat: BEAT }, conferred: [{ key: 'trial', name: 'On Trial', tone: 'punishment' }] });
+  const conferral = { kind: 'conferGroup', params: { character: R4, group: 'trial', board: GENERAL }, expires_in_hours: 48, why: 'Needs a cooling off.' };
+  const out = await run(d, ruling({ reply: R1, ruling: 'fulfill', move: conferral }));
+  assert.ok(out.status === 'ok');
+  const asked = d.of('write_staff_turn')[0]!.in_ruling;
+  assert.deepEqual([asked.ruling, (asked.move as any)?.kind, (asked.move as any)?.params.group], ['fulfill', 'conferGroup', 'trial']);
+});
+
 test('a Boss\'s turn that grants renameBoard queues it structural, with the phase\'s numbers for its bank', async () => {
   const d = fakeDb({ sessions: [HYPE_NOW], waiting: [{ staff: HYPE, thread: T1, replies: [reply(R1)] }], bank: 2 });
   const rename = { kind: 'renameBoard', params: { board: GENERAL, name: 'The Lounge', premise: 'Where people lounge.', description: 'Sit down.' }, expires_in_hours: 0, why: 'A fair ask.' };
@@ -782,12 +791,14 @@ test('a turn that sprang nothing sends nothing', async () => {
   assert.deepEqual(sent, []);
 });
 
-test('a broadcast that fails loses nothing, and one that hangs holds up no write but is waited for before the run ends', async () => {
+test('a broadcast that fails loses nothing, and one that hangs holds up no write but is waited for before the run ends', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
   const d = quoteTurn({ springs: SPRINGS });
   const out = await runSending(d, turnModels(), async () => { throw new Error('realtime is down'); });
   assert.ok(out.status === 'ok');
   assert.deepEqual(out.turns.map((t) => t.status), ['taken']);
   assert.equal(d.count('write_staff_turn'), 1);
+  assert.deepEqual(warned.mock.calls.map((c) => c.arguments), [['summons broadcast threw', 'realtime is down']]);
   const e = quoteTurn({ springs: SPRINGS });
   let release!: () => void;
   let ended = false;
@@ -816,13 +827,15 @@ test('the handler sends what sprang through the broadcaster, with the secret key
 });
 
 for (const [what, turn, , instance] of GONE) {
-  test(`a turn quoting a post ${what} is written with its words and no quote`, async () => {
+  test(`a turn quoting a post ${what} is written with its words and no quote`, async (t) => {
+    const warned = t.mock.method(console, 'warn', () => {});
     const d = quoteTurn(turn);
     const out = await run(d, quoting(TURN_QUOTE), instance);
     assert.ok(out.status === 'ok');
     assert.deepEqual(out.turns.map((t) => t.status), ['taken']);
     assert.equal(d.state.turns[0]!.body, 'It is not.');
     assert.deepEqual(dropped(out.turns[0]!.trims), [turn.rereadFails ? 'quoteRead' : 'quoteFound']);
+    assert.equal(warned.mock.calls.filter((c) => String(c.arguments[0]).startsWith(`the quoted posts of ${T1} could not be read again: `)).length, turn.rereadFails ? 1 : 0);
   });
 }
 

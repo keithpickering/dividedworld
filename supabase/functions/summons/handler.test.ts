@@ -52,7 +52,18 @@ test('summons: a provider that never answers is cut off inside the run, and the 
   const res = await h.ends(handle(post({ slot: SLOT }), d.deps, () => dividedWorld));
   assert.equal(res.status, 200);
   assert.deepEqual(((await res.json()) as any).turns.map((x: any) => x.status), ['failed']);
-  assert.ok(warned.mock.calls.some((c) => c.arguments[0] === 'summons turns that wrote nothing'));
+  const line = warned.mock.calls.find((c) => c.arguments[0] === 'summons turns that wrote nothing');
+  assert.equal(line?.arguments[1], SLOT);
+  const [named, ...more] = JSON.parse(String(line?.arguments[2]));
+  assert.deepEqual([named.staff, named.thread, named.status, typeof named.why, more.length], [SIGH, T1, 'failed', 'string', 0]);
+});
+
+test('summons: with The System off the handler answers that it is, and calls no model', async (t) => {
+  t.mock.method(Date, 'now', () => Date.parse(POOL_SLOT));
+  const m = turnModels();
+  const d = onPool(fakeDb({ enabled: false }), { models: () => m.models });
+  const res = await handle(post({ slot: POOL_SLOT }), d.deps, () => dividedWorld);
+  assert.deepEqual([res.status, ((await res.json()) as any).status, m.chats.length], [200, 'off', 0]);
 });
 
 test('summons: the handler\'s log names no turn of a run in which each did its work', async (t) => {

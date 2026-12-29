@@ -46,6 +46,8 @@ export interface World {
   walls?: { play: string; card: string; about: string }[];
   /** When set, pool_read reports this many long posts (Poster0 oldest, the opener; the newest is the pick's quoted post) instead of the one short one. */
   longThread?: number;
+  /** The groups `mod_group_context` says a Mod may confer; none by default. */
+  conferred?: { key: string; name: string; tone: 'punishment' | 'favor' }[];
   /** `pool_context`'s lockouts (staff character id, thread id); omitted from the context when unset. */
   lockouts?: { staff: string; thread: string }[];
   /** The day's sessions, already drawn (minutes from 00:00 UTC): the day's first round has passed. Without any, the pool draws none (perDay 0) and every round is a first round. */
@@ -252,7 +254,7 @@ export function fakeDb(w: World = {}) {
         case 'thread_place': return GENERAL as T;
         // A queued move spends one of the allowance (and of the bank), as the database counts it.
         case 'mod_standing': return { office: 'mod', allowance: Math.max(0, (w.standing?.allowance ?? 0) - state.requests.filter((x) => x.staff === args.staff && (x.move as any)?.queued).length), order: null, beat: w.standing?.beat ?? [] } as T;
-        case 'mod_group_context': return { conferred: [], characters: [] } as T;
+        case 'mod_group_context': return { conferred: w.conferred ?? [], characters: [] } as T;
         case 'bank_now': return Math.max(0, (w.bank ?? 3) - state.requests.filter((x) => x.staff === args.staff && (x.move as any)?.queued).length) as T;
         case 'rule_request': return ruleIt(args) as T;
         case 'record_staff_call': { if (w.recordRefusal) throw new DatabaseError('record_staff_call: refused', '55000', 400, 'nope'); state.callRecords.push({ cause_act: String(args.cause_act), duty: String(args.duty), staff: String(args.staff), record: args.record as any }); return { recorded: true, attempt: state.callRecords.length } as T; }
