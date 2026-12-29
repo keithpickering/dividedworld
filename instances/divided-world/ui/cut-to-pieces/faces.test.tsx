@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createCovers, registerCovers } from '../../../../engine/ui/cards/obscure.ts';
 import { facesOf } from './faces.ts';
-import { layOut, rowWith, takeDown } from './layout.test.helpers.ts';
+import { layOut, rectOf, rowWith, takeDown } from './layout.test.helpers.ts';
 
 /** 4 by 3 over 600 by 300: a cell is 150 by 100. */
 const HOW = { wide: 600, tall: 300, cols: 4, rows: 3 } as const;
@@ -89,6 +89,21 @@ describe('the words', () => {
     row.setAttribute('data-css', 'overflow-y: hidden');
     row.setAttribute('data-box', '0 0 600 50');
     expect(said(row)).toEqual({ 4: 'shown' });
+  });
+
+  test('broken over two lines go to the piece of the wider part, whichever comes first', () => {
+    /* 10 characters to a line: 14 characters are 10 above the line between two pieces and 4 below it. */
+    expect(said(rowWith(`<p data-box="0 80 100 40">${'w'.repeat(14)}</p>`))).toEqual({ 0: 'w'.repeat(14) });
+  });
+
+  test('with no width are not read', () => {
+    const row = rowWith(line('word'));
+    vi.spyOn(Range.prototype, 'getClientRects').mockReturnValue([rectOf(20, 0, 0, 20)] as unknown as DOMRectList);
+    expect(said(row)).toEqual({});
+  });
+
+  test('whose middle is on the very edge an ancestor clips at are read', () => {
+    expect(said(rowWith('<div data-css="overflow-y: hidden" data-box="0 0 600 10"><p data-box="0 0 600 20">edge</p></div>'))).toEqual({ 0: 'edge' });
   });
 
   test('of the texts after one past the cut are not measured at all', () => {

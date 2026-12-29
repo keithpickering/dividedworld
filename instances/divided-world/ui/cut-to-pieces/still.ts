@@ -154,7 +154,8 @@ function build(seen: Extract<Seen, { el: Element }>, copies: Map<Element, HTMLEl
   if (seen.el.namespaceURI === 'http://www.w3.org/2000/svg') {
     const copy = seen.el.cloneNode(true) as HTMLElement;
     strip(copy);
-    copies.set(seen.el, copy);
+    const own = [seen.el, ...seen.el.querySelectorAll('*')];
+    [copy, ...copy.querySelectorAll<HTMLElement>('*')].forEach((made, i) => copies.set(own[i]!, made));
     return { copy, lost: false };
   }
   const copy = standIn(seen.el);
@@ -259,11 +260,12 @@ function sourceOf(el: Element): Source | null {
   if (el instanceof HTMLCanvasElement) return of(el, el.width, el.height);
   if (el instanceof HTMLImageElement) return el.complete ? of(el, el.naturalWidth, el.naturalHeight) : null;
   const video = el as HTMLVideoElement;
-  if (video.readyState >= 2 && video.videoWidth > 0) return of(video, video.videoWidth, video.videoHeight);
-  if (!video.getAttribute('poster')) return null;
+  const frame = video.readyState >= 2 ? of(video, video.videoWidth, video.videoHeight) : null;
+  /* A video shows its poster until it has a frame and has been played. */
+  if (!video.getAttribute('poster') || (frame && !(video.paused && video.currentTime === 0))) return frame;
   const poster = new Image();
   poster.src = video.poster;
-  return poster.complete ? of(poster, poster.naturalWidth, poster.naturalHeight) : null;
+  return poster.complete ? of(poster, poster.naturalWidth, poster.naturalHeight) : frame;
 }
 
 /** Where the source is drawn in a content box of `w` by `h`, by the element's `object-fit` and `object-position`. */

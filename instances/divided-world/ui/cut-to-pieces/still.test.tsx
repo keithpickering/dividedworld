@@ -379,6 +379,21 @@ describe('a picture, a video and what loads or plays', () => {
     expect(snapArgs().slice(1)).toEqual([25, 0, 50, 100]);
   });
 
+  test('a video that has not played yet shows its poster, though it has a frame', () => {
+    const drawnOf = (over: Record<string, unknown>) => {
+      document.body.innerHTML = ''; drawn = [];
+      const row = rowWith('<video poster="/poster.png" data-box="0 0 100 100"></video>');
+      const video = row.querySelector('video')!;
+      ready(video, { readyState: 4, videoWidth: 200, videoHeight: 100, paused: true, currentTime: 0, ...over });
+      vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+      vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(50);
+      vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(100);
+      still(row);
+      return (snapArgs()[0] as Element).localName;
+    };
+    expect([drawnOf({}), drawnOf({ paused: false }), drawnOf({ currentTime: 3 })]).toEqual(['img', 'video', 'video']);
+  });
+
   test('a picture not loaded is a blank canvas in every piece that meets it', () => {
     const row = rowWith('<img src="/a.png" data-box="0 0 100 80">');
     ready(row.querySelector('img')!, { complete: false, naturalWidth: 200, naturalHeight: 100 });
@@ -417,6 +432,14 @@ describe('what moves', () => {
     expect([copy.style.opacity, copy.style.marginLeft, copy.style.getPropertyValue('--glow'), copy.style.cssFloat, copy.style.getPropertyValue('animation')]).toEqual(['0.4', '7px', 'red', 'right', 'none']);
     expect(['opacity', 'animation'].map((n) => copy.style.getPropertyPriority(n))).toEqual(['important', 'important']);
     expect(copy.style.getPropertyValue('easing')).toBe('');
+  });
+
+  test('a part of an svg that moves stands where it was too', () => {
+    const row = rowWith('<svg data-box="0 0 10 10"><g><circle class="m" data-css="opacity: 0.4"></circle></g></svg>');
+    const m = row.querySelector('.m')!;
+    moving(row, [animation(m, { frames: [{ opacity: '0' }, { opacity: '1' }] })]);
+    const copy = still(row).piece(0).querySelector<SVGElement>('.m')!;
+    expect([copy.style.opacity, copy.style.getPropertyValue('animation'), m.getAttribute('style')]).toEqual(['0.4', 'none', null]);
   });
 
   test('an animated pseudo-element is held paused where it stands, each delay in the order of the names', () => {
