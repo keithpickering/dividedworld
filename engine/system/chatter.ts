@@ -522,7 +522,7 @@ export interface ChatterInput extends DiaryRead {
   readonly title: string | null;
   /** What it reads of the thread (`readThread`): every post whole, the posts it answers marked. Null when there is nothing to read. */
   readonly read: ThreadReadResult | null;
-  /** Why it is writing: one of the pool's ten triggers, or `answered` for a turn (people have answered it in this thread). */
+  /** Why it is writing: one of the pool's ten triggers, or `answered` for a turn (people have answered it or called for it in this thread). */
   readonly trigger: PoolTrigger | 'answered';
   /** The character the trigger is about (the flame, for `oldFlame`), named in the reason through `names`; null or absent for the rest. */
   readonly subject?: string | null;
@@ -551,7 +551,7 @@ export interface ChatterInput extends DiaryRead {
 }
 
 const REASONS: Readonly<Record<PoolTrigger | 'answered', string>> = {
-  answered: 'people have answered you in this thread',
+  answered: 'people have answered you or called for you in this thread',
   mentioned: 'a post tagged you',
   named: 'a post named you',
   quoted: 'a post replied to or quoted one of yours',
@@ -836,9 +836,9 @@ export function fitThreadPrompt(i: {
 }
 
 /**
- * What a turn is told beside its persona's own prompt, in place of the pool's premise: people have answered it, and it is back in the thread to answer them. The engine's, and it says nothing of any instance.
+ * What a turn is told beside its persona's own prompt, in place of the pool's premise: people have answered it or called for it, and it is back in the thread to answer them. The engine's, and it says nothing of any instance.
  */
-export const TURN_PREMISE = 'You are back in a thread because people have answered you there. You are writing on your own, as a character on the board. This is not a meeting and not a ruling: you are one voice in a thread, and what you write is a post like anyone\'s.';
+export const TURN_PREMISE = 'You are back in a thread because people have answered you or called for you there. You are writing on your own, as a character on the board. This is not a meeting and not a ruling: you are one voice in a thread, and what you write is a post like anyone\'s.';
 
 /**
  * What a staff turn is told in place of `TURN_PREMISE`: the same, except that a staff persona may rule when someone asks it for something (`rulingWords` says how). Derived from the

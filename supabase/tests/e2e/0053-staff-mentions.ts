@@ -4,10 +4,10 @@
  * the test is here. What is asserted is what is stored: the posts' words, the alerts, the turns and the spends. The words are invented.
  *
  * The scene: three players, each with a mask: the tagger, the owner of `Pipewrench II` and the owner of `Pipewrench` (the shorter name, which `@Pipewrench II` must not be read as). Three Mod Bots or staff: one that is tagged
- * by the tagger's post, one that is flooded, and one tagged on The System's board.
+ * by the tagger's post, one that is flooded, and one tagged on The System's board. A player's tag waits for the persona as a reply does (0800).
  *
- * Stepped over, as 0037 and 0015 step over theirs: the pool's numbers (no thread starts, a day's budget that never runs short); the sessions, written for the whole day (a turn's session is checked against the real
- * clock); and the pool's pick runs as the first round of tomorrow, so that today's rounds make turns only (today is marked started) and the drawn sessions of a first round give no persona a second session today.
+ * Stepped over, as 0037 and 0015 step over theirs: the pool's numbers (no thread starts, a day's budget that never runs short); and the sessions, written for the whole day (a turn's session is checked against the real
+ * clock), so that today's rounds make turns only (today is marked started) and the drawn sessions of a first round give no persona a second session today.
  * The players' posts are written by the superuser, so none writes an alert of its own. Reads only the scratch database tools/test-sql.mjs made; run by tools/test-sql.mjs. The tests run in order and share it.
  */
 import { test, before } from 'node:test';
@@ -81,37 +81,30 @@ before(async () => {
   today = sql(`select (now() at time zone 'UTC')::date`);
 });
 
-test('a player\'s post tags a Mod Bot by id: the pool picks it as mentioned, its reply tags the longer name, and the two players are told; a tag on The System\'s board gets no reply', async () => {
+test('a player\'s post tags a Mod Bot by id: it waits as a reply does and is no `mentioned` pick, the turn tags the longer name and the two players are told; a tag on The System\'s board waits on nobody', async () => {
   const board = sql(`insert into boards (slug, name, description) values ('mention-stage', 'Mention Stage', 'Where staff are tagged.') returning id`);
   const thread = newThread(board, 'Who knows about pipes');
   const typed = `@[X](${staffId(MOD)}) who do I ask?`;
+  // Marks today started: from here a round keeps no pick of its own, and each persona tagged is in session.
+  sql(`select write_sessions('${today}'::date, '[{"staff": "${MOD}", "start": 0, "end": 1440}, {"staff": "${SYS}", "start": 0, "end": 1440}]')`);
   const post = playerPost(thread, typed);
   const system = sql(`select id from boards where is_system`);
   assert.ok(system, 'the seed made The System\'s board');
   const systemThread = newThread(system, 'A thread on a board of staff');
-  const systemPost = playerPost(systemThread, `@[X](${staffId(SYS)}) hello?`);
+  playerPost(systemThread, `@[X](${staffId(SYS)}) hello?`);
 
-  // Tomorrow's first round: its window is today, and each persona tagged has a session over the whole of it.
-  const day = sql(`select ((now() at time zone 'UTC')::date + 1)::text`);
-  sql(`select write_sessions('${day}'::date, '[{"staff": "${MOD}", "start": 0, "end": 1440}, {"staff": "${SYS}", "start": 0, "end": 1440}]', false)`);
-  const slot = `${day}T00:00:00.000Z`;
-  const signals = await db.rpc<{ mentioned: { staff: string; act: string }[] }>('pool_signals', { since: new Date(Date.parse(slot) - 86_400_000).toISOString(), until: slot });
-  const hit = (staff: string) => signals.mentioned.filter((m) => m.staff === staff).map((m) => m.act);
+  const signals = await db.rpc<{ mentioned: { staff: string; act: string }[] }>('pool_signals', { since: new Date(Date.now() - 86_400_000).toISOString(), until: new Date(Date.now() + 60_000).toISOString() });
+  assert.deepEqual(signals.mentioned, [], 'a player\'s tag is a summons, and no reason for the pick');
 
-  const out = await runChatter(db, real, instance, slot);
-  assert.equal(out.status, 'ok', JSON.stringify(out));
-  const picks = out.status === 'ok' ? out.picks : [];
-  const pick = picks.find((p) => p.staff === MOD);
-  assert.ok(pick && pick.status === 'posted', `the Mod Bot posted: ${JSON.stringify(out)}`);
-  assert.equal(pick.trigger, 'mentioned');
-  assert.equal(sql(`select trigger from pool_spends where day = '${day}' and staff = '${MOD}'`), 'mentioned');
-  assert.equal(sql(`select target_act_id from acts where id = '${pick.post}'`), post, 'the reply quotes the post that tagged it');
-  assert.equal(bodyOf(pick.post!), `Ask @[Pipewrench II](${players.second.character}), he knows.`);
-  assert.deepEqual(alertsOf(pick.post!), [mentionAlert(), quoteAlert()], 'Pipewrench II\'s owner is told of the tag, the tagger of the quote, and nobody else of anything');
+  const out = await round();
+  const turn = out.turns.find((t) => t.thread === thread);
+  assert.ok(turn && turn.status === 'taken', `the Mod Bot posted: ${JSON.stringify(out)}`);
+  assert.equal(sql(`select target_act_id from acts where id = '${turn.post}'`), post, 'the reply quotes the post that tagged it');
+  assert.equal(bodyOf(turn.post!), `Ask @[Pipewrench II](${players.second.character}), he knows.`);
+  assert.deepEqual(alertsOf(turn.post!), [mentionAlert(), quoteAlert()], 'Pipewrench II\'s owner is told of the tag, the tagger of the quote, and nobody else of anything');
 
-  // The System's board: the tag is a signal, and no staff post lands in the thread.
-  assert.deepEqual(hit(SYS), [systemPost], 'the tag on The System\'s board is in the signal, so it is the board that keeps the persona out');
-  assert.equal(picks.some((p) => p.staff === SYS && p.trigger === 'mentioned'), false, JSON.stringify(picks));
+  // The System's board: the tag waits on nobody, and no staff post lands in the thread.
+  assert.equal(out.turns.some((t) => t.thread === systemThread), false, JSON.stringify(out.turns));
   assert.equal(sql(`select count(*) from acts a join characters c on c.id = a.character where a.thread = '${systemThread}' and c.staff is not null`), '0');
 });
 
@@ -125,8 +118,6 @@ function answered(staff: string, board: string, title: string) {
 const turnBoard = () => sql(`insert into boards (slug, name, description) values ('mention-turns', 'Mention Turns', 'Where turns are taken.') on conflict (slug) do update set name = excluded.name returning id`);
 
 test('a turn\'s words tag the same: the stored post holds the mention, and the two players are told', async () => {
-  // Marks today started: from here a round keeps no pick of its own, and this session is the persona's only one.
-  sql(`select write_sessions('${today}'::date, '[{"staff": "${MOD}", "start": 0, "end": 1440}]')`);
   said.words = 'Ask @Pipewrench II, he knows.';
   const s = answered(MOD, turnBoard(), 'the leak');
   const out = await round();

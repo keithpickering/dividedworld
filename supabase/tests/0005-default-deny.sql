@@ -416,6 +416,20 @@ begin
   end if;
 end $$;
 
+-- What a post tags (0800) is no API role's to read or write, and nor is any function of it.
+do $$
+declare who text; f text;
+begin
+  if not exists (select 1 from pg_class c where c.relname = 'persona_tags' and c.relnamespace = 'public'::regnamespace and c.relrowsecurity) then raise exception 'persona_tags has no row-level security'; end if;
+  foreach who in array array['anon', 'authenticated', 'service_role'] loop
+    if has_table_privilege(who, 'persona_tags', 'select,insert,update,delete,truncate') then raise exception '% can reach persona_tags', who; end if;
+    if has_table_privilege(who, 'threads_taking_staff', 'select,insert,update,delete') then raise exception '% can reach threads_taking_staff', who; end if;
+    foreach f in array array['persona_tags_of(text)', 'write_persona_tags(acts)', 'acts_persona_tags()', 'persona_tags_append_only()'] loop
+      if has_function_privilege(who, f, 'execute') then raise exception '% can execute %', who, f; end if;
+    end loop;
+  end loop;
+end $$;
+
 -- The log's read by pages and its two helpers (0690, granted 0695) are a signed-in player's alone.
 do $$
 declare f text; r text;

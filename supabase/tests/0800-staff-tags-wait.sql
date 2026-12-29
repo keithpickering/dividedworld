@@ -148,6 +148,8 @@ declare
   t uuid := tests.thread('Tw filters'); one uuid; boss uuid; r uuid; vplay uuid; sset uuid; said jsonb; msg text; before_ bigint;
 begin
   boss := pg_temp.persona('tw-fa', 'Tw Fa'); perform pg_temp.persona('tw-fb', 'Tw Fb');
+  -- The stand-in a veiled post reads as.
+  if stand_in() is null then insert into characters (name, staff, staff_kind, debuted_at) values ('Tw Anon', 'tw-anon', 'anonymous', now()); end if;
   insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, veil, stack) values ('twveil', 'Tw Veil', 'salty', 'rare', 'cast', '{post}', interval '3 days', 'author', 1) on conflict (key) do nothing;
   one := pg_temp.bot('tw-fa', t, 'Fa speaks.');
   perform pg_temp.open_sessions(array['tw-fa', 'tw-fb']);
@@ -182,6 +184,8 @@ begin
   vplay := tests.act(a, 'card', t, '{"card": "twveil", "reach": "post"}', r);
   insert into post_veils (play, post, veil, author, caster_account, ends_at, post_kind) values (vplay, r, 'author', b, bob, now() + interval '1 day', 'post');
   perform pg_temp.expect(pg_temp.none(r, 'tw-fb'), 'a veiled tag waits: ' || pg_temp.seen(r, 'tw-fb'));
+  -- Nor is it a staff character's tag for reading as the stand-in that wrote it.
+  perform pg_temp.expect(not exists (select 1 from jsonb_array_elements(pool_mentioned(now() - interval '1 day', now() + interval '1 day')) m where m ->> 'act' = r::text), 'a veiled player''s tag is mentioned');
 
   -- A persona locked out of the thread does not wait; the other tagged still does.
   r := pg_temp.say(a, t, pg_temp.tag('tw-fa') || ' ' || pg_temp.tag('tw-fb'));

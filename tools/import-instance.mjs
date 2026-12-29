@@ -26,7 +26,7 @@
  * replica skipped would have scheduled it (supabase/migrations/0004_schedule.sql), and so is the
  * view count's (0018_reading.sql). Last of the checks, with the role back to origin: play_post, post_kinds and landed, which triggers
  * keep and a replica skipped (supabase/migrations/0408_play_post.sql, 0409_post_kinds.sql, 0685_landed.sql), are held to the Acts by
- * play_post_drift() and landed_drift(), and a row either names refuses the import; post_quotes (0689_post_quotes.sql) is held to post_quotes_of the same way, and its `at` to its Act's time, as pool_answered.staff is to its turn's (0694_quotes_wait.sql). Each character's owner, whose agreement with
+ * play_post_drift() and landed_drift(), and a row either names refuses the import; post_quotes (0689_post_quotes.sql) is held to post_quotes_of the same way, and its `at` to its Act's time, as pool_answered.staff is to its turn's (0694_quotes_wait.sql); each persona_tags row (0800_staff_tags_wait.sql) is held to what its Act's words tag. Each character's owner, whose agreement with
  * character_owners a replica does not check either (0514_character_owners.sql), is held to its latest row's, its first row is there, it has at most one open stay, and pound_stays_open (0555_pound_reads.sql) holds exactly the open ones. Any failure rolls all of it back.
  */
 import fs from 'node:fs';
@@ -187,6 +187,18 @@ async function load(db, dir, manifest) {
     )
     select count(*), string_agg(act::text, '; ') into n, named from differs;
     if n > 0 then raise exception 'post_quotes differs from what these posts quote: %: the export was edited after it was made, or the source never listed them (there, run write_post_quotes on each and export again)', named; end if;
+    -- persona_tags (0800) lists what was written from 48 hours before it arrived, so no Act is held to be in it; each row is held to what write_persona_tags would write of its Act, with the Act's thread and time.
+    with listed as (select distinct act from public.persona_tags), said as (
+      select a.id as act, t.tagged, a.thread, a.created_at as at
+      from listed l join public.acts a on a.id = l.act cross join lateral public.persona_tags_of(case when jsonb_typeof(a.payload -> 'body') = 'string' then a.payload ->> 'body' end) t
+        join public.characters c on c.id = t.tagged and c.staff_kind = 'persona'
+      where a.kind in ('post', 'spin')
+    ), differs as (
+      select coalesce(s.act, k.act) as act from said s full join public.persona_tags k on k.act = s.act and k.tagged = s.tagged and k.thread = s.thread and k.at = s.at
+      where s.act is null or k.act is null group by 1 order by 1 limit 5
+    )
+    select count(*), string_agg(act::text, '; ') into n, named from differs;
+    if n > 0 then raise exception 'persona_tags differs from what these posts tag: %: the export was edited after it was made', named; end if;
     -- Nor does a replica's write fire the triggers that set post_quotes.at and pool_answered.staff (0694), so each is held to what it is set from.
     select count(*), string_agg(act::text, '; ') into n, named from (select distinct k.act from public.post_quotes k join public.acts a on a.id = k.act where k.at is distinct from a.created_at order by 1 limit 5) d;
     if n > 0 then raise exception 'post_quotes.at is not the time of its Act: %: the export was edited after it was made', named; end if;

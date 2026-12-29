@@ -1,7 +1,7 @@
 -- Staff and mentions, release 1 (supabase/migrations/0600_staff_mentions.sql; docs/plans/2026-12-05-staff-mentions-plan.md, Tasks 1 and 2; design sections 1, 2, 4 and 5).
 --
 -- A persona writes `@Name` in its own words and resolve_tags writes the mention around it, keeping every word; the chatter run's writers resolve and alert, and no other staff words do; a pool reply that keeps its quote alerts the
--- quoted post's author; a post that mentions a persona by id is the pool's `mentioned` signal and no longer its `named`. No API role can run the new helpers.
+-- quoted post's author; a post that mentions a persona by id is no longer its `named`, and a staff character's is the pool's `mentioned` signal (0800). No API role can run the new helpers.
 -- kayfabb-sql: alone
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
@@ -316,49 +316,56 @@ begin
 end $$;
 
 -- ----------------------------------------------------------------------------------------------- the signal ----
+-- A staff character's tag is `mentioned`; a player's is a summons (0800) and no reason for the pick.
 do $$
 declare
   base timestamptz := '2042-03-01T12:00:00Z';
   pw uuid := pg_temp.who('Pipewrench');
   bot uuid := pg_temp.id_of('sm-bot'); warden uuid := pg_temp.id_of('sm-warden');
   t1 uuid := tests.thread('Sm signal');
-  by_id uuid; plain uuid; both_ uuid; staff_tags uuid; added uuid; removed uuid; veiled uuid; other uuid; d jsonb; want_m text; want_n text;
+  by_id uuid; again uuid; plain uuid; both_ uuid; staff_tags uuid; added uuid; removed uuid; veiled uuid; other uuid; d jsonb; want_m text; want_n text;
 begin
-  by_id := tests.post(pw, t1, format('Hello @[Sm Bot](%s), and again @[Sm Bot](%s)', bot, bot), base + interval '1 minute');
+  by_id := pg_temp.say('sm-warden', t1, format('Hello @[Sm Bot](%s), and again @[Sm Bot](%s)', bot, bot), base + interval '1 minute');
+  -- A typed name of anything, with the id, is `mentioned`.
+  again := pg_temp.say('sm-warden', t1, format('@[X](%s) again', bot), base + interval '90 seconds');
   plain := tests.post(pw, t1, 'Sm Bot, what now?', base + interval '2 minutes');
-  -- A typed name of anything, with the id, is `mentioned`; one post may name one persona and mention another.
+  -- A player's post may name one persona and tag another; the one tagged is not named by it.
   both_ := tests.post(pw, t1, format('@[X](%s) told Sm Warden', bot), base + interval '3 minutes');
   -- The developer, the anonymous stand-in and the agency are never listed; nor is a persona's mention of itself; another persona's counts.
-  perform tests.post(pw, t1, format('@[a](%s) @[b](%s) @[c](%s)', pg_temp.id_of('sm-dev'), pg_temp.id_of('sm-anon'), pg_temp.id_of('sm-agency')), base + interval '4 minutes');
+  perform pg_temp.say('sm-warden', t1, format('@[a](%s) @[b](%s) @[c](%s)', pg_temp.id_of('sm-dev'), pg_temp.id_of('sm-anon'), pg_temp.id_of('sm-agency')), base + interval '4 minutes');
   perform pg_temp.say('sm-bot', t1, format('I am @[Sm Bot](%s).', bot), base + interval '5 minutes');
   staff_tags := pg_temp.say('sm-bot', t1, format('Ask @[Sm Warden](%s).', warden), base + interval '6 minutes');
   -- A spin is no signal, as it is none for `named`.
-  perform tests.act(pw, 'spin', t1, jsonb_build_object('title', 'Sm spun', 'body', format('@[Sm Bot](%s) and Sm Bot', bot)), by_id, base + interval '6 minutes');
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  perform tests.act(warden, 'spin', t1, jsonb_build_object('title', 'Sm spun', 'body', format('@[Sm Bot](%s) and Sm Bot', bot)), by_id, base + interval '6 minutes');
+  perform set_config('kayfabb.staff_writer', '', true);
   -- Edited words are the words.
-  added := tests.post(pw, t1, 'Nothing.', base + interval '7 minutes');
-  perform tests.act(pw, 'edit', t1, jsonb_build_object('body', format('Nothing but @[Sm Warden](%s).', warden)), added, base + interval '8 minutes');
+  added := pg_temp.say('sm-bot', t1, 'Nothing.', base + interval '7 minutes');
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  perform tests.act(bot, 'edit', t1, jsonb_build_object('body', format('Nothing but @[Sm Warden](%s).', warden)), added, base + interval '8 minutes');
+  perform set_config('kayfabb.staff_writer', '', true);
   removed := tests.post(pw, t1, format('@[Sm Warden](%s) was here', warden), base + interval '9 minutes');
   perform tests.act(pw, 'edit', t1, '{"body": "Sm Warden was here"}', removed, base + interval '10 minutes');
   -- Outside the window.
   perform tests.post(pw, t1, format('@[Sm Bot](%s)', bot), base - interval '1 minute');
   perform tests.post(pw, t1, format('@[Sm Bot](%s)', bot), base + interval '1 hour');
-  -- A player's post under an author veil still tags.
+  -- A player's tags are in neither list, under an author veil or not.
   veiled := tests.post(pw, t1, format('@[Sm Warden](%s), who am I?', warden), base + interval '11 minutes');
   other := tests.act(pg_temp.who('Sm Cat'), 'card', t1, '{"card": "smveil", "reach": "post"}', veiled, base + interval '12 minutes');
   insert into post_veils (play, post, veil, author, caster_account, ends_at, post_kind)
   values (other, veiled, 'author', pw, (select owner from characters where name = 'Sm Cat'), now() + interval '1 day', 'post');
 
   d := pg_temp.signals(base, base + interval '1 hour');
-  want_m := pg_temp.pairs_of(array['sm-bot', by_id::text, 'sm-bot', both_::text, 'sm-warden', staff_tags::text, 'sm-warden', added::text, 'sm-warden', veiled::text]);
+  want_m := pg_temp.pairs_of(array['sm-bot', by_id::text, 'sm-bot', again::text, 'sm-warden', staff_tags::text, 'sm-warden', added::text]);
   want_n := pg_temp.pairs_of(array['sm-bot', plain::text, 'sm-warden', both_::text, 'sm-warden', removed::text]);
   perform pg_temp.expect(pg_temp.pairs(d, 'mentioned') = want_m, E'mentioned is\n' || pg_temp.pairs(d, 'mentioned') || E'\nwanted\n' || want_m);
   perform pg_temp.expect(pg_temp.pairs(d, 'named') = want_n, E'named is\n' || pg_temp.pairs(d, 'named') || E'\nwanted\n' || want_n);
   perform pg_temp.expect(not exists (select 1 from jsonb_array_elements(d -> 'mentioned') e
-    where (e ->> 'thread')::uuid is distinct from t1 or e ->> 'n' is distinct from case e ->> 'staff' when 'sm-bot' then '2' else '3' end
+    where (e ->> 'thread')::uuid is distinct from t1 or e ->> 'n' is distinct from '2'
        or (select array_agg(k order by k) from jsonb_object_keys(e) k) is distinct from array['act', 'n', 'staff', 'thread']), 'a mentioned row: ' || (d -> 'mentioned')::text);
   -- Five newest a persona, and the count of all.
   for i in 1..7 loop
-    perform tests.post(pw, t1, format('@[Sm Bot](%s) %s', bot, i), base + interval '2 days' + i * interval '1 minute');
+    perform pg_temp.say('sm-warden', t1, format('@[Sm Bot](%s) %s', bot, i), base + interval '2 days' + i * interval '1 minute');
   end loop;
   d := pg_temp.signals(base + interval '2 days', base + interval '3 days');
   perform pg_temp.expect(jsonb_array_length(d -> 'mentioned') = 5 and d -> 'mentioned' -> 0 ->> 'n' = '7'
