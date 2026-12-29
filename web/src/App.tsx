@@ -182,6 +182,8 @@ function Appearance({ api, boot }: { readonly api: KayfaApi; readonly boot: Boot
   const own = session.account ? '' : query.toString();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const look = useMemo(() => lookFor(session, boot, at, own), [session.account, boot, at, own]);
+  /* By its value, so a move between two addresses of one look applies nothing. */
+  const asked = JSON.stringify(look);
   useLayoutEffect(() => {
     wearLook(look);
     /* Boot's preferences are this account's; without them nothing of the last account's stands for this one. */
@@ -193,7 +195,8 @@ function Appearance({ api, boot }: { readonly api: KayfaApi; readonly boot: Boot
     let live = true;
     void api.preferences().then((p) => { if (live) { wearLook({ pref: p, remember: true }); setTiltPreference(p.tilt); setSoundPreference(p); } }, () => { /* keep the device's choice */ });
     return () => { live = false; };
-  }, [api, session.account, boot, look]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, session.account, boot, asked]);
   return null;
 }
 

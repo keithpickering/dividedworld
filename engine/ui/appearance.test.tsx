@@ -522,6 +522,26 @@ describe('a change of theme waits for its sheet', () => {
     expect(shown()).not.toBe(first);
   });
 
+  test('what is not the theme\'s is remembered at once with the look on show, so a sheet that fails loses none of it', () => {
+    houseShown();
+    localStorage.clear();
+    apply('midnight', { motion: 'reduce', titlebarFrom: '#ff0000' });
+    expect(stored()).toMatchObject({ theme: 'house', mode: 'light', motion: 'reduce', titlebarFrom: '#ff0000' });
+    apply('midnight', { motion: 'full', titlebarFrom: '#00ff00' });
+    fails(shown());
+    expect(stored()).toMatchObject({ theme: 'house', mode: 'light', motion: 'full', titlebarFrom: '#00ff00' });
+  });
+
+  test('a first theme that failed is followed by another at once, in the same link', () => {
+    apply('house');
+    const link = shown();
+    fails(link);
+    apply('midnight');
+    expect(links()).toEqual([link]);
+    expect(link.getAttribute('href')).toBe('/midnight.css');
+    expect(marks()[0]).toBe('midnight');
+  });
+
   test('two applies of the pending theme keep one link, and the latest is written and remembered', () => {
     houseShown();
     localStorage.clear();
@@ -529,7 +549,7 @@ describe('a change of theme waits for its sheet', () => {
     const link = shown();
     apply('midnight', { motion: 'full' });
     expect(shown()).toBe(link);
-    expect(localStorage.getItem(SPLASH_KEY)).toBeNull();
+    expect(stored()).toMatchObject({ theme: 'house' });
     const set = vi.spyOn(Storage.prototype, 'setItem');
     loads(link);
     expect(set).toHaveBeenCalledTimes(1);

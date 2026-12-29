@@ -337,7 +337,7 @@ function wear(doc: Document, page: ThemePage, href: string, look: Worn): void {
   }
   if (page.pending && isAt(page.pending.sheet, href)) {
     page.pending.look = look;
-    keepMotion(page, look);
+    keepRest(doc, page, look);
     return;
   }
   dropPending(page);
@@ -356,7 +356,7 @@ function wear(doc: Document, page: ThemePage, href: string, look: Worn): void {
   sheet.link.id = 'kb-theme';
   shown.link.removeAttribute('id');
   page.pending = { sheet, look };
-  keepMotion(page, look);
+  keepRest(doc, page, look);
 }
 
 function writeAtOnce(doc: Document, page: ThemePage, look: Worn): void {
@@ -365,11 +365,12 @@ function writeAtOnce(doc: Document, page: ThemePage, look: Worn): void {
   if (page.shown?.link.sheet) rememberWorn(doc, page);
 }
 
-/** Motion is not the theme's, so what is remembered of the look on show takes the latest at once. */
-function keepMotion(page: ThemePage, look: Worn): void {
+/** What is not the theme's (motion, text size, the title bar) is on the page already, so it is remembered at once with the look on show: a sheet that fails loses none of it. */
+function keepRest(doc: Document, page: ThemePage, look: Worn): void {
   if (!page.worn) return;
   const { motion, feel } = look.appearance;
   page.worn = { ...page.worn, appearance: { ...page.worn.appearance, motion, feel } };
+  rememberWorn(doc, page);
 }
 
 /**

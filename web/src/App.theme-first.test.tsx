@@ -97,6 +97,31 @@ describe('the first page and its theme', () => {
   });
 });
 
+describe('what the page asks for, and when', () => {
+  test('the account\'s theme is on the page before its stylesheet is waited for', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    seedDemo(fake);
+    await fake.setPreferences({ theme: 'hot-rod' });
+    const worn: (string | null)[] = [];
+    render(<App api={fake} themeIn={() => { worn.push(root.getAttribute('data-kb-theme')); return Promise.resolve(); }} />);
+    await waitFor(() => expect(hud()).not.toBeNull());
+    expect(worn).toEqual(['hot-rod']);
+  });
+
+  test('a signed-out move between addresses of one look applies nothing', async () => {
+    render(<App api={signedOut()} />);
+    await waitFor(() => expect(hud()).not.toBeNull());
+    /* A mark the next apply would take off. */
+    root.setAttribute('data-kb-contrast', 'high');
+    act(() => { window.history.pushState(null, '', '/t/anything'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    for (let i = 0; i < 20; i++) await turns();
+    expect(root.getAttribute('data-kb-contrast')).toBe('high');
+    act(() => { window.history.pushState(null, '', '/t/anything?theme=midnight'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await waitFor(() => expect(root.getAttribute('data-kb-theme')).toBe('midnight'));
+    expect(root.hasAttribute('data-kb-contrast')).toBe(false);
+  });
+});
+
 describe('lookFor', () => {
   const device = { pref: { theme: 'system', motion: 'system' }, remember: true };
   const out: Session = { signedIn: false, account: null, bar: null, conductAccepted: true };
