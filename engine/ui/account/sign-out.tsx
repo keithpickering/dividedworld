@@ -3,14 +3,15 @@
  * sections 3 and 5). A sign-out deletes the account's unsent work from this device (player.tsx), so where there is any it asks first, and says
  * what goes; where there is none, one press signs out. The check reads this device alone, on the press alone.
  */
-import { useCallback, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { useIsPresent } from 'motion/react';
+import { useCallback, useId, useLayoutEffect, useState, type ReactNode } from 'react';
 import { hasLeft } from '../cards/left-form.ts';
 import { hasDrafts } from '../composer/draft.ts';
 import { useKayfa } from '../context.tsx';
-import { SIGN_OUT_FAILED, type KayfaApi } from '../data/api.ts';
+import { SIGN_OUT_FAILED } from '../data/api.ts';
+import { useSigningOut } from '../data/signing-out.ts';
 import { presses } from '../data/unanswered.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { useLeaving } from '../glass/Held.tsx';
 import { Layers } from '../glass/layer.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
@@ -18,37 +19,6 @@ import { asksToLeave } from '../release.ts';
 import { useNavigate } from '../router.tsx';
 import { useSession } from './session.ts';
 import './account.css';
-
-/**
- * What the page's one sign-out has come to, kept by the api and not by a control: the menu goes with the board while its sign-out is out,
- * and Settings then shows it is out, sends no second one, and tells its failure. A failure that comes where neither is drawn (My characters,
- * say) waits for the next that is. It is told once: the control that told it takes it down as it leaves.
- */
-interface State {
-  readonly out: boolean;
-  /** Kept with the account that pressed: another account never reads it. */
-  readonly failed: { readonly account: string | null } | null;
-}
-const IDLE: State = { out: false, failed: null };
-interface Store { state: State; readonly heard: Set<() => void> }
-const byApi = new WeakMap<KayfaApi, Store>();
-function storeOf(api: KayfaApi): Store {
-  const kept = byApi.get(api);
-  if (kept) return kept;
-  const made: Store = { state: IDLE, heard: new Set() };
-  byApi.set(api, made);
-  return made;
-}
-function put(store: Store, change: Partial<State>) {
-  store.state = { ...store.state, ...change };
-  for (const hear of [...store.heard]) hear();
-}
-function useStore(api: KayfaApi): readonly [Store, State] {
-  const store = storeOf(api);
-  const subscribe = useCallback((hear: () => void) => { store.heard.add(hear); return () => { store.heard.delete(hear); }; }, [store]);
-  const read = () => store.state;
-  return [store, useSyncExternalStore(subscribe, read, read)];
-}
 
 export interface SignOut {
   /** The control's press: signs out, or opens the question. It does nothing while a sign-out is out. */
@@ -73,31 +43,26 @@ export function useSignOut({ returnFocusTo }: { readonly returnFocusTo?: () => H
   const account = useSession()?.account ?? null;
   const navigate = useNavigate();
   const said = useId();
-  const [store, { out: busy, failed }] = useStore(api);
+  const [store, { out: busy, failed }] = useSigningOut(api);
+  /* This control, as the one that tells a failure. */
+  const [me] = useState(() => ({}));
   /* What the open question is about, and whose: it is nobody else's to answer. */
   const [asked, setAsked] = useState<{ readonly account: string; readonly unsent: boolean; readonly unanswered: boolean } | null>(null);
   const open = asked !== null && asked.account === account ? asked : null;
   /* A page that is leaving is still drawn beside the one that came (glass/Held.tsx): it tells nothing, so what comes then is the new page's. */
-  const present = useIsPresent();
-  const refused = present && failed !== null && failed.account === account ? SIGN_OUT_FAILED : null;
-  const clear = useCallback(() => put(store, { failed: null }), [store]);
+  const leaving = useLeaving();
+  const tells = !leaving && failed !== null && failed.account === account && (failed.told === null || failed.told === me);
+  const refused = tells ? SIGN_OUT_FAILED : null;
+  const clear = useCallback(() => store.clear(), [store]);
   const end = useCallback(() => { setAsked(null); clear(); }, [clear]);
-  useEffect(() => (refused === null ? undefined : clear), [refused, clear]);
+  /* Taken as it is drawn, so that no other control draws it too, or after. */
+  useLayoutEffect(() => { if (tells) store.take(me); }, [tells, failed, store, me]);
 
   const signOut = async () => {
-    /* Read from the store and not from the render, so that two presses before the page draws again send one. */
-    if (store.state.out) return;
-    put(store, { out: true, failed: null });
-    try {
-      await api.signOut();
-      setAsked(null);
-      /* The move to the index is the signed-out session's: the router may hear of the account's end after this call (engine/ui/router.tsx). */
-      navigate('/', { afterAccountChange: true });
-    } catch {
-      put(store, { failed: { account } });
-    } finally {
-      put(store, { out: false });
-    }
+    if (!await store.send(account, () => api.signOut())) return;
+    setAsked(null);
+    /* The move to the index is the signed-out session's: the router may hear of the account's end after this call (engine/ui/router.tsx). */
+    navigate('/', { afterAccountChange: true });
   };
 
   const press = () => {

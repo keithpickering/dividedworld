@@ -8,7 +8,7 @@
  * It must be the direct child of the `AnimatePresence` (or sit under it with nothing between), since presence is read from context.
  */
 import { motion, usePresence, type HTMLMotionProps } from 'motion/react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { RouterHold } from '../router.tsx';
 import { holdCutOff } from './cutoff.ts';
 
@@ -70,6 +70,10 @@ export function useRest(at: string): { readonly exitRested: boolean; readonly on
   return { exitRested: now.exitRested, onRest };
 }
 
+const LeavingContext = createContext(false);
+/** Whether any `Leaving` this is drawn in is on its way out. `useIsPresent` answers for the nearest presence alone, and the glass's screen is still present in a glass that is leaving. */
+export const useLeaving = (): boolean => useContext(LeavingContext);
+
 export function Leaving({ pin = false, holdUntil, tag, children, onAnimationStart, onAnimationComplete, ...props }: Omit<HTMLMotionProps<'div'>, 'children'> & {
   readonly pin?: boolean;
   /** The motion element to draw instead of a `div` (`motion.create(Part)`, made once outside the render), for a tree whose root is a part of its own (the roster's panel is a calm region). It is given the ref, the marks and the motion props. */
@@ -80,6 +84,7 @@ export function Leaving({ pin = false, holdUntil, tag, children, onAnimationStar
   readonly children: ReactNode;
 }) {
   const [present, safeToRemove] = usePresence(holdUntil !== undefined);
+  const outer = useLeaving();
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (present || !holdUntil) return;
@@ -112,7 +117,7 @@ export function Leaving({ pin = false, holdUntil, tag, children, onAnimationStar
       {...(moves || onAnimationStart || onAnimationComplete ? cut : {})}
       {...marks}
     >
-      <RouterHold held={!present}>{children}</RouterHold>
+      <LeavingContext.Provider value={outer || !present}><RouterHold held={!present}>{children}</RouterHold></LeavingContext.Provider>
     </Tag>
   );
 }

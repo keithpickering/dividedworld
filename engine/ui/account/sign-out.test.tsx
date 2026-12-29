@@ -2,16 +2,18 @@
  * The one sign-out (sign-out.tsx): docs/plans/2026-12-28-account-menu-plan.md, Task 2. What it asks about and what a press while one
  * is out does, read at Settings, Account, which is one of its two callers.
  */
-import { useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { useId, useState } from 'react';
+import { AnimatePresence } from 'motion/react';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { clearDrafts, draftKey, writeDraft } from '../composer/draft.ts';
 import { leftKey } from '../cards/left-form.ts';
 import { presses } from '../data/unanswered.ts';
+import { Leaving } from '../glass/Held.tsx';
 import { LoadedSettings } from '../loaded.tsx';
 import { buildWorld, renderIn } from '../test-world.tsx';
+import { SettingsScreen } from './Settings.tsx';
 import { useSignOut } from './sign-out.tsx';
 
 const FAILED = 'Signing out could not be done right now; try again.';
@@ -47,9 +49,13 @@ const signedIn = async (w: World) => (await w.fake.session()).signedIn;
 const answer = (fn: () => void) => act(async () => { fn(); });
 const keep = (account: string) => writeDraft(draftKey(account, 't1'), { text: 'not sent', as: null });
 
+/** Every probe that has rendered a failure. */
+const tellers = new Set<string>();
 /** A caller of the hook that stays drawn whatever the session says, as the HUD's menu does. */
 function Probe() {
   const signOut = useSignOut();
+  const id = useId();
+  if (signOut.refusal !== null) tellers.add(id);
   return <><button type="button" aria-busy={signOut.busy} onClick={signOut.press}>Leave now</button><p>{signOut.refusal}</p>{signOut.question}</>;
 }
 const leaveNow = () => screen.getByRole('button', { name: 'Leave now' });
@@ -62,7 +68,7 @@ const tab = (name: string) => screen.getByRole('link', { name });
 const move = async (name: string) => { await userEvent.click(tab(name)); await screen.findByRole('heading', { level: 2, name }); };
 
 let account = '';
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); document.documentElement.setAttribute('data-kb-motion', 'reduce'); });
+beforeEach(() => { tellers.clear(); localStorage.clear(); sessionStorage.clear(); document.documentElement.setAttribute('data-kb-motion', 'reduce'); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); clearDrafts(account); document.documentElement.removeAttribute('data-kb-motion'); });
 
 describe('what is asked about', () => {
@@ -214,18 +220,22 @@ describe('one sign-out, whichever control pressed it', () => {
 });
 
 describe('a failure is told once', () => {
-  /** A page that comes and goes as the app's do: held while it leaves (glass/Held.tsx), so the one that is going is still drawn beside the next. */
+  /** A page that comes and goes as the app's do: its world held while it leaves (web/src/App.tsx), with the glass's own screen inside (glass/Page.tsx), so the one that is going is still drawn beside the next. */
   function Pages() {
     const [at, setAt] = useState<'board' | 'none' | 'glass'>('board');
     return (
       <>
-        <AnimatePresence>{at !== 'none' && <motion.section key={at} aria-label={at} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}><Probe /></motion.section>}</AnimatePresence>
+        <AnimatePresence>{at !== 'none' && (
+          <Leaving key={at} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+            <AnimatePresence><Leaving key="screen"><section data-testid={at}><Probe /></section></Leaving></AnimatePresence>
+          </Leaving>
+        )}</AnimatePresence>
         {(['board', 'none', 'glass'] as const).map((to) => <button key={to} type="button" onClick={() => setAt(to)}>to {to}</button>)}
       </>
     );
   }
   const go = (to: string) => userEvent.click(screen.getByRole('button', { name: `to ${to}` }));
-  const gone = (name: string) => waitFor(() => expect(screen.queryByRole('region', { name })).toBeNull());
+  const gone = (name: string) => waitFor(() => expect(screen.queryByTestId(name)).toBeNull());
   async function pages() {
     const w = world();
     account = w.me;
@@ -233,11 +243,11 @@ describe('a failure is told once', () => {
     renderIn(w.fake, <Pages />, { path: '/' });
     await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
     await userEvent.click(leaveNow());
-    return answers;
+    return { w, answers };
   }
 
   test('one that comes where nothing can tell it waits for the next control, and is not told again after', async () => {
-    const answers = await pages();
+    const { answers } = await pages();
     await go('none');
     await gone('board');
     await answer(answers[0]!.fail);
@@ -251,15 +261,41 @@ describe('a failure is told once', () => {
   });
 
   test('one that comes as a page is leaving is told by the page that came, and stands there', async () => {
-    const answers = await pages();
+    const { answers } = await pages();
     await go('glass');
-    expect(screen.getByRole('region', { name: 'board' }), 'still leaving').toBeInTheDocument();
+    expect(screen.getByTestId('board'), 'still leaving').toBeInTheDocument();
     await answer(answers[0]!.fail);
-    const glass = within(screen.getByRole('region', { name: 'glass' }));
+    const glass = within(screen.getByTestId('glass'));
     expect(glass.getByText(FAILED)).toBeInTheDocument();
     expect(screen.getAllByText(FAILED)).toHaveLength(1);
     await gone('board');
     expect(glass.getByText(FAILED)).toBeInTheDocument();
+  });
+
+  test('one told by a page that then leaves is never drawn by the page that comes, not for a moment', async () => {
+    const { answers } = await pages();
+    await answer(answers[0]!.fail);
+    expect(screen.getByText(FAILED)).toBeInTheDocument();
+    await go('glass');
+    expect(screen.getByTestId('board'), 'still leaving').toBeInTheDocument();
+    expect(screen.queryByText(FAILED)).toBeNull();
+    await gone('board');
+    expect(screen.queryByText(FAILED)).toBeNull();
+    /* Not in a render that was replaced before it was painted either: its note would have sounded. */
+    expect(tellers.size).toBe(1);
+  });
+
+  test.each([['before', true], ['after', false]] as const)('one that comes %s its session ended another way is not told to the next', async (_, first) => {
+    const { w, answers } = await pages();
+    await go('none');
+    await gone('board');
+    if (first) await answer(answers[0]!.fail);
+    await answer(() => w.fake.signInAs(null));
+    if (!first) await answer(answers[0]!.fail);
+    await answer(() => w.fake.signInAs(w.me));
+    await go('glass');
+    expect(await screen.findByRole('button', { name: 'Leave now' })).toHaveAttribute('aria-busy', 'false');
+    expect(screen.queryByText(FAILED)).toBeNull();
   });
 });
 
@@ -404,6 +440,24 @@ describe('at Settings, moving between sections', () => {
     expect(button).toHaveAttribute('aria-busy', 'true');
     await userEvent.click(button);
     expect(signOut).toHaveBeenCalledTimes(2);
+  });
+
+  test('it is told while the preferences are still unread', async () => {
+    const w = world();
+    account = w.me;
+    const { answers } = deferSignOut(w);
+    w.fake.preferences = () => new Promise(() => {});
+    function Then() {
+      const [at, setAt] = useState(false);
+      return <><button type="button" onClick={() => setAt(true)}>To Settings</button>{at ? <SettingsScreen /> : <Probe />}</>;
+    }
+    renderIn(w.fake, <Then />, { path: '/settings' });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    await userEvent.click(leaveNow());
+    await userEvent.click(screen.getByRole('button', { name: 'To Settings' }));
+    expect(document.querySelector('.kb-settings-section')).toHaveAttribute('aria-busy', 'true');
+    await answer(answers[0]!.fail);
+    expect(screen.getByRole('alert')).toHaveTextContent(FAILED);
   });
 
   test.each(['Accessibility', 'Sound', 'The board', 'Notifications'])('%s tells it too, and still says a setting was saved', async (name) => {

@@ -255,3 +255,41 @@ test('one that fails on My characters waits, and is told above the avatar on the
   await page.keyboard.press('Escape');
   await expect(page.locator('.kb-account-refusal')).toHaveCount(0);
 });
+
+/* With motion the page that is going is held beside the one that comes (glass/Held.tsx), so a failure could be told by both, or go with the first. */
+test.describe('with motion on', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  test('a failure told in Settings is not drawn by the board the player goes back to, not even as the glass closes', async ({ page }) => {
+    const fail = await signOutThen(page, 'Settings', '/settings');
+    await fail();
+    await expect(page.getByRole('alert').filter({ hasText: FAILED })).toBeVisible();
+    await page.evaluate(() => {
+      new MutationObserver(() => { if (document.querySelector('.kb-account-refusal')) document.documentElement.dataset.toldAgain = ''; })
+        .observe(document.body, { subtree: true, childList: true });
+    });
+    await page.goBack();
+    await expect(account(page)).toBeVisible();
+    await expect(page.locator('[data-kb-exiting]')).toHaveCount(0);
+    await expect(page.locator('html')).not.toHaveAttribute('data-told-again');
+  });
+
+  test('one that comes as Settings closes is told on the board, and stands once the glass has gone', async ({ page }) => {
+    await signOutThen(page, 'Settings', '/settings');
+    /* Failed in the page as the glass starts to go, so the crossing cannot end first. */
+    await page.evaluate(() => {
+      const w = globalThis as unknown as { kbFail: () => void };
+      const watch = new MutationObserver(() => {
+        if (!document.querySelector('[data-kb-world="glass"][data-kb-exiting]')) return;
+        watch.disconnect();
+        document.documentElement.dataset.failedLeaving = '';
+        w.kbFail();
+      });
+      watch.observe(document.body, { subtree: true, childList: true, attributes: true });
+      history.back();
+    });
+    await expect(page.locator('html')).toHaveAttribute('data-failed-leaving');
+    await expect(page.locator('[data-kb-exiting]')).toHaveCount(0);
+    await expect(page.locator('.kb-account-refusal')).toHaveText(FAILED);
+  });
+});
