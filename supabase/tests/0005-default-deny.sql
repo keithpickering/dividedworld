@@ -423,7 +423,7 @@ begin
   if not exists (select 1 from pg_class c where c.relname = 'persona_tags' and c.relnamespace = 'public'::regnamespace and c.relrowsecurity) then raise exception 'persona_tags has no row-level security'; end if;
   foreach who in array array['anon', 'authenticated', 'service_role'] loop
     if has_table_privilege(who, 'persona_tags', 'select,insert,update,delete,truncate') then raise exception '% can reach persona_tags', who; end if;
-    if has_table_privilege(who, 'threads_taking_staff', 'select,insert,update,delete') then raise exception '% can reach threads_taking_staff', who; end if;
+    if has_table_privilege(who, 'boards_shut_to_staff', 'select,insert,update,delete') then raise exception '% can reach boards_shut_to_staff', who; end if;
     foreach f in array array['persona_tags_of(text)', 'write_persona_tags(acts)', 'acts_persona_tags()', 'persona_tags_append_only()'] loop
       if has_function_privilege(who, f, 'execute') then raise exception '% can execute %', who, f; end if;
     end loop;

@@ -5,7 +5,7 @@
 --   2. persona_tags_of        the one reading of a tag: mention_ids' grammar over the words outside any [quote], [code] and [noparse], the first five distinct characters tagged, as for alerts.
 --      write_persona_tags writes one Act's rows from it, keeping the personas.
 --   3. pool_waiting_rows, pool_waiting_in_thread, pool_waiting_in_board   each gains a branch over persona_tags with every filter of the reply branch, and both branches leave out a thread that takes no post
---                             from a persona: one on The System's board, or on a closed board (threads_taking_staff). A closed board's summonses come back if it opens again within the wait. The three still change together. A post that both
+--                             from a persona: one on The System's board, or on a closed board (boards_shut_to_staff). A closed board's summonses come back if it opens again within the wait. The three still change together. A post that both
 --                             quotes and tags a persona is listed by both branches with one row's values: pool_waiting makes them distinct and the two writers count distinct Acts.
 --   4. pool_mentioned         a staff character's tag alone: a player's is a summons now, and no reason for the daily pick.
 --   5. rule_request (0694)    also takes a post that tags the one who rules, a spin's opening Act included, since such a post waits now; without this the turn would stand and its ruling be lost.
@@ -85,17 +85,15 @@ end $$;
 revoke all on function public.write_persona_tags(public.acts) from public, anon, authenticated, service_role;
 
 -- ---- 3. the waiting reads ----
--- Whether a thread takes a post from a persona now: not on The System's board, and its board open. One view, so every branch below asks one rule, and each asks it as a value of the row it has reached (a scalar
--- subquery): as an `exists` it was pulled up into the read as a join, and every waiting row was read before the first could be given. A function cost each session's first read its planning. board_is_open costs most of a
--- millisecond, and is asked only of a board a move has ended or a merge has named: no other can be closed.
-create view public.threads_taking_staff with (security_invoker = true) as
-select th.id as thread,
-       case when bd.is_system then false
-            when not exists (select 1 from acts e where e.kind = 'move_end' and e.target_act_id = bd.created_by_act)
-                 and not exists (select 1 from acts m where m.kind = 'move' and m.payload ->> 'kind' = 'mergeBoard' and lower(m.payload #>> '{params,board}') = bd.id::text) then true
-            else board_is_open(bd.id) end as takes
-from threads th join boards bd on bd.id = th.board;
-revoke all on public.threads_taking_staff from public, anon, authenticated, service_role;
+-- The boards that take no post from a persona now: The System's, and a closed one. One view, so every branch below asks one rule, and each reads it once a query, as an array (an InitPlan): as a join, every waiting row
+-- was read before the first could be given, and board_is_open asked for each row cost most of a millisecond a row. It is asked only of a board a move has ended or a merge has named: no other can be closed.
+create view public.boards_shut_to_staff with (security_invoker = true) as
+select bd.id from boards bd
+where bd.is_system
+   or ((exists (select 1 from acts e where e.kind = 'move_end' and e.target_act_id = bd.created_by_act)
+        or exists (select 1 from acts m where m.kind = 'move' and m.payload ->> 'kind' = 'mergeBoard' and lower(m.payload #>> '{params,board}') = bd.id::text))
+       and not board_is_open(bd.id));
+revoke all on public.boards_shut_to_staff from public, anon, authenticated, service_role;
 
 
 CREATE OR REPLACE FUNCTION public.pool_waiting_rows(staff_keys text[], since timestamp with time zone)
@@ -128,7 +126,7 @@ AS $function$
                       group by ar.reply having bool_or(pa.outcome = 'refused') or count(*) >= 2)
       and locked_out_until(c.id, x.thread) is null
       -- A thread that takes no post from the persona now is not listed: under a run each minute, an answer the write then refused would be paid for again and again.
-      and (select t.takes from threads_taking_staff t where t.thread = x.thread)
+      and (select th.board from threads th where th.id = x.thread) <> all (array(select b.id from boards_shut_to_staff b))
     order by q.at desc, q.act desc limit 200
   ) r
   where c.staff = any (pool_waiting_rows.staff_keys) and c.staff_kind = 'persona'
@@ -149,7 +147,7 @@ AS $function$
       and not exists (select 1 from pool_attempt_replies ar join pool_attempts pa on pa.id = ar.attempt where ar.reply = x.id and pa.staff = c.staff and pa.outcome in ('refused', 'rejected')
                       group by ar.reply having bool_or(pa.outcome = 'refused') or count(*) >= 2)
       and locked_out_until(c.id, x.thread) is null
-      and (select t.takes from threads_taking_staff t where t.thread = x.thread)
+      and (select th.board from threads th where th.id = x.thread) <> all (array(select b.id from boards_shut_to_staff b))
     order by g.at desc, g.act desc limit 200
   ) r
   where c.staff = any (pool_waiting_rows.staff_keys) and c.staff_kind = 'persona'
@@ -187,7 +185,7 @@ AS $function$
                       group by ar.reply having bool_or(pa.outcome = 'refused') or count(*) >= 2)
       and locked_out_until(c.id, x.thread) is null
       -- A thread that takes no post from the persona now is not listed: under a run each minute, an answer the write then refused would be paid for again and again.
-      and (select t.takes from threads_taking_staff t where t.thread = x.thread)
+      and (select th.board from threads th where th.id = x.thread) <> all (array(select b.id from boards_shut_to_staff b))
     order by q.at desc, q.act desc limit 200
   ) r
   where c.staff = any (pool_waiting_in_thread.staff_keys) and c.staff_kind = 'persona'
@@ -208,7 +206,7 @@ AS $function$
       and not exists (select 1 from pool_attempt_replies ar join pool_attempts pa on pa.id = ar.attempt where ar.reply = x.id and pa.staff = c.staff and pa.outcome in ('refused', 'rejected')
                       group by ar.reply having bool_or(pa.outcome = 'refused') or count(*) >= 2)
       and locked_out_until(c.id, x.thread) is null
-      and (select t.takes from threads_taking_staff t where t.thread = x.thread)
+      and (select th.board from threads th where th.id = x.thread) <> all (array(select b.id from boards_shut_to_staff b))
     order by g.at desc, g.act desc limit 200
   ) r
   where c.staff = any (pool_waiting_in_thread.staff_keys) and c.staff_kind = 'persona'
@@ -246,7 +244,7 @@ AS $function$
                       group by ar.reply having bool_or(pa.outcome = 'refused') or count(*) >= 2)
       and locked_out_until(c.id, x.thread) is null
       -- A thread that takes no post from the persona now is not listed: under a run each minute, an answer the write then refused would be paid for again and again.
-      and (select t.takes from threads_taking_staff t where t.thread = x.thread)
+      and (select th.board from threads th where th.id = x.thread) <> all (array(select b.id from boards_shut_to_staff b))
     order by q.at desc, q.act desc limit 200
   ) r
   where c.staff = any (pool_waiting_in_board.staff_keys) and c.staff_kind = 'persona'
@@ -267,7 +265,7 @@ AS $function$
       and not exists (select 1 from pool_attempt_replies ar join pool_attempts pa on pa.id = ar.attempt where ar.reply = x.id and pa.staff = c.staff and pa.outcome in ('refused', 'rejected')
                       group by ar.reply having bool_or(pa.outcome = 'refused') or count(*) >= 2)
       and locked_out_until(c.id, x.thread) is null
-      and (select t.takes from threads_taking_staff t where t.thread = x.thread)
+      and (select th.board from threads th where th.id = x.thread) <> all (array(select b.id from boards_shut_to_staff b))
     order by g.at desc, g.act desc limit 200
   ) r
   where c.staff = any (pool_waiting_in_board.staff_keys) and c.staff_kind = 'persona'
