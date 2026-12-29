@@ -515,12 +515,13 @@
   }
 }
 
-/* The group's bar and, under it, a Boss's or a Mod Bot's office bar or a member's public class (Postbit.tsx): a column with a 2px gap, side by side and on a phone alike. */
+/* The group's bar and, under it, a Boss's or a Mod Bot's office bar or a member's public class (Postbit.tsx): a column with a 2px gap, and 2px above and below it, side by side and on a phone alike. */
 .kb-postbit-group {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
+  padding-block: 2px;
 }
 
 /* The gap is the whole spacing between the two bars: the bar's own 2px margin would make it 6px. `:root` makes this as specific as each style's rule above, which gives the margin. */

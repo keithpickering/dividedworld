@@ -781,6 +781,10 @@ describe('the side by side postbit, in the stylesheet: rank under the avatar, th
     expect(gives).toBeGreaterThan(-1);
     expect(clears.index).toBeGreaterThan(gives);
     expect(specific(clears[1]!)).toBeGreaterThanOrEqual(3);
+    /* The margin a lone bar had above and below it is the column's, so clearing it between two bars makes no postbit shorter (e2e/phone-postbit.spec.ts measures it). */
+    const column = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].find((m) => m[1]!.trim() === '.kb-postbit-group')!;
+    expect(column[2]).toMatch(/gap:\s*2px\s*;/u);
+    expect(column[2]).toMatch(/padding-block:\s*2px\s*;/u);
   });
 
   test('the rank name is set in the small size', () => {
