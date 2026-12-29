@@ -23,15 +23,18 @@ const said = (page: Page) => cut(page).getByRole('status');
 /* The live row's: each piece's copy holds one like it, later in the page. */
 const main = (page: Page) => page.locator('[data-kb-post-row]', { hasText: TAG }).first().locator('> .kb-act-main');
 
-interface Opts { readonly pieces?: 12 | 24 | 48; readonly body?: string; readonly ink?: boolean; readonly reduced?: boolean }
+interface Opts { readonly pieces?: 12 | 24 | 48; readonly body?: string; readonly ink?: boolean; readonly reduced?: boolean; readonly spun?: 'live' | 'moment' }
 
-/** Opens a thread with a cut post and room to scroll on both sides of it, and puts the row in the middle of the window. */
-async function open(page: Page, { pieces = 12, body = WORDS, ink = false, reduced = true }: Opts = {}): Promise<void> {
+/**
+ * Opens a thread with a cut post and room to scroll on both sides of it, and puts the row in the middle of the window. `spun`: a thread spun from it instead, whose ORIGIN box shows the post as it is now (spun from the
+ * post) or as it was at the play (spun from the card).
+ */
+async function open(page: Page, { pieces = 12, body = WORDS, ink = false, reduced = true, spun }: Opts = {}): Promise<void> {
   if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => { try { sessionStorage.setItem('kb-demo-preferences', JSON.stringify({ gameSound: 'off' })); } catch { /* not kept */ } });
   await page.goto('/b/general?seed=cut-to-pieces');
   await page.waitForFunction(() => '__kbFake' in globalThis);
-  const thread = await page.evaluate(({ pieces: count, body: words, ink: inked, id }) => {
+  const thread = await page.evaluate(async ({ pieces: count, body: words, ink: inked, id, spun: from }) => {
     const w = globalThis as E2eWindow;
     const { characters } = w.__kbDemo;
     const made = w.__kbFake.seed.thread('general', characters.spritey, 'In pieces', 'The thread the puzzle is in.');
@@ -40,10 +43,15 @@ async function open(page: Page, { pieces = 12, body = WORDS, ink = false, reduce
     const post = w.__kbFake.seed.post(made.thread, characters.hooligan, words);
     filler();
     if (inked) w.__kbFake.seed.card(characters.spritey, post, 'whoops', { layer: 1, live: true, config: { color: '#ff2bd6', seed: 20261228 }, message: 'Whoops' });
-    w.__kbFake.seed.card(characters.spritey, post, 'cut-to-pieces', { layer: 2, live: true, config: { pieces: count }, message: 'Some assembly required', id });
-    return made.thread;
-  }, { pieces, body, ink, id: KEY });
+    const play = w.__kbFake.seed.card(characters.spritey, post, 'cut-to-pieces', { layer: 2, live: true, config: { pieces: count }, message: 'Some assembly required', id });
+    if (!from) return made.thread;
+    const answer = await w.__kbFake.spin(from === 'live' ? post : play, characters.hooligan, 'Spun off', 'Taking this elsewhere.');
+    if (!answer.ok) throw new Error(answer.error);
+    return answer.value.thread.id;
+  }, { pieces, body, ink, id: KEY, spun });
   await page.evaluate((t) => { history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
+  /* A moment's card is thrown again once its box is in view. */
+  if (spun) await page.locator('.kb-origin').evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
   await expect(cut(page)).toBeVisible({ timeout: 20_000 });
   await board(page).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
   if (ink && reduced) await effectsLoaded(page, '.kb-whoops[data-kb-pictures="1"]');
@@ -339,6 +347,39 @@ test('with motion reduced nothing of the pieces is seen until every one has the 
   const seen = await page.evaluate(() => (globalThis as unknown as { seenPieces: { filling: number; bare: number } }).seenPieces);
   expect(seen.filling, 'frames looked at while the copies went in').toBeGreaterThan(3);
   expect(seen.bare, 'pieces seen while some had nothing on them').toBe(0);
+});
+
+for (const spun of ['live', 'moment'] as const) {
+  test(`in a spun thread's ORIGIN box (${spun}) a loose piece hides what lies under it, as it does in a thread`, async ({ page }) => {
+    await open(page, { pieces: 24, spun });
+    await expect(page.locator('.kb-origin .dw-cut')).toBeVisible();
+    await expect(page.locator('.kb-origin').getByRole('group', { name: 'As it landed' })).toHaveCount(spun === 'moment' ? 1 : 0);
+    /* The middles of the pieces that lie whole over another. */
+    const over = await cut(page).evaluate((el) => [...el.querySelectorAll('[data-dw-piece]')].flatMap((piece) => {
+      const b = piece.getBoundingClientRect(), side = Math.min(b.width, b.height) * 0.25;
+      const clip = { x: b.x + b.width / 2 - side / 2, y: b.y + b.height / 2 - side / 2, width: side, height: side };
+      const at = [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]].map(([x, y]) => document.elementsFromPoint(clip.x + x! * side, clip.y + y! * side).flatMap((e) => (e.matches('[data-dw-hit]') ? [e.closest('[data-dw-piece]')!] : [])));
+      return at.every((pieces) => pieces[0] === piece) && at.some((pieces) => pieces.length > 1) ? [{ n: piece.getAttribute('data-dw-piece')!, clip }] : [];
+    }));
+    expect(over.length, 'pieces that lie over others').toBeGreaterThan(2);
+    for (const { n, clip } of over) {
+      const lies = await page.screenshot({ clip });
+      const alone = await page.addStyleTag({ content: `[data-dw-piece]:not([data-dw-piece="${n}"]) { opacity: 0 !important; } .dw-cut-board { background: #f0f !important; }` });
+      expect((await page.screenshot({ clip })).equals(lies), `piece ${n} looks the same with nothing under it`).toBe(true);
+      await alone.evaluate((el) => { (el as Element).remove(); });
+    }
+  });
+}
+
+test('a piece is dragged home in a spun thread\'s ORIGIN box', async ({ page }) => {
+  await open(page, { spun: 'live' });
+  const piece = (await loose(page))[0]!;
+  await page.mouse.move(piece.from.x, piece.from.y);
+  await page.mouse.down();
+  await page.mouse.move(piece.from.x + piece.by.x, piece.from.y + piece.by.y, { steps: 8 });
+  await page.mouse.up();
+  await expect(cut(page).locator(`[data-dw-piece="${piece.n}"]`)).toHaveAttribute('data-in', 'true');
+  await expect(cut(page)).toContainText('1 of 12 in place');
 });
 
 test('a long post is 560 px tall in pieces, its content area as tall as it was, and its full height once it is solved', async ({ page }) => {
