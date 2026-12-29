@@ -84,3 +84,52 @@ test('violations, the whole-page entry, runs the obstacles\' pass as well as the
   expect(await obstacleCount(page), 'the story marks its button').toBeGreaterThan(0);
   expect((await violations(page)).join('\n')).toContain('button-name');
 });
+
+/**
+ * The phone's shown toolbar, stuck to the window's top, covers part of whatever the page has scrolled under it: here the Divided logo, 22px tall, 75px down the page. That is let go, since a
+ * scroll brings the logo out. Links that crowd each other on the same scrolled page are still found, and so is a link the bar covers at the page's top, where no
+ * scroll clears it.
+ */
+test.describe('under the shown toolbar on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+
+  /** A link of the page's own, its top `below` the toolbar's foot (above it where negative). */
+  const addLink = (page: Page, below: number, width: number, height: number): Promise<void> => page.evaluate(([y, w, h]) => {
+    const link = Object.assign(document.createElement('a'), { href: '/', className: 'e2e-link', textContent: 'A link' });
+    link.style.cssText = `position: absolute; left: 80px; top: ${document.querySelector('.kb-tb')!.getBoundingClientRect().bottom + window.scrollY + y}px; width: ${w}px; height: ${h}px; background: #fff; color: #000;`;
+    document.body.append(link);
+  }, [below, width, height] as const);
+  const found = async (page: Page): Promise<string> => (await pageViolations(page)).filter((v) => v.startsWith('target-size')).join('\n');
+
+  async function scrolledUnder(page: Page): Promise<void> {
+    await open(page, '&crowd&mark&name');
+    /* A scroll down slides the bar away and a scroll back up brings it out. */
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await expect(page.locator('.kb-tb')).toHaveAttribute('data-kb-tb-hidden');
+    await page.evaluate(() => window.scrollTo(0, 75));
+    await expect(page.locator('.kb-tb')).not.toHaveAttribute('data-kb-tb-hidden');
+    await settled(page, { loops: true });
+    const [bar, logo] = await page.evaluate(() => ['.kb-tb', '.kb-logo'].map((s) => document.querySelector(s)!.getBoundingClientRect()).map((b) => ({ top: b.top, bottom: b.bottom })));
+    expect(bar!.top, 'the bar is shown').toBe(0);
+    expect(logo!.top, 'the logo\'s top is under the bar').toBeLessThan(bar!.bottom);
+    expect(logo!.bottom, 'and its foot is out of it').toBeGreaterThan(bar!.bottom);
+  }
+
+  test('the logo a scroll put partly under the bar is let go', async ({ page }) => {
+    await scrolledUnder(page);
+    expect(await found(page)).toBe('');
+  });
+
+  test('two links of the page\'s own that crowd each other are found on the scrolled page', async ({ page }) => {
+    await scrolledUnder(page);
+    await addLink(page, 150, 120, 10);
+    await addLink(page, 162, 120, 10);
+    expect(await found(page)).toContain('e2e-link');
+  });
+
+  test('a link the bar covers at the page\'s top is found', async ({ page }) => {
+    await open(page, '&crowd&mark&name');
+    await addLink(page, -13, 120, 22);
+    expect(await found(page)).toContain('e2e-link');
+  });
+});
