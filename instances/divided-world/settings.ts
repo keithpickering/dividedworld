@@ -294,6 +294,7 @@ export const defaults: Settings = deepFreeze<Settings>({
     'kayfabb-system-tick': 10,
     'kayfabb-trade-expiry': 15,
     'kayfabb-view-counts': 30,
+    'kayfabb-warm-reads': 10,
     'kayfabb-write': 10,
   },
   /**
