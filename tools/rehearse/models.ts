@@ -85,7 +85,15 @@ export interface RehearsalModelsOptions {
   readonly spendLedger?: string;
   /** Asked before each live call, never before a replay. It throws to refuse the call, and returns what to run once the call has ended. */
   readonly admit?: () => () => void;
+  /**
+   * What a call is counted at where it may have been billed and no price came back: an answer that broke off or could not be priced, or a request dropped or timed out while it
+   * was being answered. It goes to the ledger and the cap, and `seen` is told. Without this such a call counts as nothing.
+   */
+  readonly unpriced?: { readonly microdollars: number; readonly seen: () => void };
 }
+
+/** A request that failed sooner than this was refused or never connected: nothing was generated, so there is nothing to bill. */
+const ANSWERING_MS = 2_000;
 
 interface Saved {
   readonly key: string;
@@ -178,19 +186,50 @@ export function rehearsalModels(o: RehearsalModelsOptions): RehearsalModels {
 
       let written: ModelCallRow | undefined;
       let began = 0;
-      const counting: RecordModelCall = async (row) => {
-        await record(row);
-        written = row;
-        liveMicro += row.costMicrodollars;
+      const spend = (microdollars: number, estimated = false): void => {
+        liveMicro += microdollars;
         if (o.spendLedger) {
           mkdirSync(dirname(o.spendLedger), { recursive: true });
-          appendFileSync(o.spendLedger, `${JSON.stringify({ at: now(), duty: row.duty, microdollars: row.costMicrodollars })}\n`);
+          appendFileSync(o.spendLedger, `${JSON.stringify({ at: now(), duty: request.duty, microdollars, ...(estimated ? { estimated } : {}) })}\n`);
         }
+      };
+      const spendUnpriced = (): void => {
+        if (!o.unpriced) return;
+        o.unpriced.seen();
+        spend(o.unpriced.microdollars, true);
+      };
+      const counting: RecordModelCall = async (row) => {
+        // Counted before it is recorded: a row that `record` refuses was paid for all the same.
+        if (row.costMicrodollars === 0 && (row.outcome !== 'failed' || row.predicate === 'unpriced')) spendUnpriced();
+        else spend(row.costMicrodollars);
+        await record(row);
+        written = row;
+      };
+      let dropped = false;
+      const watched: typeof fetch = async (input, init) => {
+        // One call was admitted, so one attempt that may be billed is all it makes: the adapter's own retries after that are refused here, and the run is held again under the cap.
+        if (dropped) throw new Error('not sent again: the last attempt may have been billed');
+        const sent = now();
+        const gaveUp = (): void => {
+          if (!o.unpriced || now() - sent < ANSWERING_MS) return;
+          dropped = true;
+          spendUnpriced();
+        };
+        let response: Response;
+        try {
+          response = await transport(input, init);
+        } catch (e) {
+          gaveUp();
+          throw e;
+        }
+        // A gateway that stopped waiting says nothing of whether the provider went on to answer.
+        if (response.status === 502 || response.status === 504) gaveUp();
+        return response;
       };
       const release = o.admit?.();
       try {
         began = now();
-        const result = await doLive(live(env, counting, { ...options, fetch: transport }));
+        const result = await doLive(live(env, counting, { ...options, fetch: watched }));
         const ms = now() - began;
         if (written) save(o.dir, { key, kind, request, result, row: written, ms });
         keep({ replayed: false, value: result.value, trims: result.trims, cost: result.costMicrodollars, ms });
