@@ -120,7 +120,7 @@ for (const how of ['Back', 'Esc'] as const) {
     const post = page.locator('#post-6');
     await post.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await expect.poll(() => belowToolbar(post)).toBeLessThan(40);
-    await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu', exact: true }).click();
     await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
     expect(new URL(page.url()).pathname).toBe('/characters');
     if (how === 'Back') await page.getByRole('link', { name: 'Back to the board' }).click();
@@ -146,7 +146,7 @@ test('Esc pressed the moment the menu opens, at full motion, returns to the same
   const post = page.locator('#post-6');
   await post.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await expect.poll(() => belowToolbar(post)).toBeLessThan(40);
-  await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu', exact: true }).click();
   /* The moment the glass is in (the board still held under it): an Esc before that stops the load and leaves the board where it was, which is another test's. */
   await expect(page.locator('[data-kb-world="glass"]')).toBeAttached();
   await page.keyboard.press('Escape');
@@ -163,7 +163,7 @@ for (const feel of ['smooth', 'snappy'] as const) {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/b/general');
     await page.evaluate((f) => { document.documentElement.setAttribute('data-kb-motion', 'full'); document.documentElement.setAttribute('data-kb-motion-feel', f); }, feel);
-    await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu', exact: true }).click();
     /* The world changes when the load lands, not at the press: wait for the glass, then for the board to have left. */
     await expect(page.locator('[data-kb-world="glass"]')).toBeAttached();
     await expect(page.locator('.kb-world')).toHaveCount(1);
@@ -179,7 +179,7 @@ for (const feel of ['smooth', 'snappy'] as const) {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/b/general');
     await page.evaluate((f) => { document.documentElement.setAttribute('data-kb-motion', 'full'); document.documentElement.setAttribute('data-kb-motion-feel', f); }, feel);
-    await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu', exact: true }).click();
     /* The world changes when the load lands, not at the press: wait for the glass, then for the board to have left. */
     await expect(page.locator('[data-kb-world="glass"]')).toBeAttached();
     await expect(page.locator('.kb-world')).toHaveCount(1);
@@ -280,7 +280,7 @@ test('a link out of the glass forgets the thread, and Back lands on the one the 
   await page.goto('/b/general');
   await page.getByRole('link', { name: 'Who keeps reacting with a thumbs up?', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Who keeps reacting with a thumbs up?' })).toBeVisible();
-  await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
   /*
    * Out of the glass by a link that is not Back: a character's name on the season page's Rankings tab, which opens its
@@ -327,7 +327,7 @@ test('Back to a thread that grew while the reader was in the glass holds the new
   await page.getByRole('navigation', { name: 'Pages, top' }).getByRole('link', { name: 'Page 9' }).click();
   await expect(page.locator('#post-170')).toBeAttached();
   const post = await readTo(page, 162);
-  await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
   /* The reader is away from the board: the crossing has settled and the board's page has left (until then it is held, subscribed, under the glass). */
   await expect(page.locator('.kb-world')).toHaveCount(1);
@@ -476,11 +476,11 @@ test('the check reads a min() or max() in the clip as its value', async ({ page 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/b/general');
   await expect(page.getByRole('region', { name: 'Game HUD' })).toBeVisible();
-  /* The bar's right side cut away from 150px across, written with the clamps: My characters, at the left, is whole; the Hand, at the right, is cut. */
+  /* The bar's right side cut away from 150px across, written with the clamps: the avatar, at the left, is whole; the Hand, at the right, is cut. */
   await page.addStyleTag({ content: '.kb-hud-bar { clip-path: polygon(max(0px, -20px) 0, min(100%, 150px) 0, min(100%, 150px) 100%, max(0px, -20px) 100%) !important; }' });
   const cut = await hudOutlinesCut(page);
   expect(cut).toEqual(expect.arrayContaining([expect.stringMatching(/^Hand, \d+ postcards?: its focus outline is cut by \.kb-hud-bar$/u)]));
-  expect(cut.filter((c) => c.startsWith('My characters'))).toEqual([]);
+  expect(cut.filter((c) => c.startsWith('Account menu'))).toEqual([]);
 });
 
 /*

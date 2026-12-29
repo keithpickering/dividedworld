@@ -1,0 +1,140 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { Fake } from '../engine/ui/data/fake.ts';
+import type { Demo } from '../web/src/demo.ts';
+
+/**
+ * What only a browser can tell of the HUD's account menu, beside its acceptance cases (account-menu.acceptance.spec.ts): the blank avatar
+ * at the narrowest width and the largest text, beside each thing it stands with; the open menu at that size and over a toast; and the
+ * browser's own Tab and modified click.
+ */
+test.use({ reducedMotion: 'reduce', bypassCSP: true });
+
+type E2eWindow = typeof globalThis & { readonly __kbFake: Fake; readonly __kbDemo: Demo };
+
+const hud = (page: Page) => page.getByRole('region', { name: 'Game HUD' });
+const account = (page: Page) => hud(page).getByRole('button', { name: /^Account menu/ });
+const items = (page: Page) => page.getByRole('menuitem');
+
+async function open(page: Page, width: number, height: number, path = '/b/general') {
+  await page.setViewportSize({ width, height });
+  await page.goto(path);
+  await expect(hud(page).getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+}
+const textSize = (page: Page, size: string) => page.evaluate((s) => document.documentElement.setAttribute('data-kb-text-size', s), size);
+const box = (at: Locator) => at.evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, cut: el.scrollWidth - el.clientWidth };
+});
+type Box = Awaited<ReturnType<typeof box>>;
+const apart = (a: Box, b: Box) => a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5;
+function inside(b: Box, width: number, height: number, what: string) {
+  expect(b.left, `${what}: left`).toBeGreaterThanOrEqual(-0.5);
+  expect(b.top, `${what}: top`).toBeGreaterThanOrEqual(-0.5);
+  expect(b.right, `${what}: right`).toBeLessThanOrEqual(width + 0.5);
+  expect(b.bottom, `${what}: bottom`).toBeLessThanOrEqual(height + 0.5);
+}
+/** Whether the element is what is drawn at its own center. */
+const onTop = (at: Locator) => at.evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return hit !== null && el.contains(hit);
+});
+
+/** Signs in an account with no character; `unreadable` makes its characters' read fail. */
+async function signInWithNone(page: Page, { unreadable = false } = {}) {
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  await page.evaluate((fail) => {
+    const { __kbFake: fake } = globalThis as E2eWindow;
+    if (fail) fake.myCharacters = () => Promise.reject(new Error('down'));
+    fake.signInAs(fake.seed.account('e2e-account-menu', { seasoned: true }));
+  }, unreadable);
+}
+
+for (const [width, size] of [[320, '100'], [320, '200'], [390, '200'], [1440, '200']] as const) {
+  for (const state of ['no character', 'characters unread'] as const) {
+    test(`the blank avatar, ${width} wide, text ${size}%, ${state}: it and what it stands beside are whole and apart, and its menu fits`, async ({ page }) => {
+      const height = width === 1440 ? 900 : 844;
+      await open(page, width, height);
+      await signInWithNone(page, { unreadable: state === 'characters unread' });
+      const beside = state === 'no character'
+        ? hud(page).getByRole('link', { name: 'Make a character' })
+        : hud(page).locator('.kb-hud-failed');
+      await expect(beside).toBeVisible();
+      await expect(account(page)).toBeVisible();
+      await textSize(page, size);
+      await page.waitForTimeout(200);
+      const [a, b] = [await box(account(page)), await box(beside)];
+      inside(a, width, height, 'the avatar');
+      inside(b, width, height, 'what it stands beside');
+      expect(apart(a, b), `${JSON.stringify(a)} and ${JSON.stringify(b)}`).toBe(true);
+      /* Its way out of the failed read stays whole and pressable. (The failed words' own scroll width counts the skewed button's lean, so the button's drawn box is read.) */
+      const out = state === 'characters unread' ? hud(page).getByRole('button', { name: 'Try again' }) : beside;
+      inside(await box(out), width, height, 'the way out');
+      if (state === 'no character') expect(b.cut, 'its words are not cut across').toBeLessThanOrEqual(0);
+      expect(await onTop(out)).toBe(true);
+      expect(await onTop(account(page))).toBe(true);
+      for (const other of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) {
+        const o = await box(page.locator(other));
+        expect(apart(a, o), `the avatar is clear of ${other}`).toBe(true);
+        expect(apart(b, o), `what it stands beside is clear of ${other}`).toBe(true);
+      }
+      await account(page).click();
+      await expect(items(page)).toHaveCount(2);
+      inside(await box(page.getByRole('menu')), width, height, 'the menu');
+      for (const item of await items(page).all()) expect(await onTop(item)).toBe(true);
+    });
+  }
+}
+
+test('the menu at 320 wide and 200% text, with a failure under it, is inside the window and can be dismissed', async ({ page }) => {
+  await open(page, 320, 568);
+  await signInWithNone(page);
+  await page.evaluate(() => { (globalThis as E2eWindow).__kbFake.signOut = () => Promise.reject(new Error('down')); });
+  await textSize(page, '200');
+  await account(page).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  const told = hud(page).getByRole('alert').filter({ hasText: 'Signing out could not be done right now; try again.' });
+  await expect(told).toBeVisible();
+  inside(await box(page.locator('.kb-account-pop')), 320, 568, 'the popover');
+  await page.keyboard.press('Escape');
+  await expect(told).toHaveCount(0);
+  await expect(account(page)).toBeFocused();
+});
+
+for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+  test(`at ${width} by ${height} the open menu is drawn over a toast`, async ({ page }) => {
+    await open(page, width, height);
+    await page.waitForFunction(() => '__kbDemo' in globalThis);
+    await page.evaluate(async () => {
+      const { __kbFake: fake, __kbDemo: demo } = globalThis as E2eWindow;
+      const [first] = await fake.acts(demo.thread, 1, 1);
+      fake.seed.alert(demo.me, { kind: 'ruling', act: first!.id, character: demo.characters.pipewrench, sub: 'warning' });
+    });
+    await expect(page.locator('.kb-toast').first()).toBeVisible({ timeout: 10_000 });
+    await account(page).click();
+    await expect(items(page)).toHaveCount(3);
+    for (const item of await items(page).all()) expect(await onTop(item), await item.innerText()).toBe(true);
+  });
+}
+
+test('Tab from the open menu closes it and goes on from the avatar', async ({ page }) => {
+  await open(page, 1440, 900);
+  await account(page).focus();
+  await page.keyboard.press('Tab');
+  const next = await page.evaluate(() => document.activeElement!.outerHTML);
+  await account(page).click();
+  await expect(items(page).first()).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  expect(await page.evaluate(() => document.activeElement!.outerHTML)).toBe(next);
+});
+
+test('a modified click on My characters opens a tab and leaves this page', async ({ page, context }) => {
+  await open(page, 1440, 900);
+  await account(page).click();
+  const opened = context.waitForEvent('page');
+  await page.getByRole('menuitem', { name: 'My characters' }).click({ modifiers: ['ControlOrMeta'] });
+  expect(new URL((await opened).url()).pathname).toBe('/characters');
+  expect(new URL(page.url()).pathname).toBe('/b/general');
+});

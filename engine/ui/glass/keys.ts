@@ -4,7 +4,7 @@
  * it answers one deliberate press only: not a held key's repeats, which would bounce a reader in
  * and straight back out, not the Esc that ends an IME composition, which belongs to the text being
  * composed, not one another control has already answered, and not one typed in a text field.
- * A link the glass answers itself (Back, the HUD's avatar and orbs) takes over a plain click only,
+ * A link the glass answers itself (Back, and the glass's menu bar) takes over a plain click only,
  * so a modified or middle click opens a new tab or window as the browser would.
  */
 import type { MouseEvent } from 'react';
