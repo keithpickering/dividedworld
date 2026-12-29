@@ -138,3 +138,78 @@ test('a modified click on My characters opens a tab and leaves this page', async
   expect(new URL((await opened).url()).pathname).toBe('/characters');
   expect(new URL(page.url()).pathname).toBe('/b/general');
 });
+
+/** Whether the element stands whole in the popover's view; `start` asks only that its top does, for one taller than the view. */
+const inView = (at: Locator, start = false) => at.evaluate((el, startOnly) => {
+  const view = el.closest('.kb-account-pop')!.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const bottom = startOnly && r.height > view.height ? r.top : r.bottom;
+  return r.top >= view.top - 0.5 && bottom <= view.bottom + 0.5;
+}, start);
+
+test('a menu that scrolls brings the item the keys reach into its view, and leaves the page where it is', async ({ page }) => {
+  await open(page, 568, 320);
+  await textSize(page, '200');
+  await account(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(items(page).first()).toBeFocused();
+  expect(await page.locator('.kb-account-pop').evaluate((el) => el.scrollHeight > el.clientHeight), 'the menu scrolls here').toBe(true);
+  const scrolled = await page.evaluate(() => window.scrollY);
+  for (const [key, name] of [['End', 'Sign out'], ['Home', 'My characters'], ['ArrowDown', 'Settings'], ['ArrowDown', 'Sign out'], ['ArrowDown', 'My characters'], ['ArrowUp', 'Sign out']] as const) {
+    await page.keyboard.press(key);
+    const item = page.getByRole('menuitem', { name });
+    await expect(item).toBeFocused();
+    expect(await inView(item, true), `${name} is in view after ${key}`).toBe(true);
+  }
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+});
+
+for (const [width, height] of [[568, 320], [844, 390]] as const) {
+  test(`a failure under a menu that scrolls is brought into view at ${width} by ${height}`, async ({ page }) => {
+    await open(page, width, height);
+    await page.waitForFunction(() => '__kbFake' in globalThis);
+    await page.evaluate(() => { (globalThis as E2eWindow).__kbFake.signOut = () => Promise.reject(new Error('down')); });
+    await textSize(page, '200');
+    await account(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(items(page).first()).toBeFocused();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    const told = page.locator('.kb-account-refusal');
+    await expect(told).toBeVisible();
+    await expect.poll(() => inView(told, true)).toBe(true);
+  });
+}
+
+test('the window narrowed until the avatar is gone closes its menu, and Esc is the page\'s again', async ({ page }) => {
+  await open(page, 390, 844);
+  await account(page).click();
+  await expect(items(page).first()).toBeFocused();
+  await page.setViewportSize({ width: 360, height: 844 });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.locator('.kb-account-pop')).toHaveCount(0);
+  await expect(hud(page).getByRole('button', { name: 'Menu', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL((url) => url.pathname === '/characters');
+});
+
+test('a failure with the avatar gone is still told, inside the window', async ({ page }) => {
+  await open(page, 390, 844);
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  await page.evaluate(() => {
+    const w = globalThis as E2eWindow & { kbFail?: () => void };
+    w.__kbFake.signOut = () => new Promise((_, no) => { w.kbFail = () => no(new Error('down')); });
+  });
+  await account(page).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await page.setViewportSize({ width: 360, height: 844 });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await page.evaluate(() => (globalThis as unknown as { kbFail: () => void }).kbFail());
+  const told = page.locator('.kb-account-refusal');
+  await expect(told).toBeVisible();
+  inside(await box(page.locator('.kb-account-pop')), 360, 844, 'the failure');
+  expect(await onTop(told)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(told).toHaveCount(0);
+  await expect(page).toHaveURL((url) => url.pathname === '/b/general');
+});

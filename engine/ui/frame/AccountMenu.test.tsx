@@ -28,7 +28,7 @@ function Reading() {
 }
 const FAILED = 'Signing out could not be done right now; try again.';
 
-function frame({ character = true, signedIn = true, draft = false, path = START } = {}) {
+function frame({ character = true, signedIn = true, draft = false, path = START, page = <p>the page</p> } = {}) {
   width(1440);
   const fake = buildWorld();
   const me = fake.seed.account('me', { seasoned: true });
@@ -36,7 +36,7 @@ function frame({ character = true, signedIn = true, draft = false, path = START 
   fake.seed.cards(me, { whoops: 1 });
   if (signedIn) fake.signInAs(me);
   if (draft) writeDraft(draftKey(me, 'thread-1'), { text: 'a long reply, not sent', as: null });
-  renderIn(fake, <Frame><p>the page</p></Frame>, { path });
+  renderIn(fake, <Frame>{page}</Frame>, { path });
   return { fake, me };
 }
 
@@ -214,6 +214,145 @@ describe('the account menu, its items', () => {
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sign out?' })).toBeNull());
     expect((await fake.session()).signedIn).toBe(true);
+    expect(window.location.pathname).toBe(START);
+  });
+});
+
+/** A sign-out that failed after the menu was closed: the failure stands in the HUD with no menu. */
+async function standingFailure(options: Parameters<typeof frame>[0] = {}) {
+  const made = frame(options);
+  const signOut = held(made.fake);
+  await openMenu();
+  await userEvent.click(item('Sign out'));
+  await userEvent.keyboard('{Escape}');
+  await signOut.answer(false);
+  expect(hud()).toHaveTextContent(FAILED);
+  expect(menu()).toBeNull();
+  return made;
+}
+/** Whether the key was answered: false where a listener prevented it. */
+const escape = (on: Element, extra: KeyboardEventInit = {}) => fireEvent.keyDown(on, { key: 'Escape', ...extra });
+
+describe('the account menu, its keys', () => {
+  test('a modified or plain activation of a link leaves focus on the avatar', async () => {
+    frame();
+    for (const mod of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
+      await openMenu();
+      fireEvent.click(item('Settings'), mod);
+      expect(menu()).toBeNull();
+      expect(await button()).toHaveFocus();
+    }
+    /* A plain click's page takes focus as it arrives, so what is read is that the avatar, which shows the wait, was given it first. */
+    await openMenu();
+    const focus = vi.spyOn(await button(), 'focus');
+    fireEvent.click(item('Settings'));
+    expect(focus).toHaveBeenCalled();
+  });
+
+  test('Space on a link item opens its page', async () => {
+    frame();
+    await openMenu();
+    await userEvent.keyboard('{ArrowDown}');
+    await userEvent.keyboard(' ');
+    await waitFor(() => expect(window.location.pathname).toBe('/settings'));
+  });
+
+  test('the Tab order holds the item focus was last on', async () => {
+    frame();
+    await openMenu();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(['My characters', 'Settings', 'Sign out'].map((n) => item(n).getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
+  });
+
+  test('Tab on the button while the menu is drawn closes it', async () => {
+    frame();
+    await openMenu();
+    const b = await button();
+    act(() => { b.focus(); });
+    await userEvent.tab();
+    expect(menu()).toBeNull();
+  });
+
+  test('a menu opened again starts on its first item, without the old failure', async () => {
+    await standingFailure();
+    await openMenu();
+    expect(item('My characters')).toHaveFocus();
+    expect(item('My characters')).toHaveAttribute('tabindex', '0');
+    expect(hud()).not.toHaveTextContent(FAILED);
+  });
+
+  test('a held Esc\'s repeat is swallowed: it neither closes the menu nor opens the glass', async () => {
+    frame();
+    await openMenu();
+    expect(escape(document.activeElement!, { repeat: true })).toBe(false);
+    expect(menu()).not.toBeNull();
+    expect(window.location.pathname).toBe(START);
+  });
+
+  test('the Esc that ends an IME composition is the composition\'s', async () => {
+    frame();
+    await openMenu();
+    expect(escape(document.activeElement!, { isComposing: true })).toBe(true);
+    expect(menu()).not.toBeNull();
+  });
+
+  test('a frame that is leaving takes no key', async () => {
+    frame();
+    await openMenu();
+    const region = hud();
+    region.setAttribute('inert', '');
+    expect(escape(document.body)).toBe(true);
+    expect(region.querySelector('[role="menu"]')).not.toBeNull();
+  });
+
+  test('a standing failure leaves a text field its Esc', async () => {
+    await standingFailure({ page: <input aria-label="field" /> });
+    const field = screen.getByRole('textbox', { name: 'field' });
+    act(() => { field.focus(); });
+    expect(escape(field)).toBe(true);
+    expect(hud()).toHaveTextContent(FAILED);
+    expect(field).toHaveFocus();
+  });
+
+  test('a dialog open over a standing failure keeps its own Esc', async () => {
+    await standingFailure();
+    /* With no pointer, so the press does not dismiss the failure first. */
+    fireEvent.click(within(hud()).getByRole('button', { name: /^Face: Turn/u }));
+    const dialog = await screen.findByRole('dialog');
+    /* From a button: a field's Esc is left alone whatever is open. */
+    act(() => { within(dialog).getAllByRole('button')[0]!.focus(); });
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(hud()).toHaveTextContent(FAILED);
+  });
+});
+
+describe('the account menu when the avatar is not drawn', () => {
+  /** As the stylesheet hides it under 372px wide, with the resize that brings it. */
+  async function hideAvatar() {
+    const b = await button();
+    act(() => { b.style.display = 'none'; window.dispatchEvent(new Event('resize')); });
+  }
+
+  test('the menu closes and focus is not left on it', async () => {
+    frame();
+    await openMenu();
+    await hideAvatar();
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(within(hud()).getByRole('button', { name: 'Menu' }));
+  });
+
+  test('a failure is still told, and Esc dismisses it', async () => {
+    const { fake } = frame();
+    const signOut = held(fake);
+    await openMenu();
+    await userEvent.click(item('Sign out'));
+    await hideAvatar();
+    expect(menu()).toBeNull();
+    await signOut.answer(false);
+    expect(hud()).toHaveTextContent(FAILED);
+    await userEvent.keyboard('{Escape}');
+    expect(hud()).not.toHaveTextContent(FAILED);
     expect(window.location.pathname).toBe(START);
   });
 });

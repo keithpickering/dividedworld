@@ -7,18 +7,22 @@
  * the HUD's measured height does not change, and placed from the box the avatar draws, in a layout effect, before it is painted.
  *
  * Esc while it is drawn closes it and does nothing else: heard in the document's capture phase and stopped there, so the HUD's own Esc
- * neither puts an armed card back nor opens the glass. A modal open above (the question) keeps its own Esc. A sign-out that fails is told
+ * neither puts an armed card back nor opens the glass. Behind a modal (the question) the region is inert, and the modal keeps its own Esc. A sign-out that fails is told
  * under the menu, and still told, in the same place, if the player closed the menu while it was out.
+ *
+ * Where the menu is taller than the room above the avatar it scrolls, and what a key or a failure brings is scrolled to in the popover
+ * alone, never the page. A window too narrow for the avatar (frame.css) takes its menu with it; a failure is then told from the window's
+ * edge, above the HUD.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useSignOut } from '../account/sign-out.tsx';
-import { plainClick } from '../glass/keys.ts';
+import { isLeaving } from '../glass/Held.tsx';
+import { isEditable } from '../glass/keys.ts';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { Spinner } from '../glass/Spinner.tsx';
 import { useBoard } from '../glass/useBoard.ts';
-import { modalOpen } from '../modal.tsx';
 import { Link } from '../router.tsx';
 
 /** The room kept between the popover and the window's edges, and between it and the avatar, in the window's px. */
@@ -41,6 +45,18 @@ export interface AccountMenuProps {
   readonly region: RefObject<HTMLElement | null>;
 }
 
+/**
+ * Scrolls the popover until `el` is in its view, or `el`'s start where it is taller than the view. `scrollIntoView` and focus's own
+ * scroll would move the page too. Boxes are measured in the window's px and scrolled in the zoomed popover's (`zoom`).
+ */
+function reveal(box: HTMLElement, el: Element, zoom: number) {
+  const top = box.getBoundingClientRect().top + box.clientTop * zoom;
+  const bottom = top + box.clientHeight * zoom;
+  const r = el.getBoundingClientRect();
+  if (r.top < top) box.scrollTop += (r.top - top) / zoom;
+  else if (r.bottom > bottom) box.scrollTop += Math.min(r.bottom - bottom, r.top - top) / zoom;
+}
+
 export function AccountMenu({ children, name, wait, character, toCharacters, handOpen, region }: AccountMenuProps) {
   const button = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
@@ -49,19 +65,27 @@ export function AccountMenu({ children, name, wait, character, toCharacters, han
   const [opened, setOpened] = useState(false);
   /* The item the Tab order holds (a roving tabindex): the one focus was last on. */
   const [at, setAt] = useState(0);
-  const { press, busy, refusal, question, asking, clear } = useSignOut({ returnFocusTo: () => button.current });
+  /* The avatar, or the HUD's Menu button where the window is too narrow to draw it: focus is never sent to a button with no box. */
+  const gone = () => !button.current || getComputedStyle(button.current).display === 'none';
+  const home = () => (gone() ? region.current?.querySelector<HTMLElement>('.kb-hud-menu') ?? null : button.current);
+  const { press, busy, refusal, question, asking, clear } = useSignOut({ returnFocusTo: home });
   const open = opened && !handOpen;
   const drawn = (open || refusal !== null) && !handOpen;
   const pending = wait.pending || busy;
 
   const items = () => [...(popover.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+  const zoom = () => region.current?.currentCSSZoom ?? scale;
+  const show = (el: Element | null | undefined) => { if (el && popover.current) reveal(popover.current, el, zoom()); };
+  /* The keys' moves only: a pointer's focus that scrolled would move the item out from under its own press. */
   const go = (i: number) => {
     const all = items();
-    all[(i + all.length) % all.length]?.focus({ preventScroll: true });
+    const to = all[(i + all.length) % all.length];
+    to?.focus({ preventScroll: true });
+    show(to);
   };
   /* Every close takes the refusal down with it: a press that put the menu away has read it. */
   const close = () => { setOpened(false); clear(); };
-  const openMenu = () => { clear(); setAt(0); setOpened(true); };
+  const openMenu = () => { clear(); setOpened(true); };
 
   /* The question and the hand each take over from the menu. */
   useLayoutEffect(() => { if (asking) setOpened(false); }, [asking]);
@@ -77,15 +101,21 @@ export function AccountMenu({ children, name, wait, character, toCharacters, han
     const section = region.current;
     const from = button.current;
     if (!box || !section || !from) return;
-    const zoom = section.currentCSSZoom ?? scale;
     const s = section.getBoundingClientRect();
-    const a = from.getBoundingClientRect();
-    box.style.maxHeight = `${Math.max(a.top - 2 * EDGE, 0) / zoom}px`;
+    const hidden = gone();
+    if (hidden) {
+      const on = document.activeElement;
+      if (on === from || box.contains(on) || (open && on === document.body)) home()?.focus({ preventScroll: true });
+      if (open) setOpened(false);
+    }
+    const a = hidden ? { left: 0, top: s.top } : from.getBoundingClientRect();
+    const by = zoom();
+    box.style.maxHeight = `${Math.max(a.top - 2 * EDGE, 0) / by}px`;
     const across = box.getBoundingClientRect().width;
     const window_ = document.documentElement.clientWidth || window.innerWidth;
     const left = Math.max(EDGE, Math.min(a.left, window_ - EDGE - across));
-    box.style.left = `${(left - s.left) / zoom}px`;
-    box.style.bottom = `${(s.bottom - a.top + EDGE) / zoom}px`;
+    box.style.left = `${(left - s.left) / by}px`;
+    box.style.bottom = `${(s.bottom - a.top + EDGE) / by}px`;
   };
   const latest = useRef(place);
   latest.current = place;
@@ -100,19 +130,27 @@ export function AccountMenu({ children, name, wait, character, toCharacters, han
     return () => { window.removeEventListener('resize', again); watch?.disconnect(); };
   }, [drawn, region]);
 
-  /* Every opening starts on the first item, after it is placed (the effect above), without scrolling the page to it. */
+  /* Every opening starts on the first item (whose focus takes the roving tabindex), after it is placed (the effect above), without scrolling the page to it. */
   useLayoutEffect(() => { if (open) go(0); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* A failure arrives under the menu, which may be scrolled away from it. */
+  useLayoutEffect(() => { if (refusal !== null) show(popover.current?.querySelector('.kb-account-refusal')); }, [refusal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const closing = useRef(close);
   closing.current = close;
   useEffect(() => {
     if (!drawn) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || modalOpen()) return;
+      /* An inert frame takes no key: one that is leaving, as for Hud.tsx's own Esc, or one behind a modal. */
+      if (e.key !== 'Escape' || e.isComposing || isLeaving(region.current)) return;
+      /* With only a failure standing the player has gone on: a text field's Esc is the field's. */
+      if (!open && isEditable(e.target)) return;
       e.preventDefault();
       e.stopPropagation();
+      /* A held key's repeat is taken, so it opens nothing, and does nothing. */
+      if (e.repeat) return;
+      const to = home();
       closing.current();
-      button.current?.focus({ preventScroll: true });
+      to?.focus({ preventScroll: true });
     };
     /* The button is left to its own click, or the press that closes it would open it again. */
     const away = (e: PointerEvent) => {
@@ -122,7 +160,7 @@ export function AccountMenu({ children, name, wait, character, toCharacters, han
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('pointerdown', away, true);
     return () => { document.removeEventListener('keydown', onKey, true); document.removeEventListener('pointerdown', away, true); };
-  }, [drawn]);
+  }, [drawn, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Tab closes it from the avatar, so the browser's own move goes on from there and not from the region's end, where the popover is. */
   const tab = () => {
@@ -148,9 +186,9 @@ export function AccountMenu({ children, name, wait, character, toCharacters, han
     onFocus: () => setAt(i),
     className: 'kb-account-item kb-glass-display-face kb-glass-lit',
   });
-  /* A chosen page: focus is left on the avatar, which shows the wait, and not on an item that is gone. */
-  const chose = (e: Parameters<typeof plainClick>[0]) => {
-    if (plainClick(e)) button.current?.focus({ preventScroll: true });
+  /* A chosen page, here or in a new tab: focus is left on the avatar, which shows the wait, and not on an item that is gone. */
+  const chose = () => {
+    button.current?.focus({ preventScroll: true });
     close();
   };
   const settings = character ? 1 : 0;
