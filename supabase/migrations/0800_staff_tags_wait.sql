@@ -57,18 +57,27 @@ alter table public.persona_tags enable always trigger persona_tags_no_truncate;
 
 -- ---- 2. The one reading of a tag ----
 
--- The walk answers what is quoted: every quote opener, real or not, is made a real one, and its `unquoted` is the body with each cut out to where the walk closes it. [code] and [noparse] go first, as the walk reads
--- them: raw from the opener to the first closer, left to right, and an opener with no closer is words. A line break stands where they were, so the words on either side never join into a tag.
+-- Only a mention's id is read, so its typed name is blanked first: `[quote](` and `@[/code](` inside a mention are no tags, as the parser reads the mention before it reads a tag. That pass takes [code] and [noparse]
+-- blocks in the same left-to-right reading (kept, with a space after), so a mention inside one is left as written and its closer still closes. Then those blocks go, as the walk reads them: raw from the opener to the
+-- first closer, and an opener with no closer is words; a line break stands where they were, so the words on either side never join into a tag. The walk answers what is quoted: each opener it takes for a quote is made
+-- a real one (one the site shows as plain words is left alone), and its `unquoted` is the body with each cut out to where the walk closes it. Past the walk's depth cap a counterfeit opener made real is cut too.
 create function public.persona_tags_of(body text) returns table (tagged uuid)
 language plpgsql immutable set search_path = public, pg_temp as $$
 declare
   words text := body;
 begin
   if words is null or strpos(words, '@[') = 0 then return; end if;
+  -- mention_ids' grammar; the whole expression is made non-greedy by the `{1,1}?`.
+  words := regexp_replace(words, '(?:(\[code\].*?\[/code\]|\[noparse\].*?\[/noparse\])|((?<![A-Za-z0-9])@\[)[^]\n\r]{1,40}(\]\([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\))){1,1}?', '\1\2 \3', 'gi');
   if words ~* '\[(code|noparse)\]' then words := regexp_replace(words, '(?:\[code\].*?\[/code\]|\[noparse\].*?\[/noparse\]){1,1}?', E'\n', 'gi'); end if;
   if words ~* '\[quote' then
-    -- What follows `quote` is what bbcode_walk takes for a quote's opener: the end of the tag, `=`, or a blank.
-    words := regexp_replace(words, '\[quote(?=[]=\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff])[^\[\]]*\]', '[quote=00000000-0000-0000-0000-000000000000]', 'gi');
+    -- The walk's own tokens and its own test of a quote's opener: a tag no longer than its cap, `quote` then the end, `=` or a blank, and a head the parser reads.
+    select string_agg(case when k.tok ~* '^\[quote([]=\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff])'
+                             and length(k.tok) - 2 <= 2064 and bbcode_plain_u16len(substr(k.tok, 2, length(k.tok) - 2)) <= 2064
+                             and bbcode_plain_quote_head(substr(k.tok, 7, length(k.tok) - 7)) is not null
+                           then '[quote=00000000-0000-0000-0000-000000000000]' else k.tok end, '' order by k.o)
+      into words
+    from (select coalesce(m[1], m[2]) as tok, o from regexp_matches(words, '(\[[^\[\]]*\])|([^\[]+|\[)', 'g') with ordinality r (m, o)) k;
     select w.unquoted into words from bbcode_walk(words, null) w;
   end if;
   return query select m.id from mention_ids(words) m order by m.n limit 5;

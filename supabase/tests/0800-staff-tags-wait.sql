@@ -125,6 +125,25 @@ begin
     r := tests.act(a, 'post', t, jsonb_build_object('body', format(c.shape, pg_temp.tag('tw-w'))));
     perform pg_temp.expect(exists (select 1 from persona_tags where act = r) = c.counts, format('the shape %s %s', c.shape, case when c.counts then 'tags nobody' else 'tags someone' end));
   end loop;
+  -- Another mention's typed name is only a name: one that reads as an opener or a closer opens and closes nothing, before the persona's tag or around it.
+  for c in select * from (values
+      ('@[quote](%2$s) and %1$s', true), ('@[Quote Master](%2$s) and %1$s', true), ('@[code](%2$s) %1$s [/code]', true), ('@[noparse](%2$s) %1$s [/noparse]', true),
+      ('[quote] @[/quote](%2$s) %1$s', false), ('@[[quote](%2$s) %1$s', true),
+      ('[code]@[x](%2$s) %1$s[/code]', false), ('[code] @[/code](%2$s) %1$s', true), ('[noparse]@[quote](%2$s) %1$s[/noparse]', false), ('[quote]@[quote](%2$s) %1$s[/quote]', false),
+      ('hey@[quote]%1$s[/quote]', false), ('hey@[code]%1$s[/code]', false), ('@[a[code]x[/code]b](%2$s) %1$s', true),
+      ('[code]%1$s @[/code](%2$s)', false), ('hey@[quote](%2$s) %1$s', false),
+      -- What the site shows as plain words opens no quote.
+      ('[quote' || repeat(' ', 3000) || 'user=00000000-0000-0000-0000-000000000001]%1$s[/quote]', true),
+      ('[quote user=abc]%1$s[/quote]', true), (E'[quote\n]%1$s[/quote]', true), ('[quote=' || repeat('x', 3000) || ']%1$s', true), ('[quote=""]%1$s[/quote]', true),
+      ('[quote="Bob" user=00000000-0000-0000-0000-000000000001]%1$s[/quote]', false), ('[quote user=00000000-0000-0000-0000-000000000001]%1$s[/quote]', false)
+    ) v(shape, counts)
+  loop
+    r := tests.act(a, 'post', t, jsonb_build_object('body', format(c.shape, pg_temp.tag('tw-w'), '11111111-1111-1111-1111-111111111111')));
+    perform pg_temp.expect(exists (select 1 from persona_tags where act = r) = c.counts, format('the shape %s %s', left(c.shape, 80), case when c.counts then 'tags nobody' else 'tags someone' end));
+  end loop;
+  -- A masked name keeps its place among the first five.
+  perform pg_temp.expect((select string_agg(right(g.tagged::text, 1), '' order by g.n) from persona_tags_of('@[quote](11111111-1111-1111-1111-000000000001) @[b](11111111-1111-1111-1111-000000000002) @[code](11111111-1111-1111-1111-000000000003) [/code]')
+    with ordinality g(tagged, n)) = '123', 'the named mentions are not read in order');
   -- A real quote's words are another's.
   r := tests.act(a, 'post', t, jsonb_build_object('body', format('[quote=%s]%s[/quote] ok', r, pg_temp.tag('tw-w'))));
   perform pg_temp.expect(not exists (select 1 from persona_tags where act = r), 'a tag inside a real quote counts');
