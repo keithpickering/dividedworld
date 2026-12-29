@@ -25,6 +25,12 @@ describe('the pieces', () => {
     expect(screen.getByRole('radio', { name: /^12/u })).toBeChecked();
   });
 
+  test('a size already chosen is left as it is', () => {
+    const { onChange } = form({ pieces: 24 });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('radio', { name: /^24/u })).toBeChecked();
+  });
+
   test('is a radio group named Pieces of 12, 24 and 48, each with what it adds', () => {
     form({ pieces: 12 });
     expect(screen.getByRole('group', { name: 'Pieces' })).toBeInTheDocument();

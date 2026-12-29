@@ -175,7 +175,7 @@ export function useChanges(row: () => HTMLElement | null, busy: () => boolean, m
     if (!el) return;
     let due: ReturnType<typeof setTimeout> | undefined;
     let last = -Infinity;
-    let at = -Infinity;
+    let at = 0;
     const rest = () => Math.max(0, Math.max(last, madeAt.current) + APART_MS - performance.now());
     const fire = () => {
       const wait = now.current.busy() ? LOOK_MS : rest();

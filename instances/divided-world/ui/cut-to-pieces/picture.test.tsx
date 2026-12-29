@@ -376,6 +376,21 @@ describe('the picture', () => {
     expect(spy.still).toHaveBeenCalledTimes(2);
   });
 
+  test('come back to before its cut, it waits again for the effects to draw, whatever was drawn when it was last near', () => {
+    const view = watched();
+    const m = mount();
+    view.near(true);
+    tick(1000);
+    view.near(false);
+    m.row.querySelector('p')!.setAttribute('data-kb-settling', '');
+    view.seen(1);
+    tick(500);
+    expect(m.phase()).toBe('whole');
+    m.row.querySelector('p')!.removeAttribute('data-kb-settling');
+    tick(500);
+    expect(m.phase()).toBe('glimpse');
+  });
+
   test('come back to, it does not wait for the mark its own cover puts on the post while the copies go in', () => {
     const { id } = left();
     const view = watched();

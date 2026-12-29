@@ -36,10 +36,10 @@ export interface CarouselProps {
   /** True where nothing moves by itself. */
   readonly still?: boolean;
   /** True while a cover is shut over the post: it rests, and goes on once the reader can see it. */
-  readonly covered?: boolean;
+  readonly covered: boolean;
 }
 
-export function Carousel({ plays, nameOf, still = false, covered = false }: CarouselProps) {
+export function Carousel({ plays, nameOf, still = false, covered }: CarouselProps) {
   const reduced = useMotionReduced();
   const [index, setIndex] = useState(0);
   const [hover, setHover] = useState(false);

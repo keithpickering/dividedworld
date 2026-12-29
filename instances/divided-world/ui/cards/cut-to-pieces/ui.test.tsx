@@ -2,7 +2,9 @@
  * Cut to Pieces' entry in the screens' card list (docs/plans/2026-12-28-cut-to-pieces-plan.md, Task 6): its face, the engine's row cover, its five sounds (each one the
  * instance has), and its words, which are the design's section 9 with every number read from the settings.
  */
-import { describe, expect, test } from 'vitest';
+import { Suspense } from 'react';
+import { describe, expect, test, vi } from 'vitest';
+import { renderInWorld } from '../../../../../engine/ui/test-world.tsx';
 import { wordsProblems } from '../../../../../engine/ui/cards/lens-words.ts';
 import { instance } from '../../../index.ts';
 import { sounds } from '../../sounds.ts';
@@ -19,6 +21,19 @@ describe('its entry', () => {
     expect(ui.Effect).toBeDefined();
     expect(ui.Cover).toBeDefined();
     expect(ui.ConfigForm).toBe(ConfigForm);
+  });
+
+  test('its cover, once it has loaded, is the puzzle', async () => {
+    const Cover = ui.Cover!;
+    const play = { id: 'cut-lazy', card: 'cut-to-pieces', layer: 1, caster: 'c1', message: '', config: { pieces: 12 }, playedAt: '2026-12-28T10:00:00.000Z', post: 'p1' };
+    const view = renderInWorld(
+      <div data-kb-post-row="">
+        <Suspense fallback={null}>
+          <Cover plays={[play]} cover={{ shut: 1, total: 1, open: vi.fn(), encore: vi.fn() }} post="p1" released={new Set()} release={vi.fn()} settling={vi.fn()} />
+        </Suspense>
+      </div>,
+    );
+    expect(await view.findByRole('application', { name: 'This post, in pieces' })).toBeInTheDocument();
   });
 
   test('plays the five sounds, each a slot of the instance\'s', () => {
