@@ -57,7 +57,9 @@ const DATA_LAYER = /^web\/src\/data\//;
 /**
  * The tables and views a screen may read: public projections, then the player's own rows, each a
  * view or a table whose policy is the caller's own (supabase/migrations/; 0030_screens_reads.sql
- * adds the my_* views, thread_list and screen_settings).
+ * adds the my_* views, thread_list and screen_settings). The web asks for some of them itself; others only a
+ * screen function reads (the log's my_* views, through log_page), and supabase/tests/e2e/0016-screen-reads.ts
+ * holds every screen function's reads to this same list.
  */
 export const ALLOWED_READS = Object.freeze([
   // Public: what anyone could have watched.

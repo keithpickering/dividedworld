@@ -1,8 +1,7 @@
--- log_page(before) (supabase/migrations/0123_log_page.sql; the glass-load design, section 7; its plan, Task 9): /log and /log/settlement in one read.
--- `sources` holds the twenty-five reads (the caller's trade events since 0485) (the moves of the caller's threads since 0423) (the caller's polls' ballots and closes since 0396, the caller's crowd pay since 0385, tested in 0385-crowd-log.sql) (the falls taken for the caller's posts since 0361, the cosmetics log's since 0213, the group moves' since 0134, the packs' since 0139, the texts written on the caller's posts since 0149, the draws and the washes on surfaces since 0317) the adapter's log() makes, each its view's rows newest first at or before `before`, at most LOG_ROWS (200), with the
--- same columns and filters; `shares` the shares of the settlements read, whole; and the pieces useLog's `around` reads for them, computed over every row
--- read: the Acts the lines name and the two rounds those follow, the saved states of the plays, the characters, threads and boards named, the caller's
--- characters' standings and announced Turns, and the season. Another player's rows are absent; a visitor is refused.
+-- log_page(before) (0123, by pages since 0690, the one read since 0790; the glass-load design, section 7): /log and /log/settlement in one read.
+-- `sources` holds the caller's rows of each kind of line, each kind its view's rows newest first at or before `before`, with the view's columns and filters; a page is 200 lines of every kind together, which 0690's tests hold, and this
+-- file's log is one short page. `shares` holds the shares of the settlements read, whole. Beside them are the pieces the lines are worded from, computed over every row read: the Acts the lines name and the two rounds those follow, the
+-- saved states of the plays, the characters (by name, with no face), threads and boards named, the caller's characters' standings and the latest Turn each announced, and the season. Another player's rows are absent; a visitor is refused.
 
 create function pg_temp.refusal(stmt text) returns text language plpgsql as $$
 begin

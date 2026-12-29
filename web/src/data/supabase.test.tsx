@@ -2485,6 +2485,15 @@ describe('the log', () => {
     }
   });
 
+  it('says what the caller\'s boxes hold from the page\'s own `gives`, and nothing where a page has none', async () => {
+    const gives = [
+      { box: 'box-1', how: 'give', card: 'sweetie', gear: null },
+      { box: 'box-2', how: 'spring', card: null, gear: 'hat' },
+    ];
+    expect((await logHarness(SOURCES, SHARES, { gives }).api.logPage(null)).gives).toEqual(gives);
+    expect(await logHarness().api.logPage(null)).not.toHaveProperty('gives');
+  });
+
   it('files every source of the page onto the log, each row with its fields and each share under its line', async () => {
     const h = logHarness();
     const log = await h.api.log();
