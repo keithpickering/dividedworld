@@ -103,7 +103,8 @@ test('keep_warm commits a round, waits, and commits the second, holding no lock 
   arrange(2);
   const s = session();
   try {
-    s.send(`set kayfabb.warm_gap_seconds = '1';`);
+    // Five seconds, so that a loaded machine still sees the first round, and reads the locks, before the second.
+    s.send(`set kayfabb.warm_gap_seconds = '5';`);
     s.send('call public.keep_warm();');
     const first = await firstRound();
     assert.deepEqual(first, { count: 2, during: true }, 'the first round is seen by another connection while the job still waits');

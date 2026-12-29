@@ -336,8 +336,8 @@ a module is not found, stop there and file what it printed.
    entries, and that it is behind when a full check takes more than 30 nights. `select * from landed_drift();` checks
    the whole list at once, and reads every Act to do it.
 
-   **Check the warm reads** once a release that brings `kayfabb-warm-reads` has been live for an hour. This statement
-   only reads:
+   **Check the warm reads** once the release that brings `kayfabb-warm-reads` has been live for an hour. Run this
+   statement just before that release too, and keep what it says, to compare with. It only reads:
 
    ```sql
    select
@@ -352,8 +352,9 @@ a module is not found, stop there and file what it printed.
    - **It works** when the last good run is under a minute old, two connections besides the listener are many minutes old
      and idle under about 30 seconds, and the answers are 200s or 204s (the other jobs' requests are counted among them).
    - **The key is refused** when there are 401s or 403s among the answers and no good run.
-   - **What it gains** is in `reads`: `boot`'s mean since the release is the change in its `total` divided by the change
-     in its `calls`, against the figures in section 1 of that design. `warm_reads`' own mean is what a ping costs.
+   - **What it gains** is in `reads`: `boot`'s mean since the release is how much its `total` grew between the two
+     readings divided by how much its `calls` grew, against the mean before the release. `warm_reads`' own mean is what
+     a ping costs.
 
    Whether Supabase's Data API takes the jobs key in `apikey`, as its Edge Functions do, is not proven until this check
    has been read. If it refuses the key, the answers show 401 or 403, the Jobs page says the job is stopped, and pages

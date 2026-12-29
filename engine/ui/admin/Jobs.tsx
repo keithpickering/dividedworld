@@ -77,7 +77,7 @@ function diagnose(spec: JobSpec, h: JobHealth, job: AdminJob | undefined, vault:
   const parts: string[] = [];
   const run = job?.lastRun ?? null;
   const functionJob = spec.fn !== null;
-  /* Its command is a CALL, so pg_cron's message never says whether a request went out: nothing here says it did or did not. */
+  /* Its command is a CALL, so pg_cron's message never says whether a request went out, and the diagnosis line says neither. */
   const dataApi = spec.dataApi === true;
   const readsVault = functionJob || dataApi;
   const sent = run !== null && run.status === 'succeeded' && run.message === '1 row';
