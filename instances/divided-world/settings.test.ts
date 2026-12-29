@@ -45,6 +45,7 @@ test('the defaults are the design\'s section 10 table, in hundredths of an orb',
   assert.equal(defaults.crowdPayEach, 2);
   assert.equal(defaults.crowdFloor, 2);
   assert.equal(defaults.crowdPayMost, 10);
+  assert.equal(defaults.warmConnections, 2);
   assert.equal(defaults.charactersPerPlayer, 6);
   assert.deepEqual(defaults.seasonLength, { unit: 'month', count: 3 });
   assert.deepEqual(defaults.turnCooldown, { unit: 'day', count: 21 });

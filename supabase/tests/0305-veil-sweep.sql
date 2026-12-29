@@ -6,7 +6,7 @@
 --
 --  1. THE DETECTOR'S POISON. Before the cast, every probe below must find what it looks for (A's id or name, or the veiled Acts' ids, or the stand-in's emptiness). A probe that cannot go red on the unveiled
 --     fixture proves nothing, so the test fails on one that does not; a probe that carries no character at all says so (`fires` false) and can only show absence.
---  2. After the cast, as R, no probe finds it. The reads are those the plan names: the thread's page, acts_public (by id, by thread, by character A and by the stand-in), thread_open and thread_list, the board and the index,
+--  2. After the cast, as R, no probe finds it. The reads are those the plan names: the thread's page, acts_public (by id, by thread, by character A and by the stand-in), thread_open, thread_list and thread_last, the board and the index,
 --     the profile of A (P absent) and of the stand-in (P present), the record, alerts, the log, followed threads, the caster's ended plays, a play's moment, the effects above a page's characters, post tails, boot, and the
 --     staff presence box. Search (search_posts, search_threads, search_suggest) is swept too, with the functions under it and post_search.
 --  3. COMPLETENESS. One list holds every table, view and function a signed-in player may read or run, each marked `swept`, `no author` (with its reason) or `pending`, and the test fails on a name the catalog holds and the
@@ -163,6 +163,7 @@ select 'relation', n, m, w from (values
   ('staff_profile_now', 'no author', 'a Boss''s in-character profile: public'),
   ('standings', 'no author', 'standings per character: public, never tied to a post'),
   ('thread_follows', 'no author', 'the caller''s own follows (row security)'),
+  ('thread_last', 'swept', 'a thread''s last poster'),
   ('thread_list', 'swept', 'a thread''s first and last poster'),
   ('thread_open', 'swept', 'a thread''s first and last poster'),
   ('thread_view_counts', 'no author', 'view counts of a thread'),
@@ -510,6 +511,7 @@ insert into listed_columns (rel, col, mark, why) values
   ('season_results', 'character', 'no author', 'a season''s result per character: public, never tied to a post'),
   ('season_size', 'characters', 'no author', 'a count of characters in a season'),
   ('standings', 'character', 'no author', 'standings per character: public, never tied to a post'),
+  ('thread_last', 'last_character', 'swept', 'a thread''s last poster, under thread_open''s own stand-in (0770)'),
   ('thread_list', 'first_character', 'swept', 'a thread''s first poster, as the projection shows it (shown_author)'),
   ('thread_list', 'last_character', 'swept', 'a thread''s last poster, as the projection shows it (shown_author)'),
   ('thread_open', 'first_character', 'swept', 'a thread''s first poster, as the projection shows it (shown_author)'),
@@ -559,6 +561,7 @@ from (values
   ('my_poll_closes', array['act', 'poll'], 'no author', 'the admin''s close of the caller''s own poll: its id and its poll (the view filters by auth.uid())'),
   ('poll_counts', array['poll'], 'no author', 'the poll''s id; its counts are of characters and the same for every caller, with no character and no owner (0395)'),
   ('my_threads_moved', array['move', 'thread', 'from_board', 'to_board', 'title', 'from_name', 'to_name'], 'no author', 'a move of a thread the caller''s own character started: the move''s and the thread''s ids, its title, and the boards it left and went to, by id and name: public Acts'),
+  ('thread_last', array['board', 'id', 'title'], 'swept', 'a thread''s board, id and title: public, the same for every reader (the last poster is listed above)'),
   ('thread_list', array['board', 'first_act', 'id', 'last_act', 'origin_act_id', 'origin_thread', 'title'], 'swept', 'a thread''s id, board, title and the ids of its opening, first and last Acts: public, the same for every reader (the first and last poster are listed above)'),
   ('thread_open', array['board', 'first_act', 'id', 'last_act', 'origin_act_id', 'origin_thread', 'title'], 'swept', 'a thread''s id, board, title and the ids of its opening, first and last Acts: public, the same for every reader (the first and last poster are listed above)'),
   ('turns_announced', array['act', 'was'], 'no author', 'a Turn is the character''s own public Act: its id and the class the character was')
@@ -823,6 +826,7 @@ begin
     ('acts_public by the stand-in', 'present', 'select coalesce(jsonb_agg(x.id), ''[]'')::text from acts_public x where x.character = current_setting(''sweep.stand'')::uuid', true, false),
     ('thread_open', 'id', 'select coalesce(jsonb_agg(to_jsonb(o)), ''[]'')::text from thread_open o where o.id = current_setting(''sweep.t'')::uuid', true, false),
     ('thread_list', 'id', 'select coalesce(jsonb_agg(to_jsonb(l)), ''[]'')::text from thread_list l where l.board = current_setting(''sweep.general'')::uuid', true, false),
+    ('thread_last', 'id', 'select coalesce(jsonb_agg(to_jsonb(l)), ''[]'')::text from thread_last l where l.board = current_setting(''sweep.general'')::uuid', false, false),
     ('board_page', 'id', 'select board_page(''general'', 1, null)::text', true, false),
     ('index_page', 'id', 'select index_page()::text', false, false),
     ('profile_page(A)', 'absent_row', 'select profile_page(current_setting(''sweep.a'')::uuid)::text', true, false),
@@ -856,6 +860,7 @@ begin
     ('post_search', 'id', 'select coalesce(jsonb_agg(to_jsonb(x)), ''[]'')::text from (select act, thread, board, first, created_at, words from post_search) x', false, false),
     ('search_suggest', 'id', 'select search_suggest(''Sw sweep'', array[''threads''], null, true, 10)::text', false, false),
     ('my_hidden_version', 'id', 'select my_hidden_version(current_setting(''sweep.p'')::uuid)::text', false, false);
+  -- thread_last carries a last poster alone, and A is last in no thread here, so its probe can only show absence; 0770-first-arrival-reads.sql holds its stand-in, with a poison.
   -- The conduct work's admin read, as an admin (a player is refused it, below): the open report on P names the author's account and the words, and no character.
   insert into probes (name, kind, stmt, fires, pending, as_admin) values
     ('admin_reports', 'id', 'select admin_reports()::text', false, false, true);
