@@ -6,7 +6,7 @@ import '../../engine/ui/glass/calm.css';
 import '../../engine/ui/glass/parts.css';
 import '../../engine/ui/glass/contrast.css';
 import '../../instances/divided-world/ui/vending/vending.css';
-import { applyAppearance, themeLanded } from '../../engine/ui/appearance.ts';
+import { applyAppearance, stageTheme, themeLanded } from '../../engine/ui/appearance.ts';
 import { instanceUi } from '../../instances/divided-world/ui/index.ts';
 import { App } from './App.tsx';
 import { createBackend } from './data/backend.ts';
@@ -39,7 +39,7 @@ if (story !== null) {
     .catch((error: unknown) => { storyFailed(error); release(); root.render(<StartError error={error} />); });
 } else {
   createBackend().then(
-    (api) => root.render(<App api={api} themeIn={() => themeLanded(document)} />),
+    (api) => root.render(<App api={api} themeIn={() => themeLanded(document)} stageIn={(pref) => stageTheme(document, pref, instanceUi.themes)} />),
     (error: unknown) => root.render(<StartError error={error} />),
   );
 }

@@ -134,7 +134,8 @@ describe('an answer that comes too late', () => {
     await waitFor(() => expect(hud()).not.toBeNull());
     let answer!: () => void;
     const held = new Promise<void>((r) => { answer = r; });
-    vi.spyOn(fake, 'boot').mockReturnValue(new Promise(() => {}));
+    /* A signed-in page has no boot, and reads its preferences, where boot failed: a boot still out is a sign-in not yet taken. */
+    vi.spyOn(fake, 'boot').mockRejectedValue(new ReadFailure('server'));
     const read = vi.spyOn(fake, 'preferences').mockImplementation(async () => { await held; return prefs; });
     act(() => { fake.signInAs(demo.me); });
     await waitFor(() => expect(read).toHaveBeenCalled());

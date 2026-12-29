@@ -4,7 +4,9 @@
  */
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { failureKind } from '../../engine/ui/data/api.ts';
+import { failureKind, ReadFailure } from '../../engine/ui/data/api.ts';
+import { destination } from '../../engine/ui/data/arrive.ts';
+import { safeNext } from '../../engine/ui/account/next.ts';
 import type { AlertsPage, BoardPage, Boot, ContactLink, Estimate, IndexPage, KayfaApi, MyCharactersPage, MyInvite, ProfilePage, QueuePage, RecordPage, ScreenSettings, SeasonPage, Session, ThreadPage, UpdatesPage } from '../../engine/ui/data/api.ts';
 import { fallbackSettings } from './data/settings.ts';
 import { BootProvider } from '../../engine/ui/boot.tsx';
@@ -31,12 +33,12 @@ import { applyGlass, installGlassFonts } from '../../engine/ui/glass/index.ts';
 import { HazeLoop } from '../../engine/ui/glass/haze-motion-react.tsx';
 import { Page as GlassPage } from '../../engine/ui/glass/Page.tsx';
 import { IndexScreen } from '../../engine/ui/index/Index.tsx';
-import { PlayerProvider, usePlayer, type PlayerInitial } from '../../engine/ui/player.tsx';
+import { PlayerProvider, usePlayer, type Arrival, type Arrive, type PlayerInitial } from '../../engine/ui/player.tsx';
 import { seasonAt } from '../../engine/ui/season/Season.tsx';
 import { Captions } from '../../engine/ui/audio/Captions.tsx';
 import { SendToWelcome } from '../../engine/ui/welcome/Welcome.tsx';
 import { SettlementOnLoad } from '../../engine/ui/log/Settlement.tsx';
-import { LOAD_LIMIT_MS, match, RouterProvider, useLocation, useNavigate, useRouterAccount, useRouterInternals } from '../../engine/ui/router.tsx';
+import { LOAD_LIMIT_MS, match, RouterProvider, useArrivalRouter, useLocation, useNavigate, useRouterAccount, useRouterInternals, type Failure, type Prepared } from '../../engine/ui/router.tsx';
 import { effectCards } from '../../engine/ui/cards/plays.ts';
 import { boardKey, loadBoard, loadIndex, loadProfile, loadRecord, loadSearch, loadThread, recordKey, searchKey, threadKey, type LoadEnv, type ScreenDoc, type SearchDoc } from '../../engine/ui/screen-docs.ts';
 import { SearchScreen } from '../../engine/ui/search/SearchScreen.tsx';
@@ -353,6 +355,33 @@ interface Known {
   settings: ScreenSettings | null;
   /** The signed-out stand-in a failed session read became (by identity), so that "could not tell" is not read as "signed out". */
   unread: Session | null;
+  /** The last boot asked for, and whose: an arrival for that account (agreeing to the code) shares it. One that failed is dropped, as it all is on a sign-out. */
+  boot: { readonly account: string; readonly read: Promise<Boot> } | null;
+}
+
+/** Boot for `account`: the read already made or out for it, else a new one. A caller with no account yet shares none. */
+function bootFor(api: KayfaApi, known: Known, account: string | null): Promise<Boot> {
+  if (account !== null && known.boot?.account === account) return known.boot.read;
+  const read = api.boot();
+  if (account === null) return read;
+  const mine = { account, read };
+  known.boot = mine;
+  read.catch(() => { if (known.boot === mine) known.boot = null; });
+  return read;
+}
+
+/** What a signed-in session's first page needs, asked together: the estimate (none where it fails) and boot. */
+function readFor(api: KayfaApi, known: Known, account: string | null): { readonly estimate: Promise<Estimate | null>; readonly boot: Promise<Boot> } {
+  const estimate = api.estimate().then((e): Estimate | null => e, () => null);
+  return { estimate, boot: bootFor(api, known, account) };
+}
+
+/** `promise`'s answer, or 'late' once `ms` has passed without one. */
+function within<T>(promise: Promise<T>, ms: number): Promise<T | 'late'> {
+  return new Promise((resolve, reject) => {
+    const limit = setTimeout(() => resolve('late'), ms);
+    promise.then((value) => { clearTimeout(limit); resolve(value); }, (error: unknown) => { clearTimeout(limit); reject(error); });
+  });
 }
 
 const sessionOnce = (api: KayfaApi, known: Known): Promise<Session> => (known.session ??= api.session().catch((): Session => {
@@ -369,10 +398,117 @@ const sessionOnce = (api: KayfaApi, known: Known): Promise<Session> => (known.se
 async function firstLoad(api: KayfaApi, known: Known): Promise<FirstLoad> {
   const session = await sessionOnce(api, known);
   if (!session.signedIn) return { session, boot: null, settings: await api.settings(), estimate: null };
-  const asked = api.estimate().then((e): Estimate | null => e, () => null);
-  const boot = await api.boot();
-  const estimate = await Promise.race([asked, new Promise<'late'>((r) => setTimeout(() => r('late'), ESTIMATE_WAIT_MS))]);
+  const read = readFor(api, known, session.account);
+  const boot = await read.boot;
+  const asked = read.estimate;
+  const estimate = await within(asked, ESTIMATE_WAIT_MS);
   return estimate === 'late' ? { session, boot, settings: boot.settings, estimate: null, estimateLater: asked } : { session, boot, settings: boot.settings, estimate };
+}
+
+/** What an arrival needs of the app. */
+interface Arriving {
+  readonly api: KayfaApi;
+  readonly known: Known;
+  readonly router: ReturnType<typeof useArrivalRouter>;
+  /** The routes' loaders as a signed-in player's, for the page read behind a screen that is still signed out. */
+  readonly routes: readonly Route[];
+  readonly stageIn: ((pref: AppearancePreference) => Promise<void>) | undefined;
+  readonly setBoot: (boot: Boot | null) => void;
+}
+
+const isBoard = (path: string): boolean => !isGlass(path);
+const unreadPage = (to: string, failure: Failure): Prepared => ({ to, route: null, key: null, doc: undefined, failure });
+
+/**
+ * A sign-in's reads (docs/plans/2026-12-29-one-move-in-design.md, section 3): boot and the estimate, the page being gone to beside them
+ * (read again where boot sends the player elsewhere), then the theme's sheet, all behind the screen as it stands, within LOAD_LIMIT_MS of
+ * the start. A hold (player.tsx, holdArrival) keeps the reads going and only the commit waiting, and does not count toward the limit. A
+ * boot that fails lands with its failure and no boot; a page that fails, or the limit with boot in hand, lands that failure with the boot,
+ * so it is not read twice; a sheet still out at the limit lands as it is. It never rejects, and an aborted one is ignored.
+ */
+async function readArrival({ api, known, router, routes, stageIn, setBoot }: Arriving, session: Session, signal: AbortSignal, released: () => Promise<void>): Promise<Arrival> {
+  const account = session.account!;
+  /* An arrival that is dropped forgets its boot: the same account signing in again reads it afresh. */
+  signal.addEventListener('abort', () => { if (known.boot?.account === account) known.boot = null; });
+  const started = Date.now();
+  let holding = 0;
+  const left = () => Math.max(0, started + LOAD_LIMIT_MS + holding - Date.now());
+  const where = (boot: Boot | null) => destination(router.target(), boot, isBoard, safeNext);
+  const open = (to: string) => {
+    const controller = new AbortController();
+    const drop = () => controller.abort();
+    signal.addEventListener('abort', drop);
+    return { to, drop, read: router.prepare(to, controller.signal, routes, account) };
+  };
+  const hold = async () => { const since = Date.now(); await released(); holding += Date.now() - since; };
+
+  let page = open(where(null));
+  const reads = readFor(api, known, account);
+  let boot: Boot;
+  try {
+    const answered = await within(reads.boot, left());
+    if (answered === 'late') throw new ReadFailure('silent');
+    if (answered.account !== account) throw new ReadFailure('server');
+    boot = answered;
+  } catch (error) {
+    page.drop();
+    if (known.boot?.read === reads.boot) known.boot = null;
+    await hold();
+    const failed = unreadPage(where(null), failureKind(error));
+    return {
+      boot: null, estimate: null,
+      commit: () => { known.live = session; setBoot(null); if (where(null) === failed.to) router.landAs(account, failed); },
+    };
+  }
+
+  const move = () => { const to = where(boot); if (to === page.to) return false; page.drop(); page = open(to); return true; };
+  const arrived = async (): Promise<Prepared> => {
+    const read = await within(page.read, left());
+    if (read !== 'late') return read;
+    page.drop();
+    return unreadPage(page.to, 'silent');
+  };
+  move();
+  const sheet = stageIn && !signal.aborted ? stageIn(boot.preferences).catch(() => {}) : Promise.resolve();
+  let prepared = await arrived();
+  const [, estimate] = await Promise.all([within(sheet, Math.min(THEME_WAIT_MS, left())), within(reads.estimate, Math.min(ESTIMATE_WAIT_MS, left()))]);
+  /* The address may have moved while this waited: the page is worked out again until it holds still. */
+  for (;;) {
+    await hold();
+    if (signal.aborted || !move()) break;
+    prepared = await arrived();
+  }
+  return {
+    boot,
+    estimate: estimate === 'late' ? null : estimate,
+    ...(estimate === 'late' ? { estimateLater: reads.estimate } : {}),
+    commit: () => {
+      known.live = session;
+      setBoot(boot);
+      /* The address moved in the last moment: the account's change reads the page shown again, rather than put an old page over a new one. */
+      if (where(boot) === prepared.to) router.landAs(account, prepared);
+    },
+  };
+}
+
+/** The player's provider and what stands under it, with boot held where an arrival's commit can set it. */
+function Signed({ api, known, first, initial, routes, arrivalRoutes, stageIn }: {
+  readonly api: KayfaApi; readonly known: Known; readonly first: Boot | null; readonly initial: PlayerInitial;
+  readonly routes: readonly Route[]; readonly arrivalRoutes: readonly Route[]; readonly stageIn: Arriving['stageIn'];
+}) {
+  const [boot, setBoot] = useState<Boot | null>(first);
+  const router = useArrivalRouter();
+  const arrive = useCallback<Arrive>(
+    (session, signal, released) => readArrival({ api, known, router, routes: arrivalRoutes, stageIn, setBoot }, session, signal, released),
+    [api, known, router, arrivalRoutes, stageIn],
+  );
+  return (
+    <PlayerProvider api={api} initial={initial} arrive={arrive}>
+      <Booted api={api} known={known} boot={boot} setBoot={setBoot}>
+        <Shell routes={routes} />
+      </Booted>
+    </PlayerProvider>
+  );
 }
 
 /**
@@ -380,20 +516,19 @@ async function firstLoad(api: KayfaApi, known: Known): Promise<FirstLoad> {
  * a sign-out, a switch), so the frame and the HUD never show the last account's data, and the router told whose session this is. Signed out,
  * the boot held is dropped, so a sign-in as the same account reads it afresh.
  */
-function Booted({ api, known, first, children }: { readonly api: KayfaApi; readonly known: Known; readonly first: Boot | null; readonly children: ReactNode }) {
+function Booted({ api, known, boot, setBoot, children }: { readonly api: KayfaApi; readonly known: Known; readonly boot: Boot | null; readonly setBoot: (boot: Boot | null) => void; readonly children: ReactNode }) {
   const { session } = usePlayer();
-  const [boot, setBoot] = useState<Boot | null>(first);
   /* The loaders ask the session as it is now: set before the router is told of an account that changed, which reads the page again. */
   useLayoutEffect(() => { known.live = session; }, [known, session]);
   /* A session the read failed on is not known to be signed out (a signed-in player reloading offline), so the router is told nothing yet. */
   useRouterAccount(session === known.unread ? undefined : session.account);
   useEffect(() => {
-    if (!session.signedIn) { if (boot !== null) setBoot(null); return; }
+    if (!session.signedIn) { known.boot = null; if (boot !== null) setBoot(null); return; }
     if (boot !== null && boot.account === session.account) return;
     let live = true;
-    void api.boot().then((b) => { if (live) setBoot(b); }, () => { /* each piece reads for itself until boot can be read */ });
+    void bootFor(api, known, session.account).then((b) => { if (live) setBoot(b); }, () => { /* each piece reads for itself until boot can be read */ });
     return () => { live = false; };
-  }, [api, session.signedIn, session.account, boot]);
+  }, [api, known, session.signedIn, session.account, boot, setBoot]);
   /* Boot is drawn only for the account it was read for: after a switch it is null until it is read again. */
   const mine = boot !== null && session.signedIn && boot.account === session.account ? boot : null;
   return (
@@ -437,18 +572,21 @@ function Gate({ routes, ready, themeIn, children }: { readonly routes: readonly 
 
 const EFFECTS: readonly string[] = [...effectCards(instanceUi)];
 
-export function App({ api, themeIn }: { readonly api: KayfaApi; readonly themeIn?: () => Promise<void> }) {
+export function App({ api, themeIn, stageIn }: { readonly api: KayfaApi; readonly themeIn?: () => Promise<void>; /** Puts a look's stylesheet in the page without showing it, settling when it is in; not given, a sign-in waits for none. */ readonly stageIn?: (pref: AppearancePreference) => Promise<void> }) {
   useGlass();
   const [first, setFirst] = useState<FirstLoad | null>(null);
   const [failed, setFailed] = useState<DisplayFailure | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const known = useRef<Known>({ session: null, live: null, settings: null, unread: null });
-  const routes = useMemo(() => routesFor({
+  const known = useRef<Known>({ session: null, live: null, settings: null, unread: null, boot: null });
+  const env = useMemo<LoadEnv>(() => ({
     api,
     signedIn: () => known.current.live?.signedIn ?? sessionOnce(api, known.current).then((s) => s.signedIn),
     postsPerPage: () => known.current.settings?.postsPerPage ?? null,
     effects: EFFECTS,
   }), [api]);
+  const routes = useMemo(() => routesFor(env), [env]);
+  /* A table of its own: were the routes' loaders told the player is signed in, a move made while the screen is still signed out would read the account's pages. */
+  const arrivalRoutes = useMemo(() => routesFor({ ...env, signedIn: () => true }), [env]);
   useEffect(() => {
     let live = true;
     setFailed(null);
@@ -464,7 +602,7 @@ export function App({ api, themeIn }: { readonly api: KayfaApi; readonly themeIn
     }, (error: unknown) => { clearTimeout(limit); if (live) setFailed(failureKind(error)); });
     return () => { live = false; clearTimeout(limit); };
   }, [api, attempt]);
-  const retry = useCallback(() => { known.current.session = null; known.current.unread = null; setFirst(null); setAttempt((n) => n + 1); }, []);
+  const retry = useCallback(() => { known.current.session = null; known.current.unread = null; known.current.boot = null; setFirst(null); setAttempt((n) => n + 1); }, []);
   const initial: PlayerInitial | null = first ? { session: first.session, boot: first.boot, estimate: first.estimate, ...(first.estimateLater ? { estimateLater: first.estimateLater } : {}) } : null;
   return (
     <RouterProvider onMove={keepPlace}>
@@ -480,11 +618,7 @@ export function App({ api, themeIn }: { readonly api: KayfaApi; readonly themeIn
             {first && initial && (
               <KayfaProvider value={{ api, instance, ui: instanceUi, settings: first.settings, chance: CHANCE }}>
                 <NavClick isGlass={isGlass} />
-                <PlayerProvider api={api} initial={initial}>
-                  <Booted api={api} known={known.current} first={first.boot}>
-                    <Shell routes={routes} />
-                  </Booted>
-                </PlayerProvider>
+                <Signed api={api} known={known.current} first={first.boot} initial={initial} routes={routes} arrivalRoutes={arrivalRoutes} stageIn={stageIn} />
               </KayfaProvider>
             )}
           </Gate>

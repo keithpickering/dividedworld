@@ -1,0 +1,256 @@
+/**
+ * The sign-in's one move, past the laid acceptance test (App.arrival.acceptance.test.tsx): what is read and how often, what a move made
+ * meanwhile does, the theme's wait, history and focus, and the emailed link's notice holding the arrival.
+ */
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { ReadFailure } from '../../engine/ui/data/api.ts';
+import { createFake, TEST_CODE, TEST_LINK, type Fake } from '../../engine/ui/data/fake.ts';
+import { instance } from '../../instances/divided-world/index.ts';
+import { App, THEME_WAIT_MS } from './App.tsx';
+import { fallbackSettings } from './data/settings.ts';
+import { seedDemo, type Demo } from './demo.ts';
+
+const DEMO = 'demo-player@example.test';
+const WAIT = { timeout: 3_000 };
+
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); window.history.pushState(null, '', '/'); });
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+
+async function world(): Promise<{ fake: Fake; demo: Demo }> {
+  const fake = createFake({ instance, settings: fallbackSettings });
+  const demo = seedDemo(fake);
+  await fake.signOut();
+  return { fake, demo };
+}
+function held(fake: Fake, name: 'boot' | 'indexPage') {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const real = fake[name].bind(fake) as () => Promise<never>;
+  const asked = vi.spyOn(fake, name).mockImplementation(async () => { await gate; return real(); });
+  return { asked, release: () => act(async () => { release(); }) };
+}
+const settle = (ms = 200) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const at = () => `${window.location.pathname}${window.location.search}`;
+const index = () => screen.queryByRole('heading', { level: 1, name: 'Index' });
+const swapMask = () => screen.queryByRole('combobox', { name: 'Swap mask' });
+
+type Props = Partial<Parameters<typeof App>[0]>;
+async function signIn(fake: Fake, path = '/sign-in', props: Props = {}, strict = false) {
+  window.history.pushState(null, '', path);
+  const app = <App api={fake} {...props} />;
+  const drawn = render(strict ? <StrictMode>{app}</StrictMode> : app);
+  await userEvent.type(await screen.findByLabelText('Email address', {}, WAIT), DEMO);
+  await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
+  await userEvent.type(await screen.findByLabelText('Code from the email', {}, WAIT), TEST_CODE);
+  const spies = {
+    boot: vi.spyOn(fake, 'boot'), estimate: vi.spyOn(fake, 'estimate'), indexPage: vi.spyOn(fake, 'indexPage'), boardPage: vi.spyOn(fake, 'boardPage'),
+    myCharacters: vi.spyOn(fake, 'myCharacters'), wallet: vi.spyOn(fake, 'wallet'), myCards: vi.spyOn(fake, 'myCards'),
+  };
+  await userEvent.click(screen.getByRole('button', { name: /^Sign in$/u }));
+  return { drawn, spies };
+}
+const landed = () => waitFor(() => { expect(index()).not.toBeNull(); expect(swapMask()).not.toBeNull(); }, WAIT);
+
+describe('what a sign-in reads', () => {
+  test.each([false, true])('one boot, one estimate, one page, and no row read of its own (StrictMode %s)', async (strict) => {
+    const { fake } = await world();
+    const { spies } = await signIn(fake, '/sign-in', {}, strict);
+    await landed();
+    await settle();
+    expect(spies.boot).toHaveBeenCalledTimes(1);
+    expect(spies.estimate).toHaveBeenCalledTimes(1);
+    expect(spies.indexPage).toHaveBeenCalledTimes(1);
+    expect(spies.myCharacters).not.toHaveBeenCalled();
+    expect(spies.wallet).not.toHaveBeenCalled();
+    expect(spies.myCards).not.toHaveBeenCalled();
+  });
+
+  test('agreeing to the code: the boot already asked is shared, one estimate, one page', async () => {
+    const { fake, demo } = await world();
+    fake.seed.unaccepted(demo.me);
+    await signIn(fake);
+    await screen.findByRole('heading', { level: 1, name: 'Code of conduct' }, WAIT);
+    await settle();
+    const boot = vi.spyOn(fake, 'boot');
+    const estimate = vi.spyOn(fake, 'estimate');
+    const page = vi.spyOn(fake, 'indexPage');
+    boot.mockClear(); estimate.mockClear(); page.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'I agree' }));
+    await landed();
+    await settle();
+    expect(boot).not.toHaveBeenCalled();
+    expect(estimate).toHaveBeenCalledTimes(1);
+    expect(page).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a move made while the sign-in arrives', () => {
+  test('reads nothing of the account\'s, and after the session ends nothing of it is on the page', async () => {
+    const { fake } = await world();
+    held(fake, 'boot');
+    const { spies } = await signIn(fake);
+    await settle();
+    await act(async () => { window.history.pushState(null, '', '/b/general'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await settle();
+    expect(spies.boardPage).not.toHaveBeenCalled();
+    await act(async () => { await fake.signOut(); });
+    await settle();
+    expect(at()).toBe('/b/general');
+    expect(swapMask()).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Who keeps reacting with a thumbs up?' })).toBeNull();
+  });
+
+  test('a move that landed is where the sign-in lands', async () => {
+    const { fake } = await world();
+    const boot = held(fake, 'boot');
+    await signIn(fake);
+    await settle();
+    await act(async () => { window.history.pushState(null, '', '/b/general'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await settle();
+    await boot.release();
+    expect(await screen.findByRole('link', { name: 'Who keeps reacting with a thumbs up?' }, WAIT)).toBeInTheDocument();
+    expect(at()).toBe('/b/general');
+  });
+});
+
+describe('the landing', () => {
+  test('the sign-in entry is replaced, so Back does not return to it, and focus is on the new page', async () => {
+    const { fake } = await world();
+    const length = window.history.length;
+    await signIn(fake);
+    await landed();
+    await settle();
+    expect(window.history.length).toBe(length + 1);
+    await waitFor(() => expect(document.activeElement?.closest('main')).not.toBeNull(), WAIT);
+    await act(async () => { window.history.back(); await new Promise((r) => setTimeout(r, 100)); });
+    expect(at()).not.toContain('sign-in');
+  });
+
+  test('a page that fails lands its failure with the boot in hand, read once', async () => {
+    const { fake } = await world();
+    vi.spyOn(fake, 'indexPage').mockRejectedValue(new ReadFailure('server'));
+    const { spies } = await signIn(fake);
+    expect(await screen.findByRole('heading', { name: 'The page cannot be displayed' }, WAIT)).toBeInTheDocument();
+    await settle();
+    expect(at()).toBe('/');
+    expect(swapMask()).not.toBeNull();
+    expect(spies.boot).toHaveBeenCalledTimes(1);
+  });
+
+  test('a boot for another account is a failed read', async () => {
+    const { fake } = await world();
+    const real = fake.boot.bind(fake);
+    vi.spyOn(fake, 'boot').mockImplementation(async () => ({ ...(await real()), account: 'somebody-else' }));
+    await signIn(fake);
+    expect(await screen.findByRole('heading', { name: 'The page cannot be displayed' }, WAIT)).toBeInTheDocument();
+  });
+});
+
+describe('the theme', () => {
+  const stage = () => {
+    let done = () => {};
+    const gate = new Promise<void>((resolve) => { done = resolve; });
+    return { stageIn: vi.fn((_pref: unknown) => gate), done: () => act(async () => { done(); }) };
+  };
+
+  test('the landing waits for its sheet', async () => {
+    const { fake } = await world();
+    const t = stage();
+    await signIn(fake, '/sign-in', { stageIn: t.stageIn });
+    await settle(500);
+    expect(index()).toBeNull();
+    expect(t.stageIn).toHaveBeenCalledTimes(1);
+    await t.done();
+    await landed();
+  });
+
+  test('and no longer than THEME_WAIT_MS', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    const { fake } = await world();
+    await signIn(fake, '/sign-in', { stageIn: () => new Promise<never>(() => {}) });
+    await act(async () => { await vi.advanceTimersByTimeAsync(THEME_WAIT_MS - 500); });
+    expect(index()).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await landed();
+  });
+
+  test('is not asked for an arrival that has ended', async () => {
+    const { fake } = await world();
+    const boot = held(fake, 'boot');
+    const t = stage();
+    await signIn(fake, '/sign-in', { stageIn: t.stageIn });
+    await settle();
+    await act(async () => { await fake.signOut(); });
+    await boot.release();
+    await settle();
+    expect(t.stageIn).not.toHaveBeenCalled();
+  });
+});
+
+describe('the emailed link\'s notice holds the arrival', () => {
+  async function toTheNotice() {
+    const { fake } = await world();
+    await fake.requestCode(DEMO, null, null, null);
+    window.history.pushState(null, '', `/sign-in#token_hash=${TEST_LINK}`);
+    render(<App api={fake} />);
+    const boot = vi.spyOn(fake, 'boot');
+    await userEvent.click(await screen.findByRole('button', { name: /^Sign in$/u }, WAIT));
+    await screen.findByText(`You are signed in as ${DEMO}.`, {}, WAIT);
+    await waitFor(() => expect(boot).toHaveBeenCalled(), WAIT);
+    await settle(400);
+    return { fake, boot };
+  }
+  const menu = () => within(screen.getByRole('navigation', { name: 'Menu' })).getAllByRole('link');
+
+  test('the page stays signed out around it, and Continue lands', async () => {
+    await toTheNotice();
+    expect(menu()).toHaveLength(1);
+    expect(index()).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await landed();
+    expect(at()).toBe('/');
+  });
+
+  test('Continue pressed while boot is still out stays on the notice, busy, and never shows the form', async () => {
+    const { fake } = await world();
+    await fake.requestCode(DEMO, null, null, null);
+    const boot = held(fake, 'boot');
+    window.history.pushState(null, '', `/sign-in#token_hash=${TEST_LINK}`);
+    render(<App api={fake} />);
+    await userEvent.click(await screen.findByRole('button', { name: /^Sign in$/u }, WAIT));
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue' }, WAIT));
+    await settle();
+    expect(screen.getByRole('button', { name: 'Continue' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByLabelText('Email address')).toBeNull();
+    await boot.release();
+    await landed();
+  });
+
+  test('"Not you? Sign out" drops the arrival and shows the form', async () => {
+    await toTheNotice();
+    await userEvent.click(screen.getByRole('button', { name: 'Not you? Sign out' }));
+    expect(await screen.findByLabelText('Email address', {}, WAIT)).toBeInTheDocument();
+    await settle();
+    expect(swapMask()).toBeNull();
+    expect(at()).toBe('/sign-in');
+  });
+
+  test('a sign-out that fails keeps the notice and the hold', async () => {
+    const { fake } = await toTheNotice();
+    vi.spyOn(fake, 'signOut').mockRejectedValue(new Error('no'));
+    await userEvent.click(screen.getByRole('button', { name: 'Not you? Sign out' }));
+    await screen.findByRole('alert', {}, WAIT);
+    await settle();
+    expect(index()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+  });
+
+  test('leaving the page releases the hold', async () => {
+    await toTheNotice();
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the board' }));
+    await waitFor(() => expect(swapMask()).not.toBeNull(), WAIT);
+  });
+});
