@@ -190,9 +190,12 @@ describe('the jobs page', () => {
       expect(note).toHaveTextContent(NEVER_WELL);
     });
 
-    test('a missing Vault entry is named, and the next step is to add it', async () => {
-      const { note } = await stopped((fake) => fake.seed.jobVault({ jobsKey: false }));
-      expect(note).toHaveTextContent('kayfabb_jobs_key missing');
+    test.each([
+      [{ jobsKey: false }, 'kayfabb_functions_url present, kayfabb_jobs_key missing'],
+      [{ functionsUrl: false }, 'kayfabb_functions_url missing, kayfabb_jobs_key present'],
+    ])('a missing Vault entry is named, and the next step is to add it: %o', async (vault, words) => {
+      const { note } = await stopped((fake) => fake.seed.jobVault(vault));
+      expect(note).toHaveTextContent(words);
       expect(note).toHaveTextContent('Add the missing Vault entry (README, Give the jobs their address and key).');
     });
 
