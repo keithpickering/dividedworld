@@ -426,6 +426,19 @@ begin
   end loop;
 end $$;
 
+-- A visit's overtime (0820) is no API role's to read or write, and nor are the functions that read and write it.
+do $$
+declare who text; f text;
+begin
+  if not exists (select 1 from pg_class c where c.relname = 'staff_overtime' and c.relnamespace = 'public'::regnamespace and c.relrowsecurity) then raise exception 'staff_overtime has no row-level security'; end if;
+  foreach who in array array['anon', 'authenticated', 'service_role'] loop
+    if has_table_privilege(who, 'staff_overtime', 'select,insert,update,delete,truncate') then raise exception '% can reach staff_overtime', who; end if;
+    foreach f in array array['overtime_most()', 'session_ends_at(bigint)', 'sessions_open(timestamptz)', 'run_overtime()'] loop
+      if has_function_privilege(who, f, 'execute') then raise exception '% can execute %', who, f; end if;
+    end loop;
+  end loop;
+end $$;
+
 -- The log's read by pages and its two helpers (0690, granted 0695) are a signed-in player's alone.
 do $$
 declare f text; r text;

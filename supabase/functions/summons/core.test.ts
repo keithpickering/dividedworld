@@ -12,8 +12,9 @@ import { dividedWorld, SLOT, CLERK, HYPE, BOSS_NAME, SIGH, GENERAL, T1, T2, T3, 
 
 const handle = ran(deployed);
 
-const run = (d: ReturnType<typeof fakeDb>, m: { models: Models }, instance: Instance = dividedWorld, slot = SLOT, clock?: () => number) => { d.state.now = Date.parse(slot); return runSummons(d.db, m.models, instance, slot, clock); };
-const runSending = async (d: ReturnType<typeof fakeDb>, m: { models: Models }, send: (messages: readonly unknown[]) => Promise<unknown>) => runSummons(d.db, m.models, dividedWorld, SLOT, Date.now, Date.now(), send);
+// The clock is the slot's unless a test gives one: the fake's visits are on its day, and a turn past its visit's end is not asked.
+const run = (d: ReturnType<typeof fakeDb>, m: { models: Models }, instance: Instance = dividedWorld, slot = SLOT, clock: () => number = () => Date.parse(slot)) => { d.state.now = Date.parse(slot); return runSummons(d.db, m.models, instance, slot, clock); };
+const runSending = async (d: ReturnType<typeof fakeDb>, m: { models: Models }, send: (messages: readonly unknown[]) => Promise<unknown>) => runSummons(d.db, m.models, dividedWorld, SLOT, () => Date.parse(SLOT), Date.parse(SLOT), send);
 const R2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2';
 const R3 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3';
 const R4 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb4';
@@ -209,7 +210,10 @@ test('a transport failure writes an unpaid failed attempt and the reply is calle
 
 test('a kayfabb.refusal from write_staff_turn writes no attempt', async () => {
   const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], turnRefusal: 'that session is not open now' });
-  const out = await run(d, turnModels());
+  // The visit closes while the call is out.
+  let now = Date.parse(SLOT);
+  const m = turnModels();
+  const out = await run(d, { models: after(m, () => { now = d.state.sessions[0]!.endsAt; }) }, dividedWorld, SLOT, () => now);
   assert.ok(out.status === 'ok');
   assert.deepEqual(out.turns.map((t) => t.status), ['skipped']);
   assert.equal(d.count('record_turn_attempt'), 0);
@@ -702,7 +706,7 @@ test('an old voice\'s turn whose first answer was scrubbed and whose second was 
   let asked = 0;
   let size = 0;
   const models = { chat: async () => { throw new Error('no chat'); }, complete: async (r: CompletionRequest) => { if (++asked > 1) throw new NotSent(); size = r.prompt.length; return { value: 'a badword', usage: {}, provider: 'p', model: 'm', trims: [], retries: 0, costMicrodollars: 0 }; } } as unknown as Models;
-  const out = await runSummons(d.db, models, world, SLOT) as any;
+  const out = await runSummons(d.db, models, world, SLOT, () => Date.parse(SLOT)) as any;
   assert.deepEqual(out.turns.map((x: any) => [x.status, x.chars]), [['failed', size]]);
   assert.deepEqual(d.state.attempts.map((a) => [a.outcome, a.paid, a.chars]), [['failed', true, size]]);
 });
@@ -813,6 +817,8 @@ test('a broadcast that fails loses nothing, and one that hangs holds up no write
 
 test('the handler sends what sprang through the broadcaster, with the secret key', async () => {
   const d = quoteTurn({ springs: SPRINGS });
+  // The handler's clock is the real one, so the visit is one that is still open by it.
+  d.state.sessions[0]!.endsAt = Date.parse('2099-01-01T00:00:00Z');
   const built: unknown[] = [];
   const sent: unknown[] = [];
   const f = fakeDeps((fn, args) => d.db.rpc(fn, args), {
@@ -1020,7 +1026,9 @@ test('a paid answer the database refuses is recorded as rejected, so two end the
 
 test('a refused answer is recorded no attempt once the visit has closed by the run\'s clock', async () => {
   const d = fakeDb({ sessions: [SIGH_NOW], waiting: [waitingAt('16:00')], turnRefusal: 'that session is not open now' });
-  const out = await run(d, turnModels(), dividedWorld, at('17:37'), clockAt('18:15'));
+  // The visit closes while the call is out.
+  let now = Date.parse(at('17:37'));
+  const out = await run(d, { models: after(turnModels(), () => { now = Date.parse(at('18:15')); }) }, dividedWorld, at('17:37'), () => now);
   assert.ok(out.status === 'ok');
   assert.deepEqual(out.turns.map((t) => t.status), ['skipped']);
   assert.ok(out.turns[0]!.chars! > 0, 'the pacer is charged all the same');
@@ -1100,4 +1108,95 @@ test('a persona with no posting office is skipped with no call', async () => {
 
 test('a slot that is not a time is thrown', async () => {
   await assert.rejects(runSummons(fakeDb().db, turnModels().models, dividedWorld, 'soon'), /slot is not a time/);
+});
+
+/* ------------------------------------------------------------------------------------ overtime and the last word (the summoned staff plan, Task 3) ---- */
+const VISIT_LAST = 'this is your last post before you go';
+const THREAD_LAST = 'This is your last post in this thread for now';
+const ENDED = 'the visit ends before a call could finish';
+const twoThreads = (w: World = {}) => fakeDb({ sessions: [SIGH_NOW], waiting: [T1, T2].map((thread, i) => ({ staff: SIGH, thread, heat: 2 - i, replies: [reply([R1, R2][i]!)] })), ...w });
+/** The models of `turnModels`, running `then` once a call has been answered. */
+const after = (m: ReturnType<typeof turnModels>, then: () => void): Models => ({ ...m.models, chat: async (r: Parameters<Models['chat']>[0]) => { const out = await m.models.chat(r); then(); return out; } }) as Models;
+/** A run of the slot's minute in which the visit ends `left` milliseconds after the clock. */
+async function ending(left: number) {
+  const d = oneTurnWaiting();
+  d.state.sessions[0]!.endsAt = Date.parse(SLOT) + left;
+  const m = turnModels();
+  const out = (await run(d, m)) as any;
+  return { d, m, out };
+}
+
+test('a turn whose visit has ended by the time it would be asked is skipped, and another persona\'s turn still runs', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW, CLERK_NOW], waiting: [{ staff: SIGH, thread: T1, heat: 3, replies: [reply(R1)] }, { staff: SIGH, thread: T2, heat: 2, replies: [reply(R2)] }, { staff: CLERK, thread: T3, heat: 1, replies: [reply(R3)] }] });
+  d.state.sessions[0]!.endsAt = Date.parse(SLOT) + 2 * CALL_ROOM_MS;
+  let now = Date.parse(SLOT);
+  const m = turnModels();
+  const out = (await run(d, { models: after(m, () => { now = Math.max(now, d.state.sessions[0]!.endsAt); }) }, dividedWorld, SLOT, () => now)) as any;
+  assert.deepEqual(out.turns.map((t: any) => [t.staff, t.thread, t.status, t.why]), [[SIGH, T1, 'taken', undefined], [SIGH, T2, 'skipped', ENDED], [CLERK, T3, 'taken', undefined]]);
+  assert.deepEqual(m.chats.map((c) => c.staff), [SIGH, CLERK]);
+  assert.equal(d.count('record_turn_attempt'), 0);
+  assert.equal(out.turns[1].chars, undefined, 'nothing is charged');
+});
+
+test('a turn with less than a call\'s room left in its visit is not asked; one with exactly the room is', async () => {
+  const short = await ending(CALL_ROOM_MS - 1);
+  assert.deepEqual(short.out.turns.map((t: any) => [t.status, t.why]), [['skipped', ENDED]]);
+  assert.equal(short.m.chats.length, 0);
+  assert.ok(!short.d.calls.some((c) => [...WROTE, 'pool_read'].includes(c.fn)));
+  const exact = await ending(CALL_ROOM_MS);
+  assert.deepEqual(exact.out.turns.map((t: any) => t.status), ['taken']);
+});
+
+test('a turn in a visit\'s overtime is asked: the end that is read is the extended one', async () => {
+  const d = oneTurnWaiting();
+  const slot = new Date(Date.parse(SLOT) + 40 * 60_000).toISOString();
+  d.state.sessions[0]!.endsAt = Date.parse(slot) + 9 * 60_000;
+  const out = (await run(d, turnModels(), dividedWorld, slot)) as any;
+  assert.deepEqual(out.turns.map((t: any) => t.status), ['taken']);
+});
+
+test('a persona is told of its visit\'s last turn, counting the turns this run has taken, and of no other', async () => {
+  const d = twoThreads({ spentTurns: [{ staff: SIGH, session: 0, thread: T3 }, { staff: SIGH, session: 0, thread: T3 }], pool: { turns: { waitHours: 48, perThread: 4, perSession: 4 } } });
+  const m = turnModels();
+  await run(d, m);
+  assert.deepEqual(m.chats.map((c) => [c.system.includes(VISIT_LAST), c.system.includes(THREAD_LAST)]), [[false, false], [true, false]]);
+});
+
+test('a turn that wrote nothing is not counted as one taken', async () => {
+  const d = twoThreads({ spentTurns: [{ staff: SIGH, session: 0, thread: T3 }, { staff: SIGH, session: 0, thread: T3 }], pool: { turns: { waitHours: 48, perThread: 4, perSession: 4 } } });
+  const m = turnModels();
+  const chats: string[] = [];
+  const models = { ...m.models, chat: async (r: Parameters<Models['chat']>[0]) => { chats.push(r.system); if (chats.length === 1) throw refusedAnswer(); return m.models.chat(r); } } as Models;
+  const out = (await run(d, { models })) as any;
+  assert.deepEqual(out.turns.map((t: any) => t.status), ['rejected', 'taken']);
+  assert.ok(!chats[1]!.includes(VISIT_LAST));
+});
+
+test('another persona\'s turns are not counted against a visit', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW, CLERK_NOW], waiting: [{ staff: SIGH, thread: T1, heat: 2, replies: [reply(R1)] }, { staff: CLERK, thread: T2, heat: 1, replies: [reply(R2)] }], pool: { turns: { waitHours: 48, perThread: 2, perSession: 2 } } });
+  const m = turnModels();
+  await run(d, m);
+  assert.deepEqual(m.chats.map((c) => c.system.includes(VISIT_LAST)), [false, false]);
+});
+
+test('a persona is told of its last turn in a thread', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], spentTurns: [{ staff: SIGH, session: 0, thread: T1 }] , pool: { turns: { waitHours: 48, perThread: 2, perSession: 10 } } });
+  const m = turnModels();
+  await run(d, m);
+  assert.deepEqual([m.chats[0]!.system.includes(THREAD_LAST), m.chats[0]!.system.includes(VISIT_LAST)], [true, false]);
+});
+
+test('with no overtime left, the end is measured at the run\'s clock against the persona\'s own slowest pace', async () => {
+  const world: Instance = { ...dividedWorld, system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === SIGH ? { ...p, pace: { least: 0, most: 9 } } : p)) } };
+  const told = async (left: number, overtimeLeft: number) => {
+    const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], overtimeLeft });
+    const now = Date.parse(SLOT) + 30_000;
+    d.state.sessions[0]!.endsAt = now + left;
+    const m = turnModels();
+    await run(d, m, world, SLOT, () => now);
+    return m.chats[0]!.system.includes(VISIT_LAST);
+  };
+  assert.equal(await told(9 * 60_000, 0), true);
+  assert.equal(await told(9 * 60_000 + 1, 0), false);
+  assert.equal(await told(9 * 60_000, 10), false);
 });

@@ -47,7 +47,7 @@ test('summons: a provider that never answers is cut off inside the run, and the 
   const warned = t.mock.method(console, 'warn', () => {});
   const h = hangingProvider(t);
   const w = fakeDb({ sessions: [{ staff: SIGH, start: 9 * 60, end: 10 * 60 }], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1, '00:00')].map((r) => ({ ...r, at: '2026-11-01T09:00:00.000Z' })) }] });
-  w.state.sessions.forEach((s) => { s.startsAt = Date.parse('2026-11-01T09:00:00Z'); s.endsAt = Date.parse('2026-11-01T10:00:00Z'); });
+  w.state.sessions.forEach((s) => { s.startsAt = Date.parse('2026-11-01T09:00:00Z'); s.endsAt = Date.parse('2099-01-01T00:00:00Z'); });
   const d = onPool(w, { env: (name) => VARS[name], fetch: h.fetch, models: h.models });
   const res = await h.ends(handle(post({ slot: SLOT }), d.deps, () => dividedWorld));
   assert.equal(res.status, 200);
