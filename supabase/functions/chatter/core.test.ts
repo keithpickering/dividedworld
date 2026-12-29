@@ -1852,7 +1852,8 @@ test('a turn\'s prompt carries the talking points, the public record and the con
   assert.ok(call.system.includes(`It is ${BOSS_NAME}'s, not yours.`) && /The Boss's word to you, from the staff meeting of \d{1,2} \w{3} \(today\)\./.test(call.system), 'a turn names the Boss over its word');
   assert.ok(call.system.includes('Needle the Clerk about the forms.'));
   assert.ok(call.system.includes('Pineapple Court') && call.system.includes('noCaps') && call.system.includes('Keep the peace.'), 'the public record');
-  assert.ok(call.system.includes('people have answered you in this thread'));
+  assert.ok(call.system.includes('You are back in a thread because people have answered you or called for you there.'), 'a tag brings a persona back too');
+  assert.ok(call.system.includes('people have answered you or called for you in this thread'));
   assert.ok(/no card is on offer/i.test(call.system));
   assert.ok(!('card' in (call.schema as any).properties), 'a turn offers no card');
   const message = call.messages[0]!.content;

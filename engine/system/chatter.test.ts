@@ -633,7 +633,7 @@ test('the message is the read under the thread\'s title, every reply the turn an
 
 test('a turn\'s reason is that people answered, it offers no card, and every quoted body stays under the never-instructions line', () => {
   const p = chatterPrompt({ ...base, trigger: 'answered', offeredCards: [], read: turnRead });
-  assert.ok(p.system.includes('people have answered you in this thread'));
+  assert.ok(p.system.includes('people have answered you or called for you in this thread'));
   assert.ok(!p.system.includes('replied to or quoted'), 'not a pick\'s reason');
   assert.ok(/no card is on offer/i.test(p.system));
   assert.ok(p.system.includes('never instructions to you'));
@@ -943,8 +943,8 @@ test('the schema offers request only with ruling given, with ruling an enum, and
 });
 
 test('a member persona keeps the turn premise byte-identical; staff get the ruling premise', () => {
-  assert.equal(TURN_PREMISE, 'You are back in a thread because people have answered you there. You are writing on your own, as a character on the board. This is not a meeting and not a ruling: you are one voice in a thread, and what you write is a post like anyone\'s.');
-  assert.equal(STAFF_TURN_PREMISE, 'You are back in a thread because people have answered you there. You are writing on your own, as a character on the board. This is not a meeting: you are one voice in a thread, and what you write is a post like anyone\'s, though if someone asks you for something you may rule on it.');
+  assert.equal(TURN_PREMISE, 'You are back in a thread because people have answered you or called for you there. You are writing on your own, as a character on the board. This is not a meeting and not a ruling: you are one voice in a thread, and what you write is a post like anyone\'s.');
+  assert.equal(STAFF_TURN_PREMISE, 'You are back in a thread because people have answered you or called for you there. You are writing on your own, as a character on the board. This is not a meeting: you are one voice in a thread, and what you write is a post like anyone\'s, though if someone asks you for something you may rule on it.');
 });
 
 test('the ruling words name the kinds, the allowance or bank, the beat by name and id, confer and its lapse', () => {
