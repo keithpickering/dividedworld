@@ -418,6 +418,8 @@ interface Arriving {
   readonly setLanded: () => void;
 }
 
+/** How long what was read under a hold is kept, as the router keeps a page read early. */
+const HOLD_KEPT_MS = 30_000;
 const isBoard = (path: string): boolean => !isGlass(path);
 const unreadPage = (to: string, failure: Failure): Prepared => ({ to, route: null, key: null, doc: undefined, failure });
 
@@ -426,10 +428,14 @@ const unreadPage = (to: string, failure: Failure): Prepared => ({ to, route: nul
  * (read again where boot sends the player elsewhere), then the theme's sheet, all behind the screen as it stands, within LOAD_LIMIT_MS of
  * the start. A hold (player.tsx, holdArrival) keeps the reads going and only the commit waiting, and does not count toward the limit. A
  * boot that fails lands with its failure and no boot; a page that fails, or the limit with boot in hand, lands that failure with the boot,
- * so it is not read twice; a sheet still out at the limit lands as it is. It never rejects, and an aborted one is ignored.
+ * so it is not read twice; a sheet still out at the limit lands as it is. After a hold of HOLD_KEPT_MS or more everything is
+ * read again. It never rejects, and an aborted one is ignored.
  */
-export async function readArrival({ api, known, router, routes, stageIn, setBoot, setLanded }: Arriving, session: Session, signal: AbortSignal, released: () => Promise<void>, held: boolean): Promise<Arrival> {
+export async function readArrival(app: Arriving, session: Session, signal: AbortSignal, released: () => Promise<void>, held: boolean): Promise<Arrival> {
+  const { api, known, router, routes, stageIn, setBoot, setLanded } = app;
   const account = session.account!;
+  /* A boot kept from before the account was gone (or from before a long hold) is not this arrival's: only an account still held shares its own. */
+  if (!held) known.boot = null;
   const started = Date.now();
   let holding = 0;
   const left = () => Math.max(0, started + LOAD_LIMIT_MS + holding - Date.now());
@@ -440,7 +446,18 @@ export async function readArrival({ api, known, router, routes, stageIn, setBoot
     signal.addEventListener('abort', drop);
     return { to, drop, read: router.prepare(to, controller.signal, routes, account) };
   };
-  const hold = async () => { const since = Date.now(); await released(); holding += Date.now() - since; };
+  /* Whether the hold outlasted what is read early: the account's channel is not joined under it, so what was read is as old as the hold. */
+  const hold = async () => { const since = Date.now(); await released(); const waited = Date.now() - since; holding += waited; return waited >= HOLD_KEPT_MS && !signal.aborted; };
+  const again = () => readArrival(app, session, signal, released, held);
+
+  const land = (boot: Boot | null, page: Prepared) => {
+    /* Signed in already, the screen that asked (the code of conduct, the open-account form) goes from where it stood, though the address stays. */
+    const asked = known.live?.signedIn ?? false;
+    known.live = session;
+    setBoot(boot);
+    /* The address moved in the last moment: the account's change reads the page shown again, rather than put an old page over a new one. */
+    if (where(boot) === page.to && (router.landAs(account, page) || asked)) setLanded();
+  };
 
   let page = open(where(null));
   /* An account already held (agreeing to the code) has its estimate: none is asked, and none waited for. */
@@ -458,11 +475,11 @@ export async function readArrival({ api, known, router, routes, stageIn, setBoot
   } catch (error) {
     page.drop();
     forget();
-    await hold();
+    if (await hold()) return again();
     const failed = unreadPage(where(null), failureKind(error));
     return {
       boot: null, estimate: null,
-      commit: () => { known.live = session; setBoot(null); if (where(null) === failed.to && (router.landAs(account, failed) || held)) setLanded(); },
+      commit: () => land(null, failed),
     };
   }
 
@@ -479,7 +496,7 @@ export async function readArrival({ api, known, router, routes, stageIn, setBoot
   const [, estimate] = await Promise.all([within(sheet, Math.min(THEME_WAIT_MS, left())), within(reads.estimate, Math.min(ESTIMATE_WAIT_MS, left()))]);
   /* The address may have moved while this waited: the page is worked out again until it holds still. */
   for (;;) {
-    await hold();
+    if (await hold()) return again();
     if (signal.aborted || !move()) break;
     prepared = await arrived();
   }
@@ -487,12 +504,7 @@ export async function readArrival({ api, known, router, routes, stageIn, setBoot
     boot,
     estimate: estimate === 'late' ? null : estimate,
     ...(estimate === 'late' ? { estimateLater: reads.estimate } : {}),
-    commit: () => {
-      known.live = session;
-      setBoot(boot);
-      /* The address moved in the last moment: the account's change reads the page shown again, rather than put an old page over a new one. */
-      if (where(boot) === prepared.to && (router.landAs(account, prepared) || held)) setLanded();
-    },
+    commit: () => land(boot, prepared),
   };
 }
 

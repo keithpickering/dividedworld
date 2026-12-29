@@ -116,6 +116,27 @@ describe('a boot that is not to be used again', () => {
     await landed();
     expect(boot).toHaveBeenCalledTimes(2);
   });
+
+  test('one read before the session lost its account for a moment is not the arrival\'s', async () => {
+    const { fake, demo } = await world();
+    fake.signInAs(demo.me);
+    const listeners: ((s: Session) => void)[] = [];
+    const real = fake.onSession.bind(fake);
+    vi.spyOn(fake, 'onSession').mockImplementation((l) => { listeners.push(l); return real(l); });
+    const boot = vi.spyOn(fake, 'boot');
+    render(<App api={fake} />);
+    await landed();
+    const whole = await fake.session();
+    boot.mockImplementationOnce(() => new Promise<never>(() => {}));
+    await act(async () => { for (const l of listeners) l({ ...whole, account: null }); });
+    fake.seed.wallet(demo.me, 600);
+    boot.mockClear();
+    await act(async () => { for (const l of listeners) l(whole); });
+    await landed();
+    await settle();
+    expect(boot, 'boot is read afresh').toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('region', { name: 'Game HUD' }).textContent).toContain('6.00');
+  });
 });
 
 describe('a move made while the sign-in arrives', () => {
@@ -280,6 +301,49 @@ describe('the emailed link\'s notice holds the arrival', () => {
     await landed();
   });
 
+  test.each([[false, 'at once: nothing is read twice'], [true, 'after half a minute: what was read under it is read again']])('Continue pressed (late: %s) %s', async (late) => {
+    const { fake, boot } = await toTheNotice();
+    const page = vi.spyOn(fake, 'indexPage');
+    const me = (await fake.session()).account!;
+    fake.seed.wallet(me, 600);
+    const asked = boot.mock.calls.length;
+    const clock = Date.now.bind(Date);
+    if (late) vi.spyOn(Date, 'now').mockImplementation(() => clock() + 31_000);
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await landed();
+    await settle();
+    expect(boot.mock.calls.length - asked).toBe(late ? 1 : 0);
+    expect(page).toHaveBeenCalledTimes(late ? 1 : 0);
+    if (late) expect(screen.getByRole('region', { name: 'Game HUD' }).textContent).toContain('6.00');
+  });
+
+  const later = () => { const clock = Date.now.bind(Date); vi.spyOn(Date, 'now').mockImplementation(() => clock() + 31_000); };
+  test('a boot that failed under the notice is asked again by a late Continue, and the board lands', async () => {
+    const { fake } = await world();
+    await fake.requestCode(DEMO, null, null, null);
+    window.history.pushState(null, '', `/sign-in#token_hash=${TEST_LINK}`);
+    render(<App api={fake} />);
+    const boot = vi.spyOn(fake, 'boot').mockRejectedValueOnce(new ReadFailure('server'));
+    await userEvent.click(await screen.findByRole('button', { name: /^Sign in$/u }, WAIT));
+    await waitFor(() => expect(boot).toHaveBeenCalledTimes(1), WAIT);
+    await settle(400);
+    later();
+    const page = vi.spyOn(fake, 'indexPage');
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue' }, WAIT));
+    await landed();
+    expect(screen.queryByRole('heading', { name: 'The page cannot be displayed' })).toBeNull();
+    expect(page, 'the page is read by the arrival, not left to Try again').toHaveBeenCalledTimes(1);
+  });
+  test('a late sign-out reads nothing more', async () => {
+    const { boot } = await toTheNotice();
+    const asked = boot.mock.calls.length;
+    later();
+    await userEvent.click(screen.getByRole('button', { name: 'Not you? Sign out' }));
+    await screen.findByLabelText('Email address', {}, WAIT);
+    await settle();
+    expect(boot.mock.calls.length).toBe(asked);
+  });
+
   test('leaving the page releases the hold', async () => {
     await toTheNotice();
     fireEvent.click(screen.getByRole('link', { name: 'Back to the board' }));
@@ -427,6 +491,24 @@ describe('focus after a landing', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'I agree' }, WAIT));
     await landed();
     await settle(400);
+    await onIt();
+  });
+  test('after opening an account on the page the player stays on', async () => {
+    const { fake, demo } = await world();
+    fake.signInAs(demo.me);
+    const invite = await fake.createInvite();
+    if (!invite.ok) throw new Error(invite.error);
+    await fake.signOut();
+    await fake.requestCode('newcomer@example.test', null, null, null);
+    await fake.verifyCode('newcomer@example.test', TEST_CODE);
+    window.history.pushState(null, '', '/settings');
+    render(<App api={fake} />);
+    await userEvent.type(await screen.findByLabelText('Invite', {}, WAIT), invite.value.code);
+    await userEvent.click(screen.getByRole('button', { name: 'Open the account' }));
+    await screen.findByRole('heading', { level: 1, name: 'Settings' }, WAIT);
+    await waitFor(() => expect(screen.queryByLabelText('Invite')).toBeNull(), WAIT);
+    await settle(400);
+    expect(at()).toBe('/settings');
     await onIt();
   });
   test('a landing at the same address, for a session that started elsewhere, moves none', async () => {
