@@ -178,7 +178,7 @@ describe('while a sign-out is out', () => {
     await answer(answers[0]!.fail);
     /* Once, in the dialog, and not on the page behind it as well. */
     expect(screen.getAllByText(FAILED)).toHaveLength(1);
-    expect(asked).toHaveTextContent(FAILED);
+    expect(within(asked).getByRole('alert')).toHaveTextContent(FAILED);
     await userEvent.keyboard('{Escape}');
     await waitFor(noDialog);
     expect(screen.queryByText(FAILED)).toBeNull();

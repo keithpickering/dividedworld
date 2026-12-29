@@ -163,6 +163,7 @@ describe('the account menu, its items', () => {
     expect(item('Sign out')).toHaveAttribute('aria-busy', 'true');
     expect(item('Sign out')).toHaveFocus();
     expect(document.querySelector('.kb-hud-avatar .kb-spinner')).not.toBeNull();
+    expect(await button()).toHaveAttribute('data-kb-pending', '');
     await userEvent.click(item('Sign out'));
     expect(signOut.sent).toHaveBeenCalledTimes(1);
     await signOut.answer(true);
@@ -324,6 +325,26 @@ describe('the account menu, its keys', () => {
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(hud()).toHaveTextContent(FAILED);
+  });
+});
+
+describe('the account menu taller than its room', () => {
+  /* jsdom lays nothing out, so the boxes are given: a view from 100 to 200, and items 80 tall that move as it scrolls. What a browser draws is e2e/account-menu.spec.ts's. */
+  test('a key scrolls the popover by what the item is out of view, down and back up', async () => {
+    frame();
+    await openMenu();
+    const box = document.querySelector<HTMLElement>('.kb-account-pop')!;
+    Object.defineProperty(box, 'clientHeight', { value: 100 });
+    box.getBoundingClientRect = () => new DOMRect(0, 100, 200, 100);
+    ['My characters', 'Settings', 'Sign out'].forEach((name, i) => {
+      item(name).getBoundingClientRect = () => new DOMRect(0, 100 + i * 80 - box.scrollTop, 200, 80);
+    });
+    await userEvent.keyboard('{End}');
+    expect(box.scrollTop).toBe(140);
+    await userEvent.keyboard('{ArrowUp}');
+    expect(box.scrollTop).toBe(80);
+    await userEvent.keyboard('{Home}');
+    expect(box.scrollTop).toBe(0);
   });
 });
 

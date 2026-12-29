@@ -4627,6 +4627,24 @@ describe('signing out ends this device\'s session alone, and says when it could 
     expect(h.logouts().map((r) => r.url.searchParams.get('scope'))).toEqual(['local']);
   });
 
+  it('one that Auth answered resolves, though another tab has signed in by the time it returns', async () => {
+    const h = await signedIn();
+    const key = Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))!;
+    const theirs = localStorage.getItem(key)!;
+    const real = Storage.prototype.removeItem;
+    let written = false;
+    const spy = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (this: Storage, k: string) {
+      real.call(this, k);
+      if (!written && k === key) { written = true; this.setItem(k, theirs); }
+    });
+    try {
+      await expect(h.api.signOut()).resolves.toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(written).toBe(true);
+  });
+
   it('a 500 from logout is signed out here all the same', async () => {
     const h = await signedIn({ logout: () => json({ msg: 'boom' }, 500) });
     await expect(h.api.signOut()).resolves.toBeUndefined();

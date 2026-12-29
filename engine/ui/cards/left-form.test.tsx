@@ -39,6 +39,11 @@ describe('whether an account keeps words from a card\'s form', () => {
     expect(hasLeft('a1')).toBe(true);
   });
 
+  test('what is kept for something other than a card is not counted, though it holds the same fields', () => {
+    localStorage.setItem('kb-draft:a1:press:r1', JSON.stringify({ ...empty, message: 'a' }));
+    expect(hasLeft('a1')).toBe(false);
+  });
+
   test('a device that cannot be read keeps none', () => {
     vi.stubGlobal('localStorage', new Proxy({}, { ownKeys: () => { throw new Error('blocked'); } }));
     try { expect(hasLeft('a1')).toBe(false); } finally { vi.unstubAllGlobals(); }
