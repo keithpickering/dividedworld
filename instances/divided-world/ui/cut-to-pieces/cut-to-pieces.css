@@ -14,6 +14,8 @@
   overflow: clip;
 }
 [data-kb-post-row][data-dw-cut] > [data-kb-content-area] { box-sizing: border-box; min-height: var(--dw-cut-area) !important; }
+/* The cue stands a little over the row's top, where the row would clip its border and its shadow. */
+[data-kb-post-row][data-dw-cut] > [data-kb-cue-slot] > .kb-cue[data-kb-over] { top: max(var(--kb-cue-top, 0px), 3px); }
 
 .dw-cut {
   --dw-cut-table: color-mix(in srgb, var(--kb-fg) 38%, var(--kb-bg));
