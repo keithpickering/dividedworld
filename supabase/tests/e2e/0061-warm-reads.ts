@@ -112,13 +112,16 @@ test('keep_warm commits a round, waits, and commits the second, holding no lock 
   try {
     // Five seconds, so that a loaded machine still sees the first round, and reads the locks, before the second.
     s.send(`set kayfabb.warm_gap_seconds = '5';`);
+    const called = Date.now();
     s.send('call public.keep_warm();');
     const first = await firstRound();
     assert.deepEqual(first, { count: 2, during: true }, 'the first round is seen by another connection while the job still waits');
     assert.equal(sql(`select count(*) from pg_locks l join pg_stat_activity a using (pid) where ${running} and l.locktype <> 'virtualxid'`), '0', 'a lock is held through the wait');
     await s.done();
+    const took = Date.now() - called;
     assert.equal(s.err, '');
     assert.equal(queued(), 4, 'two rounds of two');
+    assert.ok(took >= 5_000, `the second round goes a whole gap after the run began, not ${took} ms`);
     assert.equal(recorded(), false, 'with pings sent, the job leaves the record to them');
   } finally {
     s.close();
