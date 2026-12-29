@@ -26,6 +26,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Answer, Boot, Bought, Estimate, HeldCard, Id, KayfaApi, MyCharacter, Opened, Session, Slot, Wallet } from './data/api.ts';
 import { clearDrafts } from './composer/draft.ts';
+import { signingOut } from './data/signing-out.ts';
 import { presses, useAsking } from './data/unanswered.ts';
 import { clearStamps } from './glass/stamp-seen.ts';
 import { REACH_SPREAD_MS } from './alerts/useAlertFeed.ts';
@@ -222,11 +223,11 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
     const off = api.onSession((s) => {
       heard = true;
       /*
-       * Signing out, or switching to another account, takes the account's unsent drafts, its HUD character and the
+       * Signing out, or switching to another account, takes the account's unsent drafts, what its sign-out came to, its HUD character and the
        * ban-stamp memory (which names the viewer's own banned masks and is kept for no one account) off this device; signed in with no account for a moment (a token refresh, a whoami that failed) keeps them.
        */
       const was = current.current;
-      if (was && (!s.signedIn || (s.account !== null && s.account !== was))) { clearDrafts(was); presses(api).forget(was); clearHud(was); clearStamps(); }
+      if (was && (!s.signedIn || (s.account !== null && s.account !== was))) { clearDrafts(was); presses(api).forget(was); signingOut(api).forget(); clearHud(was); clearStamps(); }
       setSession(s);
       setSessionKnown(true);
     });

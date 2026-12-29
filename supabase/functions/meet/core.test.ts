@@ -2430,6 +2430,48 @@ test('the closing call names a thread the Boss knows only from the request it gr
   assert.ok(text.includes('Move A Quiet Corner from Mario Fan Games to Off Topic. Why: ASKED-WHY'), text);
 });
 
+test('the closing call is shown each ruling on a request by its thread\'s title, a granted move once, and none of the Mods\' orders, patrols or talking points', async () => {
+  const quietThread = '44444444-4444-4444-8444-444444444444';
+  const asked = (id: number, thread: string, title: string) => ({ id, requestAct: ANN, thread, title, board: BOARD, boardName: 'Mario Fan Games', askerName: 'Ann', staff: BOSS, staffName: 'Boss', body: 'Please.', at: '2026-10-31T10:00:00Z', lapsesAt: '2026-11-07T10:00:00Z' });
+  const requests = [asked(3, HOT, 'Pineapple'), asked(4, quietThread, 'A Quiet Corner'), asked(5, HOT, 'Pineapple')];
+  const staff = {
+    orders: [{ mod: MOD_A, boards: [BOARD], allowance: 0, order: 'ORDER-WORDS' }],
+    patrols: [{ mod: MOD_A, at: new Date(NOW + 3 * H).toISOString() }],
+    points: [{ staff: MOD_A, line: 'POINT-WORDS' }],
+  };
+  const closingOf = async (rulings: unknown[]) => {
+    const d = fakeDb(talkWorld({ requests, bank: 9 }));
+    const m = talking(answer([], { ...staff, requests: rulings }));
+    const out = await talked(d, m);
+    assert.equal(out.status, 'ok', JSON.stringify(out));
+    const { payload } = d.state.applied[0]!;
+    // The orders, the patrol and the points stood, so their absence below says something.
+    assert.match(JSON.stringify(payload.orders), /ORDER-WORDS/);
+    assert.equal(payload.record.patrols.length, 1);
+    assert.match(JSON.stringify(payload.points), /POINT-WORDS/);
+    const call = m.chats.find(isClosingCall)!;
+    const text = call.messages[0]!.content;
+    const all = `${call.system}\n${text}`;
+    assert.doesNotMatch(all, /ORDER-WORDS|POINT-WORDS|[Pp]atrol|[0-9a-f]{8}-[0-9a-f]{4}-/i, all);
+    return text;
+  };
+  const both = await closingOf([
+    { id: 3, ruling: 'fulfill', line: 'GRANT-LINE', move: { kind: 'renameBoard', params: { board: BOARD2, name: 'Big Bad Bowser', premise: 'Bowser.' }, expires_in_hours: 72, why: 'ASKED-WHY' } },
+    { id: 4, ruling: 'reject', line: 'REFUSE-LINE' },
+  ]);
+  assert.equal(both.split('ASKED-WHY').length, 2, both);
+  assert.ok(both.includes('- You granted a player\'s request in the thread "Pineapple"; its move is among those above. Your line to the player: "GRANT-LINE"'), both);
+  assert.ok(both.includes('- You turned down a player\'s request in the thread "A Quiet Corner". Your line to the player: "REFUSE-LINE"'), both);
+  // A grant whose move did not hold is a refusal, and its line, written for a grant, is not shown.
+  const refused = await closingOf([{ id: 3, ruling: 'fulfill', line: 'GRANT-LINE' }, { id: 4, ruling: 'reject' }]);
+  assert.ok(refused.includes('- You turned down a player\'s request in the thread "Pineapple".\n- You turned down a player\'s request in the thread "A Quiet Corner".\n'), refused);
+  assert.doesNotMatch(refused, /GRANT-LINE|No move stands\.|No other move you meant to make will happen\./);
+  // A request left waiting is no ruling.
+  const waiting = await closingOf([]);
+  assert.match(waiting, /No move stands\./);
+  assert.doesNotMatch(waiting, /request/);
+});
+
 test('the closing call is told a named successor by name', async () => {
   const d = fakeDb(talkWorld({ endsIn: 3 * DAY }));
   const m = talking(answer([], { successor: { boss: OTHER_BOSS, why: 'HEIR-WHY' } }));

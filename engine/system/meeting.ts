@@ -1294,6 +1294,21 @@ function readLooseFields(raw: unknown): {
 }
 
 /**
+ * A trimmed post over `most`, cut at its last sentence end that fits (`cutAtSentence`) or its last line's end, whichever keeps more: a changelog's lines often end in no mark, and the number
+ * that opens one ("7.") ends no sentence. Where neither keeps a fifth of the room, it is cut at the last space, and at the bound only where there is none.
+ */
+function cutPost(text: string, most: number): string {
+  const sentence = cutAtSentence(text, most);
+  const whole = /[.!?]["')\]]*$/.test(sentence) && /^\s/.test(text.slice(sentence.length)) && !/(?:^|\n)\s*\d+\.$/.test(sentence);
+  const line = text.slice(0, Math.max(0, text.lastIndexOf('\n', most))).trimEnd();
+  const kept = whole && sentence.length > line.length ? sentence : line;
+  if (kept.length >= most / 5) return kept;
+  const space = text.slice(0, most + 1).search(/\s\S*$/);
+  // The slice is for a space `cutAtWord` does not break at (a no-break space), which it may keep.
+  return cutAtWord(text, space < 0 ? most : space + 1).slice(0, most);
+}
+
+/**
  * A profile answer as it is kept (shaped already, by the profile rule's fields): the interests and favorites cut to their bounds, a favorite that is not a public character (or not an id) dropped, a repeat
  * dropped, each recorded in `trims` under `profile.`. The one place a profile is repaired: the Boss's meeting answer and a persona's recap both call it.
  */
@@ -1970,13 +1985,12 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     recap = cut;
   }
 
-  // The minutes: a blank one is none; one past MINUTES_MOST is trimmed (never through a surrogate pair) and the trim recorded.
+  // The minutes: a blank one is none; one past MINUTES_MOST is cut at a sentence or a line, else a word (`cutPost`), and the trim recorded.
   let minutes = typeof a['minutes'] === 'string' ? a['minutes'].trim() : '';
   if (minutes.length > MINUTES_MOST) {
-    const last = minutes.charCodeAt(MINUTES_MOST - 1);
-    const cutAt = last >= 0xd800 && last <= 0xdbff ? MINUTES_MOST - 1 : MINUTES_MOST;
-    trims.push({ path: 'minutes', predicate: `maxLength(${MINUTES_MOST})`, before: minutes.length, after: cutAt });
-    minutes = minutes.slice(0, cutAt);
+    const cut = cutPost(minutes, MINUTES_MOST);
+    trims.push({ path: 'minutes', predicate: `maxLength(${MINUTES_MOST})`, before: minutes.length, after: cut.length });
+    minutes = cut;
   }
 
   return { ok: true, moves, orders: orders.map((x) => x.order), patrols, points, requests, inherited: cut('inherited', inherited, INHERITED_MOST), successor, bundles, defaulted, announcements, farewell, handoff, recap, minutes: minutes === '' ? null : minutes, pitch, trims };

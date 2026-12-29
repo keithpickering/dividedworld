@@ -91,6 +91,8 @@ export const BROKE = 'something went wrong. Try again';
 
 /** The words of a lost answer; the adapter and the in-memory backend both say them. */
 export const LOST_ANSWER = 'no answer came back, so this may have gone through: look before you try again';
+/** What a screen says when `signOut` rejects: the player is still signed in, and the button is there to press again. */
+export const SIGN_OUT_FAILED = 'Signing out could not be done right now; try again.';
 
 /** The most threads `spunFrom` reads for one Act when no smaller limit is asked. */
 export const SPUN_FROM_MAX = 200;
@@ -3323,6 +3325,7 @@ export interface KayfaApi {
   /** The link in the same email as the code: `tokenHash` is the `token_hash` the link carries, and a good one signs in exactly as the code does (the same `account`, the same `why`, the same `barred`); a link that does not work is refused with field `link`. */
   verifyLink(tokenHash: string): Promise<Answer<SignedIn>>;
   openAccount(invite: string | null): Promise<Answer<{ readonly opened: boolean }>>;
+  /** Ends this device's session alone; the player's other devices stay signed in. Rejects when this device still holds the session, so the screen says so (`SIGN_OUT_FAILED`) and stays; a server error that left nothing on the device resolves. */
   signOut(): Promise<void>;
   /** The signed-in account accepts the code of conduct at this version (accept_conduct). */
   acceptConduct(version: number): Promise<Answer<Record<string, never>>>;

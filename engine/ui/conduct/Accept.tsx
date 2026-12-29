@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useKayfa } from '../context.tsx';
-import { LOST_ANSWER } from '../data/api.ts';
+import { LOST_ANSWER, SIGN_OUT_FAILED } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import '../account/account.css';
@@ -40,7 +40,8 @@ export function Accept() {
   const leave = async () => {
     if (busy) return;
     setBusy(true);
-    try { await api.signOut(); } finally { setBusy(false); }
+    setRefusal(null);
+    try { await api.signOut(); } catch { setRefusal(SIGN_OUT_FAILED); } finally { setBusy(false); }
   };
 
   return (

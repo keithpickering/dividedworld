@@ -66,7 +66,7 @@ test('a first character is given a sealed Starter Pack; opening it holds six car
   /* The wallet is untouched, and a second character grants nothing. */
   const wallet = () => page.evaluate(async () => (await (globalThis as unknown as { __kbFake: { wallet(): Promise<{ balance: number }> } }).__kbFake.wallet()).balance);
   expect(await wallet()).toBe(0);
-  await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Characters', exact: true }).click();
   await makeCharacter(page, 'Second Mask', page.locator('.kb-roster-new-link'));
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Back to the board' }).click();
@@ -75,7 +75,7 @@ test('a first character is given a sealed Starter Pack; opening it holds six car
   expect(await wallet()).toBe(0);
 
   /* The log: the gift and the opening, once each. */
-  await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'My log' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'My log' })).toBeVisible();
   await expect(page.getByText('Welcome gift: a sealed Starter Pack')).toHaveCount(1);

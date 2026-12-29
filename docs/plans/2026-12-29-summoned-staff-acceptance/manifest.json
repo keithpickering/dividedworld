@@ -1,0 +1,142 @@
+{
+  "plan": "docs/plans/2026-12-29-summoned-staff-plan.md",
+  "boundary": {
+    "1": [
+      "supabase/migrations/0800_staff_tags_wait.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "2": [
+      "engine/system/summons.ts",
+      "engine/system/turns.ts",
+      "engine/rules/types.ts",
+      "engine/rules/jobs.ts",
+      "instances/divided-world/index.ts",
+      "supabase/migrations/0810_summons.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "3": [
+      "engine/system/last-word.ts",
+      "engine/system/turns.ts",
+      "engine/system/chatter.ts",
+      "supabase/migrations/0820_overtime.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "4": [
+      "supabase/migrations/0830_seen.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "5": [
+      "supabase/migrations/0840_seen_reads.sql",
+      "supabase/tests/setup/fixtures.sql"
+    ],
+    "6": [
+      "engine/ui/thread/SeenMark.tsx",
+      "engine/ui/log/lines.ts",
+      "engine/ui/data/api.ts"
+    ],
+    "7": [
+      "engine/system/pass.ts",
+      "engine/system/chatter.ts",
+      "engine/rules/types.ts",
+      "instances/divided-world/index.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/tests/0800-staff-tags-wait.acceptance.sql",
+      "target": "supabase/tests/0800-staff-tags-wait.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/summons.ts",
+      "target": "engine/system/summons.ts",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/system/summons.acceptance.test.ts",
+      "target": "engine/system/summons.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/summons-numbers.acceptance.test.ts",
+      "target": "instances/divided-world/summons-numbers.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0810-summons.acceptance.sql",
+      "target": "supabase/tests/0810-summons.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/last-word.ts",
+      "target": "engine/system/last-word.ts",
+      "task": "3",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/system/last-word.acceptance.test.ts",
+      "target": "engine/system/last-word.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0820-overtime.acceptance.sql",
+      "target": "supabase/tests/0820-overtime.acceptance.sql",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0830-seen.acceptance.sql",
+      "target": "supabase/tests/0830-seen.acceptance.sql",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0840-seen-reads.acceptance.sql",
+      "target": "supabase/tests/0840-seen-reads.acceptance.sql",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/thread/SeenMark.tsx",
+      "target": "engine/ui/thread/SeenMark.tsx",
+      "task": "6",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/thread/seen-mark.acceptance.test.tsx",
+      "target": "engine/ui/thread/seen-mark.acceptance.test.tsx",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/log/seen-line.acceptance.test.ts",
+      "target": "engine/ui/log/seen-line.acceptance.test.ts",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/pass.ts",
+      "target": "engine/system/pass.ts",
+      "task": "7",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/system/pass.acceptance.test.ts",
+      "target": "engine/system/pass.acceptance.test.ts",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ignores.acceptance.test.ts",
+      "target": "instances/divided-world/ignores.acceptance.test.ts",
+      "task": "7",
+      "kind": "test"
+    }
+  ]
+}

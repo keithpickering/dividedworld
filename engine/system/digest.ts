@@ -332,7 +332,7 @@ const waited = (from: string, to: string): string => {
 
 const clip = (s: string, n: number): string => (s.length <= n ? s : s.slice(0, n));
 // A quote mark inside a quoted piece would close the quote early, so it becomes an apostrophe-style quote.
-const unquote = (s: string): string => s.replace(/["\u201c\u201d]/g, "'");
+export const unquote = (s: string): string => s.replace(/["\u201c\u201d]/g, "'");
 const line = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 /** "post #N", or "a post" where the number is not known. */
