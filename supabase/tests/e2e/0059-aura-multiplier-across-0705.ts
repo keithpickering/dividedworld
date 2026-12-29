@@ -18,8 +18,11 @@ import type { Db } from '../../functions/_shared/rpc.ts';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 const DAY = 24;
-/** Numbers that leave a week's multiplier near one more than its posts, with a reaction or two, so that each window sets another. */
-const twice = { ...instance, settings: { ...instance.settings, auraMultiplier: { reactionsPerPost: 100, days: 7, typicalPosts: 1, least: 0.25, most: 10 } } };
+/**
+ * Numbers that leave a week's multiplier near one more than its posts, with a reaction or two, so that each window sets another. The jobs' graces name the settlement alone:
+ * a database before 0705 refuses a job a later migration adds.
+ */
+const twice = { ...instance, settings: { ...instance.settings, jobGraceMinutes: { 'kayfabb-settle': 30 }, auraMultiplier: { reactionsPerPost: 100, days: 7, typicalPosts: 1, least: 0.25, most: 10 } } };
 
 /** The deployed settle's call: the same run, with `multiplier` left off what it sends. `before` runs once, ahead of the first apply_settlement. */
 function oldCall(db: Db, before: () => void = () => {}): Db {

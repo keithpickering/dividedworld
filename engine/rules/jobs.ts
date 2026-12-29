@@ -1,5 +1,5 @@
 // The scheduled jobs the engine knows and the one reading of whether each is running (docs/plans/2026-11-20-job-health-design.md).
-// A job is a pg_cron job named `kayfabb-*`. A function job posts to an Edge Function and a SQL job runs a SQL function. A job
+// A job is a pg_cron job named `kayfabb-*`. A function job posts to an Edge Function and a SQL job runs SQL, which may ask the Data API through pg_net. A job
 // is stopped when a time it was due is more than its grace in the past and no good run has been recorded since then; the
 // health is pure, computed from the rows SQL's `job_status()` returns, so the cron grammar is read here and never twice.
 import { lastDue, nextDue, parseCron, type CronSchedule } from './cron.ts';
@@ -8,6 +8,8 @@ export interface JobSpec {
   readonly name: string;
   /** The Edge Function's folder name, or null for a job that runs a SQL function. */
   readonly fn: string | null;
+  /** A job whose command asks the Data API through pg_net, so it needs the Vault entries a function job needs. */
+  readonly dataApi?: true;
   /** The Jobs page's plain words for what the job does. */
   readonly about: string;
   /** The grace, in minutes, a job gets when neither the row nor the setting states one. */
@@ -16,7 +18,7 @@ export interface JobSpec {
 
 const job = <const S extends JobSpec>(spec: S): S => Object.freeze(spec);
 
-/** The fourteen jobs, in name order. */
+/** The fifteen jobs, in name order. */
 export const JOBS = Object.freeze([
   job({ name: 'kayfabb-chatter', fn: 'chatter', about: "Posts the Mod Bots' chatter", defaultGraceMinutes: 30 }),
   job({ name: 'kayfabb-conceal', fn: 'conceal', about: 'Hides quotes of hidden posts', defaultGraceMinutes: 10 }),
@@ -31,6 +33,7 @@ export const JOBS = Object.freeze([
   job({ name: 'kayfabb-system-tick', fn: null, about: "Lands The System's moves", defaultGraceMinutes: 10 }),
   job({ name: 'kayfabb-trade-expiry', fn: null, about: 'Returns the items of trade offers that ran out of time', defaultGraceMinutes: 15 }),
   job({ name: 'kayfabb-view-counts', fn: null, about: 'Counts thread views', defaultGraceMinutes: 30 }),
+  job({ name: 'kayfabb-warm-reads', fn: null, dataApi: true, about: 'Keeps the pages ready for the next visitor', defaultGraceMinutes: 10 }),
   job({ name: 'kayfabb-write', fn: 'write', about: 'Writes the words of cards that write', defaultGraceMinutes: 10 }),
 ] as const);
 

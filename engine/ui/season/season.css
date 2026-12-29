@@ -86,14 +86,84 @@
   margin: var(--kb-glass-space-xs) 0 0;
   padding: 0;
   list-style: none;
+}
+
+/*
+ * A character's row: the face and name at the left and the class tags at the right edge, so the tags line up down the page. Where the two do not fit on
+ * one line the tags take the next, still at the right. The words' own edges stand where the item's do; the player's own row's light reaches past them.
+ */
+.kb-season-who {
+  --kb-season-reach: 14px;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kb-glass-space-2xs) var(--kb-glass-space-m);
+  max-width: 820px;
+  margin-top: var(--kb-glass-space-xs);
+  padding-block: var(--kb-glass-space-2xs);
   font-size: var(--kb-glass-type-body-size);
   line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
-/* On the phone a line of this list is as tall as a face, so the lines stand a little apart for their edges not to touch. */
-:where(:root[data-kb-layout='phone']) .kb-season-names li + li {
-  margin-top: var(--kb-glass-space-2xs);
+.kb-season-names .kb-season-who {
+  margin-top: 0;
+}
+
+.kb-season-names .kb-season-who + .kb-season-who {
+  margin-top: var(--kb-glass-space-3xs);
+}
+
+.kb-season-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-glass-space-2xs) var(--kb-glass-space-xs);
+  /* A tag's slant reaches about 3px past its box at each side; inside this it stays in the row. */
+  padding-inline: var(--kb-glass-space-2xs);
+}
+
+/* From the old class to the new one: drawn, so that a copied row reads in words ("was a", "now a"). */
+.kb-season-to::before {
+  content: '→';
+}
+
+.kb-season-who > .kb-season-tags {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+/* The player's own: a bar and a wash (list-face.css), under the row's words. */
+.kb-season-who[data-kb-own]::before,
+.kb-season-podium[data-kb-own]::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  border-left: var(--kb-own-bar) solid var(--kb-glass-neon);
+  background: var(--kb-own-wash) border-box;
+}
+
+.kb-season-who[data-kb-own]::before {
+  inset: 0 calc(var(--kb-season-reach) * -1);
+}
+
+/* On the card it stands over the pane's face (after it, at its depth), cut as the face is (base.css's dialog cut). */
+.kb-season-podium[data-kb-own]::after {
+  inset: 0;
+  clip-path: polygon(0 0, calc(100% - var(--kb-cut)) 0, 100% var(--kb-cut), 100% 100%, var(--kb-cut) 100%, 0 calc(100% - var(--kb-cut)));
+}
+
+/* A gradient would be kept over the system's colors, so the bar alone says it. */
+@media (forced-colors: active) {
+  .kb-season-who[data-kb-own]::before,
+  .kb-season-podium[data-kb-own]::after {
+    border-left-color: Highlight;
+    background: none;
+  }
 }
 
 .kb-season-podium-list {
@@ -108,7 +178,7 @@
 
 /*
  * A place on the podium: a solid pane (it stands on the news's calm, not on the air), cut small. Two columns: the face on the left, spanning every row,
- * and the place, the name, the standing and Yours stacked on the right. The last row takes any spare height, so a card without Yours stretches no other.
+ * and the place, the name, the standing and a class tag stacked on the right. The last row takes any spare height, so a card without a tag stretches no other.
  * Only the content is placed: the pane's own face and edge stay where Pane puts them.
  */
 .kb-season-podium {
@@ -130,10 +200,8 @@
   grid-column: 2;
 }
 
-/* The tag is as wide as its word, not as the column, and starts where the words above it start. */
-.kb-season-podium > .kb-rankings-yours {
-  justify-self: start;
-  margin: var(--kb-glass-space-2xs) 0 0;
+.kb-season-podium > .kb-season-tags {
+  margin-top: var(--kb-glass-space-2xs);
 }
 
 .kb-season-place {
@@ -172,6 +240,10 @@
 :where(:root[data-kb-layout='phone']) .kb-season-item {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--kb-glass-space-xs);
+}
+
+:where(:root[data-kb-layout='phone']) .kb-season-who {
+  --kb-season-reach: 10px;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-season-podium-list {

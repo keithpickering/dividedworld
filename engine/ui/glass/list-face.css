@@ -4,6 +4,15 @@
  */
 /* world: glass */
 
+/*
+ * The player's own row in a list whose rows are about characters (Rankings, Season News): a bar of the neon at its left and this wash, which fades out
+ * across the row and has no edge, so a row under the pointer still looks lit beside it. Drawn by each list on its own row's box.
+ */
+:root {
+  --kb-own-bar: 3px;
+  --kb-own-wash: linear-gradient(90deg, color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-mid), transparent), transparent);
+}
+
 /* One flex line, so the face never parts from the name. A name too long for its column wraps beside the face, inside the box, and never pushes past the column. */
 .kb-list-who {
   display: inline-flex;
