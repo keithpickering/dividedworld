@@ -27,7 +27,7 @@
     "4": [
       "supabase/migrations/0685_landed.sql",
       "supabase/migrations/0690_log_page_newest.sql",
-      "supabase/migrations/0700_log_page_one.sql",
+      "supabase/migrations/0790_log_page_one.sql",
       "supabase/tests/setup/fixtures.sql"
     ]
   },
@@ -118,13 +118,13 @@
     },
     {
       "source": "files/supabase/migrations/0700_log_page_one.sql",
-      "target": "supabase/migrations/0700_log_page_one.sql",
+      "target": "supabase/migrations/0790_log_page_one.sql",
       "task": "4",
       "kind": "stub"
     },
     {
       "source": "files/supabase/tests/0700-log-page-one.acceptance.sql",
-      "target": "supabase/tests/0700-log-page-one.acceptance.sql",
+      "target": "supabase/tests/0790-log-page-one.acceptance.sql",
       "task": "4",
       "kind": "test"
     }
