@@ -12,6 +12,11 @@ test('a piece is placed by its `transform` alone: a `scale` of its own would sca
   for (const { on, does } of own) assert.doesNotMatch(does, /(^|[\s;])(scale|rotate|translate|transform)\s*:/, on.join());
 });
 
+test('only the row\'s own content area is held to its height, not one of another post\'s inside its words', () => {
+  const held = rules.filter(({ does }) => does.includes('--dw-cut-area')).flatMap(({ on }) => on);
+  assert.deepEqual(held, ['[data-kb-post-row][data-dw-cut] > [data-kb-content-area]']);
+});
+
 test('a finger scrolls the page from a piece until there is a heap to press', () => {
   const held = rules.filter(({ does }) => /touch-action:\s*none/.test(does)).flatMap(({ on }) => on);
   assert.deepEqual(held, [".dw-cut[data-phase='heap'] .dw-cut-hit"]);

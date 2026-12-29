@@ -1,8 +1,8 @@
 /** The builder's tests of the cover (docs/plans/2026-12-28-cut-to-pieces-plan.md, Task 4): the cut's start conditions one by one, and every way a reader leaves in the middle. */
-import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { heapOf } from './puzzle.ts';
-import { useMoved } from './status.ts';
+import { keyOf, useCount, useMoved } from './status.ts';
 import { mount, pointers, report, tick, watched } from './mount.test.helpers.tsx';
 
 const sound = vi.hoisted(() => ({ play: vi.fn(() => Promise.resolve(null)) }));
@@ -205,8 +205,7 @@ describe('a reader who leaves in the middle', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
     const one = mount({ id: 'cut-refused' });
     one.tap('ArrowRight');
-    const n = Number(/Piece 1/.test(one.said()));
-    expect(n).toBe(1);
+    expect(one.said()).toMatch(/^Piece 1 of 12\./);
     pointers();
     const hit = one.piece(0).querySelector('[data-dw-hit]')!;
     report(hit, 'pointerdown');
@@ -252,20 +251,32 @@ describe('under another card\'s cover', () => {
 /* The engine gives a cover a rewind brought back as a moment's (thread/cover.tsx, `hostOf`), over a live row. */
 test('a cover a rewind brought back shows none of the reader\'s live progress, keeps none, and does not end the live cue', () => {
   const live = mount({ id: 'cut-rewound' });
-  live.tap('ArrowRight');
-  const kept = localStorage.getItem('kb-reader:cut-rewound');
   live.unmount();
+  const at = live.stored()!.at.map((lies, n) => (n === 5 ? null : lies));
+  const kept = JSON.stringify({ ...live.stored(), at });
+  localStorage.setItem('kb-reader:cut-rewound', kept);
   const followed = vi.fn();
   function Live() { useMoved('cut-rewound', followed); return null; }
   render(<Live />);
   const m = mount({ id: 'cut-rewound', moment: true });
-  const lies = m.pieces().map((p) => p.style.transform);
+  expect(m.pieces().map((p) => p.getAttribute('data-in'))).toEqual(Array.from({ length: 12 }, () => 'false'));
   m.tap('ArrowRight');
   m.tap('Enter');
   expect(m.said()).toMatch(/^Picked up\./);
   expect(followed).not.toHaveBeenCalled();
   expect(localStorage.getItem('kb-reader:cut-rewound')).toBe(kept);
-  expect(lies).toHaveLength(12);
+});
+
+test('a moment of a play says nothing of the live puzzle\'s count, and takes none of it away as it closes', () => {
+  const live = mount({ id: 'cut-two' });
+  const count = renderHook(() => useCount('cut-two'));
+  expect(count.result.current).toEqual({ placed: 0, of: 12 });
+  const m = mount({ id: 'cut-two', moment: true, pieces: 24 });
+  expect(count.result.current).toEqual({ placed: 0, of: 12 });
+  expect(renderHook(() => useCount(keyOf('cut-two', true))).result.current).toEqual({ placed: 0, of: 24 });
+  m.unmount();
+  expect(count.result.current).toEqual({ placed: 0, of: 12 });
+  live.unmount();
 });
 
 describe('on the board', () => {
@@ -301,6 +312,30 @@ describe('on the board', () => {
     const m = mount({ covered: true });
     m.tap('ArrowRight'); m.tap('Enter'); m.tap('Enter');
     expect(played()).toEqual([]);
+  });
+
+  test('the page follows the piece and the spot as they stand after the key, and a drag does not move it', () => {
+    const seen: string[] = [];
+    Element.prototype.scrollIntoView = function (this: HTMLElement) { seen.push(this.className === 'dw-cut-spot' ? `spot ${this.style.left} ${this.style.top}` : `piece ${this.dataset['dwPiece']} ${this.style.transform}`); };
+    try {
+      const m = mount();
+      m.tap('ArrowRight');
+      const n = heapOf(m.stored()!)[0]!;
+      const lay = `piece ${n} ${m.piece(n).style.transform}`;
+      m.tap('Enter');
+      const spot = m.host.querySelector<HTMLElement>('.dw-cut-spot')!;
+      const lifted = `spot ${spot.style.left} ${spot.style.top}`;
+      m.tap('Escape');
+      expect(seen).toEqual([lay, lifted, lay]);
+      m.tap('Enter');
+      pointers();
+      const hit = m.piece((n + 1) % 12).querySelector('[data-dw-hit]')!;
+      seen.length = 0;
+      report(hit, 'pointerdown');
+      report(hit, 'pointermove', 40, 40);
+      report(hit, 'pointerup', 40, 40);
+      expect(seen).toEqual([]);
+    } finally { delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; }
   });
 
   test('a wrong drop by words drops, and a right one clicks', () => {

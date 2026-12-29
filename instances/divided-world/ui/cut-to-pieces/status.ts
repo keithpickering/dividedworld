@@ -6,6 +6,9 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 export interface Count { readonly placed: number; readonly of: number }
 
+/** What a count is kept by: a moment's puzzle is its own, apart from the live one of the same play. */
+export const keyOf = (play: string, moment: boolean): string => (moment ? `moment ${play}` : play);
+
 const counts = new Map<string, Count>();
 const listeners = new Set<() => void>();
 

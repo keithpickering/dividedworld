@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef } from 'react';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
-import { useCount, useMoved } from './status.ts';
+import { keyOf, useCount, useMoved } from './status.ts';
 
 const ENDS = 'Ends when you put the last piece in place.';
 
@@ -13,7 +13,7 @@ const ENDS = 'Ends when you put the last piece in place.';
 export function CutToPiecesEffect({ plays, cover, released, show, followed, moment, children }: EffectProps) {
   const id = plays[0]?.id;
   const has = cover !== undefined;
-  const count = useCount(id);
+  const count = useCount(id === undefined ? undefined : keyOf(id, moment !== null));
   const shut = has && cover.shut > 0 && !(id !== undefined && released.has(id));
   /* A piece moved is the reader following the cue: said once, and never in a moment. */
   const said = useRef(false);

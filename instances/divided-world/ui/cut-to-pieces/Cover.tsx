@@ -20,7 +20,7 @@ import { useChanges, usePicture } from './picture.ts';
 import { Pieces } from './Pieces.tsx';
 import { PIECES, deal, drop, gridFor, parseKept, placed, solved, type Count, type Kept } from './puzzle.ts';
 import { useRoom } from './room.ts';
-import { moved, setCount } from './status.ts';
+import { keyOf, moved, setCount } from './status.ts';
 import { START, opening, press, type Key, type Walk } from './words.ts';
 import './cut-to-pieces.css';
 
@@ -183,6 +183,7 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
       return next;
     },
   });
+  const follow = useRef(false);
   const key = (k: Key): boolean => {
     const is = puzzle();
     if (!is || dragging.current) return false;
@@ -195,10 +196,15 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
     if (r.kept !== is.kept) commit(r.kept);
     walkTo(r.walk);
     say(r.said);
-    const on = r.walk.spot ?? r.walk.at;
-    if (on !== null) board.current?.querySelector(r.walk.spot === null ? `[data-dw-piece="${on}"]` : '.dw-cut-spot')?.scrollIntoView?.({ block: 'nearest' });
+    follow.current = true;
     return true;
   };
+  /* The page follows the piece, or the spot it is held over, once they are drawn where the key put them. */
+  useLayoutEffect(() => {
+    if (!follow.current) return;
+    follow.current = false;
+    board.current?.querySelector(walk.spot === null ? `[data-dw-piece="${walk.at}"]` : '.dw-cut-spot')?.scrollIntoView?.({ block: 'nearest' });
+  }, [walk]);
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.target !== e.currentTarget) return;
     const k = KEYS[e.key];
@@ -217,8 +223,9 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   }, [gone]);
 
   const inPlace = kept ? placed(kept) : 0;
-  useEffect(() => { if (kept) setCount(play.id, { placed: inPlace, of: count }); }, [play.id, kept !== null, inPlace, count]);
-  useEffect(() => () => setCount(play.id, null), [play.id]);
+  const told = keyOf(play.id, forgets);
+  useEffect(() => { if (kept) setCount(told, { placed: inPlace, of: count }); }, [told, kept !== null, inPlace, count]);
+  useEffect(() => () => setCount(told, null), [told]);
 
   /* Busy (CoverProps.settling) while the copies go in and while it is cut; a cover that waits to be seen is not. */
   const busy = how !== null && !ending && ((drawing && !picture.made) || (stage !== 'whole' && stage !== 'heap'));

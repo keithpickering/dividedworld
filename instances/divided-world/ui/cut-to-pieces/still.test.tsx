@@ -248,6 +248,13 @@ describe('a canvas', () => {
     expect(shown(0)).toBe('');
   });
 
+  test('that stands for a picture is painted though the picture is clear: a post\'s picture may have a ground or a border of its own', () => {
+    HTMLCanvasElement.prototype.getContext = (() => ({ drawImage: () => {}, getImageData: () => ({ data: new Uint8ClampedArray(4) }) })) as unknown as typeof realContext;
+    const row = rowWith('<div data-box="0 0 600 300"><img alt="a" data-box="0 0 150 100"></div>', '0 0 600 300');
+    expect(q<HTMLCanvasElement>(still(row).piece(0), 'canvas').style.visibility).toBe('visible');
+    expect(q<HTMLCanvasElement>(still(row).piece(11), 'canvas').style.visibility).toBe('visible');
+  });
+
   test('that only touches its piece’s box is not met', () => {
     /* Piece 1's box starts at x 130: a canvas ending there does not meet it. */
     expect(size(q<HTMLCanvasElement>(still(rowWith(canvas('0 0 130 80', 130, 80))).piece(1), '.c'))).toEqual([1, 1]);

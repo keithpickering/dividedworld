@@ -13,7 +13,7 @@
   padding-bottom: var(--dw-cut-foot);
   overflow: clip;
 }
-[data-kb-post-row][data-dw-cut] [data-kb-content-area] { box-sizing: border-box; min-height: var(--dw-cut-area) !important; }
+[data-kb-post-row][data-dw-cut] > [data-kb-content-area] { box-sizing: border-box; min-height: var(--dw-cut-area) !important; }
 
 .dw-cut {
   --dw-cut-table: color-mix(in srgb, var(--kb-fg) 38%, var(--kb-bg));

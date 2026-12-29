@@ -323,6 +323,8 @@ interface Picture {
   readonly drawn: Box;
   readonly fit: Box;
   readonly turned: boolean;
+  /** It is a canvas in the row: an effect's drawing and nothing else, where a post's picture may have a ground or a border of its own. */
+  readonly bare: boolean;
   readonly bent: boolean;
   readonly radius: string;
   readonly padding: { readonly top: number; readonly right: number; readonly bottom: number; readonly left: number };
@@ -351,7 +353,7 @@ function pictureOf(el: Element, row: Element, origin: DOMRect): Picture {
   const clip = read('clip-path');
   return {
     source, content, drawn: { x: rect.left - origin.left, y: rect.top - origin.top, w: rect.width, h: rect.height },
-    fit: source ? placed(el, source, content.w, content.h) : content, turned, bent,
+    fit: source ? placed(el, source, content.w, content.h) : content, turned, bent, bare: el instanceof HTMLCanvasElement,
     radius: /[1-9]/.test(radius) && (clip === '' || clip === 'none') ? radius : '', padding, outer,
   };
 }
@@ -418,7 +420,7 @@ function canvasesFor(pictures: readonly Picture[], how: How): (piece: Element, n
   return (piece, n) => {
     for (const canvas of piece.querySelectorAll<HTMLCanvasElement>('canvas[data-dw-still-px]')) {
       const i = Number(canvas.getAttribute('data-dw-still-px'));
-      const { picture: { content, padding, outer, radius }, above, density, parts } = kept[i]!;
+      const { picture: { content, padding, outer, radius, bare }, above, density, parts } = kept[i]!;
       const part = parts[n]!;
       const size = sized(part, density, k);
       canvas.width = size.w;
@@ -442,7 +444,7 @@ function canvasesFor(pictures: readonly Picture[], how: How): (piece: Element, n
         });
       }
       /* A canvas with nothing to show is not painted, though it keeps its box: a row under ink or glitter has several, each the row's size, and 48 pieces of them more than halved a drag's frame rate. */
-      if (clear) canvas.style.setProperty('visibility', 'hidden', 'important');
+      if (clear && bare) canvas.style.setProperty('visibility', 'hidden', 'important');
     }
   };
 }
