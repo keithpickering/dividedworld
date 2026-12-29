@@ -56,3 +56,11 @@ test('a setup nobody was asked about is not judged, which is not the same as fai
   assert.match(page, /opus-old<\/th><td>0<\/td><td>0<\/td><td>0<\/td><td>not judged/);
   assert.match(page, /haiku-talk<\/th><td>1<\/td><td>0<\/td><td>7<\/td><td>does not replace/);
 });
+
+test('in the second trial a talk where nobody spoke is shown as that, with no list said to be missing', () => {
+  const silent: RunResult = { ...run('opus-talk', 'one', 0), talk: { ended: 'settled', failed: [{ staff: 'ontopic', error: 'down' }], turns: [] }, settled: null };
+  const page = readingPage(data({ which: 'second', runs: [silent] }), instance);
+  assert.ok(page.includes('Nobody spoke.'));
+  assert.ok(!page.includes('The list could not be had.'));
+  assert.ok(readingPage(data({ which: 'second', runs: [{ ...run('haiku-talk', 'one', 0), settled: null }] }), instance).includes('The list could not be had.'));
+});

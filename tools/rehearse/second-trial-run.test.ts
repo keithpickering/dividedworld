@@ -160,6 +160,23 @@ test('where the count of calls in flight cannot be written, the trial stops with
   d.end();
 });
 
+test('a charge whose spend line could not be written stays among the calls in flight, so the next run counts it', async () => {
+  const d = dirs();
+  const file = join(d.dir, 'spend.jsonl');
+  let first = true;
+  const f = fake(() => { if (first) { first = false; mkdirSync(file); } });
+  const report = await runTrial(input(d, { live: f.live }));
+  assert.equal(report.halted, true);
+  rmSync(file, { recursive: true });
+  const kept = readdirSync(d.dir).filter((n) => /^[0-9a-f]{64}\.json$/.test(n)).reduce((n, name) => n + JSON.parse(readFileSync(join(d.dir, name), 'utf8')).row.costMicrodollars, 0);
+  const asked = f.asked.length;
+  assert.ok(asked >= 1 && asked <= 4 && kept === 0, `${asked} asked, ${kept} kept`);
+  assert.equal(readFileSync(join(d.dir, 'in-flight'), 'utf8'), String(asked));
+  await runTrial(input(d));
+  assert.equal(ledger(d.dir)[0]!.microdollars, asked * CALL_HOLD_MICRODOLLARS);
+  d.end();
+});
+
 test('pointed at the first trial\'s directory, the second asks all its own calls, and what was spent there counts against its cap', async () => {
   const d = dirs();
   const alone = dirs();

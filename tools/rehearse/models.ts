@@ -254,7 +254,8 @@ export function rehearsalModels(o: RehearsalModelsOptions): RehearsalModels {
         }
         throw e;
       } finally {
-        release?.();
+        // A charge that could not be written down stays among the calls in flight, which is all that is left on disk to count it by.
+        if (!broke) release?.();
       }
     }
 

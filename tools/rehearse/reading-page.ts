@@ -90,9 +90,10 @@ function countsTable(d: ReadingData): string {
 const where = (d: ReadingData, r: RunResult): string => `${esc(r.setup)}, ${esc(r.situation)}, meeting ${r.repeat + 1}, ${esc(d.names[r.boss] ?? r.boss)} is the Boss`;
 
 function agreedHtml(r: RunResult): string {
-  return r.settled === null ? '<p>The list could not be had.</p>'
-    : r.settled.length === 0 ? '<p>Nothing agreed.</p>'
-      : `<ul>${r.settled.map((a) => `<li>${a.done ? 'Done' : '<b>Not done</b>'}: ${esc(a.what)}</li>`).join('')}</ul>`;
+  return !r.talk?.turns.length ? '<p>Nothing: nobody spoke.</p>'
+    : r.settled === null ? '<p>The list could not be had.</p>'
+      : r.settled.length === 0 ? '<p>Nothing agreed.</p>'
+        : `<ul>${r.settled.map((a) => `<li>${a.done ? 'Done' : '<b>Not done</b>'}: ${esc(a.what)}</li>`).join('')}</ul>`;
 }
 
 function settledLists(d: ReadingData): string {
