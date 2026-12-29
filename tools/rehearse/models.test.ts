@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { CassetteMiss, rehearsalFetch, rehearsalModels, type Mode } from './models.ts';
 import { AnswerLost, AnswerRejected, SchemaRefused } from '../../supabase/functions/_shared/models/index.ts';
 import type { ModelCallRow } from '../../supabase/functions/_shared/models/ledger.ts';
+import { TransportFailure } from '../../supabase/functions/_shared/models/transport.ts';
 import type { ChatRequest, CompletionRequest, Models } from '../../engine/system/model.ts';
 
 const TIERS = { strong: 'big-model', steady: 'mid-model', light: 'small-model' } as const;
@@ -258,3 +259,22 @@ test('a completion request is never schema-checked: it goes live in record mode 
   const stub = setup('stub', dir());
   await assert.rejects(() => stub.m.complete({ ...completion, schema: refused.schema } as never), (e: unknown) => !(e instanceof SchemaRefused) && e instanceof Error && e.message === 'SYSTEM_COMPLETIONS_URL is not set');
 });
+
+// The adapter takes whatever is thrown inside its fetch for a transport failure, and a run lost to transport is held again: a failure of our own there must come out as itself.
+for (const [what, make] of [
+  ['a request dropped while it was being answered', () => { throw new Error('socket hang up'); }],
+  ['a request a gateway gave up on', () => new Response('gateway timeout', { status: 504 })],
+  ['an answer that broke off', () => new Response(new ReadableStream({ start: (c) => { c.error(new Error('reset')); } }), { status: 200 })],
+] as const) {
+  test(`a failure to count ${what} comes out as itself, though it happens once`, async () => {
+    let clock = 0;
+    let failed = false;
+    const made = rehearsalModels({
+      mode: 'record', dir: dir(), cap: { dollars: 5 }, now: () => clock,
+      transport: (async () => { clock += 60_000; return make(); }) as typeof fetch,
+      unpriced: { microdollars: 7, seen: () => { if (!failed) { failed = true; throw new Error('our books cannot be written'); } } },
+    });
+    const m = made(() => 'k', async () => {}, { tiers: TIERS, oldVoice: { window: 100, count: () => 1 }, sleep: async () => {} });
+    await assert.rejects(m.chat(chat), (e: Error) => e.message === 'our books cannot be written' && !(e instanceof TransportFailure) && !(e instanceof AnswerLost));
+  });
+}

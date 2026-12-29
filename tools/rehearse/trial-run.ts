@@ -11,8 +11,11 @@
  * **Anything else that is not the model's own answer stops the whole trial**, on every worker: an answer that came and cannot be priced, a spend line or a cassette file that
  * cannot be written, a request the provider turns away. The cap cannot see what was not priced or not written down, so asking again could spend without end.
  *
+ * **Two trials, one runner.** What differs between them is in trials.ts. A second trial's calls carry its name, so it never replays an answer of the first.
+ *
  * **The cap** counts everything ever paid from this cassette directory: the spend ledger holds each live call as its row is written. One that may have been billed with no
  * price given (an answer that broke off, a request dropped while it was being answered) is counted at CALL_HOLD_MICRODOLLARS, and UNPRICED_MOST of them stop the whole trial.
+ * A killed process leaves calls in flight that may have been billed and are in no ledger, so their number is kept in a file, and the next run counts them the same way.
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -34,13 +37,13 @@ import { AnswerLost, AnswerRejected, SchemaRefused, type models as realModels } 
 import { TransportFailure } from '../../supabase/functions/_shared/models/transport.ts';
 import type { ModelCallRow } from '../../supabase/functions/_shared/models/ledger.ts';
 import { CassetteMiss, rehearsalModels, type KeptCall, type Mode, type RehearsalModels } from './models.ts';
-import { readingPage } from './reading-page.ts';
+import { readingPage, verdictLine } from './reading-page.ts';
 import { playMeeting, type HeldMeeting } from './situation.ts';
 import { chooseSetup, countBySetup, type Agreed, type RunResult, type TalkKept } from './trial-counts.ts';
 import { judgingPage } from './trial-page.ts';
-import { blindPairs, extraRuns, readPicks, score, SETUPS, trialRuns, type PairKey, type Run, type Setup, type Shown } from './trial.ts';
+import { readPicks, type PairKey, type Run, type Setup, type Shown } from './trial.ts';
+import { TRIALS, type TrialName } from './trials.ts';
 
-export const TRIAL_CAP_DOLLARS = 40;
 /** What is held back for each call in flight and the next, well above the dearest call (a strong-tier part with a full digest and ANSWER_TOKENS of answer), so calls in flight never pass the cap. */
 export const CALL_HOLD_MICRODOLLARS = 500_000;
 /**
@@ -57,8 +60,12 @@ const TRIES = 3;
 const LOST_WAIT_MS = 25_000;
 const LEDGER = 'spend.jsonl';
 const LOCK = 'lock';
+/** No `.json` on it: spentBefore reads those as answers. */
+const IN_FLIGHT = 'in-flight';
 
 export interface TrialInput {
+  /** The first trial where none is named. */
+  readonly which?: TrialName;
   readonly mode: Mode;
   readonly capDollars: number;
   /** The cassette, the spend ledger and the seed. */
@@ -128,6 +135,20 @@ function lock(dir: string): () => void {
   return () => rmSync(file, { force: true });
 }
 
+/** Counts the calls a killed trial left in flight as billed, once: the lock is held, so whoever wrote the number is gone. A crash between the two writes only counts them twice. */
+function countLeft(dir: string, ledger: string, now: () => number): void {
+  const file = join(dir, IN_FLIGHT);
+  if (!existsSync(file)) return;
+  let text = '';
+  try { text = readFileSync(file, 'utf8').trim(); } catch { /* unreadable: the most */ }
+  // No more than the workers can be in flight, and anything but a number of them is taken as all of them.
+  const n = /^\d+$/.test(text) ? Math.min(Number(text), WORKERS) : WORKERS;
+  if (!n) return;
+  appendFileSync(ledger, `${JSON.stringify({ at: now(), duty: 'meeting', microdollars: n * CALL_HOLD_MICRODOLLARS, estimated: true })}\n`);
+  // Where it cannot be written, `admit` cannot write it either, and stops the trial there.
+  try { writeFileSync(file, '0'); } catch { /* as above */ }
+}
+
 /** The seed of the pairs, drawn once and kept, so that a resumed or replayed trial shows the same pairs. */
 function seedIn(dir: string): number {
   const file = join(dir, 'seed.json');
@@ -171,12 +192,12 @@ const itsOwn = (e: unknown): boolean => e instanceof AnswerRejected && !(e insta
  * answers and two setups that would ask the same thing neither share one nor race for it. Whatever the meeting asks on its own tier goes to the setup's. `halt` is called the
  * moment a call fails in a way that stops the whole trial, so no other worker begins another.
  */
-function runModels(factory: RehearsalModels, base: Models, setup: Setup, run: Run, at: Try, halt: (why: Error) => void): Models {
+function runModels(factory: RehearsalModels, base: Models, which: TrialName, setup: Setup, run: Run, at: Try, halt: (why: Error) => void): Models {
   return {
     async chat(request: ChatRequest) {
       if (at.dead) throw at.dead;
       const meetings = request.tier === DUTY_SPECS.meeting.tier;
-      const asked = { ...request, tier: meetings ? setup.decides : request.tier, maxTokens: ANSWER_TOKENS, trial: { setup: run.setup, situation: run.situation, repeat: run.repeat } };
+      const asked = { ...request, tier: meetings ? setup.decides : request.tier, maxTokens: ANSWER_TOKENS, trial: { ...(which === 'first' ? {} : { name: which }), setup: run.setup, situation: run.situation, repeat: run.repeat } };
       const note = (): void => {
         const kept = factory.calls.find((c: KeptCall) => c.request === asked);
         if (kept) at.calls.push({ talk: !meetings, cost: kept.cost, ms: kept.ms ?? 0 });
@@ -336,25 +357,28 @@ async function holdTrial(i: TrialInput): Promise<TrialReport> {
   const about = i.about ?? situationAbout;
   const now = i.now ?? Date.now;
   const sleep = i.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const which = i.which ?? 'first';
+  const trial = TRIALS[which];
+  const capDollars = Math.min(i.capDollars, trial.capDollars);
   const roster = instance.system.roster.map((p) => p.key);
   if (roster.length !== 4) throw new Error(`the trial seats four Bosses in turn, and the roster has ${roster.length}`);
   const names = Object.fromEntries(instance.system.roster.map((p) => [p.key, p.name]));
   const old = withOldPrompts(instance);
-  const repeats = i.repeats ?? 3;
-  const planned = { situations: saved.map((s) => s.key), roster, repeats };
-  // The extra meetings (a fourth of the yardstick and of one rival in each situation) are what let no meeting be shown in two pairs.
-  const runs = [...trialRuns({ setups: SETUPS, ...planned }), ...extraRuns(planned)];
+  const repeats = trial.repeats(i.repeats);
+  const runs = trial.runs({ situations: saved.map((s) => s.key), roster, repeats });
+  const setupOf = (run: Run): Setup => trial.setups.find((s) => s.key === run.setup)!;
 
   const ledger = join(i.dir, LEDGER);
   // A line cut short by a killed run is closed, so the next one does not run into it.
   if (readText(ledger) && !readText(ledger).endsWith('\n')) appendFileSync(ledger, '\n');
+  countLeft(i.dir, ledger, now);
   const before = spentBefore(i.dir);
-  const cap = i.capDollars * 1e6;
+  const cap = capDollars * 1e6;
   let inFlight = 0;
   let halted = false;
   let unpriced = 0;
   const factory: RehearsalModels = rehearsalModels({
-    mode: i.mode, dir: i.dir, cap: { dollars: i.capDollars }, spendLedger: ledger, now,
+    mode: i.mode, dir: i.dir, cap: { dollars: capDollars }, spendLedger: ledger, now,
     unpriced: {
       microdollars: CALL_HOLD_MICRODOLLARS,
       seen: () => { if (++unpriced === UNPRICED_MOST) halt(new Error(`${UNPRICED_MOST} calls may have been billed with no price given`)); },
@@ -365,15 +389,21 @@ async function holdTrial(i: TrialInput): Promise<TrialReport> {
     admit: () => {
       if (halted) throw new Halted();
       if (spent() + CALL_HOLD_MICRODOLLARS * (inFlight + 1) > cap) throw new CapRefused();
+      // Written before the call is let go: a number that cannot be kept lets nothing go.
+      writeFileSync(join(i.dir, IN_FLIGHT), String(inFlight + 1));
       inFlight++;
-      return () => { inFlight--; };
+      return () => {
+        inFlight--;
+        // A number left too high only counts too much, and the call it was for has been paid and answered.
+        try { writeFileSync(join(i.dir, IN_FLIGHT), String(inFlight)); } catch { /* the next `admit` stops the trial */ }
+      };
     },
   });
   const spent = (): number => before + factory.cap.liveMicrodollars();
   const models = factory((name) => (name === 'ANTHROPIC_API_KEY' ? i.apiKey : undefined), pricedOnly, {
     tiers: instance.settings.modelTiers, oldVoice: { window: instance.settings.oldVoiceWindow, count: tokenCounter(instance.settings.oldVoiceTokenizer) }, timeoutMs: CALL_TIMEOUT_MS,
   });
-  const money = (): string => `$${(spent() / 1e6).toFixed(2)} of $${i.capDollars.toFixed(2)} ${i.pretend ? 'pretend dollars ' : ''}spent`;
+  const money = (): string => `$${(spent() / 1e6).toFixed(2)} of $${capDollars.toFixed(2)} ${i.pretend ? 'pretend dollars ' : ''}spent`;
 
   const results: (RunResult | undefined)[] = [];
   let next = 0;
@@ -391,14 +421,14 @@ async function holdTrial(i: TrialInput): Promise<TrialReport> {
   };
 
   async function hold(run: Run): Promise<RunResult | 'capped' | 'lost' | 'halted'> {
-    const setup = SETUPS.find((s) => s.key === run.setup)!;
+    const setup = setupOf(run);
     const situation = saved.find((s) => s.key === run.situation)!;
     const own = setup.prompts === 'old' ? old : instance;
     let why = '';
     for (let tries = 1; tries <= TRIES; tries++) {
       const at = newTry();
       const meeting = await playMeeting({
-        situation, facts, instance: own, boss: run.boss, models: runModels(factory, models, setup, run, at, halt),
+        situation, facts, instance: own, boss: run.boss, models: runModels(factory, models, which, setup, run, at, halt),
         // Seeded by the run, so a resumed talk rolls the same dice and asks what the cassette holds.
         ...(setup.talk ? { talk: { rng: seededRng(JSON.stringify(['trial-talk', run.setup, run.situation, run.repeat])) } } : {}),
       });
@@ -417,7 +447,7 @@ async function holdTrial(i: TrialInput): Promise<TrialReport> {
   async function settle(run: Run, result: RunResult): Promise<RunResult> {
     if (!result.talk?.turns.length) return result;
     const at = newTry();
-    const asking = runModels(factory, models, SETUPS.find((s) => s.key === run.setup)!, run, at, halt);
+    const asking = runModels(factory, models, which, setupOf(run), run, at, halt);
     try {
       return { ...result, settled: agreedOf((await asking.chat(settledRequest(result, names))).value) };
     } catch (e) {
@@ -452,9 +482,9 @@ async function holdTrial(i: TrialInput): Promise<TrialReport> {
   const seed = seedIn(i.dir);
   const dir = join(i.out, new Date(now()).toISOString().replace(/[:.]/g, '-'));
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'results.json'), `${JSON.stringify({ pretend: i.pretend === true, complete, seed, repeats, names, about, runs: done }, null, 2)}\n`);
+  writeFileSync(join(dir, 'results.json'), `${JSON.stringify({ ...(which === 'first' ? {} : { trial: which }), pretend: i.pretend === true, complete, seed, repeats, names, about, runs: done }, null, 2)}\n`);
   if (complete) {
-    const { pairs, key } = blindPairs(done, seed);
+    const { pairs, key } = trial.pairs(done, seed);
     writeFileSync(join(dir, 'judge.html'), judgingPage(pairs.map((p) => ({ ...p, boss: names[p.boss] ?? p.boss })), about));
     writeFileSync(join(dir, 'key.json'), `${JSON.stringify({ seed, key }, null, 2)}\n`);
   }
@@ -462,7 +492,7 @@ async function holdTrial(i: TrialInput): Promise<TrialReport> {
   i.log(dir);
   i.log(`held ${held} of ${runs.length}, ${lost} lost; ${money()}`);
   if (halted) i.log('The whole trial was stopped by the failure above, so find its cause before running it again: what was paid for is replayed then.');
-  else if (stopped) i.log(`Stopped at the cap. ${i.capDollars < TRIAL_CAP_DOLLARS ? `Run it again without --cap, or with a higher one (at most $${TRIAL_CAP_DOLLARS}), to resume.` : `$${TRIAL_CAP_DOLLARS} is the trial's cap in all.`}`);
+  else if (stopped) i.log(`Stopped at the cap. ${capDollars < trial.capDollars ? `Run it again without --cap, or with a higher one (at most $${trial.capDollars}), to resume.` : `$${trial.capDollars} is the trial's cap in all.`}`);
   else if (!complete) i.log('Run the same command again to hold what is missing: what was paid for is replayed.');
   if (!complete) i.log('No judge.html was written: a page with pairs missing would be judged for nothing. results.json holds what was held.');
   else i.log('judge.html is ready. Do not show the judge results.json or any counts before the picks are in.');
@@ -475,7 +505,7 @@ async function holdTrial(i: TrialInput): Promise<TrialReport> {
 export function scoreTrial(dir: string, line: string, o: { readonly log: (line: string) => void; readonly instance?: Instance }): 0 | 2 {
   const read = <T>(name: string): T => JSON.parse(readFileSync(join(dir, name), 'utf8')) as T;
   let key: PairKey;
-  let results: { pretend: boolean; seed: number; repeats: number; names: Record<string, string>; about: Record<string, string>; runs: RunResult[] };
+  let results: { trial?: string; pretend: boolean; seed: number; repeats: number; names: Record<string, string>; about: Record<string, string>; runs: RunResult[] };
   try {
     key = read<{ key: PairKey }>('key.json').key;
     results = read('results.json');
@@ -483,6 +513,9 @@ export function scoreTrial(dir: string, line: string, o: { readonly log: (line: 
     o.log(`${dir} does not hold a finished trial (key.json and results.json): ${e instanceof Error ? e.message : String(e)}`);
     return 2;
   }
+  const which = (results.trial ?? 'first') as TrialName;
+  if (!Object.hasOwn(TRIALS, which)) return o.log(`results.json names a trial this tool does not know: ${which}`), 2;
+  const trial = TRIALS[which];
   const picks = readPicks(line);
   const ids = Object.keys(picks);
   const unknown = ids.filter((id) => !Object.hasOwn(key, id));
@@ -491,14 +524,14 @@ export function scoreTrial(dir: string, line: string, o: { readonly log: (line: 
   const unpicked = Object.keys(key).filter((id) => !Object.hasOwn(picks, id)).length;
   if (unpicked) o.log(`Warning: ${unpicked} of ${Object.keys(key).length} pairs have no pick; each counts for the yardstick.`);
 
-  const rows = score(picks, key);
-  const counts = countBySetup(results.runs, { setups: SETUPS, deadlineMs: MEETING_DEADLINE_MS, talkStop: TALK_STOP, leakWords, repeats: results.repeats });
+  const rows = trial.score(picks, key);
+  const counts = countBySetup(results.runs, { setups: trial.setups, deadlineMs: MEETING_DEADLINE_MS, talkStop: TALK_STOP, leakWords, repeats: results.repeats });
   const chosen = chooseSetup(rows, (setup) => counts.find((c) => c.setup === setup)?.costPerMeeting ?? 0);
   o.log('setup               wins  ties  losses');
   for (const r of rows) o.log(`${r.setup.padEnd(20)}${String(r.wins).padStart(4)}${String(r.ties).padStart(6)}${String(r.losses).padStart(8)}${r.replaces ? '  replaces' : ''}`);
-  o.log(chosen === null ? 'No setup replaces the yardstick, so it stays.' : `The rule chooses ${chosen}.`);
+  o.log(verdictLine(which, chosen));
   const page = join(dir, 'reading.html');
-  writeFileSync(page, readingPage({ scores: rows, chosen, unpicked, seed: results.seed, repeats: results.repeats, pretend: results.pretend, deadlineMs: MEETING_DEADLINE_MS, talkStop: TALK_STOP, counts, runs: results.runs, names: results.names, about: results.about }, o.instance ?? dividedWorld));
+  writeFileSync(page, readingPage({ which, scores: rows, chosen, unpicked, seed: results.seed, repeats: results.repeats, pretend: results.pretend, deadlineMs: MEETING_DEADLINE_MS, talkStop: TALK_STOP, counts, runs: results.runs, names: results.names, about: results.about }, o.instance ?? dividedWorld));
   o.log(page);
   return 0;
 }

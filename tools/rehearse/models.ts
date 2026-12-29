@@ -186,18 +186,26 @@ export function rehearsalModels(o: RehearsalModelsOptions): RehearsalModels {
 
       let written: ModelCallRow | undefined;
       let began = 0;
-      const spend = (microdollars: number, estimated = false): void => {
+      // A failure to keep our own count. The adapter takes what is thrown inside its fetch for a lost line, which is asked again, so the failure is kept and thrown as itself.
+      let broke: { readonly error: unknown } | undefined;
+      const counted = (count: () => void): void => {
+        try { count(); } catch (e) {
+          broke ??= { error: e };
+          throw e;
+        }
+      };
+      const spend = (microdollars: number, estimated = false): void => counted(() => {
         liveMicro += microdollars;
         if (o.spendLedger) {
           mkdirSync(dirname(o.spendLedger), { recursive: true });
           appendFileSync(o.spendLedger, `${JSON.stringify({ at: now(), duty: request.duty, microdollars, ...(estimated ? { estimated } : {}) })}\n`);
         }
-      };
-      const spendUnpriced = (): void => {
+      });
+      const spendUnpriced = (): void => counted(() => {
         if (!o.unpriced) return;
         o.unpriced.seen();
         spend(o.unpriced.microdollars, true);
-      };
+      });
       const counting: RecordModelCall = async (row) => {
         // Counted before it is recorded: a row that `record` refuses was paid for all the same.
         if (row.costMicrodollars === 0 && (row.outcome !== 'failed' || row.predicate === 'unpriced')) spendUnpriced();
@@ -230,11 +238,13 @@ export function rehearsalModels(o: RehearsalModelsOptions): RehearsalModels {
       try {
         began = now();
         const result = await doLive(live(env, counting, { ...options, fetch: watched }));
+        if (broke) throw broke.error;
         const ms = now() - began;
         if (written) save(o.dir, { key, kind, request, result, row: written, ms });
         keep({ replayed: false, value: result.value, trims: result.trims, cost: result.costMicrodollars, ms });
         return result;
       } catch (e) {
+        if (broke) throw broke.error;
         // Only an answer the model gave and the repair refused is a fact about the request; a transport or ledger failure, or an answer that broke off, is not saved.
         if (e instanceof AnswerRejected && !(e instanceof AnswerLost) && written) {
           const error = { message: e.message, predicate: e.predicate };
@@ -244,7 +254,8 @@ export function rehearsalModels(o: RehearsalModelsOptions): RehearsalModels {
         }
         throw e;
       } finally {
-        release?.();
+        // A charge that could not be written down stays among the calls in flight, which is all that is left on disk to count it by.
+        if (!broke) release?.();
       }
     }
 

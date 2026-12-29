@@ -23,6 +23,8 @@ export const SETUPS: readonly Setup[] = Object.freeze([
 export const YARDSTICK: string = 'opus';
 /** The cheaper setups, the ones that could replace it. */
 const RIVALS: readonly string[] = SETUPS.filter((s) => s.decides !== 'strong').map((s) => s.key);
+/** Every setup the first trial scores against the yardstick. */
+const SCORED: readonly string[] = SETUPS.filter((s) => s.key !== YARDSTICK).map((s) => s.key);
 
 export interface Run {
   readonly setup: string;
@@ -100,17 +102,17 @@ function repeatsFor(has: readonly (readonly number[])[], want: readonly number[]
 }
 
 /**
- * The pairs of the judging page, and which side is which. Whoever picks must not be able to work the sides out, so: each rival has the yardstick on its left in half
+ * The pairs of the judging page, and which side is which, each of `against` set against the yardstick. Whoever picks must not be able to work the sides out, so: each rival has the yardstick on its left in half
  * its pairs; a situation's four pairs show four different meetings of the yardstick (`extraRuns`); where only three were held, the one shown twice is in the first and the
  * last of the page's four rounds; and an id says nothing and belongs to these words alone, so picks from another page match nothing.
  */
-export function blindPairs(held: readonly Held[], seed: number): { readonly pairs: readonly Pair[]; readonly key: PairKey } {
+export function blindPairs(held: readonly Held[], seed: number, against: readonly string[] = RIVALS): { readonly pairs: readonly Pair[]; readonly key: PairKey } {
   const rng = seededRng(`trial-pairs ${seed}`);
   const at = new Map(held.map((h) => [JSON.stringify([h.setup, h.situation, h.repeat]), h]));
   const find = (setupKey: string, situation: string, repeat: number): Held | undefined => at.get(JSON.stringify([setupKey, situation, repeat]));
   const situations = shuffled([...new Set(held.map((h) => h.situation))], rng);
   const repeats = [...new Set(held.map((h) => h.repeat))].sort((a, b) => a - b);
-  const rivals = shuffled(RIVALS, rng);
+  const rivals = shuffled(against, rng);
 
   type Meeting = { readonly rival: string; readonly yard: Held; readonly other: Held };
   const rounds: Meeting[][] = rivals.map(() => []);
@@ -182,18 +184,18 @@ export function writePicks(picks: Readonly<Record<string, Pick>>): string {
   return Object.entries(picks).map(([id, pick]) => `${id}${LINE.sign}${pick}`).join(LINE.gap);
 }
 
-/** One row for each setup but the yardstick. A pair nobody picked counts for the yardstick: a cheaper setup has to be chosen to replace it. */
-export function score(picks: Readonly<Record<string, Pick>>, key: PairKey): Score[] {
-  return SETUPS.filter((s) => s.key !== YARDSTICK).map((s) => {
+/** One row for each of `rivals`. A pair nobody picked counts for the yardstick: a cheaper setup has to be chosen to replace it. */
+export function score(picks: Readonly<Record<string, Pick>>, key: PairKey, rivals: readonly string[] = SCORED): Score[] {
+  return rivals.map((rival) => {
     let [pairs, wins, ties] = [0, 0, 0];
     for (const [id, sides] of Object.entries(key)) {
-      if (sides.left !== s.key && sides.right !== s.key) continue;
+      if (sides.left !== rival && sides.right !== rival) continue;
       pairs++;
       const pick = Object.hasOwn(picks, id) ? picks[id] : undefined;
       if (pick === 'tie') ties++;
-      else if (pick && sides[pick] === s.key) wins++;
+      else if (pick && sides[pick] === rival) wins++;
     }
-    return { setup: s.key, wins, ties, losses: pairs - wins - ties, replaces: pairs > 0 && (wins + ties) * 2 >= pairs };
+    return { setup: rival, wins, ties, losses: pairs - wins - ties, replaces: pairs > 0 && (wins + ties) * 2 >= pairs };
   });
 }
 

@@ -410,6 +410,28 @@ test('a spend line that cannot be written stops the whole trial, and what it was
 /** A 200 whose body breaks off on the way. */
 const brokenOff = (): Response => new Response(new ReadableStream({ start: (c) => { c.enqueue(new TextEncoder().encode('{"model"')); c.error(new Error('reset')); } }), { status: 200 });
 
+// The same for a charge that is estimated: no price came back, and the line that counts it cannot be written.
+for (const [what, make] of [
+  ['a request dropped while it was being answered', () => { clock += 60_000; throw new Error('socket hang up'); }],
+  ['a request a gateway gave up on', () => { clock += 60_000; return new Response('gateway timeout', { status: 504 }); }],
+  ['an answer that broke off', brokenOff],
+] as const) {
+  test(`a spend line that cannot be written for ${what} stops the whole trial at once`, async () => {
+    const d = dirs();
+    const ledger = join(d.dir, 'spend.jsonl');
+    const p = provider((n) => {
+      if (n === 1) { rmSync(ledger, { force: true }); mkdirSync(ledger); }
+      return make();
+    });
+    const waits: number[] = [];
+    const report = await runTrial(input(d, { ...p.over, sleep: async (ms) => { waits.push(ms); } }));
+    assert.ok(p.sent.count >= 1 && p.sent.count <= 4, `${p.sent.count} requests`);
+    assert.deepEqual([report.code, report.halted, waits.length], [1, true, 0]);
+    assert.equal(report.spentMicrodollars, p.sent.count * CALL_HOLD_MICRODOLLARS);
+    d.end();
+  });
+}
+
 for (const [what, make] of [
   ['an answer that broke off', brokenOff],
   ['a request dropped while it was being answered', () => { clock += 60_000; throw new Error('socket hang up'); }],
