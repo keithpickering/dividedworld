@@ -84,8 +84,8 @@
 [data-in='true'] > .dw-cut-hit { pointer-events: none; }
 [data-held] > .dw-cut-hit { cursor: grabbing; }
 
-/* No copy in them yet: they are neither seen nor pressed, and a finger scrolls the page. */
-.dw-cut[data-waits] :is(.dw-cut-piece, .dw-cut-spot) { visibility: hidden; }
+/* Not every one has its copy yet: they are neither seen nor pressed, and a finger scrolls the page. A copied picture has a `visibility` of its own, so the opacity hides those. */
+.dw-cut[data-waits] :is(.dw-cut-piece, .dw-cut-spot) { visibility: hidden; opacity: 0; }
 
 /* The spot a piece carried by words is over: two colors, so it shows on a light picture and a dark one. */
 .dw-cut-spot { position: absolute; box-sizing: border-box; z-index: 950; border: 3px dashed var(--kb-fg); outline: 2px solid var(--kb-bg); pointer-events: none; }

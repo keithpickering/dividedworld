@@ -23,17 +23,12 @@ const WAIT_MS = 1500, DRAW_MS = 3000;
 const STILL = 8;
 /** How often a change that waits looks again. */
 const LOOK_MS = 100;
-/** The longest the copies' images are waited on to be decoded. */
-const DECODE_MS = 1000;
 /** A frame that does not come (a page not shown) is not waited on longer than this. */
 const LATE_MS = 100;
 /** The least between two pictures made for a change in the post. */
 const APART_MS = 2000;
 
 export interface How { readonly wide: number; readonly tall: number; readonly cols: number; readonly rows: number }
-
-/** Once every image in a copy can be painted: a copied one is decoded again, and would leave its piece bare until it was. */
-const painted = (copy: HTMLElement) => Promise.all([flatten(copy), ...[...copy.querySelectorAll('img')].map(async (image) => { try { await image.decode(); } catch { /* one that cannot be is painted as the post has it */ } })]);
 
 const BLANK: Face = { reads: [], shows: [], covered: false, panel: false };
 
@@ -48,7 +43,7 @@ function soon(then: () => void): () => void {
 }
 
 /**
- * `row`: the live row. `board`: what holds the pieces. `busy`: true while a piece is being dragged, when nothing is made. `made` is true once every piece has its copy and can paint it (or the picture cannot be made). `faces` gives
+ * `row`: the live row. `board`: what holds the pieces. `busy`: true while a piece is being dragged, when nothing is made. `made` is true once every piece has its copy (or the picture cannot be made). `faces` gives
  * what each piece shows, and reads it there and then where it has not been read yet, so nothing is ever said of fewer pieces than there are.
  * The effects are waited for until they have loaded and have said they are done drawing: ink stands as flat circles until it is built, and a picture taken then would show the post losing its shine as the blade starts. The
  * cover's own busy mark goes on the same area, so it says it is busy only once `begun` is true, and while it cuts (when it is busy throughout) only loading is waited for. `begun` and `ready` are given up with the picture they were said of, or the next, come back to, would wait on the cover's own mark.
@@ -110,7 +105,6 @@ export function usePicture({ row, board, how, near, gen, busy, stage }: { readon
         return done(); /* the pieces still lie, click and solve, with nothing on them */
       }
       let n = 0;
-      const paints: Promise<unknown>[] = [];
       const some = () => {
         if (busy.current) return later(some);
         for (const end = Math.min(n + AT_ONCE, h.cols * h.rows); n < end; n++) {
@@ -118,15 +112,10 @@ export function usePicture({ row, board, how, near, gen, busy, stage }: { readon
             const hole = board.current?.querySelector<HTMLElement>(`[data-dw-piece="${n}"] > .dw-cut-hole`);
             const copy = still.piece(n);
             hole?.replaceChildren(copy);
-            if (copy.querySelector('canvas, img')) paints.push(painted(copy));
+            void flatten(copy);
           } catch { /* that one stays blank */ }
         }
-        if (n < h.cols * h.rows) return later(some);
-        if (paints.length === 0) return done();
-        const late = setTimeout(() => { off(); done(); }, DECODE_MS);
-        let on = true;
-        off = () => { on = false; clearTimeout(late); };
-        void Promise.all(paints).then(() => { if (on) { off(); done(); } });
+        if (n < h.cols * h.rows) later(some); else done();
       };
       some();
     };
