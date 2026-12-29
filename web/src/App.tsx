@@ -414,7 +414,7 @@ interface Arriving {
   readonly routes: readonly Route[];
   readonly stageIn: ((pref: AppearancePreference) => Promise<void>) | undefined;
   readonly setBoot: (boot: Boot | null) => void;
-  /** A landing has changed the address: focus goes to the new page. */
+  /** A landing has changed the address, or taken down the code the player agreed to: focus goes to the new page. */
   readonly setLanded: () => void;
 }
 
@@ -460,7 +460,7 @@ export async function readArrival({ api, known, router, routes, stageIn, setBoot
     const failed = unreadPage(where(null), failureKind(error));
     return {
       boot: null, estimate: null,
-      commit: () => { known.live = session; setBoot(null); if (where(null) === failed.to && router.landAs(account, failed)) setLanded(); },
+      commit: () => { known.live = session; setBoot(null); if (where(null) === failed.to && (router.landAs(account, failed) || held)) setLanded(); },
     };
   }
 
@@ -489,7 +489,7 @@ export async function readArrival({ api, known, router, routes, stageIn, setBoot
       known.live = session;
       setBoot(boot);
       /* The address moved in the last moment: the account's change reads the page shown again, rather than put an old page over a new one. */
-      if (where(boot) === prepared.to && router.landAs(account, prepared)) setLanded();
+      if (where(boot) === prepared.to && (router.landAs(account, prepared) || held)) setLanded();
     },
   };
 }
@@ -507,7 +507,7 @@ function Signed({ api, known, first, initial, routes, arrivalRoutes, stageIn }: 
     [api, known, router, arrivalRoutes, stageIn],
   );
   /*
-   * After a landing that changed the address, focus is on the new page, as after a move (Frame leaves its first mount's focus alone, and a
+   * After a landing that changed the address, or that took the code of conduct down where it stood, focus is on the new page, as after a move (Frame leaves its first mount's focus alone, and a
    * sign-in can mount one). This runs after the effects of everything under it, so a screen that put focus inside its page keeps it.
    */
   useEffect(() => {

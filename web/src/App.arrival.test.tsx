@@ -282,7 +282,7 @@ describe('a sign-out before the backend has told of it', () => {
   }
 
   test('the link\'s notice: the settled arrival never lands, and the form is usable', async () => {
-    const { fake } = await world();
+    const { fake, demo } = await world();
     await fake.requestCode(DEMO, null, null, null);
     tellLate(fake);
     window.history.pushState(null, '', `/sign-in#token_hash=${TEST_LINK}`);
@@ -293,10 +293,12 @@ describe('a sign-out before the backend has told of it', () => {
     await waitFor(() => expect(boot).toHaveBeenCalled(), WAIT);
     await settle(400);
     const swap = watchSwap();
+    localStorage.setItem(`kb-hud:${demo.me}`, 'a-mask');
     await userEvent.click(screen.getByRole('button', { name: 'Not you? Sign out' }));
     await screen.findByLabelText('Email address', {}, WAIT);
     await settle(400);
     expect(swap()).toBe(false);
+    expect(localStorage.getItem(`kb-hud:${demo.me}`), 'what the device keeps for the account').toBeNull();
     expect(at()).toBe('/sign-in');
     expect(screen.getByRole('button', { name: 'Send a code' })).not.toHaveAttribute('aria-busy', 'true');
   });
@@ -386,7 +388,17 @@ describe('focus after a landing', () => {
     await settle(400);
     await onIt();
   });
-  test('a landing at the same address moves none', async () => {
+  test('after agreeing to the code on the page the player stays on', async () => {
+    const { fake, demo } = await world();
+    fake.seed.unaccepted(demo.me);
+    fake.signInAs(demo.me);
+    render(<App api={fake} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'I agree' }, WAIT));
+    await landed();
+    await settle(400);
+    await onIt();
+  });
+  test('a landing at the same address, for a session that started elsewhere, moves none', async () => {
     const { fake, demo } = await world();
     window.history.pushState(null, '', '/');
     render(<App api={fake} />);

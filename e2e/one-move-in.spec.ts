@@ -60,6 +60,7 @@ test('a sign-in by code draws the board in the player\'s theme, with no tab on t
   const withIndex = frames.filter((f) => f.index);
   expect(asked, 'Midnight\'s file was asked for').toBeGreaterThan(0);
   expect(withIndex.length, 'frames with the Index heading').toBeGreaterThan(0);
-  expect([...new Set(withIndex.map((f) => f.color))]).toEqual([midnight]);
-  expect([...new Set(frames.flatMap((f) => f.tabs))], 'menu bar tabs').toEqual([]);
+  /* Soft, so a run that breaks one still says whether the other holds. */
+  expect.soft([...new Set(withIndex.map((f) => f.color))]).toEqual([midnight]);
+  expect.soft([...new Set(frames.flatMap((f) => f.tabs))], 'menu bar tabs').toEqual([]);
 });

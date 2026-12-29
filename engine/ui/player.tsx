@@ -284,16 +284,23 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
     if (boot) setHeld(heldFrom(boot));
     setEstimateHeld({ for: boot ? boot.account : null, estimate: boot ? came : null });
   }, [take]);
+  /*
+   * Signing out, or switching to another account, takes the account's unsent drafts, what its sign-out came to, its HUD character and the
+   * ban-stamp memory (which names the viewer's own banned masks and is kept for no one account) off this device.
+   */
+  const forgetOnDevice = useCallback((was: Id) => { clearDrafts(was); presses(api).forget(was); signingOut(api).forget(); clearHud(was); clearStamps(); }, [api]);
+  /* The account dropped was signed in on this device too, and the session told after this finds no arrival to forget it by. */
+  const dropArrival = useCallback(() => {
+    const was = out.current?.account;
+    abort();
+    if (was) forgetOnDevice(was);
+  }, [abort, forgetOnDevice]);
   /* Every session the backend tells, however it came about, is heard here. */
   const hear = useCallback((s: Session) => {
     setHeard(s);
-    /*
-     * Signing out, or switching to another account, takes the account's unsent drafts, what its sign-out came to, its HUD character and the
-     * ban-stamp memory (which names the viewer's own banned masks and is kept for no one account) off this device; signed in with no account for a moment (a token refresh, a whoami that failed) keeps them.
-     * An account still arriving was signed in on this device too.
-     */
+    /* Signed in with no account for a moment (a token refresh, a whoami that failed) keeps what the device holds. An account still arriving was signed in on this device too. */
     for (const was of new Set([current.current, out.current?.account ?? null])) {
-      if (was && (!s.signedIn || (s.account !== null && s.account !== was))) { clearDrafts(was); presses(api).forget(was); signingOut(api).forget(); clearHud(was); clearStamps(); }
+      if (was && (!s.signedIn || (s.account !== null && s.account !== was))) forgetOnDevice(was);
     }
     const arriver = arriveNow.current;
     const now = api.now?.() ?? Date.now();
@@ -311,7 +318,7 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
       out.current = null;
       land(arrival, mine.session);
     });
-  }, [api, abort, take, land, released]);
+  }, [api, abort, take, land, released, forgetOnDevice]);
 
   useEffect(() => {
     let live = true;
@@ -483,10 +490,10 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
 
   const plays = playsNow(session, api.now?.() ?? Date.now());
   const value = useMemo<Player>(() => ({
-    arriving, heard, holdArrival, dropArrival: abort, plays,
+    arriving, heard, holdArrival, dropArrival, plays,
     session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen,
     pending, estimate, cards, reactionLanded: ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded,
-  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded, arriving, heard, holdArrival, abort, plays]);
+  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded, arriving, heard, holdArrival, dropArrival, plays]);
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }
