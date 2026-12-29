@@ -12,7 +12,7 @@ const SLOP = 5;
 const EDGE = 70, STEP = 12;
 
 interface Held {
-  readonly n: number; readonly pointer: number; readonly el: HTMLElement; readonly from: readonly [number, number];
+  readonly n: number; readonly pointer: number; readonly el: HTMLElement; readonly set: readonly [number, number];
   /* Where it went down, in the window's x and the page's y; where the pointer is now, in the window's. */
   readonly x: number; readonly y: number;
   cx: number; cy: number; far: boolean; dirty: boolean;
@@ -35,7 +35,7 @@ export function useDrag(board: RefObject<HTMLElement | null>, busy: RefObject<bo
   const latest = useRef(how);
   latest.current = how;
 
-  const placeOf = (d: Held, size: Size): [number, number] => [d.from[0] + (d.cx - d.x) / size.w, d.from[1] + (d.cy + window.scrollY - d.y) / size.h];
+  const placeOf = (d: Held, size: Size): [number, number] => [d.set[0] + (d.cx - d.x) / size.w, d.set[1] + (d.cy + window.scrollY - d.y) / size.h];
 
   const tick = () => {
     const d = held.current;
@@ -110,11 +110,11 @@ export function useDrag(board: RefObject<HTMLElement | null>, busy: RefObject<bo
         if (held.current || !hit || !is || e.button > 0) return;
         const el = hit.parentElement!;
         const n = Number(el.getAttribute('data-dw-piece'));
-        const from = is.kept.at[n];
-        if (!from) return;
+        const set = is.kept.at[n];
+        if (!set) return;
         hit.setPointerCapture?.(e.pointerId);
         el.style.zIndex = String(++top.current);
-        held.current = { n, pointer: e.pointerId, el, from, x: e.clientX, y: e.clientY + window.scrollY, cx: e.clientX, cy: e.clientY, far: false, dirty: false };
+        held.current = { n, pointer: e.pointerId, el, set, x: e.clientX, y: e.clientY + window.scrollY, cx: e.clientX, cy: e.clientY, far: false, dirty: false };
       },
       onPointerMove: (e: ReactPointerEvent) => { move(e); },
       onPointerUp: (e: ReactPointerEvent) => { if (move(e)) release(); },
