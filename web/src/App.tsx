@@ -471,7 +471,7 @@ export async function readArrival({ api, known, router, routes, stageIn, setBoot
     page.drop();
     return unreadPage(page.to, 'silent');
   };
-  move();
+  if (!signal.aborted) move();
   const sheet = stageIn && !signal.aborted ? stageIn(boot.preferences).catch(() => {}) : Promise.resolve();
   let prepared = await arrived();
   const [, estimate] = await Promise.all([within(sheet, Math.min(THEME_WAIT_MS, left())), within(reads.estimate, Math.min(ESTIMATE_WAIT_MS, left()))]);

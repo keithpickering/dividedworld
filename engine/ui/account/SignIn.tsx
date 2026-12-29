@@ -114,7 +114,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
 
   const ask = async (e?: FormEvent, again = false) => {
     e?.preventDefault();
-    if (busy) return;
+    if (busy || landing.busy) return;
     if (registering && !ack) { setRefusal({ text: 'Check the box to say you are 18 or older; then ask for a code.', field: 'ack' }); return; }
     if (registering && !agreed) { setRefusal({ text: 'Check the box to agree to the code of conduct; then ask for a code.', field: 'conduct' }); return; }
     setBusy('sending');
@@ -255,7 +255,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
             {alert}
             <ButtonRow>
               <GlassButton type="submit" kind="primary" busy={busy !== null || landing.busy}>Sign in</GlassButton>
-              <GlassButton busy={busy !== null} onClick={() => void ask(undefined, true)}>Send a new code</GlassButton>
+              <GlassButton busy={busy !== null || landing.busy} onClick={() => void ask(undefined, true)}>Send a new code</GlassButton>
               <GlassButton onClick={() => { setStep('email'); setRefusal(null); }}>Use another address</GlassButton>
               {stay}
             </ButtonRow>

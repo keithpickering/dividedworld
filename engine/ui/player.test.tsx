@@ -893,6 +893,15 @@ describe('a sign-in that arrives (docs/plans/2026-12-29-one-move-in-design.md se
     else expect(player.session.signedIn).toBe(false);
   });
 
+  test.each([['a sign-out', OUT], ['another account', IN({ account: 'acc-2' })]])('%s heard while an account arrives takes what the device keeps for it', async (_, next) => {
+    const w = world();
+    draw(w);
+    await w.tell(IN());
+    localStorage.setItem('kb-hud:acc-1', 'a');
+    await w.tell(next);
+    expect(localStorage.getItem('kb-hud:acc-1')).toBeNull();
+  });
+
   test('the same account heard again keeps the arrival, and its newer session is the one taken', async () => {
     const w = world();
     draw(w);
@@ -952,6 +961,18 @@ describe('a sign-in that arrives (docs/plans/2026-12-29-one-move-in-design.md se
     expect(player.wallet?.balance).toBe(240);
     expect(w.reads.myCharacters).toHaveBeenCalledTimes(reads);
     expect(w.estimate).toHaveBeenCalledTimes(asks);
+  });
+
+  test('agreeing to the code takes boot\'s rows where the account\'s own read failed', async () => {
+    const unagreed = IN({ conductAccepted: false });
+    const w = world(unagreed);
+    w.reads.myCharacters.mockRejectedValue(new Error('no'));
+    draw(w, unagreed);
+    await waitFor(() => expect(player.charactersFailed).toBe(true));
+    await w.tell(IN());
+    await w.asked[0]!.land(boot('acc-1'));
+    expect(player.charactersFailed).toBe(false);
+    expect(who()).toBe('acc-1 still a 5');
   });
 
   test('a hold keeps the reads going and the release lets the commit go', async () => {

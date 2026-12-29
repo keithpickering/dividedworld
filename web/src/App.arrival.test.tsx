@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ReadFailure, type Boot, type Session } from '../../engine/ui/data/api.ts';
 import { createFake, TEST_CODE, TEST_LINK, type Fake } from '../../engine/ui/data/fake.ts';
 import { instance } from '../../instances/divided-world/index.ts';
+import { LOAD_LIMIT_MS } from '../../engine/ui/router.tsx';
 import { App, readArrival, THEME_WAIT_MS } from './App.tsx';
 import { fallbackSettings } from './data/settings.ts';
 import { seedDemo, type Demo } from './demo.ts';
@@ -84,6 +85,36 @@ describe('what a sign-in reads', () => {
     expect(boot).not.toHaveBeenCalled();
     expect(estimate).not.toHaveBeenCalled();
     expect(page).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a boot that is not to be used again', () => {
+  /** The first boot asked never answers; every later one does. */
+  function firstHangs(fake: Fake) {
+    const real = fake.boot.bind(fake);
+    return vi.spyOn(fake, 'boot').mockImplementationOnce(() => new Promise<never>(() => {})).mockImplementation(async () => real());
+  }
+
+  test('one that never answered by the limit is asked again, so the frame is not left without it', async () => {
+    const { fake } = await world();
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    const boot = firstHangs(fake);
+    await signIn(fake);
+    await waitFor(() => expect(boot).toHaveBeenCalledTimes(1), WAIT);
+    await act(async () => { await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS + 100); });
+    await screen.findByRole('heading', { name: 'The page cannot be displayed' }, WAIT);
+    expect(boot).toHaveBeenCalledTimes(2);
+  });
+
+  test('one asked under a session that ended is not the next sign-in\'s, though the account is the same', async () => {
+    const { fake, demo } = await world();
+    const boot = firstHangs(fake);
+    await signIn(fake);
+    await waitFor(() => expect(boot).toHaveBeenCalledTimes(1), WAIT);
+    await act(async () => { await fake.signOut(); });
+    await act(async () => { fake.signInAs(demo.me); });
+    await landed();
+    expect(boot).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -442,16 +473,17 @@ describe('an address that moves in the last moment', () => {
     expect(landAs).not.toHaveBeenCalled();
     expect(setLanded).not.toHaveBeenCalled();
   });
-  test('an arrival dropped after its boot is forgotten drops quietly', async () => {
-    const drops: (() => void)[] = [];
-    const signal = { aborted: false, addEventListener: (_: string, drop: () => void) => drops.push(drop) } as unknown as AbortSignal;
-    const known = { session: null, live: null as Session | null, settings: null, unread: null, boot: null as unknown };
-    const booted = { account: 'a', characters: [{}], preferences: {} } as unknown as Boot;
-    const api = { estimate: async () => null, boot: async () => booted } as never;
-    const router = { target: () => '/', landAs: () => false, prepare: async (to: string) => ({ to, route: null, key: null, doc: 'd', failure: null }) };
+  test('an arrival that has ended reads no page for the welcome its boot would send it to', async () => {
+    const ended = new AbortController();
+    let answer = (_: Boot) => {};
+    const known = { session: null, live: null as Session | null, settings: null, unread: null, boot: null };
+    const api = { estimate: async () => null, boot: () => new Promise<Boot>((resolve) => { answer = resolve; }) } as never;
+    const prepare = vi.fn(async (to: string) => ({ to, route: null, key: null, doc: 'd', failure: null }));
     const session = { signedIn: true, account: 'a', bar: null, conductAccepted: true } as Session;
-    await readArrival({ api, known: known as never, router, routes: [], stageIn: undefined, setBoot: () => {}, setLanded: () => {} }, session, signal, async () => {}, false);
-    known.boot = null;
-    for (const drop of drops) expect(drop).not.toThrow();
+    const arriving = readArrival({ api, known, router: { target: () => '/', landAs: () => true, prepare }, routes: [], stageIn: undefined, setBoot: () => {}, setLanded: () => {} }, session, ended.signal, async () => {}, false);
+    ended.abort();
+    answer({ account: 'a', characters: [], preferences: { welcomedAt: null } } as unknown as Boot);
+    await arriving;
+    expect(prepare.mock.calls.map(([to]) => to)).toEqual(['/']);
   });
 });

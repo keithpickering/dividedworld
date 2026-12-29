@@ -91,5 +91,10 @@ describe('the code\'s form', () => {
     fireEvent.submit(code.closest('form')!);
     await settle();
     expect(verify).toHaveBeenCalledTimes(1);
+    /* Nor is another code sent while the board is on its way. */
+    const sends = vi.spyOn(fake, 'requestCode');
+    await press('Send a new code');
+    expect(sends).not.toHaveBeenCalled();
+    expect(button('Send a new code')).toHaveAttribute('aria-busy', 'true');
   });
 });
