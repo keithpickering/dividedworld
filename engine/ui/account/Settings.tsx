@@ -26,7 +26,7 @@
  * and the rail stay where they are, and only the section enters, as a screen body (glass/ScreenBody.tsx) moving down or up the rail by the
  * section's place in it. Signed out there is no rail and no section to swap, so nothing is wrapped.
  */
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Preferences } from '../data/api.ts';
 import { ALERT_KINDS, type AlertKind } from '../../rules/alerts.ts';
@@ -193,6 +193,11 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
   /* The preferences, saved as the welcome page's rows save them too (preferences.ts); boot's are the page's start, so none is read for them. */
   const { prefs, refusal, saved, change, changeTips } = usePreferenceSaves(account, boot ? boot.preferences : undefined);
   const signOut = useSignOut();
+  /* The Account section takes its sign-out's question and failure with it as it is left: neither comes back without a press. */
+  const { end: endSignOut, clear: clearSignOut, asking } = signOut;
+  useEffect(() => (section === 'account' ? endSignOut : undefined), [section, endSignOut]);
+  /* A setting's refusal that arrives after the sign-out failed is the newer news (a save can be answered after the player has moved here). */
+  useEffect(() => { if (refusal !== null && !asking) clearSignOut(); }, [refusal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (session === null) return <div className="kb-acct" aria-busy="true" />;
   if (!session.signedIn || !account) {
@@ -203,7 +208,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
   }
 
   /* A sign-out's failure is told in the same place, on the section its button is on. */
-  const failed = refusal ?? (section === 'account' ? signOut.refusal : null);
+  const failed = (section === 'account' ? signOut.refusal : null) ?? refusal;
   const said = (
     <>
       {failed && <RefusalLine className="kb-acct-refusal">{failed}</RefusalLine>}

@@ -2,7 +2,7 @@
  * The one sign-out (sign-out.tsx): docs/plans/2026-12-28-account-menu-plan.md, Task 2. What it asks about and what a press while one
  * is out does, read at Settings, Account, which is one of its two callers.
  */
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { clearDrafts, draftKey, writeDraft } from '../composer/draft.ts';
@@ -10,6 +10,7 @@ import { leftKey } from '../cards/left-form.ts';
 import { presses } from '../data/unanswered.ts';
 import { LoadedSettings } from '../loaded.tsx';
 import { buildWorld, renderIn } from '../test-world.tsx';
+import { useSignOut } from './sign-out.tsx';
 
 const FAILED = 'Signing out could not be done right now; try again.';
 
@@ -43,6 +44,20 @@ const noDialog = () => expect(screen.queryByRole('dialog', { name: 'Sign out?' }
 const signedIn = async (w: World) => (await w.fake.session()).signedIn;
 const answer = (fn: () => void) => act(async () => { fn(); });
 const keep = (account: string) => writeDraft(draftKey(account, 't1'), { text: 'not sent', as: null });
+
+/** A caller of the hook that stays drawn whatever the session says, as the HUD's menu does. */
+function Probe() {
+  const signOut = useSignOut();
+  return <><button type="button" onClick={signOut.press}>Leave now</button><p>{signOut.refusal}</p>{signOut.question}</>;
+}
+const leaveNow = () => screen.getByRole('button', { name: 'Leave now' });
+/** The probe, once it knows who is signed in. */
+async function probe(w: World) {
+  renderIn(w.fake, <Probe />, { path: '/' });
+  await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+}
+const tab = (name: string) => screen.getByRole('link', { name });
+const move = async (name: string) => { await userEvent.click(tab(name)); await screen.findByRole('heading', { level: 2, name }); };
 
 let account = '';
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); document.documentElement.setAttribute('data-kb-motion', 'reduce'); });
@@ -107,21 +122,23 @@ describe('what is asked about', () => {
     } finally { window.removeEventListener('beforeunload', listener); }
   });
 
-  test('a sign-in with no account signs out at once', async () => {
+  test('a sign-in with no account signs out at once, though the page asks to leave, and the hook closes nothing it did not open', async () => {
     const w = world();
-    const { useSignOut } = await import('./sign-out.tsx');
     w.fake.signOut = vi.fn(async () => {});
     w.fake.session = async () => ({ signedIn: true, account: null, bar: null, conductAccepted: false });
     keep('a-stranger');
-    function Probe() {
-      const signOut = useSignOut();
-      return <>{<button type="button" onClick={signOut.press}>Leave now</button>}{signOut.question}</>;
+    const listener = vi.fn((e: Event) => { e.preventDefault(); });
+    window.addEventListener('beforeunload', listener);
+    try {
+      renderIn(w.fake, <Probe />, { path: '/' });
+      await act(async () => {});
+      await userEvent.click(screen.getByRole('button', { name: 'Leave now' }));
+      expect(w.fake.signOut).toHaveBeenCalledTimes(1);
+      noDialog();
+    } finally {
+      window.removeEventListener('beforeunload', listener);
+      clearDrafts('a-stranger');
     }
-    renderIn(w.fake, <Probe />, { path: '/' });
-    await userEvent.click(screen.getByRole('button', { name: 'Leave now' }));
-    expect(w.fake.signOut).toHaveBeenCalledTimes(1);
-    noDialog();
-    clearDrafts('a-stranger');
   });
 });
 
@@ -179,5 +196,157 @@ describe('the question', () => {
     await userEvent.keyboard('{Escape}');
     await waitFor(noDialog);
     await waitFor(() => expect(button).toHaveFocus());
+  });
+});
+
+describe('two presses before the page draws again', () => {
+  test('of the control send one', async () => {
+    const w = world();
+    const { signOut } = deferSignOut(w);
+    const button = await open(w);
+    act(() => { button.click(); button.click(); });
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  test('of the question\'s Sign out send one, and Stay beside it closes nothing', async () => {
+    const w = world();
+    account = w.me;
+    keep(w.me);
+    const { signOut } = deferSignOut(w);
+    await press(w);
+    const asked = await dialog();
+    const go = within(asked).getByRole('button', { name: 'Sign out' });
+    const stay = within(asked).getByRole('button', { name: 'Stay signed in' });
+    act(() => { go.click(); go.click(); stay.click(); });
+    expect(signOut).toHaveBeenCalledTimes(1);
+    await act(async () => {});
+    expect(await dialog()).toBeInTheDocument();
+  });
+
+  test('a press while one is out does not ask, though words have come since', async () => {
+    const w = world();
+    account = w.me;
+    const { signOut } = deferSignOut(w);
+    await probe(w);
+    await userEvent.click(leaveNow());
+    keep(w.me);
+    await userEvent.click(leaveNow());
+    expect(signOut).toHaveBeenCalledTimes(1);
+    noDialog();
+  });
+});
+
+describe('what stands after', () => {
+  test('a sign-out that lands closes the question, whatever the caller draws', async () => {
+    const w = world();
+    account = w.me;
+    keep(w.me);
+    w.fake.signOut = async () => {};
+    await probe(w);
+    await userEvent.click(leaveNow());
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Sign out' }));
+    await waitFor(noDialog);
+  });
+
+  test('the question and a failure are the account\'s that pressed: another does not see them', async () => {
+    const w = world();
+    account = w.me;
+    keep(w.me);
+    const other = w.fake.seed.account('other');
+    await probe(w);
+    await userEvent.click(leaveNow());
+    await dialog();
+    await answer(() => w.fake.signInAs(other));
+    await waitFor(noDialog);
+    w.fake.signOut = () => Promise.reject(new Error('down'));
+    await userEvent.click(leaveNow());
+    expect(screen.getByText(FAILED)).toBeInTheDocument();
+    await answer(() => w.fake.signInAs(w.fake.seed.account('third')));
+    await waitFor(() => expect(screen.queryByText(FAILED)).toBeNull());
+  });
+
+  test('a new press takes the old failure down before it asks, and so does a new try from the question', async () => {
+    const w = world();
+    account = w.me;
+    const { answers } = deferSignOut(w);
+    await probe(w);
+    await userEvent.click(leaveNow());
+    await answer(answers[0]!.fail);
+    keep(w.me);
+    await userEvent.click(leaveNow());
+    const asked = await dialog();
+    expect(asked).not.toHaveTextContent(FAILED);
+    await userEvent.click(within(asked).getByRole('button', { name: 'Sign out' }));
+    await answer(answers[1]!.fail);
+    expect(asked).toHaveTextContent(FAILED);
+    await userEvent.click(within(asked).getByRole('button', { name: 'Sign out' }));
+    expect(asked).not.toHaveTextContent(FAILED);
+  });
+});
+
+describe('at Settings, moving between sections', () => {
+  test('leaving the Account section ends the question: coming back does not ask again unpressed', async () => {
+    const w = world();
+    account = w.me;
+    keep(w.me);
+    await press(w);
+    await dialog();
+    /* The page behind is inert to a pointer, so this is the move Back makes: the section changes under the open question. */
+    fireEvent.click(tab('Accessibility'));
+    await screen.findByRole('heading', { level: 2, name: 'Accessibility' });
+    await waitFor(noDialog);
+    await move('Account');
+    noDialog();
+  });
+
+  test('leaving it takes its failure down', async () => {
+    const w = world();
+    w.fake.signOut = () => Promise.reject(new Error('down'));
+    await press(w);
+    expect(screen.getByText(FAILED)).toBeInTheDocument();
+    await move('Accessibility');
+    expect(screen.queryByText(FAILED)).toBeNull();
+    await move('Account');
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  test('one still out keeps its guard, and a failure that comes while away is told on Account and nowhere else', async () => {
+    const w = world();
+    const { signOut, answers } = deferSignOut(w);
+    await press(w);
+    await move('Accessibility');
+    await answer(answers[0]!.fail);
+    expect(screen.queryByText(FAILED)).toBeNull();
+    await move('Account');
+    expect(screen.getByText(FAILED)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await move('Accessibility');
+    await move('Account');
+    const button = screen.getByRole('button', { name: 'Sign out' });
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(button);
+    expect(signOut).toHaveBeenCalledTimes(2);
+  });
+
+  test('a setting\'s refusal does not hide the sign-out\'s failure, and one that comes after it is told', async () => {
+    const w = world();
+    const refusals: (() => void)[] = [];
+    w.fake.setPreferences = () => new Promise((done) => { refusals.push(() => done({ ok: false, error: `Refused setting ${refusals.length}.` })); });
+    w.fake.signOut = () => Promise.reject(new Error('down'));
+    await open(w);
+    await move('Accessibility');
+    const choose = (group: string, name: string) => userEvent.click(within(screen.getByRole('radiogroup', { name: group })).getByRole('radio', { name }).closest('label')!);
+    await choose('Contrast', 'High');
+    await answer(refusals[0]!);
+    await move('Account');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(FAILED);
+    /* A save still out when the player moved on, answered after the sign-out failed: the newer words are the ones told. */
+    await move('Accessibility');
+    await choose('Contrast', 'High');
+    await move('Account');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await answer(refusals[1]!);
+    expect(screen.getByRole('alert')).toHaveTextContent('Refused setting');
   });
 });

@@ -1,5 +1,5 @@
 /** What a left form's draft is, as it is kept and read back, and which of its choices still fit (left-form.ts, issue #2584). */
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { landsOn, ok, refuse, type CardEffect, type CardRules, type CardTarget } from '../../rules/cards.ts';
 import { clearDrafts } from '../composer/draft.ts';
 import { testInstance } from '../test-world.tsx';
@@ -37,6 +37,11 @@ describe('whether an account keeps words from a card\'s form', () => {
     expect(hasLeft('a1')).toBe(false);
     writeLeft(KEY, { ...empty, message: 'a' });
     expect(hasLeft('a1')).toBe(true);
+  });
+
+  test('a device that cannot be read keeps none', () => {
+    vi.stubGlobal('localStorage', new Proxy({}, { ownKeys: () => { throw new Error('blocked'); } }));
+    try { expect(hasLeft('a1')).toBe(false); } finally { vi.unstubAllGlobals(); }
   });
 
   test('a list under the draft counts alone', () => {
