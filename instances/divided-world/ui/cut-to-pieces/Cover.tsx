@@ -141,9 +141,12 @@ function Puzzle({ play, cover, released, release, settling, forgets }: { readonl
   const gone = through || (had !== null && solved(had));
   const how = size && kept && !gone ? { wide: size.w, tall: size.h, cols: kept.cols, rows: kept.rows } : null;
   const dragging = useRef(false);
-  const picture = usePicture({ row, board, how, near, gen, busy: dragging });
+  /* Under another card's cover none is made; one already made is kept, so the pieces are not blank as that cover goes. */
+  const pictured = useRef(false);
+  const picture = usePicture({ row, board, how, near: near && (!covered || pictured.current), gen, busy: dragging });
+  pictured.current = picture.made || (pictured.current && near);
   const stage = useCut({
-    board, cuts, covered, ready: how !== null, made: picture.made || !near, /* scrolled far in the glimpse, it goes on without the copies */
+    board, cuts, covered, ready: how !== null && picture.made, made: picture.made || !near, /* scrolled far in the glimpse, it goes on without the copies */
     onStart: () => {
       const { kept: was, size: now } = live.current;
       if (was && now) {

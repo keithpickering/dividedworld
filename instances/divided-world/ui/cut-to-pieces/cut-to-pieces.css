@@ -13,6 +13,7 @@
   padding-bottom: var(--dw-cut-foot);
   overflow: clip;
 }
+[data-kb-post-row][data-dw-cut] [data-kb-content-area] { box-sizing: border-box; min-height: var(--dw-cut-area) !important; }
 
 .dw-cut {
   --dw-cut-table: color-mix(in srgb, var(--kb-fg) 38%, var(--kb-bg));
@@ -53,7 +54,9 @@
   transition: transform 0.2s;
 }
 .dw-cut-piece[data-in='true'] { z-index: 1 !important; }
-.dw-cut-piece[data-held] { z-index: 900 !important; scale: 1.06; transition: none; will-change: transform; }
+.dw-cut-piece[data-held] { z-index: 900 !important; transition: none; will-change: transform; }
+/* What is in it is scaled, not the piece: a `scale` beside its `transform` would scale the way there too. */
+.dw-cut-piece[data-held] > * { scale: 1.06; }
 .dw-cut-hole { position: absolute; inset: 0; overflow: hidden; contain: strict; }
 .dw-cut-hole > * { contain: layout paint style; }
 .dw-cut-shadow,
@@ -77,9 +80,9 @@
 /* The spot a piece carried by words is over: two colors, so it shows on a light picture and a dark one. */
 .dw-cut-spot { position: absolute; box-sizing: border-box; z-index: 950; border: 3px dashed var(--kb-fg); outline: 2px solid var(--kb-bg); pointer-events: none; }
 
-/* The cut: the post stands whole, a blade runs down each row of cuts, the pieces jump apart and fly into the heap. Until the blade, the live row shows through where a copy is not in yet. */
+/* The cut: the post stands whole, a blade runs down each row of cuts, the pieces jump apart and fly into the heap. Until the blade it is the live row that shows: copies side by side have a faint seam. */
 .dw-cut:is([data-phase='whole'], [data-phase='glimpse']) .dw-cut-board { background: none; box-shadow: none; }
-.dw-cut:is([data-phase='whole'], [data-phase='glimpse']) .dw-cut-edge,
+.dw-cut:is([data-phase='whole'], [data-phase='glimpse']) :is(.dw-cut-hole, .dw-cut-edge),
 .dw-cut[data-phase='slice'] .dw-cut-hi { opacity: 0; }
 .dw-cut[data-phase='slice'] .dw-cut-lo { stroke-dasharray: 100; animation: dw-cut-slice 0.3s calc(var(--cut) * 1ms) both linear; }
 .dw-cut[data-phase='slice'] .dw-cut-hi { animation: dw-cut-seen 0.01s calc(var(--cut) * 1ms + 0.3s) both; }
@@ -98,7 +101,7 @@
 
 /* The end: the seams fade, a shine crosses, and the row opens. */
 .dw-cut[data-phase='ending'] .dw-cut-board { background: none; box-shadow: none; }
-.dw-cut[data-phase='ending'] :is(.dw-cut-shadow, .dw-cut-edge) { opacity: 0; transition: opacity 0.7s; }
+.dw-cut[data-phase='ending'] :is(.dw-cut-hole, .dw-cut-shadow, .dw-cut-edge) { opacity: 0; transition: opacity 0.7s; }
 .dw-cut[data-phase='ending'] .dw-cut-board::before {
   content: '';
   position: absolute;

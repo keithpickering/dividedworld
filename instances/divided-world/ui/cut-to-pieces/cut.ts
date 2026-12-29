@@ -15,7 +15,7 @@ export interface Cut {
   /** False where there is no cut to play (progress kept, reduced motion, a browser that cannot say what shows): the heap is there. Read once. */
   readonly cuts: boolean;
   readonly covered: boolean;
-  /** The puzzle is dealt. */
+  /** The puzzle is dealt and the post's effects are in its first picture. */
   readonly ready: boolean;
   /** Every piece has its copy. */
   readonly made: boolean;

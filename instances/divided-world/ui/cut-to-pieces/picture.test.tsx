@@ -41,6 +41,18 @@ describe('the picture', () => {
     for (const p of m.pieces()) expect(p.querySelectorAll('[data-dw-still]')).toHaveLength(1);
   });
 
+  test('no work is done on it under another card\'s cover until that is gone, and one already made is not let go under it', () => {
+    const m = mount({ covered: true });
+    tick(3000);
+    expect(spy.still).not.toHaveBeenCalled();
+    m.rerenderWith({ covered: false });
+    tick(1000);
+    expect(copies(m)).toHaveLength(12);
+    m.rerenderWith({ covered: true });
+    tick(1000);
+    expect(copies(m)).toHaveLength(12);
+  });
+
   test('is made over several frames, about 8 ms in each, and the words in a frame of their own after', () => {
     spy.cost = 3;
     mount({ pieces: 48 });

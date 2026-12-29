@@ -67,6 +67,16 @@ describe('the cut', () => {
     expect(played()).toEqual([]);
   });
 
+  test('it waits until the post\'s effects have loaded and its picture is made, so the glimpse shows them', () => {
+    const view = watched();
+    const m = mount({ words: <p data-kb-content-area="" data-kb-loading="">The words of the post</p> });
+    view.seen(1);
+    expect(m.phase()).toBe('whole');
+    act(() => { m.row.querySelector('p')!.removeAttribute('data-kb-loading'); });
+    tick(300);
+    expect(m.phase()).toBe('glimpse');
+  });
+
   test('it waits while the page is hidden, and starts when it shows', () => {
     const view = watched();
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');

@@ -12,7 +12,7 @@ beforeEach(() => {
   localStorage.clear();
   reports.length = 0;
   vi.spyOn(document.documentElement, 'getClientRects').mockReturnValue([rectOf(0, 0, 800, 600)] as unknown as DOMRectList);
-  const of = (read: () => number) => function (this: HTMLElement) { return this.hasAttribute('data-kb-post-row') ? (this.hasAttribute('data-dw-cut') ? Number.NaN : read()) : 0; };
+  const of = (read: () => number) => function (this: HTMLElement) { return this.hasAttribute('data-kb-post-row') ? (this.hasAttribute('data-dw-cut') ? Number.NaN : read()) : this.hasAttribute('data-kb-content-area') ? (this.closest('[data-dw-cut]') ? Number.NaN : read() - 97) : 0; };
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-kb-post-row') ? page.w : 0; });
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(of(() => page.h));
   vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { reports.push(cb); } observe() {} disconnect() {} });
@@ -39,10 +39,14 @@ describe('the row\'s room', () => {
     Object.assign(page, { w: 900, h: 20_000 });
     const m = mount();
     expect(height(m)).toBe('560px');
+    expect(m.row.style.getPropertyValue('--dw-cut-area'), 'the content area keeps its own height, whatever the row is held to').toBe('19903px');
     page.h = 400;
     await act(async () => { m.row.querySelector('p')!.append('edited'); });
     tick(500);
     expect(height(m)).toBe('400px');
+    expect(m.row.style.getPropertyValue('--dw-cut-area')).toBe('303px');
+    m.unmount();
+    expect(m.row.getAttribute('style') ?? '').toBe('');
   });
 
   test('a new width keeps the grid and what is placed', () => {

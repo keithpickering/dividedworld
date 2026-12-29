@@ -65,9 +65,11 @@ export function watched() {
   const fire = (margin: boolean, entry: Record<string, unknown>) => {
     act(() => { for (const o of all) if (o.live && Boolean(o.margin) === margin) o.cb([entry as unknown as IntersectionObserverEntry], {} as IntersectionObserver); });
   };
+  const near = (is: boolean) => { fire(true, { isIntersecting: is, intersectionRatio: is ? 1 : 0 }); tick(); };
   return {
-    seen: (ratio: number, shows = ratio * 300, window = 800) => { fire(false, { isIntersecting: ratio > 0, intersectionRatio: ratio, intersectionRect: { height: shows }, rootBounds: { height: window } }); tick(); },
-    near: (is: boolean) => { fire(true, { isIntersecting: is, intersectionRatio: is ? 1 : 0 }); tick(); },
+    /* What shows is near too, and its picture has the time to be made. */
+    seen: (ratio: number, shows = ratio * 300, window = 800) => { if (ratio > 0) { near(true); tick(150); } fire(false, { isIntersecting: ratio > 0, intersectionRatio: ratio, intersectionRect: { height: shows }, rootBounds: { height: window } }); tick(); },
+    near,
   };
 }
 

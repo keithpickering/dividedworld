@@ -60,9 +60,9 @@ function worldOf({ pieces, long, over = [] }: Args) {
   const caster = fake.seed.character(fake.seed.account('caster'), 'Spritey', (second ?? first)!.key);
   const made = fake.seed.thread(instance.boards.find((b) => !b.system)!.slug, kooper, 'Ranking every Mario Kart', 'Ranking every Mario Kart, worst to best. Number one is Double Dash.');
   const post = fake.seed.post(made.thread, kooper, long ? LONG : SHORT);
-  if (over.includes('whoops')) fake.seed.card(caster, post, over, { layer: 1, live: true, config: { color: '#ff2bd6', seed: 20261228 }, message: 'Whoops' });
-  if (over.includes('feelin-fab')) fake.seed.card(caster, post, over, { layer: 1, live: true, config: {}, message: 'Fab' });
-  if (over.includes('glitter-bomb')) fake.seed.reach(caster, 'character', kooper, over, { post, ends: fake.clock.now() + 5 * 86_400_000, message: 'Sparkle.' });
+  if (over.includes('whoops')) fake.seed.card(caster, post, 'whoops', { layer: 1, live: true, config: { color: '#ff2bd6', seed: 20261228 }, message: 'Whoops' });
+  if (over.includes('feelin-fab')) fake.seed.card(caster, post, 'feelin-fab', { layer: 1, live: true, config: {}, message: 'Fab' });
+  if (over.includes('glitter-bomb')) fake.seed.reach(caster, 'character', kooper, 'glitter-bomb', { post, ends: fake.clock.now() + 5 * 86_400_000, message: 'Sparkle.' });
   fake.seed.card(caster, post, KEY, { layer: 1, live: true, config: { pieces }, message: 'Put it back together.' });
   fake.signInAs(player);
   return { api: onPageClock(fake), thread: made.thread };

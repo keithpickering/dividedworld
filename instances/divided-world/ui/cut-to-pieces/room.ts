@@ -1,9 +1,9 @@
 /**
  * The row's room for Cut to Pieces (docs/plans/2026-12-28-cut-to-pieces-plan.md, Task 4). The post's own height is read with the hold off, in one task, so nothing is painted without it and no hold feeds back into
- * what is read; then the row carries `data-dw-cut` and the stylesheet holds it to the picture's height and the foot's. It is read again on a new width, and when `gen` says the post changed.
+ * what is read; then the row carries `data-dw-cut` and the stylesheet holds it to the picture's height and the foot's, and the post's content area to the height it had, so that what is in it is drawn as before and is only clipped. It is read again on a new width, and when `gen` says the post changed.
  */
 import { useLayoutEffect, useState, type RefObject } from 'react';
-import { rowOf } from '../../../../engine/ui/cards/body.ts';
+import { areaOfRow, rowOf } from '../../../../engine/ui/cards/body.ts';
 import { pictureTall, type Count, type Size } from './puzzle.ts';
 
 /** A test's page lays nothing out, not even its own root (jsdom); a browser whose row is not shown still lays that out, and so waits for the row. */
@@ -25,6 +25,8 @@ export function useRoom(root: RefObject<HTMLElement | null>, foot: RefObject<HTM
       const [x, y] = [window.scrollX, window.scrollY];
       row.removeAttribute('data-dw-cut');
       const is = { w: row.offsetWidth, h: row.offsetHeight };
+      const area = areaOfRow(row)?.offsetHeight;
+      if (area) row.style.setProperty('--dw-cut-area', `${area}px`);
       if (held) row.setAttribute('data-dw-cut', '');
       /* A row that was taller held than not can have pulled the page up with it. */
       if (window.scrollY !== y) window.scrollTo(x, y);
@@ -70,6 +72,7 @@ export function useRoom(root: RefObject<HTMLElement | null>, foot: RefObject<HTM
       row?.removeAttribute('data-dw-cut');
       row?.style.removeProperty('--dw-cut-tall');
       row?.style.removeProperty('--dw-cut-foot');
+      row?.style.removeProperty('--dw-cut-area');
     };
   }, [root]);
 

@@ -1,0 +1,18 @@
+/** What the stylesheet must hold that no page in a test draws (cut-to-pieces.css). */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const css = readFileSync(new URL('./cut-to-pieces.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, on, does]) => ({ on: on!.split(/,(?![^(]*\))/).map((s) => s.trim()), does: does! }));
+
+test('a piece is placed by its `transform` alone: a `scale` of its own would scale the way there too, and a lifted piece would jump from under the pointer', () => {
+  const own = rules.filter(({ on }) => on.some((s) => /\.dw-cut-piece(\[[^\]]*\])*$/.test(s)));
+  assert.ok(own.length > 2);
+  for (const { on, does } of own) assert.doesNotMatch(does, /(^|[\s;])(scale|rotate|translate|transform)\s*:/, on.join());
+});
+
+test('until the cut the live row is what shows, with no seam of a copy over it, and at the end it shows through again', () => {
+  const hidden = (phase: string) => rules.some(({ on, does }) => on.some((s) => s.includes(`[data-phase='${phase}']`) && s.includes('.dw-cut-hole')) && /opacity:\s*0/.test(does));
+  assert.deepEqual(['whole', 'glimpse', 'slice', 'burst', 'heap', 'ending'].filter(hidden), ['whole', 'glimpse', 'ending']);
+});
