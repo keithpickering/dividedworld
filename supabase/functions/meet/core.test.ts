@@ -10,7 +10,7 @@ import { assertNeverAmplify, realStaff } from '../_shared/test-never-amplify.ts'
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
-import { AnswerRejected, LedgerWriteFailed, SchemaRefused } from '../_shared/models/index.ts';
+import { AnswerRejected, LedgerWriteFailed, models as modelLayer, SchemaRefused } from '../_shared/models/index.ts';
 import { TransportFailure } from '../_shared/models/transport.ts';
 import { DIGEST_PARTS } from '../../../engine/system/digest.ts';
 import { partOf as fakePartOf } from '../../tests/e2e/meeting-fake.ts';
@@ -1360,7 +1360,7 @@ test('a meeting is four chat calls in order, each with its part\'s schema, rule 
   const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
   assert.equal(out.status, 'ok', JSON.stringify(out));
   assert.deepEqual(m.chats.map(partOf), ['moves', 'bundle', 'staff', 'self']);
-  assert.deepEqual(m.chats.map((c) => c.maxTokens), [6000, 4000, 3000, 4800]);
+  assert.deepEqual(m.chats.map((c) => c.maxTokens), [6000, 4000, 6000, 4800]);
   assert.deepEqual(m.chats.map((c) => 'cachePrefix' in c), [false, false, false, false]);
   m.chats.forEach((c, i) => {
     const k = MEETING_PARTS[i]!.key;
@@ -1408,6 +1408,31 @@ test('a moves part that is rejected leaves no moves, and the staff and self part
   assert.deepEqual(payload.record.parts.map((p: any) => [p.part, p.outcome]), [['moves', 'rejected'], ['bundle', 'ok'], ['staff', 'ok'], ['self', 'ok']]);
   assert.match(payload.record.parts[0].error, /required at moves/);
 });
+
+// The staff meeting trial's longest staff answer (six requests waiting), and what its numbers come to for the ten a meeting is shown at most (#2828).
+for (const tokens of [3_417, 4_900]) {
+  test(`a staff answer of ${tokens} tokens, its thinking among them, is not cut off by its cap: the orders are kept`, async () => {
+    const d = fakeDb(modWorld());
+    const whole = answer([rename(0)], { orders: [orderFor(MOD_A, [BOARD], 1)] });
+    // The provider as it bills: an answer that needs more than the call's max_tokens stops there, its JSON unfinished.
+    const provider = (async (_url: unknown, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      const fields = Object.keys(body.output_config.format.schema.properties);
+      const text = JSON.stringify(Object.fromEntries(Object.entries(whole).filter(([f]) => fields.includes(f))));
+      const needs = fields.includes('orders') ? tokens : 400;
+      const cut = needs > body.max_tokens;
+      return new Response(JSON.stringify({
+        model: body.model, stop_reason: cut ? 'max_tokens' : 'end_turn', content: [{ type: 'text', text: cut ? text.slice(0, -5) : text }],
+        usage: { input_tokens: 100, output_tokens: Math.min(needs, body.max_tokens), service_tier: 'standard' },
+      }));
+    }) as typeof fetch;
+    const layer = modelLayer(() => 'a key', async () => {}, { tiers: quiet.settings.modelTiers, oldVoice: { window: 1, count: () => 0 }, fetch: provider });
+    assert.equal((await run(d.db, layer, quiet, SLOT, clock, noFeeds)).status, 'ok');
+    const payload = d.state.applied[0]!.payload;
+    assert.deepEqual(payload.record.parts, ['moves', 'bundle', 'staff', 'self'].map((part) => ({ part, outcome: 'ok' })));
+    assert.equal(payload.orders.length, 1);
+  });
+}
 
 test('a refused schema is a failed part, not a rejected one, as the ledger writes it', async () => {
   const d = fakeDb();
