@@ -371,6 +371,15 @@ one plan, or one PR of it, reviews it and owns its PR. The owner merges, except 
   answered, or as a duplicate of an open issue of the same kind.
 - **Build sessions, and every subagent**, touch no deployed database, bucket or connector, and test against Postgres
   on localhost.
+- **Preparing a new project.** When the owner asks for it in that session, a session may build a new Supabase project for
+  an instance, following the README's steps, up to the seed: create the project (the owner agrees to any cost first) and
+  its keys, set Auth, email, the CAPTCHA and the rate limits, set the functions' secrets, deploy the functions, add the
+  two Vault entries, and read the project back to check all of it. It may also set the sending domain in Resend and the
+  site's variables in Netlify where the README says to. This covers only a project that has never been seeded and that the
+  `production` environment does not name. The schema push, the seed, the Release and its GitHub secrets, opening
+  registration, making an admin, and the export or pause of the old project stay the owner's. Keys the session needs are
+  saved by the owner as network secrets, and a value it must carry from one place to another is piped, never shown. A
+  build session or a subagent does none of this.
 - **Secrets** are never printed, pasted or asked for.
 - **Tidying.** A change may tidy what it passes through, and leaves it cleaner than it found it.
 - **Merging.** While no instance has players (a test instance the owner runs does not count), a session that dispatches
