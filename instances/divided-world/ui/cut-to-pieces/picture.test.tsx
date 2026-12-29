@@ -126,6 +126,40 @@ describe('the picture', () => {
     m.unmount();
   });
 
+  test('the board says it is loading from the first copy to the last, and never once it is taken away, let go or cannot be made', () => {
+    const view = watched();
+    const marked = (m: ReturnType<typeof mount>) => m.host.querySelectorAll('[data-kb-loading]').length;
+    spy.cost = 8;
+    const m = mount({ pieces: 48, moment: true });
+    expect(marked(m), 'far from the window nothing is being made').toBe(0);
+    view.near(true);
+    expect(copies(m).length).toBeLessThan(48);
+    expect(marked(m)).toBe(1);
+    view.near(false);
+    expect(marked(m)).toBe(0);
+    view.near(true);
+    expect(marked(m)).toBe(1);
+    tick(3000);
+    expect(copies(m)).toHaveLength(48);
+    expect(marked(m)).toBe(0);
+    m.unmount();
+
+    spy.broken = true;
+    const other = mount({ moment: true });
+    view.near(true);
+    tick(1000);
+    expect(marked(other)).toBe(0);
+  });
+
+  test('its own mark is not one it waits for: a change while the copies go in starts the next picture at once', async () => {
+    spy.cost = 8;
+    const m = mount({ pieces: 48 });
+    expect(m.host.querySelector('[data-kb-loading]')).not.toBeNull();
+    await act(async () => { m.row.querySelector('p')!.append('a'); });
+    tick(300);
+    expect(spy.still).toHaveBeenCalledTimes(2);
+  });
+
   test('made again when the post\'s words change, at most once in two seconds, with the placed pieces where they were', async () => {
     const m = mount();
     tick(5000);

@@ -7,6 +7,9 @@
  * - `Ink`, `Foil`, `Glitter`: 48 pieces over a post under Whoops!'s ink, Feelin' Fab's foil and a Glitter Bomb, and `Three` under all of them.
  * - `Phone`: at 390 by 844. `Dark`: on the dark board. `Reduced`: motion reduced (`data-kb-motion="reduce"`): no glimpse and no cut.
  *
+ * A document that cannot animate (the sweep's jsdom, web/a11y-stories.tsx) is given 12 pieces at most: each holds a copy of the whole row, inert and hidden from a screen reader, and axe walking 48 of them there
+ * takes half a minute to find nothing more. The sweep in a browser (e2e/a11y.spec.ts) reads every story with all of its pieces.
+ *
  * What a reader has solved is kept in the browser by play, and each load makes a new play, so a reload starts over.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -63,7 +66,8 @@ function worldOf({ pieces, long, over = [] }: Args) {
   if (over.includes('whoops')) fake.seed.card(caster, post, 'whoops', { layer: 1, live: true, config: { color: '#ff2bd6', seed: 20261228 }, message: 'Whoops' });
   if (over.includes('feelin-fab')) fake.seed.card(caster, post, 'feelin-fab', { layer: 1, live: true, config: {}, message: 'Fab' });
   if (over.includes('glitter-bomb')) fake.seed.reach(caster, 'character', kooper, 'glitter-bomb', { post, ends: fake.clock.now() + 5 * 86_400_000, message: 'Sparkle.' });
-  fake.seed.card(caster, post, KEY, { layer: 1, live: true, config: { pieces }, message: 'Put it back together.' });
+  const drawn = typeof Element.prototype.animate === 'function' ? pieces : 12;
+  fake.seed.card(caster, post, KEY, { layer: 1, live: true, config: { pieces: drawn }, message: 'Put it back together.' });
   fake.signInAs(player);
   return { api: onPageClock(fake), thread: made.thread };
 }

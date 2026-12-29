@@ -5,6 +5,7 @@
  * least, each contained (cut-to-pieces.css) so that one going in does not lay the others out, and the words are read off the row in a frame of their own after.
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { LOADING_MARK } from '../../../../engine/ui/cards/settling.ts';
 import { OVER_THE_SET } from '../row-copy.ts';
 import { facesOf } from './faces.ts';
 import { flatten } from './flat.ts';
@@ -65,12 +66,16 @@ export function usePicture({ row, board, how, near, gen, busy }: { readonly row:
     let off = () => {};
     let waited = 0;
     const later = (run: () => void) => { off = soon(run); };
+    /* On the board while the copies go in, so that whatever waits for a page to load (the a11y sweep, the e2e flows) waits for the last of them. `loaded` looks for the same mark in the row, so it is gone before that looks. */
+    const mark = (on: boolean) => { board.current?.toggleAttribute(LOADING_MARK, on); };
     const done = () => {
+      mark(false);
       setMade(key);
       later(() => { faces(); });
     };
     const make = () => {
       if (busy.current) return later(make);
+      mark(true);
       let still: Still;
       try {
         still = stillOf(el, { ...h, pad: padOf({ w: h.wide / h.cols, h: h.tall / h.rows }) });
@@ -102,7 +107,7 @@ export function usePicture({ row, board, how, near, gen, busy }: { readonly row:
       off = () => clearTimeout(t);
     };
     loaded();
-    return () => off();
+    return () => { off(); mark(false); };
   }, [key]);
 
   /* Far from the window, the copies are let go; the outlines stand. */
