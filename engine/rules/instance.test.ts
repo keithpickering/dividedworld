@@ -354,6 +354,14 @@ test('two classes with one key are a problem', () => {
   assert.match(instanceProblems(bad).join('\n'), /class key "a" is used twice/);
 });
 
+test('a class name the postbit\'s bar cannot hold is a problem: too wide for either bar, or a character the face lacks', () => {
+  const named = (name: string) => instanceProblems({ ...good, classes: [{ key: 'a', name, earn: () => [] }] }).join('\n');
+  assert.doesNotMatch(named('Technician'), /class "a"/);
+  assert.match(named('The Unreasonably Long One'), /class "a": its name is \d+ art pixels wide; the bar has room for/);
+  assert.match(named('OOOOOOOOOOOOOOO'), /class "a": its name is \d+ pixels wide on the gel and flat bars/);
+  assert.match(named('Café'), /class "a": its name uses "é"/);
+});
+
 test('an instance with no class or no board is a problem', () => {
   assert.match(instanceProblems({ ...good, classes: [] }).join('\n'), /no class/);
   assert.match(instanceProblems({ ...good, boards: [] }).join('\n'), /no board/);

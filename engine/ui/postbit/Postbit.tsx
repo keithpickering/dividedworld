@@ -1,6 +1,6 @@
 /**
  * What a post shows about the character who wrote it: its avatar, name, title, a 2003 member rank
- * with a row of pips, its group's bar under the name (a staff character's with its office title beside it), its posts, the month it joined, and the class its player made public, if any.
+ * with a row of pips, its group's bar under the name (with a second bar under it: a staff character's office title, or the class its player made public), its posts, and the month it joined.
  *
  * Everything here is public. The rank comes from the season standing (the exact number is on the
  * profile) and the instance's ranks; the pips from the character's pip style. "Joined" is the month
@@ -23,7 +23,7 @@ import { monthYear, shortDate } from './dates.ts';
 import { Link } from '../router.tsx';
 import type { Statement } from './reveals.ts';
 import { Outfit, slotShape } from '../gear/Outfit.tsx';
-import { GroupBar } from './GroupBar.tsx';
+import { ClassBar, GroupBar } from './GroupBar.tsx';
 import { StaffBadge, showsStaffBadge } from './StaffBadge.tsx';
 import { WarnMeter } from './WarnMeter.tsx';
 import { TrophyBadge, heldBelts, postbitTrophies } from './Trophy.tsx';
@@ -126,7 +126,8 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
   const counts = layout === 'side' && !narrow;
   const index = rankIndex(instance.ranks, person.standing);
   const rank = instance.ranks[index]?.name ?? '';
-  const className = (key: string | undefined) => (key === undefined ? undefined : instance.classes.find((k) => k.key === key)?.name ?? key);
+  /* The class its player made public. Only a scored character has one, and only a staff character has an office's bar, so a postbit holds two bars at most. */
+  const shown = scored ? person.revealed?.class : undefined;
   const joined = monthYear(c.joined);
   /* A ban holds while its time is in the future (characters_public.banned_until): the page read it, and the title line says so for as long as the page is open. */
   const banned = c.bannedUntil !== undefined && Date.parse(c.bannedUntil) > api.now();
@@ -143,8 +144,8 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
       <Avatar character={c} layout={shape} />
       <div className="kb-postbit-text">
         <span className="kb-postbit-name">{link ? <Link to={`/c/${encodeURIComponent(c.id)}`}>{c.name}</Link> : c.name}{belts.length > 0 && <span className="kb-postbit-belts">{belts.map((t) => <TrophyBadge key={t.award} trophy={t} />)}</span>}</span>
-        {/* The group's bar under the name; a staff character's has its office bar under it. */}
-        {!standIn && (group || showsStaffBadge(c)) && <span className="kb-postbit-group">{group && <GroupBar look={group} art={ui.bars?.art?.[group.key]} smooth={ui.bars?.smooth?.[group.key]} />}<StaffBadge character={c} /></span>}
+        {/* The group's bar under the name, and under it a staff character's office bar or the class its player made public. */}
+        {!standIn && (group || showsStaffBadge(c) || shown !== undefined) && <span className="kb-postbit-group">{group && <GroupBar look={group} art={ui.bars?.art?.[group.key]} smooth={ui.bars?.smooth?.[group.key]} />}<StaffBadge character={c} />{shown !== undefined && <ClassBar cls={shown} name={instance.classes.find((k) => k.key === shown)?.name ?? shown} color={ui.glass.classes[shown]?.fill} />}</span>}
         {marks && <span className="kb-postbit-marks">{marks}</span>}
         {(c.title || banned || locked) && (
           <span className="kb-postbit-title kb-small kb-muted">
@@ -166,11 +167,6 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
           <span className="kb-postbit-counts kb-small kb-muted">
             <span>Posts: {person.posts}</span>
             {joined && <span>Joined {joined}</span>}
-          </span>
-        )}
-        {scored && person.revealed && (
-          <span className="kb-postbit-class kb-small">
-            <span>Revealed: {className(person.revealed.class)} ({shortDate(person.revealed.at)})</span>
           </span>
         )}
       </div>

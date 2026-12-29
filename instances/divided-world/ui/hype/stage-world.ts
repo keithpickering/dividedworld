@@ -36,7 +36,7 @@ import { installForecast } from './forecast.ts';
 
 const HOUR = 3_600_000;
 
-/** When the film's cast revealed their classes: a fixed day, so the postbit's dated line reads the same for every visitor. */
+/** When the film's cast revealed their classes: a fixed day. The postbit shows the class and not the day. */
 const REVEALED_AT = '2026-10-03T12:00:00Z';
 
 /** The film's cast: the five made-up characters the thread is written by, each with its name, rank, post count, revealed class and avatars. Human Josh has none, so he is drawn as his initial
