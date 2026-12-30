@@ -228,8 +228,9 @@ function WhilePresent({ children }: { readonly children: ReactNode }) {
  */
 function Shell({ routes }: { readonly routes: readonly Route[] }) {
   const { path } = useLocation();
-  const { session, sessionKnown } = usePlayer();
-  const surface = isGlass(path) ? GLASS[path] : undefined;
+  const { session, sessionKnown, barred } = usePlayer();
+  /* The locked screen, which takes every page's place (AccountGate), is lettered for the glass: at a board's address too it stands on the glass, as at /sign-in, since its words cannot be read on a light board. */
+  const surface = isGlass(path) ? GLASS[path] : barred ? GLASS['/sign-in'] : undefined;
   /*
    * The routed screen is the signed-in account's: when the session changes under it (another tab
    * signed someone else in, on a device two players share), it starts afresh in the same render, so

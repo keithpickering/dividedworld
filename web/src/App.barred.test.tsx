@@ -53,6 +53,15 @@ describe('the first load of a barred account', () => {
     expect((await fake.session()).signedIn).toBe(false);
   });
 
+  test.each(['/', '/settings'])('at %s it stands on the glass its lettering is made for, never on the board\'s page', async (path) => {
+    const { fake, me } = world();
+    fake.seed.bar(me, UNTIL);
+    open(fake, path);
+    const heading = await locked();
+    expect(heading.closest('[data-kb-world]')).toHaveAttribute('data-kb-world', 'glass');
+    expect(document.querySelector('[data-kb-world="board"]')).toBeNull();
+  });
+
   test('a ban says so with no date', async () => {
     const { fake, me } = world();
     fake.seed.bar(me, null);

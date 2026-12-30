@@ -540,14 +540,15 @@ export function PlayerProvider({ api, initial, arrive, children }: { readonly ap
 /**
  * For a tree that is leaving (an exit animation, beside RouterHold): while `held`, a tree that was signed out, or was this same account
  * before it got the board (agreeing to the code), keeps drawing the player it had, so the arriving account does not redraw it as the page
- * that replaced it. Any other tree reads the live player, so no account's rows are kept past its session.
+ * that replaced it; and so does a board left because a bar landed on its account, so the locked screen is drawn once, on the glass. Any
+ * other tree reads the live player, so no account's rows are kept past its session.
  */
 export function PlayerHold({ held, children }: { readonly held: boolean; readonly children: ReactNode }) {
   const live = useContext(PlayerContext);
   const kept = useRef(live);
   if (!held) kept.current = live;
   const was = kept.current;
-  const keep = held && was !== null && live !== null && (was.session.account === null || (was.session.account === live.session.account && !was.plays));
+  const keep = held && was !== null && live !== null && (was.session.account === null || (was.session.account === live.session.account && (!was.plays || live.barred)));
   return <PlayerContext.Provider value={keep ? was : live}>{children}</PlayerContext.Provider>;
 }
 
