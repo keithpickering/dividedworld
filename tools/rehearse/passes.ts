@@ -5,8 +5,8 @@
 // rehearsals/passes/<run>/cassette/<n>, so three identical requests are three calls, and a run started again replays what it paid for. No database is touched.
 //
 // The cap is $1 over every run there ever is here: what each call cost is appended to rehearsals/passes/spend.jsonl, and no call is made unless that total and
-// the most this one could cost fit under it. A call in flight is written to `in-flight` first, so one a killed process left counts at its most.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+// the most that this one and every call in flight could cost fit under it. Calls in flight are written to `in-flight` first, so those a killed process left count at their most.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHATTER_PASS_RULE, CHATTER_TOKENS, chatterPrompt, chatterSchema, repairChatter, type ChatterRequest } from '../../engine/system/chatter.ts';
@@ -31,6 +31,7 @@ export const USAGE = `Usage: npm run passes -- [--offline] [--only <persona or c
 
 export const CAP_DOLLARS = 1;
 export const ASKS = 3;
+export const AT_ONCE = 8;
 const ROOT = join('rehearsals', 'passes');
 const LEDGER = 'spend.jsonl';
 const IN_FLIGHT = 'in-flight';
@@ -148,7 +149,7 @@ export interface RunInput {
   readonly capDollars?: number;
 }
 
-/** Asks every case `ASKS` times, one call after another. Once a call is refused by the cap none follows. */
+/** Asks every case `ASKS` times, `AT_ONCE` calls at a time. Once a call is refused by the cap none follows. */
 export async function runPasses(o: RunInput): Promise<{ readonly items: Item[]; readonly notAsked: string[] }> {
   const { instance, root } = o;
   const cap = Math.min(o.capDollars ?? CAP_DOLLARS, CAP_DOLLARS) * 1e6;
@@ -156,7 +157,7 @@ export async function runPasses(o: RunInput): Promise<{ readonly items: Item[]; 
   const ledger = join(root, LEDGER);
   const inFlight = join(root, IN_FLIGHT);
   const lock = join(root, 'lock');
-  // Two runs at once would each hold only its own call under the cap.
+  // Two runs at once would each hold only its own calls under the cap.
   try { writeFileSync(lock, `${process.pid}\n`, { flag: 'wx' }); } catch {
     throw new Error(`another run holds ${lock}; if none is going, delete it`);
   }
@@ -166,6 +167,15 @@ export async function runPasses(o: RunInput): Promise<{ readonly items: Item[]; 
       rmSync(inFlight);
     }
     let capped = false;
+    /** The reservations of the calls in flight, in all and as the marker on disk says; those waiting for room are woken as one ends. */
+    let held = 0;
+    let waiting: (() => void)[] = [];
+    const mark = (sum: number): void => {
+      if (sum === 0) return rmSync(inFlight, { force: true });
+      // Written aside and moved into place: a half-written marker would count for nothing.
+      writeFileSync(`${inFlight}.tmp`, String(sum));
+      renameSync(`${inFlight}.tmp`, inFlight);
+    };
     const ask = async (c: PassCase, n: number): Promise<Ask> => {
       if (capped) return none(NOT_ASKED);
       const request = passAsk(c);
@@ -175,29 +185,42 @@ export async function runPasses(o: RunInput): Promise<{ readonly items: Item[]; 
         unpriced: { microdollars: reserved, seen: () => {} },
         ...(o.transport ? { transport: o.transport } : {}),
         admit: () => {
-          if (spentMicrodollars(root) + reserved > cap) {
+          if (spentMicrodollars(root) + held + reserved > cap) {
             capped = true;
             throw new Error(NOT_ASKED);
           }
-          writeFileSync(inFlight, String(reserved));
-          return () => rmSync(inFlight, { force: true });
+          mark(held + reserved);
+          held += reserved;
+          // Run once the call's price is in the ledger.
+          return () => {
+            held -= reserved;
+            // A marker left too high only counts too much.
+            try { mark(held); } finally { for (const wake of waiting.splice(0)) wake(); }
+          };
         },
       });
       const models = factory((name) => (name === 'ANTHROPIC_API_KEY' ? o.apiKey : undefined), async () => {}, {
         tiers: instance.settings.modelTiers, oldVoice: { window: instance.settings.oldVoiceWindow, count: tokenCounter(instance.settings.oldVoiceTokenizer) },
       });
       try {
+        // Where only the calls in flight stand in the way, wait: they cost less than was held for them. Nothing is awaited between here and `admit`.
+        while (!capped && held > 0 && spentMicrodollars(root) + held + reserved > cap) await new Promise<void>((wake) => waiting.push(wake));
+        if (capped) return none(NOT_ASKED);
         return made(c, (await models.chat(request)).value, instance);
       } catch (e) {
         return none(said(e));
       }
     };
-    const items: Item[] = [];
-    for (const c of o.cases) {
-      const asks: Ask[] = [];
-      for (let n = 1; n <= ASKS; n++) asks.push(await ask(c, n));
-      items.push({ key: c.key, staff: c.staff, persona: c.persona, label: c.label, request: c.request, why: c.why, title: c.title, posts: c.posts, asks });
-    }
+    const queue = o.cases.flatMap((c) => Array.from({ length: ASKS }, (_, i) => ({ c, n: i + 1 })));
+    const answers: Ask[] = [];
+    let next = 0;
+    await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+      while (next < queue.length) {
+        const at = next++;
+        answers[at] = await ask(queue[at]!.c, queue[at]!.n);
+      }
+    }));
+    const items: Item[] = o.cases.map((c, i) => ({ key: c.key, staff: c.staff, persona: c.persona, label: c.label, request: c.request, why: c.why, title: c.title, posts: c.posts, asks: answers.slice(i * ASKS, (i + 1) * ASKS) }));
     return { items, notAsked: items.filter((i) => i.asks.some((a) => a.error === NOT_ASKED)).map((i) => i.key) };
   } finally {
     rmSync(lock, { force: true });

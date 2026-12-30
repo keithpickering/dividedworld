@@ -142,3 +142,74 @@ test('the record counts by persona and label, keeps requests on their own row, a
   assert.match(text, /> hi @QC-1000/);
   assert.ok(!text.includes(String.fromCodePoint(0x2014)));
 });
+
+/** A provider that holds every call until it is let go. */
+function held() {
+  const inner = fake();
+  const waiting: (() => void)[] = [];
+  let started = 0;
+  const transport = (async (url: string, init: RequestInit) => {
+    started++;
+    await new Promise<void>((go) => waiting.push(go));
+    return inner.transport(url, init);
+  }) as typeof fetch;
+  return { transport, started: () => started, open: () => waiting.length, letGo: (n = 1) => { for (const go of waiting.splice(0, n)) go(); } };
+}
+const settle = () => new Promise<void>((r) => setTimeout(r, 30));
+/** Lets every call go, as they come, until the run ends. */
+async function drain<T>(h: ReturnType<typeof held>, running: Promise<T>): Promise<T> {
+  let done = false;
+  void running.finally(() => { done = true; });
+  while (!done) { h.letGo(100); await settle(); }
+  return running;
+}
+const most = (cs: typeof cases) => Math.max(...cs.map((c) => reservedMicrodollars(passAsk(c), instance)));
+const least = (cs: typeof cases) => Math.min(...cs.map((c) => reservedMicrodollars(passAsk(c), instance)));
+
+test('eight calls are out at once and no more, and the results stay in the order of the cases', async () => {
+  const h = held();
+  const c = few(5);
+  const running = run({ dir: root(), transport: h.transport, cases: c });
+  await settle();
+  assert.equal(h.open(), 8);
+  h.letGo(1);
+  await settle();
+  assert.deepEqual([h.started(), h.open()], [9, 8]);
+  const { items } = await drain(h, running);
+  assert.equal(h.started(), 15);
+  assert.deepEqual(items.map((i) => [i.key, i.asks.length]), c.map((x) => [x.key, 3]));
+});
+
+test('a call waits while those in flight could take the cap, and none starts that could pass it', async () => {
+  const h = held();
+  const c = few(3);
+  // Room for three reservations, never four.
+  const cap = 3 * most(c) + 10;
+  assert.ok(4 * least(c) > cap);
+  const dir = root();
+  const running = run({ dir, transport: h.transport, cases: c, capDollars: cap / 1e6 });
+  await settle();
+  assert.equal(h.open(), 3);
+  assert.equal(Number(readFileSync(join(dir, 'in-flight'), 'utf8')) > 2 * least(c), true);
+  const { notAsked } = await drain(h, running);
+  // What the calls really cost is far under what was held for them, so all are asked in the end.
+  assert.deepEqual([h.started(), notAsked], [9, []]);
+  assert.ok(!existsSync(join(dir, 'in-flight')));
+});
+
+test('a killed run with several calls in flight has all of them counted at the next start', async () => {
+  const h = held();
+  const c = few(3);
+  const dir = root();
+  const running = run({ dir, transport: h.transport, cases: c });
+  await settle();
+  assert.equal(h.open(), 8);
+  const left = readFileSync(join(dir, 'in-flight'), 'utf8');
+  assert.equal(Number(left), c.reduce((sum, x, i) => sum + (i < 2 ? 3 : 2) * reservedMicrodollars(passAsk(x), instance), 0));
+  // What a killed process leaves: its ledger and marker, with the lock deleted by hand.
+  const next = root();
+  writeFileSync(join(next, 'in-flight'), left);
+  await run({ dir: next, transport: fake().transport, cases: few(1), name: 'two' });
+  assert.equal(spentMicrodollars(next), Number(left) + 3 * 150);
+  await drain(h, running);
+});
