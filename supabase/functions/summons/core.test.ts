@@ -547,8 +547,22 @@ test('a ruling the repair cannot keep passes up as a confer and names every trim
   assert.ok(trims.some((t) => t.predicate === 'fulfillToConfer') && trims.some((t) => t.predicate === 'allowance'), JSON.stringify(trims));
 });
 
+test('a ruling names its post and its character as the prompt shows them, and the ids are what is written', async () => {
+  const replies = [{ ...reply(R1), author: R4 }, reply(R2, '16:30')];
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies }], standing: { allowance: 2, beat: BEAT }, conferred: [{ key: 'trial', name: 'On Trial', tone: 'punishment' }] });
+  const m = fakeModels(({ system, messages: [{ content }] }: any) => {
+    const [, name, number] = /^(Player [0-9a-f-]+)[^\n]* \[post #(\d+)\][^\n]*\(answering\)/m.exec(content)!;
+    const [, board] = /general \(([0-9a-f-]{36})\)/.exec(system)!;
+    return { words: 'Decided.', request: { reply: `#${number}`, ruling: 'fulfill', move: { kind: 'conferGroup', params: { character: name, group: 'trial', board }, expires_in_hours: 48, why: 'Needs a cooling off.' } } };
+  });
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  const asked = d.of('write_staff_turn')[0]!.in_ruling;
+  assert.deepEqual([asked?.reply, asked?.ruling, (asked?.move as any)?.params], [R1, 'fulfill', { character: R4, group: 'trial', board: GENERAL }], JSON.stringify(out.turns[0]!.trims));
+});
+
 test('a ruling on a reply the turn did not answer is dropped, writes no request and the record says so', async () => {
-  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }] });
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1), reply(R2, '16:30')] }] });
   const out = await run(d, ruling({ reply: R4, ruling: 'reject' }));
   assert.ok(out.status === 'ok');
   assert.equal(d.of('write_staff_turn')[0]!.in_ruling, undefined, 'a dropped ruling travels with nothing');
