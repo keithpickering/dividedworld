@@ -125,6 +125,23 @@ describe('the contents and the sections', () => {
     expect(scroll.mock.contexts.at(-1)).toBe(sectionOf('Classes'));
   });
 
+  test('reached by Back at a fragment, the page leaves the scroll to the router; Back to an entry whose scroll was not kept opens at the section', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    vi.stubGlobal('scrollTo', vi.fn());
+    page('## One\n\nA.\n\n## Classes\n\nB.', { path: '/guide#classes' });
+    const link = within(contents()).getByRole('link', { name: 'One' });
+    await userEvent.click(link);
+    expect(scroll.mock.contexts.at(-1)).toBe(sectionOf('One'));
+    scroll.mockClear();
+    act(() => window.history.back());
+    await waitFor(() => expect(window.location.hash).toBe('#classes'));
+    await act(async () => { await Promise.resolve(); });
+    expect(scroll).not.toHaveBeenCalled();
+    act(() => { window.history.pushState(null, '', '/guide#one'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(scroll.mock.contexts.at(-1)).toBe(sectionOf('One'));
+  });
+
   test('the contents mark the section on screen, and move the mark as another comes into view', () => {
     const observer = stubObserver();
     page('## One\n\nA.\n\n## Two\n\nB.\n\n## Three\n\nC.');

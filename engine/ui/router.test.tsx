@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode, useEffect, useLayoutEffect, useState } from 'react';
+import { StrictMode, useEffect, useLayoutEffect, useState, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from './context.tsx';
 import { addressOf, Link, OWN_POP_MS, RouterProvider, searchOf, useBoardMoves, useLocation, useMoveStart, useNavigate, useNavigation, usePendingFrom, usePrefetch, useNavigationGuard, useRouterAccount, useRouterInternals, useStop, useArrivalRouter, type Prepared, type Location, type MoveStart, type NavigationGuard, type RouteLike } from './router.tsx';
@@ -322,7 +322,7 @@ function Probe() {
 }
 function Index() { log.push(`index@${useLocation().path}`); return <p>index screen</p>; }
 
-function mount(load: Route['load'], { account = null as string | null, path = '/', known = true } = {}) {
+function mount(load: Route['load'], { account = null as string | null, path = '/', known = true, extra = null as ReactElement | null } = {}) {
   const routes: Route[] = [
     { path: '/', render: () => <Index /> },
     { path: '/t/:id', load, key: (p) => p.id!, render: (p, doc) => <p>thread {p.id}: {String(doc)}</p> },
@@ -334,7 +334,7 @@ function mount(load: Route['load'], { account = null as string | null, path = '/
   function Shell() {
     const [id, set] = useState(account);
     setAccount = set;
-    return <><Account id={id} /><Probe /><Link to="/t/a">to a</Link><Routes routes={routes} /></>;
+    return <><Account id={id} /><Probe /><Link to="/t/a">to a</Link>{extra}<Routes routes={routes} /></>;
   }
   const view = render(<KayfaProvider value={kayfa}><RouterProvider><Shell /></RouterProvider></KayfaProvider>);
   return { ...view, setAccount: (id: string | null) => act(() => setAccount(id)) };
@@ -708,6 +708,32 @@ describe('the router loads before it moves', () => {
     act(() => window.history.back());
     await waitFor(() => expect(screen.getByText('plain x')).toBeInTheDocument());
     expect(scrollTo).toHaveBeenCalledWith(0, 420);
+  });
+  test('says which scroll it is bringing back, so a page that opens at a place of its own does not: only on Back or Forward to an entry whose scroll it kept', async () => {
+    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+    let y = 0;
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y });
+    let at: Location | null = null;
+    function Seen() { at = useLocation(); return null; }
+    const { load, calls } = manualLoader();
+    mount(load, { extra: <Seen /> });
+    act(() => nav('/plain/x'));
+    expect(at!.restored).toBeUndefined();
+    y = 420;
+    act(() => nav('/t/a'));
+    await answer(calls[0], 'A1');
+    y = 90;
+    act(() => nav('/plain/y'));
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.getByText('thread a: A1')).toBeInTheDocument());
+    expect(at!.restored).toBe(90);
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.getByText('plain x')).toBeInTheDocument());
+    expect(at!.restored).toBe(420);
+    /* An entry this document never left (made before it, or let go of) has no scroll to bring back. */
+    act(() => { window.history.pushState(null, '', '/plain/z'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(at!.popped).toBe(true);
+    expect(at!.restored).toBeUndefined();
   });
   test('a change of account empties the caches: a prefetch is dropped, and Back loads again', async () => {
     const { load, calls } = manualLoader();

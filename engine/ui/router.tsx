@@ -44,6 +44,12 @@ export interface Location {
   /** Reached by the browser's back or forward, whose own scroll restoration is left to it. */
   readonly popped: boolean;
   /**
+   * The scroll the router brings back for a Back or Forward: where the entry was left. Absent on every other move, and on a Back to an entry whose
+   * scroll it did not keep (one from before this document, or one let go of). A page that opens at a place of its own (a fragment, a linked row)
+   * leaves the scroll alone while this is set, and the glass page holds it until the page is tall enough (engine/ui/glass/Page.tsx).
+   */
+  readonly restored?: number;
+  /**
    * What the navigation carried in history.state: a choice a page should open with that no address may
    * hold (a character of the player's own). It stays in this browser's history; no server log or Referer sees it.
    */
@@ -207,7 +213,7 @@ const unwrap = (raw: unknown): { readonly kb: string | null; readonly state: unk
 };
 const wrap = (entry: string | null, state: unknown): unknown => (entry ? ({ kb: entry, state: state ?? null } satisfies Wrapped) : state ?? null);
 
-const read = (w: Window, popped = false): Location => ({ path: w.location.pathname, query: new URLSearchParams(w.location.search), hash: w.location.hash.replace(/^#/, ''), popped, state: unwrap(w.history.state).state });
+const read = (w: Window, popped = false, restored?: number): Location => ({ path: w.location.pathname, query: new URLSearchParams(w.location.search), hash: w.location.hash.replace(/^#/, ''), popped, ...(restored !== undefined ? { restored } : {}), state: unwrap(w.history.state).state });
 
 /**
  * Told of every move, from the location shown to the one about to be: `from` is null for the
@@ -394,10 +400,10 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
   const land = useCallback((req: Request, found: { readonly route: RouteLike; readonly params: Params }, outcome: Outcome & { readonly kind: 'doc' | 'failure' }) => {
     const entry = enter(req);
     leave();
-    const location = read(w, req.popped);
-    const ok = outcome.kind === 'doc';
     /* An older entry that is loaded again still gets the scroll it was left at. */
     const before = req.popped ? cache.current.get(entry)?.scrollY : undefined;
+    const location = read(w, req.popped, before);
+    const ok = outcome.kind === 'doc';
     if (ok) remember(entry, outcome.doc);
     if (before !== undefined) restore.current = before;
     commit({ location, doc: ok ? outcome.doc : undefined, ready: true, failure: ok ? null : outcome.failure, route: found.route, key: ok ? keyOf(found.route, found.params, location.query, location.path) : null }, entry, !req.initial && !req.silent);
@@ -546,8 +552,9 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
       const same = !!found && sh.ready && !sh.failure && sameRoute(sh.route, found.route) && sh.key === key;
       if (!found?.route.load || same) {
         leave();
-        restore.current = kb ? cache.current.get(kb)?.scrollY ?? null : null;
-        commit({ location, doc: same ? sh.doc : undefined, ready: true, failure: null, route: found?.route ?? null, key }, kb);
+        const kept = kb ? cache.current.get(kb)?.scrollY : undefined;
+        restore.current = kept ?? null;
+        commit({ location: read(w, true, kept), doc: same ? sh.doc : undefined, ready: true, failure: null, route: found?.route ?? null, key }, kb);
         report('landed');
         if (refreshing && same) retryRef.current();
         return;
@@ -556,7 +563,7 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
       if (cached && Date.now() - cached.at < ENTRY_KEPT_MS) {
         leave();
         restore.current = cached.scrollY;
-        commit({ location, doc: cached.doc, ready: true, failure: null, route: found.route, key }, kb);
+        commit({ location: read(w, true, cached.scrollY), doc: cached.doc, ready: true, failure: null, route: found.route, key }, kb);
         report('landed');
         return;
       }

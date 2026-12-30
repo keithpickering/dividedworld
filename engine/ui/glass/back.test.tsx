@@ -256,8 +256,11 @@ describe('the address Back goes to', () => {
 
 describe('the scroll coming back on a page with no posts', () => {
   /** A window whose page grows as frames pass, and whose frames run when `frame()` is called. */
-  function fakeWindow({ grows = [2000], viewport = 800, path = '/b/general' } = {}) {
+  function fakeWindow({ grows = [2000], viewport = 800, path = '/b/general', main = '' } = {}) {
     const frames: FrameRequestCallback[] = [];
+    /* What is in the page's main, for the parts that say they are still loading or on their way out. */
+    const body = document.createElement('body');
+    body.innerHTML = `<main>${main}</main>`;
     const listeners = new Map<string, EventListener>();
     let height = grows[0]!;
     let drawn = 0;
@@ -265,7 +268,7 @@ describe('the scroll coming back on a page with no posts', () => {
       scrollY: 0,
       innerHeight: viewport,
       location: { pathname: path },
-      document: { documentElement: { get scrollHeight() { return height; } } },
+      document: { documentElement: { get scrollHeight() { return height; } }, querySelector: (css: string) => body.querySelector(css) },
       scrollTo: vi.fn((_x: number, y: number) => { win.scrollY = Math.max(0, Math.min(y, height - viewport)); }),
       requestAnimationFrame: (cb: FrameRequestCallback) => { frames.push(cb); return frames.length; },
       cancelAnimationFrame: () => { frames.length = 0; },
@@ -276,11 +279,14 @@ describe('the scroll coming back on a page with no posts', () => {
       for (let i = 0; i < n; i++) {
         drawn += 1;
         height = grows[Math.min(drawn, grows.length - 1)]!;
+        win.scrollY = Math.max(0, Math.min(win.scrollY, height - viewport));
         const run = frames.splice(0);
         run.forEach((cb) => cb(drawn * 16));
       }
     };
-    return { win: win as unknown as Window, frame, listeners, pending: () => frames.length };
+    const draw = (html: string, tall = height) => { body.querySelector('main')!.innerHTML = html; grows = [tall]; };
+    const busy = (on: boolean) => body.querySelector('main')!.setAttribute('aria-busy', String(on));
+    return { win: win as unknown as Window, frame, draw, busy, listeners, pending: () => frames.length };
   }
 
   it('scrolls to the kept height once the page is tall enough, then stops', () => {
@@ -299,8 +305,60 @@ describe('the scroll coming back on a page with no posts', () => {
     expect(w.win.scrollY).toBe(200);
     expect(w.pending()).toBe(0);
   });
-  it('stops at the reader\'s first wheel, touch or key, leaving the scroll theirs', () => {
-    for (const input of ['wheel', 'touchstart', 'keydown']) {
+  it('waits past a second at one height while a part of the page is still loading, and scrolls once it is in (#2932)', () => {
+    const w = fakeWindow({ grows: [800], main: '<div aria-busy="true"></div>' });
+    restoreScroll(w.win, 175);
+    w.frame(200);
+    expect(w.pending()).toBe(1);
+    w.draw('<div></div>', 975);
+    w.frame(1);
+    expect(w.win.scrollY).toBe(175);
+    expect(w.pending()).toBe(0);
+  });
+  it('gives a page that never finishes loading up after ten seconds of frames', () => {
+    const w = fakeWindow({ grows: [800], main: '<div aria-busy="true"></div>' });
+    restoreScroll(w.win, 175);
+    w.frame(599);
+    expect(w.pending()).toBe(1);
+    w.frame(1);
+    expect(w.pending()).toBe(0);
+  });
+  it('holds the place while the screen before is still on its way out: the height it lends goes with it', () => {
+    const w = fakeWindow({ grows: [9000], main: '<div data-kb-exiting=""></div><div aria-busy="true"></div>' });
+    restoreScroll(w.win, 175);
+    w.frame(1);
+    expect(w.win.scrollY).toBe(175);
+    expect(w.pending()).toBe(1);
+    w.draw('<div aria-busy="true"></div>', 800);
+    w.frame(1);
+    expect(w.win.scrollY).toBe(0);
+    w.draw('<div></div>', 975);
+    w.frame(1);
+    expect(w.win.scrollY).toBe(175);
+    expect(w.pending()).toBe(0);
+  });
+  it('waits while the page itself is marked as loading', () => {
+    const w = fakeWindow({ grows: [3000] });
+    w.busy(true);
+    restoreScroll(w.win, 1200);
+    w.frame(3);
+    expect(w.pending()).toBe(1);
+    w.busy(false);
+    w.frame(1);
+    expect(w.pending()).toBe(0);
+  });
+  it('once the place is reached, a move that no change of height made is the reader\'s, though a part is still loading', () => {
+    const w = fakeWindow({ grows: [3000], main: '<div aria-busy="true"></div>' });
+    restoreScroll(w.win, 1200);
+    w.frame(1);
+    /* Moved by something that is no input the page hears, as a screen reader's own scroll is. */
+    (w.win as { scrollY: number }).scrollY = 500;
+    w.frame(1);
+    expect(w.win.scrollY).toBe(500);
+    expect(w.pending()).toBe(0);
+  });
+  it('stops at the reader\'s first wheel, touch, press or key, leaving the scroll theirs', () => {
+    for (const input of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
       const w = fakeWindow({ grows: [600] });
       restoreScroll(w.win, 1200);
       w.frame(1);
