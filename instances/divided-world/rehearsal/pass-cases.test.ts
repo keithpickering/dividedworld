@@ -32,6 +32,7 @@ test('a Mod is asked in office with a ruling it can grant, and coolguy as a memb
       assert.equal(c.ruling.facts.mod!.allowance, 2);
       assert.equal(c.ruling.facts.mod!.beat.length, 2);
       assert.ok(system.includes('Arts & Crafts ('), c.key);
+      assert.ok(system.includes("expires_in_hours is from 24 to 168 hours"), c.key);
       assert.ok(c.ruling.facts.answering.every((a) => c.input.read!.posts.some((p) => p.act === a)), c.key);
     }
   }
@@ -46,4 +47,7 @@ test('a tag stands as the board stores one, the persona\'s own posts are marked 
   assert.equal(read[1]!.marks.you, true);
   assert.equal(read[2]!.replyTo, read[1]!.act);
   assert.equal(read[0]!.replyTo, null);
+  // The same character is one author each time, and no other is.
+  assert.equal(read[2]!.author, read[0]!.author);
+  assert.notEqual(read[1]!.author, read[0]!.author);
 });

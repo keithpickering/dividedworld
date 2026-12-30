@@ -14,7 +14,7 @@
  *      A turn whose visit (its overtime included, as `sessions_awake` ends it) has ended, or has less than a call's room left, is skipped: nothing is asked, recorded or charged, and its replies wait.
  *
  * **The last word.** A chat-voice persona is told when a turn is its last, of the visit or in the thread (`lastWord`, engine/system/last-word.ts), counting the turns this run has already taken in the visit. Only the last turn the run has
- *   planned for a visit is told it is the visit's last, so a persona says goodbye once. The old voice is told nothing.
+ *   planned for a visit is told it is the visit's last, so a persona says goodbye once at most (not at all where that turn is skipped or passes). The old voice is told nothing.
  *
  * **A turn** reads its thread whole through `pool_read` and the reader (`readThread`, under `pool.readMost`; it answers the waiting replies the reader took, newest first, and the rest stay waiting), its record, talking points, memory and notes,
  * makes one light-tier call under the duty `conversation` (a chat call, or a raw completion for the old voice), repairs it as a pick's is (no card, no title), writes it whole with `write_staff_turn` and leaves its note.
@@ -213,15 +213,15 @@ async function readRuling(r: TurnRun, answering: readonly string[]): Promise<Rul
 /**
  * Whether the turn is offered a pass (`mayPass`, engine/system/pass.ts). Who is owed an answer is asked only of a persona that could pass, and it is told nothing of it. A turn may be offered a ruling and a pass:
  * nothing tells the code which posts ask for something, so the prompt does (`passWords`), and `turnChoice` reads an answer that does both as a reply. Where a request is already on record the pass is withheld.
- * To withhold it from every turn offered a ruling instead, return false for `ruling` before `open_request` is asked. A read the database cannot answer costs the turn its pass only, as it does a ruling.
+ * A read the database cannot answer costs the turn its pass only, as it does a ruling.
  */
 async function offersPass(r: TurnRun, read: ReturnType<typeof readOf>, answers: readonly string[], ruling: boolean): Promise<boolean> {
   const { db, persona, planned } = r;
   if (persona.voice === 'oldVoice' || !persona.ignores) return false;
   try {
     const owed = await db.rpc<string[]>('owed_answer', { staff_key: planned.staff, authors: [...new Set(read.posts.filter((p) => answers.includes(p.act)).map((p) => p.author))] });
-    if (!mayPass({ ignores: persona.ignores, voice: persona.voice, owed, ruling: false })) return false;
-    return !ruling || !(await db.rpc<boolean>('open_request', { answers }));
+    const may = (requested: boolean) => mayPass({ ignores: persona.ignores, voice: persona.voice, owed, ruling: requested });
+    return may(false) && (!ruling || may(await db.rpc<boolean>('open_request', { answers })));
   } catch (e) {
     if (stopsTheRun(e) || !(e instanceof DatabaseError)) throw e;
     console.warn(`summons: ${planned.staff} is offered no pass in ${planned.thread}: ${said(e)}`);

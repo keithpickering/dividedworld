@@ -1274,6 +1274,17 @@ test('a database that cannot say who is owed, what is asked, or how a Mod may ru
   }
 });
 
+test('a connection lost while asking who is owed, or what is asked, stops the run before its call', async () => {
+  for (const lost of ['owed_answer', 'open_request']) {
+    const d = sighWaiting();
+    const orig = d.db.rpc.bind(d.db);
+    (d.db as any).rpc = async (name: string, args: any) => { if (name === lost) throw new TransportError('the connection dropped'); return orig(name, args); };
+    const m = turnModels();
+    await assert.rejects(run(d, m, MOD_PASSES), TransportError, lost);
+    assert.equal(m.chats.length, 0, lost);
+  }
+});
+
 const sighWaiting = (w: World = {}) => fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], ...w });
 const MOD_PASSES = passing(SIGH);
 const REJECT = { reply: R1, ruling: 'reject' };

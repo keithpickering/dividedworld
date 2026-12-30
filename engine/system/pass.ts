@@ -3,7 +3,7 @@
  * an answer (`owed_answer`, characters only) and whether a ruling forbids it. The choice is one of two words the code reads; nothing else of the model's text is a choice.
  */
 
-/** True only for a persona with a line on whom it ignores, on the chat voice, where nobody is owed an answer and no ruling is offered. */
+/** True only for a persona with a line on whom it ignores, on the chat voice, where nobody is owed an answer and no ruling is due (`ruling`: a post it answers has a request on record that it may rule on). */
 export function mayPass(p: { ignores?: string; voice: 'chat' | 'oldVoice'; owed: readonly string[]; ruling: boolean }): boolean {
   return Boolean(p.ignores?.trim()) && p.voice === 'chat' && p.owed.length === 0 && !p.ruling;
 }

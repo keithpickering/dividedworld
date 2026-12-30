@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { main, parseArgs, passAsk, recordText, reservedMicrodollars, runPasses, spentMicrodollars, type Item } from './passes.ts';
 import { passCases } from '../../instances/divided-world/rehearsal/pass-cases.ts';
 import { instance } from '../../instances/divided-world/index.ts';
+import { MAX_RETRIES } from '../../supabase/functions/_shared/models/index.ts';
+import { price } from '../../supabase/functions/_shared/models/prices.ts';
 import { ANTHROPIC_URL } from '../../supabase/functions/_shared/models/anthropic.ts';
 
 const cases = passCases(instance);
@@ -86,6 +88,21 @@ test('a call that ended without a price, and one a killed run left in flight, co
   await run({ dir, transport: fake().transport, cases: c, name: 'two' });
   assert.equal(spentMicrodollars(dir), 3 * one + 1234 + 3 * 150);
   assert.ok(!existsSync(join(dir, 'in-flight')));
+});
+
+test('a second run at once is refused before it asks anything, and leaves the first one\'s lock', async () => {
+  const dir = root();
+  writeFileSync(join(dir, 'lock'), '1\n');
+  const f = fake();
+  await assert.rejects(run({ dir, transport: f.transport }), /another run holds/);
+  assert.equal(f.sent.length, 0);
+  assert.ok(existsSync(join(dir, 'lock')));
+});
+
+test('a call is held at what all its sends could cost: the first and each retry of a dropped one', () => {
+  const r = passAsk(few(1)[0]!);
+  const answers = price('anthropic', instance.settings.modelTiers[r.tier], { serviceTier: 'standard', inputTokens: 0, outputTokens: r.maxTokens });
+  assert.ok(reservedMicrodollars(r, instance) > (MAX_RETRIES + 1) * answers, 'every send may be answered at full length');
 });
 
 test('the command takes a mode, --only and a run name, or --record with --out', () => {
