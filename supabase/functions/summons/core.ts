@@ -13,7 +13,8 @@
  *   5. `pacer`: one turn after another while anything is left, each charged the size of the prompt it sent (a chat call's system and message, an old voice's frame; each ask a scrub repeats counts again); a turn may overdraw, after which no more starts.
  *      A turn whose visit (its overtime included, as `sessions_awake` ends it) has ended, or has less than a call's room left, is skipped: nothing is asked, recorded or charged, and its replies wait.
  *
- * **The last word.** A chat-voice persona is told when a turn is its last, of the visit or in the thread (`lastWord`, engine/system/last-word.ts), counting the turns this run has already taken in the visit. The old voice is told nothing.
+ * **The last word.** A chat-voice persona is told when a turn is its last, of the visit or in the thread (`lastWord`, engine/system/last-word.ts), counting the turns this run has already taken in the visit. Only the last turn the run has
+ *   planned for a visit is told it is the visit's last, so a persona says goodbye once. The old voice is told nothing.
  *
  * **A turn** reads its thread whole through `pool_read` and the reader (`readThread`, under `pool.readMost`; it answers the waiting replies the reader took, newest first, and the rest stay waiting), its record, talking points, memory and notes,
  * makes one light-tier call under the duty `conversation` (a chat call, or a raw completion for the old voice), repairs it as a pick's is (no card, no title), writes it whole with `write_staff_turn` and leaves its note.
@@ -316,7 +317,8 @@ async function takeTurns(db: Db, models: Models, instance: Instance, slot: strin
   const due = dueThreads(open, awake, (key) => roster.find((p) => p.key === key)?.pace ?? DEFAULT_PACE, slotAt);
   const records: TurnRecord[] = [];
   const readings = new Map<string, PersonaReading>();
-  for (const planned of planTurns(due, awake, rules, slotAt)) {
+  const turns = planTurns(due, awake, rules, slotAt);
+  for (const [n, planned] of turns.entries()) {
     if (!pace.mayStart()) break;
     const persona = roster.find((p) => p.key === planned.staff);
     const office = context.offices[planned.staff];
@@ -329,7 +331,9 @@ async function takeTurns(db: Db, models: Models, instance: Instance, slot: strin
     // The run takes its turns one after another, so a visit may end before the next: nothing could be written after it, and a call made then would be paid for nothing.
     if (!roomForACallIn(endsAt, clock, 0)) { records.push({ ...base, status: 'skipped', why: VISIT_ENDS }); continue; }
     const taken = records.filter((t) => t.status === 'taken' && t.session === planned.session).length;
-    const last = lastWord(planned, session, taken, rules, persona.pace ?? DEFAULT_PACE, clock());
+    // A persona says goodbye once: a turn with another of its visit still to come is asked only whether it is its thread's last, as if the visit could go on.
+    const more = turns.slice(n + 1).some((t) => t.session === planned.session);
+    const last = lastWord(planned, more ? { ...session, overtimeLeft: 1 } : session, taken, rules, persona.pace ?? DEFAULT_PACE, clock());
     const turn = await oneTurn({ db, models, tuned, context, slotAt, clock, room, publish, persona, office: office as PostingOffice, planned, endsAt, last, readings });
     records.push(turn);
     pace.charge(turn.chars ?? 0);

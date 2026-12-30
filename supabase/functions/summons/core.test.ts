@@ -1337,3 +1337,22 @@ test('a pass whose answer is lost stops the run, and is not sent again', async (
   assert.equal(d.count('pass_summons'), 1);
   assert.equal(d.count('record_turn_attempt'), 1, 'one try at saying the call failed, which the database refuses once the posts wait no more');
 });
+
+/** SIGH in two threads and CLERK in a third, in visits that can gain no more and end in three minutes. */
+function leaving(w: World = {}) {
+  const d = fakeDb({ sessions: [SIGH_NOW, CLERK_NOW], waiting: [{ staff: SIGH, thread: T1, heat: 3, replies: [reply(R1)] }, { staff: SIGH, thread: T2, heat: 2, replies: [reply(R2)] }, { staff: CLERK, thread: T3, heat: 1, replies: [reply(R3)] }], overtimeLeft: 0, ...w });
+  for (const s of d.state.sessions) s.endsAt = Date.parse(SLOT) + 3 * 60_000;
+  return d;
+}
+
+test('a persona leaving says so once: only the last turn the run takes in its visit is told', async () => {
+  const m = turnModels();
+  await run(leaving(), m);
+  assert.deepEqual(m.chats.map((c) => [c.staff, c.system.includes(VISIT_LAST)]), [[SIGH, false], [SIGH, true], [CLERK, true]]);
+});
+
+test('an earlier turn of a persona leaving is still told where it is its thread\'s last', async () => {
+  const m = turnModels();
+  await run(leaving({ pool: { turns: { waitHours: 48, perThread: 1, perSession: 10 } } }), m);
+  assert.deepEqual(m.chats.map((c) => [c.system.includes(VISIT_LAST), c.system.includes(THREAD_LAST)]), [[false, true], [true, false], [true, false]]);
+});
