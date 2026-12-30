@@ -323,13 +323,14 @@ export function shownRequests(all: readonly DigestRequest[], o: RequestLimits = 
 }
 
 /**
- * What the meeting's answer about the requests is read against (`RepairContext.requests`): each request shown, with its thread, that thread's title and its board, and the boards an answer may name. Those are the ones the reference
+ * What the meeting's answer about the requests is read against (`RepairContext.requests`): each request shown, with its thread, that thread's title and its board; the threads the reference list
+ * names (`threads`); and the boards an answer may name. Those are the ones the reference
  * list gives (`boards`), and each request's own board, which its line names: a list cut at its length may leave that one out, and the player who asks for it to be renamed has shown the Boss its name all the same.
  */
-export function requestsAsked(shown: readonly DigestRequest[], boards: readonly ShownBoard[]): RequestsAsked {
+export function requestsAsked(shown: readonly DigestRequest[], boards: readonly ShownBoard[], threads: readonly { readonly id: string; readonly title: string }[]): RequestsAsked {
   const named = new Map(boards.map((b) => [b.id.toLowerCase(), b]));
   for (const r of shown) if (r.board !== null && !named.has(r.board.toLowerCase())) named.set(r.board.toLowerCase(), { id: r.board, name: r.boardName });
-  return { shown: new Map(shown.map((r) => [r.id, { thread: r.thread, board: r.board, title: unquote(line(r.title)) }])), boards: [...named.values()] };
+  return { shown: new Map(shown.map((r) => [r.id, { thread: r.thread, board: r.board, title: unquote(line(r.title)) }])), threads, boards: [...named.values()] };
 }
 
 const waited = (from: string, to: string): string => {

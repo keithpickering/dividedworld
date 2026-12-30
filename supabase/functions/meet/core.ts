@@ -524,6 +524,7 @@ export async function runMeeting(
       key: t.key, name: t.name, belt: t.belt, holder: t.holder ? t.holder.id.toLowerCase() : null, holderName: t.holder ? t.holder.name : null,
     }));
     const cardsByKey = new Map(tuned.cards.map((c) => [c.key, c]));
+    const listedThreads = digest.threads.slice(0, REFERENCE_MOST.threads).map((t) => ({ id: t.thread, title: t.title }));
     const message = [
       // Told at the slot the meeting is for (a retry reads as the meeting it retries), each play by the instance's own sentence for its card, else its name.
       renderDigest(digest, memory, titles, requestLimits, {
@@ -541,7 +542,7 @@ export async function runMeeting(
       '',
       referenceText({
         boards: context.boards,
-        threads: digest.threads.map((t) => ({ id: t.thread, title: t.title })),
+        threads: listedThreads,
         characters: shown.map((c) => ({ id: c.id, name: c.name, pronouns: c.pronouns, group: groupOf.get(c.id.toLowerCase()) })),
         machine: context.machine,
         trophies: { boss: bossList, barred: new Set(), given: new Set() },
@@ -570,7 +571,7 @@ export async function runMeeting(
       }
       const asked = p.key === 'bundle' && turn === 'successor'
         ? { part: 'successor', fields: ['successor'], schema: successorSchema(), rules: SUCCESSOR_RULE, maxTokens: SUCCESSOR_TOKENS }
-        : { part: p.key, fields: p.fields, schema: partSchema(p.key), rules: partRule(p.key), maxTokens: PART_TOKENS[p.key] };
+        : { part: p.key, fields: p.fields, schema: partSchema(p.key, heldBack), rules: partRule(p.key), maxTokens: PART_TOKENS[p.key] };
       if (i > 0) messages.push({ role: 'user', content: partAsk(p.key, { successor: successorAllowed, bundle: turn === 'bundle' }) });
       let shown: string;
       try {
@@ -644,9 +645,9 @@ export async function runMeeting(
       now,
       boards: new Set(context.boards.map((b) => b.id)),
       // The threads the model was shown (the reference list is bounded), the only ones a demand may name.
-      threads: new Set(digest.threads.slice(0, REFERENCE_MOST.threads).map((t) => t.thread)),
+      threads: new Set(listedThreads.map((t) => t.id)),
       isPublic: (id) => publicNow.has(id),
-      requests: { ...requestsAsked(shownReqs, context.boards), postMaxLength: settings.postMaxLength },
+      requests: { ...requestsAsked(shownReqs, context.boards.slice(0, REFERENCE_MOST.boards), listedThreads), postMaxLength: settings.postMaxLength },
       successorAllowed,
       ...(nomination ? { nomination } : {}),
       successors,

@@ -36,6 +36,8 @@ interface Shown {
   readonly message: string;
   /** The names of the params a request's move is asked for. */
   readonly asked: readonly string[];
+  /** The kinds of move the schema lets a request be granted. */
+  readonly kinds: readonly string[];
 }
 /** The number of the request whose post says `words`. */
 const numberOf = (p: Shown, words: string): number => Number(found(p.message, new RegExp(`^Request (\\d+) in "[^\\n]*\\n(?:> [^\\n]*\\n)*?> [^\\n]*${escaped(words)}`, 'm')));
@@ -49,7 +51,7 @@ const moveOf = (p: Shown, kind: string, params: Record<string, string>, hours = 
 const grant = (id: number, move: unknown) => ({ id, ruling: 'fulfill', line: 'Granted, on the record.', move });
 
 /** Holds the meeting with `rulings` as its staff turn's answer to the requests, and answers with what the database is handed for each and every trim. */
-async function rule(rulings: (p: Shown) => readonly unknown[], situation: Situation = PILE): Promise<{ readonly sent: readonly any[]; readonly trims: readonly string[] }> {
+async function rule(rulings: (p: Shown) => readonly unknown[], situation: Situation = PILE, heldBack: readonly string[] = [], boss = situation.boss): Promise<{ readonly sent: readonly any[]; readonly trims: readonly string[] }> {
   // A meeting takes an error from its model for a failed part and goes on, so one from a test's own reading of the prompt is kept and thrown after it.
   let asked = 0;
   let wrong: unknown;
@@ -58,12 +60,13 @@ async function rule(rulings: (p: Shown) => readonly unknown[], situation: Situat
     let value: unknown = {};
     if (staff) {
       asked++;
-      const params = (r.schema as any).properties.requests.items.properties.move.properties.params.properties;
-      try { value = { requests: rulings({ system: r.system, message: r.messages[0]!.content, asked: Object.keys(params) }) }; } catch (e) { wrong = e; }
+      const { ruling, move } = (r.schema as any).properties.requests.items.properties;
+      assert.deepEqual(ruling.enum, move ? ['fulfill', 'reject'] : ['reject']);
+      try { value = { requests: rulings({ system: r.system, message: r.messages[0]!.content, asked: Object.keys(move?.properties.params.properties ?? {}), kinds: move?.properties.kind.enum ?? [] }) }; } catch (e) { wrong = e; }
     }
     return { value, usage: {}, provider: 'fake', model: 'fake', trims: [], retries: 0, costMicrodollars: 0 };
   };
-  const held = await playMeeting({ situation, facts: boardFacts, instance, models: { chat, complete: async () => { throw new Error('no completions here'); } } as Models });
+  const held = await playMeeting({ situation, facts: boardFacts, instance, boss, heldBack, models: { chat, complete: async () => { throw new Error('no completions here'); } } as Models });
   if (wrong !== undefined) throw wrong;
   assert.equal(asked, 1, 'the meeting asked for its rulings once');
   assert.equal(held.status, 'ok', held.error ?? '');
@@ -128,6 +131,7 @@ test('an answer that names the request\'s own thread all the same, or no thread 
   for (const own of ['', '  ', loam.thread, ` ${loam.thread.toUpperCase()} `]) assert.deepEqual(await naming(() => own), ['fulfill', loam.thread, []], JSON.stringify(own));
   assert.deepEqual(await naming((p) => titleOf(p, loam.id)), ['fulfill', loam.thread, [SET]]);
   assert.deepEqual(await naming((p) => titleOf(p, loam.id).toUpperCase()), ['fulfill', loam.thread, [SET]]);
+  for (const own of [(p: Shown) => `"${titleOf(p, loam.id)}"`, (p: Shown) => `${titleOf(p, loam.id)}: ${loam.thread}`]) assert.deepEqual(await naming(own), ['fulfill', loam.thread, [SET]]);
   for (const number of [(p: Shown) => `${numberOf(p, LOAM)}`, (p: Shown) => found(p.message, new RegExp(`^(Request ${loam.id}) in`, 'm')), (p: Shown) => `#${numberOf(p, LOAM)}`]) assert.deepEqual(await naming(number), ['fulfill', loam.thread, [SET]]);
   for (const nothing of ['this thread', 'n/a', '99', '0c4a7000-0000-4000-8000-000000000001']) assert.deepEqual(await naming(() => nothing), ['fulfill', loam.thread, [SET]], nothing);
 });
@@ -135,6 +139,12 @@ test('an answer that names the request\'s own thread all the same, or no thread 
 test('an answer that names another thread the meeting was shown, by its id, its title or its request\'s number, is refused: a grant for one thread never moves another', async () => {
   assert.deepEqual(await naming((p) => titleOf(p, gopher.id)), REFUSED);
   assert.deepEqual(await naming(() => gopher.thread.toUpperCase()), REFUSED);
+  // As the request's line writes it, in quotes and after its number, and as an id is written beside a name.
+  assert.deepEqual(await naming((p) => found(p.message, new RegExp(`^Request ${gopher.id} in ("[^\\n]*?") on `, 'm'))), REFUSED);
+  assert.deepEqual(await naming((p) => found(p.message, new RegExp(`^(Request ${gopher.id} in "[^\\n]*?") on `, 'm'))), REFUSED);
+  assert.deepEqual(await naming((p) => `${titleOf(p, gopher.id)}: ${gopher.thread}`), REFUSED);
+  assert.deepEqual(await naming((p) => `${titleOf(p, gopher.id)} (${gopher.thread})`), REFUSED);
+  assert.deepEqual(await naming((p) => `the thread of request ${numberOf(p, 'requesting a move in the other direction')}`), REFUSED);
   for (const number of [`${gopher.id}`, `request ${gopher.id}`, `#${gopher.id}`]) assert.deepEqual(await naming(() => number), REFUSED, number);
   // A thread listed by its id that no request is in.
   const asked = new Set(requests.map((r) => r.thread));
@@ -142,7 +152,19 @@ test('an answer that names another thread the meeting was shown, by its id, its 
   const other = '0c4a7000-0000-4000-8000-0000000000aa';
   assert.ok(!asked.has(other));
   const situation = having({ threads: [{ ...hot[0]!, thread: other, title: 'A thread nobody asked about' }, ...hot.slice(1)] });
-  assert.deepEqual(await naming((p) => found(p.message, /^- A thread nobody asked about: ([0-9a-f-]{36})$/m), situation), REFUSED);
+  for (const as of [/^- A thread nobody asked about: ([0-9a-f-]{36})$/m, /^- (A thread nobody asked about): /m, /^- (A thread nobody asked about: .*)$/m]) assert.deepEqual(await naming((p) => found(p.message, as), situation), REFUSED, String(as));
+});
+
+test('a title too long for the list of ids is known as the list cuts it, whose request it is', async () => {
+  const long = (what: string) => `${what} ${'and so on '.repeat(9)}until the end`;
+  const cut = (what: string) => (p: Shown) => found(p.message, new RegExp(`^- (${what} and so on [^\\n]*): `, 'm'));
+  const renamed = new Map([[loam.id, long('Mine')], [gopher.id, long('Yours')]]);
+  const situation = having({
+    requests: requests.map((r) => ({ ...r, title: renamed.get(r.id) ?? r.title })),
+    threads: [loam, gopher].map((r) => ({ ...(PILE.digest['threads'] as Rows<object>).list[0]!, thread: r.thread, title: renamed.get(r.id)! })),
+  });
+  assert.deepEqual(await naming(cut('Mine'), situation), ['fulfill', loam.thread, [SET]]);
+  assert.deepEqual(await naming(cut('Yours'), situation), REFUSED);
 });
 
 test('two requests in threads of one title each move their own', async () => {
@@ -155,6 +177,8 @@ const crowd = Array.from({ length: 50 }, (_, i) => ({ ...boards[0]!, id: `0c4a70
 
 test('past the fifty boards a meeting lists, a request\'s own board can still be named as the request shows it, and another board cannot', async () => {
   const crowded = having({ boards: [...crowd, ...boards] });
+  // A board on neither the list nor any request.
+  const unasked = boards.find((b) => !requests.some((r) => r.board === b.id))!;
   const { sent, trims } = await rule((p) => {
     assert.equal(listed(p).split('\n').length, 50);
     assert.ok(!listed(p).includes('Pointless Post Palace') && !listed(p).includes('Plumber Post Palace'));
@@ -162,7 +186,7 @@ test('past the fifty boards a meeting lists, a request\'s own board can still be
     return [
       grant(rename, moveOf(p, 'renameBoard', { board: onOf(p, rename), name: 'Silly Sock Sanctuary', premise: 'Socks.' }, 48)),
       grant(numberOf(p, 'the Steel Chair bit'), moveOf(p, 'moveThread', { board: boardOf(p, 'Aardvark Annex 07') })),
-      grant(numberOf(p, LOAM), moveOf(p, 'moveThread', { board: 'Arts and Crafts Annex' })),
+      grant(numberOf(p, LOAM), moveOf(p, 'moveThread', { board: unasked.name })),
     ];
   }, crowded);
   assert.deepEqual(sent.map((r) => [r.ruling, r.move?.params.board ?? null]), [['fulfill', idOf('Pointless Post Palace')], ['fulfill', crowd[7]!.id], ['reject', null]]);
@@ -176,4 +200,66 @@ test('a name two boards share, one of them past the list, names neither', async 
     return [grant(rename, moveOf(p, 'renameBoard', { board: onOf(p, rename), name: 'Silly Sock Sanctuary', premise: 'Socks.' }, 48))];
   }, having({ boards: [...crowd.slice(1), { ...crowd[0]!, name: 'Aardvark Annex 99' }, ...boards], requests: requests.map((r) => (r.board === palace ? { ...r, boardName: 'Aardvark Annex 99' } : r)) }));
   assert.equal(sent[0].ruling, 'reject');
+});
+
+/* The kinds a Boss's arc holds back until a beat (`holdsBack`). The first Boss holds three of the four a request may carry. */
+const FIRST = instance.system.roster.find((p) => p.key === instance.system.firstBoss)!;
+const HELD = FIRST.holdsBack!.map((h) => h.kind);
+/** The words on requests: from their heading to the next blank line. */
+const wordsOf = (p: Shown): string => found(p.system, /^(Requests\. [\s\S]*?)(?:\n\n|$(?![\s\S]))/m);
+
+test('a kind the Boss holds back is in neither the words nor the schema of what a request may be granted, and nothing says that one is held or until when', async () => {
+  assert.deepEqual([...HELD].sort(), ['createBoard', 'mergeBoard', 'moveThread']);
+  await rule((p) => {
+    assert.deepEqual(p.kinds, ['renameBoard']);
+    const words = wordsOf(p);
+    for (const kind of HELD) assert.ok(!words.includes(kind), `${kind}: ${words}`);
+    assert.ok(words.includes('of a kind a request may carry: renameBoard. '), words);
+    assert.ok(words.includes('written blank where its kind does not use one: renameBoard (board, name, premise). Each board is named by its id'), words);
+    assert.ok(words.includes('A renameBoard waits '), words);
+    assert.ok(words.includes('- reject: refuse it. Give no move. A request that would need any other kind of move is refused: say no in your own words, and promise nothing for later.'), words);
+    assert.ok(!/if another thread is meant/.test(words), words);
+    assert.ok(!/hold(s|ing)? back|held back|not yet|\bbeat\b|unlock/i.test(words), words);
+    for (const { until } of FIRST.holdsBack!) assert.ok(!p.system.includes(`"${until}"`), until);
+    return [];
+  }, PILE, HELD, FIRST.key);
+});
+
+test('once its beat unlocks the kind the words, the schema and the repair all take it, and the kinds still held stay out', async () => {
+  const still = HELD.filter((k) => k !== 'moveThread');
+  const { sent, trims } = await rule((p) => {
+    assert.deepEqual([...p.kinds].sort(), ['moveThread', 'renameBoard']);
+    const words = wordsOf(p);
+    assert.ok(words.includes('moveThread (board, the board it goes to); renameBoard (board, name, premise). Each'), words);
+    assert.ok(words.includes('A moveThread moves the thread of the request it answers') && !still.some((k) => words.includes(k)), words);
+    return [grant(numberOf(p, LOAM), moveOf(p, 'moveThread', { board: boardOf(p, 'Plumber Post Palace') }))];
+  }, PILE, still, FIRST.key);
+  assert.deepEqual([sent[0].ruling, sent[0].move.params, trims], ['fulfill', { thread: loam.thread, board: idOf('Plumber Post Palace') }, []]);
+});
+
+test('a grant of a held kind all the same is a refusal that says why, with the Boss\'s yes left out of it; the Boss\'s own no is posted as written', async () => {
+  const { sent, trims } = await rule((p) => [
+    grant(numberOf(p, LOAM), moveOf(p, 'moveThread', { board: boardOf(p, 'Plumber Post Palace') })),
+    { id: numberOf(p, 'the Steel Chair bit'), ruling: 'reject', line: 'No. The chairs stay where they are.' },
+  ], PILE, HELD, FIRST.key);
+  assert.deepEqual(sent.map((r) => [r.ruling, r.move ?? null, r.line]), [['reject', null, null], ['reject', null, 'No. The chairs stay where they are.']]);
+  assert.deepEqual(trims, ['requests[0].move.kind heldBack', 'requests[0].ruling fulfillToReject', 'requests[0].line grantLineNotPosted']);
+});
+
+test('a Boss that holds back every kind a request may carry is asked only for refusals', async () => {
+  const { sent } = await rule((p) => {
+    assert.deepEqual([p.kinds, p.asked], [[], []]);
+    const words = wordsOf(p);
+    assert.ok(!words.includes('fulfill') && !words.includes('move (') && words.includes('- reject: refuse it. Say no in your own words, and promise nothing for later.'), words);
+    return [{ id: numberOf(p, LOAM), ruling: 'reject', line: 'No.' }];
+  }, PILE, [...HELD, 'renameBoard'], FIRST.key);
+  assert.deepEqual(sent.map((r) => [r.ruling, r.line]), [['reject', 'No.']]);
+});
+
+test('a Boss that holds nothing back is told of no other kind', async () => {
+  await rule((p) => {
+    assert.deepEqual([...p.kinds].sort(), ['createBoard', 'mergeBoard', 'moveThread', 'renameBoard']);
+    assert.ok(wordsOf(p).includes('- reject: refuse it. Give no move.\n'), wordsOf(p));
+    return [];
+  });
 });

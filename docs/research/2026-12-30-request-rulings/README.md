@@ -22,7 +22,7 @@ stock refusal would have been posted beneath the request (issue #2919). No grant
   call is held at its dearest ($0.17) before it is sent, and a third did not fit under the $0.30 cap.
 - The two asks cost $0.2504, about $0.125 each. The estimate beforehand was $0.11.
 - Each meeting was held by the board's own code, and the call paid for is the one it builds for the part that rules on requests. Its other parts were answered with nothing,
-  its digest was cut to the boards, the threads and the requests, and it was held without the vending machine.
+  its digest was cut to the boards, the threads, the standout posts and the requests, and it was held without the vending machine.
 - Every character is invented. Whether the Boss grants a request is its own to decide, and was not judged.
 
 ## What the answers show
@@ -34,9 +34,11 @@ stock refusal would have been posted beneath the request (issue #2919). No grant
 ## What it does not show
 
 - **Two asks are too few for a rate.** Eight kept out of eight does not rule out a loss of one grant in four or five.
-- **It does not show how often the old prompt lost a grant.** That prompt was not asked. The old code refused every thread move that did not give an id the prompt never showed, and the tests show it.
+- **It does not show how often the old prompt lost a grant.** That prompt was not asked. The old code refused every thread move that did not give the thread's id. A request was shown without it, and the list of ids holds only the day's busiest threads; the tests show the refusal.
 - **It stops where the meeting hands over to the database.** `supabase/tests/e2e/0037-staff-requests.ts` holds the rest: the move queued, the thread on its new board and the words beneath the request.
 - **The digest was cut short.** On a board with more to read, the ask is longer and may be read less well.
-- **The first Boss, FanGaME, was not asked.** It holds back thread moves, new boards and merges until its story reaches them, and a grant of one before then is still refused by the database.
+- **The first Boss, FanGaME, was not asked, and only tests hold what follows.** It holds back thread moves, new boards and merges until its story reaches them. Since this trial, a meeting no longer offers a Boss a kind it holds back,
+  and tells it to refuse such a request in its own words. No model has been asked with those words: what was left under the cap ($0.05) does not pay for another meeting.
+- **The schema has changed since.** The kind of a move was any text, and is now one of the kinds on offer. All eight grants named one of those.
 
 Every answer is in `answers.md`, with each id written as the board it stands for. `npm run requests` runs it again.
