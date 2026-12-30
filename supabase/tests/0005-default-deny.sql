@@ -438,7 +438,7 @@ begin
   foreach who in array array['anon', 'authenticated', 'service_role'] loop
     if has_table_privilege(who, 'summons_settled', 'select,insert,update,delete,truncate') then raise exception '% can reach summons_settled', who; end if;
   end loop;
-  foreach f in array array['pass_summons(text,bigint,uuid,uuid[],integer)', 'owed_answer(text,uuid[])'] loop
+  foreach f in array array['pass_summons(text,bigint,uuid,uuid[],integer)', 'owed_answer(text,uuid[])', 'open_request(uuid[])'] loop
     if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') then raise exception 'an API role can execute %', f; end if;
     if not has_function_privilege('service_role', f, 'execute') then raise exception 'service_role cannot execute %', f; end if;
   end loop;
