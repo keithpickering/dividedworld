@@ -114,7 +114,7 @@ function runText(name: string, items: readonly MeetingItem[]): string {
         const q = asked.find((x) => x.id === r.id)!;
         return [
           `**Request ${r.id}, "${q.title}" on ${q.boardName}**, from ${q.askerName}. ${why[r.id]}`, quoted(q.body),
-          [`${r.outcome}${r.kind ? ` (${r.kind})` : ''}${r.why ? `, ${r.why}` : ''}.${r.trims.length ? ` Trims: ${r.trims.join('; ')}.` : ''}`, ...(r.given === null ? [] : [`Given: \`${shown(r.given)}\``])].join('\n\n'),
+          [`${r.outcome}${r.kind ? ` (${r.kind})` : ''}${r.why ? `, ${r.why.replace(/\.$/, '')}` : ''}.${r.trims.length ? ` Trims: ${r.trims.join('; ')}.` : ''}`, ...(r.given === null ? [] : [`Given: \`${shown(r.given)}\``])].join('\n\n'),
         ];
       })];
     }),
