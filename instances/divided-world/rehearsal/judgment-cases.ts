@@ -176,7 +176,7 @@ export function judgmentCases(instance: Instance): JudgmentCase[] {
 
     const { request, moved } = ((): Pick<JudgmentCase, 'request' | 'moved'> => {
       if (call === 'filing') {
-        const p = filingPrompt({ ...mod, ...seen, charges: [rules[0] ? { rule: predicate(rules[0].predicate)!.plain(rules[0].param), band: rules[0].band, cause: 'rule' } : { rule: `the premise of ${general.name}`, band: 'moderate', cause: 'patrol' }], limits });
+        const p = filingPrompt({ ...mod, ...seen, charges: rules.map((r) => ({ rule: predicate(r.predicate)!.plain(r.param), band: r.band, cause: 'rule' })), limits });
         return { request: asked('filing', p, FILING_RULE, 1_000), moved: (v) => outcome(repairFiling(v, { ...inThread, posts: read.posts }, settings.postMaxLength)) };
       }
       if (call === 'report') {

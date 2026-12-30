@@ -1193,12 +1193,13 @@ const extrasOf = (p: PatrolSamplePost) => ({ poll: p.poll ?? null, plays: p.play
 /** A sample post's words as the prompt shows them: under its cards' covers. */
 const patrolBody = (p: PatrolSamplePost, reading: Omit<ReadOptions, 'origin'>): string => (reading?.covers === undefined ? p.body : coveredBody(p.body, p.plays ?? [], reading.covers, reading.coveredMost ?? 0));
 
-/** What a patrol showed with a name on it (`ModMoveContext.posts`), given each sample post's writer by its Act: the sample itself holds names alone. A post whose writer is not given is left out. */
+/**
+ * What a patrol showed with a name on it (`ModMoveContext.posts`), given each sample post's writer by its Act: the sample itself holds names alone. Where any writer is missing (a post hidden while the call ran) it is nobody at all:
+ * a tag that borrows that writer's name would otherwise be the only one to have it.
+ */
 export function patrolPosts(sample: readonly PatrolSamplePost[], writers: ReadonlyMap<string, string>, reading: Omit<ReadOptions, 'origin'>): ShownPost[] {
-  return sample.flatMap((p) => {
-    const author = writers.get(p.act);
-    return author === undefined ? [] : [{ author, name: p.name, pronouns: p.pronouns, body: patrolBody(p, reading), originPost: p.origin ? shownOrigin(p.origin, reading) : null }];
-  });
+  if (sample.some((p) => !writers.has(p.act))) return [];
+  return sample.map((p) => ({ author: writers.get(p.act)!, name: p.name, pronouns: p.pronouns, body: patrolBody(p, reading), originPost: p.origin ? shownOrigin(p.origin, reading) : null }));
 }
 
 /** The lines under a sample post's header: where its thread was spun from (an opener), the rewound line, the words whole, then the poll, plays and reactions. */

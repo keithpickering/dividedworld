@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { filingPrompt, patrolPosts, patrolPrompt, repairFiling, repairMoveAnswer, repairPatrol, repairReport, reportPrompt, type ModMove, type PatrolSamplePost } from './judgment.ts';
+import { repairRuling } from './chatter.ts';
 import { readThread, type ReadCandidate } from './read.ts';
 import type { ReadOrigin } from './extras.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
@@ -141,11 +142,12 @@ test('a report\'s reporter is shown by name, and may be the one punished; a tag 
   assert.deepEqual(punished(filed, punish(filed, head)), [undefined, [UNKNOWN]]);
 });
 
+const origin = (author: string | null): ReadOrigin => ({
+  kind: 'post', place: { kind: 'post', thread: uuid(95), title: 'Before', seq: 4 }, at: AT, spunAt: AT, moment: false,
+  post: { act: uuid(96), seq: 4, at: AT, author, name: 'Origin Otto', pronouns: THEY, body: 'I started it.', title: 'Before', poll: null, plays: [], reactions: {} },
+});
+
 test('the writer of the post a thread was spun from is shown above it, and may be named; one with no character, or an origin with no post, names nobody', () => {
-  const origin = (author: string | null): ReadOrigin => ({
-    kind: 'post', place: { kind: 'post', thread: uuid(95), title: 'Before', seq: 4 }, at: AT, spunAt: AT, moment: false,
-    post: { act: uuid(96), seq: 4, at: AT, author, name: 'Origin Otto', pronouns: THEY, body: 'I started it.', title: 'Before', poll: null, plays: [], reactions: {} },
-  });
   for (const [call, ask] of EVERY) {
     const s = ask([GARY, TINA], { origin: origin(uuid(28)) });
     const head = found(s.message, /^(Origin Otto \([^)]*\)) \[origin, /m);
@@ -202,4 +204,20 @@ test('a move cannot be written without its character where a punishment is offer
       assert.deepEqual(punished(s, thread), [{ board: ARTS, thread: THREAD }, []], `${call}: ${JSON.stringify(character)}`);
     }
   }
+});
+
+test('a ruling in a spun thread may name the writer of the post it was spun from, whom the opening post alone shows', () => {
+  const read = readOf([GARY, TINA], origin(uuid(28)));
+  assert.deepEqual(read.posts.map((p) => p.originPost?.name), ['Origin Otto', undefined]);
+  const move = { kind: 'conferGroup', params: { character: 'Origin Otto', group: 'trial', board: GENERAL }, expires_in_hours: 48, why: 'It began here.' };
+  const facts = { answering: read.answered, thread: THREAD, office: 'mod' as const, boards: BEAT, mod: { ...held, threadBoards: inThread.threadBoards } };
+  const ruled = (posts: typeof read.posts) => repairRuling({ reply: '2', ruling: 'fulfill', move }, { ...facts, posts }).request;
+  assert.deepEqual([ruled(read.posts)?.ruling, ruled(read.posts)?.move?.params], ['fulfill', { character: uuid(28), group: 'trial', board: GENERAL }]);
+  assert.equal(ruled(read.posts.slice(1))?.ruling, 'confer', 'with the opening post left out, nobody by that name is shown');
+});
+
+test('a patrol with a post whose writer is not known resolves no name: a tag may have borrowed that writer\'s', () => {
+  const sample = [GARY, [TINA[0], TINA[1], `Look at @[Goomba Gary](${uuid(29)}).`] as const].map(([, name, body], n): PatrolSamplePost => ({ act: act(n + 1), thread: THREAD, title: 'Show your desk', board: GENERAL, name, pronouns: THEY, body, origin: null }));
+  assert.deepEqual(patrolPosts(sample, new Map([[act(2), TINA[0]]]), reading), []);
+  assert.deepEqual(patrolPosts(sample, new Map([[act(1), GARY[0]], [act(2), TINA[0]]]), reading).map((p) => p.author), [GARY[0], TINA[0]]);
 });

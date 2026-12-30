@@ -34,6 +34,7 @@ test('twelve cases: both Mods, all three calls, most written for a punishment of
     assert.ok(!shown(c).replaceAll(`@[${c.on}](${who})`, '').includes(who), `${c.key}: only a tag shows an id`);
   }
   assert.ok(punishments.some((c) => c.on!.length === 40));
+  for (const c of cases.filter((x) => x.call === 'filing')) assert.match(c.request.messages[0]!.content, /It is charged with:\n- no all-caps posts \(severe; rule\)\n/, c.key);
 });
 
 test('a move is kept, with the character it is on, or dropped with its reason; an answer with none is counted apart', () => {

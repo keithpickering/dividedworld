@@ -431,7 +431,7 @@ const punishShown = (pattern: RegExp) => ({ system, messages: [asked] }: ChatReq
 
 test('a patrol\'s conferGroup names its character as the prompt shows them: the writers are read once a thread, after the call, and the id is what is queued (#2912)', async () => {
   const sample = [post(P1), { ...post(P2, 'Ann', 'Hello.'), thread: T2 }, post(P3, 'Cy', 'FRIDAY')];
-  const d = fakeDb({ standing: { [MON]: mod(2) }, sample, writers: { [P1]: WHO, [P2]: ANN } });
+  const d = fakeDb({ standing: { [MON]: mod(2) }, sample, writers: { [P1]: WHO, [P2]: ANN, [P3]: 'dddddddd-dddd-4ddd-8ddd-ddddddddddd3' } });
   const m = fakeModels(punishShown(/ by (Ann[^\n]*):$/m));
   await run(d, m);
   assert.ok(!(m.chats[0]!.system + m.chats[0]!.messages[0]!.content).includes(ANN), 'no id of a character is shown');
