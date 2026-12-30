@@ -81,8 +81,8 @@ test('a long glass page left for a board stays where it was scrolled while it cl
 /*
  * Two glass pages that share a document (engine/ui/glass-routes.tsx) are one screen to the page's count and two pages to the player, so a move between them
  * starts at the top with focus on main as any other does (#2914), and the browser's Back still finds the page where it was read. Nothing in My log links
- * to the settlement's summary, so that pair's other way is engine/ui/glass/Page.test.tsx's alone. Back is checked on
- * the summary, which has no menu bar: on a page with one the bar's current tab moves the window after the scroll is restored (#2922).
+ * to the settlement's summary, so that pair's other way is engine/ui/glass/Page.test.tsx's alone. Back to the summary, which has no menu bar,
+ * is checked here; Back to the pages with one is checked below.
  */
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 /** Scrolls partway down, as a reader does. */
@@ -124,3 +124,37 @@ test('My log opened from a scrolled settlement summary starts at its top, and Ba
   await page.waitForURL('**/log/settlement');
   await expect.poll(() => scrollY(page), 'Back finds the summary where it was read').toBe(read);
 });
+
+/*
+ * Back to a page with the menu bar: the bar brings its current tab into the strip as the page opens and as the tabs settle, and moves the strip
+ * alone. It once moved the window too, up by about the bar's height, after the scroll was restored (#2922). So the window is read once the page
+ * is at rest, and the tab is read to be whole in the strip.
+ */
+for (const { name, viewport } of [{ name: 'at a desk', viewport: { width: 1440, height: 500 } }, { name: "at a phone's width", viewport: { width: 390, height: 600 } }]) {
+  test.describe(name, () => {
+    test.use({ viewport });
+    for (const { path, tab } of [{ path: '/characters', tab: 'Characters' }, { path: '/guide', tab: 'Guide' }, { path: '/settings', tab: 'Settings' }]) {
+      test(`Back to ${path} finds it where it was read, with its tab in the strip`, async ({ page }) => {
+        await page.goto(path);
+        const menu = page.getByRole('navigation', { name: 'Menu' });
+        const current = menu.getByRole('link', { name: tab, exact: true });
+        await expect(current).toHaveAttribute('aria-current', 'page');
+        const read = await readOn(page);
+        await menu.getByRole('link', { name: 'Alerts', exact: true }).evaluate((el: HTMLElement) => el.click());
+        await page.waitForURL('**/alerts');
+        await atTop(page);
+        await page.goBack();
+        await page.waitForURL(`**${path}`);
+        await expect(current).toHaveAttribute('aria-current', 'page');
+        await heightAtRest(page);
+        expect(await scrollY(page), 'Back finds the page where it was read').toBe(read);
+        const out = await current.evaluate((el) => {
+          const strip = el.closest('ul')!.getBoundingClientRect();
+          const r = el.getBoundingClientRect();
+          return Math.max(strip.left - r.left, r.right - strip.right);
+        });
+        expect(out, 'the current tab is whole in the strip').toBeLessThanOrEqual(1);
+      });
+    }
+  });
+}

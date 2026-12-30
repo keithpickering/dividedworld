@@ -30,6 +30,30 @@ const BACK = 'Back to the board';
 /* The bar's own links: a group's strip, inside the bar too, is no tab. */
 const tabs = () => within(bar()).getAllByRole('link').filter((a) => !a.closest('.kb-glass-menu-strip')).map((a) => a.textContent?.trim());
 
+/** The strip's geometry, which jsdom does not lay out: a strip 200 wide (or `width`) holding tabs 90 wide every 100, its scroll position kept in `at`. */
+function laidOut(width = 200) {
+  const at = { left: 0 };
+  const scrollTo = vi.fn((o: { left: number }) => { at.left = o.left; });
+  const scrollIntoView = vi.fn();
+  const scrollWindow = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  const restores: (() => void)[] = [];
+  const define = (key: string, value: PropertyDescriptor) => {
+    const was = Object.getOwnPropertyDescriptor(Element.prototype, key);
+    Object.defineProperty(Element.prototype, key, { configurable: true, ...value });
+    restores.push(() => { if (was) Object.defineProperty(Element.prototype, key, was); else delete (Element.prototype as unknown as Record<string, unknown>)[key]; });
+  };
+  const isStrip = (el: Element) => el.classList.contains('kb-glass-menu-list');
+  const slot = (el: Element) => { const li = el.closest('li'); return li?.parentElement ? [...li.parentElement.children].indexOf(li) : 0; };
+  const box = (left: number, width: number): DOMRect => ({ left, right: left + width, top: 0, bottom: 40, width, height: 40, x: left, y: 0, toJSON: () => ({}) });
+  define('clientWidth', { get(this: Element) { return isStrip(this) ? width : 0; } });
+  define('scrollWidth', { get(this: Element) { return isStrip(this) ? this.children.length * 100 : 0; } });
+  define('scrollLeft', { get(this: Element) { return isStrip(this) ? at.left : 0; }, set(this: Element, v: number) { if (isStrip(this)) at.left = v; } });
+  define('scrollTo', { value: scrollTo, writable: true });
+  define('scrollIntoView', { value: scrollIntoView, writable: true });
+  define('getBoundingClientRect', { value(this: Element): DOMRect { return isStrip(this) ? box(0, width) : this.closest('.kb-glass-menu-list') ? box(slot(this) * 100 - at.left, 90) : box(0, 0); } });
+  return { at, slot, scrollTo, scrollIntoView, scrollWindow, restore: () => { for (const r of restores.reverse()) r(); } };
+}
+
 beforeEach(() => { sessionStorage.clear(); forgetBoard(); });
 afterEach(() => {
   document.body.innerHTML = '';
@@ -274,18 +298,68 @@ describe('from the Task 1.4 reviews', () => {
     renderInWorld(<MenuBar />, { path: '/characters', seed: signedIn });
     expect(await within(bar()).findByRole('link', { name: 'Back to the board' })).toHaveAttribute('href', '/');
   });
-  test('the current tab is scrolled into view in the bar (the phone\'s strip scrolls on its own), smoothly unless motion is reduced', async () => {
-    const seen: { readonly el: Element; readonly opts: unknown }[] = [];
-    Element.prototype.scrollIntoView = function scrollIntoView(this: Element, opts?: unknown) { seen.push({ el: this, opts }); };
-    const { unmount } = renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
-    const settings = await within(bar()).findByRole('link', { name: 'Settings' });
-    /* The scroll is an effect after the commit that shows the link: waited for, not assumed done (it raced under load). */
-    await waitFor(() => expect(seen.at(-1)).toEqual({ el: settings, opts: { inline: 'nearest', block: 'nearest', behavior: 'smooth' } }));
-    unmount();
-    document.documentElement.setAttribute('data-kb-motion', 'reduce');
-    renderInWorld(<MenuBar />, { path: '/characters/new', seed: signedIn });
-    const mine = await within(bar()).findByRole('link', { name: 'Characters' });
-    await waitFor(() => expect(seen.at(-1)).toEqual({ el: mine, opts: { inline: 'nearest', block: 'nearest', behavior: 'auto' } }));
+  /* The strip's reach is what a tab inside it is measured against: a row 200 wide holding tabs 90 wide every 100 (jsdom lays nothing out). */
+  test('the current tab is scrolled into view by the strip alone, smoothly unless motion is reduced', async () => {
+    const g = laidOut();
+    try {
+      const { unmount } = renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
+      const settings = await within(bar()).findByRole('link', { name: 'Settings' });
+      const end = (tab: HTMLElement) => g.slot(tab) * 100 + 90 - 200;
+      /* The scroll is an effect after the commit that shows the link: waited for, not assumed done (it raced under load). */
+      await waitFor(() => expect(g.scrollTo).toHaveBeenLastCalledWith({ left: end(settings), behavior: 'smooth' }));
+      expect(g.scrollTo.mock.contexts.at(-1)).toBe(settings.closest('ul'));
+      expect(g.at.left, 'the tab ends at the strip\'s end').toBe(end(settings));
+      unmount();
+      document.documentElement.setAttribute('data-kb-motion', 'reduce');
+      g.at.left = 0;
+      renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
+      await within(bar()).findByRole('link', { name: 'Settings' });
+      await waitFor(() => expect(g.scrollTo).toHaveBeenLastCalledWith({ left: end(settings), behavior: 'auto' }));
+      expect(g.scrollIntoView, 'scrollIntoView would scroll every ancestor, the window included (#2922)').not.toHaveBeenCalled();
+      expect(g.scrollWindow).not.toHaveBeenCalled();
+    } finally { g.restore(); }
+  });
+
+  test('a tab before the strip\'s start is brought to its start, and one already whole in it leaves the strip where it is', async () => {
+    const g = laidOut();
+    try {
+      const { unmount } = renderInWorld(<MenuBar />, { path: '/characters', seed: signedIn });
+      const mine = await within(bar()).findByRole('link', { name: 'Characters' });
+      const start = g.slot(mine) * 100;
+      unmount();
+      g.at.left = start + 40;
+      g.scrollTo.mockClear();
+      const again = renderInWorld(<MenuBar />, { path: '/characters', seed: signedIn });
+      await within(bar()).findByRole('link', { name: 'Characters' });
+      await waitFor(() => expect(g.at.left).toBe(start));
+      again.unmount();
+      g.at.left = start - 50;
+      g.scrollTo.mockClear();
+      renderInWorld(<MenuBar />, { path: '/characters', seed: signedIn });
+      await within(bar()).findByRole('link', { name: 'Characters' });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(g.scrollTo).not.toHaveBeenCalled();
+      expect(g.at.left).toBe(start - 50);
+    } finally { g.restore(); }
+  });
+});
+
+describe('a tab wider than the strip (large text on a narrow phone)', () => {
+  test('is brought to the strip\'s nearer edge, and is left alone where it already covers the strip', async () => {
+    const g = laidOut(60);
+    try {
+      const { unmount } = renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
+      const settings = await within(bar()).findByRole('link', { name: 'Settings' });
+      const start = g.slot(settings) * 100;
+      await waitFor(() => expect(g.at.left, 'its start at the strip\'s start').toBe(start));
+      unmount();
+      g.at.left = start + 10;
+      g.scrollTo.mockClear();
+      renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
+      await within(bar()).findByRole('link', { name: 'Settings' });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(g.scrollTo).not.toHaveBeenCalled();
+    } finally { g.restore(); }
   });
 });
 
@@ -304,11 +378,12 @@ describe('the ADMIN tab', () => {
   });
 
   test('the current Admin tab is scrolled into view once it arrives, since the admin flag is asked for after the first scroll', async () => {
-    const seen: Element[] = [];
-    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) { seen.push(this); };
-    renderInWorld(<MenuBar />, { path: '/admin/queue', seed: (fake) => fake.signInAs(fake.seed.account('boss', { admin: true })) });
-    const admin = await within(bar()).findByRole('link', { name: 'Admin' });
-    await waitFor(() => expect(seen).toContain(admin));
+    const g = laidOut();
+    try {
+      renderInWorld(<MenuBar />, { path: '/admin/queue', seed: (fake) => fake.signInAs(fake.seed.account('boss', { admin: true })) });
+      const admin = await within(bar()).findByRole('link', { name: 'Admin' });
+      await waitFor(() => expect(g.at.left).toBe(g.slot(admin) * 100 + 90 - 200));
+    } finally { g.restore(); }
   });
 
   test('the tab list says how crowded it is, for the stylesheet to step the tabs down: many past five, most past eight (few is for an instance with five or fewer): a player\'s eight are many and an admin\'s nine most', async () => {
