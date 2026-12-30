@@ -234,6 +234,7 @@ describe('a page and the router\'s key', () => {
       await screen.findByText(`at ${two}`);
       expect(scrolled).not.toHaveBeenCalled();
       expect(screen.getByRole('main')).toHaveFocus();
+      act(() => screen.getByRole('link', { name: 'to a part' }).focus());
       act(() => { window.history.pushState(null, '', one); window.dispatchEvent(new PopStateEvent('popstate')); });
       await screen.findByText(`at ${one}`);
       expect(scrolled).not.toHaveBeenCalled();
