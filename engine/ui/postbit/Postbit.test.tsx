@@ -416,6 +416,18 @@ describe('the warn meter and BANNED (the Mod Bots design, section 9)', () => {
     expect(document.querySelector('.kb-postbit-title')?.textContent).toBe(`Professional Wrench LOCKED OUT until ${shortDate(hour)}`);
   });
 
+  test('LOCKED OUT stands alone on the title line where the character has no title', () => {
+    show(person({}, { title: '', lockedUntil: hour }));
+    expect(document.querySelector('.kb-postbit-title')?.textContent).toBe(`LOCKED OUT until ${shortDate(hour)}`);
+  });
+
+  test('a character with no title, no group and no ban draws neither the title line nor the group\'s place', () => {
+    show(person({}, { title: '', group: 'noSuchGroup' }));
+    expect(screen.getByRole('group', { name: 'About Pipewrench' })).toBeInTheDocument();
+    expect(document.querySelector('.kb-postbit-title')).toBeNull();
+    expect(document.querySelector('.kb-postbit-group')).toBeNull();
+  });
+
   test('LOCKED OUT is not drawn for no lockout or a past one', () => {
     const { unmount } = show(person());
     expect(document.querySelector('.kb-postbit-locked')).toBeNull();
