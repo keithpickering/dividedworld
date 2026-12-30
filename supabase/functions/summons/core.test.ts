@@ -539,6 +539,14 @@ test('once nothing is held the same turn may grant the kind, and the arc is read
   assert.deepEqual([d.count('write_staff_turn'), d.count('meeting_context')], [2, 1]);
 });
 
+test('a grant that spends the bank has the bank read again and not the arc: a request unlocks no kind', async () => {
+  const d = fakeDb({ ...askedBoss, waiting: [{ staff: HYPE, thread: T1, replies: [reply(R1)] }, { staff: HYPE, thread: T2, replies: [reply(R2)] }], arc: { heldBack: ['mergeBoard'] } });
+  const m = ruling({ reply: R1, ruling: 'fulfill', move: moveThread });
+  assert.equal((await run(d, m, holding)).status, 'ok');
+  assert.deepEqual([d.count('write_staff_turn'), d.count('bank_now'), d.count('meeting_context')], [2, 2, 1]);
+  assert.ok(m.chats.every((c: any) => !c.system.includes('mergeBoard')), 'the second turn is held to what the first read');
+});
+
 test('a turn that cannot be told what the Boss holds back is offered no ruling and posts all the same', async () => {
   for (const arc of [undefined, null, { heldBack: [], boss: SIGH }]) {
     const d = fakeDb({ ...askedBoss, arc });

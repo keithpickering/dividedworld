@@ -164,7 +164,7 @@ interface RulingRead {
 
 /**
  * What a staff persona's turn needs to rule: its office (the run's `pool_context`), and for a Mod its standing (`mod_standing`: allowance and beat) and group catalog (`readModGroups`, as a judgment reads
- * it), for the Boss its bank now (`bank_now` over the phase's numbers) and the open boards the run read (`pool_context`); and the board the thread is on (`thread_place`), for a `moveThread`. A member, and an office that is not the persona's now, are offered
+ * it), for the Boss its bank now (`bank_now` over the phase's numbers), the kinds its arc holds back (`meeting_context`, where its persona holds any) and the open boards the run read (`pool_context`); and the board the thread is on (`thread_place`), for a `moveThread`. A member, and an office that is not the persona's now, are offered
  * nothing. A read the database cannot answer, or a season that is not a number, costs the turn its ruling only (the post stands, and the answer says why); a transport failure stops the run as everywhere.
  */
 async function readRuling(r: TurnRun, { answered: answering, posts }: ReturnType<typeof readOf>): Promise<RulingRead | { readonly unoffered: string } | null> {
@@ -362,7 +362,7 @@ interface TurnRun extends TurnsRun {
   readonly readings: Map<string, PersonaReading>;
 }
 
-/** The persona-level reads of a ruling (standing and groups for a Mod, the bank and the kinds held back for the Boss), read once per persona per run and dropped after a turn that queued a move (which spends the allowance or the bank). */
+/** The persona-level reads of a ruling (standing and groups for a Mod, the bank and the kinds held back for the Boss), read once per persona per run and, but for the kinds held back, dropped after a turn that queued a move (which spends the allowance or the bank). */
 interface PersonaReading {
   standing?: Standing;
   groups?: Awaited<ReturnType<typeof readModGroups>>;
@@ -525,7 +525,11 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
     }
     // The ruling was written with the post; what remains is its call record, and the post stands whatever becomes of that.
     // A ruling that queued a move spent the allowance or the bank: what was kept of them is read again by the next turn.
-    if ((result.ruling?.move as { queued?: boolean } | null | undefined)?.queued) r.readings.delete(planned.staff);
+    // What the Boss holds back stays: no grant unlocks a kind.
+    if ((result.ruling?.move as { queued?: boolean } | null | undefined)?.queued) {
+      const heldBack = r.readings.get(planned.staff)?.heldBack;
+      r.readings.set(planned.staff, heldBack ? { heldBack } : {});
+    }
     const ruled = ruling ? await recordTheRuling(r, post, quoting, raw, answer, trims, result) : undefined;
     return { ...base, status: 'taken', post, answers, trims, noteWritten, chars: sender.sent(), ...(ruled ? { ruling: ruled } : {}), ...(offered && 'unoffered' in offered ? { rulingUnoffered: offered.unoffered } : {}) };
   } catch (e) {
