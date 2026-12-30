@@ -211,6 +211,7 @@ select 'function', n, m, w from (values
   ('apologize', 'no author', 'a write: answers the Act it wrote, to the caller who wrote it'),
   ('ban_from_bar', 'no author', 'a pure function of its argument: which kind of ban a payload is'),
   ('banned_until', 'no author', 'a character''s ban: a public fact of the character'),
+  ('bar_full_until', 'no author', 'a character''s ban from a full warn bar (0850): a public fact of the character, never of a post'),
   ('ban_ends', 'no author', 'when one ban ends (0361): a public fact of the ban and its character, never of a post'),
   ('lockout_ends', 'no author', 'when one lockout ends (0402): a public fact of the spring and its character, never of a post'),
   ('locked_out_until', 'no author', 'a character''s lockout in a thread: a public fact of the character, never of a post'),

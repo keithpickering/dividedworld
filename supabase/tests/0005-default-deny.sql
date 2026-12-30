@@ -139,6 +139,8 @@ declare
                            'admin_contact()', 'set_admin_contact(jsonb)',
                            -- The bar and the ban (0104): columns of characters_public, whose reader executes the functions that compute them; public facts, the same for any id. The lockout (0402) is the same: thread_page and my_characters read lockout_ends and locked_out_until as their readers.
                            'warn_points(uuid)', 'banned_until(uuid)', 'lockout_ends(uuid)', 'locked_out_until(uuid,uuid)',
+                           -- The bar's own ban (0850): thread_page asks it as its reader; which kind a ban is is public in its payload, the same for any id.
+                           'bar_full_until(uuid)',
                            -- The group (0128): a column of characters_public and my_characters, whose reader executes the function; public facts, the same for any id.
                            'group_now(uuid)', 'move_expires_at(uuid)',
                            -- A request's days to wait (0461): moves_log's lapses_at, whose reader executes the function; one setting, the same for every caller.

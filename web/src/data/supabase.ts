@@ -1457,6 +1457,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       joined: c['joined'] ?? '',
       ...(typeof c['warn_points'] === 'number' && c['warn_points'] > 0 ? { warnPoints: c['warn_points'] } : {}),
       ...(typeof c['banned_until'] === 'string' && Date.parse(c['banned_until']) > Date.now() ? { bannedUntil: c['banned_until'] } : {}),
+      ...(typeof c['bar_full_until'] === 'string' && Date.parse(c['bar_full_until']) > Date.now() ? { barFullUntil: c['bar_full_until'] } : {}),
       ...(typeof c['locked_until'] === 'string' && Date.parse(c['locked_until']) > Date.now() ? { lockedUntil: c['locked_until'] } : {}),
       ...(typeof c['staff'] === 'string' ? { staff: c['staff'], ...(toOffice(c['office']) ? { office: toOffice(c['office'])! } : {}) } : {}),
       group: typeof c['group'] === 'string' ? c['group'] : '',
