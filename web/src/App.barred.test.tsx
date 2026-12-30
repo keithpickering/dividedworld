@@ -192,6 +192,26 @@ describe('when the suspension ends', () => {
     await board();
   });
 
+  test('a sign-out while the session is being read again stands: the late answer does not bring the account back', async () => {
+    clocks();
+    const { fake, me } = world();
+    fake.seed.bar(me, fake.clock.now() + 60_000);
+    open(fake);
+    await locked();
+    fake.clock.advance(60_000);
+    const free = await fake.session();
+    let answer = (_: Session) => {};
+    vi.spyOn(fake, 'session').mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    await pass(60_000);
+    await act(async () => { await fake.signOut(); });
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'This account is suspended' })).toBeNull(), WAIT);
+    const boot = vi.spyOn(fake, 'boot');
+    await act(async () => { answer(free); });
+    await pass(1_000);
+    expect(boot).not.toHaveBeenCalled();
+    expect(screen.queryByRole('combobox', { name: 'Swap mask' })).toBeNull();
+  });
+
   test('a suspension longer than a timer can count is waited for, not asked after at once', async () => {
     clocks();
     const { fake, me } = world();
