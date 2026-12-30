@@ -3038,7 +3038,7 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
     const [boss, al] = await h.api.characters([B, C]);
     expect([boss?.staff, boss?.office, al?.staff, al?.office]).toEqual(['director', 'boss', undefined, undefined]);
     expect([boss?.group, al?.group]).toEqual(['personalityCores', 'members']);
-    expect(h.to('characters_public')[0]?.url.searchParams.get('select')).toBe('id,name,joined,staff,office,group');
+    expect(h.to('characters_public')[0]?.url.searchParams.get('select')).toBe('id,name,joined,staff,office,group,warn_points,banned_until');
   });
 
   it('maps a to-do with no cause to a roll-over', async () => {

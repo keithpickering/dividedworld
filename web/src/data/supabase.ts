@@ -1467,12 +1467,19 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   /** A character a document carries with its profile nested (`profile` null where it has none). */
   const faceOf = (c: Row): Character => toCharacter(c, isObject(c['profile']) ? c['profile'] : undefined);
 
+  /**
+   * Rows of characters_public with each banned character's `bar_full_until` laid on, as thread_page lays it (0850): it is no column of the view, so it is a call for each character whose ban is running, and
+   * none for the rest. A call that fails leaves that character without it: the ban is still said, and only which kind it is is not.
+   */
+  const withBarFull = (rows: readonly Row[]): Promise<Row[]> => Promise.all(rows.map(async (c): Promise<Row> => (typeof c['banned_until'] !== 'string' ? c
+    : { ...c, bar_full_until: await read(() => client.rpc('bar_full_until', { who: c['id'] })).then((r) => r.data, () => null) })));
+
   async function characters(ids: readonly Id[]): Promise<readonly Character[]> {
     if (ids.length === 0) return [];
-    /* Three reads in parallel, each a lookup by character: its name, its profile and the pieces it wears (gear_worn, public by character). The shelf of trophies has no
+    /* Three reads in parallel, each a lookup by character: its name with its warn bar and its ban (a screen lays the answer over the head thread_page gave it, so it says all of these that one does), its profile and the pieces it wears (gear_worn, public by character). The shelf of trophies has no
        table to read (trophy_shelf is the server's): a face read here carries none, and a screen document carries it nested with the profile. */
     const [cs, ps, worn] = await Promise.all([
-      byChunks(ids, (part) => list(() => client.from('characters_public').select('id,name,joined,staff,office,group').in('id', part))),
+      byChunks(ids, async (part) => withBarFull(await list(() => client.from('characters_public').select('id,name,joined,staff,office,group,warn_points,banned_until').in('id', part)))),
       byChunks(ids, (part) => list(() => client.from('character_profiles').select('character,title,signature,avatar_square,avatar_portrait,square_frame,portrait_frame,portrait_tallness,pip_style,pronouns').in('character', part))),
       /* Paged and ordered, since a chunk of masks can wear more than the row cap holds: a page cut short would drop pieces silently. */
       byChunks(ids, (part) => every((start, end) => client.from('gear_worn').select('character,layer,gear,x,y,w,turn,view').in('character', part).order('character', { ascending: true }).order('layer', { ascending: true }).range(start, end))),
