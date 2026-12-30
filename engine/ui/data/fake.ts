@@ -1421,16 +1421,20 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const lifted = banLifts.filter((l) => l.ban === a.id && !over(l.play)).map((l) => acts.get(l.play)!.at);
     return Math.min(banEndWithoutLift(a), ...lifted);
   };
-  /** When a character's latest running ban ends, or null (banned_until, 0109): a ban's end, an appeal's ruling on it read in its place, a heart's lift read in place of both. */
-  const bannedUntilOf = (id: Id): number | null => {
+  /** The latest end of a character's running bans that `counts` takes, or null: a ban's end, an appeal's ruling on it read in its place, a heart's lift read in place of both. */
+  const latestBanEnd = (id: Id, counts: (ban: ActRec) => boolean): number | null => {
     let latest: number | null = null;
     for (const a of acts.values()) {
-      if (a.kind !== 'ban' || a.payload.character !== id) continue;
+      if (a.kind !== 'ban' || a.payload.character !== id || !counts(a)) continue;
       const until = banEnd(a);
       if (until > now() && (latest === null || until > latest)) latest = until;
     }
     return latest;
   };
+  /** When a character's latest running ban ends, or null (banned_until, 0109). */
+  const bannedUntilOf = (id: Id): number | null => latestBanEnd(id, () => true);
+  /** When a character's running ban from a full warn bar ends, or null (bar_full_until, 0850). */
+  const barFullUntilOf = (id: Id): number | null => latestBanEnd(id, banFromBar);
   /** `not_banned` (0104): the refusal a banned character meets, whichever kind of ban it is, in the SQL's words, the time rounded up to the minute. */
   const notBanned = (who: Id): Refusal | null => {
     const until = bannedUntilOf(who);
@@ -1462,6 +1466,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       joined: `${iso(c.debutedAt!).slice(0, 7)}-01`,
       ...(warnOf(c.id) > 0 ? { warnPoints: warnOf(c.id) } : {}),
       ...(bannedUntilOf(c.id) !== null ? { bannedUntil: iso(bannedUntilOf(c.id)!) } : {}),
+      ...(barFullUntilOf(c.id) !== null ? { barFullUntil: iso(barFullUntilOf(c.id)!) } : {}),
       ...(c.staff ? { staff: c.staff.key, office: c.staff.office } : {}),
       group: groupOf(c),
     });
