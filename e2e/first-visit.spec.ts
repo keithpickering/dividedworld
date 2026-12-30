@@ -19,7 +19,7 @@ test.describe('a tip\'s panel at large text', () => {
   const read = (page: Page) => page.locator('.kb-tips-panel').evaluate((panel) => {
     const box = (s: string) => { const b = document.querySelector(s)!.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; };
     const words = panel.querySelector('.kb-tips-words') ?? panel;
-    return { panel: box('.kb-tips-panel'), hud: box('.kb-hud'), acts: box('.kb-tips-acts'), more: words.scrollHeight - words.clientHeight, stop: words.getAttribute('tabindex') };
+    return { panel: box('.kb-tips-panel'), hud: box('.kb-hud'), acts: box('.kb-tips-acts'), more: words.scrollHeight - words.clientHeight, stop: words.getAttribute('tabindex'), fades: getComputedStyle(words).maskImage !== 'none' };
   });
   /** Whether the button is drawn whole inside the panel, and a press at its middle reaches it. */
   const pressable = (page: Page, name: string) => page.getByRole('dialog').getByRole('button', { name }).evaluate((el) => {
@@ -44,6 +44,7 @@ test.describe('a tip\'s panel at large text', () => {
         if (scrolls) expect(at.more, `${title}: its words need more than the room`).toBeGreaterThan(0);
         else expect(at.more, `${title}: nothing to scroll`).toBeLessThanOrEqual(0);
         expect(at.stop, `${title}: a tab stop only where there is something to scroll`).toBe(scrolls ? '0' : null);
+        expect(at.fades, `${title}: the words fade over the buttons only where more lie under them`).toBe(scrolls);
         await expect(tip.getByRole('button', { name: 'Got it' })).toBeFocused();
         for (const name of ['Got it', 'Skip all tips']) expect(await pressable(page, name), `${title}: ${name}`).toBe(true);
         if (scrolls) {
@@ -53,6 +54,9 @@ test.describe('a tip\'s panel at large text', () => {
           await expect(tip.locator('.kb-tips-words')).toBeFocused();
           await page.keyboard.press('End');
           await expect.poll(() => tip.locator('.kb-tips-words').evaluate((w) => Math.round(w.scrollHeight - w.clientHeight - w.scrollTop))).toBeLessThanOrEqual(1);
+          /* The last line stands clear of the fade then. */
+          const last = await tip.locator('.kb-tips-line').evaluate((line) => { const w = line.parentElement!; return w.getBoundingClientRect().bottom - line.getBoundingClientRect().bottom - parseFloat(getComputedStyle(line).fontSize) * 0.5; });
+          expect(last, `${title}: room under the last line`).toBeGreaterThanOrEqual(0);
         }
         await tip.getByRole('button', { name: 'Got it' }).click();
       }

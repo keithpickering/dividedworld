@@ -66,9 +66,18 @@
   overscroll-behavior: contain;
 }
 
+/* While the words scroll (Spotlight.tsx makes them a Tab stop then) they fade out over the buttons, so a cut that falls between two lines still says there is more; the same
+   room is kept under the last line, which the fade lies over at the end. The focus ring is drawn whole. */
+.kb-tips-words[tabindex='0'] {
+  --kb-tip-fade: 1.5rem;
+  padding-bottom: var(--kb-tip-fade);
+  mask-image: linear-gradient(to bottom, var(--kb-glass-ground) calc(100% - var(--kb-tip-fade)), transparent);
+}
+
 .kb-tips-words:focus-visible {
   outline: var(--kb-glass-focus);
   outline-offset: -4px;
+  mask-image: none;
 }
 
 .kb-tips-who {
