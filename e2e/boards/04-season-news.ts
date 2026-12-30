@@ -52,7 +52,7 @@ const manifest: BoardManifest = {
     { id: 'tab-news', role: 'link', name: 'News', buildRole: 'tab', within: 'tabs', box: 'height', buildShift: { y: 19, height: -6 } },
 
     /* The build says when the season began, where the board counts its days ("Day 2 of 28", a season length no part of the design decided). */
-    { id: 'lead', role: 'text', name: 'Day 2 of 28. The Boss this season is Mister Spreadsheet. Everything here is public: results, debuts, Turns, and the Boss coming and going.', buildName: 'Season 2 began Nov 1, 8:17 AM. The Boss this season is Mister Spreadsheet. Everything here is public: results, debuts, Turns, and the Boss coming and going.', buildShift: { y: 15 } },
+    { id: 'lead', role: 'text', name: 'Day 2 of 28. The Boss this season is Mister Spreadsheet. Everything here is public: results, debuts, Turns, and the Boss coming and going.', buildName: 'Season 2 began Nov 1, 8:17 AM. The Boss this season is Mister Spreadsheet. Everything here is public: final results, Turns, and the Boss coming and going.', buildShift: { y: 15 } },
 
     /* The feed, newest first: each item's heading. */
     { id: 'item-debut', role: 'heading', name: 'Thwompson debuted', buildShift: { y: 15 } },
