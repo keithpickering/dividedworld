@@ -164,7 +164,7 @@ interface RulingRead {
 
 /**
  * What a staff persona's turn needs to rule: its office (the run's `pool_context`), and for a Mod its standing (`mod_standing`: allowance and beat) and group catalog (`readModGroups`, as a judgment reads
- * it), for the Boss its bank now (`bank_now` over the phase's numbers), the kinds its arc holds back (`meeting_context`, where its persona holds any) and the open boards the run read (`pool_context`); and the board the thread is on (`thread_place`), for a `moveThread`. A member, and an office that is not the persona's now, are offered
+ * it), for the Boss its bank now (`bank_now` over the phase's numbers), the kinds its arc holds back (`held_back_kinds` in the open season, where its persona holds any) and the open boards the run read (`pool_context`); and the board the thread is on (`thread_place`), for a `moveThread`. A member, and an office that is not the persona's now, are offered
  * nothing. A read the database cannot answer, or a season that is not a number, costs the turn its ruling only (the post stands, and the answer says why); a transport failure stops the run as everywhere.
  */
 async function readRuling(r: TurnRun, { answered: answering, posts }: ReturnType<typeof readOf>): Promise<RulingRead | { readonly unoffered: string } | null> {
@@ -198,11 +198,12 @@ async function readRuling(r: TurnRun, { answered: answering, posts }: ReturnType
     const { weeklyMoves, bankCap } = phase.numbers;
     const bank = kept.bank ?? Math.floor(Number(await db.rpc<number>('bank_now', { staff: planned.staff, weekly_moves: weeklyMoves, bank_cap: bankCap })));
     kept.bank = bank;
-    // A kind the Boss's arc holds back is offered to no request, and one that cannot be checked is not offered either. The arc is read only for a persona that holds a kind back, as its meeting reads it.
+    // A kind the Boss's arc holds back is offered to no request, and one that cannot be checked is not offered either. Asked only for a persona that holds a kind back, of the function the queue itself refuses by:
+    // never `meeting_context`, which holds the same and, near a season's end, counts the season's posts (#2941).
     if (persona.holdsBack?.length && !r.held.has(planned.staff)) {
-      const { boss, arc } = await db.rpc<{ readonly boss: string | null; readonly arc: { readonly heldBack: readonly string[] } | null }>('meeting_context', {});
-      if (boss !== planned.staff || !arc) return { unoffered: 'the kinds the Boss holds back could not be read' };
-      r.held.set(planned.staff, arc.heldBack);
+      const season = await db.rpc<number | null>('standings_season', {});
+      if (season === null) return { unoffered: 'the run has no season' };
+      r.held.set(planned.staff, await db.rpc<string[]>('held_back_kinds', { in_staff: planned.staff, in_season: season }));
     }
     const heldBack = r.held.get(planned.staff);
     const moveExpiryMostDays = Math.min(phase.numbers.moveExpiryMostDays, settings.moveExpiryMostDays);

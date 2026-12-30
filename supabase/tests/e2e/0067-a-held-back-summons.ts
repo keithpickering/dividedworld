@@ -1,6 +1,6 @@
 /**
  * End to end: what a player who asks the first Boss, in a thread, for that thread to be moved reads, before and after its arc lets it move threads (issue #2929), across the summons run's core
- * (supabase/functions/summons/core.ts), the SQL that holds a kind back (`held_back_kinds`, read through `meeting_context`), the write of a turn (`write_staff_turn`) and the tick, against the real migrations on the scratch
+ * (supabase/functions/summons/core.ts), the SQL that holds a kind back (`held_back_kinds`, which the run calls as the service role, in the season `standings_season` gives), the write of a turn (`write_staff_turn`) and the tick, against the real migrations on the scratch
  * database, with the real model adapters over a fake `fetch`.
  *
  * Before the beat a turn of the Boss's is offered no `moveThread`, by name or by hint. Two players ask: the Boss refuses one in its own words; it grants the other all the same, and nothing is queued or spent, though its words

@@ -108,8 +108,8 @@ export interface World {
   recordRefusal?: boolean;
   /** What `bank_now` reports for the Boss. */
   bank?: number;
-  /** What `meeting_context` reports as the Boss's arc and the Boss in the chair (HYPE where it is left out); left out, the read fails with a database error. */
-  arc?: { heldBack: string[]; boss?: string } | null;
+  /** The kinds `held_back_kinds` reports for HYPE in the open season; left out, the read fails with a database error, and null, there is no season for `standings_season` to give. */
+  heldBack?: string[] | null;
   /** `rule_request` refuses with this database error code (a refusal is a 4xx: 22023 or 23514). */
   ruleRefusal?: string;
   /** `rule_request` turns a fulfill into a confer for this reason (the guard refused the move). */
@@ -140,6 +140,9 @@ export interface World {
   pitchRaises?: Partial<Record<'write_pitch_thread' | 'pass_pitch' | 'drop_pitch', string>>;
 }
 export type Spend = { day: string; staff: string; trigger: string; post_act: string; card_act: string | null; started_thread: boolean; record: any; chars?: number };
+/** The id of the open season, as `standings_season` gives it. */
+const OPEN_SEASON = 7;
+
 export function fakeDb(w: World = {}) {
   const calls: { fn: string; args: Record<string, any> }[] = [];
   const sessionRows = (w.sessions ?? []).map((x, i) => ({ id: i + 1, staff: x.staff, day: '2026-11-04', startsAt: Date.parse('2026-11-04T00:00:00Z') + x.start * 60_000, endsAt: Date.parse('2026-11-04T00:00:00Z') + x.end * 60_000 }));
@@ -279,9 +282,10 @@ export function fakeDb(w: World = {}) {
         case 'mod_standing': return { office: 'mod', allowance: Math.max(0, (w.standing?.allowance ?? 0) - state.requests.filter((x) => x.staff === args.staff && (x.move as any)?.queued).length), order: null, beat: w.standing?.beat ?? [] } as T;
         case 'mod_group_context': return { conferred: w.conferred ?? [], characters: [] } as T;
         case 'bank_now': return Math.max(0, (w.bank ?? 3) - state.requests.filter((x) => x.staff === args.staff && (x.move as any)?.queued).length) as T;
-        case 'meeting_context':
-          if (w.arc === undefined) throw new DatabaseError('meeting_context: no', '55000', 400, 'no');
-          return { boss: w.arc?.boss ?? HYPE, arc: w.arc && { beats: [], heldBack: w.arc.heldBack } } as T;
+        case 'standings_season': return (w.heldBack === null ? null : OPEN_SEASON) as T;
+        case 'held_back_kinds':
+          if (!w.heldBack || args.in_staff !== HYPE || args.in_season !== OPEN_SEASON) throw new DatabaseError('held_back_kinds: no', '55000', 400, 'no');
+          return w.heldBack as T;
         case 'rule_request': return ruleIt(args) as T;
         case 'record_staff_call': { if (w.recordRefusal) throw new DatabaseError('record_staff_call: refused', '55000', 400, 'nope'); state.callRecords.push({ cause_act: String(args.cause_act), duty: String(args.duty), staff: String(args.staff), record: args.record as any }); return { recorded: true, attempt: state.callRecords.length } as T; }
         case 'claim_pool_run': return (state.held ? null : 'run-0001') as T;

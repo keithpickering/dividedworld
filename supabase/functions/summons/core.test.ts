@@ -519,7 +519,7 @@ const askedBoss = { sessions: [HYPE_NOW], waiting: [{ staff: HYPE, thread: T1, r
 const offeredKinds = (m: { chats: readonly any[] }): string[] => m.chats[0]!.schema.properties.request.properties.move.properties.kind.enum;
 
 test('a Boss that holds a kind back is offered every other in its turn, and is not told that one is held; a yes to it all the same moves nothing', async () => {
-  const d = fakeDb({ ...askedBoss, arc: { heldBack: ['moveThread', 'awardTrophy'] } });
+  const d = fakeDb({ ...askedBoss, heldBack: ['moveThread', 'awardTrophy'] });
   const m = ruling({ reply: R1, ruling: 'fulfill', move: moveThread });
   const out = await run(d, m, holding);
   assert.ok(out.status === 'ok');
@@ -531,43 +531,43 @@ test('a Boss that holds a kind back is offered every other in its turn, and is n
   assert.ok(d.state.callRecords[0]!.record.trims.some((t: any) => t.path === 'request.move.kind' && t.predicate === 'heldBack'), JSON.stringify(d.state.callRecords[0]!.record.trims));
 });
 
-test('once nothing is held the same turn may grant the kind, and the arc is read once for the run', async () => {
-  const d = fakeDb({ ...askedBoss, waiting: [{ staff: HYPE, thread: T1, replies: [reply(R1)] }, { staff: HYPE, thread: T2, replies: [reply(R2)] }], arc: { heldBack: [] } });
+test('once nothing is held the same turn may grant the kind, and what is held is read once for the run', async () => {
+  const d = fakeDb({ ...askedBoss, waiting: [{ staff: HYPE, thread: T1, replies: [reply(R1)] }, { staff: HYPE, thread: T2, replies: [reply(R2)] }], heldBack: [] });
   const m = ruling({ reply: R1, ruling: 'reject' });
   assert.equal((await run(d, m, holding)).status, 'ok');
   assert.ok(offeredKinds(m).includes('moveThread') && m.chats[0]!.system.includes('- reject: refuse it. Give no move.\n'));
-  assert.deepEqual([d.count('write_staff_turn'), d.count('meeting_context')], [2, 1]);
+  assert.deepEqual([d.count('write_staff_turn'), d.count('held_back_kinds')], [2, 1]);
 });
 
-test('a grant that spends the bank has the bank read again and not the arc: a request unlocks no kind', async () => {
-  const d = fakeDb({ ...askedBoss, waiting: [{ staff: HYPE, thread: T1, replies: [reply(R1)] }, { staff: HYPE, thread: T2, replies: [reply(R2)] }], arc: { heldBack: ['mergeBoard'] } });
+test('a grant that spends the bank has the bank read again and not what is held: a request unlocks no kind', async () => {
+  const d = fakeDb({ ...askedBoss, waiting: [{ staff: HYPE, thread: T1, replies: [reply(R1)] }, { staff: HYPE, thread: T2, replies: [reply(R2)] }], heldBack: ['mergeBoard'] });
   const m = ruling({ reply: R1, ruling: 'fulfill', move: moveThread });
   assert.equal((await run(d, m, holding)).status, 'ok');
-  assert.deepEqual([d.count('write_staff_turn'), d.count('bank_now'), d.count('meeting_context')], [2, 2, 1]);
+  assert.deepEqual([d.count('write_staff_turn'), d.count('bank_now'), d.count('held_back_kinds')], [2, 2, 1]);
   assert.ok(m.chats.every((c: any) => !c.system.includes('mergeBoard')), 'the second turn is held to what the first read');
 });
 
 test('a turn that cannot be told what the Boss holds back is offered no ruling and posts all the same', async () => {
-  for (const arc of [undefined, null, { heldBack: [], boss: SIGH }]) {
-    const d = fakeDb({ ...askedBoss, arc });
+  for (const heldBack of [undefined, null]) {
+    const d = fakeDb({ ...askedBoss, heldBack });
     const m = ruling({ reply: R1, ruling: 'fulfill', move: moveThread });
     const out = await run(d, m, holding);
     assert.ok(out.status === 'ok');
     assert.equal(d.count('write_staff_turn'), 1);
-    assert.ok(!('request' in (m.chats[0]!.schema as any).properties), JSON.stringify(arc));
-    assert.ok(out.turns[0]!.rulingUnoffered, JSON.stringify(out.turns[0]));
+    assert.ok(!('request' in (m.chats[0]!.schema as any).properties), String(heldBack));
+    assert.match(out.turns[0]!.rulingUnoffered!, heldBack === null ? /^the run has no season$/ : /held_back_kinds/);
   }
 });
 
-test('only a Boss whose persona holds a kind back has its arc read: not a Mod, nor a Boss that holds none', async () => {
+test('only a Boss whose persona holds a kind back has what is held read: not a Mod, nor a Boss that holds none', async () => {
   const mod = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], standing: { allowance: 1, beat: BEAT } });
   const m = ruling({ reply: R1, ruling: 'fulfill', move: moveThread });
   await run(mod, m, holding);
-  assert.deepEqual([mod.count('meeting_context'), mod.state.requests.map((x) => x.ruling), offeredKinds(m).includes('moveThread')], [0, ['fulfill'], true], 'a Mod moves threads as before');
+  assert.deepEqual([mod.count('held_back_kinds'), mod.state.requests.map((x) => x.ruling), offeredKinds(m).includes('moveThread')], [0, ['fulfill'], true], 'a Mod moves threads as before');
   const boss = fakeDb(askedBoss);
   const b = ruling({ reply: R1, ruling: 'reject' });
   await run(boss, b);
-  assert.deepEqual([boss.count('meeting_context'), offeredKinds(b).includes('moveThread')], [0, true]);
+  assert.deepEqual([boss.count('held_back_kinds'), offeredKinds(b).includes('moveThread')], [0, true]);
 });
 
 test('a member\'s turn given a request block writes none, and the trim says it was not asked', async () => {
