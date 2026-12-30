@@ -488,7 +488,7 @@ describe('placing a popover overlay', () => {
         const box = this.closest<HTMLElement>('[role="dialog"]');
         if (!box) return 0;
         const tall = Math.min(geo.height, box.style.maxHeight === '' ? Infinity : parseFloat(box.style.maxHeight));
-        return this === box ? tall : this.classList.contains('kb-glass-dialog-scroll') ? Math.max(36, tall - 40) : 0;
+        return this === box ? tall : this.classList.contains('kb-glass-dialog-scroll') ? Math.max(36, tall - 40 - (box.querySelector('.kb-glass-dialog-foot')?.hasChildNodes() && box.getAttribute('data-kb-foot') !== 'yield' ? 16 : 0)) : 0;
       });
       const computed = window.getComputedStyle.bind(window);
       vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => (el.classList.contains('kb-glass-dialog-bar') ? { top: '5px', paddingTop: '0px', getPropertyValue: () => '' } as unknown as CSSStyleDeclaration : computed(el, pseudo)));
@@ -526,6 +526,18 @@ describe('placing a popover overlay', () => {
       await frame();
       expect(d).toHaveAttribute('data-kb-place', 'sheet');
       expect([px(d.style.bottom), px(d.style.maxHeight)]).toEqual([0, 386]);
+    });
+    test('is judged with the foot given way, which then has its room back: hints never turn a popover into a sheet', () => {
+      windowOf(900, 700);
+      geo.hud = rect(0, 500, 900, 200);
+      popoverOf(40 + 72 + 94);
+      const Hinted = () => {
+        const row = useRef<HTMLDivElement>(null);
+        return <><div ref={row} data-testid="row" /><div className="kb-hud" /><Overlay title="React" label="React to Alex's post" surface="react" anchor={row} sheetBelow={572} onClose={() => {}} foot={<p>The keys</p>}><button type="button">Fire</button></Overlay></>;
+      };
+      renderInWorld(<Hinted />, { path: '/t/1', seed: signedIn });
+      expect(dialog()).toHaveAttribute('data-kb-place', 'above');
+      expect(dialog()).not.toHaveAttribute('data-kb-foot');
     });
     test('a popover as tall as what it holds is never short, however little that is', async () => {
       windowOf(900, 700);
