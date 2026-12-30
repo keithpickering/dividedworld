@@ -266,7 +266,8 @@ function inTurnsThread(move: unknown, thread: string | undefined): { readonly mo
   const as = { move, trims: [] };
   const own = thread?.trim().toLowerCase();
   if (!own || !isObject(move) || move['kind'] !== 'moveThread' || !isObject(move['params'])) return as;
-  const wrote = String(move['params']['thread'] ?? '').trim().toLowerCase();
+  const given = move['params']['thread'] ?? '';
+  const wrote = typeof given === 'string' ? given.trim().toLowerCase() : null;
   return { move: { ...move, params: { ...move['params'], thread: own } }, trims: wrote === '' || wrote === own ? [] : [{ path: 'request.move.params.thread', predicate: 'setByCode', before: 1, after: 0 }] };
 }
 
@@ -351,7 +352,7 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
     : `Your bank holds ${n} move${n === 1 ? '' : 's'} now, and a granted request spends one.`;
   const beat = f.office === 'mod' && f.beat?.length ? [`Your beat: ${f.beat.map((b) => `${clip(b.name, 60)} (${b.id})`).join('; ')}. A move of yours names boards of your beat only.`] : [];
   const boards = f.office === 'boss' && f.boards?.length
-    ? [`The boards your moves may name, each by its address and its id: ${[...f.boards].sort((a, b) => (a.slug < b.slug ? -1 : 1)).slice(0, REFERENCE_MOST.boards).map((b) => `${clip(b.slug, 60)} (${b.id})`).join('; ')}. A board may be called something else now than its address says. If you cannot tell which board is meant, confer.`]
+    ? [`Boards your moves may name, each by its address and its id: ${[...f.boards].sort((a, b) => (a.slug < b.slug ? -1 : 1)).slice(0, REFERENCE_MOST.boards).map((b) => `${clip(b.slug, 60)} (${b.id})`).join('; ')}. A board may be called something else now than its address says. If you cannot tell which board is meant, confer.`]
     : [];
   const group = kinds.includes('conferGroup') && f.office === 'mod'
     ? [`A conferGroup move puts one character in a punishment group, named by its key: ${punishmentList(f)}. Its params: character (the id), group (a key) and board (one of your beat); no predicate, param or band. It is dropped, and the request passes on, if the character cannot be chosen.`]
@@ -361,11 +362,11 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
   const params = f.office === 'mod'
     ? [
       ...(kinds.includes('setRule') ? [`A setRule move sets one rule on a board of your beat. ${ruleParamsText(f.beat ?? [], `one of: ${predicateCatalogLines().map((l) => l.slice(2)).join('; ')}`)}`] : []),
-      `A moveThread move takes the thread you are answering in, and no other, to another board of your beat. Its params: board (the board it goes to). The thread must be on a board of your beat now.`,
+      `A moveThread move takes the thread you are answering in, and no other, to another board of your beat. Its params: board (the board it goes to). The thread must be on a board of your beat now. If another thread is meant, confer.`,
     ]
     : [
       `Params by kind: ${kinds.map((k) => `${k} (${fieldsOf(askedParams(k))})`).join('; ')}. ${ids}`,
-      'A moveThread takes the thread you are answering in, and no other, to another board, board its id. A renameBoard gives board (the id), a name, a premise (a sentence saying what the board is now for) and a description (your own words, the subtitle). A createBoard gives name, premise, description, and optionally fallback (a board\'s id, or blank for none). A mergeBoard folds board into into: two different boards, board closed.',
+      'A moveThread takes the thread you are answering in, and no other, to another board, board its id; if another thread is meant, confer. A renameBoard gives board (the id), a name, a premise (a sentence saying what the board is now for) and a description (your own words, the subtitle). A createBoard gives name, premise, description, and optionally fallback (a board\'s id, or blank for none). A mergeBoard folds board into into: two different boards, board closed.',
       ...(f.nameStyleBrief !== undefined && f.boardNameMaxLength !== undefined ? [boardNamesText(f.nameStyleBrief, f.boardNameMaxLength, kinds.includes('renameBoard'))] : []),
     ];
   const lasting = kinds.filter((k) => moveKind(k)?.lasting);

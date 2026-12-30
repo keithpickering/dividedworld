@@ -976,19 +976,19 @@ test('a turn\'s moveThread asks for no thread, in the words or the schema, in ei
     assert.ok(!/thread \((this|text)|thread's id|, thread or/.test(words), `${office}: ${words}`);
   }
   const mod = rulingWords({ office: 'mod', allowance: 1, beat: [{ id: B1, name: 'Games' }], daysMost: 3, structuralHoldHours: 24 });
-  assert.ok(mod.includes('A moveThread move takes the thread you are answering in, and no other, to another board of your beat. Its params: board (the board it goes to). The thread must be on a board of your beat now.'), mod);
+  assert.ok(mod.includes('A moveThread move takes the thread you are answering in, and no other, to another board of your beat. Its params: board (the board it goes to). The thread must be on a board of your beat now. If another thread is meant, confer.'), mod);
   const boss = rulingWords({ office: 'boss', bank: 1, daysMost: 3, structuralHoldHours: 24 });
-  assert.ok(boss.includes('moveThread (board (text)); ') && boss.includes('A moveThread takes the thread you are answering in, and no other, to another board, board its id.'), boss);
+  assert.ok(boss.includes('moveThread (board (text)); ') && boss.includes('A moveThread takes the thread you are answering in, and no other, to another board, board its id; if another thread is meant, confer.'), boss);
 });
 
 test('the Boss is given the ids of the boards its moves may name, by address and in order, at most fifty; a Mod is given its beat alone', () => {
   const f = { bank: 1, allowance: 1, beat: [{ id: B1, name: 'Games' }], daysMost: 3, structuralHoldHours: 24 };
   const boards = [{ id: B2, slug: 'movies' }, { id: B1, slug: 'games' }];
-  const said = `The boards your moves may name, each by its address and its id: games (${B1}); movies (${B2}). A board may be called something else now than its address says. If you cannot tell which board is meant, confer.`;
+  const said = `Boards your moves may name, each by its address and its id: games (${B1}); movies (${B2}). A board may be called something else now than its address says. If you cannot tell which board is meant, confer.`;
   assert.ok(rulingWords({ ...f, office: 'boss', boards }).split('\n').includes(said), rulingWords({ ...f, office: 'boss', boards }));
   assert.ok(!rulingWords({ ...f, office: 'mod', boards }).includes('by its address'));
   for (const none of [undefined, []]) assert.ok(!rulingWords({ ...f, office: 'boss', ...(none ? { boards: none } : {}) }).includes('by its address'));
-  const many = rulingWords({ ...f, office: 'boss', boards: Array.from({ length: 51 }, (_, i) => ({ id: B1, slug: `b${String(i).padStart(2, '0')}` })) });
+  const many = rulingWords({ ...f, office: 'boss', boards: Array.from({ length: 51 }, (_, i) => ({ id: B1, slug: `b${String(50 - i).padStart(2, '0')}` })) });
   assert.ok(many.includes(`b49 (${B1}). `) && !many.includes('b50'), many);
 });
 
@@ -1005,12 +1005,12 @@ for (const [office, facts] of [['mod', modRuling()], ['boss', bossRuling()]] as 
   });
 
   test(`a ${office}'s granted moveThread that names anything else keeps the grant, moves the turn's thread and records the trim`, () => {
-    for (const thread of ['here', B3, 5]) {
+    for (const thread of ['here', B3, 5, { toString: 1 }]) {
       const params = { board: B2, thread };
       const r = moving(params);
-      assert.deepEqual(r.request, granted, String(thread));
-      assert.equal(r.dropped, null, String(thread));
-      assert.deepEqual(r.trims, [{ path: 'request.move.params.thread', predicate: 'setByCode', before: 1, after: 0 }], String(thread));
+      assert.deepEqual(r.request, granted, JSON.stringify(thread));
+      assert.equal(r.dropped, null, JSON.stringify(thread));
+      assert.deepEqual(r.trims, [{ path: 'request.move.params.thread', predicate: 'setByCode', before: 1, after: 0 }], JSON.stringify(thread));
       assert.deepEqual(params, { board: B2, thread }, 'what was given is not changed');
     }
   });
