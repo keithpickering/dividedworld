@@ -2,7 +2,7 @@
  * A card effect whose code cannot be loaded (issue #2772): only its post is told of it. An effect that covers the words leaves the post covered, with a plain message and Reload; one that covers
  * nothing is not drawn. The cards here are the engine's own test cards, never an instance's.
  */
-import { lazy } from 'react';
+import { lazy, useState } from 'react';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -26,6 +26,11 @@ const Gone = lazy<(p: EffectProps) => null>(gone);
 const GoneCover = lazy<(p: CoverProps) => null>(gone);
 const Works = ({ children }: EffectProps) => <div data-testid="works">{children}</div>;
 
+let flip = () => {};
+/** Draws what it wraps anew when `flip` is called. */
+const Flips = ({ children }: EffectProps) => { const [n, set] = useState(0); flip = () => set(n + 1); return <div key={n}>{children}</div>; };
+const Throws = (): never => { throw new Error('a bug'); };
+
 const flags: Readonly<Record<string, Partial<CardUi>>> = {
   covers: { Effect: Gone, coversWords: true, cue: { words: 'Do it', gesture: 'scrub' } },
   covers2: { Effect: Gone, coversWords: true },
@@ -37,6 +42,8 @@ const flags: Readonly<Record<string, Partial<CardUi>>> = {
   curtain: { Effect: Works, Cover: GoneCover, coversRow: true },
   opened: { Effect: Gone, Cover: ({ cover }) => <button type="button" onClick={cover.open}>open it</button>, coversRow: true },
   works: { Effect: Works },
+  flips: { Effect: Flips },
+  throws: { Effect: Throws, coversWords: true },
   holds: { Effect: Gone, drawsReactions: true, cue: { words: 'Do it', gesture: 'scrub' } },
   cued: { Effect: Works, coversWords: true, cue: { words: 'Do it', gesture: 'scrub' } },
 };
@@ -51,7 +58,7 @@ const cards: CardUi[] = Object.entries(flags).map(([key, own]) => ({ key, art, s
 /** The thread with `played` on its second post, once every load has answered. */
 async function wearing(played: readonly string[], release = false) {
   const fake = buildWorld(undefined, instance);
-  const me = fake.seed.account('me');
+  const me = fake.seed.account('me', { admin: true });
   const other = fake.seed.account('other');
   const pipe = fake.seed.character(me, 'Pipewrench', 'heel');
   const spritey = fake.seed.character(other, 'Spritey', 'face');
@@ -65,7 +72,7 @@ async function wearing(played: readonly string[], release = false) {
   renderIn(fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, cards, instance, rowOrder: ['curtain', 'opened', 'filler'] });
   const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
   await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); });
-  return { second, area: second.querySelector<HTMLElement>('[data-kb-content-area]')!, fake, thread, post };
+  return { second, area: second.querySelector<HTMLElement>('[data-kb-content-area]')!, fake, thread, post, plays };
 }
 const words = (area: HTMLElement) => area.querySelector<HTMLElement>('[data-kb-words-box]')!;
 /** The post's words are covered at every point, for a press, a selection, a copy and a quote, which all ask this. */
@@ -138,15 +145,36 @@ describe('an effect that covers the words and did not load', () => {
     expect(covered(area)).toBe(false);
   });
 
-  test('once its play is ended the cover goes, and what it made inert is given back', async () => {
-    const { second, area, fake } = await wearing(['covers']);
+  test('once an admin ends its play the cover goes, and what it made inert is given back', async () => {
+    const { second, area, fake, plays } = await wearing(['covers']);
     await within(second).findByText(MESSAGE);
     const other = document.createElement('p');
     area.append(other);
     await waitFor(() => expect(other).toHaveAttribute('inert'));
-    cleanup();
+    await act(async () => { expect((await fake.reverseCard(plays[0]!)).ok).toBe(true); });
+    await waitFor(() => expect(within(second).queryByText(MESSAGE)).toBeNull());
     expect(other).not.toHaveAttribute('inert');
-    expect(fake).toBeDefined();
+    expect(words(area)).not.toHaveAttribute('data-kb-unloaded');
+    expect(covered(area)).toBe(false);
+    other.remove();
+  });
+
+  test('a words box drawn anew under it is given the room for the message too', async () => {
+    const { second, area } = await wearing(['flips', 'covers']);
+    await within(second).findByText(MESSAGE);
+    const before = words(area);
+    expect(before).toHaveAttribute('data-kb-unloaded');
+    act(() => { flip(); });
+    expect(words(area)).not.toBe(before);
+    await waitFor(() => expect(words(area)).toHaveAttribute('data-kb-unloaded'));
+  });
+
+  test('one whose code arrived and then threw is covered too, and does not say that it did not load', async () => {
+    const { second, area } = await wearing(['throws']);
+    expect(within(second).getByText('A card on this post stopped working. Reloading the page may fix it.')).toBeInTheDocument();
+    expect(within(second).queryByText(MESSAGE)).toBeNull();
+    expect(within(second).getByRole('button', { name: /throws.*Stopped working/u })).toBeInTheDocument();
+    expect(covered(area)).toBe(true);
   });
 });
 
@@ -204,7 +232,8 @@ describe('a card played on the post itself whose drawing did not load', () => {
     const cancel = vi.fn();
     render(<ComposeUnloaded cancel={cancel}><p>post two</p></ComposeUnloaded>);
     expect(screen.getByText('post two')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent("This card didn't load. Reload the page to play it.");
+    /* Focus goes to it, so a keyboard is at its buttons and a screen reader reads it. */
+    expect(screen.getByRole('group', { name: "This card didn't load. Reload the page to play it." })).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
     expect(reloadPage).toHaveBeenCalledOnce();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));

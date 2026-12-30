@@ -8,22 +8,25 @@
  * - A card's `Compose` (it is played on the post itself) leaves the post as it was, with a line that says the card cannot be played yet.
  * - A card's `Cover` (`CardUi.coversRow`) leaves the row under the engine's plain cover (thread/cover.tsx), with the same message and Reload.
  */
-import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Component, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BoardButton } from '../button/BoardButton.tsx';
-import { reloadPage } from '../release.ts';
-import { areaOfRow, bodyOf, rowOf, wordsBoxOf } from './body.ts';
+import { codeFileFailed, reloadPage } from '../release.ts';
+import { areaOfRow, bodyOf, rowOf, unturned, wordsBoxOf } from './body.ts';
 import { useHideCue } from './Cue.tsx';
 import { useBand } from './effect-bands.ts';
 import type { Covers } from './obscure.ts';
 import type { CardPlay, CardUi, CardView, CoverProps, EffectProps, Obscured } from './types.ts';
 import './unloaded.css';
 
-/** Draws `instead` once anything inside has thrown while it was drawn, which is how React tells of a lazy component whose load failed. React still reports the error. */
-export class LoadGuard extends Component<{ readonly instead: ReactNode; readonly children: ReactNode }, { readonly failed: boolean }> {
-  override state = { failed: false };
-  static getDerivedStateFromError(): { failed: boolean } { return { failed: true }; }
-  override render(): ReactNode { return this.state.failed ? this.props.instead : this.props.children; }
+/** Whether what a guard draws its `instead` for is code that arrived and then threw, and not code that did not load: the words say which, since a reload may not mend it. */
+const BrokeCtx = createContext(false);
+
+/** Draws `instead` once anything inside has thrown while it was drawn, which is how React tells of a lazy component whose load failed. Any other error is held to the one card the same way. React still reports the error. */
+export class LoadGuard extends Component<{ readonly instead: ReactNode; readonly children: ReactNode }, { readonly failed: 'not loaded' | 'broke' | null }> {
+  override state: { readonly failed: 'not loaded' | 'broke' | null } = { failed: null };
+  static getDerivedStateFromError(error: unknown): { failed: 'not loaded' | 'broke' } { return { failed: codeFileFailed(error) ? 'not loaded' : 'broke' }; }
+  override render(): ReactNode { return this.state.failed === null ? this.props.children : <BrokeCtx.Provider value={this.state.failed === 'broke'}>{this.props.instead}</BrokeCtx.Provider>; }
 }
 
 /**
@@ -36,23 +39,28 @@ export const hidesWords = (card: Pick<CardUi, 'coversWords' | 'fillsRow' | 'take
 /** The way out: the page again, at the address it is at. A reply being written is kept on the device, and work only the page holds is asked about by the browser, as with any reload. */
 const Reload = () => <BoardButton size="small" glyph="refresh" onClick={() => reloadPage(window)}>Reload</BoardButton>;
 
-/** The message and its way out. It is the glass speaking, so it is plain, and it does not know which it was: a file that is gone or a line that dropped. */
+/** The message and its way out. It is the glass speaking, so it is plain and true. Of code that did not load it does not know which it was: a file that is gone or a line that dropped. */
 function Message() {
+  const broke = useContext(BrokeCtx);
   return (
     <div className="kb-unloaded-message">
-      <p>A card on this post didn&apos;t load. Reload the page to see the post.</p>
+      <p>{broke ? 'A card on this post stopped working. Reloading the page may fix it.' : "A card on this post didn't load. Reload the page to see the post."}</p>
       <Reload />
     </div>
   );
 }
 
-/** In place of a card's `Compose` that cannot be drawn: the post as it was, and under it that the card cannot be played until the page is loaded again. Nothing was played yet, so nothing is covered. */
+/** In place of a card's `Compose` that cannot be drawn: the post as it was, and under it that the card cannot be played until the page is loaded again. Nothing was played yet, so nothing is covered. It takes focus as the card's own drawing would: the player pressed the post to be here. */
 export function ComposeUnloaded({ cancel, children }: { readonly cancel: () => void; readonly children: ReactNode }) {
+  const broke = useContext(BrokeCtx);
+  const says = useId();
+  const at = useRef<HTMLDivElement>(null);
+  useEffect(() => { at.current?.focus(); }, []);
   return (
     <>
       {children}
-      <div className="kb-unloaded-compose">
-        <p className="kb-notice" role="status">This card didn&apos;t load. Reload the page to play it.</p>
+      <div ref={at} className="kb-unloaded-compose" role="group" aria-labelledby={says} tabIndex={-1}>
+        <p id={says} className="kb-notice">{broke ? 'This card stopped working. Reloading the page may fix it.' : "This card didn't load. Reload the page to play it."}</p>
         <Reload /> <BoardButton size="small" glyph="cancel" press="quiet" onClick={cancel}>Cancel</BoardButton>
       </div>
     </>
@@ -60,6 +68,7 @@ export function ComposeUnloaded({ cancel, children }: { readonly cancel: () => v
 }
 
 const VIEW: CardView = { progress: null, state: "Didn't load", ends: 'Reload the page to see the post.', yours: false, controls: [], notes: {} };
+const BROKE_VIEW: CardView = { ...VIEW, state: 'Stopped working', ends: 'Reloading the page may fix it.' };
 
 /* The covers this file has said, so that two cards that did not load on one post say it once. */
 const said = new WeakSet<Obscured>();
@@ -80,26 +89,38 @@ function bury(area: HTMLElement): () => void {
 
 /** Keeps `el` over the words box of `area`, given room there for the message, so the message stands clear of what is lifted over the cover (the reactions, a spun thread's ORIGIN box). */
 function overWords(area: HTMLElement, el: HTMLElement): () => void {
-  const words = wordsBoxOf(area);
-  if (!words) return () => {};
-  words.setAttribute('data-kb-unloaded', '');
+  let words: HTMLElement | null = null;
+  /* The row may be mid-turn as a fold opens, and the turn's end changes no size (`unturned`). */
   const place = () => {
-    const [a, w] = [area.getBoundingClientRect(), words.getBoundingClientRect()];
+    if (!words) return;
+    const box = words;
+    const [a, w] = unturned(area, () => [area.getBoundingClientRect(), box.getBoundingClientRect()]);
     el.style.top = `${w.top - a.top - area.clientTop}px`;
     el.style.height = `${w.height}px`;
   };
-  place();
   const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+  /* A card inside that lands late can draw the words box anew. */
+  const seat = () => {
+    const now = wordsBoxOf(area);
+    if (now === words) return;
+    if (words) { words.removeAttribute('data-kb-unloaded'); watch?.unobserve(words); }
+    words = now;
+    if (words) { words.setAttribute('data-kb-unloaded', ''); watch?.observe(words); }
+    place();
+  };
+  seat();
   watch?.observe(area);
-  watch?.observe(words);
-  return () => { watch?.disconnect(); words.removeAttribute('data-kb-unloaded'); };
+  const drawn = new MutationObserver(seat);
+  drawn.observe(area, { childList: true, subtree: true });
+  return () => { drawn.disconnect(); watch?.disconnect(); words?.removeAttribute('data-kb-unloaded'); };
 }
 
 /** The cover over a post's content area, for an effect that hides words. `children` are the post's words as they stand without the card, or nothing where the effect is drawn in the row's layer (`CardUi.fillsRow`). */
 function PostCover({ play, card, covers, obscure, show, children }: Pick<EffectProps, 'obscure' | 'show'> & { readonly play: CardPlay; readonly card: string; readonly covers: Covers; readonly children?: ReactNode }) {
   const cover = useMemo<Obscured>(() => { const c: Obscured = { at: () => true, version: 0 }; said.add(c); return c; }, []);
   useLayoutEffect(() => { obscure(cover); return () => obscure(null); }, [obscure, cover]);
-  useEffect(() => { show(VIEW); }, [show]);
+  const broke = useContext(BrokeCtx);
+  useEffect(() => { show(broke ? BROKE_VIEW : VIEW); }, [show, broke]);
   /* The card's cue asks for a gesture there is nothing to make on. */
   const hideCue = useHideCue();
   useEffect(() => hideCue(card), [hideCue, card]);
@@ -132,14 +153,14 @@ function Bare({ card, undrawn, children }: { readonly card: string; readonly und
 }
 
 /** Around a card's `Effect` on a post, in a moment and on a History version: what the post draws if the effect cannot be. `words` is what the effect wraps. */
-export function EffectGuard({ ui, plays, released, kept, reach, words, undrawn, children, ...say }: Pick<EffectProps, 'plays' | 'released' | 'kept' | 'reach' | 'obscure' | 'show'> & {
+export function EffectGuard({ ui, plays, released, reach, words, undrawn, children, ...say }: Pick<EffectProps, 'plays' | 'released' | 'reach' | 'obscure' | 'show'> & {
   /** The card whose effect this is. */
   readonly ui: CardUi | undefined; readonly covers: Covers; readonly words: ReactNode; readonly children: ReactNode;
   /** Names the card as not drawn on its post, and answers what takes that back: for a live effect on the post's own reach alone. */
   readonly undrawn?: (() => () => void) | undefined;
 }) {
-  /* A play beyond the post covers none of its words, one that is over covers nothing, and a reader released from every play has nothing left to go around. */
-  const play = reach === 'post' && kept !== true && hidesWords(ui) ? plays.find((p) => !released.has(p.id)) : undefined;
+  /* A play beyond the post covers none of its words, and a reader released from every play has nothing left to go around. A play that is over is not among `plays`. */
+  const play = reach === 'post' && hidesWords(ui) ? plays.find((p) => !released.has(p.id)) : undefined;
   const bare = ui && undrawn ? <Bare card={ui.key} undrawn={undrawn}>{words}</Bare> : words;
   return <LoadGuard instead={ui && play ? <PostCover {...say} card={ui.key} play={play}>{words}</PostCover> : bare}>{children}</LoadGuard>;
 }

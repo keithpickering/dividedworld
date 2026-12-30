@@ -133,3 +133,43 @@ test('a reply being written is there again after Reload', async ({ page }) => {
   await page.getByRole('button', { name: 'Reload', exact: true }).click();
   await expect(box).toHaveValue('half a thought');
 });
+
+test('beside a bright effect that did load, the message is in the board\'s ink on the board\'s ground', async ({ page }) => {
+  await page.goto('/b/general');
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  const thread = await page.evaluate(() => {
+    const { __kbFake: fake, __kbDemo: { characters } } = globalThis as unknown as E2eWindow;
+    const { thread } = fake.seed.thread('general', characters.spritey, 'Short', 'First.');
+    fake.seed.card(characters.spritey, fake.seed.post(thread, characters.spritey, 'Hi.'), 'feelin-fab', { layer: 1, live: true, config: {}, message: '' });
+    history.pushState(null, '', `/t/${thread}`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    return thread;
+  });
+  await expect(page.locator('.dw-fab-foil')).toHaveCount(1);
+  await page.evaluate(() => { document.documentElement.setAttribute('data-kb-effects', 'bright'); });
+  const bright = page.locator('[data-kb-bright-ink]');
+  await expect(bright).toHaveCount(1);
+  await page.route(FILES, (r) => r.fulfill({ status: 404, body: '' }));
+  await page.evaluate(async (id) => {
+    const { __kbFake: fake, __kbDemo: { characters } } = globalThis as unknown as E2eWindow;
+    const post = (await fake.acts(id, 1, 30)).filter((a) => a.kind === 'post')[1]!;
+    fake.seed.card(characters.spritey, post.id, 'whoops', { layer: 1, live: true, config: { color: '#ff2bd6', seed: 2772 }, message: '' });
+    history.pushState(null, '', '/b/general');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, thread);
+  /* Away and back in the same page: the foil's code is held, and the splat's is asked for and gone. */
+  await expect(page.locator('article')).toHaveCount(0);
+  await page.evaluate((id) => { history.pushState(null, '', `/t/${id}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
+  const message = page.getByText(MESSAGE);
+  await expect(message).toHaveCount(1);
+  await expect(bright).toHaveCount(1);
+  const [ink, board, shadow] = await message.evaluate((el) => {
+    const plain = document.body.appendChild(document.createElement('p'));
+    plain.style.color = 'var(--kb-board-fg)';
+    const out = [getComputedStyle(el).color, getComputedStyle(plain).color, getComputedStyle(el).textShadow];
+    plain.remove();
+    return out;
+  });
+  expect(ink).toBe(board);
+  expect(shadow).toBe('none');
+});

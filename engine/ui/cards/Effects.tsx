@@ -761,7 +761,7 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
   const undrawn = useCallback(() => undrawnOf(store).add(post, card), [store, post, card]);
   /* An effect may load on first use: until it lands the post shows its words (`children`), so a post never pops in without them. One that cannot load is the guard's (unloaded.tsx). */
   const drawn = <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} settling={settling} followed={followed} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} holdLandings={holdLandings} {...(landing ? { landing } : {})} {...(brought ? { brought } : {})} /></Suspense>;
-  return <EffectGuard ui={ui} plays={props.plays} released={props.released} reach={props.reach} covers={covers} obscure={obscure} show={show} words={props.children} undrawn={own ? undrawn : undefined} {...(props.kept ? { kept: true as const } : {})}>{drawn}</EffectGuard>;
+  return <EffectGuard ui={ui} plays={props.plays} released={props.released} reach={props.reach} covers={covers} obscure={obscure} show={show} words={props.children} undrawn={own ? undrawn : undefined}>{drawn}</EffectGuard>;
 }
 
 /**

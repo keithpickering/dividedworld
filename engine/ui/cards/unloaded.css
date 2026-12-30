@@ -6,8 +6,11 @@
 
 .kb-unloaded {
   display: grid;
-  place-items: center;
-  color: var(--kb-fg);
+  align-content: start;
+  justify-items: center;
+  /* Its own ground, so the board's inks, whatever a bright effect on the post asked the area for (thread.css, `data-kb-bright-ink`). */
+  --kb-fg: var(--kb-board-fg);
+  color: var(--kb-board-fg);
   background: var(--kb-post-bg);
   text-shadow: none;
 }
@@ -29,7 +32,7 @@
 
 .kb-unloaded-message {
   position: sticky;
-  top: 0;
+  top: var(--kb-toolbar-height, 0px);
   box-sizing: border-box;
   padding: 1em;
   text-align: center;
